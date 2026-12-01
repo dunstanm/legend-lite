@@ -152,9 +152,13 @@ talking to itself uses exact identity. Concretely:
   `->avg()` → `->average()`, 1-arg `->hash()` → `->hashCode()`.
 
 `NativeCatalogGovernanceTest` pins the whole shape: three named sets
-(11 desugar / 7 shims / 2 surface, shrink-only), constants bound to
+(desugar / shims / user-facing lite surface, shrink-only), constants bound to
 the catalog, and a leak test asserting no lite-package definition
 resolves from any internal bare name.
+
+Added to `Pure.LITE_SURFACE` (2026-11-28, PR 1b):
+- `meta::legend::lite::diff` — univariate reverse-mode AD over scalar numeric lambdas (`ReverseModeAd`).
+- `meta::legend::lite::vjp` — relational reverse-mode Vector-Jacobian Product over staged `TypedExtend` DAG tapes (`VjpChecker`, `ReverseModeAd`).
 
 ## Standing verification
 

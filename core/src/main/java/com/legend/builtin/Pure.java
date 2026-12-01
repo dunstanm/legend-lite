@@ -647,6 +647,15 @@ public final class Pure {
          *  {@code 2 * normal_cdf(0, 0.7071067811865475, CAST(x AS DOUBLE)) - 1} on Trino;
          *  Sun {@code fdlibm} / Cody 1969 IEEE-754 rational minimax elsewhere). */
         public static final String ERF = PKG + "erf";
+        /** Symbolic differentiation of a univariate numeric lambda via reverse-mode AD:
+         *  {@code diff({x | expr}, point)} expands during whole-program inlining (Phase G½,
+         *  {@code ReverseModeAd}) to {@code d(expr)/dx} evaluated at {@code point} in SQL. */
+        public static final String DIFF = PKG + "diff";
+        /** Relational reverse-mode Vector-Jacobian Product ({@code ReverseModeAd}):
+         *  {@code rel->vjp(~val: r | expr, ~[x1, ...][, ~seed])} evaluates {@code expr} and its
+         *  first derivatives {@code d_<col> = seed * ∂val/∂<col>} using a staged DAG tape with no
+         *  expression blowup. */
+        public static final String VJP = PKG + "vjp";
 
         /** Two sides' elements the same in ANY order (the user, 2026-11-27, the edition program's step 6: {@code ==}
          *  on two tables is strict, and "a separate function" compares them when the order does not matter: "Yeah or
@@ -785,7 +794,9 @@ public final class Pure {
                     liteLocalName(Lite.WITHOUT),
                     liteLocalName(Lite.READ),
                     liteLocalName(Lite.HAS_SAME_ELEMENTS),
-                    liteLocalName(Lite.ERF));
+                    liteLocalName(Lite.ERF),
+                    liteLocalName(Lite.DIFF),
+                    liteLocalName(Lite.VJP));
 
     /** The same surface by FUNCTION ID: each bare name ({@link #LITE_SURFACE}) and the lite overloads it stands for,
      *  the catalog's generated AT_ groups. EngineHandlers adds them to the engine surface, joined by id like the
@@ -802,7 +813,9 @@ public final class Pure {
                 java.util.Map.entry(liteLocalName(Lite.WITHOUT), AT_LEGEND_LITE_WITHOUT),
                 java.util.Map.entry(liteLocalName(Lite.READ), AT_LEGEND_LITE_READ),
                 java.util.Map.entry(liteLocalName(Lite.HAS_SAME_ELEMENTS), AT_LEGEND_LITE_HAS_SAME_ELEMENTS),
-                java.util.Map.entry(liteLocalName(Lite.ERF), AT_LEGEND_LITE_ERF));
+                java.util.Map.entry(liteLocalName(Lite.ERF), AT_LEGEND_LITE_ERF),
+                java.util.Map.entry(liteLocalName(Lite.DIFF), AT_LEGEND_LITE_DIFF),
+                java.util.Map.entry(liteLocalName(Lite.VJP), AT_LEGEND_LITE_VJP));
     }
 
     /** Every registered native in the lite-internal package — the
@@ -1323,6 +1336,8 @@ public final class Pure {
     public static final NativeFunctionDefinition DIVIDE__NUMBER_1__NUMBER_1 = signature("native function meta::pure::functions::math::divide(left:meta::pure::metamodel::type::Number[1], right:meta::pure::metamodel::type::Number[1]):meta::pure::metamodel::type::Float[1];");
     public static final NativeFunctionDefinition DIVIDE__DECIMAL_1__DECIMAL_1__INTEGER_1 = signature("native function meta::pure::functions::math::divide(left:meta::pure::metamodel::type::Decimal[1], right:meta::pure::metamodel::type::Decimal[1], scale:meta::pure::metamodel::type::Integer[1]):meta::pure::metamodel::type::Decimal[1];");
     public static final NativeFunctionDefinition DROP__RELATION_1__INTEGER_1 = signature("native function meta::pure::functions::relation::drop<T>(rel:meta::pure::metamodel::relation::Relation<T>[1], size:meta::pure::metamodel::type::Integer[1]):meta::pure::metamodel::relation::Relation<T>[1];");
+    // diff (Lite.DIFF, lite surface): reverse-mode symbolic differentiation of a univariate numeric lambda at an evaluation point
+    public static final NativeFunctionDefinition DIFF__FUNCTION_1__NUMBER_1 = signature("native function meta::legend::lite::diff(fn:meta::pure::metamodel::function::Function<{meta::pure::metamodel::type::Float[1]->meta::pure::metamodel::type::Number[1]}>[1], x:meta::pure::metamodel::type::Number[1]):meta::pure::metamodel::type::Float[1];");
     public static final NativeFunctionDefinition DROP__T_MANY__INTEGER_1 = signature("native function meta::pure::functions::collection::drop<T>(set:T[*], count:meta::pure::metamodel::type::Integer[1]):T[*];");
     public static final NativeFunctionDefinition ENCODE_BASE64__STRING_1 = signature("native function meta::pure::functions::string::encodeBase64(string:meta::pure::metamodel::type::String[1]):meta::pure::metamodel::type::String[1];");
     public static final NativeFunctionDefinition ENDS_WITH__STRING_1__STRING_1 = signature("native function meta::pure::functions::string::endsWith(source:meta::pure::metamodel::type::String[1], val:meta::pure::metamodel::type::String[1]):meta::pure::metamodel::type::Boolean[1];");
@@ -2624,6 +2639,11 @@ public final class Pure {
     // without (Lite.WITHOUT, lite surface, 2026-10-27): select's two shapes, the result the relation less the columns
     public static final NativeFunctionDefinition WITHOUT__RELATION_1__COL_SPEC_1 = signature("native function meta::legend::lite::without<T,Z>(r:meta::pure::metamodel::relation::Relation<T>[1], cols:meta::pure::metamodel::relation::ColSpec<Z⊆T>[1]):meta::pure::metamodel::relation::Relation<T-Z>[1];");
     public static final NativeFunctionDefinition WITHOUT__RELATION_1__COL_SPEC_ARRAY_1 = signature("native function meta::legend::lite::without<T,Z>(r:meta::pure::metamodel::relation::Relation<T>[1], cols:meta::pure::metamodel::relation::ColSpecArray<Z⊆T>[1]):meta::pure::metamodel::relation::Relation<T-Z>[1];");
+    // vjp (Lite.VJP, lite surface): relational reverse-mode Vector-Jacobian Product
+    public static final NativeFunctionDefinition VJP__RELATION_1__FUNC_COL_SPEC_1__COL_SPEC_1 = signature("native function meta::legend::lite::vjp<T,Z,W>(r:meta::pure::metamodel::relation::Relation<T>[1], f:meta::pure::metamodel::relation::FuncColSpec<{T[1]->meta::pure::metamodel::type::Number[0..1]}, Z>[1], wrt:meta::pure::metamodel::relation::ColSpec<W⊆T>[1]):meta::pure::metamodel::relation::Relation<T+Z>[1];");
+    public static final NativeFunctionDefinition VJP__RELATION_1__FUNC_COL_SPEC_1__COL_SPEC_ARRAY_1 = signature("native function meta::legend::lite::vjp<T,Z,W>(r:meta::pure::metamodel::relation::Relation<T>[1], f:meta::pure::metamodel::relation::FuncColSpec<{T[1]->meta::pure::metamodel::type::Number[0..1]}, Z>[1], wrt:meta::pure::metamodel::relation::ColSpecArray<W⊆T>[1]):meta::pure::metamodel::relation::Relation<T+Z>[1];");
+    public static final NativeFunctionDefinition VJP__RELATION_1__FUNC_COL_SPEC_1__COL_SPEC_1__COL_SPEC_1 = signature("native function meta::legend::lite::vjp<T,Z,W,S>(r:meta::pure::metamodel::relation::Relation<T>[1], f:meta::pure::metamodel::relation::FuncColSpec<{T[1]->meta::pure::metamodel::type::Number[0..1]}, Z>[1], wrt:meta::pure::metamodel::relation::ColSpec<W⊆T>[1], seed:meta::pure::metamodel::relation::ColSpec<S⊆T>[1]):meta::pure::metamodel::relation::Relation<T+Z>[1];");
+    public static final NativeFunctionDefinition VJP__RELATION_1__FUNC_COL_SPEC_1__COL_SPEC_ARRAY_1__COL_SPEC_1 = signature("native function meta::legend::lite::vjp<T,Z,W,S>(r:meta::pure::metamodel::relation::Relation<T>[1], f:meta::pure::metamodel::relation::FuncColSpec<{T[1]->meta::pure::metamodel::type::Number[0..1]}, Z>[1], wrt:meta::pure::metamodel::relation::ColSpecArray<W⊆T>[1], seed:meta::pure::metamodel::relation::ColSpec<S⊆T>[1]):meta::pure::metamodel::relation::Relation<T+Z>[1];");
     public static final NativeFunctionDefinition WRITE__RELATION_1__ACCESSOR_1 = signature("native function meta::pure::functions::relation::write<T>(rel:meta::pure::metamodel::relation::Relation<T>[1], relationElementAccessor:meta::pure::metamodel::relation::RelationElementAccessor<T>[1]):meta::pure::metamodel::type::Integer[1];");
     public static final NativeFunctionDefinition XOR__BOOLEAN_1__BOOLEAN_1 = signature("native function meta::pure::functions::boolean::xor(first:meta::pure::metamodel::type::Boolean[1], second:meta::pure::metamodel::type::Boolean[1]):meta::pure::metamodel::type::Boolean[1];");
     public static final NativeFunctionDefinition YEAR__DATE_1 = signature("native function meta::pure::functions::date::year(d:meta::pure::metamodel::type::Date[1]):meta::pure::metamodel::type::Integer[1];");
@@ -2752,6 +2772,7 @@ public final class Pure {
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_DATE_TIME_OF_TEXT = com.legend.model.FunctionId.ofAll(DATE_TIME_OF_TEXT__STRING_0_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_DELETE = com.legend.model.FunctionId.ofAll(DELETE__ACCESSOR_1__FUNCTION_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_DELETE_INSTANCES = com.legend.model.FunctionId.ofAll(DELETE_INSTANCES__RELATION_1__CLASS_1__COL_SPEC_1);
+    public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_DIFF = com.legend.model.FunctionId.ofAll(DIFF__FUNCTION_1__NUMBER_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_DIVIDE_ROUND = com.legend.model.FunctionId.ofAll(DIVIDE_ROUND__NUMBER_1__NUMBER_1__INTEGER_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_ELEMENT_ID = com.legend.model.FunctionId.ofAll(ELEMENT_ID__ANY_0_1, ELEMENT_ID__ANY_MANY);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_EQ_AS_WRITTEN = com.legend.model.FunctionId.ofAll(EQ_AS_WRITTEN__ANY_1__ANY_1);
@@ -2814,6 +2835,7 @@ public final class Pure {
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_TYPE_RAISE = com.legend.model.FunctionId.ofAll(TYPE_RAISE__STRING_1__STRING_1__STRING_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_UNLINK = com.legend.model.FunctionId.ofAll(UNLINK__RELATION_1__CLASS_1__COL_SPEC_1__COL_SPEC_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_UPDATE = com.legend.model.FunctionId.ofAll(UPDATE__ACCESSOR_1__FUNCTION_1__FUNC_COL_SPEC_ARRAY_1);
+    public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_VJP = com.legend.model.FunctionId.ofAll(VJP__RELATION_1__FUNC_COL_SPEC_1__COL_SPEC_1, VJP__RELATION_1__FUNC_COL_SPEC_1__COL_SPEC_ARRAY_1, VJP__RELATION_1__FUNC_COL_SPEC_1__COL_SPEC_1__COL_SPEC_1, VJP__RELATION_1__FUNC_COL_SPEC_1__COL_SPEC_ARRAY_1__COL_SPEC_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_WITHOUT = com.legend.model.FunctionId.ofAll(WITHOUT__RELATION_1__COL_SPEC_1, WITHOUT__RELATION_1__COL_SPEC_ARRAY_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_WRITE_INSTANCES = com.legend.model.FunctionId.ofAll(WRITE_INSTANCES__RELATION_1__CLASS_1__COL_SPEC_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_TEST_MAY_EXECUTE_LEGEND_TEST = com.legend.model.FunctionId.ofAll(MAY_EXECUTE_LEGEND_TEST);

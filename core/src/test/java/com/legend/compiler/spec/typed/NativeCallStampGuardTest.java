@@ -52,9 +52,13 @@ class NativeCallStampGuardTest {
             Map.entry("compiler/spec/MatchChecker.java", 2),
             Map.entry("compiler/spec/NavigateChecker.java", 1),
             Map.entry("compiler/spec/ReadChecker.java", 1),
+            // +17 and +1 PROTOTYPE, NOT RULED (2026-12-01, the differentiation slice 5a, register S438): the reverse sweep
+            // builds new calls (the derivative of each node) that no input call stood for, so they carry no stamp
+            Map.entry("compiler/spec/ReverseModeAd.java", 17),
             Map.entry("compiler/spec/TdsDesugars.java", 1),
             Map.entry("compiler/spec/Typer.java", 1),
             Map.entry("compiler/spec/UserCallInliner.java", 3),
+            Map.entry("compiler/spec/VjpChecker.java", 1),
             // 7 -> 6 (2026-11-26, the audit of the equality program's first slice): ONE construction was ADDED (an
             // assert's condition built from the exact declared function, VerdictQueries.declared, which would have
             // read 8) and three were folded into one (declared, native1 and native2 share VerdictQueries.built). The

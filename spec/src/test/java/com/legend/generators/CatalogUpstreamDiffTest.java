@@ -279,7 +279,10 @@ class CatalogUpstreamDiffTest {
     // report for their confirmation
     // 102 -> 103 (2026-11-30, the pricing stack's slice 1; the owner's ruling of 2026-11-15 on PR #107, register S437):
     // meta::legend::lite::erf, the Gaussian error function, user-facing (Pure.LITE_SURFACE); upstream's math package has no erf
-    private static final int NOT_UPSTREAM_MAX = 103;
+    // 103 -> 108 PROTOTYPE, NOT RULED (2026-12-01, the differentiation prototype's slice, register S438):
+    // meta::legend::lite::diff (1 overload) and meta::legend::lite::vjp (4 overloads); upstream has no differentiation.
+    // This pin moves on the owner's word alone; the slice does not land until that ruling.
+    private static final int NOT_UPSTREAM_MAX = 108;
     private static final int MISSING_MAX = 191;
     private static final int UNREADABLE_MAX = 16;
 

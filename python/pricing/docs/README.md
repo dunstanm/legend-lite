@@ -18,6 +18,7 @@ Start with the [design tenets](DESIGN_TENETS.md). These pages describe the code 
 | [architecture/performance.md](architecture/performance.md) | How long a fit and a book's risk take on DuckDB and ClickHouse |
 | [architecture/curves.md](architecture/curves.md) | Curve layers, left-only interpolation, bumps |
 | [architecture/volatility.md](architecture/volatility.md) | Vol clocks, surfaces, swaptions |
+| [architecture/differentiation.md](architecture/differentiation.md) | Derivatives the compiler derives from the pricing code (not ruled) |
 | [testing.md](testing.md) | What runs where |
 | [EXPERIMENTS_AND_ROADMAP.md](EXPERIMENTS_AND_ROADMAP.md) | The slice stack and the prototypes left out of it |
 

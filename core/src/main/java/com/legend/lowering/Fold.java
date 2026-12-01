@@ -678,7 +678,55 @@ final class Fold {
                 worst = computed.get(c.getKey());
             }
         }
-        return growth > Budget.BLOAT ? worst : null;
+        if (growth > Budget.BLOAT) {
+            return worst;
+        }
+        for (SqlSelect.Projection p : written) {
+            if (computed.containsKey(p.expr())) {
+                continue;
+            }
+            String erfDep = erfFoldedComputed(p.expr(), computed);
+            if (erfDep != null) {
+                return erfDep;
+            }
+        }
+        return null;
+    }
+
+    /** If {@code e} evaluates {@link SqlFn#ERF} over a non-trivial expression that references an
+     *  AD-staged tape column ({@code __ad*}) from {@code base}, return that column's name so
+     *  {@code Lowerer} isolates {@code base} and feeds {@code ERF} a simple derived-table column
+     *  on every dialect without altering user-authored query policies (S437). */
+    private static @com.legend.base.Nullable String erfFoldedComputed(
+            SqlExpr e, java.util.Map<SqlExpr, String> computed) {
+        if (e instanceof SqlExpr.Call c && c.fn() == SqlFn.ERF && !c.args().isEmpty()) {
+            String hit = findComputed(c.args().get(0), computed);
+            if (hit != null && hit.startsWith("__ad")) {
+                return hit;
+            }
+        }
+        for (SqlExpr ch : e.children()) {
+            String hit = erfFoldedComputed(ch, computed);
+            if (hit != null) {
+                return hit;
+            }
+        }
+        return null;
+    }
+
+    private static @com.legend.base.Nullable String findComputed(
+            SqlExpr e, java.util.Map<SqlExpr, String> computed) {
+        String direct = computed.get(e);
+        if (direct != null) {
+            return direct;
+        }
+        for (SqlExpr ch : e.children()) {
+            String nested = findComputed(ch, computed);
+            if (nested != null) {
+                return nested;
+            }
+        }
+        return null;
     }
 
     /** Whether {@code s} isolated reads as it did (PR #81's review, 2026-10-30): {@link #overCopied} refuses a fold only

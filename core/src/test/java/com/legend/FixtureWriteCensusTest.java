@@ -95,7 +95,9 @@ class FixtureWriteCensusTest {
      *  3a217086a (#81) into the separation stream, measured by the census's run on the merged tree): both sides' moves
      *  together. 948/950 -> 951 (2026-11-15, merged main cf865632c (#101) into claude/total-wall-e, measured by the
      *  census's run on the merged tree): E's 948 and C4's three (950 - 947), joined. */
-    private static final int CEILING = 951;
+    // 951 -> 953 PROTOTYPE, NOT RULED (2026-12-01, the differentiation slice 5a, register S438): ReverseModeAdTest's
+    // two writes, pinned above with the reason; they leave with the slice if the owner rules against it
+    private static final int CEILING = 953;
 
     /** Each file's literal write sends (2026-11-11, B2c: the baseline as measured). */
     private static final Map<String, Integer> PINNED = Map.ofEntries(
@@ -105,6 +107,9 @@ class FixtureWriteCensusTest {
             Map.entry("core/src/test/java/com/legend/StoreTypesDuckDbTest.java", 2),
             Map.entry("core/src/test/java/com/legend/TabularFunctionTest.java", 3),
             Map.entry("core/src/test/java/com/legend/WireDecidedCellTest.java", 6),
+            // +2 PROTOTYPE, NOT RULED (2026-12-01, the differentiation slice 5a, register S438): vjp over a table whose
+            // columns may be null, which a #TDS literal cannot declare; it goes with the slice if the owner rules against it
+            Map.entry("core/src/test/java/com/legend/compiler/spec/ReverseModeAdTest.java", 2),
             Map.entry("core/src/test/java/com/legend/compiler/spec/UserCallInlinerTest.java", 2),
             Map.entry("core/src/test/java/com/legend/exec/CatalogTurnFailureTest.java", 6),
             Map.entry("core/src/test/java/com/legend/exec/ContainsOverloadTest.java", 2),

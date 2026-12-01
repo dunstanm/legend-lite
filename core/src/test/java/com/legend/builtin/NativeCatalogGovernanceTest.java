@@ -245,7 +245,9 @@ class NativeCatalogGovernanceTest {
         // +1 2026-11-15 (the owner's S437 ruling on PR #107, Pure.Lite.ERF): erf -- native erf on Postgres 16+ and
         // ClickHouse, normal_cdf on Trino, Sun fdlibm / Cody IEEE-754 portable SQL expansion elsewhere; upstream math
         // package stops at exp/log/sqrt/cbrt/trig
-        assertTrue(Pure.LITE_SURFACE.size() <= 11,
+        // 11 -> 13 PROTOTYPE, NOT RULED (2026-12-01, the differentiation prototype's slice, register S438): diff and vjp.
+        // This pin moves on the owner's word alone; the slice does not land until that ruling.
+        assertTrue(Pure.LITE_SURFACE.size() <= 13,
                 "LITE_SURFACE grew: " + Pure.LITE_SURFACE);
         // a fourth set, 11 names (2026-11-28, step 6B's slice 7; the user's words that day, in the slice's plan,
         // docs/records/edition-homework/step-6b/slice-7-PLAN-2026-11-28.md 10.1: "Yes to carrier", "You pick the

@@ -93,6 +93,12 @@ public enum CoreFn {
      *  surface; Pure.Lite.READ, 2026-10-27); {@code $r->read(~[a, b])}, the row's values in several columns, a list
      *  without the columns that have none (2026-11-02). */
     READ("read"),
+    /** {@code diff({x | expr}, point)} &mdash; reverse-mode differentiation of a univariate numeric lambda at
+     *  {@code point} (lite surface; Pure.Lite.DIFF). */
+    DIFF("diff"),
+    /** {@code rel->vjp(~val: r | expr, ~wrt[, ~seed])} &mdash; relational reverse-mode Vector-Jacobian Product
+     *  appending {@code val} and {@code d_<col>} gradient columns (lite surface; Pure.Lite.VJP). */
+    VJP("vjp"),
     /** Relation {@code distinct} / {@code distinct(~[cols])} &mdash; row dedup, optionally narrowing. */
     DISTINCT("distinct"),
     /** Relation {@code concatenate} &mdash; UNION ALL of two same-schema relations. */
@@ -314,6 +320,10 @@ public enum CoreFn {
                 "meta::legend::lite::without"));
         m.put(READ, java.util.Set.of(
                 "meta::legend::lite::read"));
+        m.put(DIFF, java.util.Set.of(
+                "meta::legend::lite::diff"));
+        m.put(VJP, java.util.Set.of(
+                "meta::legend::lite::vjp"));
         m.put(DISTINCT, java.util.Set.of(
                 "meta::pure::functions::collection::distinct",
                 "meta::pure::functions::relation::distinct",
