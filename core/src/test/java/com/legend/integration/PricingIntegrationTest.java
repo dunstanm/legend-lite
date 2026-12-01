@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -19,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -54,6 +56,10 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
                         + "ACCRUAL_START_DATE,ACCRUAL_END_DATE,FIXING_DATE,OBS_START_DATE,OBS_END_DATE,PAY_DATE,"
                         + "DCF,OBS_DCF,NOTIONAL,FIXED_RATE,SPREAD,PAY_RECEIVE");
         m.put("PR_DF_TARGET", "MODEL_ID,SCENARIO_ID,CURVE_ID,TARGET_DATE");
+        m.put("PR_FIXING", "RATE_INDEX,FIXING_DATE,FIXING_RATE");
+        m.put("PR_FIXING_TIME", "RATE_INDEX,FIXING_DATE,FIXING_TS,FIXING_REQUIRED_TS");
+        m.put("PR_OIS_OBS",
+                "TRADE_ID,LEG_ID,CF_IDX,OBS_IDX,ACCRUAL_START_DATE,ACCRUAL_END_DATE,FIXING_DATE,WEIGHT_DCF");
         return m;
     }
 
@@ -98,9 +104,43 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         return String.join("-\n", blocks);
     }
 
+    /** PR_FIXING_TIME for a seed that gives none: one row per (index, fixing date) its coupons and daily observations
+     *  name, by the date rule these fixtures were written to (their scenarios are valued at midnight UTC): a term fixing
+     *  is known, and required, from the start of its fixing date; an overnight one from the start of the next day. The
+     *  product's own times come from each index's convention (python: pricing.market.fixing_times). */
+    private static Map<String, String> withFixingTimes(Map<String, String> tableRows) {
+        if (tableRows.containsKey("PR_FIXING_TIME") || !tableRows.containsKey("PR_CASHFLOW")) {
+            return tableRows;
+        }
+        Map<String, String> indexOf = new LinkedHashMap<>();
+        java.util.TreeSet<String> rows = new java.util.TreeSet<>();
+        for (String line : tableRows.get("PR_CASHFLOW").lines().map(String::trim).filter(l -> !l.isEmpty()).toList()) {
+            String[] c = line.split(",", -1);
+            if (c.length < 10 || c[6].isEmpty()) {
+                continue;
+            }
+            indexOf.put(c[0] + "|" + c[1] + "|" + c[2], c[6]);
+            if (c[9].matches("\\d{4}-\\d{2}-\\d{2}")) {
+                rows.add(c[6] + "," + c[9] + "," + c[9] + " 00:00:00," + c[9] + " 00:00:00");
+            }
+        }
+        for (String line : tableRows.getOrDefault("PR_OIS_OBS", "").lines().map(String::trim).filter(l -> !l.isEmpty()).toList()) {
+            String[] o = line.split(",", -1);
+            String index = o.length < 7 ? null : indexOf.get(o[0] + "|" + o[1] + "|" + o[2]);
+            if (index == null || !o[6].matches("\\d{4}-\\d{2}-\\d{2}")) {
+                continue;
+            }
+            String next = LocalDate.parse(o[6]).plusDays(1).toString();
+            rows.add(index + "," + o[6] + "," + next + " 00:00:00," + next + " 00:00:00");
+        }
+        Map<String, String> seeded = new LinkedHashMap<>(tableRows);
+        seeded.put("PR_FIXING_TIME", rows.isEmpty() ? "" : String.join("\n", rows) + "\n");
+        return seeded;
+    }
+
     private static Lean.Result runSeeded(String basePure, TestBackend backend, Map<String, String> tableRows,
             String query) throws Exception {
-        String escaped = csvBlocks(tableRows).replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n");
+        String escaped = csvBlocks(withFixingTimes(tableRows)).replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n");
         String fullModel = basePure + """
                 ###Connection
                 RelationalDatabaseConnection pricing::TestConn
@@ -137,21 +177,28 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         var ctx = com.legend.Compiler.compileModel(fullModel);
         String cfSql = com.legend.Compiler.query(ctx, "|pricing::cashflowPvs()")
                 .executionPlan("pricing::TestRuntime").answerSql().statement();
-        // Measured 2026-12-01 across the three database lanes (DuckDB / SQLite / H2): 24,202 B / 26,109 B / 29,845 B;
-        // PR_CASHFLOW=4, PR_CURVE_KNOT=4, PR_SCENARIO=4. Down from 49,000 B and 4/7/7 on 2026-11-30 (a shrink): the
-        // flows' discount factors are one set of lookup rows, each distinct date interpolated once.
-        // 2026-12-04, one pin per database; it was 31,000 B for all three. DuckDB down to 26,000, SQLite
-        // down to 28,500, H2 UP to 31,500: its statement measured 31,006 B on the H2 lane that day, six over, after the
-        // discountFactorFacts change of 2026-12-03 (29,845 B before it): the lane was red and the pin had not been moved.
+        // Measured 2026-12-01 (DuckDB / SQLite / H2): 38,304 B / 40,341 B / 46,774 B; table names counted (a refusal's
+        // message names PR_CASHFLOW once): PR_CASHFLOW=5, PR_CURVE_KNOT=4, PR_SCENARIO=7, PR_OIS_OBS=3. Down from
+        // 68,000 B and 7/9/12/3 (a shrink): one set of discount-factor lookups, the lookups reading only a coupon's
+        // last observed day and the coupon's value its whole history.
+        // 2026-12-03, the fixing rule (the owner's ruling: a fixing is read from its time, required from the following
+        // day): each fixing's time is joined for term coupons and for daily observations, the last observed day is
+        // found by that rule (it reads PR_CASHFLOW for the coupon's index, in the lookups, which the query writes
+        // twice: 5 to 7), and one more discount factor is looked up for days accrued but not yet published; the size
+        // and the PR_CASHFLOW pins move up with it
+        // 2026-12-04, one pin per database; it was 59,500 B for all three. DuckDB down to 45,000, SQLite
+        // down to 53,500, H2 down to 54,500: H2 writes the longest statement, and this test runs on
+        // H2's lane again from that day (its line left the lane's floor).
         // Each pin is its database's measured size (2026-12-04), rounded up.
-        assertSizePin(cfSql, backend, Map.of("DuckDB", 26_000, "SQLite", 28_500, "H2", 31_500));
+        assertSizePin(cfSql, backend, Map.of("DuckDB", 45_000, "SQLite", 53_500, "H2", 54_500));
         // 2026-12-03, pricing::discountFactorFacts: how many times the statement reads each table, a ceiling per
         // database at the measured count. A scan is the table's name directly after FROM or JOIN: a refusal's text that
         // names the table, or a column qualified by it, is not one (the earlier pins counted the name anywhere). The
-        // lookup reads curves by MARKET_ID, so the statement reads PR_SCENARIO once less (5 to 4).
-        assertScanCeiling(cfSql, backend, "PR_CASHFLOW", Map.of("DuckDB", 3, "SQLite", 3, "H2", 3));
+        // lookup reads curves by MARKET_ID, so the statement reads PR_SCENARIO once less (8 to 7).
+        assertScanCeiling(cfSql, backend, "PR_CASHFLOW", Map.of("DuckDB", 6, "SQLite", 6, "H2", 6));
         assertScanCeiling(cfSql, backend, "PR_CURVE_KNOT", Map.of("DuckDB", 4, "SQLite", 4, "H2", 4));
-        assertScanCeiling(cfSql, backend, "PR_SCENARIO", Map.of("DuckDB", 4, "SQLite", 4, "H2", 4));
+        assertScanCeiling(cfSql, backend, "PR_SCENARIO", Map.of("DuckDB", 7, "SQLite", 7, "H2", 7));
+        assertScanCeiling(cfSql, backend, "PR_OIS_OBS", Map.of("DuckDB", 3, "SQLite", 3, "H2", 3));
         assertEquals(2, fromClauseScans("select a.PR_T from s.PR_T a join \"PR_T\" b on a.x = b.PR_T where 'PR_T' = PR_T.y", "PR_T"),
                 "a scan is the name after FROM or JOIN, never a column, a literal or a qualifier");
 
@@ -510,6 +557,221 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         double floatRate = (1.0 / p1y - 1.0) + 0.002;
         double expectedHandNpv = 1_000_000.0 * (floatRate - 0.045) * 1.0 * p1y;
         assertEquals(expectedHandNpv, ((Number) handRows.get(0).get(5)).doubleValue(), 1e-8);
+    }
+
+    @Test
+    void testSeasonedFixingsAndOisCompoundingAcrossAllLanes() throws Exception {
+        TestBackend backend = backend();
+        String basePure = loadBasePure();
+
+        LocalDate[] knotDates = {LocalDate.of(2026, 7, 3), LocalDate.of(2027, 1, 2)};
+        double[] rates = {0.040, 0.045};
+        StringBuilder knots = new StringBuilder();
+        appendCurve(knots, "M1", "BASE", "USD_OIS", "LOG_LINEAR_DF", knotDates, rates);
+
+        String fixingsCsv = """
+                USD-TERM-3M,2025-12-30,0.0425
+                USD-SOFR,2025-12-31,0.0410
+                USD-SOFR,2026-01-01,0.0415
+                """;
+        // the coupon's whole daily schedule (observation rows are contract facts; a missing one is MISSING_FIXING):
+        // 2025-12-31 -> 2026-04-02, fixing on the accrual day, weekends only
+        String oisObsCsv = String.join("\n",
+                oisScheduleRows("OIS_PARTIAL", "FLOAT", 0, LocalDate.of(2025, 12, 31), LocalDate.of(2026, 4, 2), 0, Set.of())) + "\n";
+        // T1: seasoned TERM_INDEX (fixingDate 2025-12-30 <= valDate 2026-01-02), spread +0.001
+        // T2: purely future OIS_COMPOUNDED (obsStart 2026-01-02 -> 2026-07-03), telescopes (dfStart/dfEnd - 1)/obsDcf
+        // T3: partially seasoned OIS_COMPOUNDED (obsStart 2025-12-31 < valDate 2026-01-02 < obsEnd 2026-04-02)
+        String cfsCsv = """
+                TERM_SEAS,FLOAT,0,USD,USD,TERM_INDEX,USD-TERM-3M,2026-01-02,2026-04-02,2025-12-30,2026-01-02,2026-04-02,2026-04-02,0.25,0.25,1000000.0,0.0,0.001,1.0
+                OIS_FUT,FLOAT,0,USD,USD,OIS_COMPOUNDED,USD-SOFR,2026-01-02,2026-07-03,,2026-01-02,2026-07-03,2026-07-03,0.5,0.5,1000000.0,0.0,0.0,1.0
+                OIS_PARTIAL,FLOAT,0,USD,USD,OIS_COMPOUNDED,USD-SOFR,2025-12-31,2026-04-02,,2025-12-31,2026-04-02,2026-04-02,0.2555555555555556,0.2555555555555556,1000000.0,0.0,0.0005,1.0
+                """;
+
+        Map<String, String> seeded = new LinkedHashMap<>();
+        seeded.put("PR_SCENARIO", "BASE,2026-01-02,2026-01-02 00:00:00,BASE\n");
+        seeded.put("PR_CURVE_KNOT", knots.toString());
+        seeded.put("PR_DISCOUNT_BINDING", "M1,USD,USD,USD_OIS\n");
+        seeded.put("PR_INDEX_BINDING", "M1,USD-TERM-3M,USD_OIS\nM1,USD-SOFR,USD_OIS\n");
+        seeded.put("PR_CASHFLOW", cfsCsv);
+        seeded.put("PR_FIXING", fixingsCsv);
+        seeded.put("PR_OIS_OBS", oisObsCsv);
+
+        var rows = runSeeded(basePure, backend, seeded, "pricing::cashflowPvs()").rows();
+        Map<String, Double> pvByTrade = new LinkedHashMap<>();
+        for (var r : rows) {
+            pvByTrade.put(String.valueOf(r.get(2)), ((Number) r.get(5)).doubleValue());
+        }
+
+        double pApr2 = refDf(VAL_DATE, knotDates, rates, "LOG_LINEAR_DF", LocalDate.of(2026, 4, 2));
+        double pJul3 = refDf(VAL_DATE, knotDates, rates, "LOG_LINEAR_DF", LocalDate.of(2026, 7, 3));
+
+        double expectedTermSeas = 1_000_000.0 * (0.0425 + 0.001) * 0.25 * pApr2;
+        double expectedOisFut = 1_000_000.0 * (((1.0 / pJul3) - 1.0) / 0.5) * 0.5 * pJul3;
+        double realized = (1.0 + 0.0410 / 360.0) * (1.0 + 0.0415 / 360.0);
+        double obsDcfP = 92.0 / 360.0;
+        double expectedOisPartial = 1_000_000.0 * (((realized * (1.0 / pApr2) - 1.0) / obsDcfP) + 0.0005) * obsDcfP * pApr2;
+
+        assertEquals(expectedTermSeas, pvByTrade.get("TERM_SEAS"), 1e-8);
+        assertEquals(expectedOisFut, pvByTrade.get("OIS_FUT"), 1e-8);
+        assertEquals(expectedOisPartial, pvByTrade.get("OIS_PARTIAL"), 1e-8);
+
+        // Missing historical OIS fixing must fail loudly with MISSING_FIXING
+        Map<String, String> missingOisFixing = new LinkedHashMap<>(seeded);
+        missingOisFixing.put("PR_FIXING", "USD-TERM-3M,2025-12-30,0.0425\nUSD-SOFR,2025-12-31,0.0410\n");
+        assertRefused(() -> runSeeded(basePure, backend, missingOisFixing, "pricing::cashflowPvs()"), "MISSING_FIXING");
+
+        // Seasoned OIS with zero historical PR_OIS_OBS rows (< valuationDate) must fail loudly with MISSING_FIXING
+        Map<String, String> missingOisObs = new LinkedHashMap<>(seeded);
+        missingOisObs.put("PR_OIS_OBS", "");
+        assertRefused(() -> runSeeded(basePure, backend, missingOisObs, "pricing::cashflowPvs()"), "MISSING_FIXING");
+
+        // O1 (lookback without shift, stubStart > valDate), O1 (lockout inside window -> F_proj = 1.0),
+        // O2 (Saturday valuation across long weekend), O3 (deleted first/middle/last realized obs row),
+        // and P2 (duplicate PR_FIXING / PR_OIS_OBS).
+        LocalDate valLookback = LocalDate.of(2026, 1, 8);
+        LocalDate[] lbKnots = {LocalDate.of(2026, 7, 8), LocalDate.of(2027, 1, 8)};
+        StringBuilder lbKnotCsv = new StringBuilder();
+        appendCurve(lbKnotCsv, "M1", "BASE", "USD_OIS", "LOG_LINEAR_DF", lbKnots, rates);
+
+        String lbFixings = """
+                USD-SOFR,2025-12-30,0.0410
+                USD-SOFR,2025-12-31,0.0415
+                USD-SOFR,2026-01-02,0.0420
+                USD-SOFR,2026-01-05,0.0425
+                USD-SOFR,2026-01-06,0.0430
+                USD-SOFR,2026-01-07,0.0435
+                """;
+        // OIS_LB: 2026-01-05 -> 2026-04-06 with lookback-no-shift extending accrualEnd to 2026-01-12 (> valDate 2026-01-08)
+        // OIS_LOCK: 2026-01-05 -> 2026-01-12 with lockout so all 5 rows fix <= 2026-01-07 (< valDate 2026-01-08), stubStart == obsEnd
+        List<String> lbSchedule = oisScheduleRows("OIS_LB", "FLOAT", 0, LocalDate.of(2026, 1, 5), LocalDate.of(2026, 4, 6), 3,
+                Set.of(LocalDate.of(2026, 1, 1)));
+        String lbObs = String.join("\n", lbSchedule) + "\n" + """
+                OIS_LOCK,FLOAT,0,0,2026-01-05,2026-01-06,2026-01-05,0.002777777777777778
+                OIS_LOCK,FLOAT,0,1,2026-01-06,2026-01-07,2026-01-06,0.002777777777777778
+                OIS_LOCK,FLOAT,0,2,2026-01-07,2026-01-08,2026-01-07,0.002777777777777778
+                OIS_LOCK,FLOAT,0,3,2026-01-08,2026-01-09,2026-01-07,0.002777777777777778
+                OIS_LOCK,FLOAT,0,4,2026-01-09,2026-01-12,2026-01-07,0.008333333333333333
+                """;
+        String lbCfs = """
+                OIS_LB,FLOAT,0,USD,USD,OIS_COMPOUNDED,USD-SOFR,2026-01-05,2026-04-06,,2026-01-05,2026-04-06,2026-04-06,0.2527777777777778,0.2527777777777778,1000000.0,0.0,0.0,1.0
+                OIS_LOCK,FLOAT,0,USD,USD,OIS_COMPOUNDED,USD-SOFR,2026-01-05,2026-01-12,,2026-01-05,2026-01-12,2026-01-12,0.019444444444444445,0.019444444444444445,1000000.0,0.0,0.0,1.0
+                """;
+        Map<String, String> lbSeed = new LinkedHashMap<>();
+        lbSeed.put("PR_SCENARIO", "BASE,2026-01-08,2026-01-08 00:00:00,BASE\n");
+        lbSeed.put("PR_CURVE_KNOT", lbKnotCsv.toString());
+        lbSeed.put("PR_DISCOUNT_BINDING", "M1,USD,USD,USD_OIS\n");
+        lbSeed.put("PR_INDEX_BINDING", "M1,USD-SOFR,USD_OIS\n");
+        lbSeed.put("PR_CASHFLOW", lbCfs);
+        lbSeed.put("PR_FIXING", lbFixings);
+        lbSeed.put("PR_OIS_OBS", lbObs);
+
+        var lbRows = runSeeded(basePure, backend, lbSeed, "pricing::cashflowPvs()").rows();
+        Map<String, Double> lbMap = new LinkedHashMap<>();
+        for (var r : lbRows) {
+            lbMap.put(String.valueOf(r.get(2)), ((Number) r.get(5)).doubleValue());
+        }
+        double pJan12 = refDf(valLookback, lbKnots, rates, "LOG_LINEAR_DF", LocalDate.of(2026, 1, 12));
+        double pJan13 = refDf(valLookback, lbKnots, rates, "LOG_LINEAR_DF", LocalDate.of(2026, 1, 13));
+        double pApr6 = refDf(valLookback, lbKnots, rates, "LOG_LINEAR_DF", LocalDate.of(2026, 4, 6));
+        // realised through 2026-01-13: the 01-12 -> 01-13 accrual fixed on 01-07 (0.0435), before the valuation date;
+        // the old fixture left that row out and the curve projected it (review S3, 2026-12-01)
+        double lbReal = (1.0 + 0.0410 / 360.0) * (1.0 + 0.0415 / 360.0) * (1.0 + 0.0420 / 360.0)
+                * (1.0 + 0.0425 / 360.0) * (1.0 + 0.0430 * 3.0 / 360.0) * (1.0 + 0.0435 / 360.0);
+        double expectedLb = 1_000_000.0 * (lbReal * (pJan13 / pApr6) - 1.0) * pApr6;
+        double lockReal = (1.0 + 0.0425 / 360.0) * (1.0 + 0.0430 / 360.0) * (1.0 + 0.0435 / 360.0)
+                * (1.0 + 0.0435 / 360.0) * (1.0 + 0.0435 * 3.0 / 360.0);
+        double expectedLock = 1_000_000.0 * (lockReal - 1.0) * pJan12;
+        assertEquals(expectedLb, lbMap.get("OIS_LB"), 1e-7);
+        assertEquals(expectedLock, lbMap.get("OIS_LOCK"), 1e-7);
+
+        // O2: Saturday valuation (2026-01-17) over MLK weekend [2026-01-16, 2026-01-20)
+        LocalDate valSat = LocalDate.of(2026, 1, 17);
+        LocalDate[] satKnots = {LocalDate.of(2026, 7, 17), LocalDate.of(2027, 1, 17)};
+        StringBuilder satKnotCsv = new StringBuilder();
+        appendCurve(satKnotCsv, "M1", "BASE", "USD_OIS", "LOG_LINEAR_DF", satKnots, rates);
+        Map<String, String> satSeed = new LinkedHashMap<>(lbSeed);
+        satSeed.put("PR_SCENARIO", "BASE,2026-01-17,2026-01-17 00:00:00,BASE\n");
+        satSeed.put("PR_CURVE_KNOT", satKnotCsv.toString());
+        satSeed.put("PR_FIXING", "USD-SOFR,2026-01-15,0.0410\nUSD-SOFR,2026-01-16,0.0420\n");
+        satSeed.put("PR_OIS_OBS", String.join("\n",
+                oisScheduleRows("OIS_SAT", "FLOAT", 0, LocalDate.of(2026, 1, 15), LocalDate.of(2026, 4, 15), 0,
+                        Set.of(LocalDate.of(2026, 1, 19)))) + "\n");
+        satSeed.put("PR_CASHFLOW",
+                "OIS_SAT,FLOAT,0,USD,USD,OIS_COMPOUNDED,USD-SOFR,2026-01-15,2026-04-15,,2026-01-15,2026-04-15,2026-04-15,0.25,0.25,1000000.0,0.0,0.0,1.0\n");
+        var satRows = runSeeded(basePure, backend, satSeed, "pricing::cashflowPvs()").rows();
+        assertEquals(1, satRows.size());
+        double pJan20 = refDf(valSat, satKnots, rates, "LOG_LINEAR_DF", LocalDate.of(2026, 1, 20));
+        double pApr15 = refDf(valSat, satKnots, rates, "LOG_LINEAR_DF", LocalDate.of(2026, 4, 15));
+        double satReal = (1.0 + 0.0410 / 360.0) * (1.0 + 0.0420 * 4.0 / 360.0);
+        double expectedSat = 1_000_000.0 * (satReal * (pJan20 / pApr15) - 1.0) * pApr15;
+        assertEquals(expectedSat, ((Number) satRows.get(0).get(5)).doubleValue(), 1e-7);
+
+        // O3 and S3: a schedule with any row missing fails with MISSING_FIXING -- the first, a middle or the last
+        // realised row (0, 1, 5: 01-12 -> 01-13 fixes 01-07), and a future row too (10), whose fixing is not known yet
+        for (int dropIdx : new int[]{0, 1, 5, 10}) {
+            StringBuilder kept = new StringBuilder();
+            for (int k = 0; k < lbSchedule.size(); k++) {
+                if (k != dropIdx) {
+                    kept.append(lbSchedule.get(k)).append('\n');
+                }
+            }
+            Map<String, String> dropped = new LinkedHashMap<>(lbSeed);
+            dropped.put("PR_OIS_OBS", kept.toString() + String.join("\n", lbObs.lines().filter(l -> l.trim().startsWith("OIS_LOCK")).toList()) + "\n");
+            assertRefused(() -> runSeeded(basePure, backend, dropped, "pricing::cashflowPvs()"), "MISSING_FIXING");
+        }
+
+        // P2: duplicate PR_FIXING / PR_OIS_OBS PK refused
+        Map<String, String> dupFix = new LinkedHashMap<>(satSeed);
+        dupFix.put("PR_FIXING", satSeed.get("PR_FIXING") + "USD-SOFR,2026-01-15,0.0999\n");
+        assertDuplicatePkRefused(() -> runSeeded(basePure, backend, dupFix, "pricing::cashflowPvs()"));
+        Map<String, String> dupObs = new LinkedHashMap<>(satSeed);
+        dupObs.put("PR_OIS_OBS", satSeed.get("PR_OIS_OBS")
+                + "OIS_SAT,FLOAT,0,0,2026-01-15,2026-01-16,2026-01-15,0.002777777777777778\n");
+        assertDuplicatePkRefused(() -> runSeeded(basePure, backend, dupObs, "pricing::cashflowPvs()"));
+    }
+
+    /** A coupon's daily OIS observation schedule as PR_OIS_OBS rows: one accrual per business day (Monday to Friday
+     *  less {@code holidays}) from {@code start} to {@code end}, the fixing {@code lookbackBdays} business days before
+     *  the accrual start, the weight ACT/360. The rows are contract facts, so every period is rolled. */
+    private static List<String> oisScheduleRows(String tradeId, String legId, int cfIdx, LocalDate start, LocalDate end,
+            int lookbackBdays, Set<LocalDate> holidays) {
+        List<String> rows = new ArrayList<>();
+        LocalDate d = start;
+        int idx = 0;
+        while (d.isBefore(end)) {
+            LocalDate next = nextBusinessDay(d, holidays);
+            if (next.isAfter(end)) {
+                next = end;
+            }
+            LocalDate fixing = d;
+            for (int i = 0; i < lookbackBdays; i++) {
+                fixing = previousBusinessDay(fixing, holidays);
+            }
+            double weight = ChronoUnit.DAYS.between(d, next) / 360.0;
+            rows.add(String.format(Locale.ROOT, "%s,%s,%d,%d,%s,%s,%s,%.18f", tradeId, legId, cfIdx, idx++, d, next, fixing, weight));
+            d = next;
+        }
+        return rows;
+    }
+
+    private static boolean isBusinessDay(LocalDate d, Set<LocalDate> holidays) {
+        return d.getDayOfWeek() != DayOfWeek.SATURDAY && d.getDayOfWeek() != DayOfWeek.SUNDAY && !holidays.contains(d);
+    }
+
+    private static LocalDate nextBusinessDay(LocalDate d, Set<LocalDate> holidays) {
+        LocalDate n = d.plusDays(1);
+        while (!isBusinessDay(n, holidays)) {
+            n = n.plusDays(1);
+        }
+        return n;
+    }
+
+    private static LocalDate previousBusinessDay(LocalDate d, Set<LocalDate> holidays) {
+        LocalDate n = d.minusDays(1);
+        while (!isBusinessDay(n, holidays)) {
+            n = n.minusDays(1);
+        }
+        return n;
     }
 
     private static void appendCurve(StringBuilder sb, String modelId, String scenId, String curveId,

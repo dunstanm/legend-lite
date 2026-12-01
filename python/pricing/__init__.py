@@ -21,12 +21,18 @@ from pricing.dates.schedule import (
     year_fraction,
 )
 from pricing.engines.pure_runner import PricingRefusal, run_pure_cashflow_pvs, run_pure_discount_factors
-from pricing.instruments.rates import SwapSpec, expand_swap_to_cashflows
-from pricing.instruments.rows import CashflowRow
+from pricing.instruments.rates import (
+    OisSwapSpec,
+    SwapSpec,
+    expand_ois_swap_to_cashflows,
+    expand_swap_to_cashflows,
+)
+from pricing.instruments.rows import CashflowRow, OisObsRow
 from pricing.market.data import (
     CurveKnot,
     DfTarget,
     DiscountBinding,
+    FixingRow,
     IndexBinding,
     MarketData,
     ScenarioRow,
@@ -85,9 +91,12 @@ __all__ = [
     "DEFAULT_MODEL_ID",
     "DfTarget",
     "DiscountBinding",
+    "FixingRow",
     "IndexBinding",
     "JointCalendar",
     "MarketData",
+    "OisObsRow",
+    "OisSwapSpec",
     "PricingRefusal",
     "RATE_INDEX_CONVENTIONS",
     "RateIndexConvention",
@@ -106,6 +115,7 @@ __all__ = [
     "default_ois_index",
     "default_term_index",
     "discount_curve_symbol",
+    "expand_ois_swap_to_cashflows",
     "expand_swap_to_cashflows",
     "get_index_convention",
     "load_calendars_from_pure",

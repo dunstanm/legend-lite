@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from pricing.engines.pure_runner import run_pure_cashflow_pvs
-from pricing.instruments.rows import CashflowRow
+from pricing.instruments.rows import CashflowRow, OisObsRow
 from pricing.market.data import MarketData
 from pricing.market.param_maps import CurveZeroRateMap
 from pricing.market.params import ScenarioValues, restrict_to_models
@@ -25,12 +25,14 @@ CrossPair = tuple[str, str]
 _BP = 1e-4
 
 
-def cashflow_pv_values(cashflows: Sequence[CashflowRow], *, pricing_dir: Path | None = None) -> ScenarioValues:
+def cashflow_pv_values(
+    cashflows: Sequence[CashflowRow], *, ois_obs: Sequence[OisObsRow] = (), pricing_dir: Path | None = None
+) -> ScenarioValues:
     """The values :func:`~pricing.risk.sensitivities.run_sensitivities` moves, for cashflow trades: each scenario's
     PVs from one ``pricing::cashflowPvs()`` run, keyed ``(model_id, trade_id, ccy, csa)``."""
 
     def values(market: MarketData, scenario_ids: Sequence[str]) -> dict[str, dict[Any, float]]:
-        pvs = run_pure_cashflow_pvs(cashflows, market, pricing_dir=pricing_dir)
+        pvs = run_pure_cashflow_pvs(cashflows, market, ois_obs=ois_obs, pricing_dir=pricing_dir)
         out: dict[str, dict[Any, float]] = {sid: {} for sid in scenario_ids}
         for (model, sid, trade, ccy, csa), pv in pvs.items():
             if sid in out:
@@ -77,6 +79,7 @@ def run_risk_report(
     base_scenario_id: str = "BASE",
     curve_ids: Sequence[str] | None = None,
     model_ids: Sequence[str] | None = None,
+    ois_obs: Sequence[OisObsRow] = (),
     pricing_dir: Path | None = None,
 ) -> RiskReport:
     """PV, parallel DV01 and gamma, key-rate DV01 (and gamma) and cross gamma, in one batched Pure run.
@@ -96,7 +99,7 @@ def run_risk_report(
     risk = run_sensitivities(
         knots,
         market,
-        cashflow_pv_values(cashflows, pricing_dir=pricing_dir),
+        cashflow_pv_values(cashflows, ois_obs=ois_obs, pricing_dir=pricing_dir),
         directions=directions,
         scenario_id=base_scenario_id,
         bump=b * _BP,

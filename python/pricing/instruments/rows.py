@@ -65,3 +65,41 @@ class CashflowRow:
             "SPREAD": self.spread,
             "PAY_RECEIVE": self.pay_receive,
         }
+
+
+@dataclass(frozen=True, slots=True)
+class OisObsRow:
+    """One daily compounding weight/observation row matching ``PR_OIS_OBS``."""
+
+    trade_id: str
+    leg_id: str
+    cf_idx: int
+    obs_idx: int
+    accrual_start_date: date
+    accrual_end_date: date
+    fixing_date: date
+    weight_dcf: float
+
+    def __post_init__(self) -> None:
+        if self.accrual_end_date <= self.accrual_start_date:
+            raise ValueError(
+                f"accrual_end_date ({self.accrual_end_date}) must be > accrual_start_date ({self.accrual_start_date})"
+            )
+        if self.fixing_date > self.accrual_start_date:
+            raise ValueError(
+                f"fixing_date ({self.fixing_date}) must be <= accrual_start_date ({self.accrual_start_date})"
+            )
+        if require_finite("weight_dcf", self.weight_dcf) <= 0.0:
+            raise ValueError(f"weight_dcf must be > 0, got {self.weight_dcf}")
+
+    def to_record(self) -> dict[str, object]:
+        return {
+            "TRADE_ID": self.trade_id,
+            "LEG_ID": self.leg_id,
+            "CF_IDX": self.cf_idx,
+            "OBS_IDX": self.obs_idx,
+            "ACCRUAL_START_DATE": self.accrual_start_date,
+            "ACCRUAL_END_DATE": self.accrual_end_date,
+            "FIXING_DATE": self.fixing_date,
+            "WEIGHT_DCF": self.weight_dcf,
+        }

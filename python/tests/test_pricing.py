@@ -22,15 +22,18 @@ from pricing import (
     DEFAULT_MODEL_ID,
     DfTarget,
     DiscountBinding,
+    FixingRow,
     IndexBinding,
     JointCalendar,
     MarketData,
+    OisSwapSpec,
     ScenarioRow,
     SwapSpec,
     add_months,
     build_leg_schedule,
     calendars_from_cc_tables,
     discount_curve_symbol,
+    expand_ois_swap_to_cashflows,
     expand_swap_to_cashflows,
     get_index_convention,
     load_calendars_from_pure,
@@ -227,7 +230,7 @@ class PricingRefusalTest(unittest.TestCase):
             self.assertEqual(str(caught.exception), "DUPLICATE_KEY: PR_CASHFLOW T/FIXED/0")
             with self.assertRaises(PricingRefusal) as caught:
                 run_pure_cashflow_pvs([self._fixed()], bound_twice)
-            self.assertEqual(str(caught.exception), "DUPLICATE_KEY: a scenario, binding or market row repeats, for T/FIXED/0")
+            self.assertEqual(str(caught.exception), "DUPLICATE_KEY: a scenario, binding, market or fixing row repeats, for T/FIXED/0")
             # a scenario id loaded twice, its two rows naming different markets: the lookup refuses the key (it once
             # answered a blend of the two), and so does the pricer, each by name
             from pricing.market.data import ScenarioRow
@@ -539,14 +542,24 @@ class PureRatesPricingIntegrationTest(unittest.TestCase):
             index_bindings=idx_bindings,
         )
 
-        # Verify seasoned swap (fixingDate == val_date) triggers MISSING_FIXING when fixing is absent
+        # A term coupon whose fixing date is the valuation date, with no fixing supplied: still projected that day (a
+        # fixing arrives a little after its time), and MISSING_FIXING from the following day (the fixing rule, 2026-12-03)
         seasoned_cfs = expand_swap_to_cashflows(
             SwapSpec("SW_SEASONED", "USD", dt.date(2026, 1, 6), mat, 10_000_000.0, fixed_rate=0.04, csa="USD", rate_index="USD-TERM-3M"),
             calendars=self.calendars,
             valuation_date=val_date,
         )
+        same_day = run_pure_cashflow_pvs(seasoned_cfs, market)
+        self.assertTrue(same_day and all(math.isfinite(v) for v in same_day.values()))
+        following = val_date + dt.timedelta(days=1)
+        next_day_market = MarketData(
+            scenarios=(ScenarioRow("BASE", following), ScenarioRow("UP10", following)),
+            curve_knots=knots_base,
+            discount_bindings=bindings,
+            index_bindings=idx_bindings,
+        )
         with self.assertRaisesRegex(Exception, "MISSING_FIXING"):
-            run_pure_cashflow_pvs(seasoned_cfs, market)
+            run_pure_cashflow_pvs(seasoned_cfs, next_day_market)
 
         # Unseasoned TERM_INDEX (fixingDate > val_date) whose observation period started before val_date fails loudly
         past_start_unseasoned = CashflowRow(
@@ -612,17 +625,6 @@ class PureRatesPricingIntegrationTest(unittest.TestCase):
         eur_pvs = run_pure_cashflow_pvs(eur_csa_cfs, market)
         self.assertIn(("M1", "BASE", "SW_EUR_CSA", "USD", "EUR"), eur_pvs)
         self.assertNotAlmostEqual(eur_pvs[("M1", "BASE", "SW_EUR_CSA", "USD", "EUR")], base_m1, places=2)
-
-    def test_multi_dialect_sql_compilation_and_sizes(self) -> None:
-        dialects = ("DuckDB", "H2", "SQLite", "Postgres", "Snowflake", "BigQuery", "Databricks", "ClickHouse", "Trino")
-        sizes: dict[str, int] = {}
-        for d in dialects:
-            sql = compile_pricing_sql("pricing::cashflowPvs()", d)
-            self.assertIn("pr_cashflow", sql.lower(), f"Missing PR_CASHFLOW scan for dialect {d}")
-            sizes[d] = len(sql.encode("utf-8"))
-        self.assertLess(sizes["DuckDB"], 40_000, f"DuckDB SQL grew unexpectedly: {sizes}")
-        self.assertLess(sizes["SQLite"], 41_000, f"SQLite SQL grew unexpectedly: {sizes}")
-        self.assertLess(sizes["H2"], 49_000, f"H2 SQL grew unexpectedly: {sizes}")
 
     def test_rolling_guards_duplicate_keys_calendars_and_hand_computed_pv(self) -> None:
         # P1 at rolling + float_freq vs index tenor mismatch + CashflowRow validation
@@ -719,6 +721,9 @@ class PureRatesPricingIntegrationTest(unittest.TestCase):
                 frames.register("PR_DISCOUNT_BINDING", _rows_to_table((b.to_record() for b in (*base_mkt.discount_bindings, DiscountBinding("USD", "USD_OIS", "EUR", "M1"))), schemas["PR_DISCOUNT_BINDING"]))
                 frames.register("PR_INDEX_BINDING", _rows_to_table((b.to_record() for b in base_mkt.index_bindings), schemas["PR_INDEX_BINDING"]))
                 frames.register("PR_CASHFLOW", _rows_to_table((c.to_record() for c in dup_rows), schemas["PR_CASHFLOW"]))
+                frames.register("PR_FIXING", _rows_to_table([], schemas["PR_FIXING"]))
+                frames.register("PR_FIXING_TIME", _rows_to_table([], schemas["PR_FIXING_TIME"]))
+                frames.register("PR_OIS_OBS", _rows_to_table([], schemas["PR_OIS_OBS"]))
                 with frames.serving():
                     with self.assertRaisesRegex(Exception, "DUPLICATE_KEY"):
                         frames.run(plan)
@@ -730,6 +735,24 @@ class PureRatesPricingIntegrationTest(unittest.TestCase):
         p1y = math.exp(-0.05 * 365.0 / 365.0)
         expected = 1_000_000.0 * (((1.0 / p1y - 1.0) + 0.002) - 0.045) * 1.0 * p1y
         self.assertAlmostEqual(pvs[("M1", "BASE", "HAND1", "USD", "USD")], expected, places=7)
+
+    def test_multi_dialect_sql_compilation_and_sizes(self) -> None:
+        dialects = ("DuckDB", "H2", "SQLite", "Postgres", "Snowflake", "BigQuery", "Databricks", "ClickHouse", "Trino")
+        sizes: dict[str, int] = {}
+        for d in dialects:
+            sql = compile_pricing_sql("pricing::cashflowPvs()", d)
+            self.assertIn("pr_cashflow", sql.lower(), f"Missing PR_CASHFLOW scan for dialect {d}")
+            sizes[d] = len(sql.encode("utf-8"))
+        # Measured SQL sizes (2026-12-01): DuckDB 38,326 B, SQLite 40,363 B, H2 46,796 B (was 50,723 / 52,426 / 63,460)
+        # 2026-12-03, the fixing rule (the owner's ruling: a fixing is read from its time, required from the following
+        # day): the query joins each fixing's time for term coupons and for daily observations, and looks up one more
+        # discount factor for days accrued but not yet published; the pins move up with it
+        # 2026-12-03, pricing::discountFactorFacts (a refusal is data, raised where its answer is joined back; a
+        # cashflow's key is counted before the lookup; a scenario loaded twice is refused by the lookup): measured
+        # DuckDB 43,520 to 44,325 B, SQLite 51,574 to 52,755 B, H2 52,871 to 53,678 B; the pins move from 44,500 / 52,500 / 54,000 with it
+        self.assertLess(sizes["DuckDB"], 45_000, f"DuckDB SQL grew unexpectedly: {sizes}")
+        self.assertLess(sizes["SQLite"], 53_500, f"SQLite SQL grew unexpectedly: {sizes}")
+        self.assertLess(sizes["H2"], 54_500, f"H2 SQL grew unexpectedly: {sizes}")
 
 
 class StencilRiskTest(unittest.TestCase):
@@ -865,6 +888,373 @@ class StencilRiskTest(unittest.TestCase):
             chain_to_inputs({k2_name: 1.0}, {k0_name: {}})
         with self.assertRaisesRegex(KeyError, "NO_SUCH_MODEL"):
             run_risk_report(zc_cf, market, model_ids=["NO_SUCH_MODEL"], include_kr01=False)
+
+
+class FixingsAndOisTest(unittest.TestCase):
+    """Verify PR_FIXING, PR_OIS_OBS, seasoned TERM_INDEX, and G10 compounded OIS swaps."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        tables = generate_cc_tables(calendars=("USNY", "US_SOFR", "TARGET", "GBLO"), start_year=2025, end_year=2030)
+        cls.calendars = load_calendars_from_pure(tables["CC_CALENDAR"], tables["CC_HOLIDAY"])
+
+    def test_seasoned_term_swap_and_future_ois_swaps_g10(self) -> None:
+        val_date = dt.date(2026, 1, 8)
+        knots = (
+            CurveKnot("USD_OIS", 0, dt.date(2026, 7, 8), 0.041, "LOG_LINEAR_DF", "BASE", "M1"),
+            CurveKnot("USD_OIS", 1, dt.date(2027, 1, 8), 0.044, "LOG_LINEAR_DF", "BASE", "M1"),
+            CurveKnot("USD_OIS", 2, dt.date(2028, 1, 8), 0.047, "LOG_LINEAR_DF", "BASE", "M1"),
+            CurveKnot("EUR_OIS", 0, dt.date(2027, 1, 8), 0.032, "LOG_LINEAR_DF", "BASE", "M1"),
+            CurveKnot("EUR_OIS", 1, dt.date(2028, 1, 8), 0.034, "LOG_LINEAR_DF", "BASE", "M1"),
+            CurveKnot("GBP_OIS", 0, dt.date(2027, 1, 8), 0.045, "LOG_LINEAR_DF", "BASE", "M1"),
+            CurveKnot("GBP_OIS", 1, dt.date(2028, 1, 8), 0.046, "LOG_LINEAR_DF", "BASE", "M1"),
+        )
+        fixings = (FixingRow("USD-TERM-3M", dt.date(2026, 1, 6), 0.0432),)
+        market = MarketData(
+            scenarios=(ScenarioRow("BASE", val_date),),
+            curve_knots=knots,
+            discount_bindings=(
+                DiscountBinding("USD", "USD_OIS", "USD", "M1"),
+                DiscountBinding("EUR", "EUR_OIS", "EUR", "M1"),
+                DiscountBinding("GBP", "GBP_OIS", "GBP", "M1"),
+            ),
+            index_bindings=(
+                IndexBinding("USD-TERM-3M", "USD_OIS", "M1"),
+                IndexBinding("USD-SOFR", "USD_OIS", "M1"),
+                IndexBinding("EUR-ESTR", "EUR_OIS", "M1"),
+                IndexBinding("GBP-SONIA", "GBP_OIS", "M1"),
+            ),
+            fixings=fixings,
+        )
+
+        # Seasoned 3M IRS started 2026-01-08 with fixingDate 2026-01-06 <= val_date 2026-01-08
+        irs_cfs = expand_swap_to_cashflows(
+            SwapSpec("IRS_SEAS", "USD", dt.date(2026, 1, 8), dt.date(2027, 1, 8), 1_000_000.0, 0.042, rate_index="USD-TERM-3M"),
+            calendars=self.calendars,
+            valuation_date=val_date,
+        )
+        irs_pvs = run_pure_cashflow_pvs(irs_cfs, market)
+        self.assertIn(("M1", "BASE", "IRS_SEAS", "USD", "USD"), irs_pvs)
+
+        # Future SOFR, ESTR, SONIA OIS swaps (starting 2026-01-12 > val_date)
+        sofr_cfs, sofr_obs = expand_ois_swap_to_cashflows(
+            OisSwapSpec("OIS_USD", "USD", dt.date(2026, 1, 12), dt.date(2028, 1, 12), 5_000_000.0, 0.043, lookback_days=2),
+            calendars=self.calendars,
+            valuation_date=val_date,
+        )
+        self.assertNotEqual(sofr_obs, ())  # observation rows are contract facts: rolled for future periods too
+        _, none_obs = expand_ois_swap_to_cashflows(
+            OisSwapSpec("OIS_USD", "USD", dt.date(2026, 1, 12), dt.date(2028, 1, 12), 5_000_000.0, 0.043, lookback_days=2),
+            calendars=self.calendars,
+            valuation_date=val_date,
+            emit_all_obs=False,
+        )
+        self.assertEqual(none_obs, ())  # by explicit choice a future coupon telescopes without rows
+        estr_cfs, estr_obs = expand_ois_swap_to_cashflows(
+            OisSwapSpec("OIS_EUR", "EUR", dt.date(2026, 1, 12), dt.date(2028, 1, 12), 5_000_000.0, 0.033),
+            calendars=self.calendars,
+            valuation_date=val_date,
+        )
+        sonia_cfs, sonia_obs = expand_ois_swap_to_cashflows(
+            OisSwapSpec("OIS_GBP", "GBP", dt.date(2026, 1, 12), dt.date(2028, 1, 12), 5_000_000.0, 0.045),
+            calendars=self.calendars,
+            valuation_date=val_date,
+        )
+        pvs = run_pure_cashflow_pvs(sofr_cfs + estr_cfs + sonia_cfs, market, ois_obs=sofr_obs + estr_obs + sonia_obs)
+        self.assertIn(("M1", "BASE", "OIS_USD", "USD", "USD"), pvs)
+        self.assertIn(("M1", "BASE", "OIS_EUR", "EUR", "EUR"), pvs)
+        self.assertIn(("M1", "BASE", "OIS_GBP", "GBP", "GBP"), pvs)
+
+    def test_partially_fixed_sofr_ois_lookback_and_risk_stencil(self) -> None:
+        val_date = dt.date(2026, 1, 15)
+        eff = dt.date(2026, 1, 12)
+        mat = dt.date(2026, 4, 13)
+        ois_cfs, ois_obs = expand_ois_swap_to_cashflows(
+            OisSwapSpec(
+                "OIS_PARTIAL",
+                "USD",
+                eff,
+                mat,
+                10_000_000.0,
+                fixed_rate=0.04,
+                fixed_freq="1Y",
+                float_freq="1Y",
+                lookback_days=2,
+                observation_shift=True,
+                lockout_days=1,
+            ),
+            calendars=self.calendars,
+            valuation_date=val_date,
+        )
+        self.assertGreater(len(ois_obs), 50)
+        hist_obs = [o for o in ois_obs if o.fixing_date < val_date]
+        self.assertGreaterEqual(len(hist_obs), 3)
+
+        fixings = tuple(
+            FixingRow("USD-SOFR", d, 0.0415 + 0.0002 * i)
+            for i, d in enumerate(sorted({o.fixing_date for o in hist_obs}))
+        )
+        market = MarketData(
+            scenarios=(ScenarioRow("BASE", val_date),),
+            curve_knots=(
+                CurveKnot("USD_OIS", 0, dt.date(2026, 7, 15), 0.042, "LOG_LINEAR_DF", "BASE", "M1"),
+                CurveKnot("USD_OIS", 1, dt.date(2027, 1, 15), 0.045, "LOG_LINEAR_DF", "BASE", "M1"),
+            ),
+            discount_bindings=(DiscountBinding("USD", "USD_OIS", "USD", "M1"),),
+            index_bindings=(IndexBinding("USD-SOFR", "USD_OIS", "M1"),),
+            fixings=fixings,
+        )
+        pvs = run_pure_cashflow_pvs(ois_cfs, market, ois_obs=ois_obs)
+
+        fix_map = {f.fixing_date: f.fixing_rate for f in fixings}
+        realized = 1.0
+        for o in hist_obs:
+            realized *= 1.0 + fix_map[o.fixing_date] * o.weight_dcf
+        flt_row = [r for r in ois_cfs if r.coupon_type == "OIS_COMPOUNDED"][0]
+        fix_row = [r for r in ois_cfs if r.coupon_type == "FIXED"][0]
+        dfs = run_pure_discount_factors(
+            market,
+            [DfTarget("USD_OIS", flt_row.obs_end_date, "BASE", "M1"), DfTarget("USD_OIS", flt_row.pay_date, "BASE", "M1")],
+        )
+        df_end = dfs[("M1", "BASE", "USD_OIS", flt_row.obs_end_date)]
+        df_pay = dfs[("M1", "BASE", "USD_OIS", flt_row.pay_date)]
+        expected_flt = 10_000_000.0 * ((realized / df_end - 1.0) / flt_row.obs_dcf) * flt_row.dcf * df_pay
+        expected_fix = -10_000_000.0 * 0.04 * fix_row.dcf * df_pay
+        self.assertAlmostEqual(pvs[("M1", "BASE", "OIS_PARTIAL", "USD", "USD")], expected_flt + expected_fix, places=6)
+
+        # Risk stencil over seasoned OIS runs cleanly end-to-end (payer swap has positive DV01)
+        risk = run_risk_report(ois_cfs, market, ois_obs=ois_obs)
+        self.assertGreater(risk.trades[("M1", "OIS_PARTIAL", "USD", "USD")].parallel_dv01, 0.0)
+
+        # P2: duplicate PR_FIXING and PR_OIS_OBS refused
+        with self.assertRaisesRegex(ValueError, "DUPLICATE_KEY"):
+            run_pure_cashflow_pvs(
+                ois_cfs,
+                MarketData(market.scenarios, market.curve_knots, market.discount_bindings, market.index_bindings, fixings + (fixings[0],)),
+                ois_obs=ois_obs,
+            )
+        with self.assertRaisesRegex(ValueError, "DUPLICATE_KEY"):
+            run_pure_cashflow_pvs(ois_cfs, market, ois_obs=ois_obs + (ois_obs[0],))
+
+    def test_a_fixing_is_read_from_its_time_and_required_from_the_following_day(self) -> None:
+        # The fixing rule (the owner, 2026-12-03), stepped through a day: before the fixing time the coupon is projected
+        # off the curve, whether or not a fixing is in the table (no look-ahead); from the fixing time a supplied fixing
+        # is used; with none supplied the coupon is still projected until the following day; from then it is missing
+        from zoneinfo import ZoneInfo
+
+        from pricing.market.fixing_times import fixing_time_row
+
+        def utc(y: int, m: int, d: int, hh: int, mm: int, zone: str) -> dt.datetime:
+            return dt.datetime(y, m, d, hh, mm, tzinfo=ZoneInfo(zone)).astimezone(dt.UTC).replace(tzinfo=None)
+
+        knots = (
+            CurveKnot("USD_OIS", 0, dt.date(2026, 7, 8), 0.041, "LOG_LINEAR_DF", "BASE", "M1"),
+            CurveKnot("USD_OIS", 1, dt.date(2027, 1, 8), 0.044, "LOG_LINEAR_DF", "BASE", "M1"),
+        )
+
+        def market(valuation_date: dt.date, as_of: dt.datetime, fixings: tuple) -> MarketData:
+            return MarketData(
+                scenarios=(ScenarioRow("BASE", valuation_date, as_of),),
+                curve_knots=knots,
+                discount_bindings=(DiscountBinding("USD", "USD_OIS", "USD", "M1"),),
+                index_bindings=(IndexBinding("USD-TERM-3M", "USD_OIS", "M1"), IndexBinding("USD-SOFR", "USD_OIS", "M1")),
+                fixings=fixings,
+            )
+
+        def both(cfs, mkt, obs=()):
+            pure = run_pure_cashflow_pvs(cfs, mkt, ois_obs=obs)
+            return next(iter(pure.values()))
+
+        # --- a term coupon fixing on Thursday 2026-01-08 (Term SOFR: 05:00 Chicago that day)
+        fix_day = dt.date(2026, 1, 8)
+        term = CashflowRow(
+            "TERM", "FLOAT", 0, "USD", "USD", "TERM_INDEX", "USD-TERM-3M", dt.date(2026, 1, 12), dt.date(2026, 4, 13),
+            fix_day, dt.date(2026, 1, 12), dt.date(2026, 4, 13), dt.date(2026, 4, 13), 0.25, 0.25, 10_000_000.0, 0.0, 0.0, 1.0,
+        )
+        self.assertEqual(fixing_time_row("USD-TERM-3M", fix_day).fixing_ts, utc(2026, 1, 8, 5, 0, "America/Chicago"))
+        high = (FixingRow("USD-TERM-3M", fix_day, 0.0900),)  # far from the curve's forward, so reading it shows
+        before, after = utc(2026, 1, 8, 4, 0, "America/Chicago"), utc(2026, 1, 8, 6, 0, "America/Chicago")
+        projected = both([term], market(fix_day, before, ()))
+        self.assertAlmostEqual(both([term], market(fix_day, before, high)), projected, places=6)  # supplied early: not read
+        fixed = both([term], market(fix_day, after, high))
+        p_pay = math.exp(-0.041 * (term.pay_date - fix_day).days / 365.0)  # flat at the first knot's rate before it
+        self.assertAlmostEqual(fixed, 10_000_000.0 * 0.09 * 0.25 * p_pay, places=6)
+        self.assertGreater(fixed, 1.5 * projected)
+        self.assertAlmostEqual(both([term], market(fix_day, after, ())), projected, places=6)  # due, not supplied: projected
+        next_day = dt.date(2026, 1, 9)
+        with self.assertRaisesRegex(Exception, "MISSING_FIXING"):
+            run_pure_cashflow_pvs([term], market(next_day, utc(2026, 1, 9, 9, 0, "America/New_York"), ()))
+
+        # --- an overnight coupon: Wednesday 2026-01-07's SOFR is published Thursday 08:00 New York
+        cfs, obs = expand_ois_swap_to_cashflows(
+            OisSwapSpec("OIS", "USD", dt.date(2026, 1, 5), dt.date(2026, 4, 6), 10_000_000.0, fixed_rate=0.04, fixed_freq="1Y", float_freq="1Y"),
+            calendars=self.calendars,
+        )
+        history = tuple(FixingRow("USD-SOFR", d, 0.0410) for d in (dt.date(2026, 1, 5), dt.date(2026, 1, 6)))
+        wednesday = (FixingRow("USD-SOFR", dt.date(2026, 1, 7), 0.0900),)
+        thursday = dt.date(2026, 1, 8)
+        early, late = utc(2026, 1, 8, 7, 0, "America/New_York"), utc(2026, 1, 8, 9, 0, "America/New_York")
+        unpublished = both(cfs, market(thursday, early, history), obs)  # Wednesday's day accrued, projected off the curve
+        self.assertAlmostEqual(both(cfs, market(thursday, early, history + wednesday), obs), unpublished, places=6)
+        published = both(cfs, market(thursday, late, history + wednesday), obs)
+        self.assertGreater(published, unpublished + 500.0)  # one day at 9% against about 4% on 10M
+        self.assertAlmostEqual(both(cfs, market(thursday, late, history), obs), unpublished, places=6)
+        friday = dt.date(2026, 1, 9)
+        with self.assertRaisesRegex(Exception, "MISSING_FIXING"):
+            run_pure_cashflow_pvs(cfs, market(friday, utc(2026, 1, 9, 7, 0, "America/New_York"), history), ois_obs=obs)
+
+    def test_ois_lookback_no_shift_lockout_saturday_val_and_missing_obs_rows(self) -> None:
+        # O1: Lookback 5 WITHOUT observation shift, 10m SOFR OIS started 2026-04-01, valued 2026-04-09
+        val_lb = dt.date(2026, 4, 9)
+        lb_cfs, lb_obs = expand_ois_swap_to_cashflows(
+            OisSwapSpec(
+                "OIS_LB5",
+                "USD",
+                dt.date(2026, 4, 1),
+                dt.date(2026, 7, 1),
+                10_000_000.0,
+                fixed_rate=0.04,
+                fixed_freq="1Y",
+                float_freq="1Y",
+                lookback_days=5,
+                observation_shift=False,
+                lockout_days=0,
+            ),
+            calendars=self.calendars,
+            valuation_date=val_lb,
+        )
+        lb_real_rows = [o for o in lb_obs if o.fixing_date < val_lb]
+        stub_start = max(o.accrual_end_date for o in lb_real_rows)
+        self.assertGreater(stub_start, val_lb)  # lookback without shift realizes accrual dates after val_lb
+
+        lb_fixings = tuple(
+            FixingRow("USD-SOFR", d, 0.042 + 0.0001 * i)
+            for i, d in enumerate(sorted({o.fixing_date for o in lb_real_rows}))
+        )
+        lb_mkt = MarketData(
+            scenarios=(ScenarioRow("BASE", val_lb),),
+            curve_knots=(
+                CurveKnot("USD_OIS", 0, dt.date(2026, 10, 9), 0.043, "LOG_LINEAR_DF", "BASE", "M1"),
+                CurveKnot("USD_OIS", 1, dt.date(2027, 4, 9), 0.045, "LOG_LINEAR_DF", "BASE", "M1"),
+            ),
+            discount_bindings=(DiscountBinding("USD", "USD_OIS", "USD", "M1"),),
+            index_bindings=(IndexBinding("USD-SOFR", "USD_OIS", "M1"),),
+            fixings=lb_fixings,
+        )
+        lb_pv = run_pure_cashflow_pvs(lb_cfs, lb_mkt, ois_obs=lb_obs)[("M1", "BASE", "OIS_LB5", "USD", "USD")]
+        fix_map = {f.fixing_date: f.fixing_rate for f in lb_fixings}
+        lb_real = 1.0
+        for o in lb_real_rows:
+            lb_real *= 1.0 + fix_map[o.fixing_date] * o.weight_dcf
+        flt_row = [r for r in lb_cfs if r.coupon_type == "OIS_COMPOUNDED"][0]
+        fix_row = [r for r in lb_cfs if r.coupon_type == "FIXED"][0]
+        p_stub = math.exp(-0.043 * ((stub_start - val_lb).days / 365.0))
+        p_end = math.exp(-0.043 * ((flt_row.obs_end_date - val_lb).days / 365.0))
+        p_pay = math.exp(-0.043 * ((flt_row.pay_date - val_lb).days / 365.0))
+        exp_lb_pv = (
+            10_000_000.0 * (((lb_real * (p_stub / p_end) - 1.0) / flt_row.obs_dcf) * flt_row.dcf - 0.04 * fix_row.dcf) * p_pay
+        )
+        self.assertAlmostEqual(lb_pv, exp_lb_pv, places=6)
+
+        # O1: Lockout 5 valued inside lockout window (2026-04-09 for period ending 2026-04-13)
+        lk_cfs, lk_obs = expand_ois_swap_to_cashflows(
+            OisSwapSpec(
+                "OIS_LK5",
+                "USD",
+                dt.date(2026, 1, 12),
+                dt.date(2026, 4, 13),
+                10_000_000.0,
+                fixed_rate=0.04,
+                fixed_freq="1Y",
+                float_freq="1Y",
+                lockout_days=5,
+            ),
+            calendars=self.calendars,
+            valuation_date=val_lb,
+        )
+        lk_real_rows = [o for o in lk_obs if o.fixing_date < val_lb]
+        self.assertEqual(max(o.accrual_end_date for o in lk_real_rows), dt.date(2026, 4, 13))
+        lk_fixings = tuple(
+            FixingRow("USD-SOFR", d, 0.042)
+            for d in sorted({o.fixing_date for o in lk_real_rows})
+        )
+        lk_mkt = MarketData(
+            lb_mkt.scenarios, lb_mkt.curve_knots, lb_mkt.discount_bindings, lb_mkt.index_bindings, fixings=lk_fixings
+        )
+        lk_pv = run_pure_cashflow_pvs(lk_cfs, lk_mkt, ois_obs=lk_obs)[("M1", "BASE", "OIS_LK5", "USD", "USD")]
+        lk_real = 1.0
+        for o in lk_real_rows:
+            lk_real *= 1.0 + 0.042 * o.weight_dcf
+        lk_flt = [r for r in lk_cfs if r.coupon_type == "OIS_COMPOUNDED"][0]
+        lk_fix = [r for r in lk_cfs if r.coupon_type == "FIXED"][0]
+        p_lk_pay = math.exp(-0.043 * ((lk_flt.pay_date - val_lb).days / 365.0))
+        exp_lk_pv = (
+            10_000_000.0 * (((lk_real - 1.0) / lk_flt.obs_dcf) * lk_flt.dcf - 0.04 * lk_fix.dcf) * p_lk_pay
+        )
+        self.assertAlmostEqual(lk_pv, exp_lk_pv, places=6)
+
+        # O2: Saturday valuation (2026-01-17) across the MLK weekend. Friday's SOFR is not published until the next
+        # weekday, so on Saturday the realised rows stop at Thursday's fixing (accrual to Friday 2026-01-16) though
+        # Friday's fixing is in the table: it is not read before its time. The day accrued since Friday is projected
+        # at the curve's rate over one day from the valuation date (the fixing rule, 2026-12-03)
+        val_sat = dt.date(2026, 1, 17)
+        sat_cfs, sat_obs = expand_ois_swap_to_cashflows(
+            OisSwapSpec(
+                "OIS_SAT",
+                "USD",
+                dt.date(2026, 1, 12),
+                dt.date(2026, 4, 13),
+                10_000_000.0,
+                fixed_rate=0.04,
+                fixed_freq="1Y",
+                float_freq="1Y",
+            ),
+            calendars=self.calendars,
+            valuation_date=val_sat,
+        )
+        sat_real_rows = [o for o in sat_obs if o.fixing_date < dt.date(2026, 1, 16)]
+        sat_stub = max(o.accrual_end_date for o in sat_real_rows)
+        self.assertEqual(sat_stub, dt.date(2026, 1, 16))
+        sat_fixings = tuple(
+            FixingRow("USD-SOFR", d, 0.0415) for d in sorted({o.fixing_date for o in sat_obs if o.fixing_date < val_sat})
+        )
+        self.assertIn(dt.date(2026, 1, 16), {f.fixing_date for f in sat_fixings})  # Friday's is supplied, and not read
+        sat_mkt = MarketData(
+            scenarios=(ScenarioRow("BASE", val_sat),),
+            curve_knots=(
+                CurveKnot("USD_OIS", 0, dt.date(2026, 7, 17), 0.042, "LOG_LINEAR_DF", "BASE", "M1"),
+                CurveKnot("USD_OIS", 1, dt.date(2027, 1, 17), 0.045, "LOG_LINEAR_DF", "BASE", "M1"),
+            ),
+            discount_bindings=(DiscountBinding("USD", "USD_OIS", "USD", "M1"),),
+            index_bindings=(IndexBinding("USD-SOFR", "USD_OIS", "M1"),),
+            fixings=sat_fixings,
+        )
+        sat_pv = run_pure_cashflow_pvs(sat_cfs, sat_mkt, ois_obs=sat_obs)[("M1", "BASE", "OIS_SAT", "USD", "USD")]
+        sat_real = 1.0
+        for o in sat_real_rows:
+            sat_real *= 1.0 + 0.0415 * o.weight_dcf
+        s_flt = [r for r in sat_cfs if r.coupon_type == "OIS_COMPOUNDED"][0]
+        s_fix = [r for r in sat_cfs if r.coupon_type == "FIXED"][0]
+        gap_growth = math.exp(0.042 * ((val_sat - sat_stub).days / 365.0))  # 1 / P(valuation + the days accrued)
+        p_s_end = math.exp(-0.042 * ((s_flt.obs_end_date - val_sat).days / 365.0))
+        p_s_pay = math.exp(-0.042 * ((s_flt.pay_date - val_sat).days / 365.0))
+        exp_sat_pv = (
+            10_000_000.0 * (((sat_real * gap_growth / p_s_end - 1.0) / s_flt.obs_dcf) * s_flt.dcf - 0.04 * s_fix.dcf) * p_s_pay
+        )
+        self.assertAlmostEqual(sat_pv, exp_sat_pv, places=6)
+
+        # O3: Deleting first, middle, or last realized observation row must fail loudly with MISSING_FIXING
+        sat_obs_list = list(sat_obs)
+        last_real_idx = len(sat_real_rows) - 1
+        for drop_idx in (0, 1, last_real_idx):
+            incomplete = tuple(o for i, o in enumerate(sat_obs_list) if i != drop_idx)
+            with self.assertRaisesRegex(Exception, "MISSING_FIXING"):
+                run_pure_cashflow_pvs(sat_cfs, sat_mkt, ois_obs=incomplete)
+        # S3: a missing FUTURE row is refused too -- the schedule is whole or it is not, whatever the fixing date
+        self.assertGreater(len(sat_obs_list), last_real_idx + 3, "rolling emits the whole schedule by default")
+        incomplete_future = tuple(o for i, o in enumerate(sat_obs_list) if i != last_real_idx + 2)
+        with self.assertRaisesRegex(Exception, "MISSING_FIXING"):
+            run_pure_cashflow_pvs(sat_cfs, sat_mkt, ois_obs=incomplete_future)
 
 
 class CsaAndFrequencyDefaultsTest(unittest.TestCase):
@@ -1050,6 +1440,74 @@ class ScenarioBuilderAndProjectionCurveTest(unittest.TestCase):
         self.assertEqual(set(delta), set(want))
         for pid, d in want.items():
             self.assertAlmostEqual(delta[pid], d, delta=max(1e-3, 1e-6 * abs(d)), msg=pid)
+
+
+class DuplicateFixingTest(unittest.TestCase):
+    """A fixing loaded twice: refused as DUPLICATE_KEY when a coupon reads it, whatever the two rows say. The store
+    declares PR_FIXING's key, but the tables these tests load are frames, which carry no keys: with Python's own
+    check switched off nothing stops the second row but the model."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        FixingsAndOisTest.setUpClass.__func__(cls)
+
+    FIX_DAY = dt.date(2026, 1, 8)
+
+    def _market(self, valuation_date: dt.date, as_of: dt.datetime, fixings: tuple) -> MarketData:
+        return MarketData(
+            scenarios=(ScenarioRow("BASE", valuation_date, as_of),),
+            curve_knots=(
+                CurveKnot("USD_OIS", 0, dt.date(2026, 7, 8), 0.041, "LOG_LINEAR_DF", "BASE", "M1"),
+                CurveKnot("USD_OIS", 1, dt.date(2027, 1, 8), 0.044, "LOG_LINEAR_DF", "BASE", "M1"),
+            ),
+            discount_bindings=(DiscountBinding("USD", "USD_OIS", "USD", "M1"),),
+            index_bindings=(IndexBinding("USD-TERM-3M", "USD_OIS", "M1"), IndexBinding("USD-SOFR", "USD_OIS", "M1")),
+            fixings=fixings,
+        )
+
+    def test_a_fixing_loaded_twice_that_a_coupon_reads_is_a_duplicate_key(self) -> None:
+        from unittest import mock
+
+        from pricing import PricingRefusal
+        from pricing.engines import pure_runner
+
+        term = CashflowRow(
+            "TERM", "FLOAT", 0, "USD", "USD", "TERM_INDEX", "USD-TERM-3M", dt.date(2026, 1, 12), dt.date(2026, 4, 13),
+            self.FIX_DAY, dt.date(2026, 1, 12), dt.date(2026, 4, 13), dt.date(2026, 4, 13), 0.25, 0.25, 10_000_000.0, 0.0, 0.0, 1.0,
+        )
+        fixed = CashflowRow("FIXED", "FIXED", 0, "USD", "USD", "FIXED", None, self.FIX_DAY, dt.date(2026, 4, 13), None, None, None,
+                            dt.date(2026, 4, 13), 0.25, None, 1_000_000.0, 0.04, 0.0, 1.0)
+        after = dt.datetime(2026, 1, 8, 12, 0)  # past Term SOFR's 05:00 Chicago fixing time, in UTC
+        once = (FixingRow("USD-TERM-3M", self.FIX_DAY, 0.09),)
+        differing = once + (FixingRow("USD-TERM-3M", self.FIX_DAY, 0.05),)
+        key = ("M1", "BASE", "TERM", "USD", "USD")
+        good = run_pure_cashflow_pvs([term], self._market(self.FIX_DAY, after, once))[key]
+        # Python refuses the key before any table is loaded
+        with self.assertRaisesRegex(ValueError, "DUPLICATE_KEY: duplicate primary key .* in PR_FIXING") as caught:
+            run_pure_cashflow_pvs([term], self._market(self.FIX_DAY, after, differing))
+        self.assertNotIsInstance(caught.exception, PricingRefusal)
+        with mock.patch.object(pure_runner, "_require_unique", lambda *args, **kwargs: None):
+            # the two rows differ, or say the same: either way the coupon would be valued twice, so it is refused
+            for twice in (differing, once + once):
+                with self.assertRaises(PricingRefusal) as caught:
+                    run_pure_cashflow_pvs([term], self._market(self.FIX_DAY, after, twice))
+                self.assertEqual(str(caught.exception), "DUPLICATE_KEY: a scenario, binding, market or fixing row repeats, for TERM/FLOAT/0")
+                self.assertEqual(caught.exception.code, "DUPLICATE_KEY")
+            # a trade that reads no fixing is priced beside the duplicate, and the fixing read once prices as before
+            self.assertEqual(len(run_pure_cashflow_pvs([fixed], self._market(self.FIX_DAY, after, differing))), 1)
+            self.assertAlmostEqual(run_pure_cashflow_pvs([term], self._market(self.FIX_DAY, after, once))[key], good, places=9)
+
+            # an overnight coupon: one of the days it compounds is loaded twice
+            cfs, obs = expand_ois_swap_to_cashflows(
+                OisSwapSpec("OIS", "USD", dt.date(2026, 1, 5), dt.date(2026, 4, 6), 10_000_000.0, fixed_rate=0.04, fixed_freq="1Y", float_freq="1Y"),
+                calendars=self.calendars,
+            )
+            history = tuple(FixingRow("USD-SOFR", d, 0.0410) for d in (dt.date(2026, 1, 5), dt.date(2026, 1, 6), dt.date(2026, 1, 7)))
+            late = dt.datetime(2026, 1, 8, 14, 0)  # past SOFR's 08:00 New York publication of the 7th, in UTC
+            self.assertEqual(len(run_pure_cashflow_pvs(cfs, self._market(self.FIX_DAY, late, history), ois_obs=obs)), 1)
+            with self.assertRaises(PricingRefusal) as caught:
+                run_pure_cashflow_pvs(cfs, self._market(self.FIX_DAY, late, history + (FixingRow("USD-SOFR", dt.date(2026, 1, 6), 0.05),)), ois_obs=obs)
+            self.assertEqual(str(caught.exception), "DUPLICATE_KEY: a daily observation or its fixing given twice, for OIS/FLOAT/0")
 
 
 if __name__ == "__main__":

@@ -31,7 +31,7 @@ A scenario names its market (`PR_SCENARIO.MARKET_ID`), and curve knots are keyed
 KNOT_IDX)`. The lookup reads the key's scenario for its valuation date and its market, then reads that market's
 knots directly. A curve's segments are therefore built once per market, however many scenarios (as-of times) name it,
 and the statement reads `PR_SCENARIO` once less than when the knots were reached through their join to the scenario
-(five scans to four).
+(eight scans to seven).
 
 ## Why a refusal is data
 
@@ -50,13 +50,13 @@ and the statement reads `PR_SCENARIO` once less than when the knots were reached
    looked up. A key that appears twice is refused, `DUPLICATE_KEY: PR_CASHFLOW T1/FIXED/0`, also when the two rows
    differ in currency or CSA.
 2. **One lookup row per discount factor a flow needs**: `PAY` on its discount curve, and `START` and `END` on its
-   projection curve for a coupon still to fix.
+   projection curve for a coupon still to fix (and one more for days accrued but not yet published).
 3. **Ask once.** The distinct `(model, scenario, curve, date)` keys of those rows go to `discountFactorFacts` in one call.
 4. **Join back and raise.** Each answer returns to the flows that asked. A refusal is raised there, with `, for ` and
    the cashflow appended.
 5. **Count the rows.** A flow's key is unique after step 1, so more than one priced row for a flow can only be a
-   scenario, binding or market row loaded twice. It is counted in the group that sums the flow and refused,
-   `DUPLICATE_KEY: a scenario, binding or market row repeats, for T1/FIXED/0`; it is never summed twice.
+   scenario, binding, market or fixing row loaded twice. It is counted in the group that sums the flow and refused,
+   `DUPLICATE_KEY: a scenario, binding, market or fixing row repeats, for T1/FIXED/0`; it is never summed twice.
 
 Until this change one window after all the joins did the work of steps 1 and 5, over a row per flow, model and
 scenario. Step 1's window is over the cashflow table alone, and step 5 is a count in a group the query already makes.
@@ -67,15 +67,15 @@ scenario. Step 1's window is over the cashflow table alone, and step 5 is a coun
   the three answers; it asserts the valuation query's refusal word for word, cashflow included.
 - The same test pins how many times the statement reads each table: the table's name directly after `FROM` or `JOIN`
   is one scan (a refusal's text that names the table is not), each under a ceiling per database, and a database with
-  no ceiling fails the test. Measured on DuckDB, SQLite and H2 alike: three scans of `PR_CASHFLOW`, four of
-  `PR_CURVE_KNOT`, four of `PR_SCENARIO`.
+  no ceiling fails the test. Measured on DuckDB, SQLite and H2 alike: six scans of `PR_CASHFLOW`, four of
+  `PR_CURVE_KNOT`, seven of `PR_SCENARIO`.
 - `PricingRefusalTest` (Python) asserts the cashflow-naming refusal, the bare one from `run_pure_discount_factors`,
   and the `DUPLICATE_KEY` refusals (a cashflow key, a binding row, a scenario) with Python's own duplicate check
   switched off, so the database is the one asked.
 
 ## Cost
 
-The SQL grows: on DuckDB 24,286 to 25,349 bytes. The refusal travels as a text
+The SQL grows: on DuckDB 43,520 to 44,325 bytes, and more on SQLite; the size pins move with a dated note. The refusal travels as a text
 column to where it is raised, and the key count is a window in a relation the statement writes more than once. Run time
 is not established: timed on DuckDB (100,000 to 400,000 cashflows, 1 to 20 scenarios) the same code varied between
 runs by more than the old and new differed.

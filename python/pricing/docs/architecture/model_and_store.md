@@ -10,6 +10,9 @@
 | `PR_INDEX_BINDING` | model, rate index | which curve projects |
 | `PR_CASHFLOW` | trade, leg, cashflow | the contract: dates, year fractions, amounts, coupon type |
 | `PR_DF_TARGET` | model, scenario, curve, date | discount factors a caller asks for |
+| `PR_FIXING` | rate index, date | published fixings |
+| `PR_FIXING_TIME` | rate index, date | when that fixing is published, and from when its absence is refused |
+| `PR_OIS_OBS` | trade, leg, cashflow, observation | a coupon's daily compounding schedule |
 
 ## Why the keys look like this
 
@@ -48,5 +51,9 @@ to the grain `(modelId, scenarioId, tradeId, ccy, csa)`. Coupon types: `FIXED`, 
 Every discount factor a cashflow needs is one lookup row: `PAY` on its discount curve, and for a term coupon still to
 fix, `START` and `END` on its projection curve. The distinct `(model, scenario, curve, date)` keys are asked of
 `pricing::discountFactorFacts` once and the answers return to one row per cashflow; a key's refusal is raised there,
-naming the cashflow. On DuckDB the query is about 25 KB of SQL and reads the cashflow table three times, the knot table
-four and the scenario table four; `PricingIntegrationTest` holds each under a ceiling per database.
+naming the cashflow. On DuckDB the query is about 44 KB of SQL and reads the cashflow table six times, the knot table
+four and the scenario table seven; `PricingIntegrationTest` holds each under a ceiling per database.
+
+`OIS_COMPOUNDED` compounds the observed days and projects the rest from the curve. It joins the same lookups: `START`
+after its last observed day and `END` at the end of its observation period. The lookups read only that last observed
+day; the coupon's value reads its whole history once.

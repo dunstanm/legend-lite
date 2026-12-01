@@ -12,7 +12,8 @@ Mapping pricing::Mapping
    pricing::PrCouponType: EnumerationMapping PrCouponTypeCode
    {
       FIXED: ['FIXED'],
-      TERM_INDEX: ['TERM_INDEX']
+      TERM_INDEX: ['TERM_INDEX'],
+      OIS_COMPOUNDED: ['OIS_COMPOUNDED']
    }
 
    pricing::PrScenario[prScenario]: Relational
@@ -119,5 +120,52 @@ Mapping pricing::Mapping
       scenarioId: [pricing::Store]PR_DF_TARGET.SCENARIO_ID,
       curveId: [pricing::Store]PR_DF_TARGET.CURVE_ID,
       targetDate: [pricing::Store]PR_DF_TARGET.TARGET_DATE
+   }
+
+   pricing::PrFixing[prFixing]: Relational
+   {
+      ~primaryKey
+      (
+         [pricing::Store]PR_FIXING.RATE_INDEX,
+         [pricing::Store]PR_FIXING.FIXING_DATE
+      )
+      ~mainTable [pricing::Store]PR_FIXING
+      rateIndex: [pricing::Store]PR_FIXING.RATE_INDEX,
+      fixingDate: [pricing::Store]PR_FIXING.FIXING_DATE,
+      fixingRate: [pricing::Store]PR_FIXING.FIXING_RATE
+   }
+
+   pricing::PrFixingTime[prFixingTime]: Relational
+   {
+      ~primaryKey
+      (
+         [pricing::Store]PR_FIXING_TIME.RATE_INDEX,
+         [pricing::Store]PR_FIXING_TIME.FIXING_DATE
+      )
+      ~mainTable [pricing::Store]PR_FIXING_TIME
+      rateIndex: [pricing::Store]PR_FIXING_TIME.RATE_INDEX,
+      fixingDate: [pricing::Store]PR_FIXING_TIME.FIXING_DATE,
+      fixingTs: [pricing::Store]PR_FIXING_TIME.FIXING_TS,
+      fixingRequiredTs: [pricing::Store]PR_FIXING_TIME.FIXING_REQUIRED_TS
+   }
+
+   pricing::PrOisObs[prOisObs]: Relational
+   {
+      ~primaryKey
+      (
+         [pricing::Store]PR_OIS_OBS.TRADE_ID,
+         [pricing::Store]PR_OIS_OBS.LEG_ID,
+         [pricing::Store]PR_OIS_OBS.CF_IDX,
+         [pricing::Store]PR_OIS_OBS.OBS_IDX
+      )
+      ~mainTable [pricing::Store]PR_OIS_OBS
+      tradeId: [pricing::Store]PR_OIS_OBS.TRADE_ID,
+      legId: [pricing::Store]PR_OIS_OBS.LEG_ID,
+      cfIdx: [pricing::Store]PR_OIS_OBS.CF_IDX,
+      obsIdx: [pricing::Store]PR_OIS_OBS.OBS_IDX,
+      accrualStartDate: [pricing::Store]PR_OIS_OBS.ACCRUAL_START_DATE,
+      accrualEndDate: [pricing::Store]PR_OIS_OBS.ACCRUAL_END_DATE,
+      fixingDate: [pricing::Store]PR_OIS_OBS.FIXING_DATE,
+      weightDcf: [pricing::Store]PR_OIS_OBS.WEIGHT_DCF
    }
 )

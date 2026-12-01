@@ -22,7 +22,8 @@ Enum pricing::PrInterpMethod
 Enum pricing::PrCouponType
 {
    FIXED,
-   TERM_INDEX
+   TERM_INDEX,
+   OIS_COMPOUNDED
 }
 
 Class pricing::PrScenario
@@ -90,6 +91,34 @@ Class pricing::PrDfTarget
    scenarioId: String[1];
    curveId: String[1];
    targetDate: StrictDate[1];
+}
+
+Class pricing::PrFixing
+{
+   rateIndex: String[1];
+   fixingDate: StrictDate[1];
+   fixingRate: Float[1];
+}
+
+Class {meta::pure::profiles::doc.doc = 'When the fixing of an index for a fixing date is published (fixingTs), and from when its absence is refused (fixingRequiredTs: the following day). Reference data from the convention of the index; a fixing itself is keyed by date alone'}
+pricing::PrFixingTime
+{
+   rateIndex: String[1];
+   fixingDate: StrictDate[1];
+   fixingTs: DateTime[1];
+   fixingRequiredTs: DateTime[1];
+}
+
+Class pricing::PrOisObs
+{
+   tradeId: String[1];
+   legId: String[1];
+   cfIdx: Integer[1];
+   obsIdx: Integer[1];
+   accrualStartDate: StrictDate[1];
+   accrualEndDate: StrictDate[1];
+   fixingDate: StrictDate[1];
+   weightDcf: Float[1];
 }
 
 function {meta::pure::profiles::doc.doc = 'A cashflow row\'s key as text, trade/leg/index, for a refusal\'s message'}
@@ -396,14 +425,14 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
       ->concatenate(pricing::PrIndexBinding.all()->project(~[modelId: i | $i.modelId]))
       ->groupBy(~[modelId], ~[]);
    let scenarios = pricing::PrScenario.all()
-      ->project(~[scenarioId: s | $s.scenarioId, valuationDate: s | $s.valuationDate]);
+      ->project(~[scenarioId: s | $s.scenarioId, valuationDate: s | $s.valuationDate, valuationTs: s | $s.valuationTs]);
    let modelScenarios = $scenarios
       ->join(
          $models,
          meta::pure::functions::relation::JoinKind.LEFT,
          {s, m | true}
       )
-      ->project(~[modelId: x | $x.modelId, scenarioId: x | $x.scenarioId, valuationDate: x | $x.valuationDate]);
+      ->project(~[modelId: x | $x.modelId, scenarioId: x | $x.scenarioId, valuationDate: x | $x.valuationDate, valuationTs: x | $x.valuationTs]);
    let cashflows = pricing::PrCashflow.all()
       ->project(~[
          tradeId: cf | $cf.tradeId,
@@ -432,6 +461,145 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
       ->project(~[dbModelId: b | $b.modelId, dbCurrency: b | $b.currency, dbCsa: b | $b.csa, discountCurveId: b | $b.discountCurveId]);
    let idxBindings = pricing::PrIndexBinding.all()
       ->project(~[ibModelId: b | $b.modelId, ibRateIndex: b | $b.rateIndex, projCurveId: b | $b.projCurveId]);
+   let fixings = pricing::PrFixing.all()
+      ->project(~[fxRateIndex: f | $f.rateIndex, fxFixingDate: f | $f.fixingDate, fxFixingRate: f | $f.fixingRate]);
+   let fixTimes = pricing::PrFixingTime.all()
+      ->project(~[ftRateIndex: t | $t.rateIndex, ftFixingDate: t | $t.fixingDate, ftTs: t | $t.fixingTs, ftReqTs: t | $t.fixingRequiredTs]);
+   // keyed by as-of time, not scenario: a scenario moves the market, never the schedule or its fixings, so the
+   // daily rows are read once per distinct as-of time (risk's bumped scenarios share one)
+   let oisHist = pricing::PrScenario.all()
+      ->project(~[oValuationDate: s | $s.valuationDate, oValuationTs: s | $s.valuationTs])
+      ->groupBy(~[oValuationDate, oValuationTs], ~[])
+      ->join(
+         pricing::PrCashflow.all()
+            ->filter(cf | ($cf.couponType == pricing::PrCouponType.OIS_COMPOUNDED) && $cf.obsStartDate->isNotEmpty() && $cf.obsEndDate->isNotEmpty())
+            ->project(~[
+               cTradeId: cf | $cf.tradeId,
+               cLegId: cf | $cf.legId,
+               cCfIdx: cf | $cf.cfIdx,
+               cRateIndex: cf | $cf.rateIndex,
+               cPayDate: cf | $cf.payDate
+            ]),
+         meta::pure::functions::relation::JoinKind.INNER,
+         {s, cf | $cf.cPayDate > $s.oValuationDate}
+      )
+      ->join(
+         pricing::PrOisObs.all()
+            ->project(~[
+               oTradeId: o | $o.tradeId,
+               oLegId: o | $o.legId,
+               oCfIdx: o | $o.cfIdx,
+               oObsIdx: o | $o.obsIdx,
+               oAccrualStartDate: o | $o.accrualStartDate,
+               oAccrualEndDate: o | $o.accrualEndDate,
+               oFixingDate: o | $o.fixingDate,
+               oWeightDcf: o | $o.weightDcf
+            ]),
+         meta::pure::functions::relation::JoinKind.INNER,
+         {l, r |
+            ($l.cTradeId == $r.oTradeId) && ($l.cLegId == $r.oLegId) && ($l.cCfIdx == $r.oCfIdx)
+         }
+      )
+      ->join(
+         $fixings,
+         meta::pure::functions::relation::JoinKind.LEFT,
+         {l, r |
+            $l.cRateIndex->isNotEmpty()
+            && ($l.cRateIndex->toOne() == $r.fxRateIndex)
+            && ($l.oFixingDate == $r.fxFixingDate)
+         }
+      )
+      ->join(
+         $fixTimes,
+         meta::pure::functions::relation::JoinKind.LEFT,
+         {l, r |
+            $l.cRateIndex->isNotEmpty()
+            && ($l.cRateIndex->toOne() == $r.ftRateIndex)
+            && ($l.oFixingDate == $r.ftFixingDate)
+         }
+      )
+      ->extend(
+         over(~[oValuationTs, cTradeId, cLegId, cCfIdx], [~oAccrualStartDate->ascending(), ~oObsIdx->ascending()]),
+         ~[prevAccrualEnd: {p, f, r | $p->lag($r, 1).oAccrualEndDate}]
+      )
+      ->extend(
+         over(~[oValuationTs, cTradeId, cLegId, cCfIdx, oObsIdx]),
+         ~[obsDupCnt: {p, w, r | 1}: y | $y->sum()]
+      )
+      ->project(~[
+         oValuationTs: x | $x.oValuationTs,
+         oTradeId: x | $x.cTradeId,
+         oLegId: x | $x.cLegId,
+         oCfIdx: x | $x.cCfIdx,
+         oAccrualStartDate: x | $x.oAccrualStartDate,
+         oAccrualEndDate: x | $x.oAccrualEndDate,
+         obsDupCnt: x | $x.obsDupCnt->toOne(),
+         // a row is realised from its fixing time (PR_FIXING_TIME), once its fixing is supplied: a fixing given
+         // before its time is not read. The other rows are the schedule's future, kept so a missing row anywhere
+         // is refused (review S3, 2026-12-01)
+         oRealized: x | if(($x.ftTs->isNotEmpty() && ($x.oValuationTs >= $x.ftTs->toOne()) && $x.fxFixingRate->isNotEmpty()), |1, |0),
+         oGap: x | if($x.prevAccrualEnd->isNotEmpty() && ($x.oAccrualStartDate != $x.prevAccrualEnd->toOne()), |1, |0),
+         oRealEnd: x | if(($x.ftTs->isNotEmpty() && ($x.oValuationTs >= $x.ftTs->toOne()) && $x.fxFixingRate->isNotEmpty()), |$x.oAccrualEndDate, |%1900-01-01),
+         oUnrealStart: x | if(($x.ftTs->isNotEmpty() && ($x.oValuationTs >= $x.ftTs->toOne()) && $x.fxFixingRate->isNotEmpty()), |%2299-12-31, |$x.oAccrualStartDate),
+         oisBad: { x |
+            let realized = ($x.ftTs->isNotEmpty() && ($x.oValuationTs >= $x.ftTs->toOne()) && $x.fxFixingRate->isNotEmpty());
+            let datesOk = ($x.oAccrualEndDate > $x.oAccrualStartDate)
+               && ($x.oFixingDate <= $x.oAccrualStartDate);
+            let weightOk = pricing::isFinite($x.oWeightDcf) && ($x.oWeightDcf > 0.0);
+            // not realised: fine until its fixing is required (the day after its fixing time), then it is missing; a
+            // row whose index and fixing date have no fixing time cannot be placed in time at all
+            let fixingOk = $x.ftTs->isNotEmpty()
+               && if(
+                  $realized,
+                  |pricing::isFinite($x.fxFixingRate->toOne()) && ((1.0 + $x.fxFixingRate->toOne() * $x.oWeightDcf) > 0.0),
+                  |$x.oValuationTs < $x.ftReqTs->toOne()
+               );
+            if($datesOk && $weightOk && $fixingOk, |0, |1);
+         },
+         oisLogTerm: { x |
+            if(
+               ($x.ftTs->isNotEmpty() && ($x.oValuationTs >= $x.ftTs->toOne()) && $x.fxFixingRate->isNotEmpty())
+                  && $x.fxFixingRate->isNotEmpty()
+                  && pricing::isFinite($x.fxFixingRate->toOne())
+                  && pricing::isFinite($x.oWeightDcf)
+                  && ($x.oWeightDcf > 0.0)
+                  && ((1.0 + $x.fxFixingRate->toOne() * $x.oWeightDcf) > 0.0),
+               |(1.0 + $x.fxFixingRate->toOne() * $x.oWeightDcf)->log(),
+               |0.0
+            );
+         }
+      ])
+      ->groupBy(
+         ~[oValuationTs, oTradeId, oLegId, oCfIdx],
+         ~[
+            oisObsCount: x | $x.oRealized: y | $y->sum(),
+            oisAllCount: x | $x.oisBad: y | $y->count(),
+            oisBadCount: x | $x.oisBad: y | $y->sum(),
+            oisGapCount: x | $x.oGap: y | $y->sum(),
+            oisDupMax: x | $x.obsDupCnt: y | $y->max(),
+            oisLogSum: x | $x.oisLogTerm: y | $y->sum(),
+            oisMinStart: x | $x.oAccrualStartDate: y | $y->min(),
+            oisAllMaxEnd: x | $x.oAccrualEndDate: y | $y->max(),
+            oisMaxEnd: x | $x.oRealEnd: y | $y->max(),
+            oisUnrealMinStart: x | $x.oUnrealStart: y | $y->min()
+         ]
+      )
+      ->project(~[
+         hValuationTs: x | $x.oValuationTs,
+         hTradeId: x | $x.oTradeId,
+         hLegId: x | $x.oLegId,
+         hCfIdx: x | $x.oCfIdx,
+         oisObsCount: x | $x.oisObsCount,
+         oisAllCount: x | $x.oisAllCount,
+         oisBadCount: x | $x.oisBadCount,
+         oisGapCount: x | $x.oisGapCount,
+         oisDupMax: x | $x.oisDupMax,
+         oisLogSum: x | $x.oisLogSum,
+         oisMinStart: x | $x.oisMinStart,
+         oisAllMaxEnd: x | $x.oisAllMaxEnd,
+         oisMaxEnd: x | $x.oisMaxEnd,
+         oisUnrealMinStart: x | $x.oisUnrealMinStart
+      ]);
    let activeFlows = $modelScenarios
       ->join(
          $cashflows,
@@ -452,6 +620,7 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
          modelId: x | if($x.modelId->isEmpty(), |if(fail('MISSING_DISCOUNT_BINDING: no model has a binding or a curve, for ' + pricing::flowRef($x.tradeId, $x.legId, $x.cfIdx)), |'', |''), |$x.modelId->toOne()),
          scenarioId: x | $x.scenarioId,
          valuationDate: x | $x.valuationDate,
+         valuationTs: x | $x.valuationTs,
          tradeId: x | if($x.keyCount->toOne() > 1, |if(fail('DUPLICATE_KEY: PR_CASHFLOW ' + pricing::flowRef($x.tradeId, $x.legId, $x.cfIdx)), |'', |''), |$x.tradeId),
          legId: x | $x.legId,
          cfIdx: x | $x.cfIdx,
@@ -477,29 +646,124 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
             |$x.discountCurveId->toOne()
          ),
          projCurveId: x | if(
-            $x.couponType == pricing::PrCouponType.TERM_INDEX && $x.projCurveId->isEmpty(),
+            (($x.couponType == pricing::PrCouponType.TERM_INDEX) || ($x.couponType == pricing::PrCouponType.OIS_COMPOUNDED))
+               && $x.projCurveId->isEmpty(),
             |if(fail('MISSING_INDEX_BINDING: model ' + $x.modelId->toOne() + ', for ' + pricing::flowRef($x.tradeId, $x.legId, $x.cfIdx)), |'', |''),
             |if($x.projCurveId->isNotEmpty(), |$x.projCurveId->toOne(), |'')
          )
       ]);
+   // a compounded coupon's realised history, joined once, for its value: what it compounded, and its schedule checks
+   let flows = $activeFlows
+      ->join(
+         $oisHist,
+         meta::pure::functions::relation::JoinKind.LEFT,
+         {l, r | ($l.valuationTs == $r.hValuationTs) && ($l.tradeId == $r.hTradeId) && ($l.legId == $r.hLegId) && ($l.cfIdx == $r.hCfIdx)}
+      )
+      ->project(~[
+         modelId: x | $x.modelId,
+         scenarioId: x | $x.scenarioId,
+         valuationDate: x | $x.valuationDate,
+         valuationTs: x | $x.valuationTs,
+         tradeId: x | $x.tradeId,
+         legId: x | $x.legId,
+         cfIdx: x | $x.cfIdx,
+         ccy: x | $x.ccy,
+         csa: x | $x.csa,
+         couponType: x | $x.couponType,
+         rateIndex: x | $x.rateIndex,
+         accrualStartDate: x | $x.accrualStartDate,
+         accrualEndDate: x | $x.accrualEndDate,
+         fixingDate: x | $x.fixingDate,
+         obsStartDate: x | $x.obsStartDate,
+         obsEndDate: x | $x.obsEndDate,
+         payDate: x | $x.payDate,
+         dcf: x | $x.dcf,
+         obsDcf: x | $x.obsDcf,
+         notional: x | $x.notional,
+         fixedRate: x | $x.fixedRate,
+         spread: x | $x.spread,
+         payReceive: x | $x.payReceive,
+         discountCurveId: x | $x.discountCurveId,
+         projCurveId: x | $x.projCurveId,
+         oisObsCount: x | $x.oisObsCount,
+         oisAllCount: x | $x.oisAllCount,
+         oisBadCount: x | $x.oisBadCount,
+         oisGapCount: x | $x.oisGapCount,
+         oisDupMax: x | $x.oisDupMax,
+         oisLogSum: x | $x.oisLogSum,
+         oisMinStart: x | $x.oisMinStart,
+         oisAllMaxEnd: x | $x.oisAllMaxEnd,
+         oisMaxEnd: x | $x.oisMaxEnd,
+         oisUnrealMinStart: x | $x.oisUnrealMinStart,
+         effStartDate: x | if(
+            ($x.couponType == pricing::PrCouponType.OIS_COMPOUNDED) && $x.oisObsCount->isNotEmpty() && ($x.oisObsCount->toOne() > 0),
+            |$x.oisMaxEnd->toOne(),
+            |$x.obsStartDate
+         )
+      ]);
    // every discount factor a flow needs is one lookup row: PAY on its discount curve; START and END on its
-   // projection curve for a term coupon still to fix. The distinct (model, scenario, curve, date) keys are asked of
-   // pricing::discountFactorFacts once; the answers are joined back to one row per flow, and a key's refusal is
-   // raised there, naming the cashflow that needed it.
+   // projection curve for a term coupon still to fix or a compounded coupon still to observe. Each distinct
+   // (model, scenario, curve, date) is interpolated once, and the answers come back to one row per flow.
    let roles = #TDS
       role
       PAY
       START
       END
+      GAP
    #;
+   // where a compounded coupon's projection starts: after its last observed day. Only that date is needed here,
+   // so the lookups read the observation rows alone, not the coupon's whole history
+   let oisRealizedEnd = pricing::PrOisObs.all()
+      ->project(~[rTradeId: o | $o.tradeId, rLegId: o | $o.legId, rCfIdx: o | $o.cfIdx, rAccrualEnd: o | $o.accrualEndDate, rFixingDate: o | $o.fixingDate])
+      ->join(
+         pricing::PrCashflow.all()
+            ->project(~[rcTradeId: c | $c.tradeId, rcLegId: c | $c.legId, rcCfIdx: c | $c.cfIdx, rcRateIndex: c | $c.rateIndex]),
+         meta::pure::functions::relation::JoinKind.INNER,
+         {o, c | ($o.rTradeId == $c.rcTradeId) && ($o.rLegId == $c.rcLegId) && ($o.rCfIdx == $c.rcCfIdx)}
+      )
+      ->join($fixTimes, meta::pure::functions::relation::JoinKind.INNER, {l, r | $l.rcRateIndex->isNotEmpty() && ($l.rcRateIndex->toOne() == $r.ftRateIndex) && ($l.rFixingDate == $r.ftFixingDate)})
+      ->join($fixings, meta::pure::functions::relation::JoinKind.INNER, {l, r | ($l.rcRateIndex->toOne() == $r.fxRateIndex) && ($l.rFixingDate == $r.fxFixingDate)})
+      ->join(
+         pricing::PrScenario.all()->project(~[rValuationTs: s | $s.valuationTs])->groupBy(~[rValuationTs], ~[]),
+         meta::pure::functions::relation::JoinKind.INNER,
+         {l, s | $s.rValuationTs >= $l.ftTs}
+      )
+      ->groupBy(~[rValuationTs, rTradeId, rLegId, rCfIdx], ~[rEnd: x | $x.rAccrualEnd: y | $y->max()]);
    let lookups = $activeFlows
+      ->join(
+         $oisRealizedEnd,
+         meta::pure::functions::relation::JoinKind.LEFT,
+         {l, r | ($l.valuationTs == $r.rValuationTs) && ($l.tradeId == $r.rTradeId) && ($l.legId == $r.rLegId) && ($l.cfIdx == $r.rCfIdx)}
+      )
+      ->extend(~effStartDate: x | if(
+         ($x.couponType == pricing::PrCouponType.OIS_COMPOUNDED) && $x.rEnd->isNotEmpty(),
+         |$x.rEnd->toOne(),
+         |$x.obsStartDate
+      ))
       ->join($roles, meta::pure::functions::relation::JoinKind.INNER, {l, r | true})
       ->filter(x |
-         let toFix = ($x.couponType == pricing::PrCouponType.TERM_INDEX)
-            && ($x.fixingDate->isEmpty() || ($x.fixingDate->toOne() > $x.valuationDate));
+         let termToFix = ($x.couponType == pricing::PrCouponType.TERM_INDEX);
+         let isOis = $x.couponType == pricing::PrCouponType.OIS_COMPOUNDED;
          ($x.role == 'PAY')
-            || (($x.role == 'START') && $toFix && $x.obsStartDate->isNotEmpty() && ($x.obsStartDate->toOne() >= $x.valuationDate))
-            || (($x.role == 'END') && $toFix && $x.obsEndDate->isNotEmpty() && ($x.obsEndDate->toOne() >= $x.valuationDate));
+            || (
+               ($x.role == 'START') && $x.effStartDate->isNotEmpty()
+               && (
+                  ($termToFix && ($x.effStartDate->toOne() >= $x.valuationDate))
+                  || ($isOis && $x.obsEndDate->isNotEmpty() && ($x.effStartDate->toOne() > $x.valuationDate)
+                     && ($x.effStartDate->toOne() < $x.obsEndDate->toOne()))
+               )
+            )
+            || (
+               ($x.role == 'END') && $x.obsEndDate->isNotEmpty()
+               && (
+                  ($termToFix && ($x.obsEndDate->toOne() >= $x.valuationDate))
+                  || ($isOis && ($x.obsEndDate->toOne() > $x.valuationDate))
+               )
+            )
+            || (
+               ($x.role == 'GAP') && $isOis && $x.effStartDate->isNotEmpty() && $x.obsEndDate->isNotEmpty()
+               && ($x.effStartDate->toOne() < $x.valuationDate) && ($x.effStartDate->toOne() < $x.obsEndDate->toOne())
+            );
       )
       ->project(~[
          modelId: x | $x.modelId,
@@ -509,7 +773,22 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
          cfIdx: x | $x.cfIdx,
          role: x | $x.role,
          curveId: x | if($x.role == 'PAY', |$x.discountCurveId, |$x.projCurveId),
-         d: x | if($x.role == 'PAY', |$x.payDate, |if($x.role == 'START', |$x.obsStartDate->toOne(), |$x.obsEndDate->toOne()))
+         d: x | if(
+            $x.role == 'PAY',
+            |$x.payDate,
+            |if(
+               $x.role == 'START',
+               |$x.effStartDate->toOne(),
+               |if(
+                  $x.role == 'END',
+                  |$x.obsEndDate->toOne(),
+                  |$x.valuationDate->adjust(
+                     $x.effStartDate->toOne()->dateDiff(if($x.obsEndDate->toOne() < $x.valuationDate, |$x.obsEndDate->toOne(), |$x.valuationDate), meta::pure::functions::date::DurationUnit.DAYS),
+                     meta::pure::functions::date::DurationUnit.DAYS
+                  )->cast(@StrictDate)
+               )
+            )
+         )
       ]);
    // the distinct keys are asked once; a key's refusal is raised where its answer is joined back (in the first
    // aggregate below), naming the cashflow
@@ -531,9 +810,11 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
             ): y | $y->sum(),
             startN: x | if($x.role == 'START', |1, |0): y | $y->sum(),
             endN: x | if($x.role == 'END', |1, |0): y | $y->sum(),
+            gapN: x | if($x.role == 'GAP', |1, |0): y | $y->sum(),
             payDf: x | if($x.role == 'PAY', |$x.uDf, |0.0): y | $y->max(),
             startDf: x | if($x.role == 'START', |$x.uDf, |0.0): y | $y->max(),
-            endDf: x | if($x.role == 'END', |$x.uDf, |0.0): y | $y->max()
+            endDf: x | if($x.role == 'END', |$x.uDf, |0.0): y | $y->max(),
+            gapDf: x | if($x.role == 'GAP', |$x.uDf, |0.0): y | $y->max()
          ]
       )
       ->project(~[
@@ -545,11 +826,13 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
          payN: x | $x.payN->toOne(),
          startN: x | $x.startN->toOne(),
          endN: x | $x.endN->toOne(),
+         gapN: x | $x.gapN->toOne(),
          payDf: x | $x.payDf->toOne(),
          startDf: x | $x.startDf->toOne(),
-         endDf: x | $x.endDf->toOne()
+         endDf: x | $x.endDf->toOne(),
+         gapDf: x | $x.gapDf->toOne()
       ]);
-   $activeFlows
+   $flows
       ->join(
          $flowDfs,
          meta::pure::functions::relation::JoinKind.LEFT,
@@ -560,6 +843,7 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
          modelId: x | $x.modelId,
          scenarioId: x | $x.scenarioId,
          valuationDate: x | $x.valuationDate,
+         valuationTs: x | $x.valuationTs,
          tradeId: x | $x.tradeId,
          legId: x | $x.legId,
          cfIdx: x | $x.cfIdx,
@@ -579,10 +863,38 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
          fixedRate: x | $x.fixedRate,
          spread: x | $x.spread,
          payReceive: x | $x.payReceive,
+         projCurveId: x | $x.projCurveId,
+         oisObsCount: x | $x.oisObsCount,
+         oisAllCount: x | $x.oisAllCount,
+         oisBadCount: x | $x.oisBadCount,
+         oisGapCount: x | $x.oisGapCount,
+         oisDupMax: x | $x.oisDupMax,
+         oisLogSum: x | $x.oisLogSum,
+         oisMinStart: x | $x.oisMinStart,
+         oisAllMaxEnd: x | $x.oisAllMaxEnd,
+         oisMaxEnd: x | $x.oisMaxEnd,
+         oisUnrealMinStart: x | $x.oisUnrealMinStart,
          dfPay: x | if($x.payN->isNotEmpty() && ($x.payN->toOne() > 0), |$x.payDf->toOne(), |[]),
          dfStart: x | if($x.startN->isNotEmpty() && ($x.startN->toOne() > 0), |$x.startDf->toOne(), |[]),
-         dfEnd: x | if($x.endN->isNotEmpty() && ($x.endN->toOne() > 0), |$x.endDf->toOne(), |[])
+         dfEnd: x | if($x.endN->isNotEmpty() && ($x.endN->toOne() > 0), |$x.endDf->toOne(), |[]),
+         dfGap: x | if($x.gapN->isNotEmpty() && ($x.gapN->toOne() > 0), |$x.gapDf->toOne(), |[])
       ])
+      ->join(
+         $fixings,
+         meta::pure::functions::relation::JoinKind.LEFT,
+         {l, r |
+            $l.rateIndex->isNotEmpty() && ($l.rateIndex->toOne() == $r.fxRateIndex)
+            && $l.fixingDate->isNotEmpty() && ($l.fixingDate->toOne() == $r.fxFixingDate)
+         }
+      )
+      ->join(
+         $fixTimes,
+         meta::pure::functions::relation::JoinKind.LEFT,
+         {l, r |
+            $l.rateIndex->isNotEmpty() && ($l.rateIndex->toOne() == $r.ftRateIndex)
+            && $l.fixingDate->isNotEmpty() && ($l.fixingDate->toOne() == $r.ftFixingDate)
+         }
+      )
       ->project(~[
          modelId: x | $x.modelId,
          scenarioId: x | $x.scenarioId,
@@ -592,8 +904,10 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
          ccy: x | $x.ccy,
          csa: x | $x.csa,
          pv: { x |
-            let validCode = ($x.couponType == pricing::PrCouponType.FIXED)
-               || ($x.couponType == pricing::PrCouponType.TERM_INDEX);
+            let isTerm = $x.couponType == pricing::PrCouponType.TERM_INDEX;
+            let isOis = $x.couponType == pricing::PrCouponType.OIS_COMPOUNDED;
+            let dupOisObs = $isOis && $x.oisDupMax->isNotEmpty() && ($x.oisDupMax->toOne() > 1);
+            let validCode = ($x.couponType == pricing::PrCouponType.FIXED) || $isTerm || $isOis;
             let commonOk = $validCode
                && pricing::isFinite($x.dcf)
                && ($x.dcf > 0.0)
@@ -604,7 +918,7 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
                && ($x.accrualEndDate > $x.accrualStartDate)
                && ($x.payDate >= $x.accrualStartDate);
             let floatOk = if(
-               $x.couponType == pricing::PrCouponType.TERM_INDEX,
+               $isTerm || $isOis,
                |$x.rateIndex->isNotEmpty()
                   && $x.obsStartDate->isNotEmpty()
                   && $x.obsEndDate->isNotEmpty()
@@ -614,37 +928,108 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
                   && ($x.obsDcf->toOne() > 0.0),
                |true
             );
-            let isTerm = $x.couponType == pricing::PrCouponType.TERM_INDEX;
             let econValid = if($commonOk && $floatOk, |1, |0);
-            let fixingMissing = $isTerm
+            // a term fixing is used from its fixing time once supplied; not supplied, the coupon is still projected
+            // until the fixing is required (the day after its fixing time), and from then it is missing. A fixing
+            // supplied before its time is not read (no look-ahead from a table of history)
+            let termFixDue = $x.ftTs->isNotEmpty() && ($x.valuationTs >= $x.ftTs->toOne());
+            let termFixRequired = $x.ftReqTs->isNotEmpty() && ($x.valuationTs >= $x.ftReqTs->toOne());
+            let termFixTimeMissing = $isTerm && $x.fixingDate->isNotEmpty() && $x.ftTs->isEmpty();
+            let termSeasoned = $isTerm
                && (
-                  ($x.fixingDate->isNotEmpty() && ($x.fixingDate->toOne() <= $x.valuationDate))
+                  ($termFixDue && $x.fxFixingRate->isNotEmpty())
+                  || $termFixRequired
                   || ($x.fixingDate->isEmpty() && $x.obsStartDate->isNotEmpty() && ($x.obsStartDate->toOne() < $x.valuationDate))
                );
+            let oisHasRealized = $isOis && $x.oisObsCount->isNotEmpty() && ($x.oisObsCount->toOne() > 0);
+            let oisHasRows = $isOis && $x.oisAllCount->isNotEmpty() && ($x.oisAllCount->toOne() > 0);
+            let oisHasUnrealized = $oisHasRows && ($x.oisAllCount->toOne() > $x.oisObsCount->toOne());
+            let oisNeedsHist = $isOis && $x.obsStartDate->isNotEmpty() && ($x.obsStartDate->toOne() < $x.valuationDate);
+            // observation rows are contract facts: when a coupon has any, it has them all, contiguous from
+            // obsStartDate to obsEndDate, the realised ones a prefix; a missing row anywhere is MISSING_FIXING,
+            // whether its fixing is known yet or not (review S3, 2026-12-01)
+            let oisScheduleBad = $oisHasRows
+               && (
+                  ($x.oisMinStart->toOne() != $x.obsStartDate->toOne())
+                  || ($x.oisAllMaxEnd->toOne() != $x.obsEndDate->toOne())
+                  || ($x.oisGapCount->toOne() > 0)
+                  || ($oisHasRealized && $oisHasUnrealized && ($x.oisMaxEnd->toOne() != $x.oisUnrealMinStart->toOne()))
+               );
+            let termFixingMissing = $termSeasoned
+               && ($x.fxFixingRate->isEmpty() || !pricing::isFinite($x.fxFixingRate->toOne()));
+            let oisFixingMissing = $isOis
+               && (
+                  ($oisNeedsHist && !$oisHasRows)
+                  || $oisScheduleBad
+                  || ($oisHasRows && ($x.oisBadCount->toOne() > 0))
+                  || (
+                     $oisHasRealized
+                     && (
+                        !pricing::isFinite($x.oisLogSum->toOne())
+                        || ($x.oisLogSum->toOne() > 709.0)
+                     )
+                  )
+               );
+            let fixingMissingFlag = if($termFixingMissing || $termFixTimeMissing || $oisFixingMissing, |1, |0);
+            let oisStubStart = if($oisHasRealized, |$x.oisMaxEnd->toOne(), |$x.obsStartDate->toOne());
+            let oisNeedsProj = $isOis && ($oisStubStart < $x.obsEndDate->toOne());
             let projMissing = $x.dfPay->isEmpty()
                || (
                   $isTerm
-                  && !$fixingMissing
+                  && !$termSeasoned
                   && (
                      ($x.obsStartDate->isNotEmpty() && ($x.obsStartDate->toOne() < $x.valuationDate))
                      || ($x.obsEndDate->isNotEmpty() && ($x.obsEndDate->toOne() < $x.valuationDate))
                      || $x.dfStart->isEmpty()
                      || $x.dfEnd->isEmpty()
                   )
+               )
+               || (
+                  $oisNeedsProj
+                  && (
+                     (($oisStubStart < $x.valuationDate) && $x.dfGap->isEmpty())
+                     || (($x.obsEndDate->toOne() > $x.valuationDate) && $x.dfEnd->isEmpty())
+                     || (($oisStubStart > $x.valuationDate) && $x.dfStart->isEmpty())
+                  )
                );
-            if(
-               $econValid == 0,
-               |if(fail('INVALID_CASHFLOW: ' + pricing::flowRef($x.tradeId, $x.legId, $x.cfIdx)), |0.0, |0.0),
+            let oisRealizedFactor = if($oisHasRealized, |$x.oisLogSum->toOne()->exp(), |1.0);
+            // days accrued but not yet published (their fixing not due, or not supplied the day it is due) are
+            // projected at the curve's rate over as many days from the valuation date (dfGap)
+            let oisGapFactor = if($oisStubStart < $x.valuationDate, |1.0 / $x.dfGap->toOne(), |1.0);
+            let oisAheadFactor = if(
+               $oisStubStart > $x.valuationDate,
+               |$x.dfStart->toOne() / $x.dfEnd->toOne(),
+               |if($x.obsEndDate->toOne() > $x.valuationDate, |1.0 / $x.dfEnd->toOne(), |1.0)
+            );
+            let oisProjFactor = if($oisNeedsProj, |$oisGapFactor * $oisAheadFactor, |1.0);
+            let couponPv = if(
+               $x.couponType == pricing::PrCouponType.FIXED,
+               |$x.notional * $x.fixedRate * $x.dcf * $x.payReceive * $x.dfPay->toOne(),
                |if(
-                  $fixingMissing,
-                  |if(fail('MISSING_FIXING: ' + pricing::flowRef($x.tradeId, $x.legId, $x.cfIdx)), |0.0, |0.0),
+                  $isTerm,
                   |if(
-                     $projMissing,
-                     |if(fail('INVALID_CASHFLOW: ' + pricing::flowRef($x.tradeId, $x.legId, $x.cfIdx) + ', a discount factor it needs is missing'), |0.0, |0.0),
+                     $termSeasoned,
+                     |$x.notional * ($x.fxFixingRate->toOne() + $x.spread) * $x.dcf * $x.payReceive * $x.dfPay->toOne(),
+                     |$x.notional * (((($x.dfStart->toOne() / $x.dfEnd->toOne()) - 1.0) / $x.obsDcf->toOne()) + $x.spread) * $x.dcf * $x.payReceive * $x.dfPay->toOne()
+                  ),
+                  |$x.notional * (
+                     (($oisRealizedFactor * $oisProjFactor - 1.0) / $x.obsDcf->toOne()) + $x.spread
+                  ) * $x.dcf * $x.payReceive * $x.dfPay->toOne()
+               )
+            );
+            if(
+               $dupOisObs,
+               |if(fail('DUPLICATE_KEY: a daily observation or its fixing given twice, for ' + pricing::flowRef($x.tradeId, $x.legId, $x.cfIdx)), |0.0, |0.0),
+               |if(
+                  $econValid == 0,
+                  |if(fail('INVALID_CASHFLOW: ' + pricing::flowRef($x.tradeId, $x.legId, $x.cfIdx)), |0.0, |0.0),
+                  |if(
+                     $fixingMissingFlag == 1,
+                     |if(fail('MISSING_FIXING: ' + pricing::flowRef($x.tradeId, $x.legId, $x.cfIdx)), |0.0, |0.0),
                      |if(
-                        $x.couponType == pricing::PrCouponType.FIXED,
-                        |$x.notional * $x.fixedRate * $x.dcf * $x.payReceive * $x.dfPay->toOne(),
-                        |$x.notional * (((($x.dfStart->toOne() / $x.dfEnd->toOne()) - 1.0) / $x.obsDcf->toOne()) + $x.spread) * $x.dcf * $x.payReceive * $x.dfPay->toOne()
+                        $projMissing,
+                        |if(fail('INVALID_CASHFLOW: ' + pricing::flowRef($x.tradeId, $x.legId, $x.cfIdx) + ', a discount factor it needs is missing'), |0.0, |0.0),
+                        |$couponPv
                      )
                   )
                )
@@ -666,7 +1051,7 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
          tradeId: x | $x.tradeId,
          ccy: x | $x.ccy,
          csa: x | $x.csa,
-         pv: x | if($x.rowCnt->toOne() > 1, |if(fail('DUPLICATE_KEY: a scenario, binding or market row repeats, for ' + pricing::flowRef($x.tradeId, $x.legId, $x.cfIdx)), |0.0, |0.0), |$x.pvSum->toOne())
+         pv: x | if($x.rowCnt->toOne() > 1, |if(fail('DUPLICATE_KEY: a scenario, binding, market or fixing row repeats, for ' + pricing::flowRef($x.tradeId, $x.legId, $x.cfIdx)), |0.0, |0.0), |$x.pvSum->toOne())
       ])
       ->groupBy(
          ~[modelId, scenarioId, tradeId, ccy, csa],

@@ -14,7 +14,6 @@
 # 2026-11-11 (B3, docs/TOTAL_WALL_START_HERE_2026_11_11.md §5.2: the text plan renders from the execution plan): 3 pivot
 # lines went -- a pivot whose columns the data names is the keyed plan the lane runs, its text no longer refused at
 # render; the two multi-column SQL-shape lines kept, re-measured (their EXCLUDE assertion is DuckDB's spelling).
-UserFunctionIntegrationTest$RelationGeneric#aChainOfCallsIsTypedOnceEach	not run 2026-10-29 (T-d2): twenty chained calls of a window-extending generic function lower to twenty nested derived tables; H2's planner re-plans every level per candidate plan (QueryExpressionIndex.getQuery) and exhausts the 512 MB heap in Select.getPlanSQL, which JUnit rethrows as unrecoverable, ending the run; passes on DuckDB and SQLite; the start page's track F
 CorrelatedRelationCheckerTest#aRootMapToOneOverAWindowFilter	measured 2026-10-29: LIST_GET reached a dialect without a list encoding
 CypherIslandIntegrationTest#aMarkedListOfTemporalsReadsItsElementsBackOrIsReadWhole	measured 2026-10-29: LIST_GET reached a dialect without a list encoding
 CypherIslandIntegrationTest#aWriteOverADomainModelGoesThroughItsMappings	measured 2026-10-29: Table "LEGEND_STAGE__CYPHER_STAGE1" already exists; SQL statement: CREATE LOCAL TEMPORARY TABLE legend_stage__cypher_sta
@@ -86,6 +85,7 @@ GraphFetchCheckedIntegrationTest#nullPredicateReportsUnableToEvaluateDefects	mea
 GraphFetchCheckedIntegrationTest#reducersOverNavigationsInConstraints	measured 2026-10-29: LIST_FILTER reached a dialect without a list encoding
 GroupByCheckerTest$RowMapperAggregates#testMaxBy	measured 2026-10-29: Function "ARG_MAX" not found; SQL statement:  SELECT "_tds0"."grp" AS "grp", ARG_MAX("_tds0"."name", "_tds0"."employeeNu
 GroupByCheckerTest$RowMapperAggregates#testMinBy	measured 2026-10-29: Function "ARG_MIN" not found; SQL statement:  SELECT "_tds0"."grp" AS "grp", ARG_MIN("_tds0"."name", "_tds0"."employeeNu
+JsonM2MChainIntegrationTest$FileSource#aRunAdmittingNothingRefusesTheFile	measured 2026-11-10 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:
 JsonM2MChainIntegrationTest$FileSource#testArrayFilter	measured 2026-11-05 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:
 JsonM2MChainIntegrationTest$FileSource#testArrayGraphFetch	measured 2026-11-05 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:
 JsonM2MChainIntegrationTest$FileSource#testArrayProject	measured 2026-11-05 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:
@@ -93,7 +93,6 @@ JsonM2MChainIntegrationTest$FileSource#testArrayTwoHop	measured 2026-11-05 (H2 2
 JsonM2MChainIntegrationTest$FileSource#testArrayTwoHopFilter	measured 2026-11-05 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:
 JsonM2MChainIntegrationTest$FileSource#testNdjsonFilter	measured 2026-11-05 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:
 JsonM2MChainIntegrationTest$FileSource#testNdjsonGraphFetch	measured 2026-11-05 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:
-JsonM2MChainIntegrationTest$FileSource#aRunAdmittingNothingRefusesTheFile	measured 2026-11-10 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:
 JsonM2MChainIntegrationTest$FileSource#testNdjsonProject	measured 2026-11-05 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:
 JsonM2MChainIntegrationTest$FileSource#testNdjsonTwoHop	measured 2026-11-05 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:
 JsonM2MChainIntegrationTest$FileSource#testNdjsonTwoHopFilter	measured 2026-11-05 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:
@@ -212,6 +211,7 @@ TypeInferenceIntegrationTest#testTimeBucketStrictDate2Days	measured 2026-10-29: 
 TypeInferenceIntegrationTest#testTimeBucketStrictDate2Weeks	measured 2026-10-29: a time bucket reached H2, which has no time_bucket()
 TypeInferenceIntegrationTest#testVariancePopulation	measured 2026-10-29: collection reduction 'VAR_POP' reached a dialect without a list encoding
 TypeInferenceIntegrationTest#testVariantMapsToJson	measured 2026-10-29: UNNEST reached a dialect without an unnest placement
+UserFunctionIntegrationTest$RelationGeneric#aChainOfCallsIsTypedOnceEach	not run 2026-10-29 (T-d2): twenty chained calls of a window-extending generic function lower to twenty nested derived tables; H2's planner re-plans every level per candidate plan (QueryExpressionIndex.getQuery) and exhausts the 512 MB heap in Select.getPlanSQL, which JUnit rethrows as unrecoverable, ending the run; passes on DuckDB and SQLite; the start page's track F
 VariantIntegrationTest#testCastWithFlatten	measured 2026-11-05 (H2 2.5.252): UNNEST reached a dialect without an unnest placement
 VariantIntegrationTest#testCastWithMapAndFold	measured 2026-10-29: fold reached a dialect without a fold encoding
 VariantIntegrationTest#testChainedGet	measured 2026-11-05 (H2 2.5.252): expected: <Alice> but was: <null>

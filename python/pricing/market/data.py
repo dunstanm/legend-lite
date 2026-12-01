@@ -174,6 +174,50 @@ class DfTarget:
 
 
 @dataclass(frozen=True, slots=True)
+class FixingRow:
+    """One historical rate fixing row matching ``PR_FIXING``."""
+
+    rate_index: str
+    fixing_date: date
+    fixing_rate: float
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "rate_index", normalize_rate_index(self.rate_index))
+        require_finite("fixing_rate", self.fixing_rate)
+
+    def to_record(self) -> dict[str, object]:
+        return {
+            "RATE_INDEX": self.rate_index,
+            "FIXING_DATE": self.fixing_date,
+            "FIXING_RATE": self.fixing_rate,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class FixingTimeRow:
+    """One row of ``PR_FIXING_TIME``: when an index's fixing for a fixing date is published, and from when its absence
+    is refused (naive UTC; see :mod:`pricing.market.fixing_times`)."""
+
+    rate_index: str
+    fixing_date: date
+    fixing_ts: datetime
+    fixing_required_ts: datetime
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "rate_index", normalize_rate_index(self.rate_index))
+        if self.fixing_required_ts < self.fixing_ts:
+            raise ValueError(f"fixing_required_ts ({self.fixing_required_ts}) must be >= fixing_ts ({self.fixing_ts})")
+
+    def to_record(self) -> dict[str, object]:
+        return {
+            "RATE_INDEX": self.rate_index,
+            "FIXING_DATE": self.fixing_date,
+            "FIXING_TS": self.fixing_ts,
+            "FIXING_REQUIRED_TS": self.fixing_required_ts,
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class MarketData:
     """Immutable market snapshot passed to the Pure pricing runner."""
 
@@ -181,3 +225,5 @@ class MarketData:
     curve_knots: tuple[CurveKnot, ...]
     discount_bindings: tuple[DiscountBinding, ...]
     index_bindings: tuple[IndexBinding, ...] = ()
+    fixings: tuple[FixingRow, ...] = ()
+    fixing_times: tuple[FixingTimeRow, ...] = ()

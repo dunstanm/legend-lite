@@ -6,16 +6,19 @@ Pure relational linear-rates pricing core; it needs no compiler change. Depends 
 
 | element | kind | note |
 | --- | --- | --- |
-| `pricing::Store` | store | tables `PR_SCENARIO`, `PR_CURVE_KNOT`, `PR_DISCOUNT_BINDING`, `PR_INDEX_BINDING`, `PR_CASHFLOW`, `PR_DF_TARGET` |
-| `pricing::Mapping` | mapping | maps `PrScenario`, `PrCurveKnot`, `PrDiscountBinding`, `PrIndexBinding`, `PrCashflow`, `PrDfTarget`, `PrInterpMethodCode`, `PrCouponTypeCode` |
+| `pricing::Store` | store | tables `PR_SCENARIO`, `PR_CURVE_KNOT`, `PR_DISCOUNT_BINDING`, `PR_INDEX_BINDING`, `PR_CASHFLOW`, `PR_DF_TARGET`, `PR_FIXING`, `PR_OIS_OBS` |
+| `pricing::Mapping` | mapping | maps `PrScenario`, `PrCurveKnot`, `PrDiscountBinding`, `PrIndexBinding`, `PrCashflow`, `PrDfTarget`, `PrFixing`, `PrOisObs`, `PrInterpMethodCode`, `PrCouponTypeCode` |
 | `pricing::PrInterpMethod` | enum | `LOG_LINEAR_DF`, `LINEAR_ZERO`, `LINEAR_DF` |
-| `pricing::PrCouponType` | enum | `FIXED`, `TERM_INDEX` |
+| `pricing::PrCouponType` | enum | `FIXED`, `TERM_INDEX`, `OIS_COMPOUNDED` |
 | `pricing::PrScenario` | class | `scenarioId`, `valuationDate` (`StrictDate`) |
 | `pricing::PrCurveKnot` | class | curve knots keyed by `(modelId, scenarioId, curveId, knotIdx)` |
 | `pricing::PrDiscountBinding` | class | `(modelId, currency, csa) -> discountCurveId` |
 | `pricing::PrIndexBinding` | class | `(modelId, rateIndex) -> projCurveId` |
 | `pricing::PrCashflow` | class | immutable contractual cashflow rows keyed by `(tradeId, legId, cfIdx)` |
 | `pricing::PrDfTarget` | class | staged discount-factor query targets keyed by `(modelId, scenarioId, curveId, targetDate)` |
+| `pricing::PrFixing` | class | historical rate fixings keyed by `(rateIndex, fixingDate)` |
+| `pricing::PrFixingTime` | class | when an index's fixing for a date is published, and from when its absence is refused, keyed by `(rateIndex, fixingDate)` |
+| `pricing::PrOisObs` | class | historical/daily OIS compounding observations keyed by `(tradeId, legId, cfIdx, obsIdx)` |
 | `pricing::discountFactorFacts` | function | the one discount-factor lookup: for distinct keys `(modelId, scenarioId, curveId, d)`, each key's `df` or its named `refusal` as data; it never fails, the caller raises. Curves are read by `MARKET_ID`, in integrated-rate space `I(t) = -ln P(0, t)` |
 | `pricing::requiredDiscountFactors` | function | the lookup with each refusal raised as worded, for a caller with nothing of its own to name |
 | `pricing::curveDiscountFactors` | function | the same for any targets, duplicates allowed |
@@ -25,7 +28,7 @@ Pure relational linear-rates pricing core; it needs no compiler change. Depends 
 
 ## Design Motivation: `MODEL_ID`, `CSA`, and `PR_SCENARIO`
 
-1. **Contract rows, rolled at the start of the day (`PR_CASHFLOW`)**: Trades store adjusted `StrictDate`s, ISDA year fractions (`DCF`, `OBS_DCF`), `CCY`, `CSA`, and `RATE_INDEX`, with **zero** valuation dates, float times, or curve IDs. Rolled trade rows need no regeneration as valuation dates roll or curves change.
+1. **Contract rows, rolled at the start of the day (`PR_CASHFLOW` / `PR_OIS_OBS`)**: `PR_CASHFLOW` rows store adjusted `StrictDate`s, ISDA year fractions (`DCF`, `OBS_DCF`), `CCY`, `CSA`, and `RATE_INDEX`, with **zero** valuation dates, float times, or curve IDs. Future OIS periods telescope cleanly on the projection curve without `PR_OIS_OBS`, while seasoned/straddling OIS periods (or all OIS periods when rolled with `emit_all_obs=True`) carry their immutable daily compounding observation schedule in `PR_OIS_OBS`.
 2. **Collateral discounting (`CSA` + `PR_DISCOUNT_BINDING`)**: Collateral agreement ID is part of the cashflow and discount-binding key from day one, keeping `(modelId, scenarioId, tradeId, ccy, csa)` as the invariant valuation grain so dual-CSA and cross-currency discounting attach without breaking curve-naming or trade-table schemas.
 3. **Model comparison over shared shocks (`MODEL_ID`)**: Every market table (`PR_CURVE_KNOT`, `PR_DISCOUNT_BINDING`, `PR_INDEX_BINDING`) carries `MODEL_ID` while `PR_SCENARIO` owns `SCENARIO_ID -> VALUATION_DATE`, allowing multiple curve models (e.g. `LOG_LINEAR_DF` vs `LINEAR_ZERO` vs challenger curves) to be evaluated side-by-side over shared market scenarios (risk bumps, stress shocks, historical replay dates) in a single query.
 

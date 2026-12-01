@@ -12,6 +12,7 @@ date.
 | Spec | Becomes |
 | --- | --- |
 | `SwapSpec` (fixed against a term index) | fixed and `TERM_INDEX` cashflows |
+| `OisSwapSpec` | fixed and `OIS_COMPOUNDED` cashflows, plus `PR_OIS_OBS` rows |
 
 ## Defaults that are refused or fixed
 
@@ -26,6 +27,30 @@ date.
   fitted to default quotes prices a default trade on the same index.
 - A fixing lag after the accrual start is refused.
 - An index whose tenor contradicts the leg's frequency is refused.
+
+## Overnight-index schedules
+
+Rolling writes every period's daily observation rows (accrual start and end, fixing date, weight), including lookback
+and lockout, so a trade prices on any later valuation date without being rolled again. The rows of a coupon must cover
+it without a gap, with the observed ones first.
+`emit_all_obs=False` writes rows only for periods already started; it is for short-lived calibration instruments.
+
+## Fixings by time
+
+A fixing is keyed by its index and fixing date (`PR_FIXING`). When it becomes known is reference data,
+`PR_FIXING_TIME`: the time the index publishes that fixing, and the start of the following day in the index's zone.
+Python writes these rows from each index's convention (`market/fixing_times.py`: an overnight rate the next weekday
+morning, a term rate on its fixing date); a caller's own rows (`MarketData.fixing_times`) take precedence.
+
+| As of | The coupon |
+| --- | --- |
+| before the fixing time | is projected off the curve, whether or not the fixing is in the table (no look-ahead) |
+| from the fixing time, fixing supplied | uses the fixing |
+| from the fixing time, none supplied | is still projected, until the following day |
+| the following day or later, none supplied | is refused, `MISSING_FIXING` |
+
+So a coupon's risk changes when its fixing is published. An overnight coupon's days that have accrued but are not
+published yet are projected at the curve's rate over as many days from the valuation date.
 
 ## Running a query
 

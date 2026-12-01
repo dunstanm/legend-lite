@@ -8,6 +8,7 @@ adds, and ends with a scale or speed table. They are saved with their outputs, s
 | `2a_rates_core.ipynb` | 2a |
 | `2b_naming_schedules_rolling.ipynb` | 2b |
 | `2c_parameter_risk.ipynb` | 2c |
+| `2d_fixings_ois.ipynb` | 2d |
 
 A notebook is run against its own slice: the outputs you see were produced by that slice's code. Timings are from one
 run on a laptop with DuckDB in process, and are indicative only.

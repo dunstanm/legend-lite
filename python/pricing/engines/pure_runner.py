@@ -17,8 +17,9 @@ from typing import Any
 import legend_lite as ll
 import pyarrow as pa
 
-from pricing.instruments.rows import CashflowRow
+from pricing.instruments.rows import CashflowRow, OisObsRow
 from pricing.market.data import DfTarget, MarketData
+from pricing.market.fixing_times import fixing_time_rows
 
 _CASHFLOW_PVS_QUERY = """
     |pricing::cashflowPvs()->from(pricing::Mapping, pricing::DuckDbRuntime)
@@ -255,6 +256,7 @@ def run_pure_cashflow_pvs(
     cashflows: Sequence[CashflowRow],
     market: MarketData,
     *,
+    ois_obs: Sequence[OisObsRow] = (),
     pricing_dir: Path | None = None,
 ) -> dict[tuple[str, str, str, str, str], float]:
     """Evaluate ``pricing::cashflowPvs()`` over ``ll.Frames``.
@@ -282,6 +284,16 @@ def run_pure_cashflow_pvs(
         lambda c: (c.trade_id, c.leg_id, c.cf_idx),
         "PR_CASHFLOW",
     )
+    _require_unique(
+        market.fixings,
+        lambda f: (f.rate_index, f.fixing_date),
+        "PR_FIXING",
+    )
+    _require_unique(
+        ois_obs,
+        lambda o: (o.trade_id, o.leg_id, o.cf_idx, o.obs_idx),
+        "PR_OIS_OBS",
+    )
     plan, schemas = _get_plan("cashflow_pvs", _CASHFLOW_PVS_QUERY, pricing_dir=pricing_dir)
     frames = ll.Frames()
     try:
@@ -298,6 +310,11 @@ def run_pure_cashflow_pvs(
             _rows_to_table((b.to_record() for b in market.index_bindings), schemas["PR_INDEX_BINDING"]),
         )
         frames.register("PR_CASHFLOW", _rows_to_table((c.to_record() for c in cashflows), schemas["PR_CASHFLOW"]))
+        frames.register("PR_FIXING", _rows_to_table((f.to_record() for f in market.fixings), schemas["PR_FIXING"]))
+        frames.register("PR_OIS_OBS", _rows_to_table((o.to_record() for o in ois_obs), schemas["PR_OIS_OBS"]))
+        # when each fixing these rows can ask for is published: the caller's rows, and each index's convention for the rest
+        times = fixing_time_rows(cashflows, ois_obs, market.fixing_times)
+        frames.register("PR_FIXING_TIME", _rows_to_table((t.to_record() for t in times), schemas["PR_FIXING_TIME"]))
         with frames.serving():
             result = _run(frames, plan, pricing_dir=pricing_dir)
     finally:

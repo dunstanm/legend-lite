@@ -16,8 +16,8 @@ query that asked raises it, naming the cashflow (see [discount factors](discount
 | `MISSING_CURVE_KNOTS` | a bound curve has no knots |
 | `CURVE_KNOT_INVALID` | knots out of order, not after the valuation date, or non-finite |
 | `INVALID_CASHFLOW` | the row's terms are impossible, or a started coupon cannot be projected |
-| `MISSING_FIXING` | a coupon needs an observed rate that is absent |
-| `DUPLICATE_KEY` | a key appears twice, or a scenario, binding or market row is loaded twice |
+| `MISSING_FIXING` | a fixing is still absent the day after its fixing time, an observation row is missing, or a fixing has no fixing time |
+| `DUPLICATE_KEY` | a key appears twice, or a scenario, binding, market or fixing row a cashflow reads is loaded twice |
 
 ## In Python
 

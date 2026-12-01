@@ -54,6 +54,11 @@ Either way a sensitivity is to a *named parameter*, through one engine (see [ris
 
 *Checked by:* `test_zero_coupon_closed_form_dv01_gamma_additivity_and_cross_gamma` against closed forms.
 
+## PT7 Observed and scheduled facts are data
+
+Fixings are rows. A coupon's daily observation schedule is a contract fact, rolled whole; a missing row is refused
+whether or not its fixing is known yet. A fixing is read from its fixing time and required from the following day.
+
 ## PT8 Tests pin values from outside the code
 
 Expected values come from closed forms worked in the test, not from the code under test.
