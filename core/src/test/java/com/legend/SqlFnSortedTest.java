@@ -53,7 +53,7 @@ class SqlFnSortedTest {
     // (DATETIME_PRINT gone 2026-11-17 with train 7's B12 close, a8b7e2e32e: legend-pure's DateTime print the edge's
     // dialects' over the product's DATETIME_TO_TEXT, no MIR function of its own)
 
-    /** Every other function, the product's: 189, sorted 2026-11-17 by the measured list (a new one is sorted here; IS_NUMERIC
+    /** Every other function, the product's: 190, sorted 2026-11-17 by the measured list (a new one is sorted here; IS_NUMERIC
      *  2026-11-18, J20; SUBSTRING_AS_GIVEN 2026-11-19, A3 of the compatibility program, the user's ruling ~21:10 "Yes to
      *  all three for substring": written by Scalars, the product's, and rendered by every dialect -- not EDGE_ONLY, which
      *  is the product's dialects refusing it by name; SAME_IN_ORDER and SAME_IN_ANY_ORDER 2026-11-22, item 3's S4, by the
@@ -65,7 +65,8 @@ class SqlFnSortedTest {
      *  function only product code writes is sorted PRODUCT with a dated note and reported): written by NullSemantics (a Variant's ==) and
      *  SameValuesForm (two lists of Variants), DuckDB's VARIANT and Postgres's jsonb writing it, every other dialect
      *  refusing it by name) -- its entry gone the same day: register S401 ruled by the user 2026-11-23 ("Okay"), two whole
-     *  Variants refused by name at planning, so no plan compares two JSON documents. */
+     *  Variants refused by name at planning, so no plan compares two JSON documents; ERF 2026-11-15, S437:
+     *  meta::legend::lite::erf, lowered by Scalars, expanded by ErfMath$Expansion). */
     static final Set<String> PRODUCT = Set.of(
             "ABS", "ACOS",
             // ACOS_IN_DOMAIN, ASIN_IN_DOMAIN (2026-11-26; the user's ruling of 2026-11-25 that acos and asin raise outside
@@ -83,7 +84,7 @@ class SqlFnSortedTest {
             "CONCAT_WS", "COS", "COSH", "COT", "CURRENT_USER_FN", "DATETIME_CANON_TEXT", "DATETIME_TO_TEXT",
             "DATE_AT_TIME", "DATE_DIFF", "DATE_TRUNC", "DATE_TRUNC_DAY", "DAYNAME", "DECIMAL_TO_TEXT",
             "DECODE_BASE64", "DEGREES", "DIVIDE", "ENCODE_BASE64", "ENDS_WITH", "EPOCH_MS", "EPOCH_NS",
-            "EPOCH_SECONDS", "EQUAL", "ERROR", "EXP", "EXTRACT", "FLOAT_SHORTEST_TEXT", "FLOAT_TO_TEXT",
+            "EPOCH_SECONDS", "EQUAL", "ERF", "ERROR", "EXP", "EXTRACT", "FLOAT_SHORTEST_TEXT", "FLOAT_TO_TEXT",
             // FLOAT_FULL_TEXT added 2026-11-25 (B2b, toCSV's Float cell exact; the user's ruling "okay make exact" and
             // B3's (B) the same day, under the standing rule that a new function only product code writes is sorted
             // PRODUCT with a dated note and reported): the database's own full-precision text of a double, written by
@@ -206,6 +207,7 @@ class SqlFnSortedTest {
                     // (2026-11-29, a shrink: VerdictSql writes no ABS -- a table's cells within a tolerance are the product's condition, VerdictQueries.cellsAlike)
                     "com.legend.lowering.DateCtorRule", "com.legend.lowering.MixedEncoding",
                     "com.legend.lowering.Scalars",
+                    "com.legend.sql.dialect.ErfMath", // 2026-11-15, S437: ErfMath's fdlibm/Cody erf() expansion
                     "com.legend.sql.dialect.FloatShortestText")),
             // re-measured 2026-11-18 on d-int10 5f83349087: the EXISTS decomposition's writer is sql.ExistsJoins, not
             // lowering.ExistsJoinForm (F's J19, a3b8f3f3: ClickHouse decomposes the EXISTS it cannot correlate at render)
@@ -229,7 +231,9 @@ class SqlFnSortedTest {
                     "com.legend.lowering.NullSemantics", "com.legend.lowering.RelationPredicates",
                     "com.legend.lowering.Scalars", "com.legend.lowering.SqlPostProcessors",
                     "com.legend.lowering.TaggedLists", "com.legend.lowering.VerdictSql",
-                    "com.legend.sql.dialect.CarrierStrategies", "com.legend.sql.dialect.FloatShortestText",
+                    "com.legend.sql.dialect.CarrierStrategies",
+                    "com.legend.sql.dialect.ErfMath", // 2026-11-15, S437: ErfMath's fdlibm/Cody erf() expansion
+                    "com.legend.sql.dialect.FloatShortestText",
                     "com.legend.sql.dialect.MongoDbPipeline", "com.legend.sql.dialect.OuterJoinResidualsAsMatches",
                     "com.legend.sql.dialect.OuterJoinSubqueryFilters", "com.legend.sql.dialect.SelectMerge",
                     "com.legend.sql.dialect.WholePartitionOrderedSets",
@@ -336,13 +340,16 @@ class SqlFnSortedTest {
                     "com.legend.lowering.LiteralSpelling", "com.legend.lowering.Lowerer",
                     "com.legend.lowering.MixedEncoding", "com.legend.lowering.RelationPredicates",
                     "com.legend.lowering.Scalars", "com.legend.lowering.TaggedLists", "com.legend.sql.dialect.CarrierStrategies",
+                    "com.legend.sql.dialect.ErfMath", // 2026-11-15, S437: ErfMath's fdlibm/Cody erf() expansion
                     "com.legend.sql.dialect.FloatShortestText", "com.legend.sql.dialect.FrameGuard",
                     "com.legend.testdatagen.TestDataPlanner")),
             Map.entry("GREATER_EQUAL", Set.of(
                     "com.legend.lowering.CalendarAgg", "com.legend.lowering.DateCtorRule",
                     "com.legend.lowering.DateShifts", "com.legend.lowering.KeyedCounts",
                     "com.legend.lowering.Lowerer", "com.legend.lowering.RelationPredicates",
-                    "com.legend.lowering.Scalars", "com.legend.lowering.TaggedLists", "com.legend.sql.dialect.CarrierStrategies",
+                    "com.legend.lowering.Scalars", "com.legend.lowering.TaggedLists",
+                    "com.legend.sql.dialect.CarrierStrategies",
+                    "com.legend.sql.dialect.ErfMath", // 2026-11-15, S437: ErfMath's fdlibm/Cody erf() expansion
                     "com.legend.sql.dialect.FloatShortestText",
                     "com.legend.sql.dialect.WindowAggregatesAsCorrelated", "com.legend.testdatagen.TestDataPlanner")),
             // IN: + lowering.TaggedLists (2026-11-26, the edition program's step 6.1, measured by the full run): a value's
@@ -384,6 +391,7 @@ class SqlFnSortedTest {
                     "com.legend.lowering.Scalars", "com.legend.lowering.VariantShapes",
                     "com.legend.lowering.VerdictSql", "com.legend.sql.dialect.AsOfAsPick",
                     "com.legend.sql.dialect.CarrierStrategies", "com.legend.sql.dialect.CellTexts",
+                    "com.legend.sql.dialect.ErfMath", // 2026-11-15, S437: ErfMath's fdlibm/Cody erf() expansion
                     "com.legend.sql.dialect.FrameGuard", "com.legend.sql.dialect.LateralExplodeToUnion",
                     "com.legend.testdatagen.LitePrinting", "com.legend.testdatagen.TestDataPlanner")),
             // (LENGTH: both sides' no more, 2026-11-25, a shrink -- edge.RelationTextLowering, which wrote it,
@@ -396,7 +404,9 @@ class SqlFnSortedTest {
                     "com.legend.lowering.DateCtorRule", "com.legend.lowering.KeyedCounts",
                     "com.legend.lowering.Lowerer", "com.legend.lowering.RelationPredicates",
                     "com.legend.lowering.Scalars", "com.legend.lowering.TaggedLists",
-                    "com.legend.sql.dialect.CarrierStrategies", "com.legend.sql.dialect.FloatShortestText",
+                    "com.legend.sql.dialect.CarrierStrategies",
+                    "com.legend.sql.dialect.ErfMath", // 2026-11-15, S437: ErfMath's fdlibm/Cody erf() expansion
+                    "com.legend.sql.dialect.FloatShortestText",
                     "com.legend.sql.dialect.FoldsAsRecursiveCtes", "com.legend.sql.dialect.FrameGuard",
                     "com.legend.testdatagen.TestDataPlanner")),
             // (DateCtorRule joins 2026-11-21, the BE audit 2's S2: a fractional second's whole part below 0 is -1 or less)
@@ -406,6 +416,7 @@ class SqlFnSortedTest {
                     "com.legend.lowering.Lowerer", "com.legend.lowering.RelationPredicates",
                     "com.legend.lowering.Scalars",
                     "com.legend.sql.dialect.CarrierStrategies",
+                    "com.legend.sql.dialect.ErfMath", // 2026-11-15, S437: ErfMath's fdlibm/Cody erf() expansion
                     "com.legend.sql.dialect.WindowAggregatesAsCorrelated", "com.legend.testdatagen.TestDataPlanner")),
             Map.entry("LIST_TRANSFORM", Set.of(
                     "com.legend.lowering.EqDistinct",   // 2026-11-29, phase 3: the list rules that decide which values are the same one moved to the equality classes
@@ -444,6 +455,7 @@ class SqlFnSortedTest {
                     "com.legend.lowering.EqNot",   // 2026-11-29, phase 3: != and not(==) moved whole from NullSemantics to the equality classes
                     "com.legend.sql.dialect.SameValuesForm",
                     "com.legend.lowering.CollectionLanes", "com.legend.lowering.DateCtorRule", "com.legend.lowering.Scalars", "com.legend.sql.EnumValueTables",
+                    "com.legend.sql.dialect.ErfMath", // 2026-11-15, S437: ErfMath's fdlibm/Cody erf() expansion
                     "com.legend.testdatagen.TestDataPlanner")),
             Map.entry("OR", Set.of(
                     "com.legend.lowering.EqEnum",   // 2026-11-29, phase 3: moved to the equality classes (EqEnum from EnumSourceValues; hasSameElements of run-time-typed lists to EqTagged)
@@ -454,7 +466,9 @@ class SqlFnSortedTest {
                     "com.legend.lowering.CanonicalRenderSql", "com.legend.lowering.DateCtorRule", "com.legend.lowering.MixedEncoding", "com.legend.lowering.Scalars",
                     "com.legend.lowering.TaggedLists", "com.legend.lowering.VerdictSql",
                     "com.legend.sql.DecodeShapes", "com.legend.sql.dialect.AsOfAsPick",
-                    "com.legend.sql.dialect.CarrierStrategies", "com.legend.sql.dialect.FrameGuard",
+                    "com.legend.sql.dialect.CarrierStrategies",
+                    "com.legend.sql.dialect.ErfMath", // 2026-11-15, S437: ErfMath's fdlibm/Cody erf() expansion
+                    "com.legend.sql.dialect.FrameGuard",
                     "com.legend.testdatagen.TestDataPlanner")),
             // (PARSE_INT: both sides' no more, 2026-11-26, a shrink -- the edition program's step 5: the edge's pass that
             // read it to write the plain cast, PurePrintForms' UnguardedParses, is deleted; the plain parses are rows of

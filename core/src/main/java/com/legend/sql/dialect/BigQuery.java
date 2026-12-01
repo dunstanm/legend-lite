@@ -125,6 +125,11 @@ public class BigQuery extends AnsiSqlRenderer {
     }
 
     @Override
+    protected boolean bindsErfArg() {
+        return true;
+    }
+
+    @Override
     public @com.legend.base.Nullable RaiseReadBack raiseReadBack() {
         return null;   // its errors carry a raise's text
     }
@@ -1590,7 +1595,7 @@ public class BigQuery extends AnsiSqlRenderer {
             case FLOAT_SHORTEST_TEXT -> floatShortestTextByCast(writer, c, parentPrec);
             case FLOAT_TO_TEXT -> floatToText(writer, c.args().get(0));
             case FLOAT_FULL_TEXT -> castAs(writer, c.args().get(0), "STRING");   // its own cast: SqlFn's javadoc
-            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT ->
+            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT, ERF ->
                     throw expandedFirst(c);
             // the hooks: this dialect's own (or the base's refusal)
             case HASH -> hashSigned(writer, c.args());

@@ -277,7 +277,9 @@ class CatalogUpstreamDiffTest {
     // EXISTS by the same code. On the user's general words above ("As many functions as needed to make it correct and
     // exact is fine", "Catalog pins are fine"); past the count their closing note names, so FLAGGED in the slice's
     // report for their confirmation
-    private static final int NOT_UPSTREAM_MAX = 102;
+    // 102 -> 103 (2026-11-30, the pricing stack's slice 1; the owner's ruling of 2026-11-15 on PR #107, register S437):
+    // meta::legend::lite::erf, the Gaussian error function, user-facing (Pure.LITE_SURFACE); upstream's math package has no erf
+    private static final int NOT_UPSTREAM_MAX = 103;
     private static final int MISSING_MAX = 191;
     private static final int UNREADABLE_MAX = 16;
 
