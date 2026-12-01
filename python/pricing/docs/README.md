@@ -19,5 +19,6 @@ Start with the [design tenets](DESIGN_TENETS.md). These pages describe the code 
 | [architecture/curves.md](architecture/curves.md) | Curve layers, left-only interpolation, bumps |
 | [architecture/volatility.md](architecture/volatility.md) | Vol clocks, surfaces, swaptions |
 | [testing.md](testing.md) | What runs where |
+| [EXPERIMENTS_AND_ROADMAP.md](EXPERIMENTS_AND_ROADMAP.md) | The slice stack and the prototypes left out of it |
 
 The project's exports and behaviour notes are in [`projects/pricing/MANIFEST.md`](../../../projects/pricing/MANIFEST.md).

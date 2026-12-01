@@ -76,9 +76,14 @@ from pricing.instruments.rates import (
 from pricing.instruments.rows import CashflowRow, OisObsRow
 from pricing.market.calibration import (
     CalibrationError,
+    CompositeParamMap,
+    ConstrainedAlmSsnSolver,
     FitResult,
     MarketFitter,
     MarketParamMap,
+    MarketPatch,
+    RegularizedGaussNewtonSolver,
+    SquareNewtonSolver,
     each_scenario,
 )
 from pricing.instruments.rows import CashflowRow, OisObsRow, SwaptionLegRow, SwaptionRow
@@ -109,6 +114,20 @@ from pricing.market.data import (
     VolPointRow,
 )
 from pricing.market.names import Name, market_name, param_name, parse_name, pillar_labels, sensitivity_name, tenor_label
+from pricing.market.param_maps import UniformCurveParamMap
+from pricing.market.multi_curve import CurveFitSpec, MultiCurveFitResult, fit_multi_curve
+from pricing.market.param_maps import (
+    CurveZeroRateMap,
+    FreeJumpCurveParamMap,
+    RowFieldMap,
+    SectionedCurveParamMap,
+    SpreadOverlayCurveParamMap,
+    UniformCurveParamMap,
+    VolClockEventParamMap,
+    fx_spot_map,
+    sabr_param_map,
+    vol_point_map,
+)
 from pricing.market.symbols import (
     DEFAULT_MODEL_ID,
     RATE_INDEX_CONVENTIONS,
@@ -121,14 +140,6 @@ from pricing.market.symbols import (
     normalize_csa,
     proj_curve_symbol,
     resolve_swap_freqs,
-)
-from pricing.market.param_maps import (
-    CurveZeroRateMap,
-    RowFieldMap,
-    UniformCurveParamMap,
-    fx_spot_map,
-    sabr_param_map,
-    vol_point_map,
 )
 from pricing.market.params import MarketPatch, ParamShifter
 from pricing.risk.book import book_values, run_book_sensitivities
@@ -151,8 +162,11 @@ __all__ = [
     "CalibrationResult",
     "CashflowRow",
     "CompositeCurve",
+    "CompositeParamMap",
+    "ConstrainedAlmSsnSolver",
     "ConvexityAdjustmentRow",
     "CrossPair",
+    "CurveFitSpec",
     "CurveKnot",
     "CurveLayer",
     "CurveZeroRateMap",
@@ -168,6 +182,7 @@ __all__ = [
     "FixingRow",
     "FloatFloatSwapSpec",
     "FraSpec",
+    "FreeJumpCurveParamMap",
     "FxSpotRow",
     "IndexBinding",
     "JointCalendar",
@@ -177,6 +192,7 @@ __all__ = [
     "MarketParamMap",
     "MarketPatch",
     "MarketSession",
+    "MultiCurveFitResult",
     "Name",
     "OisFutureSpec",
     "OisObsRow",
@@ -190,6 +206,7 @@ __all__ = [
     "RATE_INDEX_CONVENTIONS",
     "RateIndexConvention",
     "RateJump",
+    "RegularizedGaussNewtonSolver",
     "RiskReport",
     "RowFieldMap",
     "SabrPointRow",
@@ -198,8 +215,11 @@ __all__ = [
     "ScenarioRow",
     "SchedulePeriod",
     "SectionedCurveLayer",
+    "SectionedCurveParamMap",
     "Sensitivities",
+    "SpreadOverlayCurveParamMap",
     "SpreadOverlayLayer",
+    "SquareNewtonSolver",
     "StepJumpLayer",
     "SwapQuote",
     "SwapSpec",
@@ -211,6 +231,7 @@ __all__ = [
     "UniformCurveParamMap",
     "VALID_VOL_MODELS",
     "VolBinding",
+    "VolClockEventParamMap",
     "VolClockKnotRow",
     "VolPointRow",
     "VolTimeClock",
@@ -239,6 +260,7 @@ __all__ = [
     "expand_swap_to_cashflows",
     "expand_swaption_to_rows",
     "expand_xccy_swap_to_cashflows",
+    "fit_multi_curve",
     "fit_sabr_slice",
     "fit_sabr_slice_result",
     "fx_spot_map",

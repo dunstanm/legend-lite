@@ -10,13 +10,13 @@ It imports the pricing engine, so ``pricing.market`` does not import it: use ``p
 
 from __future__ import annotations
 
-from typing import Any
 import dataclasses
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 from pricing.dates.calendars import BDConvention, Calendar, resolve_calendar
 from pricing.dates.schedule import tenor_to_months, year_fraction
@@ -268,8 +268,10 @@ class QuotePvResiduals:
         model_id: str,
         pricing_dir: Path | None = None,
         reporting_ccy: str | None = None,
+        evaluator: Callable[..., Mapping[Any, float]] | None = None,
     ) -> None:
         self.reporting_ccy = reporting_ccy
+        self.evaluator = evaluator  # tests inject the oracle here; None prices through the database
         self.cashflows = tuple(cashflows)
         self.ois_obs = tuple(ois_obs)
         self.quotes = tuple(quotes)  # (quote_id, ccy, csa, notional)
@@ -277,6 +279,19 @@ class QuotePvResiduals:
         self.pricing_dir = pricing_dir
 
     def __call__(self, market: MarketData, scenario_ids: Sequence[str]) -> dict[str, list[float]]:
+        if self.evaluator is not None:
+            got = self.evaluator(
+                self.cashflows, market, ois_obs=self.ois_obs, pricing_dir=self.pricing_dir, reporting_ccy=self.reporting_ccy
+            )
+            if self.reporting_ccy is not None:
+                return {
+                    sid: [got[(self.model_id, sid, qid, csa)] / scale for qid, _ccy, csa, scale in self.quotes]
+                    for sid in scenario_ids
+                }
+            return {
+                sid: [got[(self.model_id, sid, qid, ccy, csa)] / scale for qid, ccy, csa, scale in self.quotes]
+                for sid in scenario_ids
+            }
         if self.reporting_ccy is not None:
             # quotes are (quote_id, _, csa, scale): PVs converted to the reporting currency by pricing::tradePvsInCcy
             in_ccy = run_pure_trade_pvs_in_ccy(

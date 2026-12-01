@@ -1,4 +1,10 @@
-"""Parameter maps: which market rows a set of named parameters is written in (see :mod:`pricing.market.params`)."""
+"""Parameter maps: which market rows a set of named parameters is written in (see :mod:`pricing.market.params`).
+
+- to SHIFT what a market already holds (risk): :class:`CurveZeroRateMap`, and :class:`RowFieldMap` with its three
+  uses (:func:`vol_point_map`, :func:`sabr_param_map`, :func:`fx_spot_map`);
+- to SET a market object from parameters (calibration): uniform, sectioned, free-jump and spread-overlay curves
+  and vol-clock events, which compose with :class:`~pricing.market.calibration.CompositeParamMap`.
+"""
 
 from __future__ import annotations
 
@@ -7,6 +13,14 @@ import datetime as dt
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
+from pricing.dates.vol_clock import DEFAULT_EXPIRY_CUT, EventWeight, VolTimeClock, to_utc_datetime
+from pricing.market.curves import (
+    BaseCurveLayer,
+    RateJump,
+    SectionedCurveLayer,
+    SpreadOverlayLayer,
+    StepJumpLayer,
+)
 from pricing.market.data import CurveKnot, MarketData
 from pricing.market.names import market_name, param_name, pillar_labels, tenor_label
 from pricing.market.params import MarketPatch
@@ -93,7 +107,7 @@ def _validate_increasing_dates(dates: Sequence[dt.date], valuation_date: dt.date
 
 
 class UniformCurveParamMap:
-    """One curve, one interpolation method: the parameters are the zero rates at its pillar dates."""
+    """Single-layer zero-rate curve parameterization (with optional frozen ``MPC_JUMPS``)."""
 
     def __init__(
         self,
@@ -103,6 +117,9 @@ class UniformCurveParamMap:
         *,
         interp_method: str = "LOG_LINEAR_DF",
         initial_rates: Sequence[float] | None = None,
+        frozen_jumps: Sequence[RateJump] = (),
+        layer_id: str = "BASE",
+        jump_layer_id: str = "MPC_JUMPS",
         param_ids: Sequence[str] | None = None,
         constraints: Sequence[LinearConstraint] = (),
         penalties: Sequence[QuadraticPenalty] = (),
@@ -111,6 +128,9 @@ class UniformCurveParamMap:
         self.valuation_date = valuation_date
         self.pillar_dates = _validate_increasing_dates(pillar_dates, valuation_date, curve_id)
         self.interp_method = interp_method.strip().upper()
+        self.frozen_jumps = tuple(frozen_jumps)
+        self.layer_id = layer_id
+        self.jump_layer_id = jump_layer_id
         n = len(self.pillar_dates)
         self._initial_guess = (
             (0.04,) * n
@@ -120,7 +140,9 @@ class UniformCurveParamMap:
         if len(self._initial_guess) != n:
             raise ValueError(f"len(initial_rates) ({len(self._initial_guess)}) != len(pillar_dates) ({n})")
         self._param_ids = (
-            tuple(param_name(curve_id, "ZERO", lab) for lab in pillar_labels(curve_id, self.valuation_date, self.pillar_dates)) if param_ids is None else tuple(param_ids)
+            tuple(param_name(curve_id, "ZERO", lab) for lab in pillar_labels(curve_id, self.valuation_date, self.pillar_dates))
+            if param_ids is None
+            else tuple(param_ids)
         )
         if len(self._param_ids) != n:
             raise ValueError(f"len(param_ids) ({len(self._param_ids)}) != len(pillar_dates) ({n})")
@@ -144,12 +166,363 @@ class UniformCurveParamMap:
     def build_patch(self, *, model_id: str, scenario_id: str, params: Sequence[float]) -> MarketPatch:
         if len(params) != len(self._param_ids):
             raise ValueError(f"Expected {len(self._param_ids)} params, got {len(params)}")
-        return MarketPatch(
-            curve_knots=tuple(
-                CurveKnot(self.curve_id, i, d, float(r), self.interp_method, scenario_id, model_id)
-                for i, (d, r) in enumerate(zip(self.pillar_dates, params))
+        knots = BaseCurveLayer(
+            pillar_dates=self.pillar_dates,
+            zero_rates=tuple(float(p) for p in params),
+            interp_method=self.interp_method,
+            layer_id=self.layer_id,
+        ).to_knots(model_id=model_id, scenario_id=scenario_id, curve_id=self.curve_id, valuation_date=self.valuation_date)
+        if self.frozen_jumps:
+            knots = knots + StepJumpLayer(self.frozen_jumps, layer_id=self.jump_layer_id).to_knots(
+                model_id=model_id, scenario_id=scenario_id, curve_id=self.curve_id, valuation_date=self.valuation_date
+            )
+        return MarketPatch(curve_knots=knots)
+
+
+class SectionedCurveParamMap:
+    """Sectioned curve parameterization: one method up to the cutoff, another after it."""
+
+    def __init__(
+        self,
+        curve_id: str,
+        valuation_date: dt.date,
+        pillar_dates: Sequence[dt.date],
+        cutoff_date: dt.date,
+        *,
+        front_method: str = "LOG_LINEAR_DF",
+        back_method: str = "QUAD_LOCAL",
+        initial_rates: Sequence[float] | None = None,
+        frozen_jumps: Sequence[RateJump] = (),
+        layer_id: str = "BASE_SECTIONED",
+        jump_layer_id: str = "MPC_JUMPS",
+        param_ids: Sequence[str] | None = None,
+        constraints: Sequence[LinearConstraint] = (),
+        penalties: Sequence[QuadraticPenalty] = (),
+    ) -> None:
+        self.curve_id = curve_id
+        self.valuation_date = valuation_date
+        self.pillar_dates = _validate_increasing_dates(pillar_dates, valuation_date, curve_id)
+        self.cutoff_date = cutoff_date
+        self.front_method = front_method.strip().upper()
+        self.back_method = back_method.strip().upper()
+        self.frozen_jumps = tuple(frozen_jumps)
+        self.layer_id = layer_id
+        self.jump_layer_id = jump_layer_id
+        n = len(self.pillar_dates)
+        self._initial_guess = (
+            (0.04,) * n
+            if initial_rates is None
+            else tuple(require_finite(f"initial_rates[{i}]", r) for i, r in enumerate(initial_rates))
+        )
+        if len(self._initial_guess) != n:
+            raise ValueError(f"len(initial_rates) != len(pillar_dates)")
+        self._param_ids = (
+            tuple(param_name(curve_id, "ZERO", lab) for lab in pillar_labels(curve_id, self.valuation_date, self.pillar_dates))
+            if param_ids is None
+            else tuple(param_ids)
+        )
+        self._constraints = tuple(constraints)
+        self._penalties = tuple(penalties)
+
+    @property
+    def param_ids(self) -> tuple[str, ...]:
+        return self._param_ids
+
+    @property
+    def initial_guess(self) -> tuple[float, ...]:
+        return self._initial_guess
+
+    def default_constraints(self) -> tuple[LinearConstraint, ...]:
+        return self._constraints
+
+    def default_penalties(self) -> tuple[QuadraticPenalty, ...]:
+        return self._penalties
+
+    def build_patch(self, *, model_id: str, scenario_id: str, params: Sequence[float]) -> MarketPatch:
+        if len(params) != len(self._param_ids):
+            raise ValueError(f"Expected {len(self._param_ids)} params, got {len(params)}")
+        knots = SectionedCurveLayer(
+            pillar_dates=self.pillar_dates,
+            zero_rates=tuple(float(p) for p in params),
+            cutoff_date=self.cutoff_date,
+            front_method=self.front_method,
+            back_method=self.back_method,
+            layer_id=self.layer_id,
+        ).to_knots(model_id=model_id, scenario_id=scenario_id, curve_id=self.curve_id, valuation_date=self.valuation_date)
+        if self.frozen_jumps:
+            knots = knots + StepJumpLayer(self.frozen_jumps, layer_id=self.jump_layer_id).to_knots(
+                model_id=model_id, scenario_id=scenario_id, curve_id=self.curve_id, valuation_date=self.valuation_date
+            )
+        return MarketPatch(curve_knots=knots)
+
+
+class FreeJumpCurveParamMap:
+    """Joint curve parameterization over base rates and free central-bank meeting jump spreads."""
+
+    def __init__(
+        self,
+        curve_id: str,
+        valuation_date: dt.date,
+        pillar_dates: Sequence[dt.date],
+        jump_dates: Sequence[dt.date],
+        *,
+        jump_names: Sequence[str] | None = None,
+        interp_method: str = "QUAD_LOCAL",
+        initial_rates: Sequence[float] | None = None,
+        initial_jumps: Sequence[float] | None = None,
+        base_layer_id: str = "BASE",
+        jump_layer_id: str = "MPC_JUMPS",
+        param_ids: Sequence[str] | None = None,
+        constraints: Sequence[LinearConstraint] = (),
+        penalties: Sequence[QuadraticPenalty] = (),
+    ) -> None:
+        self.curve_id = curve_id
+        self.valuation_date = valuation_date
+        self.pillar_dates = _validate_increasing_dates(pillar_dates, valuation_date, curve_id)
+        if not jump_dates:
+            raise ValueError("FreeJumpCurveParamMap requires at least one jump_date")
+        for idx, jd in enumerate(jump_dates):
+            if jd <= valuation_date:
+                raise ValueError(f"jump_dates[{idx}] ({jd}) must be > valuation_date ({valuation_date})")
+        self.jump_dates = tuple(jump_dates)
+        self.jump_names = (
+            tuple(f"JUMP_{jd.isoformat()}" for jd in self.jump_dates)
+            if jump_names is None
+            else tuple(jump_names)
+        )
+        if len(self.jump_names) != len(self.jump_dates):
+            raise ValueError("len(jump_names) != len(jump_dates)")
+        self.interp_method = interp_method.strip().upper()
+        self.base_layer_id = base_layer_id
+        self.jump_layer_id = jump_layer_id
+        nr = len(self.pillar_dates)
+        nj = len(self.jump_dates)
+        r0 = (0.04,) * nr if initial_rates is None else tuple(float(v) for v in initial_rates)
+        j0 = (0.0,) * nj if initial_jumps is None else tuple(float(v) for v in initial_jumps)
+        if len(r0) != nr or len(j0) != nj:
+            raise ValueError("Initial rates/jumps length mismatch")
+        self._n_rates = nr
+        self._initial_guess = r0 + j0
+        if param_ids is None:
+            self._param_ids = tuple(param_name(curve_id, "ZERO", lab) for lab in pillar_labels(curve_id, self.valuation_date, self.pillar_dates)) + tuple(
+                param_name(curve_id, "JUMP", nm) for nm in self.jump_names
+            )
+        else:
+            if len(param_ids) != nr + nj:
+                raise ValueError("len(param_ids) mismatch")
+            self._param_ids = tuple(param_ids)
+        self._constraints = tuple(constraints)
+        self._penalties = tuple(penalties)
+
+    @property
+    def param_ids(self) -> tuple[str, ...]:
+        return self._param_ids
+
+    @property
+    def initial_guess(self) -> tuple[float, ...]:
+        return self._initial_guess
+
+    def default_constraints(self) -> tuple[LinearConstraint, ...]:
+        return self._constraints
+
+    def default_penalties(self) -> tuple[QuadraticPenalty, ...]:
+        return self._penalties
+
+    def build_patch(self, *, model_id: str, scenario_id: str, params: Sequence[float]) -> MarketPatch:
+        if len(params) != len(self._param_ids):
+            raise ValueError(f"Expected {len(self._param_ids)} params, got {len(params)}")
+        rates = tuple(float(p) for p in params[: self._n_rates])
+        jumps = tuple(
+            RateJump(nm, jd, float(sp))
+            for nm, jd, sp in zip(self.jump_names, self.jump_dates, params[self._n_rates :])
+        )
+        base_knots = BaseCurveLayer(
+            pillar_dates=self.pillar_dates,
+            zero_rates=rates,
+            interp_method=self.interp_method,
+            layer_id=self.base_layer_id,
+        ).to_knots(model_id=model_id, scenario_id=scenario_id, curve_id=self.curve_id, valuation_date=self.valuation_date)
+        jump_knots = StepJumpLayer(jumps, layer_id=self.jump_layer_id).to_knots(
+            model_id=model_id, scenario_id=scenario_id, curve_id=self.curve_id, valuation_date=self.valuation_date
+        )
+        return MarketPatch(curve_knots=base_knots + jump_knots)
+
+
+class SpreadOverlayCurveParamMap:
+    """Calibrates an additive ``SpreadOverlayLayer`` on top of frozen copied ``base_knots``."""
+
+    def __init__(
+        self,
+        curve_id: str,
+        valuation_date: dt.date,
+        pillar_dates: Sequence[dt.date],
+        base_knots: Sequence[CurveKnot],
+        *,
+        interp_method: str = "LOG_LINEAR_DF",
+        initial_spreads: Sequence[float] | None = None,
+        layer_id: str = "SPREAD_OVERLAY",
+        param_ids: Sequence[str] | None = None,
+        constraints: Sequence[LinearConstraint] = (),
+        penalties: Sequence[QuadraticPenalty] = (),
+    ) -> None:
+        if not base_knots:
+            raise ValueError("SpreadOverlayCurveParamMap requires non-empty base_knots")
+        self.curve_id = curve_id
+        self.valuation_date = valuation_date
+        self.pillar_dates = _validate_increasing_dates(pillar_dates, valuation_date, curve_id)
+        self.base_knots = tuple(base_knots)
+        self.interp_method = interp_method.strip().upper()
+        self.layer_id = layer_id
+        n = len(self.pillar_dates)
+        self._initial_guess = (0.0,) * n if initial_spreads is None else tuple(float(v) for v in initial_spreads)
+        if len(self._initial_guess) != n:
+            raise ValueError("len(initial_spreads) != len(pillar_dates)")
+        self._param_ids = (
+            tuple(param_name(curve_id, "SPREAD", lab) for lab in pillar_labels(curve_id, self.valuation_date, self.pillar_dates))
+            if param_ids is None
+            else tuple(param_ids)
+        )
+        self._constraints = tuple(constraints)
+        self._penalties = tuple(penalties)
+
+    @property
+    def param_ids(self) -> tuple[str, ...]:
+        return self._param_ids
+
+    @property
+    def initial_guess(self) -> tuple[float, ...]:
+        return self._initial_guess
+
+    def default_constraints(self) -> tuple[LinearConstraint, ...]:
+        return self._constraints
+
+    def default_penalties(self) -> tuple[QuadraticPenalty, ...]:
+        return self._penalties
+
+    def build_patch(self, *, model_id: str, scenario_id: str, params: Sequence[float]) -> MarketPatch:
+        if len(params) != len(self._param_ids):
+            raise ValueError(f"Expected {len(self._param_ids)} params, got {len(params)}")
+        frozen = tuple(
+            CurveKnot(
+                curve_id=self.curve_id,
+                knot_idx=k.knot_idx,
+                knot_date=k.knot_date,
+                zero_rate=k.zero_rate,
+                interp_method=k.interp_method,
+                scenario_id=scenario_id,
+                model_id=model_id,
+                layer_id=k.layer_id if k.layer_id != self.layer_id else f"{k.layer_id}_BASE",
+            )
+            for k in self.base_knots
+        )
+        spread_knots = SpreadOverlayLayer(
+            pillar_dates=self.pillar_dates,
+            spread_zero_rates=tuple(float(p) for p in params),
+            interp_method=self.interp_method,
+            layer_id=self.layer_id,
+        ).to_knots(model_id=model_id, scenario_id=scenario_id, curve_id=self.curve_id, valuation_date=self.valuation_date)
+        return MarketPatch(curve_knots=frozen + spread_knots)
+
+
+class VolClockEventParamMap:
+    """Calibrates non-negative macro event variance jumps ``weight_days >= 0`` onto ``PR_VOL_CLOCK_KNOT``."""
+
+    def __init__(
+        self,
+        vol_surface_id: str,
+        base_clock: VolTimeClock,
+        event_timestamps: Sequence[dt.datetime],
+        *,
+        horizon_ts: dt.datetime,
+        event_codes: Sequence[str] | None = None,
+        cut: dt.time | str = DEFAULT_EXPIRY_CUT,
+        initial_weight_days: Sequence[float] | None = None,
+        lower_bounds: Sequence[float] | float = 0.0,
+        upper_bounds: Sequence[float | None] | float | None = None,
+        param_ids: Sequence[str] | None = None,
+        constraints: Sequence[LinearConstraint] = (),
+        penalties: Sequence[QuadraticPenalty] = (),
+    ) -> None:
+        if not vol_surface_id.strip():
+            raise ValueError("vol_surface_id must not be empty")
+        if not event_timestamps:
+            raise ValueError("VolClockEventParamMap requires at least one event timestamp")
+        self.vol_surface_id = vol_surface_id
+        self.base_clock = base_clock
+        self.event_timestamps = tuple(to_utc_datetime(ts) for ts in event_timestamps)
+        for idx, ets in enumerate(self.event_timestamps):
+            if ets <= base_clock.valuation_ts:
+                raise ValueError(f"event_timestamps[{idx}] ({ets}) must be > valuation_ts ({base_clock.valuation_ts})")
+        self.horizon_ts = to_utc_datetime(horizon_ts)
+        self.event_codes = (
+            tuple(f"EV_{i}" for i in range(len(self.event_timestamps)))
+            if event_codes is None
+            else tuple(event_codes)
+        )
+        if len(self.event_codes) != len(self.event_timestamps):
+            raise ValueError("len(event_codes) != len(event_timestamps)")
+        self.cut = cut
+        n = len(self.event_timestamps)
+        self._initial_guess = (0.5,) * n if initial_weight_days is None else tuple(float(v) for v in initial_weight_days)
+        if len(self._initial_guess) != n:
+            raise ValueError("len(initial_weight_days) != len(event_timestamps)")
+        lo = (float(lower_bounds),) * n if isinstance(lower_bounds, (int, float)) else tuple(float(v) for v in lower_bounds)
+        if upper_bounds is None:
+            hi: tuple[float | None, ...] | None = None
+        elif isinstance(upper_bounds, (int, float)):
+            hi = (float(upper_bounds),) * n
+        else:
+            hi = tuple(upper_bounds)
+        box = LinearConstraint.box_bounds(n, lower=lo, upper=hi, name_prefix="vol_clock_ev")
+        self._constraints = (box,) + tuple(constraints)
+        self._penalties = tuple(penalties)
+        self._param_ids = (
+            tuple(param_name(vol_surface_id, "EVENT", code) for code in self.event_codes)
+            if param_ids is None
+            else tuple(param_ids)
+        )
+
+    @property
+    def param_ids(self) -> tuple[str, ...]:
+        return self._param_ids
+
+    @property
+    def initial_guess(self) -> tuple[float, ...]:
+        return self._initial_guess
+
+    def default_constraints(self) -> tuple[LinearConstraint, ...]:
+        return self._constraints
+
+    def default_penalties(self) -> tuple[QuadraticPenalty, ...]:
+        return self._penalties
+
+    def build_patch(self, *, model_id: str, scenario_id: str, params: Sequence[float]) -> MarketPatch:
+        if len(params) != len(self._param_ids):
+            raise ValueError(f"Expected {len(self._param_ids)} params, got {len(params)}")
+        events = tuple(
+            # the lower bound keeps a weight non-negative; a solver iterate may sit a rounding error below it
+            EventWeight(ets, code, 0.0 if -1e-9 < float(w) < 0.0 else float(w), vol_surface_id=self.vol_surface_id)
+            for ets, code, w in zip(self.event_timestamps, self.event_codes, params)
+        )
+        clk = VolTimeClock(
+            self.base_clock.valuation_ts,
+            valuation_cut=self.base_clock.valuation_cut,
+            weekend_weight=self.base_clock.weekend_weight,
+            holiday_weight=self.base_clock.holiday_weight,
+            calendar=self.base_clock.calendar,
+            events=events,
+            normalize_week=self.base_clock.normalize_week,
+        )
+        knots = tuple(
+            clk.to_clock_knots(
+                model_id=model_id,
+                scenario_id=scenario_id,
+                vol_surface_id=self.vol_surface_id,
+                horizon_ts=self.horizon_ts,
+                cut=self.cut,
             )
         )
+        return MarketPatch(vol_clock_knots=knots)
 
 
 class RowFieldMap:

@@ -58,6 +58,10 @@ set them, so the engine above moves them by name; `FitResult.input_jacobian(name
 d(residual)/d(input) into d(parameter)/d(input) with the solver's own sensitivity (the implicit function theorem for a
 square fit, the active-set system under penalties or constraints).
 
+So a layered curve needs no risk code of its own: the multi-curve fit's `result.fit.shifter()` moves a `QUAD_LOCAL`
+layer over frozen jumps, and its `quote_jacobian` spans every curve's parameters and quotes
+(`test_multi_curve_fit_with_quad_local_and_jumps_converges`).
+
 On layered curves the parameters are the `BASE` layer's knots, and a shift moves the knot's zero rate alone: the
 database writes the curve from its knots, so the shifted curve is the curve rebuilt (see [curves](curves.md)).
 

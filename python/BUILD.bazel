@@ -753,10 +753,12 @@ py_test(
         "tests/oracle.py",
         "tests/sabr_ref.py",
         "tests/test_calibration.py",
+        "tests/test_multi_curve.py",
+        "tests/test_param_maps.py",
         "tests/test_pricing.py",
         "tests/test_session_and_scenario.py",
     ],
-    args = ["test_pricing", "test_calibration", "test_session_and_scenario"],
+    args = ["test_pricing", "test_calibration", "test_session_and_scenario", "test_multi_curve", "test_param_maps"],
     data = [
         "//native:compiler",
         "//projects:core-calendar_files",

@@ -63,3 +63,11 @@ The builder solves knot zero rates, a `QUAD_LOCAL` curve's like any other method
 `fit_sabr_slice` fits `(alpha, rho, nu)` at fixed `beta` on normal-volatility quotes. It is a `SabrSliceParamMap` (the
 slice's strikes as `PR_SABR_QUOTE` rows carrying the parameters) and a residual, model vol minus quoted vol, from
 `pricing::sabrQuoteVols()`: the base point and every bumped point in one query per iteration, like the curve fits.
+
+## Layered maps and several curves (`market/param_maps.py`, `market/multi_curve.py`)
+
+Maps for uniform, sectioned, free-jump and spread-overlay curves and for vol-clock events. `fit_multi_curve` joins one
+map per curve, with each curve's smoothness penalty (a second difference over the pillars' times, so a zero curve
+linear in time carries none) and constraints, and hands them to the engine; a test evaluator can
+be injected, and one test runs the database road. The result carries the engine's `fit` and a `quote_jacobian` by name
+over all the curves, built as the single-curve builder builds its own.
