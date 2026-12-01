@@ -20,12 +20,14 @@ from pathlib import Path
 
 from pricing.dates.calendars import BDConvention, Calendar, resolve_calendar
 from pricing.dates.schedule import tenor_to_months, year_fraction
-from pricing.engines.pure_runner import run_pure_cashflow_pvs
+from pricing.engines.pure_runner import run_pure_cashflow_pvs, run_pure_trade_pvs_in_ccy
 from pricing.instruments.rates import (
     OisSwapSpec,
     SwapSpec,
+    XccySwapSpec,
     expand_ois_swap_to_cashflows,
     expand_swap_to_cashflows,
+    expand_xccy_swap_to_cashflows,
 )
 from pricing.instruments.rows import CashflowRow, OisObsRow
 from pricing.market.calibration import MarketFitter, SquareNewtonSolver
@@ -253,7 +255,8 @@ def own_quote_derivatives(base: Sequence[float], moved: Sequence[float], shift: 
 
 
 class QuotePvResiduals:
-    """Each quote's PV over its notional, for every scenario asked, from ONE ``pricing::cashflowPvs()`` run."""
+    """Each quote's PV over its notional, for every scenario asked, from ONE pricing run (``cashflowPvs`` or,
+    with a reporting currency, ``tradePvsInCcy``)."""
 
     def __init__(
         self,
@@ -263,7 +266,9 @@ class QuotePvResiduals:
         *,
         model_id: str,
         pricing_dir: Path | None = None,
+        reporting_ccy: str | None = None,
     ) -> None:
+        self.reporting_ccy = reporting_ccy
         self.cashflows = tuple(cashflows)
         self.ois_obs = tuple(ois_obs)
         self.quotes = tuple(quotes)  # (quote_id, ccy, csa, notional)
@@ -271,6 +276,15 @@ class QuotePvResiduals:
         self.pricing_dir = pricing_dir
 
     def __call__(self, market: MarketData, scenario_ids: Sequence[str]) -> dict[str, list[float]]:
+        if self.reporting_ccy is not None:
+            # quotes are (quote_id, _, csa, scale): PVs converted to the reporting currency by pricing::tradePvsInCcy
+            in_ccy = run_pure_trade_pvs_in_ccy(
+                self.cashflows, market, self.reporting_ccy, ois_obs=self.ois_obs, pricing_dir=self.pricing_dir
+            )
+            return {
+                sid: [in_ccy[(self.model_id, sid, qid, csa)] / scale for qid, _ccy, csa, scale in self.quotes]
+                for sid in scenario_ids
+            }
         pvs = run_pure_cashflow_pvs(self.cashflows, market, ois_obs=self.ois_obs, pricing_dir=self.pricing_dir)
         return {
             sid: [pvs[(self.model_id, sid, qid, ccy, csa)] / notional for qid, ccy, csa, notional in self.quotes]
@@ -582,6 +596,222 @@ def calibrate_curve(
         base_market if base_market is not None else MarketData(scenarios=(), curve_knots=(), discount_bindings=()),
         scenarios=merged_scenarios,
         curve_knots=existing_other + calibrated_knots,
+        discount_bindings=tuple(other_disc.values()) + tuple(active_disc.values()),
+        index_bindings=tuple(other_idx.values()) + tuple(active_idx.values()),
+    )
+    return CalibrationResult(
+        curve_id=curve_id,
+        model_id=model_id,
+        scenario_id=scenario_id,
+        valuation_date=valuation_date,
+        knots=calibrated_knots,
+        market_data=out_market,
+        max_rel_residual=final_rel,
+        iterations=iters_done,
+        elapsed_seconds=time.perf_counter() - t0,
+        pricing_runs=fit.pricing_runs,
+        quote_jacobian=quote_jacobian,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class XccyBasisQuote:
+    """Cross-currency OIS/term basis swap par quote for solving cross-CSA discounting."""
+
+    quote_id: str
+    maturity_date: date
+    basis_spread: float
+    non_csa_ccy: str
+    csa_ccy: str
+    non_csa_notional: float = 1_000_000.0
+    effective_date: date | None = None
+    freq: str = "1Y"
+    non_csa_index: str | None = None
+    csa_index: str | None = None
+    spread_on_non_csa_leg: bool = True
+
+    def name_at(self, valuation_date: date | None = None) -> str:
+        """The quote's market-data name, ``MD_<NONCSA><CSA>_XCCY_QUOTE.<tenor>``: the tenor from its effective date to its maturity,
+        or from the valuation date when it states no effective date."""
+        return market_name(f"{self.non_csa_ccy}{self.csa_ccy}_XCCY", "QUOTE", _quote_tenor(self, valuation_date))
+
+    @property
+    def name(self) -> str:
+        """:meth:`name_at` for a quote that states its effective date."""
+        return self.name_at()
+
+    def shifted(self, quote_id: str, shift: float) -> XccyBasisQuote:
+        """The same quote under another id with its basis spread moved by ``shift``."""
+        return dataclasses.replace(self, quote_id=quote_id, basis_spread=self.basis_spread + shift)
+
+    def __post_init__(self) -> None:
+        if not self.quote_id.strip():
+            raise ValueError("quote_id must not be empty")
+        object.__setattr__(self, "non_csa_ccy", normalize_ccy(self.non_csa_ccy))
+        object.__setattr__(self, "csa_ccy", normalize_ccy(self.csa_ccy))
+        if self.non_csa_ccy == self.csa_ccy:
+            raise ValueError("XccyBasisQuote requires two distinct currencies")
+        require_finite("basis_spread", self.basis_spread)
+        if require_finite("non_csa_notional", self.non_csa_notional) <= 0.0:
+            raise ValueError("non_csa_notional must be > 0")
+
+
+def expand_xccy_quote(
+    q: XccyBasisQuote, *, fx_spot: float, valuation_date: date, calendars: Mapping[str, Calendar]
+) -> tuple[date, list[CashflowRow], list[OisObsRow]]:
+    """A basis quote as the par swap it describes: its pillar date, cashflows and OIS observations."""
+    spec = XccySwapSpec(
+        trade_id=q.quote_id,
+        pay_ccy=q.non_csa_ccy,
+        receive_ccy=q.csa_ccy,
+        effective_date=q.effective_date or valuation_date,
+        termination_date=q.maturity_date,
+        pay_notional=q.non_csa_notional,
+        receive_notional=q.non_csa_notional * fx_spot,
+        csa=q.csa_ccy,
+        pay_spread=q.basis_spread if q.spread_on_non_csa_leg else 0.0,
+        receive_spread=0.0 if q.spread_on_non_csa_leg else q.basis_spread,
+        pay_freq=q.freq,
+        receive_freq=q.freq,
+        pay_index=q.non_csa_index,
+        receive_index=q.csa_index,
+    )
+    # a calibration instrument: see calibrate_curve
+    cfs, obs = expand_xccy_swap_to_cashflows(spec, calendars=calendars, valuation_date=valuation_date, emit_all_obs=False)
+    return max(r.pay_date for r in cfs), list(cfs), list(obs)
+
+
+def calibrate_xccy_basis_curve(
+    quotes: Sequence[XccyBasisQuote],
+    *,
+    valuation_date: date,
+    curve_id: str,
+    calendars: Mapping[str, Calendar],
+    base_market: MarketData,
+    interp_method: str = "LOG_LINEAR_DF",
+    model_id: str = DEFAULT_MODEL_ID,
+    scenario_id: str = "BASE",
+    initial_guess: float = 0.03,
+    bump_bp: float = 0.1,
+    tol: float = 1e-10,
+    max_iter: int = 20,
+    pricing_dir: Path | None = None,
+) -> CalibrationResult:
+    """Calibrate cross-CSA discount curve ``curve_id`` via Pure ``tradePvsInCcy(csa_ccy)``."""
+    t0 = time.perf_counter()
+    if not quotes:
+        raise ValueError("quotes must be non-empty")
+    csa_ccy = quotes[0].csa_ccy
+    non_csa_ccy = quotes[0].non_csa_ccy
+    b_rate = require_finite("bump_bp", bump_bp) * 1e-4
+    if b_rate <= 0.0:
+        raise ValueError("bump_bp must be > 0")
+
+    for s in base_market.scenarios:
+        if s.scenario_id == scenario_id and s.valuation_date != valuation_date:
+            raise ValueError(
+                f"Scenario {scenario_id!r} in base_market has valuation_date={s.valuation_date}, "
+                f"expected {valuation_date}; pass a distinct scenario_id"
+            )
+
+    fx_lookup = {(f.scenario_id, f.from_ccy, f.to_ccy): f.fx_rate for f in base_market.fx_spots}
+    fx_spot = fx_lookup.get((scenario_id, non_csa_ccy, csa_ccy))
+    if fx_spot is None:
+        raise KeyError(f"Missing FX spot ({scenario_id}, {non_csa_ccy}->{csa_ccy}) in base_market.fx_spots")
+
+    expanded: list[tuple[date, XccyBasisQuote, list[CashflowRow], list[OisObsRow]]] = []
+    all_cashflows: list[CashflowRow] = []
+    all_obs: list[OisObsRow] = []
+    for q in quotes:
+        if q.csa_ccy != csa_ccy or q.non_csa_ccy != non_csa_ccy:
+            raise ValueError("All XccyBasisQuotes must share (non_csa_ccy, csa_ccy)")
+        k_date, cfs, obs = expand_xccy_quote(q, fx_spot=fx_spot, valuation_date=valuation_date, calendars=calendars)
+        expanded.append((k_date, q, list(cfs), list(obs)))
+        all_cashflows.extend(cfs)
+        all_obs.extend(obs)
+
+    expanded.sort(key=lambda item: item[0])
+    knot_dates = [item[0] for item in expanded]
+    if len(set(knot_dates)) != len(knot_dates):
+        raise ValueError(f"XCCY basis quotes produced duplicate pillar dates: {knot_dates}")
+
+    bg_knots = [
+        k
+        for k in base_market.curve_knots
+        if k.model_id == model_id and k.scenario_id == scenario_id and k.curve_id != curve_id
+    ]
+    active_disc: dict[tuple[str, str, str], DiscountBinding] = {}
+    other_disc: dict[tuple[str, str, str], DiscountBinding] = {}
+    for db in base_market.discount_bindings:
+        target = active_disc if db.model_id == model_id else other_disc
+        target[(db.model_id, db.ccy, db.csa)] = db
+    existing = active_disc.get((model_id, non_csa_ccy, csa_ccy))
+    if existing is not None and existing.discount_curve_id != curve_id:
+        # the same rule as calibrate_curve: a binding already in the market is kept, never overwritten in silence (N5)
+        raise ValueError(
+            f"PR_DISCOUNT_BINDING ({model_id!r}, {non_csa_ccy!r}, {csa_ccy!r}) already names "
+            f"{existing.discount_curve_id!r}; pass curve_id={existing.discount_curve_id!r} or drop that binding"
+        )
+    active_disc[(model_id, non_csa_ccy, csa_ccy)] = DiscountBinding(non_csa_ccy, curve_id, csa_ccy, model_id)
+    active_idx: dict[tuple[str, str], IndexBinding] = {}
+    other_idx: dict[tuple[str, str], IndexBinding] = {}
+    for ib in base_market.index_bindings:
+        target = active_idx if ib.model_id == model_id else other_idx
+        target[(ib.model_id, ib.rate_index)] = ib
+    n = len(expanded)
+    param_map = UniformCurveParamMap(
+        curve_id, valuation_date, knot_dates, interp_method=interp_method, initial_rates=[float(initial_guess)] * n
+    )
+    solve_market = dataclasses.replace(
+        base_market,
+        scenarios=tuple(sc for sc in base_market.scenarios if sc.scenario_id == scenario_id),
+        curve_knots=tuple(bg_knots),
+        discount_bindings=tuple(active_disc.values()),
+        index_bindings=tuple(active_idx.values()),
+    )
+    residuals = QuotePvResiduals(
+        all_cashflows,
+        all_obs,
+        [(q.quote_id, non_csa_ccy, csa_ccy, q.non_csa_notional * fx_spot) for _kd, q, _cfs, _obs in expanded],
+        model_id=model_id,
+        pricing_dir=pricing_dir,
+        reporting_ccy=csa_ccy,
+    )
+    fit = MarketFitter(param_map, solver=SquareNewtonSolver(tol=tol, max_iter=max_iter), bump=b_rate).fit(
+        solve_market, residuals, model_id=model_id, scenario_id=scenario_id
+    )
+    z = list(fit.params)
+    final_rel = fit.max_abs_residual
+    iters_done = fit.iterations
+    calibrated_knots = tuple(CurveKnot(curve_id, i, kd, z[i], interp_method, scenario_id, model_id) for i, kd in enumerate(knot_dates))
+    # d(knot) / d(basis quote), as calibrate_curve reports it: one more pricing run of the quotes with their
+    # spreads moved, and the fit's own sensitivity (FitResult.input_jacobian)
+    quote_shift = 1e-6
+    ordered = [q for _kd, q, _cfs, _obs in expanded]
+    names = [q.name_at(valuation_date) for q in ordered]
+    if len(set(names)) != len(names):
+        raise ValueError(f"calibration quotes must have distinct names, got {names}")
+    moved_cfs: list[CashflowRow] = []
+    moved_obs: list[OisObsRow] = []
+    for q in ordered:
+        _d, cfs_q, obs_q = expand_xccy_quote(
+            q.shifted(q.quote_id + "__Q", quote_shift), fx_spot=fx_spot, valuation_date=valuation_date, calendars=calendars
+        )
+        moved_cfs.extend(cfs_q)
+        moved_obs.extend(obs_q)
+    moved = QuotePvResiduals(
+        moved_cfs,
+        moved_obs,
+        [(q.quote_id + "__Q", non_csa_ccy, csa_ccy, q.non_csa_notional * fx_spot) for q in ordered],
+        model_id=model_id,
+        pricing_dir=pricing_dir,
+        reporting_ccy=csa_ccy,
+    )(fit.patch.apply_to(solve_market), [scenario_id])[scenario_id]
+    quote_jacobian = fit.input_jacobian(names, own_quote_derivatives(fit.residuals, moved, quote_shift))
+
+    # the solved pillars replace the curve's own rows; every other table of the caller's market returns as it came
+    out_market = dataclasses.replace(
+        fit.patch.apply_to(base_market),
         discount_bindings=tuple(other_disc.values()) + tuple(active_disc.values()),
         index_bindings=tuple(other_idx.values()) + tuple(active_idx.values()),
     )

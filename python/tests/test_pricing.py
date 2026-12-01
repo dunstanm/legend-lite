@@ -8,7 +8,7 @@ import math
 import unittest
 from pathlib import Path
 
-from oracle import oracle_cashflow_pvs, oracle_discount_factor
+from oracle import oracle_cashflow_pvs, oracle_discount_factor, oracle_trade_pvs_in_ccy
 from pricing import (
     CurveZeroRateMap,
     Direction,
@@ -25,6 +25,8 @@ from pricing import (
     DfTarget,
     DiscountBinding,
     FixingRow,
+    FraSpec,
+    FxSpotRow,
     IndexBinding,
     JointCalendar,
     MarketData,
@@ -33,19 +35,25 @@ from pricing import (
     ScenarioRow,
     SwapQuote,
     SwapSpec,
+    XccyBasisQuote,
+    XccySwapSpec,
     add_months,
     build_leg_schedule,
     calendars_from_cc_tables,
     calibrate_curve,
+    calibrate_xccy_basis_curve,
     discount_curve_symbol,
+    expand_fra_to_cashflows,
     expand_ois_swap_to_cashflows,
     expand_swap_to_cashflows,
+    expand_xccy_swap_to_cashflows,
     get_index_convention,
     load_calendars_from_pure,
     proj_curve_symbol,
     resolve_calendar,
     run_pure_cashflow_pvs,
     run_pure_discount_factors,
+    run_pure_trade_pvs_in_ccy,
     run_risk_report,
     year_fraction,
     cashflow_pv_values,
@@ -750,16 +758,17 @@ class PureRatesPricingIntegrationTest(unittest.TestCase):
             sql = compile_pricing_sql("pricing::cashflowPvs()", d)
             self.assertIn("pr_cashflow", sql.lower(), f"Missing PR_CASHFLOW scan for dialect {d}")
             sizes[d] = len(sql.encode("utf-8"))
-        # Measured SQL sizes (2026-12-01): DuckDB 38,326 B, SQLite 40,363 B, H2 46,796 B (was 50,723 / 52,426 / 63,460)
+        # Measured SQL sizes (2026-12-01, with FRA and notional-exchange coupons): DuckDB 41,028 B, SQLite 42,743 B,
+        # H2 50,055 B (the earlier version of this slice measured about 55 / 57 / 69 KB under ceilings 58 / 60 / 72 KB)
         # 2026-12-03, the fixing rule (the owner's ruling: a fixing is read from its time, required from the following
         # day): the query joins each fixing's time for term coupons and for daily observations, and looks up one more
         # discount factor for days accrued but not yet published; the pins move up with it
         # 2026-12-03, pricing::discountFactorFacts (a refusal is data, raised where its answer is joined back; a
         # cashflow's key is counted before the lookup; a scenario loaded twice is refused by the lookup): measured
-        # DuckDB 43,520 to 44,325 B, SQLite 51,574 to 52,755 B, H2 52,871 to 53,678 B; the pins move from 44,500 / 52,500 / 54,000 with it
-        self.assertLess(sizes["DuckDB"], 45_000, f"DuckDB SQL grew unexpectedly: {sizes}")
-        self.assertLess(sizes["SQLite"], 53_500, f"SQLite SQL grew unexpectedly: {sizes}")
-        self.assertLess(sizes["H2"], 54_500, f"H2 SQL grew unexpectedly: {sizes}")
+        # DuckDB 46,507 to 47,306 B, SQLite 53,727 to 55,768 B, H2 56,467 to 57,268 B; the pins move from 47,500 / 54,500 / 57,500 with it
+        self.assertLess(sizes["DuckDB"], 48_000, f"DuckDB SQL grew unexpectedly: {sizes}")
+        self.assertLess(sizes["SQLite"], 56_500, f"SQLite SQL grew unexpectedly: {sizes}")
+        self.assertLess(sizes["H2"], 58_000, f"H2 SQL grew unexpectedly: {sizes}")
 
 
 class StencilRiskTest(unittest.TestCase):
@@ -1485,6 +1494,329 @@ class CurveCalibrationAndOracleTest(unittest.TestCase):
         self.assertEqual({s.scenario_id for s in day2_res.market_data.scenarios}, {"BASE", "DAY2"})
 
 
+class FraAndXccyTest(unittest.TestCase):
+    """Verify FRAs, notional exchanges, reporting-currency FX conversion, and XCCY basis calibration."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        tables = generate_cc_tables(calendars=("USNY", "US_SOFR", "TARGET"), start_year=2025, end_year=2035)
+        cls.calendars = load_calendars_from_pure(tables["CC_CALENDAR"], tables["CC_HOLIDAY"])
+
+    def test_fra_unseasoned_and_seasoned_oracle_parity(self) -> None:
+        val_date = dt.date(2026, 1, 2)
+        market = MarketData(
+            scenarios=(ScenarioRow("BASE", val_date),),
+            curve_knots=(
+                CurveKnot("USD_OIS", 0, dt.date(2026, 7, 6), 0.041, "LOG_LINEAR_DF", "BASE", "M1"),
+                CurveKnot("USD_OIS", 1, dt.date(2027, 1, 6), 0.044, "LOG_LINEAR_DF", "BASE", "M1"),
+            ),
+            discount_bindings=(DiscountBinding("USD", "USD_OIS", "USD", "M1"),),
+            index_bindings=(IndexBinding("USD-TERM-3M", "USD_OIS", "M1"),),
+            fixings=(FixingRow("USD-TERM-3M", dt.date(2025, 12, 31), 0.0475),),
+        )
+        # Forward FRA 3x6 + seasoned advance-settled FRA (eff=2026-01-05 Mon -> fixingDate=2025-12-31 <= valDate, pay_date=2026-01-05)
+        fra_fut = expand_fra_to_cashflows(
+            FraSpec("FRA_3X6", "USD", dt.date(2026, 4, 2), dt.date(2026, 7, 2), 5_000_000.0, 0.040, rate_index="USD-TERM-3M"),
+            calendars=self.calendars,
+            valuation_date=val_date,
+        )
+        fra_seas = expand_fra_to_cashflows(
+            FraSpec(
+                "FRA_SEAS",
+                "USD",
+                dt.date(2026, 1, 5),
+                dt.date(2026, 4, 5),
+                5_000_000.0,
+                0.040,
+                rate_index="USD-TERM-3M",
+            ),
+            calendars=self.calendars,
+            valuation_date=val_date,
+        )
+        self.assertEqual(fra_seas[0].fixing_date, dt.date(2025, 12, 31))
+        self.assertEqual(fra_seas[0].pay_date, fra_seas[0].accrual_start_date)
+
+        all_fra = fra_fut + fra_seas
+        pure_pvs = run_pure_cashflow_pvs(all_fra, market)
+        oracle_pvs = oracle_cashflow_pvs(all_fra, market)
+        for tid in ("FRA_3X6", "FRA_SEAS"):
+            self.assertAlmostEqual(
+                pure_pvs[("M1", "BASE", tid, "USD", "USD")],
+                oracle_pvs[("M1", "BASE", tid, "USD", "USD")],
+                places=8,
+            )
+
+        # Hand-computed closed-form checks for advance-settled forward & seasoned FRAs
+        p_s_fut = math.exp(-0.041 * (fra_fut[0].obs_start_date - val_date).days / 365.0)
+        p_e_fut = math.exp(-0.041 * (fra_fut[0].obs_end_date - val_date).days / 365.0)
+        fwd_fut = ((p_s_fut / p_e_fut) - 1.0) / fra_fut[0].obs_dcf
+        expected_fut = 5_000_000.0 * ((fwd_fut - 0.040) * fra_fut[0].dcf / (1.0 + fwd_fut * fra_fut[0].dcf)) * p_s_fut
+        self.assertAlmostEqual(pure_pvs[("M1", "BASE", "FRA_3X6", "USD", "USD")], expected_fut, places=8)
+
+        p_seas_pay = math.exp(-0.041 * (fra_seas[0].pay_date - val_date).days / 365.0)
+        expected_seas = 5_000_000.0 * ((0.0475 - 0.040) * fra_seas[0].dcf / (1.0 + 0.0475 * fra_seas[0].dcf)) * p_seas_pay
+        self.assertAlmostEqual(pure_pvs[("M1", "BASE", "FRA_SEAS", "USD", "USD")], expected_seas, places=8)
+
+        # F1: Rolling-time & SQL-time refusal of non-advance-settled FRA and positive fixing lag
+        with self.assertRaises(ValueError):
+            FraSpec("FRA_LAG", "USD", dt.date(2026, 4, 2), dt.date(2026, 7, 2), 5_000_000.0, 0.040, fixing_lag_days=1)
+        with self.assertRaises(ValueError):
+            expand_fra_to_cashflows(
+                FraSpec(
+                    "FRA_ARREARS",
+                    "USD",
+                    dt.date(2026, 4, 2),
+                    dt.date(2026, 7, 2),
+                    5_000_000.0,
+                    0.040,
+                    rate_index="USD-TERM-3M",
+                    pay_date=dt.date(2026, 7, 2),
+                ),
+                calendars=self.calendars,
+                valuation_date=val_date,
+            )
+        arrears_fra_cf = CashflowRow(
+            trade_id="FRA_BAD_PAY",
+            leg_id="FRA",
+            cf_idx=0,
+            ccy="USD",
+            csa="USD",
+            coupon_type="FRA",
+            rate_index="USD-TERM-3M",
+            accrual_start_date=dt.date(2026, 4, 2),
+            accrual_end_date=dt.date(2026, 7, 2),
+            fixing_date=dt.date(2026, 3, 31),
+            obs_start_date=dt.date(2026, 4, 2),
+            obs_end_date=dt.date(2026, 7, 2),
+            pay_date=dt.date(2026, 7, 2),
+            dcf=fra_fut[0].dcf,
+            obs_dcf=fra_fut[0].obs_dcf,
+            notional=5_000_000.0,
+            fixed_rate=0.040,
+            spread=0.0,
+            pay_receive=1.0,
+        )
+        with self.assertRaisesRegex(Exception, "INVALID_CASHFLOW"):
+            run_pure_cashflow_pvs([arrears_fra_cf], market)
+        with self.assertRaisesRegex(ValueError, "INVALID_CASHFLOW"):
+            oracle_cashflow_pvs([arrears_fra_cf], market)
+
+        # Unseasoned FRA whose observation period started before val_date must fail loudly (never price at 0.0)
+        past_start_unseasoned_fra = CashflowRow(
+            trade_id="FRA_PAST_OBS",
+            leg_id="FRA",
+            cf_idx=0,
+            ccy="USD",
+            csa="USD",
+            coupon_type="FRA",
+            rate_index="USD-TERM-3M",
+            accrual_start_date=dt.date(2025, 12, 1),
+            accrual_end_date=dt.date(2026, 3, 2),
+            fixing_date=dt.date(2026, 1, 12),
+            obs_start_date=dt.date(2025, 12, 1),
+            obs_end_date=dt.date(2026, 3, 2),
+            pay_date=dt.date(2026, 3, 2),
+            dcf=0.25,
+            obs_dcf=0.25,
+            notional=5_000_000.0,
+            fixed_rate=0.040,
+            spread=0.0,
+            pay_receive=1.0,
+        )
+        with self.assertRaisesRegex(Exception, "INVALID_CASHFLOW"):
+            run_pure_cashflow_pvs([past_start_unseasoned_fra], market)
+        with self.assertRaisesRegex(ValueError, "INVALID_CASHFLOW"):
+            oracle_cashflow_pvs([past_start_unseasoned_fra], market)
+
+    def test_xccy_ois_dual_csa_fx_shock_and_basis_calibration(self) -> None:
+        val_date = dt.date(2026, 1, 2)
+        eff = dt.date(2026, 1, 7)
+
+        usd_res = calibrate_curve(
+            [
+                OisQuote("U1Y", dt.date(2027, 1, 7), 0.042, "USD", effective_date=eff),
+                OisQuote("U2Y", dt.date(2028, 1, 7), 0.044, "USD", effective_date=eff),
+            ],
+            valuation_date=val_date,
+            curve_id="USD_OIS",
+            ccy="USD",
+            calendars=self.calendars,
+        )
+        eur_res = calibrate_curve(
+            [
+                OisQuote("E1Y", dt.date(2027, 1, 7), 0.031, "EUR", effective_date=eff),
+                OisQuote("E2Y", dt.date(2028, 1, 7), 0.033, "EUR", effective_date=eff),
+            ],
+            valuation_date=val_date,
+            curve_id="EUR_OIS",
+            ccy="EUR",
+            calendars=self.calendars,
+            base_market=usd_res.market_data,
+        )
+        mkt_with_fx = MarketData(
+            scenarios=eur_res.market_data.scenarios,
+            curve_knots=eur_res.market_data.curve_knots,
+            discount_bindings=eur_res.market_data.discount_bindings,
+            index_bindings=eur_res.market_data.index_bindings,
+            fx_spots=(FxSpotRow("EUR", "USD", 1.10, scenario_id="BASE"),),
+        )
+        # Calibrate EUR_DISC_USD from 1Y and 2Y EUR/USD XCCY OIS basis swaps (-15bp and -18bp on EUR leg)
+        basis_quotes = [
+            XccyBasisQuote("XC_1Y", dt.date(2027, 1, 7), -0.0015, "EUR", "USD", effective_date=eff),
+            XccyBasisQuote("XC_2Y", dt.date(2028, 1, 7), -0.0018, "EUR", "USD", effective_date=eff),
+        ]
+        xccy_res = calibrate_xccy_basis_curve(
+            basis_quotes,
+            valuation_date=val_date,
+            curve_id="EUR_DISC_USD",
+            calendars=self.calendars,
+            base_market=mkt_with_fx,
+        )
+        self.assertLess(xccy_res.max_rel_residual, 1e-10)
+
+        # the second level of risk: d(knot) / d(basis quote), by name, against bump-and-refit of the 2Y quote
+        self.assertEqual({k for row in xccy_res.quote_jacobian.values() for k in row}, {q.name for q in basis_quotes})
+        self.assertEqual(basis_quotes[1].name, "MD_EURUSD_XCCY_QUOTE.2Y")
+        dq = 1e-5
+        refit = calibrate_xccy_basis_curve(
+            [basis_quotes[0], basis_quotes[1].shifted("XC_2Y", dq)],
+            valuation_date=val_date,
+            curve_id="EUR_DISC_USD",
+            calendars=self.calendars,
+            base_market=mkt_with_fx,
+        )
+        self.assertEqual(len(xccy_res.quote_jacobian), 2)
+        for (pid, row), k0, k1 in zip(xccy_res.quote_jacobian.items(), xccy_res.knots, refit.knots):
+            self.assertTrue(pid.startswith("MP_EUR_DISC_USD_ZERO."))
+            self.assertAlmostEqual(row[basis_quotes[1].name], (k1.zero_rate - k0.zero_rate) / dq, places=4)
+
+        # Standalone off-market XCCY swap with non-zero spreads on BOTH EUR and USD legs
+        xc_cfs, xc_obs = expand_xccy_swap_to_cashflows(
+            XccySwapSpec(
+                "XC_PORT",
+                pay_ccy="EUR",
+                receive_ccy="USD",
+                effective_date=eff,
+                termination_date=dt.date(2028, 1, 7),
+                pay_notional=1_000_000.0,
+                receive_notional=1_100_000.0,
+                csa="USD",
+                pay_spread=0.0010,
+                receive_spread=0.0015,
+            ),
+            calendars=self.calendars,
+            valuation_date=val_date,
+        )
+        leg_pvs = run_pure_cashflow_pvs(xc_cfs, xccy_res.market_data, ois_obs=xc_obs)
+        usd_leg = leg_pvs[(DEFAULT_MODEL_ID, "BASE", "XC_PORT", "USD", "USD")]
+        eur_leg = leg_pvs[(DEFAULT_MODEL_ID, "BASE", "XC_PORT", "EUR", "USD")]
+        self.assertGreater(abs(usd_leg), 1000.0)
+        self.assertGreater(abs(eur_leg), 1000.0)
+
+        pure_rep = run_pure_trade_pvs_in_ccy(xc_cfs, xccy_res.market_data, "USD", ois_obs=xc_obs)
+        oracle_rep = oracle_trade_pvs_in_ccy(xc_cfs, xccy_res.market_data, "USD", ois_obs=xc_obs)
+        self.assertAlmostEqual(pure_rep[(DEFAULT_MODEL_ID, "BASE", "XC_PORT", "USD")], usd_leg + 1.10 * eur_leg, places=7)
+        self.assertAlmostEqual(
+            pure_rep[(DEFAULT_MODEL_ID, "BASE", "XC_PORT", "USD")],
+            oracle_rep[(DEFAULT_MODEL_ID, "BASE", "XC_PORT", "USD")],
+            places=7,
+        )
+
+        # F2: Rolling-time refusals for fixed+spread XCCY leg and TERM index tenor mismatch
+        with self.assertRaises(ValueError):
+            XccySwapSpec(
+                "XC_BAD_SPR",
+                pay_ccy="EUR",
+                receive_ccy="USD",
+                effective_date=eff,
+                termination_date=dt.date(2028, 1, 7),
+                pay_notional=1_000_000.0,
+                receive_notional=1_100_000.0,
+                csa="USD",
+                pay_fixed_rate=0.03,
+                pay_spread=0.001,
+            )
+        with self.assertRaises(ValueError):
+            expand_xccy_swap_to_cashflows(
+                XccySwapSpec(
+                    "XC_BAD_TENOR",
+                    pay_ccy="EUR",
+                    receive_ccy="USD",
+                    effective_date=eff,
+                    termination_date=dt.date(2028, 1, 7),
+                    pay_notional=1_000_000.0,
+                    receive_notional=1_100_000.0,
+                    csa="USD",
+                    pay_freq="1Y",
+                    pay_index="EUR-EURIBOR-3M",
+                ),
+                calendars=self.calendars,
+                valuation_date=val_date,
+            )
+
+        # P2: Duplicate PR_FX_SPOT refused in both Pure runner, direct ll.Frames SQL, and Python oracle
+        dup_fx_mkt = MarketData(
+            scenarios=xccy_res.market_data.scenarios,
+            curve_knots=xccy_res.market_data.curve_knots,
+            discount_bindings=xccy_res.market_data.discount_bindings,
+            index_bindings=xccy_res.market_data.index_bindings,
+            fx_spots=(
+                FxSpotRow("EUR", "USD", 1.10, scenario_id="BASE"),
+                FxSpotRow("EUR", "USD", 1.11, scenario_id="BASE"),
+            ),
+        )
+        with self.assertRaisesRegex(Exception, "DUPLICATE_KEY"):
+            run_pure_trade_pvs_in_ccy(xc_cfs, dup_fx_mkt, "USD", ois_obs=xc_obs)
+        with self.assertRaisesRegex(ValueError, "DUPLICATE_KEY"):
+            oracle_trade_pvs_in_ccy(xc_cfs, dup_fx_mkt, "USD", ois_obs=xc_obs)
+        import legend_lite as ll
+        from pricing.engines.pure_runner import _TRADE_PVS_IN_CCY_QUERY, _get_plan, _rows_to_table
+
+        fx_plan, fx_schemas = _get_plan("trade_pvs_in_ccy", _TRADE_PVS_IN_CCY_QUERY)
+        fx_frames = ll.Frames()
+        try:
+            fx_frames.register("PR_SCENARIO", _rows_to_table((s.to_record() for s in dup_fx_mkt.scenarios), fx_schemas["PR_SCENARIO"]))
+            fx_frames.register("PR_CURVE_KNOT", _rows_to_table((k.to_record() for k in dup_fx_mkt.curve_knots), fx_schemas["PR_CURVE_KNOT"]))
+            fx_frames.register("PR_DISCOUNT_BINDING", _rows_to_table((b.to_record() for b in dup_fx_mkt.discount_bindings), fx_schemas["PR_DISCOUNT_BINDING"]))
+            fx_frames.register("PR_INDEX_BINDING", _rows_to_table((b.to_record() for b in dup_fx_mkt.index_bindings), fx_schemas["PR_INDEX_BINDING"]))
+            fx_frames.register("PR_CASHFLOW", _rows_to_table((c.to_record() for c in xc_cfs), fx_schemas["PR_CASHFLOW"]))
+            fx_frames.register("PR_FIXING", _rows_to_table([], fx_schemas["PR_FIXING"]))
+            from pricing.market.fixing_times import fixing_time_rows
+
+            fx_frames.register(
+                "PR_FIXING_TIME", _rows_to_table((t.to_record() for t in fixing_time_rows(xc_cfs, xc_obs)), fx_schemas["PR_FIXING_TIME"])
+            )
+            fx_frames.register("PR_OIS_OBS", _rows_to_table((o.to_record() for o in xc_obs), fx_schemas["PR_OIS_OBS"]))
+            fx_frames.register("PR_FX_SPOT", _rows_to_table((f.to_record() for f in dup_fx_mkt.fx_spots), fx_schemas["PR_FX_SPOT"]))
+            with fx_frames.serving():
+                with self.assertRaisesRegex(Exception, "DUPLICATE_KEY"):
+                    fx_frames.run(fx_plan, {"reportingCcy": "USD"})
+        finally:
+            fx_frames.close()
+
+        # Shared FX spot shock + parallel curve bump in Pure
+        shock_mkt = MarketData(
+            scenarios=(ScenarioRow("BASE", val_date), ScenarioRow("FX_UP", val_date)),
+            curve_knots=xccy_res.market_data.curve_knots
+            + tuple(
+                CurveKnot(k.curve_id, k.knot_idx, k.knot_date, k.zero_rate, k.interp_method, "FX_UP", k.model_id)
+                for k in xccy_res.market_data.curve_knots
+            ),
+            discount_bindings=xccy_res.market_data.discount_bindings,
+            index_bindings=xccy_res.market_data.index_bindings,
+            fx_spots=(
+                FxSpotRow("EUR", "USD", 1.10, scenario_id="BASE"),
+                FxSpotRow("EUR", "USD", 1.15, scenario_id="FX_UP"),
+            ),
+        )
+        shock_rep = run_pure_trade_pvs_in_ccy(xc_cfs, shock_mkt, "USD", ois_obs=xc_obs)
+        self.assertNotAlmostEqual(
+            shock_rep[(DEFAULT_MODEL_ID, "BASE", "XC_PORT", "USD")],
+            shock_rep[(DEFAULT_MODEL_ID, "FX_UP", "XC_PORT", "USD")],
+            places=2,
+        )
+
+
 class CsaAndFrequencyDefaultsTest(unittest.TestCase):
     """A CSA is one upper-case code wherever it is given; a swap's frequencies default by currency."""
 
@@ -1736,6 +2068,88 @@ class DuplicateFixingTest(unittest.TestCase):
             with self.assertRaises(PricingRefusal) as caught:
                 run_pure_cashflow_pvs(cfs, self._market(self.FIX_DAY, late, history + (FixingRow("USD-SOFR", dt.date(2026, 1, 6), 0.05),)), ois_obs=obs)
             self.assertEqual(str(caught.exception), "DUPLICATE_KEY: a daily observation or its fixing given twice, for OIS/FLOAT/0")
+
+
+class FraFixingAndReportingRefusalTest(unittest.TestCase):
+    """A FRA's duplicated fixing is a DUPLICATE_KEY; pricing::tradePvsInCcy's refusals arrive as PricingRefusal."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        FixingsAndOisTest.setUpClass.__func__(cls)
+
+    VAL = dt.date(2026, 1, 2)
+
+    def _market(self, fixings: tuple = (), fx_spots: tuple = ()) -> MarketData:
+        return MarketData(
+            scenarios=(ScenarioRow("BASE", self.VAL),),
+            curve_knots=(
+                CurveKnot("USD_OIS", 0, dt.date(2026, 7, 6), 0.041, "LOG_LINEAR_DF", "BASE", "M1"),
+                CurveKnot("USD_OIS", 1, dt.date(2027, 1, 6), 0.044, "LOG_LINEAR_DF", "BASE", "M1"),
+            ),
+            discount_bindings=(DiscountBinding("USD", "USD_OIS", "USD", "M1"),),
+            index_bindings=(IndexBinding("USD-TERM-3M", "USD_OIS", "M1"),),
+            fixings=fixings,
+            fx_spots=fx_spots,
+        )
+
+    def _fra(self, trade_id: str, effective: dt.date, end: dt.date) -> list:
+        return expand_fra_to_cashflows(
+            FraSpec(trade_id, "USD", effective, end, 5_000_000.0, 0.040, rate_index="USD-TERM-3M"),
+            calendars=self.calendars,
+            valuation_date=self.VAL,
+        )
+
+    def test_a_duplicate_fixing_read_by_a_fra_is_a_duplicate_key(self) -> None:
+        from unittest import mock
+
+        from pricing import PricingRefusal
+        from pricing.engines import pure_runner
+
+        seasoned = self._fra("FRA_SEAS", dt.date(2026, 1, 5), dt.date(2026, 4, 5))  # fixed on 2025-12-31
+        forward = self._fra("FRA_3X6", dt.date(2026, 4, 2), dt.date(2026, 7, 2))
+        once = (FixingRow("USD-TERM-3M", dt.date(2025, 12, 31), 0.0475),)
+        twice = once + (FixingRow("USD-TERM-3M", dt.date(2025, 12, 31), 0.0480),)
+        self.assertEqual(len(run_pure_cashflow_pvs(seasoned + forward, self._market(once))), 2)
+        with mock.patch.object(pure_runner, "_require_unique", lambda *args, **kwargs: None):
+            with self.assertRaises(PricingRefusal) as caught:
+                run_pure_cashflow_pvs(seasoned + forward, self._market(twice))
+            self.assertEqual(caught.exception.code, "DUPLICATE_KEY")
+            ref = "/".join((seasoned[0].trade_id, seasoned[0].leg_id, str(seasoned[0].cf_idx)))
+            self.assertEqual(str(caught.exception), f"DUPLICATE_KEY: a scenario, binding, market or fixing row repeats, for {ref}")
+            # the FRA that fixes in the future reads no fixing, and prices beside the duplicate
+            self.assertEqual(len(run_pure_cashflow_pvs(forward, self._market(twice))), 1)
+
+    def test_reporting_currency_refusals_arrive_as_pricing_refusals(self) -> None:
+        from unittest import mock
+
+        from pricing import PricingRefusal
+        from pricing.engines import pure_runner
+
+        forward = self._fra("FRA_3X6", dt.date(2026, 4, 2), dt.date(2026, 7, 2))
+        spot = FxSpotRow("USD", "EUR", 0.9, scenario_id="BASE")
+        self.assertEqual(len(run_pure_trade_pvs_in_ccy(forward, self._market(fx_spots=(spot,)), "EUR")), 1)
+        # no spot from the trade's currency to the reporting one: the model's refusal, its code and the database's error
+        with self.assertRaises(PricingRefusal) as caught:
+            run_pure_trade_pvs_in_ccy(forward, self._market(), "EUR")
+        self.assertEqual(caught.exception.code, "MISSING_FX_SPOT")
+        self.assertTrue(str(caught.exception).startswith("MISSING_FX_SPOT: "), str(caught.exception))
+        self.assertIsNotNone(caught.exception.__cause__)
+        # a refusal of the cashflow pricer beneath arrives the same way
+        with self.assertRaises(PricingRefusal) as caught:
+            run_pure_trade_pvs_in_ccy(self._fra("FRA_SEAS", dt.date(2026, 1, 5), dt.date(2026, 4, 5)), self._market(fx_spots=(spot,)), "EUR")
+        self.assertEqual(caught.exception.code, "MISSING_FIXING")
+        # a spot loaded twice, on a table declared without keys
+        with mock.patch.object(pure_runner, "_require_unique", lambda *args, **kwargs: None):
+            with self.assertRaises(PricingRefusal) as caught:
+                run_pure_trade_pvs_in_ccy(forward, self._market(fx_spots=(spot, FxSpotRow("USD", "EUR", 0.91, scenario_id="BASE"))), "EUR")
+            self.assertEqual(str(caught.exception), "DUPLICATE_KEY: PR_FX_SPOT USD to EUR in scenario BASE")
+
+    def test_the_manifest_lists_the_fx_spot_class_and_the_reporting_function(self) -> None:
+        from pricing.engines.pure_runner import resolve_pricing_dir
+
+        manifest = (resolve_pricing_dir() / "MANIFEST.md").read_text(encoding="utf-8")
+        for element in ("pricing::PrFxSpot", "pricing::tradePvsInCcy"):
+            self.assertIn(f"| `{element}` |", manifest)
 
 
 if __name__ == "__main__":

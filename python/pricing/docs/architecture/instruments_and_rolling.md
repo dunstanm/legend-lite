@@ -13,6 +13,8 @@ date.
 | --- | --- |
 | `SwapSpec` (fixed against a term index) | fixed and `TERM_INDEX` cashflows |
 | `OisSwapSpec` | fixed and `OIS_COMPOUNDED` cashflows, plus `PR_OIS_OBS` rows |
+| `FraSpec` | one `FRA` cashflow, paid at the start of its period |
+| `XccySwapSpec` | two legs in two currencies with `NOTIONAL_EXCHANGE` rows |
 
 ## Defaults that are refused or fixed
 
@@ -27,6 +29,8 @@ date.
   fitted to default quotes prices a default trade on the same index.
 - A fixing lag after the accrual start is refused.
 - An index whose tenor contradicts the leg's frequency is refused.
+
+- A spread on a fixed XCCY leg is refused; an existing discount binding is never overwritten silently.
 
 ## Overnight-index schedules
 

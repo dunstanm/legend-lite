@@ -9,7 +9,8 @@
 Filter the integration lanes with `--test_filter=PricingIntegrationTest`. Postgres, Snowflake, BigQuery, Databricks,
 ClickHouse and Trino are compiled only: their SQL is never executed.
 
-On H2 the lane runs every pricing test of slices 2a to 2g.
+On H2 the lane runs every pricing test of slices 2a to 2g. Its heap is 2 GB from slice 2f (512 MB before): the reporting-currency test's query plans in 1.6 GB
+live on H2, which parses and plans a derived table again for every candidate plan of the level above it.
 Until 2026-12-04 every pricing test from slice 2d was on that floor; measured again that day, the tests of slices 2d
 to 2g pass there and their lines went.
 The SQL size pin is one per database, H2's the largest.

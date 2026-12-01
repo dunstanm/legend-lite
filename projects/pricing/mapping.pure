@@ -13,7 +13,9 @@ Mapping pricing::Mapping
    {
       FIXED: ['FIXED'],
       TERM_INDEX: ['TERM_INDEX'],
-      OIS_COMPOUNDED: ['OIS_COMPOUNDED']
+      OIS_COMPOUNDED: ['OIS_COMPOUNDED'],
+      FRA: ['FRA'],
+      NOTIONAL_EXCHANGE: ['NOTIONAL_EXCHANGE']
    }
 
    pricing::PrScenario[prScenario]: Relational
@@ -167,5 +169,20 @@ Mapping pricing::Mapping
       accrualEndDate: [pricing::Store]PR_OIS_OBS.ACCRUAL_END_DATE,
       fixingDate: [pricing::Store]PR_OIS_OBS.FIXING_DATE,
       weightDcf: [pricing::Store]PR_OIS_OBS.WEIGHT_DCF
+   }
+
+   pricing::PrFxSpot[prFxSpot]: Relational
+   {
+      ~primaryKey
+      (
+         [pricing::Store]PR_FX_SPOT.MARKET_ID,
+         [pricing::Store]PR_FX_SPOT.FROM_CCY,
+         [pricing::Store]PR_FX_SPOT.TO_CCY
+      )
+      ~mainTable [pricing::Store]PR_FX_SPOT
+      scenarioId: [pricing::Store]@Pr_FxSpotScenario | [pricing::Store]PR_SCENARIO.SCENARIO_ID,
+      fromCcy: [pricing::Store]PR_FX_SPOT.FROM_CCY,
+      toCcy: [pricing::Store]PR_FX_SPOT.TO_CCY,
+      fxRate: [pricing::Store]PR_FX_SPOT.FX_RATE
    }
 )

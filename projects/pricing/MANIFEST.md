@@ -6,10 +6,10 @@ Pure relational linear-rates pricing core; it needs no compiler change. Depends 
 
 | element | kind | note |
 | --- | --- | --- |
-| `pricing::Store` | store | tables `PR_SCENARIO`, `PR_CURVE_KNOT`, `PR_DISCOUNT_BINDING`, `PR_INDEX_BINDING`, `PR_CASHFLOW`, `PR_DF_TARGET`, `PR_FIXING`, `PR_OIS_OBS` |
-| `pricing::Mapping` | mapping | maps `PrScenario`, `PrCurveKnot`, `PrDiscountBinding`, `PrIndexBinding`, `PrCashflow`, `PrDfTarget`, `PrFixing`, `PrOisObs`, `PrInterpMethodCode`, `PrCouponTypeCode` |
+| `pricing::Store` | store | tables `PR_SCENARIO`, `PR_CURVE_KNOT`, `PR_DISCOUNT_BINDING`, `PR_INDEX_BINDING`, `PR_CASHFLOW`, `PR_DF_TARGET`, `PR_FIXING`, `PR_OIS_OBS`, `PR_FX_SPOT` |
+| `pricing::Mapping` | mapping | maps `PrScenario`, `PrCurveKnot`, `PrDiscountBinding`, `PrIndexBinding`, `PrCashflow`, `PrDfTarget`, `PrFixing`, `PrOisObs`, `PrFxSpot`, `PrInterpMethodCode`, `PrCouponTypeCode` |
 | `pricing::PrInterpMethod` | enum | `LOG_LINEAR_DF`, `LINEAR_ZERO`, `LINEAR_DF` |
-| `pricing::PrCouponType` | enum | `FIXED`, `TERM_INDEX`, `OIS_COMPOUNDED` |
+| `pricing::PrCouponType` | enum | `FIXED`, `TERM_INDEX`, `OIS_COMPOUNDED`, `FRA`, `NOTIONAL_EXCHANGE` |
 | `pricing::PrScenario` | class | `scenarioId`, `valuationDate` (`StrictDate`) |
 | `pricing::PrCurveKnot` | class | curve knots keyed by `(modelId, scenarioId, curveId, knotIdx)` |
 | `pricing::PrDiscountBinding` | class | `(modelId, currency, csa) -> discountCurveId` |
@@ -19,12 +19,14 @@ Pure relational linear-rates pricing core; it needs no compiler change. Depends 
 | `pricing::PrFixing` | class | historical rate fixings keyed by `(rateIndex, fixingDate)` |
 | `pricing::PrFixingTime` | class | when an index's fixing for a date is published, and from when its absence is refused, keyed by `(rateIndex, fixingDate)` |
 | `pricing::PrOisObs` | class | historical/daily OIS compounding observations keyed by `(tradeId, legId, cfIdx, obsIdx)` |
+| `pricing::PrFxSpot` | class | scenario FX spot rates keyed by `(scenarioId, fromCcy, toCcy)` |
 | `pricing::discountFactorFacts` | function | the one discount-factor lookup: for distinct keys `(modelId, scenarioId, curveId, d)`, each key's `df` or its named `refusal` as data; it never fails, the caller raises. Curves are read by `MARKET_ID`, in integrated-rate space `I(t) = -ln P(0, t)` |
 | `pricing::requiredDiscountFactors` | function | the lookup with each refusal raised as worded, for a caller with nothing of its own to name |
 | `pricing::curveDiscountFactors` | function | the same for any targets, duplicates allowed |
 | `pricing::targetCurveDiscountFactors` | function | evaluates `curveDiscountFactors` over `PR_DF_TARGET` |
 | `pricing::flowRef` | function | a cashflow's key as text (`trade/leg/index`), named in refusals |
 | `pricing::cashflowPvs` | function | trade NPVs at grain `(modelId, scenarioId, tradeId, ccy, csa)`; every discount factor its flows need is one lookup row, each distinct date interpolated once; a duplicate cashflow key is counted and refused before any lookup, the distinct keys are asked of `discountFactorFacts` once, and a key's refusal is raised naming the cashflow |
+| `pricing::tradePvsInCcy` | function | converts `cashflowPvs()` into `reportingCcy` via `PR_FX_SPOT` at grain `(modelId, scenarioId, tradeId, reportingCcy, csa)` |
 
 ## Design Motivation: `MODEL_ID`, `CSA`, and `PR_SCENARIO`
 

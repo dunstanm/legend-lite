@@ -18,6 +18,7 @@ query that asked raises it, naming the cashflow (see [discount factors](discount
 | `INVALID_CASHFLOW` | the row's terms are impossible, or a started coupon cannot be projected |
 | `MISSING_FIXING` | a fixing is still absent the day after its fixing time, an observation row is missing, or a fixing has no fixing time |
 | `DUPLICATE_KEY` | a key appears twice, or a scenario, binding, market or fixing row a cashflow reads is loaded twice |
+| `MISSING_FX_SPOT` | no positive spot from a cashflow's currency to the reporting currency |
 
 ## In Python
 

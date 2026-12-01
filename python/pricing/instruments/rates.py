@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from pricing.dates.calendars import BDConvention, Calendar, CalendarSpec, resolve_calendar
+from pricing.dates.calendars import BDConvention, Calendar, CalendarSpec, resolve_calendar, normalize_convention
 from pricing.dates.schedule import build_leg_schedule, default_day_counts_for_ccy, year_fraction
 from pricing.instruments.rows import CashflowRow, OisObsRow
 from pricing.market.symbols import (
@@ -476,3 +476,504 @@ def expand_ois_swap_to_cashflows(
                 )
 
     return tuple(cf_rows), tuple(obs_rows)
+
+
+@dataclass(frozen=True, slots=True)
+class FraSpec:
+    """Single-period Forward Rate Agreement (ISDA advance settlement at start/pay date).
+
+    ``direction`` is ``+1.0`` for payer (receives ``L - fixed_rate``) and ``-1.0`` for receiver.
+    """
+
+    trade_id: str
+    ccy: str
+    effective_date: date
+    termination_date: date
+    notional: float
+    fixed_rate: float
+    direction: float = 1.0
+    csa: str | None = None
+    day_count: str | None = None
+    rate_index: str | None = None
+    spread: float = 0.0
+    fixing_lag_days: int | None = None
+    pay_date: date | None = None
+    roll_convention: str | BDConvention = BDConvention.MOD_FOLLOWING
+
+    def __post_init__(self) -> None:
+        if not self.trade_id.strip():
+            raise ValueError("trade_id must not be empty")
+        ccy = normalize_ccy(self.ccy)
+        object.__setattr__(self, "ccy", ccy)
+        csa_val = ccy if self.csa is None else normalize_csa(self.csa)
+        object.__setattr__(self, "csa", csa_val)
+        if self.termination_date <= self.effective_date:
+            raise ValueError("termination_date must be > effective_date")
+        if require_finite("notional", self.notional) <= 0.0:
+            raise ValueError(f"notional must be > 0, got {self.notional}")
+        require_finite("fixed_rate", self.fixed_rate)
+        require_finite("spread", self.spread)
+        if self.direction not in (-1.0, 1.0):
+            raise ValueError("direction must be +1.0 or -1.0")
+        if self.rate_index is not None:
+            object.__setattr__(self, "rate_index", normalize_rate_index(self.rate_index))
+        if self.fixing_lag_days is not None and self.fixing_lag_days > 0:
+            raise ValueError(f"FRA fixing_lag_days must be <= 0, got {self.fixing_lag_days}")
+
+
+def expand_fra_to_cashflows(
+    spec: FraSpec,
+    *,
+    calendars: Mapping[str, Calendar],
+    valuation_date: date | None = None,
+    payment_calendar: CalendarSpec | None = None,
+    fixing_calendar: CalendarSpec | None = None,
+) -> tuple[CashflowRow, ...]:
+    """Expand a :class:`FraSpec` into a single ``COUPON_TYPE='FRA'`` row."""
+    _, default_float_dc = default_day_counts_for_ccy(spec.ccy, "IRS")
+    if spec.rate_index is not None:
+        idx_conv = get_index_convention(spec.rate_index)
+        if idx_conv.ccy != spec.ccy:
+            raise ValueError(f"rate_index {idx_conv.rate_index} is {idx_conv.ccy}, expected {spec.ccy}")
+    else:
+        months = max(1, round((spec.termination_date - spec.effective_date).days / 30.4375))
+        idx_conv = get_index_convention(default_term_index(spec.ccy, months))
+
+    dc = spec.day_count or idx_conv.day_count or default_float_dc
+    pay_cal = resolve_calendar(
+        payment_calendar if payment_calendar is not None else DEFAULT_PAYMENT_CALENDAR_BY_CCY.get(spec.ccy, idx_conv.payment_calendar),
+        calendars,
+    )
+    fix_cal = resolve_calendar(
+        fixing_calendar if fixing_calendar is not None else idx_conv.fixing_calendar,
+        calendars,
+    )
+    conv = normalize_convention(spec.roll_convention)  # aliases such as "MODIFIED_FOLLOWING" as everywhere else (N7)
+    a_start = pay_cal.adjust(spec.effective_date, conv)
+    a_end = pay_cal.adjust(spec.termination_date, conv)
+    if a_end <= a_start:
+        raise ValueError(f"Adjusted FRA period [{a_start}, {a_end}] is non-positive")
+    if spec.pay_date is not None and spec.pay_date != a_start:
+        raise ValueError(
+            f"Advance-settled FRA requires pay_date == adjusted accrual_start_date ({a_start}), got {spec.pay_date}"
+        )
+    pay_d = a_start
+    if valuation_date is not None and pay_d <= valuation_date:
+        return ()
+    fix_lag = idx_conv.fixing_lag_days if spec.fixing_lag_days is None else spec.fixing_lag_days
+    if fix_lag > 0:
+        raise ValueError(f"FRA fixing_lag_days must be <= 0, got {fix_lag}")
+    fix_d = fix_cal.advance_business_days(a_start, fix_lag, BDConvention.PRECEDING)
+    dcf = year_fraction(a_start, a_end, dc)
+    return (
+        CashflowRow(
+            trade_id=spec.trade_id,
+            leg_id="FRA",
+            cf_idx=0,
+            ccy=spec.ccy,
+            csa=spec.csa or spec.ccy,
+            coupon_type="FRA",
+            rate_index=idx_conv.rate_index,
+            accrual_start_date=a_start,
+            accrual_end_date=a_end,
+            fixing_date=fix_d,
+            obs_start_date=a_start,
+            obs_end_date=a_end,
+            pay_date=pay_d,
+            dcf=dcf,
+            obs_dcf=dcf,
+            notional=spec.notional,
+            fixed_rate=spec.fixed_rate,
+            spread=spec.spread,
+            pay_receive=spec.direction,
+        ),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class XccySwapSpec:
+    """Two-currency cross-currency basis/fixed swap under a shared collateral ``csa``.
+
+    Cashflows follow standard swap arbitrage signs:
+    - Pay leg (``pay_ccy``): initial notional ``+1.0``, coupons ``-1.0``, final notional ``-1.0``.
+    - Receive leg (``receive_ccy``): initial notional ``-1.0``, coupons ``+1.0``, final notional ``+1.0``.
+    """
+
+    trade_id: str
+    pay_ccy: str
+    receive_ccy: str
+    effective_date: date
+    termination_date: date
+    pay_notional: float
+    receive_notional: float
+    csa: str
+    pay_spread: float = 0.0
+    receive_spread: float = 0.0
+    pay_fixed_rate: float | None = None
+    receive_fixed_rate: float | None = None
+    pay_freq: str = "1Y"
+    receive_freq: str = "1Y"
+    pay_dc: str | None = None
+    receive_dc: str | None = None
+    pay_index: str | None = None
+    receive_index: str | None = None
+    exchange_initial_notional: bool = True
+    exchange_final_notional: bool = True
+    roll_convention: str | BDConvention = BDConvention.MOD_FOLLOWING
+    date_gen_rule: str = "BACKWARD"
+    end_of_month: bool = False
+    payment_lag_days: int = 0
+
+    def __post_init__(self) -> None:
+        if not self.trade_id.strip():
+            raise ValueError("trade_id must not be empty")
+        object.__setattr__(self, "pay_ccy", normalize_ccy(self.pay_ccy))
+        object.__setattr__(self, "receive_ccy", normalize_ccy(self.receive_ccy))
+        if self.pay_ccy == self.receive_ccy:
+            raise ValueError("XccySwapSpec requires two distinct currencies")
+        object.__setattr__(self, "csa", normalize_csa(self.csa))
+        if self.termination_date <= self.effective_date:
+            raise ValueError("termination_date must be > effective_date")
+        if require_finite("pay_notional", self.pay_notional) <= 0.0:
+            raise ValueError("pay_notional must be > 0")
+        if require_finite("receive_notional", self.receive_notional) <= 0.0:
+            raise ValueError("receive_notional must be > 0")
+        require_finite("pay_spread", self.pay_spread)
+        require_finite("receive_spread", self.receive_spread)
+        if self.pay_fixed_rate is not None:
+            require_finite("pay_fixed_rate", self.pay_fixed_rate)
+            if self.pay_spread != 0.0:
+                raise ValueError(f"pay_spread must be 0.0 when pay_fixed_rate is set, got {self.pay_spread}")
+        if self.receive_fixed_rate is not None:
+            require_finite("receive_fixed_rate", self.receive_fixed_rate)
+            if self.receive_spread != 0.0:
+                raise ValueError(f"receive_spread must be 0.0 when receive_fixed_rate is set, got {self.receive_spread}")
+
+
+def _expand_xccy_leg(
+    *,
+    trade_id: str,
+    leg_tag: str,
+    ccy: str,
+    csa: str,
+    notional: float,
+    sign: float,
+    effective_date: date,
+    termination_date: date,
+    freq: str,
+    dc_override: str | None,
+    fixed_rate: float | None,
+    spread: float,
+    index_override: str | None,
+    calendars: Mapping[str, Calendar],
+    joint_pay_cal: CalendarSpec,
+    valuation_date: date | None,
+    roll_convention: str | BDConvention,
+    date_gen_rule: str,
+    end_of_month: bool,
+    payment_lag_days: int,
+    exchange_initial_notional: bool,
+    exchange_final_notional: bool,
+    emit_all_obs: bool,
+) -> tuple[list[CashflowRow], list[OisObsRow]]:
+    from pricing.dates.schedule import tenor_to_months
+
+    cfs: list[CashflowRow] = []
+    obs: list[OisObsRow] = []
+
+    if fixed_rate is not None:
+        default_fixed_dc, _ = default_day_counts_for_ccy(ccy, "IRS")
+        dc = dc_override or default_fixed_dc
+        periods = build_leg_schedule(
+            effective_date,
+            termination_date,
+            calendars=calendars,
+            freq=freq,
+            day_count=dc,
+            payment_calendar=joint_pay_cal,
+            valuation_date=valuation_date,
+            roll_convention=roll_convention,
+            date_gen_rule=date_gen_rule,
+            end_of_month=end_of_month,
+            payment_lag_days=payment_lag_days,
+            coupon_type="FIXED",
+        )
+        for p in periods:
+            cfs.append(
+                CashflowRow(
+                    trade_id=trade_id,
+                    leg_id=leg_tag,
+                    cf_idx=p.period_idx,
+                    ccy=ccy,
+                    csa=csa,
+                    coupon_type="FIXED",
+                    rate_index=None,
+                    accrual_start_date=p.accrual_start_date,
+                    accrual_end_date=p.accrual_end_date,
+                    fixing_date=None,
+                    obs_start_date=None,
+                    obs_end_date=None,
+                    pay_date=p.pay_date,
+                    dcf=p.dcf,
+                    obs_dcf=None,
+                    notional=notional,
+                    fixed_rate=fixed_rate,
+                    spread=0.0,
+                    pay_receive=sign,
+                )
+            )
+    else:
+        idx_name = index_override if index_override is not None else default_ois_index(ccy)
+        idx_conv = get_index_convention(idx_name)
+        if idx_conv.kind == "OIS":
+            ois_cfs, ois_obs = expand_ois_swap_to_cashflows(
+                OisSwapSpec(
+                    trade_id=trade_id,
+                    ccy=ccy,
+                    effective_date=effective_date,
+                    termination_date=termination_date,
+                    notional=notional,
+                    fixed_rate=0.0,
+                    direction=sign,
+                    csa=csa,
+                    fixed_freq=freq,
+                    float_freq=freq,
+                    fixed_dc=dc_override,
+                    float_dc=dc_override or idx_conv.day_count,
+                    rate_index=idx_conv.rate_index,
+                    float_spread=spread,
+                    roll_convention=roll_convention,
+                    date_gen_rule=date_gen_rule,
+                    end_of_month=end_of_month,
+                    fixed_payment_lag_days=payment_lag_days,
+                    float_payment_lag_days=payment_lag_days,
+                ),
+                calendars=calendars,
+                valuation_date=valuation_date,
+                payment_calendar=joint_pay_cal,
+                emit_all_obs=emit_all_obs,
+            )
+            for row in ois_cfs:
+                if row.coupon_type == "OIS_COMPOUNDED":
+                    cfs.append(
+                        CashflowRow(
+                            trade_id=row.trade_id,
+                            leg_id=leg_tag,
+                            cf_idx=row.cf_idx,
+                            ccy=row.ccy,
+                            csa=row.csa,
+                            coupon_type=row.coupon_type,
+                            rate_index=row.rate_index,
+                            accrual_start_date=row.accrual_start_date,
+                            accrual_end_date=row.accrual_end_date,
+                            fixing_date=row.fixing_date,
+                            obs_start_date=row.obs_start_date,
+                            obs_end_date=row.obs_end_date,
+                            pay_date=row.pay_date,
+                            dcf=row.dcf,
+                            obs_dcf=row.obs_dcf,
+                            notional=row.notional,
+                            fixed_rate=0.0,
+                            spread=row.spread,
+                            pay_receive=row.pay_receive,
+                        )
+                    )
+            for o in ois_obs:
+                obs.append(
+                    OisObsRow(
+                        trade_id=o.trade_id,
+                        leg_id=leg_tag,
+                        cf_idx=o.cf_idx,
+                        obs_idx=o.obs_idx,
+                        accrual_start_date=o.accrual_start_date,
+                        accrual_end_date=o.accrual_end_date,
+                        fixing_date=o.fixing_date,
+                        weight_dcf=o.weight_dcf,
+                    )
+                )
+        else:
+            months = tenor_to_months(freq)
+            if idx_conv.tenor and tenor_to_months(idx_conv.tenor) != months:
+                raise ValueError(
+                    f"Term index {idx_conv.rate_index} tenor ({idx_conv.tenor}) must match leg frequency ({freq})"
+                )
+            term_cfs = expand_swap_to_cashflows(
+                SwapSpec(
+                    trade_id=trade_id,
+                    ccy=ccy,
+                    effective_date=effective_date,
+                    termination_date=termination_date,
+                    notional=notional,
+                    fixed_rate=0.0,
+                    direction=sign,
+                    csa=csa,
+                    fixed_freq=freq,
+                    float_freq=f"{months}M",
+                    fixed_dc=dc_override,
+                    float_dc=dc_override or idx_conv.day_count,
+                    rate_index=idx_conv.rate_index,
+                    float_spread=spread,
+                    roll_convention=roll_convention,
+                    date_gen_rule=date_gen_rule,
+                    end_of_month=end_of_month,
+                    fixed_payment_lag_days=payment_lag_days,
+                    float_payment_lag_days=payment_lag_days,
+                ),
+                calendars=calendars,
+                valuation_date=valuation_date,
+                payment_calendar=joint_pay_cal,
+            )
+            for row in term_cfs:
+                if row.coupon_type == "TERM_INDEX":
+                    cfs.append(
+                        CashflowRow(
+                            trade_id=row.trade_id,
+                            leg_id=leg_tag,
+                            cf_idx=row.cf_idx,
+                            ccy=row.ccy,
+                            csa=row.csa,
+                            coupon_type=row.coupon_type,
+                            rate_index=row.rate_index,
+                            accrual_start_date=row.accrual_start_date,
+                            accrual_end_date=row.accrual_end_date,
+                            fixing_date=row.fixing_date,
+                            obs_start_date=row.obs_start_date,
+                            obs_end_date=row.obs_end_date,
+                            pay_date=row.pay_date,
+                            dcf=row.dcf,
+                            obs_dcf=row.obs_dcf,
+                            notional=row.notional,
+                            fixed_rate=0.0,
+                            spread=row.spread,
+                            pay_receive=row.pay_receive,
+                        )
+                    )
+
+    pay_cal = resolve_calendar(joint_pay_cal, calendars)
+    conv = normalize_convention(roll_convention)
+    adj_eff = pay_cal.adjust(effective_date, conv)
+    adj_mat = pay_cal.adjust(termination_date, conv)
+    if payment_lag_days:
+        mat_pay = pay_cal.advance_business_days(adj_mat, payment_lag_days, BDConvention.FOLLOWING)
+    else:
+        mat_pay = adj_mat
+
+    if exchange_initial_notional and (valuation_date is None or adj_eff > valuation_date):
+        cfs.append(
+            CashflowRow(
+                trade_id=trade_id,
+                leg_id=f"{leg_tag}_NX_INIT",
+                cf_idx=0,
+                ccy=ccy,
+                csa=csa,
+                coupon_type="NOTIONAL_EXCHANGE",
+                rate_index=None,
+                accrual_start_date=adj_eff,
+                accrual_end_date=adj_eff,
+                fixing_date=None,
+                obs_start_date=None,
+                obs_end_date=None,
+                pay_date=adj_eff,
+                dcf=0.0,
+                obs_dcf=None,
+                notional=notional,
+                fixed_rate=0.0,
+                spread=0.0,
+                pay_receive=-sign,
+            )
+        )
+    if exchange_final_notional and (valuation_date is None or mat_pay > valuation_date):
+        cfs.append(
+            CashflowRow(
+                trade_id=trade_id,
+                leg_id=f"{leg_tag}_NX_FINAL",
+                cf_idx=0,
+                ccy=ccy,
+                csa=csa,
+                coupon_type="NOTIONAL_EXCHANGE",
+                rate_index=None,
+                accrual_start_date=adj_mat,
+                accrual_end_date=adj_mat,
+                fixing_date=None,
+                obs_start_date=None,
+                obs_end_date=None,
+                pay_date=mat_pay,
+                dcf=0.0,
+                obs_dcf=None,
+                notional=notional,
+                fixed_rate=0.0,
+                spread=0.0,
+                pay_receive=sign,
+            )
+        )
+    return cfs, obs
+
+
+def expand_xccy_swap_to_cashflows(
+    spec: XccySwapSpec,
+    *,
+    calendars: Mapping[str, Calendar],
+    valuation_date: date | None = None,
+    payment_calendar: CalendarSpec | None = None,
+    emit_all_obs: bool = True,
+) -> tuple[tuple[CashflowRow, ...], tuple[OisObsRow, ...]]:
+    """Expand an :class:`XccySwapSpec` into ``(cashflows, ois_obs)`` sharing ``spec.csa``."""
+    joint_pay_cal: CalendarSpec = (
+        payment_calendar
+        if payment_calendar is not None
+        else [
+            DEFAULT_PAYMENT_CALENDAR_BY_CCY[spec.pay_ccy],
+            DEFAULT_PAYMENT_CALENDAR_BY_CCY[spec.receive_ccy],
+        ]
+    )
+    pay_cfs, pay_obs = _expand_xccy_leg(
+        trade_id=spec.trade_id,
+        leg_tag=f"{spec.pay_ccy}_PAY",
+        ccy=spec.pay_ccy,
+        csa=spec.csa,
+        notional=spec.pay_notional,
+        sign=-1.0,
+        effective_date=spec.effective_date,
+        termination_date=spec.termination_date,
+        freq=spec.pay_freq,
+        dc_override=spec.pay_dc,
+        fixed_rate=spec.pay_fixed_rate,
+        spread=spec.pay_spread,
+        index_override=spec.pay_index,
+        calendars=calendars,
+        joint_pay_cal=joint_pay_cal,
+        valuation_date=valuation_date,
+        roll_convention=spec.roll_convention,
+        date_gen_rule=spec.date_gen_rule,
+        end_of_month=spec.end_of_month,
+        payment_lag_days=spec.payment_lag_days,
+        exchange_initial_notional=spec.exchange_initial_notional,
+        exchange_final_notional=spec.exchange_final_notional,
+        emit_all_obs=emit_all_obs,
+    )
+    rec_cfs, rec_obs = _expand_xccy_leg(
+        trade_id=spec.trade_id,
+        leg_tag=f"{spec.receive_ccy}_REC",
+        ccy=spec.receive_ccy,
+        csa=spec.csa,
+        notional=spec.receive_notional,
+        sign=+1.0,
+        effective_date=spec.effective_date,
+        termination_date=spec.termination_date,
+        freq=spec.receive_freq,
+        dc_override=spec.receive_dc,
+        fixed_rate=spec.receive_fixed_rate,
+        spread=spec.receive_spread,
+        index_override=spec.receive_index,
+        calendars=calendars,
+        joint_pay_cal=joint_pay_cal,
+        valuation_date=valuation_date,
+        roll_convention=spec.roll_convention,
+        date_gen_rule=spec.date_gen_rule,
+        end_of_month=spec.end_of_month,
+        payment_lag_days=spec.payment_lag_days,
+        exchange_initial_notional=spec.exchange_initial_notional,
+        exchange_final_notional=spec.exchange_final_notional,
+        emit_all_obs=emit_all_obs,
+    )
+    return tuple(pay_cfs + rec_cfs), tuple(pay_obs + rec_obs)

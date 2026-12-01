@@ -251,10 +251,75 @@ def oracle_cashflow_pvs(
                     else:
                         proj = 1.0
                     rate = ((realized * proj) - 1.0) / cf.obs_dcf + cf.spread
+                elif cf.coupon_type == "FRA":
+                    if cf.pay_date != cf.accrual_start_date:
+                        raise ValueError(
+                            f"INVALID_CASHFLOW: FRA {cf.trade_id}/{cf.cf_idx} pay_date={cf.pay_date} "
+                            f"!= accrual_start_date={cf.accrual_start_date}"
+                        )
+                    assert cf.rate_index is not None and cf.obs_start_date is not None
+                    assert cf.obs_end_date is not None and cf.obs_dcf is not None
+                    is_seasoned = _term_fixing_known(cf, val_date, scen.valuation_ts, fix_map, fix_times)
+                    if is_seasoned:
+                        assert cf.fixing_date is not None
+                        l_rate = fix_map[(cf.rate_index, cf.fixing_date)] + cf.spread
+                    else:
+                        if cf.obs_start_date < val_date or cf.obs_end_date < val_date:
+                            raise ValueError(
+                                f"INVALID_CASHFLOW: unseasoned FRA coupon {cf.trade_id}/{cf.cf_idx} "
+                                f"has observation date before valuationDate={val_date}"
+                            )
+                        p_curve_id = idx_map[(model_id, cf.rate_index)]
+                        p_knots = curves_by_key[(model_id, scen.scenario_id, p_curve_id)]
+                        df_s = oracle_discount_factor(p_knots, val_date, cf.obs_start_date)
+                        df_e = oracle_discount_factor(p_knots, val_date, cf.obs_end_date)
+                        l_rate = ((df_s / df_e) - 1.0) / cf.obs_dcf + cf.spread
+                    pv = (
+                        cf.notional
+                        * ((l_rate - cf.fixed_rate) * cf.dcf / (1.0 + l_rate * cf.dcf))
+                        * cf.pay_receive
+                        * df_pay
+                    )
+                    out[(model_id, scen.scenario_id, cf.trade_id, cf.ccy, cf.csa)] += pv
+                    continue
+                elif cf.coupon_type == "NOTIONAL_EXCHANGE":
+                    pv = cf.notional * cf.pay_receive * df_pay
+                    out[(model_id, scen.scenario_id, cf.trade_id, cf.ccy, cf.csa)] += pv
+                    continue
                 else:
                     raise ValueError(f"Unsupported coupon_type {cf.coupon_type!r}")
 
                 pv = cf.notional * rate * cf.dcf * cf.pay_receive * df_pay
                 out[(model_id, scen.scenario_id, cf.trade_id, cf.ccy, cf.csa)] += pv
 
+    return dict(out)
+
+
+def oracle_trade_pvs_in_ccy(
+    cashflows: Sequence[CashflowRow],
+    market: MarketData,
+    reporting_ccy: str,
+    *,
+    ois_obs: Sequence[OisObsRow] = (),
+) -> dict[tuple[str, str, str, str], float]:
+    """Independent plain-Python valuation matching ``pricing::tradePvsInCcy(reportingCcy)``."""
+    rep = reporting_ccy.strip().upper()
+    by_ccy = oracle_cashflow_pvs(cashflows, market, ois_obs=ois_obs)
+    fx_map: dict[tuple[str, str, str], float] = {}
+    for f in market.fx_spots:
+        fk = (f.scenario_id, f.from_ccy, f.to_ccy)
+        if fk in fx_map:
+            raise ValueError(f"DUPLICATE_KEY: duplicate PR_FX_SPOT {fk!r}")
+        fx_map[fk] = f.fx_rate
+    out: dict[tuple[str, str, str, str], float] = defaultdict(float)
+    for (m, sc, tid, ccy, csa), npv in by_ccy.items():
+        if ccy == rep:
+            mult = 1.0
+        else:
+            if (sc, ccy, rep) not in fx_map:
+                raise ValueError(f"MISSING_FX_SPOT: {(sc, ccy, rep)!r}")
+            mult = fx_map[(sc, ccy, rep)]
+            if not math.isfinite(mult) or mult <= 0.0:
+                raise ValueError(f"MISSING_FX_SPOT: non-positive/non-finite FX spot {mult!r}")
+        out[(m, sc, tid, csa)] += npv * mult
     return dict(out)

@@ -20,9 +20,14 @@ import pyarrow as pa
 from pricing.instruments.rows import CashflowRow, OisObsRow
 from pricing.market.data import DfTarget, MarketData
 from pricing.market.fixing_times import fixing_time_rows
+from pricing.market.symbols import normalize_ccy
 
 _CASHFLOW_PVS_QUERY = """
     |pricing::cashflowPvs()->from(pricing::Mapping, pricing::DuckDbRuntime)
+"""
+
+_TRADE_PVS_IN_CCY_QUERY = """
+    {reportingCcy:String[1]|pricing::tradePvsInCcy($reportingCcy)->from(pricing::Mapping, pricing::DuckDbRuntime)}
 """
 
 _TARGET_DFS_QUERY = """
@@ -252,17 +257,12 @@ def run_pure_discount_factors(
     }
 
 
-def run_pure_cashflow_pvs(
+def _validate_market_and_trade_keys(
     cashflows: Sequence[CashflowRow],
     market: MarketData,
-    *,
-    ois_obs: Sequence[OisObsRow] = (),
-    pricing_dir: Path | None = None,
-) -> dict[tuple[str, str, str, str, str], float]:
-    """Evaluate ``pricing::cashflowPvs()`` over ``ll.Frames``.
-
-    Returns ``{(model_id, scenario_id, trade_id, ccy, csa): npv}``.
-    """
+    ois_obs: Sequence[OisObsRow],
+) -> None:
+    """Enforce store primary-key uniqueness across unconstrained Python inputs."""
     _require_unique(market.scenarios, lambda s: s.scenario_id, "PR_SCENARIO")
     _require_unique(
         market.curve_knots,
@@ -294,6 +294,25 @@ def run_pure_cashflow_pvs(
         lambda o: (o.trade_id, o.leg_id, o.cf_idx, o.obs_idx),
         "PR_OIS_OBS",
     )
+    _require_unique(
+        market.fx_spots,
+        lambda f: (f.scenario_id, f.from_ccy, f.to_ccy),
+        "PR_FX_SPOT",
+    )
+
+
+def run_pure_cashflow_pvs(
+    cashflows: Sequence[CashflowRow],
+    market: MarketData,
+    *,
+    ois_obs: Sequence[OisObsRow] = (),
+    pricing_dir: Path | None = None,
+) -> dict[tuple[str, str, str, str, str], float]:
+    """Evaluate ``pricing::cashflowPvs()`` over ``ll.Frames``.
+
+    Returns ``{(model_id, scenario_id, trade_id, ccy, csa): npv}``.
+    """
+    _validate_market_and_trade_keys(cashflows, market, ois_obs)
     plan, schemas = _get_plan("cashflow_pvs", _CASHFLOW_PVS_QUERY, pricing_dir=pricing_dir)
     frames = ll.Frames()
     try:
@@ -321,6 +340,52 @@ def run_pure_cashflow_pvs(
         frames.close()
     return {
         (str(r["modelId"]), str(r["scenarioId"]), str(r["tradeId"]), str(r["ccy"]), str(r["csa"])): float(r["npv"])
+        for r in result
+    }
+
+
+def run_pure_trade_pvs_in_ccy(
+    cashflows: Sequence[CashflowRow],
+    market: MarketData,
+    reporting_ccy: str,
+    *,
+    ois_obs: Sequence[OisObsRow] = (),
+    pricing_dir: Path | None = None,
+) -> dict[tuple[str, str, str, str], float]:
+    """Evaluate ``pricing::tradePvsInCcy(reportingCcy)`` via ``ll.Frames``.
+
+    Returns ``{(model_id, scenario_id, trade_id, csa): npv_in_reporting_ccy}``.
+    """
+    _validate_market_and_trade_keys(cashflows, market, ois_obs)
+    norm_rep = normalize_ccy(reporting_ccy)
+    plan, schemas = _get_plan("trade_pvs_in_ccy", _TRADE_PVS_IN_CCY_QUERY, pricing_dir=pricing_dir)
+    frames = ll.Frames()
+    try:
+        frames.register("PR_SCENARIO", _rows_to_table((s.to_record() for s in market.scenarios), schemas["PR_SCENARIO"]))
+        frames.register(
+            "PR_CURVE_KNOT", _rows_to_table((k.to_record() for k in market.curve_knots), schemas["PR_CURVE_KNOT"])
+        )
+        frames.register(
+            "PR_DISCOUNT_BINDING",
+            _rows_to_table((b.to_record() for b in market.discount_bindings), schemas["PR_DISCOUNT_BINDING"]),
+        )
+        frames.register(
+            "PR_INDEX_BINDING",
+            _rows_to_table((b.to_record() for b in market.index_bindings), schemas["PR_INDEX_BINDING"]),
+        )
+        frames.register("PR_CASHFLOW", _rows_to_table((c.to_record() for c in cashflows), schemas["PR_CASHFLOW"]))
+        frames.register("PR_FIXING", _rows_to_table((f.to_record() for f in market.fixings), schemas["PR_FIXING"]))
+        frames.register("PR_OIS_OBS", _rows_to_table((o.to_record() for o in ois_obs), schemas["PR_OIS_OBS"]))
+        # when each fixing these rows can ask for is published: the caller's rows, and each index's convention for the rest
+        times = fixing_time_rows(cashflows, ois_obs, market.fixing_times)
+        frames.register("PR_FIXING_TIME", _rows_to_table((t.to_record() for t in times), schemas["PR_FIXING_TIME"]))
+        frames.register("PR_FX_SPOT", _rows_to_table((f.to_record() for f in market.fx_spots), schemas["PR_FX_SPOT"]))
+        with frames.serving():
+            result = _run(frames, plan, {"reportingCcy": norm_rep}, pricing_dir=pricing_dir)
+    finally:
+        frames.close()
+    return {
+        (str(r["modelId"]), str(r["scenarioId"]), str(r["tradeId"]), str(r["csa"])): float(r["npv"])
         for r in result
     }
 

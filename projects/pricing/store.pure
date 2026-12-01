@@ -95,6 +95,15 @@ Database pricing::Store
       WEIGHT_DCF FLOAT NOT NULL
    )
 
+   Table PR_FX_SPOT
+   (
+      MARKET_ID VARCHAR(40) PRIMARY KEY,
+      FROM_CCY CHAR(3) PRIMARY KEY,
+      TO_CCY CHAR(3) PRIMARY KEY,
+      FX_RATE FLOAT NOT NULL
+   )
+
    // a market row belongs to every scenario that names its market
    Join Pr_CurveKnotScenario(PR_CURVE_KNOT.MARKET_ID = PR_SCENARIO.MARKET_ID)
+   Join Pr_FxSpotScenario(PR_FX_SPOT.MARKET_ID = PR_SCENARIO.MARKET_ID)
 )

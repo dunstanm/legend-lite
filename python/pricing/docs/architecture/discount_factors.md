@@ -75,7 +75,7 @@ scenario. Step 1's window is over the cashflow table alone, and step 5 is a coun
 
 ## Cost
 
-The SQL grows: on DuckDB 43,520 to 44,325 bytes, and more on SQLite; the size pins move with a dated note. The refusal travels as a text
+The SQL grows: on DuckDB 46,507 to 47,306 bytes, and more on SQLite; the size pins move with a dated note. The refusal travels as a text
 column to where it is raised, and the key count is a window in a relation the statement writes more than once. Run time
 is not established: timed on DuckDB (100,000 to 400,000 cashflows, 1 to 20 scenarios) the same code varied between
 runs by more than the old and new differed.

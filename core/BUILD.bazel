@@ -1027,9 +1027,13 @@ _CORE_LANES = {
     "h2": ([], [], [], []),
 }
 
+# H2's lane has a 2 GB heap from pricing slice 2f (2026-12-04, the user: "please ignore the drop H2 ruling, and see if
+# can get it working now"): PricingIntegrationTest's reporting-currency test plans in 1.6 GB live on H2 (measured that
+# day: the whole lane fails with 1536 MB, passes with 2048 MB, live peak 1533 MB at 2f and 1339 MB at 5b, 70 s
+# against 55 s). H2 plans a derived table again for every candidate plan of the level above it.
 [junit_test(
     name = "core_tests_integration_" + lane,
-    memory_mb = _CORE_TEST_MEMORY_MB,
+    memory_mb = 2048 if lane == "h2" else _CORE_TEST_MEMORY_MB,
     size = "large",
     select = ["--select-package=com.legend.integration", "--exclude-classname=.*CorpusDifferentialTest"],
     exclude_tags = _CORE_TEST_EXCLUDED_TAGS,

@@ -8,7 +8,9 @@ from pricing.market.curve_builder import (
     DepositQuote,
     OisQuote,
     SwapQuote,
+    XccyBasisQuote,
     calibrate_curve,
+    calibrate_xccy_basis_curve,
 )
 from pricing.dates.calendars import (
     BDConvention,
@@ -28,12 +30,21 @@ from pricing.dates.schedule import (
     default_day_counts_for_ccy,
     year_fraction,
 )
-from pricing.engines.pure_runner import PricingRefusal, run_pure_cashflow_pvs, run_pure_discount_factors
+from pricing.engines.pure_runner import (
+    PricingRefusal,
+    run_pure_cashflow_pvs,
+    run_pure_discount_factors,
+    run_pure_trade_pvs_in_ccy,
+)
 from pricing.instruments.rates import (
+    FraSpec,
     OisSwapSpec,
     SwapSpec,
+    XccySwapSpec,
+    expand_fra_to_cashflows,
     expand_ois_swap_to_cashflows,
     expand_swap_to_cashflows,
+    expand_xccy_swap_to_cashflows,
 )
 from pricing.instruments.rows import CashflowRow, OisObsRow
 from pricing.market.calibration import (
@@ -48,6 +59,7 @@ from pricing.market.data import (
     DfTarget,
     DiscountBinding,
     FixingRow,
+    FxSpotRow,
     IndexBinding,
     MarketData,
     ScenarioRow,
@@ -116,6 +128,8 @@ __all__ = [
     "DfTarget",
     "DiscountBinding",
     "FixingRow",
+    "FraSpec",
+    "FxSpotRow",
     "IndexBinding",
     "JointCalendar",
     "MarketData",
@@ -132,18 +146,23 @@ __all__ = [
     "SwapSpec",
     "TableCalendar",
     "TradeRisk",
+    "XccyBasisQuote",
+    "XccySwapSpec",
     "add_months",
     "add_tenor",
     "build_leg_schedule",
     "build_unadjusted_dates",
     "calendars_from_cc_tables",
     "calibrate_curve",
+    "calibrate_xccy_basis_curve",
     "default_day_counts_for_ccy",
     "default_ois_index",
     "default_term_index",
     "discount_curve_symbol",
+    "expand_fra_to_cashflows",
     "expand_ois_swap_to_cashflows",
     "expand_swap_to_cashflows",
+    "expand_xccy_swap_to_cashflows",
     "get_index_convention",
     "load_calendars_from_pure",
     "proj_curve_symbol",
@@ -151,6 +170,7 @@ __all__ = [
     "run_pure_cashflow_pvs",
     "run_pure_discount_factors",
     "cashflow_pv_values",
+    "run_pure_trade_pvs_in_ccy",
     "run_risk_report",
     "year_fraction",
 ]

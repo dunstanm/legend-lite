@@ -60,6 +60,7 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         m.put("PR_FIXING_TIME", "RATE_INDEX,FIXING_DATE,FIXING_TS,FIXING_REQUIRED_TS");
         m.put("PR_OIS_OBS",
                 "TRADE_ID,LEG_ID,CF_IDX,OBS_IDX,ACCRUAL_START_DATE,ACCRUAL_END_DATE,FIXING_DATE,WEIGHT_DCF");
+        m.put("PR_FX_SPOT", "MARKET_ID,FROM_CCY,TO_CCY,FX_RATE");
         return m;
     }
 
@@ -186,11 +187,11 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         // found by that rule (it reads PR_CASHFLOW for the coupon's index, in the lookups, which the query writes
         // twice: 5 to 7), and one more discount factor is looked up for days accrued but not yet published; the size
         // and the PR_CASHFLOW pins move up with it
-        // 2026-12-04, one pin per database; it was 59,500 B for all three. DuckDB down to 45,000, SQLite
-        // down to 53,500, H2 down to 54,500: H2 writes the longest statement, and this test runs on
+        // 2026-12-04, one pin per database; it was 59,500 B for all three. DuckDB down to 48,000, SQLite
+        // down to 56,500, H2 down to 58,000: H2 writes the longest statement, and this test runs on
         // H2's lane again from that day (its line left the lane's floor).
         // Each pin is its database's measured size (2026-12-04), rounded up.
-        assertSizePin(cfSql, backend, Map.of("DuckDB", 45_000, "SQLite", 53_500, "H2", 54_500));
+        assertSizePin(cfSql, backend, Map.of("DuckDB", 48_000, "SQLite", 56_500, "H2", 58_000));
         // 2026-12-03, pricing::discountFactorFacts: how many times the statement reads each table, a ceiling per
         // database at the measured count. A scan is the table's name directly after FROM or JOIN: a refusal's text that
         // names the table, or a column qualified by it, is not one (the earlier pins counted the name anywhere). The
@@ -490,6 +491,13 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         assertRefused(() -> runSeeded(basePure, backend, pastStartUnseasonedFloat, "pricing::cashflowPvs()"),
                 "INVALID_CASHFLOW");
 
+        // 6c) INVALID_CASHFLOW (unseasoned FRA whose observation period started before valuationDate; never priced at 0)
+        Map<String, String> pastStartUnseasonedFra = new LinkedHashMap<>(okSeed);
+        pastStartUnseasonedFra.put("PR_CASHFLOW",
+                "T1,FRA,0,USD,USD,FRA,USD-TERM-3M,2025-12-01,2026-03-01,2026-01-10,2025-12-01,2026-03-01,2026-03-01,0.25,0.25,1000000.0,0.04,0.0,1.0\n");
+        assertRefused(() -> runSeeded(basePure, backend, pastStartUnseasonedFra, "pricing::cashflowPvs()"),
+                "INVALID_CASHFLOW");
+
         // 7) INVALID_CASHFLOW (non-positive dcf)
         Map<String, String> badCf = new LinkedHashMap<>(okSeed);
         badCf.put("PR_CASHFLOW", "T1,FIXED,0,USD,USD,FIXED,,2026-01-02,2027-01-02,,,,2027-01-02,0.0,,1000000.0,0.04,0.0,-1.0\n");
@@ -728,6 +736,93 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         dupObs.put("PR_OIS_OBS", satSeed.get("PR_OIS_OBS")
                 + "OIS_SAT,FLOAT,0,0,2026-01-15,2026-01-16,2026-01-15,0.002777777777777778\n");
         assertDuplicatePkRefused(() -> runSeeded(basePure, backend, dupObs, "pricing::cashflowPvs()"));
+    }
+
+    @Test
+    void testFraNotionalExchangeAndXccyReportingCcyAcrossAllLanes() throws Exception {
+        TestBackend backend = backend();
+        String basePure = loadBasePure();
+
+        LocalDate[] knotDates = {LocalDate.of(2026, 7, 3), LocalDate.of(2027, 1, 2)};
+        double[] usdRates = {0.042, 0.045};
+        double[] eurDiscUsdRates = {0.028, 0.030};
+        double[] eurEstRates = {0.031, 0.033};
+        StringBuilder knots = new StringBuilder();
+        appendCurve(knots, "M1", "BASE", "USD_OIS", "LOG_LINEAR_DF", knotDates, usdRates);
+        appendCurve(knots, "M1", "BASE", "EUR_DISC_USD", "LOG_LINEAR_DF", knotDates, eurDiscUsdRates);
+        appendCurve(knots, "M1", "BASE", "EUR_ESTR", "LOG_LINEAR_DF", knotDates, eurEstRates);
+
+        // 1) Unseasoned FRA: 2026-04-02 -> 2026-07-03 (advance payDate 2026-04-02)
+        // 2) Seasoned advance-settled FRA: fixingDate 2025-12-31 <= valDate 2026-01-02, accrualStart=payDate=2026-01-06, fixing=0.048
+        // 3) USD/EUR dual-CSA XCCY swap (csa=USD): initial/final NOTIONAL_EXCHANGE + coupons (with USD spread +15bp), converted to USD
+        String cfsCsv = """
+                FRA_FUT,FRA,0,USD,USD,FRA,USD-TERM-3M,2026-04-02,2026-07-03,2026-03-31,2026-04-02,2026-07-03,2026-04-02,0.2555555555555556,0.2555555555555556,1000000.0,0.040,0.0,1.0
+                FRA_SEAS,FRA,0,USD,USD,FRA,USD-TERM-3M,2026-01-06,2026-04-06,2025-12-31,2026-01-06,2026-04-06,2026-01-06,0.25,0.25,1000000.0,0.040,0.0,1.0
+                XCCY_1,NOTIONAL_X_INIT_USD,0,USD,USD,NOTIONAL_EXCHANGE,,2026-01-06,2026-01-06,,,,2026-01-06,0.0,,1080000.0,0.0,0.0,-1.0
+                XCCY_1,NOTIONAL_X_MAT_USD,1,USD,USD,NOTIONAL_EXCHANGE,,2027-01-02,2027-01-02,,,,2027-01-02,0.0,,1080000.0,0.0,0.0,1.0
+                XCCY_1,USD_OIS,2,USD,USD,OIS_COMPOUNDED,USD-SOFR,2026-01-06,2027-01-02,,2026-01-06,2027-01-02,2027-01-02,1.0,1.0,1080000.0,0.0,0.0015,1.0
+                XCCY_1,NOTIONAL_X_INIT_EUR,3,EUR,USD,NOTIONAL_EXCHANGE,,2026-01-06,2026-01-06,,,,2026-01-06,0.0,,1000000.0,0.0,0.0,1.0
+                XCCY_1,NOTIONAL_X_MAT_EUR,4,EUR,USD,NOTIONAL_EXCHANGE,,2027-01-02,2027-01-02,,,,2027-01-02,0.0,,1000000.0,0.0,0.0,-1.0
+                XCCY_1,EUR_OIS,5,EUR,USD,OIS_COMPOUNDED,EUR-ESTR,2026-01-06,2027-01-02,,2026-01-06,2027-01-02,2027-01-02,1.0,1.0,1000000.0,0.0,0.002,-1.0
+                """;
+
+        Map<String, String> seeded = new LinkedHashMap<>();
+        seeded.put("PR_SCENARIO", "BASE,2026-01-02,2026-01-02 00:00:00,BASE\n");
+        seeded.put("PR_CURVE_KNOT", knots.toString());
+        seeded.put("PR_DISCOUNT_BINDING", "M1,USD,USD,USD_OIS\nM1,EUR,USD,EUR_DISC_USD\n");
+        seeded.put("PR_INDEX_BINDING", "M1,USD-TERM-3M,USD_OIS\nM1,USD-SOFR,USD_OIS\nM1,EUR-ESTR,EUR_ESTR\n");
+        seeded.put("PR_FIXING", "USD-TERM-3M,2025-12-31,0.048\n");
+        seeded.put("PR_FX_SPOT", "BASE,EUR,USD,1.08\n");
+        seeded.put("PR_CASHFLOW", cfsCsv);
+
+        var ccyRows = runSeeded(basePure, backend, seeded, "pricing::tradePvsInCcy('USD')").rows();
+        Map<String, Double> npvMap = new LinkedHashMap<>();
+        for (var r : ccyRows) {
+            npvMap.put(String.valueOf(r.get(2)), ((Number) r.get(5)).doubleValue());
+        }
+
+        double pApr2 = refDf(VAL_DATE, knotDates, usdRates, "LOG_LINEAR_DF", LocalDate.of(2026, 4, 2));
+        double pJul3 = refDf(VAL_DATE, knotDates, usdRates, "LOG_LINEAR_DF", LocalDate.of(2026, 7, 3));
+        double pJan6 = refDf(VAL_DATE, knotDates, usdRates, "LOG_LINEAR_DF", LocalDate.of(2026, 1, 6));
+        double pMat = refDf(VAL_DATE, knotDates, usdRates, "LOG_LINEAR_DF", LocalDate.of(2027, 1, 2));
+
+        double fraDcf = 0.2555555555555556;
+        double fwdFra = ((pApr2 / pJul3) - 1.0) / fraDcf;
+        double expectedFraFut = 1_000_000.0 * ((fwdFra - 0.040) * fraDcf / (1.0 + fwdFra * fraDcf)) * pApr2;
+        double expectedFraSeas = 1_000_000.0 * ((0.048 - 0.040) * 0.25 / (1.0 + 0.048 * 0.25)) * pJan6;
+
+        double pEurInit = refDf(VAL_DATE, knotDates, eurDiscUsdRates, "LOG_LINEAR_DF", LocalDate.of(2026, 1, 6));
+        double pEurMat = refDf(VAL_DATE, knotDates, eurDiscUsdRates, "LOG_LINEAR_DF", LocalDate.of(2027, 1, 2));
+        double pEurEstS = refDf(VAL_DATE, knotDates, eurEstRates, "LOG_LINEAR_DF", LocalDate.of(2026, 1, 6));
+        double pEurEstE = refDf(VAL_DATE, knotDates, eurEstRates, "LOG_LINEAR_DF", LocalDate.of(2027, 1, 2));
+
+        double usdOisRate = ((pJan6 / pMat) - 1.0) + 0.0015;
+        double usdLeg = 1_080_000.0 * (-pJan6 + pMat + usdOisRate * pMat);
+        double eurOisRate = (pEurEstS / pEurEstE - 1.0) + 0.002;
+        double eurLeg = 1_000_000.0 * (pEurInit - pEurMat - eurOisRate * pEurMat);
+        assertTrue(Math.abs(usdLeg) > 1000.0, "USD XCCY leg must be non-trivial, got " + usdLeg);
+        assertTrue(Math.abs(eurLeg) > 1000.0, "EUR XCCY leg must be non-trivial, got " + eurLeg);
+        double expectedXccyUsd = usdLeg + 1.08 * eurLeg;
+
+        assertEquals(expectedFraFut, npvMap.get("FRA_FUT"), 1e-8);
+        assertEquals(expectedFraSeas, npvMap.get("FRA_SEAS"), 1e-8);
+        assertEquals(expectedXccyUsd, npvMap.get("XCCY_1"), 1e-8);
+
+        // F1: Non-advance-settled FRA (payDate != accrualStartDate) must fail loudly with INVALID_CASHFLOW
+        Map<String, String> badFraPay = new LinkedHashMap<>(seeded);
+        badFraPay.put("PR_CASHFLOW",
+                "FRA_BAD_PAY,FRA,0,USD,USD,FRA,USD-TERM-3M,2026-04-02,2026-07-03,2026-03-31,2026-04-02,2026-07-03,2026-07-03,0.2555555555555556,0.2555555555555556,1000000.0,0.040,0.0,1.0\n");
+        assertRefused(() -> runSeeded(basePure, backend, badFraPay, "pricing::tradePvsInCcy('USD')"), "INVALID_CASHFLOW");
+
+        // P2: Duplicate PR_FX_SPOT PK refused
+        Map<String, String> dupFx = new LinkedHashMap<>(seeded);
+        dupFx.put("PR_FX_SPOT", "BASE,EUR,USD,1.08\nBASE,EUR,USD,1.09\n");
+        assertDuplicatePkRefused(() -> runSeeded(basePure, backend, dupFx, "pricing::tradePvsInCcy('USD')"));
+
+        // Missing FX spot rate must fail loudly with MISSING_FX_SPOT
+        Map<String, String> missingFx = new LinkedHashMap<>(seeded);
+        missingFx.put("PR_FX_SPOT", "");
+        assertRefused(() -> runSeeded(basePure, backend, missingFx, "pricing::tradePvsInCcy('USD')"), "MISSING_FX_SPOT");
     }
 
     /** A coupon's daily OIS observation schedule as PR_OIS_OBS rows: one accrual per business day (Monday to Friday

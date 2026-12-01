@@ -51,3 +51,7 @@ The builder names only the tables it writes; every other table of the caller's m
 
 The fitters that price live in `market/` but are not imported by the package's `__init__`, because the pricing engine
 itself imports `market`.
+
+`calibrate_xccy_basis_curve` is the same map with residuals in the collateral currency (`tradePvsInCcy`). Its
+quotes are named `MD_<NONCSA><CSA>_XCCY_QUOTE.<tenor>` and it returns the same `quote_jacobian`, checked against
+moving a basis quote and fitting again.

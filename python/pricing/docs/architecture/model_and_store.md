@@ -13,6 +13,7 @@
 | `PR_FIXING` | rate index, date | published fixings |
 | `PR_FIXING_TIME` | rate index, date | when that fixing is published, and from when its absence is refused |
 | `PR_OIS_OBS` | trade, leg, cashflow, observation | a coupon's daily compounding schedule |
+| `PR_FX_SPOT` | market, from, to | `1 from = rate to` |
 
 ## Why the keys look like this
 
@@ -51,9 +52,11 @@ to the grain `(modelId, scenarioId, tradeId, ccy, csa)`. Coupon types: `FIXED`, 
 Every discount factor a cashflow needs is one lookup row: `PAY` on its discount curve, and for a term coupon still to
 fix, `START` and `END` on its projection curve. The distinct `(model, scenario, curve, date)` keys are asked of
 `pricing::discountFactorFacts` once and the answers return to one row per cashflow; a key's refusal is raised there,
-naming the cashflow. On DuckDB the query is about 44 KB of SQL and reads the cashflow table six times, the knot table
+naming the cashflow. On DuckDB the query is about 47 KB of SQL and reads the cashflow table six times, the knot table
 four and the scenario table seven; `PricingIntegrationTest` holds each under a ceiling per database.
 
 `OIS_COMPOUNDED` compounds the observed days and projects the rest from the curve. It joins the same lookups: `START`
 after its last observed day and `END` at the end of its observation period. The lookups read only that last observed
 day; the coupon's value reads its whole history once.
+
+`FRA` (advance settled) and `NOTIONAL_EXCHANGE` are added, and `pricing::tradePvsInCcy(ccy)` converts at the scenario's spot.

@@ -218,6 +218,32 @@ class FixingTimeRow:
 
 
 @dataclass(frozen=True, slots=True)
+class FxSpotRow:
+    """One scenario FX spot rate row matching ``PR_FX_SPOT`` (1 ``from_ccy`` = ``fx_rate`` ``to_ccy``)."""
+
+    from_ccy: str
+    to_ccy: str
+    fx_rate: float
+    scenario_id: str = "BASE"
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "from_ccy", normalize_ccy(self.from_ccy))
+        object.__setattr__(self, "to_ccy", normalize_ccy(self.to_ccy))
+        if not self.scenario_id.strip():
+            raise ValueError("scenario_id must not be empty")
+        if require_finite("fx_rate", self.fx_rate) <= 0.0:
+            raise ValueError(f"fx_rate must be > 0, got {self.fx_rate}")
+
+    def to_record(self) -> dict[str, object]:
+        return {
+            "MARKET_ID": self.scenario_id,  # the market the row belongs to: its scenario's own unless PR_SCENARIO.MARKET_ID says otherwise
+            "FROM_CCY": self.from_ccy,
+            "TO_CCY": self.to_ccy,
+            "FX_RATE": self.fx_rate,
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class MarketData:
     """Immutable market snapshot passed to the Pure pricing runner."""
 
@@ -227,3 +253,4 @@ class MarketData:
     index_bindings: tuple[IndexBinding, ...] = ()
     fixings: tuple[FixingRow, ...] = ()
     fixing_times: tuple[FixingTimeRow, ...] = ()
+    fx_spots: tuple[FxSpotRow, ...] = ()
