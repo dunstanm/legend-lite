@@ -15,13 +15,13 @@
  "shards": [
   {
    "key": "shard-01",
-   "title": "shard-01: checks 101, datacube 74, ui 6, pct_duckdb 1",
+   "title": "shard-01: checks 102, datacube 74, ui 6, pct_duckdb 1",
    "stage": "early",
    "noc": false,
    "est_s": 666,
    "waits_for": [],
    "lanes": {
-    "checks": 101,
+    "checks": 102,
     "datacube": 74,
     "ui": 6,
     "pct_duckdb": 1
@@ -162,6 +162,7 @@
     "//projects:ops-control_test",
     "//projects:order-execution_test",
     "//projects:position-keeping_test",
+    "//projects:pricing_test",
     "//projects:product-core_test",
     "//projects:product-pricing_test",
     "//projects:reference-data_test",
@@ -1147,6 +1148,7 @@
    "//projects:order-execution_test",
    "//projects:pnl-attribution_test",
    "//projects:position-keeping_test",
+   "//projects:pricing_test",
    "//projects:product-catalogue_test",
    "//projects:product-core_test",
    "//projects:product-pricing_test",
@@ -1758,6 +1760,7 @@
   "//core:arrow_scorecard_test",
   "//core:ts_ewma_forms_postgres_test",
   "//core:ts_ewma_forms_test",
+  "//projects:pricing_test",
   "//tools/guards:classpath_test",
   "//tools/guards:markdown_inputs_test"
  ]

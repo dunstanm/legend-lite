@@ -427,13 +427,13 @@
   },
   {
    "key": "shard-06",
-   "title": "shard-06: checks 96, datacube 78, ui 6",
+   "title": "shard-06: checks 97, datacube 78, ui 6",
    "stage": "early",
    "noc": false,
    "est_s": 312,
    "waits_for": [],
    "lanes": {
-    "checks": 96,
+    "checks": 97,
     "datacube": 78,
     "ui": 6
    },
@@ -575,6 +575,7 @@
     "//projects:limit-core_test",
     "//projects:ops-control_test",
     "//projects:position-keeping_test",
+    "//projects:pricing_test",
     "//projects:product-core_test",
     "//projects:product-pricing_test",
     "//projects:risk-core_test",
@@ -1133,6 +1134,7 @@
    "//projects:order-execution_test",
    "//projects:pnl-attribution_test",
    "//projects:position-keeping_test",
+   "//projects:pricing_test",
    "//projects:product-catalogue_test",
    "//projects:product-core_test",
    "//projects:product-pricing_test",
@@ -1744,6 +1746,7 @@
   "//core:arrow_scorecard_test",
   "//core:ts_ewma_forms_postgres_test",
   "//core:ts_ewma_forms_test",
+  "//projects:pricing_test",
   "//tools/guards:classpath_test",
   "//tools/guards:markdown_inputs_test"
  ]
