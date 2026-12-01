@@ -338,7 +338,9 @@ class CatalogUpstreamDiffTest {
     // 186 -> 187 (2026-12-12, PR #268, the audit of item E, register: zero-divisor-and-log-domain; the user's "yes check
     // add"): meta::legend::lite::logAsTheDatabase, legend-engine's log as its edition rows name it (the database's own
     // answer inside a store query, as sqrtAsTheDatabase's) -- compiler-own, upstream declares no such function
-    private static final int NOT_UPSTREAM_MAX = 187;
+    // 187 -> 188 (2026-12-12, the pricing stack's slice 1, PR #107 refreshed on main; the owner's ruling of 2026-11-15 on that PR, register: erf):
+    // meta::legend::lite::erf, the Gaussian error function, user-facing (Pure.LITE_SURFACE); upstream's math package has no erf
+    private static final int NOT_UPSTREAM_MAX = 188;
     private static final int MISSING_MAX = 191;
     private static final int UNREADABLE_MAX = 16;
 

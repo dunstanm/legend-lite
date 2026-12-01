@@ -506,7 +506,7 @@ final class Scalars {
                 Map.entry(Pure.AT_MATH_EXP, SqlFn.EXP),
                 // (log: its domain guard's rule, with sqrt's below)
                 Map.entry(Pure.AT_MATH_LOG10, SqlFn.LOG10), Map.entry(Pure.AT_MATH_POW, SqlFn.POW),
-                Map.entry(Pure.AT_MATH_PI, SqlFn.PI),
+                Map.entry(Pure.AT_MATH_PI, SqlFn.PI), Map.entry(Pure.AT_LEGEND_LITE_ERF, SqlFn.ERF),
                 Map.entry(Pure.AT_MATH_SIN, SqlFn.SIN), Map.entry(Pure.AT_MATH_COS, SqlFn.COS),
                 Map.entry(Pure.AT_MATH_TAN, SqlFn.TAN),
                 // (acos and asin: their domain guard's rule, with sqrt's below)
