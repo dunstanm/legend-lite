@@ -13,6 +13,7 @@ Start with the [design tenets](DESIGN_TENETS.md). These pages describe the code 
 | [architecture/dates_and_schedules.md](architecture/dates_and_schedules.md) | Calendars, day counts, schedules |
 | [architecture/naming.md](architecture/naming.md) | One string name for every market-data value and model parameter |
 | [architecture/instruments_and_rolling.md](architecture/instruments_and_rolling.md) | Specs, how a trade is rolled into rows, how a query is run |
+| [architecture/engines_and_risk.md](architecture/engines_and_risk.md) | Named parameters and the one sensitivity engine |
 | [testing.md](testing.md) | What runs where |
 
 The project's exports and behaviour notes are in [`projects/pricing/MANIFEST.md`](../../../projects/pricing/MANIFEST.md).

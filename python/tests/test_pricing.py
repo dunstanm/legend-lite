@@ -9,7 +9,15 @@ import unittest
 from pathlib import Path
 
 from pricing import (
+    CurveZeroRateMap,
+    Direction,
+    chain_to_inputs,
+    param_name,
+    tenor_label,
+    run_sensitivities,
+    unit_directions,
     BDConvention,
+    CashflowRow,
     CurveKnot,
     DEFAULT_MODEL_ID,
     DfTarget,
@@ -30,7 +38,10 @@ from pricing import (
     resolve_calendar,
     run_pure_cashflow_pvs,
     run_pure_discount_factors,
+    run_risk_report,
     year_fraction,
+    cashflow_pv_values,
+    parallel_direction,
 )
 from pricing.engines.pure_runner import compile_pricing_sql
 from pricing.instruments.rows import CashflowRow
@@ -721,6 +732,141 @@ class PureRatesPricingIntegrationTest(unittest.TestCase):
         self.assertAlmostEqual(pvs[("M1", "BASE", "HAND1", "USD", "USD")], expected, places=7)
 
 
+class StencilRiskTest(unittest.TestCase):
+    """Verify batched scenario-stencil DV01, Gamma, KR01 additivity, cross-Gamma, and multi-model comparisons."""
+
+    def test_zero_coupon_closed_form_dv01_gamma_additivity_and_cross_gamma(self) -> None:
+        val_date = dt.date(2026, 1, 2)
+        k0 = dt.date(2027, 1, 2)
+        k1 = dt.date(2028, 1, 2)
+        k2 = dt.date(2029, 1, 2)
+        # Cashflow placed strictly between k0 and k1 so both pillars move its integrated rate
+        pay = dt.date(2027, 7, 3)
+
+        zc_cf = (
+            CashflowRow(
+                trade_id="ZC_1",
+                leg_id="FIXED",
+                cf_idx=0,
+                ccy="USD",
+                csa="USD",
+                coupon_type="FIXED",
+                rate_index=None,
+                accrual_start_date=val_date,
+                accrual_end_date=pay,
+                fixing_date=None,
+                obs_start_date=None,
+                obs_end_date=None,
+                pay_date=pay,
+                dcf=1.0,
+                obs_dcf=None,
+                notional=10_000_000.0,
+                fixed_rate=1.0,
+                spread=0.0,
+                pay_receive=1.0,
+            ),
+        )
+        market = MarketData(
+            scenarios=(ScenarioRow("BASE", val_date),),
+            curve_knots=(
+                CurveKnot("USD_OIS", 0, k0, 0.040, "LOG_LINEAR_DF", "BASE", "M_LLDF"),
+                CurveKnot("USD_OIS", 1, k1, 0.045, "LOG_LINEAR_DF", "BASE", "M_LLDF"),
+                CurveKnot("USD_OIS", 2, k2, 0.048, "LOG_LINEAR_DF", "BASE", "M_LLDF"),
+                CurveKnot("USD_OIS", 0, k0, 0.040, "LINEAR_ZERO", "BASE", "M_LINZ"),
+                CurveKnot("USD_OIS", 1, k1, 0.045, "LINEAR_ZERO", "BASE", "M_LINZ"),
+                CurveKnot("USD_OIS", 2, k2, 0.048, "LINEAR_ZERO", "BASE", "M_LINZ"),
+            ),
+            discount_bindings=(
+                DiscountBinding("USD", "USD_OIS", "USD", "M_LLDF"),
+                DiscountBinding("USD", "USD_OIS", "USD", "M_LINZ"),
+            ),
+        )
+
+        k0_name, k1_name, k2_name = (param_name("USD_OIS", "ZERO", tenor_label(val_date, k)) for k in (k0, k1, k2))
+        self.assertEqual(k0_name, "MP_USD_OIS_ZERO.1Y")
+        self.assertEqual(CurveZeroRateMap(market).param_ids, (k0_name, k1_name, k2_name))  # one name across both models
+
+        report = run_risk_report(
+            zc_cf,
+            market,
+            bump_bp=1.0,
+            include_kr01=True,
+            include_kr01_gamma=True,
+            cross_gamma_pairs=[(k0_name, k1_name)],
+        )
+        # 1 BASE + 2 PAR + 6 KR + 4 XG = 13 shared scenarios across both models in ONE Pure call
+        self.assertEqual(report.scenario_count, 13)
+
+        t = (pay - val_date).days / 365.0
+        for mid in ("M_LLDF", "M_LINZ"):
+            tr = report.trades[(mid, "ZC_1", "USD", "USD")]
+            # Exact PV = N * exp(-r(t) * t): under a +1bp parallel zero bump (both LOG_LINEAR_DF and LINEAR_ZERO shift I(t) by +1bp * t!)
+            expected_dv01 = -t * tr.pv * 1e-4
+            expected_gamma = (t * t) * tr.pv * 1e-8
+            self.assertLess(abs(tr.parallel_dv01 - expected_dv01) / abs(expected_dv01), 1e-7)
+            self.assertLess(abs(tr.parallel_gamma - expected_gamma) / abs(expected_gamma), 1e-4)
+
+            # Exact KR01 additivity (to O(h^2) finite-difference discretization = ~2.5e-9 relative):
+            self.assertLess(abs(sum(tr.kr01.values()) - tr.parallel_dv01) / abs(tr.parallel_dv01), 1e-8)
+            # Zero sensitivity to k2 beyond pay date
+            self.assertAlmostEqual(tr.kr01[k2_name], 0.0, places=10)
+
+        # Cross-gamma analytical check on LOG_LINEAR_DF between k0 and k1:
+        # I(t) = (1 - w)*r0*t0 + w*r1*t1 => dI/dr0 = (1-w)*t0, dI/dr1 = w*t1
+        # d^2 PV / (dr0 dr1) = ((1-w)*t0) * (w*t1) * PV * 1e-8
+        t0 = (k0 - val_date).days / 365.0
+        t1 = (k1 - val_date).days / 365.0
+        w = (t - t0) / (t1 - t0)
+        tr_lldf = report.trades[("M_LLDF", "ZC_1", "USD", "USD")]
+        expected_xg = ((1.0 - w) * t0) * (w * t1) * tr_lldf.pv * 1e-8
+        actual_xg = tr_lldf.cross_gamma[(k0_name, k1_name)]
+        self.assertGreater(actual_xg, 0.0)
+        self.assertLess(abs(actual_xg - expected_xg) / abs(expected_xg), 1e-5)
+
+        # Multi-model comparison: M_LLDF vs M_LINZ give different bucket KR01s over identical shocks
+        tr_linz = report.trades[("M_LINZ", "ZC_1", "USD", "USD")]
+        self.assertNotAlmostEqual(tr_lldf.kr01[k0_name], tr_linz.kr01[k0_name], places=2)
+
+        # R1: unknown curve_ids / model_ids must raise KeyError (never silently return zero risk)
+        with self.assertRaisesRegex(KeyError, "USD_TYPO"):
+            run_risk_report(zc_cf, market, curve_ids=["USD_TYPO"], include_kr01=False)
+        with self.assertRaisesRegex(KeyError, "USD_TYPO"):
+            CurveZeroRateMap(market, curve_ids=["USD_TYPO"])
+
+        # the generic engine underneath: any direction over named parameters, per unit of parameter, and a
+        # sensitivity to parameters carried to the inputs they were fitted to by a Jacobian (the chain rule)
+        knots = CurveZeroRateMap(market)
+        front = Direction("FRONT", {k0_name: 1.0, k1_name: 1.0})
+        seen: list[int] = []
+
+        def values(m, scenario_ids):
+            seen.append(len(scenario_ids))
+            pvs = run_pure_cashflow_pvs(zc_cf, m)
+            return {sid: {(mo, tr): pv for (mo, s, tr, _c, _a), pv in pvs.items() if s == sid} for sid in scenario_ids}
+
+        sens = run_sensitivities(knots, market, values, directions=[front, *unit_directions(knots)])
+        self.assertEqual(seen, [9])  # the base and an up and a down for each of four directions: one pricing run
+        d = sens.delta[("M_LLDF", "ZC_1")]
+        self.assertAlmostEqual(d["FRONT"], d[k0_name] + d[k1_name], delta=abs(d["FRONT"]) * 1e-7)
+        # the public adapter for cashflow trades gives the engine the report's own numbers, per unit of parameter
+        par = run_sensitivities(knots, market, cashflow_pv_values(zc_cf), directions=[parallel_direction(knots)])
+        self.assertAlmostEqual(par.delta[("M_LLDF", "ZC_1", "USD", "USD")]["PARALLEL"] * 1e-4, tr_lldf.parallel_dv01, places=6)
+        # cross pairs alone price only the directions they name: 1 base + 2 parallel + 2 x 2 named + 4 cross = 11
+        only_xg = run_risk_report(zc_cf, market, include_kr01=False, cross_gamma_pairs=[(k0_name, k1_name)])
+        self.assertEqual(only_xg.scenario_count, 11)
+        self.assertAlmostEqual(d[k0_name] * 1e-4, tr_lldf.kr01[k0_name], delta=abs(tr_lldf.kr01[k0_name]) * 1e-9)
+        quote_risk = chain_to_inputs(
+            {k0_name: d[k0_name], k1_name: d[k1_name]},
+            {k0_name: {"MD_USD_OIS_QUOTE.1Y": 1.0}, k1_name: {"MD_USD_OIS_QUOTE.1Y": 0.5, "MD_USD_OIS_QUOTE.2Y": 2.0}},
+        )
+        self.assertAlmostEqual(quote_risk["MD_USD_OIS_QUOTE.1Y"], d[k0_name] + 0.5 * d[k1_name], delta=1e-6)
+        self.assertAlmostEqual(quote_risk["MD_USD_OIS_QUOTE.2Y"], 2.0 * d[k1_name], delta=1e-6)
+        with self.assertRaisesRegex(KeyError, "no calibration Jacobian row"):
+            chain_to_inputs({k2_name: 1.0}, {k0_name: {}})
+        with self.assertRaisesRegex(KeyError, "NO_SUCH_MODEL"):
+            run_risk_report(zc_cf, market, model_ids=["NO_SUCH_MODEL"], include_kr01=False)
+
+
 class CsaAndFrequencyDefaultsTest(unittest.TestCase):
     """A CSA is one upper-case code wherever it is given; a swap's frequencies default by currency."""
 
@@ -780,6 +926,130 @@ class CsaAndFrequencyDefaultsTest(unittest.TestCase):
             SwapSpec("S", "AUD", self.D0, self.D1, 1e6, 0.04)
         # the defaults book: a USD swap with none given expands on the 3M index, a EUR one on the 6M
         self.assertEqual(default_term_index("EUR", tenor_to_months(freqs("EUR")[1])), "EUR-EURIBOR-6M")
+
+
+class ScenarioBuilderAndProjectionCurveTest(unittest.TestCase):
+    """Scenario copies and their patches in one pass; a map shifts only the scenario it was built on; a floating
+    coupon projected off a curve of its own."""
+
+    D = dt.date(2026, 1, 2)
+    START, END, PAY = dt.date(2026, 7, 2), dt.date(2026, 10, 2), dt.date(2026, 10, 2)
+
+    def _market(self, *scenario_ids: str) -> MarketData:
+        ids = scenario_ids or ("BASE",)
+        return MarketData(
+            scenarios=tuple(ScenarioRow(sid, self.D) for sid in ids),
+            curve_knots=tuple(
+                k
+                for i, sid in enumerate(ids)
+                for k in (
+                    CurveKnot("USD_OIS", 0, self.START, 0.040 + 0.01 * i, "LOG_LINEAR_DF", sid, "M1"),
+                    CurveKnot("USD_OIS", 1, self.PAY, 0.042 + 0.01 * i, "LOG_LINEAR_DF", sid, "M1"),
+                    CurveKnot("USD_3M", 0, self.START, 0.045 + 0.01 * i, "LOG_LINEAR_DF", sid, "M1"),
+                    CurveKnot("USD_3M", 1, self.END, 0.048 + 0.01 * i, "LOG_LINEAR_DF", sid, "M1"),
+                )
+            ),
+            discount_bindings=(DiscountBinding("USD", "USD_OIS", "USD", "M1"),),
+            index_bindings=(IndexBinding("USD-TERM-3M", "USD_3M", "M1"),),
+        )
+
+    def _coupon(self) -> CashflowRow:
+        # fixes in the future, observed from START to END (both knots of the projection curve), paid at the
+        # discount curve's second knot
+        return CashflowRow("FLT", "FLOAT", 0, "USD", "USD", "TERM_INDEX", "USD-TERM-3M", self.START, self.END,
+                           dt.date(2026, 6, 30), self.START, self.END, self.PAY, 0.25, 0.26, 10_000_000.0, 0.0, 0.001, 1.0)
+
+    def test_scenarios_and_their_patches_are_built_in_one_pass(self) -> None:
+        from unittest import mock
+
+        from pricing.market.params import MarketPatch, with_scenario_copies, with_scenarios
+
+        market = self._market()
+        knots = CurveZeroRateMap(market)
+        moves = {"UP": {knots.param_ids[0]: 1e-4}, "DN": {knots.param_ids[-1]: -1e-4}, "SAME": {}}
+        patches = {sid: knots.shift_patch(scenario_id=sid, shifts=shift) for sid, shift in moves.items()}
+        # the long way: copy the scenario, then apply each patch to the whole market in turn
+        long_way = with_scenario_copies(market, "BASE", list(moves))
+        for patch in patches.values():
+            long_way = patch.apply_to(long_way)
+        with mock.patch.object(MarketPatch, "apply_to", side_effect=AssertionError("a patch was applied to the market")):
+            one_pass = with_scenarios(market, "BASE", patches)
+        for table in ("scenarios", "curve_knots", "discount_bindings", "index_bindings"):
+            self.assertEqual(len(getattr(one_pass, table)), len(getattr(long_way, table)), table)
+            self.assertEqual(set(getattr(one_pass, table)), set(getattr(long_way, table)), table)
+        self.assertEqual({s.scenario_id for s in one_pass.scenarios}, {"BASE", "UP", "DN", "SAME"})
+        moved = {(k.scenario_id, k.curve_id, k.knot_idx): k.zero_rate for k in one_pass.curve_knots}
+        self.assertAlmostEqual(moved[("UP", "USD_3M", 0)] - moved[("BASE", "USD_3M", 0)], 1e-4, places=12)
+        self.assertEqual(moved[("SAME", "USD_OIS", 1)], moved[("BASE", "USD_OIS", 1)])
+        # a plain copy is the same builder with nothing to write
+        self.assertEqual(set(with_scenarios(market, "BASE", {"X": None}).curve_knots), set(with_scenario_copies(market, "BASE", ["X"]).curve_knots))
+        # refused: a new scenario under an id the market holds (its rows would be there twice), and a patch that
+        # writes another scenario's rows than its own
+        with self.assertRaisesRegex(ValueError, r"already holds \['BASE'\]"):
+            with_scenarios(market, "BASE", {"BASE": None})
+        with self.assertRaisesRegex(ValueError, "the patch for scenario 'UP' writes curve_knots rows of \\['DN'\\]"):
+            with_scenarios(market, "BASE", {"UP": patches["DN"]})
+        # the risk engine builds its scenarios this way: no patch is applied to the growing market
+        priced: list[int] = []
+
+        def values(batched: MarketData, scenario_ids):
+            priced.append(len(batched.curve_knots))
+            return {sid: {"sum": sum(k.zero_rate for k in batched.curve_knots if k.scenario_id == sid)} for sid in scenario_ids}
+
+        with mock.patch.object(MarketPatch, "apply_to", side_effect=AssertionError("a patch was applied to the market")):
+            risk = run_sensitivities(knots, market, values, directions=unit_directions(knots))
+        self.assertEqual(priced, [4 * (1 + 2 * len(knots.param_ids))])
+        self.assertTrue(all(abs(d - 1.0) < 1e-9 for d in risk.delta["sum"].values()))
+
+    def test_a_map_shifts_only_the_scenario_it_was_built_on(self) -> None:
+        from pricing.risk.curve_report import cashflow_pv_values
+
+        market = self._market("BASE", "LATE")
+        late = CurveZeroRateMap(market, scenario_id="LATE")
+        self.assertEqual(late.scenario_id, "LATE")
+        self.assertEqual(CurveZeroRateMap(market).scenario_id, "BASE")
+        values = cashflow_pv_values([self._coupon()])
+        # shifting BASE with LATE's map would move BASE from LATE's rates (1% higher here), with nothing raised
+        with self.assertRaisesRegex(
+            ValueError, "STALE_PARAMETER_MAP: the map was built on scenario 'LATE' and is asked to shift scenario 'BASE'"
+        ):
+            run_sensitivities(late, market, values, directions=unit_directions(late), scenario_id="BASE")
+        on_late = run_sensitivities(late, market, values, directions=unit_directions(late), scenario_id="LATE")
+        on_base = run_sensitivities(CurveZeroRateMap(market), market, values, directions=unit_directions(late))
+        key = ("M1", "FLT", "USD", "USD")
+        self.assertNotAlmostEqual(on_late.base[key], on_base.base[key], places=2)
+
+    def test_a_floating_coupon_is_projected_off_its_own_curve_and_discounted_off_another(self) -> None:
+        import dataclasses
+
+        from pricing.risk.curve_report import cashflow_pv_values
+
+        market, cf = self._market(), self._coupon()
+        t_s, t_e, t_p = ((d - self.D).days / 365.0 for d in (self.START, self.END, self.PAY))
+        ratio = math.exp(-0.045 * t_s) / math.exp(-0.048 * t_e)  # the projection curve's P(start) / P(end)
+        forward = (ratio - 1.0) / cf.obs_dcf
+        p_pay = math.exp(-0.042 * t_p)  # the discount curve's P(pay)
+        expected = cf.notional * (forward + cf.spread) * cf.dcf * p_pay
+        pv = run_pure_cashflow_pvs([cf], market)[("M1", "BASE", "FLT", "USD", "USD")]
+        self.assertAlmostEqual(pv, expected, places=6)
+        # the forward is the projection curve's alone: bound to the discount curve it is another number
+        single = dataclasses.replace(market, index_bindings=(IndexBinding("USD-TERM-3M", "USD_OIS", "M1"),))
+        self.assertGreater(abs(run_pure_cashflow_pvs([cf], single)[("M1", "BASE", "FLT", "USD", "USD")] - pv), 100.0)
+        # risk to each curve, against the closed form: the coupon reads both projection knots and the pay knot
+        knots = CurveZeroRateMap(market)
+        risk = run_sensitivities(knots, market, cashflow_pv_values([cf]), directions=unit_directions(knots), bump=1e-5)
+        delta = risk.delta[("M1", "FLT", "USD", "USD")]
+        scale = cf.notional * cf.dcf * p_pay / cf.obs_dcf
+        name = lambda curve, d: param_name(curve, "ZERO", tenor_label(self.D, d))  # noqa: E731
+        want = {
+            name("USD_3M", self.START): scale * (-t_s) * ratio,
+            name("USD_3M", self.END): scale * t_e * ratio,
+            name("USD_OIS", self.START): 0.0,
+            name("USD_OIS", self.PAY): -t_p * expected,
+        }
+        self.assertEqual(set(delta), set(want))
+        for pid, d in want.items():
+            self.assertAlmostEqual(delta[pid], d, delta=max(1e-3, 1e-6 * abs(d)), msg=pid)
 
 
 if __name__ == "__main__":

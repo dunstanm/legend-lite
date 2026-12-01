@@ -40,6 +40,20 @@ A duplicated key would double a value silently, so Pure counts key rows and rais
 database declares a primary key. A cashflow is keyed by `(tradeId, legId, cfIdx)` alone: the same key under another
 currency or CSA is still a duplicate.
 
+## PT6 Risk from pricing
+
+No second formula computes risk. A sensitivity is either:
+
+- the same pricing query over bumped copies of the market, each a scenario, run as one batched query; or
+- an automatically derived analytic derivative of the pricing code, managed generically, so it needs no maintenance.
+
+Bumping costs one scenario per input, so it does not scale to models with many inputs; the derived derivative is the
+road for those. This commit has the first road only.
+
+Either way a sensitivity is to a *named parameter*, through one engine (see [risk](architecture/engines_and_risk.md)).
+
+*Checked by:* `test_zero_coupon_closed_form_dv01_gamma_additivity_and_cross_gamma` against closed forms.
+
 ## PT8 Tests pin values from outside the code
 
 Expected values come from closed forms worked in the test, not from the code under test.
