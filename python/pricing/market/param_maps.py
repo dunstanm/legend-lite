@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as dt
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any
 
 from pricing.market.data import CurveKnot, MarketData
-from pricing.market.names import param_name, pillar_labels, tenor_label
+from pricing.market.names import market_name, param_name, pillar_labels, tenor_label
 from pricing.market.params import MarketPatch
 from pricing.market.symbols import BUMP_LAYER_ID, require_finite
 from pricing.maths.solvers import LinearConstraint, QuadraticPenalty
@@ -149,3 +150,107 @@ class UniformCurveParamMap:
                 for i, (d, r) in enumerate(zip(self.pillar_dates, params))
             )
         )
+
+
+class RowFieldMap:
+    """One numeric field of rows already in a market, one named parameter per row.
+
+    The general risk map: a kind of parameter that is a number on a row needs only the table, the field and a name
+    for each row. ``where`` chooses which rows are parameters (the others are written back unchanged, so a row group
+    is always whole). With ``relative`` a shift ``s`` multiplies the value by ``1 + s``. A shift that takes a value
+    out of ``[lower, upper]`` is refused by name: it is never clamped, which would report a shortened move as a
+    full one.
+    """
+
+    def __init__(
+        self,
+        market: MarketData,
+        *,
+        table: str,
+        field: str,
+        name_of: Callable[[Any], str],
+        scenario_id: str = "BASE",
+        where: Callable[[Any], bool] | None = None,
+        relative: bool = False,
+        lower: float | None = None,
+        upper: float | None = None,
+    ) -> None:
+        self.table, self.field, self.relative, self.lower, self.upper = table, field, relative, lower, upper
+        self._scenario_id = scenario_id
+        self._rows = tuple(r for r in getattr(market, table) if r.scenario_id == scenario_id)
+        self._names = {id(r): name_of(r) for r in self._rows if where is None or where(r)}
+        if not self._names:
+            raise ValueError(f"no {table} rows to shift in scenario {scenario_id!r}")
+        self._param_ids = tuple(sorted(set(self._names.values())))
+
+    @property
+    def scenario_id(self) -> str:
+        return self._scenario_id
+
+    @property
+    def param_ids(self) -> tuple[str, ...]:
+        return self._param_ids
+
+    def shift_patch(self, *, scenario_id: str, shifts: Mapping[str, float]) -> MarketPatch:
+        out = []
+        for r in self._rows:
+            name = self._names.get(id(r))
+            shift = shifts.get(name, 0.0) if name is not None else 0.0
+            old = getattr(r, self.field)
+            new = old * (1.0 + shift) if self.relative else old + shift
+            if shift != 0.0 and (
+                (self.lower is not None and new < self.lower) or (self.upper is not None and new > self.upper)
+            ):
+                raise ValueError(f"a shift of {shift:+g} takes {name} from {old:g} to {new:g}, outside its domain")
+            out.append(dataclasses.replace(r, **{"scenario_id": scenario_id, self.field: new}))
+        return MarketPatch(**{self.table: tuple(out)})
+
+
+def _grid_namer(market: MarketData, scenario_id: str, measure: str) -> Callable[[Any], str]:
+    """Names of a grid's points, ``MP_<SURFACE>_<MEASURE>.<expiry tenor>.<underlying tenor>``. The expiry is named by
+    its tenor from the scenario's valuation date; two expiries of one surface that read as one tenor are refused."""
+    start = next((s.valuation_date for s in market.scenarios if s.scenario_id == scenario_id), None)
+    if start is None:
+        raise KeyError(f"scenario {scenario_id!r} not found in MarketData.scenarios")
+    seen: dict[str, Any] = {}
+
+    def name_of(row: Any) -> str:
+        name = param_name(row.vol_surface_id, measure, tenor_label(start, row.expiry_ts.date()), f"{row.tenor_months}M")
+        if seen.setdefault(name, row.expiry_ts) != row.expiry_ts:
+            raise ValueError(
+                f"{name}: expiries {seen[name]} and {row.expiry_ts} both read as one tenor from {start}; "
+                "a name holds one point, so shift these through a map with their own names"
+            )
+        return name
+
+    return name_of
+
+
+def vol_point_map(market: MarketData, *, scenario_id: str = "BASE", vol_surface_ids: Sequence[str] | None = None) -> RowFieldMap:
+    """The grid vols of the market's surfaces: ``MP_<SURFACE>_VOL.<expiry tenor>.<tenor>``; a vol stays non-negative."""
+    wanted = None if vol_surface_ids is None else set(vol_surface_ids)
+    return RowFieldMap(
+        market, table="vol_points", field="vol", scenario_id=scenario_id, lower=0.0,
+        name_of=_grid_namer(market, scenario_id, "VOL"),
+        where=None if wanted is None else (lambda r: r.vol_surface_id in wanted),
+    )
+
+
+def sabr_param_map(market: MarketData, measure: str = "ALPHA", *, scenario_id: str = "BASE") -> RowFieldMap:
+    """One SABR parameter over the market's SABR grids: ``MP_<SURFACE>_<ALPHA|RHO|NU>.<expiry tenor>.<tenor>``."""
+    bounds = {"ALPHA": (1e-12, None), "RHO": (-0.9999, 0.9999), "NU": (0.0, None)}
+    key = measure.strip().upper()
+    if key not in bounds:
+        raise ValueError(f"SABR measure must be one of {sorted(bounds)}, got {measure!r}")
+    return RowFieldMap(
+        market, table="sabr_points", field=key.lower(), scenario_id=scenario_id, lower=bounds[key][0], upper=bounds[key][1],
+        name_of=_grid_namer(market, scenario_id, key),
+    )
+
+
+def fx_spot_map(market: MarketData, *, scenario_id: str = "BASE") -> RowFieldMap:
+    """The market's FX spots, shifted relatively: ``MD_<FROM><TO>_SPOT`` (market data, not a model parameter)."""
+    return RowFieldMap(
+        market, table="fx_spots", field="fx_rate", scenario_id=scenario_id, relative=True, lower=1e-300,
+        name_of=lambda r: market_name(f"{r.from_ccy}{r.to_ccy}", "SPOT"),
+    )

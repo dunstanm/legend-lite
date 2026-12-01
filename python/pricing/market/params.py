@@ -33,6 +33,7 @@ PATCH_GROUP_KEYS: dict[str, tuple[str, ...]] = {
     "vol_clock_knots": ("model_id", "scenario_id", "vol_surface_id", "layer_id"),
     "sabr_points": ("model_id", "scenario_id", "vol_surface_id"),
     "sabr_quotes": ("scenario_id",),
+    "fx_spots": ("scenario_id", "from_ccy", "to_ccy"),
 }
 
 
@@ -99,6 +100,33 @@ def require_built_on(shifter: ParamShifter, scenario_id: str) -> None:
             f"STALE_PARAMETER_MAP: the map was built on scenario {built!r} and is asked to shift scenario "
             f"{scenario_id!r}; build the map on the scenario it shifts"
         )
+
+
+def require_map_of(shifter: ParamShifter, market: MarketData, scenario_id: str) -> None:
+    """Refuse a parameter map that was built from other rows than ``market`` holds.
+
+    A map keeps the rows it read when it was built and shifts those, so a map built on one market and used on
+    another would price the base from the market given and every move from the rows remembered (a wrong
+    sensitivity, with nothing raised: review of 2026-12-03). With no shift the rows a map writes for
+    ``scenario_id`` must be the market's own, for every row group the market holds; a group the market does not
+    hold (a model it was restricted away from) is not compared.
+    """
+    require_built_on(shifter, scenario_id)
+    patch = shifter.shift_patch(scenario_id=scenario_id, shifts={})
+    for name, rows in patch.tables.items():
+        key_attrs = PATCH_GROUP_KEYS[name]
+        held: dict[tuple[Any, ...], set[Any]] = {}
+        for r in getattr(market, name):
+            held.setdefault(tuple(getattr(r, a) for a in key_attrs), set()).add(r)
+        written: dict[tuple[Any, ...], set[Any]] = {}
+        for r in rows:
+            written.setdefault(tuple(getattr(r, a) for a in key_attrs), set()).add(r)
+        for group, mine in written.items():
+            if group in held and held[group] != mine:
+                raise ValueError(
+                    f"STALE_PARAMETER_MAP: the map was built from other {name} rows than this market holds for "
+                    f"{dict(zip(key_attrs, group))}; build the map from the market it shifts"
+                )
 
 
 def _tables_with(market: MarketData, attr: str) -> list[str]:

@@ -3134,3 +3134,51 @@ pricing::sabrQuoteVols(): meta::pure::metamodel::relation::Relation<(
       ])
       ->distinct();
 }
+
+function {meta::pure::profiles::doc.doc = 'Portfolio NPVs at grain (modelId, scenarioId, ccy, csa): every linear cashflow and every swaption, summed by the database (a total is a value, so Python never adds it up)'}
+pricing::portfolioNpvs(): meta::pure::metamodel::relation::Relation<(
+   modelId:String[1],
+   scenarioId:String[1],
+   ccy:String[1],
+   csa:String[1],
+   npv:Float[1]
+)>[1]
+{
+   pricing::cashflowPvs()
+      ->project(~[modelId: x | $x.modelId, scenarioId: x | $x.scenarioId, ccy: x | $x.ccy, csa: x | $x.csa, npv: x | $x.npv])
+      ->concatenate(
+         pricing::swaptionPvs()
+            ->project(~[modelId: x | $x.modelId, scenarioId: x | $x.scenarioId, ccy: x | $x.ccy, csa: x | $x.csa, npv: x | $x.npv])
+      )
+      ->groupBy(~[modelId, scenarioId, ccy, csa], ~[npvSum: x | $x.npv: y | $y->sum()])
+      ->project(~[
+         modelId: x | $x.modelId,
+         scenarioId: x | $x.scenarioId,
+         ccy: x | $x.ccy,
+         csa: x | $x.csa,
+         npv: x | $x.npvSum->toOne()
+      ]);
+}
+
+function {meta::pure::profiles::doc.doc = 'Portfolio NPVs in one reporting currency at grain (modelId, scenarioId): cashflows and swaptions converted at PR_FX_SPOT and summed by the database'}
+pricing::portfolioNpvsInCcy(reportingCcy: String[1]): meta::pure::metamodel::relation::Relation<(
+   modelId:String[1],
+   scenarioId:String[1],
+   reportingCcy:String[1],
+   npv:Float[1]
+)>[1]
+{
+   pricing::tradePvsInCcy($reportingCcy)
+      ->project(~[modelId: x | $x.modelId, scenarioId: x | $x.scenarioId, reportingCcy: x | $x.reportingCcy, npv: x | $x.npv])
+      ->concatenate(
+         pricing::swaptionPvsInCcy($reportingCcy)
+            ->project(~[modelId: x | $x.modelId, scenarioId: x | $x.scenarioId, reportingCcy: x | $x.reportingCcy, npv: x | $x.npv])
+      )
+      ->groupBy(~[modelId, scenarioId, reportingCcy], ~[npvSum: x | $x.npv: y | $y->sum()])
+      ->project(~[
+         modelId: x | $x.modelId,
+         scenarioId: x | $x.scenarioId,
+         reportingCcy: x | $x.reportingCcy,
+         npv: x | $x.npvSum->toOne()
+      ]);
+}

@@ -52,6 +52,12 @@ from pricing.engines.pure_runner import (
     run_pure_swaption_pvs_in_ccy,
     run_pure_trade_pvs_in_ccy,
 )
+from pricing.engines.session import (
+    MarketSession,
+    PortfolioBook,
+    PortfolioValuation,
+    PurePricingEngine,
+)
 from pricing.instruments.rates import (
     FloatFloatSwapSpec,
     FraSpec,
@@ -116,8 +122,16 @@ from pricing.market.symbols import (
     proj_curve_symbol,
     resolve_swap_freqs,
 )
-from pricing.market.param_maps import CurveZeroRateMap, UniformCurveParamMap
+from pricing.market.param_maps import (
+    CurveZeroRateMap,
+    RowFieldMap,
+    UniformCurveParamMap,
+    fx_spot_map,
+    sabr_param_map,
+    vol_point_map,
+)
 from pricing.market.params import MarketPatch, ParamShifter
+from pricing.risk.book import book_values, run_book_sensitivities
 from pricing.risk.curve_report import CrossPair, RiskReport, TradeRisk, cashflow_pv_values, run_risk_report
 from pricing.risk.sensitivities import (
     Direction,
@@ -162,19 +176,25 @@ __all__ = [
     "MarketFitter",
     "MarketParamMap",
     "MarketPatch",
+    "MarketSession",
     "Name",
     "OisFutureSpec",
     "OisObsRow",
     "OisQuote",
     "OisSwapSpec",
     "ParamShifter",
+    "PortfolioBook",
+    "PortfolioValuation",
+    "PurePricingEngine",
     "PricingRefusal",
     "RATE_INDEX_CONVENTIONS",
     "RateIndexConvention",
     "RateJump",
     "RiskReport",
+    "RowFieldMap",
     "SabrPointRow",
     "SabrQuoteRow",
+    "SabrSliceParamMap",
     "ScenarioRow",
     "SchedulePeriod",
     "SectionedCurveLayer",
@@ -198,6 +218,7 @@ __all__ = [
     "XccySwapSpec",
     "add_months",
     "add_tenor",
+    "book_values",
     "build_leg_schedule",
     "build_unadjusted_dates",
     "calendars_from_cc_tables",
@@ -219,6 +240,8 @@ __all__ = [
     "expand_swaption_to_rows",
     "expand_xccy_swap_to_cashflows",
     "fit_sabr_slice",
+    "fit_sabr_slice_result",
+    "fx_spot_map",
     "get_index_convention",
     "imm_date",
     "imm_quarter_end",
@@ -236,6 +259,7 @@ __all__ = [
     "resolve_calendar",
     "resolve_cut_time",
     "resolve_swap_freqs",
+    "run_book_sensitivities",
     "run_pure_cashflow_pvs",
     "run_pure_discount_factors",
     "cashflow_pv_values",
@@ -244,11 +268,11 @@ __all__ = [
     "run_pure_trade_pvs_in_ccy",
     "run_risk_report",
     "run_sensitivities",
-    "SabrSliceParamMap",
-    "fit_sabr_slice_result",
+    "sabr_param_map",
     "sensitivity_name",
     "tenor_label",
     "to_utc_datetime",
     "unit_directions",
+    "vol_point_map",
     "year_fraction",
 ]

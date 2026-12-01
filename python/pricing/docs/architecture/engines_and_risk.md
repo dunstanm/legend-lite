@@ -60,3 +60,17 @@ square fit, the active-set system under penalties or constraints).
 
 On layered curves the parameters are the `BASE` layer's knots, and a shift moves the knot's zero rate alone: the
 database writes the curve from its knots, so the shifted curve is the curve rebuilt (see [curves](curves.md)).
+
+## Other parameters (`RowFieldMap`)
+
+A parameter that is a number on a row needs only the table, the field and a name per row. Three uses:
+`vol_point_map` (`MP_<SURFACE>_VOL.<expiry tenor>.<tenor>`), `sabr_param_map` (`ALPHA`, `RHO`, `NU`) and `fx_spot_map`
+(`MD_<FROM><TO>_SPOT`, shifted relatively). A shift that takes a value outside its domain is refused, never clamped.
+
+## Book, engine and session (`engines/session.py`, `risk/book.py`)
+
+`PortfolioBook` holds contract rows from any specs. `PurePricingEngine` prices it. Book totals come from
+`pricing::portfolioNpvs*`: Python adds nothing up; a total across currencies needs a reporting currency, and a trade
+id shared by a swap and a swaption is refused. `MarketSession.shift(map, shifts)` returns a new session with named
+parameters shifted. `run_book_sensitivities(book, market, map)` is the engine with the book's trade PVs as values:
+delta and gamma of every trade to any parameter map.

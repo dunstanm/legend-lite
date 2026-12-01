@@ -48,3 +48,5 @@ A fit whose trial point the pricer refuses raises `CalibrationError`, naming the
 [calibration](calibration.md)).
 
 It also refuses a market whose scenarios give a curve different layers (`MISSING_CURVE_LAYER`): such a curve would price without the missing layer and raise nothing. Declaring layers in the store, so Pure can refuse it, is open work.
+
+A parameter map used on a market other than the one it was built from is refused (`STALE_PARAMETER_MAP`): a map shifts the rows it read, so it would move the old market and price the new one.

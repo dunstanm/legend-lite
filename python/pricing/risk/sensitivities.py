@@ -19,7 +19,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from pricing.market.data import MarketData
-from pricing.market.params import ParamShifter, ScenarioValues, require_built_on, restrict_to_scenario, with_scenarios
+from pricing.market.params import (
+    ParamShifter,
+    ScenarioValues,
+    require_map_of,
+    restrict_to_scenario,
+    with_scenarios,
+)
 from pricing.market.symbols import require_finite
 
 
@@ -102,7 +108,7 @@ def run_sensitivities(
                 shift[p] = shift.get(p, 0.0) + sb * h * w
             moves[sid] = shift
 
-    require_built_on(shifter, scenario_id)
+    require_map_of(shifter, market, scenario_id)
     batched = with_scenarios(
         restrict_to_scenario(market, scenario_id),
         scenario_id,

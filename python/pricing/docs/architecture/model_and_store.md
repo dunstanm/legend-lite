@@ -76,3 +76,5 @@ day; the coupon's value reads its whole history once.
 `FRA` (advance settled) and `NOTIONAL_EXCHANGE` are added, and `pricing::tradePvsInCcy(ccy)` converts at the scenario's spot.
 
 `OIS_FUTURE` is the daily-margined future: undiscounted P&L with its convexity adjustment.
+
+`pricing::portfolioNpvs()` and `portfolioNpvsInCcy(ccy)` sum cashflows and swaptions in the database.

@@ -42,6 +42,14 @@ _SABR_QUOTE_VOLS_QUERY = """
     |pricing::sabrQuoteVols()->from(pricing::Mapping, pricing::DuckDbRuntime)
 """
 
+_PORTFOLIO_NPVS_QUERY = """
+    |pricing::portfolioNpvs()->from(pricing::Mapping, pricing::DuckDbRuntime)
+"""
+
+_PORTFOLIO_NPVS_IN_CCY_QUERY = """
+    {reportingCcy:String[1]|pricing::portfolioNpvsInCcy($reportingCcy)->from(pricing::Mapping, pricing::DuckDbRuntime)}
+"""
+
 _TARGET_DFS_QUERY = """
     |pricing::targetCurveDiscountFactors()->from(pricing::Mapping, pricing::DuckDbRuntime)
 """
@@ -626,3 +634,57 @@ def run_pure_sabr_quote_vols(market: MarketData, *, pricing_dir: Path | None = N
     finally:
         frames.close()
     return {(str(r["scenarioId"]), str(r["quoteId"])): float(r["vol"]) for r in result}
+
+
+def run_pure_portfolio_npvs(
+    cashflows: Sequence[CashflowRow],
+    ois_obs: Sequence[OisObsRow],
+    swaptions: Sequence[SwaptionRow],
+    swaption_legs: Sequence[SwaptionLegRow],
+    market: MarketData,
+    *,
+    reporting_ccy: str | None = None,
+    pricing_dir: Path | None = None,
+) -> dict[tuple[str, ...], float]:
+    """Evaluate ``pricing::portfolioNpvs()`` (or ``portfolioNpvsInCcy``) over ``ll.Frames``: the database sums the book.
+
+    Returns ``{(model_id, scenario_id, ccy, csa): npv}``, or ``{(model_id, scenario_id, reporting_ccy): npv}`` when a
+    reporting currency is given. Python adds nothing up (tenet 2 of the six; review A4, 2026-12-01).
+    """
+    _validate_market_and_trade_keys(cashflows, market, ois_obs)
+    _validate_swaption_keys(swaptions, swaption_legs, market)
+    if reporting_ccy is None:
+        plan, schemas = _get_plan("portfolio_npvs", _PORTFOLIO_NPVS_QUERY, pricing_dir=pricing_dir)
+    else:
+        plan, schemas = _get_plan("portfolio_npvs_in_ccy", _PORTFOLIO_NPVS_IN_CCY_QUERY, pricing_dir=pricing_dir)
+    frames = ll.Frames()
+    try:
+        _register_common_tables(frames, schemas, cashflows, market, ois_obs)
+        frames.register("PR_SWAPTION", _rows_to_table((s.to_record() for s in swaptions), schemas["PR_SWAPTION"]))
+        events = [e for e in (s.to_event_record() for s in swaptions) if e is not None]
+        frames.register("PR_EXERCISE_EVENT", _rows_to_table(events, schemas["PR_EXERCISE_EVENT"]))
+        frames.register(
+            "PR_SWAPTION_LEG", _rows_to_table((l.to_record() for l in swaption_legs), schemas["PR_SWAPTION_LEG"])
+        )
+        frames.register(
+            "PR_VOL_BINDING", _rows_to_table((b.to_record() for b in market.vol_bindings), schemas["PR_VOL_BINDING"])
+        )
+        frames.register("PR_VOL_POINT", _rows_to_table((v.to_record() for v in market.vol_points), schemas["PR_VOL_POINT"]))
+        frames.register(
+            "PR_VOL_CLOCK_KNOT",
+            _rows_to_table((k.to_record() for k in market.vol_clock_knots), schemas["PR_VOL_CLOCK_KNOT"]),
+        )
+        frames.register(
+            "PR_SABR_POINT", _rows_to_table((v.to_record() for v in market.sabr_points), schemas["PR_SABR_POINT"])
+        )
+        frames.register("PR_FX_SPOT", _rows_to_table((f.to_record() for f in market.fx_spots), schemas["PR_FX_SPOT"]))
+        with frames.serving():
+            if reporting_ccy is None:
+                result = _run(frames, plan, pricing_dir=pricing_dir)
+            else:
+                result = _run(frames, plan, {"reportingCcy": normalize_ccy(reporting_ccy)}, pricing_dir=pricing_dir)
+    finally:
+        frames.close()
+    if reporting_ccy is None:
+        return {(str(r["modelId"]), str(r["scenarioId"]), str(r["ccy"]), str(r["csa"])): float(r["npv"]) for r in result}
+    return {(str(r["modelId"]), str(r["scenarioId"]), str(r["reportingCcy"])): float(r["npv"]) for r in result}

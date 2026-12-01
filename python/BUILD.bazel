@@ -754,8 +754,9 @@ py_test(
         "tests/sabr_ref.py",
         "tests/test_calibration.py",
         "tests/test_pricing.py",
+        "tests/test_session_and_scenario.py",
     ],
-    args = ["test_pricing", "test_calibration"],
+    args = ["test_pricing", "test_calibration", "test_session_and_scenario"],
     data = [
         "//native:compiler",
         "//projects:core-calendar_files",
