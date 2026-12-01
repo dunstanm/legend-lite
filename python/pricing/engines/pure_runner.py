@@ -38,6 +38,10 @@ _SWAPTION_PVS_IN_CCY_QUERY = """
     {reportingCcy:String[1]|pricing::swaptionPvsInCcy($reportingCcy)->from(pricing::Mapping, pricing::DuckDbRuntime)}
 """
 
+_SABR_QUOTE_VOLS_QUERY = """
+    |pricing::sabrQuoteVols()->from(pricing::Mapping, pricing::DuckDbRuntime)
+"""
+
 _TARGET_DFS_QUERY = """
     |pricing::targetCurveDiscountFactors()->from(pricing::Mapping, pricing::DuckDbRuntime)
 """
@@ -462,6 +466,11 @@ def _validate_swaption_keys(
         lambda k: (k.model_id, k.scenario_id, k.vol_surface_id, k.layer_id, k.knot_idx),
         "PR_VOL_CLOCK_KNOT",
     )
+    _require_unique(
+        market.sabr_points,
+        lambda p: (p.model_id, p.scenario_id, p.vol_surface_id, p.point_idx),
+        "PR_SABR_POINT",
+    )
 
 
 def _register_swaption_tables(
@@ -496,6 +505,9 @@ def _register_swaption_tables(
     frames.register(
         "PR_VOL_CLOCK_KNOT",
         _rows_to_table((k.to_record() for k in market.vol_clock_knots), schemas["PR_VOL_CLOCK_KNOT"]),
+    )
+    frames.register(
+        "PR_SABR_POINT", _rows_to_table((p.to_record() for p in market.sabr_points), schemas["PR_SABR_POINT"])
     )
 
 
@@ -598,3 +610,19 @@ Runtime pricing::TestRuntime
     full_query = f"|({query})->from(pricing::Mapping, pricing::TestRuntime)"
     with ll.HeldModel(full_model) as held:
         return held.plan(ll.parse(full_query), "pricing::TestRuntime").sql
+
+
+def run_pure_sabr_quote_vols(market: MarketData, *, pricing_dir: Path | None = None) -> dict[tuple[str, str], float]:
+    """Evaluate ``pricing::sabrQuoteVols()`` over ``ll.Frames``: ``{(scenario_id, quote_id): normal vol}``."""
+    _require_unique(market.sabr_quotes, lambda q: (q.scenario_id, q.quote_id), "PR_SABR_QUOTE")
+    plan, schemas = _get_plan("sabr_quote_vols", _SABR_QUOTE_VOLS_QUERY, pricing_dir=pricing_dir)
+    frames = ll.Frames()
+    try:
+        frames.register(
+            "PR_SABR_QUOTE", _rows_to_table((q.to_record() for q in market.sabr_quotes), schemas["PR_SABR_QUOTE"])
+        )
+        with frames.serving():
+            result = _run(frames, plan, pricing_dir=pricing_dir)
+    finally:
+        frames.close()
+    return {(str(r["scenarioId"]), str(r["quoteId"])): float(r["vol"]) for r in result}

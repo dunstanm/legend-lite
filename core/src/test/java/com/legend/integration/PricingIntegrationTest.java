@@ -73,6 +73,8 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         m.put("PR_VOL_BINDING", "MODEL_ID,CCY,RATE_INDEX,VOL_MODEL,VOL_SURFACE_ID");
         m.put("PR_VOL_POINT", "MODEL_ID,MARKET_ID,VOL_SURFACE_ID,POINT_IDX,EXPIRY_TS,TENOR_MONTHS,VOL,SHIFT");
         m.put("PR_VOL_CLOCK_KNOT", "MODEL_ID,MARKET_ID,VOL_SURFACE_ID,LAYER_ID,KNOT_IDX,KNOT_TS,CUM_EFF_YEARS,SLOPE_PER_YEAR");
+        m.put("PR_SABR_POINT", "MODEL_ID,MARKET_ID,VOL_SURFACE_ID,POINT_IDX,EXPIRY_TS,TENOR_MONTHS,ALPHA,BETA,RHO,NU");
+        m.put("PR_SABR_QUOTE", "SCENARIO_ID,QUOTE_ID,FWD_RATE,STRIKE,EFF_EXPIRY_T,ALPHA,BETA,RHO,NU");
         return m;
     }
 
@@ -1079,6 +1081,56 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         Map<String, String> noVb = new LinkedHashMap<>(seeded);
         noVb.put("PR_VOL_BINDING", "");
         assertRefused(() -> runSeeded(basePure, backend, noVb, "pricing::swaptionPvs()"), "MISSING_VOL_BINDING");
+    }
+
+    @Test
+    void testSabrNormalSwaptions() throws Exception {
+        TestBackend backend = backend();
+        String basePure = loadBasePure();
+
+        LocalDate[] knotDates = {LocalDate.of(2026, 7, 3), LocalDate.of(2027, 7, 6)};
+        double[] flatRates = {0.04, 0.04};
+        StringBuilder knots = new StringBuilder();
+        appendCurve(knots, "M1", "BASE", "USD_OIS", "LOG_LINEAR_DF", knotDates, flatRates);
+
+        String swaptions = """
+                SABR_WING,USD,USD,USD-SOFR,2026-07-02 14:00:00,2026-07-06,12,1,1,PHYSICAL,0.055,1000000.0,true,1.0,
+                SABR_NEG,USD,USD,USD-SOFR,2026-07-02 14:00:00,2026-07-06,12,1,1,PHYSICAL,-0.005,1000000.0,false,1.0,""";
+        String legs = """
+                SABR_WING,FIXED,0,USD,USD,FIXED,,2026-07-06,2027-07-06,,,,2027-07-06,1.0,,1000000.0,0.055,0.0
+                SABR_WING,FLOAT,0,USD,USD,OIS_COMPOUNDED,USD-SOFR,2026-07-06,2027-07-06,,2026-07-06,2027-07-06,2027-07-06,1.0,1.0,1000000.0,0.0,0.0
+                SABR_NEG,FIXED,0,USD,USD,FIXED,,2026-07-06,2027-07-06,,,,2027-07-06,1.0,,1000000.0,-0.005,0.0
+                SABR_NEG,FLOAT,0,USD,USD,OIS_COMPOUNDED,USD-SOFR,2026-07-06,2027-07-06,,2026-07-06,2027-07-06,2027-07-06,1.0,1.0,1000000.0,0.0,0.0""";
+        String sabrBeta0 = """
+                M1,BASE,USD_SABR,0,2026-07-02 14:00:00,12,0.0080,0.0,-0.20,0.35
+                M1,BASE,USD_SABR,1,2027-01-04 15:00:00,12,0.0085,0.0,-0.18,0.32""";
+
+        Map<String, String> seeded = new LinkedHashMap<>();
+        seeded.put("PR_SCENARIO", "BASE,2026-01-02,2026-01-02 15:00:00,BASE\n");
+        seeded.put("PR_CURVE_KNOT", knots.toString());
+        seeded.put("PR_DISCOUNT_BINDING", "M1,USD,USD,USD_OIS\n");
+        seeded.put("PR_INDEX_BINDING", "M1,USD-SOFR,USD_OIS\n");
+        seeded.put("PR_SWAPTION", swaptions);
+        seeded.put("PR_SWAPTION_LEG", legs);
+        seeded.put("PR_VOL_BINDING", "M1,USD,USD-SOFR,SABR,USD_SABR\n");
+        seeded.put("PR_SABR_POINT", sabrBeta0);
+        // calendar variance time is one explicit clock row; a surface with none is refused (MISSING_VOL_CLOCK, C3)
+        seeded.put("PR_VOL_CLOCK_KNOT", "M1,BASE,USD_SABR,BASE,0,2026-01-02 15:00:00,0.0,1.0\n");
+
+        var rows = runSeeded(basePure, backend, seeded, "pricing::swaptionPvs()").rows();
+        Map<String, Double> pvs = new LinkedHashMap<>();
+        for (var r : rows) {
+            pvs.put(String.valueOf(r.get(2)), ((Number) r.get(5)).doubleValue());
+        }
+        assertTrue(pvs.get("SABR_WING") > 0.0, "SABR wing payer swaption must have positive option value");
+        assertTrue(pvs.get("SABR_NEG") > 0.0, "SABR beta=0 must support negative strikes with positive time value");
+
+        // CEV beta=0.5 refuses negative strike with VOL_DOMAIN_INVALID
+        Map<String, String> beta05 = new LinkedHashMap<>(seeded);
+        beta05.put("PR_SABR_POINT", """
+                M1,BASE,USD_SABR,0,2026-07-02 14:00:00,12,0.040,0.5,-0.20,0.35
+                M1,BASE,USD_SABR,1,2027-01-04 15:00:00,12,0.042,0.5,-0.18,0.32""");
+        assertRefused(() -> runSeeded(basePure, backend, beta05, "pricing::swaptionPvs()"), "VOL_DOMAIN_INVALID");
     }
 
     /** The standard normal CDF through erf by Simpson's rule (n = 4000 over [0, |x|]: within 1e-15 of the true value for

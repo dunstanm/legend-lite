@@ -18,6 +18,8 @@
 | `PR_SWAPTION`, `PR_SWAPTION_LEG` | trade (and leg, cashflow) | option terms and the underlying swap |
 | `PR_EXERCISE_EVENT` | trade | what was decided at expiry, when, and a cash settlement's rate |
 | `PR_VOL_BINDING`, `PR_VOL_POINT`, `PR_VOL_CLOCK_KNOT` | model and surface keys | vol model, grid, variance clock |
+| `PR_SABR_POINT` | model, market, surface, point | SABR parameters on a grid |
+| `PR_SABR_QUOTE` | scenario, quote | one strike of a slice being fitted: forward, strike, expiry time, parameters |
 
 From 2g the curve-knot key includes a layer id.
 

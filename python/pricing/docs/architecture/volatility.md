@@ -20,8 +20,9 @@ flat outside the grid.
 | --- | --- |
 | `NORMAL` | Bachelier; shift must be zero |
 | `SHIFTED_BLACK` | Black-76 on shifted forward and strike |
+| `SABR` | Bachelier on the normal vol from SABR parameters |
 
-Both are evaluated in the database with `meta::legend::lite::erf`. Cash settlement uses the cash annuity, with a series
+All three are evaluated in the database with `meta::legend::lite::erf`. Cash settlement uses the cash annuity, with a series
 expansion near a zero rate. The same formulas in Python exist only in the tests.
 
 ## Rate options
@@ -56,3 +57,13 @@ a scenario before it prices the option as live, so the same rows price a trade b
 query. An expired swaption with no decision seen is refused whatever its settle date. After settlement a decided
 swaption leaves the query; an exercised physical one must be rolled as cashflows. A scenario always
 has an as-of time: given only a date, it is that date at the run's cut (`dates/asof.py`), never midnight.
+
+## SABR
+
+Hagan (2002) normal SABR with Obloj's correction, `beta` from 0 to 1; negative forwards and strikes at `beta = 0`.
+Series expansions cover the points where the formula is 0/0: forward equal to strike, `beta` near 1 and `z` near 0.
+`PR_SABR_POINT` parameters interpolate linearly in calendar expiry and tenor, while the normal-vol grid interpolates in
+total variance over clock time.
+
+*Checked by:* three values computed in 50-digit arithmetic outside the package
+(`test_sabr_normal_vol_seams_and_golden_values`).

@@ -20,6 +20,9 @@ plans and reads results.
 
 A calibration solver runs in Python, but every residual it sees is priced by the database (PT1).
 
+The SABR slice fit is held to it too: its residuals are `pricing::sabrQuoteVols()`, the kernel the swaption query
+uses. The Python copy of the formula lives only in the tests (`python/tests/sabr_ref.py`).
+
 ## PT3 Contract rows carry no model
 
 A cashflow row holds adjusted dates, year fractions, currency, collateral (`CSA`) and index. It holds no valuation date,
@@ -88,6 +91,8 @@ No fitter has a solve loop of its own. See [calibration](architecture/calibratio
 
 *Checked by:* `test_one_run_per_iteration_and_other_scenarios_untouched`, and the 30-pillar fit asserting one pricing run
 per iteration.
+
+The SABR slice fit is a parameter map and a residual on the same engine (`market/sabr_fit.py`).
 
 ## PT12 Everything has a name
 

@@ -751,6 +751,7 @@ py_test(
         "tests/main.py",
         "tests/options_ref.py",
         "tests/oracle.py",
+        "tests/sabr_ref.py",
         "tests/test_calibration.py",
         "tests/test_pricing.py",
     ],

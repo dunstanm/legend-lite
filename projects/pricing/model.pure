@@ -42,7 +42,8 @@ Enum pricing::PrSettlementType
 Enum pricing::PrVolModel
 {
    NORMAL,
-   SHIFTED_BLACK
+   SHIFTED_BLACK,
+   SABR
 }
 
 Enum pricing::PrExerciseDecision
@@ -244,6 +245,33 @@ Class pricing::PrVolClockKnot
    knotTs: DateTime[1];
    cumEffYears: Float[1];
    slopePerYear: Float[1];
+}
+
+Class pricing::PrSabrQuote
+{
+   scenarioId: String[1];
+   quoteId: String[1];
+   fwdRate: Float[1];
+   strike: Float[1];
+   effExpiryT: Float[1];
+   alpha: Float[1];
+   beta: Float[1];
+   rho: Float[1];
+   nu: Float[1];
+}
+
+Class pricing::PrSabrPoint
+{
+   modelId: String[1];
+   scenarioId: String[1];
+   volSurfaceId: String[1];
+   pointIdx: Integer[1];
+   expiryTs: DateTime[1];
+   tenorMonths: Integer[1];
+   alpha: Float[1];
+   beta: Float[1];
+   rho: Float[1];
+   nu: Float[1];
 }
 
 function {meta::pure::profiles::doc.doc = 'A cashflow row\'s key as text, trade/leg/index, for a refusal\'s message'}
@@ -1525,6 +1553,168 @@ pricing::totalVarianceInterpVol(
    );
 }
 
+function {meta::pure::profiles::doc.doc = 'Evaluate 6th-order near-ATM Taylor series for the Hagan SABR power-backbone integral'}
+pricing::sabrBackboneSeries(
+   e2: Float[1],
+   beta: Float[1]
+): Float[1]
+{
+   let b1 = $beta * ($beta + 1.0) / 6.0;
+   let b2 = $b1 * ($beta + 2.0) * ($beta + 3.0) / 20.0;
+   let b3 = $b2 * ($beta + 4.0) * ($beta + 5.0) / 42.0;
+   1.0 + $e2 * ($b1 + $e2 * ($b2 + $e2 * $b3));
+}
+
+function {meta::pure::profiles::doc.doc = 'Evaluate continuous CEV backbone divided-difference ratio R(F, K; beta) across F == K and beta -> 1 seams'}
+pricing::sabrBackboneRatio(
+   fwdRate: Float[1],
+   strike: Float[1],
+   beta: Float[1]
+): Float[1]
+{
+   let dfk = $fwdRate - $strike;
+   let fMid = 0.5 * ($fwdRate + $strike);
+   let safePosF = if(($beta > 0.0) && ($fwdRate > 0.0), |$fwdRate, |1.0);
+   let safePosK = if(($beta > 0.0) && ($strike > 0.0), |$strike, |1.0);
+   let safeFMid = if(($beta > 0.0) && ($fMid > 0.0), |$fMid, |1.0);
+   let safeDfk = if($dfk != 0.0, |$dfk, |1.0);
+   let eps = if($beta <= 0.0, |0.0, |$dfk / (2.0 * $safeFMid));
+   let omBeta = 1.0 - $beta;
+   let logFK = ($safePosF / $safePosK)->log();
+   let h2 = 0.25 * $omBeta * $omBeta * $logFK * $logFK;
+   if(
+      $beta <= 0.0,
+      |1.0,
+      |if(
+         ($eps->abs() < 1.0e-2) && ($fMid > 0.0),
+         |(pricing::sabrBackboneSeries($eps * $eps, $beta) / $safeFMid->pow($beta))->cast(@Float),
+         |if(
+            $omBeta < 1.0e-4,
+            |((($safePosF * $safePosK)->pow(0.5 * $omBeta) * ($logFK / $safeDfk)) * (1.0 + $h2 * ((1.0 / 6.0) + ($h2 / 120.0))))->cast(@Float),
+            |(($safePosF->pow($omBeta) - $safePosK->pow($omBeta)) / ($omBeta * $safeDfk))->cast(@Float)
+         )
+      )
+   );
+}
+
+function {meta::pure::profiles::doc.doc = 'Validate Hagan Normal SABR parameters (alpha, beta, rho, nu, W) and rate positivity when beta > 0'}
+pricing::sabrValidDomain(
+   fwdRate: Float[1],
+   strike: Float[1],
+   effExpiryT: Float[1],
+   alpha: Float[1],
+   beta: Float[1],
+   rho: Float[1],
+   nu: Float[1]
+): Boolean[1]
+{
+   ($effExpiryT >= 0.0)
+      && ($alpha > 1.0e-12)
+      && ($nu >= 0.0)
+      && ($beta >= 0.0)
+      && ($beta <= 1.0)
+      && ($rho > -1.0)
+      && ($rho < 1.0)
+      && pricing::isFinite($fwdRate)
+      && pricing::isFinite($strike)
+      && pricing::isFinite($effExpiryT)
+      && pricing::isFinite($alpha)
+      && pricing::isFinite($beta)
+      && pricing::isFinite($rho)
+      && pricing::isFinite($nu)
+      && (($beta == 0.0) || (($fwdRate > 0.0) && ($strike > 0.0)));
+}
+
+function {meta::pure::profiles::doc.doc = 'Compute SABR dimensionless log-moneyness parameter z = (nu / alpha) * (F - K) * R(F, K; beta)'}
+pricing::sabrZ(
+   fwdRate: Float[1],
+   strike: Float[1],
+   alpha: Float[1],
+   beta: Float[1],
+   nu: Float[1]
+): Float[1]
+{
+   let safeAlpha = if($alpha > 1.0e-12, |$alpha, |1.0);
+   ((($nu / $safeAlpha) * ($fwdRate - $strike)) * pricing::sabrBackboneRatio($fwdRate, $strike, $beta))->cast(@Float);
+}
+
+function {meta::pure::profiles::doc.doc = 'Compute SABR backbone prefactor multiplied by O(W) time correction (returns -1.0 when domain or correction is invalid)'}
+pricing::sabrLeadTimesCorr(
+   fwdRate: Float[1],
+   strike: Float[1],
+   effExpiryT: Float[1],
+   alpha: Float[1],
+   beta: Float[1],
+   rho: Float[1],
+   nu: Float[1]
+): Float[1]
+{
+   let valid = pricing::sabrValidDomain($fwdRate, $strike, $effExpiryT, $alpha, $beta, $rho, $nu);
+   let fMid = 0.5 * ($fwdRate + $strike);
+   let safeFMid = if(($beta > 0.0) && ($fMid > 0.0), |$fMid, |1.0);
+   let corr = 1.0 + $effExpiryT * (
+      if(
+         $beta <= 0.0,
+         |0.0,
+         |(-$beta * (2.0 - $beta) * $alpha * $alpha) / (24.0 * $safeFMid->pow(2.0 - 2.0 * $beta))
+          + (0.25 * $rho * $nu * $alpha * $beta) / $safeFMid->pow(1.0 - $beta)
+      )
+      + ((2.0 - 3.0 * $rho * $rho) / 24.0) * $nu * $nu
+   );
+   if(
+      $valid && ($corr > 0.0),
+      |(($alpha * $corr) / pricing::sabrBackboneRatio($fwdRate, $strike, $beta))->cast(@Float),
+      |-1.0
+   );
+}
+
+function {meta::pure::profiles::doc.doc = 'Evaluate smooth SABR z / x(z) ratio with 6th-order Legendre Taylor seam for |z| < 5e-3'}
+pricing::sabrZOverX(
+   z: Float[1],
+   rho: Float[1]
+): Float[0..1]
+{
+   let r2 = $rho * $rho;
+   let z2 = $z * $z;
+   let c2 = (3.0 * $r2 - 1.0) / 6.0;
+   let c3 = ((5.0 * $r2 - 3.0) * $rho) / 8.0;
+   let c4 = (35.0 * $r2 * $r2 - 30.0 * $r2 + 3.0) / 40.0;
+   let c5 = ((63.0 * $r2 * $r2 - 70.0 * $r2 + 15.0) * $rho) / 48.0;
+   let taylorDen = (1.0 + (0.5 * $rho * $z) + ($c2 * $z2)) + ($z2 * $z * ($c3 + ($c4 * $z) + ($c5 * $z2)));
+   let sign = if($z >= $rho, |1.0, |-1.0);
+   let denom = if($z >= $rho, |1.0 - $rho, |1.0 + $rho);
+   let rad = (1.0 - 2.0 * $rho * $z + $z2)->pow(0.5)->cast(@Float);
+   if(
+      ($rho <= -1.0) || ($rho >= 1.0) || !pricing::isFinite($z) || !pricing::isFinite($rho),
+      |[]->cast(@Float),
+      |if(
+         $z->abs() < 5.0e-3,
+         |1.0 / $taylorDen,
+         |($z * $sign) / (($rad + ($z - $rho)->abs()) / $denom)->log()
+      )
+   );
+}
+
+function {meta::pure::profiles::doc.doc = 'Evaluate exact power-backbone Hagan (2002) Normal SABR implied volatility sigma_N(F, K, W; alpha, beta, rho, nu)'}
+pricing::sabrNormalVol(
+   fwdRate: Float[1],
+   strike: Float[1],
+   effExpiryT: Float[1],
+   alpha: Float[1],
+   beta: Float[1],
+   rho: Float[1],
+   nu: Float[1]
+): Float[0..1]
+{
+   let lc = pricing::sabrLeadTimesCorr($fwdRate, $strike, $effExpiryT, $alpha, $beta, $rho, $nu);
+   let zOx = pricing::sabrZOverX(pricing::sabrZ($fwdRate, $strike, $alpha, $beta, $nu), $rho);
+   if(
+      ($lc > 0.0) && $zOx->isNotEmpty() && pricing::isFinite(($lc * $zOx->toOne())->cast(@Float)),
+      |($lc * $zOx->toOne())->cast(@Float),
+      |[]->cast(@Float)
+   );
+}
+
 function {meta::pure::profiles::doc.doc = 'Sum additive subordinate vol-clock layers PR_VOL_CLOCK_KNOT; a surface with no knots is refused (calendar time is one explicit layer of slope 1.0)'}
 pricing::evaluateVolClock(
    reqs: meta::pure::metamodel::relation::Relation<(
@@ -1864,6 +2054,230 @@ pricing::volPointInterpolate(
             && ($x.tcBad->isEmpty() || ($x.tcBad->toOne() == 0))
             && ($x.gcW->isNotEmpty() && ($x.gcW->toOne() > 0.0))
             && ($x.wH->isEmpty() || ($x.wH->toOne() >= $x.gcW->toOne()))
+            && (($x.expiryTs <= $x.vValTs->toOne()) || ($x.wT->isNotEmpty() && ($x.wT->toOne() > 0.0)))
+      ]);
+}
+
+function {meta::pure::profiles::doc.doc = 'Bilinear interpolation of Hagan Normal SABR parameters (alpha, beta, rho, nu) across expiryTs and the underlying tenor (tenorMonths)'}
+pricing::sabrParamInterpolate(
+   targets: meta::pure::metamodel::relation::Relation<(
+      modelId:String[1],
+      scenarioId:String[1],
+      volSurfaceId:String[1],
+      expiryTs:DateTime[1],
+      tenorMonths:Integer[1]
+   )>[1]
+): meta::pure::metamodel::relation::Relation<(
+   modelId:String[1],
+   scenarioId:String[1],
+   volSurfaceId:String[1],
+   expiryTs:DateTime[1],
+   tenorMonths:Integer[1],
+   valTs:DateTime[0..1],
+   effExpiryT:Float[1],
+   alpha:Float[1],
+   beta:Float[1],
+   rho:Float[1],
+   nu:Float[1],
+   gridValid:Boolean[1]
+)>[1]
+{
+   let scens = pricing::PrScenario.all()
+      ->project(~[sScen: s | $s.scenarioId, sValTs: s | $s.valuationTs]);
+   let cells = pricing::PrSabrPoint.all()
+      ->project(~[
+         modelId: p | $p.modelId,
+         scenarioId: p | $p.scenarioId,
+         volSurfaceId: p | $p.volSurfaceId,
+         pointIdx: p | $p.pointIdx,
+         expiryTs: p | $p.expiryTs,
+         tenorMonths: p | $p.tenorMonths,
+         alpha: p | $p.alpha,
+         beta: p | $p.beta,
+         rho: p | $p.rho,
+         nu: p | $p.nu
+      ])
+      ->join($scens, meta::pure::functions::relation::JoinKind.INNER, {v, s | $v.scenarioId == $s.sScen})
+      ->project(~[
+         vModel: v | $v.modelId,
+         vScen: v | $v.scenarioId,
+         vSurf: v | $v.volSurfaceId,
+         pointIdx: v | $v.pointIdx,
+         vValTs: v | $v.sValTs,
+         vExpTs: v | $v.expiryTs,
+         vTenM: v | $v.tenorMonths,
+         a00: v | $v.alpha,
+         vBeta: v | $v.beta,
+         r00: v | $v.rho,
+         n00: v | $v.nu
+      ])
+      ->extend(
+         over(~[vModel, vScen, vSurf, vExpTs], [~vTenM->ascending(), ~pointIdx->ascending()]),
+         ~[
+            prevTM: {p, f, r | $p->lag($r, 1).vTenM},
+            nextTM: {p, f, r | $p->lead($r, 1).vTenM},
+            a01: {p, f, r | $p->lead($r, 1).a00},
+            r01: {p, f, r | $p->lead($r, 1).r00},
+            n01: {p, f, r | $p->lead($r, 1).n00},
+            nextTenBeta: {p, f, r | $p->lead($r, 1).vBeta}
+         ]
+      )
+      ->extend(
+         over(~[vModel, vScen, vSurf, vTenM], [~vExpTs->ascending(), ~pointIdx->ascending()]),
+         ~[
+            prevExpTs: {p, f, r | $p->lag($r, 1).vExpTs},
+            nextExpTs: {p, f, r | $p->lead($r, 1).vExpTs},
+            a10: {p, f, r | $p->lead($r, 1).a00},
+            a11: {p, f, r | $p->lead($r, 1).a01},
+            r10: {p, f, r | $p->lead($r, 1).r00},
+            r11: {p, f, r | $p->lead($r, 1).r01},
+            n10: {p, f, r | $p->lead($r, 1).n00},
+            n11: {p, f, r | $p->lead($r, 1).n01},
+            nextExpBeta: {p, f, r | $p->lead($r, 1).vBeta},
+            nextRowPrevTM: {p, f, r | $p->lead($r, 1).prevTM},
+            nextRowNextTM: {p, f, r | $p->lead($r, 1).nextTM}
+         ]
+      )
+      ->extend(
+         over(~[vModel, vScen, vSurf]),
+         ~[
+            topLeftCount: {p, w, r | if($r.prevExpTs->isEmpty() && $r.prevTM->isEmpty(), |1, |0)}: y | $y->sum(),
+            surfBadCount: {p, w, r |
+               if(
+                  ($r.vExpTs > $r.vValTs)
+                  && ($r.vTenM >= 1)
+                  && ($r.a00 > 1.0e-12)
+                  && ($r.vBeta >= 0.0)
+                  && ($r.vBeta <= 1.0)
+                  && ($r.r00 > -1.0)
+                  && ($r.r00 < 1.0)
+                  && ($r.n00 >= 0.0)
+                  && pricing::isFinite($r.a00)
+                  && pricing::isFinite($r.vBeta)
+                  && pricing::isFinite($r.r00)
+                  && pricing::isFinite($r.n00)
+                  && ($r.prevTM->isEmpty() || ($r.vTenM > $r.prevTM->toOne()))
+                  && ($r.nextTM->isEmpty() || (($r.nextTM->toOne() > $r.vTenM) && ($r.vBeta == $r.nextTenBeta->toOne())))
+                  && ($r.prevExpTs->isEmpty() || ($r.vExpTs > $r.prevExpTs->toOne()))
+                  && ($r.nextExpTs->isEmpty() || (($r.nextExpTs->toOne() > $r.vExpTs) && ($r.vBeta == $r.nextExpBeta->toOne()) && ($r.prevTM == $r.nextRowPrevTM) && ($r.nextTM == $r.nextRowNextTM))),
+                  |0,
+                  |1
+               )
+            }: y | $y->sum()
+         ]
+      );
+   let targetClock = $targets
+      ->join($scens, meta::pure::functions::relation::JoinKind.INNER, {l, r | $l.scenarioId == $r.sScen})
+      ->filter(x | $x.expiryTs > $x.sValTs)
+      ->project(~[
+         modelId: x | $x.modelId,
+         scenarioId: x | $x.scenarioId,
+         volSurfaceId: x | $x.volSurfaceId,
+         valTs: x | $x.sValTs,
+         targetTs: x | $x.expiryTs
+      ])
+      ->distinct()
+      ->pricing::evaluateVolClock()
+      ->project(~[
+         tcMod: r | $r.modelId,
+         tcScen: r | $r.scenarioId,
+         tcSurf: r | $r.volSurfaceId,
+         tcTarget: r | $r.targetTs,
+         wT: r | $r.effT,
+         tcBad: r | $r.clockBad
+      ]);
+   $targets
+      ->join(
+         $cells,
+         meta::pure::functions::relation::JoinKind.LEFT,
+         {l, r |
+            ($l.modelId == $r.vModel)
+            && ($l.scenarioId == $r.vScen)
+            && ($l.volSurfaceId == $r.vSurf)
+            && (($l.expiryTs >= $r.vExpTs) || $r.prevExpTs->isEmpty())
+            && ($r.nextExpTs->isEmpty() || ($l.expiryTs < $r.nextExpTs->toOne()))
+            && (($l.tenorMonths >= $r.vTenM) || $r.prevTM->isEmpty())
+            && ($r.nextTM->isEmpty() || ($l.tenorMonths < $r.nextTM->toOne()))
+         }
+      )
+      ->join(
+         $targetClock,
+         meta::pure::functions::relation::JoinKind.LEFT,
+         {l, r | ($l.modelId == $r.tcMod) && ($l.scenarioId == $r.tcScen) && ($l.volSurfaceId == $r.tcSurf) && ($l.expiryTs == $r.tcTarget)}
+      )
+      ->project(~[
+         modelId: x | $x.modelId,
+         scenarioId: x | $x.scenarioId,
+         volSurfaceId: x | $x.volSurfaceId,
+         expiryTs: x | $x.expiryTs,
+         tenorMonths: x | $x.tenorMonths,
+         valTs: x | $x.vValTs,
+         effExpiryT: x | if($x.wT->isNotEmpty() && ($x.wT->toOne() > 0.0), |$x.wT->toOne(), |0.0),
+         alpha: { x |
+            let t0 = if($x.vTenM->isEmpty(), |0, |$x.vTenM->toOne());
+            let t1 = if($x.nextTM->isEmpty(), |$t0, |$x.nextTM->toOne());
+            let wt = if(
+               $t1 > $t0,
+               |if($x.tenorMonths <= $t0, |0.0, |if($x.tenorMonths >= $t1, |1.0, |(($x.tenorMonths - $t0) * 1.0) / (($t1 - $t0) * 1.0))),
+               |0.0
+            );
+            let we = if(
+               $x.vExpTs->isNotEmpty() && $x.nextExpTs->isNotEmpty() && ($x.nextExpTs->toOne() > $x.vExpTs->toOne()),
+               |if($x.expiryTs <= $x.vExpTs->toOne(), |0.0, |if($x.expiryTs >= $x.nextExpTs->toOne(), |1.0, |($x.vExpTs->toOne()->dateDiff($x.expiryTs, meta::pure::functions::date::DurationUnit.SECONDS) * 1.0) / ($x.vExpTs->toOne()->dateDiff($x.nextExpTs->toOne(), meta::pure::functions::date::DurationUnit.SECONDS) * 1.0))),
+               |0.0
+            );
+            let v00 = if($x.a00->isEmpty(), |0.0, |$x.a00->toOne());
+            let v01 = if($x.a01->isEmpty(), |$v00, |$x.a01->toOne());
+            let v10 = if($x.a10->isEmpty(), |$v00, |$x.a10->toOne());
+            let v11 = if($x.a11->isEmpty(), |$v10, |$x.a11->toOne());
+            ($v00 + $wt * ($v01 - $v00)) * (1.0 - $we) + ($v10 + $wt * ($v11 - $v10)) * $we;
+         },
+         beta: x | if($x.vBeta->isEmpty(), |0.0, |$x.vBeta->toOne()),
+         rho: { x |
+            let t0 = if($x.vTenM->isEmpty(), |0, |$x.vTenM->toOne());
+            let t1 = if($x.nextTM->isEmpty(), |$t0, |$x.nextTM->toOne());
+            let wt = if(
+               $t1 > $t0,
+               |if($x.tenorMonths <= $t0, |0.0, |if($x.tenorMonths >= $t1, |1.0, |(($x.tenorMonths - $t0) * 1.0) / (($t1 - $t0) * 1.0))),
+               |0.0
+            );
+            let we = if(
+               $x.vExpTs->isNotEmpty() && $x.nextExpTs->isNotEmpty() && ($x.nextExpTs->toOne() > $x.vExpTs->toOne()),
+               |if($x.expiryTs <= $x.vExpTs->toOne(), |0.0, |if($x.expiryTs >= $x.nextExpTs->toOne(), |1.0, |($x.vExpTs->toOne()->dateDiff($x.expiryTs, meta::pure::functions::date::DurationUnit.SECONDS) * 1.0) / ($x.vExpTs->toOne()->dateDiff($x.nextExpTs->toOne(), meta::pure::functions::date::DurationUnit.SECONDS) * 1.0))),
+               |0.0
+            );
+            let v00 = if($x.r00->isEmpty(), |0.0, |$x.r00->toOne());
+            let v01 = if($x.r01->isEmpty(), |$v00, |$x.r01->toOne());
+            let v10 = if($x.r10->isEmpty(), |$v00, |$x.r10->toOne());
+            let v11 = if($x.r11->isEmpty(), |$v10, |$x.r11->toOne());
+            ($v00 + $wt * ($v01 - $v00)) * (1.0 - $we) + ($v10 + $wt * ($v11 - $v10)) * $we;
+         },
+         nu: { x |
+            let t0 = if($x.vTenM->isEmpty(), |0, |$x.vTenM->toOne());
+            let t1 = if($x.nextTM->isEmpty(), |$t0, |$x.nextTM->toOne());
+            let wt = if(
+               $t1 > $t0,
+               |if($x.tenorMonths <= $t0, |0.0, |if($x.tenorMonths >= $t1, |1.0, |(($x.tenorMonths - $t0) * 1.0) / (($t1 - $t0) * 1.0))),
+               |0.0
+            );
+            let we = if(
+               $x.vExpTs->isNotEmpty() && $x.nextExpTs->isNotEmpty() && ($x.nextExpTs->toOne() > $x.vExpTs->toOne()),
+               |if($x.expiryTs <= $x.vExpTs->toOne(), |0.0, |if($x.expiryTs >= $x.nextExpTs->toOne(), |1.0, |($x.vExpTs->toOne()->dateDiff($x.expiryTs, meta::pure::functions::date::DurationUnit.SECONDS) * 1.0) / ($x.vExpTs->toOne()->dateDiff($x.nextExpTs->toOne(), meta::pure::functions::date::DurationUnit.SECONDS) * 1.0))),
+               |0.0
+            );
+            let v00 = if($x.n00->isEmpty(), |0.0, |$x.n00->toOne());
+            let v01 = if($x.n01->isEmpty(), |$v00, |$x.n01->toOne());
+            let v10 = if($x.n10->isEmpty(), |$v00, |$x.n10->toOne());
+            let v11 = if($x.n11->isEmpty(), |$v10, |$x.n11->toOne());
+            ($v00 + $wt * ($v01 - $v00)) * (1.0 - $we) + ($v10 + $wt * ($v11 - $v10)) * $we;
+         },
+         gridValid: x | $x.a00->isNotEmpty()
+            && ($x.surfBadCount->toOne() == 0)
+            && ($x.topLeftCount->toOne() == 1)
+            && ($x.tenorMonths >= 1)
+            && ($x.nextTM->isEmpty() || $x.a01->isNotEmpty())
+            && ($x.nextExpTs->isEmpty() || ($x.a10->isNotEmpty() && ($x.nextTM == $x.nextRowNextTM) && ($x.nextTM->isEmpty() || $x.a11->isNotEmpty())))
+            && ($x.tcBad->isEmpty() || ($x.tcBad->toOne() == 0))
             && (($x.expiryTs <= $x.vValTs->toOne()) || ($x.wT->isNotEmpty() && ($x.wT->toOne() > 0.0)))
       ]);
 }
@@ -2250,7 +2664,7 @@ pricing::swaptionForwards(): meta::pure::metamodel::relation::Relation<(
       ]);
 }
 
-function {meta::pure::profiles::doc.doc = 'Price European options on a rate under Bachelier NORMAL or Displaced Black-76, one row per option and scenario: the forward, strike and scale a product supplies (an annuity for a swaption; an accrual times a discount factor for a caplet), the vol lookup (expiry and the tenor of the underlying), the exercise lifecycle and the refusals; a product adds its own refusals through fwdRefusalCode and names itself in every message'}
+function {meta::pure::profiles::doc.doc = 'Price European options on a rate under Bachelier NORMAL, Displaced Black-76 or Hagan Normal SABR, one row per option and scenario: the forward, strike and scale a product supplies (an annuity for a swaption; an accrual times a discount factor for a caplet), the vol lookup (expiry and the tenor of the underlying), the exercise lifecycle and the refusals; a product adds its own refusals through fwdRefusalCode and names itself in every message'}
 pricing::rateOptionPvs(
    options: meta::pure::metamodel::relation::Relation<(
       modelId:String[1],
@@ -2300,12 +2714,20 @@ pricing::rateOptionPvs(
    let volSurfaces = pricing::PrVolPoint.all()
       ->project(~[vsModel: v | $v.modelId, vsScen: v | $v.scenarioId, vsSurf: v | $v.volSurfaceId])
       ->distinct();
+   let sabrSurfaces = pricing::PrSabrPoint.all()
+      ->project(~[ssModel: v | $v.modelId, ssScen: v | $v.scenarioId, ssSurf: v | $v.volSurfaceId])
+      ->distinct();
    // the points to interpolate come from the trades' own terms, never from $options: a vol grid point does not depend
    // on the forward, and each read of $options writes its whole query again
-   let volTargets = $volLookups
+   let boundTargets = $volLookups
       ->join($volBindings, meta::pure::functions::relation::JoinKind.INNER, {l, r | ($l.currency == $r.vbCcy) && ($l.rateIndex == $r.vbIndex)})
       ->join(pricing::PrScenario.all()->project(~[sScenarioId: s | $s.scenarioId]), meta::pure::functions::relation::JoinKind.INNER, {l, r | true})
-      ->project(~[modelId: x | $x.vbModelId, scenarioId: x | $x.sScenarioId, volSurfaceId: x | $x.volSurfaceId, expiryTs: x | $x.expiryTs, tenorMonths: x | $x.tenorMonths])
+      ->project(~[modelId: x | $x.vbModelId, scenarioId: x | $x.sScenarioId, volModel: x | $x.volModel, volSurfaceId: x | $x.volSurfaceId, expiryTs: x | $x.expiryTs, tenorMonths: x | $x.tenorMonths]);
+   let volTargets = $boundTargets
+      ->filter(x | ($x.volModel == pricing::PrVolModel.NORMAL) || ($x.volModel == pricing::PrVolModel.SHIFTED_BLACK))
+      ->groupBy(~[modelId, scenarioId, volSurfaceId, expiryTs, tenorMonths], ~[]);
+   let sabrTargets = $boundTargets
+      ->filter(x | $x.volModel == pricing::PrVolModel.SABR)
       ->groupBy(~[modelId, scenarioId, volSurfaceId, expiryTs, tenorMonths], ~[]);
    let volInterps = pricing::volPointInterpolate($volTargets)
       ->project(~[
@@ -2319,10 +2741,87 @@ pricing::rateOptionPvs(
          viShift: r | $r.shift,
          viGridValid: r | $r.gridValid
       ]);
+   let sabrInterps = pricing::sabrParamInterpolate($sabrTargets)
+      ->project(~[
+         siMod: r | $r.modelId,
+         siScen: r | $r.scenarioId,
+         siSurf: r | $r.volSurfaceId,
+         siExpTs: r | $r.expiryTs,
+         siTenM: r | $r.tenorMonths,
+         siEffT: r | $r.effExpiryT,
+         siAlpha: r | $r.alpha,
+         siBeta: r | $r.beta,
+         siRho: r | $r.rho,
+         siNu: r | $r.nu,
+         siGridValid: r | $r.gridValid
+      ]);
    let classified = $options
       ->join($volBindings, meta::pure::functions::relation::JoinKind.LEFT, {l, r | ($l.modelId == $r.vbModelId) && ($l.currency == $r.vbCcy) && ($l.rateIndex == $r.vbIndex)})
       ->join($volSurfaces, meta::pure::functions::relation::JoinKind.LEFT, {l, r | ($l.modelId == $r.vsModel) && ($l.scenarioId == $r.vsScen) && $l.volSurfaceId->isNotEmpty() && ($l.volSurfaceId->toOne() == $r.vsSurf)})
       ->join($volInterps, meta::pure::functions::relation::JoinKind.LEFT, {l, r | ($l.modelId == $r.viMod) && ($l.scenarioId == $r.viScen) && $l.volSurfaceId->isNotEmpty() && ($l.volSurfaceId->toOne() == $r.viSurf) && ($l.expiryTs == $r.viExpTs) && ($l.tenorMonths == $r.viTenM)})
+      ->join($sabrSurfaces, meta::pure::functions::relation::JoinKind.LEFT, {l, r | ($l.modelId == $r.ssModel) && ($l.scenarioId == $r.ssScen) && $l.volSurfaceId->isNotEmpty() && ($l.volSurfaceId->toOne() == $r.ssSurf)})
+      ->join($sabrInterps, meta::pure::functions::relation::JoinKind.LEFT, {l, r | ($l.modelId == $r.siMod) && ($l.scenarioId == $r.siScen) && $l.volSurfaceId->isNotEmpty() && ($l.volSurfaceId->toOne() == $r.siSurf) && ($l.expiryTs == $r.siExpTs) && ($l.tenorMonths == $r.siTenM)})
+      // the SABR vol is staged, each piece written once per row and read by the columns below: lead-times-correction
+      // and z first, then z / x(z), which reads z about fifteen times, then their product. Written as one call the
+      // kernel's repeated terms are inlined at every use and dominate the SQL (review D3, 2026-12-01)
+      ->extend(
+         over(~[modelId, scenarioId, tradeId]),
+         ~[
+            sabrReady: {p, w, r |
+               if(
+                  !(($r.expiryTs <= $r.valuationTs))
+                     && ($r.fwdRefusalCode == 'OK')
+                     && $r.volModel->isNotEmpty()
+                     && ($r.volModel->toOne() == pricing::PrVolModel.SABR)
+                     && $r.siGridValid->isNotEmpty()
+                     && $r.siGridValid->toOne(),
+                  |1,
+                  |0
+               )
+            }: y | $y->max()
+         ]
+      )
+      ->extend(
+         over(~[modelId, scenarioId, tradeId]),
+         ~[
+            sabrLc: {p, w, r |
+               if(
+                  $r.sabrReady->toOne() == 1,
+                  |pricing::sabrLeadTimesCorr($r.fwdRate, $r.strike, $r.siEffT->toOne(), $r.siAlpha->toOne(), $r.siBeta->toOne(), $r.siRho->toOne(), $r.siNu->toOne()),
+                  |-1.0
+               )
+            }: y | $y->max(),
+            sabrZv: {p, w, r |
+               if(
+                  $r.sabrReady->toOne() == 1,
+                  |pricing::sabrZ($r.fwdRate, $r.strike, $r.siAlpha->toOne(), $r.siBeta->toOne(), $r.siNu->toOne()),
+                  |0.0
+               )
+            }: y | $y->max()
+         ]
+      )
+      ->extend(
+         over(~[modelId, scenarioId, tradeId]),
+         ~[
+            sabrZoX: {p, w, r |
+               if($r.sabrLc->toOne() > 0.0, |pricing::sabrZOverX($r.sabrZv->toOne(), $r.siRho->toOne()), |[]->cast(@Float))
+            }: y | $y->max()
+         ]
+      )
+      ->extend(
+         over(~[modelId, scenarioId, tradeId]),
+         ~[
+            sabrVolVal: {p, w, r |
+               if(
+                  ($r.sabrLc->toOne() > 0.0)
+                     && $r.sabrZoX->isNotEmpty()
+                     && pricing::isFinite(($r.sabrLc->toOne() * $r.sabrZoX->toOne())->cast(@Float)),
+                  |($r.sabrLc->toOne() * $r.sabrZoX->toOne())->cast(@Float),
+                  |[]->cast(@Float)
+               )
+            }: y | $y->max()
+         ]
+      )
       ->project(~[
          modelId: x | $x.modelId,
          scenarioId: x | $x.scenarioId,
@@ -2341,46 +2840,93 @@ pricing::rateOptionPvs(
          fwdRate: x | $x.fwdRate,
          isPastExpiry: x | ($x.expiryTs <= $x.valuationTs),
          isShiftedBlack: x | $x.volModel->isNotEmpty() && ($x.volModel->toOne() == pricing::PrVolModel.SHIFTED_BLACK),
-         effExpiryT: x | if(($x.expiryTs <= $x.valuationTs), |0.0, |if($x.viEffT->isNotEmpty(), |$x.viEffT->toOne(), |0.0)),
-         vol: x | if(($x.expiryTs <= $x.valuationTs), |0.0, |if($x.viVol->isNotEmpty(), |$x.viVol->toOne(), |0.0)),
-         shift: x | if(($x.expiryTs <= $x.valuationTs), |0.0, |if($x.viShift->isNotEmpty(), |$x.viShift->toOne(), |0.0)),
-         erfArg1: x | if(
-            ($x.fwdRefusalCode != 'OK') || (($x.expiryTs <= $x.valuationTs)) || $x.volModel->isEmpty() || !$x.viGridValid->isNotEmpty() || !$x.viGridValid->toOne(),
-            |0.0,
-            |pricing::rateOptionErfArg1(
-               $x.volModel->toOne() == pricing::PrVolModel.SHIFTED_BLACK,
-               $x.isCall, $x.fwdRate, $x.strike, $x.viShift->toOne(), $x.viEffT->toOne(), $x.viVol->toOne()
-            )
-         ),
-         erfArg2: x | if(
-            ($x.fwdRefusalCode != 'OK') || (($x.expiryTs <= $x.valuationTs)) || $x.volModel->isEmpty() || !$x.viGridValid->isNotEmpty() || !$x.viGridValid->toOne(),
-            |0.0,
-            |pricing::rateOptionErfArg2(
-               $x.volModel->toOne() == pricing::PrVolModel.SHIFTED_BLACK,
-               $x.isCall, $x.fwdRate, $x.strike, $x.viShift->toOne(), $x.viEffT->toOne(), $x.viVol->toOne()
-            )
-         ),
+         effExpiryT: { x |
+            let pastExp = ($x.expiryTs <= $x.valuationTs);
+            let isSabr = $x.volModel->isNotEmpty() && ($x.volModel->toOne() == pricing::PrVolModel.SABR);
+            if($pastExp, |0.0, |if($isSabr, |if($x.siEffT->isNotEmpty(), |$x.siEffT->toOne(), |0.0), |if($x.viEffT->isNotEmpty(), |$x.viEffT->toOne(), |0.0)));
+         },
+         vol: { x |
+            let pastExp = ($x.expiryTs <= $x.valuationTs);
+            let isSabr = $x.volModel->isNotEmpty() && ($x.volModel->toOne() == pricing::PrVolModel.SABR);
+            let sabrReady = !$pastExp && ($x.fwdRefusalCode == 'OK') && $isSabr && $x.siGridValid->isNotEmpty() && $x.siGridValid->toOne();
+            let sabrVolOpt = if(
+               $sabrReady,
+               |$x.sabrVolVal->toOne(),
+               |[]->cast(@Float)
+            );
+            if($pastExp, |0.0, |if($isSabr, |if($sabrVolOpt->isNotEmpty(), |$sabrVolOpt->toOne(), |0.0), |if($x.viVol->isNotEmpty(), |$x.viVol->toOne(), |0.0)));
+         },
+         shift: { x |
+            let pastExp = ($x.expiryTs <= $x.valuationTs);
+            let isSabr = $x.volModel->isNotEmpty() && ($x.volModel->toOne() == pricing::PrVolModel.SABR);
+            if($pastExp || $isSabr, |0.0, |if($x.viShift->isNotEmpty(), |$x.viShift->toOne(), |0.0));
+         },
+         erfArg1: { x |
+            let pastExp = ($x.expiryTs <= $x.valuationTs);
+            let isSabr = $x.volModel->isNotEmpty() && ($x.volModel->toOne() == pricing::PrVolModel.SABR);
+            let sabrReady = !$pastExp && ($x.fwdRefusalCode == 'OK') && $isSabr && $x.siGridValid->isNotEmpty() && $x.siGridValid->toOne();
+            let sabrVolOpt = if(
+               $sabrReady,
+               |$x.sabrVolVal->toOne(),
+               |[]->cast(@Float)
+            );
+            let vpOk = !$isSabr && $x.viGridValid->isNotEmpty() && $x.viGridValid->toOne();
+            let sabrOk = $isSabr && $sabrVolOpt->isNotEmpty();
+            if(
+               ($x.fwdRefusalCode != 'OK') || $pastExp || $x.volModel->isEmpty() || (!$vpOk && !$sabrOk),
+               |0.0,
+               |if(
+                  $isSabr,
+                  |pricing::rateOptionErfArg1(false, $x.isCall, $x.fwdRate, $x.strike, 0.0, $x.siEffT->toOne(), $sabrVolOpt->toOne()),
+                  |pricing::rateOptionErfArg1($x.volModel->toOne() == pricing::PrVolModel.SHIFTED_BLACK, $x.isCall, $x.fwdRate, $x.strike, $x.viShift->toOne(), $x.viEffT->toOne(), $x.viVol->toOne())
+               )
+            );
+         },
+         erfArg2: { x |
+            let pastExp = ($x.expiryTs <= $x.valuationTs);
+            let isSabr = $x.volModel->isNotEmpty() && ($x.volModel->toOne() == pricing::PrVolModel.SABR);
+            let isSb = !$isSabr && $x.volModel->isNotEmpty() && ($x.volModel->toOne() == pricing::PrVolModel.SHIFTED_BLACK);
+            if(
+               ($x.fwdRefusalCode != 'OK') || $pastExp || !$isSb || !$x.viGridValid->isNotEmpty() || !$x.viGridValid->toOne(),
+               |0.0,
+               |pricing::rateOptionErfArg2(true, $x.isCall, $x.fwdRate, $x.strike, $x.viShift->toOne(), $x.viEffT->toOne(), $x.viVol->toOne())
+            );
+         },
          refusalCode: { x |
             let pastExp = ($x.expiryTs <= $x.valuationTs);
             let prematureDecision = !$pastExp && $x.exerciseDecision->isNotEmpty();
             let missingDecision = $pastExp && $x.exerciseDecision->isEmpty();
             let vbMissing = $x.volModel->isEmpty();
-            let surfExists = $x.vsSurf->isNotEmpty();
-            let gridValid = $x.viGridValid->isNotEmpty() && $x.viGridValid->toOne();
-            let validVolModel = !$vbMissing && (($x.volModel->toOne() == pricing::PrVolModel.NORMAL) || ($x.volModel->toOne() == pricing::PrVolModel.SHIFTED_BLACK));
+            let isSabr = !$vbMissing && ($x.volModel->toOne() == pricing::PrVolModel.SABR);
+            let surfExists = if($isSabr, |$x.ssSurf->isNotEmpty(), |$x.vsSurf->isNotEmpty());
+            let gridValid = if($isSabr, |$x.siGridValid->isNotEmpty() && $x.siGridValid->toOne(), |$x.viGridValid->isNotEmpty() && $x.viGridValid->toOne());
+            let validVolModel = !$vbMissing && (($x.volModel->toOne() == pricing::PrVolModel.NORMAL) || ($x.volModel->toOne() == pricing::PrVolModel.SHIFTED_BLACK) || $isSabr);
+            let sabrVolOpt = if(
+               !$pastExp && ($x.fwdRefusalCode == 'OK') && $isSabr && $gridValid,
+               |$x.sabrVolVal->toOne(),
+               |[]->cast(@Float)
+            );
             let domainOk = $pastExp || (
                $gridValid
-               && ($x.viEffT->toOne() > 0.0)
-               && ($x.viVol->toOne() >= 0.0)
-               && ($x.viShift->toOne() >= 0.0)
-               && pricing::isFinite($x.viEffT->toOne())
-               && pricing::isFinite($x.viVol->toOne())
-               && pricing::isFinite($x.viShift->toOne())
                && $validVolModel
                && if(
-                  $x.volModel->toOne() == pricing::PrVolModel.SHIFTED_BLACK,
-                  |(($x.fwdRate + $x.viShift->toOne()) > 1.0e-15) && (($x.strike + $x.viShift->toOne()) > 1.0e-15),
-                  |$x.viShift->toOne() == 0.0
+                  $isSabr,
+                  |($x.siEffT->toOne() > 0.0)
+                   && pricing::isFinite($x.siEffT->toOne())
+                   && $sabrVolOpt->isNotEmpty()
+                   && ($sabrVolOpt->toOne() >= 0.0)
+                   && pricing::isFinite($sabrVolOpt->toOne()),
+                  |($x.viEffT->toOne() > 0.0)
+                   && ($x.viVol->toOne() >= 0.0)
+                   && ($x.viShift->toOne() >= 0.0)
+                   && pricing::isFinite($x.viEffT->toOne())
+                   && pricing::isFinite($x.viVol->toOne())
+                   && pricing::isFinite($x.viShift->toOne())
+                   && if(
+                      $x.volModel->toOne() == pricing::PrVolModel.SHIFTED_BLACK,
+                      |(($x.fwdRate + $x.viShift->toOne()) > 1.0e-15) && (($x.strike + $x.viShift->toOne()) > 1.0e-15),
+                      |$x.viShift->toOne() == 0.0
+                   )
                )
             );
             if(
@@ -2524,4 +3070,67 @@ pricing::swaptionPvsInCcy(reportingCcy: String[1]): meta::pure::metamodel::relat
 )>[1]
 {
    pricing::swaptionPvs()->pricing::convertPvsToReportingCcy($reportingCcy);
+}
+
+function {meta::pure::profiles::doc.doc = 'Hagan Normal SABR vol of every PR_SABR_QUOTE row (a forward, a strike, a variance time and the four parameters), per scenario: the residual side of a SABR fit, so the fit prices through the same kernel as swaptionPvs'}
+pricing::sabrQuoteVols(): meta::pure::metamodel::relation::Relation<(
+   scenarioId:String[1],
+   quoteId:String[1],
+   vol:Float[1]
+)>[1]
+{
+   // vol = sabrLeadTimesCorr * sabrZOverX(sabrZ), the composition pricing::sabrNormalVol makes
+   pricing::PrSabrQuote.all()
+      ->project(~[
+         scenarioId: q | $q.scenarioId,
+         quoteId: q | $q.quoteId,
+         fwdRate: q | $q.fwdRate,
+         strike: q | $q.strike,
+         effExpiryT: q | $q.effExpiryT,
+         alpha: q | $q.alpha,
+         beta: q | $q.beta,
+         rho: q | $q.rho,
+         nu: q | $q.nu
+      ])
+      // staged so each piece is written once: z feeds sabrZOverX about fifteen times, and written inside it the
+      // backbone ratio would be inlined at every use (the query was 600 KB and took 20 s; staged it is small)
+      ->extend(
+         over(~[scenarioId, quoteId]),
+         ~[
+            rowCnt: {p, w, r | 1}: y | $y->sum(),
+            lc: {p, w, r |
+               if(
+                  $r.effExpiryT > 0.0,
+                  |pricing::sabrLeadTimesCorr($r.fwdRate, $r.strike, $r.effExpiryT, $r.alpha, $r.beta, $r.rho, $r.nu),
+                  |-1.0
+               )
+            }: y | $y->max(),
+            z: {p, w, r | pricing::sabrZ($r.fwdRate, $r.strike, $r.alpha, $r.beta, $r.nu)}: y | $y->max()
+         ]
+      )
+      ->extend(
+         over(~[scenarioId, quoteId]),
+         ~[
+            zOverX: {p, w, r |
+               if($r.lc->toOne() > 0.0, |pricing::sabrZOverX($r.z->toOne(), $r.rho), |[]->cast(@Float))
+            }: y | $y->max()
+         ]
+      )
+      ->project(~[
+         scenarioId: x | $x.scenarioId,
+         quoteId: x | $x.quoteId,
+         vol: x | if(
+            $x.rowCnt->toOne() > 1,
+            |if(fail('DUPLICATE_KEY: SABR quote ' + $x.quoteId + ', scenario ' + $x.scenarioId), |0.0, |0.0),
+            |if(
+               ($x.lc->toOne() > 0.0)
+                  && $x.zOverX->isNotEmpty()
+                  && pricing::isFinite(($x.lc->toOne() * $x.zOverX->toOne())->cast(@Float))
+                  && (($x.lc->toOne() * $x.zOverX->toOne()) >= 0.0),
+               |($x.lc->toOne() * $x.zOverX->toOne())->cast(@Float),
+               |if(fail('VOL_DOMAIN_INVALID: SABR quote ' + $x.quoteId + ', scenario ' + $x.scenarioId), |0.0, |0.0)
+            )
+         )
+      ])
+      ->distinct();
 }

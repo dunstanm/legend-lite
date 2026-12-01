@@ -13,6 +13,7 @@ adds, and ends with a scale or speed table. They are saved with their outputs, s
 | `2f_xccy.ipynb` | 2f |
 | `2g_curve_layers_splines.ipynb` | 2g |
 | `3a_swaptions.ipynb` | 3a |
+| `3b_sabr.ipynb` | 3b |
 
 A notebook is run against its own slice: the outputs you see were produced by that slice's code. Timings are from one
 run on a laptop with DuckDB in process, and are indicative only.

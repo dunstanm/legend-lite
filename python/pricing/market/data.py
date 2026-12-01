@@ -33,7 +33,7 @@ BASIC_INTERP_METHODS = frozenset(
 # rule and is not offered.
 LAYER_INTERP_METHODS = BASIC_INTERP_METHODS | frozenset({"QUAD_LOCAL"})
 
-VALID_VOL_MODELS = frozenset({"NORMAL", "SHIFTED_BLACK"})
+VALID_VOL_MODELS = frozenset({"NORMAL", "SHIFTED_BLACK", "SABR"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -362,6 +362,98 @@ class VolPointRow:
 
 
 @dataclass(frozen=True, slots=True)
+class SabrPointRow:
+    """One row of ``PR_SABR_POINT`` holding calibrated ``(alpha, beta, rho, nu)`` cube knots, over expiry and the
+    underlying's tenor in months."""
+
+    vol_surface_id: str
+    point_idx: int
+    expiry_ts: datetime
+    tenor_months: int
+    alpha: float
+    beta: float
+    rho: float
+    nu: float
+    scenario_id: str = "BASE"
+    model_id: str = DEFAULT_MODEL_ID
+
+    def __post_init__(self) -> None:
+        if not self.model_id.strip() or not self.scenario_id.strip():
+            raise ValueError("model_id and scenario_id must not be empty")
+        if not self.vol_surface_id.strip():
+            raise ValueError("vol_surface_id must not be empty")
+        if self.point_idx < 0:
+            raise ValueError(f"point_idx must be >= 0, got {self.point_idx}")
+        if self.tenor_months < 1:
+            raise ValueError(f"tenor_months must be >= 1, got {self.tenor_months}")
+        object.__setattr__(self, "expiry_ts", to_utc_datetime(self.expiry_ts))
+        al = require_finite("SabrPointRow.alpha", self.alpha)
+        be = require_finite("SabrPointRow.beta", self.beta)
+        rh = require_finite("SabrPointRow.rho", self.rho)
+        nv = require_finite("SabrPointRow.nu", self.nu)
+        if al <= 1.0e-12:
+            raise ValueError(f"SabrPointRow.alpha must be > 1e-12, got {al}")
+        if not (0.0 <= be <= 1.0):
+            raise ValueError(f"SabrPointRow.beta must be in [0, 1], got {be}")
+        if not (-1.0 < rh < 1.0):
+            raise ValueError(f"SabrPointRow.rho must be in (-1, 1), got {rh}")
+        if nv < 0.0:
+            raise ValueError(f"SabrPointRow.nu must be >= 0, got {nv}")
+        object.__setattr__(self, "alpha", al)
+        object.__setattr__(self, "beta", be)
+        object.__setattr__(self, "rho", rh)
+        object.__setattr__(self, "nu", nv)
+
+    def to_record(self) -> dict[str, object]:
+        return {
+            "MODEL_ID": self.model_id,
+            "MARKET_ID": self.scenario_id,  # the market the row belongs to: its scenario's own unless PR_SCENARIO.MARKET_ID says otherwise
+            "VOL_SURFACE_ID": self.vol_surface_id,
+            "POINT_IDX": self.point_idx,
+            "EXPIRY_TS": self.expiry_ts,
+            "TENOR_MONTHS": self.tenor_months,
+            "ALPHA": self.alpha,
+            "BETA": self.beta,
+            "RHO": self.rho,
+            "NU": self.nu,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class SabrQuoteRow:
+    """One row of ``PR_SABR_QUOTE``: a forward, a strike, a variance time and the SABR parameters to price it with."""
+
+    quote_id: str
+    fwd_rate: float
+    strike: float
+    eff_expiry_t: float
+    alpha: float
+    beta: float
+    rho: float
+    nu: float
+    scenario_id: str = "BASE"
+
+    def __post_init__(self) -> None:
+        if not self.quote_id.strip() or not self.scenario_id.strip():
+            raise ValueError("quote_id and scenario_id must not be empty")
+        for nm in ("fwd_rate", "strike", "eff_expiry_t", "alpha", "beta", "rho", "nu"):
+            require_finite(f"SabrQuoteRow.{nm}", getattr(self, nm))
+
+    def to_record(self) -> dict[str, object]:
+        return {
+            "SCENARIO_ID": self.scenario_id,
+            "QUOTE_ID": self.quote_id,
+            "FWD_RATE": self.fwd_rate,
+            "STRIKE": self.strike,
+            "EFF_EXPIRY_T": self.eff_expiry_t,
+            "ALPHA": self.alpha,
+            "BETA": self.beta,
+            "RHO": self.rho,
+            "NU": self.nu,
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class MarketData:
     """Immutable market snapshot passed to the Pure pricing runner."""
 
@@ -376,3 +468,5 @@ class MarketData:
     vol_bindings: tuple[VolBinding, ...] = ()
     vol_points: tuple[VolPointRow, ...] = ()
     vol_clock_knots: tuple[VolClockKnotRow, ...] = ()
+    sabr_points: tuple[SabrPointRow, ...] = ()
+    sabr_quotes: tuple[SabrQuoteRow, ...] = ()

@@ -57,3 +57,9 @@ quotes are named `MD_<NONCSA><CSA>_XCCY_QUOTE.<tenor>` and it returns the same `
 moving a basis quote and fitting again.
 
 The builder solves knot zero rates, a `QUAD_LOCAL` curve's like any other method's. It keeps a curve's other layers in the solve.
+
+## SABR slice fit (`market/sabr_fit.py`)
+
+`fit_sabr_slice` fits `(alpha, rho, nu)` at fixed `beta` on normal-volatility quotes. It is a `SabrSliceParamMap` (the
+slice's strikes as `PR_SABR_QUOTE` rows carrying the parameters) and a residual, model vol minus quoted vol, from
+`pricing::sabrQuoteVols()`: the base point and every bumped point in one query per iteration, like the curve fits.

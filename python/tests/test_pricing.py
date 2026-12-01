@@ -49,6 +49,7 @@ from pricing import (
     OisQuote,
     OisSwapSpec,
     RateJump,
+    SabrPointRow,
     ScenarioRow,
     SectionedCurveLayer,
     SpreadOverlayLayer,
@@ -76,6 +77,8 @@ from pricing import (
     expand_swap_to_cashflows,
     expand_swaption_to_rows,
     expand_xccy_swap_to_cashflows,
+    fit_sabr_slice,
+    fit_sabr_slice_result,
     get_index_convention,
     imm_date,
     imm_quarter_end,
@@ -102,6 +105,7 @@ from pricing.engines.pure_runner import _CASHFLOW_PVS_QUERY, _get_plan, compile_
 from pricing.instruments.rows import CashflowRow
 from pricing.market.data import LAYER_INTERP_METHODS
 from pricing.tools.holiday_rules import generate_cc_tables
+from sabr_ref import sabr_normal_vol
 from options_ref import bachelier_swaption_pv, cash_settled_annuity, shifted_black_swaption_pv, total_variance_interp_vol
 
 
@@ -2354,6 +2358,146 @@ class SwaptionsAndVolClockTest(unittest.TestCase):
         df_settle = math.exp(-0.042 * (settled.settle_date - val_date).days / 365.0)  # flat at the first knot's rate before it
         self.assertAlmostEqual(cash_pv, 1_000_000.0 * df_settle * cash_ann * (0.0410 - 0.035), places=6)
         self.assertAlmostEqual(oracle_swaption_pvs([settled], cash_legs, mkt)[key("BASE", "SWP_EXER_CASH")], cash_pv, places=6)
+
+
+class SabrSwaptionTest(unittest.TestCase):
+    """Verify exact power-backbone Hagan Normal SABR math, calibration, and Pure parity."""
+
+    def setUp(self) -> None:
+        tables = generate_cc_tables(calendars=("USNY", "US_SOFR"), start_year=2025, end_year=2031)
+        self.calendars: dict[str, Calendar] = load_calendars_from_pure(tables["CC_CALENDAR"], tables["CC_HOLIDAY"])
+
+    def test_sabr_normal_vol_seams_and_golden_values(self) -> None:
+        # beta = 0.0 allows negative forwards and strikes cleanly
+        v_neg = sabr_normal_vol(-0.005, -0.012, 1.5, alpha=0.0085, beta=0.0, rho=-0.25, nu=0.35)
+        self.assertGreater(v_neg, 0.0085)
+
+        # C^0 continuity across ATM (eps -> 0) and beta -> 1 seams
+        f = 0.04
+        t = 1.0
+        v_atm = sabr_normal_vol(f, f, t, alpha=0.04, beta=0.5, rho=-0.2, nu=0.3)
+        v_near = sabr_normal_vol(f, f + 1e-7, t, alpha=0.04, beta=0.5, rho=-0.2, nu=0.3)
+        self.assertLess(abs(v_atm - v_near), 1e-8)
+
+        v_b1 = sabr_normal_vol(0.04, 0.05, 1.0, alpha=0.20, beta=1.0, rho=-0.3, nu=0.4)
+        v_b9999 = sabr_normal_vol(0.04, 0.05, 1.0, alpha=0.20, beta=0.99999, rho=-0.3, nu=0.4)
+        self.assertLess(abs(v_b1 - v_b9999), 5e-5)
+
+        # Out-of-domain negative strike when beta > 0 raises ValueError
+        with self.assertRaises(ValueError):
+            sabr_normal_vol(0.04, -0.005, 1.0, alpha=0.04, beta=0.5, rho=-0.2, nu=0.3)
+
+        # Golden values (D4, 2026-12-01): Hagan (2002) normal SABR with Obloj's zeta, evaluated in 50-digit decimal
+        # arithmetic outside this package; the kernel matches them to 1e-12 (its own rounding is ~1e-16)
+        for (f_ref, k_ref, t_ref, a_ref, b_ref, r_ref, n_ref), expected in (
+            ((0.04, 0.025, 1.5, 0.2, 0.5, -0.6, 0.45), 0.03404265087613125),
+            ((0.04, 0.06, 1.5, 0.04 * 0.04 ** -0.3, 0.3, 0.4, 0.45), 0.04526188804638678),
+            ((-0.005, -0.012, 2.0, 0.008, 0.0, -0.3, 0.4), 0.008738013890731342),
+        ):
+            self.assertAlmostEqual(sabr_normal_vol(f_ref, k_ref, t_ref, a_ref, b_ref, r_ref, n_ref), expected, places=12)
+
+    def test_sabr_kernel_in_the_database_matches_the_golden_values(self) -> None:
+        # the same 50-digit values, asserted on Pure's own kernel (pricing::sabrQuoteVols), not on the Python
+        # reference: the review of 2026-12-03 found the goldens pinned only the test's formula
+        from pricing.engines.pure_runner import run_pure_sabr_quote_vols
+        from pricing.market.data import SabrQuoteRow
+
+        goldens = (
+            ((0.04, 0.025, 1.5, 0.2, 0.5, -0.6, 0.45), 0.03404265087613125),
+            ((0.04, 0.06, 1.5, 0.04 * 0.04 ** -0.3, 0.3, 0.4, 0.45), 0.04526188804638678),
+            ((-0.005, -0.012, 2.0, 0.008, 0.0, -0.3, 0.4), 0.008738013890731342),
+        )
+        quotes = tuple(SabrQuoteRow(f"G{i}", *args) for i, (args, _expected) in enumerate(goldens))
+        market = MarketData(
+            scenarios=(ScenarioRow("BASE", dt.date(2026, 1, 2)),), curve_knots=(), discount_bindings=(), sabr_quotes=quotes
+        )
+        vols = run_pure_sabr_quote_vols(market)
+        for i, (_args, expected) in enumerate(goldens):
+            self.assertAlmostEqual(vols[("BASE", f"G{i}")], expected, places=12)
+
+    def test_fit_sabr_slice_recovers_smile_parameters(self) -> None:
+        # the fit runs on the calibration engine and prices its residuals with Pure's own SABR kernel, one query
+        # per iteration; the targets come from the plain-float reference, so the two kernels are also compared
+        fwd = 0.042
+        t_eff = 1.0
+        true_alpha, true_rho, true_nu = 0.038, -0.22, 0.38
+        strikes = [0.025, 0.033, 0.042, 0.051, 0.060]
+        targets = [sabr_normal_vol(fwd, k, t_eff, true_alpha, 0.5, true_rho, true_nu) for k in strikes]
+        fit = fit_sabr_slice_result(fwd, t_eff, strikes, targets, beta=0.5, subject="USD_SABR", slice_label="1Y")
+        self.assertEqual(fit.param_ids, ("MP_USD_SABR_ALPHA.1Y", "MP_USD_SABR_RHO.1Y", "MP_USD_SABR_NU.1Y"))
+        self.assertTrue(fit.converged)
+        self.assertLessEqual(fit.pricing_runs, fit.iterations + 1)  # one query an iteration (and at most a closing one)
+        a_hat, r_hat, n_hat = fit.params
+        self.assertAlmostEqual(a_hat, true_alpha, places=7)
+        self.assertAlmostEqual(r_hat, true_rho, places=6)
+        self.assertAlmostEqual(n_hat, true_nu, places=6)
+        self.assertEqual(fit_sabr_slice(fwd, t_eff, strikes, targets, beta=0.5), fit.params)
+        # a smile the model cannot reach keeps its parameters inside the domain: the bound is active, not a clamp
+        steep = [0.012, 0.009, 0.008, 0.009, 0.012]
+        bounded = fit_sabr_slice_result(fwd, t_eff, strikes, steep, beta=0.5, subject="USD_SABR", slice_label="1Y")
+        self.assertLessEqual(abs(bounded.params[1]), 0.999 + 1e-9)
+        self.assertGreater(bounded.params[0], 0.0)
+
+    def test_sabr_swaptions_end_to_end_and_refusals(self) -> None:
+        val_date = dt.date(2026, 1, 2)
+        val_ts = to_utc_datetime(val_date, "NY_1000")
+        exp_6m = dt.date(2026, 7, 2)
+        exp_1y = dt.date(2027, 1, 4)
+        e1 = to_utc_datetime(exp_6m, "NY_1000")
+        e2 = to_utc_datetime(exp_1y, "NY_1000")
+
+        r1, l1 = expand_swaption_to_rows(
+            SwaptionSpec("SABR_PAY", "USD", exp_6m, "2Y", 0.048, 1_000_000.0, True, "PHYSICAL", "USD-SOFR"),
+            calendars=self.calendars,
+        )
+        r2, l2 = expand_swaption_to_rows(
+            SwaptionSpec("SABR_NEG", "USD", exp_6m, "2Y", -0.005, 1_000_000.0, False, "PHYSICAL", "USD-SOFR"),
+            calendars=self.calendars,
+        )
+        knots = (
+            CurveKnot("USD_OIS", 0, dt.date(2026, 7, 2), 0.042, "LOG_LINEAR_DF", "BASE", "M1"),
+            CurveKnot("USD_OIS", 1, dt.date(2028, 7, 6), 0.044, "LOG_LINEAR_DF", "BASE", "M1"),
+        )
+        # beta = 0.0 allows negative strike cleanly
+        sabr_b0 = (
+            SabrPointRow("USD_SABR", 0, e1, 12, 0.0080, 0.0, -0.20, 0.35, "BASE", "M1"),
+            SabrPointRow("USD_SABR", 1, e1, 24, 0.0084, 0.0, -0.18, 0.32, "BASE", "M1"),
+            SabrPointRow("USD_SABR", 2, e2, 12, 0.0086, 0.0, -0.20, 0.34, "BASE", "M1"),
+            SabrPointRow("USD_SABR", 3, e2, 24, 0.0090, 0.0, -0.18, 0.30, "BASE", "M1"),
+        )
+        mkt_b0 = MarketData(
+            scenarios=(ScenarioRow("BASE", val_date, val_ts),),
+            curve_knots=knots,
+            discount_bindings=(DiscountBinding("USD", "USD_OIS", "USD", "M1"),),
+            index_bindings=(IndexBinding("USD-SOFR", "USD_OIS", "M1"),),
+            vol_bindings=(VolBinding("USD", "USD-SOFR", "SABR", "USD_SABR", "M1"),),
+            sabr_points=sabr_b0,
+            # calendar variance time is one explicit clock row; a surface with none is MISSING_VOL_CLOCK
+            vol_clock_knots=(VolClockKnotRow("USD_SABR", "BASE", 0, val_ts, 0.0, 1.0, "BASE", "M1"),),
+        )
+        pure0 = run_pure_swaption_pvs([r1, r2], l1 + l2, mkt_b0)
+        ref0 = oracle_swaption_pvs([r1, r2], l1 + l2, mkt_b0)
+        for k in ref0:
+            self.assertAlmostEqual(pure0[k], ref0[k], places=6)
+
+        # beta = 0.5 with negative strike refuses VOL_DOMAIN_INVALID
+        sabr_b05 = (
+            SabrPointRow("USD_SABR", 0, e1, 24, 0.040, 0.5, -0.20, 0.35, "BASE", "M1"),
+            SabrPointRow("USD_SABR", 1, e2, 24, 0.042, 0.5, -0.18, 0.32, "BASE", "M1"),
+        )
+        mkt_b05 = MarketData(
+            scenarios=mkt_b0.scenarios,
+            curve_knots=mkt_b0.curve_knots,
+            discount_bindings=mkt_b0.discount_bindings,
+            index_bindings=mkt_b0.index_bindings,
+            vol_bindings=mkt_b0.vol_bindings,
+            sabr_points=sabr_b05,
+            vol_clock_knots=mkt_b0.vol_clock_knots,
+        )
+        with self.assertRaisesRegex(Exception, "VOL_DOMAIN_INVALID"):
+            run_pure_swaption_pvs([r2], l2, mkt_b05)
+        with self.assertRaisesRegex(ValueError, "VOL_DOMAIN_INVALID"):
+            oracle_swaption_pvs([r2], l2, mkt_b05)
 
 
 class CsaAndFrequencyDefaultsTest(unittest.TestCase):

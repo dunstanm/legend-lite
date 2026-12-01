@@ -29,7 +29,8 @@ Mapping pricing::Mapping
    pricing::PrVolModel: EnumerationMapping PrVolModelCode
    {
       NORMAL: ['NORMAL'],
-      SHIFTED_BLACK: ['SHIFTED_BLACK']
+      SHIFTED_BLACK: ['SHIFTED_BLACK'],
+      SABR: ['SABR']
    }
 
    pricing::PrExerciseDecision: EnumerationMapping PrExerciseDecisionCode
@@ -342,5 +343,46 @@ Mapping pricing::Mapping
       knotTs: [pricing::Store]PR_VOL_CLOCK_KNOT.KNOT_TS,
       cumEffYears: [pricing::Store]PR_VOL_CLOCK_KNOT.CUM_EFF_YEARS,
       slopePerYear: [pricing::Store]PR_VOL_CLOCK_KNOT.SLOPE_PER_YEAR
+   }
+
+   pricing::PrSabrPoint[prSabrPoint]: Relational
+   {
+      ~primaryKey
+      (
+         [pricing::Store]PR_SABR_POINT.MODEL_ID,
+         [pricing::Store]PR_SABR_POINT.MARKET_ID,
+         [pricing::Store]PR_SABR_POINT.VOL_SURFACE_ID,
+         [pricing::Store]PR_SABR_POINT.POINT_IDX
+      )
+      ~mainTable [pricing::Store]PR_SABR_POINT
+      modelId: [pricing::Store]PR_SABR_POINT.MODEL_ID,
+      scenarioId: [pricing::Store]@Pr_SabrPointScenario | [pricing::Store]PR_SCENARIO.SCENARIO_ID,
+      volSurfaceId: [pricing::Store]PR_SABR_POINT.VOL_SURFACE_ID,
+      pointIdx: [pricing::Store]PR_SABR_POINT.POINT_IDX,
+      expiryTs: [pricing::Store]PR_SABR_POINT.EXPIRY_TS,
+      tenorMonths: [pricing::Store]PR_SABR_POINT.TENOR_MONTHS,
+      alpha: [pricing::Store]PR_SABR_POINT.ALPHA,
+      beta: [pricing::Store]PR_SABR_POINT.BETA,
+      rho: [pricing::Store]PR_SABR_POINT.RHO,
+      nu: [pricing::Store]PR_SABR_POINT.NU
+   }
+
+   pricing::PrSabrQuote[prSabrQuote]: Relational
+   {
+      ~primaryKey
+      (
+         [pricing::Store]PR_SABR_QUOTE.SCENARIO_ID,
+         [pricing::Store]PR_SABR_QUOTE.QUOTE_ID
+      )
+      ~mainTable [pricing::Store]PR_SABR_QUOTE
+      scenarioId: [pricing::Store]PR_SABR_QUOTE.SCENARIO_ID,
+      quoteId: [pricing::Store]PR_SABR_QUOTE.QUOTE_ID,
+      fwdRate: [pricing::Store]PR_SABR_QUOTE.FWD_RATE,
+      strike: [pricing::Store]PR_SABR_QUOTE.STRIKE,
+      effExpiryT: [pricing::Store]PR_SABR_QUOTE.EFF_EXPIRY_T,
+      alpha: [pricing::Store]PR_SABR_QUOTE.ALPHA,
+      beta: [pricing::Store]PR_SABR_QUOTE.BETA,
+      rho: [pricing::Store]PR_SABR_QUOTE.RHO,
+      nu: [pricing::Store]PR_SABR_QUOTE.NU
    }
 )

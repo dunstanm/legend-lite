@@ -17,13 +17,14 @@ from datetime import date, datetime, timedelta
 
 from pricing.dates.vol_clock import VolClockKnotRow, to_utc_datetime
 from pricing.instruments.rows import CashflowRow, OisObsRow, SwaptionLegRow, SwaptionRow
-from pricing.market.data import CurveKnot, MarketData, VolPointRow
+from pricing.market.data import CurveKnot, MarketData, SabrPointRow, VolPointRow
 from options_ref import (
     bachelier_swaption_pv,
     cash_settled_annuity,
     shifted_black_swaption_pv,
     total_variance_interp_vol,
 )
+from sabr_ref import sabr_normal_vol
 
 
 def _own_markets(market: MarketData) -> MarketData:
@@ -478,6 +479,73 @@ def _interp_vol_grid(
     raise AssertionError("unreachable")
 
 
+def _interp_sabr_grid(
+    points: Sequence[SabrPointRow],
+    clock_knots: Sequence[VolClockKnotRow],
+    val_ts: datetime,
+    expiry_ts: datetime,
+    tenor_months: int,
+) -> tuple[float, float, float, float, float]:
+    """Interpolate ``(eff_expiry_t, alpha, beta, rho, nu)`` matching ``pricing::sabrParamInterpolate``."""
+    if not points:
+        raise ValueError("MISSING_VOL_SURFACE: Empty PR_SABR_POINT surface")
+    expiries = sorted({p.expiry_ts for p in points})
+    tenors = sorted({p.tenor_months for p in points})
+    if any(e <= val_ts for e in expiries):
+        raise ValueError("VOL_SURFACE_INVALID: SABR point expiry_ts <= valuation_ts")
+    if tenor_months < 1:
+        raise ValueError("VOL_SURFACE_INVALID: tenor_months < 1")
+    grid: dict[tuple[datetime, int], SabrPointRow] = {}
+    betas: set[float] = set()
+    for p in points:
+        if (p.expiry_ts, p.tenor_months) in grid:
+            raise ValueError("VOL_SURFACE_INVALID: duplicate (expiry_ts, tenor_months) SABR point")
+        grid[(p.expiry_ts, p.tenor_months)] = p
+        betas.add(p.beta)
+    if len(grid) != len(expiries) * len(tenors) or len(betas) != 1:
+        raise ValueError("VOL_SURFACE_INVALID: non-rectangular SABR grid or non-uniform beta")
+    beta = next(iter(betas))
+    eff_t = oracle_eval_vol_clock(clock_knots, val_ts, expiry_ts)
+    if eff_t <= 0.0:
+        raise ValueError("VOL_DOMAIN_INVALID: eff_expiry_t <= 0")
+
+    if expiry_ts <= expiries[0]:
+        i0, i1, we = 0, 0, 0.0
+    elif expiry_ts >= expiries[-1]:
+        i0, i1, we = len(expiries) - 1, len(expiries) - 1, 0.0
+    else:
+        i0, i1, we = 0, 0, 0.0
+        for i in range(len(expiries) - 1):
+            if expiries[i] <= expiry_ts < expiries[i + 1]:
+                i0, i1 = i, i + 1
+                we = (expiry_ts - expiries[i]).total_seconds() / (expiries[i + 1] - expiries[i]).total_seconds()
+                break
+
+    if tenor_months <= tenors[0]:
+        j0, j1, wt = 0, 0, 0.0
+    elif tenor_months >= tenors[-1]:
+        j0, j1, wt = len(tenors) - 1, len(tenors) - 1, 0.0
+    else:
+        j0, j1, wt = 0, 0, 0.0
+        for j in range(len(tenors) - 1):
+            if tenors[j] <= tenor_months < tenors[j + 1]:
+                j0, j1 = j, j + 1
+                wt = (tenor_months - tenors[j]) / (tenors[j + 1] - tenors[j])
+                break
+
+    p00 = grid[(expiries[i0], tenors[j0])]
+    p01 = grid[(expiries[i0], tenors[j1])]
+    p10 = grid[(expiries[i1], tenors[j0])]
+    p11 = grid[(expiries[i1], tenors[j1])]
+
+    def _bilerp(attr: str) -> float:
+        v0 = getattr(p00, attr) + wt * (getattr(p01, attr) - getattr(p00, attr))
+        v1 = getattr(p10, attr) + wt * (getattr(p11, attr) - getattr(p10, attr))
+        return v0 * (1.0 - we) + v1 * we
+
+    return eff_t, _bilerp("alpha"), beta, _bilerp("rho"), _bilerp("nu")
+
+
 def oracle_swaption_pvs(
     swaptions: Sequence[SwaptionRow],
     swaption_legs: Sequence[SwaptionLegRow],
@@ -534,6 +602,15 @@ def oracle_swaption_pvs(
             raise ValueError(f"DUPLICATE_KEY: duplicate PR_VOL_POINT {pk!r}")
         seen_vp.add(pk)
         vp_by_key[(vp.model_id, vp.scenario_id, vp.vol_surface_id)].append(vp)
+
+    sp_by_key: dict[tuple[str, str, str], list[SabrPointRow]] = defaultdict(list)
+    seen_sp: set[tuple[str, str, str, int]] = set()
+    for sp in market.sabr_points:
+        pk = (sp.model_id, sp.scenario_id, sp.vol_surface_id, sp.point_idx)
+        if pk in seen_sp:
+            raise ValueError(f"DUPLICATE_KEY: duplicate PR_SABR_POINT {pk!r}")
+        seen_sp.add(pk)
+        sp_by_key[(sp.model_id, sp.scenario_id, sp.vol_surface_id)].append(sp)
 
     vk_by_key: dict[tuple[str, str, str], list[VolClockKnotRow]] = defaultdict(list)
     seen_vk: set[tuple[str, str, str, str, int]] = set()
@@ -656,10 +733,27 @@ def oracle_swaption_pvs(
                 if (model_id, swp.ccy, swp.rate_index) not in vb_map:
                     raise ValueError(f"MISSING_VOL_BINDING: {(model_id, swp.ccy, swp.rate_index)!r}")
                 vol_model, surf_id = vb_map[(model_id, swp.ccy, swp.rate_index)]
+                ck_pts = vk_by_key.get((model_id, scen.scenario_id, surf_id), [])
+                if vol_model == "SABR":
+                    sabr_pts = sp_by_key.get((model_id, scen.scenario_id, surf_id), [])
+                    if not sabr_pts:
+                        raise ValueError(f"MISSING_VOL_SURFACE: {(model_id, scen.scenario_id, surf_id)!r}")
+                    eff_t, alpha, beta, rho, nu = _interp_sabr_grid(
+                        sabr_pts, ck_pts, val_ts, swp.expiry_ts, swp.swap_tenor_months
+                    )
+                    try:
+                        nvol = sabr_normal_vol(fwd_rate, swp.strike, eff_t, alpha, beta, rho, nu)
+                    except ValueError as exc:
+                        raise ValueError(f"VOL_DOMAIN_INVALID: {exc}") from exc
+                    pv = bachelier_swaption_pv(
+                        annuity, fwd_rate, swp.strike, eff_t, nvol,
+                        notional=swp.notional, is_payer=swp.is_payer, pay_receive=swp.pay_receive,
+                    )
+                    out[(model_id, scen.scenario_id, swp.trade_id, swp.ccy, swp.csa)] = pv
+                    continue
                 surf_pts = vp_by_key.get((model_id, scen.scenario_id, surf_id), [])
                 if not surf_pts:
                     raise ValueError(f"MISSING_VOL_SURFACE: {(model_id, scen.scenario_id, surf_id)!r}")
-                ck_pts = vk_by_key.get((model_id, scen.scenario_id, surf_id), [])
                 eff_t, vol, shift = _interp_vol_grid(surf_pts, ck_pts, val_ts, swp.expiry_ts, swp.swap_tenor_months)
                 if vol_model == "NORMAL":
                     if shift != 0.0:
