@@ -19,6 +19,7 @@ query that asked raises it, naming the cashflow (see [discount factors](discount
 | `MISSING_FIXING` | a fixing is still absent the day after its fixing time, an observation row is missing, or a fixing has no fixing time |
 | `DUPLICATE_KEY` | a key appears twice, or a scenario, binding, market or fixing row a cashflow reads is loaded twice |
 | `MISSING_FX_SPOT` | no positive spot from a cashflow's currency to the reporting currency |
+| `MISSING_CONVEXITY_ADJ` | a future has no convexity adjustment |
 
 ## In Python
 
@@ -39,3 +40,5 @@ rolled terms Pure would reject.
 
 A fit whose trial point the pricer refuses raises `CalibrationError`, naming the point; the refusal is its cause (see
 [calibration](calibration.md)).
+
+It also refuses a market whose scenarios give a curve different layers (`MISSING_CURVE_LAYER`): such a curve would price without the missing layer and raise nothing. Declaring layers in the store, so Pure can refuse it, is open work.

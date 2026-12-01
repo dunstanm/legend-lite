@@ -7,6 +7,8 @@ from dataclasses import dataclass
 
 # the model a row belongs to when the caller names none; "BASE" is the default scenario's name, so it is not reused here
 DEFAULT_MODEL_ID = "DEFAULT"
+# the curve layer whose knots are the zero-rate pillars: what the solver writes and the risk bumps move
+BUMP_LAYER_ID = "BASE"
 
 
 @dataclass(frozen=True)

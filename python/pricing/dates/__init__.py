@@ -16,6 +16,9 @@ from pricing.dates.schedule import (
     build_leg_schedule,
     build_unadjusted_dates,
     default_day_counts_for_ccy,
+    imm_date,
+    imm_quarter_end,
+    next_imm_dates,
     year_fraction,
 )
 
@@ -31,7 +34,10 @@ __all__ = [
     "build_unadjusted_dates",
     "calendars_from_cc_tables",
     "default_day_counts_for_ccy",
+    "imm_date",
+    "imm_quarter_end",
     "load_calendars_from_pure",
+    "next_imm_dates",
     "resolve_calendar",
     "year_fraction",
 ]

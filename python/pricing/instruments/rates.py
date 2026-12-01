@@ -7,9 +7,18 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from pricing.dates.calendars import BDConvention, Calendar, CalendarSpec, resolve_calendar, normalize_convention
-from pricing.dates.schedule import build_leg_schedule, default_day_counts_for_ccy, year_fraction
+from pricing.dates.schedule import (
+    build_leg_schedule,
+    default_day_counts_for_ccy,
+    imm_date,
+    imm_quarter_end,
+    tenor_to_months,
+    year_fraction,
+)
 from pricing.instruments.rows import CashflowRow, OisObsRow
+from pricing.market.data import ConvexityAdjustmentRow
 from pricing.market.symbols import (
+    DEFAULT_MODEL_ID,
     DEFAULT_PAYMENT_CALENDAR_BY_CCY,
     default_ois_index,
     default_term_index,
@@ -977,3 +986,296 @@ def expand_xccy_swap_to_cashflows(
         emit_all_obs=emit_all_obs,
     )
     return tuple(pay_cfs + rec_cfs), tuple(pay_obs + rec_obs)
+
+
+@dataclass(frozen=True, slots=True)
+class OisFutureSpec:
+    """Contractual 3M IMM Overnight Index Future (e.g. CME 3M SOFR, ICE 3M ESTR/SONIA, TFX 3M TONAR).
+
+    Settled undiscounted at daily margin using ``tick_dcf`` (default ``0.25`` = $25/bp per $1M).
+    Model-dependent convexity adjustments live separately in ``PR_CONVEXITY_ADJ`` via
+    :func:`make_convexity_adjustment`.
+    """
+
+    trade_id: str
+    ccy: str
+    imm_year: int
+    imm_month: int
+    quoted_price: float
+    notional: float = 1_000_000.0
+    is_long: bool = True
+    rate_index: str | None = None
+    csa: str | None = None
+    day_count: str | None = None
+    tick_dcf: float = 0.25
+
+    def __post_init__(self) -> None:
+        if not self.trade_id.strip():
+            raise ValueError("trade_id must not be empty")
+        ccy = normalize_ccy(self.ccy)
+        object.__setattr__(self, "ccy", ccy)
+        csa_val = ccy if self.csa is None else normalize_csa(self.csa)
+        object.__setattr__(self, "csa", csa_val)
+        if self.imm_month not in (3, 6, 9, 12):
+            raise ValueError(f"IMM future imm_month must be in (3, 6, 9, 12), got {self.imm_month}")
+        if not (0.0 < require_finite("quoted_price", self.quoted_price) < 200.0):
+            raise ValueError(f"quoted_price must be in (0, 200), got {self.quoted_price}")
+        if require_finite("notional", self.notional) <= 0.0:
+            raise ValueError(f"notional must be > 0, got {self.notional}")
+        if require_finite("tick_dcf", self.tick_dcf) <= 0.0:
+            raise ValueError(f"tick_dcf must be > 0, got {self.tick_dcf}")
+        if self.rate_index is not None:
+            object.__setattr__(self, "rate_index", normalize_rate_index(self.rate_index))
+
+
+def _resolve_ois_future_dates_and_index(
+    spec: OisFutureSpec,
+    *,
+    calendars: Mapping[str, Calendar],
+    payment_calendar: CalendarSpec | None = None,
+    fixing_calendar: CalendarSpec | None = None,
+) -> tuple[str, str, str, date, date, date, float, Calendar, Calendar]:
+    idx_name = spec.rate_index if spec.rate_index is not None else default_ois_index(spec.ccy)
+    idx_conv = get_index_convention(idx_name)
+    if idx_conv.kind != "OIS":
+        raise ValueError(f"OisFutureSpec requires an OIS rate_index, got {idx_conv.rate_index} ({idx_conv.kind})")
+    if idx_conv.ccy != spec.ccy:
+        raise ValueError(f"rate_index {idx_conv.rate_index} is {idx_conv.ccy}, expected {spec.ccy}")
+    dc = spec.day_count or idx_conv.day_count
+    fix_cal = resolve_calendar(
+        fixing_calendar if fixing_calendar is not None else idx_conv.fixing_calendar,
+        calendars,
+    )
+    pay_cal = resolve_calendar(
+        payment_calendar if payment_calendar is not None else DEFAULT_PAYMENT_CALENDAR_BY_CCY.get(spec.ccy, idx_conv.payment_calendar),
+        calendars,
+    )
+    raw_start = imm_date(spec.imm_year, spec.imm_month)
+    raw_end = imm_quarter_end(spec.imm_year, spec.imm_month)
+    obs_s = fix_cal.adjust(raw_start, BDConvention.FOLLOWING)
+    obs_e = fix_cal.adjust(raw_end, BDConvention.FOLLOWING)
+    pay_d = pay_cal.adjust(obs_e, BDConvention.FOLLOWING)
+    obs_tau = year_fraction(obs_s, obs_e, dc)
+    return idx_conv.rate_index, dc, spec.csa or spec.ccy, obs_s, obs_e, pay_d, obs_tau, fix_cal, pay_cal
+
+
+def make_convexity_adjustment(
+    spec: OisFutureSpec,
+    *,
+    adj: float,
+    calendars: Mapping[str, Calendar],
+    model_id: str = DEFAULT_MODEL_ID,
+    scenario_id: str = "BASE",
+    payment_calendar: CalendarSpec | None = None,
+    fixing_calendar: CalendarSpec | None = None,
+) -> ConvexityAdjustmentRow:
+    """Construct a model-scoped :class:`ConvexityAdjustmentRow` matching ``spec``'s IMM observation window."""
+    idx_code, _dc, _csa, obs_s, obs_e, _pay_d, _obs_tau, _fc, _pc = _resolve_ois_future_dates_and_index(
+        spec,
+        calendars=calendars,
+        payment_calendar=payment_calendar,
+        fixing_calendar=fixing_calendar,
+    )
+    return ConvexityAdjustmentRow(
+        rate_index=idx_code,
+        start_date=obs_s,
+        end_date=obs_e,
+        adj=adj,
+        scenario_id=scenario_id,
+        model_id=model_id,
+    )
+
+
+def expand_ois_future_to_cashflows(
+    spec: OisFutureSpec,
+    *,
+    calendars: Mapping[str, Calendar],
+    valuation_date: date | None = None,
+    payment_calendar: CalendarSpec | None = None,
+    fixing_calendar: CalendarSpec | None = None,
+    emit_all_obs: bool = True,
+) -> tuple[tuple[CashflowRow, ...], tuple[OisObsRow, ...]]:
+    """Expand a 3M IMM OIS Future into a single ``COUPON_TYPE='OIS_FUTURE'`` row + optional ``PR_OIS_OBS``."""
+    idx_code, dc, csa, obs_s, obs_e, pay_d, obs_tau, fix_cal, _pay_cal = _resolve_ois_future_dates_and_index(
+        spec,
+        calendars=calendars,
+        payment_calendar=payment_calendar,
+        fixing_calendar=fixing_calendar,
+    )
+    if valuation_date is not None and pay_d <= valuation_date:
+        return (), ()
+
+    implied_rate = (100.0 - spec.quoted_price) / 100.0
+    sign = 1.0 if spec.is_long else -1.0
+    cf_row = CashflowRow(
+        trade_id=spec.trade_id,
+        leg_id="OIS_FUT",
+        cf_idx=0,
+        ccy=spec.ccy,
+        csa=csa,
+        coupon_type="OIS_FUTURE",
+        rate_index=idx_code,
+        accrual_start_date=obs_s,
+        accrual_end_date=obs_e,
+        fixing_date=None,
+        obs_start_date=obs_s,
+        obs_end_date=obs_e,
+        pay_date=pay_d,
+        dcf=spec.tick_dcf,
+        obs_dcf=obs_tau,
+        notional=spec.notional,
+        fixed_rate=implied_rate,
+        spread=0.0,
+        pay_receive=sign,
+    )
+    obs_rows: list[OisObsRow] = []
+    first_fix = fix_cal.adjust(obs_s, BDConvention.PRECEDING) if not fix_cal.is_business_day(obs_s) else obs_s
+    needs_obs = valuation_date is not None and (obs_s < valuation_date or first_fix < valuation_date)
+    if emit_all_obs or needs_obs:
+        bdays = _business_days_in_half_open(fix_cal, obs_s, obs_e)
+        if not bdays:
+            raise ValueError(f"No business days found in OIS future interval [{obs_s}, {obs_e})")
+        intervals: list[tuple[date, date, date]] = []
+        if bdays[0] > obs_s:
+            intervals.append((obs_s, bdays[0], fix_cal.adjust(obs_s, BDConvention.PRECEDING)))
+        for i, bday in enumerate(bdays):
+            next_bd = bdays[i + 1] if i + 1 < len(bdays) else obs_e
+            intervals.append((bday, next_bd, bday))
+        for o_idx, (acc_s, acc_e, fix_d) in enumerate(intervals):
+            obs_rows.append(
+                OisObsRow(
+                    trade_id=spec.trade_id,
+                    leg_id="OIS_FUT",
+                    cf_idx=0,
+                    obs_idx=o_idx,
+                    accrual_start_date=acc_s,
+                    accrual_end_date=acc_e,
+                    fixing_date=fix_d,
+                    weight_dcf=year_fraction(acc_s, acc_e, dc),
+                )
+            )
+    return (cf_row,), tuple(obs_rows)
+
+
+@dataclass(frozen=True, slots=True)
+class FloatFloatSwapSpec:
+    """Single-currency tenor / rate-index basis swap (e.g. ``USD-SOFR`` vs ``USD-TERM-3M``)."""
+
+    trade_id: str
+    ccy: str
+    effective_date: date
+    termination_date: date
+    notional: float
+    leg1_index: str
+    leg2_index: str
+    leg1_spread: float = 0.0
+    leg2_spread: float = 0.0
+    pay_leg1: bool = True
+    csa: str | None = None
+    leg1_freq: str | None = None
+    leg2_freq: str | None = None
+    leg1_dc: str | None = None
+    leg2_dc: str | None = None
+    roll_convention: str | BDConvention = BDConvention.MOD_FOLLOWING
+    date_gen_rule: str = "BACKWARD"
+    end_of_month: bool = False
+    payment_lag_days: int = 0
+
+    def __post_init__(self) -> None:
+        if not self.trade_id.strip():
+            raise ValueError("trade_id must not be empty")
+        ccy = normalize_ccy(self.ccy)
+        object.__setattr__(self, "ccy", ccy)
+        csa_val = ccy if self.csa is None else normalize_csa(self.csa)
+        object.__setattr__(self, "csa", csa_val)
+        if self.termination_date <= self.effective_date:
+            raise ValueError("termination_date must be > effective_date")
+        if require_finite("notional", self.notional) <= 0.0:
+            raise ValueError(f"notional must be > 0, got {self.notional}")
+        require_finite("leg1_spread", self.leg1_spread)
+        require_finite("leg2_spread", self.leg2_spread)
+        idx1 = normalize_rate_index(self.leg1_index)
+        idx2 = normalize_rate_index(self.leg2_index)
+        c1 = get_index_convention(idx1)
+        c2 = get_index_convention(idx2)
+        if c1.ccy != ccy or c2.ccy != ccy:
+            raise ValueError(f"FloatFloatSwapSpec indices must match {ccy}, got {c1.ccy} and {c2.ccy}")
+        object.__setattr__(self, "leg1_index", idx1)
+        object.__setattr__(self, "leg2_index", idx2)
+
+
+def _default_basis_leg_freq(index_name: str, explicit_freq: str | None) -> str:
+    if explicit_freq is not None:
+        return explicit_freq
+    conv = get_index_convention(index_name)
+    if conv.kind == "TERM" and conv.tenor:
+        return conv.tenor
+    return "3M"
+
+
+def expand_float_float_swap_to_cashflows(
+    spec: FloatFloatSwapSpec,
+    *,
+    calendars: Mapping[str, Calendar],
+    valuation_date: date | None = None,
+    payment_calendar: CalendarSpec | None = None,
+    emit_all_obs: bool = True,
+) -> tuple[tuple[CashflowRow, ...], tuple[OisObsRow, ...]]:
+    """Expand a :class:`FloatFloatSwapSpec` into ``(cashflows, ois_obs)``."""
+    pay_cal: CalendarSpec = (
+        payment_calendar if payment_calendar is not None else DEFAULT_PAYMENT_CALENDAR_BY_CCY[spec.ccy]
+    )
+    sign1 = -1.0 if spec.pay_leg1 else +1.0
+    sign2 = -sign1
+    csa_val = spec.csa or spec.ccy
+    cfs1, obs1 = _expand_xccy_leg(
+        trade_id=spec.trade_id,
+        leg_tag="LEG1",
+        ccy=spec.ccy,
+        csa=csa_val,
+        notional=spec.notional,
+        sign=sign1,
+        effective_date=spec.effective_date,
+        termination_date=spec.termination_date,
+        freq=_default_basis_leg_freq(spec.leg1_index, spec.leg1_freq),
+        dc_override=spec.leg1_dc,
+        fixed_rate=None,
+        spread=spec.leg1_spread,
+        index_override=spec.leg1_index,
+        calendars=calendars,
+        joint_pay_cal=pay_cal,
+        valuation_date=valuation_date,
+        roll_convention=spec.roll_convention,
+        date_gen_rule=spec.date_gen_rule,
+        end_of_month=spec.end_of_month,
+        payment_lag_days=spec.payment_lag_days,
+        exchange_initial_notional=False,
+        exchange_final_notional=False,
+        emit_all_obs=emit_all_obs,
+    )
+    cfs2, obs2 = _expand_xccy_leg(
+        trade_id=spec.trade_id,
+        leg_tag="LEG2",
+        ccy=spec.ccy,
+        csa=csa_val,
+        notional=spec.notional,
+        sign=sign2,
+        effective_date=spec.effective_date,
+        termination_date=spec.termination_date,
+        freq=_default_basis_leg_freq(spec.leg2_index, spec.leg2_freq),
+        dc_override=spec.leg2_dc,
+        fixed_rate=None,
+        spread=spec.leg2_spread,
+        index_override=spec.leg2_index,
+        calendars=calendars,
+        joint_pay_cal=pay_cal,
+        valuation_date=valuation_date,
+        roll_convention=spec.roll_convention,
+        date_gen_rule=spec.date_gen_rule,
+        end_of_month=spec.end_of_month,
+        payment_lag_days=spec.payment_lag_days,
+        exchange_initial_notional=False,
+        exchange_final_notional=False,
+        emit_all_obs=emit_all_obs,
+    )
+    return tuple(cfs1 + cfs2), tuple(obs1 + obs2)

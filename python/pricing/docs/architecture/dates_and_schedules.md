@@ -23,6 +23,8 @@ Periods are generated backward or forward from the anchor, with optional front a
 business-day conventions, fixing lags and payment lags. An unregistered rate index or currency is refused rather than
 given a default convention.
 
+IMM dates (`imm_date`, `imm_quarter_end`, `next_imm_dates`) support futures.
+
 ## As-of time and valuation date
 
 A scenario is valued at an as-of time; schedules, accruals and discount factors work in dates. One rule for the

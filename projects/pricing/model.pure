@@ -7,7 +7,10 @@
 //     CCY, CSA, and RATE_INDEX -- zero valuation dates, float times, or curve IDs.
 //   - PR_SCENARIO owns VALUATION_DATE; market curves and bindings carry MODEL_ID
 //     so challenger curve models compare side-by-side over shared market shocks.
-//   - Curve evaluation works in integrated-rate space I(t) = -ln P(0, t).
+//   - Curve evaluation works in integrated-rate space I(t) = -ln P(0, t) across
+//     additive LAYER_ID layers. Interpolation is left-only: I(t) between two knots reads
+//     those two and knots to their left, never a knot to the right of its segment.
+//   - A knot stores its zero rate and method alone; everything else is computed from the knots.
 //   - All domain violations fail loudly by name via fail('CODE: the row'), the code first.
 //   - A discount factor is asked of one function, pricing::discountFactorFacts: it answers each distinct key with
 //     its discount factor or its named refusal as data and never fails; the caller raises, naming what asked.
@@ -16,7 +19,8 @@ Enum pricing::PrInterpMethod
 {
    LOG_LINEAR_DF,
    LINEAR_ZERO,
-   LINEAR_DF
+   LINEAR_DF,
+   QUAD_LOCAL
 }
 
 Enum pricing::PrCouponType
@@ -25,7 +29,8 @@ Enum pricing::PrCouponType
    TERM_INDEX,
    OIS_COMPOUNDED,
    FRA,
-   NOTIONAL_EXCHANGE
+   NOTIONAL_EXCHANGE,
+   OIS_FUTURE
 }
 
 Class pricing::PrScenario
@@ -131,6 +136,16 @@ Class pricing::PrFxSpot
    fxRate: Float[1];
 }
 
+Class pricing::PrConvexityAdj
+{
+   modelId: String[1];
+   scenarioId: String[1];
+   rateIndex: String[1];
+   startDate: StrictDate[1];
+   endDate: StrictDate[1];
+   adj: Float[1];
+}
+
 function {meta::pure::profiles::doc.doc = 'A cashflow row\'s key as text, trade/leg/index, for a refusal\'s message'}
 pricing::flowRef(tradeId: String[1], legId: String[1], cfIdx: Integer[1]): String[1]
 {
@@ -143,24 +158,23 @@ pricing::isFinite(x: Float[1]): Boolean[1]
    ($x == $x) && (($x - $x) == 0.0);
 }
 
-function {meta::pure::profiles::doc.doc = 'Return 0 when a curve knot satisfies strict date ordering, finite rate, and uniform-method checks, else 1'}
+function {meta::pure::profiles::doc.doc = 'Return 0 when a curve knot satisfies strict date ordering and finite parameters, else 1'}
 pricing::curveKnotBadFlag(
    knotDate: StrictDate[1],
    zeroRate: Float[1],
    method: pricing::PrInterpMethod[1],
    prevDate: StrictDate[0..1],
-   nextDate: StrictDate[0..1],
-   prevMethod: pricing::PrInterpMethod[0..1]
+   nextDate: StrictDate[0..1]
 ): Integer[1]
 {
    let validMethod = ($method == pricing::PrInterpMethod.LOG_LINEAR_DF)
       || ($method == pricing::PrInterpMethod.LINEAR_ZERO)
-      || ($method == pricing::PrInterpMethod.LINEAR_DF);
+      || ($method == pricing::PrInterpMethod.LINEAR_DF)
+      || ($method == pricing::PrInterpMethod.QUAD_LOCAL);
    let ok = pricing::isFinite($zeroRate)
       && $validMethod
       && ($prevDate->isEmpty() || ($knotDate > $prevDate->toOne()))
-      && ($nextDate->isEmpty() || ($nextDate->toOne() > $knotDate))
-      && ($prevMethod->isEmpty() || ($prevMethod->toOne() == $method));
+      && ($nextDate->isEmpty() || ($nextDate->toOne() > $knotDate));
    if($ok, |0, |1);
 }
 
@@ -174,8 +188,7 @@ pricing::evalIntegratedRate(
    method: pricing::PrInterpMethod[1]
 ): Float[1]
 {
-   let tau = $t - $t0;
-   let w = $tau / if($t1 > $t0, |$t1 - $t0, |1.0);
+   let w = ($t - $t0) / if($t1 > $t0, |$t1 - $t0, |1.0);
    let df0 = if(($r0->abs() * $t0) <= 709.0, |(-$r0 * $t0)->exp(), |1.0);
    let df1 = if(($r1->abs() * $t1) <= 709.0, |(-$r1 * $t1)->exp(), |1.0);
    let dfLin = $df0 + $w * ($df1 - $df0);
@@ -188,6 +201,57 @@ pricing::evalIntegratedRate(
       |if($method == pricing::PrInterpMethod.LINEAR_DF, |$iLin, |$iLinZero)
    );
    if($t <= 0.0, |0.0, |if($t <= $t0, |$r0 * $t, |if(($t1 <= $t0) || ($t >= $t1), |$r1 * $t, |$iInterp)));
+}
+
+function {meta::pure::profiles::doc.doc = 'I(t) of a QUAD_LOCAL layer, written from the knots alone (nothing stored but the knots). A segment is a quadratic that starts at the slope of the chord to its left and meets its next knot, so I(t) between two knots depends on those two and the one before: never on a knot to the right of the segment. Past the last knot the forward is flat at the last chord\'s slope, so it depends on the last two knots.'}
+pricing::evalQuadLocalRate(
+   t: Float[1],
+   tP: Float[1],
+   rP: Float[1],
+   t0: Float[1],
+   r0: Float[1],
+   t1: Float[1],
+   r1: Float[1],
+   hasPrev: Integer[1]
+): Float[1]
+{
+   let i0 = $r0 * $t0;
+   let tau = $t - $t0;
+   let hP = if($hasPrev == 1, |$t0 - $tP, |1.0);
+   let h = if($t1 > $t0, |$t1 - $t0, |1.0);
+   // the chord to the left: this segment's starting slope, and the flat forward past the last knot (the first
+   // segment, and a curve of one knot, start at r0)
+   let c1 = if($hasPrev == 1, |($i0 - ($rP * $tP)) / $hP, |$r0);
+   let c2 = ((($r1 * $t1) - $i0) - $c1 * $h) / ($h * $h);
+   if(
+      $t <= 0.0,
+      |0.0,
+      |if(
+         $t <= $t0,
+         |$r0 * $t,
+         |if(($t1 <= $t0) || ($t >= $t1), |$i0 + $c1 * $tau, |$i0 + $tau * ($c1 + $tau * $c2))
+      )
+   );
+}
+
+function {meta::pure::profiles::doc.doc = 'I(t) of one layer segment by its method: the two-knot methods (evalIntegratedRate), or QUAD_LOCAL from its neighbouring knots'}
+pricing::evalLayerRate(
+   t: Float[1],
+   tP: Float[1],
+   rP: Float[1],
+   t0: Float[1],
+   r0: Float[1],
+   t1: Float[1],
+   r1: Float[1],
+   method: pricing::PrInterpMethod[1],
+   hasPrev: Integer[1]
+): Float[1]
+{
+   if(
+      $method == pricing::PrInterpMethod.QUAD_LOCAL,
+      |pricing::evalQuadLocalRate($t, $tP, $rP, $t0, $r0, $t1, $r1, $hasPrev),
+      |pricing::evalIntegratedRate($t, $t0, $r0, $t1, $r1, $method)
+   );
 }
 
 function {meta::pure::profiles::doc.doc = 'The one discount-factor lookup. For distinct keys (modelId, scenarioId, curveId, d) it answers each key once: its discount factor P(valuationDate, d), or its named refusal as data (MISSING_SCENARIO, MISSING_CURVE_KNOTS, CURVE_KNOT_INVALID, DUPLICATE_KEY for a scenario loaded twice). It never fails: the caller raises the refusal, naming what asked. Curves are read by their own key, MARKET_ID: a scenario names its market, and a market\'s curve is built once however many scenarios name it.'}
@@ -228,24 +292,23 @@ pricing::discountFactorFacts(
          interpMethod: k | $k.interpMethod
       ])
       ->extend(
-         over(~[modelId, marketId, curveId], [~knotDate->ascending(), ~knotIdx->ascending()]),
+         over(~[modelId, marketId, curveId, layerId], [~knotDate->ascending(), ~knotIdx->ascending()]),
          ~[
             prevDate: {p, f, r | $p->lag($r, 1).knotDate},
             prevKnotIdx: {p, f, r | $p->lag($r, 1).knotIdx},
+            prevRate: {p, f, r | $p->lag($r, 1).zeroRate},
             nextDate: {p, f, r | $p->lead($r, 1).knotDate},
-            nextRate: {p, f, r | $p->lead($r, 1).zeroRate},
-            prevMethod: {p, f, r | $p->lag($r, 1).interpMethod}
+            nextRate: {p, f, r | $p->lead($r, 1).zeroRate}
          ]
       )
       ->extend(
-         over(~[modelId, marketId, curveId]),
+         over(~[modelId, marketId, curveId, layerId]),
          ~[
             curveBadCount: {p, w, r |
                pricing::curveKnotBadFlag(
                   $r.knotDate, $r.zeroRate, $r.interpMethod,
-                  $r.prevDate, $r.nextDate, $r.prevMethod
-               ) + if($r.layerId == 'BASE', |0, |1)
-                 + if($r.prevKnotIdx->isNotEmpty() && ($r.knotIdx <= $r.prevKnotIdx->toOne()), |1, |0)
+                  $r.prevDate, $r.nextDate
+               ) + if($r.prevKnotIdx->isNotEmpty() && ($r.knotIdx <= $r.prevKnotIdx->toOne()), |1, |0)
             }: y | $y->sum(),
             minKnotDate: {p, w, r | $r.knotDate}: y | $y->min()
          ]
@@ -258,6 +321,7 @@ pricing::discountFactorFacts(
          prevDate: s | $s.prevDate,
          nextDate: s | $s.nextDate,
          zeroRate: s | $s.zeroRate,
+         prevRate: s | $s.prevRate,
          effNextDate: s | if($s.nextDate->isEmpty(), |$s.knotDate, |$s.nextDate->toOne()),
          effR1: s | if($s.nextRate->isEmpty(), |$s.zeroRate, |$s.nextRate->toOne()),
          interpMethod: s | $s.interpMethod,
@@ -295,6 +359,9 @@ pricing::discountFactorFacts(
          t1: x | if($x.valDate->isNotEmpty() && $x.effNextDate->isNotEmpty(), |(($x.valDate->toOne()->dateDiff($x.effNextDate->toOne(), meta::pure::functions::date::DurationUnit.DAYS) * 1.0) / 365.0), |1.0),
          r0: x | if($x.zeroRate->isNotEmpty(), |$x.zeroRate->toOne(), |0.0),
          r1: x | if($x.effR1->isNotEmpty(), |$x.effR1->toOne(), |0.0),
+         hasPrev: x | if($x.prevDate->isNotEmpty(), |1, |0),
+         tP: x | if($x.valDate->isNotEmpty() && $x.prevDate->isNotEmpty(), |(($x.valDate->toOne()->dateDiff($x.prevDate->toOne(), meta::pure::functions::date::DurationUnit.DAYS) * 1.0) / 365.0), |0.0),
+         rP: x | if($x.prevRate->isNotEmpty(), |$x.prevRate->toOne(), |0.0),
          m: x | if($x.interpMethod->isNotEmpty(), |$x.interpMethod->toOne(), |pricing::PrInterpMethod.LOG_LINEAR_DF)
       ])
       ->project(~[
@@ -319,7 +386,7 @@ pricing::discountFactorFacts(
          },
          segI: x | if(
             ($x.scenRows == 1) && ($x.hasSeg == 1) && ($x.curveBad == 0) && ($x.t >= 0.0),
-            |pricing::evalIntegratedRate($x.t, $x.t0, $x.r0, $x.t1, $x.r1, $x.m),
+            |pricing::evalLayerRate($x.t, $x.tP, $x.rP, $x.t0, $x.r0, $x.t1, $x.r1, $x.m, $x.hasPrev),
             |0.0
          )
       ])
@@ -330,7 +397,7 @@ pricing::discountFactorFacts(
             segCount: x | $x.hasSeg: y | $y->sum(),
             maxCurveBad: x | $x.curveBad: y | $y->max(),
             maxRateBad: x | $x.rateBad: y | $y->max(),
-            minI: x | $x.segI: y | $y->min()
+            sumI: x | $x.segI: y | $y->sum()
          ]
       )
       ->project(~[
@@ -338,20 +405,23 @@ pricing::discountFactorFacts(
          scenarioId: x | $x.scenarioId,
          curveId: x | $x.curveId,
          d: x | $x.d,
-         i: x | $x.minI->toOne(),
-         refusal: x | if(
-            $x.minScenRows->toOne() != 1,
-            |if($x.minScenRows->toOne() == 0, |'MISSING_SCENARIO: scenario ' + $x.scenarioId, |'DUPLICATE_KEY: PR_SCENARIO ' + $x.scenarioId),
-            |if(
-               $x.segCount->toOne() == 0,
-               |'MISSING_CURVE_KNOTS: model ' + $x.modelId + ', scenario ' + $x.scenarioId + ', curve ' + $x.curveId,
+         i: x | $x.sumI->toOne(),
+         refusal: { x |
+            let s = $x.sumI->toOne();
+            if(
+               $x.minScenRows->toOne() != 1,
+               |if($x.minScenRows->toOne() == 0, |'MISSING_SCENARIO: scenario ' + $x.scenarioId, |'DUPLICATE_KEY: PR_SCENARIO ' + $x.scenarioId),
                |if(
-                  ($x.segCount->toOne() != 1) || ($x.maxCurveBad->toOne() > 0) || ($x.maxRateBad->toOne() > 0),
-                  |'CURVE_KNOT_INVALID: model ' + $x.modelId + ', scenario ' + $x.scenarioId + ', curve ' + $x.curveId,
-                  |[]
+                  $x.segCount->toOne() == 0,
+                  |'MISSING_CURVE_KNOTS: model ' + $x.modelId + ', scenario ' + $x.scenarioId + ', curve ' + $x.curveId,
+                  |if(
+                     ($x.maxCurveBad->toOne() > 0) || ($x.maxRateBad->toOne() > 0) || !pricing::isFinite($s) || ($s->abs() > 709.0),
+                     |'CURVE_KNOT_INVALID: model ' + $x.modelId + ', scenario ' + $x.scenarioId + ', curve ' + $x.curveId,
+                     |[]
+                  )
                )
-            )
-         )
+            );
+         }
       ])
       ->project(~[
          modelId: x | $x.modelId,
@@ -475,6 +545,15 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
       ->project(~[fxRateIndex: f | $f.rateIndex, fxFixingDate: f | $f.fixingDate, fxFixingRate: f | $f.fixingRate]);
    let fixTimes = pricing::PrFixingTime.all()
       ->project(~[ftRateIndex: t | $t.rateIndex, ftFixingDate: t | $t.fixingDate, ftTs: t | $t.fixingTs, ftReqTs: t | $t.fixingRequiredTs]);
+   let convAdjs = pricing::PrConvexityAdj.all()
+      ->project(~[
+         caModelId: c | $c.modelId,
+         caScenId: c | $c.scenarioId,
+         caRateIndex: c | $c.rateIndex,
+         caStartDate: c | $c.startDate,
+         caEndDate: c | $c.endDate,
+         caAdj: c | $c.adj
+      ]);
    // keyed by as-of time, not scenario: a scenario moves the market, never the schedule or its fixings, so the
    // daily rows are read once per distinct as-of time (risk's bumped scenarios share one)
    let oisHist = pricing::PrScenario.all()
@@ -482,7 +561,11 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
       ->groupBy(~[oValuationDate, oValuationTs], ~[])
       ->join(
          pricing::PrCashflow.all()
-            ->filter(cf | ($cf.couponType == pricing::PrCouponType.OIS_COMPOUNDED) && $cf.obsStartDate->isNotEmpty() && $cf.obsEndDate->isNotEmpty())
+            ->filter(cf |
+               (($cf.couponType == pricing::PrCouponType.OIS_COMPOUNDED) || ($cf.couponType == pricing::PrCouponType.OIS_FUTURE))
+               && $cf.obsStartDate->isNotEmpty()
+               && $cf.obsEndDate->isNotEmpty()
+            )
             ->project(~[
                cTradeId: cf | $cf.tradeId,
                cLegId: cf | $cf.legId,
@@ -658,6 +741,7 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
          projCurveId: x | if(
             (($x.couponType == pricing::PrCouponType.TERM_INDEX)
                || ($x.couponType == pricing::PrCouponType.OIS_COMPOUNDED)
+               || ($x.couponType == pricing::PrCouponType.OIS_FUTURE)
                || ($x.couponType == pricing::PrCouponType.FRA))
                && $x.projCurveId->isEmpty(),
             |if(fail('MISSING_INDEX_BINDING: model ' + $x.modelId->toOne() + ', for ' + pricing::flowRef($x.tradeId, $x.legId, $x.cfIdx)), |'', |''),
@@ -708,7 +792,7 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
          oisMaxEnd: x | $x.oisMaxEnd,
          oisUnrealMinStart: x | $x.oisUnrealMinStart,
          effStartDate: x | if(
-            ($x.couponType == pricing::PrCouponType.OIS_COMPOUNDED) && $x.oisObsCount->isNotEmpty() && ($x.oisObsCount->toOne() > 0),
+            (($x.couponType == pricing::PrCouponType.OIS_COMPOUNDED) || ($x.couponType == pricing::PrCouponType.OIS_FUTURE)) && $x.oisObsCount->isNotEmpty() && ($x.oisObsCount->toOne() > 0),
             |$x.oisMaxEnd->toOne(),
             |$x.obsStartDate
          )
@@ -748,14 +832,15 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
          {l, r | ($l.valuationTs == $r.rValuationTs) && ($l.tradeId == $r.rTradeId) && ($l.legId == $r.rLegId) && ($l.cfIdx == $r.rCfIdx)}
       )
       ->extend(~effStartDate: x | if(
-         ($x.couponType == pricing::PrCouponType.OIS_COMPOUNDED) && $x.rEnd->isNotEmpty(),
+         (($x.couponType == pricing::PrCouponType.OIS_COMPOUNDED) || ($x.couponType == pricing::PrCouponType.OIS_FUTURE))
+            && $x.rEnd->isNotEmpty(),
          |$x.rEnd->toOne(),
          |$x.obsStartDate
       ))
       ->join($roles, meta::pure::functions::relation::JoinKind.INNER, {l, r | true})
       ->filter(x |
          let termToFix = (($x.couponType == pricing::PrCouponType.TERM_INDEX) || ($x.couponType == pricing::PrCouponType.FRA));
-         let isOis = $x.couponType == pricing::PrCouponType.OIS_COMPOUNDED;
+         let isOis = ($x.couponType == pricing::PrCouponType.OIS_COMPOUNDED) || ($x.couponType == pricing::PrCouponType.OIS_FUTURE);
          ($x.role == 'PAY')
             || (
                ($x.role == 'START') && $x.effStartDate->isNotEmpty()
@@ -907,6 +992,17 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
             && $l.fixingDate->isNotEmpty() && ($l.fixingDate->toOne() == $r.ftFixingDate)
          }
       )
+      ->join(
+         $convAdjs,
+         meta::pure::functions::relation::JoinKind.LEFT,
+         {l, r |
+            ($l.modelId == $r.caModelId)
+            && ($l.scenarioId == $r.caScenId)
+            && $l.rateIndex->isNotEmpty() && ($l.rateIndex->toOne() == $r.caRateIndex)
+            && $l.obsStartDate->isNotEmpty() && ($l.obsStartDate->toOne() == $r.caStartDate)
+            && $l.obsEndDate->isNotEmpty() && ($l.obsEndDate->toOne() == $r.caEndDate)
+         }
+      )
       ->project(~[
          modelId: x | $x.modelId,
          scenarioId: x | $x.scenarioId,
@@ -918,10 +1014,12 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
          pv: { x |
             let isTerm = $x.couponType == pricing::PrCouponType.TERM_INDEX;
             let isOis = $x.couponType == pricing::PrCouponType.OIS_COMPOUNDED;
+            let isOisFuture = $x.couponType == pricing::PrCouponType.OIS_FUTURE;
+            let isOisLike = $isOis || $isOisFuture;
             let isFra = $x.couponType == pricing::PrCouponType.FRA;
             let isNotional = $x.couponType == pricing::PrCouponType.NOTIONAL_EXCHANGE;
-            let dupOisObs = $isOis && $x.oisDupMax->isNotEmpty() && ($x.oisDupMax->toOne() > 1);
-            let validCode = ($x.couponType == pricing::PrCouponType.FIXED) || $isTerm || $isOis || $isFra || $isNotional;
+            let dupOisObs = $isOisLike && $x.oisDupMax->isNotEmpty() && ($x.oisDupMax->toOne() > 1);
+            let validCode = ($x.couponType == pricing::PrCouponType.FIXED) || $isTerm || $isOisLike || $isFra || $isNotional;
             let commonOk = $validCode
                && pricing::isFinite($x.dcf)
                && (if($isNotional, |$x.dcf >= 0.0, |$x.dcf > 0.0))
@@ -933,7 +1031,7 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
                && ($x.payDate >= $x.accrualStartDate)
                && (!$isFra || ($x.payDate == $x.accrualStartDate));
             let floatOk = if(
-               $isTerm || $isOis || $isFra,
+               $isTerm || $isOisLike || $isFra,
                |$x.rateIndex->isNotEmpty()
                   && $x.obsStartDate->isNotEmpty()
                   && $x.obsEndDate->isNotEmpty()
@@ -956,10 +1054,10 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
                   || $termFixRequired
                   || ($x.fixingDate->isEmpty() && $x.obsStartDate->isNotEmpty() && ($x.obsStartDate->toOne() < $x.valuationDate))
                );
-            let oisHasRealized = $isOis && $x.oisObsCount->isNotEmpty() && ($x.oisObsCount->toOne() > 0);
-            let oisHasRows = $isOis && $x.oisAllCount->isNotEmpty() && ($x.oisAllCount->toOne() > 0);
+            let oisHasRealized = $isOisLike && $x.oisObsCount->isNotEmpty() && ($x.oisObsCount->toOne() > 0);
+            let oisHasRows = $isOisLike && $x.oisAllCount->isNotEmpty() && ($x.oisAllCount->toOne() > 0);
             let oisHasUnrealized = $oisHasRows && ($x.oisAllCount->toOne() > $x.oisObsCount->toOne());
-            let oisNeedsHist = $isOis && $x.obsStartDate->isNotEmpty() && ($x.obsStartDate->toOne() < $x.valuationDate);
+            let oisNeedsHist = $isOisLike && $x.obsStartDate->isNotEmpty() && ($x.obsStartDate->toOne() < $x.valuationDate);
             // observation rows are contract facts: when a coupon has any, it has them all, contiguous from
             // obsStartDate to obsEndDate, the realised ones a prefix; a missing row anywhere is MISSING_FIXING,
             // whether its fixing is known yet or not (review S3, 2026-12-01)
@@ -972,7 +1070,7 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
                );
             let termFixingMissing = $termOrFraSeasoned
                && ($x.fxFixingRate->isEmpty() || !pricing::isFinite($x.fxFixingRate->toOne()));
-            let oisFixingMissing = $isOis
+            let oisFixingMissing = $isOisLike
                && (
                   ($oisNeedsHist && !$oisHasRows)
                   || $oisScheduleBad
@@ -986,9 +1084,11 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
                   )
                );
             let fixingMissingFlag = if($termFixingMissing || $termFixTimeMissing || $oisFixingMissing, |1, |0);
+            let convMissing = $isOisFuture && ($x.caAdj->isEmpty() || !pricing::isFinite($x.caAdj->toOne()));
             let oisStubStart = if($oisHasRealized, |$x.oisMaxEnd->toOne(), |$x.obsStartDate->toOne());
-            let oisNeedsProj = $isOis && ($oisStubStart < $x.obsEndDate->toOne());
-            let projMissing = $x.dfPay->isEmpty()
+            let oisNeedsProj = $isOisLike && ($oisStubStart < $x.obsEndDate->toOne());
+            // a future is margined daily: its P&L needs no discount factor (review B7); every other coupon does
+            let projMissing = ($x.dfPay->isEmpty() && !$isOisFuture)
                || (
                   ($isTerm || $isFra)
                   && !$termOrFraSeasoned
@@ -1017,6 +1117,7 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
                |if($x.obsEndDate->toOne() > $x.valuationDate, |1.0 / $x.dfEnd->toOne(), |1.0)
             );
             let oisProjFactor = if($oisNeedsProj, |$oisGapFactor * $oisAheadFactor, |1.0);
+            let oisRate = (($oisRealizedFactor * $oisProjFactor - 1.0) / $x.obsDcf->toOne()) + $x.spread;
             let fwdOrFixedRate = if(
                $termOrFraSeasoned,
                |$x.fxFixingRate->toOne() + $x.spread,
@@ -1039,9 +1140,11 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
                            |if(fail('INVALID_CASHFLOW: ' + pricing::flowRef($x.tradeId, $x.legId, $x.cfIdx) + ', its FRA settles at a non-positive denominator'), |0.0, |0.0),
                            |$x.notional * (($fwdOrFixedRate - $x.fixedRate) * $x.dcf / $fraDenom) * $x.payReceive * $x.dfPay->toOne()
                         ),
-                        |$x.notional * (
-                           (($oisRealizedFactor * $oisProjFactor - 1.0) / $x.obsDcf->toOne()) + $x.spread
-                        ) * $x.dcf * $x.payReceive * $x.dfPay->toOne()
+                        |if(
+                           $isOisFuture,
+                           |$x.notional * ($x.fixedRate - ($oisRate + $x.caAdj->toOne())) * $x.dcf * $x.payReceive,
+                           |$x.notional * $oisRate * $x.dcf * $x.payReceive * $x.dfPay->toOne()
+                        )
                      )
                   )
                )
@@ -1056,9 +1159,13 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
                      $fixingMissingFlag == 1,
                      |if(fail('MISSING_FIXING: ' + pricing::flowRef($x.tradeId, $x.legId, $x.cfIdx)), |0.0, |0.0),
                      |if(
-                        $projMissing,
-                        |if(fail('INVALID_CASHFLOW: ' + pricing::flowRef($x.tradeId, $x.legId, $x.cfIdx) + ', a discount factor it needs is missing'), |0.0, |0.0),
-                        |$couponPv
+                        $convMissing,
+                        |if(fail('MISSING_CONVEXITY_ADJ: ' + pricing::flowRef($x.tradeId, $x.legId, $x.cfIdx)), |0.0, |0.0),
+                        |if(
+                           $projMissing,
+                           |if(fail('INVALID_CASHFLOW: ' + pricing::flowRef($x.tradeId, $x.legId, $x.cfIdx) + ', a discount factor it needs is missing'), |0.0, |0.0),
+                           |$couponPv
+                        )
                      )
                   )
                )

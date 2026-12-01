@@ -57,3 +57,6 @@ Any fit serves both levels. `FitResult.shifter()` gives the fitted parameters as
 set them, so the engine above moves them by name; `FitResult.input_jacobian(names, d_residual)` turns
 d(residual)/d(input) into d(parameter)/d(input) with the solver's own sensitivity (the implicit function theorem for a
 square fit, the active-set system under penalties or constraints).
+
+On layered curves the parameters are the `BASE` layer's knots, and a shift moves the knot's zero rate alone: the
+database writes the curve from its knots, so the shifted curve is the curve rebuilt (see [curves](curves.md)).

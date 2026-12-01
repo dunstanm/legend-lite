@@ -27,7 +27,8 @@ ScenarioValues = Callable[[MarketData, Sequence[str]], Mapping[str, Mapping[Any,
 # The rows a patch replaces: those of the market that share these attributes with a patch row. A slice that adds a
 # market table a parameter map may write adds its line here; nothing else enumerates the market's tables.
 PATCH_GROUP_KEYS: dict[str, tuple[str, ...]] = {
-    "curve_knots": ("model_id", "scenario_id", "curve_id"),
+    "curve_knots": ("model_id", "scenario_id", "curve_id", "layer_id"),
+    "convexity_adjustments": ("model_id", "scenario_id", "rate_index", "start_date", "end_date"),
 }
 
 

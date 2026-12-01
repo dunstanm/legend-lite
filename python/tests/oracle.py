@@ -40,37 +40,67 @@ def oracle_discount_factor(
     valuation_date: date,
     target_date: date,
 ) -> float:
-    """Evaluate ``P(valuation_date, target_date)`` matching ``pricing::evalIntegratedRate``."""
+    """Evaluate ``P(valuation_date, target_date)`` matching ``pricing::discountFactorFacts`` across layers."""
     t = (target_date - valuation_date).days / 365.0
-    if t <= 0.0:
+    if t < 0.0:
+        raise ValueError(f"CURVE_KNOT_INVALID: target_date={target_date} < valuation_date={valuation_date}")
+    if t == 0.0:
         return 1.0
-    ordered = sorted(knots, key=lambda k: (k.knot_date, k.knot_idx))
-    if not ordered:
-        raise ValueError("Empty curve knots")
-    method = ordered[0].interp_method
-    ts = [(k.knot_date - valuation_date).days / 365.0 for k in ordered]
-    rs = [k.zero_rate for k in ordered]
-    if t <= ts[0]:
-        return math.exp(-rs[0] * t)
-    if t >= ts[-1]:
-        return math.exp(-rs[-1] * t)
-    for i in range(len(ts) - 1):
-        t0, t1 = ts[i], ts[i + 1]
-        if t0 <= t <= t1:
-            r0, r1 = rs[i], rs[i + 1]
-            w = (t - t0) / (t1 - t0)
-            if method == "LOG_LINEAR_DF":
-                i_t = r0 * t0 + w * (r1 * t1 - r0 * t0)
-                return math.exp(-i_t)
-            if method == "LINEAR_ZERO":
-                r_t = r0 + w * (r1 - r0)
-                return math.exp(-r_t * t)
-            if method == "LINEAR_DF":
-                df0 = math.exp(-r0 * t0)
-                df1 = math.exp(-r1 * t1)
-                return df0 + w * (df1 - df0)
-            raise ValueError(f"Unsupported interp_method {method!r}")
-    raise RuntimeError("Unreachable")
+    if not knots:
+        raise ValueError("MISSING_CURVE_KNOTS: Empty curve knots")
+
+    by_layer: dict[str, list[CurveKnot]] = defaultdict(list)
+    for k in knots:
+        if not (math.isfinite(k.zero_rate)):
+            raise ValueError(f"CURVE_KNOT_INVALID: non-finite knot parameter on {k!r}")
+        by_layer[k.layer_id].append(k)
+
+    sum_i = 0.0
+    for layer_id, layer_knots in by_layer.items():
+        ordered = sorted(layer_knots, key=lambda k: (k.knot_date, k.knot_idx))
+        ts = [(k.knot_date - valuation_date).days / 365.0 for k in ordered]
+        if ts[0] <= 0.0:
+            raise ValueError(f"CURVE_KNOT_INVALID: layer {layer_id!r} knotDate <= valuationDate")
+        for i in range(1, len(ordered)):
+            if ts[i] <= ts[i - 1] or ordered[i].knot_idx <= ordered[i - 1].knot_idx:
+                raise ValueError(f"CURVE_KNOT_INVALID: layer {layer_id!r} non-increasing knotDate/knotIdx")
+        rs = [k.zero_rate for k in ordered]
+        if t <= ts[0]:
+            sum_i += rs[0] * t
+        elif t >= ts[-1]:
+            kl = ordered[-1]
+            if kl.interp_method == "QUAD_LOCAL":
+                # flat forward at the last chord's slope (a layer of one knot: at its zero rate)
+                n = len(ts)
+                slope = rs[-1] if n == 1 else (rs[-1] * ts[-1] - rs[-2] * ts[-2]) / (ts[-1] - ts[-2])
+                sum_i += rs[-1] * ts[-1] + slope * (t - ts[-1])
+            else:
+                sum_i += kl.zero_rate * t
+        else:
+            for i in range(len(ts) - 1):
+                if ts[i] <= t < ts[i + 1]:
+                    k0 = ordered[i]
+                    t0, t1 = ts[i], ts[i + 1]
+                    r0, r1 = rs[i], rs[i + 1]
+                    tau = t - t0
+                    w = tau / (t1 - t0)
+                    if k0.interp_method == "QUAD_LOCAL":
+                        # starts at the slope of the chord to the left (the first segment: at its zero rate), meets r1 * t1
+                        slope = r0 if i == 0 else (r0 * t0 - rs[i - 1] * ts[i - 1]) / (t0 - ts[i - 1])
+                        curv = (r1 * t1 - r0 * t0 - slope * (t1 - t0)) / ((t1 - t0) ** 2)
+                        sum_i += r0 * t0 + tau * (slope + tau * curv)
+                    elif k0.interp_method == "LOG_LINEAR_DF":
+                        sum_i += r0 * t0 + w * (r1 * t1 - r0 * t0)
+                    elif k0.interp_method == "LINEAR_ZERO":
+                        sum_i += (r0 + w * (r1 - r0)) * t
+                    elif k0.interp_method == "LINEAR_DF":
+                        df0 = math.exp(-r0 * t0)
+                        df1 = math.exp(-r1 * t1)
+                        sum_i += -math.log(df0 + w * (df1 - df0))
+                    else:
+                        raise ValueError(f"Unsupported interp_method {k0.interp_method!r}")
+                    break
+    return math.exp(-sum_i)
 
 
 def _fixing_index(cf: CashflowRow) -> str:
@@ -134,14 +164,21 @@ def oracle_cashflow_pvs(
             raise ValueError(f"DUPLICATE_KEY: duplicate PR_SCENARIO {s.scenario_id!r}")
         seen_scen.add(s.scenario_id)
 
-    seen_knots: set[tuple[str, str, str, int]] = set()
+    seen_knots: set[tuple[str, str, str, str, int]] = set()
     curves_by_key: dict[tuple[str, str, str], list[CurveKnot]] = defaultdict(list)
     for k in market.curve_knots:
-        kk = (k.model_id, k.scenario_id, k.curve_id, k.knot_idx)
+        kk = (k.model_id, k.scenario_id, k.curve_id, k.layer_id, k.knot_idx)
         if kk in seen_knots:
             raise ValueError(f"DUPLICATE_KEY: duplicate PR_CURVE_KNOT {kk!r}")
         seen_knots.add(kk)
         curves_by_key[(k.model_id, k.scenario_id, k.curve_id)].append(k)
+
+    conv_map: dict[tuple[str, str, str, date, date], float] = {}
+    for ca in market.convexity_adjustments:
+        ck = (ca.model_id, ca.scenario_id, ca.rate_index, ca.start_date, ca.end_date)
+        if ck in conv_map:
+            raise ValueError(f"DUPLICATE_KEY: duplicate PR_CONVEXITY_ADJ {ck!r}")
+        conv_map[ck] = ca.adj
 
     seen_cfs: set[tuple[str, str, int]] = set()
     for cf in cashflows:
@@ -198,7 +235,7 @@ def oracle_cashflow_pvs(
                         df_s = oracle_discount_factor(p_knots, val_date, cf.obs_start_date)
                         df_e = oracle_discount_factor(p_knots, val_date, cf.obs_end_date)
                         rate = ((df_s / df_e) - 1.0) / cf.obs_dcf + cf.spread
-                elif cf.coupon_type == "OIS_COMPOUNDED":
+                elif cf.coupon_type in ("OIS_COMPOUNDED", "OIS_FUTURE"):
                     assert cf.rate_index is not None and cf.obs_start_date is not None
                     assert cf.obs_end_date is not None and cf.obs_dcf is not None
                     p_curve_id = idx_map[(model_id, cf.rate_index)]
@@ -251,6 +288,16 @@ def oracle_cashflow_pvs(
                     else:
                         proj = 1.0
                     rate = ((realized * proj) - 1.0) / cf.obs_dcf + cf.spread
+                    if cf.coupon_type == "OIS_FUTURE":
+                        conv_key = (model_id, scen.scenario_id, cf.rate_index, cf.obs_start_date, cf.obs_end_date)
+                        if conv_key not in conv_map:
+                            raise ValueError(f"MISSING_CONVEXITY_ADJ: {conv_key!r}")
+                        conv_adj = conv_map[conv_key]
+                        if not math.isfinite(conv_adj):
+                            raise ValueError(f"MISSING_CONVEXITY_ADJ: non-finite {conv_adj!r}")
+                        pv = cf.notional * (cf.fixed_rate - (rate + conv_adj)) * cf.dcf * cf.pay_receive
+                        out[(model_id, scen.scenario_id, cf.trade_id, cf.ccy, cf.csa)] += pv
+                        continue
                 elif cf.coupon_type == "FRA":
                     if cf.pay_date != cf.accrual_start_date:
                         raise ValueError(

@@ -6,7 +6,8 @@ Mapping pricing::Mapping
    {
       LOG_LINEAR_DF: ['LOG_LINEAR_DF'],
       LINEAR_ZERO: ['LINEAR_ZERO'],
-      LINEAR_DF: ['LINEAR_DF']
+      LINEAR_DF: ['LINEAR_DF'],
+      QUAD_LOCAL: ['QUAD_LOCAL']
    }
 
    pricing::PrCouponType: EnumerationMapping PrCouponTypeCode
@@ -15,7 +16,8 @@ Mapping pricing::Mapping
       TERM_INDEX: ['TERM_INDEX'],
       OIS_COMPOUNDED: ['OIS_COMPOUNDED'],
       FRA: ['FRA'],
-      NOTIONAL_EXCHANGE: ['NOTIONAL_EXCHANGE']
+      NOTIONAL_EXCHANGE: ['NOTIONAL_EXCHANGE'],
+      OIS_FUTURE: ['OIS_FUTURE']
    }
 
    pricing::PrScenario[prScenario]: Relational
@@ -184,5 +186,24 @@ Mapping pricing::Mapping
       fromCcy: [pricing::Store]PR_FX_SPOT.FROM_CCY,
       toCcy: [pricing::Store]PR_FX_SPOT.TO_CCY,
       fxRate: [pricing::Store]PR_FX_SPOT.FX_RATE
+   }
+
+   pricing::PrConvexityAdj[prConvexityAdj]: Relational
+   {
+      ~primaryKey
+      (
+         [pricing::Store]PR_CONVEXITY_ADJ.MODEL_ID,
+         [pricing::Store]PR_CONVEXITY_ADJ.MARKET_ID,
+         [pricing::Store]PR_CONVEXITY_ADJ.RATE_INDEX,
+         [pricing::Store]PR_CONVEXITY_ADJ.START_DATE,
+         [pricing::Store]PR_CONVEXITY_ADJ.END_DATE
+      )
+      ~mainTable [pricing::Store]PR_CONVEXITY_ADJ
+      modelId: [pricing::Store]PR_CONVEXITY_ADJ.MODEL_ID,
+      scenarioId: [pricing::Store]@Pr_ConvexityAdjScenario | [pricing::Store]PR_SCENARIO.SCENARIO_ID,
+      rateIndex: [pricing::Store]PR_CONVEXITY_ADJ.RATE_INDEX,
+      startDate: [pricing::Store]PR_CONVEXITY_ADJ.START_DATE,
+      endDate: [pricing::Store]PR_CONVEXITY_ADJ.END_DATE,
+      adj: [pricing::Store]PR_CONVEXITY_ADJ.ADJ
    }
 )

@@ -15,6 +15,8 @@ date.
 | `OisSwapSpec` | fixed and `OIS_COMPOUNDED` cashflows, plus `PR_OIS_OBS` rows |
 | `FraSpec` | one `FRA` cashflow, paid at the start of its period |
 | `XccySwapSpec` | two legs in two currencies with `NOTIONAL_EXCHANGE` rows |
+| `OisFutureSpec` | an `OIS_FUTURE` cashflow |
+| `FloatFloatSwapSpec` | two floating legs (tenor basis) |
 
 ## Defaults that are refused or fixed
 

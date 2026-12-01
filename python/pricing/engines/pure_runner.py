@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -231,7 +231,7 @@ def run_pure_discount_factors(
     _require_unique(market.scenarios, lambda s: s.scenario_id, "PR_SCENARIO")
     _require_unique(
         market.curve_knots,
-        lambda k: (k.model_id, k.scenario_id, k.curve_id, k.knot_idx),
+        lambda k: (k.model_id, k.scenario_id, k.curve_id, k.layer_id, k.knot_idx),
         "PR_CURVE_KNOT",
     )
     _require_unique(
@@ -257,6 +257,26 @@ def run_pure_discount_factors(
     }
 
 
+def _require_consistent_layers(market: MarketData) -> None:
+    """Every scenario of a model prices a curve with the same layers.
+
+    A scenario missing a layer the others have (a bump built without cloning the jump layer, a replay without
+    its spread) would price the curve without it and raise nothing; it is refused here by name
+    (review B4, 2026-12-01).
+    """
+    by_curve: dict[tuple[str, str], dict[str, set[str]]] = {}
+    for k in market.curve_knots:
+        by_curve.setdefault((k.model_id, k.curve_id), {}).setdefault(k.scenario_id, set()).add(k.layer_id)
+    for (model_id, curve_id), by_scenario in by_curve.items():
+        first_sid, first_layers = next(iter(sorted(by_scenario.items())))
+        for sid, layers in sorted(by_scenario.items()):
+            if layers != first_layers:
+                raise ValueError(
+                    f"MISSING_CURVE_LAYER: curve {curve_id!r} of model {model_id!r} has layers "
+                    f"{sorted(first_layers)} in scenario {first_sid!r} but {sorted(layers)} in {sid!r}"
+                )
+
+
 def _validate_market_and_trade_keys(
     cashflows: Sequence[CashflowRow],
     market: MarketData,
@@ -264,9 +284,10 @@ def _validate_market_and_trade_keys(
 ) -> None:
     """Enforce store primary-key uniqueness across unconstrained Python inputs."""
     _require_unique(market.scenarios, lambda s: s.scenario_id, "PR_SCENARIO")
+    _require_consistent_layers(market)
     _require_unique(
         market.curve_knots,
-        lambda k: (k.model_id, k.scenario_id, k.curve_id, k.knot_idx),
+        lambda k: (k.model_id, k.scenario_id, k.curve_id, k.layer_id, k.knot_idx),
         "PR_CURVE_KNOT",
     )
     _require_unique(
@@ -299,6 +320,42 @@ def _validate_market_and_trade_keys(
         lambda f: (f.scenario_id, f.from_ccy, f.to_ccy),
         "PR_FX_SPOT",
     )
+    _require_unique(
+        market.convexity_adjustments,
+        lambda c: (c.model_id, c.scenario_id, c.rate_index, c.start_date, c.end_date),
+        "PR_CONVEXITY_ADJ",
+    )
+
+
+def _register_common_tables(
+    frames: Any,
+    schemas: Mapping[str, pa.Schema],
+    cashflows: Sequence[CashflowRow],
+    market: MarketData,
+    ois_obs: Sequence[OisObsRow],
+) -> None:
+    frames.register("PR_SCENARIO", _rows_to_table((s.to_record() for s in market.scenarios), schemas["PR_SCENARIO"]))
+    frames.register(
+        "PR_CURVE_KNOT", _rows_to_table((k.to_record() for k in market.curve_knots), schemas["PR_CURVE_KNOT"])
+    )
+    frames.register(
+        "PR_DISCOUNT_BINDING",
+        _rows_to_table((b.to_record() for b in market.discount_bindings), schemas["PR_DISCOUNT_BINDING"]),
+    )
+    frames.register(
+        "PR_INDEX_BINDING",
+        _rows_to_table((b.to_record() for b in market.index_bindings), schemas["PR_INDEX_BINDING"]),
+    )
+    frames.register("PR_CASHFLOW", _rows_to_table((c.to_record() for c in cashflows), schemas["PR_CASHFLOW"]))
+    frames.register("PR_FIXING", _rows_to_table((f.to_record() for f in market.fixings), schemas["PR_FIXING"]))
+    frames.register("PR_OIS_OBS", _rows_to_table((o.to_record() for o in ois_obs), schemas["PR_OIS_OBS"]))
+    # when each fixing these rows can ask for is published: the caller's rows, and each index's convention for the rest
+    times = fixing_time_rows(cashflows, ois_obs, market.fixing_times)
+    frames.register("PR_FIXING_TIME", _rows_to_table((t.to_record() for t in times), schemas["PR_FIXING_TIME"]))
+    frames.register(
+        "PR_CONVEXITY_ADJ",
+        _rows_to_table((c.to_record() for c in market.convexity_adjustments), schemas["PR_CONVEXITY_ADJ"]),
+    )
 
 
 def run_pure_cashflow_pvs(
@@ -316,24 +373,7 @@ def run_pure_cashflow_pvs(
     plan, schemas = _get_plan("cashflow_pvs", _CASHFLOW_PVS_QUERY, pricing_dir=pricing_dir)
     frames = ll.Frames()
     try:
-        frames.register("PR_SCENARIO", _rows_to_table((s.to_record() for s in market.scenarios), schemas["PR_SCENARIO"]))
-        frames.register(
-            "PR_CURVE_KNOT", _rows_to_table((k.to_record() for k in market.curve_knots), schemas["PR_CURVE_KNOT"])
-        )
-        frames.register(
-            "PR_DISCOUNT_BINDING",
-            _rows_to_table((b.to_record() for b in market.discount_bindings), schemas["PR_DISCOUNT_BINDING"]),
-        )
-        frames.register(
-            "PR_INDEX_BINDING",
-            _rows_to_table((b.to_record() for b in market.index_bindings), schemas["PR_INDEX_BINDING"]),
-        )
-        frames.register("PR_CASHFLOW", _rows_to_table((c.to_record() for c in cashflows), schemas["PR_CASHFLOW"]))
-        frames.register("PR_FIXING", _rows_to_table((f.to_record() for f in market.fixings), schemas["PR_FIXING"]))
-        frames.register("PR_OIS_OBS", _rows_to_table((o.to_record() for o in ois_obs), schemas["PR_OIS_OBS"]))
-        # when each fixing these rows can ask for is published: the caller's rows, and each index's convention for the rest
-        times = fixing_time_rows(cashflows, ois_obs, market.fixing_times)
-        frames.register("PR_FIXING_TIME", _rows_to_table((t.to_record() for t in times), schemas["PR_FIXING_TIME"]))
+        _register_common_tables(frames, schemas, cashflows, market, ois_obs)
         with frames.serving():
             result = _run(frames, plan, pricing_dir=pricing_dir)
     finally:
@@ -361,24 +401,7 @@ def run_pure_trade_pvs_in_ccy(
     plan, schemas = _get_plan("trade_pvs_in_ccy", _TRADE_PVS_IN_CCY_QUERY, pricing_dir=pricing_dir)
     frames = ll.Frames()
     try:
-        frames.register("PR_SCENARIO", _rows_to_table((s.to_record() for s in market.scenarios), schemas["PR_SCENARIO"]))
-        frames.register(
-            "PR_CURVE_KNOT", _rows_to_table((k.to_record() for k in market.curve_knots), schemas["PR_CURVE_KNOT"])
-        )
-        frames.register(
-            "PR_DISCOUNT_BINDING",
-            _rows_to_table((b.to_record() for b in market.discount_bindings), schemas["PR_DISCOUNT_BINDING"]),
-        )
-        frames.register(
-            "PR_INDEX_BINDING",
-            _rows_to_table((b.to_record() for b in market.index_bindings), schemas["PR_INDEX_BINDING"]),
-        )
-        frames.register("PR_CASHFLOW", _rows_to_table((c.to_record() for c in cashflows), schemas["PR_CASHFLOW"]))
-        frames.register("PR_FIXING", _rows_to_table((f.to_record() for f in market.fixings), schemas["PR_FIXING"]))
-        frames.register("PR_OIS_OBS", _rows_to_table((o.to_record() for o in ois_obs), schemas["PR_OIS_OBS"]))
-        # when each fixing these rows can ask for is published: the caller's rows, and each index's convention for the rest
-        times = fixing_time_rows(cashflows, ois_obs, market.fixing_times)
-        frames.register("PR_FIXING_TIME", _rows_to_table((t.to_record() for t in times), schemas["PR_FIXING_TIME"]))
+        _register_common_tables(frames, schemas, cashflows, market, ois_obs)
         frames.register("PR_FX_SPOT", _rows_to_table((f.to_record() for f in market.fx_spots), schemas["PR_FX_SPOT"]))
         with frames.serving():
             result = _run(frames, plan, {"reportingCcy": norm_rep}, pricing_dir=pricing_dir)

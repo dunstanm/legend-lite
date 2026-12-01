@@ -238,6 +238,41 @@ def build_unadjusted_dates(
     raise ValueError(f"Unsupported date_gen_rule {date_gen_rule!r}; expected 'BACKWARD', 'FORWARD', or 'ZERO'")
 
 
+def imm_date(year: int, month: int) -> dt.date:
+    """Return the 3rd Wednesday (IMM date) of ``(year, month)``."""
+    if not (1 <= month <= 12):
+        raise ValueError(f"month must be in 1..12, got {month}")
+    first = dt.date(year, month, 1)
+    offset = (2 - first.weekday()) % 7
+    return first + dt.timedelta(days=offset + 14)
+
+
+def imm_quarter_end(year: int, month: int) -> dt.date:
+    """Return the quarterly IMM delivery date 3 months after ``imm_date(year, month)``."""
+    end_m = month + 3
+    end_y = year + (end_m - 1) // 12
+    end_m = (end_m - 1) % 12 + 1
+    return imm_date(end_y, end_m)
+
+
+def next_imm_dates(valuation_date: dt.date, count: int) -> list[dt.date]:
+    """Return the next ``count`` quarterly IMM dates (Mar/Jun/Sep/Dec) strictly after ``valuation_date``."""
+    if count <= 0:
+        raise ValueError(f"count ({count}) must be positive")
+    out: list[dt.date] = []
+    y = valuation_date.year
+    while len(out) < count:
+        for qm in (3, 6, 9, 12):
+            if (y, qm) >= (valuation_date.year, valuation_date.month):
+                d = imm_date(y, qm)
+                if d > valuation_date:
+                    out.append(d)
+                    if len(out) == count:
+                        break
+        y += 1
+    return out
+
+
 def build_leg_schedule(
     effective_date: dt.date,
     termination_date: dt.date,

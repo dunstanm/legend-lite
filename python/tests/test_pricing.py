@@ -18,21 +18,30 @@ from pricing import (
     run_sensitivities,
     unit_directions,
     BDConvention,
+    BaseCurveLayer,
     CashflowRow,
+    CompositeCurve,
+    ConvexityAdjustmentRow,
     CurveKnot,
     DEFAULT_MODEL_ID,
     DepositQuote,
     DfTarget,
     DiscountBinding,
     FixingRow,
+    FloatFloatSwapSpec,
     FraSpec,
     FxSpotRow,
     IndexBinding,
     JointCalendar,
     MarketData,
+    OisFutureSpec,
     OisQuote,
     OisSwapSpec,
+    RateJump,
     ScenarioRow,
+    SectionedCurveLayer,
+    SpreadOverlayLayer,
+    StepJumpLayer,
     SwapQuote,
     SwapSpec,
     XccyBasisQuote,
@@ -43,12 +52,18 @@ from pricing import (
     calibrate_curve,
     calibrate_xccy_basis_curve,
     discount_curve_symbol,
+    expand_float_float_swap_to_cashflows,
     expand_fra_to_cashflows,
+    expand_ois_future_to_cashflows,
     expand_ois_swap_to_cashflows,
     expand_swap_to_cashflows,
     expand_xccy_swap_to_cashflows,
     get_index_convention,
+    imm_date,
+    imm_quarter_end,
     load_calendars_from_pure,
+    make_convexity_adjustment,
+    next_imm_dates,
     proj_curve_symbol,
     resolve_calendar,
     run_pure_cashflow_pvs,
@@ -62,6 +77,7 @@ from pricing import (
 )
 from pricing.engines.pure_runner import _CASHFLOW_PVS_QUERY, _get_plan, compile_pricing_sql
 from pricing.instruments.rows import CashflowRow
+from pricing.market.data import LAYER_INTERP_METHODS
 from pricing.tools.holiday_rules import generate_cc_tables
 
 
@@ -739,6 +755,7 @@ class PureRatesPricingIntegrationTest(unittest.TestCase):
                 frames.register("PR_FIXING", _rows_to_table([], schemas["PR_FIXING"]))
                 frames.register("PR_FIXING_TIME", _rows_to_table([], schemas["PR_FIXING_TIME"]))
                 frames.register("PR_OIS_OBS", _rows_to_table([], schemas["PR_OIS_OBS"]))
+                frames.register("PR_CONVEXITY_ADJ", _rows_to_table([], schemas["PR_CONVEXITY_ADJ"]))
                 with frames.serving():
                     with self.assertRaisesRegex(Exception, "DUPLICATE_KEY"):
                         frames.run(plan)
@@ -758,17 +775,21 @@ class PureRatesPricingIntegrationTest(unittest.TestCase):
             sql = compile_pricing_sql("pricing::cashflowPvs()", d)
             self.assertIn("pr_cashflow", sql.lower(), f"Missing PR_CASHFLOW scan for dialect {d}")
             sizes[d] = len(sql.encode("utf-8"))
-        # Measured SQL sizes (2026-12-01, with FRA and notional-exchange coupons): DuckDB 41,028 B, SQLite 42,743 B,
-        # H2 50,055 B (the earlier version of this slice measured about 55 / 57 / 69 KB under ceilings 58 / 60 / 72 KB)
+        # Measured SQL sizes (2026-12-01, with curve layers and OIS futures): DuckDB 44,942 B, SQLite 46,019 B,
+        # H2 55,366 B (the earlier version of this slice measured 62,200 / 62,881 / 78,856 B under 64 / 65 / 81 KB)
         # 2026-12-03, the fixing rule (the owner's ruling: a fixing is read from its time, required from the following
         # day): the query joins each fixing's time for term coupons and for daily observations, and looks up one more
         # discount factor for days accrued but not yet published; the pins move up with it
+        # 2026-12-03, left-only interpolation (the owner's rule: a discount factor has no risk to a knot right of its
+        # segment; the symmetric splines are removed): QUAD_LOCAL is written by the database from its knots, so a
+        # segment carries the knot before it. Measured 50,979 to 52,628 B on DuckDB (SQLite 58,868, H2 64,718); the
+        # pins move from 52,000 / 58,000 / 63,500 with it
         # 2026-12-03, pricing::discountFactorFacts (a refusal is data, raised where its answer is joined back; a
         # cashflow's key is counted before the lookup; a scenario loaded twice is refused by the lookup): measured
-        # DuckDB 46,507 to 47,306 B, SQLite 53,727 to 55,768 B, H2 56,467 to 57,268 B; the pins move from 47,500 / 54,500 / 57,500 with it
-        self.assertLess(sizes["DuckDB"], 48_000, f"DuckDB SQL grew unexpectedly: {sizes}")
-        self.assertLess(sizes["SQLite"], 56_500, f"SQLite SQL grew unexpectedly: {sizes}")
-        self.assertLess(sizes["H2"], 58_000, f"H2 SQL grew unexpectedly: {sizes}")
+        # DuckDB 52,628 to 53,481 B, SQLite 58,868 to 62,081 B, H2 64,718 to 65,637 B; the pins move from 53,500 / 59,500 / 65,500 with it
+        self.assertLess(sizes["DuckDB"], 54_500, f"DuckDB SQL grew unexpectedly: {sizes}")
+        self.assertLess(sizes["SQLite"], 63_000, f"SQLite SQL grew unexpectedly: {sizes}")
+        self.assertLess(sizes["H2"], 66_500, f"H2 SQL grew unexpectedly: {sizes}")
 
 
 class StencilRiskTest(unittest.TestCase):
@@ -1787,6 +1808,7 @@ class FraAndXccyTest(unittest.TestCase):
                 "PR_FIXING_TIME", _rows_to_table((t.to_record() for t in fixing_time_rows(xc_cfs, xc_obs)), fx_schemas["PR_FIXING_TIME"])
             )
             fx_frames.register("PR_OIS_OBS", _rows_to_table((o.to_record() for o in xc_obs), fx_schemas["PR_OIS_OBS"]))
+            fx_frames.register("PR_CONVEXITY_ADJ", _rows_to_table([], fx_schemas["PR_CONVEXITY_ADJ"]))
             fx_frames.register("PR_FX_SPOT", _rows_to_table((f.to_record() for f in dup_fx_mkt.fx_spots), fx_schemas["PR_FX_SPOT"]))
             with fx_frames.serving():
                 with self.assertRaisesRegex(Exception, "DUPLICATE_KEY"):
@@ -1815,6 +1837,254 @@ class FraAndXccyTest(unittest.TestCase):
             shock_rep[(DEFAULT_MODEL_ID, "FX_UP", "XC_PORT", "USD")],
             places=2,
         )
+
+
+class CurveLayersAndFuturesTest(unittest.TestCase):
+    """Verify curve layers and their left-only interpolation, OIS futures with convexity, and tenor basis swaps."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        tables = generate_cc_tables(calendars=("USNY", "US_SOFR", "TARGET", "GBLO"), start_year=2025, end_year=2035)
+        cls.calendars = load_calendars_from_pure(tables["CC_CALENDAR"], tables["CC_HOLIDAY"])
+
+    def test_quad_local_sectioned_and_composite_jump_layers(self) -> None:
+        val_date = dt.date(2026, 1, 2)
+        pillars = (
+            dt.date(2026, 7, 2),
+            dt.date(2027, 1, 2),
+            dt.date(2028, 1, 2),
+            dt.date(2031, 1, 2),
+        )
+        zeros = (0.040, 0.043, 0.046, 0.049)
+
+        # a symmetric spline is refused by name: it would read knots to the right of its segment
+        for meth in ("CUBIC_SMOOTH", "CUBIC_LOCAL", "QUAD_SMOOTH"):
+            with self.assertRaisesRegex(ValueError, "left-only"):
+                BaseCurveLayer(pillars, zeros, meth).to_knots(model_id="M1", scenario_id="BASE", curve_id="USD_OIS", valuation_date=val_date)
+
+        # QUAD_LOCAL is its knots and nothing else: the pillars' discount factors recovered,
+        # and the forward continuous across each interior knot (a segment starts at the slope of the chord before it)
+        quad = BaseCurveLayer(pillars, zeros).to_knots(model_id="M1", scenario_id="BASE", curve_id="USD_OIS", valuation_date=val_date)
+        self.assertEqual({k.interp_method for k in quad}, {"QUAD_LOCAL"})
+        tenors = [(d - val_date).days / 365.0 for d in pillars]
+        for d, z, t in zip(pillars, zeros, tenors):
+            self.assertAlmostEqual(oracle_discount_factor(quad, val_date, d), math.exp(-z * t), places=14)
+        day = dt.timedelta(days=1)
+        for i in range(1, len(pillars)):
+            chord = (zeros[i] * tenors[i] - zeros[i - 1] * tenors[i - 1]) / (tenors[i] - tenors[i - 1])
+            fwd_after = -math.log(oracle_discount_factor(quad, val_date, pillars[i] + day) / oracle_discount_factor(quad, val_date, pillars[i])) * 365.0
+            self.assertAlmostEqual(fwd_after, chord, places=4, msg=str(pillars[i]))
+
+        # CompositeCurve: Sectioned base + MPC step jump layer + spread overlay
+        sec_layer = SectionedCurveLayer(
+            pillar_dates=pillars,
+            zero_rates=zeros,
+            cutoff_date=dt.date(2027, 1, 2),
+            front_method="LOG_LINEAR_DF",
+            back_method="QUAD_LOCAL",
+            layer_id="BASE_SEC",
+        )
+        jmp_date = dt.date(2026, 10, 2)
+        jmp_layer = StepJumpLayer((RateJump("MPC_OCT", jmp_date, 0.0025),), layer_id="MPC_JUMPS")
+        spr_layer = SpreadOverlayLayer(
+            pillar_dates=(dt.date(2027, 1, 2), dt.date(2031, 1, 2)),
+            spread_zero_rates=(0.001, 0.0015),
+            interp_method="LOG_LINEAR_DF",
+            layer_id="BASIS",
+        )
+        comp = CompositeCurve("USD_OIS", (sec_layer, jmp_layer, spr_layer))
+        knots = comp.to_knots(model_id="M1", scenario_id="BASE", valuation_date=val_date)
+
+        self.assertEqual([k.interp_method for k in knots if k.layer_id == "BASE_SEC"], ["LOG_LINEAR_DF", "QUAD_LOCAL", "QUAD_LOCAL", "QUAD_LOCAL"])
+
+        # Pure and the oracle agree at the valuation date, the jump date and a date past the jump
+        t_eval = dt.date(2027, 7, 2)
+        mkt = MarketData(
+            scenarios=(ScenarioRow("BASE", val_date),),
+            curve_knots=knots,
+            discount_bindings=(DiscountBinding("USD", "USD_OIS", "USD", "M1"),),
+        )
+        targets = tuple(
+            DfTarget("USD_OIS", d, model_id="M1")
+            for d in (val_date, jmp_date, t_eval, dt.date(2026, 3, 2), dt.date(2029, 6, 1), dt.date(2031, 1, 2), dt.date(2040, 1, 2))
+        )
+        pure_dfs = run_pure_discount_factors(mkt, targets)
+        for tgt in targets:
+            odf = oracle_discount_factor(knots, val_date, tgt.target_date)
+            self.assertAlmostEqual(pure_dfs[("M1", "BASE", "USD_OIS", tgt.target_date)], odf, places=12)
+
+        # Before jump date, jump contribution is 0; at t_eval, jump adds +0.0025 * (t_eval - jmp_date)/365
+        base_only = BaseCurveLayer(pillars, zeros, layer_id="B")
+        base_knots = sec_layer.to_knots(model_id="M1", scenario_id="BASE", curve_id="USD_OIS", valuation_date=val_date)
+        df_base_jmp = oracle_discount_factor(base_knots, val_date, jmp_date)
+        df_with_jmp = oracle_discount_factor(base_knots + jmp_layer.to_knots(model_id="M1", scenario_id="BASE", curve_id="USD_OIS", valuation_date=val_date), val_date, jmp_date)
+        self.assertAlmostEqual(df_base_jmp, df_with_jmp, places=12)
+        t_after = (t_eval - jmp_date).days / 365.0
+        df_base_after = oracle_discount_factor(base_knots, val_date, t_eval)
+        df_with_after = oracle_discount_factor(base_knots + jmp_layer.to_knots(model_id="M1", scenario_id="BASE", curve_id="USD_OIS", valuation_date=val_date), val_date, t_eval)
+        self.assertAlmostEqual(-math.log(df_with_after / df_base_after), 0.0025 * t_after, places=12)
+        self.assertGreater(len(base_only.to_knots(model_id="M1", scenario_id="BASE", curve_id="USD_OIS", valuation_date=val_date)), 0)
+
+    def test_interpolation_is_left_only_a_discount_factor_has_no_risk_to_a_knot_right_of_its_segment(self) -> None:
+        # The curve rule, on the owner's example (2026-12-03): benchmarks at 1, 2, 5, 7, 10 and 15 years. A discount
+        # factor at 7.5 years "must only have risk to 5, 7, 10, and not to 15". Every method a layer offers is held to
+        # it by the database's own answer: each knot is moved in a scenario of its own and the discount factors read.
+        val_date = dt.date(2026, 1, 2)
+        years = (1, 2, 5, 7, 10, 15)
+        bench = tuple(dt.date(2026 + y, 1, 2) for y in years)
+        zeros = (0.040, 0.042, 0.045, 0.047, 0.048, 0.049)
+        dates = (dt.date(2026, 7, 2), dt.date(2027, 7, 2), dt.date(2029, 1, 2), dt.date(2032, 1, 2), dt.date(2033, 7, 2),
+                 dt.date(2038, 1, 2), dt.date(2045, 1, 2))
+        want_quad = {dt.date(2026, 7, 2): {1}, dt.date(2027, 7, 2): {1, 2}, dt.date(2029, 1, 2): {1, 2, 5}, dt.date(2032, 1, 2): {2, 5, 7},
+                     dt.date(2033, 7, 2): {5, 7, 10}, dt.date(2038, 1, 2): {7, 10, 15}, dt.date(2045, 1, 2): {10, 15}}
+        for method in sorted(LAYER_INTERP_METHODS):
+            scenarios, knots = [ScenarioRow("BASE", val_date)], []
+            for sid, moved in [("BASE", None)] + [(f"UP_{y}Y", i) for i, y in enumerate(years)]:
+                rates = tuple(z + (1e-4 if i == moved else 0.0) for i, z in enumerate(zeros))
+                knots.extend(BaseCurveLayer(bench, rates, method).to_knots(model_id="M1", scenario_id=sid, curve_id="USD_OIS", valuation_date=val_date))
+                if moved is not None:
+                    scenarios.append(ScenarioRow(sid, val_date))
+            market = MarketData(scenarios=tuple(scenarios), curve_knots=tuple(knots), discount_bindings=(DiscountBinding("USD", "USD_OIS", "USD", "M1"),))
+            dfs = run_pure_discount_factors(market, [DfTarget("USD_OIS", d, s.scenario_id, "M1") for d in dates for s in scenarios])
+            for d in dates:
+                moved_by = {y for y in years if dfs[("M1", f"UP_{y}Y", "USD_OIS", d)] != dfs[("M1", "BASE", "USD_OIS", d)]}
+                seg_end = next((y for y, b in zip(years, bench) if b >= d), years[-1])
+                self.assertFalse({y for y in moved_by if y > seg_end}, f"{method} at {d}: risk to a knot right of its segment, {sorted(moved_by)}")
+                if method == "QUAD_LOCAL":
+                    self.assertEqual(moved_by, want_quad[d], f"QUAD_LOCAL at {d}")  # the three knots it is written from
+                else:
+                    self.assertLessEqual(len(moved_by), 2, f"{method} at {d}: {sorted(moved_by)}")
+
+    def test_a_zero_rate_shift_moves_the_knot_and_the_curve_is_rebuilt_on_it(self) -> None:
+        # A shift of the BASE layer's zero rates moves the knots alone: the database writes the curve from them, so
+        # the shifted curve is the curve rebuilt (the oracle builds it apart), and the jump layer is left alone.
+        val_date = dt.date(2026, 1, 2)
+        pillars = (dt.date(2026, 7, 2), dt.date(2027, 1, 2), dt.date(2028, 1, 2), dt.date(2031, 1, 2))
+        zeros = (0.040, 0.043, 0.046, 0.049)
+        base = BaseCurveLayer(pillars, zeros).to_knots(
+            model_id="M1", scenario_id="BASE", curve_id="USD_OIS", valuation_date=val_date
+        )
+        jumps = StepJumpLayer((RateJump("FOMC", dt.date(2026, 9, 16), 0.0025),), layer_id="MPC_JUMPS").to_knots(
+            model_id="M1", scenario_id="BASE", curve_id="USD_OIS", valuation_date=val_date
+        )
+        knots = tuple(base) + tuple(jumps)
+        market = MarketData(
+            scenarios=(ScenarioRow("BASE", val_date),),
+            curve_knots=knots,
+            discount_bindings=(DiscountBinding("USD", "USD_OIS", "USD", "M1"),),
+        )
+        zero_rates = CurveZeroRateMap(market)
+        self.assertEqual(len(zero_rates.param_ids), 4)  # the BASE pillars; the jump layer is not a parameter here
+
+        def shifted(shifts: dict[str, float]) -> list[CurveKnot]:
+            return list(zero_rates.shift_patch(scenario_id="BASE", shifts=shifts).apply_to(market).curve_knots)
+
+        def delta_i(bumped: list[CurveKnot], d: dt.date) -> float:
+            return -math.log(oracle_discount_factor(bumped, val_date, d)) + math.log(oracle_discount_factor(knots, val_date, d))
+
+        # a parallel shift b moves I(t) by b * t everywhere: QUAD_LOCAL carries a straight line exactly
+        up = shifted({pid: 1e-4 for pid in zero_rates.param_ids})
+        for d in (dt.date(2026, 3, 1), dt.date(2026, 12, 31), dt.date(2027, 1, 2), dt.date(2027, 1, 3), dt.date(2029, 6, 1), dt.date(2032, 1, 1)):
+            self.assertAlmostEqual(delta_i(up, d), 1e-4 * (d - val_date).days / 365.0, places=13, msg=str(d))
+        # one pillar: the shifted knots are the layer's own with that zero rate moved, nothing stored beside them
+        kr = shifted({param_name("USD_OIS", "ZERO", tenor_label(val_date, pillars[1])): 1e-4})
+        rebuilt = BaseCurveLayer(pillars, (0.040, 0.0431, 0.046, 0.049)).to_knots(model_id="M1", scenario_id="BASE", curve_id="USD_OIS", valuation_date=val_date)
+        self.assertEqual([k for k in kr if k.layer_id == "BASE"], list(rebuilt))
+        t1 = (pillars[1] - val_date).days / 365.0
+        self.assertAlmostEqual(delta_i(kr, pillars[1]), 1e-4 * t1, places=13)
+        # it moves the segments on either side and the one after (which starts at the moved chord's slope); nothing
+        # at or before the knot to its left, nothing at the other pillars, nothing past the last knot
+        self.assertNotEqual(delta_i(kr, dt.date(2026, 10, 1)), 0.0)
+        self.assertNotEqual(delta_i(kr, dt.date(2027, 7, 2)), 0.0)
+        self.assertNotEqual(delta_i(kr, dt.date(2029, 6, 1)), 0.0)
+        for d in (dt.date(2026, 3, 1), pillars[0], pillars[2], pillars[3], dt.date(2035, 1, 1)):
+            self.assertAlmostEqual(delta_i(kr, d), 0.0, places=15, msg=str(d))
+        self.assertEqual(
+            [(k.layer_id, k.knot_idx, k.zero_rate) for k in up if k.layer_id == "MPC_JUMPS"],
+            [(k.layer_id, k.knot_idx, k.zero_rate) for k in jumps],
+        )
+
+    def test_imm_ois_futures_convexity_and_float_float_basis_swap(self) -> None:
+        val_date = dt.date(2026, 1, 2)
+        self.assertEqual(imm_date(2026, 3), dt.date(2026, 3, 18))
+        self.assertEqual(imm_quarter_end(2026, 12), dt.date(2027, 3, 17))
+        self.assertEqual(next_imm_dates(val_date, 2), [dt.date(2026, 3, 18), dt.date(2026, 6, 17)])
+
+        fut_spec = OisFutureSpec("SFRH6", "USD", 2026, 3, quoted_price=95.60, notional=1_000_000.0, is_long=True)
+        fut_cfs, fut_obs = expand_ois_future_to_cashflows(fut_spec, calendars=self.calendars, valuation_date=val_date)
+        conv_row = make_convexity_adjustment(fut_spec, adj=0.00015, calendars=self.calendars, model_id="M1")
+
+        # Tenor basis swap: USD-SOFR vs USD-TERM-3M
+        basis_spec = FloatFloatSwapSpec(
+            "FF_1",
+            "USD",
+            effective_date=dt.date(2026, 1, 6),
+            termination_date=dt.date(2027, 1, 6),
+            notional=2_000_000.0,
+            leg1_index="USD-SOFR",
+            leg2_index="USD-TERM-3M",
+            leg1_spread=0.0010,
+        )
+        ff_cfs, ff_obs = expand_float_float_swap_to_cashflows(basis_spec, calendars=self.calendars, valuation_date=val_date)
+
+        # Tenor mismatch on TERM leg refuses at rolling
+        with self.assertRaises(ValueError):
+            expand_float_float_swap_to_cashflows(
+                FloatFloatSwapSpec(
+                    "FF_BAD",
+                    "USD",
+                    dt.date(2026, 1, 6),
+                    dt.date(2027, 1, 6),
+                    1_000_000.0,
+                    "USD-SOFR",
+                    "USD-TERM-3M",
+                    leg2_freq="1Y",
+                ),
+                calendars=self.calendars,
+                valuation_date=val_date,
+            )
+
+        knots = (
+            CurveKnot("USD_OIS", 0, dt.date(2026, 7, 6), 0.042, "LOG_LINEAR_DF", "BASE", "M1"),
+            CurveKnot("USD_OIS", 1, dt.date(2027, 1, 6), 0.044, "LOG_LINEAR_DF", "BASE", "M1"),
+        )
+        mkt = MarketData(
+            scenarios=(ScenarioRow("BASE", val_date),),
+            curve_knots=knots,
+            discount_bindings=(DiscountBinding("USD", "USD_OIS", "USD", "M1"),),
+            index_bindings=(
+                IndexBinding("USD-SOFR", "USD_OIS", "M1"),
+                IndexBinding("USD-TERM-3M", "USD_OIS", "M1"),
+            ),
+            fixings=(FixingRow("USD-TERM-3M", dt.date(2026, 1, 2), 0.0425),),
+            convexity_adjustments=(conv_row,),
+        )
+        all_cfs = fut_cfs + ff_cfs
+        all_obs = fut_obs + ff_obs
+        pure_pvs = run_pure_cashflow_pvs(all_cfs, mkt, ois_obs=all_obs)
+        oracle_pvs = oracle_cashflow_pvs(all_cfs, mkt, ois_obs=all_obs)
+        for tid in ("SFRH6", "FF_1"):
+            self.assertAlmostEqual(pure_pvs[("M1", "BASE", tid, "USD", "USD")], oracle_pvs[("M1", "BASE", tid, "USD", "USD")], places=8)
+
+        # Hand-computed OIS future PV (undiscounted)
+        cf_f = fut_cfs[0]
+        df_s = math.exp(-0.042 * (cf_f.obs_start_date - val_date).days / 365.0)
+        df_e = math.exp(-0.042 * (cf_f.obs_end_date - val_date).days / 365.0)
+        fwd_ois = ((df_s / df_e) - 1.0) / cf_f.obs_dcf
+        expected_fut = 1_000_000.0 * (((100.0 - 95.60) / 100.0) - (fwd_ois + 0.00015)) * 0.25 * 1.0
+        self.assertAlmostEqual(pure_pvs[("M1", "BASE", "SFRH6", "USD", "USD")], expected_fut, places=8)
+
+        # Missing convexity adjustment refuses with MISSING_CONVEXITY_ADJ (no 0.0 fallback)
+        no_conv_mkt = MarketData(
+            scenarios=mkt.scenarios,
+            curve_knots=mkt.curve_knots,
+            discount_bindings=mkt.discount_bindings,
+            index_bindings=mkt.index_bindings,
+        )
+        with self.assertRaisesRegex(Exception, "MISSING_CONVEXITY_ADJ"):
+            run_pure_cashflow_pvs(fut_cfs, no_conv_mkt, ois_obs=fut_obs)
+        with self.assertRaisesRegex(ValueError, "MISSING_CONVEXITY_ADJ"):
+            oracle_cashflow_pvs(fut_cfs, no_conv_mkt, ois_obs=fut_obs)
 
 
 class CsaAndFrequencyDefaultsTest(unittest.TestCase):

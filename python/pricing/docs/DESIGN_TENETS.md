@@ -73,6 +73,11 @@ rules and the SQL; it cannot catch a wrong rule, so it never replaces a hand-com
 The compiled SQL of the main valuation query has a byte ceiling per dialect. A ceiling moves only with a dated note
 saying what grew it (`test_multi_dialect_sql_compilation_and_sizes`).
 
+## PT10 Pricers ask for observables
+
+A pricer asks for a discount factor at `(model, scenario, curve, date)`. How a curve is built (layers, interpolation, jumps)
+is invisible to it.
+
 ## PT11 One calibration engine
 
 A market object is fitted by describing its parameters (a `MarketParamMap`) and its residuals to one engine
@@ -89,3 +94,13 @@ Every market-data value and every model parameter is keyed by one string with re
 per kind. The role prefix says which side of a model a value is on. See [naming](architecture/naming.md).
 
 The calibration engine refuses a parameter whose id is not a model-parameter name.
+
+## PT13 Curve interpolation is left-only
+
+A discount factor between two knots depends on those two knots and on knots to their left, never on a knot to the
+right of its segment's end. With benchmarks at 1, 2, 5, 7, 10 and 15 years, the discount factor at 7.5 years has
+risk to 5, 7 and 10 and none to 15. Smoothness comes from the left; no global fit is solved; a symmetric spline is
+not offered. The database writes the curve from its knots, so an interpolated value's risk is to every knot it is
+written from. See [curves](architecture/curves.md).
+
+*Checked by:* `test_interpolation_is_left_only_a_discount_factor_has_no_risk_to_a_knot_right_of_its_segment`.

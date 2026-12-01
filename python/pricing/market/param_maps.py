@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 from collections.abc import Mapping, Sequence
 
 from pricing.market.data import CurveKnot, MarketData
 from pricing.market.names import param_name, pillar_labels, tenor_label
 from pricing.market.params import MarketPatch
-from pricing.market.symbols import require_finite
+from pricing.market.symbols import BUMP_LAYER_ID, require_finite
 from pricing.maths.solvers import LinearConstraint, QuadraticPenalty
 
 
@@ -19,6 +20,11 @@ class CurveZeroRateMap:
     same on every valuation date; two knots of a curve that read as one tenor are refused.
     One name covers that knot of that curve in every model of the market, so models are shifted together and
     compared over the same move. An unknown curve is refused.
+
+    The parameters are the knots of the curve's ``BASE`` layer: a jump or spread layer is not a zero-rate pillar
+    and is left as it is. A shift moves the knot's zero rate and nothing else. The database writes the curve from
+    its knots, so the shifted curve is the curve rebuilt on the moved knot: under ``QUAD_LOCAL`` the two segments
+    around the knot and the one after them move, and nothing to the left of the knot before it.
     """
 
     def __init__(self, market: MarketData, *, scenario_id: str = "BASE", curve_ids: Sequence[str] | None = None) -> None:
@@ -26,7 +32,7 @@ class CurveZeroRateMap:
             raise KeyError(f"Base scenario {scenario_id!r} not found in MarketData.scenarios")
         self._valuation_date = next(sc.valuation_date for sc in market.scenarios if sc.scenario_id == scenario_id)
         self._scenario_id = scenario_id
-        knots = [k for k in market.curve_knots if k.scenario_id == scenario_id]
+        knots = [k for k in market.curve_knots if k.scenario_id == scenario_id and k.layer_id == BUMP_LAYER_ID]
         if not knots:
             raise ValueError(f"No CurveKnot rows found for scenario={scenario_id!r}")
         if curve_ids is not None:
@@ -59,20 +65,16 @@ class CurveZeroRateMap:
         return self._param_ids
 
     def shift_patch(self, *, scenario_id: str, shifts: Mapping[str, float]) -> MarketPatch:
-        return MarketPatch(
-            curve_knots=tuple(
-                CurveKnot(
-                    k.curve_id,
-                    k.knot_idx,
-                    k.knot_date,
-                    k.zero_rate + shifts.get(self._name(k), 0.0),
-                    k.interp_method,
-                    scenario_id,
-                    k.model_id,
-                )
-                for k in self._knots
-            )
-        )
+        groups: dict[tuple[str, str], list[CurveKnot]] = {}
+        for k in self._knots:
+            groups.setdefault((k.model_id, k.curve_id), []).append(k)
+        out: list[CurveKnot] = []
+        for knots in groups.values():
+            ordered = sorted(knots, key=lambda k: k.knot_idx)
+            for pos, k in enumerate(ordered):
+                b_i = shifts.get(self._name(k), 0.0)
+                out.append(dataclasses.replace(k, scenario_id=scenario_id, zero_rate=k.zero_rate + b_i))
+        return MarketPatch(curve_knots=tuple(out))
 
 
 def _validate_increasing_dates(dates: Sequence[dt.date], valuation_date: dt.date, curve_id: str) -> tuple[dt.date, ...]:

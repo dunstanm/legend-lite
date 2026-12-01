@@ -103,7 +103,18 @@ Database pricing::Store
       FX_RATE FLOAT NOT NULL
    )
 
+   Table PR_CONVEXITY_ADJ
+   (
+      MODEL_ID VARCHAR(40) PRIMARY KEY,
+      MARKET_ID VARCHAR(40) PRIMARY KEY,
+      RATE_INDEX VARCHAR(32) PRIMARY KEY,
+      START_DATE DATE PRIMARY KEY,
+      END_DATE DATE PRIMARY KEY,
+      ADJ FLOAT NOT NULL
+   )
+
    // a market row belongs to every scenario that names its market
    Join Pr_CurveKnotScenario(PR_CURVE_KNOT.MARKET_ID = PR_SCENARIO.MARKET_ID)
    Join Pr_FxSpotScenario(PR_FX_SPOT.MARKET_ID = PR_SCENARIO.MARKET_ID)
+   Join Pr_ConvexityAdjScenario(PR_CONVEXITY_ADJ.MARKET_ID = PR_SCENARIO.MARKET_ID)
 )

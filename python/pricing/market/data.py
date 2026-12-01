@@ -17,13 +17,20 @@ from pricing.market.symbols import (
     require_finite,
 )
 
-VALID_INTERP_METHODS = frozenset(
+BASIC_INTERP_METHODS = frozenset(
     {
         "LOG_LINEAR_DF",
         "LINEAR_ZERO",
         "LINEAR_DF",
     }
 )
+
+# The curve rule: interpolation is left-only. A discount factor between two knots depends on those two knots and on
+# knots to their left, never on a knot to the right of its segment's end, so a benchmark's risk stays at and before
+# the benchmarks that bracket it and no global fit is ever solved. QUAD_LOCAL reads the knot before its segment; the
+# basic methods read the segment's own two. A symmetric spline (a natural cubic, a centred local cubic) breaks the
+# rule and is not offered.
+LAYER_INTERP_METHODS = BASIC_INTERP_METHODS | frozenset({"QUAD_LOCAL"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,7 +69,7 @@ class ScenarioRow:
 
 @dataclass(frozen=True, slots=True)
 class CurveKnot:
-    """One row of ``PR_CURVE_KNOT``."""
+    """One row of ``PR_CURVE_KNOT`` (additive layer knot)."""
 
     curve_id: str
     knot_idx: int
@@ -85,9 +92,9 @@ class CurveKnot:
         if self.knot_idx < 0:
             raise ValueError(f"knot_idx must be >= 0, got {self.knot_idx}")
         require_finite("zero_rate", self.zero_rate)
-        if self.interp_method not in VALID_INTERP_METHODS:
+        if self.interp_method not in LAYER_INTERP_METHODS:
             raise ValueError(
-                f"Unknown interp_method {self.interp_method!r}; expected one of {sorted(VALID_INTERP_METHODS)}"
+                f"Unknown interp_method {self.interp_method!r}; expected one of {sorted(LAYER_INTERP_METHODS)}"
             )
 
     def to_record(self) -> dict[str, object]:
@@ -244,6 +251,38 @@ class FxSpotRow:
 
 
 @dataclass(frozen=True, slots=True)
+class ConvexityAdjustmentRow:
+    """Model-scoped additive futures convexity spread matching ``PR_CONVEXITY_ADJ``."""
+
+    rate_index: str
+    start_date: date
+    end_date: date
+    adj: float
+    scenario_id: str = "BASE"
+    model_id: str = DEFAULT_MODEL_ID
+
+    def __post_init__(self) -> None:
+        if not self.model_id.strip():
+            raise ValueError("model_id must not be empty")
+        if not self.scenario_id.strip():
+            raise ValueError("scenario_id must not be empty")
+        object.__setattr__(self, "rate_index", normalize_rate_index(self.rate_index))
+        if self.end_date <= self.start_date:
+            raise ValueError(f"end_date ({self.end_date}) must be > start_date ({self.start_date})")
+        require_finite("adj", self.adj)
+
+    def to_record(self) -> dict[str, object]:
+        return {
+            "MODEL_ID": self.model_id,
+            "MARKET_ID": self.scenario_id,  # the market the row belongs to: its scenario's own unless PR_SCENARIO.MARKET_ID says otherwise
+            "RATE_INDEX": self.rate_index,
+            "START_DATE": self.start_date,
+            "END_DATE": self.end_date,
+            "ADJ": self.adj,
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class MarketData:
     """Immutable market snapshot passed to the Pure pricing runner."""
 
@@ -254,3 +293,4 @@ class MarketData:
     fixings: tuple[FixingRow, ...] = ()
     fixing_times: tuple[FixingTimeRow, ...] = ()
     fx_spots: tuple[FxSpotRow, ...] = ()
+    convexity_adjustments: tuple[ConvexityAdjustmentRow, ...] = ()

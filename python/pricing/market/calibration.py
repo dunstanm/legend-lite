@@ -5,7 +5,7 @@ A fit has three parts, each replaceable:
 - a :class:`MarketParamMap` sets named parameters to values, as market rows (a
   :class:`~pricing.market.params.MarketPatch`; the shared parameter layer is :mod:`pricing.market.params`);
 - a residual function prices the market and returns one residual vector PER SCENARIO, so the base point and
-  every bumped point of a Newton step are priced by ONE query (each bump is a scenario, as in the risk stencils);
+  every bumped point of a Newton step are priced by ONE query (each bump is a scenario, as in risk);
 - a solver (:class:`SquareNewtonSolver`, :class:`RegularizedGaussNewtonSolver`,
   :class:`ConstrainedAlmSsnSolver`) turns residuals and their Jacobian into a step.
 

@@ -55,3 +55,5 @@ itself imports `market`.
 `calibrate_xccy_basis_curve` is the same map with residuals in the collateral currency (`tradePvsInCcy`). Its
 quotes are named `MD_<NONCSA><CSA>_XCCY_QUOTE.<tenor>` and it returns the same `quote_jacobian`, checked against
 moving a basis quote and fitting again.
+
+The builder solves knot zero rates, a `QUAD_LOCAL` curve's like any other method's. It keeps a curve's other layers in the solve.

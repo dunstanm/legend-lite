@@ -21,17 +21,17 @@ function never fails. Asked a good key, an unknown scenario and an unknown curve
 | `MISSING_SCENARIO: scenario S` | no `PR_SCENARIO` row for the key's scenario |
 | `MISSING_CURVE_KNOTS: model M, scenario S, curve C` | the scenario's market holds no knots for the curve under the model |
 | `DUPLICATE_KEY: PR_SCENARIO S` | the scenario is loaded twice (its two rows could name different dates or markets) |
-| `CURVE_KNOT_INVALID: model M, scenario S, curve C` | the knots are out of order, not after the valuation date, non-finite or of mixed methods |
+| `CURVE_KNOT_INVALID: model M, scenario S, curve C` | the knots are out of order, not after the valuation date, non-finite or of mixed methods, or the layers' sum is not a finite discount factor |
 
 The keys must be distinct: the caller groups them first, as `pricing::curveDiscountFactors` does for any targets.
 
 ## Keyed by market
 
 A scenario names its market (`PR_SCENARIO.MARKET_ID`), and curve knots are keyed by `(MODEL_ID, MARKET_ID, CURVE_ID,
-KNOT_IDX)`. The lookup reads the key's scenario for its valuation date and its market, then reads that market's
+LAYER_ID, KNOT_IDX)`. The lookup reads the key's scenario for its valuation date and its market, then reads that market's
 knots directly. A curve's segments are therefore built once per market, however many scenarios (as-of times) name it,
 and the statement reads `PR_SCENARIO` once less than when the knots were reached through their join to the scenario
-(eight scans to seven).
+(nine scans to eight).
 
 ## Why a refusal is data
 
@@ -68,14 +68,14 @@ scenario. Step 1's window is over the cashflow table alone, and step 5 is a coun
 - The same test pins how many times the statement reads each table: the table's name directly after `FROM` or `JOIN`
   is one scan (a refusal's text that names the table is not), each under a ceiling per database, and a database with
   no ceiling fails the test. Measured on DuckDB, SQLite and H2 alike: six scans of `PR_CASHFLOW`, four of
-  `PR_CURVE_KNOT`, seven of `PR_SCENARIO`.
+  `PR_CURVE_KNOT`, eight of `PR_SCENARIO`.
 - `PricingRefusalTest` (Python) asserts the cashflow-naming refusal, the bare one from `run_pure_discount_factors`,
   and the `DUPLICATE_KEY` refusals (a cashflow key, a binding row, a scenario) with Python's own duplicate check
   switched off, so the database is the one asked.
 
 ## Cost
 
-The SQL grows: on DuckDB 46,507 to 47,306 bytes, and more on SQLite; the size pins move with a dated note. The refusal travels as a text
+The SQL grows: on DuckDB 52,628 to 53,481 bytes, and more on SQLite; the size pins move with a dated note. The refusal travels as a text
 column to where it is raised, and the key count is a window in a relation the statement writes more than once. Run time
 is not established: timed on DuckDB (100,000 to 400,000 cashflows, 1 to 20 scenarios) the same code varied between
 runs by more than the old and new differed.

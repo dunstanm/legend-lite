@@ -37,11 +37,12 @@ from pricing.market.data import (
     IndexBinding,
     MarketData,
     ScenarioRow,
-    VALID_INTERP_METHODS,
+    LAYER_INTERP_METHODS,
 )
 from pricing.market.names import market_name, tenor_label
 from pricing.market.param_maps import UniformCurveParamMap
 from pricing.market.symbols import (
+    BUMP_LAYER_ID,
     get_index_convention,
     DEFAULT_MODEL_ID,
     DEFAULT_PAYMENT_CALENDAR_BY_CCY,
@@ -440,7 +441,7 @@ def calibrate_curve(
         raise ValueError("quotes must be non-empty")
     norm_ccy = normalize_ccy(ccy)
     norm_csa = norm_ccy if csa is None else normalize_csa(csa)
-    if interp_method not in VALID_INTERP_METHODS:
+    if interp_method not in LAYER_INTERP_METHODS:
         raise ValueError(f"Unknown interp_method {interp_method!r}")
     b_rate = require_finite("bump_bp", bump_bp) * 1e-4
     if b_rate <= 0.0:
@@ -490,7 +491,9 @@ def calibrate_curve(
 
     if base_market is not None:
         for k in base_market.curve_knots:
-            if k.model_id == model_id and k.scenario_id == scenario_id and k.curve_id != curve_id:
+            # the curve's other layers (jumps, spreads) stay in the solve and in the result; only its BASE layer is
+            # replaced by the solved pillars (review B2, 2026-12-01)
+            if k.model_id == model_id and k.scenario_id == scenario_id and not (k.curve_id == curve_id and k.layer_id == BUMP_LAYER_ID):
                 bg_knots.append(k)
         for db in base_market.discount_bindings:
             target = active_disc if db.model_id == model_id else other_disc
@@ -581,7 +584,7 @@ def calibrate_curve(
         tuple(
             k
             for k in base_market.curve_knots
-            if not (k.model_id == model_id and k.scenario_id == scenario_id and k.curve_id == curve_id)
+            if not (k.model_id == model_id and k.scenario_id == scenario_id and k.curve_id == curve_id and k.layer_id == BUMP_LAYER_ID)
         )
         if base_market is not None
         else ()
@@ -735,10 +738,13 @@ def calibrate_xccy_basis_curve(
     if len(set(knot_dates)) != len(knot_dates):
         raise ValueError(f"XCCY basis quotes produced duplicate pillar dates: {knot_dates}")
 
+    # every knot of the scenario stays in the solve except the BASE layer of the curve being solved: the curve's
+    # other layers (jumps, spreads) are part of it and price alongside the solved pillars (review B2)
     bg_knots = [
         k
         for k in base_market.curve_knots
-        if k.model_id == model_id and k.scenario_id == scenario_id and k.curve_id != curve_id
+        if k.model_id == model_id and k.scenario_id == scenario_id
+        and not (k.curve_id == curve_id and k.layer_id == BUMP_LAYER_ID)
     ]
     active_disc: dict[tuple[str, str, str], DiscountBinding] = {}
     other_disc: dict[tuple[str, str, str], DiscountBinding] = {}

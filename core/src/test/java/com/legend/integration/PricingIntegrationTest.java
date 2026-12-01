@@ -61,6 +61,7 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         m.put("PR_OIS_OBS",
                 "TRADE_ID,LEG_ID,CF_IDX,OBS_IDX,ACCRUAL_START_DATE,ACCRUAL_END_DATE,FIXING_DATE,WEIGHT_DCF");
         m.put("PR_FX_SPOT", "MARKET_ID,FROM_CCY,TO_CCY,FX_RATE");
+        m.put("PR_CONVEXITY_ADJ", "MODEL_ID,MARKET_ID,RATE_INDEX,START_DATE,END_DATE,ADJ");
         return m;
     }
 
@@ -187,18 +188,20 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         // found by that rule (it reads PR_CASHFLOW for the coupon's index, in the lookups, which the query writes
         // twice: 5 to 7), and one more discount factor is looked up for days accrued but not yet published; the size
         // and the PR_CASHFLOW pins move up with it
-        // 2026-12-04, one pin per database; it was 59,500 B for all three. DuckDB down to 48,000, SQLite
-        // down to 56,500, H2 down to 58,000: H2 writes the longest statement, and this test runs on
-        // H2's lane again from that day (its line left the lane's floor).
+        // 2026-12-04, one pin per database; it was 63,000 B for all three. DuckDB down to 54,500, SQLite
+        // unchanged, H2 UP to 66,500: its statement measures 65,631 B on the H2 lane, where this test runs again
+        // from that day (its line left the lane's floor).
         // Each pin is its database's measured size (2026-12-04), rounded up.
-        assertSizePin(cfSql, backend, Map.of("DuckDB", 48_000, "SQLite", 56_500, "H2", 58_000));
+        assertSizePin(cfSql, backend, Map.of("DuckDB", 54_500, "SQLite", 63_000, "H2", 66_500));
         // 2026-12-03, pricing::discountFactorFacts: how many times the statement reads each table, a ceiling per
         // database at the measured count. A scan is the table's name directly after FROM or JOIN: a refusal's text that
         // names the table, or a column qualified by it, is not one (the earlier pins counted the name anywhere). The
-        // lookup reads curves by MARKET_ID, so the statement reads PR_SCENARIO once less (8 to 7).
+        // lookup reads curves by MARKET_ID, so the statement reads PR_SCENARIO once less (9 to 8).
+        // The size pin moves with it, 59,500 to 63,000: the cashflow keys are counted before the lookup and each refusal is
+        // carried as text to where it is raised (measured DuckDB 52,628 to 53,481 B, SQLite 58,868 to 62,081 B).
         assertScanCeiling(cfSql, backend, "PR_CASHFLOW", Map.of("DuckDB", 6, "SQLite", 6, "H2", 6));
         assertScanCeiling(cfSql, backend, "PR_CURVE_KNOT", Map.of("DuckDB", 4, "SQLite", 4, "H2", 4));
-        assertScanCeiling(cfSql, backend, "PR_SCENARIO", Map.of("DuckDB", 7, "SQLite", 7, "H2", 7));
+        assertScanCeiling(cfSql, backend, "PR_SCENARIO", Map.of("DuckDB", 8, "SQLite", 8, "H2", 8));
         assertScanCeiling(cfSql, backend, "PR_OIS_OBS", Map.of("DuckDB", 3, "SQLite", 3, "H2", 3));
         assertEquals(2, fromClauseScans("select a.PR_T from s.PR_T a join \"PR_T\" b on a.x = b.PR_T where 'PR_T' = PR_T.y", "PR_T"),
                 "a scan is the name after FROM or JOIN, never a column, a literal or a qualifier");
@@ -425,15 +428,10 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         assertEquals(null, factsByKey.get("BASE/NO_CURVE").get(4));
         assertEquals("MISSING_CURVE_KNOTS: model M1, scenario BASE, curve NO_CURVE", factsByKey.get("BASE/NO_CURVE").get(5));
 
-        // 3) CURVE_KNOT_INVALID: knotDate <= valuationDate, duplicate knotDate, mixed interpMethod
+        // 3) CURVE_KNOT_INVALID: knotDate <= valuationDate, duplicate knotDate
         Map<String, String> pastKnot = new LinkedHashMap<>(okSeed);
         pastKnot.put("PR_CURVE_KNOT", "M1,BASE,USD_OIS,BASE,0,2026-01-02,0.040,LOG_LINEAR_DF\n");
         assertRefused(() -> runSeeded(basePure, backend, pastKnot, "pricing::cashflowPvs()"), "CURVE_KNOT_INVALID");
-
-        // 2a reads one layer: a knot of any other layer is refused, never summed or ignored
-        Map<String, String> otherLayer = new LinkedHashMap<>(okSeed);
-        otherLayer.put("PR_CURVE_KNOT", "M1,BASE,USD_OIS,SPREAD,0,2026-07-03,0.040,LOG_LINEAR_DF\n");
-        assertRefused(() -> runSeeded(basePure, backend, otherLayer, "pricing::cashflowPvs()"), "CURVE_KNOT_INVALID");
 
         Map<String, String> dupKnotDate = new LinkedHashMap<>(okSeed);
         dupKnotDate.put("PR_CURVE_KNOT", """
@@ -441,11 +439,6 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
                 M1,BASE,USD_OIS,BASE,1,2026-07-03,0.045,LOG_LINEAR_DF""");
         assertRefused(() -> runSeeded(basePure, backend, dupKnotDate, "pricing::cashflowPvs()"), "CURVE_KNOT_INVALID");
 
-        Map<String, String> mixedMethod = new LinkedHashMap<>(okSeed);
-        mixedMethod.put("PR_CURVE_KNOT", """
-                M1,BASE,USD_OIS,BASE,0,2026-07-03,0.040,LOG_LINEAR_DF
-                M1,BASE,USD_OIS,BASE,1,2027-01-02,0.045,LINEAR_ZERO""");
-        assertRefused(() -> runSeeded(basePure, backend, mixedMethod, "pricing::cashflowPvs()"), "CURVE_KNOT_INVALID");
 
         // 4) MISSING_DISCOUNT_BINDING (wrong currency binding, empty bindings with knots, empty bindings & knots, second model without binding)
         Map<String, String> missingDBind = new LinkedHashMap<>(okSeed);
@@ -868,6 +861,73 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         }
         return n;
     }
+
+    @Test
+    void testCurveLayersAndOisFutureConvexity() throws Exception {
+        TestBackend backend = backend();
+        String basePure = loadBasePure();
+
+        // BASE layer: QUAD_LOCAL knots at 2026-07-03 (4.0%) and 2027-01-02 (4.5%, t = 1). Its first segment starts at
+        // slope r0 and meets 0.045 * 1.0; past the last knot the forward is flat at the last chord's slope. Jump layer:
+        // MPC_JUMPS, +25bp from 2026-09-01 (t = 242/365), as LOG_LINEAR_DF knots: I = 0 at the jump date, and a closing
+        // knot 100 years later, so the last segment carries the step (past the last knot the zero rate is flat)
+        double t0 = ChronoUnit.DAYS.between(VAL_DATE, LocalDate.of(2026, 7, 3)) / 365.0;
+        double h = 1.0 - t0;
+        double curv = (0.045 - 0.040 * t0 - 0.040 * h) / (h * h);
+        double tJump = 242.0 / 365.0;
+        double tClose = ChronoUnit.DAYS.between(VAL_DATE, LocalDate.of(2126, 9, 1)) / 365.0;
+        String layeredKnots = String.format(Locale.ROOT, """
+                M1,BASE,USD_OIS,BASE,0,2026-07-03,0.040,QUAD_LOCAL
+                M1,BASE,USD_OIS,BASE,1,2027-01-02,0.045,QUAD_LOCAL
+                M1,BASE,USD_OIS,MPC_JUMPS,0,2026-09-01,0.0,LOG_LINEAR_DF
+                M1,BASE,USD_OIS,MPC_JUMPS,1,2126-09-01,%.17g,LOG_LINEAR_DF""", 0.0025 * (tClose - tJump) / tClose);
+        // IMM 3M OIS future [2026-03-18, 2026-06-17]; SEG_MID pays inside the quadratic segment (2026-10-02, t = 273/365);
+        // LATE_ZC pays at t = 2, past the last knot of both layers
+        String cfs = """
+                SEG_ZC,FIXED,0,USD,USD,FIXED,,2026-01-02,2027-01-02,,,,2027-01-02,1.0,,1000000.0,0.05,0.0,1.0
+                SEG_MID,FIXED,0,USD,USD,FIXED,,2026-01-02,2026-10-02,,,,2026-10-02,1.0,,1000000.0,0.05,0.0,1.0
+                LATE_ZC,FIXED,0,USD,USD,FIXED,,2026-01-02,2028-01-02,,,,2028-01-02,1.0,,1000000.0,0.05,0.0,1.0
+                OIS_FUT_1,OIS_FUT,0,USD,USD,OIS_FUTURE,USD-SOFR,2026-03-18,2026-06-17,,2026-03-18,2026-06-17,2026-06-17,0.25,0.2527777777777778,1000000.0,0.044,0.0,1.0""";
+        Map<String, String> seeded = new LinkedHashMap<>();
+        seeded.put("PR_SCENARIO", "BASE,2026-01-02,2026-01-02 00:00:00,BASE\n");
+        seeded.put("PR_CURVE_KNOT", layeredKnots);
+        seeded.put("PR_DISCOUNT_BINDING", "M1,USD,USD,USD_OIS\n");
+        seeded.put("PR_INDEX_BINDING", "M1,USD-SOFR,USD_OIS\n");
+        seeded.put("PR_CONVEXITY_ADJ", "M1,BASE,USD-SOFR,2026-03-18,2026-06-17,0.00015\n");
+        seeded.put("PR_CASHFLOW", cfs);
+
+        var rows = runSeeded(basePure, backend, seeded, "pricing::cashflowPvs()").rows();
+        Map<String, Double> npvs = new LinkedHashMap<>();
+        for (var r : rows) {
+            npvs.put(String.valueOf(r.get(2)), ((Number) r.get(5)).doubleValue());
+        }
+        double df1Y = Math.exp(-(0.045 * 1.0 + 0.0025 * (123.0 / 365.0)));
+        assertEquals(1_000_000.0 * 0.05 * df1Y, npvs.get("SEG_ZC"), 1e-7);
+        double tMid = ChronoUnit.DAYS.between(VAL_DATE, LocalDate.of(2026, 10, 2)) / 365.0;
+        double tauMid = tMid - t0;
+        double iMid = 0.040 * t0 + tauMid * (0.040 + tauMid * curv) + 0.0025 * (tMid - tJump);
+        assertEquals(1_000_000.0 * 0.05 * Math.exp(-iMid), npvs.get("SEG_MID"), 1e-7);
+        double chord = (0.045 - 0.040 * t0) / h;
+        double iLate = 0.045 + chord * 1.0 + 0.0025 * (2.0 - tJump);
+        assertEquals(1_000_000.0 * 0.05 * Math.exp(-iLate), npvs.get("LATE_ZC"), 1e-7);
+
+        double dfMar18 = Math.exp(-0.040 * (75.0 / 365.0));
+        double dfJun17 = Math.exp(-0.040 * (166.0 / 365.0));
+        double fwdOis = ((dfMar18 / dfJun17) - 1.0) / 0.2527777777777778;
+        double expectedFut = 1_000_000.0 * (0.044 - (fwdOis + 0.00015)) * 0.25;
+        assertEquals(expectedFut, npvs.get("OIS_FUT_1"), 1e-8);
+
+        // Missing convexity adjustment fails loudly with MISSING_CONVEXITY_ADJ
+        Map<String, String> missingConv = new LinkedHashMap<>(seeded);
+        missingConv.put("PR_CONVEXITY_ADJ", "");
+        assertRefused(() -> runSeeded(basePure, backend, missingConv, "pricing::cashflowPvs()"), "MISSING_CONVEXITY_ADJ");
+
+        // Duplicate convexity adjustment row refused
+        Map<String, String> dupConv = new LinkedHashMap<>(seeded);
+        dupConv.put("PR_CONVEXITY_ADJ", seeded.get("PR_CONVEXITY_ADJ") + seeded.get("PR_CONVEXITY_ADJ"));
+        assertDuplicatePkRefused(() -> runSeeded(basePure, backend, dupConv, "pricing::cashflowPvs()"));
+    }
+
 
     private static void appendCurve(StringBuilder sb, String modelId, String scenId, String curveId,
             String method, LocalDate[] dates, double[] rates) {

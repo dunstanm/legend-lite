@@ -16,6 +16,7 @@ Start with the [design tenets](DESIGN_TENETS.md). These pages describe the code 
 | [architecture/engines_and_risk.md](architecture/engines_and_risk.md) | Named parameters and the one sensitivity engine |
 | [architecture/calibration.md](architecture/calibration.md) | The one calibration engine: parameter maps, residuals priced by the database |
 | [architecture/performance.md](architecture/performance.md) | How long a fit and a book's risk take on DuckDB and ClickHouse |
+| [architecture/curves.md](architecture/curves.md) | Curve layers, left-only interpolation, bumps |
 | [testing.md](testing.md) | What runs where |
 
 The project's exports and behaviour notes are in [`projects/pricing/MANIFEST.md`](../../../projects/pricing/MANIFEST.md).
