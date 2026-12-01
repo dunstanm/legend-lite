@@ -8,6 +8,7 @@ from pricing.risk.sensitivities import (
     chain_to_inputs,
     parallel_direction,
     run_sensitivities,
+    sensitivities_from_gradients,
     unit_directions,
 )
 
@@ -24,5 +25,6 @@ __all__ = [
     "run_book_sensitivities",
     "run_risk_report",
     "run_sensitivities",
+    "sensitivities_from_gradients",
     "unit_directions",
 ]

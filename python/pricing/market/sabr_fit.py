@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from pricing.engines.pure_runner import run_pure_sabr_quote_vols
+from pricing.engines.pure_runner import run_pure_sabr_quote_vol_grads, run_pure_sabr_quote_vols
 from pricing.market.calibration import ConstrainedAlmSsnSolver, FitResult, MarketFitter
 from pricing.market.data import MarketData, SabrQuoteRow, ScenarioRow
 from pricing.market.names import market_name, param_name
@@ -85,8 +85,15 @@ def fit_sabr_slice_result(
     slice_label: str = "SLICE",
     initial: tuple[float, float, float] | None = None,
     pricing_dir: Path | None = None,
+    jacobian: str = "bumped",
 ) -> FitResult:
-    """Fit ``(alpha, rho, nu)`` to normal-vol quotes at ``strikes``; the full engine result, parameters by name."""
+    """Fit ``(alpha, rho, nu)`` to normal-vol quotes at ``strikes``; the full engine result, parameters by name.
+
+    ``jacobian="bumped"`` prices one bumped scenario per parameter beside the base point; ``"derived"`` prices the
+    base point alone and reads the Jacobian the compiler derived from the kernel (``pricing::sabrQuoteVolGrads()``).
+    """
+    if jacobian not in ("bumped", "derived"):
+        raise ValueError(f"jacobian must be 'bumped' or 'derived', got {jacobian!r}")
     if len(strikes) != len(target_vols) or len(strikes) < 3:
         raise ValueError("a SABR slice needs at least three strikes, each with a quoted vol")
     targets = [require_finite("target_vol", v) for v in target_vols]
@@ -104,10 +111,22 @@ def fit_sabr_slice_result(
         vols = run_pure_sabr_quote_vols(market, pricing_dir=pricing_dir)
         return {sid: [(vols[(sid, qid)] - t) / scale for qid, t in zip(pm.quote_ids, targets)] for sid in scenario_ids}
 
+    def derived(market: MarketData, scenario_id: str) -> tuple[list[float], list[dict[str, float]]]:
+        got = run_pure_sabr_quote_vol_grads(market, pricing_dir=pricing_dir)
+        a_id, r_id, n_id = pm.param_ids
+        res: list[float] = []
+        rows: list[dict[str, float]] = []
+        for qid, t in zip(pm.quote_ids, targets):
+            vol, d = got[(scenario_id, qid)]
+            res.append((vol - t) / scale)
+            rows.append({a_id: d["alpha"] / scale, r_id: d["rho"] / scale, n_id: d["nu"] / scale})
+        return res, rows
+
     base = MarketData(scenarios=(ScenarioRow("FIT", _ANY_DATE),), curve_knots=(), discount_bindings=())
-    return MarketFitter(pm, solver=ConstrainedAlmSsnSolver(tol=1e-11, max_iter=60), bump=1e-7).fit(
-        base, residuals, scenario_id="FIT"
-    )
+    fitter = MarketFitter(pm, solver=ConstrainedAlmSsnSolver(tol=1e-11, max_iter=60), bump=1e-7)
+    if jacobian == "derived":
+        return fitter.fit(base, derivative=derived, scenario_id="FIT")
+    return fitter.fit(base, residuals, scenario_id="FIT")
 
 
 def fit_sabr_slice(

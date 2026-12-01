@@ -130,6 +130,34 @@ def run_sensitivities(
     return Sensitivities(h, 1 + len(moves), base, delta, gamma, cross)
 
 
+def sensitivities_from_gradients(
+    base: Mapping[Any, float],
+    gradients: Mapping[Any, Mapping[str, float]],
+    *,
+    directions: Sequence[Direction],
+) -> Sensitivities:
+    """The first derivatives :func:`run_sensitivities` reports, from derivatives the pricing query derived itself.
+
+    ``gradients[key][param_id]`` is d(value)/d(parameter) from ONE scenario (``meta::legend::lite::vjp`` over the
+    pricing code). A direction's delta is its weights over those: no market is moved and no scenario is added,
+    however many parameters there are. Second derivatives are not derived yet, so ``gamma`` and ``cross_gamma`` are
+    empty; a parameter a direction names and the gradient lacks is refused, never read as zero.
+    """
+    names = [d.name for d in directions]
+    if len(set(names)) != len(names):
+        raise ValueError("direction names must be unique")
+    delta: dict[Any, dict[str, float]] = {}
+    for key in base:
+        grad = gradients[key]
+        delta[key] = {}
+        for d in directions:
+            missing = sorted(set(d.weights) - set(grad))
+            if missing:
+                raise KeyError(f"direction {d.name!r} names parameters with no derived gradient: {missing}")
+            delta[key][d.name] = sum(w * grad[p] for p, w in d.weights.items())
+    return Sensitivities(0.0, 1, {k: float(v) for k, v in base.items()}, delta, {k: {} for k in base}, {k: {} for k in base})
+
+
 def chain_to_inputs(
     delta: Mapping[str, float],
     jacobian: Mapping[str, Mapping[str, float]],

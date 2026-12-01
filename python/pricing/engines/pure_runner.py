@@ -42,6 +42,10 @@ _SABR_QUOTE_VOLS_QUERY = """
     |pricing::sabrQuoteVols()->from(pricing::Mapping, pricing::DuckDbRuntime)
 """
 
+_SABR_QUOTE_VOL_GRADS_QUERY = """
+    |pricing::sabrQuoteVolGrads()->from(pricing::Mapping, pricing::DuckDbRuntime)
+"""
+
 _PORTFOLIO_NPVS_QUERY = """
     |pricing::portfolioNpvs()->from(pricing::Mapping, pricing::DuckDbRuntime)
 """
@@ -634,6 +638,33 @@ def run_pure_sabr_quote_vols(market: MarketData, *, pricing_dir: Path | None = N
     finally:
         frames.close()
     return {(str(r["scenarioId"]), str(r["quoteId"])): float(r["vol"]) for r in result}
+
+
+def run_pure_sabr_quote_vol_grads(
+    market: MarketData, *, pricing_dir: Path | None = None
+) -> dict[tuple[str, str], tuple[float, dict[str, float]]]:
+    """Evaluate ``pricing::sabrQuoteVolGrads()``: ``{(scenario_id, quote_id): (vol, {"alpha", "rho", "nu": d vol})}``.
+
+    The derivatives are the compiler's (``meta::legend::lite::vjp`` over the kernel that prices), from the one query.
+    """
+    _require_unique(market.sabr_quotes, lambda q: (q.scenario_id, q.quote_id), "PR_SABR_QUOTE")
+    plan, schemas = _get_plan("sabr_quote_vol_grads", _SABR_QUOTE_VOL_GRADS_QUERY, pricing_dir=pricing_dir)
+    frames = ll.Frames()
+    try:
+        frames.register(
+            "PR_SABR_QUOTE", _rows_to_table((q.to_record() for q in market.sabr_quotes), schemas["PR_SABR_QUOTE"])
+        )
+        with frames.serving():
+            result = _run(frames, plan, pricing_dir=pricing_dir)
+    finally:
+        frames.close()
+    return {
+        (str(r["scenarioId"]), str(r["quoteId"])): (
+            float(r["vol"]),
+            {"alpha": float(r["dAlpha"]), "rho": float(r["dRho"]), "nu": float(r["dNu"])},
+        )
+        for r in result
+    }
 
 
 def run_pure_portfolio_npvs(

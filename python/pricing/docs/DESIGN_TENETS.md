@@ -53,7 +53,8 @@ No second formula computes risk. A sensitivity is either:
 - an automatically derived analytic derivative of the pricing code, managed generically, so it needs no maintenance.
 
 Bumping costs one scenario per input, so it does not scale to models with many inputs; the derived derivative is the
-road for those. This commit has the first road only.
+road for those. The second road exists for parameters on the priced row (see
+[differentiation](architecture/differentiation.md)); it is not ruled, and bumping remains the default.
 
 Either way a sensitivity is to a *named parameter*, through one engine (see [risk](architecture/engines_and_risk.md)).
 

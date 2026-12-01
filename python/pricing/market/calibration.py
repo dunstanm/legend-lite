@@ -42,6 +42,9 @@ from pricing.maths.solvers import (
 # residuals(market, scenario_ids) -> {scenario_id: residual vector}: one pricing run for all the scenarios
 ScenarioResiduals = Callable[[MarketData, Sequence[str]], Mapping[str, Sequence[float]]]
 Evaluate = Callable[[Sequence[float]], tuple[list[float], list[list[float]]]]
+# derivative(market, scenario_id) -> (residuals, one {param id: d residual / d param} per residual): the residuals of
+# ONE scenario with their derivatives, as the compiler derives them from the pricing code (meta::legend::lite::vjp)
+DerivedResiduals = Callable[[MarketData, str], tuple[Sequence[float], Sequence[Mapping[str, float]]]]
 
 
 def each_scenario(fn: Callable[[MarketData], Sequence[float]], scenario_id: str = "BASE") -> ScenarioResiduals:
@@ -540,19 +543,26 @@ class MarketFitter:
     def fit(
         self,
         base_market: MarketData,
-        residuals: ScenarioResiduals,
+        residuals: ScenarioResiduals | None = None,
         *,
         model_id: str = DEFAULT_MODEL_ID,
         scenario_id: str = "BASE",
         weights: Sequence[float] | None = None,
         initial_params: Sequence[float] | None = None,
+        derivative: DerivedResiduals | None = None,
     ) -> FitResult:
         """Solve for the parameters whose market makes ``residuals`` vanish (or least, under penalties).
 
         Each evaluation writes the base point into ``scenario_id`` and one forward-bumped point per parameter into
         its own scenario (a copy of the base scenario's other rows), and prices them all in one ``residuals`` call.
         Only ``scenario_id`` is priced; the market's other scenarios return untouched in the result.
+
+        With ``derivative`` in place of ``residuals`` there are no bumped points: each evaluation prices the base
+        scenario alone and takes the Jacobian from the derivative the query itself returns. Either way the solver,
+        the constraints and what the fit leaves for risk are the same.
         """
+        if (residuals is None) == (derivative is None):
+            raise ValueError("give residuals (bumped scenarios) or derivative (a derived Jacobian), not both")
         pm = self.param_map
         x0 = tuple(initial_params) if initial_params is not None else pm.initial_guess
         dim = len(pm.param_ids)
@@ -567,7 +577,7 @@ class MarketFitter:
         all_penalties = tuple(pm.default_penalties()) + self.extra_penalties
 
         work = restrict_to_scenario(base_market, scenario_id)
-        bump_ids = [f"{scenario_id}__FIT_{j}" for j in range(dim)]
+        bump_ids = [f"{scenario_id}__FIT_{j}" for j in range(dim)] if derivative is None else []
         h = self.bump
         runs = 0
         last: tuple[tuple[float, ...], tuple[list[float], list[list[float]]]] | None = None
@@ -611,6 +621,23 @@ class MarketFitter:
             if last is not None and last[0] == key:
                 return last[1]
             runs += 1
+            if derivative is not None:
+                try:
+                    market = pm.build_patch(model_id=model_id, scenario_id=scenario_id, params=key).apply_to(work)
+                    got, rows = derivative(market, scenario_id)
+                except ValueError as exc:
+                    raise refused(key, exc) from exc
+                r0 = finite_residuals(key, got)
+                if len(rows) != len(r0):
+                    raise ValueError(f"derivative returned {len(rows)} Jacobian rows for {len(r0)} residuals")
+                # a parameter the derivative does not report is refused (KeyError), never read as zero
+                try:
+                    jac = [[require_finite(f"jacobian[{i}][{pid}]", float(row[pid])) for pid in pm.param_ids] for i, row in enumerate(rows)]
+                except ValueError as exc:
+                    raise refused(key, exc) from exc
+                last = (key, (r0, jac))
+                return r0, jac
+            assert residuals is not None
             by_scenario = priced(key)
             r0 = finite_residuals(key, by_scenario[scenario_id])
             jac = [[0.0] * dim for _ in r0]

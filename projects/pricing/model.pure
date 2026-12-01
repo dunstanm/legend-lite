@@ -3135,6 +3135,51 @@ pricing::sabrQuoteVols(): meta::pure::metamodel::relation::Relation<(
       ->distinct();
 }
 
+function {meta::pure::profiles::doc.doc = 'SABR normal vols of PR_SABR_QUOTE rows with their derivatives to alpha, rho and nu, derived by the compiler from pricing::sabrNormalVol (meta::legend::lite::vjp): no second formula. Fails by name as sabrQuoteVols does.'}
+pricing::sabrQuoteVolGrads(): meta::pure::metamodel::relation::Relation<(
+   scenarioId:String[1],
+   quoteId:String[1],
+   vol:Float[1],
+   dAlpha:Float[1],
+   dRho:Float[1],
+   dNu:Float[1]
+)>[1]
+{
+   pricing::PrSabrQuote.all()
+      ->project(~[
+         scenarioId: q | $q.scenarioId,
+         quoteId: q | $q.quoteId,
+         fwdRate: q | $q.fwdRate,
+         strike: q | $q.strike,
+         effExpiryT: q | $q.effExpiryT,
+         alpha: q | $q.alpha,
+         beta: q | $q.beta,
+         rho: q | $q.rho,
+         nu: q | $q.nu
+      ])
+      ->extend(over(~[scenarioId, quoteId]), ~rowCnt: {p, w, r | 1}: y | $y->sum())
+      ->meta::legend::lite::vjp(
+         ~vol: r | pricing::sabrNormalVol($r.fwdRate, $r.strike, $r.effExpiryT, $r.alpha, $r.beta, $r.rho, $r.nu),
+         ~[alpha, rho, nu]
+      )
+      ->project(~[
+         scenarioId: x | $x.scenarioId,
+         quoteId: x | $x.quoteId,
+         vol: x | if(
+            $x.rowCnt->toOne() > 1,
+            |if(fail('DUPLICATE_KEY: SABR quote ' + $x.quoteId + ', scenario ' + $x.scenarioId), |0.0, |0.0),
+            |if(
+               $x.vol->isNotEmpty() && pricing::isFinite($x.vol->toOne()->cast(@Float)) && ($x.vol->toOne() >= 0.0),
+               |$x.vol->toOne()->cast(@Float),
+               |if(fail('VOL_DOMAIN_INVALID: SABR quote ' + $x.quoteId + ', scenario ' + $x.scenarioId), |0.0, |0.0)
+            )
+         ),
+         dAlpha: x | $x.d_alpha->toOne()->cast(@Float),
+         dRho: x | $x.d_rho->toOne()->cast(@Float),
+         dNu: x | $x.d_nu->toOne()->cast(@Float)
+      ]);
+}
+
 function {meta::pure::profiles::doc.doc = 'Portfolio NPVs at grain (modelId, scenarioId, ccy, csa): every linear cashflow and every swaption, summed by the database (a total is a value, so Python never adds it up)'}
 pricing::portfolioNpvs(): meta::pure::metamodel::relation::Relation<(
    modelId:String[1],

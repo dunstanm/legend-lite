@@ -150,6 +150,7 @@ from pricing.risk.sensitivities import (
     chain_to_inputs,
     parallel_direction,
     run_sensitivities,
+    sensitivities_from_gradients,
     unit_directions,
 )
 from pricing.market.sabr_fit import SabrSliceParamMap, fit_sabr_slice, fit_sabr_slice_result
@@ -290,6 +291,7 @@ __all__ = [
     "run_pure_trade_pvs_in_ccy",
     "run_risk_report",
     "run_sensitivities",
+    "sensitivities_from_gradients",
     "sabr_param_map",
     "sensitivity_name",
     "tenor_label",

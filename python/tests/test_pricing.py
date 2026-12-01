@@ -2438,6 +2438,49 @@ class SabrSwaptionTest(unittest.TestCase):
         self.assertLessEqual(abs(bounded.params[1]), 0.999 + 1e-9)
         self.assertGreater(bounded.params[0], 0.0)
 
+    def test_derived_derivatives_fit_and_risk_match_bumped_scenarios(self) -> None:
+        # the compiler derives d(vol)/d(alpha, rho, nu) from the kernel that prices (meta::legend::lite::vjp); the
+        # same engine fits with that Jacobian and the same risk result is filled from it, with no bumped scenario
+        from pricing import Direction, run_sensitivities, sensitivities_from_gradients, unit_directions
+        from pricing.engines.pure_runner import run_pure_sabr_quote_vol_grads, run_pure_sabr_quote_vols
+
+        fwd, t_eff = 0.042, 1.0
+        strikes = [0.025, 0.030, 0.036, 0.042, 0.048, 0.054, 0.060]
+        quotes = [0.00905, 0.00842, 0.00790, 0.00768, 0.00781, 0.00815, 0.00866]  # a smile no SABR meets exactly
+        kw = dict(beta=0.5, subject="USD_SABR", slice_label="1Y")
+        bumped = fit_sabr_slice_result(fwd, t_eff, strikes, quotes, **kw)
+        derived = fit_sabr_slice_result(fwd, t_eff, strikes, quotes, jacobian="derived", **kw)
+        self.assertTrue(bumped.converged and derived.converged)
+        for b, d in zip(bumped.params, derived.params):
+            self.assertAlmostEqual(b, d, places=6)
+        self.assertEqual(len(derived.jacobian), len(strikes))
+        with self.assertRaises(ValueError):
+            fit_sabr_slice_result(fwd, t_eff, strikes, quotes, jacobian="guess", **kw)
+
+        # risk of every quote's model vol to the fitted parameters: bumped scenarios against the derived gradient
+        shifter = derived.shifter()
+        pm = derived.param_map
+
+        def quote_vols(market, scenario_ids):
+            vols = run_pure_sabr_quote_vols(market)
+            return {sid: {qid: vols[(sid, qid)] for qid in pm.quote_ids} for sid in scenario_ids}
+
+        directions = (*unit_directions(shifter), Direction("ALPHA_AND_NU", {derived.param_ids[0]: 1.0, derived.param_ids[2]: 0.5}))
+        by_bumps = run_sensitivities(shifter, derived.market_data, quote_vols, directions=directions, scenario_id="FIT", bump=1e-6)
+        self.assertEqual(by_bumps.scenario_count, 1 + 2 * 4)
+        got = run_pure_sabr_quote_vol_grads(derived.market_data)
+        a_id, r_id, n_id = derived.param_ids
+        base = {qid: got[("FIT", qid)][0] for qid in pm.quote_ids}
+        grads = {qid: {a_id: got[("FIT", qid)][1]["alpha"], r_id: got[("FIT", qid)][1]["rho"], n_id: got[("FIT", qid)][1]["nu"]} for qid in pm.quote_ids}
+        by_derivative = sensitivities_from_gradients(base, grads, directions=directions)
+        self.assertEqual(by_derivative.scenario_count, 1)
+        for qid in pm.quote_ids:
+            self.assertAlmostEqual(by_derivative.base[qid], by_bumps.base[qid], places=14)
+            for d in directions:
+                self.assertAlmostEqual(by_derivative.delta[qid][d.name], by_bumps.delta[qid][d.name], places=7)
+        with self.assertRaises(KeyError):
+            sensitivities_from_gradients(base, grads, directions=(Direction("X", {"MP_USD_SABR_BETA.1Y": 1.0}),))
+
     def test_sabr_swaptions_end_to_end_and_refusals(self) -> None:
         val_date = dt.date(2026, 1, 2)
         val_ts = to_utc_datetime(val_date, "NY_1000")
