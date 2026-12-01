@@ -1,0 +1,53 @@
+# Calibration
+
+## One engine (`market/calibration.py`)
+
+A fit has three replaceable parts:
+
+| Part | What it is |
+| --- | --- |
+| a parameter map (`MarketParamMap`) | turns a parameter vector into market rows (a `MarketPatch`) |
+| a residual function | prices a market and returns one residual vector per scenario |
+| a solver | square Newton, regularised Gauss-Newton, or constrained (augmented Lagrangian, semismooth Newton) |
+
+`MarketFitter.fit` writes the base point into the fit's scenario and one forward-bumped point per parameter into its own
+scenario, then calls the residual function once: one pricing query per iteration, however many parameters. It picks the
+solver from the problem (constraints, penalties, or a square system). Only the fit's scenario is priced; the market's
+other scenarios come back untouched. The engine imports no pricing code: the residual function is the caller's.
+
+A trial point the pricer refuses, or whose residual (at the point or at a bump of it) is not a number, stops the fit with a `CalibrationError`: a
+Newton step that leaves the region where the market prices is the fit diverging, and the pricer's refusal alone names
+a market row, not the fit. The error names the trial point by parameter id (`e.params`), the pricing run it was
+reached on (`e.pricing_run`; the first is the starting point, reported as a fit that could not start), and carries the
+pricer's refusal as its cause. It is a `RuntimeError`, as a fit that does not converge is. Any `ValueError` from
+pricing the point is read as a refusal (the database's, Python's before a table is loaded, or a row the map could
+not write), so a mistake in a residual function that raises one is reported the same way, its cause attached.
+
+LU's singularity test is relative: a pivot is zero below `n * eps *` the smaller of the largest entry of its row and
+of its column. An absolute floor refused a well-conditioned Jacobian of small entries and accepted a rank-deficient
+one of large entries, whose leftover pivot is rounding; one scale for the whole matrix would refuse a regular system
+whose rows or columns differ in scale (a constrained fit's KKT matrix under weights of 1/bp^2). `accumulate_normal_equations` (the Gauss-Newton `H` and `g`, with weights, penalties and
+damping) is public, for a solver written outside the module.
+
+Parameters are keyed by name (see [naming](naming.md)); a map composes with others through `CompositeParamMap`.
+`maths/solvers.py` is standard-library only (LU, regularised least squares, the constrained quadratic solver, active-set
+sensitivities).
+
+## Curves from quotes (`market/curve_builder.py`)
+
+Each quote (deposit, interest-rate swap, overnight-index swap) is expanded into ordinary cashflow rows. The curve's knot
+zero rates are a `UniformCurveParamMap`; the residuals are the quotes' PVs over notional from `pricing::cashflowPvs()`.
+`calibrate_curve` is that map and that residual handed to the engine, plus the binding rules:
+
+- a calibrated curve reprices its quotes through the same query that prices trades (PT1);
+- bindings and curves of other models are left out of the solve and merged back afterwards; a base scenario with a
+  conflicting valuation date is refused;
+- a term index with no binding is refused: it is never bound to the curve being solved.
+
+A quote is market data with a name (`MD_USD_OIS_QUOTE.5Y`). The result carries `quote_jacobian`,
+d(knot)/d(quote) by name: a quote's residual moves with its own rate alone, so one more pricing run of the quotes with
+their rates moved gives d(residual)/d(quote) (`own_quote_derivatives`), and `FitResult.input_jacobian` gives the rest.
+The builder names only the tables it writes; every other table of the caller's market returns as it came.
+
+The fitters that price live in `market/` but are not imported by the package's `__init__`, because the pricing engine
+itself imports `market`.

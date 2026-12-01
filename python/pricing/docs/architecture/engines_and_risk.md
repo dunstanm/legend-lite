@@ -37,3 +37,23 @@ the same shape.
 `run_risk_report` is that engine over `CurveZeroRateMap` for cashflow trades, in desk units (per basis point): PV,
 parallel DV01 and gamma, key-rate DV01 keyed by parameter name, cross gamma. An unknown curve or model is refused; it
 would otherwise report zero risk.
+
+## Two levels of risk
+
+Risk is reported at two levels:
+
+| Level | Sensitivity to | From |
+| --- | --- | --- |
+| model parameters | fitted knots (`MP_...`) | the engine above |
+| market data | the quotes the model was fitted to (`MD_...`) | `chain_to_inputs(knot_risk, quote_jacobian)` |
+
+A calibration returns `quote_jacobian[MP_...][MD_...]`, d(parameter)/d(quote), from the solve's own Jacobian and one
+more pricing run (see [calibration](calibration.md)). `chain_to_inputs` is the chain rule over names.
+
+*Checked by:* `test_quote_risk_is_knot_risk_through_the_calibration_jacobian`, against moving each quote and fitting
+again.
+
+Any fit serves both levels. `FitResult.shifter()` gives the fitted parameters as a `ParamShifter`, whatever map
+set them, so the engine above moves them by name; `FitResult.input_jacobian(names, d_residual)` turns
+d(residual)/d(input) into d(parameter)/d(input) with the solver's own sensitivity (the implicit function theorem for a
+square fit, the active-set system under penalties or constraints).

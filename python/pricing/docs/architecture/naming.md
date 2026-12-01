@@ -38,3 +38,5 @@ an expiry's tenor is from the valuation date; a quote's is from its effective da
 read as one tenor are refused (`pillar_labels`), not merged. Below a week the count is of business days, so the next business day is `1B` on a Friday as on a Monday (weekdays,
 unless a calendar's own test is passed for its holidays). Limit: a dated pillar (a meeting, a futures expiry) has no
 tenor; give it its own name (`param_ids`).
+
+Every parameter of a parameter map is named this way, and the calibration engine refuses one that is not.

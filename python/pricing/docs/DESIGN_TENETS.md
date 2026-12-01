@@ -18,6 +18,8 @@ A value that can differ from row to row is computed by the database.
 Python does what is not a valuation: it rolls contract terms into rows (dates, year fractions), loads tables, runs
 plans and reads results.
 
+A calibration solver runs in Python, but every residual it sees is priced by the database (PT1).
+
 ## PT3 Contract rows carry no model
 
 A cashflow row holds adjusted dates, year fractions, currency, collateral (`CSA`) and index. It holds no valuation date,
@@ -63,13 +65,27 @@ whether or not its fixing is known yet. A fixing is read from its fixing time an
 
 Expected values come from closed forms worked in the test, not from the code under test.
 
+`python/tests/oracle.py` is a second implementation of the same rules. It catches a translation error between the
+rules and the SQL; it cannot catch a wrong rule, so it never replaces a hand-computed pin.
+
 ## PT9 SQL size is bounded
 
 The compiled SQL of the main valuation query has a byte ceiling per dialect. A ceiling moves only with a dated note
 saying what grew it (`test_multi_dialect_sql_compilation_and_sizes`).
+
+## PT11 One calibration engine
+
+A market object is fitted by describing its parameters (a `MarketParamMap`) and its residuals to one engine
+(`MarketFitter`). The engine prices the base point and every bumped point of a step in one query, each bump a scenario.
+No fitter has a solve loop of its own. See [calibration](architecture/calibration.md).
+
+*Checked by:* `test_one_run_per_iteration_and_other_scenarios_untouched`, and the 30-pillar fit asserting one pricing run
+per iteration.
 
 ## PT12 Everything has a name
 
 Every market-data value and every model parameter is keyed by one string with regular splits
 (`MD_USD_OIS_QUOTE.5Y`, `MP_USD_OIS_ZERO.5Y`), so tables, snapshots, risk reports and Jacobians need no schema
 per kind. The role prefix says which side of a model a value is on. See [naming](architecture/naming.md).
+
+The calibration engine refuses a parameter whose id is not a model-parameter name.

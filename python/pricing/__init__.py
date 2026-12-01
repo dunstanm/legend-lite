@@ -2,6 +2,14 @@
 
 from __future__ import annotations
 
+from pricing.market.curve_builder import (
+    CalibrationQuote,
+    CalibrationResult,
+    DepositQuote,
+    OisQuote,
+    SwapQuote,
+    calibrate_curve,
+)
 from pricing.dates.calendars import (
     BDConvention,
     Calendar,
@@ -28,6 +36,13 @@ from pricing.instruments.rates import (
     expand_swap_to_cashflows,
 )
 from pricing.instruments.rows import CashflowRow, OisObsRow
+from pricing.market.calibration import (
+    CalibrationError,
+    FitResult,
+    MarketFitter,
+    MarketParamMap,
+    each_scenario,
+)
 from pricing.market.data import (
     CurveKnot,
     DfTarget,
@@ -51,7 +66,7 @@ from pricing.market.symbols import (
     proj_curve_symbol,
     resolve_swap_freqs,
 )
-from pricing.market.param_maps import CurveZeroRateMap
+from pricing.market.param_maps import CurveZeroRateMap, UniformCurveParamMap
 from pricing.market.params import MarketPatch, ParamShifter
 from pricing.risk.curve_report import CrossPair, RiskReport, TradeRisk, cashflow_pv_values, run_risk_report
 from pricing.risk.sensitivities import (
@@ -66,7 +81,6 @@ from pricing.risk.sensitivities import (
 __all__ = [
     "CurveZeroRateMap",
     "Direction",
-    "MarketPatch",
     "ParamShifter",
     "Sensitivities",
     "chain_to_inputs",
@@ -83,12 +97,22 @@ __all__ = [
     "pillar_labels",
     "sensitivity_name",
     "tenor_label",
+    "CalibrationError",
+    "FitResult",
+    "MarketFitter",
+    "MarketParamMap",
+    "MarketPatch",
+    "UniformCurveParamMap",
+    "each_scenario",
     "BDConvention",
     "Calendar",
+    "CalibrationQuote",
+    "CalibrationResult",
     "CashflowRow",
     "CrossPair",
     "CurveKnot",
     "DEFAULT_MODEL_ID",
+    "DepositQuote",
     "DfTarget",
     "DiscountBinding",
     "FixingRow",
@@ -96,6 +120,7 @@ __all__ = [
     "JointCalendar",
     "MarketData",
     "OisObsRow",
+    "OisQuote",
     "OisSwapSpec",
     "PricingRefusal",
     "RATE_INDEX_CONVENTIONS",
@@ -103,6 +128,7 @@ __all__ = [
     "RiskReport",
     "ScenarioRow",
     "SchedulePeriod",
+    "SwapQuote",
     "SwapSpec",
     "TableCalendar",
     "TradeRisk",
@@ -111,6 +137,7 @@ __all__ = [
     "build_leg_schedule",
     "build_unadjusted_dates",
     "calendars_from_cc_tables",
+    "calibrate_curve",
     "default_day_counts_for_ccy",
     "default_ois_index",
     "default_term_index",

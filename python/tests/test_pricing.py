@@ -8,6 +8,7 @@ import math
 import unittest
 from pathlib import Path
 
+from oracle import oracle_cashflow_pvs, oracle_discount_factor
 from pricing import (
     CurveZeroRateMap,
     Direction,
@@ -20,18 +21,22 @@ from pricing import (
     CashflowRow,
     CurveKnot,
     DEFAULT_MODEL_ID,
+    DepositQuote,
     DfTarget,
     DiscountBinding,
     FixingRow,
     IndexBinding,
     JointCalendar,
     MarketData,
+    OisQuote,
     OisSwapSpec,
     ScenarioRow,
+    SwapQuote,
     SwapSpec,
     add_months,
     build_leg_schedule,
     calendars_from_cc_tables,
+    calibrate_curve,
     discount_curve_symbol,
     expand_ois_swap_to_cashflows,
     expand_swap_to_cashflows,
@@ -45,8 +50,9 @@ from pricing import (
     year_fraction,
     cashflow_pv_values,
     parallel_direction,
+    add_tenor,
 )
-from pricing.engines.pure_runner import compile_pricing_sql
+from pricing.engines.pure_runner import _CASHFLOW_PVS_QUERY, _get_plan, compile_pricing_sql
 from pricing.instruments.rows import CashflowRow
 from pricing.tools.holiday_rules import generate_cc_tables
 
@@ -59,7 +65,7 @@ class PricingBoundaryGuardsTest(unittest.TestCase):
         py_files = sorted(p for p in pricing_root.rglob("*.py") if p.is_file())
         self.assertGreater(len(py_files), 5)
 
-        banned_modules = {"duckdb", "sqlite3"}
+        banned_modules = {"duckdb", "sqlite3", "oracle", "tests"}
         for path in py_files:
             rel = path.relative_to(pricing_root)
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
@@ -78,6 +84,7 @@ class PricingBoundaryGuardsTest(unittest.TestCase):
                     mod = node.module or ""
                     top = mod.split(".")[0]
                     self.assertNotIn(top, banned_modules, f"Banned import from {mod} in {rel}")
+                    self.assertNotIn("oracle", mod.split("."), f"Runtime module {rel} must not import oracle ({mod})")
                     if not is_tools:
                         self.assertFalse(
                             mod == "pricing.tools" or mod.startswith("pricing.tools."),
@@ -1061,8 +1068,12 @@ class FixingsAndOisTest(unittest.TestCase):
                 fixings=fixings,
             )
 
-        def both(cfs, mkt, obs=()):
+        def both(cfs, mkt, obs=()):  # the database, checked against the oracle
             pure = run_pure_cashflow_pvs(cfs, mkt, ois_obs=obs)
+            ref = oracle_cashflow_pvs(cfs, mkt, ois_obs=obs)
+            self.assertEqual(set(pure), set(ref))
+            for k in ref:
+                self.assertAlmostEqual(pure[k], ref[k], places=6)
             return next(iter(pure.values()))
 
         # --- a term coupon fixing on Thursday 2026-01-08 (Term SOFR: 05:00 Chicago that day)
@@ -1084,6 +1095,8 @@ class FixingsAndOisTest(unittest.TestCase):
         next_day = dt.date(2026, 1, 9)
         with self.assertRaisesRegex(Exception, "MISSING_FIXING"):
             run_pure_cashflow_pvs([term], market(next_day, utc(2026, 1, 9, 9, 0, "America/New_York"), ()))
+        with self.assertRaisesRegex(ValueError, "MISSING_FIXING"):
+            oracle_cashflow_pvs([term], market(next_day, utc(2026, 1, 9, 9, 0, "America/New_York"), ()))
 
         # --- an overnight coupon: Wednesday 2026-01-07's SOFR is published Thursday 08:00 New York
         cfs, obs = expand_ois_swap_to_cashflows(
@@ -1102,6 +1115,8 @@ class FixingsAndOisTest(unittest.TestCase):
         friday = dt.date(2026, 1, 9)
         with self.assertRaisesRegex(Exception, "MISSING_FIXING"):
             run_pure_cashflow_pvs(cfs, market(friday, utc(2026, 1, 9, 7, 0, "America/New_York"), history), ois_obs=obs)
+        with self.assertRaisesRegex(ValueError, "MISSING_FIXING"):
+            oracle_cashflow_pvs(cfs, market(friday, utc(2026, 1, 9, 7, 0, "America/New_York"), history), ois_obs=obs)
 
     def test_ois_lookback_no_shift_lockout_saturday_val_and_missing_obs_rows(self) -> None:
         # O1: Lookback 5 WITHOUT observation shift, 10m SOFR OIS started 2026-04-01, valued 2026-04-09
@@ -1255,6 +1270,219 @@ class FixingsAndOisTest(unittest.TestCase):
         incomplete_future = tuple(o for i, o in enumerate(sat_obs_list) if i != last_real_idx + 2)
         with self.assertRaisesRegex(Exception, "MISSING_FIXING"):
             run_pure_cashflow_pvs(sat_cfs, sat_mkt, ois_obs=incomplete_future)
+        with self.assertRaisesRegex(ValueError, "MISSING_FIXING"):
+            oracle_cashflow_pvs(sat_cfs, sat_mkt, ois_obs=incomplete_future)
+
+
+class CurveCalibrationAndOracleTest(unittest.TestCase):
+    """Verify Pure-Newton curve calibration, independent test oracle parity, and 30-pillar speed."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        tables = generate_cc_tables(calendars=("USNY", "US_SOFR", "GBLO"), start_year=2025, end_year=2060)
+        cls.calendars = load_calendars_from_pure(tables["CC_CALENDAR"], tables["CC_HOLIDAY"])
+        _get_plan("cashflow_pvs", _CASHFLOW_PVS_QUERY)
+
+    def test_dual_curve_calibration_and_independent_oracle_parity(self) -> None:
+        val_date = dt.date(2026, 1, 2)
+        eff = dt.date(2026, 1, 7)
+        ois_quotes = [
+            DepositQuote("OIS_3M", dt.date(2026, 4, 6), 0.0410, "USD", effective_date=eff),
+            DepositQuote("OIS_6M", dt.date(2026, 7, 6), 0.0420, "USD", effective_date=eff),
+            OisQuote("OIS_1Y", dt.date(2027, 1, 6), 0.0430, "USD", effective_date=eff),
+            OisQuote("OIS_2Y", dt.date(2028, 1, 6), 0.0445, "USD", effective_date=eff),
+            OisQuote("OIS_5Y", dt.date(2031, 1, 6), 0.0465, "USD", effective_date=eff),
+        ]
+        ois_res = calibrate_curve(
+            ois_quotes,
+            valuation_date=val_date,
+            curve_id="USD_OIS",
+            ccy="USD",
+            calendars=self.calendars,
+            interp_method="LOG_LINEAR_DF",
+        )
+        self.assertLess(ois_res.max_rel_residual, 1e-11)
+
+        # Sequentially calibrate USD_3M projection curve using calibrated USD_OIS as discount curve
+        sw_quotes = [
+            SwapQuote("IRS_1Y", dt.date(2027, 1, 6), 0.0448, "USD", effective_date=eff),
+            SwapQuote("IRS_2Y", dt.date(2028, 1, 6), 0.0462, "USD", effective_date=eff),
+            SwapQuote("IRS_3Y", dt.date(2029, 1, 6), 0.0470, "USD", effective_date=eff),
+            SwapQuote("IRS_5Y", dt.date(2031, 1, 6), 0.0485, "USD", effective_date=eff),
+        ]
+        proj_res = calibrate_curve(
+            sw_quotes,
+            valuation_date=val_date,
+            curve_id="USD_3M",
+            ccy="USD",
+            calendars=self.calendars,
+            base_market=ois_res.market_data,
+            index_bindings=(IndexBinding("USD-TERM-3M", "USD_3M", DEFAULT_MODEL_ID),),
+        )
+        self.assertLess(proj_res.max_rel_residual, 1e-11)
+
+        # Cross-check off-knot swap & seasoned OIS against independent plain-Python oracle.py
+        off_knot_swap = expand_swap_to_cashflows(
+            SwapSpec("PORT_1", "USD", dt.date(2026, 4, 15), dt.date(2029, 10, 15), 2_500_000.0, 0.045, rate_index="USD-TERM-3M"),
+            calendars=self.calendars,
+            valuation_date=val_date,
+        )
+        pure_pvs = run_pure_cashflow_pvs(off_knot_swap, proj_res.market_data)
+        oracle_pvs = oracle_cashflow_pvs(off_knot_swap, proj_res.market_data)
+        self.assertAlmostEqual(
+            pure_pvs[(DEFAULT_MODEL_ID, "BASE", "PORT_1", "USD", "USD")],
+            oracle_pvs[(DEFAULT_MODEL_ID, "BASE", "PORT_1", "USD", "USD")],
+            places=8,
+        )
+        pure_dfs = run_pure_discount_factors(
+            proj_res.market_data,
+            [DfTarget("USD_OIS", dt.date(2029, 7, 15), "BASE", DEFAULT_MODEL_ID)],
+        )
+        self.assertAlmostEqual(
+            pure_dfs[(DEFAULT_MODEL_ID, "BASE", "USD_OIS", dt.date(2029, 7, 15))],
+            oracle_discount_factor(ois_res.knots, val_date, dt.date(2029, 7, 15)),
+            places=12,
+        )
+
+    def test_30_pillar_ois_curve_calibration_benchmark(self) -> None:
+        val_date = dt.date(2026, 1, 2)
+        eff = dt.date(2026, 1, 6)
+        tenors_months = [1, 2, 3, 6, 9] + [12 * y for y in range(1, 26)]
+        self.assertEqual(len(tenors_months), 30)
+
+        quotes = []
+        for idx, m in enumerate(tenors_months):
+            mat = add_tenor(eff, f"{m}M")
+            par = 0.038 + 0.008 * (1.0 - pow(2.718281828459045, -m / 84.0))
+            if m <= 9:
+                quotes.append(DepositQuote(f"P30_{m}M", mat, par, "USD", effective_date=eff))
+            else:
+                quotes.append(OisQuote(f"P30_{m // 12}Y", mat, par, "USD", effective_date=eff))
+
+        res = calibrate_curve(
+            quotes,
+            valuation_date=val_date,
+            curve_id="USD_OIS_30",
+            ccy="USD",
+            calendars=self.calendars,
+            interp_method="LOG_LINEAR_DF",
+        )
+        print(
+            f"CALIBRATION_30_PILLAR_BENCHMARK: iters={res.iterations} elapsed_s={res.elapsed_seconds:.3f} max_rel={res.max_rel_residual:.2e}"
+        )
+        self.assertLess(res.max_rel_residual, 1e-10)
+        self.assertLessEqual(res.iterations, 6)
+        self.assertEqual(res.pricing_runs, res.iterations)  # one query per Newton iteration
+
+    def test_quote_risk_is_knot_risk_through_the_calibration_jacobian(self) -> None:
+        # Risk at two levels. Level 1: a trade's sensitivity to the model's own parameters, the fitted knots.
+        # Level 2: the same risk carried back to the market quotes through the calibration's Jacobian. It is
+        # checked the slow way: move one quote, fit again, reprice.
+        val_date = dt.date(2026, 1, 2)
+        eff = dt.date(2026, 1, 6)
+        quotes = [
+            DepositQuote("D6M", dt.date(2026, 7, 6), 0.042, "USD", effective_date=eff),
+            OisQuote("O1Y", dt.date(2027, 1, 6), 0.044, "USD", effective_date=eff),
+            OisQuote("O2Y", dt.date(2028, 1, 6), 0.045, "USD", effective_date=eff),
+        ]
+        self.assertEqual([q.name for q in quotes], ["MD_USD_DEPO_QUOTE.6M", "MD_USD_OIS_QUOTE.1Y", "MD_USD_OIS_QUOTE.2Y"])
+
+        def fit(qs):
+            return calibrate_curve(qs, valuation_date=val_date, curve_id="USD_OIS", ccy="USD", calendars=self.calendars, model_id="M1")
+
+        res = fit(quotes)
+        self.assertEqual(set(res.quote_jacobian), {k for k in CurveZeroRateMap(res.market_data).param_ids})
+        pay = dt.date(2027, 7, 6)
+        trade = (
+            CashflowRow(
+                "ZC", "FIXED", 0, "USD", "USD", "FIXED", None, val_date, pay, None, None, None, pay,
+                1.0, None, 10_000_000.0, 1.0, 0.0, 1.0,
+            ),
+        )
+        key = ("M1", "ZC", "USD", "USD")
+        report = run_risk_report(trade, res.market_data, include_kr01=True)
+        knot_risk = {name: per_bp / 1e-4 for name, per_bp in report.trades[key].kr01.items()}  # per unit of rate
+        quote_risk = chain_to_inputs(knot_risk, res.quote_jacobian)
+        self.assertEqual(set(quote_risk), {q.name for q in quotes})
+        h = 1e-5
+        for i, q in enumerate(quotes):
+            moved = list(quotes)
+            moved[i] = q.shifted(q.quote_id, h)
+            pv_moved = run_pure_cashflow_pvs(trade, fit(moved).market_data)[("M1", "BASE", "ZC", "USD", "USD")]
+            refit = (pv_moved - report.trades[key].pv) / h
+            self.assertAlmostEqual(quote_risk[q.name], refit, delta=1e-3 * max(abs(refit), 1.0) + 50.0, msg=q.name)
+        # the trade pays between the 1Y and 2Y quotes, so those carry its risk
+        self.assertGreater(abs(quote_risk[quotes[1].name]) + abs(quote_risk[quotes[2].name]), abs(quote_risk[quotes[0].name]))
+
+    def test_deposit_day_count_defaults_and_multi_model_base_market_isolation(self) -> None:
+        # B1: GBP DepositQuote defaults to ACT/365F, hand-computed zero rate matches exact log(1 + r*tau)/t
+        val_date = dt.date(2026, 1, 2)
+        gbp_mat = dt.date(2026, 7, 2)
+        gbp_q = DepositQuote("GBP_6M", gbp_mat, 0.048, "GBP", effective_date=val_date)
+        self.assertEqual(gbp_q.day_count, "ACT/365F")
+        gbp_res = calibrate_curve(
+            [gbp_q],
+            valuation_date=val_date,
+            curve_id="GBP_OIS",
+            ccy="GBP",
+            calendars=self.calendars,
+        )
+        t_gbp = (gbp_mat - val_date).days / 365.0
+        expected_zero = math.log(1.0 + 0.048 * t_gbp) / t_gbp
+        self.assertAlmostEqual(gbp_res.knots[0].zero_rate, expected_zero, places=10)
+
+        # B2: Challenger model calibrated onto base_market stays isolated from BASE model's bindings
+        usd_val = dt.date(2026, 1, 2)
+        usd_eff = dt.date(2026, 1, 6)
+        usd_quotes = [
+            DepositQuote("D6M", dt.date(2026, 7, 6), 0.042, "USD", effective_date=usd_eff),
+            OisQuote("O1Y", dt.date(2027, 1, 6), 0.044, "USD", effective_date=usd_eff),
+        ]
+        m1_res = calibrate_curve(
+            usd_quotes,
+            valuation_date=usd_val,
+            curve_id="USD_OIS",
+            ccy="USD",
+            calendars=self.calendars,
+            model_id="M1",
+            interp_method="LOG_LINEAR_DF",
+        )
+        m2_res = calibrate_curve(
+            usd_quotes,
+            valuation_date=usd_val,
+            curve_id="USD_OIS",
+            ccy="USD",
+            calendars=self.calendars,
+            model_id="CHALLENGER",
+            interp_method="LINEAR_ZERO",
+            base_market=m1_res.market_data,
+        )
+        self.assertEqual({k.model_id for k in m2_res.market_data.curve_knots}, {"M1", "CHALLENGER"})
+        self.assertEqual({b.model_id for b in m2_res.market_data.discount_bindings}, {"M1", "CHALLENGER"})
+
+        # Conflicting valuation_date on same scenario_id raises ValueError; distinct scenario_id succeeds
+        with self.assertRaises(ValueError):
+            calibrate_curve(
+                [DepositQuote("D6M_N", dt.date(2026, 7, 7), 0.043, "USD", effective_date=dt.date(2026, 1, 7))],
+                valuation_date=dt.date(2026, 1, 5),
+                curve_id="USD_OIS",
+                ccy="USD",
+                calendars=self.calendars,
+                model_id="M1",
+                scenario_id="BASE",
+                base_market=m1_res.market_data,
+            )
+        day2_res = calibrate_curve(
+            [DepositQuote("D6M_D2", dt.date(2026, 7, 7), 0.043, "USD", effective_date=dt.date(2026, 1, 7))],
+            valuation_date=dt.date(2026, 1, 5),
+            curve_id="USD_OIS",
+            ccy="USD",
+            calendars=self.calendars,
+            model_id="M1",
+            scenario_id="DAY2",
+            base_market=m1_res.market_data,
+        )
+        self.assertEqual({s.scenario_id for s in day2_res.market_data.scenarios}, {"BASE", "DAY2"})
 
 
 class CsaAndFrequencyDefaultsTest(unittest.TestCase):

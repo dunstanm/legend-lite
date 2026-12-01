@@ -35,3 +35,6 @@ catches a refused input wherever it was refused.
 
 Python refuses what it can see before loading tables: invalid row values, duplicate keys across the supplied rows, and
 rolled terms Pure would reject.
+
+A fit whose trial point the pricer refuses raises `CalibrationError`, naming the point; the refusal is its cause (see
+[calibration](calibration.md)).

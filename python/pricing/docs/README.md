@@ -14,6 +14,8 @@ Start with the [design tenets](DESIGN_TENETS.md). These pages describe the code 
 | [architecture/naming.md](architecture/naming.md) | One string name for every market-data value and model parameter |
 | [architecture/instruments_and_rolling.md](architecture/instruments_and_rolling.md) | Specs, how a trade is rolled into rows, how a query is run |
 | [architecture/engines_and_risk.md](architecture/engines_and_risk.md) | Named parameters and the one sensitivity engine |
+| [architecture/calibration.md](architecture/calibration.md) | The one calibration engine: parameter maps, residuals priced by the database |
+| [architecture/performance.md](architecture/performance.md) | How long a fit and a book's risk take on DuckDB and ClickHouse |
 | [testing.md](testing.md) | What runs where |
 
 The project's exports and behaviour notes are in [`projects/pricing/MANIFEST.md`](../../../projects/pricing/MANIFEST.md).

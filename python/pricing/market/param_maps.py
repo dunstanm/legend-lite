@@ -8,6 +8,8 @@ from collections.abc import Mapping, Sequence
 from pricing.market.data import CurveKnot, MarketData
 from pricing.market.names import param_name, pillar_labels, tenor_label
 from pricing.market.params import MarketPatch
+from pricing.market.symbols import require_finite
+from pricing.maths.solvers import LinearConstraint, QuadraticPenalty
 
 
 class CurveZeroRateMap:
@@ -69,5 +71,79 @@ class CurveZeroRateMap:
                     k.model_id,
                 )
                 for k in self._knots
+            )
+        )
+
+
+def _validate_increasing_dates(dates: Sequence[dt.date], valuation_date: dt.date, curve_id: str) -> tuple[dt.date, ...]:
+    if not dates:
+        raise ValueError(f"Curve {curve_id!r} requires at least one pillar date")
+    out = tuple(dates)
+    for idx, d in enumerate(out):
+        if d <= valuation_date:
+            raise ValueError(
+                f"Curve {curve_id!r} pillar_dates[{idx}] ({d}) must be > valuation_date ({valuation_date})"
+            )
+        if idx > 0 and d <= out[idx - 1]:
+            raise ValueError(f"Curve {curve_id!r} pillar_dates must be strictly increasing, got {out}")
+    return out
+
+
+class UniformCurveParamMap:
+    """One curve, one interpolation method: the parameters are the zero rates at its pillar dates."""
+
+    def __init__(
+        self,
+        curve_id: str,
+        valuation_date: dt.date,
+        pillar_dates: Sequence[dt.date],
+        *,
+        interp_method: str = "LOG_LINEAR_DF",
+        initial_rates: Sequence[float] | None = None,
+        param_ids: Sequence[str] | None = None,
+        constraints: Sequence[LinearConstraint] = (),
+        penalties: Sequence[QuadraticPenalty] = (),
+    ) -> None:
+        self.curve_id = curve_id
+        self.valuation_date = valuation_date
+        self.pillar_dates = _validate_increasing_dates(pillar_dates, valuation_date, curve_id)
+        self.interp_method = interp_method.strip().upper()
+        n = len(self.pillar_dates)
+        self._initial_guess = (
+            (0.04,) * n
+            if initial_rates is None
+            else tuple(require_finite(f"initial_rates[{i}]", r) for i, r in enumerate(initial_rates))
+        )
+        if len(self._initial_guess) != n:
+            raise ValueError(f"len(initial_rates) ({len(self._initial_guess)}) != len(pillar_dates) ({n})")
+        self._param_ids = (
+            tuple(param_name(curve_id, "ZERO", lab) for lab in pillar_labels(curve_id, self.valuation_date, self.pillar_dates)) if param_ids is None else tuple(param_ids)
+        )
+        if len(self._param_ids) != n:
+            raise ValueError(f"len(param_ids) ({len(self._param_ids)}) != len(pillar_dates) ({n})")
+        self._constraints = tuple(constraints)
+        self._penalties = tuple(penalties)
+
+    @property
+    def param_ids(self) -> tuple[str, ...]:
+        return self._param_ids
+
+    @property
+    def initial_guess(self) -> tuple[float, ...]:
+        return self._initial_guess
+
+    def default_constraints(self) -> tuple[LinearConstraint, ...]:
+        return self._constraints
+
+    def default_penalties(self) -> tuple[QuadraticPenalty, ...]:
+        return self._penalties
+
+    def build_patch(self, *, model_id: str, scenario_id: str, params: Sequence[float]) -> MarketPatch:
+        if len(params) != len(self._param_ids):
+            raise ValueError(f"Expected {len(self._param_ids)} params, got {len(params)}")
+        return MarketPatch(
+            curve_knots=tuple(
+                CurveKnot(self.curve_id, i, d, float(r), self.interp_method, scenario_id, model_id)
+                for i, (d, r) in enumerate(zip(self.pillar_dates, params))
             )
         )

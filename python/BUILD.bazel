@@ -749,9 +749,11 @@ py_test(
     size = "medium",
     srcs = [
         "tests/main.py",
+        "tests/oracle.py",
+        "tests/test_calibration.py",
         "tests/test_pricing.py",
     ],
-    args = ["test_pricing"],
+    args = ["test_pricing", "test_calibration"],
     data = [
         "//native:compiler",
         "//projects:core-calendar_files",
