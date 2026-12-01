@@ -20,6 +20,12 @@ query that asked raises it, naming the cashflow (see [discount factors](discount
 | `DUPLICATE_KEY` | a key appears twice, or a scenario, binding, market or fixing row a cashflow reads is loaded twice |
 | `MISSING_FX_SPOT` | no positive spot from a cashflow's currency to the reporting currency |
 | `MISSING_CONVEXITY_ADJ` | a future has no convexity adjustment |
+| `INVALID_SWAPTION` | impossible option terms |
+| `PREMATURE_EXERCISE_DECISION` | a decision dated before the expiry |
+| `MISSING_EXERCISE_DECISION` | an expired option has no decision seen as of the valuation time, whatever its settle date |
+| `MISSING_SETTLEMENT_RATE` | an exercised cash-settled swaption with no settlement rate recorded |
+| `MISSING_VOL_BINDING`, `MISSING_VOL_SURFACE`, `MISSING_VOL_CLOCK` | no binding, grid or clock |
+| `VOL_SURFACE_INVALID`, `VOL_DOMAIN_INVALID` | a malformed grid or clock, or inputs outside the model's domain |
 
 ## In Python
 

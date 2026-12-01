@@ -62,6 +62,17 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
                 "TRADE_ID,LEG_ID,CF_IDX,OBS_IDX,ACCRUAL_START_DATE,ACCRUAL_END_DATE,FIXING_DATE,WEIGHT_DCF");
         m.put("PR_FX_SPOT", "MARKET_ID,FROM_CCY,TO_CCY,FX_RATE");
         m.put("PR_CONVEXITY_ADJ", "MODEL_ID,MARKET_ID,RATE_INDEX,START_DATE,END_DATE,ADJ");
+        m.put("PR_SWAPTION",
+                "TRADE_ID,CCY,CSA,RATE_INDEX,EXPIRY_TS,SETTLE_DATE,SWAP_TENOR_MONTHS,"
+                        + "CASH_FREQ,N_PERIODS,SETTLEMENT_TYPE,STRIKE,NOTIONAL,IS_PAYER,PAY_RECEIVE");
+        m.put("PR_EXERCISE_EVENT", "TRADE_ID,EVENT_TS,DECISION,SETTLEMENT_RATE");
+        m.put("PR_SWAPTION_LEG",
+                "TRADE_ID,LEG_ID,CF_IDX,CCY,CSA,COUPON_TYPE,RATE_INDEX,"
+                        + "ACCRUAL_START_DATE,ACCRUAL_END_DATE,FIXING_DATE,OBS_START_DATE,OBS_END_DATE,PAY_DATE,"
+                        + "DCF,OBS_DCF,NOTIONAL,FIXED_RATE,SPREAD");
+        m.put("PR_VOL_BINDING", "MODEL_ID,CCY,RATE_INDEX,VOL_MODEL,VOL_SURFACE_ID");
+        m.put("PR_VOL_POINT", "MODEL_ID,MARKET_ID,VOL_SURFACE_ID,POINT_IDX,EXPIRY_TS,TENOR_MONTHS,VOL,SHIFT");
+        m.put("PR_VOL_CLOCK_KNOT", "MODEL_ID,MARKET_ID,VOL_SURFACE_ID,LAYER_ID,KNOT_IDX,KNOT_TS,CUM_EFF_YEARS,SLOPE_PER_YEAR");
         return m;
     }
 
@@ -140,9 +151,34 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         return seeded;
     }
 
+    /** PR_EXERCISE_EVENT for a seed whose swaption rows still carry a decision as their last column (how these
+     *  fixtures were written): the decision becomes an event at the swaption's expiry, and the column is dropped. */
+    private static Map<String, String> withExerciseEvents(Map<String, String> tableRows) {
+        if (tableRows.containsKey("PR_EXERCISE_EVENT") || !tableRows.containsKey("PR_SWAPTION")) {
+            return tableRows;
+        }
+        List<String> swaptions = new ArrayList<>();
+        List<String> events = new ArrayList<>();
+        for (String line : tableRows.get("PR_SWAPTION").lines().map(String::trim).filter(l -> !l.isEmpty()).toList()) {
+            String[] c = line.split(",", -1);
+            if (c.length != 15) {
+                swaptions.add(line);
+                continue;
+            }
+            swaptions.add(String.join(",", java.util.Arrays.copyOf(c, 14)));
+            if (!c[14].isEmpty()) {
+                events.add(c[0] + "," + c[4] + "," + c[14] + ",");
+            }
+        }
+        Map<String, String> seeded = new LinkedHashMap<>(tableRows);
+        seeded.put("PR_SWAPTION", swaptions.isEmpty() ? "" : String.join("\n", swaptions) + "\n");
+        seeded.put("PR_EXERCISE_EVENT", events.isEmpty() ? "" : String.join("\n", events) + "\n");
+        return seeded;
+    }
+
     private static Lean.Result runSeeded(String basePure, TestBackend backend, Map<String, String> tableRows,
             String query) throws Exception {
-        String escaped = csvBlocks(withFixingTimes(tableRows)).replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n");
+        String escaped = csvBlocks(withExerciseEvents(withFixingTimes(tableRows))).replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n");
         String fullModel = basePure + """
                 ###Connection
                 RelationalDatabaseConnection pricing::TestConn
@@ -928,6 +964,137 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         assertDuplicatePkRefused(() -> runSeeded(basePure, backend, dupConv, "pricing::cashflowPvs()"));
     }
 
+    @Test
+    void testSwaptionsBachelierShiftedBlackAndVolClock() throws Exception {
+        TestBackend backend = backend();
+        String basePure = loadBasePure();
+
+        LocalDate[] knotDates = {LocalDate.of(2026, 7, 3), LocalDate.of(2027, 7, 6), LocalDate.of(2028, 7, 6)};
+        double[] flatRates = {0.04, 0.04, 0.04};
+        StringBuilder knots = new StringBuilder();
+        appendCurve(knots, "M1", "BASE", "USD_OIS", "LOG_LINEAR_DF", knotDates, flatRates);
+
+        String swaptions = """
+                SWP_PHYS_NORM,USD,USD,USD-SOFR,2026-07-02 14:00:00,2026-07-06,12,1,1,PHYSICAL,0.042,1000000.0,true,1.0,
+                SWP_CASH_NORM,USD,USD,USD-SOFR,2026-07-02 14:00:00,2026-07-06,12,1,1,CASH,0.042,1000000.0,true,1.0,
+                SWP_EXP,USD,USD,USD-SOFR,2026-01-02 14:00:00,2026-01-06,12,1,1,PHYSICAL,0.040,1000000.0,true,1.0,EXPIRED
+                SWP_EXER,USD,USD,USD-SOFR,2026-01-02 14:00:00,2026-01-06,12,1,1,PHYSICAL,0.035,1000000.0,true,1.0,EXERCISED""";
+        String legs = """
+                SWP_PHYS_NORM,FIXED,0,USD,USD,FIXED,,2026-07-06,2027-07-06,,,,2027-07-06,1.0,,1000000.0,0.042,0.0
+                SWP_PHYS_NORM,FLOAT,0,USD,USD,OIS_COMPOUNDED,USD-SOFR,2026-07-06,2027-07-06,,2026-07-06,2027-07-06,2027-07-06,1.0,1.0,1000000.0,0.0,0.0
+                SWP_CASH_NORM,FIXED,0,USD,USD,FIXED,,2026-07-06,2027-07-06,,,,2027-07-06,1.0,,1000000.0,0.042,0.0
+                SWP_CASH_NORM,FLOAT,0,USD,USD,OIS_COMPOUNDED,USD-SOFR,2026-07-06,2027-07-06,,2026-07-06,2027-07-06,2027-07-06,1.0,1.0,1000000.0,0.0,0.0
+                SWP_EXP,FIXED,0,USD,USD,FIXED,,2026-01-06,2027-01-06,,,,2027-01-06,1.0,,1000000.0,0.040,0.0
+                SWP_EXP,FLOAT,0,USD,USD,OIS_COMPOUNDED,USD-SOFR,2026-01-06,2027-01-06,,2026-01-06,2027-01-06,2027-01-06,1.0,1.0,1000000.0,0.0,0.0
+                SWP_EXER,FIXED,0,USD,USD,FIXED,,2026-01-06,2027-01-06,,,,2027-01-06,1.0,,1000000.0,0.035,0.0
+                SWP_EXER,FLOAT,0,USD,USD,OIS_COMPOUNDED,USD-SOFR,2026-01-06,2027-01-06,,2026-01-06,2027-01-06,2027-01-06,1.0,1.0,1000000.0,0.0,0.0""";
+        String volPtsNorm = """
+                M1,BASE,USD_SURF,0,2026-07-02 14:00:00,12,0.0080,0.0
+                M1,BASE,USD_SURF,1,2026-07-02 14:00:00,24,0.0080,0.0
+                M1,BASE,USD_SURF,2,2027-01-04 15:00:00,12,0.0080,0.0
+                M1,BASE,USD_SURF,3,2027-01-04 15:00:00,24,0.0080,0.0""";
+        // BASE slope=1.0 plus an intraday +1.75 day FOMC event jump in effective variance time
+        String clockKnots = """
+                M1,BASE,USD_SURF,BASE,0,2026-01-02 15:00:00,0.0,1.0
+                M1,BASE,USD_SURF,EVENTS,0,2026-01-02 15:00:00,0.0,0.0
+                M1,BASE,USD_SURF,EVENTS,1,2026-03-18 18:00:00,0.004794520547945206,0.0""";
+
+        Map<String, String> seeded = new LinkedHashMap<>();
+        seeded.put("PR_SCENARIO", "BASE,2026-01-02,2026-01-02 15:00:00,BASE\n");
+        seeded.put("PR_CURVE_KNOT", knots.toString());
+        seeded.put("PR_DISCOUNT_BINDING", "M1,USD,USD,USD_OIS\n");
+        seeded.put("PR_INDEX_BINDING", "M1,USD-SOFR,USD_OIS\n");
+        seeded.put("PR_SWAPTION", swaptions);
+        seeded.put("PR_SWAPTION_LEG", legs);
+        seeded.put("PR_VOL_BINDING", "M1,USD,USD-SOFR,NORMAL,USD_SURF\n");
+        seeded.put("PR_VOL_POINT", volPtsNorm);
+        seeded.put("PR_VOL_CLOCK_KNOT", clockKnots);
+        seeded.put("PR_FX_SPOT", "BASE,USD,EUR,0.92\n");
+
+        var rows = runSeeded(basePure, backend, seeded, "pricing::swaptionPvs()").rows();
+        Map<String, Double> pvs = new LinkedHashMap<>();
+        for (var r : rows) {
+            pvs.put(String.valueOf(r.get(2)), ((Number) r.get(5)).doubleValue());
+        }
+        assertEquals(0.0, pvs.get("SWP_EXP"), 1e-12);
+        assertTrue(pvs.get("SWP_EXER") > 0.0, "Exercised payer swaption must have positive intrinsic PV");
+        assertTrue(pvs.get("SWP_PHYS_NORM") > 0.0, "Physical normal swaption must have positive time value");
+        assertTrue(pvs.get("SWP_CASH_NORM") > 0.0, "Cash-settled normal swaption must have positive time value");
+
+        // C7: one Bachelier value pinned from outside the code. Flat 4% LOG_LINEAR_DF gives DF(t) = exp(-0.04 t); the
+        // forward is floatPv / physAnnuity = DF(2026-07-06) / DF(2027-07-06) - 1; the physical annuity is 1.0 * DF(pay);
+        // variance time is the BASE clock (slope 1 from 2026-01-02 15:00 UTC to 2026-07-02 14:00 UTC) plus the EVENTS
+        // layer's 0.004794520547945206 jump on 2026-03-18; the grid is flat at a normal vol of 0.0080.
+        double dfStart = Math.exp(-0.04 * ChronoUnit.DAYS.between(VAL_DATE, LocalDate.of(2026, 7, 6)) / 365.0);
+        double dfEnd = Math.exp(-0.04 * ChronoUnit.DAYS.between(VAL_DATE, LocalDate.of(2027, 7, 6)) / 365.0);
+        double fwd = dfStart / dfEnd - 1.0;
+        double annuity = 1.0 * dfEnd;
+        double effT = (181.0 * 86400.0 - 3600.0) / (365.0 * 86400.0) + 0.004794520547945206;
+        double strike = 0.042;
+        double sigmaN = 0.0080;
+        double sd = sigmaN * Math.sqrt(effT);
+        double dN = (fwd - strike) / sd;
+        double bachelier = 1_000_000.0 * annuity * ((fwd - strike) * normCdf(dN) + sd * Math.exp(-0.5 * dN * dN) / Math.sqrt(2.0 * Math.PI));
+        assertEquals(bachelier, pvs.get("SWP_PHYS_NORM"), 1e-5, "Bachelier payer swaption, hand-computed");
+
+        // Reporting ccy conversion reuses FX path
+        var eurRows = runSeeded(basePure, backend, seeded, "pricing::swaptionPvsInCcy('EUR')").rows();
+        Map<String, Double> eurPvs = new LinkedHashMap<>();
+        for (var r : eurRows) {
+            eurPvs.put(String.valueOf(r.get(2)), ((Number) r.get(5)).doubleValue());
+        }
+        assertEquals(0.92 * pvs.get("SWP_PHYS_NORM"), eurPvs.get("SWP_PHYS_NORM"), 1e-6);
+
+        // Shifted Black-76 binding check
+        Map<String, String> sbSeed = new LinkedHashMap<>(seeded);
+        sbSeed.put("PR_VOL_BINDING", "M1,USD,USD-SOFR,SHIFTED_BLACK,USD_SURF\n");
+        sbSeed.put("PR_VOL_POINT", """
+                M1,BASE,USD_SURF,0,2026-07-02 14:00:00,12,0.20,0.03
+                M1,BASE,USD_SURF,1,2026-07-02 14:00:00,24,0.20,0.03
+                M1,BASE,USD_SURF,2,2027-01-04 15:00:00,12,0.20,0.03
+                M1,BASE,USD_SURF,3,2027-01-04 15:00:00,24,0.20,0.03""");
+        var sbRows = runSeeded(basePure, backend, sbSeed, "pricing::swaptionPvs()").rows();
+        Map<String, Double> sbPvs = new LinkedHashMap<>();
+        for (var r : sbRows) {
+            sbPvs.put(String.valueOf(r.get(2)), ((Number) r.get(5)).doubleValue());
+        }
+        assertTrue(sbPvs.get("SWP_PHYS_NORM") > 0.0, "Shifted Black swaption PV must be positive");
+        // C7: the shifted Black-76 value pinned from outside the code (sigma 0.20, shift 0.03)
+        double shift = 0.03;
+        double sigmaB = 0.20;
+        double sdB = sigmaB * Math.sqrt(effT);
+        double d1 = (Math.log((fwd + shift) / (strike + shift)) + 0.5 * sdB * sdB) / sdB;
+        double d2 = d1 - sdB;
+        double shiftedBlack = 1_000_000.0 * annuity * ((fwd + shift) * normCdf(d1) - (strike + shift) * normCdf(d2));
+        assertEquals(shiftedBlack, sbPvs.get("SWP_PHYS_NORM"), 1e-5, "shifted Black-76 payer swaption, hand-computed");
+
+        // C5: an exercised CASH swaption pays the rate fixed at expiry, which the store does not hold: refused by name
+        Map<String, String> cashExercised = new LinkedHashMap<>(seeded);
+        cashExercised.put("PR_SWAPTION", swaptions.replace(
+                "SWP_EXER,USD,USD,USD-SOFR,2026-01-02 14:00:00,2026-01-06,12,1,1,PHYSICAL",
+                "SWP_EXER,USD,USD,USD-SOFR,2026-01-02 14:00:00,2026-01-06,12,1,1,CASH"));
+        assertRefused(() -> runSeeded(basePure, backend, cashExercised, "pricing::swaptionPvs()"), "MISSING_SETTLEMENT_RATE");
+
+        // Refusal: missing vol binding fails loudly with MISSING_VOL_BINDING
+        Map<String, String> noVb = new LinkedHashMap<>(seeded);
+        noVb.put("PR_VOL_BINDING", "");
+        assertRefused(() -> runSeeded(basePure, backend, noVb, "pricing::swaptionPvs()"), "MISSING_VOL_BINDING");
+    }
+
+    /** The standard normal CDF through erf by Simpson's rule (n = 4000 over [0, |x|]: within 1e-15 of the true value for
+     *  |x| below 6), so a swaption pin depends on no code under test. */
+    private static double normCdf(double x) {
+        double a = Math.abs(x) / Math.sqrt(2.0);
+        int n = 4000;
+        double h = a / n;
+        double sum = 1.0 + Math.exp(-a * a);
+        for (int i = 1; i < n; i++) {
+            double t = i * h;
+            sum += (i % 2 == 0 ? 2.0 : 4.0) * Math.exp(-t * t);
+        }
+        double erf = 2.0 / Math.sqrt(Math.PI) * sum * h / 3.0;
+        return x >= 0 ? 0.5 * (1.0 + erf) : 0.5 * (1.0 - erf);
+    }
 
     private static void appendCurve(StringBuilder sb, String modelId, String scenId, String curveId,
             String method, LocalDate[] dates, double[] rates) {

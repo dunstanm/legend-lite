@@ -33,6 +33,24 @@ Enum pricing::PrCouponType
    OIS_FUTURE
 }
 
+Enum pricing::PrSettlementType
+{
+   PHYSICAL,
+   CASH
+}
+
+Enum pricing::PrVolModel
+{
+   NORMAL,
+   SHIFTED_BLACK
+}
+
+Enum pricing::PrExerciseDecision
+{
+   EXERCISED,
+   EXPIRED
+}
+
 Class pricing::PrScenario
 {
    scenarioId: String[1];
@@ -144,6 +162,88 @@ Class pricing::PrConvexityAdj
    startDate: StrictDate[1];
    endDate: StrictDate[1];
    adj: Float[1];
+}
+
+Class pricing::PrSwaption
+{
+   tradeId: String[1];
+   currency: String[1];
+   csa: String[1];
+   rateIndex: String[1];
+   expiryTs: DateTime[1];
+   settleDate: StrictDate[1];
+   swapTenorMonths: Integer[1];
+   cashFreq: Integer[1];
+   nPeriods: Integer[1];
+   settlementType: pricing::PrSettlementType[1];
+   strike: Float[1];
+   notional: Float[1];
+   isPayer: Boolean[1];
+   payReceive: Float[1];
+}
+
+Class {meta::pure::profiles::doc.doc = 'What was decided at the expiry of an option, and when: read as of a valuation time, so one query prices a trade before and after its expiry. settlementRate is the rate a cash settlement was fixed at'}
+pricing::PrExerciseEvent
+{
+   tradeId: String[1];
+   eventTs: DateTime[1];
+   decision: pricing::PrExerciseDecision[1];
+   settlementRate: Float[0..1];
+}
+
+Class pricing::PrSwaptionLeg
+{
+   tradeId: String[1];
+   legId: String[1];
+   cfIdx: Integer[1];
+   currency: String[1];
+   csa: String[1];
+   couponType: pricing::PrCouponType[1];
+   rateIndex: String[0..1];
+   accrualStartDate: StrictDate[1];
+   accrualEndDate: StrictDate[1];
+   fixingDate: StrictDate[0..1];
+   obsStartDate: StrictDate[0..1];
+   obsEndDate: StrictDate[0..1];
+   payDate: StrictDate[1];
+   dcf: Float[1];
+   obsDcf: Float[0..1];
+   notional: Float[1];
+   fixedRate: Float[1];
+   spread: Float[1];
+}
+
+Class pricing::PrVolBinding
+{
+   modelId: String[1];
+   currency: String[1];
+   rateIndex: String[1];
+   volModel: pricing::PrVolModel[1];
+   volSurfaceId: String[1];
+}
+
+Class pricing::PrVolPoint
+{
+   modelId: String[1];
+   scenarioId: String[1];
+   volSurfaceId: String[1];
+   pointIdx: Integer[1];
+   expiryTs: DateTime[1];
+   tenorMonths: Integer[1];
+   vol: Float[1];
+   shift: Float[1];
+}
+
+Class pricing::PrVolClockKnot
+{
+   modelId: String[1];
+   scenarioId: String[1];
+   volSurfaceId: String[1];
+   layerId: String[1];
+   knotIdx: Integer[1];
+   knotTs: DateTime[1];
+   cumEffYears: Float[1];
+   slopePerYear: Float[1];
 }
 
 function {meta::pure::profiles::doc.doc = 'A cashflow row\'s key as text, trade/leg/index, for a refusal\'s message'}
@@ -1196,7 +1296,17 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
 }
 
 function {meta::pure::profiles::doc.doc = 'Aggregate trade NPVs into a reporting currency using PR_FX_SPOT; fails loudly on missing/non-positive FX spot'}
-pricing::tradePvsInCcy(reportingCcy: String[1]): meta::pure::metamodel::relation::Relation<(
+pricing::convertPvsToReportingCcy(
+   tradePvs: meta::pure::metamodel::relation::Relation<(
+      modelId:String[1],
+      scenarioId:String[1],
+      tradeId:String[1],
+      ccy:String[1],
+      csa:String[1],
+      npv:Float[1]
+   )>[1],
+   reportingCcy: String[1]
+): meta::pure::metamodel::relation::Relation<(
    modelId:String[1],
    scenarioId:String[1],
    tradeId:String[1],
@@ -1212,7 +1322,7 @@ pricing::tradePvsInCcy(reportingCcy: String[1]): meta::pure::metamodel::relation
          fxToCcy: f | $f.toCcy,
          fxRate: f | $f.fxRate
       ]);
-   pricing::cashflowPvs()
+   $tradePvs
       ->join(
          $fx,
          meta::pure::functions::relation::JoinKind.LEFT,
@@ -1263,4 +1373,1155 @@ pricing::tradePvsInCcy(reportingCcy: String[1]): meta::pure::metamodel::relation
          csa: x | $x.csa,
          npv: x | $x.npv
       ]);
+}
+
+function {meta::pure::profiles::doc.doc = 'Aggregate trade NPVs into a reporting currency using PR_FX_SPOT; fails loudly on missing/non-positive FX spot'}
+pricing::tradePvsInCcy(reportingCcy: String[1]): meta::pure::metamodel::relation::Relation<(
+   modelId:String[1],
+   scenarioId:String[1],
+   tradeId:String[1],
+   reportingCcy:String[1],
+   csa:String[1],
+   npv:Float[1]
+)>[1]
+{
+   pricing::cashflowPvs()->pricing::convertPvsToReportingCcy($reportingCcy);
+}
+
+function {meta::pure::profiles::doc.doc = 'Evaluate ISDA cash-settled swaption annuity sum_{k=1..N} (1/f)*(1 + S/f)^(-k) with Horner Taylor seam across S = 0'}
+pricing::cashSettledAnnuity(
+   rate: Float[1],
+   nPeriods: Integer[1],
+   freq: Integer[1]
+): Float[0..1]
+{
+   let n = $nPeriods * 1.0;
+   let f = $freq * 1.0;
+   let valid = ($freq >= 1)
+      && ($nPeriods >= 1)
+      && pricing::isFinite($rate)
+      && (($rate + $f) > 0.0);
+   let safeF = if($freq >= 1, |$f, |1.0);
+   let u = $rate / $safeF;
+   let t1 = ($n + 1.0) / 2.0;
+   let t2 = $t1 * ($n + 2.0) / 3.0;
+   let t3 = $t2 * ($n + 3.0) / 4.0;
+   let t4 = $t3 * ($n + 4.0) / 5.0;
+   let t5 = $t4 * ($n + 5.0) / 6.0;
+   let taylor = ($n / $safeF) * (1.0 - $u * ($t1 - $u * ($t2 - $u * ($t3 - $u * ($t4 - $u * $t5)))));
+   let safeOnePlusU = if((1.0 + $u) > 1.0e-12, |1.0 + $u, |1.0);
+   let safeRate = if($rate->abs() >= 1.0e-12, |$rate, |1.0);
+   let exact = (1.0 - $safeOnePlusU->pow(-$n)) / $safeRate;
+   if(
+      $valid,
+      |if(($n * $u)->abs() < 1.0e-2, |$taylor, |$exact),
+      |[]->cast(@Float)
+   );
+}
+
+function {meta::pure::profiles::doc.doc = 'Compute the primary erf() argument of a European option on a rate, Bachelier normal or Displaced Black-76'}
+pricing::rateOptionErfArg1(
+   isShiftedBlack: Boolean[1],
+   isCall: Boolean[1],
+   fwdRate: Float[1],
+   strike: Float[1],
+   shift: Float[1],
+   effExpiryT: Float[1],
+   vol: Float[1]
+): Float[1]
+{
+   let omega = if($isCall, |1.0, |-1.0);
+   let stdDev = if(($vol > 1.0e-15) && ($effExpiryT > 1.0e-15), |($vol * $effExpiryT->pow(0.5))->cast(@Float), |1.0e-12);
+   let fs = if(($fwdRate + $shift) > 1.0e-15, |$fwdRate + $shift, |1.0);
+   let ks = if(($strike + $shift) > 1.0e-15, |$strike + $shift, |1.0);
+   let d1 = (($fs / $ks)->log() + 0.5 * $stdDev * $stdDev) / $stdDev;
+   if(
+      $isShiftedBlack,
+      |$omega * $d1 * 0.7071067811865475,
+      |(($fwdRate - $strike) * 0.7071067811865475) / $stdDev
+   );
+}
+
+function {meta::pure::profiles::doc.doc = 'Compute the secondary erf() argument of a European option on a rate under Displaced Black-76 (0.0 for Bachelier)'}
+pricing::rateOptionErfArg2(
+   isShiftedBlack: Boolean[1],
+   isCall: Boolean[1],
+   fwdRate: Float[1],
+   strike: Float[1],
+   shift: Float[1],
+   effExpiryT: Float[1],
+   vol: Float[1]
+): Float[1]
+{
+   let omega = if($isCall, |1.0, |-1.0);
+   let stdDev = if(($vol > 1.0e-15) && ($effExpiryT > 1.0e-15), |($vol * $effExpiryT->pow(0.5))->cast(@Float), |1.0e-12);
+   let fs = if(($fwdRate + $shift) > 1.0e-15, |$fwdRate + $shift, |1.0);
+   let ks = if(($strike + $shift) > 1.0e-15, |$strike + $shift, |1.0);
+   let d1 = (($fs / $ks)->log() + 0.5 * $stdDev * $stdDev) / $stdDev;
+   if($isShiftedBlack, |$omega * ($d1 - $stdDev) * 0.7071067811865475, |0.0);
+}
+
+function {meta::pure::profiles::doc.doc = 'Evaluate a European option on a rate, Bachelier normal or Displaced Black-76, from pre-evaluated erf(arg1) and erf(arg2): payReceive * notional * scale * the option on the rate, where scale is the annuity or accrual-weighted discount factor of the product'}
+pricing::rateOptionPvFromErf(
+   isShiftedBlack: Boolean[1],
+   isCall: Boolean[1],
+   payReceive: Float[1],
+   notional: Float[1],
+   scale: Float[1],
+   fwdRate: Float[1],
+   strike: Float[1],
+   shift: Float[1],
+   effExpiryT: Float[1],
+   vol: Float[1],
+   erf1: Float[1],
+   erf2: Float[1]
+): Float[1]
+{
+   let intrinsic = if(
+      $isCall,
+      |if($fwdRate > $strike, |$fwdRate - $strike, |0.0),
+      |if($strike > $fwdRate, |$strike - $fwdRate, |0.0)
+   );
+   let stdDev = if(($vol > 1.0e-15) && ($effExpiryT > 1.0e-15), |($vol * $effExpiryT->pow(0.5))->cast(@Float), |1.0e-12);
+   let halfDSq = 0.5 * (($fwdRate - $strike) / $stdDev) * (($fwdRate - $strike) / $stdDev);
+   let omega = if($isCall, |1.0, |-1.0);
+   let c1 = if($isShiftedBlack, |0.5 * $omega * ($fwdRate + $shift), |0.5 * ($fwdRate - $strike));
+   let c0 = if(
+      $isShiftedBlack,
+      |0.5 * $omega * (($fwdRate + $shift) - (($strike + $shift) * (1.0 + $erf2))),
+      |(0.5 * $omega * ($fwdRate - $strike)) + ($stdDev * 0.3989422804014327 * (-$halfDSq)->exp())
+   );
+   let optRate = if(
+      ($vol <= 0.0) || ($effExpiryT <= 0.0) || (($vol * $vol * $effExpiryT) <= 1.0e-24),
+      |$intrinsic,
+      |$c0 + ($c1 * $erf1)
+   );
+   $payReceive * $notional * $scale * $optRate;
+}
+
+function {meta::pure::profiles::doc.doc = 'Interpolate implied volatility via linear total variance (sigma^2 * W) over subordinate variance time W'}
+pricing::totalVarianceInterpVol(
+   wTarget: Float[1],
+   w0: Float[1],
+   w1: Float[1],
+   vol0: Float[1],
+   vol1: Float[1]
+): Float[1]
+{
+   if(
+      $wTarget <= $w0,
+      |$vol0,
+      |if(
+         ($w1 <= $w0) || ($wTarget >= $w1) || ($wTarget <= 0.0),
+         |$vol1,
+         { |
+            let alpha = ($wTarget - $w0) / ($w1 - $w0);
+            let v0 = $vol0 * $vol0 * $w0;
+            let v1 = $vol1 * $vol1 * $w1;
+            let v = $v0 + $alpha * ($v1 - $v0);
+            if($v > 0.0, |($v / $wTarget)->pow(0.5)->cast(@Float), |0.0);
+         }
+      )
+   );
+}
+
+function {meta::pure::profiles::doc.doc = 'Sum additive subordinate vol-clock layers PR_VOL_CLOCK_KNOT; a surface with no knots is refused (calendar time is one explicit layer of slope 1.0)'}
+pricing::evaluateVolClock(
+   reqs: meta::pure::metamodel::relation::Relation<(
+      modelId:String[1],
+      scenarioId:String[1],
+      volSurfaceId:String[1],
+      valTs:DateTime[1],
+      targetTs:DateTime[1]
+   )>[1]
+): meta::pure::metamodel::relation::Relation<(
+   modelId:String[1],
+   scenarioId:String[1],
+   volSurfaceId:String[1],
+   targetTs:DateTime[1],
+   effT:Float[1],
+   clockBad:Integer[1]
+)>[1]
+{
+   let clockSegs = pricing::PrVolClockKnot.all()
+      ->project(~[
+         vModel: k | $k.modelId,
+         vScen: k | $k.scenarioId,
+         vSurf: k | $k.volSurfaceId,
+         layerId: k | $k.layerId,
+         knotIdx: k | $k.knotIdx,
+         knotTs: k | $k.knotTs,
+         cumEffYears: k | $k.cumEffYears,
+         slopePerYear: k | $k.slopePerYear
+      ])
+      ->extend(
+         over(~[vModel, vScen, vSurf, layerId], [~knotTs->ascending(), ~knotIdx->ascending()]),
+         ~[
+            prevTs: {p, f, r | $p->lag($r, 1).knotTs},
+            prevKnotIdx: {p, f, r | $p->lag($r, 1).knotIdx},
+            nextTs: {p, f, r | $p->lead($r, 1).knotTs},
+            prevCum: {p, f, r | $p->lag($r, 1).cumEffYears}
+         ]
+      )
+      ->extend(
+         over(~[vModel, vScen, vSurf, layerId]),
+         ~[
+            layerFirstTs: {p, w, r | $r.knotTs}: y | $y->min()
+         ]
+      )
+      ->extend(
+         over(~[vModel, vScen, vSurf]),
+         ~[
+            surfBadCount: {p, w, r |
+               if(
+                  pricing::isFinite($r.cumEffYears)
+                  && pricing::isFinite($r.slopePerYear)
+                  && ($r.cumEffYears >= 0.0)
+                  && ($r.slopePerYear >= 0.0)
+                  && ($r.prevKnotIdx->isEmpty() || ($r.knotIdx > $r.prevKnotIdx->toOne()))
+                  && ($r.prevTs->isEmpty() || (($r.knotTs > $r.prevTs->toOne()) && ($r.cumEffYears >= $r.prevCum->toOne()))),
+                  |0,
+                  |1
+               )
+            }: y | $y->sum()
+         ]
+      );
+   $reqs
+      ->join(
+         $clockSegs,
+         meta::pure::functions::relation::JoinKind.LEFT,
+         {l, r |
+            ($l.modelId == $r.vModel)
+            && ($l.scenarioId == $r.vScen)
+            && ($l.volSurfaceId == $r.vSurf)
+            // each layer's segment holding the target, and its segment holding the valuation time
+            && (
+               (($l.targetTs >= $r.knotTs) && ($r.nextTs->isEmpty() || ($l.targetTs < $r.nextTs->toOne())))
+               || ($r.prevTs->isEmpty() && ($l.targetTs < $r.knotTs))
+               || (($l.valTs >= $r.knotTs) && ($r.nextTs->isEmpty() || ($l.valTs < $r.nextTs->toOne())))
+            )
+         }
+      )
+      ->project(~[
+         modelId: x | $x.modelId,
+         scenarioId: x | $x.scenarioId,
+         volSurfaceId: x | $x.volSurfaceId,
+         targetTs: x | $x.targetTs,
+         layerW: { x |
+            // a surface with no clock rows for this model and scenario is refused by name: calendar time is one
+            // explicit row (slope 1.0 from its first knot), never a fallback (review C3, 2026-12-01)
+            if(
+               $x.knotTs->isEmpty(),
+               |if(fail('MISSING_VOL_CLOCK: model ' + $x.modelId + ', scenario ' + $x.scenarioId + ', surface ' + $x.volSurfaceId), |0.0, |0.0),
+               // the clock is absolute: a layer's variance time from the valuation time to the target is its
+               // cumulative time at the target less its cumulative time at the valuation time, so one clock
+               // serves every as-of time from its first knot on
+               |if(
+                  ($x.targetTs >= $x.knotTs->toOne()) && ($x.nextTs->isEmpty() || ($x.targetTs < $x.nextTs->toOne())),
+                  |$x.cumEffYears->toOne() + $x.slopePerYear->toOne() * (($x.knotTs->toOne()->dateDiff($x.targetTs, meta::pure::functions::date::DurationUnit.SECONDS) * 1.0) / (365.0 * 86400.0)),
+                  |0.0
+               )
+               - if(
+                  ($x.valTs >= $x.knotTs->toOne()) && ($x.nextTs->isEmpty() || ($x.valTs < $x.nextTs->toOne())),
+                  |$x.cumEffYears->toOne() + $x.slopePerYear->toOne() * (($x.knotTs->toOne()->dateDiff($x.valTs, meta::pure::functions::date::DurationUnit.SECONDS) * 1.0) / (365.0 * 86400.0)),
+                  |0.0
+               )
+            );
+         },
+         badFlag: x | if(
+            $x.knotTs->isEmpty(),
+            |0,
+            |if(
+               // a layer must have started by the valuation time: before its first knot it has no cumulative
+               // time to take away, and W would be overstated in silence (review C4, 2026-12-01)
+               ($x.surfBadCount->toOne() > 0)
+                  || (($x.targetTs < $x.knotTs->toOne()) && ($x.knotTs->toOne() > $x.valTs))
+                  || ($x.layerFirstTs->toOne() > $x.valTs),
+               |1,
+               |0
+            )
+         )
+      ])
+      ->groupBy(
+         ~[modelId, scenarioId, volSurfaceId, targetTs],
+         ~[
+            effT: x | $x.layerW: y | $y->sum(),
+            clockBad: x | $x.badFlag: y | $y->max()
+         ]
+      )
+      ->project(~[
+         modelId: x | $x.modelId,
+         scenarioId: x | $x.scenarioId,
+         volSurfaceId: x | $x.volSurfaceId,
+         targetTs: x | $x.targetTs,
+         effT: x | $x.effT->toOne(),
+         clockBad: x | $x.clockBad->toOne()
+      ]);
+}
+
+function {meta::pure::profiles::doc.doc = 'Bilinear volatility interpolation across the underlying tenor (tenorMonths: a swap tenor, an index tenor, a futures contract tenor) and total-variance time W(t) from PR_VOL_POINT'}
+pricing::volPointInterpolate(
+   targets: meta::pure::metamodel::relation::Relation<(
+      modelId:String[1],
+      scenarioId:String[1],
+      volSurfaceId:String[1],
+      expiryTs:DateTime[1],
+      tenorMonths:Integer[1]
+   )>[1]
+): meta::pure::metamodel::relation::Relation<(
+   modelId:String[1],
+   scenarioId:String[1],
+   volSurfaceId:String[1],
+   expiryTs:DateTime[1],
+   tenorMonths:Integer[1],
+   valTs:DateTime[0..1],
+   effExpiryT:Float[1],
+   vol:Float[1],
+   shift:Float[1],
+   gridValid:Boolean[1]
+)>[1]
+{
+   let scens = pricing::PrScenario.all()
+      ->project(~[sScen: s | $s.scenarioId, sValTs: s | $s.valuationTs]);
+   let pointsWithScen = pricing::PrVolPoint.all()
+      ->project(~[
+         modelId: p | $p.modelId,
+         scenarioId: p | $p.scenarioId,
+         volSurfaceId: p | $p.volSurfaceId,
+         pointIdx: p | $p.pointIdx,
+         expiryTs: p | $p.expiryTs,
+         tenorMonths: p | $p.tenorMonths,
+         vol: p | $p.vol,
+         shift: p | $p.shift
+      ])
+      ->join($scens, meta::pure::functions::relation::JoinKind.INNER, {v, s | $v.scenarioId == $s.sScen})
+      ->project(~[
+         modelId: v | $v.modelId,
+         scenarioId: v | $v.scenarioId,
+         volSurfaceId: v | $v.volSurfaceId,
+         pointIdx: v | $v.pointIdx,
+         valTs: v | $v.sValTs,
+         expiryTs: v | $v.expiryTs,
+         tenorMonths: v | $v.tenorMonths,
+         vol: v | $v.vol,
+         shift: v | $v.shift
+      ]);
+   let gridClock = $pointsWithScen
+      ->project(~[
+         modelId: v | $v.modelId,
+         scenarioId: v | $v.scenarioId,
+         volSurfaceId: v | $v.volSurfaceId,
+         valTs: v | $v.valTs,
+         targetTs: v | $v.expiryTs
+      ])
+      ->distinct()
+      ->pricing::evaluateVolClock()
+      ->project(~[
+         gcMod: r | $r.modelId,
+         gcScen: r | $r.scenarioId,
+         gcSurf: r | $r.volSurfaceId,
+         gcTarget: r | $r.targetTs,
+         gcW: r | $r.effT,
+         gcBad: r | $r.clockBad
+      ]);
+   let cells = $pointsWithScen
+      ->project(~[
+         vModel: v | $v.modelId,
+         vScen: v | $v.scenarioId,
+         vSurf: v | $v.volSurfaceId,
+         pointIdx: v | $v.pointIdx,
+         vValTs: v | $v.valTs,
+         vExpTs: v | $v.expiryTs,
+         vTenM: v | $v.tenorMonths,
+         v00: v | $v.vol,
+         s00: v | $v.shift
+      ])
+      ->join(
+         $gridClock,
+         meta::pure::functions::relation::JoinKind.LEFT,
+         {l, r | ($l.vModel == $r.gcMod) && ($l.vScen == $r.gcScen) && ($l.vSurf == $r.gcSurf) && ($l.vExpTs == $r.gcTarget)}
+      )
+      ->extend(
+         over(~[vModel, vScen, vSurf, vExpTs], [~vTenM->ascending(), ~pointIdx->ascending()]),
+         ~[
+            prevTM: {p, f, r | $p->lag($r, 1).vTenM},
+            nextTM: {p, f, r | $p->lead($r, 1).vTenM},
+            v01: {p, f, r | $p->lead($r, 1).v00},
+            s01: {p, f, r | $p->lead($r, 1).s00}
+         ]
+      )
+      ->extend(
+         over(~[vModel, vScen, vSurf, vTenM], [~vExpTs->ascending(), ~pointIdx->ascending()]),
+         ~[
+            prevExpTs: {p, f, r | $p->lag($r, 1).vExpTs},
+            nextExpTs: {p, f, r | $p->lead($r, 1).vExpTs},
+            wH: {p, f, r | $p->lead($r, 1).gcW},
+            v10: {p, f, r | $p->lead($r, 1).v00},
+            v11: {p, f, r | $p->lead($r, 1).v01},
+            s10: {p, f, r | $p->lead($r, 1).s00},
+            nextRowPrevTM: {p, f, r | $p->lead($r, 1).prevTM},
+            nextRowNextTM: {p, f, r | $p->lead($r, 1).nextTM}
+         ]
+      )
+      ->extend(
+         over(~[vModel, vScen, vSurf]),
+         ~[
+            topLeftCount: {p, w, r | if($r.prevExpTs->isEmpty() && $r.prevTM->isEmpty(), |1, |0)}: y | $y->sum(),
+            surfBadCount: {p, w, r |
+               if(
+                  ($r.vExpTs > $r.vValTs)
+                  && ($r.vTenM >= 1)
+                  && ($r.v00 >= 0.0)
+                  && ($r.s00 >= 0.0)
+                  && pricing::isFinite($r.v00)
+                  && pricing::isFinite($r.s00)
+                  && ($r.gcBad->isEmpty() || ($r.gcBad->toOne() == 0))
+                  && $r.gcW->isNotEmpty()
+                  && ($r.gcW->toOne() > 0.0)
+                  && ($r.prevTM->isEmpty() || ($r.vTenM > $r.prevTM->toOne()))
+                  && ($r.nextTM->isEmpty() || (($r.nextTM->toOne() > $r.vTenM) && ($r.s00 == $r.s01->toOne())))
+                  && ($r.prevExpTs->isEmpty() || ($r.vExpTs > $r.prevExpTs->toOne()))
+                  && ($r.nextExpTs->isEmpty() || (($r.nextExpTs->toOne() > $r.vExpTs) && ($r.s00 == $r.s10->toOne()) && ($r.prevTM == $r.nextRowPrevTM) && ($r.nextTM == $r.nextRowNextTM))),
+                  |0,
+                  |1
+               )
+            }: y | $y->sum()
+         ]
+      );
+   let targetClock = $targets
+      ->join($scens, meta::pure::functions::relation::JoinKind.INNER, {l, r | $l.scenarioId == $r.sScen})
+      ->filter(x | $x.expiryTs > $x.sValTs)
+      ->project(~[
+         modelId: x | $x.modelId,
+         scenarioId: x | $x.scenarioId,
+         volSurfaceId: x | $x.volSurfaceId,
+         valTs: x | $x.sValTs,
+         targetTs: x | $x.expiryTs
+      ])
+      ->distinct()
+      ->pricing::evaluateVolClock()
+      ->project(~[
+         tcMod: r | $r.modelId,
+         tcScen: r | $r.scenarioId,
+         tcSurf: r | $r.volSurfaceId,
+         tcTarget: r | $r.targetTs,
+         wT: r | $r.effT,
+         tcBad: r | $r.clockBad
+      ]);
+   $targets
+      ->join(
+         $cells,
+         meta::pure::functions::relation::JoinKind.LEFT,
+         {l, r |
+            ($l.modelId == $r.vModel)
+            && ($l.scenarioId == $r.vScen)
+            && ($l.volSurfaceId == $r.vSurf)
+            && (($l.expiryTs >= $r.vExpTs) || $r.prevExpTs->isEmpty())
+            && ($r.nextExpTs->isEmpty() || ($l.expiryTs < $r.nextExpTs->toOne()))
+            && (($l.tenorMonths >= $r.vTenM) || $r.prevTM->isEmpty())
+            && ($r.nextTM->isEmpty() || ($l.tenorMonths < $r.nextTM->toOne()))
+         }
+      )
+      ->join(
+         $targetClock,
+         meta::pure::functions::relation::JoinKind.LEFT,
+         {l, r | ($l.modelId == $r.tcMod) && ($l.scenarioId == $r.tcScen) && ($l.volSurfaceId == $r.tcSurf) && ($l.expiryTs == $r.tcTarget)}
+      )
+      ->project(~[
+         modelId: x | $x.modelId,
+         scenarioId: x | $x.scenarioId,
+         volSurfaceId: x | $x.volSurfaceId,
+         expiryTs: x | $x.expiryTs,
+         tenorMonths: x | $x.tenorMonths,
+         valTs: x | $x.vValTs,
+         effExpiryT: x | if($x.wT->isNotEmpty() && ($x.wT->toOne() > 0.0), |$x.wT->toOne(), |0.0),
+         vol: { x |
+            let t0 = if($x.vTenM->isEmpty(), |0, |$x.vTenM->toOne());
+            let t1 = if($x.nextTM->isEmpty(), |$t0, |$x.nextTM->toOne());
+            let wt = if(
+               $t1 > $t0,
+               |if($x.tenorMonths <= $t0, |0.0, |if($x.tenorMonths >= $t1, |1.0, |(($x.tenorMonths - $t0) * 1.0) / (($t1 - $t0) * 1.0))),
+               |0.0
+            );
+            let c00 = if($x.v00->isEmpty(), |0.0, |$x.v00->toOne());
+            let c01 = if($x.v01->isEmpty(), |$c00, |$x.v01->toOne());
+            let c10 = if($x.v10->isEmpty(), |$c00, |$x.v10->toOne());
+            let c11 = if($x.v11->isEmpty(), |$c10, |$x.v11->toOne());
+            let vol0 = $c00 + $wt * ($c01 - $c00);
+            let vol1 = $c10 + $wt * ($c11 - $c10);
+            let wTarget = if($x.wT->isEmpty(), |0.0, |$x.wT->toOne());
+            let wLow = if($x.gcW->isEmpty(), |0.0, |$x.gcW->toOne());
+            let wHigh = if($x.wH->isNotEmpty(), |$x.wH->toOne(), |$wLow);
+            if($x.v00->isEmpty(), |0.0, |pricing::totalVarianceInterpVol($wTarget, $wLow, $wHigh, $vol0, $vol1));
+         },
+         shift: x | if($x.s00->isEmpty(), |0.0, |$x.s00->toOne()),
+         gridValid: x | $x.v00->isNotEmpty()
+            && ($x.surfBadCount->toOne() == 0)
+            && ($x.topLeftCount->toOne() == 1)
+            && ($x.tenorMonths >= 1)
+            && ($x.nextTM->isEmpty() || $x.v01->isNotEmpty())
+            && ($x.nextExpTs->isEmpty() || ($x.v10->isNotEmpty() && ($x.nextTM == $x.nextRowNextTM) && ($x.nextTM->isEmpty() || $x.v11->isNotEmpty())))
+            && ($x.tcBad->isEmpty() || ($x.tcBad->toOne() == 0))
+            && ($x.gcW->isNotEmpty() && ($x.gcW->toOne() > 0.0))
+            && ($x.wH->isEmpty() || ($x.wH->toOne() >= $x.gcW->toOne()))
+            && (($x.expiryTs <= $x.vValTs->toOne()) || ($x.wT->isNotEmpty() && ($x.wT->toOne() > 0.0)))
+      ]);
+}
+
+function {meta::pure::profiles::doc.doc = 'Compute par swap rates and physical/cash annuities for unsettled swaptions using requiredDiscountFactors'}
+pricing::swaptionForwards(): meta::pure::metamodel::relation::Relation<(
+   modelId:String[1],
+   scenarioId:String[1],
+   valuationDate:StrictDate[1],
+   valuationTs:DateTime[1],
+   tradeId:String[1],
+   currency:String[1],
+   csa:String[1],
+   rateIndex:String[1],
+   settlementType:pricing::PrSettlementType[1],
+   expiryTs:DateTime[1],
+   settleDate:StrictDate[1],
+   swapTenorMonths:Integer[1],
+   cashFreq:Integer[1],
+   nPeriods:Integer[1],
+   strike:Float[1],
+   notional:Float[1],
+   isPayer:Boolean[1],
+   payReceive:Float[1],
+   exerciseDecision:pricing::PrExerciseDecision[0..1],
+   settlementRate:Float[0..1],
+   exercisedAnnuity:Float[0..1],
+   annuity:Float[1],
+   physAnnuity:Float[1],
+   fwdRate:Float[1],
+   fwdRefusalCode:String[1]
+)>[1]
+{
+   let models = pricing::PrDiscountBinding.all()
+      ->project(~[modelId: d | $d.modelId])
+      ->concatenate(pricing::PrCurveKnot.all()->project(~[modelId: k | $k.modelId]))
+      ->concatenate(pricing::PrIndexBinding.all()->project(~[modelId: i | $i.modelId]))
+      ->groupBy(~[modelId], ~[]);
+   let modelScenarios = pricing::PrScenario.all()
+      ->project(~[scenarioId: s | $s.scenarioId, valuationDate: s | $s.valuationDate, valuationTs: s | $s.valuationTs])
+      ->join($models, meta::pure::functions::relation::JoinKind.LEFT, {s, m | true})
+      ->project(~[
+         modelId: x | $x.modelId,
+         scenarioId: x | $x.scenarioId,
+         valuationDate: x | $x.valuationDate,
+         valuationTs: x | $x.valuationTs
+      ]);
+   let discBindings = pricing::PrDiscountBinding.all()
+      ->project(~[dbModelId: b | $b.modelId, dbCcy: b | $b.currency, dbCsa: b | $b.csa, discountCurveId: b | $b.discountCurveId]);
+   let idxBindings = pricing::PrIndexBinding.all()
+      ->project(~[ibModelId: b | $b.modelId, ibIndex: b | $b.rateIndex, projCurveId: b | $b.projCurveId]);
+   let swaptionRows = pricing::PrSwaption.all()
+      ->project(~[
+         tradeId: s | $s.tradeId,
+         currency: s | $s.currency,
+         csa: s | $s.csa,
+         rateIndex: s | $s.rateIndex,
+         expiryTs: s | $s.expiryTs,
+         settleDate: s | $s.settleDate,
+         swapTenorMonths: s | $s.swapTenorMonths,
+         cashFreq: s | $s.cashFreq,
+         nPeriods: s | $s.nPeriods,
+         settlementType: s | $s.settlementType,
+         strike: s | $s.strike,
+         notional: s | $s.notional,
+         isPayer: s | $s.isPayer,
+         payReceive: s | $s.payReceive
+      ]);
+   // what was decided at expiry is an event with its time: a scenario sees it from that time on
+   let exerciseEvents = pricing::PrExerciseEvent.all()
+      ->project(~[evTradeId: e | $e.tradeId, evTs: e | $e.eventTs, exerciseDecision: e | $e.decision, settlementRate: e | $e.settlementRate]);
+   let legRows = pricing::PrSwaptionLeg.all()
+      ->project(~[
+         lTradeId: l | $l.tradeId,
+         legId: l | $l.legId,
+         cfIdx: l | $l.cfIdx,
+         lCurrency: l | $l.currency,
+         lCsa: l | $l.csa,
+         couponType: l | $l.couponType,
+         lRateIndex: l | $l.rateIndex,
+         accrualStartDate: l | $l.accrualStartDate,
+         accrualEndDate: l | $l.accrualEndDate,
+         fixingDate: l | $l.fixingDate,
+         obsStartDate: l | $l.obsStartDate,
+         obsEndDate: l | $l.obsEndDate,
+         payDate: l | $l.payDate,
+         dcf: l | $l.dcf,
+         obsDcf: l | $l.obsDcf,
+         lNotional: l | $l.notional,
+         fixedRate: l | $l.fixedRate,
+         spread: l | $l.spread
+      ]);
+   let swaptions = $modelScenarios
+      ->join(
+         $swaptionRows,
+         meta::pure::functions::relation::JoinKind.INNER,
+         {ms, s | true}
+      )
+      ->join($exerciseEvents, meta::pure::functions::relation::JoinKind.LEFT, {l, e | ($l.tradeId == $e.evTradeId) && ($e.evTs <= $l.valuationTs)})
+      // a swaption is in the query until it settles; past that only while it has expired with no decision seen, to be
+      // refused by name rather than leave in silence (review of 2026-12-03)
+      ->filter(x |
+         ($x.settleDate > $x.valuationDate)
+            || (($x.settleDate == $x.valuationDate) && ($x.expiryTs->datePart()->dateDiff($x.valuationDate, meta::pure::functions::date::DurationUnit.DAYS) == 0))
+            || ($x.exerciseDecision->isEmpty() && ($x.expiryTs <= $x.valuationTs))
+      )
+      ->join($discBindings, meta::pure::functions::relation::JoinKind.LEFT, {l, r | $l.modelId->isNotEmpty() && ($l.modelId->toOne() == $r.dbModelId) && ($l.currency == $r.dbCcy) && ($l.csa == $r.dbCsa)})
+      ->join($idxBindings, meta::pure::functions::relation::JoinKind.LEFT, {l, r | $l.modelId->isNotEmpty() && ($l.modelId->toOne() == $r.ibModelId) && ($l.rateIndex == $r.ibIndex)})
+      ->project(~[
+         modelId: x | if($x.modelId->isEmpty(), |if(fail('MISSING_DISCOUNT_BINDING: no model has a binding or a curve, for swaption ' + $x.tradeId), |'', |''), |$x.modelId->toOne()),
+         scenarioId: x | $x.scenarioId,
+         valuationDate: x | $x.valuationDate,
+         valuationTs: x | $x.valuationTs,
+         tradeId: x | $x.tradeId,
+         currency: x | $x.currency,
+         csa: x | $x.csa,
+         rateIndex: x | $x.rateIndex,
+         expiryTs: x | $x.expiryTs,
+         settleDate: x | $x.settleDate,
+         swapTenorMonths: x | $x.swapTenorMonths,
+         cashFreq: x | $x.cashFreq,
+         nPeriods: x | $x.nPeriods,
+         settlementType: x | $x.settlementType,
+         strike: x | $x.strike,
+         notional: x | $x.notional,
+         isPayer: x | $x.isPayer,
+         payReceive: x | $x.payReceive,
+         exerciseDecision: x | $x.exerciseDecision,
+         settlementRate: x | $x.settlementRate,
+         discMissing: x | $x.discountCurveId->isEmpty(),
+         idxMissing: x | $x.projCurveId->isEmpty(),
+         discountCurveId: x | if($x.discountCurveId->isEmpty(), |'', |$x.discountCurveId->toOne()),
+         projCurveId: x | if($x.projCurveId->isEmpty(), |'', |$x.projCurveId->toOne())
+      ]);
+   let legsBound = $swaptions
+      ->filter(x | !$x.discMissing)
+      ->join(
+         $legRows,
+         meta::pure::functions::relation::JoinKind.INNER,
+         {swp, cf | ($swp.tradeId == $cf.lTradeId) && ($cf.payDate > $swp.valuationDate)}
+      )
+      ->project(~[
+         modelId: x | $x.modelId,
+         scenarioId: x | $x.scenarioId,
+         valuationDate: x | $x.valuationDate,
+         tradeId: x | $x.tradeId,
+         legId: x | $x.legId,
+         cfIdx: x | $x.cfIdx,
+         lCurrency: x | $x.lCurrency,
+         lCsa: x | $x.lCsa,
+         couponType: x | $x.couponType,
+         lRateIndex: x | $x.lRateIndex,
+         accrualStartDate: x | $x.accrualStartDate,
+         accrualEndDate: x | $x.accrualEndDate,
+         obsStartDate: x | $x.obsStartDate,
+         obsEndDate: x | $x.obsEndDate,
+         payDate: x | $x.payDate,
+         dcf: x | $x.dcf,
+         obsDcf: x | $x.obsDcf,
+         lNotional: x | $x.lNotional,
+         fixedRate: x | $x.fixedRate,
+         spread: x | $x.spread,
+         discountCurveId: x | $x.discountCurveId,
+         projCurveId: x | $x.projCurveId,
+         idxMissing: x | $x.idxMissing
+      ]);
+   let discTargets = $legsBound
+      ->project(~[modelId: x | $x.modelId, scenarioId: x | $x.scenarioId, curveId: x | $x.discountCurveId, d: x | $x.payDate])
+      ->concatenate(
+         $swaptions
+            ->filter(x | !$x.discMissing && ($x.settleDate >= $x.valuationDate))
+            ->project(~[modelId: x | $x.modelId, scenarioId: x | $x.scenarioId, curveId: x | $x.discountCurveId, d: x | $x.settleDate])
+      )
+      ->groupBy(~[modelId, scenarioId, curveId, d], ~[]);
+   let discDfs = pricing::requiredDiscountFactors($discTargets)
+      ->project(~[dModelId: x | $x.modelId, dScenarioId: x | $x.scenarioId, dCurveId: x | $x.curveId, dDate: x | $x.d, dfVal: x | $x.df]);
+   let floatStartTargets = $legsBound
+      ->filter(x | !$x.idxMissing && ($x.couponType != pricing::PrCouponType.FIXED) && $x.obsStartDate->isNotEmpty() && ($x.obsStartDate->toOne() >= $x.valuationDate))
+      ->groupBy(~[modelId, scenarioId, projCurveId, obsStartDate], ~[])
+      ->project(~[modelId: x | $x.modelId, scenarioId: x | $x.scenarioId, curveId: x | $x.projCurveId, d: x | $x.obsStartDate->toOne()]);
+   let startDfs = pricing::requiredDiscountFactors($floatStartTargets)
+      ->project(~[sModelId: x | $x.modelId, sScenarioId: x | $x.scenarioId, sCurveId: x | $x.curveId, sDate: x | $x.d, dfStart: x | $x.df]);
+   let floatEndTargets = $legsBound
+      ->filter(x | !$x.idxMissing && ($x.couponType != pricing::PrCouponType.FIXED) && $x.obsEndDate->isNotEmpty() && ($x.obsEndDate->toOne() > $x.valuationDate))
+      ->groupBy(~[modelId, scenarioId, projCurveId, obsEndDate], ~[])
+      ->project(~[modelId: x | $x.modelId, scenarioId: x | $x.scenarioId, curveId: x | $x.projCurveId, d: x | $x.obsEndDate->toOne()]);
+   let endDfs = pricing::requiredDiscountFactors($floatEndTargets)
+      ->project(~[eModelId: x | $x.modelId, eScenarioId: x | $x.scenarioId, eCurveId: x | $x.curveId, eDate: x | $x.d, dfEnd: x | $x.df]);
+   let legAgg = $legsBound
+      ->join($discDfs, meta::pure::functions::relation::JoinKind.LEFT, {l, r | ($l.modelId == $r.dModelId) && ($l.scenarioId == $r.dScenarioId) && ($l.discountCurveId == $r.dCurveId) && ($l.payDate == $r.dDate)})
+      ->join($startDfs, meta::pure::functions::relation::JoinKind.LEFT, {l, r | ($l.modelId == $r.sModelId) && ($l.scenarioId == $r.sScenarioId) && ($l.projCurveId == $r.sCurveId) && $l.obsStartDate->isNotEmpty() && ($l.obsStartDate->toOne() == $r.sDate)})
+      ->join($endDfs, meta::pure::functions::relation::JoinKind.LEFT, {l, r | ($l.modelId == $r.eModelId) && ($l.scenarioId == $r.eScenarioId) && ($l.projCurveId == $r.eCurveId) && $l.obsEndDate->isNotEmpty() && ($l.obsEndDate->toOne() == $r.eDate)})
+      ->project(~[
+         laMod: x | $x.modelId,
+         laScen: x | $x.scenarioId,
+         laTrade: x | $x.tradeId,
+         lCurrency: x | $x.lCurrency,
+         lCsa: x | $x.lCsa,
+         isFixed: x | if($x.couponType == pricing::PrCouponType.FIXED, |1, |0),
+         isFloat: x | if(($x.couponType == pricing::PrCouponType.TERM_INDEX) || ($x.couponType == pricing::PrCouponType.OIS_COMPOUNDED), |1, |0),
+         floatRateIndex: x | if(($x.couponType == pricing::PrCouponType.FIXED) || $x.lRateIndex->isEmpty(), |'', |$x.lRateIndex->toOne()),
+         lNotional: x | $x.lNotional,
+         fixedRate: x | if($x.couponType == pricing::PrCouponType.FIXED, |$x.fixedRate, |[]->cast(@Float)),
+         physTerm: x | if(($x.couponType == pricing::PrCouponType.FIXED) && $x.dfVal->isNotEmpty(), |$x.dcf * $x.dfVal->toOne(), |0.0),
+         floatTerm: { x |
+            let validProj = ($x.couponType != pricing::PrCouponType.FIXED)
+               && $x.dfVal->isNotEmpty()
+               && $x.dfStart->isNotEmpty()
+               && $x.dfEnd->isNotEmpty()
+               && ($x.dfEnd->toOne() > 0.0)
+               && $x.obsDcf->isNotEmpty()
+               && ($x.obsDcf->toOne() > 0.0);
+            if(
+               $validProj,
+               |($x.dcf * (((($x.dfStart->toOne() / $x.dfEnd->toOne()) - 1.0) / $x.obsDcf->toOne()) + $x.spread)) * $x.dfVal->toOne(),
+               |0.0
+            );
+         },
+         legGeomBad: { x |
+            let commonLegOk = ($x.dcf > 0.0)
+               && ($x.lNotional > 0.0)
+               && ($x.accrualEndDate >= $x.accrualStartDate)
+               && ($x.payDate > $x.valuationDate)
+               && pricing::isFinite($x.dcf)
+               && pricing::isFinite($x.lNotional)
+               && pricing::isFinite($x.fixedRate)
+               && pricing::isFinite($x.spread);
+            let typeOk = if(
+               $x.couponType == pricing::PrCouponType.FIXED,
+               |true,
+               |if(
+                  ($x.couponType == pricing::PrCouponType.TERM_INDEX) || ($x.couponType == pricing::PrCouponType.OIS_COMPOUNDED),
+                  |$x.lRateIndex->isNotEmpty()
+                   && ($x.lRateIndex->toOne() != '')
+                   && $x.obsStartDate->isNotEmpty()
+                   && $x.obsEndDate->isNotEmpty()
+                   && ($x.obsStartDate->toOne() >= $x.valuationDate)
+                   && ($x.obsEndDate->toOne() > $x.obsStartDate->toOne())
+                   && $x.obsDcf->isNotEmpty()
+                   && ($x.obsDcf->toOne() > 0.0)
+                   && pricing::isFinite($x.obsDcf->toOne()),
+                  |false
+               )
+            );
+            if($commonLegOk && $typeOk, |0, |1);
+         }
+      ])
+      ->groupBy(
+         ~[laMod, laScen, laTrade],
+         ~[
+            legBadCount: x | $x.legGeomBad: y | $y->sum(),
+            cfMinCcy: x | $x.lCurrency: y | $y->min(),
+            cfMaxCcy: x | $x.lCurrency: y | $y->max(),
+            cfMinCsa: x | $x.lCsa: y | $y->min(),
+            cfMaxCsa: x | $x.lCsa: y | $y->max(),
+            cfMaxIdx: x | $x.floatRateIndex: y | $y->max(),
+            cfMinNot: x | $x.lNotional: y | $y->min(),
+            cfMaxNot: x | $x.lNotional: y | $y->max(),
+            cfMinStrike: x | $x.fixedRate: y | $y->min(),
+            cfMaxStrike: x | $x.fixedRate: y | $y->max(),
+            physAnnuity: x | $x.physTerm: y | $y->sum(),
+            floatPv: x | $x.floatTerm: y | $y->sum(),
+            fixedCount: x | $x.isFixed: y | $y->sum(),
+            floatCount: x | $x.isFloat: y | $y->sum()
+         ]
+      );
+   $swaptions
+      ->join($discDfs, meta::pure::functions::relation::JoinKind.LEFT, {l, r | ($l.modelId == $r.dModelId) && ($l.scenarioId == $r.dScenarioId) && ($l.discountCurveId == $r.dCurveId) && ($l.settleDate == $r.dDate)})
+      ->join($legAgg, meta::pure::functions::relation::JoinKind.LEFT, {l, r | ($l.modelId == $r.laMod) && ($l.scenarioId == $r.laScen) && ($l.tradeId == $r.laTrade)})
+      ->project(~[
+         modelId: x | $x.modelId,
+         scenarioId: x | $x.scenarioId,
+         valuationDate: x | $x.valuationDate,
+         valuationTs: x | $x.valuationTs,
+         tradeId: x | $x.tradeId,
+         currency: x | $x.currency,
+         csa: x | $x.csa,
+         rateIndex: x | $x.rateIndex,
+         settlementType: x | $x.settlementType,
+         expiryTs: x | $x.expiryTs,
+         settleDate: x | $x.settleDate,
+         swapTenorMonths: x | $x.swapTenorMonths,
+         cashFreq: x | $x.cashFreq,
+         nPeriods: x | $x.nPeriods,
+         strike: x | $x.strike,
+         notional: x | $x.notional,
+         isPayer: x | $x.isPayer,
+         payReceive: x | $x.payReceive,
+         exerciseDecision: x | $x.exerciseDecision,
+         settlementRate: x | $x.settlementRate,
+         // what an exercised swaption is worth per unit of (rate - strike): its swap's annuity (physical), or the cash
+         // annuity at the settlement rate fixed at expiry, once that rate is recorded with the decision
+         exercisedAnnuity: { x |
+            if(
+               $x.settlementType == pricing::PrSettlementType.PHYSICAL,
+               |if($x.physAnnuity->isEmpty() || !pricing::isFinite($x.physAnnuity->toOne()) || ($x.physAnnuity->toOne() <= 0.0), |0.0, |$x.physAnnuity->toOne()),
+               |if(
+                  $x.settlementRate->isNotEmpty() && pricing::isFinite($x.settlementRate->toOne())
+                     && $x.dfVal->isNotEmpty() && pricing::isFinite($x.dfVal->toOne()) && ($x.dfVal->toOne() > 0.0),
+                  { |
+                     let ca = pricing::cashSettledAnnuity($x.settlementRate->toOne(), $x.nPeriods, $x.cashFreq);
+                     if($ca->isNotEmpty(), |$x.dfVal->toOne() * $ca->toOne(), |[]->cast(@Float));
+                  },
+                  |[]->cast(@Float)
+               )
+            );
+         },
+         annuity: { x |
+            let pAnn = if($x.physAnnuity->isEmpty() || !pricing::isFinite($x.physAnnuity->toOne()) || ($x.physAnnuity->toOne() <= 0.0), |0.0, |$x.physAnnuity->toOne());
+            let rf = if(($pAnn > 0.0) && $x.floatPv->isNotEmpty() && pricing::isFinite($x.floatPv->toOne()), |$x.floatPv->toOne() / $pAnn, |0.0);
+            if(
+               ($x.settlementType == pricing::PrSettlementType.CASH)
+               && ($pAnn > 0.0)
+               && $x.dfVal->isNotEmpty()
+               && pricing::isFinite($x.dfVal->toOne())
+               && ($x.dfVal->toOne() > 0.0),
+               { |
+                  let ca = pricing::cashSettledAnnuity($rf, $x.nPeriods, $x.cashFreq);
+                  if($ca->isNotEmpty(), |$x.dfVal->toOne() * $ca->toOne(), |0.0);
+               },
+               |$pAnn
+            );
+         },
+         physAnnuity: x | if($x.physAnnuity->isEmpty() || !pricing::isFinite($x.physAnnuity->toOne()) || ($x.physAnnuity->toOne() <= 0.0), |0.0, |$x.physAnnuity->toOne()),
+         fwdRate: x | if(
+            $x.physAnnuity->isNotEmpty() && pricing::isFinite($x.physAnnuity->toOne()) && ($x.physAnnuity->toOne() > 0.0) && $x.floatPv->isNotEmpty() && pricing::isFinite($x.floatPv->toOne()),
+            |$x.floatPv->toOne() / $x.physAnnuity->toOne(),
+            |0.0
+         ),
+         fwdRefusalCode: { x |
+            let pAnnOk = $x.physAnnuity->isNotEmpty() && pricing::isFinite($x.physAnnuity->toOne()) && ($x.physAnnuity->toOne() > 0.0) && $x.floatPv->isNotEmpty() && pricing::isFinite($x.floatPv->toOne());
+            let cashTermMonths = $x.swapTenorMonths * $x.cashFreq;
+            let cashPeriodMonths = $x.nPeriods * 12;
+            let validSettle = ($x.settlementType == pricing::PrSettlementType.CASH) || ($x.settlementType == pricing::PrSettlementType.PHYSICAL);
+            let swpGeomValid = ($x.settleDate >= $x.valuationDate)
+               && ($x.expiryTs->datePart()->dateDiff($x.settleDate, meta::pure::functions::date::DurationUnit.DAYS) >= 0)
+               && ($x.swapTenorMonths >= 1)
+               && ($x.cashFreq >= 1)
+               && ($x.nPeriods >= 1)
+               && ($x.notional > 0.0)
+               && (($x.payReceive == 1.0) || ($x.payReceive == -1.0))
+               && $validSettle
+               && pricing::isFinite($x.strike)
+               && pricing::isFinite($x.notional)
+               && $x.legBadCount->isNotEmpty()
+               && ($x.legBadCount->toOne() == 0)
+               && ($x.fixedCount->toOne() > 0)
+               && ($x.floatCount->toOne() > 0)
+               && ($x.nPeriods == $x.fixedCount->toOne())
+               && $x.cfMinCcy->isNotEmpty()
+               && ($x.cfMinCcy->toOne() == $x.currency)
+               && ($x.cfMaxCcy->toOne() == $x.currency)
+               && $x.cfMinCsa->isNotEmpty()
+               && ($x.cfMinCsa->toOne() == $x.csa)
+               && ($x.cfMaxCsa->toOne() == $x.csa)
+               && $x.cfMaxIdx->isNotEmpty()
+               && ($x.cfMaxIdx->toOne() == $x.rateIndex)
+               && $x.cfMinNot->isNotEmpty()
+               && ((($x.cfMinNot->toOne() - $x.notional)->abs()) <= (1.0e-6 * $x.notional))
+               && ((($x.cfMaxNot->toOne() - $x.notional)->abs()) <= (1.0e-6 * $x.notional))
+               && $x.cfMinStrike->isNotEmpty()
+               && ((($x.cfMinStrike->toOne() - $x.strike)->abs()) <= 1.0e-12)
+               && ((($x.cfMaxStrike->toOne() - $x.strike)->abs()) <= 1.0e-12)
+               && if(
+                  $x.settlementType == pricing::PrSettlementType.CASH,
+                  |($cashTermMonths == $cashPeriodMonths)
+                   && (!$pAnnOk || ((($x.floatPv->toOne() / $x.physAnnuity->toOne()) + ($x.cashFreq * 1.0)) > 0.0)),
+                  |true
+               );
+            if(
+               $x.discMissing,
+               |'MISSING_DISCOUNT_BINDING',
+               |if(
+                  $x.idxMissing,
+                  |'MISSING_INDEX_BINDING',
+                  |if(
+                     ($x.expiryTs <= $x.valuationTs) && $x.exerciseDecision->isEmpty(),
+                     |'MISSING_EXERCISE_DECISION',
+                     |if(!$swpGeomValid, |'INVALID_SWAPTION', |'OK')
+                  )
+               )
+            );
+         }
+      ]);
+}
+
+function {meta::pure::profiles::doc.doc = 'Price European options on a rate under Bachelier NORMAL or Displaced Black-76, one row per option and scenario: the forward, strike and scale a product supplies (an annuity for a swaption; an accrual times a discount factor for a caplet), the vol lookup (expiry and the tenor of the underlying), the exercise lifecycle and the refusals; a product adds its own refusals through fwdRefusalCode and names itself in every message'}
+pricing::rateOptionPvs(
+   options: meta::pure::metamodel::relation::Relation<(
+      modelId:String[1],
+      scenarioId:String[1],
+      valuationTs:DateTime[1],
+      tradeId:String[1],
+      product:String[1],
+      currency:String[1],
+      csa:String[1],
+      rateIndex:String[1],
+      expiryTs:DateTime[1],
+      tenorMonths:Integer[1],
+      strike:Float[1],
+      notional:Float[1],
+      isCall:Boolean[1],
+      payReceive:Float[1],
+      exerciseDecision:pricing::PrExerciseDecision[0..1],
+      scale:Float[1],
+      exercisedScale:Float[0..1],
+      exercisedRate:Float[0..1],
+      fwdRate:Float[1],
+      fwdRefusalCode:String[1]
+   )>[1],
+   volLookups: meta::pure::metamodel::relation::Relation<(
+      currency:String[1],
+      rateIndex:String[1],
+      expiryTs:DateTime[1],
+      tenorMonths:Integer[1]
+   )>[1]
+): meta::pure::metamodel::relation::Relation<(
+   modelId:String[1],
+   scenarioId:String[1],
+   tradeId:String[1],
+   ccy:String[1],
+   csa:String[1],
+   npv:Float[1]
+)>[1]
+{
+   let volBindings = pricing::PrVolBinding.all()
+      ->project(~[
+         vbModelId: b | $b.modelId,
+         vbCcy: b | $b.currency,
+         vbIndex: b | $b.rateIndex,
+         volModel: b | $b.volModel,
+         volSurfaceId: b | $b.volSurfaceId
+      ]);
+   let volSurfaces = pricing::PrVolPoint.all()
+      ->project(~[vsModel: v | $v.modelId, vsScen: v | $v.scenarioId, vsSurf: v | $v.volSurfaceId])
+      ->distinct();
+   // the points to interpolate come from the trades' own terms, never from $options: a vol grid point does not depend
+   // on the forward, and each read of $options writes its whole query again
+   let volTargets = $volLookups
+      ->join($volBindings, meta::pure::functions::relation::JoinKind.INNER, {l, r | ($l.currency == $r.vbCcy) && ($l.rateIndex == $r.vbIndex)})
+      ->join(pricing::PrScenario.all()->project(~[sScenarioId: s | $s.scenarioId]), meta::pure::functions::relation::JoinKind.INNER, {l, r | true})
+      ->project(~[modelId: x | $x.vbModelId, scenarioId: x | $x.sScenarioId, volSurfaceId: x | $x.volSurfaceId, expiryTs: x | $x.expiryTs, tenorMonths: x | $x.tenorMonths])
+      ->groupBy(~[modelId, scenarioId, volSurfaceId, expiryTs, tenorMonths], ~[]);
+   let volInterps = pricing::volPointInterpolate($volTargets)
+      ->project(~[
+         viMod: r | $r.modelId,
+         viScen: r | $r.scenarioId,
+         viSurf: r | $r.volSurfaceId,
+         viExpTs: r | $r.expiryTs,
+         viTenM: r | $r.tenorMonths,
+         viEffT: r | $r.effExpiryT,
+         viVol: r | $r.vol,
+         viShift: r | $r.shift,
+         viGridValid: r | $r.gridValid
+      ]);
+   let classified = $options
+      ->join($volBindings, meta::pure::functions::relation::JoinKind.LEFT, {l, r | ($l.modelId == $r.vbModelId) && ($l.currency == $r.vbCcy) && ($l.rateIndex == $r.vbIndex)})
+      ->join($volSurfaces, meta::pure::functions::relation::JoinKind.LEFT, {l, r | ($l.modelId == $r.vsModel) && ($l.scenarioId == $r.vsScen) && $l.volSurfaceId->isNotEmpty() && ($l.volSurfaceId->toOne() == $r.vsSurf)})
+      ->join($volInterps, meta::pure::functions::relation::JoinKind.LEFT, {l, r | ($l.modelId == $r.viMod) && ($l.scenarioId == $r.viScen) && $l.volSurfaceId->isNotEmpty() && ($l.volSurfaceId->toOne() == $r.viSurf) && ($l.expiryTs == $r.viExpTs) && ($l.tenorMonths == $r.viTenM)})
+      ->project(~[
+         modelId: x | $x.modelId,
+         scenarioId: x | $x.scenarioId,
+         tradeId: x | $x.tradeId,
+         product: x | $x.product,
+         currency: x | $x.currency,
+         csa: x | $x.csa,
+         strike: x | $x.strike,
+         notional: x | $x.notional,
+         isCall: x | $x.isCall,
+         payReceive: x | $x.payReceive,
+         exerciseDecision: x | $x.exerciseDecision,
+         scale: x | $x.scale,
+         exercisedScale: x | $x.exercisedScale,
+         exercisedRate: x | $x.exercisedRate,
+         fwdRate: x | $x.fwdRate,
+         isPastExpiry: x | ($x.expiryTs <= $x.valuationTs),
+         isShiftedBlack: x | $x.volModel->isNotEmpty() && ($x.volModel->toOne() == pricing::PrVolModel.SHIFTED_BLACK),
+         effExpiryT: x | if(($x.expiryTs <= $x.valuationTs), |0.0, |if($x.viEffT->isNotEmpty(), |$x.viEffT->toOne(), |0.0)),
+         vol: x | if(($x.expiryTs <= $x.valuationTs), |0.0, |if($x.viVol->isNotEmpty(), |$x.viVol->toOne(), |0.0)),
+         shift: x | if(($x.expiryTs <= $x.valuationTs), |0.0, |if($x.viShift->isNotEmpty(), |$x.viShift->toOne(), |0.0)),
+         erfArg1: x | if(
+            ($x.fwdRefusalCode != 'OK') || (($x.expiryTs <= $x.valuationTs)) || $x.volModel->isEmpty() || !$x.viGridValid->isNotEmpty() || !$x.viGridValid->toOne(),
+            |0.0,
+            |pricing::rateOptionErfArg1(
+               $x.volModel->toOne() == pricing::PrVolModel.SHIFTED_BLACK,
+               $x.isCall, $x.fwdRate, $x.strike, $x.viShift->toOne(), $x.viEffT->toOne(), $x.viVol->toOne()
+            )
+         ),
+         erfArg2: x | if(
+            ($x.fwdRefusalCode != 'OK') || (($x.expiryTs <= $x.valuationTs)) || $x.volModel->isEmpty() || !$x.viGridValid->isNotEmpty() || !$x.viGridValid->toOne(),
+            |0.0,
+            |pricing::rateOptionErfArg2(
+               $x.volModel->toOne() == pricing::PrVolModel.SHIFTED_BLACK,
+               $x.isCall, $x.fwdRate, $x.strike, $x.viShift->toOne(), $x.viEffT->toOne(), $x.viVol->toOne()
+            )
+         ),
+         refusalCode: { x |
+            let pastExp = ($x.expiryTs <= $x.valuationTs);
+            let prematureDecision = !$pastExp && $x.exerciseDecision->isNotEmpty();
+            let missingDecision = $pastExp && $x.exerciseDecision->isEmpty();
+            let vbMissing = $x.volModel->isEmpty();
+            let surfExists = $x.vsSurf->isNotEmpty();
+            let gridValid = $x.viGridValid->isNotEmpty() && $x.viGridValid->toOne();
+            let validVolModel = !$vbMissing && (($x.volModel->toOne() == pricing::PrVolModel.NORMAL) || ($x.volModel->toOne() == pricing::PrVolModel.SHIFTED_BLACK));
+            let domainOk = $pastExp || (
+               $gridValid
+               && ($x.viEffT->toOne() > 0.0)
+               && ($x.viVol->toOne() >= 0.0)
+               && ($x.viShift->toOne() >= 0.0)
+               && pricing::isFinite($x.viEffT->toOne())
+               && pricing::isFinite($x.viVol->toOne())
+               && pricing::isFinite($x.viShift->toOne())
+               && $validVolModel
+               && if(
+                  $x.volModel->toOne() == pricing::PrVolModel.SHIFTED_BLACK,
+                  |(($x.fwdRate + $x.viShift->toOne()) > 1.0e-15) && (($x.strike + $x.viShift->toOne()) > 1.0e-15),
+                  |$x.viShift->toOne() == 0.0
+               )
+            );
+            if(
+               $x.fwdRefusalCode != 'OK',
+               |$x.fwdRefusalCode,
+               |if(
+                  $prematureDecision,
+                  |'PREMATURE_EXERCISE_DECISION',
+                  |if(
+                     $missingDecision,
+                     |'MISSING_EXERCISE_DECISION',
+                     |if(
+                        $vbMissing,
+                        |'MISSING_VOL_BINDING',
+                        |if(
+                           !$pastExp && !$surfExists,
+                           |'MISSING_VOL_SURFACE',
+                           |if(
+                              !$pastExp && !$gridValid,
+                              |'VOL_SURFACE_INVALID',
+                              |if(!$domainOk, |'VOL_DOMAIN_INVALID', |'OK')
+                           )
+                        )
+                     )
+                  )
+               )
+            );
+         }
+      ])
+      ->distinct();
+   $classified
+      ->project(~[
+         modelId: x | $x.modelId,
+         scenarioId: x | $x.scenarioId,
+         tradeId: x | $x.tradeId,
+         product: x | $x.product,
+         ccy: x | $x.currency,
+         csa: x | $x.csa,
+         npv: { x |
+            let omega = if($x.isCall, |1.0, |-1.0);
+            // exercised, the option is its underlying scaled by exercisedScale: on today's forward, or on the rate
+            // fixed at expiry where the product gives one (exercisedRate). A product whose exercised value needs that
+            // rate and has none recorded supplies no scale, and is refused by name rather than valued on a moving
+            // forward (review C5, 2026-12-01)
+            let exercisedPv = if(
+               $x.exercisedScale->isNotEmpty(),
+               |$x.payReceive * $x.notional * $x.exercisedScale->toOne() * $omega * (if($x.exercisedRate->isNotEmpty(), |$x.exercisedRate->toOne(), |$x.fwdRate) - $x.strike),
+               |if(fail('MISSING_SETTLEMENT_RATE: ' + $x.product + ' ' + $x.tradeId + ', model ' + $x.modelId + ', scenario ' + $x.scenarioId), |0.0, |0.0)
+            );
+            let livePv = pricing::rateOptionPvFromErf(
+               $x.isShiftedBlack,
+               $x.isCall,
+               $x.payReceive,
+               $x.notional,
+               $x.scale,
+               $x.fwdRate,
+               $x.strike,
+               $x.shift,
+               $x.effExpiryT,
+               $x.vol,
+               if(($x.refusalCode == 'OK') && !$x.isPastExpiry, |meta::legend::lite::erf($x.erfArg1), |0.0),
+               if(($x.refusalCode == 'OK') && !$x.isPastExpiry && $x.isShiftedBlack, |meta::legend::lite::erf($x.erfArg2), |0.0)
+            );
+            let valPv = if(
+               $x.isPastExpiry,
+               |if($x.exerciseDecision->toOne() == pricing::PrExerciseDecision.EXPIRED, |0.0, |$exercisedPv),
+               |$livePv
+            );
+            if(
+               $x.refusalCode == 'OK',
+               |$valPv,
+               |if(fail($x.refusalCode + ': ' + $x.product + ' ' + $x.tradeId + ', model ' + $x.modelId + ', scenario ' + $x.scenarioId), |0.0, |0.0)
+            );
+         }
+      ])
+      ->groupBy(
+         ~[modelId, scenarioId, tradeId, ccy, csa],
+         ~[
+            product: x | $x.product: y | $y->max(),
+            rowCnt: x | $x.tradeId: y | $y->count(),
+            npvSum: x | $x.npv: y | $y->sum()
+         ]
+      )
+      ->project(~[
+         modelId: x | $x.modelId,
+         scenarioId: x | $x.scenarioId,
+         tradeId: x | $x.tradeId,
+         ccy: x | $x.ccy,
+         csa: x | $x.csa,
+         npv: x | if($x.rowCnt->toOne() > 1, |if(fail('DUPLICATE_KEY: ' + $x.product->toOne() + ' ' + $x.tradeId), |0.0, |0.0), |$x.npvSum->toOne())
+      ]);
+}
+
+function {meta::pure::profiles::doc.doc = 'Price European swaptions: their forwards and annuities (swaptionForwards) as rate options (rateOptionPvs). A payer swaption is a call on the swap rate; exercised, a physical swaption is its swap (the physical annuity) and a cash one pays the cash annuity at its recorded settlement rate (refused while none is recorded)'}
+pricing::swaptionPvs(): meta::pure::metamodel::relation::Relation<(
+   modelId:String[1],
+   scenarioId:String[1],
+   tradeId:String[1],
+   ccy:String[1],
+   csa:String[1],
+   npv:Float[1]
+)>[1]
+{
+   pricing::swaptionForwards()
+      ->project(~[
+         modelId: x | $x.modelId,
+         scenarioId: x | $x.scenarioId,
+         valuationTs: x | $x.valuationTs,
+         tradeId: x | $x.tradeId,
+         product: x | 'swaption',
+         currency: x | $x.currency,
+         csa: x | $x.csa,
+         rateIndex: x | $x.rateIndex,
+         expiryTs: x | $x.expiryTs,
+         tenorMonths: x | $x.swapTenorMonths,
+         strike: x | $x.strike,
+         notional: x | $x.notional,
+         isCall: x | $x.isPayer,
+         payReceive: x | $x.payReceive,
+         exerciseDecision: x | $x.exerciseDecision,
+         scale: x | $x.annuity,
+         exercisedScale: x | $x.exercisedAnnuity,
+         exercisedRate: x | if($x.settlementType == pricing::PrSettlementType.CASH, |$x.settlementRate, |[]->cast(@Float)),
+         fwdRate: x | $x.fwdRate,
+         fwdRefusalCode: x | $x.fwdRefusalCode
+      ])
+      ->pricing::rateOptionPvs(
+         pricing::PrSwaption.all()
+            ->project(~[currency: s | $s.currency, rateIndex: s | $s.rateIndex, expiryTs: s | $s.expiryTs, tenorMonths: s | $s.swapTenorMonths])
+      );
+}
+
+function {meta::pure::profiles::doc.doc = 'Aggregate swaption NPVs into a reporting currency using PR_FX_SPOT'}
+pricing::swaptionPvsInCcy(reportingCcy: String[1]): meta::pure::metamodel::relation::Relation<(
+   modelId:String[1],
+   scenarioId:String[1],
+   tradeId:String[1],
+   reportingCcy:String[1],
+   csa:String[1],
+   npv:Float[1]
+)>[1]
+{
+   pricing::swaptionPvs()->pricing::convertPvsToReportingCcy($reportingCcy);
 }

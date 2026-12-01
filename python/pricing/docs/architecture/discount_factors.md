@@ -42,7 +42,7 @@ and the statement reads `PR_SCENARIO` once less than when the knots were reached
   it does not have to run the query once per failure.
 - **Nothing is priced on a refusal** (PT4 holds). No caller in the model reads `df` without reading `refusal`:
   `pricing::cashflowPvs` raises every refusal it is handed, and `pricing::requiredDiscountFactors` is the lookup with
-  each refusal raised as worded, for a caller with nothing of its own to name (`pricing::curveDiscountFactors`).
+  each refusal raised as worded, for a caller with nothing of its own to name (`pricing::curveDiscountFactors`, the swaption pricers).
 
 ## How the valuation query uses it
 

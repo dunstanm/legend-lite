@@ -29,6 +29,8 @@ ScenarioValues = Callable[[MarketData, Sequence[str]], Mapping[str, Mapping[Any,
 PATCH_GROUP_KEYS: dict[str, tuple[str, ...]] = {
     "curve_knots": ("model_id", "scenario_id", "curve_id", "layer_id"),
     "convexity_adjustments": ("model_id", "scenario_id", "rate_index", "start_date", "end_date"),
+    "vol_points": ("model_id", "scenario_id", "vol_surface_id"),
+    "vol_clock_knots": ("model_id", "scenario_id", "vol_surface_id", "layer_id"),
 }
 
 

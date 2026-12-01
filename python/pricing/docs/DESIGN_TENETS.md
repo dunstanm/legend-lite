@@ -78,6 +78,8 @@ saying what grew it (`test_multi_dialect_sql_compilation_and_sizes`).
 A pricer asks for a discount factor at `(model, scenario, curve, date)`. How a curve is built (layers, interpolation, jumps)
 is invisible to it.
 
+The same holds for variance time and volatility: a pricer asks for `W` and a vol, never how the clock or surface is built.
+
 ## PT11 One calibration engine
 
 A market object is fitted by describing its parameters (a `MarketParamMap`) and its residuals to one engine

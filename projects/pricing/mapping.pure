@@ -20,6 +20,24 @@ Mapping pricing::Mapping
       OIS_FUTURE: ['OIS_FUTURE']
    }
 
+   pricing::PrSettlementType: EnumerationMapping PrSettlementTypeCode
+   {
+      PHYSICAL: ['PHYSICAL'],
+      CASH: ['CASH']
+   }
+
+   pricing::PrVolModel: EnumerationMapping PrVolModelCode
+   {
+      NORMAL: ['NORMAL'],
+      SHIFTED_BLACK: ['SHIFTED_BLACK']
+   }
+
+   pricing::PrExerciseDecision: EnumerationMapping PrExerciseDecisionCode
+   {
+      EXERCISED: ['EXERCISED'],
+      EXPIRED: ['EXPIRED']
+   }
+
    pricing::PrScenario[prScenario]: Relational
    {
       ~primaryKey ([pricing::Store]PR_SCENARIO.SCENARIO_ID)
@@ -205,5 +223,124 @@ Mapping pricing::Mapping
       startDate: [pricing::Store]PR_CONVEXITY_ADJ.START_DATE,
       endDate: [pricing::Store]PR_CONVEXITY_ADJ.END_DATE,
       adj: [pricing::Store]PR_CONVEXITY_ADJ.ADJ
+   }
+
+   pricing::PrSwaption[prSwaption]: Relational
+   {
+      ~primaryKey ([pricing::Store]PR_SWAPTION.TRADE_ID)
+      ~mainTable [pricing::Store]PR_SWAPTION
+      tradeId: [pricing::Store]PR_SWAPTION.TRADE_ID,
+      currency: [pricing::Store]PR_SWAPTION.CCY,
+      csa: [pricing::Store]PR_SWAPTION.CSA,
+      rateIndex: [pricing::Store]PR_SWAPTION.RATE_INDEX,
+      expiryTs: [pricing::Store]PR_SWAPTION.EXPIRY_TS,
+      settleDate: [pricing::Store]PR_SWAPTION.SETTLE_DATE,
+      swapTenorMonths: [pricing::Store]PR_SWAPTION.SWAP_TENOR_MONTHS,
+      cashFreq: [pricing::Store]PR_SWAPTION.CASH_FREQ,
+      nPeriods: [pricing::Store]PR_SWAPTION.N_PERIODS,
+      settlementType: EnumerationMapping PrSettlementTypeCode: [pricing::Store]PR_SWAPTION.SETTLEMENT_TYPE,
+      strike: [pricing::Store]PR_SWAPTION.STRIKE,
+      notional: [pricing::Store]PR_SWAPTION.NOTIONAL,
+      isPayer: [pricing::Store]PR_SWAPTION.IS_PAYER,
+      payReceive: [pricing::Store]PR_SWAPTION.PAY_RECEIVE
+   }
+
+   pricing::PrExerciseEvent[prExerciseEvent]: Relational
+   {
+      ~primaryKey
+      (
+         [pricing::Store]PR_EXERCISE_EVENT.TRADE_ID
+      )
+      ~mainTable [pricing::Store]PR_EXERCISE_EVENT
+      tradeId: [pricing::Store]PR_EXERCISE_EVENT.TRADE_ID,
+      eventTs: [pricing::Store]PR_EXERCISE_EVENT.EVENT_TS,
+      decision: EnumerationMapping PrExerciseDecisionCode: [pricing::Store]PR_EXERCISE_EVENT.DECISION,
+      settlementRate: [pricing::Store]PR_EXERCISE_EVENT.SETTLEMENT_RATE
+   }
+
+   pricing::PrSwaptionLeg[prSwaptionLeg]: Relational
+   {
+      ~primaryKey
+      (
+         [pricing::Store]PR_SWAPTION_LEG.TRADE_ID,
+         [pricing::Store]PR_SWAPTION_LEG.LEG_ID,
+         [pricing::Store]PR_SWAPTION_LEG.CF_IDX
+      )
+      ~mainTable [pricing::Store]PR_SWAPTION_LEG
+      tradeId: [pricing::Store]PR_SWAPTION_LEG.TRADE_ID,
+      legId: [pricing::Store]PR_SWAPTION_LEG.LEG_ID,
+      cfIdx: [pricing::Store]PR_SWAPTION_LEG.CF_IDX,
+      currency: [pricing::Store]PR_SWAPTION_LEG.CCY,
+      csa: [pricing::Store]PR_SWAPTION_LEG.CSA,
+      couponType: EnumerationMapping PrCouponTypeCode: [pricing::Store]PR_SWAPTION_LEG.COUPON_TYPE,
+      rateIndex: [pricing::Store]PR_SWAPTION_LEG.RATE_INDEX,
+      accrualStartDate: [pricing::Store]PR_SWAPTION_LEG.ACCRUAL_START_DATE,
+      accrualEndDate: [pricing::Store]PR_SWAPTION_LEG.ACCRUAL_END_DATE,
+      fixingDate: [pricing::Store]PR_SWAPTION_LEG.FIXING_DATE,
+      obsStartDate: [pricing::Store]PR_SWAPTION_LEG.OBS_START_DATE,
+      obsEndDate: [pricing::Store]PR_SWAPTION_LEG.OBS_END_DATE,
+      payDate: [pricing::Store]PR_SWAPTION_LEG.PAY_DATE,
+      dcf: [pricing::Store]PR_SWAPTION_LEG.DCF,
+      obsDcf: [pricing::Store]PR_SWAPTION_LEG.OBS_DCF,
+      notional: [pricing::Store]PR_SWAPTION_LEG.NOTIONAL,
+      fixedRate: [pricing::Store]PR_SWAPTION_LEG.FIXED_RATE,
+      spread: [pricing::Store]PR_SWAPTION_LEG.SPREAD
+   }
+
+   pricing::PrVolBinding[prVolBinding]: Relational
+   {
+      ~primaryKey
+      (
+         [pricing::Store]PR_VOL_BINDING.MODEL_ID,
+         [pricing::Store]PR_VOL_BINDING.CCY,
+         [pricing::Store]PR_VOL_BINDING.RATE_INDEX
+      )
+      ~mainTable [pricing::Store]PR_VOL_BINDING
+      modelId: [pricing::Store]PR_VOL_BINDING.MODEL_ID,
+      currency: [pricing::Store]PR_VOL_BINDING.CCY,
+      rateIndex: [pricing::Store]PR_VOL_BINDING.RATE_INDEX,
+      volModel: EnumerationMapping PrVolModelCode: [pricing::Store]PR_VOL_BINDING.VOL_MODEL,
+      volSurfaceId: [pricing::Store]PR_VOL_BINDING.VOL_SURFACE_ID
+   }
+
+   pricing::PrVolPoint[prVolPoint]: Relational
+   {
+      ~primaryKey
+      (
+         [pricing::Store]PR_VOL_POINT.MODEL_ID,
+         [pricing::Store]PR_VOL_POINT.MARKET_ID,
+         [pricing::Store]PR_VOL_POINT.VOL_SURFACE_ID,
+         [pricing::Store]PR_VOL_POINT.POINT_IDX
+      )
+      ~mainTable [pricing::Store]PR_VOL_POINT
+      modelId: [pricing::Store]PR_VOL_POINT.MODEL_ID,
+      scenarioId: [pricing::Store]@Pr_VolPointScenario | [pricing::Store]PR_SCENARIO.SCENARIO_ID,
+      volSurfaceId: [pricing::Store]PR_VOL_POINT.VOL_SURFACE_ID,
+      pointIdx: [pricing::Store]PR_VOL_POINT.POINT_IDX,
+      expiryTs: [pricing::Store]PR_VOL_POINT.EXPIRY_TS,
+      tenorMonths: [pricing::Store]PR_VOL_POINT.TENOR_MONTHS,
+      vol: [pricing::Store]PR_VOL_POINT.VOL,
+      shift: [pricing::Store]PR_VOL_POINT.SHIFT
+   }
+
+   pricing::PrVolClockKnot[prVolClockKnot]: Relational
+   {
+      ~primaryKey
+      (
+         [pricing::Store]PR_VOL_CLOCK_KNOT.MODEL_ID,
+         [pricing::Store]PR_VOL_CLOCK_KNOT.MARKET_ID,
+         [pricing::Store]PR_VOL_CLOCK_KNOT.VOL_SURFACE_ID,
+         [pricing::Store]PR_VOL_CLOCK_KNOT.LAYER_ID,
+         [pricing::Store]PR_VOL_CLOCK_KNOT.KNOT_IDX
+      )
+      ~mainTable [pricing::Store]PR_VOL_CLOCK_KNOT
+      modelId: [pricing::Store]PR_VOL_CLOCK_KNOT.MODEL_ID,
+      scenarioId: [pricing::Store]@Pr_VolClockKnotScenario | [pricing::Store]PR_SCENARIO.SCENARIO_ID,
+      volSurfaceId: [pricing::Store]PR_VOL_CLOCK_KNOT.VOL_SURFACE_ID,
+      layerId: [pricing::Store]PR_VOL_CLOCK_KNOT.LAYER_ID,
+      knotIdx: [pricing::Store]PR_VOL_CLOCK_KNOT.KNOT_IDX,
+      knotTs: [pricing::Store]PR_VOL_CLOCK_KNOT.KNOT_TS,
+      cumEffYears: [pricing::Store]PR_VOL_CLOCK_KNOT.CUM_EFF_YEARS,
+      slopePerYear: [pricing::Store]PR_VOL_CLOCK_KNOT.SLOPE_PER_YEAR
    }
 )

@@ -25,6 +25,12 @@ given a default convention.
 
 IMM dates (`imm_date`, `imm_quarter_end`, `next_imm_dates`) support futures.
 
+## Expiry cuts and variance time
+
+Option expiries are UTC timestamps resolved from named market cuts (`NY_1000`, `LON_1100`, `ECB_1415`, `TOK_1500`,
+`SYD_1000` and others) with daylight saving, so an expiry's UTC date can differ from its local date. A currency with no
+registered cut is refused.
+
 ## As-of time and valuation date
 
 A scenario is valued at an as-of time; schedules, accruals and discount factors work in dates. One rule for the

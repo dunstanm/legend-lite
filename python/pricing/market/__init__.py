@@ -9,9 +9,11 @@ from pricing.market.curves import (
     SpreadOverlayLayer,
     StepJumpLayer,
 )
+from pricing.dates.vol_clock import VolClockKnotRow
 from pricing.market.data import (
     BASIC_INTERP_METHODS,
     LAYER_INTERP_METHODS,
+    VALID_VOL_MODELS,
     ConvexityAdjustmentRow,
     CurveKnot,
     DfTarget,
@@ -21,6 +23,8 @@ from pricing.market.data import (
     IndexBinding,
     MarketData,
     ScenarioRow,
+    VolBinding,
+    VolPointRow,
 )
 
 __all__ = [
@@ -42,4 +46,8 @@ __all__ = [
     "SectionedCurveLayer",
     "SpreadOverlayLayer",
     "StepJumpLayer",
+    "VALID_VOL_MODELS",
+    "VolBinding",
+    "VolClockKnotRow",
+    "VolPointRow",
 ]

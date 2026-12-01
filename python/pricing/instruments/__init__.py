@@ -15,7 +15,8 @@ from pricing.instruments.rates import (
     expand_xccy_swap_to_cashflows,
     make_convexity_adjustment,
 )
-from pricing.instruments.rows import CashflowRow, OisObsRow
+from pricing.instruments.rows import CashflowRow, OisObsRow, SwaptionLegRow, SwaptionRow
+from pricing.instruments.swaptions import SwaptionSpec, expand_swaption_to_rows
 
 __all__ = [
     "CashflowRow",
@@ -25,12 +26,16 @@ __all__ = [
     "OisObsRow",
     "OisSwapSpec",
     "SwapSpec",
+    "SwaptionLegRow",
+    "SwaptionRow",
+    "SwaptionSpec",
     "XccySwapSpec",
     "expand_float_float_swap_to_cashflows",
     "expand_fra_to_cashflows",
     "expand_ois_future_to_cashflows",
     "expand_ois_swap_to_cashflows",
     "expand_swap_to_cashflows",
+    "expand_swaption_to_rows",
     "expand_xccy_swap_to_cashflows",
     "make_convexity_adjustment",
 ]

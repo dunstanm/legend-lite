@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime
 
+from pricing.dates.vol_clock import VolClockKnotRow, to_utc_datetime
 from pricing.dates.asof import resolve_as_of
 from pricing.market.symbols import (
     DEFAULT_MODEL_ID,
@@ -31,6 +32,8 @@ BASIC_INTERP_METHODS = frozenset(
 # basic methods read the segment's own two. A symmetric spline (a natural cubic, a centred local cubic) breaks the
 # rule and is not offered.
 LAYER_INTERP_METHODS = BASIC_INTERP_METHODS | frozenset({"QUAD_LOCAL"})
+
+VALID_VOL_MODELS = frozenset({"NORMAL", "SHIFTED_BLACK"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -283,6 +286,82 @@ class ConvexityAdjustmentRow:
 
 
 @dataclass(frozen=True, slots=True)
+class VolBinding:
+    """One row of ``PR_VOL_BINDING`` binding ``(model_id, ccy, rate_index)`` to a vol model & surface."""
+
+    ccy: str
+    rate_index: str
+    vol_model: str
+    vol_surface_id: str
+    model_id: str = DEFAULT_MODEL_ID
+
+    def __post_init__(self) -> None:
+        if not self.model_id.strip():
+            raise ValueError("model_id must not be empty")
+        object.__setattr__(self, "ccy", normalize_ccy(self.ccy))
+        object.__setattr__(self, "rate_index", normalize_rate_index(self.rate_index))
+        vm = self.vol_model.strip().upper()
+        if vm not in VALID_VOL_MODELS:
+            raise ValueError(f"Unsupported vol_model {self.vol_model!r}; expected one of {sorted(VALID_VOL_MODELS)}")
+        object.__setattr__(self, "vol_model", vm)
+        if not self.vol_surface_id.strip():
+            raise ValueError("vol_surface_id must not be empty")
+
+    def to_record(self) -> dict[str, object]:
+        return {
+            "MODEL_ID": self.model_id,
+            "CCY": self.ccy,
+            "RATE_INDEX": self.rate_index,
+            "VOL_MODEL": self.vol_model,
+            "VOL_SURFACE_ID": self.vol_surface_id,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class VolPointRow:
+    """One row of ``PR_VOL_POINT`` on a ``NORMAL`` or ``SHIFTED_BLACK`` rate-option volatility surface, over expiry
+    and the underlying's tenor in months (a swaption's swap tenor, a caplet's index tenor, a futures contract's)."""
+
+    vol_surface_id: str
+    point_idx: int
+    expiry_ts: datetime
+    tenor_months: int
+    vol: float
+    shift: float = 0.0
+    scenario_id: str = "BASE"
+    model_id: str = DEFAULT_MODEL_ID
+
+    def __post_init__(self) -> None:
+        if not self.model_id.strip() or not self.scenario_id.strip():
+            raise ValueError("model_id and scenario_id must not be empty")
+        if not self.vol_surface_id.strip():
+            raise ValueError("vol_surface_id must not be empty")
+        if self.point_idx < 0:
+            raise ValueError(f"point_idx must be >= 0, got {self.point_idx}")
+        if self.tenor_months < 1:
+            raise ValueError(f"tenor_months must be >= 1, got {self.tenor_months}")
+        object.__setattr__(self, "expiry_ts", to_utc_datetime(self.expiry_ts))
+        v = require_finite("VolPointRow.vol", self.vol)
+        s = require_finite("VolPointRow.shift", self.shift)
+        if v < 0.0 or s < 0.0:
+            raise ValueError(f"VolPointRow vol ({v}) and shift ({s}) must be >= 0")
+        object.__setattr__(self, "vol", v)
+        object.__setattr__(self, "shift", s)
+
+    def to_record(self) -> dict[str, object]:
+        return {
+            "MODEL_ID": self.model_id,
+            "MARKET_ID": self.scenario_id,  # the market the row belongs to: its scenario's own unless PR_SCENARIO.MARKET_ID says otherwise
+            "VOL_SURFACE_ID": self.vol_surface_id,
+            "POINT_IDX": self.point_idx,
+            "EXPIRY_TS": self.expiry_ts,
+            "TENOR_MONTHS": self.tenor_months,
+            "VOL": self.vol,
+            "SHIFT": self.shift,
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class MarketData:
     """Immutable market snapshot passed to the Pure pricing runner."""
 
@@ -294,3 +373,6 @@ class MarketData:
     fixing_times: tuple[FixingTimeRow, ...] = ()
     fx_spots: tuple[FxSpotRow, ...] = ()
     convexity_adjustments: tuple[ConvexityAdjustmentRow, ...] = ()
+    vol_bindings: tuple[VolBinding, ...] = ()
+    vol_points: tuple[VolPointRow, ...] = ()
+    vol_clock_knots: tuple[VolClockKnotRow, ...] = ()

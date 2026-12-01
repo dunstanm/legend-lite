@@ -17,7 +17,7 @@ from typing import Any
 import legend_lite as ll
 import pyarrow as pa
 
-from pricing.instruments.rows import CashflowRow, OisObsRow
+from pricing.instruments.rows import CashflowRow, OisObsRow, SwaptionLegRow, SwaptionRow
 from pricing.market.data import DfTarget, MarketData
 from pricing.market.fixing_times import fixing_time_rows
 from pricing.market.symbols import normalize_ccy
@@ -28,6 +28,14 @@ _CASHFLOW_PVS_QUERY = """
 
 _TRADE_PVS_IN_CCY_QUERY = """
     {reportingCcy:String[1]|pricing::tradePvsInCcy($reportingCcy)->from(pricing::Mapping, pricing::DuckDbRuntime)}
+"""
+
+_SWAPTION_PVS_QUERY = """
+    |pricing::swaptionPvs()->from(pricing::Mapping, pricing::DuckDbRuntime)
+"""
+
+_SWAPTION_PVS_IN_CCY_QUERY = """
+    {reportingCcy:String[1]|pricing::swaptionPvsInCcy($reportingCcy)->from(pricing::Mapping, pricing::DuckDbRuntime)}
 """
 
 _TARGET_DFS_QUERY = """
@@ -402,6 +410,139 @@ def run_pure_trade_pvs_in_ccy(
     frames = ll.Frames()
     try:
         _register_common_tables(frames, schemas, cashflows, market, ois_obs)
+        frames.register("PR_FX_SPOT", _rows_to_table((f.to_record() for f in market.fx_spots), schemas["PR_FX_SPOT"]))
+        with frames.serving():
+            result = _run(frames, plan, {"reportingCcy": norm_rep}, pricing_dir=pricing_dir)
+    finally:
+        frames.close()
+    return {
+        (str(r["modelId"]), str(r["scenarioId"]), str(r["tradeId"]), str(r["csa"])): float(r["npv"])
+        for r in result
+    }
+
+
+def _validate_swaption_keys(
+    swaptions: Sequence[SwaptionRow],
+    swaption_legs: Sequence[SwaptionLegRow],
+    market: MarketData,
+) -> None:
+    """Enforce store primary-key uniqueness for swaption tables and vol surfaces."""
+    _require_unique(market.scenarios, lambda s: s.scenario_id, "PR_SCENARIO")
+    _require_consistent_layers(market)
+    _require_unique(
+        market.curve_knots,
+        lambda k: (k.model_id, k.scenario_id, k.curve_id, k.layer_id, k.knot_idx),
+        "PR_CURVE_KNOT",
+    )
+    _require_unique(
+        market.discount_bindings,
+        lambda b: (b.model_id, b.ccy, b.csa),
+        "PR_DISCOUNT_BINDING",
+    )
+    _require_unique(
+        market.index_bindings,
+        lambda b: (b.model_id, b.rate_index),
+        "PR_INDEX_BINDING",
+    )
+    _require_unique(
+        market.fx_spots,
+        lambda f: (f.scenario_id, f.from_ccy, f.to_ccy),
+        "PR_FX_SPOT",
+    )
+    _require_unique(swaptions, lambda s: (s.trade_id,), "PR_SWAPTION")
+    _require_unique(swaption_legs, lambda l: (l.trade_id, l.leg_id, l.cf_idx), "PR_SWAPTION_LEG")
+    _require_unique(market.vol_bindings, lambda b: (b.model_id, b.ccy, b.rate_index), "PR_VOL_BINDING")
+    _require_unique(
+        market.vol_points,
+        lambda p: (p.model_id, p.scenario_id, p.vol_surface_id, p.point_idx),
+        "PR_VOL_POINT",
+    )
+    _require_unique(
+        market.vol_clock_knots,
+        lambda k: (k.model_id, k.scenario_id, k.vol_surface_id, k.layer_id, k.knot_idx),
+        "PR_VOL_CLOCK_KNOT",
+    )
+
+
+def _register_swaption_tables(
+    frames: Any,
+    schemas: Mapping[str, pa.Schema],
+    swaptions: Sequence[SwaptionRow],
+    swaption_legs: Sequence[SwaptionLegRow],
+    market: MarketData,
+) -> None:
+    frames.register("PR_SCENARIO", _rows_to_table((s.to_record() for s in market.scenarios), schemas["PR_SCENARIO"]))
+    frames.register(
+        "PR_CURVE_KNOT", _rows_to_table((k.to_record() for k in market.curve_knots), schemas["PR_CURVE_KNOT"])
+    )
+    frames.register(
+        "PR_DISCOUNT_BINDING",
+        _rows_to_table((b.to_record() for b in market.discount_bindings), schemas["PR_DISCOUNT_BINDING"]),
+    )
+    frames.register(
+        "PR_INDEX_BINDING",
+        _rows_to_table((b.to_record() for b in market.index_bindings), schemas["PR_INDEX_BINDING"]),
+    )
+    frames.register("PR_SWAPTION", _rows_to_table((s.to_record() for s in swaptions), schemas["PR_SWAPTION"]))
+    events = [e for e in (s.to_event_record() for s in swaptions) if e is not None]
+    frames.register("PR_EXERCISE_EVENT", _rows_to_table(events, schemas["PR_EXERCISE_EVENT"]))
+    frames.register(
+        "PR_SWAPTION_LEG", _rows_to_table((l.to_record() for l in swaption_legs), schemas["PR_SWAPTION_LEG"])
+    )
+    frames.register(
+        "PR_VOL_BINDING", _rows_to_table((b.to_record() for b in market.vol_bindings), schemas["PR_VOL_BINDING"])
+    )
+    frames.register("PR_VOL_POINT", _rows_to_table((p.to_record() for p in market.vol_points), schemas["PR_VOL_POINT"]))
+    frames.register(
+        "PR_VOL_CLOCK_KNOT",
+        _rows_to_table((k.to_record() for k in market.vol_clock_knots), schemas["PR_VOL_CLOCK_KNOT"]),
+    )
+
+
+def run_pure_swaption_pvs(
+    swaptions: Sequence[SwaptionRow],
+    swaption_legs: Sequence[SwaptionLegRow],
+    market: MarketData,
+    *,
+    pricing_dir: Path | None = None,
+) -> dict[tuple[str, str, str, str, str], float]:
+    """Evaluate ``pricing::swaptionPvs()`` over ``ll.Frames``.
+
+    Returns ``{(model_id, scenario_id, trade_id, ccy, csa): npv}``.
+    """
+    _validate_swaption_keys(swaptions, swaption_legs, market)
+    plan, schemas = _get_plan("swaption_pvs", _SWAPTION_PVS_QUERY, pricing_dir=pricing_dir)
+    frames = ll.Frames()
+    try:
+        _register_swaption_tables(frames, schemas, swaptions, swaption_legs, market)
+        with frames.serving():
+            result = _run(frames, plan, pricing_dir=pricing_dir)
+    finally:
+        frames.close()
+    return {
+        (str(r["modelId"]), str(r["scenarioId"]), str(r["tradeId"]), str(r["ccy"]), str(r["csa"])): float(r["npv"])
+        for r in result
+    }
+
+
+def run_pure_swaption_pvs_in_ccy(
+    swaptions: Sequence[SwaptionRow],
+    swaption_legs: Sequence[SwaptionLegRow],
+    market: MarketData,
+    reporting_ccy: str,
+    *,
+    pricing_dir: Path | None = None,
+) -> dict[tuple[str, str, str, str], float]:
+    """Evaluate ``pricing::swaptionPvsInCcy(reportingCcy)`` via ``ll.Frames``.
+
+    Returns ``{(model_id, scenario_id, trade_id, csa): npv_in_reporting_ccy}``.
+    """
+    _validate_swaption_keys(swaptions, swaption_legs, market)
+    norm_rep = normalize_ccy(reporting_ccy)
+    plan, schemas = _get_plan("swaption_pvs_in_ccy", _SWAPTION_PVS_IN_CCY_QUERY, pricing_dir=pricing_dir)
+    frames = ll.Frames()
+    try:
+        _register_swaption_tables(frames, schemas, swaptions, swaption_legs, market)
         frames.register("PR_FX_SPOT", _rows_to_table((f.to_record() for f in market.fx_spots), schemas["PR_FX_SPOT"]))
         with frames.serving():
             result = _run(frames, plan, {"reportingCcy": norm_rep}, pricing_dir=pricing_dir)

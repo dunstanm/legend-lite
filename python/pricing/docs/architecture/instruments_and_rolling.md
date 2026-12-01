@@ -17,6 +17,7 @@ date.
 | `XccySwapSpec` | two legs in two currencies with `NOTIONAL_EXCHANGE` rows |
 | `OisFutureSpec` | an `OIS_FUTURE` cashflow |
 | `FloatFloatSwapSpec` | two floating legs (tenor basis) |
+| `SwaptionSpec` | a `PR_SWAPTION` row and its underlying `PR_SWAPTION_LEG` rows |
 
 ## Defaults that are refused or fixed
 

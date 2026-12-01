@@ -6,11 +6,14 @@ Pure relational linear-rates pricing core; it needs no compiler change. Depends 
 
 | element | kind | note |
 | --- | --- | --- |
-| `pricing::Store` | store | tables `PR_SCENARIO`, `PR_CURVE_KNOT`, `PR_DISCOUNT_BINDING`, `PR_INDEX_BINDING`, `PR_CASHFLOW`, `PR_DF_TARGET`, `PR_FIXING`, `PR_OIS_OBS`, `PR_FX_SPOT`, `PR_CONVEXITY_ADJ` |
-| `pricing::Mapping` | mapping | maps `PrScenario`, `PrCurveKnot`, `PrDiscountBinding`, `PrIndexBinding`, `PrCashflow`, `PrDfTarget`, `PrFixing`, `PrOisObs`, `PrFxSpot`, `PrConvexityAdj`, `PrInterpMethodCode`, `PrCouponTypeCode` |
+| `pricing::Store` | store | tables `PR_SCENARIO`, `PR_CURVE_KNOT`, `PR_DISCOUNT_BINDING`, `PR_INDEX_BINDING`, `PR_CASHFLOW`, `PR_DF_TARGET`, `PR_FIXING`, `PR_OIS_OBS`, `PR_FX_SPOT`, `PR_CONVEXITY_ADJ`, `PR_SWAPTION`, `PR_SWAPTION_LEG`, `PR_VOL_BINDING`, `PR_VOL_POINT`, `PR_VOL_CLOCK_KNOT` |
+| `pricing::Mapping` | mapping | maps linear, swaption, and volatility classes + `PrInterpMethodCode`, `PrCouponTypeCode`, `PrSettlementTypeCode`, `PrVolModelCode`, `PrExerciseDecisionCode` |
 | `pricing::PrInterpMethod` | enum | `LOG_LINEAR_DF`, `LINEAR_ZERO`, `LINEAR_DF`, `QUAD_LOCAL` (the knot before and the segment's two; never a knot to the right) |
 | `pricing::PrCouponType` | enum | `FIXED`, `TERM_INDEX`, `OIS_COMPOUNDED`, `FRA`, `NOTIONAL_EXCHANGE`, `OIS_FUTURE` |
-| `pricing::PrScenario` | class | `scenarioId`, `valuationDate` (`StrictDate`) |
+| `pricing::PrSettlementType` | enum | `PHYSICAL`, `CASH` |
+| `pricing::PrVolModel` | enum | `NORMAL`, `SHIFTED_BLACK` |
+| `pricing::PrExerciseDecision` | enum | `EXERCISED`, `EXPIRED` |
+| `pricing::PrScenario` | class | `scenarioId`, `valuationDate` (`StrictDate`), optional `valuationTs` (`DateTime`) |
 | `pricing::PrCurveKnot` | class | additive curve-layer knots keyed by `(modelId, scenarioId, curveId, layerId, knotIdx)` |
 | `pricing::PrDiscountBinding` | class | `(modelId, currency, csa) -> discountCurveId` |
 | `pricing::PrIndexBinding` | class | `(modelId, rateIndex) -> projCurveId` |
@@ -21,6 +24,12 @@ Pure relational linear-rates pricing core; it needs no compiler change. Depends 
 | `pricing::PrOisObs` | class | historical/daily OIS compounding observations keyed by `(tradeId, legId, cfIdx, obsIdx)` |
 | `pricing::PrFxSpot` | class | scenario FX spot rates keyed by `(scenarioId, fromCcy, toCcy)` |
 | `pricing::PrConvexityAdj` | class | model-scoped futures convexity adjustments keyed by `(modelId, scenarioId, rateIndex, startDate, endDate)` (`MISSING_CONVEXITY_ADJ` if absent for `OIS_FUTURE`) |
+| `pricing::PrSwaption` | class | immutable European swaption contract headers keyed by `tradeId` |
+| `pricing::PrSwaptionLeg` | class | underlying swap legs keyed by `(tradeId, legId, cfIdx)` |
+| `pricing::PrExerciseEvent` | class | what was decided at an option's expiry, and when, keyed by `tradeId`: read as of the valuation time; `settlementRate` for a cash settlement |
+| `pricing::PrVolBinding` | class | `(modelId, currency, rateIndex) -> (volModel, volSurfaceId)` |
+| `pricing::PrVolPoint` | class | ATM/grid volatility points keyed by `(modelId, scenarioId, volSurfaceId, pointIdx)`, over expiry and the underlying's tenor (`tenorMonths`) |
+| `pricing::PrVolClockKnot` | class | additive subordinate vol-clock knots keyed by `(modelId, scenarioId, volSurfaceId, layerId, knotIdx)` |
 | `pricing::discountFactorFacts` | function | the one discount-factor lookup: for distinct keys `(modelId, scenarioId, curveId, d)`, each key's `df` or its named `refusal` as data; it never fails, the caller raises. Curves are read by `MARKET_ID`, in integrated-rate space `I(t) = -ln P(0, t)` |
 | `pricing::requiredDiscountFactors` | function | the lookup with each refusal raised as worded, for a caller with nothing of its own to name |
 | `pricing::curveDiscountFactors` | function | the same for any targets, duplicates allowed |
@@ -28,6 +37,9 @@ Pure relational linear-rates pricing core; it needs no compiler change. Depends 
 | `pricing::flowRef` | function | a cashflow's key as text (`trade/leg/index`), named in refusals |
 | `pricing::cashflowPvs` | function | trade NPVs at grain `(modelId, scenarioId, tradeId, ccy, csa)`; every discount factor its flows need is one lookup row, each distinct date interpolated once; a duplicate cashflow key is counted and refused before any lookup, the distinct keys are asked of `discountFactorFacts` once, and a key's refusal is raised naming the cashflow |
 | `pricing::tradePvsInCcy` | function | converts `cashflowPvs()` into `reportingCcy` via `PR_FX_SPOT` at grain `(modelId, scenarioId, tradeId, reportingCcy, csa)` |
+| `pricing::rateOptionPvs` | function | European options on a rate, Bachelier & Displaced Black-76, from one row per option (forward, strike, scale, vol lookup, lifecycle), plus the (currency, index, expiry, tenor) points its vols are asked at, at grain `(modelId, scenarioId, tradeId, ccy, csa)`; each product supplies both |
+| `pricing::swaptionPvs` | function | swaption NPVs: `swaptionForwards()` (par rate, annuities) as rate options |
+| `pricing::swaptionPvsInCcy` | function | converts `swaptionPvs()` into `reportingCcy` via `PR_FX_SPOT` |
 
 ## Design Motivation: `MODEL_ID`, `CSA`, and `PR_SCENARIO`
 

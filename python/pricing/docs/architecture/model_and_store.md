@@ -15,6 +15,9 @@
 | `PR_OIS_OBS` | trade, leg, cashflow, observation | a coupon's daily compounding schedule |
 | `PR_FX_SPOT` | market, from, to | `1 from = rate to` |
 | `PR_CONVEXITY_ADJ` | model, market, index, start, end | futures convexity adjustment |
+| `PR_SWAPTION`, `PR_SWAPTION_LEG` | trade (and leg, cashflow) | option terms and the underlying swap |
+| `PR_EXERCISE_EVENT` | trade | what was decided at expiry, when, and a cash settlement's rate |
+| `PR_VOL_BINDING`, `PR_VOL_POINT`, `PR_VOL_CLOCK_KNOT` | model and surface keys | vol model, grid, variance clock |
 
 From 2g the curve-knot key includes a layer id.
 

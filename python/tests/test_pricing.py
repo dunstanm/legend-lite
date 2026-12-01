@@ -3,12 +3,20 @@
 from __future__ import annotations
 
 import ast
+import dataclasses
 import datetime as dt
 import math
 import unittest
 from pathlib import Path
 
-from oracle import oracle_cashflow_pvs, oracle_discount_factor, oracle_trade_pvs_in_ccy
+from oracle import (
+    oracle_cashflow_pvs,
+    oracle_discount_factor,
+    oracle_eval_vol_clock,
+    oracle_swaption_pvs,
+    oracle_swaption_pvs_in_ccy,
+    oracle_trade_pvs_in_ccy,
+)
 from pricing import (
     CurveZeroRateMap,
     Direction,
@@ -19,20 +27,23 @@ from pricing import (
     unit_directions,
     BDConvention,
     BaseCurveLayer,
-    CashflowRow,
+    Calendar,
     CompositeCurve,
     ConvexityAdjustmentRow,
     CurveKnot,
+    DEFAULT_EXPIRY_CUT,
     DEFAULT_MODEL_ID,
     DepositQuote,
     DfTarget,
     DiscountBinding,
+    EventWeight,
     FixingRow,
     FloatFloatSwapSpec,
     FraSpec,
     FxSpotRow,
     IndexBinding,
     JointCalendar,
+    MARKET_CUTS,
     MarketData,
     OisFutureSpec,
     OisQuote,
@@ -44,6 +55,11 @@ from pricing import (
     StepJumpLayer,
     SwapQuote,
     SwapSpec,
+    SwaptionSpec,
+    VolBinding,
+    VolClockKnotRow,
+    VolPointRow,
+    VolTimeClock,
     XccyBasisQuote,
     XccySwapSpec,
     add_months,
@@ -51,25 +67,32 @@ from pricing import (
     calendars_from_cc_tables,
     calibrate_curve,
     calibrate_xccy_basis_curve,
+    default_cut_for_ccy,
     discount_curve_symbol,
     expand_float_float_swap_to_cashflows,
     expand_fra_to_cashflows,
     expand_ois_future_to_cashflows,
     expand_ois_swap_to_cashflows,
     expand_swap_to_cashflows,
+    expand_swaption_to_rows,
     expand_xccy_swap_to_cashflows,
     get_index_convention,
     imm_date,
     imm_quarter_end,
     load_calendars_from_pure,
     make_convexity_adjustment,
+    market_tz,
     next_imm_dates,
     proj_curve_symbol,
     resolve_calendar,
+    resolve_cut_time,
     run_pure_cashflow_pvs,
     run_pure_discount_factors,
+    run_pure_swaption_pvs,
+    run_pure_swaption_pvs_in_ccy,
     run_pure_trade_pvs_in_ccy,
     run_risk_report,
+    to_utc_datetime,
     year_fraction,
     cashflow_pv_values,
     parallel_direction,
@@ -79,6 +102,7 @@ from pricing.engines.pure_runner import _CASHFLOW_PVS_QUERY, _get_plan, compile_
 from pricing.instruments.rows import CashflowRow
 from pricing.market.data import LAYER_INTERP_METHODS
 from pricing.tools.holiday_rules import generate_cc_tables
+from options_ref import bachelier_swaption_pv, cash_settled_annuity, shifted_black_swaption_pv, total_variance_interp_vol
 
 
 class PricingBoundaryGuardsTest(unittest.TestCase):
@@ -2085,6 +2109,251 @@ class CurveLayersAndFuturesTest(unittest.TestCase):
             run_pure_cashflow_pvs(fut_cfs, no_conv_mkt, ois_obs=fut_obs)
         with self.assertRaisesRegex(ValueError, "MISSING_CONVEXITY_ADJ"):
             oracle_cashflow_pvs(fut_cfs, no_conv_mkt, ois_obs=fut_obs)
+
+
+class SwaptionsAndVolClockTest(unittest.TestCase):
+    """Verify European swaptions (Bachelier/Shifted Black), cash annuity seam, and DST vol clocks."""
+
+    def setUp(self) -> None:
+        tables = generate_cc_tables(calendars=("USNY", "US_SOFR"), start_year=2025, end_year=2031)
+        self.calendars: dict[str, Calendar] = load_calendars_from_pure(tables["CC_CALENDAR"], tables["CC_HOLIDAY"])
+
+    def test_options_math_put_call_parity_and_cash_annuity_seam(self) -> None:
+        # Bachelier put-call parity including negative rates & strikes
+        for fwd, k in ((0.032, 0.045), (-0.005, -0.012), (0.0, 0.0)):
+            ann = 4.25
+            t_eff = 0.75
+            vol = 0.0085
+            notional = 5_000_000.0
+            payer = bachelier_swaption_pv(ann, fwd, k, t_eff, vol, notional=notional, is_payer=True)
+            rec = bachelier_swaption_pv(ann, fwd, k, t_eff, vol, notional=notional, is_payer=False)
+            self.assertAlmostEqual(payer - rec, notional * ann * (fwd - k), places=9)
+
+        # Shifted Black-76 put-call parity with shift allowing negative forward/strike
+        fwd_sb, k_sb, shift = -0.008, -0.005, 0.03
+        payer_sb = shifted_black_swaption_pv(4.0, fwd_sb, k_sb, shift, 1.25, 0.22, notional=2_000_000.0, is_payer=True)
+        rec_sb = shifted_black_swaption_pv(4.0, fwd_sb, k_sb, shift, 1.25, 0.22, notional=2_000_000.0, is_payer=False)
+        self.assertAlmostEqual(payer_sb - rec_sb, 2_000_000.0 * 4.0 * (fwd_sb - k_sb), places=9)
+
+        # ISDA cash-settled annuity C^0 continuity across S = 0 seam
+        a0 = cash_settled_annuity(0.0, 5, 2)
+        a_eps = cash_settled_annuity(1e-5, 5, 2)
+        self.assertAlmostEqual(a0, 2.5, places=12)
+        self.assertLess(abs(a_eps - a0), 1e-4)
+        # Seam boundary around |n * S / f| = 1e-2 (rate = 1e-2 * 2 / 5 = 0.004)
+        a_left = cash_settled_annuity(0.0039999999, 5, 2)
+        a_right = cash_settled_annuity(0.0040000001, 5, 2)
+        self.assertLess(abs(a_right - a_left), 1e-8)
+
+        # Total-variance interpolation
+        w0, w1, vol0, vol1 = 0.5, 1.0, 0.0080, 0.0090
+        w_mid = 0.75
+        tv_expected = math.sqrt((0.5 * vol0 * vol0 * w0 + 0.5 * vol1 * vol1 * w1) / w_mid)
+        self.assertAlmostEqual(total_variance_interp_vol(w_mid, w0, w1, vol0, vol1), tv_expected, places=14)
+
+    def test_dst_vol_clock_weekend_and_event_jumps(self) -> None:
+        # EST vs EDT cutover + weekend weight + FOMC event jump
+        val_winter = dt.date(2026, 1, 2)
+        fomc_ts = dt.datetime(2026, 3, 18, 18, 0, 0)
+        clock = VolTimeClock(
+            val_winter,
+            valuation_cut="NY_1000",
+            weekend_weight=0.25,
+            calendar=self.calendars["USNY"],
+            events=(EventWeight(fomc_ts, "FOMC_MAR", weight_days=1.75),),
+        )
+        # 2026-01-02 is EST -> 10:00 NY == 15:00 UTC; 2026-04-02 is EDT -> 10:00 NY == 14:00 UTC
+        self.assertEqual(resolve_cut_time("NY_1000", dt.date(2026, 1, 2)), dt.time(15, 0, 0))
+        self.assertEqual(resolve_cut_time("NY_1000", dt.date(2026, 4, 2)), dt.time(14, 0, 0))
+        self.assertEqual(default_cut_for_ccy("JPY"), "TOK_1500")
+        self.assertEqual(market_tz("UTC"), dt.UTC)
+        self.assertIn("LON_1100", MARKET_CUTS)
+
+        pre_event = dt.datetime(2026, 3, 18, 14, 0, 0)
+        post_event = dt.datetime(2026, 3, 18, 19, 0, 0)
+        knots = clock.to_clock_knots(
+            model_id="M1",
+            scenario_id="BASE",
+            vol_surface_id="USD_SWPTN",
+            horizon_ts=dt.datetime(2026, 7, 15, 14, 0, 0),
+        )
+        t_pre_dir = clock.effective_time(pre_event, vol_surface_id="USD_SWPTN")
+        t_post_dir = clock.effective_time(post_event, vol_surface_id="USD_SWPTN")
+        self.assertAlmostEqual(t_pre_dir, oracle_eval_vol_clock(knots, clock.valuation_ts, pre_event), places=12)
+        self.assertAlmostEqual(t_post_dir, oracle_eval_vol_clock(knots, clock.valuation_ts, post_event), places=12)
+        # Post-event vs pre-event gains 5h calendar time + 1.75 event jump days
+        self.assertAlmostEqual(t_post_dir - t_pre_dir, (5.0 / 24.0 + 1.75) / 365.0, places=12)
+
+    def test_swaptions_end_to_end_and_refusals(self) -> None:
+        val_date = dt.date(2026, 1, 2)
+        val_ts = to_utc_datetime(val_date, "NY_1000")
+        exp_6m = dt.date(2026, 7, 2)
+        exp_1y = dt.date(2027, 1, 4)
+
+        clock = VolTimeClock(
+            val_date,
+            valuation_cut="NY_1000",
+            weekend_weight=0.5,
+            calendar=self.calendars["USNY"],
+            events=(EventWeight(dt.datetime(2026, 3, 18, 18, 0, 0), "FOMC", 1.5),),
+        )
+        clock_knots = tuple(
+            clock.to_clock_knots(
+                model_id="M1",
+                scenario_id="BASE",
+                vol_surface_id="USD_NORM",
+                horizon_ts=dt.datetime(2027, 2, 1, 0, 0, 0),
+            )
+        )
+
+        spec_phys = SwaptionSpec(
+            "SWP_PHYS", "USD", expiry=exp_6m, swap_tenor="2Y", strike=0.042, notional=1_000_000.0,
+            is_payer=True, settlement_type="PHYSICAL", rate_index="USD-SOFR",
+        )
+        spec_cash = SwaptionSpec(
+            "SWP_CASH", "USD", expiry=exp_6m, swap_tenor="2Y", strike=0.042, notional=1_000_000.0,
+            is_payer=False, settlement_type="CASH", rate_index="USD-SOFR",
+        )
+        spec_expired = SwaptionSpec(
+            "SWP_EXP", "USD", expiry=dt.datetime(2026, 1, 2, 14, 0, 0), settle_date=dt.date(2026, 1, 6),
+            swap_tenor="1Y", strike=0.040, notional=1_000_000.0, is_payer=True,
+            rate_index="USD-SOFR", exercise_decision="EXPIRED",
+        )
+        spec_exer = SwaptionSpec(
+            "SWP_EXER", "USD", expiry=dt.datetime(2026, 1, 2, 14, 0, 0), settle_date=dt.date(2026, 1, 6),
+            swap_tenor="1Y", strike=0.035, notional=1_000_000.0, is_payer=True,
+            rate_index="USD-SOFR", exercise_decision="EXERCISED",
+        )
+        swps = []
+        legs = []
+        for sp in (spec_phys, spec_cash, spec_expired, spec_exer):
+            row, lrows = expand_swaption_to_rows(sp, calendars=self.calendars)
+            swps.append(row)
+            legs.extend(lrows)
+
+        e1 = to_utc_datetime(exp_6m, "NY_1000")
+        e2 = to_utc_datetime(exp_1y, "NY_1000")
+        vol_pts = (
+            VolPointRow("USD_NORM", 0, e1, 12, 0.0080, 0.0, "BASE", "M1"),
+            VolPointRow("USD_NORM", 1, e1, 24, 0.0084, 0.0, "BASE", "M1"),
+            VolPointRow("USD_NORM", 2, e2, 12, 0.0090, 0.0, "BASE", "M1"),
+            VolPointRow("USD_NORM", 3, e2, 24, 0.0092, 0.0, "BASE", "M1"),
+        )
+        curve_knots = (
+            CurveKnot("USD_OIS", 0, dt.date(2026, 7, 2), 0.042, "LOG_LINEAR_DF", "BASE", "M1"),
+            CurveKnot("USD_OIS", 1, dt.date(2028, 7, 6), 0.044, "LOG_LINEAR_DF", "BASE", "M1"),
+        )
+        mkt = MarketData(
+            scenarios=(ScenarioRow("BASE", val_date, val_ts),),
+            curve_knots=curve_knots,
+            discount_bindings=(DiscountBinding("USD", "USD_OIS", "USD", "M1"),),
+            index_bindings=(IndexBinding("USD-SOFR", "USD_OIS", "M1"),),
+            fx_spots=(FxSpotRow("USD", "EUR", 0.92, "BASE"),),
+            vol_bindings=(VolBinding("USD", "USD-SOFR", "NORMAL", "USD_NORM", "M1"),),
+            vol_points=vol_pts,
+            vol_clock_knots=clock_knots,
+        )
+        pure = run_pure_swaption_pvs(swps, legs, mkt)
+        ref = oracle_swaption_pvs(swps, legs, mkt)
+        self.assertEqual(set(pure.keys()), set(ref.keys()))
+        for k in ref:
+            self.assertAlmostEqual(pure[k], ref[k], places=6)
+        self.assertEqual(pure[("M1", "BASE", "SWP_EXP", "USD", "USD")], 0.0)
+        self.assertGreater(pure[("M1", "BASE", "SWP_EXER", "USD", "USD")], 0.0)
+
+        pure_eur = run_pure_swaption_pvs_in_ccy(swps, legs, mkt, "EUR")
+        ref_eur = oracle_swaption_pvs_in_ccy(swps, legs, mkt, "EUR")
+        for k in ref_eur:
+            self.assertAlmostEqual(pure_eur[k], ref_eur[k], places=6)
+
+        # Refusal check: MISSING_VOL_BINDING
+        no_vb_mkt = MarketData(
+            scenarios=mkt.scenarios, curve_knots=mkt.curve_knots,
+            discount_bindings=mkt.discount_bindings, index_bindings=mkt.index_bindings,
+            vol_points=mkt.vol_points, vol_clock_knots=mkt.vol_clock_knots,
+        )
+        with self.assertRaisesRegex(__import__("pricing").PricingRefusal, "^MISSING_VOL_BINDING: "):
+            run_pure_swaption_pvs(swps[:1], [l for l in legs if l.trade_id == "SWP_PHYS"], no_vb_mkt)
+        with self.assertRaisesRegex(ValueError, "MISSING_VOL_BINDING"):
+            oracle_swaption_pvs(swps[:1], [l for l in legs if l.trade_id == "SWP_PHYS"], no_vb_mkt)
+
+        phys_legs = [l for l in legs if l.trade_id == "SWP_PHYS"]
+
+        # the clock is absolute (2026-12-03): one started a week before the valuation serves it, to the same values,
+        # its time up to the valuation taken away; one that starts after the valuation is refused
+        def clock_from(start: dt.date) -> tuple:
+            c = VolTimeClock(
+                start,
+                valuation_cut="NY_1000",
+                weekend_weight=0.5,
+                calendar=self.calendars["USNY"],
+                events=(EventWeight(dt.datetime(2026, 3, 18, 18, 0, 0), "FOMC", 1.5),),
+            )
+            return tuple(
+                c.to_clock_knots(model_id="M1", scenario_id="BASE", vol_surface_id="USD_NORM", horizon_ts=dt.datetime(2027, 2, 1, 0, 0, 0))
+            )
+
+        earlier = dataclasses.replace(mkt, vol_clock_knots=clock_from(val_date - dt.timedelta(days=7)))
+        pure_earlier = run_pure_swaption_pvs(swps, legs, earlier)
+        ref_earlier = oracle_swaption_pvs(swps, legs, earlier)
+        for k in pure:
+            self.assertAlmostEqual(pure_earlier[k], pure[k], places=6)
+            self.assertAlmostEqual(ref_earlier[k], pure[k], places=6)
+        later = dataclasses.replace(mkt, vol_clock_knots=clock_from(val_date + dt.timedelta(days=7)))
+        with self.assertRaisesRegex(Exception, "VOL_SURFACE_INVALID"):
+            run_pure_swaption_pvs(swps[:1], phys_legs, later)
+        with self.assertRaisesRegex(ValueError, "VOL_SURFACE_INVALID"):
+            oracle_swaption_pvs(swps[:1], phys_legs, later)
+
+        # exercise is an event read by time (2026-12-03). A decision is seen from its time on (the expiry, unless
+        # given): the same swaption, decided EXPIRED, is live an hour before its expiry and worth nothing after it, in
+        # ONE query
+        key = lambda scen, trade: ("M1", scen, trade, "USD", "USD")  # noqa: E731
+        from pricing.market.params import with_scenario_copies
+
+        exp_legs = [l for l in legs if l.trade_id == "SWP_EXP"]
+        hour_before = dt.datetime(2026, 1, 2, 13, 0, 0)  # SWP_EXP expires 14:00 UTC; the valuation above is 15:00
+        both = with_scenario_copies(earlier, "BASE", ["HOUR_BEFORE"])
+        both = dataclasses.replace(
+            both,
+            scenarios=tuple(ScenarioRow(s.scenario_id, val_date, hour_before) if s.scenario_id == "HOUR_BEFORE" else s for s in both.scenarios),
+        )
+        across = run_pure_swaption_pvs([swps[2]], exp_legs, both)
+        ref_across = oracle_swaption_pvs([swps[2]], exp_legs, both)
+        self.assertEqual(across[key("BASE", "SWP_EXP")], 0.0)  # past its expiry, the decision seen: expired worthless
+        self.assertGreater(across[key("HOUR_BEFORE", "SWP_EXP")], 100.0)  # before it: live, the decision not yet seen
+        for k in ref_across:
+            self.assertAlmostEqual(across[k], ref_across[k], places=6)
+
+        # a decision dated before the expiry is refused by its own name (not as invalid terms)
+        early = dataclasses.replace(swps[0], exercise_decision="EXERCISED", exercise_ts=val_ts)
+        with self.assertRaisesRegex(Exception, "PREMATURE_EXERCISE_DECISION: swaption SWP_PHYS"):
+            run_pure_swaption_pvs([early], phys_legs, mkt)
+        with self.assertRaisesRegex(ValueError, "PREMATURE_EXERCISE_DECISION"):
+            oracle_swaption_pvs([early], phys_legs, mkt)
+
+        # an expired swaption with no decision is refused whatever its settle date: it used to leave the query in
+        # silence once it had settled (review of 2026-12-03)
+        undecided = dataclasses.replace(swps[2], exercise_decision=None, exercise_ts=None)
+        after_settle = dataclasses.replace(earlier, scenarios=(ScenarioRow("BASE", dt.date(2026, 1, 7)),))
+        with self.assertRaisesRegex(Exception, "MISSING_EXERCISE_DECISION: swaption SWP_EXP"):
+            run_pure_swaption_pvs([undecided], exp_legs, after_settle)
+        with self.assertRaisesRegex(ValueError, "MISSING_EXERCISE_DECISION"):
+            oracle_swaption_pvs([undecided], exp_legs, after_settle)
+        self.assertEqual(run_pure_swaption_pvs([swps[2]], exp_legs, after_settle), {})  # decided EXPIRED and settled: gone
+
+        # an exercised cash-settled swaption is valued at its recorded settlement rate: the cash annuity at that rate,
+        # paid on the settle date; with no rate recorded it is still refused
+        cash_spec = dataclasses.replace(spec_exer, trade_id="SWP_EXER_CASH", settlement_type="CASH")
+        cash_row, cash_legs = expand_swaption_to_rows(cash_spec, calendars=self.calendars)
+        with self.assertRaisesRegex(Exception, "MISSING_SETTLEMENT_RATE"):
+            run_pure_swaption_pvs([cash_row], cash_legs, mkt)
+        settled = dataclasses.replace(cash_row, settlement_rate=0.0410)
+        cash_pv = run_pure_swaption_pvs([settled], cash_legs, mkt)[key("BASE", "SWP_EXER_CASH")]
+        cash_ann = sum((1.0 + 0.0410 / settled.cash_freq) ** -k / settled.cash_freq for k in range(1, settled.n_periods + 1))
+        df_settle = math.exp(-0.042 * (settled.settle_date - val_date).days / 365.0)  # flat at the first knot's rate before it
+        self.assertAlmostEqual(cash_pv, 1_000_000.0 * df_settle * cash_ann * (0.0410 - 0.035), places=6)
+        self.assertAlmostEqual(oracle_swaption_pvs([settled], cash_legs, mkt)[key("BASE", "SWP_EXER_CASH")], cash_pv, places=6)
 
 
 class CsaAndFrequencyDefaultsTest(unittest.TestCase):

@@ -13,10 +13,17 @@ from typing import Any
 import math
 from collections import defaultdict
 from collections.abc import Sequence
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
-from pricing.instruments.rows import CashflowRow, OisObsRow
-from pricing.market.data import CurveKnot, MarketData
+from pricing.dates.vol_clock import VolClockKnotRow, to_utc_datetime
+from pricing.instruments.rows import CashflowRow, OisObsRow, SwaptionLegRow, SwaptionRow
+from pricing.market.data import CurveKnot, MarketData, VolPointRow
+from options_ref import (
+    bachelier_swaption_pv,
+    cash_settled_annuity,
+    shifted_black_swaption_pv,
+    total_variance_interp_vol,
+)
 
 
 def _own_markets(market: MarketData) -> MarketData:
@@ -352,6 +359,337 @@ def oracle_trade_pvs_in_ccy(
     """Independent plain-Python valuation matching ``pricing::tradePvsInCcy(reportingCcy)``."""
     rep = reporting_ccy.strip().upper()
     by_ccy = oracle_cashflow_pvs(cashflows, market, ois_obs=ois_obs)
+    fx_map: dict[tuple[str, str, str], float] = {}
+    for f in market.fx_spots:
+        fk = (f.scenario_id, f.from_ccy, f.to_ccy)
+        if fk in fx_map:
+            raise ValueError(f"DUPLICATE_KEY: duplicate PR_FX_SPOT {fk!r}")
+        fx_map[fk] = f.fx_rate
+    out: dict[tuple[str, str, str, str], float] = defaultdict(float)
+    for (m, sc, tid, ccy, csa), npv in by_ccy.items():
+        if ccy == rep:
+            mult = 1.0
+        else:
+            if (sc, ccy, rep) not in fx_map:
+                raise ValueError(f"MISSING_FX_SPOT: {(sc, ccy, rep)!r}")
+            mult = fx_map[(sc, ccy, rep)]
+            if not math.isfinite(mult) or mult <= 0.0:
+                raise ValueError(f"MISSING_FX_SPOT: non-positive/non-finite FX spot {mult!r}")
+        out[(m, sc, tid, csa)] += npv * mult
+    return dict(out)
+
+
+def oracle_eval_vol_clock(
+    knots: Sequence[VolClockKnotRow],
+    val_ts: datetime,
+    target_ts: datetime,
+) -> float:
+    """Evaluate additive ``PR_VOL_CLOCK_KNOT`` variance time ``W(val_ts -> target_ts)`` matching Pure SQL."""
+    v_ts = to_utc_datetime(val_ts)
+    t_ts = to_utc_datetime(target_ts)
+    if not knots:
+        raise ValueError("MISSING_VOL_CLOCK: no PR_VOL_CLOCK_KNOT rows for this surface, model and scenario")
+    by_layer: dict[str, list[VolClockKnotRow]] = {}
+    for k in knots:
+        by_layer.setdefault(k.layer_id, []).append(k)
+    total = 0.0
+    for lid, ks in sorted(by_layer.items()):
+        ks.sort(key=lambda r: (r.knot_ts, r.knot_idx))
+        for i in range(len(ks) - 1):
+            if ks[i + 1].knot_ts <= ks[i].knot_ts or ks[i + 1].cum_eff_years < ks[i].cum_eff_years:
+                raise ValueError(f"VOL_SURFACE_INVALID: Non-monotone PR_VOL_CLOCK_KNOT on layer {lid!r}")
+        # the clock is absolute: a layer must have started by val_ts, and W is its cumulative time at the target less
+        # its cumulative time at val_ts
+        if ks[0].knot_ts > v_ts:
+            raise ValueError(
+                f"VOL_SURFACE_INVALID: PR_VOL_CLOCK_KNOT layer {lid!r} starts after val_ts: {ks[0].knot_ts} > {v_ts}"
+            )
+
+        def cumulative(at: datetime, ks: list[VolClockKnotRow] = ks) -> float:
+            chosen = ks[-1]
+            for i in range(len(ks) - 1):
+                if ks[i].knot_ts <= at < ks[i + 1].knot_ts:
+                    chosen = ks[i]
+                    break
+            return chosen.cum_eff_years + chosen.slope_per_year * (at - chosen.knot_ts).total_seconds() / (365.0 * 86400.0)
+
+        total += cumulative(max(t_ts, ks[0].knot_ts)) - cumulative(v_ts)
+    return total
+
+
+def _interp_vol_grid(
+    points: Sequence[VolPointRow],
+    clock_knots: Sequence[VolClockKnotRow],
+    val_ts: datetime,
+    expiry_ts: datetime,
+    tenor_months: int,
+) -> tuple[float, float, float]:
+    """Interpolate ``(eff_expiry_t, vol, shift)`` matching ``pricing::volPointInterpolate``."""
+    if not points:
+        raise ValueError("MISSING_VOL_SURFACE: Empty PR_VOL_POINT surface")
+    expiries = sorted({p.expiry_ts for p in points})
+    tenors = sorted({p.tenor_months for p in points})
+    if any(e <= val_ts for e in expiries):
+        raise ValueError("VOL_SURFACE_INVALID: vol point expiry_ts <= valuation_ts")
+    if tenor_months < 1:
+        raise ValueError("VOL_SURFACE_INVALID: tenor_months < 1")
+    grid: dict[tuple[datetime, int], VolPointRow] = {}
+    shifts: set[float] = set()
+    for p in points:
+        if (p.expiry_ts, p.tenor_months) in grid:
+            raise ValueError("VOL_SURFACE_INVALID: duplicate (expiry_ts, tenor_months) point")
+        grid[(p.expiry_ts, p.tenor_months)] = p
+        shifts.add(p.shift)
+    if len(grid) != len(expiries) * len(tenors) or len(shifts) != 1:
+        raise ValueError("VOL_SURFACE_INVALID: non-rectangular grid or non-constant shift across vol surface")
+    shift = next(iter(shifts))
+    w_grid = {e: oracle_eval_vol_clock(clock_knots, val_ts, e) for e in expiries}
+    if any(w <= 0.0 for w in w_grid.values()):
+        raise ValueError("VOL_SURFACE_INVALID: non-positive effective time on vol surface grid")
+    eff_t = oracle_eval_vol_clock(clock_knots, val_ts, expiry_ts)
+    if eff_t <= 0.0:
+        raise ValueError("VOL_DOMAIN_INVALID: eff_expiry_t <= 0")
+
+    def _interp_tenor_at(exp_ts: datetime) -> float:
+        if tenor_months <= tenors[0]:
+            return grid[(exp_ts, tenors[0])].vol
+        if tenor_months >= tenors[-1]:
+            return grid[(exp_ts, tenors[-1])].vol
+        for j in range(len(tenors) - 1):
+            t0, t1 = tenors[j], tenors[j + 1]
+            if t0 <= tenor_months < t1:
+                alpha = (tenor_months - t0) / (t1 - t0)
+                v0 = grid[(exp_ts, t0)].vol
+                v1 = grid[(exp_ts, t1)].vol
+                return v0 + alpha * (v1 - v0)
+        raise AssertionError("unreachable")
+
+    if expiry_ts <= expiries[0]:
+        return eff_t, _interp_tenor_at(expiries[0]), shift
+    if expiry_ts >= expiries[-1]:
+        return eff_t, _interp_tenor_at(expiries[-1]), shift
+    for i in range(len(expiries) - 1):
+        e0, e1 = expiries[i], expiries[i + 1]
+        if e0 <= expiry_ts < e1:
+            vol0 = _interp_tenor_at(e0)
+            vol1 = _interp_tenor_at(e1)
+            vol = total_variance_interp_vol(eff_t, w_grid[e0], w_grid[e1], vol0, vol1)
+            return eff_t, vol, shift
+    raise AssertionError("unreachable")
+
+
+def oracle_swaption_pvs(
+    swaptions: Sequence[SwaptionRow],
+    swaption_legs: Sequence[SwaptionLegRow],
+    market: MarketData,
+) -> dict[tuple[str, str, str, str, str], float]:
+    market = _own_markets(market)
+    """Independent plain-Python European swaption valuation matching ``pricing::swaptionPvs()``."""
+    scen_ids = {s.scenario_id for s in market.scenarios}
+    if len(scen_ids) != len(market.scenarios):
+        raise ValueError("DUPLICATE_KEY: duplicate PR_SCENARIO.SCENARIO_ID")
+    model_ids = sorted(
+        {k.model_id for k in market.curve_knots}
+        | {b.model_id for b in market.discount_bindings}
+        | {b.model_id for b in market.index_bindings}
+    )
+    if not model_ids and swaptions and market.scenarios:
+        raise ValueError("MISSING_DISCOUNT_BINDING: no models defined in market data")
+
+    disc_map: dict[tuple[str, str, str], str] = {}
+    for b in market.discount_bindings:
+        k = (b.model_id, b.ccy, b.csa)
+        if k in disc_map:
+            raise ValueError(f"DUPLICATE_KEY: duplicate PR_DISCOUNT_BINDING {k!r}")
+        disc_map[k] = b.discount_curve_id
+
+    idx_map: dict[tuple[str, str], str] = {}
+    for b in market.index_bindings:
+        k = (b.model_id, b.rate_index)
+        if k in idx_map:
+            raise ValueError(f"DUPLICATE_KEY: duplicate PR_INDEX_BINDING {k!r}")
+        idx_map[k] = b.proj_curve_id
+
+    vb_map: dict[tuple[str, str, str], tuple[str, str]] = {}
+    for b in market.vol_bindings:
+        k = (b.model_id, b.ccy, b.rate_index)
+        if k in vb_map:
+            raise ValueError(f"DUPLICATE_KEY: duplicate PR_VOL_BINDING {k!r}")
+        vb_map[k] = (b.vol_model, b.vol_surface_id)
+
+    curves_by_key: dict[tuple[str, str, str], list[CurveKnot]] = defaultdict(list)
+    seen_knots: set[tuple[str, str, str, str, int]] = set()
+    for ck in market.curve_knots:
+        pk = (ck.model_id, ck.scenario_id, ck.curve_id, ck.layer_id, ck.knot_idx)
+        if pk in seen_knots:
+            raise ValueError(f"DUPLICATE_KEY: duplicate PR_CURVE_KNOT {pk!r}")
+        seen_knots.add(pk)
+        curves_by_key[(ck.model_id, ck.scenario_id, ck.curve_id)].append(ck)
+
+    vp_by_key: dict[tuple[str, str, str], list[VolPointRow]] = defaultdict(list)
+    seen_vp: set[tuple[str, str, str, int]] = set()
+    for vp in market.vol_points:
+        pk = (vp.model_id, vp.scenario_id, vp.vol_surface_id, vp.point_idx)
+        if pk in seen_vp:
+            raise ValueError(f"DUPLICATE_KEY: duplicate PR_VOL_POINT {pk!r}")
+        seen_vp.add(pk)
+        vp_by_key[(vp.model_id, vp.scenario_id, vp.vol_surface_id)].append(vp)
+
+    vk_by_key: dict[tuple[str, str, str], list[VolClockKnotRow]] = defaultdict(list)
+    seen_vk: set[tuple[str, str, str, str, int]] = set()
+    for vk in market.vol_clock_knots:
+        pk = (vk.model_id, vk.scenario_id, vk.vol_surface_id, vk.layer_id, vk.knot_idx)
+        if pk in seen_vk:
+            raise ValueError(f"DUPLICATE_KEY: duplicate PR_VOL_CLOCK_KNOT {pk!r}")
+        seen_vk.add(pk)
+        vk_by_key[(vk.model_id, vk.scenario_id, vk.vol_surface_id)].append(vk)
+
+    legs_by_trade: dict[str, list[SwaptionLegRow]] = defaultdict(list)
+    seen_legs: set[tuple[str, str, int]] = set()
+    for leg in swaption_legs:
+        pk = (leg.trade_id, leg.leg_id, leg.cf_idx)
+        if pk in seen_legs:
+            raise ValueError(f"DUPLICATE_KEY: duplicate PR_SWAPTION_LEG {pk!r}")
+        seen_legs.add(pk)
+        legs_by_trade[leg.trade_id].append(leg)
+
+    seen_swps: set[str] = set()
+    out: dict[tuple[str, str, str, str, str], float] = {}
+    for model_id in model_ids:
+        for scen in market.scenarios:
+            val_date = scen.valuation_date
+            val_ts = (
+                scen.valuation_ts
+                if scen.valuation_ts is not None
+                else datetime(val_date.year, val_date.month, val_date.day, 0, 0, 0)
+            )
+            for swp in swaptions:
+                pass  # checked outside loops below
+            for swp in swaptions:
+                if swp.trade_id not in seen_swps:
+                    seen_swps.add(swp.trade_id)
+                if not (swp.settle_date > val_date or (swp.settle_date == val_date and swp.expiry_ts.date() == val_date)):
+                    # settled: gone from the query, unless it expired with no decision seen, which is refused by name
+                    seen = swp.exercise_ts is not None and swp.exercise_ts <= val_ts
+                    if swp.expiry_ts <= val_ts and not seen:
+                        raise ValueError(f"MISSING_EXERCISE_DECISION: {swp.trade_id!r}")
+                    continue
+                if (model_id, swp.ccy, swp.csa) not in disc_map:
+                    raise ValueError(f"MISSING_DISCOUNT_BINDING: {(model_id, swp.ccy, swp.csa)!r}")
+                if (model_id, swp.rate_index) not in idx_map:
+                    raise ValueError(f"MISSING_INDEX_BINDING: {(model_id, swp.rate_index)!r}")
+                d_curve = disc_map[(model_id, swp.ccy, swp.csa)]
+                p_curve = idx_map[(model_id, swp.rate_index)]
+                d_knots = curves_by_key[(model_id, scen.scenario_id, d_curve)]
+                p_knots = curves_by_key[(model_id, scen.scenario_id, p_curve)]
+                legs = legs_by_trade.get(swp.trade_id, [])
+                if swp.expiry_ts.date() > swp.settle_date or swp.settle_date < val_date:
+                    raise ValueError(f"INVALID_SWAPTION: {swp.trade_id!r}")
+                fixed_cnt = sum(1 for lg in legs if lg.coupon_type == "FIXED")
+                float_cnt = sum(1 for lg in legs if lg.coupon_type in ("TERM_INDEX", "OIS_COMPOUNDED"))
+                if fixed_cnt < 1 or float_cnt < 1 or fixed_cnt != swp.n_periods:
+                    raise ValueError(f"INVALID_SWAPTION: {swp.trade_id!r} leg counts invalid")
+                phys_ann = 0.0
+                float_pv = 0.0
+                for lg in legs:
+                    if lg.pay_date <= val_date or lg.accrual_end_date < lg.accrual_start_date or lg.dcf <= 0.0:
+                        raise ValueError(f"INVALID_SWAPTION: invalid leg row on {swp.trade_id!r}")
+                    df_pay = oracle_discount_factor(d_knots, val_date, lg.pay_date)
+                    if lg.coupon_type == "FIXED":
+                        if lg.ccy != swp.ccy or lg.csa != swp.csa or abs(lg.fixed_rate - swp.strike) > 1e-12:
+                            raise ValueError(f"INVALID_SWAPTION: mismatched fixed leg on {swp.trade_id!r}")
+                        phys_ann += lg.dcf * df_pay
+                    elif lg.coupon_type in ("TERM_INDEX", "OIS_COMPOUNDED"):
+                        if (
+                            lg.obs_start_date is None
+                            or lg.obs_end_date is None
+                            or lg.obs_dcf is None
+                            or lg.obs_start_date < val_date
+                            or lg.obs_end_date <= lg.obs_start_date
+                            or lg.obs_dcf <= 0.0
+                            or lg.rate_index != swp.rate_index
+                        ):
+                            raise ValueError(f"INVALID_SWAPTION: invalid float leg on {swp.trade_id!r}")
+                        df_s = oracle_discount_factor(p_knots, val_date, lg.obs_start_date)
+                        df_e = oracle_discount_factor(p_knots, val_date, lg.obs_end_date)
+                        proj_rate = ((df_s / df_e) - 1.0) / lg.obs_dcf + lg.spread
+                        float_pv += lg.dcf * proj_rate * df_pay
+                    else:
+                        raise ValueError(f"INVALID_SWAPTION: unsupported coupon_type {lg.coupon_type!r}")
+                if phys_ann <= 0.0:
+                    raise ValueError(f"INVALID_SWAPTION: non-positive physical annuity on {swp.trade_id!r}")
+                fwd_rate = float_pv / phys_ann
+                if swp.settlement_type == "CASH":
+                    if swp.swap_tenor_months * swp.cash_freq != swp.n_periods * 12:
+                        raise ValueError(f"INVALID_SWAPTION: cash settlement period mismatch on {swp.trade_id!r}")
+                    df_settle = oracle_discount_factor(d_knots, val_date, swp.settle_date)
+                    annuity = df_settle * cash_settled_annuity(fwd_rate, swp.n_periods, swp.cash_freq)
+                else:
+                    annuity = phys_ann
+
+                past_exp = swp.expiry_ts <= val_ts
+                # a decision is an event with its time: seen from that time on
+                decision = swp.exercise_decision if (swp.exercise_ts is not None and swp.exercise_ts <= val_ts) else None
+                if not past_exp and decision is not None:
+                    raise ValueError(f"PREMATURE_EXERCISE_DECISION: exercise_decision on live swaption {swp.trade_id!r}")
+                if past_exp and decision is None:
+                    raise ValueError(f"MISSING_EXERCISE_DECISION: {swp.trade_id!r}")
+
+                if past_exp:
+                    if decision == "EXPIRED":
+                        pv = 0.0
+                    elif swp.settlement_type == "PHYSICAL":
+                        omega = 1.0 if swp.is_payer else -1.0
+                        pv = swp.pay_receive * swp.notional * phys_ann * omega * (fwd_rate - swp.strike)
+                    elif swp.settlement_rate is not None:
+                        # cash-settled at the rate fixed at expiry: the cash annuity at that rate, paid on the settle date
+                        omega = 1.0 if swp.is_payer else -1.0
+                        df_settle = oracle_discount_factor(d_knots, val_date, swp.settle_date)
+                        cash_ann = cash_settled_annuity(swp.settlement_rate, swp.n_periods, swp.cash_freq)
+                        pv = swp.pay_receive * swp.notional * df_settle * cash_ann * omega * (swp.settlement_rate - swp.strike)
+                    else:
+                        # the same refusal as Pure: a cash settlement is fixed at expiry; with no rate recorded it has no value
+                        raise ValueError(f"MISSING_SETTLEMENT_RATE: exercised cash-settled swaption {swp.trade_id!r}")
+                    out[(model_id, scen.scenario_id, swp.trade_id, swp.ccy, swp.csa)] = pv
+                    continue
+
+                if (model_id, swp.ccy, swp.rate_index) not in vb_map:
+                    raise ValueError(f"MISSING_VOL_BINDING: {(model_id, swp.ccy, swp.rate_index)!r}")
+                vol_model, surf_id = vb_map[(model_id, swp.ccy, swp.rate_index)]
+                surf_pts = vp_by_key.get((model_id, scen.scenario_id, surf_id), [])
+                if not surf_pts:
+                    raise ValueError(f"MISSING_VOL_SURFACE: {(model_id, scen.scenario_id, surf_id)!r}")
+                ck_pts = vk_by_key.get((model_id, scen.scenario_id, surf_id), [])
+                eff_t, vol, shift = _interp_vol_grid(surf_pts, ck_pts, val_ts, swp.expiry_ts, swp.swap_tenor_months)
+                if vol_model == "NORMAL":
+                    if shift != 0.0:
+                        raise ValueError(f"VOL_DOMAIN_INVALID: NORMAL model requires shift=0, got {shift}")
+                    pv = bachelier_swaption_pv(
+                        annuity, fwd_rate, swp.strike, eff_t, vol,
+                        notional=swp.notional, is_payer=swp.is_payer, pay_receive=swp.pay_receive,
+                    )
+                elif vol_model == "SHIFTED_BLACK":
+                    if (fwd_rate + shift) <= 1.0e-15 or (swp.strike + shift) <= 1.0e-15:
+                        raise ValueError("VOL_DOMAIN_INVALID: shifted forward/strike must be > 0")
+                    pv = shifted_black_swaption_pv(
+                        annuity, fwd_rate, swp.strike, shift, eff_t, vol,
+                        notional=swp.notional, is_payer=swp.is_payer, pay_receive=swp.pay_receive,
+                    )
+                else:
+                    raise ValueError(f"VOL_DOMAIN_INVALID: unsupported vol_model {vol_model!r}")
+                out[(model_id, scen.scenario_id, swp.trade_id, swp.ccy, swp.csa)] = pv
+    return out
+
+
+def oracle_swaption_pvs_in_ccy(
+    swaptions: Sequence[SwaptionRow],
+    swaption_legs: Sequence[SwaptionLegRow],
+    market: MarketData,
+    reporting_ccy: str,
+) -> dict[tuple[str, str, str, str], float]:
+    """Independent plain-Python valuation matching ``pricing::swaptionPvsInCcy(reportingCcy)``."""
+    rep = reporting_ccy.strip().upper()
+    by_ccy = oracle_swaption_pvs(swaptions, swaption_legs, market)
     fx_map: dict[tuple[str, str, str], float] = {}
     for f in market.fx_spots:
         fk = (f.scenario_id, f.from_ccy, f.to_ccy)

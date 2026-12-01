@@ -749,6 +749,7 @@ py_test(
     size = "medium",
     srcs = [
         "tests/main.py",
+        "tests/options_ref.py",
         "tests/oracle.py",
         "tests/test_calibration.py",
         "tests/test_pricing.py",
