@@ -18,3 +18,20 @@ query that asked raises it, naming the cashflow (see [discount factors](discount
 | `INVALID_CASHFLOW` | the row's terms are impossible, or a started coupon cannot be projected |
 | `MISSING_FIXING` | a coupon needs an observed rate that is absent |
 | `DUPLICATE_KEY` | a key appears twice, or a scenario, binding or market row is loaded twice |
+
+## In Python
+
+A refusal the database raises reaches Python as `pricing.PricingRefusal`. `str(e)` is the model's own text,
+`MISSING_FIXING: SEASONED/FLOAT/0`; `e.code` is the name before the colon; `e.__cause__` is the database's error as it
+arrived. Every pricing query is sent from one place (`pure_runner._run`), so no query returns a raw database error for
+a refusal. A refusal is recognised by its shape and its name: a line of the database's error that opens with a code the
+model's Pure text declares. A code inside some other message is not one, and any other database error is raised
+unchanged.
+
+`PricingRefusal` is a `ValueError`, like the refusals Python raises before it loads a table, so one `except ValueError`
+catches a refused input wherever it was refused.
+
+## Refusals before the query
+
+Python refuses what it can see before loading tables: invalid row values, duplicate keys across the supplied rows, and
+rolled terms Pure would reject.

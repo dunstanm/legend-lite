@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * End-to-end 3-lane execution test for {@code projects/pricing}:
  * <ul>
  *   <li>Reads {@code //projects:pricing_files} strictly from Bazel runfiles (zero home-dir fallback).</li>
- *   <li>Seeds all 5 tables through {@code testDataSetupCSV} ({@code Establish.DECLARED_SETUP}).</li>
+ *   <li>Seeds declared pricing tables through {@code testDataSetupCSV} ({@code Establish.DECLARED_SETUP}).</li>
  *   <li>Verifies exact knot DFs, off-knot closed-form interpolation across {@code LOG_LINEAR_DF},
  *       {@code LINEAR_ZERO}, and {@code LINEAR_DF}, after-last-knot extrapolation, and duplicate target
  *       deduplication (never returning {@code DF^2}).</li>
@@ -53,6 +53,7 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
                 "TRADE_ID,LEG_ID,CF_IDX,CCY,CSA,COUPON_TYPE,RATE_INDEX,"
                         + "ACCRUAL_START_DATE,ACCRUAL_END_DATE,FIXING_DATE,OBS_START_DATE,OBS_END_DATE,PAY_DATE,"
                         + "DCF,OBS_DCF,NOTIONAL,FIXED_RATE,SPREAD,PAY_RECEIVE");
+        m.put("PR_DF_TARGET", "MODEL_ID,SCENARIO_ID,CURVE_ID,TARGET_DATE");
         return m;
     }
 

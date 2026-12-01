@@ -9,6 +9,7 @@
 | `PR_DISCOUNT_BINDING` | model, currency, CSA | which curve discounts |
 | `PR_INDEX_BINDING` | model, rate index | which curve projects |
 | `PR_CASHFLOW` | trade, leg, cashflow | the contract: dates, year fractions, amounts, coupon type |
+| `PR_DF_TARGET` | model, scenario, curve, date | discount factors a caller asks for |
 
 ## Why the keys look like this
 
@@ -19,6 +20,8 @@
   mapping joins each market table to the scenario; the model's queries still read a row's `scenarioId`.
 - `MODEL_ID` sits on curves and bindings, never on trades (PT3).
 - `CSA` is part of the discount key from the start, so one trade can have legs in two currencies under one collateral.
+- In Python, a row that names no model belongs to the model `DEFAULT` (`DEFAULT_MODEL_ID`), and a market that names
+  no scenario is the scenario `BASE`, so a result key such as `("DEFAULT", "BASE", "T1", "USD", "USD")` reads plainly.
 
 `LAYER_ID` is reserved for later curve layers. Today every row carries `BASE`; any other value refuses the curve
 (`CURVE_KNOT_INVALID`), so a layer is never silently ignored.

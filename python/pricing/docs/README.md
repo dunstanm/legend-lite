@@ -1,6 +1,6 @@
 # Pricing on legend-lite: architecture and tenets
 
-A relational linear-rates pricing core written in Pure (`projects/pricing`). legend-lite compiles it to SQL and the database computes every value.
+A relational pricing library: the model and the arithmetic are Pure (`projects/pricing`), legend-lite compiles them to SQL, the database computes every value, and a thin Python layer (`python/pricing`) rolls trades into rows and runs the queries.
 
 Start with the [design tenets](DESIGN_TENETS.md). These pages describe the code in this commit and nothing later; each grows as the stack does.
 
@@ -10,5 +10,9 @@ Start with the [design tenets](DESIGN_TENETS.md). These pages describe the code 
 | [architecture/model_and_store.md](architecture/model_and_store.md) | Tables, keys, model bindings, curve interpolation, the valuation query |
 | [architecture/discount_factors.md](architecture/discount_factors.md) | The one discount-factor lookup: refusals as data, keyed by market |
 | [architecture/error_handling.md](architecture/error_handling.md) | Named refusals |
+| [architecture/dates_and_schedules.md](architecture/dates_and_schedules.md) | Calendars, day counts, schedules |
+| [architecture/naming.md](architecture/naming.md) | One string name for every market-data value and model parameter |
+| [architecture/instruments_and_rolling.md](architecture/instruments_and_rolling.md) | Specs, how a trade is rolled into rows, how a query is run |
+| [testing.md](testing.md) | What runs where |
 
 The project's exports and behaviour notes are in [`projects/pricing/MANIFEST.md`](../../../projects/pricing/MANIFEST.md).

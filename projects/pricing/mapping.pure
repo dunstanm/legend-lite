@@ -104,4 +104,20 @@ Mapping pricing::Mapping
       spread: [pricing::Store]PR_CASHFLOW.SPREAD,
       payReceive: [pricing::Store]PR_CASHFLOW.PAY_RECEIVE
    }
+
+   pricing::PrDfTarget[prDfTarget]: Relational
+   {
+      ~primaryKey
+      (
+         [pricing::Store]PR_DF_TARGET.MODEL_ID,
+         [pricing::Store]PR_DF_TARGET.SCENARIO_ID,
+         [pricing::Store]PR_DF_TARGET.CURVE_ID,
+         [pricing::Store]PR_DF_TARGET.TARGET_DATE
+      )
+      ~mainTable [pricing::Store]PR_DF_TARGET
+      modelId: [pricing::Store]PR_DF_TARGET.MODEL_ID,
+      scenarioId: [pricing::Store]PR_DF_TARGET.SCENARIO_ID,
+      curveId: [pricing::Store]PR_DF_TARGET.CURVE_ID,
+      targetDate: [pricing::Store]PR_DF_TARGET.TARGET_DATE
+   }
 )

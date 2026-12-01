@@ -723,6 +723,55 @@ py_test(
     ],
 )
 
+py_library(
+    name = "pricing",
+    srcs = glob(
+        ["pricing/**/*.py"],
+        exclude = ["pricing/tools/**"],
+    ),
+    imports = ["."],
+    deps = [
+        ":legend_lite",
+        "@pypi//pyarrow",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_library(
+    name = "pricing_tools",
+    srcs = glob(["pricing/tools/**/*.py"]),
+    imports = ["."],
+    deps = [":pricing"],
+)
+
+py_test(
+    name = "pricing_test",
+    size = "medium",
+    srcs = [
+        "tests/main.py",
+        "tests/test_pricing.py",
+    ],
+    args = ["test_pricing"],
+    data = [
+        "//native:compiler",
+        "//projects:core-calendar_files",
+        "//projects:pricing_files",
+    ],
+    env = _ENV | {
+        "CORE_CALENDAR_PROJECT_FILES": "$(rlocationpaths //projects:core-calendar_files)",
+        "PRICING_PROJECT_FILES": "$(rlocationpaths //projects:pricing_files)",
+    },
+    main = "tests/main.py",
+    target_compatible_with = _PLATFORMS,
+    deps = [
+        ":legend_lite",
+        ":pricing",
+        ":pricing_tools",
+        "@pypi//pyarrow",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # TRY IT: an interactive Python with legend_lite ready (repl.py): the repository's Python and pinned packages, the
 # compiler's native library and DataCube's built site, by their runfiles paths -- `bazel run //python:repl`, then
 # `cube = ll.show(trades)`. Where the library builds.

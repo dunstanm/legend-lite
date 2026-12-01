@@ -190,7 +190,7 @@ filegroup(
     visibility = [
         "//core:__pkg__",
         "//scripts/corpus:__pkg__",
-    ] + (["//python:__pkg__"] if project == "pricing" else []),
+    ] + (["//python:__pkg__"] if project in ("pricing", "core-calendar") else []),
 ) for project in PROJECT_DEPS]
 
 # a project directory the graph does not name would be compiled by nothing

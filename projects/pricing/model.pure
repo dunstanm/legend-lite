@@ -84,6 +84,14 @@ Class pricing::PrCashflow
    payReceive: Float[1];
 }
 
+Class pricing::PrDfTarget
+{
+   modelId: String[1];
+   scenarioId: String[1];
+   curveId: String[1];
+   targetDate: StrictDate[1];
+}
+
 function {meta::pure::profiles::doc.doc = 'A cashflow row\'s key as text, trade/leg/index, for a refusal\'s message'}
 pricing::flowRef(tradeId: String[1], legId: String[1], cfIdx: Integer[1]): String[1]
 {
@@ -357,6 +365,19 @@ pricing::curveDiscountFactors(
          d: x | $x.d,
          df: x | $x.df
       ]);
+}
+
+function {meta::pure::profiles::doc.doc = 'Interpolate discount factors for all target rows staged in PR_DF_TARGET'}
+pricing::targetCurveDiscountFactors(): meta::pure::metamodel::relation::Relation<(modelId:String[1], scenarioId:String[1], curveId:String[1], d:StrictDate[1], df:Float[1])>[1]
+{
+   pricing::PrDfTarget.all()
+      ->project(~[
+         modelId: t | $t.modelId,
+         scenarioId: t | $t.scenarioId,
+         curveId: t | $t.curveId,
+         d: t | $t.targetDate
+      ])
+      ->pricing::curveDiscountFactors();
 }
 
 function {meta::pure::profiles::doc.doc = 'Value all active contractual cashflows across all (modelId, scenarioId) pairs; raises named failures on missing/invalid inputs'}

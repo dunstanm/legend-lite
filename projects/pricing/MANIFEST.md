@@ -6,8 +6,8 @@ Pure relational linear-rates pricing core; it needs no compiler change. Depends 
 
 | element | kind | note |
 | --- | --- | --- |
-| `pricing::Store` | store | tables `PR_SCENARIO`, `PR_CURVE_KNOT`, `PR_DISCOUNT_BINDING`, `PR_INDEX_BINDING`, `PR_CASHFLOW` |
-| `pricing::Mapping` | mapping | maps `PrScenario`, `PrCurveKnot`, `PrDiscountBinding`, `PrIndexBinding`, `PrCashflow`, `PrInterpMethodCode`, `PrCouponTypeCode` |
+| `pricing::Store` | store | tables `PR_SCENARIO`, `PR_CURVE_KNOT`, `PR_DISCOUNT_BINDING`, `PR_INDEX_BINDING`, `PR_CASHFLOW`, `PR_DF_TARGET` |
+| `pricing::Mapping` | mapping | maps `PrScenario`, `PrCurveKnot`, `PrDiscountBinding`, `PrIndexBinding`, `PrCashflow`, `PrDfTarget`, `PrInterpMethodCode`, `PrCouponTypeCode` |
 | `pricing::PrInterpMethod` | enum | `LOG_LINEAR_DF`, `LINEAR_ZERO`, `LINEAR_DF` |
 | `pricing::PrCouponType` | enum | `FIXED`, `TERM_INDEX` |
 | `pricing::PrScenario` | class | `scenarioId`, `valuationDate` (`StrictDate`) |
@@ -15,9 +15,11 @@ Pure relational linear-rates pricing core; it needs no compiler change. Depends 
 | `pricing::PrDiscountBinding` | class | `(modelId, currency, csa) -> discountCurveId` |
 | `pricing::PrIndexBinding` | class | `(modelId, rateIndex) -> projCurveId` |
 | `pricing::PrCashflow` | class | immutable contractual cashflow rows keyed by `(tradeId, legId, cfIdx)` |
+| `pricing::PrDfTarget` | class | staged discount-factor query targets keyed by `(modelId, scenarioId, curveId, targetDate)` |
 | `pricing::discountFactorFacts` | function | the one discount-factor lookup: for distinct keys `(modelId, scenarioId, curveId, d)`, each key's `df` or its named `refusal` as data; it never fails, the caller raises. Curves are read by `MARKET_ID`, in integrated-rate space `I(t) = -ln P(0, t)` |
 | `pricing::requiredDiscountFactors` | function | the lookup with each refusal raised as worded, for a caller with nothing of its own to name |
 | `pricing::curveDiscountFactors` | function | the same for any targets, duplicates allowed |
+| `pricing::targetCurveDiscountFactors` | function | evaluates `curveDiscountFactors` over `PR_DF_TARGET` |
 | `pricing::flowRef` | function | a cashflow's key as text (`trade/leg/index`), named in refusals |
 | `pricing::cashflowPvs` | function | trade NPVs at grain `(modelId, scenarioId, tradeId, ccy, csa)`; every discount factor its flows need is one lookup row, each distinct date interpolated once; a duplicate cashflow key is counted and refused before any lookup, the distinct keys are asked of `discountFactorFacts` once, and a key's refusal is raised naming the cashflow |
 

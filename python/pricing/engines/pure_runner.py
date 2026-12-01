@@ -1,0 +1,354 @@
+"""Thin execution runner dispatching Pure pricing plans over ``legend_lite.Frames``.
+
+Zero pricing math, curve evaluation, or raw SQL execution lives here: all schemas come
+directly from ``projects/pricing/store.pure`` via ``ll.model_elements``, and all plans are
+compiled from static Pure queries against ``pricing::DuckDbRuntime``.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from collections.abc import Iterable, Sequence
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import legend_lite as ll
+import pyarrow as pa
+
+from pricing.instruments.rows import CashflowRow
+from pricing.market.data import DfTarget, MarketData
+
+_CASHFLOW_PVS_QUERY = """
+    |pricing::cashflowPvs()->from(pricing::Mapping, pricing::DuckDbRuntime)
+"""
+
+_TARGET_DFS_QUERY = """
+    |pricing::targetCurveDiscountFactors()->from(pricing::Mapping, pricing::DuckDbRuntime)
+"""
+
+
+
+class PricingRefusal(ValueError):
+    """A refusal the pricing model raised by name, as an exception whose message is the model's own text.
+
+    ``str(e)`` is what the model wrote (``MISSING_FIXING: SEASONED/FLOAT/0``), ``e.code`` the name before the colon
+    (``MISSING_FIXING``), and ``e.__cause__`` the database's error as it arrived. Only a code the model itself
+    declares is recognised; any other database error is raised as it is.
+    """
+
+    def __init__(self, text: str) -> None:
+        super().__init__(text)
+        self.code = text.split(":", 1)[0]
+
+
+_REFUSAL_CODES: dict[str, frozenset[str]] = {}
+
+
+def _refusal_codes(pricing_dir: Path | None = None) -> frozenset[str]:
+    """The names the model's Pure text can open a refusal with: a literal that is a code (``'INVALID_SWAPTION'``, joined
+    to its text where it is raised) or that starts with one (``'MISSING_FIXING: '``)."""
+    pdir = resolve_pricing_dir(pricing_dir).resolve()
+    key = str(pdir)
+    if key not in _REFUSAL_CODES:
+        text = (pdir / "model.pure").read_text(encoding="utf-8")
+        _REFUSAL_CODES[key] = frozenset(re.findall(r"'([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)(?:: |')", text))
+    return _REFUSAL_CODES[key]
+
+
+_REFUSAL_LINE = re.compile(r"^(?:[A-Za-z ]+ Error: )?(([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+): .*)$", re.MULTILINE)
+
+
+def _run(frames: ll.Frames, plan: ll.Plan, params: dict[str, Any] | None = None, *, pricing_dir: Path | None = None) -> list[dict[str, Any]]:
+    """Run a pricing plan; the one place a pricing query is sent, so a refusal the model raises is a ``PricingRefusal``.
+
+    A refusal is a database error with a line that is ``CODE: text`` (after the database's own ``... Error: `` prefix,
+    if it writes one) whose code the model declares. A code inside another message is not one.
+    """
+    try:
+        return (frames.run(plan) if params is None else frames.run(plan, params)).to_pylist()
+    except Exception as raw:
+        found = next((m for m in _REFUSAL_LINE.finditer(str(raw)) if m.group(2) in _refusal_codes(pricing_dir)), None)
+        if found is None:
+            raise
+        raise PricingRefusal(found.group(1).rstrip()) from raw
+
+
+_PRICING_HELD: dict[str, ll.HeldModel] = {}
+_PRICING_PLANS: dict[tuple[str, str], ll.Plan] = {}
+_PRICING_SCHEMAS: dict[str, dict[str, pa.Schema]] = {}
+
+_PA_TYPES = {
+    "varchar": pa.string(),
+    "char": pa.string(),
+    "date": pa.date32(),
+    "timestamp": pa.timestamp("us"),
+    "smallint": pa.int16(),
+    "integer": pa.int32(),
+    "int": pa.int32(),
+    "bigint": pa.int64(),
+    "float": pa.float64(),
+    "double": pa.float64(),
+    "real": pa.float64(),
+    "bit": pa.bool_(),
+    "boolean": pa.bool_(),
+}
+
+
+def resolve_pricing_dir(pricing_dir: Path | None = None) -> Path:
+    """Resolve ``projects/pricing`` strictly via argument or Bazel runfiles."""
+    if pricing_dir is not None:
+        return pricing_dir
+    env_files = os.environ.get("PRICING_PROJECT_FILES")
+    if env_files:
+        from python.runfiles import runfiles
+
+        rf = runfiles.Create()
+        if rf is None:
+            raise RuntimeError("PRICING_PROJECT_FILES is set, but Bazel runfiles could not be initialized")
+        for rel in env_files.split():
+            if rel.endswith("/store.pure"):
+                resolved = rf.Rlocation(rel, source_repo="")
+                if resolved and Path(resolved).is_file():
+                    return Path(resolved).parent
+    raise FileNotFoundError(
+        "Cannot resolve projects/pricing Pure files; pass pricing_dir or set PRICING_PROJECT_FILES via Bazel runfiles"
+    )
+
+
+def _store_schemas(store_text: str) -> dict[str, pa.Schema]:
+    """Derive PyArrow table schemas from ``pricing::Store`` via ``ll.model_elements``."""
+    schemas: dict[str, pa.Schema] = {}
+    for elem in ll.model_elements(store_text):
+        if elem.get("_type") != "relational":
+            continue
+        for schema in elem.get("schemas", []):
+            for tbl in schema.get("tables", []):
+                name = str(tbl["name"]).upper()
+                fields: list[pa.Field] = []
+                for col in tbl.get("columns", []):
+                    tinfo = col.get("type") or {}
+                    tkind = str(tinfo.get("_type", "")).lower()
+                    pa_type = _PA_TYPES.get(tkind)
+                    if pa_type is None:
+                        raise ValueError(f"Unsupported column type {tinfo!r} on {name}.{col.get('name')}")
+                    fields.append(pa.field(str(col["name"]), pa_type, nullable=bool(col.get("nullable", False))))
+                schemas[name] = pa.schema(fields)
+    if not schemas:
+        raise RuntimeError("No relational tables discovered in pricing store model")
+    return schemas
+
+
+def _pricing_runtime_model(pdir: Path, dialect: str = "DuckDB") -> tuple[str, str]:
+    store_text = (pdir / "store.pure").read_text(encoding="utf-8")
+    model_parts = "\n\n".join(
+        (pdir / fname).read_text(encoding="utf-8") for fname in ("store.pure", "model.pure", "mapping.pure")
+    )
+    if dialect == "DuckDB":
+        spec_block = "DuckDB { }"
+        conn_name = "pricing::DuckDbConn"
+        runtime_name = "pricing::DuckDbRuntime"
+    else:
+        raise ValueError(f"Runtime connection block helper expects dialect DuckDB; got {dialect!r}")
+    full_model = (
+        model_parts
+        + f"""
+
+###Connection
+RelationalDatabaseConnection {conn_name}
+{{
+   type: {dialect};
+   specification: {spec_block};
+   auth: Test;
+}}
+
+###Runtime
+Runtime {runtime_name}
+{{
+   mappings: [ pricing::Mapping ];
+   connections: [ pricing::Store: [ environment: {conn_name} ] ];
+}}
+"""
+    )
+    return store_text, full_model
+
+
+def _ensure_cached(pricing_dir: Path | None = None) -> tuple[ll.HeldModel, dict[str, pa.Schema]]:
+    pdir = resolve_pricing_dir(pricing_dir).resolve()
+    key = str(pdir)
+    if key not in _PRICING_HELD:
+        store_text, model_text = _pricing_runtime_model(pdir)
+        _PRICING_SCHEMAS[key] = _store_schemas(store_text)
+        _PRICING_HELD[key] = ll.HeldModel(model_text)
+    return _PRICING_HELD[key], _PRICING_SCHEMAS[key]
+
+
+def _get_plan(query_key: str, query_text: str, pricing_dir: Path | None = None) -> tuple[ll.Plan, dict[str, pa.Schema]]:
+    pdir = resolve_pricing_dir(pricing_dir).resolve()
+    held, schemas = _ensure_cached(pdir)
+    cache_key = (str(pdir), query_key)
+    if cache_key not in _PRICING_PLANS:
+        _PRICING_PLANS[cache_key] = held.plan(ll.parse(query_text), "pricing::DuckDbRuntime")
+    return _PRICING_PLANS[cache_key], schemas
+
+
+def _rows_to_table(records: Iterable[dict[str, Any]], schema: pa.Schema) -> pa.Table:
+    rows = list(records)
+    if not rows:
+        return pa.Table.from_pylist([], schema=schema)
+    return pa.Table.from_pylist(rows, schema=schema)
+
+
+def _coerce_date(val: Any) -> date:
+    if isinstance(val, date):
+        return val
+    return date.fromisoformat(str(val)[:10])
+
+
+def _require_unique(rows: Iterable[Any], key_fn: Any, table_name: str) -> None:
+    seen: set[Any] = set()
+    for row in rows:
+        k = key_fn(row)
+        if k in seen:
+            raise ValueError(f"DUPLICATE_KEY: duplicate primary key {k!r} in {table_name}")
+        seen.add(k)
+
+
+def run_pure_discount_factors(
+    market: MarketData,
+    targets: Sequence[DfTarget],
+    *,
+    pricing_dir: Path | None = None,
+) -> dict[tuple[str, str, str, date], float]:
+    """Evaluate ``pricing::targetCurveDiscountFactors()`` via ``ll.Frames``."""
+    _require_unique(market.scenarios, lambda s: s.scenario_id, "PR_SCENARIO")
+    _require_unique(
+        market.curve_knots,
+        lambda k: (k.model_id, k.scenario_id, k.curve_id, k.knot_idx),
+        "PR_CURVE_KNOT",
+    )
+    _require_unique(
+        targets,
+        lambda t: (t.model_id, t.scenario_id, t.curve_id, t.target_date),
+        "PR_DF_TARGET",
+    )
+    plan, schemas = _get_plan("target_dfs", _TARGET_DFS_QUERY, pricing_dir=pricing_dir)
+    frames = ll.Frames()
+    try:
+        frames.register("PR_SCENARIO", _rows_to_table((s.to_record() for s in market.scenarios), schemas["PR_SCENARIO"]))
+        frames.register(
+            "PR_CURVE_KNOT", _rows_to_table((k.to_record() for k in market.curve_knots), schemas["PR_CURVE_KNOT"])
+        )
+        frames.register("PR_DF_TARGET", _rows_to_table((t.to_record() for t in targets), schemas["PR_DF_TARGET"]))
+        with frames.serving():
+            result = _run(frames, plan, pricing_dir=pricing_dir)
+    finally:
+        frames.close()
+    return {
+        (str(r["modelId"]), str(r["scenarioId"]), str(r["curveId"]), _coerce_date(r["d"])): float(r["df"])
+        for r in result
+    }
+
+
+def run_pure_cashflow_pvs(
+    cashflows: Sequence[CashflowRow],
+    market: MarketData,
+    *,
+    pricing_dir: Path | None = None,
+) -> dict[tuple[str, str, str, str, str], float]:
+    """Evaluate ``pricing::cashflowPvs()`` over ``ll.Frames``.
+
+    Returns ``{(model_id, scenario_id, trade_id, ccy, csa): npv}``.
+    """
+    _require_unique(market.scenarios, lambda s: s.scenario_id, "PR_SCENARIO")
+    _require_unique(
+        market.curve_knots,
+        lambda k: (k.model_id, k.scenario_id, k.curve_id, k.knot_idx),
+        "PR_CURVE_KNOT",
+    )
+    _require_unique(
+        market.discount_bindings,
+        lambda b: (b.model_id, b.ccy, b.csa),
+        "PR_DISCOUNT_BINDING",
+    )
+    _require_unique(
+        market.index_bindings,
+        lambda b: (b.model_id, b.rate_index),
+        "PR_INDEX_BINDING",
+    )
+    _require_unique(
+        cashflows,
+        lambda c: (c.trade_id, c.leg_id, c.cf_idx),
+        "PR_CASHFLOW",
+    )
+    plan, schemas = _get_plan("cashflow_pvs", _CASHFLOW_PVS_QUERY, pricing_dir=pricing_dir)
+    frames = ll.Frames()
+    try:
+        frames.register("PR_SCENARIO", _rows_to_table((s.to_record() for s in market.scenarios), schemas["PR_SCENARIO"]))
+        frames.register(
+            "PR_CURVE_KNOT", _rows_to_table((k.to_record() for k in market.curve_knots), schemas["PR_CURVE_KNOT"])
+        )
+        frames.register(
+            "PR_DISCOUNT_BINDING",
+            _rows_to_table((b.to_record() for b in market.discount_bindings), schemas["PR_DISCOUNT_BINDING"]),
+        )
+        frames.register(
+            "PR_INDEX_BINDING",
+            _rows_to_table((b.to_record() for b in market.index_bindings), schemas["PR_INDEX_BINDING"]),
+        )
+        frames.register("PR_CASHFLOW", _rows_to_table((c.to_record() for c in cashflows), schemas["PR_CASHFLOW"]))
+        with frames.serving():
+            result = _run(frames, plan, pricing_dir=pricing_dir)
+    finally:
+        frames.close()
+    return {
+        (str(r["modelId"]), str(r["scenarioId"]), str(r["tradeId"]), str(r["ccy"]), str(r["csa"])): float(r["npv"])
+        for r in result
+    }
+
+
+def compile_pricing_sql(query_body: str, dialect: str, *, pricing_dir: Path | None = None) -> str:
+    """Compile a ``pricing`` Pure query expression for any supported SQL dialect."""
+    pdir = resolve_pricing_dir(pricing_dir).resolve()
+    model_parts = "\n\n".join(
+        (pdir / fname).read_text(encoding="utf-8") for fname in ("store.pure", "model.pure", "mapping.pure")
+    )
+    spec_by_dialect = {
+        "DuckDB": ("DuckDB { }", "Test"),
+        "H2": ("LocalH2 { }", "DefaultH2"),
+        "SQLite": ("SQLite { }", "Test"),
+        "Postgres": ("DuckDB { }", "Test"),
+        "Snowflake": ("DuckDB { }", "Test"),
+        "BigQuery": ("DuckDB { }", "Test"),
+        "Databricks": ("DuckDB { }", "Test"),
+        "ClickHouse": ("DuckDB { }", "Test"),
+        "Trino": ("DuckDB { }", "Test"),
+    }
+    if dialect not in spec_by_dialect:
+        raise ValueError(f"Unsupported dialect {dialect!r}; expected one of {sorted(spec_by_dialect)}")
+    spec_block, auth_block = spec_by_dialect[dialect]
+    full_model = (
+        model_parts
+        + f"""
+
+###Connection
+RelationalDatabaseConnection pricing::TestConn
+{{
+   type: {dialect};
+   specification: {spec_block};
+   auth: {auth_block};
+}}
+
+###Runtime
+Runtime pricing::TestRuntime
+{{
+   mappings: [ pricing::Mapping ];
+   connections: [ pricing::Store: [ environment: pricing::TestConn ] ];
+}}
+"""
+    )
+    query = query_body.strip().rstrip(";")
+    full_query = f"|({query})->from(pricing::Mapping, pricing::TestRuntime)"
+    with ll.HeldModel(full_model) as held:
+        return held.plan(ll.parse(full_query), "pricing::TestRuntime").sql

@@ -1,0 +1,183 @@
+"""Market-data row schemas matching PR_SCENARIO, PR_CURVE_KNOT, and binding tables.
+
+Pure Python data containers only: zero curve evaluation or discount math belongs here.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, datetime
+
+from pricing.dates.asof import resolve_as_of
+from pricing.market.symbols import (
+    DEFAULT_MODEL_ID,
+    normalize_ccy,
+    normalize_csa,
+    normalize_rate_index,
+    require_finite,
+)
+
+VALID_INTERP_METHODS = frozenset(
+    {
+        "LOG_LINEAR_DF",
+        "LINEAR_ZERO",
+        "LINEAR_DF",
+    }
+)
+
+
+@dataclass(frozen=True, slots=True)
+class ScenarioRow:
+    """One row of ``PR_SCENARIO`` (shared across models for scenario comparison): an as-of time and its valuation date.
+
+    The run has one rule tying the two (:mod:`pricing.dates.asof`): given only a date, the as-of time is that date at
+    the run's cut; given a time too, its local date in the run's zone must be ``valuation_date`` (else refused).
+
+    ``market_id`` names the market state the scenario reads (curves, FX, vols, clocks): its own id unless given, so
+    several as-of times can share one market. A market row's ``scenario_id`` is the id of the market it belongs to.
+    """
+
+    scenario_id: str
+    valuation_date: date
+    valuation_ts: datetime | None = None
+    market_id: str | None = None
+
+    def __post_init__(self) -> None:
+        if not self.scenario_id.strip():
+            raise ValueError("scenario_id must not be empty")
+        object.__setattr__(self, "valuation_ts", resolve_as_of(self.valuation_date, self.valuation_ts))
+        if self.market_id is None:
+            object.__setattr__(self, "market_id", self.scenario_id)
+        elif not self.market_id.strip():
+            raise ValueError("market_id must not be empty")
+
+    def to_record(self) -> dict[str, object]:
+        return {
+            "SCENARIO_ID": self.scenario_id,
+            "VALUATION_DATE": self.valuation_date,
+            "VALUATION_TS": self.valuation_ts,
+            "MARKET_ID": self.market_id,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class CurveKnot:
+    """One row of ``PR_CURVE_KNOT``."""
+
+    curve_id: str
+    knot_idx: int
+    knot_date: date
+    zero_rate: float
+    interp_method: str = "LOG_LINEAR_DF"
+    scenario_id: str = "BASE"
+    model_id: str = DEFAULT_MODEL_ID
+    layer_id: str = "BASE"
+
+    def __post_init__(self) -> None:
+        if not self.curve_id.strip():
+            raise ValueError("curve_id must not be empty")
+        if not self.scenario_id.strip():
+            raise ValueError("scenario_id must not be empty")
+        if not self.model_id.strip():
+            raise ValueError("model_id must not be empty")
+        if not self.layer_id.strip():
+            raise ValueError("layer_id must not be empty")
+        if self.knot_idx < 0:
+            raise ValueError(f"knot_idx must be >= 0, got {self.knot_idx}")
+        require_finite("zero_rate", self.zero_rate)
+        if self.interp_method not in VALID_INTERP_METHODS:
+            raise ValueError(
+                f"Unknown interp_method {self.interp_method!r}; expected one of {sorted(VALID_INTERP_METHODS)}"
+            )
+
+    def to_record(self) -> dict[str, object]:
+        return {
+            "MODEL_ID": self.model_id,
+            "MARKET_ID": self.scenario_id,  # the market the row belongs to: its scenario's own unless PR_SCENARIO.MARKET_ID says otherwise
+            "CURVE_ID": self.curve_id,
+            "LAYER_ID": self.layer_id,
+            "KNOT_IDX": self.knot_idx,
+            "KNOT_DATE": self.knot_date,
+            "ZERO_RATE": self.zero_rate,
+            "INTERP_METHOD": self.interp_method,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class DiscountBinding:
+    """One row of ``PR_DISCOUNT_BINDING``."""
+
+    ccy: str
+    discount_curve_id: str
+    csa: str | None = None
+    model_id: str = DEFAULT_MODEL_ID
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "ccy", normalize_ccy(self.ccy))
+        if not self.discount_curve_id.strip():
+            raise ValueError("discount_curve_id must not be empty")
+        # no CSA given means the currency's own collateral, as SwapSpec reads it; never another currency
+        # (review S2, 2026-12-01: a "USD" default made a EUR binding the USD-collateral one)
+        csa_val = self.ccy if self.csa is None else normalize_csa(self.csa)
+        object.__setattr__(self, "csa", csa_val)
+        if not self.model_id.strip():
+            raise ValueError("model_id must not be empty")
+
+    def to_record(self) -> dict[str, object]:
+        return {
+            "MODEL_ID": self.model_id,
+            "CCY": self.ccy,
+            "CSA": self.csa,
+            "DISCOUNT_CURVE_ID": self.discount_curve_id,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class IndexBinding:
+    """One row of ``PR_INDEX_BINDING``."""
+
+    rate_index: str
+    proj_curve_id: str
+    model_id: str = DEFAULT_MODEL_ID
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "rate_index", normalize_rate_index(self.rate_index))
+        if not self.proj_curve_id.strip():
+            raise ValueError("proj_curve_id must not be empty")
+        if not self.model_id.strip():
+            raise ValueError("model_id must not be empty")
+
+    def to_record(self) -> dict[str, object]:
+        return {
+            "MODEL_ID": self.model_id,
+            "RATE_INDEX": self.rate_index,
+            "PROJ_CURVE_ID": self.proj_curve_id,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class DfTarget:
+    """One row of ``PR_DF_TARGET``."""
+
+    curve_id: str
+    target_date: date
+    scenario_id: str = "BASE"
+    model_id: str = DEFAULT_MODEL_ID
+
+    def to_record(self) -> dict[str, object]:
+        return {
+            "MODEL_ID": self.model_id,
+            "SCENARIO_ID": self.scenario_id,
+            "CURVE_ID": self.curve_id,
+            "TARGET_DATE": self.target_date,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class MarketData:
+    """Immutable market snapshot passed to the Pure pricing runner."""
+
+    scenarios: tuple[ScenarioRow, ...]
+    curve_knots: tuple[CurveKnot, ...]
+    discount_bindings: tuple[DiscountBinding, ...]
+    index_bindings: tuple[IndexBinding, ...] = ()

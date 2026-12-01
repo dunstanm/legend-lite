@@ -9,11 +9,14 @@ total knowledge and demand-driven work.
 Every value is computed by one set of Pure functions in `projects/pricing`, compiled by legend-lite to SQL. There is no
 second pricer to keep in step with it.
 
-*Checked by:* `PricingIntegrationTest`, which runs the Pure on DuckDB, H2 and SQLite.
+*Checked by:* `PricingIntegrationTest` (DuckDB, H2, SQLite) and `test_no_raw_sql_or_tools_imports_in_runtime_pricing`, which walks the syntax tree of `python/pricing` and refuses database drivers, `.execute()` calls and imports of the offline tools or the tests.
 
 ## PT2 The database computes; the host orchestrates
 
 A value that can differ from row to row is computed by the database.
+
+Python does what is not a valuation: it rolls contract terms into rows (dates, year fractions), loads tables, runs
+plans and reads results.
 
 ## PT3 Contract rows carry no model
 
@@ -36,3 +39,18 @@ default curve or a dropped row. See [error handling](architecture/error_handling
 A duplicated key would double a value silently, so Pure counts key rows and raises `DUPLICATE_KEY`, whether or not the
 database declares a primary key. A cashflow is keyed by `(tradeId, legId, cfIdx)` alone: the same key under another
 currency or CSA is still a duplicate.
+
+## PT8 Tests pin values from outside the code
+
+Expected values come from closed forms worked in the test, not from the code under test.
+
+## PT9 SQL size is bounded
+
+The compiled SQL of the main valuation query has a byte ceiling per dialect. A ceiling moves only with a dated note
+saying what grew it (`test_multi_dialect_sql_compilation_and_sizes`).
+
+## PT12 Everything has a name
+
+Every market-data value and every model parameter is keyed by one string with regular splits
+(`MD_USD_OIS_QUOTE.5Y`, `MP_USD_OIS_ZERO.5Y`), so tables, snapshots, risk reports and Jacobians need no schema
+per kind. The role prefix says which side of a model a value is on. See [naming](architecture/naming.md).
