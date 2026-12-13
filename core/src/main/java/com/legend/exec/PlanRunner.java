@@ -77,6 +77,7 @@ public final class PlanRunner {
             throws IOException {
         // the runtime wall (the deep audit, 2026-11-05): while the plan runs, nothing on this thread plans
         try (var run = com.legend.base.RunScope.enter(execution, control)) {
+            bound(plan, control);
             streamRun(plan, values, sessions, sink, capacity);
         } catch (com.legend.error.DataError e) {
             com.legend.base.RunControl.Stopped stopped = control.stoppedBy(e);
@@ -91,6 +92,62 @@ public final class PlanRunner {
                 throw stopped;
             }
             throw e;
+        }
+    }
+
+    /**
+     * {@code control} bounded by the query timeouts of the connections {@code plan} reaches (the serving path's
+     * follow-up, ruled by the user 2026-12-13: "1 - B yes"; register row {@code connection-query-timeout-bounds-the-run}):
+     * the least positive one, from the run's start, where any connection declares one (the control keeps the earliest
+     * bound it is given); a timeout of 0 bounds nothing, as
+     * a driver's query timeout of 0 does, and a negative one is refused by the connection's name, as legend-engine's
+     * driver refuses it when the statement is made. Every statement's target, and every load's, is read: a plan's
+     * statements may reach more than one connection. Called where a run begins, before its sessions are opened, and
+     * again where its plan is streamed; a second call with the same plan changes nothing.
+     */
+    static void bound(ExecutionPlan plan, com.legend.base.RunControl control) {
+        java.util.ArrayList<ExecutionPlan.Target> targets = new java.util.ArrayList<>();
+        targets(plan.root(), targets);
+        for (int i = 0; i < targets.size(); i++) {
+            ExecutionPlan.Target t = targets.get(i);
+            for (ExecutionPlan.Load load : t.loads()) {
+                targets.add(load.target());
+            }
+            if (!(t.database() instanceof ExecutionPlan.Database.Declared d)) {
+                continue;
+            }
+            @com.legend.base.Nullable Long seconds = d.connection().queryTimeOutInSeconds();
+            if (seconds == null || seconds == 0) {
+                continue;
+            }
+            if (seconds < 0) {
+                throw new com.legend.error.DataError("the connection " + d.connection().qualifiedName()
+                        + " declares queryTimeOutInSeconds " + seconds + ": a query timeout is 0 (none) or more");
+            }
+            // the control keeps the earliest bound it is given: the least timeout is the run's
+            control.bound(java.time.Duration.ofSeconds(seconds));
+        }
+    }
+
+    /** The targets of {@code node}'s statements, in {@code out}: its loads' are read by {@link #bound}. */
+    private static void targets(ExecutionPlan.Node node, java.util.List<ExecutionPlan.Target> out) {
+        switch (node) {
+            case ExecutionPlan.Sequence s -> {
+                for (ExecutionPlan.Node step : s.steps()) {
+                    targets(step, out);
+                }
+            }
+            case ExecutionPlan.TdsResult r -> out.add(r.sql().target());
+            case ExecutionPlan.Keyed k -> {
+                out.add(k.keys().target());
+                out.add(k.body().target());
+            }
+            case ExecutionPlan.Update u -> out.add(u.sql().target());
+            case ExecutionPlan.Check c -> out.add(c.sql().target());
+            case ExecutionPlan.Effect e -> out.add(e.sql().target());
+            case ExecutionPlan.Load l -> out.add(l.target());
+            case ExecutionPlan.Constant c -> {
+            }
         }
     }
 

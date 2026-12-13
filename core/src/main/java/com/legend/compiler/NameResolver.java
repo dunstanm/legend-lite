@@ -1628,7 +1628,7 @@ public final class NameResolver {
         if (Objects.equals(store, cd.storeName())) return cd;
         // its data kept: the name an object reference gives it is where it was declared (2026-12-06)
         return new ConnectionDefinition(cd.qualifiedName(), store, cd.databaseType(),
-                cd.specification(), cd.authentication(), cd.rowMappers(), cd.data());
+                cd.specification(), cd.authentication(), cd.rowMappers(), cd.data(), cd.queryTimeOutInSeconds());
     }
 
     // =================================================================

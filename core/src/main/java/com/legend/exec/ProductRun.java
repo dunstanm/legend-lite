@@ -62,6 +62,9 @@ public final class ProductRun {
     public static ExecutionPlan run(ExecutionPlan plan, SessionSource sessions, PlanSessions.Source planSessions,
             Establish establish, Map<String, ?> values, Output output, int batchRows, java.util.UUID execution,
             com.legend.base.RunControl control) throws IOException {
+        // the run bounded by its connections' query timeouts before any session of it is opened, so a wait for one is
+        // bounded too (the serving path's follow-up, ruled 2026-12-13: "1 - B yes")
+        PlanRunner.bound(plan, control);
         // a receiver of the caller's is told the answer here, before the plan's run opens: it plans nothing
         try (var callbacks = com.legend.base.RunScope.callingBack()) {
             ResultSink sink = output.writerFor(plan, execution);

@@ -61,6 +61,8 @@ final class RunStopTest {
 
     private static Path dir;
     private static String model;
+    /** The same model, its connection declaring a query timeout of 1 s. */
+    private static String timedModel;
 
     @BeforeAll
     static void setUp() throws Exception {
@@ -80,6 +82,7 @@ final class RunStopTest {
                 ###Runtime
                 Runtime slow::RT { mappings: []; connections: [ slow::DB: [ db: slow::Conn ] ]; }
                 """.formatted(database.toString().replace("\\", "/"));
+        timedModel = model.replace("auth: Test; }", "auth: Test; queryTimeOutInSeconds: 1; }");
     }
 
     @AfterAll
@@ -96,6 +99,11 @@ final class RunStopTest {
 
     /** {@code query/run}'s request for {@code query} in {@code format}. */
     private static String run(String query, String format) {
+        return run(model, query, format);
+    }
+
+    /** {@code query/run}'s request for {@code query} in {@code format}, on {@code model}. */
+    private static String run(String model, String query, String format) {
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("model", model);
         request.put("query", Json.parse(com.legend.door.Parse.lambdaJson(query, false)));
@@ -139,6 +147,33 @@ final class RunStopTest {
                     "the deadline of 1 s ended the run after " + took);
             assertTrue(until(() -> carried.transport().runsInside() == 0), "a run was left inside");
             assertAnswersPromptly(client, carried);
+        } finally {
+            carried.server().stop();
+        }
+    }
+
+    @Test
+    @DisplayName("a connection's query timeout before the server's deadline stops the run there, a 504, its statement"
+            + " cancelled")
+    void aConnectionsQueryTimeoutStopsTheRunFirst() throws Exception {
+        // the serving path's follow-up, ruled 2026-12-13: "1 - B yes" (register row
+        // connection-query-timeout-bounds-the-run): the server's deadline is ten minutes, the connection's 1 s
+        assertTrue(timedModel.contains("queryTimeOutInSeconds: 1;"), timedModel);
+        Served.Carried carried = served(Duration.ofMinutes(10), Duration.ofSeconds(5));
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            long started = System.nanoTime();
+            HttpResponse<String> answer = client.send(post(carried, run(timedModel, SLOW, "json")),
+                    HttpResponse.BodyHandlers.ofString());
+            Duration took = Duration.ofNanos(System.nanoTime() - started);
+            assertEquals(504, answer.statusCode(), answer.body());
+            assertEquals("deadline", ((Json.Obj) Json.parse(answer.body())).getString("kind"), answer.body());
+            assertTrue(took.compareTo(Duration.ofSeconds(1).plus(FREED)) < 0,
+                    "the connection's timeout of 1 s ended the run after " + took);
+            assertTrue(until(() -> carried.transport().runsInside() == 0), "a run was left inside");
+            // a quick query on the same connection is answered within its timeout
+            HttpResponse<String> quick = client.send(post(carried, run(timedModel, QUICK, "json")),
+                    HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, quick.statusCode(), quick.body());
         } finally {
             carried.server().stop();
         }
