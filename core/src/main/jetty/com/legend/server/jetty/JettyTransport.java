@@ -55,11 +55,14 @@ import java.util.List;
  *       first, admits {@link Transport.Limits#control} at once, the others waiting likewise. <b>The paths answered
  *       always</b> ({@code always}: health), a preflight and the transport's own refusals are under neither: the pool
  *       keeps threads no limit can take ({@link #FREE}), so health answers with both limits full.</li>
- *   <li><b>A client that accepts no bytes:</b> the connector's idle timeout is the write stall
- *       ({@link Transport.Listen#stall}): a write that makes no progress that long fails, the route's write throws, and
- *       the answer is cut, so its run lets its database go. A request that only computes is not idle: the idle
- *       listener answers so whenever Jetty asks, which it does only while no read or write is pending (the homework's
- *       section 9).</li>
+ *   <li><b>A client that accepts no bytes:</b> while a request is inside, its connection's idle timeout is the write
+ *       stall ({@link Transport.Listen#stall}): a write that makes no progress that long fails, the route's write
+ *       throws, and the answer is cut, so its run lets its database go. A request that only computes is not idle: the
+ *       idle listener answers so whenever Jetty asks, which it does only while no read or write is pending (the
+ *       homework's section 9).</li>
+ *   <li><b>A connection with no request on it</b> is kept for the keep-alive ({@link Transport.Listen#keepAlive}),
+ *       the connector's idle timeout: Jetty sets the request's (the write stall) when a request arrives and puts the
+ *       connector's back once it is answered.</li>
  *   <li><b>A request's body:</b> {@link SizeLimitHandler}, {@link Transport.Limits#body} bytes on every route,
  *       refused as a 413 that names the limit. <b>Its headers:</b> Jetty's default, 8 KiB.</li>
  *   <li><b>Stop:</b> no new request is taken, those inside are waited for up to {@link Transport.Limits#stop}, then
@@ -135,10 +138,16 @@ public final class JettyTransport implements Transport {
         // the routes decode a path themselves, as they did under the JDK's server (the saved queries read an encoded
         // "../" as one segment, a refused id): Jetty hands every path over as sent and refuses none as ambiguous
         http.setUriCompliance(UriCompliance.UNSAFE);
+        // A REQUEST'S STALL, A CONNECTION'S KEEP-ALIVE (the serving path's step 6, 2026-12-13): while a request is
+        // inside, its connection's idle timeout is the write stall, so a write that makes no progress, or a body that
+        // stops coming, fails after it; Jetty sets it when the request arrives and puts the connector's back once the
+        // request is answered (HttpChannelState). Between requests the connector's is the keep-alive, so a client's
+        // next request finds its connection open, as a load balancer in front expects
+        http.setIdleTimeout(listen.stall().toMillis());
         this.connector = new ServerConnector(server, ACCEPTORS, selectors, new HttpConnectionFactory(http));
         connector.setHost(listen.bind().getHostAddress());
         connector.setPort(listen.port());
-        connector.setIdleTimeout(listen.stall().toMillis());
+        connector.setIdleTimeout(listen.keepAlive().toMillis());
         server.addConnector(connector);
         this.running = new Runs(limits.deadline(), server.getScheduler());
         // THE STOP'S CANCEL (step 3): Jetty stops its connector once its wait for the requests inside has ended (at

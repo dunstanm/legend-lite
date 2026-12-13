@@ -39,11 +39,17 @@ or how long a connection lives and never in what a route answers:
 
 - **The other routes have a limit of their own:** compile, plan, the LSP and the stores run the processors' count at
   once (4 at least), and one over it waits where before it queued for a thread behind the queries; `--max-control N`
-  sets it. `/health` is under neither limit. (The queries' default is `main`'s again, twice the processors and 8 at
-  least, since the first audit: `PLAN.md` section 3. Between the two it was the processors.)
-- **A connection with no request on it is closed after the write stall's time** (20 s by default; the first audit's
-  nit 2): the transport's one idle timeout is the write stall, so `--write-stall` sets this too. Under the JDK's
-  server an idle connection was kept for its own default, 30 s. A client that keeps connections open reconnects.
+  sets it. `/health` is under neither limit. (The queries' default was `main`'s again, twice the processors and 8 at
+  least, from the first audit, `PLAN.md` section 3, having been the processors between the two; since D27, 2026-12-13,
+  it is the processors, 4 at least, as the user ruled: "lower it with the DuckDB file change".)
+- **A connection with no request on it is closed after the keep-alive** (75 s by default, `--keep-alive SECONDS`,
+  1 to 3600; since 2026-12-13, step 6). Until then it was closed after the write stall's time (20 s; the first audit's
+  nit 2), the transport's one idle timeout; under the JDK's server an idle connection was kept for its own default,
+  30 s. 75 s is more than a load balancer's usual idle timeout (60 s), so the balancer closes an idle connection
+  first and never sends a request on one the server is closing; it is nginx's default. While a request is inside,
+  its connection's timeout is still the write stall (Jetty's `HttpConfiguration` idle timeout, set when the request
+  arrives and put back when it is answered); `TransportLimitsTest` shows both, a connection idle past the stall
+  carrying a second request and closed after the keep-alive.
 - **A request whose body stops coming is ended after as long:** a route that reads its body throws and is answered
   by nothing (the contract), and the LSP's route, which answers its own failures, says so in a 500. Under the JDK's
   server such a request held its handler until the client closed.
@@ -54,6 +60,13 @@ or how long a connection lives and never in what a route answers:
   after the connections close is sent an interrupt (a thread inside a native driver's call may not hear it, and
   runs on: since step 3 a run on lite's door is stopped first, its statement cancelled); with `--stop-wait 0` that
   is half a second after the signal, and nothing is said.
+
+Which of these the user has ruled (checked 2026-12-13, before #276's fourth audit): the other routes' limit and
+the stop's wait of 10 s are D4's, ruled 2026-12-13 with the limits as built (`PLAN.md` D4: "the other routes' own
+limit; ... 10 s to stop"). The idle connection closed after the write stall (20 s, where the JDK's
+server kept one 30 s) and the stalled body ended after as long were never put to the user: they go to them at #276's
+checkpoint, unmerged. The keep-alive of 75 s on its own flag (2026-12-13) was put to them with the expert's
+numbers (a balancer's 60 s, nginx's 75 s) and built on that recommendation, the user's ruling still to come.
 
 ## ServerWireTest: every changed line
 

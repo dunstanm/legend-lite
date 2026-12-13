@@ -793,8 +793,8 @@ public class LegendHttpServer {
     /** The server's command line, its {@code --help}. */
     static final String USAGE = """
             legend-lite server: [PORT] [--query-store DIR] [--sources DIR]... [--engine NAME] [--query-log FILE]
-                                [--write-stall SECONDS] [--max-queries N] [--max-control N] [--max-body MIB]
-                                [--stop-wait SECONDS] [--run-deadline SECONDS] [--help]
+                                [--write-stall SECONDS] [--keep-alive SECONDS] [--max-queries N] [--max-control N]
+                                [--max-body MIB] [--stop-wait SECONDS] [--run-deadline SECONDS] [--help]
               PORT                the port to listen on (or $PORT; 8080 by default)
               --query-store DIR   the saved queries' directory (DataCube's saved pages in DIR/dataCube)
               --sources DIR       a folder a model's file: sources may read, repeatable (or $LEGEND_LITE_SOURCE_DIRS,
@@ -808,8 +808,9 @@ public class LegendHttpServer {
               --write-stall SECONDS  cut a streamed answer whose client has accepted no bytes for SECONDS, so its run
                                   lets its database go (20 by default; more than 0 and less than 30; a stalled
                                   client holds its database for about that long, and the requests behind it wait);
-                                  a connection with no request on it is closed after as long, and so is one whose
-                                  request's body stops coming
+                                  a request whose body stops coming is failed after as long
+              --keep-alive SECONDS  close a connection that has had no request on it for SECONDS (75 by default,
+                                  more than a load balancer's usual 60, so the balancer closes it first; 1 to 3600)
               --max-queries N     the most requests that run a query inside at once; one over it waits for a turn
                                   (twice the machine's processors by default, 8 at least; on a database in this
                                   process more than the processors finish no sooner and each holds memory, so
@@ -950,6 +951,7 @@ public class LegendHttpServer {
         // a model's file: sources may read) [--help]
         java.nio.file.Path queryStore = null;
         String writeStall = null;
+        String keepAlive = null;
         String maxQueries = null;
         String maxControl = null;
         String maxBody = null;
@@ -971,6 +973,10 @@ public class LegendHttpServer {
                 // 10, accepted by the owner 2026-12-09); read where the server is made, a value that is no whole
                 // number of seconds from 1 to 29 refusing the start by name
                 writeStall = args[++i];
+            } else if ("--keep-alive".equals(args[i]) && i + 1 < args.length) {
+                // how long a connection with no request on it is kept (Transport.Listen; the serving path's step 6),
+                // read as --write-stall is
+                keepAlive = args[++i];
             } else if ("--max-queries".equals(args[i]) && i + 1 < args.length) {
                 // how much the transport takes in at once (Transport.Limits; the serving path's step 2, D4): read
                 // where the server is made, as --write-stall is, a value out of its range refusing the start by name
@@ -1020,10 +1026,11 @@ public class LegendHttpServer {
             limits = Transport.Limits.named(maxQueries, maxControl, maxBody, stopWait, runDeadline);
             server = new LegendHttpServer(Origins.fromEnv(System.getenv("LEGEND_LITE_ALLOWED_ORIGINS")), queryStore,
                     sources, mount,
-                    transport.at(new Transport.Listen(address, port, Transport.Listen.stall(writeStall), limits)));
+                    transport.at(new Transport.Listen(address, port, Transport.Listen.stall(writeStall),
+                            Transport.Listen.keepAlive(keepAlive), limits)));
         } catch (IllegalArgumentException refused) {
             // a startup setting that names no folder, a --write-stall that is no whole number of seconds from 1 to
-            // 29, or a limit out of its range: refused by name, the server not started
+            // 29, a --keep-alive out of its range, or a limit out of its range: refused by name, the server not started
             System.err.println("ERROR: " + refused.getMessage());
             System.exit(2);
             return;
