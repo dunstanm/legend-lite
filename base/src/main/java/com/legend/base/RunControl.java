@@ -22,8 +22,9 @@ package com.legend.base;
  * control, never from the failure (a driver's cancel and its timeout fail alike).
  *
  * <p>A run outside a server (a test, the library's door) is given a control its caller keeps no reference to, so
- * nothing stops it: an ordinary control, no flag and nothing that behaves otherwise (the audit of PR #274, should-fix
- * g: until then a flag made it a control that refused a stop and watched nothing).
+ * no other thread stops it: an ordinary control, no flag (the audit of PR #274, should-fix g: until then a flag made it
+ * a control that refused a stop and watched nothing). What differs is only how a bound is kept (below): a control made
+ * without a {@link Timer} reads the clock itself.
  *
  * <p>What undoes the run's own work on its session (a file load's reset, a script's abort, a savepoint's rollback, a
  * raise's read-back and reset) is sent inside {@link #undoing}: neither refused nor cancelled, so a stopped run still

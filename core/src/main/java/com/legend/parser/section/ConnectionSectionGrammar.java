@@ -543,8 +543,9 @@ public final class ConnectionSectionGrammar implements LexableSectionGrammar {
                     c.expect(TokenType.SEMI_COLON);
                 }
                 case "queryTimeOutInSeconds" -> {
-                    // wire: bare integer (harvest f_qto probe)
-                    queryTimeOut = c.consumeLong();
+                    // wire: bare integer (harvest f_qto probe); an Integer, as legend-engine's grammar reads it
+                    // (Integer.parseInt): the round 10 audit of #276, 2026-12-13
+                    queryTimeOut = (long) c.consumeBoundedInt("queryTimeOutInSeconds");
                     c.expect(TokenType.SEMI_COLON);
                 }
                 case "queryGenerationConfigs" -> {

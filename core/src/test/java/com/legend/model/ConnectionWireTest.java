@@ -15,6 +15,8 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The connection codec ({@link ConnectionWire}, the vocabulary's) reads back what it writes, through the lite plan
@@ -86,5 +88,12 @@ class ConnectionWireTest {
             assertEquals(name.equals("t::Timed"), json.contains("\"queryTimeOutInSeconds\":42"), json);
             assertEquals(plan, PlanJson.read(json), name);
         }
+        // an Integer, as legend-engine's grammar reads it: one past it is refused where it is written (the round 10
+        // audit of #276, 2026-12-13: it had parsed, then failed the run with an overflow)
+        RuntimeException tooLong = assertThrows(RuntimeException.class,
+                () -> com.legend.Compiler.compileModel(text.replace("queryTimeOutInSeconds: 42;",
+                        "queryTimeOutInSeconds: 2147483648;")));
+        assertTrue(String.valueOf(tooLong.getMessage()).contains("queryTimeOutInSeconds out of range: 2147483648"),
+                tooLong.getMessage());
     }
 }

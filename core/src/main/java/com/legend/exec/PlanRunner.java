@@ -106,8 +106,16 @@ public final class PlanRunner {
      * again where its plan is streamed; a second call with the same plan changes nothing.
      */
     static void bound(ExecutionPlan plan, com.legend.base.RunControl control) {
+        bound(java.util.List.of(plan.root()), control);
+    }
+
+    /** {@link #bound(ExecutionPlan, com.legend.base.RunControl)} over {@code roots}, the nodes of a program's steps
+     *  ({@link ProgramRunner#run}). */
+    static void bound(java.util.List<ExecutionPlan.Node> roots, com.legend.base.RunControl control) {
         java.util.ArrayList<ExecutionPlan.Target> targets = new java.util.ArrayList<>();
-        targets(plan.root(), targets);
+        for (ExecutionPlan.Node root : roots) {
+            targets(root, targets);
+        }
         for (int i = 0; i < targets.size(); i++) {
             ExecutionPlan.Target t = targets.get(i);
             for (ExecutionPlan.Load load : t.loads()) {
@@ -120,9 +128,11 @@ public final class PlanRunner {
             if (seconds == null || seconds == 0) {
                 continue;
             }
-            if (seconds < 0) {
+            if (seconds < 0 || seconds > Integer.MAX_VALUE) {
+                // an Integer upstream (legend-engine's protocol); a plan's JSON is read as a whole number
                 throw new com.legend.error.DataError("the connection " + d.connection().qualifiedName()
-                        + " declares queryTimeOutInSeconds " + seconds + ": a query timeout is 0 (none) or more");
+                        + " declares queryTimeOutInSeconds " + seconds + ": a query timeout is 0 (none) to "
+                        + Integer.MAX_VALUE);
             }
             // the control keeps the earliest bound it is given: the least timeout is the run's
             control.bound(java.time.Duration.ofSeconds(seconds));

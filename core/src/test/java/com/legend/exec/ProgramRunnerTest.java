@@ -215,6 +215,30 @@ final class ProgramRunnerTest {
         assertTrue(after.getMessage().contains("once the program has ended"), after.getMessage());
     }
 
+    /** The round 10 audit of #276 (2026-12-13): a test body's program is bounded by its connections' query timeouts as
+     *  a plan's run is (register row connection-query-timeout-bounds-the-run), a callback's declared statements
+     *  included. Shown by the timeout a run refuses, a negative one, named before anything is sent. */
+    @Test
+    @DisplayName("a program is bounded by the query timeouts of the connections its steps and callbacks reach")
+    void aProgramIsBoundedByItsConnectionsQueryTimeouts() {
+        var timed = new ExecutionPlan.Target(new ExecutionPlan.Database.Declared(new com.legend.executionplan.Connection(
+                "t::Timed", null, com.legend.planner.ConnectionPlans.type(Databases.PLATFORM),
+                new com.legend.executionplan.ConnectionSpecification.InMemory(),
+                new com.legend.executionplan.AuthenticationSpec.NoAuth(), -1L), null), List.of(), List.of(), null, null,
+                null);
+        ExecutionPlan.TdsResult read = new ExecutionPlan.TdsResult(ExecutionPlan.TdsResult.Shape.RELATION,
+                List.of(col("value", "Integer", "INTEGER")), ExecutionPlan.Sql.of("SELECT 5 AS value", timed));
+        List<Integer> called = new ArrayList<>();
+        for (ProgramRunner.Step step : List.<ProgramRunner.Step>of(new ProgramRunner.Node(read, null),
+                new ProgramRunner.Callback(1, List.of(read), null))) {
+            com.legend.error.DataError e = assertThrows(com.legend.error.DataError.class, () -> ProgramRunner.run(
+                    new ProgramRunner.Program(List.of(), List.of(step)), Map.of(), sessions(), DataStores.none(),
+                    (id, o) -> called.add(id), new Recording(), java.util.UUID.randomUUID()));
+            assertTrue(e.getMessage().contains("t::Timed declares queryTimeOutInSeconds -1"), e.getMessage());
+        }
+        assertEquals(List.of(), called, "refused before any step ran");
+    }
+
     @Test
     @DisplayName("a statement no callback declared is refused by name, never sent (exec runs only the plan's statements)")
     void anUndeclaredReadIsRefused() {
