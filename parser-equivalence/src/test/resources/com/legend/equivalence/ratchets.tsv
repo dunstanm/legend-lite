@@ -339,6 +339,8 @@ own_corpus.matched:src/test/java/com/legend/lowering/ReadThroughExecuteValuesTes
 
 own_corpus.matched:src/test/java/com/legend/lowering/TdsTemporalCellTest.java	3
 
+own_corpus.matched:src/test/java/com/legend/model/ConnectionWireTest.java	3
+
 own_corpus.matched:src/test/java/com/legend/normalizer/AssocSimpleNameProbeTest.java	10
 
 own_corpus.matched:src/test/java/com/legend/normalizer/AssociationSetIdTest.java	7
