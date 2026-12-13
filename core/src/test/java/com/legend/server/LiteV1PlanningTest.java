@@ -3,6 +3,7 @@
 
 package com.legend.server;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -381,6 +382,89 @@ class LiteV1PlanningTest {
         refused(run("query/run", request("model", PARTY, "query", lambdaOf(SINCE), "runtime", RUNTIME,
                 "params", request("since", "2020-01-01"), "format", "csv")), "request", 400,
                 "a query runs in the format json or arrow, not 'csv'");
+    }
+
+    /** Arrow's end-of-stream marker: the continuation marker and a length of 0. */
+    private static final byte[] END_MARKER = {-1, -1, -1, -1, 0, 0, 0, 0};
+
+    /** What {@code body} holds after its last end marker, as text ({@code null}: no end marker). */
+    private static String afterTheEnd(byte[] body) {
+        for (int at = body.length - END_MARKER.length; at >= 0; at--) {
+            if (java.util.Arrays.equals(body, at, at + END_MARKER.length, END_MARKER, 0, END_MARKER.length)) {
+                return new String(body, at + END_MARKER.length, body.length - at - END_MARKER.length,
+                        StandardCharsets.UTF_8);
+            }
+        }
+        return null;
+    }
+
+    @Test
+    @DisplayName("query/run in Arrow ends by saying it is whole: its status after Arrow's end marker, its row count")
+    void anArrowAnswerEndsWhole() {
+        LiteV1Api.Answer a = run("query/run", request("model", PARTY, "query", lambdaOf(SINCE), "runtime", RUNTIME,
+                "params", request("since", "2020-01-01"), "format", "arrow"));
+        assertEquals(200, a.status(), a.json());
+        assertEquals("{\"end\":\"whole\",\"rows\":2}", afterTheEnd(a.body()));
+        // the run's id is the header's, so the same query's answer is the same bytes from one run to the next
+        LiteV1Api.Answer again = run("query/run", request("model", PARTY, "query", lambdaOf(SINCE), "runtime",
+                RUNTIME, "params", request("since", "2020-01-01"), "format", "arrow"));
+        assertArrayEquals(a.body(), again.body());
+    }
+
+    @Test
+    @DisplayName("query/run in Arrow that fails once its stream began ends with Arrow's end marker and its status, failed")
+    void anArrowAnswerThatFailsEndsSayingSo() throws Exception {
+        java.io.ByteArrayOutputStream sent = new java.io.ByteArrayOutputStream();
+        LiteV1Api.Response held = new LiteV1Api.Response() {
+            private final com.legend.base.RunControl control = new com.legend.base.RunControl();
+
+            @Override
+            public com.legend.base.RunControl control() {
+                return control;
+            }
+
+            @Override
+            public java.io.OutputStream open(String contentType, Map<String, String> headers) {
+                return sent;
+            }
+        };
+        // the product's run, its answer failing after its first batch was written (as a database's error that arrives
+        // with a later batch does)
+        LiteV1Planning.Runner product = ConnectionResolver.liteRunner(null);
+        LiteV1Planning.Runner failsLate = (query, runtime, values, output) -> product.run(query, runtime, values,
+                new com.legend.result.Output.Rows(new com.legend.result.ResultSink() {
+                    private final com.legend.result.ResultSink to = ((com.legend.result.Output.Rows) output).sink();
+
+                    @Override
+                    public void answers(com.legend.result.Answer answer) {
+                        to.answers(answer);
+                    }
+
+                    @Override
+                    public void columns(List<com.legend.executionplan.ExecutionPlan.Column> columns)
+                            throws java.io.IOException {
+                        to.columns(columns);
+                    }
+
+                    @Override
+                    public void batch(com.legend.result.Batch batch) throws java.io.IOException {
+                        to.batch(batch);
+                        throw new com.legend.error.DataError("the database failed after the first batch");
+                    }
+
+                    @Override
+                    public void end() throws java.io.IOException {
+                        to.end();
+                    }
+                }));
+        String arrow = Json.toCompact(request("model", PARTY, "query", lambdaOf(SINCE), "runtime", RUNTIME,
+                "params", request("since", "2020-01-01"), "format", "arrow"));
+        LiteV1Api.Answer failed = LiteV1Api.route(LiteV1Planning.API + "query/run", arrow, failsLate,
+                LiteV1Api.Models.COMPILED, held);
+        assertEquals(422, failed.status(), failed.json());
+        assertEquals("{\"end\":\"failed\",\"rows\":2,\"error\":" + failed.json() + "}",
+                afterTheEnd(sent.toByteArray()));
+        assertEquals("data", Json.parseObject(failed.json()).getString("kind"), failed.json());
     }
 
     @Test

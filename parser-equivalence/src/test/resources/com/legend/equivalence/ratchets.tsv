@@ -487,6 +487,8 @@ own_corpus.matched:src/test/java/com/legend/server/DiagramServiceTest.java	19
 
 own_corpus.matched:src/test/java/com/legend/server/EdgeRunStopTest.java	3
 
+own_corpus.matched:src/test/java/com/legend/server/EndOfAnswerTest.java	6
+
 own_corpus.matched:src/test/java/com/legend/server/EngineAnswerRefusedBeforeTheRunTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/server/LegendHttpServerIntegrationTest.java	11
