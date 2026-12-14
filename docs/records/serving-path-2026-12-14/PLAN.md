@@ -1,0 +1,224 @@
+# The serving path, end to end: the plan of work and its status board (2026-12-14)
+
+**Start here.** The design is `docs/designs/2026-12-14-serving-path-end-to-end.md` (not yet signed off; read it
+first). This file and that page revise the drafts of the same names in PR #276 (at `afa48d66`), on the user's word
+of 2026-12-14 ("Yes draft revised design and plan"). The first plan,
+`docs/records/serving-path-2026-12-11/PLAN.md`, stays the record of what the user said (its section 3), the research
+and its numbers (its section 6, with `HOMEWORK.md` and `results/` beside it) and the decisions ruled (its section 9,
+D1 to D39); its steps and progress table are replaced by this file. This file holds four things only: how the work
+is done, the status board, the phases, and the questions open for the user. History goes to the log at the end, one
+line a PR. "In #276" marks what is on that PR's branch and not yet on `main`.
+
+## 1. How the work is done
+
+1. **A phase starts only when what it rests on has landed** and the decisions it needs are ruled (the design's
+   order).
+2. **A decision is asked before the work it justifies,** and a working recommendation never passes a gate that is
+   the user's.
+3. **"Done" is proven, not built.** A piece is done when each proof the design names for it is shown by a named test
+   or measurement passing in CI, an audit has passed on it, and its row below says so with the evidence, changed in
+   the same PR.
+4. **Each step: its proof list first,** then the code, then the proof run. A test that would not fail without the
+   change does not count.
+5. **A PR is one layer, or a slice of one:** small enough that one audit reads all of it. The audit's effort follows
+   the PR's size, xhigh at most.
+6. **A wait is written once:** through exec's one wait, which takes the run's control. A new blocking call anywhere
+   else fails the guard (phase 2).
+7. **What exec owns is shown on every database it runs on,** Snowflake, Databricks and BigQuery among them: on the
+   cloud lanes, `run-cloud` once on the PR and the nightly after.
+8. **Read each CI round whole,** group its failures by cause, fix the causes together, push once.
+9. **No emulator, no guard appeasement:** a test that needs a seam gets the seam designed; a failing guard is fixed
+   at its cause or brought to the user.
+10. **This file stays short.** A row of the board is a line; a finding goes in the log, never in a row's prose.
+
+## 2. The status board
+
+As of `42690b86fc` (#276's code head, CI red), read for what each piece would be once phase 0 takes step 8 out (the
+content of `7a53fb6c04`, CI green, plus `main`). Rows 1 to 10 are carried from the draft in #276 with this
+revision's corrections (the audits' effort; what was never run on a cloud database); 0.2 checks every cell. "Audit"
+names the last audit that judged the piece, its verdict and its effort.
+
+| # | Piece | Layer | Built | Proof shown | Audit | Open | Debts and departures |
+|---|---|---|---|---|---|---|---|
+| 1 | Step 0: the routes on core's contract | L1 | `main` (#266) | yes: CI | passed (xhigh) | | |
+| 2 | Steps 1 and 2: Jetty behind the wall, the limits | L1, L2 | #276 | CI green | passed at `8bd64d007f` (medium) | | |
+| 3 | Step 3: deadline and cancel, both doors, MongoDB | L3 | #276 | CI green; on no cloud database | passed at `8bd64d007f` (medium) | V10 | a MongoDB command in flight is not cancelled (D33, ruled) |
+| 4 | Step 4: cursors | L4 | #276: MariaDB, PostgreSQL, H2 | CI green; Snowflake, Databricks and BigQuery not run | passed at `8bd64d007f` (medium) | V10 | DuckDB reads a whole answer until phase 6 (D28) |
+| 5 | Step 6: a kept DuckDB file, the query timeout, idle close, cap, "busy", memory share and spill | L5, L2 | #276 | CI green at `7a53fb6c04` | none passed: the five after `8bd64d007f` failed | V5, V7 | reworked in phase 3 before its next audit; the threads' budget not built (V5) |
+| 6 | The pool for server databases | L5 | #276 (`42c85cce33`) | CI green at `7a53fb6c04` | none passed | | its key has no identity (phase 3) |
+| 7 | The keep-alive | L1 | #276 (`b14381a6b1`) | CI green at `7a53fb6c04` | none passed | V6 | |
+| 8 | Step 7: Arrow's answer says whether it is whole | L6 | #276 (`2b05fbe9e5`) | CI green at `7a53fb6c04` | none passed | | |
+| 9 | Step 5 and step 7's JSON half | L6 | PR #259 (the contributor's) | | | waits on #259 (ruled) | |
+| 10 | Sight: a line a request, counters | L7 | the line (D5); counters not checked | to show in phase 1 | | | |
+| 11 | The database contract | L4 | not written | | | its page (phase 2) | `DatabaseConnector` and `Sessions.Session` are JDBC at the root today |
+| 12 | The one wait and its guard | L5 | `exec/Turn`, for one case | | | | the keeper's files, lender and pool and the catalog each wait in a loop of their own |
+| 13 | T: the tests' contract | T | not built | | | its page (phase 2) | 328 of 456 places hand the product a JDBC connection |
+| 14 | The one batch | L4, L6 | not built | | | V9 | today's holds an object a cell for text, decimals, dates and timestamps |
+| 15 | DuckDB through its C library | L4 | #276's step 8, to leave it (phase 0) | CI red at `42690b86fc` | failed at `34e784bb9d` (xhigh) | V8 | to keep: the binding's C calls, the sessions, the shipping. To redo: the decode (a list of objects a row), the two sets of classes over one binding. To drop: the tests' JDBC emulator |
+| 16 | The measures on the cloud databases | L3, L4, L7 | exec runs on them each night, on the host's sessions | a run's stop and the read: not run | | V10 | |
+
+## 3. The phases
+
+### Phase 0. Reset, ground truth and the decisions (no new product code)
+
+- **0.1 Step 8 leaves #276** by revert commits, history kept, newest first: `42690b86fc`, `d03cb1c812`,
+  `da43f8cb6e`, `159b9351e0`, `9a9e722b92`, `54dcf49111`, `f669d83103`, `2a9d0d19fd`, `138ced1184`, `1f0288f05f`; the
+  merges of `main` stay, and so does step 8a's record (`c66116f0a9`). `42690b86fc` names step 8 as built, phase 6's
+  starting point. The uncommitted fixes of #276's last CI round (they fix the tests' emulator) are dropped. Proof:
+  `git diff 7a53fb6c04` shows only what `main` changed; CI green.
+- **0.2 The board checked:** every cell above read against its source (the test, the CI run, the audit's record) and
+  corrected here.
+- **0.3 Each built piece reviewed against its proof,** rows 2 to 8 and 10 in order: for each, the design's proof
+  bullets, the test that shows each, run; what is missing becomes phase 1's or phase 3's list, one log line a piece.
+- **0.4 The stack cut.** Six branches from the reset tree, by layer, each built on the one before: (a) the
+  transport, admission and the keep-alive (rows 2 and 7); (b) the run's control on both doors, MongoDB's and the
+  query timeout (row 3); (c) the cursors (row 4); (d) Arrow's ending (row 8); (e) keeping: the kept file, the idle
+  close, the cap, "busy" (row 5); (f) the pool (row 6). Nothing is rewritten in the cut. Proof: each branch builds
+  and passes its layer's tests; the sixth's tree is the reset tree exactly (`git diff` empty).
+- **0.5 The user's answers** to section 4.
+
+### Phase 1. What is built and small, a PR each
+
+- **1.1 (a) to (d), in order,** each: what 0.3 found missing, with its test; an audit at the effort its size needs;
+  landed (V3). Until (e) lands with the kept file, `--max-queries`' default stays `main`'s (D4 moves it with D27).
+- **1.2 Sight:** the counters of refusals, cancels and "busy", each shown by a test; the line a request as built.
+- **1.3 The cloud databases,** on the cloud lanes, the runs and their numbers in `HOMEWORK.md`: a run stopped by its
+  control is stopped at Snowflake, Databricks and BigQuery (read from the database's own record of the query; the
+  time it took reported, its bound set from the runs); each driver's read, whole or a cursor, with the process's
+  memory, and each connector's `fetchRows` set from its run.
+- **1.4** The decision it needs: V6.
+- **1.5** The first plan's text corrected where it says something false ("the product opens no connection that
+  carries a credential ... no cloud database is on this path today": a host's sessions are, each night), and its
+  header pointing here.
+- **Done:** rows 2 to 4, 7, 8, 10 and 16 done with their evidence; each PR green, its audit passed. Stated, not
+  hidden: DuckDB answers are read whole and speed does not move until phases 5 and 6; D27's failure stays on `main`
+  until phase 3.
+
+### Phase 2. The contracts written, and the one wait (beside phase 1)
+
+- **2.1 One page for the user's sign-off:** the database contract and T together (the design's paragraph on each): the
+  session with no JDBC type; a host's session and a product's; the identity in a database's key; a read that hands
+  on batches and reports a late failure; the stop; the fixture call; exec's record of a run handed in by a test; the
+  JDBC implementation's named list; the two guards.
+- **2.2 The one wait:** the class, with its four endings; every wait of (e) and (f) moved onto it on their branches;
+  the guard that no other class of exec, the server or the transport calls a blocking primitive, its list exact.
+- **Done:** the page signed; the guard on; #276's tests of a stopped wait pass on the one wait; an audit passed.
+
+### Phase 3. Keeping, on the contract
+
+- **3.0 A spike, a day at most, before V5 and V7 are ruled:** one DuckDB engine holding every kept in-memory
+  database (`ATTACH`; D12 named it and it was never run). If it holds, each engine's threads and the cap of 64 are
+  no longer questions. Its known risk: a setting that is the engine's and not the session's (a repeatable run's
+  `SET threads TO 1`). Its program and result in `HOMEWORK.md`; built only on the user's word.
+- **3.1 (e) reworked and landed:** `Keeper.java` as one class for what is shared (the idle close, the cap, the
+  sweep) and a policy a kind (an in-memory database lent, a file's sessions beside its holder). With it
+  `--max-queries`' default moves to the processors (D4).
+- **3.2 (f) reworked and landed:** the pool as the third policy, its key the URL, the setup and the identity; the
+  pool's page amended to say so, on the user's word.
+- **3.3** The decisions it needs: V5, V7.
+- **Done:** rows 5, 6 and 12 done: the first design's proofs for kept databases, the pool page's ten cases, a
+  connection of one identity never lent to another; no blocking call outside the one wait; each PR's audit passed.
+
+### Phase 4. T, the tests' contract (on JDBC; beside phases 3 and 5)
+
+- **4.1** The root: a test backend gives a product session (`TestBackend.openSession()` exists today as a default
+  over JDBC); `TestSessions`, `SessionSource.Fresh` and `Sessions.Opener` take sessions, not connections. A cloud
+  backend opens its session on the host's credential and hands it over, as now, as a session.
+- **4.2** The count: the places that hand the product a JDBC connection, pinned at what it is (328 at
+  `98570429ad`), a guard that only lets it fall.
+- **4.3** The helpers moved, a PR each or a few (`Lean`, `Program`, `PlanCases`, `EdgeProgram`, `PctBackend`,
+  `MinimalCorpus`, `LaneFloor`, `ChannelB`), then the sites that remain; the 33 or more that seed fixture SQL on the
+  product's connection move to the fixture call.
+- **4.4** The 21 sites that test JDBC sorted: transactions as statements (`STEP8A_INVENTORY.md`'s items 5 to 7 and
+  9 to 11), recorders on exec's record of the run (2 to 4 and 8), the decoder's and the catalog's own tests kept as
+  the JDBC implementation's (1 and 12).
+- **Done:** every test's answer unchanged (CI green; the PCT and corpus rosters unmoved); the count at 0 and its
+  guard on; an audit passed.
+
+### Phase 5. The one batch (beside phases 3 and 4)
+
+- **5.1** A spike: the batch's columns (the scalar kinds in Arrow's layout, validity, the object column that stays
+  for a structure and a tagged cell), filled from JDBC and from a DuckDB chunk's Arrow export, its cost on the
+  scorecard; its program and numbers in `HOMEWORK.md`.
+- **5.2** `Statements` hands on batches: JDBC fills columns as it reads each row, MongoDB's the same; exec's other
+  readers (a keyed plan's keys, a program's rows) read batches.
+- **5.3** The writers read columns: `ArrowWriter` frames them, converting where a column's width or unit is not the
+  answer's (V9); JSON, TDS JSON and CSV by typed reads (JSON once #259 has landed).
+- **5.4** The reader a row at a time deleted (`Statements.Cells`, `Batcher`'s row): no second road kept.
+- **Done:** every answer unchanged; the allocation rows fall and their pins move down; speed reported against the
+  floor on DuckDB and on one server database; an audit passed.
+
+### Phase 6. DuckDB through its C library, beneath the contract
+
+- **6.1** `//duckdb`, one binding and one set of classes over it: the warehouse on core's, or core on the
+  warehouse's, not both; one DuckDB version for both (today the warehouse's 1.5.5.1 and core's 1.5.6.0);
+  `AuthenticatedUser` stays in the warehouse (D17).
+- **6.2** DuckDB's sessions on the binding: a streamed read whose last fetch asks for the error, cancel by
+  interrupt, transactions, loads, kept files; a chunk into phase 5's batch as Arrow (`duckdb_data_chunk_to_arrow`),
+  a type Arrow's format does not carry read by DuckDB's own (HUGEINT, UHUGEINT, TIMETZ: `HOMEWORK.md` 25, in #276).
+  The test backend for DuckDB opens its sessions on the binding: by T, no test changes.
+- **6.3** The library shipped beside the server's jar (D18), given only to the targets that reach DuckDB.
+- **6.4** DuckDB's JDBC driver leaves the product, with a guard.
+- **Start from** `42690b86fc`: the binding's C calls, the sessions and the shipping; not its decode to cells, and
+  not the tests' emulator.
+- **Done:** the design's phase 6 proofs; an audit passed.
+
+### Beside the phases: the formats and their endings
+
+JSON, legend-engine's TDS JSON and CSV (D11) streamed, and their answers' endings, after PR #259 lands (ruled: wait
+for it), on phase 1's L6; their typed reads of a column come with phase 5.
+
+## 4. Questions for the user, each with a recommendation
+
+V1 to V7 keep the numbers of the draft in #276; V8 to V11 are this revision's.
+
+- **V1. This design as the serving path's design of record,** the first design's goals and rulings kept. By the same
+  word, the first design's header and the row of `docs/decisions/standing-documents.md` point to it. *Recommend
+  yes.*
+- **V2. Step 8 out of #276** by revert commits (0.1), kept at `42690b86fc` as phase 6's start. *Recommend yes.*
+- **V3. How the work lands.** It changes your word of 2026-12-13 ("one single stacked PR"). (a) A stack of PRs, a
+  layer each (0.4), each landing on `main` when it is green and its audit has passed; (b) the same stack landing on
+  #276's branch, which reaches `main` once, whole; (c) #276 whole as phase 1 (the draft's recommendation).
+  *Recommend (a):* no xhigh audit of #276 has passed in five, and a layer is what one audit can read; the stack and
+  this board are what is handed to the next owner. (b) keeps `main` untouched until the end, and pays for it:
+  nothing is proven on `main` and the branch drifts from it.
+- **V4. Phase 1 lands with DuckDB answers read whole** (memory grows with a DuckDB answer) and speed unmoved, until
+  phases 5 and 6. *Recommend yes:* it is `main`'s behaviour today.
+- **V5. Each DuckDB engine keeps the database's own threads** (`results/28-engine-budget`, in #276: a heavy query
+  1.4 to 3.4 times faster on 4 threads than on 1; 64 idle engines' extra threads cost 33 MB), amending the first
+  design's "a budget of threads". *Recommend yes as measured, asked at phase 3, after 3.0's spike.*
+- **V6. The keep-alive at 75 s and the write stall at 20 s** (built as proposed, not ruled). *Recommend as built.*
+- **V7. At most 64 kept in-memory databases at once** (D12's cap, built, its number not ruled). *Recommend as built,
+  asked at phase 3 after 3.0's spike, and reported by row 10's counters so a real log can move it.*
+- **V8. D16, asked now and not at phase 6: DuckDB through its C library, go or no-go.** *Recommend go.* The target
+  you ruled (D24: one request within 2 times DuckDB's own export) cannot be met through JDBC: the raw JDBC read
+  alone is 432 to 593 ms against the floor's 64 to 87 ms (`HOMEWORK.md` 13). The spike says it works (`HOMEWORK.md`
+  25, in #276: a read about five times faster than JDBC's with every cell decoded, a late failure reported, a stop
+  within a millisecond), and step 8 as built is the spike branch the first plan asked for. Not yet shown: PCT, the
+  corpus and core's tests unchanged through the binding (CI failed before they answered). Its size: phase 4's move
+  of the tests, which is why this is asked first.
+- **V9. D20 and the batch's accessor, asked now and not at phase 6,** since they decide the batch's shape (phase
+  5). (i) No answer moves: a timestamp stays `timestamp[ns, UTC]`; a column narrower than the answer's type, and a
+  `TIMESTAMP`'s microseconds, are written in the answer's type by the writer, a whole column at a time, as it does a
+  cell at a time today; read as how a value is written, never what it is (tenet 2 of the six). (ii) The batch's
+  accessor gains typed reads of a whole column beside the read of a cell (against the letter of R8's "one
+  accessor", 2026-10-26). *Recommend yes to both.* The other ways for (i): the answer's unit follows the column (an
+  answer's schema moves), or a cast in the SQL (a statement grows against pins that only go down).
+- **V10. The measures shown on the cloud databases, in this work** (1.3): a run's stop and each driver's read on
+  Snowflake, Databricks and BigQuery, `run-cloud` once on each PR that needs it. *Recommend yes:* exec runs on them
+  each night and none of this was ever run there; the cost is warehouse time for a handful of tests.
+- **V11. The product opening a declared connection that carries a credential** (today only a host opens one; a
+  runtime on Snowflake sent to `query/run` is refused by name). *Recommend a design of its own, not a phase of this
+  one:* a server that opens a warehouse on its own credential for any client that reaches it needs TLS and
+  authentication first, which the serving path leaves out. This plan makes room for it (the identity in a database's
+  key, phase 3). If a server already opens them some way this revision did not find, say so and the board is wrong.
+
+## 5. Log
+
+- 2026-12-12 to 2026-12-14, #276: steps 1 to 4, 6, 7's Arrow half, the pool, the keep-alive and step 8 built; the
+  last audit to pass was at `8bd64d007f` (medium); five failed after it; CI red at `42690b86fc` from step 8's tests.
+- 2026-12-14: the draft plan and design written in #276 (`afa48d66`); phase 0 waits on V1 and V2.
+- 2026-12-14: this revision, on the user's word, after a review of the draft and of #276's code: the stack by layer,
+  the decisions first, one batch, the database contract before T and the keeper, the one wait and its guard, the
+  cloud databases inside. The user's correction the same day: "We do connect to cloud databases already through
+  credentials" (the nightly's cloud lanes, on the host's sessions).
