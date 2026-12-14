@@ -13,7 +13,10 @@ import java.util.concurrent.atomic.AtomicReference;
  * except {@link #interrupt}, which any thread may call to stop the statement it runs. A statement's text may hold
  * several: every one but the last runs as it is prepared, and the last is the statement (as DuckDB's JDBC driver ran
  * a script). A streamed result holds the connection until it is closed: a statement sent while one is open is refused
- * by name, never let close the open one silently.
+ * by name, never let close the open one silently. Its transactions are JDBC's shape, the binding being the driver: each
+ * statement commits itself until {@link #setAutoCommit} turns that off; then a transaction begins with the next
+ * statement sent and ends at {@link #commit} or {@link #rollback} (DuckDB's {@code BEGIN TRANSACTION}, {@code COMMIT},
+ * {@code ROLLBACK}, sent here and nowhere else), and turning auto-commit back on commits an open one.
  */
 public final class DuckConnection implements AutoCloseable {
 
@@ -22,6 +25,10 @@ public final class DuckConnection implements AutoCloseable {
     private final AtomicBoolean closed = new AtomicBoolean();
     /** The streamed result open on it, or null. */
     private final AtomicReference<@Nullable DuckResult> streaming = new AtomicReference<>();
+    /** Whether each statement commits itself (JDBC's auto-commit). One caller's at a time, as the connection is. */
+    private boolean autoCommit = true;
+    /** Whether a transaction this connection began is open: auto-commit off, and a statement sent since the last end. */
+    private boolean inTransaction;
 
     DuckConnection(MemorySegment handle, String name) {
         this.handle = handle;
@@ -123,6 +130,83 @@ public final class DuckConnection implements AutoCloseable {
 
     MemorySegment handle() {
         return handle;
+    }
+
+    /** Whether each statement commits itself (JDBC's {@code getAutoCommit}). */
+    public boolean autoCommit() {
+        return autoCommit;
+    }
+
+    /** Each statement committing itself, or not (JDBC's {@code setAutoCommit}): turned off, a transaction begins with the
+     *  next statement sent; turned back on, an open transaction is committed. */
+    public void setAutoCommit(boolean on) throws DuckException {
+        open();
+        if (on == autoCommit) {
+            return;
+        }
+        if (on && inTransaction) {
+            inTransaction = false;
+            control("COMMIT");
+        }
+        autoCommit = on;
+    }
+
+    /** The open transaction committed (JDBC's {@code commit}); nothing where no statement was sent since the last end.
+     *  Refused in auto-commit, as JDBC refuses it. A COMMIT DuckDB refuses has ended the transaction too. */
+    public void commit() throws DuckException {
+        ending("commit");
+        if (inTransaction) {
+            inTransaction = false;
+            control("COMMIT");
+        }
+    }
+
+    /** The open transaction rolled back (JDBC's {@code rollback}); nothing where no statement was sent since the last
+     *  end. Refused in auto-commit, as JDBC refuses it. */
+    public void rollback() throws DuckException {
+        ending("rollback");
+        if (inTransaction) {
+            inTransaction = false;
+            control("ROLLBACK");
+        }
+    }
+
+    private void ending(String what) throws DuckException {
+        open();
+        if (autoCommit) {
+            throw new DuckException(0, "a " + what + " on a DuckDB connection in auto-commit: there is no transaction"
+                    + " of the caller's to end");
+        }
+    }
+
+    /** A transaction begun, where auto-commit is off and none is open: before a statement is sent. */
+    void beginIfAsked() throws DuckException {
+        if (!autoCommit && !inTransaction) {
+            control("BEGIN TRANSACTION");
+            inTransaction = true;
+        }
+    }
+
+    /** One of the transaction's own statements, sent as its text ({@code duckdb_query}), its answer let go. */
+    private void control(String sql) throws DuckException {
+        Duck d = Duck.api();
+        try (Arena a = Arena.ofConfined()) {
+            MemorySegment result = a.allocate(Duck.RESULT);
+            int state = (int) d.query.invokeExact(handle, a.allocateFrom(sql), result);
+            try {
+                if (state != 0) {
+                    String error = Duck.text((MemorySegment) d.resultError.invokeExact(result));
+                    int kind = (int) d.resultErrorType.invokeExact(result);
+                    throw new DuckException(kind, error == null ? "DuckDB refused " + sql : error);
+                }
+            } finally {
+                d.destroyResult.invokeExact(result);
+            }
+        } catch (DuckException e) {
+            throw e;
+        } catch (Throwable t) {
+            throw Duck.fail(t);
+        }
     }
 
     /** Refused by name when closed, or while a streamed result holds it. */

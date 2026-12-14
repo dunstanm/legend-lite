@@ -271,6 +271,7 @@ public final class DuckStatement implements AutoCloseable {
 
     private DuckResult run(boolean streamed) throws DuckException {
         connection.open();
+        connection.beginIfAsked();
         Duck d = Duck.api();
         Arena arena = Arena.ofShared();
         MemorySegment result = arena.allocate(Duck.RESULT);

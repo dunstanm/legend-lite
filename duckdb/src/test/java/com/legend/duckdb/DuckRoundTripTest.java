@@ -242,6 +242,44 @@ class DuckRoundTripTest {
     }
 
     @Test
+    void transactionsAreJdbcsShape() throws Exception {
+        try (DuckDatabase db = DuckDatabase.memory(Map.of()); DuckConnection c = db.connect();
+                DuckConnection other = db.connect()) {
+            c.run("CREATE TABLE t(a INTEGER)");
+            assertTrue(c.autoCommit());
+            assertThrows(DuckException.class, c::commit, "no caller's transaction in auto-commit");
+            c.setAutoCommit(false);
+            c.run("INSERT INTO t VALUES (1)");
+            assertEquals(List.of(List.of(0L)), count(other), "uncommitted: another connection sees nothing");
+            c.rollback();
+            assertEquals(List.of(List.of(0L)), count(c), "rolled back");
+            c.run("INSERT INTO t VALUES (2)");
+            c.commit();
+            assertEquals(List.of(List.of(1L)), count(other), "committed");
+            // a failed statement aborts the transaction; the rollback ends it and the connection goes on
+            assertThrows(DuckException.class, () -> c.run("INSERT INTO t VALUES ('x')"));
+            c.rollback();
+            c.run("INSERT INTO t VALUES (3)");
+            c.setAutoCommit(true);
+            assertEquals(List.of(List.of(2L)), count(other), "turning auto-commit on commits the open transaction");
+        }
+    }
+
+    private static List<List<Object>> count(DuckConnection c) throws DuckException {
+        try (DuckStatement s = c.prepare("SELECT count(*)::BIGINT FROM t"); DuckResult r = s.execute()) {
+            return rows(r);
+        }
+    }
+
+    @Test
+    void anInterruptOfAnIdleConnectionStopsNothingAfter() throws Exception {
+        try (DuckDatabase db = DuckDatabase.memory(Map.of()); DuckConnection c = db.connect()) {
+            c.interrupt();
+            assertTrue(c.run("SELECT 1"), "a stop that came while nothing ran stops no later statement");
+        }
+    }
+
+    @Test
     void twoOpeningsOfOneFileShareOneEngine() throws Exception {
         Path dir = Files.createTempDirectory("duck");
         String file = dir.resolve("one.duckdb").toString();
