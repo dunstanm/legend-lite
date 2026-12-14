@@ -121,6 +121,8 @@ junit_test(
     ("native", "//native:entry"),
     ("native_image", "//warehouse:server_lib"),
     ("arrow_ipc", "//arrow_ipc"),
+    # DuckDB's binding (the serving path's step 8, 8c): //base alone, held by DuckBindingClosureTest below
+    ("duckdb", "//duckdb"),
 ]]
 
 junit_test(
@@ -131,6 +133,23 @@ junit_test(
     data = [":%s_closure" % c for c in ["plan_side", "wasm", "wasm_engine", "native", "native_image", "arrow_ipc"]],
     jvm_flags = ["-Dclosure.%s_closure=$(rlocationpath :%s_closure)" % (c, c) for c in ["plan_side", "wasm", "wasm_engine", "native", "native_image", "arrow_ipc"]],
     select = ["--select-class=com.legend.tools.deps.ArrowClosureTest"],
+    deps = [
+        "//testing",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+    ],
+)
+
+# DUCKDB'S BINDING STANDS ON //base ALONE (the serving path's step 8, 8c, PR #276): the warehouse's server and core's
+# DuckDB sessions both call it, so it reaches neither, and no DuckDB jar (its library is loaded from a path:
+# //duckdb:library). DuckBindingClosureTest.
+junit_test(
+    name = "duckdb_closure_test",
+    memory_mb = 512,
+    size = "small",
+    srcs = ["DuckBindingClosureTest.java"],
+    data = [":duckdb_closure"],
+    jvm_flags = ["-Dclosure.duckdb_closure=$(rlocationpath :duckdb_closure)"],
+    select = ["--select-class=com.legend.tools.deps.DuckBindingClosureTest"],
     deps = [
         "//testing",
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",

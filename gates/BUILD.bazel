@@ -239,6 +239,8 @@ test_suite(
         "//tools/deps:bundle_inputs_test",
         "//tools/deps:core_closure_test",
         "//tools/deps:core_layering_test",
+        # DuckDB's binding stands on //base alone (the serving path's step 8, 8c, PR #276)
+        "//tools/deps:duckdb_closure_test",
         # the core's product tests reach no test machinery but a pinned, shrinking set (step 9's S6, 2026-11-30)
         "//tools/deps:core_tests_reach_no_test_machinery_test",
         # the product's tests reach no edge (F's census lines A5 and A6, 2026-11-17)
@@ -412,6 +414,9 @@ test_suite(
 test_suite(
     name = "warehouse_jvm",
     tests = [
+        # DuckDB's binding, the warehouse's and core's (the serving path's step 8, 8c, PR #276): its own rules and a
+        # round trip through the library
+        "//duckdb:duckdb_test",
         "//warehouse:sqlapi_wasm_build_test",
         "//warehouse:tests",
     ],
