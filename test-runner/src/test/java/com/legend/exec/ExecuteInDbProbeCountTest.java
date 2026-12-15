@@ -83,7 +83,8 @@ class ExecuteInDbProbeCountTest {
 
     private static Lean.Result run(String tail) throws Exception {
         executed = new ArrayList<>();
-        return Program.last(StorelessRuntime.with("", Databases.PLATFORM), CONN_LET + tail, StorelessRuntime.RUNTIME, counting(real));
+        return Program.last(StorelessRuntime.with("", Databases.PLATFORM), CONN_LET + tail, StorelessRuntime.RUNTIME,
+                com.legend.testbackend.TestSessions.over(counting(real)));
     }
 
     @Test

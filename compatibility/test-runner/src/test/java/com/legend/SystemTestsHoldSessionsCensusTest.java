@@ -18,10 +18,11 @@ class SystemTestsHoldSessionsCensusTest extends TestsHoldSessionsCensusTest {
      *  platform's engine by its JDBC URL): 7 and 9; the third (a case's own transaction): 6 and 9; the
      *  delivery fixtures' family, a session where the fixtures handed out a connection: 6 and 6; the Pure API's
      *  host rows read through the session: 6 and 5; the ninth move (a frame's table made through the fixture, a
-     *  storeless run on the platform's session; the assert-error test and the Postgres delivery matrix): 4 and 3. */
+     *  storeless run on the platform's session; the assert-error test and the Postgres delivery matrix): 4 and 3;
+     *  the tenth move (the program helpers' transition overloads gone, Program and EdgeProgram): 3 and 2. */
     private static final Map<String, Integer> HOLDING = Map.of(
-            "test-runner/src/test", 4,
-            "compatibility/test-runner/src/test", 3);
+            "test-runner/src/test", 3,
+            "compatibility/test-runner/src/test", 2);
 
     @Override
     Map<String, Integer> holding() {

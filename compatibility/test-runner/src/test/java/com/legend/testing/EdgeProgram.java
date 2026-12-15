@@ -66,13 +66,6 @@ public final class EdgeProgram {
         return compat(com.legend.testplan.PlanningOptions.JudgeMode.HOST);
     }
 
-    /** The transition's (the tests' contract, T, 2026-12-15): a caller that still holds a JDBC connection, on the
-     *  one session over it; gone when its last caller holds a session. */
-    public static Program.Report run(String model, String body, @com.legend.base.Nullable String runtime,
-            java.sql.Connection c, ExecuteOptions options) {
-        return run(model, body, runtime, com.legend.testbackend.TestSessions.over(c), options);
-    }
-
     /** {@code body} run on the edge's door: typed, then admitted by the edge's test-body door (upstream's reading of a
      *  body, {@code compat.UpstreamTestBodies}: B3 step 2, 2026-11-24), planned under the compatibility rules'
      *  {@code options} and heard by the edge's run: admitted and planned as the door this run is ({@link #connectionData}). */
@@ -89,13 +82,6 @@ public final class EdgeProgram {
         return options;
     }
 
-    /** The transition's (the tests' contract, T, 2026-12-15): a caller that still holds a JDBC connection, on the
-     *  one session over it; gone when its last caller holds a session. */
-    public static Lean.Result last(String model, String body, @com.legend.base.Nullable String runtime,
-            java.sql.Connection c, ExecuteOptions options) {
-        return last(model, body, runtime, com.legend.testbackend.TestSessions.over(c), options);
-    }
-
     /** The last statement's side of {@code body} run on the edge's door with {@code options} (the edge's style and its
      *  run hook together: census C1, the orchestrator's ruling of 2026-11-17, a mixed run is refused by name). */
     public static Lean.Result last(String model, String body, @com.legend.base.Nullable String runtime,
@@ -108,13 +94,6 @@ public final class EdgeProgram {
             ExecuteOptions options) {
         return Program.runFresh(model, body, runtime, upstream(options), com.legend.compat.AppealRun.with(null),
                 EdgeProgram::admitted);
-    }
-
-    /** The transition's (the tests' contract, T, 2026-12-15): a caller that still holds a JDBC connection, on the
-     *  one session over it; gone when its last caller holds a session. */
-    public static Program.Report run(String model, String body, @com.legend.base.Nullable String runtime,
-            java.sql.Connection c) {
-        return run(model, body, runtime, com.legend.testbackend.TestSessions.over(c));
     }
 
     /** {@link #run} under {@link #compat()}. */

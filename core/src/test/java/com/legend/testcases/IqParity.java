@@ -16,7 +16,6 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Connection;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -436,12 +435,6 @@ public final class IqParity {
      *  reserves ({@link #quoted}'s rule). */
     private static boolean declaredQuoted(String name) {
         return !quoted(name).equals(name);
-    }
-
-    /** {@link #seed(TestBackend, com.legend.exec.Sessions.Session, List)} for a caller that still holds a connection
-     *  (THE TRANSITION'S: gone when its last caller holds a session). */
-    public static void seed(TestBackend backend, Connection c, List<SqlParity.Table> tables) {
-        seed(backend, com.legend.testbackend.TestSessions.over(c), tables);
     }
 
     /** Creates and fills the schema's tables on {@code backend}'s database, each rendered by its dialect, and its

@@ -49,9 +49,9 @@ class TestsHoldSessionsCensusTest {
 
     /** Each test tree's files that still hold JDBC. Only falls. Measured 2026-12-15 with the first move (the files
      *  that only handed their connection to the product, sent fixture statements and read their own rows): the core's
-     *  273 to 41; PCT's 2 and the corpus's 3 not yet moved. */
+     *  273 to 29; PCT's 2 and the corpus's 3 not yet moved. */
     private static final Map<String, Integer> HOLDING = Map.of(
-            "core/src/test/java", 41,
+            "core/src/test/java", 29,
             "pct/src/test", 2,
             "spec/src", 3);
 

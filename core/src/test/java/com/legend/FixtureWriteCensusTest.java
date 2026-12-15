@@ -244,8 +244,10 @@ class FixtureWriteCensusTest {
             Map.entry("core/src/test/java/com/legend/testcases/CypherParity.java", 4),
             // (testcases/IqParity.java, 1: 0 since 2026-12-15, PR #314, the tests' contract -- the IQ corpus's seed is a
             // typed fixture load, as the #TS tests' are)
-            Map.entry("core/src/test/java/com/legend/testcases/PostgresSeed.java", 4),
-            Map.entry("core/src/test/java/com/legend/testcases/SqlParity.java", 1),
+            // 2026-12-15, PR #314, the tests' contract: upstream's bound fill (one INSERT, each value bound as upstream's
+            // SchemaManager binds it) moved here from testcases/SqlParity.java with its row, 4 + 1; SqlParity holds no
+            // JDBC now, and the total is unchanged
+            Map.entry("core/src/test/java/com/legend/testcases/PostgresSeed.java", 5),
             // 2026-11-12, the B checkpoint's G4: the reload keeps a keyless table's ('', 1) and (NULL, 1) as two rows;
             // its empty text, which no CSV can seed, written as it is (the table and its NULL row are its CSV)
             Map.entry("core/src/test/java/com/legend/testdatagen/TestDataPlannerTest.java", 1),

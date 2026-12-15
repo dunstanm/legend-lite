@@ -6,7 +6,6 @@ package com.legend.testcases;
 import com.legend.exec.Sessions;
 import com.legend.executionplan.ExecutionPlan;
 
-import java.sql.Connection;
 import java.util.List;
 
 
@@ -248,12 +247,6 @@ public final class PlanCases {
         }
     }
 
-    /** The transition's (the tests' contract, T, 2026-12-15): a caller that still holds a JDBC connection, on the
-     *  one session over it; gone when its last caller holds a session. */
-    public static String pureText(ExecutionPlan plan, Connection c) throws java.io.IOException {
-        return pureText(plan, com.legend.testbackend.TestSessions.over(c));
-    }
-
     /** {@code plan}'s TYPED answer on {@code c} (the target's setup run on {@code c} first), each row on its own line,
      *  its cells comma-joined in Pure's print forms ({@code result.CellText.pure}: the writers' one rule), a null
      *  {@code null}: the value text a judge of a value compares. */
@@ -272,13 +265,6 @@ public final class PlanCases {
         return out.toString();
     }
 
-    /** The transition's (the tests' contract, T, 2026-12-15): a caller that still holds a JDBC connection, on the
-     *  one session over it; gone when its last caller holds a session. */
-    public static String today(String model, String query, String runtime, Connection c, Written written)
-            throws java.io.IOException {
-        return today(model, query, runtime, com.legend.testbackend.TestSessions.over(c), written);
-    }
-
     /** Today's path's answer to {@code query} on {@code c}, as the server runs a query (the result boundary program's
      *  {@code Execution.run}, the session as the caller set it up), written in {@code written}. */
     public static String today(String model, String query, String runtime, Sessions.Session c, Written written)
@@ -287,14 +273,6 @@ public final class PlanCases {
         com.legend.Execution.run(model, query, runtime, com.legend.exec.SessionSource.given(c),
                 com.legend.exec.PlanSessions.of(c), written.output(out));
         return out.toString();
-    }
-
-    /** The transition's (the tests' contract, T, 2026-12-15): a caller that still holds a JDBC connection, on the
-     *  one session over it; gone when its last caller holds a session. */
-    public static String write(ExecutionPlan plan, Connection c, java.util.Map<String, ?> values,
-            java.util.function.BiFunction<java.io.Writer, ExecutionPlan.TdsResult.Shape, com.legend.result.ResultSink>
-                    writerOf) throws java.io.IOException {
-        return write(plan, com.legend.testbackend.TestSessions.over(c), values, writerOf);
     }
 
     /** {@code plan}'s TYPED answer run by the runner on {@code c} with {@code values}, the target's setup run on

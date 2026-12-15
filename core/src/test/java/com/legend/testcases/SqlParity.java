@@ -17,12 +17,6 @@ import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.ResultSetMetaData;
-import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -175,12 +169,6 @@ public final class SqlParity {
         };
     }
 
-    /** {@link #seed(TestBackend, com.legend.exec.Sessions.Session, List)} for a caller that still holds a connection
-     *  (THE TRANSITION'S: gone when its last caller holds a session). */
-    public static void seed(TestBackend backend, Connection c, List<Table> tables) {
-        seed(backend, com.legend.testbackend.TestSessions.over(c), tables);
-    }
-
     /** Creates and fills the tables on {@code backend}'s database as the product creates and loads a declared table:
      *  each table as the schema's {@link #store} declares it, rendered by the backend's dialect ({@code setup.Ddl}),
      *  and its rows loaded as the product loads model data ({@code setup.RowLoad}: inserts of the dialect's typed
@@ -214,58 +202,6 @@ public final class SqlParity {
                 }
                 s.load(com.legend.setup.Ddl.metamodelRows(table, null, rows));
             }
-        }
-    }
-
-    /** How a JSON value is bound: its column's declared type ({@code JSON} or {@code JSONB}) and its text. */
-    public interface JsonBinding {
-        void bind(PreparedStatement ps, int i, String type, String json) throws SQLException;
-    }
-
-    /** Fills {@code t}'s rows into {@code target} (the table as the session's SQL spells it), each value bound as
-     *  upstream's {@code SchemaManager} binds it, by its YAML type: a JSON value by {@code json}. */
-    public static void fill(Connection c, String target, Table t, JsonBinding json) throws SQLException {
-        if (t.rows().isEmpty()) {
-            return;
-        }
-        String marks = String.join(", ", java.util.Collections.nCopies(t.columns().size(), "?"));
-        try (PreparedStatement ps = c.prepareStatement("INSERT INTO " + target + " VALUES (" + marks + ")")) {
-            for (List<Object> row : t.rows()) {
-                for (int i = 0; i < row.size(); i++) {
-                    bind(ps, i + 1, row.get(i), t.columns().get(i).type().toUpperCase(Locale.ROOT), json);
-                }
-                ps.addBatch();
-            }
-            ps.executeBatch();
-        }
-    }
-
-    /** One value, bound as SchemaManager binds it. */
-    private static void bind(PreparedStatement ps, int i, @com.legend.base.Nullable Object val, String type,
-            JsonBinding json) throws SQLException {
-        if (val == null) {
-            ps.setNull(i, java.sql.Types.NULL);
-        } else if (val instanceof Integer n) {
-            ps.setInt(i, n);
-        } else if (val instanceof Long n) {
-            ps.setLong(i, n);
-        } else if (val instanceof Double d) {
-            ps.setDouble(i, d);
-        } else if (val instanceof Boolean b) {
-            ps.setBoolean(i, b);
-        } else if (type.contains("DATE") && !type.contains("TIMESTAMP")) {
-            // (the JDK's LocalDate, its proleptic Gregorian calendar: java.sql.Date's is Julian before 1582, so the
-            // year 1 would move)
-            ps.setObject(i, java.time.LocalDate.parse(val.toString()));
-        } else if (type.contains("TIMESTAMP")) {
-            ps.setTimestamp(i, java.sql.Timestamp.valueOf(val.toString()));
-        } else if (type.contains("TIME")) {
-            // a time of day: bound as the JDK's (DuckDB's and pgjdbc's TIME)
-            ps.setObject(i, java.time.LocalTime.parse(val.toString()));
-        } else if (type.contains("JSON")) {
-            json.bind(ps, i, type, val.toString());
-        } else {
-            ps.setString(i, val.toString());
         }
     }
 
@@ -451,32 +387,6 @@ public final class SqlParity {
      *  {@link BigDecimal}, a {@link Double}, a {@link Boolean} or a {@link String} (dates and timestamps in one
      *  spelling, {@code 2020-01-15}, {@code 2023-01-10 09:00:00}, whichever side made them). */
     public record Grid(List<String> columns, List<List<Object>> rows) {
-    }
-
-    /** A JDBC result, as upstream's {@code DirectPostgresRunner} reads one: labels, and {@code getObject} cells; a
-     *  Postgres date or timestamp as its java.time value, as legend-lite's executor reads one (2026-10-17, the
-     *  regression suite: through java.sql.Date and Timestamp a BC year lost its era, and 'infinity' was a date in the
-     *  year 292278994). */
-    public static Grid grid(ResultSet rs) throws SQLException {
-        ResultSetMetaData meta = rs.getMetaData();
-        List<String> columns = new ArrayList<>();
-        for (int i = 1; i <= meta.getColumnCount(); i++) {
-            columns.add(meta.getColumnLabel(i));
-        }
-        List<List<Object>> rows = new ArrayList<>();
-        while (rs.next()) {
-            List<Object> row = new ArrayList<>();
-            for (int i = 1; i <= columns.size(); i++) {
-                // pgjdbc's type names: a timestamptz has no LocalDateTime, and another driver's names are its own
-                row.add(cell(switch (meta.getColumnTypeName(i)) {
-                    case "date" -> rs.getObject(i, java.time.LocalDate.class);
-                    case "timestamp" -> rs.getObject(i, java.time.LocalDateTime.class);
-                    default -> rs.getObject(i);
-                }));
-            }
-            rows.add(row);
-        }
-        return new Grid(columns, rows);
     }
 
     /** A legend-lite result, read as the twin reads lite's JSON rows ({@link Lean}). */

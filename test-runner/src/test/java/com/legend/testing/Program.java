@@ -10,7 +10,6 @@ import com.legend.compiler.element.ModelContext;
 import com.legend.testexecutionplan.AssertListener;
 import com.legend.exec.Sessions;
 
-import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -50,12 +49,6 @@ public final class Program {
         }
     }
 
-    /** The transition's (the tests' contract, T, 2026-12-15): a caller that still holds a JDBC connection, on the
-     *  one session over it; gone when its last caller holds a session. */
-    public static Report run(String model, String body, @com.legend.base.Nullable String runtime, Connection c) {
-        return run(model, body, runtime, com.legend.testbackend.TestSessions.over(c));
-    }
-
     /** {@code body} (a lambda text: {@code |assertEquals(1, 1)} or {@code {|let x = 1; assert(...);}}) over
      *  {@code model}, on {@code runtime}, on the caller's connection {@code c}, with the platform's default options. */
     public static Report run(String model, String body, @com.legend.base.Nullable String runtime, Sessions.Session c) {
@@ -78,67 +71,32 @@ public final class Program {
         return com.legend.testplan.PlanningOptions.JudgeMode.valueOf(System.getProperty("legend.test.judge", "BOTH"));
     }
 
-    /** The transition's (the tests' contract, T, 2026-12-15): a caller that still holds a JDBC connection, on the
-     *  one session over it; gone when its last caller holds a session. */
-    public static Lean.Result last(String model, String body, @com.legend.base.Nullable String runtime, Connection c) {
-        return last(model, body, runtime, com.legend.testbackend.TestSessions.over(c));
-    }
-
     /** The last statement's side of {@code body} run through the program entry, read through the twin's reader: for
      *  a body only the program entry runs (a read of the system metamodel store, a DDL native, a staged let). */
     public static Lean.Result last(String model, String body, @com.legend.base.Nullable String runtime, Sessions.Session c) {
         return run(model, body, runtime, c).side();
     }
 
-    /** The transition's (the tests' contract, T, 2026-12-15): a caller that still holds a JDBC connection, on the
-     *  one session over it; gone when its last caller holds a session. */
-    public static Lean.Result last(String model, String body, @com.legend.base.Nullable String runtime, Connection c,
-            ExecuteOptions options) {
-        return last(model, body, runtime, com.legend.testbackend.TestSessions.over(c), options);
-    }
-
-    /** {@link #last(String, String, String, Connection)} with the caller's execute {@code options}. */
+    /** {@link #last(String, String, String, Sessions.Session)} with the caller's execute {@code options}. */
     public static Lean.Result last(String model, String body, @com.legend.base.Nullable String runtime, Sessions.Session c,
             ExecuteOptions options) {
         return run(model, body, runtime, c, options).side();
     }
 
-    /** The transition's (the tests' contract, T, 2026-12-15): a caller that still holds a JDBC connection, on the
-     *  one session over it; gone when its last caller holds a session. */
-    public static Report run(String model, String body, @com.legend.base.Nullable String runtime, Connection c,
-            ExecuteOptions options) {
-        return run(model, body, runtime, com.legend.testbackend.TestSessions.over(c), options);
-    }
-
-    /** {@link #run(String, String, String, Connection)} with the caller's execute {@code options} (a judge mode). */
+    /** {@link #run(String, String, String, Sessions.Session)} with the caller's execute {@code options} (a judge mode). */
     public static Report run(String model, String body, @com.legend.base.Nullable String runtime, Sessions.Session c,
             ExecuteOptions options) {
         return run(model, body, runtime, c, options, com.legend.testexec.NoEdgeRun.NONE);
     }
 
-    /** The transition's (the tests' contract, T, 2026-12-15): a caller that still holds a JDBC connection, on the
-     *  one session over it; gone when its last caller holds a session. */
-    public static Report run(String model, String body, @com.legend.base.Nullable String runtime, Connection c,
-            ExecuteOptions options, com.legend.testexec.EdgeRun edgeRun) {
-        return run(model, body, runtime, com.legend.testbackend.TestSessions.over(c), options, edgeRun);
-    }
-
-    /** {@link #run(String, String, String, Connection, ExecuteOptions)} heard by {@code edgeRun}: the product's
+    /** {@link #run(String, String, String, Sessions.Session, ExecuteOptions)} heard by {@code edgeRun}: the product's
      *  {@code NoEdgeRun.NONE}, or the edge's run for a test of the compatibility rules (an edge test, census C1's K14). */
     public static Report run(String model, String body, @com.legend.base.Nullable String runtime, Sessions.Session c,
             ExecuteOptions options, com.legend.testexec.EdgeRun edgeRun) {
         return run(model, body, runtime, c, options, edgeRun, liteDoor(options));
     }
 
-    /** The transition's (the tests' contract, T, 2026-12-15): a caller that still holds a JDBC connection, on the
-     *  one session over it; gone when its last caller holds a session. */
-    public static Report run(String model, String body, @com.legend.base.Nullable String runtime, Connection c,
-            ExecuteOptions options, com.legend.testexec.EdgeRun edgeRun,
-            java.util.function.UnaryOperator<com.legend.TypedQuery> door) {
-        return run(model, body, runtime, com.legend.testbackend.TestSessions.over(c), options, edgeRun, door);
-    }
-
-    /** {@link #run(String, String, String, Connection, ExecuteOptions, com.legend.testexec.EdgeRun)} with the body
+    /** {@link #run(String, String, String, Sessions.Session, ExecuteOptions, com.legend.testexec.EdgeRun)} with the body
      *  passed through {@code door} once it is typed, before it is planned: the product's harness the body itself, the
      *  edge's ({@link EdgeProgram}) the compatibility edge's test-body door (B3 step 2, 2026-11-24). */
     public static Report run(String model, String body, @com.legend.base.Nullable String runtime, Sessions.Session c,
@@ -157,7 +115,7 @@ public final class Program {
     }
 
     /** {@link #runFresh(String, String, String, ExecuteOptions, com.legend.testexec.EdgeRun)} with the body passed
-     *  through {@code door} before it is planned ({@link #run(String, String, String, Connection, ExecuteOptions,
+     *  through {@code door} before it is planned ({@link #run(String, String, String, Sessions.Session, ExecuteOptions,
      *  com.legend.testexec.EdgeRun, java.util.function.UnaryOperator)}). */
     public static Report runFresh(String model, String body, @com.legend.base.Nullable String runtime,
             ExecuteOptions options, com.legend.testexec.EdgeRun edgeRun,
@@ -191,7 +149,7 @@ public final class Program {
 
     /** Lite's own door for a run with no door of its own: the body typed in lite's edition, on the product's
      *  connection data. Another door types its body and hands its connection data with it, and its caller hands that
-     *  admit ({@link #run(String, String, String, Connection,
+     *  admit ({@link #run(String, String, String, Sessions.Session,
      *  ExecuteOptions, com.legend.testexec.EdgeRun, java.util.function.UnaryOperator)}). Build 4, 2026-12-04: until
      *  then the edition was read off the options' style, through the planner's {@code Edition}, and the planner refused
      *  a body typed in another door's edition; the style is connection data now, which names no edition. */

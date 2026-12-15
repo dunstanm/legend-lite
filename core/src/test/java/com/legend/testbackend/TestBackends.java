@@ -113,6 +113,17 @@ public final class TestBackends {
         }
     }
 
+    /** A session on the Postgres at {@code jdbcUrl}, a server the caller names (the SQL stress tool's answering
+     *  Postgres, {@code -Dstress.pg.url}): not this JVM's embedded one, which {@link #of} opens. */
+    public static Sessions.Session postgresAt(String jdbcUrl) {
+        try {
+            return TestSessions.opened(TestSessions.owning(java.sql.DriverManager.getConnection(jdbcUrl)),
+                    DatabaseType.Postgres);
+        } catch (SQLException e) {
+            throw new com.legend.error.DataError(String.valueOf(e.getMessage()), e);
+        }
+    }
+
     /** A session on the bare in-memory H2 database {@code name} ({@link #bare}, as the engine comes): every session
      *  opened by the same name is on the same database while one of them is open, so a test can hold two sessions
      *  on one database (what one's transaction shows the other). */

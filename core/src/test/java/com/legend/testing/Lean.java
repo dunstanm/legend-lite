@@ -17,7 +17,6 @@ import com.legend.result.RowDecode;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.io.UncheckedIOException;
-import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -72,7 +71,7 @@ public final class Lean {
         }
     }
 
-    /** {@link #runAt(String, String, String, Connection, Door)} on a session of {@code backend}'s database as
+    /** {@link #runAt(String, String, String, Sessions.Session, Door)} on a session of {@code backend}'s database as
      *  {@code door}'s plans declare it (the audit's J22, 2026-11-17: H2's settings are the door's connection data), opened
      *  for this run and closed after it. */
     public static Result runAt(String model, String query, @com.legend.base.Nullable String runtime,
@@ -82,7 +81,7 @@ public final class Lean {
         }
     }
 
-    /** {@link #run(String, String, String, Connection)} through {@code door}: typed in its edition and planned with its
+    /** {@link #run(String, String, String, Sessions.Session)} through {@code door}: typed in its edition and planned with its
      *  connection data (the compatibility edge's, {@code edge.PureText.ENGINE_CONNECTION_DATA}, raises legend-pure's sentence -- a size
      *  or a value a test pins: the D part 1 audit's S5, 2026-11-15). */
     public static Result runAt(String model, String query, @com.legend.base.Nullable String runtime, Sessions.Session c,
@@ -103,7 +102,7 @@ public final class Lean {
         return Result.of(plan.answerShape(), sink.columns, out.toString());
     }
 
-    /** {@link #run(String, String, String, Connection)} for a query the caller typed itself: a body it rewrote
+    /** {@link #run(String, String, String, Sessions.Session)} for a query the caller typed itself: a body it rewrote
      *  ({@code TypedQuery.withBody}), as the legend-engine door's {@code engine} rewrite does (A3, 2026-11-19). */
     public static Result run(com.legend.TypedQuery typed, @com.legend.base.Nullable String runtime, Sessions.Session c) {
         StringWriter out = new StringWriter();
@@ -121,7 +120,7 @@ public final class Lean {
         return Result.of(plan.answerShape(), sink.columns, out.toString());
     }
 
-    /** {@link #run(String, String, String, Connection)} under the query's FEATURE FLAGS, which the product's door
+    /** {@link #run(String, String, String, Sessions.Session)} under the query's FEATURE FLAGS, which the product's door
      *  takes ({@code Execution.run}'s own parameter): a test of a flag needs no test body for it. */
     public static Result run(String model, String query, @com.legend.base.Nullable String runtime, Sessions.Session c,
             java.util.Set<com.legend.platform.Feature> features) {
@@ -141,41 +140,11 @@ public final class Lean {
         return Result.of(plan.answerShape(), sink.columns, out.toString());
     }
 
-    /** {@link #run(String, String, String, Connection)} whose live sources may read under {@code admitted}'s
+    /** {@link #run(String, String, String, Sessions.Session)} whose live sources may read under {@code admitted}'s
      *  directories (a {@code file:} source, L6: the user's ruling of 2026-11-10). */
     public static Result run(String model, String query, @com.legend.base.Nullable String runtime, Sessions.Session c,
             com.legend.exec.SourceAdmission admitted) {
         return runOn(com.legend.Compiler.compileModel(LaneFloor.model(model, c)), query, runtime, c, admitted);
-    }
-
-    // ---- THE TRANSITION'S (the tests' contract, T, 2026-12-15: a test holds a product session, never a JDBC
-    // connection). A caller that still holds a connection runs on the one session over it; each of these goes when its
-    // last caller holds a session (TestsHoldSessionsCensusTest counts what is left).
-
-    public static Result run(String model, String query, @com.legend.base.Nullable String runtime, Connection c) {
-        return run(model, query, runtime, com.legend.testbackend.TestSessions.over(c));
-    }
-
-    public static Result runAt(String model, String query, @com.legend.base.Nullable String runtime, Connection c, Door door) {
-        return runAt(model, query, runtime, com.legend.testbackend.TestSessions.over(c), door);
-    }
-
-    public static Result run(com.legend.TypedQuery typed, @com.legend.base.Nullable String runtime, Connection c) {
-        return run(typed, runtime, com.legend.testbackend.TestSessions.over(c));
-    }
-
-    public static Result run(String model, String query, @com.legend.base.Nullable String runtime, Connection c,
-            java.util.Set<com.legend.platform.Feature> features) {
-        return run(model, query, runtime, com.legend.testbackend.TestSessions.over(c), features);
-    }
-
-    public static Result run(String model, String query, @com.legend.base.Nullable String runtime, Connection c,
-            com.legend.exec.SourceAdmission admitted) {
-        return run(model, query, runtime, com.legend.testbackend.TestSessions.over(c), admitted);
-    }
-
-    public static Result established(String model, String query, @com.legend.base.Nullable String runtime, Connection c) {
-        return established(model, query, runtime, com.legend.testbackend.TestSessions.over(c));
     }
 
     /**
@@ -183,7 +152,7 @@ public final class Lean {
      * for every query -- one model for #IQ's 8,984 runs, 732 for cypher's 5,081 cases -- 12-14 s of each lane): each
      * distinct model text compiled once and held through the product's own {@link com.legend.HeldModels} (a held context
      * is a function of its model alone; no query writes into it), each query planned and run against it as
-     * {@link #run(String, String, String, Connection)} plans and runs. One per lane; a lane's queries one at a time.
+     * {@link #run(String, String, String, Sessions.Session)} plans and runs. One per lane; a lane's queries one at a time.
      */
     public static final class Held {
         /** The models held at once (2026-12-08): the Cypher corpus's graphs grew the heap to 1.1 GB of its 1.5 held
@@ -202,11 +171,6 @@ public final class Lean {
                 return true;
             }
         };
-
-        /** The transition's ({@link Lean#run(String, String, String, Connection)}): a caller's connection. */
-        public Result run(String model, String query, @com.legend.base.Nullable String runtime, Connection c) {
-            return run(model, query, runtime, com.legend.testbackend.TestSessions.over(c));
-        }
 
         public Result run(String model, String query, @com.legend.base.Nullable String runtime, Sessions.Session c) {
             int handle = handles.computeIfAbsent(LaneFloor.model(model, c), models::hold);
