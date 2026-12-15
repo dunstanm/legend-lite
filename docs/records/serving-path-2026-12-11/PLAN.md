@@ -302,14 +302,6 @@ And with the fewest outside jars, each behind a wall that cannot leak into the p
   we send and how? Why not on the connection?", answered with a probe (`HOMEWORK.md` 22) and its row open until they
   rule. D32: the edge golden's moved answer accepted and regenerated; D33: MongoDB's check-only stop accepted, the
   bound of a command a follow-up; D34: legend-engine's door's control and its 500 accepted, with a register row.
-
-The checkpoint's entry is the design's sign-off; none of the others is. Never write a ruling or words the user did not
-give. The entries of
-2026-12-11 and the first of 2026-12-12 were recorded by the session that wrote the first draft, from its own
-conversation; they are not on GitHub, and the session that wrote this draft could not check them (the owner's reason
-for the 30 s wait is on #165 in other words, comment `7631557549`).
-
-## 4. Where things stand (2026-12-12)
 - **2026-12-13, the open decisions with real alternatives** (the user, answering the session's list of them, each with
   its downside): on a connection's `queryTimeOutInSeconds`, "1 - B yes" (B as put: folded into the run's deadline, the
   run stopped at whichever comes first, the server's deadline or the connection's timeout, for the whole run, with a
@@ -356,6 +348,14 @@ for the 30 s wait is on #165 in other words, comment `7631557549`).
   number and "ruled" claim in its text is checked against its source and every guard run before a fourth audit; a kept
   in-memory database stays one request at a time (in the order asked, each wait stopped with its run); and D12, D13's
   "busy", D35 and D39 are decided together in one design page, pooling first, before more of their code.
+
+The checkpoint's entry is the design's sign-off; none of the others is. Never write a ruling or words the user did not
+give. The entries of
+2026-12-11 and the first of 2026-12-12 were recorded by the session that wrote the first draft, from its own
+conversation; they are not on GitHub, and the session that wrote this draft could not check them (the owner's reason
+for the 30 s wait is on #165 in other words, comment `7631557549`).
+
+## 4. Where things stand (2026-12-12)
 
 - **PR #165** (contributor `rafaelbey`): merged 2026-12-11 as `93005e7c81` (head `35c4b83a8b`). The owner's side
   promised on it (the audit record, `7631557549`) a follow-up "straight after the merge" with two must-fixes: (1) the
@@ -1187,6 +1187,23 @@ without TLS and Python's `requests` among them); Arrow Flight SQL as a door.
 - **A connection's `queryTimeOutInSeconds` applied** (found 2026-12-13 reading legend-engine's sources for D34; not
   ruled): lite reads it and applies it nowhere, where legend-engine hands it to the driver as each statement's query
   timeout. Applying it is C1.1's "bound the driver (timeouts)"; until then it is a difference no row records.
+  **Ruled 2026-12-13: "1 - B yes"** (section 3): folded into the run's deadline, the run stopped at whichever comes
+  first, the server's deadline or the connection's timeout, for the whole run; a register row for the difference
+  from legend-engine's per statement. **Built 2026-12-13** in #276: the model's connection and the plan's carry the
+  timeout as declared (the plan's JSON writes it only where it is declared); exec bounds a run by the least positive
+  timeout of the connections its plan reaches, from the run's start (`PlanRunner.bound`, before the run's sessions
+  are opened); the run's control holds the bound (`RunControl.bound`) and hands it to its maker's timer, which in the
+  server is the transport's deadline made earlier (`Runs.Expiry`), never later; a control with no timer (a test, the
+  library's door) reads the clock between rows and before each statement, so outside a server a statement in flight
+  is not cancelled at the bound. A timeout of 0 bounds nothing, as a driver's does; a negative one is refused by the
+  connection's name when a run reaches it. The register row is `docs/register/connection-query-timeout-bounds-the-run.md`;
+  shown by `RunStopTest` (a connection's 1 s under a server's 10 minutes: a 504 `deadline` within the design's bound).
+  **The round 10 audit** (2026-12-13, failed) found the row recording as ruled two differences the user's word did
+  not cover, and a test body's program not bounded where its typed rows were. Fixed in #276: a program runs under a
+  control bounded the same way (`ProgramRunner.run`), and a timeout past an Integer is refused where it is written,
+  as legend-engine's grammar refuses it. Put to the user: Pure's default of 3600 and the execution context's timeout
+  (D36), and a statement in flight outside a server (D37); their row is
+  `docs/register/query-timeout-default-and-outside-a-server.md`, ruled 2026-12-13 ("4 - okay", "5 - okay, ...").
 - **A MongoDB command bounded by the run's time left** (D33, ruled 2026-12-13): MongoDB's `maxTimeMS` on each command,
   so a stop reaches a command the server is working on; with the scorecard's MongoDB row.
 - **DuckDB 2 explored** (D28: "we should also explore upgrade as followup"): the dialect's lambdas written as DuckDB 2
@@ -1245,23 +1262,6 @@ pin of `OneEqualityLedgerTest` or `OneSeamLedgerTest` rising, a known red.
 
 - **Your branch:** start from `origin/main`. Steps A and B are separate PRs: A is code (tier 2, `core/`), B is the
   design (tier 2, `docs/designs/`), which landed on the user's word (their sign-off, 2026-12-12).
-  **Ruled 2026-12-13: "1 - B yes"** (section 3): folded into the run's deadline, the run stopped at whichever comes
-  first, the server's deadline or the connection's timeout, for the whole run; a register row for the difference
-  from legend-engine's per statement. **Built 2026-12-13** in #276: the model's connection and the plan's carry the
-  timeout as declared (the plan's JSON writes it only where it is declared); exec bounds a run by the least positive
-  timeout of the connections its plan reaches, from the run's start (`PlanRunner.bound`, before the run's sessions
-  are opened); the run's control holds the bound (`RunControl.bound`) and hands it to its maker's timer, which in the
-  server is the transport's deadline made earlier (`Runs.Expiry`), never later; a control with no timer (a test, the
-  library's door) reads the clock between rows and before each statement, so outside a server a statement in flight
-  is not cancelled at the bound. A timeout of 0 bounds nothing, as a driver's does; a negative one is refused by the
-  connection's name when a run reaches it. The register row is `docs/register/connection-query-timeout-bounds-the-run.md`;
-  shown by `RunStopTest` (a connection's 1 s under a server's 10 minutes: a 504 `deadline` within the design's bound).
-  **The round 10 audit** (2026-12-13, failed) found the row recording as ruled two differences the user's word did
-  not cover, and a test body's program not bounded where its typed rows were. Fixed in #276: a program runs under a
-  control bounded the same way (`ProgramRunner.run`), and a timeout past an Integer is refused where it is written,
-  as legend-engine's grammar refuses it. Put to the user: Pure's default of 3600 and the execution context's timeout
-  (D36), and a statement in flight outside a server (D37); their row is
-  `docs/register/query-timeout-default-and-outside-a-server.md`, ruled 2026-12-13 ("4 - okay", "5 - okay, ...").
 - **The loop** (`AGENTS.md`, "The dev loop"): focused targets here, everything else in a draft PR's CI (about 10
   minutes); never push while its CI runs; labels one run at a time; an independent audit per PR from
   `tools/ci/AUDIT_BRIEF.md`, at an effort proportional to the change and at most the tier's (xhigh), started when the
