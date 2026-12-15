@@ -8,9 +8,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A condition read as its parts: the one place an AND is split into its conjuncts and a value's parentheses are taken
- * off, and where conjuncts are joined again ({@link #allOf}). Three splits, because their readers differ in what they
- * do with a conjunct:
+ * A condition read as its parts: where an AND is split into its conjuncts and a value's parentheses are taken off,
+ * for the lowering and the dialects alike, and the joiner that reads its parts as they were written
+ * ({@link #allOf}; a pass that builds an AND of another shape joins its own). Three splits, because their readers
+ * differ in what they do with a conjunct:
  * <ul>
  *   <li>{@link #conjuncts}: for a reader that matches a conjunct's shape. Every grouping is opened, so a conjunct
  *       comes back bare (an as-of join's match, written {@code (b.d IS NOT NULL AND a.at >= b.d)}, is its two);</li>
@@ -18,7 +19,8 @@ import java.util.List;
  *       a conjunct keeps the parentheses it was written with;</li>
  *   <li>{@link #andOperands}: for a reader to whom a parenthesized operand is one condition, whatever it holds.</li>
  * </ul>
- * Each is in the condition's own order, and each returns a list its caller may change.
+ * Each is in the condition's own order, and each returns a list its caller may change. Only {@link #conjuncts} takes
+ * no condition at all (a select without a WHERE).
  */
 public final class Conditions {
 
