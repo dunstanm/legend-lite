@@ -57,6 +57,9 @@ final class Runs {
     private final Duration deadline;
     private final Scheduler scheduler;
     private final Set<RunControl> inside = ConcurrentHashMap.newKeySet();
+    /** Set by the server's stop ({@link #stopping}), before it walks the runs inside: a run begun after it is stopped
+     *  as it begins. */
+    private volatile boolean stopped;
     private final Gone gone;
 
     Runs(Duration deadline, Scheduler scheduler) throws IOException {
@@ -75,8 +78,11 @@ final class Runs {
         gone.close();
     }
 
-    /** The server stops, its wait for the requests inside run out: every run still inside is stopped. */
+    /** The server stops, its wait for the requests inside run out: every run still inside is stopped, and so is one
+     *  that begins from here on ({@link #begin}: a request that was still planning as the server stopped; the audit of
+     *  PR #298, should-fix 5, 2026-12-15: it was handed a control nothing stopped, and ran to its end). */
     void stopping() {
+        stopped = true;
         for (RunControl run : inside) {
             stop(run, RunControl.Reason.STOPPING);
         }
@@ -129,6 +135,10 @@ final class Runs {
         });
         RunControl control = new RunControl(expiry);
         inside.add(control);
+        if (stopped) {
+            // read after the run is among those inside: the stop's walk saw it there, or this reads the stop's mark
+            stop(control, RunControl.Reason.STOPPING);
+        }
         expiry.stopIn(control, deadline);
         Runnable unwatched = gone.watch(channelled.getChannel(), control);
         return new Run(control, () -> {
