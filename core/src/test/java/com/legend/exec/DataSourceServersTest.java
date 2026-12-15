@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -186,7 +187,7 @@ class DataSourceServersTest {
     @Test
     void aMariaDbAnswerIsReadAsACursor_aLateRaiseArrivingTypedAfterItsFirstRows() throws Exception {
         var backend = TestBackends.of(DatabaseType.MariaDB);
-        try (java.sql.Connection c = backend.open(); java.sql.Statement s = c.createStatement()) {
+        try (Sessions.Session c = backend.openSession(); Fixture s = Fixture.on(c)) {
             // 10,000 generated rows, which no model's data says; row 5,000's divisor zero: lite's guarded division
             // raises there, past the first fetch's 1,000 rows
             s.execute("CREATE OR REPLACE TABLE LATE (ID BIGINT NOT NULL PRIMARY KEY, D BIGINT NOT NULL)"
@@ -218,10 +219,9 @@ class DataSourceServersTest {
             }
         };
         com.legend.error.DataError raised;
-        try (java.sql.Connection c = backend.open()) {
+        try (Sessions.Session c = backend.openSession()) {
             raised = org.junit.jupiter.api.Assertions.assertThrows(com.legend.error.DataError.class, () ->
-                    PlanRunner.stream(plan, Map.of(), PlanSessions.of(com.legend.testbackend.TestSessions.over(c)),
-                            counting, java.util.UUID.randomUUID()));
+                    PlanRunner.stream(plan, Map.of(), PlanSessions.of(c), counting, java.util.UUID.randomUUID()));
         }
         assertEquals(com.legend.error.ErrorKind.DIVIDE_BY_ZERO, raised.kind(), raised.getMessage());
         assertTrue(reached[0] >= 1_000 && reached[0] < 5_000,
@@ -267,28 +267,26 @@ class DataSourceServersTest {
             public void end() {
             }
         };
-        try (java.sql.Connection c = backend.open()) {
-            try (java.sql.Statement s = c.createStatement()) {
-                // 10,000 generated rows, which no model's data says, the session's own (gone with it); row 5,000's
-                // divisor zero: the division raises there, past the first fetch's 1,000 rows (unquoted, as lite's SQL
-                // names it)
-                s.execute("CREATE TEMPORARY TABLE LATE AS SELECT CAST(g AS BIGINT) AS ID, CAST(CASE WHEN g = 5000"
-                        + " THEN 0 ELSE 1 END AS BIGINT) AS D FROM generate_series(1, 10000) AS g");
-            }
+        try (Sessions.Session c = backend.openSession()) {
+            // 10,000 generated rows, which no model's data says, the session's own (gone with it); row 5,000's
+            // divisor zero: the division raises there, past the first fetch's 1,000 rows (unquoted, as lite's SQL
+            // names it)
+            Fixture.on(c).execute("CREATE TEMPORARY TABLE LATE AS SELECT CAST(g AS BIGINT) AS ID, CAST(CASE WHEN g = 5000"
+                    + " THEN 0 ELSE 1 END AS BIGINT) AS D FROM generate_series(1, 10000) AS g");
             com.legend.error.DataError raised = org.junit.jupiter.api.Assertions.assertThrows(
                     com.legend.error.DataError.class, () -> PlanRunner.stream(late, Map.of(),
-                            PlanSessions.of(com.legend.testbackend.TestSessions.over(c)), counting,
-                            java.util.UUID.randomUUID()));
+                            PlanSessions.of(c), counting, java.util.UUID.randomUUID()));
             assertEquals(com.legend.error.ErrorKind.DIVIDE_BY_ZERO, raised.kind(), raised.getMessage());
             assertTrue(reached[0] >= 1_000 && reached[0] < 5_000,
                     "the rows before the raise reached the sink, read a fetch at a time: " + reached[0]);
-            assertTrue(c.getAutoCommit(), "the read's own transaction ended, the session handed back in autocommit");
+            assertFalse(com.legend.testbackend.TestSessions.transactionOpen(c),
+                    "the read's own transaction ended, the session handed back in autocommit");
 
             reached[0] = 0;
-            PlanRunner.stream(whole, Map.of(), PlanSessions.of(com.legend.testbackend.TestSessions.over(c)), counting,
-                    java.util.UUID.randomUUID());
+            PlanRunner.stream(whole, Map.of(), PlanSessions.of(c), counting, java.util.UUID.randomUUID());
             assertEquals(10_000, reached[0], "a whole read after the failed one, on the same session");
-            assertTrue(c.getAutoCommit(), "the whole read's transaction committed, the session in autocommit");
+            assertFalse(com.legend.testbackend.TestSessions.transactionOpen(c),
+                    "the whole read's transaction committed, the session in autocommit");
         }
     }
 

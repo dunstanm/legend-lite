@@ -42,6 +42,12 @@ public interface DatabaseConnector {
         throw new com.legend.error.NotImplementedException("no in-memory instance of database type '" + type() + "'");
     }
 
+    /** {@link #openPrivate}'s instance as a session, owned: closing it closes the instance. A database read through a
+     *  library of its own gives its own session (DuckDB's, through its C library: {@code DuckDbConnector}). */
+    default Sessions.Session privateSession(com.legend.executionplan.ExecutionPlan.@com.legend.base.Nullable DatabaseSettings settings) throws SQLException {
+        return Sessions.owned(openPrivate(settings));
+    }
+
     /** {@code settings} refused by name for a database whose instance takes none where it is opened: only a target
      *  that declares none opens it. */
     static void noSettings(com.legend.executionplan.DatabaseType type, com.legend.executionplan.ExecutionPlan.@com.legend.base.Nullable DatabaseSettings settings) {
@@ -138,9 +144,9 @@ public interface DatabaseConnector {
         return false;
     }
 
-    /** The driver's properties that open a kept file ({@link #keepsFiles}) read-write where {@code writable}, else
-     *  read-only: the holder's and every session's beside it, which must be the same mode. */
-    default java.util.Properties keptFileAccess(boolean writable) {
+    /** A kept file's holder ({@link #keepsFiles}): the database file {@code path} opened read-write where
+     *  {@code writable}, else read-only, whose engine every session beside it shares ({@link Keeper.Holder}). */
+    default Keeper.Holder keepFile(String path, boolean writable) {
         throw new IllegalStateException(type() + " keeps no database file open across sessions (keepsFiles)");
     }
 

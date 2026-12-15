@@ -21,6 +21,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -121,7 +122,8 @@ class ConnectorsTest {
         Function<String, String> server = prefix -> spec instanceof ConnectionSpecification.StaticDatasource s
                 ? "url " + prefix + s.host() + ":" + s.port() + "/" + s.database() : refused;
         return switch (type) {
-            case DuckDB -> fileOrHeld.apply("jdbc:duckdb:");
+            // its file by path: read through its C library, no JDBC URL (the serving path's phase 6, 2026-12-15)
+            case DuckDB -> fileOrHeld.apply("");
             case SQLite -> fileOrHeld.apply("jdbc:sqlite:");
             case H2 -> switch (spec) {
                 case ConnectionSpecification.LocalFile f -> "url jdbc:h2:file:" + f.path();
@@ -240,9 +242,19 @@ class ConnectorsTest {
                 // its private instance is a session of its own database, whose errors carry their raise: no read-back
                 // declared by any target (the plan's since C2, 2026-11-12), so the seam reads nothing back after a
                 // failure (JdbcStatements.held)
-                try (Connection c = Connectors.of(com.legend.planner.ConnectionPlans.type(type)).openPrivate(
-                        com.legend.testbackend.TestBackends.settings(type))) {
-                    assertSame(Connectors.of(com.legend.planner.ConnectionPlans.type(type)), Connectors.of(c));
+                DatabaseConnector connector = Connectors.of(com.legend.planner.ConnectionPlans.type(type));
+                if (type == DatabaseType.DuckDB) {
+                    // DuckDB's is read through its C library (the serving path's phase 6, 2026-12-15): a session with no
+                    // JDBC connection, and a JDBC one refused by name
+                    try (Sessions.Session s = connector.privateSession(com.legend.testbackend.TestBackends.settings(type))) {
+                        assertNotNull(DuckDbSessions.duckOf(s));
+                    }
+                    assertThrows(IllegalStateException.class,
+                            () -> connector.openPrivate(com.legend.testbackend.TestBackends.settings(type)));
+                    continue;
+                }
+                try (Connection c = connector.openPrivate(com.legend.testbackend.TestBackends.settings(type))) {
+                    assertSame(connector, Connectors.of(c));
                     assertNull(JdbcStatements.held(c, new SessionState(), new java.sql.SQLException("the statement's")));
                 }
             } else {

@@ -15,8 +15,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Connection;
-import java.sql.Statement;
 import java.time.Duration;
 import java.util.Map;
 
@@ -46,8 +44,8 @@ class EdgeRunStopTest {
     static void setUp() throws Exception {
         dir = Files.createTempDirectory("edge-run-stop");
         Path database = dir.resolve("slow.duckdb");
-        try (Connection c = com.legend.testbackend.TestBackends.platformFile(database);
-                Statement s = c.createStatement()) {
+        try (com.legend.exec.Sessions.Session c = com.legend.testbackend.TestBackends.platformFileSession(database);
+                com.legend.testbackend.Fixture s = com.legend.testbackend.Fixture.on(c)) {
             // one generated table, which no model's data can say (the fixtures' census, FixtureWriteCensusTest)
             s.execute("CREATE TABLE T AS SELECT CAST(i AS BIGINT) AS ID, 'a' || CAST(i AS VARCHAR) AS NAME"
                     + " FROM range(1000000) t(i)");

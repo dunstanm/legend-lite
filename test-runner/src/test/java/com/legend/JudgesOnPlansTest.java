@@ -127,7 +127,7 @@ class JudgesOnPlansTest {
                             new com.legend.model.ImportScope(List.of()), ctx)), "s::RT",
                             // a session per judge (isolated BOTH; the orchestrator's ruling of 2026-11-17): the
                             // connection's test data is a load each judge's plan makes on its own session
-                            new com.legend.exec.SessionSource.Fresh(backend::open), new AssertListener() {
+                            new com.legend.exec.SessionSource.Fresh(backend::openSession), new AssertListener() {
                                 @Override
                                 public void verdict(String assertName, boolean pass,
                                         @com.legend.base.Nullable String detail) {
@@ -177,7 +177,7 @@ class JudgesOnPlansTest {
                     () -> TestExecution.runProgram(Compiler.queryResolved(ctx, Compiler.resolveQuery(
                             ((com.legend.protocol.spec.LambdaFunction) parsed).body(),
                             new com.legend.model.ImportScope(List.of()), ctx)), "s::RT",
-                            new com.legend.exec.SessionSource.Fresh(com.legend.testbackend.TestBackends.platform()::open),
+                            new com.legend.exec.SessionSource.Fresh(com.legend.testbackend.TestBackends.platform()::openSession),
                             null, com.legend.testexec.NoEdgeRun.NONE,
                             ExecuteOptions.NONE.withJudgeMode(com.legend.testplan.PlanningOptions.JudgeMode.BOTH)));
             // lite's own sentence, both judges' (the user's judge model, 2026-11-17)

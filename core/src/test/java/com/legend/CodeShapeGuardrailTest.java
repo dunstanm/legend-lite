@@ -106,6 +106,9 @@ class CodeShapeGuardrailTest {
             // 2026-11-10, the A checkpoint's tenets audit (2): the session's checked target's connector, learned at
             // check as the driver's decoding is, whose facts (a transaction taken, an error aborting it) a run acts on
             "JdbcStatements.declared",
+            // 2026-12-14, the serving path's step 8 (PR #276): the same two facts in JdbcStatements' twin over DuckDB's
+            // C library, learned at check as they are there
+            "DuckDbStatements.driver", "DuckDbStatements.declared",
             "Lowerer.dbTimeZone",
             // 2026-11-08, the plan-as-data design's step 3 (docs/PLAN_AS_DATA_2026_11_07.md 2.8): the open program's end, set once when the program ends (its reads refused after it), and the
             // test run's handing of the program's reader to the judges, once at the first callback

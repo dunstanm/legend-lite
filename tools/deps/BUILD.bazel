@@ -30,9 +30,13 @@ genquery(
 # THE SERVER'S JARS (the serving path's step 1, 2026-12-12): every external jar the shipped server reaches --
 # //core:server, the one artifact that carries a network server. CoreClosureTest holds it to the drivers and the
 # server's five (Jetty's core and slf4j's API), named, and holds those five out of every planner's closure below.
+# DuckDB's library (//duckdb:library) is left out with the jar it is taken from: a file the server carries beside its
+# jar and loads by path, on no class path (the serving path's step 8f, 2026-12-14; //core:drivers holds no DuckDB jar,
+# CoreClosureTest.DRIVER_JARS).
 genquery(
     name = "server_closure",
-    expression = "kind(\"jvm_import|java_import\", deps(//core:server) except deps(//tools/nullaway:nullaway))",
+    expression = "kind(\"jvm_import|java_import\", deps(//core:server) except deps(//tools/nullaway:nullaway)"
+                 + " except deps(//duckdb:library))",
     opts = ["--noimplicit_deps"],
     scope = ["//core:server"],
 )

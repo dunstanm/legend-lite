@@ -1323,8 +1323,9 @@ class SystemArchitectureTest {
     /** The open types a run may take, each named for what it is: receivers that decide nothing the run does (the
      *  answer's rows, the verdicts: {@code theListenerIsOutputOnly}; the stream an answer is written to), the edge's
      *  extension point, referee and data marker (the compatibility mode's, G5: every {@code Extension} is a record,
-     *  {@code PlanTypesAreDataTest}), the host's connection (a resource, as a data source is), and a session, which exec
-     *  alone makes ({@code onlyTheSeamMakesSessions}). */
+     *  {@code PlanTypesAreDataTest}), the host's connection (a resource, as a data source is: its opener answers a session
+     *  exec's makers made since the serving path's step 8, 2026-12-14, PR #276), and a session, which exec alone makes
+     *  ({@code onlyTheSeamMakesSessions}). */
     static final java.util.Set<Class<?>> CALLER_INTERFACES = java.util.Set.of(
             com.legend.result.ResultSink.class, com.legend.testexecutionplan.AssertListener.class,
             java.io.Writer.class, java.io.OutputStream.class,
@@ -2097,7 +2098,10 @@ class SystemArchitectureTest {
             java.util.Map.entry("com.legend.exec.Keeper.KINDS", StaticKind.RESOURCE),
             java.util.Map.entry("com.legend.exec.Keeper.LIMITS", StaticKind.RESOURCE),
             // 2026-12-13, PR #276's step 6 (a budget per engine): each in-process database's spill folder numbered, and
-            // how many ways their memory is shared (a server's queries at once, set where it starts; none in a test)
+            // how many ways their memory is shared (a server's queries at once, set where it starts; none in a test);
+            // the keeper numbers them (Keeper.spillFolder), for the one in-process database that spills (the row named
+            // DuckDB's connector while the counter stood there, PR #276's step 8; the serving path's phase 6,
+            // 2026-12-15, reads it from the keeper, so the row names where the field is)
             java.util.Map.entry("com.legend.exec.Keeper.SPILLS", StaticKind.RESOURCE),
             // 2026-12-13, PR #276's step 6 (the pool for server databases): each server database's pool of connections,
             // by its URL, its idle ones and how many are open

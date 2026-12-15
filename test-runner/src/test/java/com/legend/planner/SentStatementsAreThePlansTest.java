@@ -53,8 +53,8 @@ class SentStatementsAreThePlansTest {
                         q.withParameters()).executionPlan("s::RT");
                 List<String> planned = ordered(plan);
                 List<String> sent = new ArrayList<>();
-                try (Connection c = RecordingConnection.wrap(TestBackends.of(type).open(), sent)) {
-                    PlanCases.write(plan, com.legend.testbackend.TestSessions.over(c), q.values(),
+                try (com.legend.exec.Sessions.Session owner = TestBackends.of(type).openSession()) {
+                    PlanCases.write(plan, com.legend.testbackend.TestSessions.recording(owner, sent), q.values(),
                             PlanCases.Written.JSON::writer);
                 } catch (com.legend.error.DataError refused) {
                     // a value finer than its slot keeps, refused by the statement's own raise, which was sent as the
@@ -84,8 +84,9 @@ class SentStatementsAreThePlansTest {
             ExecutionPlan.Keyed keyed = (ExecutionPlan.Keyed) plan.root();
             assertFalse(keyed.body().regions().isEmpty(), type + ": a keyed body has its per-key regions");
             List<String> sent = new ArrayList<>();
-            try (Connection c = RecordingConnection.wrap(TestBackends.of(type).open(), sent)) {
-                PlanCases.write(plan, com.legend.testbackend.TestSessions.over(c), Map.of(), PlanCases.Written.JSON::writer);
+            try (com.legend.exec.Sessions.Session owner = TestBackends.of(type).openSession()) {
+                PlanCases.write(plan, com.legend.testbackend.TestSessions.recording(owner, sent), Map.of(),
+                        PlanCases.Written.JSON::writer);
             }
             List<String> head = sent.subList(0, sent.size() - 1);
             List<String> planned = targetTexts(keyed.keys().target());
@@ -136,12 +137,13 @@ class SentStatementsAreThePlansTest {
             ExecutionPlan.Effect effect = new ExecutionPlan.Effect(ExecutionPlan.Sql.of(drop, target), null);
             List<String> sent = new ArrayList<>();
             List<List<Object>> rows = new ArrayList<>();
-            try (Connection c = RecordingConnection.wrap(b.open(), sent)) {
+            try (com.legend.exec.Sessions.Session owner = b.openSession()) {
                 com.legend.exec.ProgramRunner.run(new com.legend.exec.ProgramRunner.Program(List.of(), List.of(
                         new com.legend.exec.ProgramRunner.Node(load, null),
                         new com.legend.exec.ProgramRunner.Node(result, null),
                         new com.legend.exec.ProgramRunner.Node(effect, null))), Map.of(),
-                        com.legend.exec.PlanSessions.acquired(com.legend.testbackend.TestSessions.over(c), target),
+                        com.legend.exec.PlanSessions.acquired(
+                                com.legend.testbackend.TestSessions.recording(owner, sent), target),
                         DataStores.resources(dir), (id, open) -> {
                             throw new IllegalStateException("no callback in this program");
                         }, sink(rows), java.util.UUID.randomUUID());
@@ -183,8 +185,9 @@ class SentStatementsAreThePlansTest {
                 Set<String> planned = texts(com.legend.testexecutionplan.TestPlanJson.write(plan));
                 List<String> sent = new ArrayList<>();
                 List<String> verdicts = new ArrayList<>();
-                try (Connection c = RecordingConnection.wrap(b.open(), sent)) {
-                    com.legend.testdoor.TestExecution.runBody(plan, com.legend.testbackend.TestSessions.over(c),
+                try (com.legend.exec.Sessions.Session owner = b.openSession()) {
+                    com.legend.testdoor.TestExecution.runBody(plan,
+                            com.legend.testbackend.TestSessions.recording(owner, sent),
                             (name, pass, detail) -> verdicts.add(pass + " " + detail), com.legend.testexec.NoEdgeRun.NONE, options, null);
                 }
                 assertEquals(List.of("true null"), verdicts, b.name() + " " + judge);

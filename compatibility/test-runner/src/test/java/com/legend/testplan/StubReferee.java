@@ -18,19 +18,31 @@ import java.util.List;
  *  connection beneath the session (its own file since phase 4.4, 2026-12-15: {@code BodyRouterParityTest}'s own
  *  class until then). */
 final class StubReferee implements com.legend.compat.SqlReplayReferee {
-    private final Connection c;
+    /** The body's session, and the JDBC connection beneath it: none where its database is read through a library
+     *  of its own (DuckDB's C library, the serving path's phase 6, 2026-12-15), where the golden is replayed on the
+     *  connection beneath it by the test side, its cells the database's own text
+     *  ({@code TestSessions.refereeTexts}). */
+    private final com.legend.exec.Sessions.Session session;
+    private final @com.legend.base.Nullable Connection c;
 
-    private StubReferee(Connection c) {
+    private StubReferee(com.legend.exec.Sessions.Session session, @com.legend.base.Nullable Connection c) {
+        this.session = session;
         this.c = c;
     }
 
     /** The stub over the body's own session: the connection beneath it, asked of the test side. */
     static StubReferee on(com.legend.exec.Sessions.Session session) {
-        return new StubReferee(com.legend.testbackend.TestSessions.connectionOf(session));
+        return new StubReferee(session, com.legend.testbackend.TestSessions.onJdbc(session)
+                ? com.legend.testbackend.TestSessions.connectionOf(session) : null);
     }
 
     @Override
     public RefereeRows rows(String sql) {
+        if (c == null) {
+            // (no witness here asks the generator's fetch entries: the class's note)
+            throw new IllegalStateException("the stub referee's typed rows are a JDBC driver's objects and type"
+                    + " codes: this session has no JDBC connection beneath it");
+        }
         try (Statement st = c.createStatement(); ResultSet rs = st.executeQuery(sql)) {
             int n = rs.getMetaData().getColumnCount();
             List<String> labels = new ArrayList<>();
@@ -58,6 +70,20 @@ final class StubReferee implements com.legend.compat.SqlReplayReferee {
             @com.legend.base.Nullable String mappingFqn, @com.legend.base.Nullable String rootClassFqn,
             ReplayFacts facts, com.legend.compat.Appeal.Enums enums) {
         List<String> golden = new ArrayList<>();
+        if (c == null) {
+            try {
+                for (List<String> row : com.legend.testbackend.TestSessions.refereeTexts(session, goldenSql)) {
+                    List<String> cells = new ArrayList<>();
+                    for (String cell : row) {
+                        cells.add(String.valueOf(cell));
+                    }
+                    golden.add(String.join("|", cells));
+                }
+            } catch (com.legend.error.DataError e) {
+                return RowVerdict.declined("golden execution: " + e.getMessage());
+            }
+            return compared(golden, ours);
+        }
         try (Statement st = c.createStatement(); ResultSet rs = st.executeQuery(goldenSql)) {
             int n = rs.getMetaData().getColumnCount();
             while (rs.next()) {
@@ -70,6 +96,10 @@ final class StubReferee implements com.legend.compat.SqlReplayReferee {
         } catch (java.sql.SQLException e) {
             return RowVerdict.declined("golden execution: " + e.getMessage());
         }
+        return compared(golden, ours);
+    }
+
+    private static RowVerdict compared(List<String> golden, com.legend.testexecutionplan.TypedSide ours) {
         List<String> mine = new ArrayList<>();
         for (com.legend.testexecutionplan.Row r : ours.rows()) {
             List<String> cells = new ArrayList<>();

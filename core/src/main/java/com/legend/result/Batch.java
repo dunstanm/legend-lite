@@ -258,6 +258,76 @@ public final class Batch {
             size++;
         }
 
+        // ---- the columnar fill (the serving path's phase 6, 2026-12-15): a session that holds its rows a column at
+        // a time (DuckDB's chunk, read through its C library) writes each column's buffers whole, for rows from the
+        // first of a builder no row was added to, then says how many rows they are ({@link #filled}). A cell the
+        // buffers do not hold (a carrier; a value past its buffer's width) is put at its row ({@link #setCellAt}).
+
+        /** Column {@code column}'s values' buffer, the caller's to write from its first row: eight little-endian
+         *  bytes a cell of an Integer, a Float or a timestamp column, sixteen of a decimal's. */
+        public byte[] values(int column) {
+            return switch (vectors[column]) {
+                case Longs v -> v.values;
+                case Doubles v -> v.values;
+                case Timestamps v -> v.values;
+                case Decimals v -> v.values;
+                default -> throw new IllegalStateException("column '" + columns.get(column).name()
+                        + "' holds its cells in no buffer of fixed width");
+            };
+        }
+
+        /** A Boolean column's bits, the caller's to write from its first row (a bit a cell, all clear). */
+        public byte[] bits(int column) {
+            return ((Booleans) vectors[column]).bits;
+        }
+
+        /** Column {@code column}'s validity bitmap for a column of {@code nulls} null cells (one or more), every bit
+         *  set: the caller clears each null cell's. */
+        public byte[] validity(int column, int nulls) {
+            Vector v = vectors[column];
+            if (nulls < 1 || v.validity != null) {
+                throw new IllegalStateException("a column's validity is written once, for a column that has a null");
+            }
+            byte[] bits = new byte[(capacity + 7) >>> 3];
+            Arrays.fill(bits, (byte) 0xFF);
+            v.validity = bits;
+            v.nullCount = nulls;
+            return bits;
+        }
+
+        /** A text column's ends, the caller's to write: {@code capacity + 1} little-endian int32s, the first 0, cell
+         *  {@code i}'s bytes ending at the {@code i + 1}-th (a null cell's where the cell before it ends). */
+        public byte[] offsets(int column) {
+            return ((Utf8) vectors[column]).offsets;
+        }
+
+        /** A text column's bytes, the caller's to write: a buffer of at least {@code bytes}, every one of which the
+         *  column's cells use. */
+        public byte[] text(int column, int bytes) {
+            Utf8 v = (Utf8) vectors[column];
+            if (v.data.length < bytes) {
+                v.data = new byte[bytes];
+            }
+            v.used = bytes;
+            return v.data;
+        }
+
+        /** Row {@code row}'s cell of column {@code column} as its carrier ({@link #setCell}'s, at a row the caller
+         *  names): a null cell of a column whose validity the caller did not write, or a cell its buffer does not
+         *  hold. */
+        public void setCellAt(int column, int row, @com.legend.base.Nullable Object cell) {
+            vectors[column].set(row, cell, columns.get(column));
+        }
+
+        /** The columns hold {@code rows} rows, written whole: the batch's size. */
+        public void filled(int rows) {
+            if (built || size != 0 || rows < 0 || rows > capacity) {
+                throw new IllegalStateException("columns written whole hold the batch's rows from its first, up to its"
+                        + " capacity " + capacity + ": " + rows + " rows after " + size);
+            }
+            size = rows;
+        }
+
         public int size() {
             return size;
         }

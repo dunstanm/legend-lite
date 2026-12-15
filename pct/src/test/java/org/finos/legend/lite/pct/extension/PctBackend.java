@@ -105,7 +105,8 @@ public final class PctBackend {
         }
         // the lane's rule as exec's data (2026-11-09, the user's question "why do we have any callbacks?": a function of
         // this harness's chose the session inside the run until then)
-        return com.legend.exec.PlanSessions.lane(held(backend), backend::openSystem);
+        return com.legend.exec.PlanSessions.lane(held(backend),
+                com.legend.testbackend.TestSessions.opening(backend::openSystem));
     }
 
     /**
@@ -126,12 +127,14 @@ public final class PctBackend {
         }
         if (backend.inProcess()) {
             // PCT's plans are the edge's, so each fresh session is the edge's database (the audit's J22)
-            return new com.legend.exec.SessionSource.Fresh(() -> backend.open(com.legend.edge.PureText.ENGINE_CONNECTION_DATA));
+            return new com.legend.exec.SessionSource.Fresh(
+                    () -> backend.openSession(com.legend.edge.PureText.ENGINE_CONNECTION_DATA));
         }
         // the lane's rule as exec's data (as planSessions's): the held session where the backend holds one, else a new
         // system session per query
         com.legend.exec.Sessions.@com.legend.base.Nullable Session held = held(backend);
-        return held == null ? new com.legend.exec.SessionSource.Fresh(backend::openSystem)
+        return held == null ? new com.legend.exec.SessionSource.Fresh(
+                com.legend.testbackend.TestSessions.opening(backend::openSystem))
                 : com.legend.exec.SessionSource.given(held);
     }
 

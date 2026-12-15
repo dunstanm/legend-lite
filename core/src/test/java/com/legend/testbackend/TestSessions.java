@@ -122,10 +122,60 @@ public final class TestSessions {
     private static final Map<Object, DatabaseType> TYPES =
             java.util.Collections.synchronizedMap(new WeakHashMap<>());
 
+    /** The backend's own acts for {@code session}, where it has no JDBC connection beneath it
+     *  ({@link TestBackend#ownSessions}); null for a JDBC session. */
+    private static TestBackend.@com.legend.base.Nullable OwnSessions own(Sessions.Session session) {
+        DatabaseType type = TYPES.get(Sessions.identity(session));
+        if (type == null) {
+            return null;
+        }
+        TestBackend.OwnSessions own = TestBackends.of(type).ownSessions();
+        return own != null && own.isOne(session) ? own : null;
+    }
+
+    /** {@code made}, a session over {@code from}'s database, as one of {@code from}'s type. */
+    private static Sessions.Session typed(Sessions.Session made, Sessions.Session from) {
+        TYPES.put(Sessions.identity(made), typeOf(from));
+        return made;
+    }
+
+    /** A host's {@link Sessions.Opener} over a test's own connections: each session it opens OWNS a new connection
+     *  of them ({@link #owning}). */
+    public static Sessions.Opener opening(Connections connections) {
+        return () -> owning(connections.open());
+    }
+
+    /** A test's own connections, each one new. */
+    @FunctionalInterface
+    public interface Connections {
+        Connection open() throws java.sql.SQLException;
+    }
+
+    /** The rows {@code sql} answers beneath {@code session}, a session read through its database's own library
+     *  ({@link #onJdbc} is false of it): each cell the database's own text, read as a referee reads, outside the
+     *  body's run ({@code TestBackend.OwnSessions.refereeTexts}). */
+    public static java.util.List<java.util.List<String>> refereeTexts(Sessions.Session session, String sql) {
+        TestBackend.OwnSessions own = own(session);
+        if (own == null) {
+            throw new IllegalStateException("a referee reads a JDBC session by its connection (connectionOf)");
+        }
+        return own.refereeTexts(session, sql);
+    }
+
+    /** Whether a JDBC connection is beneath {@code session}: false for one on its database's own library (DuckDB's),
+     *  whose statements a test sends on the session itself ({@link Fixture}). */
+    public static boolean onJdbc(Sessions.Session session) {
+        return own(session) == null;
+    }
+
     /** The connection beneath {@code session} (or any view of it), for a session this class made; a session it did
-     *  not make is refused by name. */
+     *  not make, and one with no JDBC connection beneath it, is refused by name. */
     public static Connection connectionOf(Sessions.Session session) {
         Connection c = OF.get(Sessions.identity(session));
+        if (c == null && own(session) != null) {
+            throw new IllegalStateException("this session's database is read through a library of its own: there is"
+                    + " no JDBC connection beneath it (send a test's statements on the session: Fixture)");
+        }
         if (c == null) {
             throw new IllegalStateException("no connection is known beneath this session: the test side knows the"
                     + " sessions it made (TestSessions.over, TestSessions.owning), not the product's own");
@@ -142,12 +192,20 @@ public final class TestSessions {
      * until exec keeps a record of a run itself, the serving path's plan, 2.1).
      */
     public static Sessions.Session recording(Sessions.Session session, java.util.List<String> into) {
+        TestBackend.OwnSessions own = own(session);
+        if (own != null) {
+            return typed(own.recording(session, into, false), session);
+        }
         return watching(session, RecordingConnection.wrap(connectionOf(session), into), false);
     }
 
     /** {@link #recording}, the recording session OWNING the connection: closing it closes {@code session}'s
      *  connection (a runner's session source, which closes what it opened). */
     public static Sessions.Session recordingOwned(Sessions.Session session, java.util.List<String> into) {
+        TestBackend.OwnSessions own = own(session);
+        if (own != null) {
+            return typed(own.recording(session, into, true), session);
+        }
         return watching(session, RecordingConnection.wrap(connectionOf(session), into), true);
     }
 
@@ -155,29 +213,33 @@ public final class TestSessions {
      *  ({@link RowCountingConnection}); a session of its own, as {@link #recording}'s; closing it closes nothing. */
     public static Sessions.Session countingRows(Sessions.Session session,
             java.util.concurrent.atomic.AtomicInteger fetched) {
+        TestBackend.OwnSessions own = own(session);
+        if (own != null) {
+            return typed(own.countingRows(session, fetched), session);
+        }
         return watching(session, RowCountingConnection.wrap(connectionOf(session), fetched), false);
     }
 
-    /** An opener of recording sessions' connections for a source that opens its own ({@code SessionSource.Fresh}):
-     *  each connection {@code opener} opens, {@code setup}'s statements sent on it first (unrecorded: the test's own
-     *  fixture), then every statement sent on it appended to {@code into}. */
+    /** An opener of recording sessions for a source that opens its own ({@code SessionSource.Fresh}): each session
+     *  {@code opener} opens (a backend's: {@link TestBackend#openSession}), {@code setup}'s statements sent on it
+     *  first (unrecorded: the test's own fixture), then every statement the product sends on it appended to
+     *  {@code into}. */
     public static Sessions.Opener recordingOpener(Sessions.Opener opener, Setup setup, java.util.List<String> into) {
         return () -> {
-            Connection c = opener.open();
-            try (java.sql.Statement s = c.createStatement()) {
-                setup.send(s::execute);
-            }
-            return RecordingConnection.wrap(c, into);
+            Sessions.Session opened = opener.open();
+            Fixture fixture = Fixture.on(opened);
+            setup.send(fixture::execute);
+            return recordingOwned(opened, into);
         };
     }
 
-    /** A fresh connection's setup, sent before the connection is recorded ({@link #recordingOpener}). */
+    /** A fresh session's setup, sent before the session is recorded ({@link #recordingOpener}). */
     @FunctionalInterface
     public interface Setup {
         void send(Sender to) throws java.sql.SQLException;
     }
 
-    /** Where a setup's statements go: the fresh connection, by its driver. */
+    /** Where a setup's statements go: the fresh session. */
     @FunctionalInterface
     public interface Sender {
         void execute(String sql) throws java.sql.SQLException;
@@ -205,6 +267,11 @@ public final class TestSessions {
      * for it.
      */
     public static void begin(Sessions.Session session) {
+        TestBackend.OwnSessions own = own(session);
+        if (own != null) {
+            own.begin(session);
+            return;
+        }
         try {
             connectionOf(session).setAutoCommit(false);
         } catch (java.sql.SQLException e) {
@@ -214,6 +281,11 @@ public final class TestSessions {
 
     /** The case's transaction ({@link #begin}) rolled back and ended: the session commits each statement again. */
     public static void rollback(Sessions.Session session) {
+        TestBackend.OwnSessions own = own(session);
+        if (own != null) {
+            own.rollback(session);
+            return;
+        }
         try {
             Connection c = connectionOf(session);
             c.rollback();
@@ -223,9 +295,29 @@ public final class TestSessions {
         }
     }
 
+    /** The case's transaction ({@link #begin}) committed and ended: the session commits each statement again. */
+    public static void commit(Sessions.Session session) {
+        TestBackend.OwnSessions own = own(session);
+        if (own != null) {
+            own.commit(session);
+            return;
+        }
+        try {
+            Connection c = connectionOf(session);
+            c.commit();
+            c.setAutoCommit(true);
+        } catch (java.sql.SQLException e) {
+            throw new IllegalStateException("the case's transaction could not be committed", e);
+        }
+    }
+
     /** Whether a transaction is open on {@code session}: a case's ({@link #begin}), or one a run left behind (which a
      *  test of the run's own transaction asserts is never so). */
     public static boolean transactionOpen(Sessions.Session session) {
+        TestBackend.OwnSessions own = own(session);
+        if (own != null) {
+            return own.transactionOpen(session);
+        }
         try {
             return !connectionOf(session).getAutoCommit();
         } catch (java.sql.SQLException e) {

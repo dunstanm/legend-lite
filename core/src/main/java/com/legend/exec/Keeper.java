@@ -7,7 +7,6 @@ import com.legend.base.Nullable;
 import com.legend.base.RunControl;
 
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayDeque;
@@ -256,8 +255,8 @@ final class Keeper {
 
     // ------------------------------------------------------------------------- policy 1: a database file
 
-    /** Each kept file by its URL, as its connection names it: two spellings of one file (a relative path and an
-     *  absolute one) are two entries on one database, and the driver refuses the second's connection where its mode
+    /** Each kept file by its path, as its connection names it: two spellings of one file (a relative path and an
+     *  absolute one) are two entries on one database, and the database refuses the second's holder where its mode
      *  differs, the run's failure. An entry stays when its holder closes (an empty state): a file a server reads is one
      *  of the few its runtimes name (the round 9 audit's nits). */
     private static final ConcurrentHashMap<String, KeptFile> FILES = new ConcurrentHashMap<>();
@@ -265,7 +264,7 @@ final class Keeper {
     /** A file's state: its holder (null: none open), whether the holder is read-write, the sessions open on it or
      *  opening, when its last session closed (nanoseconds, {@link System#nanoTime}), and whether its holder is being
      *  opened or closed (outside the guard, by one thread: no other acts on the holder until it is done). */
-    record State(@Nullable Connection holder, boolean writable, int sessions, long idleSince, boolean changing) {
+    record State(@Nullable Holder holder, boolean writable, int sessions, long idleSince, boolean changing) {
         static final State NONE = new State(null, false, 0, 0L, false);
 
         State sessions(int delta) {
@@ -274,7 +273,7 @@ final class Keeper {
         }
 
         /** The holder now {@code holder}, its change done. */
-        State held(@Nullable Connection holder, boolean writable) {
+        State held(@Nullable Holder holder, boolean writable) {
             return new State(holder, writable, sessions, System.nanoTime(), false);
         }
 
@@ -297,24 +296,37 @@ final class Keeper {
 
     /** A session's place on a file, taken in its turn: the mode its connection opens in, and, where this session opens
      *  the file's holder first ({@code opens}), the holder it closes before that (one in the other mode that no
-     *  session used), or null. */
-    private record Place(boolean writable, boolean opens, @Nullable Connection closing) {
+     *  session used), or null; where it joins a holder open already, that holder ({@code joined}), which stays open
+     *  while the place is held. */
+    private record Place(boolean writable, boolean opens, @Nullable Holder closing, @Nullable Holder joined) {
     }
 
-    /** A session's own connection to a kept file: closing it closes the connection and returns the session's place
-     *  (once). */
+    /** A kept file's holder (D27): the file opened in one mode by its connector ({@link DatabaseConnector#keepFile}),
+     *  through its database's own library (the serving path's phase 6, 2026-12-15: DuckDB's, through its C library;
+     *  until then a JDBC connection the driver's properties opened). Each session on the file is a session of its own
+     *  beside it ({@link #connect}), sharing its engine; closing the holder lets the file go. A failure of either is a
+     *  {@link com.legend.error.DataError}. */
+    interface Holder {
+        /** A session of its own on the held file, owned: closing it closes its connection alone. */
+        Sessions.Session connect();
+
+        /** The file let go (a database's close checkpoints it). */
+        void close();
+    }
+
+    /** A session's own session on a kept file: closing it closes the session and returns its place (once). */
     static final class Lease implements AutoCloseable {
         private final KeptFile file;
-        private final Connection connection;
+        private final Sessions.Session session;
         private final AtomicBoolean open = new AtomicBoolean(true);
 
-        private Lease(KeptFile file, Connection connection) {
+        private Lease(KeptFile file, Sessions.Session session) {
             this.file = file;
-            this.connection = connection;
+            this.session = session;
         }
 
-        Connection connection() {
-            return connection;
+        Sessions.Session session() {
+            return session;
         }
 
         @Override
@@ -323,9 +335,7 @@ final class Keeper {
                 return;
             }
             try {
-                connection.close();
-            } catch (SQLException e) {
-                throw RaisedErrors.connectionError(e);
+                session.close();
             } finally {
                 file.update(s -> s.sessions(-1));
             }
@@ -333,13 +343,13 @@ final class Keeper {
     }
 
     /**
-     * A connection of a session's own to the file {@code url} names, held open by its holder. READ-ONLY WHERE LITE
+     * A session of a request's own on the file {@code url} names (its path), held open by its holder. READ-ONLY WHERE LITE
      * ONLY READS: the holder is opened read-only for a session that reads, so another program may read the file while
      * it is kept and none may write it (HOMEWORK.md 23). A write's is read-write: it waits until no session reads the
-     * file read-only (the driver refuses a connection in a mode other than the holder's). While the holder is
+     * file read-only (the database refuses a holder in a mode other than the one open). While the holder is
      * read-write and a session is open on it, a session that reads joins it; the first read to find no session open
-     * on it opens the file read-only again. The driver's properties for each mode are {@code connector}'s ({@link
-     * DatabaseConnector#keptFileAccess}).
+     * on it opens the file read-only again. The holder in each mode is {@code connector}'s ({@link
+     * DatabaseConnector#keepFile}).
      *
      * <p>The sessions take their places in the order they asked ({@link Wait#until}), so a read that comes while a
      * write waits is served after it, and the write is not passed by reads for ever. A place is taken under the file's
@@ -348,7 +358,7 @@ final class Keeper {
      * waits out a checkpoint holding the guard (the self-check before #276's fourth audit, 2026-12-13). The wait is
      * stopped with the request's run and is never refused as busy.
      */
-    static Lease lease(String url, DatabaseConnector connector, boolean writes) throws SQLException {
+    static Lease lease(String url, DatabaseConnector connector, boolean writes) {
         KeptFile file = FILES.computeIfAbsent(url, u -> new KeptFile());
         sweeping();
         Place place = file.waits.until(() -> {
@@ -360,33 +370,37 @@ final class Keeper {
             // is open on it
             if (s.holder() != null && (s.writable() ? writes || s.sessions() > 0 : !writes)) {
                 file.state.set(s.sessions(1));
-                return new Place(s.writable(), false, null);
+                return new Place(s.writable(), false, null, s.holder());
             }
             // free to open in the mode asked: none held, or one in the other mode no session uses (a read-write holder
             // no session uses is opened again read-only for a read: the round 9 audit's should-fix 1)
             if (s.holder() == null || s.sessions() == 0) {
                 file.state.set(s.sessions(1).beingChanged());
-                return new Place(writes, true, s.holder());
+                return new Place(writes, true, s.holder(), null);
             }
             return null;   // a write waiting for the file's read-only sessions to close
         }, control(), null, "the database file " + url + " is open in other requests' sessions");
         boolean leased = false;
         try {
+            Holder holder;
             if (place.opens()) {
-                Connection held = null;
+                Holder held = null;
                 try {
-                    Connection closing = place.closing();
+                    Holder closing = place.closing();
                     if (closing != null) {
                         closing.close();
                     }
-                    held = DriverManager.getConnection(url, connector.keptFileAccess(place.writable()));
+                    held = connector.keepFile(url, place.writable());
                 } finally {
                     // recorded whatever happened: the holder is the one opened, or none (the next session opens it)
-                    Connection now = held;
+                    Holder now = held;
                     file.update(s -> s.held(now, now != null && place.writable()));
                 }
+                holder = java.util.Objects.requireNonNull(held);
+            } else {
+                holder = java.util.Objects.requireNonNull(place.joined());
             }
-            Lease lease = new Lease(file, DriverManager.getConnection(url, connector.keptFileAccess(place.writable())));
+            Lease lease = new Lease(file, holder.connect());
             leased = true;
             return lease;
         } finally {
@@ -404,19 +418,19 @@ final class Keeper {
      *  them free before they would be idle (a test that deletes its file). A file in use stays held until it is idle.
      *  A holder that failed to close is the caller's failure (each holder is dropped either way). */
     static void releaseIdle() {
-        SQLException failed = null;
+        RuntimeException failed = null;
         for (KeptFile file : FILES.values()) {
-            SQLException f = releaseFile(file, 0L);
+            RuntimeException f = releaseFile(file, 0L);
             failed = failed == null ? f : failed;
         }
         if (failed != null) {
-            throw RaisedErrors.connectionError(failed);
+            throw failed;
         }
     }
 
     /** Closes {@code file}'s holder where no session has used it for {@code idleNanos}; the close's failure, or null.
      *  A holder is dropped whether or not its close succeeds: the next session opens the file anew. */
-    private static @Nullable SQLException releaseFile(KeptFile file, long idleNanos) {
+    private static @Nullable RuntimeException releaseFile(KeptFile file, long idleNanos) {
         // the state whose holder this closes, taken under the guard; NONE where the file is not idle that long
         State released = file.waits.change(() -> {
             State s = file.state.get();
@@ -427,7 +441,7 @@ final class Keeper {
             file.state.set(s.beingChanged());
             return s;
         });
-        Connection closing = released.holder();
+        Holder closing = released.holder();
         if (closing == null) {
             return null;
         }
@@ -435,7 +449,7 @@ final class Keeper {
         try {
             closing.close();
             return null;
-        } catch (SQLException e) {
+        } catch (com.legend.error.DataError e) {
             return e;
         } finally {
             file.update(s -> s.held(null, false));
@@ -460,7 +474,7 @@ final class Keeper {
         public void idle(List<Idle> into) {
             for (KeptFile file : FILES.values()) {
                 State s = file.state.get();
-                Connection holder = s.holder();
+                Holder holder = s.holder();
                 if (holder != null && !s.changing() && s.sessions() == 0) {
                     // closed where this holder is the one gone (a failed close drops it as well: releaseFile)
                     into.add(new Idle(s.idleSince(), idleNanos -> {

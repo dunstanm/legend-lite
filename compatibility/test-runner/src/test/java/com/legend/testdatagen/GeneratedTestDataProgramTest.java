@@ -541,7 +541,7 @@ class GeneratedTestDataProgramTest {
         List<String> seed = CsvSeed.sqls(CSV, "t::DB", ctx, backend.dialect());
         // the style's database (the audit's J22, 2026-11-17), seeded, every statement of the run on it recorded
         com.legend.exec.Sessions.Opener seeded = com.legend.testbackend.TestSessions.recordingOpener(
-                () -> backend.open(style), s -> {
+                () -> backend.openSession(style), s -> {
                     for (String sql : seed) {
                         s.execute(sql);
                     }

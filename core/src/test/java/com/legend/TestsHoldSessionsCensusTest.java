@@ -57,7 +57,11 @@ class TestsHoldSessionsCensusTest {
      * The decoder's (a cell read off a driver's result set); exec's one sender, its read of a raise and a turn, and
      * the guards' planted violations; the seam's benchmark, whose baseline is the driver alone; the settings, the
      * catalog and the connectors as a driver's connection shows them; the architecture rules, which name the types
-     * they forbid; the Arrow scorecard's timing, whose baseline is a raw JDBC read.
+     * they forbid; the Arrow scorecard's timing, whose baseline is a raw JDBC read. 2026-12-15, the serving path's
+     * phase 6 branch, where phase 3's tests (PR #311) first meet this census (PR #314): the pool of a server
+     * database's JDBC connections, whose two tests hold the connection the pool lends to say what it is (the one
+     * lent before, another identity's, a dead one's replacement): {@code KeeperTest}, {@code ServerPoolPostgresTest}.
+     * The stack's other tests that held one moved onto their sessions in the same change.
      */
     private static final java.util.Set<String> IMPLEMENTATION = java.util.Set.of(
             "core/src/test/java/com/legend/ArchitectureTest.java",
@@ -68,6 +72,7 @@ class TestsHoldSessionsCensusTest {
             "core/src/test/java/com/legend/exec/JdbcDecodeCases.java",
             "core/src/test/java/com/legend/exec/JdbcDecodeDuckDbTest.java",
             "core/src/test/java/com/legend/exec/JdbcDecodeH2Test.java",
+            "core/src/test/java/com/legend/exec/KeeperTest.java",
             "core/src/test/java/com/legend/exec/PlanRunnerDuckDbTest.java",
             "core/src/test/java/com/legend/exec/PlantedJdbcSend.java",
             "core/src/test/java/com/legend/exec/PlantedMethodReference.java",
@@ -75,6 +80,7 @@ class TestsHoldSessionsCensusTest {
             "core/src/test/java/com/legend/exec/SeamBenchmark.java",
             "core/src/test/java/com/legend/exec/SeamBenchmarkDuckDbTest.java",
             "core/src/test/java/com/legend/exec/SeamBenchmarkH2Test.java",
+            "core/src/test/java/com/legend/exec/ServerPoolPostgresTest.java",
             "core/src/test/java/com/legend/exec/SnapshotRestoreH2Test.java",
             "core/src/test/java/com/legend/exec/TaggedSelectionTest.java",
             "core/src/test/java/com/legend/server/ArrowScorecardTimingTest.java",

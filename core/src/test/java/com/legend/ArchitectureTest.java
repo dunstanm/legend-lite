@@ -1753,10 +1753,13 @@ final class ArchitectureTest {
      *  ({@code duckdb_load}, {@code postgres_cells}) hold exec classes this rule judges too, and a blacklist left the
      *  root and the judge open to them. The model left the list with exec's model dependency (2026-11-08, the
      *  plan-as-data design's step 7a: exec opens a session from the plan's own connection description; the slice 2
-     *  audit closed the class-level half). */
+     *  audit closed the class-level half). The binding of DuckDB's C library joined it 2026-12-14 (the serving path's
+     *  step 8, PR #276: exec reads DuckDB through {@code //duckdb}, a driver, as it reads the others through JDBC;
+     *  core-layers.txt's exec line names it). */
     static final java.util.Set<String> EXEC_MAY_REACH = java.util.Set.of("com.legend.exec", "com.legend.base",
             "com.legend.json", "com.legend.cache", "com.legend.diagnostics", "com.legend.error",
-            "com.legend.executionplan", "com.legend.result", "com.legend.sql", "com.legend.values");
+            "com.legend.executionplan", "com.legend.result", "com.legend.sql", "com.legend.values",
+            "com.legend.duckdb");
 
     /* EXEC_PLANNING_REFERENCES, the ratchet of exec's reaches into planning (2026-10-09 to 2026-10-30): sixteen rows at
      * its widest, five after D71 (the judges and the probes out), none after D72 (the seam-and-wall program's B2: the
@@ -2206,9 +2209,11 @@ final class ArchitectureTest {
 
     /** The seam: the runners, the session owners and the implementations (ProgramRunner since 2026-11-08, the
      *  plan-as-data design's step 3, the user's ruling: the runner's program half, its own target until step 9's S8 folded it into exec -- the program's
-     *  transaction bracket and snapshot, as the runner took them before the split). */
+     *  transaction bracket and snapshot, as the runner took them before the split). DuckDB's since 2026-12-14 (the
+     *  serving path's step 8: DuckDB read through its C library, never its JDBC driver): its implementation,
+     *  {@code DuckDbStatements}, and the session owner that makes it, {@code DuckDbSessions}, as MongoDB's are. */
     static final String SESSION_SEAM = "com\\.legend\\.exec\\.(PlanRunner|ProgramRunner|PlanSessions|Sessions"
-            + "|JdbcStatements|MongoDbStatements|Statements)(\\$.*)?";
+            + "|JdbcStatements|MongoDbStatements|DuckDbStatements|DuckDbSessions|Statements)(\\$.*)?";
 
     /** THE DOORS (the rule of {@link #theRunnerIsTheOneCallerOfTheSessionsStatements}). */
     static final com.tngtech.archunit.lang.ArchRule RUNNER_IS_THE_ONE_CALLER = noClasses()

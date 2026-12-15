@@ -109,6 +109,49 @@ public interface TestBackend {
     /** Whether it runs in-process (the platform opens its own private instances of it), or is a server. */
     boolean inProcess();
 
+    /** What the tests' helpers do on a session of this backend that has NO JDBC connection beneath it (a database the
+     *  product reads through a library of its own: DuckDB's, the serving path's phase 6, 2026-12-15), or null for a
+     *  backend whose every session is JDBC's ({@link TestSessions} then works on the driver's connection). */
+    default @com.legend.base.Nullable OwnSessions ownSessions() {
+        return null;
+    }
+
+    /** {@link TestSessions}' acts on a session with no JDBC connection beneath it: its backend's to do. */
+    interface OwnSessions {
+        /** Whether {@code session} is one of these (a backend may open JDBC sessions too). */
+        boolean isOne(com.legend.exec.Sessions.Session session);
+
+        /** A session of its own over {@code session}'s database connection that appends each statement the product
+         *  sends on it to {@code into}; closing it closes the connection where {@code owning}. */
+        com.legend.exec.Sessions.Session recording(com.legend.exec.Sessions.Session session,
+                java.util.List<String> into, boolean owning);
+
+        /** A session of its own over {@code session}'s database connection that counts into {@code fetched} every
+         *  row the product is handed on it; closing it closes nothing. */
+        com.legend.exec.Sessions.Session countingRows(com.legend.exec.Sessions.Session session,
+                java.util.concurrent.atomic.AtomicInteger fetched);
+
+        void begin(com.legend.exec.Sessions.Session session);
+
+        void rollback(com.legend.exec.Sessions.Session session);
+
+        void commit(com.legend.exec.Sessions.Session session);
+
+        boolean transactionOpen(com.legend.exec.Sessions.Session session);
+
+        /** The statement a fixture sends to read {@code sql}'s answer as text, given the type the database reports
+         *  for each of its columns: {@code sql} itself, or, where a column is a list or a struct (which a text slot
+         *  does not read on a session of the database's own library), one that has the database write each column's
+         *  text itself. */
+        String asTexts(String sql, java.util.List<String> reported);
+
+        /** The rows {@code sql} answers on the connection beneath {@code session}, every cell the text the database
+         *  writes it as (a null a null): a referee's read, sent as a referee sends on a driver's connection and no
+         *  step of a run (a referee answers while the body's run is open, and a run starts no run). A statement the
+         *  database refuses is a {@code DataError}. */
+        java.util.List<java.util.List<String>> refereeTexts(com.legend.exec.Sessions.Session session, String sql);
+    }
+
     /** The statements a test runs on a fresh session of this backend so the suite's answers are deterministic
      *  (the platform's: its clock in UTC); none for a backend whose session takes the launcher's one zone (track T,
      *  T-d, 2026-10-29: the decision is the backend's, never a test's). */

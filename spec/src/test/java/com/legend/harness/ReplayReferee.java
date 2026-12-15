@@ -120,7 +120,7 @@ public final class ReplayReferee implements com.legend.compat.SqlReplayReferee {
      *  the body's {@code session}, asked for here (the runner holds the session alone). */
     public com.legend.compat.RawLedger.Recorder.Mark
             beginAttempt(com.legend.exec.Sessions.Session session) throws SQLException {
-        com.legend.testbackend.TestSessions.connectionOf(session).setAutoCommit(false);
+        com.legend.testbackend.TestSessions.begin(session);
         ATTEMPT_GOLDENS.clear();
         ATTEMPT_SQL_GOLDENS.clear();
         return recorder.mark();
@@ -139,9 +139,7 @@ public final class ReplayReferee implements com.legend.compat.SqlReplayReferee {
     /** Commit the attempt: the world advances (ledger entries stand,
      * mirror cursor position stays honest — it applied real state). */
     public static void commitAttempt(com.legend.exec.Sessions.Session session) throws SQLException {
-        Connection conn = com.legend.testbackend.TestSessions.connectionOf(session);
-        conn.commit();
-        conn.setAutoCommit(true);
+        com.legend.testbackend.TestSessions.commit(session);
     }
 
     /** Roll the WORLD back to the mark — the one invariant of the
@@ -157,9 +155,7 @@ public final class ReplayReferee implements com.legend.compat.SqlReplayReferee {
     public boolean rollbackAttempt(com.legend.exec.Sessions.Session session,
             com.legend.compat.RawLedger.Recorder.Mark mark)
             throws SQLException {
-        Connection conn = com.legend.testbackend.TestSessions.connectionOf(session);
-        conn.rollback();
-        conn.setAutoCommit(true);
+        com.legend.testbackend.TestSessions.rollback(session);
         recorder.truncateTo(mark);
         MirrorState mirror = MIRROR;
         // the mirror's cursor and the mark are both in SEED space (batch 132)

@@ -11,7 +11,6 @@ import com.legend.testbackend.TestBackend;
 import com.legend.testbackend.TestBackends;
 import com.legend.testbackend.TestSessions;
 
-import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -90,14 +89,13 @@ final class TimestampUnitDuckDbTest {
     private static Told run(String query) throws Exception {
         var ctx = com.legend.Compiler.compileModel(MODEL);
         Told told = new Told();
-        try (Connection c = DUCKDB.open()) {
-            try (java.sql.Statement seed = c.createStatement()) {
-                for (String sql : com.legend.setup.CsvSeed.sqls(SEED, "t::DB", ctx, DUCKDB.dialect())) {
-                    seed.execute(sql);
-                }
+        try (Sessions.Session c = DUCKDB.openSession()) {
+            com.legend.testbackend.Fixture seed = com.legend.testbackend.Fixture.on(c);
+            for (String sql : com.legend.setup.CsvSeed.sqls(SEED, "t::DB", ctx, DUCKDB.dialect())) {
+                seed.execute(sql);
             }
             com.legend.Execution.run(com.legend.Compiler.query(ctx, query), "t::RT",
-                    SessionSource.given(TestSessions.over(c)), PlanSessions.of(TestSessions.over(c)),
+                    SessionSource.given(c), PlanSessions.of(c),
                     ProductRun.Establish.AS_GIVEN, new com.legend.result.Output.Rows(told));
         }
         return told;

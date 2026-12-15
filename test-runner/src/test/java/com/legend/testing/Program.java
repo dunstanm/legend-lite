@@ -121,7 +121,7 @@ public final class Program {
             ExecuteOptions options, com.legend.testexec.EdgeRun edgeRun,
             java.util.function.UnaryOperator<com.legend.TypedQuery> door) {
         return run(Compiler.compileModel(model), body, runtime, new com.legend.exec.SessionSource.Fresh(
-                com.legend.testbackend.TestBackends.of(com.legend.database.Databases.PLATFORM)::open), options, edgeRun,
+                com.legend.testbackend.TestBackends.of(com.legend.database.Databases.PLATFORM)::openSession), options, edgeRun,
                 door);
     }
 
@@ -131,7 +131,7 @@ public final class Program {
             com.legend.model.ConnectionDefinition.DatabaseType database, ExecuteOptions options,
             com.legend.testexec.EdgeRun edgeRun) {
         return run(Compiler.compileModel(model), body, runtime,
-                new com.legend.exec.SessionSource.Fresh(com.legend.testbackend.TestBackends.of(database)::open), options,
+                new com.legend.exec.SessionSource.Fresh(com.legend.testbackend.TestBackends.of(database)::openSession), options,
                 edgeRun, liteDoor(options));
     }
 

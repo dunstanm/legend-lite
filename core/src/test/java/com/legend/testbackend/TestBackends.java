@@ -84,13 +84,10 @@ public final class TestBackends {
         return DuckDbBackend.openFile(file);
     }
 
-    /** {@link #platformFile}, as the session a test holds (the tests' contract, T). */
+    /** A DuckDB database in {@code file}, as the session a test holds (the tests' contract, T): read through
+     *  DuckDB's C library, as the product reads it. */
     public static Sessions.Session platformFileSession(java.nio.file.Path file) {
-        try {
-            return TestSessions.opened(TestSessions.owning(DuckDbBackend.openFile(file)), Databases.PLATFORM);
-        } catch (SQLException e) {
-            throw new com.legend.error.DataError(String.valueOf(e.getMessage()), e);
-        }
+        return DuckDbBackend.fileSession(file);
     }
 
     /**
@@ -99,8 +96,10 @@ public final class TestBackends {
      * (a backend's {@link TestBackend#openSession} is the database as the product declares it). DuckDB, H2 and SQLite.
      */
     public static Sessions.Session bare(DatabaseType type) {
+        if (type == DatabaseType.DuckDB) {
+            return DuckDbBackend.INSTANCE.bare();
+        }
         String url = switch (type) {
-            case DuckDB -> "jdbc:duckdb:";
             case H2 -> "jdbc:h2:mem:";
             case SQLite -> "jdbc:sqlite::memory:";
             default -> throw new IllegalArgumentException("no bare in-memory instance of " + type
@@ -136,17 +135,10 @@ public final class TestBackends {
         }
     }
 
-    /** Another session on the bare DuckDB instance {@code session} is on ({@link #bare}): the driver's own duplicate
-     *  of its connection, a second connection to one in-memory database (which no URL names). It starts with the
-     *  variables the first holds when it is made (measured, DuckDB JDBC 1.5.6). */
+    /** Another session on the bare DuckDB instance {@code session} is on ({@link #bare}), while that one is open: a
+     *  second connection to one in-memory database (which no URL names), with no variable of the first's. */
     public static Sessions.Session bareDuckDbAgain(Sessions.Session session) {
-        java.sql.Connection first = TestSessions.connectionOf(session);
-        try {
-            java.sql.Connection other = (java.sql.Connection) first.getClass().getMethod("duplicate").invoke(first);
-            return TestSessions.opened(TestSessions.owning(other), DatabaseType.DuckDB);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("DuckDB's driver made no second connection to the session's database", e);
-        }
+        return DuckDbBackend.INSTANCE.again(session);
     }
 
     /** The platform's own engine ({@code Databases.PLATFORM}): where a test that is about no database runs. */

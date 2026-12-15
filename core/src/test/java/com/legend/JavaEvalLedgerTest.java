@@ -596,6 +596,13 @@ class JavaEvalLedgerTest {
                     // reader's parse of such a cell, the token kept to be written back; nothing computed
                     "NonFiniteJson.java",
                     "Statements.java", "JdbcStatements.java",
+                    // 2026-12-14, the serving path's step 8 (PR #276; D16, built on the recommendation put to the user):
+                    // DuckDB read through its C library (//duckdb) in place of its JDBC driver, the JDBC funnel's three
+                    // halves for it -- DuckDbSessions a session over the binding opened and closed, DuckDbStatements a
+                    // plan's text prepared, bound, run and its rows streamed (JdbcStatements' shape), DuckDbDecode a
+                    // chunk's vectors read into the plan's typed cells by its columns (JdbcDecode's carriage, counted in
+                    // WriterCarriageGuardTest's register). No value is computed or compared: the database executes
+                    "DuckDbSessions.java", "DuckDbStatements.java", "DuckDbDecode.java",
                     // ExecutionResult.java renamed TypedSide.java 2026-10-29 (the result boundary program's track D: the
                     // judges' collected side, its old-door role gone); Executor.java left 2026-10-27: deleted (phase 5)
                     // leg 3.4 (2026-09-20): the body's DEFERRED verdict

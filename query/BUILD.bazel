@@ -213,6 +213,8 @@ _VERIFY_DATA = [
     # one launcher file to start through :legend_server
     "//core:server",
     ":legend_server",
+    # DuckDB's C library, the server's (--duckdb-library: the serving path's step 8f)
+    "//duckdb:library",
     # the warehouse, as DataCube's live_snap_test runs it: the native image and its DuckDB
     "//warehouse:duckdb_library",
     "//warehouse:server_native",
@@ -220,6 +222,7 @@ _VERIFY_DATA = [
 
 # every input by its runfiles path (tools/js/runfiles.mts), never by path arithmetic
 _VERIFY_ENV = {
+    "LEGEND_DUCKDB_LIBRARY": "$(rlocationpath //duckdb:library)",
     "LEGEND_SERVER": "$(rlocationpath :legend_server)",
     "SITE": "$(rlocationpath demo/index.html)",
     "WAREHOUSE_BINARY": "$(rlocationpath //warehouse:server_native)",

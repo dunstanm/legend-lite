@@ -141,6 +141,170 @@ public final class DuckVector {
         return new String(getBytes(row), StandardCharsets.UTF_8);
     }
 
+    // ---- a column's rows read whole (the serving path's phase 6, 2026-12-15): rows [from, from + n) copied to
+    // the caller's bytes, little-endian, in the layouts Arrow gives a column (a validity bitmap whose set bit is a
+    // value, eight bytes an integer, a bit a boolean, a text column's ends and bytes). A null row's bytes are
+    // written as zero, never as whatever the chunk holds under it.
+
+    private static final java.lang.foreign.ValueLayout.OfLong LE_LONG =
+            JAVA_LONG_UNALIGNED.withOrder(java.nio.ByteOrder.LITTLE_ENDIAN);
+    private static final java.lang.foreign.ValueLayout.OfInt LE_INT =
+            JAVA_INT_UNALIGNED.withOrder(java.nio.ByteOrder.LITTLE_ENDIAN);
+    private static final boolean LITTLE_ENDIAN = java.nio.ByteOrder.nativeOrder() == java.nio.ByteOrder.LITTLE_ENDIAN;
+    /** All of memory from address 0: a text's bytes are read through it at the address its cell holds. */
+    private static final MemorySegment MEMORY = MemorySegment.NULL.reinterpret(Long.MAX_VALUE);
+
+    /** How many of rows {@code [from, from + n)} are null. */
+    public int nulls(int from, int n) {
+        if (validity.equals(MemorySegment.NULL)) {
+            return 0;
+        }
+        int nulls = 0;
+        int row = from;
+        int end = from + n;
+        while (row < end) {
+            long word = validity.getAtIndex(JAVA_LONG_UNALIGNED, row >>> 6);
+            int bit = row & 63;
+            int take = Math.min(64 - bit, end - row);
+            long mask = take == 64 ? -1L : ((1L << take) - 1) << bit;
+            nulls += take - Long.bitCount(word & mask);
+            row += take;
+        }
+        return nulls;
+    }
+
+    /** Rows {@code [from, from + n)}'s validity as bits {@code [0, n)} of {@code out} (a set bit: a value), which
+     *  the caller hands with every bit set: only a null row's bit is cleared. */
+    public void validity(int from, int n, byte[] out) {
+        if (validity.equals(MemorySegment.NULL)) {
+            return;
+        }
+        if (LITTLE_ENDIAN && (from & 7) == 0) {
+            // the mask's 64-bit words, low byte first, are the bitmap's bytes
+            int whole = n >>> 3;
+            MemorySegment.copy(validity, JAVA_BYTE, from >>> 3, out, 0, whole);
+            int rest = n & 7;
+            if (rest != 0) {
+                int last = validity.get(JAVA_BYTE, (from >>> 3) + whole);
+                out[whole] = (byte) (last | 0xFF << rest);
+            }
+            return;
+        }
+        for (int i = 0; i < n; i++) {
+            if (!valid(from + i)) {
+                out[i >>> 3] &= (byte) ~(1 << (i & 7));
+            }
+        }
+    }
+
+    /** Rows {@code [from, from + n)} of a column stored {@code width} bytes a row, copied as they are stored (a
+     *  BIGINT, a DOUBLE or a timestamp at 8; a 128-bit integer at 16, its low half first). */
+    public void fixed(int width, int from, int n, byte[] out) {
+        MemorySegment.copy(data, JAVA_BYTE, (long) width * from, out, 0, width * n);
+        if (nulls(from, n) != 0) {
+            for (int i = 0; i < n; i++) {
+                if (!valid(from + i)) {
+                    java.util.Arrays.fill(out, i * width, (i + 1) * width, (byte) 0);
+                }
+            }
+        }
+    }
+
+    /** Rows {@code [from, from + n)} of an integer column stored {@code width} bytes a row (1, 2 or 4), each as
+     *  eight bytes: sign-extended where {@code signed}, else the unsigned value. */
+    public void widened(int width, boolean signed, int from, int n, byte[] out) {
+        MemorySegment to = MemorySegment.ofArray(out);
+        boolean nulls = nulls(from, n) != 0;
+        for (int i = 0; i < n; i++) {
+            int row = from + i;
+            long v;
+            if (nulls && !valid(row)) {
+                v = 0;
+            } else {
+                v = switch (width) {
+                    case 1 -> signed ? data.get(JAVA_BYTE, row) : data.get(JAVA_BYTE, row) & 0xFFL;
+                    case 2 -> signed ? data.get(JAVA_SHORT_UNALIGNED, 2L * row)
+                            : data.get(JAVA_SHORT_UNALIGNED, 2L * row) & 0xFFFFL;
+                    case 4 -> signed ? data.get(JAVA_INT_UNALIGNED, 4L * row)
+                            : data.get(JAVA_INT_UNALIGNED, 4L * row) & 0xFFFF_FFFFL;
+                    default -> throw new IllegalArgumentException("an integer of " + width + " bytes is not widened");
+                };
+            }
+            to.set(LE_LONG, (long) i << 3, v);
+        }
+    }
+
+    /** Rows {@code [from, from + n)} of a signed integer column stored {@code width} bytes a row (2, 4 or 8), each
+     *  as sixteen bytes, sign-extended: a DECIMAL's unscaled value as a 128-bit integer. */
+    public void widened128(int width, int from, int n, byte[] out) {
+        MemorySegment to = MemorySegment.ofArray(out);
+        boolean nulls = nulls(from, n) != 0;
+        for (int i = 0; i < n; i++) {
+            int row = from + i;
+            long v;
+            if (nulls && !valid(row)) {
+                v = 0;
+            } else {
+                v = switch (width) {
+                    case 2 -> data.get(JAVA_SHORT_UNALIGNED, 2L * row);
+                    case 4 -> data.get(JAVA_INT_UNALIGNED, 4L * row);
+                    case 8 -> data.get(JAVA_LONG_UNALIGNED, 8L * row);
+                    default -> throw new IllegalArgumentException("an integer of " + width + " bytes is not widened");
+                };
+            }
+            to.set(LE_LONG, (long) i << 4, v);
+            to.set(LE_LONG, ((long) i << 4) + 8, v >> 63);
+        }
+    }
+
+    /** Rows {@code [from, from + n)} of a BOOLEAN column as bits {@code [0, n)} of {@code out}, which the caller
+     *  hands with every bit clear: a true row's bit is set. */
+    public void bits(int from, int n, byte[] out) {
+        boolean nulls = nulls(from, n) != 0;
+        for (int i = 0; i < n; i++) {
+            int row = from + i;
+            if (data.get(JAVA_BYTE, row) != 0 && !(nulls && !valid(row))) {
+                out[i >>> 3] |= (byte) (1 << (i & 7));
+            }
+        }
+    }
+
+    /** How many bytes the texts of rows {@code [from, from + n)} take together (a null row none). */
+    public long textBytes(int from, int n) {
+        boolean nulls = nulls(from, n) != 0;
+        long bytes = 0;
+        for (int i = 0; i < n; i++) {
+            int row = from + i;
+            if (!(nulls && !valid(row))) {
+                bytes += data.get(JAVA_INT_UNALIGNED, 16L * row);
+            }
+        }
+        return bytes;
+    }
+
+    /** Rows {@code [from, from + n)} of a text column: each row's bytes one after the other in {@code bytes} (which
+     *  holds {@link #textBytes} of them), and where row {@code i}'s end as the {@code i + 1}-th int32 of
+     *  {@code ends} (the first is the caller's 0; a null row ends where the row before it did). */
+    public void texts(int from, int n, byte[] ends, byte[] bytes) {
+        MemorySegment to = MemorySegment.ofArray(ends);
+        boolean nulls = nulls(from, n) != 0;
+        int at = 0;
+        for (int i = 0; i < n; i++) {
+            int row = from + i;
+            if (!(nulls && !valid(row))) {
+                long cell = 16L * row;
+                int length = data.get(JAVA_INT_UNALIGNED, cell);
+                if (length <= 12) {
+                    MemorySegment.copy(data, JAVA_BYTE, cell + 4, bytes, at, length);
+                } else {
+                    MemorySegment.copy(MEMORY, JAVA_BYTE, data.get(JAVA_LONG_UNALIGNED, cell + 8), bytes, at, length);
+                }
+                at += length;
+            }
+            to.set(LE_INT, (long) (i + 1) << 2, at);
+        }
+    }
+
     /** A list's first element in its child vector ({@code duckdb_list_entry.offset}). */
     public long listOffset(int row) {
         return data.get(JAVA_LONG_UNALIGNED, 16L * row);

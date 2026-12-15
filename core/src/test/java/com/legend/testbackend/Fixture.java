@@ -160,7 +160,8 @@ public final class Fixture implements AutoCloseable {
     private static List<com.legend.exec.PlanParameters.Checked> bound(Object[] values) {
         List<com.legend.exec.PlanParameters.Checked> out = new ArrayList<>(values.length);
         for (Object v : values) {
-            out.add(new com.legend.exec.PlanParameters.One(v));
+            // a whole number is bound as a plan's parameter carries one (its slot says BIGINT)
+            out.add(new com.legend.exec.PlanParameters.One(v instanceof Integer i ? (Object) i.longValue() : v));
         }
         return out;
     }
@@ -280,15 +281,23 @@ public final class Fixture implements AutoCloseable {
      */
     public List<List<String>> texts(String sql) {
         List<ExecutionPlan.Column> declared = new ArrayList<>();
-        for (String label : labels(sql)) {
-            declared.add(new ExecutionPlan.Column(label, "String", new ExecutionPlan.Multiplicity(0, 1), "VARCHAR", null,
-                    null));
+        List<String> reported = new ArrayList<>();
+        try (var run = RunScope.enter()) {
+            for (Statements.Reported column : session.statements().describe(Unplanned.sql(sql))) {
+                declared.add(new ExecutionPlan.Column(column.name(), "String", new ExecutionPlan.Multiplicity(0, 1),
+                        "VARCHAR", null, null));
+                reported.add(String.valueOf(column.driverType()));
+            }
         }
+        // a session read through its database's own library hands no driver's text for a list or a struct (a text
+        // slot reads a scalar): its backend says the statement that has the database write that text itself
+        TestBackend.OwnSessions own = TestBackends.of(type).ownSessions();
+        String asked = own != null && own.isOne(session) ? own.asTexts(sql, reported) : sql;
         List<List<String>> rows = new ArrayList<>();
         try (var run = RunScope.enter()) {
             Statements statements = session.statements();
             statements.check(target());
-            statements.batches(Unplanned.sql(sql), List.of(), List.of(), declared, CAPACITY, batch -> {
+            statements.batches(Unplanned.sql(asked), List.of(), List.of(), declared, CAPACITY, batch -> {
                 for (int r = 0; r < batch.size(); r++) {
                     List<String> row = new ArrayList<>(batch.width());
                     for (int c = 0; c < batch.width(); c++) {
