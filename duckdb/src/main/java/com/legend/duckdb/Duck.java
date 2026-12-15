@@ -454,6 +454,21 @@ public final class Duck {
         }
     }
 
+    /**
+     * {@code text} as the C string an argument of DuckDB's C API is (a statement's text, a setting, a path). A C
+     * string ends at U+0000, so a text holding that character would reach DuckDB cut short and nothing would say so
+     * ({@code SELECT 1<U+0000> + 1} ran as {@code SELECT 1}): it is refused by name here, the one place this binding
+     * makes a C string. What the API takes by its length (a bound text, a list's item) holds the character whole.
+     */
+    static MemorySegment cString(Arena arena, String what, String text) throws DuckException {
+        int nul = text.indexOf('\u0000');
+        if (nul >= 0) {
+            throw new DuckException(0, what + " holds the character U+0000 (at index " + nul + "), where the C string"
+                    + " DuckDB's API takes would end: it is not sent cut short");
+        }
+        return arena.allocateFrom(text);
+    }
+
     /** A C string DuckDB owns, as Java text; null for NULL. */
     public static @Nullable String text(MemorySegment cString) {
         return cString.equals(MemorySegment.NULL) ? null : cString.reinterpret(Long.MAX_VALUE).getString(0);

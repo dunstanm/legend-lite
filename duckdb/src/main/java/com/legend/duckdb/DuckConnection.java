@@ -63,7 +63,7 @@ public final class DuckConnection implements AutoCloseable {
         open();
         Duck d = Duck.api();
         try (Arena a = Arena.ofConfined()) {
-            MemorySegment text = a.allocateFrom(sql);
+            MemorySegment text = Duck.cString(a, "the statement's text", sql);
             MemorySegment extractedOut = a.allocate(ADDRESS);
             long count = (long) d.extract.invokeExact(handle, text, extractedOut);
             MemorySegment extracted = extractedOut.get(ADDRESS, 0);
@@ -235,7 +235,8 @@ public final class DuckConnection implements AutoCloseable {
         Duck d = Duck.api();
         try (Arena a = Arena.ofConfined()) {
             MemorySegment result = a.allocate(Duck.RESULT);
-            int state = (int) d.query.invokeExact(handle, a.allocateFrom(sql), result);
+            MemorySegment text = Duck.cString(a, "the statement's text", sql);
+            int state = (int) d.query.invokeExact(handle, text, result);
             try {
                 if (state != 0) {
                     String error = Duck.text((MemorySegment) d.resultError.invokeExact(result));
