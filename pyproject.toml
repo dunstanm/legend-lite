@@ -40,7 +40,7 @@ package = false
 # Jupyter's terminals on Windows (jupyter-server's and terminado's, `os_name == 'nt'`): pywinpty has wheels for Windows
 # alone, and the pip hub would build its source anywhere else a target takes every wheel (//datacube:notebook_wheels).
 # The notebook tests do not run on Windows (datacube/BUILD.bazel, _NOTEBOOK_PLATFORMS), and pip-compile's lock,
-# resolved on macOS, never held it.
+# resolved on one platform at a time (macOS, later Linux), never held it.
 exclude-dependencies = ["pywinpty"]
 
 # RUFF, the linter and the formatter (bazel run //tools/format; bazel build --config=lint //python/...), on Ruff's own

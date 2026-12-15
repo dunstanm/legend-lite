@@ -336,7 +336,7 @@ describe('L8: every command kind and source kind, against who makes and reads it
   const ownPython = SOURCES.under(PY, '.py').filter((f) => !f.endsWith('/_commands.py'));
   const python = ownPython.map((f) => pythonCode(SOURCES.read(f))).join('\n');
   const exported = SOURCES.under('src/headless', '.ts').flatMap((f) => exportedFunctions(SOURCES.read(f)));
-  // 2026-11-23, the Python tooling task (Ruff's formatter held on python/, //tools/format:format_test): Python's strings
+  // 2026-11-23, #133, the Python tooling (Ruff's formatter held on python/, //tools/format:format_test): Python's strings
   // are double-quoted and a long dict's first key is on the line after its brace, so this and the Timeseries pattern
   // below (byPython) read that spelling. What each reads, and every ledger it is held to, is unchanged.
   const asked = (name: string): boolean => python.includes(`"${name}"`);

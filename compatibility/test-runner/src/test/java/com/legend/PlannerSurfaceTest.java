@@ -1715,7 +1715,7 @@ class PlannerSurfaceTest {
     static List<String> pythonViolations(String plannerSource, List<String> packageSources, String headlessSource) {
         List<String> out = new ArrayList<>();
         Map<String, List<String>> rows = new TreeMap<>();
-        // 2026-11-23, the Python tooling task (Ruff's formatter held on python/, //tools/format:format_test): the
+        // 2026-11-23, #133, the Python tooling (Ruff's formatter held on python/, //tools/format:format_test): the
         // package's strings are double-quoted and its long literals one element a line, so the patterns here and the
         // splices below (pyNotPlanning, pythonsSurfaceRefusesAPlantedKindAndCall) read that spelling. What each one
         // reads, and every listing it is held to, is unchanged.
@@ -1729,7 +1729,7 @@ class PlannerSurfaceTest {
             }
             rows.put(row.group(1), r);
         }
-        // 2026-11-23, the Python tooling task: Ruff's formatter wraps a row longer than its width over several lines,
+        // 2026-11-23, #133, the Python tooling: Ruff's formatter wraps a row longer than its width over several lines,
         // which the one-line pattern above does not read -- so a row opened and not read is named, never passed over
         for (String opened : found(plannerSource, "(?m)^    \"(\\w+)\": \\(")) {
             if (!rows.containsKey(opened)) {

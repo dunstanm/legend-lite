@@ -145,7 +145,7 @@ pinned Chromium.
 ## Working on the package
 
 The package is formatted and linted by [Ruff](https://docs.astral.sh/ruff/) (its default rules) and type-checked by
-[ty](https://docs.astral.sh/ty/), all through Bazel, on Linux and macOS; their settings are the repository's
+[ty](https://docs.astral.sh/ty/), all through Bazel (Ruff's and ty's checks on Linux and macOS, the format check on every platform); their settings are the repository's
 `pyproject.toml`, and the gate holds all three (`//tools/format:format_test`, `//python:ruff_test`, `//python:ty_test`).
 
 ```sh
@@ -157,4 +157,5 @@ bazel test //tools/format:format_test //python:ruff_test //python:ty_test
 
 The packages the repository's Python uses are `pyproject.toml`'s `dependencies`, each pinned; `uv.lock` holds every one
 they bring, with hashes, and Bazel's pip hub reads it. After changing a dependency: `bazel run //:uv_lock.update`
-(Bazel's own uv; the network). `uv sync` makes an editor the same environment from the same lock.
+(Bazel's own uv; the network). `uv sync` makes an editor the same environment from the same lock; it makes the checkout's `.venv` exactly that, so
+it takes out what `tools/gs-quant-oracle/snap.sh` installs there (snap.sh installs it again on its next run).

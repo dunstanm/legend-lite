@@ -339,7 +339,7 @@ L6_FUNCTIONS: dict[str, tuple[str, ...]] = {}
 # (file, the code that is the gap, its items, how many times it is there)
 MARKERS = [
     # the page _apply_page assigns is headless pageApply's, as read (L5 pins the assignment, this its binding)
-    # pinned again 2026-11-23: Ruff's formatter wrote the key in double quotes, the code the same
+    # pinned again 2026-11-23 (#133): Ruff's formatter wrote the key in double quotes, the code the same
     (PAGE, 'page = _plain(_json.loads(said["page"]))', ALLOWED, 1),
 ]
 
