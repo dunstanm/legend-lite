@@ -241,6 +241,18 @@ public final class RunControl {
         }
     }
 
+    /** Whether {@link #check} would stop the run now, read without this control's lock: for the run's thread while it
+     *  holds a lock of its own ({@code exec.Wait}'s waiter, under the wait's guard), which leaves that lock and then
+     *  calls {@link #check}. The stop's exception reads this control's lock, which {@link #cancelOpen} holds across the
+     *  drivers' cancels (the audit of PR #305, should-fix 1, 2026-12-15). */
+    public boolean stopDue() {
+        if (undoing != 0) {
+            return false;
+        }
+        passed();
+        return reason.get() != null;
+    }
+
     /** Where the control has no timer and its bound has passed, the run marked stopped for its deadline: read from
      *  the clock by the run's thread, only where a bound was set. */
     private void passed() {

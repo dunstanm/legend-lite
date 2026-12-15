@@ -387,12 +387,15 @@ public final class LiteV1Planning {
             say("whole", null);
         }
 
-        /** The run failed, {@code refusal} its error: where the stream began, Arrow's end marker if it has not gone,
-         *  then the status, failed. Where the stream cannot be written (its client left, or a write failed), nothing:
-         *  the cut alone says it. */
+        /** The run failed, {@code refusal} its error: where the stream began and some of it has gone to the client,
+         *  Arrow's end marker if it has not gone, then the status, failed. Where none of the body has gone (the host
+         *  still holds it, {@link LiteV1Api.Response#sent}), nothing is written: the host answers the refusal whole,
+         *  and an ending written into the held bytes could push them out as a 200. Where the stream cannot be written
+         *  (its client left, or a write failed), nothing: the cut alone says it. */
         void failed(Answer refusal) {
-            if (stage == Stage.OPENED || stage == Stage.SAID) {
-                // nothing of the stream was written (the refusal is answered whole), or the status went already
+            if (stage == Stage.OPENED || stage == Stage.SAID || !response.sent()) {
+                // nothing of the stream was written or none of it has gone (the refusal is answered whole), or the
+                // status went already
                 return;
             }
             try {
