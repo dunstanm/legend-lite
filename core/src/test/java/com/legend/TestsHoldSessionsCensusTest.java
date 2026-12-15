@@ -36,10 +36,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <p>What is counted is the file's text: an import of the type, {@code java.sql.*}, or its qualified name; a reach
  * for the connection beneath a session ({@code TestSessions.connectionOf}); and a connection, or an opener of one,
- * handed to the product without its type named (2026-12-15, the audit of PR #314, M1: a method reference or a lambda
- * given to {@code SessionSource.Fresh}, {@code Sessions.open} or {@code PlanSessions.lane}, whose opener answers a
- * {@code java.sql.Connection} until DuckDB leaves JDBC, phase 6; a connection a test wraps itself,
- * {@code TestSessions.owning} or {@code over}). {@code java.sql.SQLException} and the value types
+ * handed to the product without its type named (2026-12-15, the audit of PR #314, M1): a connection a test wraps as
+ * a session itself ({@code TestSessions.owning} or {@code over}), or a source of connections it wraps as the
+ * product's opener ({@code TestSessions.opening}). Since phase 6 (PR #316) exec's own opener answers a session, never
+ * a connection, so a call of {@code SessionSource.Fresh}, {@code Sessions.open} or {@code PlanSessions.lane} hands
+ * over none and is no longer read. {@code java.sql.SQLException} and the value types
  * ({@code Timestamp}, {@code Date}, {@code Types}) hold nothing and are not counted. The test backends themselves
  * ({@code testbackend/}: where a session is opened over the driver's connection) are the JDBC side by construction,
  * and are not counted either.
@@ -58,12 +59,13 @@ class TestsHoldSessionsCensusTest {
             + "|CallableStatement|ResultSet|ResultSetMetaData|DatabaseMetaData|DriverManager|Savepoint|\\*)(?![\\w])"
             // a file that reaches the connection beneath its session holds it too, whatever type it names
             + "|TestSessions\\.connectionOf\\("
-            // and so does a file that hands the product a connection, or an opener of one, without naming its type (a
-            // method reference, a lambda): exec's opener answers a java.sql.Connection until DuckDB leaves JDBC
-            // (phase 6), so each of these calls takes one; and a connection a test wraps as a session itself
-            // (2026-12-15, the audit of PR #314, M1: the count read 0 while seven files did this)
-            + "|SessionSource\\.Fresh\\(|(?<![\\w])Sessions\\.open\\(|PlanSessions\\.lane\\("
-            + "|TestSessions\\.(?:owning|over)\\(");
+            // and so does a file that hands the product a connection, or a source of them, without naming its type (a
+            // method reference, a lambda): a connection a test wraps as a session itself, or a source it wraps as
+            // the product's opener (2026-12-15, the audit of PR #314, M1: the count read 0 while seven files did
+            // this). 2026-12-15, phase 6 (PR #316): exec's opener answers a session, so SessionSource.Fresh,
+            // Sessions.open and PlanSessions.lane take no connection here and left this pattern; the test backend's
+            // wrap of a source of connections, TestSessions.opening, joined it.
+            + "|TestSessions\\.(?:owning|over|opening)\\(");
 
     /** The tests' backends: where the driver's connection becomes a session. */
     private static final String BACKENDS = "/testbackend/";
@@ -142,7 +144,10 @@ class TestsHoldSessionsCensusTest {
      *  product without its type named, which it had missed. Measured so: PCT's 0 to 1 (its lane backend,
      *  {@code PctBackend}: a fresh session a query from the backend's JDBC opener). The corpus's stays 0 (its
      *  workspace is opened as a session, {@code TestBackend.openWorkspaceSession}, in the same change). PCT's one
-     *  moves where exec's opener answers a session, not a connection (phase 6, PR #316). */
+     *  moves where exec's opener answers a session, not a connection (phase 6, PR #316).
+     *  2026-12-15, phase 6 (PR #316): exec's opener answers a session, and the count reads the wrap that makes one
+     *  from a test's own connections instead ({@code TestSessions.opening}). PCT's stays 1: on a server lane its
+     *  backend still wraps the lane's system connections that way ({@code PctBackend}), the one left to move. */
     private static final Map<String, Integer> HOLDING = Map.of(
             "core/src/test/java", 0,
             "pct/src/test", 1,
@@ -219,11 +224,13 @@ class TestsHoldSessionsCensusTest {
 
     @Test
     void theCountReadsAConnectionHandedToTheProductWithoutItsTypeNamed() {
-        assertTrue(holds("new com.legend.exec.SessionSource.Fresh(backend::open)"));
-        assertTrue(holds("d -> com.legend.exec.Sessions.open(TestBackends.of(d)::open)"));
-        assertTrue(holds("return com.legend.exec.PlanSessions.lane(held(backend), backend::openSystem);"));
         assertTrue(holds("return TestSessions.owning(backend.open(style));"));
         assertTrue(holds("Sessions.Session session = TestSessions.over(c);"));
+        assertTrue(holds("PlanSessions.lane(held, TestSessions.opening(backend::openSystem))"));
+        // exec's opener answers a session since phase 6: these hand over no connection
+        assertTrue(!holds("new com.legend.exec.SessionSource.Fresh(backend::openSession)"));
+        assertTrue(!holds("d -> com.legend.exec.Sessions.open(TestBackends.of(d)::openSession)"));
+        assertTrue(!holds("return com.legend.exec.PlanSessions.lane(held(backend), backend::openSystemSession);"));
         // a session the backend opened, and the test side's own calls, hand over no connection
         assertTrue(!holds("Sessions.Session c = backend.openSession(style); Fixture st = Fixture.on(c);"));
         assertTrue(!holds("TestSessions.opened(session, type); TestSessions.open(x); TestSessions.begin(session);"));
