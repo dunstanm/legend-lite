@@ -134,4 +134,7 @@ steps in one); the owner's step 0 landed first, so that commit is gone and step 
   incompatible with macOS (`//tools/guards:classpath_test`, `//tools/guards:markdown_inputs_test`); the scorecard's
   JSON rows 1,525 and 2,179, its Arrow rows 1,397 and 2,570; `tools/guards/shrink_only.py --worktree` passed (51 pins
   in 24 files).
+- **CI on this cut:** green on ae026d2afe (run 49439020844: 53 passed, 7 skipped, the perf shards among the passed,
+  so the JSON pins hold on Linux at 1,549 and 2,213) and on 21cb438b79, three lines of text after it (run 49444131787:
+  53 passed, 7 skipped).
 - **Not measured here:** the database lanes, the other platforms (the nightly's).
