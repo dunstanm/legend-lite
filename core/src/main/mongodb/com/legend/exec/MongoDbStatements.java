@@ -131,8 +131,8 @@ final class MongoDbStatements implements Statements {
 
     /** A raw grid is an authored SQL text: a MongoDB session answers none, so no relation of reported columns. */
     @Override
-    public void reportedRows(PlannedSql statement, List<ExecutionPlan.Slot> slots, List<PlanParameters.Checked> values,
-            ReportedColumns columns, Cells cells) {
+    public void reportedBatches(PlannedSql statement, List<ExecutionPlan.Slot> slots,
+            List<PlanParameters.Checked> values, ReportedColumns columns, int capacity, Batches batches) {
         com.legend.base.RunScope.statement("a statement");   // THE WALL's rule 3, per act (2026-11-06)
         throw new com.legend.error.NotImplementedException("a relation of the columns its result reports asked of a"
                 + " MongoDB session: a raw grid is an authored SQL text, which a MongoDB database does not run");
@@ -167,13 +167,15 @@ final class MongoDbStatements implements Statements {
     }
 
     /** {@inheritDoc} Each document's fields read by the plan's columns ({@link MongoDbDecode}: a field by its
-     *  column's name, its value by the slot and the Pure type). */
+     *  column's name, its value by the slot and the Pure type), each row's cells written into the batch as the
+     *  document is read. */
     @Override
-    public void rows(PlannedSql statement, List<ExecutionPlan.Slot> slots, List<PlanParameters.Checked> values,
-            List<ExecutionPlan.Column> columns, Cells cells) throws IOException {
+    public void batches(PlannedSql statement, List<ExecutionPlan.Slot> slots, List<PlanParameters.Checked> values,
+            List<ExecutionPlan.Column> columns, int capacity, Batches batches) throws IOException {
         com.legend.base.RunScope.statement("a statement");   // THE WALL's rule 3, per act (2026-11-06)
         try (Replies replies = send(statement, slots, values)) {
             com.legend.base.RunControl control = com.legend.base.RunScope.control();
+            com.legend.result.Batch.Builder b = com.legend.result.Batch.builder(columns, capacity);
             for (;;) {
                 // checked before the cursor is asked: at a batch's end it sends a getMore, so a stopped run sends no
                 // further command (D33) and reads no further row (D29)
@@ -181,7 +183,14 @@ final class MongoDbStatements implements Statements {
                 if (!replies.hasNext()) {
                     break;
                 }
-                cells.row(MongoDbDecode.row(replies.next(), columns));
+                b.add(MongoDbDecode.row(replies.next(), columns));
+                if (b.full()) {
+                    batches.batch(b.build());
+                    b = com.legend.result.Batch.builder(columns, capacity);
+                }
+            }
+            if (b.size() > 0) {
+                batches.batch(b.build());
             }
         } catch (MongoException e) {
             throw failure(e, statement);

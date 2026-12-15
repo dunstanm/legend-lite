@@ -185,10 +185,12 @@ class CodeShapeGuardrailTest {
             // a typed result streamed to its sink (2026-10-27, the result boundary program's R8): the batch being
             // filled (its row count, built once), the batcher's open batch, the collector's end, and the runner's
             // columns-sent cursor -- each scoped to one result's stream, the Json.awaitingFieldValue shape
-            "Batch.size", "Batch.built", "Batcher.builder", "Batcher.started", "Batcher.ended",
+            // (Batcher.builder, PlanRunner.started: gone 2026-12-15, the serving path's phase 5 -- the batcher holds
+            // no open batch, a reader hands it whole ones, and the columns-sent cursor is the batcher's alone)
+            "Batch.size", "Batch.built", "Batcher.started", "Batcher.ended",
             // (Collector.columns, Collector.ended: the collector moved to the test runner, step 9's S11, 2026-11-30 --
             // their rows are compatibility's system guard's, SystemCodeShapeGuardrailTest)
-            "PlanRunner.started", "PlanRunner.streamed",
+            "PlanRunner.streamed",
             "PlanRunner.columns",
             // the writers at the edge (2026-10-27, the result boundary program's phase 2): each sink's columns as the
             // stream announced them, and the cursor of what it has written (the first row's comma, the row count, a

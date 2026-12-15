@@ -206,7 +206,10 @@ class WriterCarriageGuardTest {
                     Map.entry("setScale", 1),
                     Map.entry("scale", 2),
                     Map.entry("bitLength", 1),
-                    Map.entry("Math.", 3),
+                    // 3 -> 4 (2026-12-15, the serving path's phase 5, ruling V9): a timestamp column the batch holds
+                    // in a coarser unit than the answer's is widened count by count (multiplyExact: exact, an
+                    // overflow left to the cell-by-cell read, which refuses it by name)
+                    Map.entry("Math.", 4),
                     Map.entry("Long.parseLong", 2),
                     Map.entry("Integer.parseInt", 2),
                     // a date's own precision, carried in the value: whether it has a time of day (a timestamp's
@@ -217,6 +220,13 @@ class WriterCarriageGuardTest {
                     // DateTime with its precision, a class's path) and a decimal's own digits' sign
                     Map.entry("startsWith(\"\")", 3),
                     Map.entry("contains(\"\")", 1))),
+            Map.entry("Batch.java", Map.ofEntries(
+                    // the batch's columns in Arrow's layout (2026-12-15, the serving path's phase 5): the read of a
+                    // cell as its carrier from the column's buffer -- a decimal from its unscaled value at the
+                    // column's scale (BigDecimal.valueOf), a timestamp from its count of the column's unit (floorDiv
+                    // and floorMod: the seconds and the rest, exact) -- and a text buffer's growth (Math.max, a size)
+                    Map.entry("BigDecimal.valueOf", 1),
+                    Map.entry("Math.", 3))),
             Map.entry("RowDecode.java", Map.ofEntries(
                     // a decode's carrier reads (the plan path program's step 6; moved here 2026-10-27): a JSON token as
                     // the number its slot says, one conversion each, nothing computed -- a long or a double from a
@@ -260,7 +270,12 @@ class WriterCarriageGuardTest {
                     Map.entry("new BigDecimal", 3),
                     Map.entry("new BigInteger", 1),
                     Map.entry("bitLength", 3),
-                    Map.entry("longValue", 3),
+                    // 3 -> 4 (2026-12-15, the serving path's phase 5): the typed fill writes a decimal's unscaled
+                    // value, where it fits 64 bits at the column's scale, into the batch's buffer (unscaledValue
+                    // .longValue: the digits the carrier would hold); and a timestamp as its epoch second and its
+                    // nanosecond of the second (getNano), for the count of the column's unit it is
+                    Map.entry("longValue", 4),
+                    Map.entry("getNano", 1),
                     Map.entry("doubleValue", 2),
                     Map.entry("Double.valueOf", 1),
                     Map.entry("stripTrailingZeros", 1),
@@ -273,7 +288,9 @@ class WriterCarriageGuardTest {
                     Map.entry("Double.parseDouble", 3),
                     // site 2 (BigQuery's dropped decimal zeros padded to the slot's scale, P3-R2): after D1
                     Map.entry("setScale", 1),
-                    Map.entry("scale", 2),
+                    // 2 -> 3 (2026-12-15, the serving path's phase 5): the typed fill reads a decimal's scale to tell
+                    // whether the batch's buffer, at the column's scale, holds it; a cell at another is its carrier
+                    Map.entry("scale", 3),
                     Map.entry("Integer.parseInt", 1),
                     // site 4 (a BC year's era repair, P3-R4): after D1
                     Map.entry("getYear", 2),

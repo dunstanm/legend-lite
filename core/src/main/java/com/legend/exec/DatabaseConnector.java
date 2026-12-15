@@ -114,6 +114,15 @@ public interface DatabaseConnector {
         return new Decoding(true, false, false, false, true);
     }
 
+    /** The unit a result column holds a timestamp in, where the driver names the column's type {@code typeName}
+     *  (upper case): the column's own unit as this database answers it (the serving path's D20, ruled 2026-12-15),
+     *  which the batch's column is held in. A connector that names one says too that its driver reads that type as
+     *  a {@code java.time.LocalDateTime} exactly, from the first row ({@code JdbcDecode.Reader}). Null where this
+     *  connector names none: the column's cells are then its carriers. */
+    default com.legend.result.Batch.@com.legend.base.Nullable Unit timestampUnit(String typeName) {
+        return null;
+    }
+
     /** {@link #decoding}'s five facts, the reader's four in the order it reads them, then the binder's (the
      *  connector's own record since the D72 audit: the decoder's package-private class had held it, a
      *  type no caller outside exec could name). */

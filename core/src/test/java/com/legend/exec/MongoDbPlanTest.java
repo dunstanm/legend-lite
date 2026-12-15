@@ -164,8 +164,12 @@ class MongoDbPlanTest {
             Statements st = new MongoDbStatements(client.getDatabase(EmbeddedMongoDb.DATABASE));
             // checked as the runner checks every session first (J3: until then this witness skipped it)
             st.check(sql.target());
-            st.rows(sql.planned(), sql.slots(), List.of(checked.get("n"), checked.get("s")),
-                    ((ExecutionPlan.TdsResult) plan.root()).columns(), rows::add);
+            st.batches(sql.planned(), sql.slots(), List.of(checked.get("n"), checked.get("s")),
+                    ((ExecutionPlan.TdsResult) plan.root()).columns(), 1024, batch -> {
+                        for (int r = 0; r < batch.size(); r++) {
+                            rows.add(batch.row(r));
+                        }
+                    });
             // what the run sent, before the client's own close
             sentByTheRun = List.copyOf(names);
         }
@@ -391,8 +395,8 @@ class MongoDbPlanTest {
                 var run = com.legend.base.RunScope.enter(java.util.UUID.randomUUID(), atBatchEnd)) {
             Statements st = new MongoDbStatements(client.getDatabase(EmbeddedMongoDb.DATABASE));
             com.legend.base.RunControl.Stopped stopped = org.junit.jupiter.api.Assertions.assertThrows(
-                    com.legend.base.RunControl.Stopped.class, () -> st.rows(sql.planned(), sql.slots(), List.of(),
-                            ((ExecutionPlan.TdsResult) plan.root()).columns(), row -> {
+                    com.legend.base.RunControl.Stopped.class, () -> st.batches(sql.planned(), sql.slots(), List.of(),
+                            ((ExecutionPlan.TdsResult) plan.root()).columns(), 1, row -> {   // a batch a row
                                 if (++read[0] == 101) {
                                     atBatchEnd.stop(com.legend.base.RunControl.Reason.GONE);
                                 }

@@ -145,10 +145,16 @@ class JdbcDecodeH2Test {
                 List<Object> cells = new java.util.ArrayList<>();
                 try (java.sql.Statement st = c.createStatement(); java.sql.ResultSet real = st.executeQuery(sql)) {
                     java.sql.ResultSet rs = recording(real, calls);
-                    JdbcDecode.Reader reader = new JdbcDecode.Reader(cols,
-                            new DatabaseConnector.Decoding(javaTime, false, false, false, true));
+                    JdbcDecode.Reader reader = new JdbcDecode.Reader(cols, cols,
+                            new DatabaseConnector.Decoding(javaTime, false, false, false, true), real.getMetaData(),
+                            null);
+                    com.legend.result.Batch.Builder filling = reader.builder(16);
                     while (rs.next()) {
-                        cells.add(reader.row(rs).get(0));
+                        reader.fill(rs, filling);
+                    }
+                    com.legend.result.Batch read = filling.build();
+                    for (int r = 0; r < read.size(); r++) {
+                        cells.add(read.get(r, 0));
                     }
                 }
                 assertEquals(expected, cells, "javaTime " + javaTime);

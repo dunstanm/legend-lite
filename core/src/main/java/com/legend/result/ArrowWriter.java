@@ -85,13 +85,16 @@ public final class ArrowWriter implements ResultSink {
         for (int i = 0; i < encoders.size(); i++) {
             int column = i;
             Enc enc = encoders.get(i);
+            if (enc.whole(n, batch.vector(i), layout)) {
+                continue;   // the column's own buffers, as they stand
+            }
             if (enc instanceof UnionOf u) {
                 u.layout(n, row -> batch.get(row, column), row -> batch.tag(row, column), layout);
             } else {
                 enc.layout(n, row -> batch.get(row, column), layout);
             }
         }
-        out.write(ArrowIpc.recordBatch(n, layout, Map.of()));
+        ArrowIpc.writeRecordBatch(out, n, layout);
         out.flush();
     }
 
@@ -257,7 +260,7 @@ public final class ArrowWriter implements ResultSink {
             case BOOLS -> new Bools(name, metadata, c);
             case TEXT -> new Text(name, metadata, c, Text.Form.TEXT);
             case DATE32 -> new Date32(name, metadata, c);
-            case TIMESTAMP -> new TimestampNanos(name, metadata, c);
+            case TIMESTAMP -> new TimestampOf(name, metadata, c, Batch.Unit.NANOSECOND);
             case PURE_TEXT -> new Text(name, metadata, c, Text.Form.PURE);
             case TIME64 -> new Time64(name, metadata, c);
             case JSON_TEXT -> new Text(name, metadata, c, Text.Form.JSON);
@@ -308,7 +311,9 @@ public final class ArrowWriter implements ResultSink {
     // ---- the encoders: one per Arrow type this writer emits -----------------------------------------------------
 
     /** One array's encoder: its field, and the layout of {@code n} values read by {@code cells} (null for a null). */
-    private abstract static sealed class Enc permits Int64, Float64, Bools, Decimal128, Text, Date32, TimestampNanos,
+    private static final byte[] NONE = new byte[0];
+
+    private abstract static sealed class Enc permits Int64, Float64, Bools, Decimal128, Text, Date32, TimestampOf,
             Time64, ListOf, StructOf, MapOf, UnionOf {
         final ArrowField field;
         final ExecutionPlan.Column column;
@@ -323,6 +328,24 @@ public final class ArrowWriter implements ResultSink {
         }
 
         abstract void layout(int n, IntFunction<Object> cells, ArrowIpc.Layout out);
+
+        /** The layout of a column the batch already holds in this array's own layout ({@code v}'s buffers, written
+         *  as they stand); false, and nothing laid out, where it holds it another way: its cells are then read one
+         *  by one ({@link #layout}). */
+        boolean whole(int n, Batch.Vector v, ArrowIpc.Layout out) {
+            return false;
+        }
+
+        /** The node and the validity buffer of {@code v}'s {@code n} values. */
+        static void validity(int n, Batch.Vector v, ArrowIpc.Layout out) {
+            out.node(n, v.nullCount);
+            byte[] bits = v.validity;
+            if (bits == null || v.nullCount == 0) {
+                out.buffer(NONE);
+            } else {
+                out.buffer(bits, (n + 7) >>> 3);
+            }
+        }
 
         /** The node and the validity buffer of {@code n} values. */
         static void nullable(int n, IntFunction<Object> cells, ArrowIpc.Layout out) {
@@ -340,6 +363,16 @@ public final class ArrowWriter implements ResultSink {
     private static final class Int64 extends Enc {
         Int64(String name, Map<String, String> metadata, ExecutionPlan.Column c) {
             super(new ArrowField(name, new ArrowType.Int(64, true), true, List.of(), metadata), c);
+        }
+
+        @Override
+        boolean whole(int n, Batch.Vector v, ArrowIpc.Layout out) {
+            if (!(v instanceof Batch.Longs longs) || !longs.plain()) {
+                return false;
+            }
+            validity(n, v, out);
+            out.buffer(longs.values, n << 3);
+            return true;
         }
 
         @Override
@@ -365,6 +398,16 @@ public final class ArrowWriter implements ResultSink {
         }
 
         @Override
+        boolean whole(int n, Batch.Vector v, ArrowIpc.Layout out) {
+            if (!(v instanceof Batch.Doubles doubles) || !doubles.plain()) {
+                return false;
+            }
+            validity(n, v, out);
+            out.buffer(doubles.values, n << 3);
+            return true;
+        }
+
+        @Override
         void layout(int n, IntFunction<Object> cells, ArrowIpc.Layout out) {
             nullable(n, cells, out);
             double[] v = new double[n];
@@ -383,6 +426,16 @@ public final class ArrowWriter implements ResultSink {
     private static final class Bools extends Enc {
         Bools(String name, Map<String, String> metadata, ExecutionPlan.Column c) {
             super(new ArrowField(name, new ArrowType.Bool(), true, List.of(), metadata), c);
+        }
+
+        @Override
+        boolean whole(int n, Batch.Vector v, ArrowIpc.Layout out) {
+            if (!(v instanceof Batch.Booleans bools)) {
+                return false;
+            }
+            validity(n, v, out);
+            out.buffer(bools.bits, (n + 7) >>> 3);
+            return true;
         }
 
         @Override
@@ -408,6 +461,30 @@ public final class ArrowWriter implements ResultSink {
             super(new ArrowField(name, new ArrowType.Decimal(precision, scale, 128), true, List.of(), metadata), c);
             this.precision = precision;
             this.scale = scale;
+        }
+
+        @Override
+        boolean whole(int n, Batch.Vector v, ArrowIpc.Layout out) {
+            if (!(v instanceof Batch.Decimals decimals) || !decimals.plain() || decimals.scale != scale) {
+                return false;
+            }
+            if (precision < 19) {
+                // a cell of more digits than the column's precision: the cells are read one by one, and that read
+                // refuses it by name
+                long bound = 1;
+                for (int i = 0; i < precision; i++) {
+                    bound *= 10;
+                }
+                for (int i = 0; i < n; i++) {
+                    long unscaled = Batch.longAt(decimals.values, i << 4);
+                    if ((unscaled >= bound || unscaled <= -bound) && !v.isNull(i)) {
+                        return false;
+                    }
+                }
+            }
+            validity(n, v, out);
+            out.buffer(decimals.values, n << 4);
+            return true;
         }
 
         @Override
@@ -467,6 +544,17 @@ public final class ArrowWriter implements ResultSink {
         Text(String name, Map<String, String> metadata, ExecutionPlan.Column c, Form form) {
             super(new ArrowField(name, new ArrowType.Utf8(), true, List.of(), metadata), c);
             this.form = form;
+        }
+
+        @Override
+        boolean whole(int n, Batch.Vector v, ArrowIpc.Layout out) {
+            if (form != Form.TEXT || !(v instanceof Batch.Utf8 text)) {
+                return false;
+            }
+            validity(n, v, out);
+            out.buffer(text.offsets, (n + 1) << 2);
+            out.buffer(text.data, text.used);
+            return true;
         }
 
         @Override
@@ -562,14 +650,54 @@ public final class ArrowWriter implements ResultSink {
         }
     }
 
-    /** timestamp[ns, UTC]: a time-bearing date as nanoseconds since the epoch (Arrow's representation of the instant;
-     *  lite's DateTime holds nine digits). A date of no time of day is refused by name (nothing here invents
-     *  midnight); an instant outside the 64-bit nanosecond range (years before 1678 or after 2261) is refused by
-     *  name. */
-    private static final class TimestampNanos extends Enc {
-        TimestampNanos(String name, Map<String, String> metadata, ExecutionPlan.Column c) {
-            super(new ArrowField(name, new ArrowType.Timestamp(ArrowType.TimeUnit.NANOSECOND, "UTC"), true,
-                    List.of(), metadata), c);
+    /** timestamp[unit, UTC]: a time-bearing date as the count of {@code unit} since the epoch it is (Arrow's
+     *  representation of the instant); the answer's unit is nanoseconds (lite's DateTime holds nine digits). A batch
+     *  that holds the column as counts of that unit is written as its own buffer; one that holds a coarser unit (the
+     *  column's own, as its database answers it: ruling D20) has each count widened, no object a cell (V9). A cell
+     *  held as its carrier is converted: a date of no time of day is refused by name (nothing here invents
+     *  midnight), and so is an instant the unit does not hold exactly or in 64 bits (as nanoseconds, years before
+     *  1678 or after 2261). */
+    private static final class TimestampOf extends Enc {
+        private final Batch.Unit unit;
+
+        TimestampOf(String name, Map<String, String> metadata, ExecutionPlan.Column c, Batch.Unit unit) {
+            super(new ArrowField(name, new ArrowType.Timestamp(switch (unit) {
+                case SECOND -> ArrowType.TimeUnit.SECOND;
+                case MILLISECOND -> ArrowType.TimeUnit.MILLISECOND;
+                case MICROSECOND -> ArrowType.TimeUnit.MICROSECOND;
+                case NANOSECOND -> ArrowType.TimeUnit.NANOSECOND;
+            }, "UTC"), true, List.of(), metadata), c);
+            this.unit = unit;
+        }
+
+        @Override
+        boolean whole(int n, Batch.Vector v, ArrowIpc.Layout out) {
+            if (!(v instanceof Batch.Timestamps stamps) || !stamps.plain()) {
+                return false;
+            }
+            if (stamps.unit == unit) {
+                validity(n, v, out);
+                out.buffer(stamps.values, n << 3);
+                return true;
+            }
+            if (stamps.unit.nanosEach % unit.nanosEach != 0) {
+                return false;   // a finer unit than the answer's: each cell read, and refused where it is not exact
+            }
+            long each = stamps.unit.nanosEach / unit.nanosEach;
+            long[] widened = new long[n];
+            for (int i = 0; i < n; i++) {
+                if (v.isNull(i)) {
+                    continue;
+                }
+                try {
+                    widened[i] = Math.multiplyExact(Batch.longAt(stamps.values, i << 3), each);
+                } catch (ArithmeticException outside) {
+                    return false;   // outside the answer's range: the cell-by-cell read refuses it by name
+                }
+            }
+            validity(n, v, out);
+            out.buffer(ArrowIpc.int64s(widened, n));
+            return true;
         }
 
         @Override
@@ -611,11 +739,16 @@ public final class ArrowWriter implements ResultSink {
                 }
                 long seconds = java.time.LocalDateTime.of(year(d), month(d), day(d), hour, minute, second)
                         .toEpochSecond(java.time.ZoneOffset.UTC);
+                if (nanos % unit.nanosEach != 0) {
+                    throw new IllegalStateException("column '" + column.name() + "': " + d + " is no whole count of the "
+                            + unit.name().toLowerCase(java.util.Locale.ROOT) + "s its database answers the column in");
+                }
                 try {
-                    v[i] = Math.addExact(Math.multiplyExact(seconds, 1_000_000_000L), nanos);
+                    v[i] = Math.addExact(Math.multiplyExact(seconds, unit.perSecond), nanos / unit.nanosEach);
                 } catch (ArithmeticException outside) {
                     throw new IllegalStateException("column '" + column.name() + "': " + d
-                            + " is outside the range a nanosecond timestamp holds (1678 to 2261)");
+                            + " is outside the range a " + unit.name().toLowerCase(java.util.Locale.ROOT)
+                            + " timestamp holds" + (unit == Batch.Unit.NANOSECOND ? " (1678 to 2261)" : ""));
                 }
             }
             out.buffer(ArrowIpc.int64s(v, n));

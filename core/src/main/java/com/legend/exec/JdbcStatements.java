@@ -325,7 +325,7 @@ final class JdbcStatements implements Statements {
         com.legend.base.RunControl control = com.legend.base.RunScope.control();
         while (rs.next()) {
             control.check();   // a stopped run reads no further row (the serving path's step 3)
-            out.add(rs.getString(1));
+            out.add(JdbcDecode.text(rs, 1));
         }
         return out;
     }
@@ -451,7 +451,7 @@ final class JdbcStatements implements Statements {
                 com.legend.base.RunControl control = com.legend.base.RunScope.control();
                 while (rs.next()) {
                     control.check();   // a stopped run reads no further row (the serving path's step 3)
-                    rows.row(rs.getString(1));
+                    rows.row(JdbcDecode.text(rs, 1));
                 }
                 return Boolean.TRUE;   // the rows went to the act's sink
             });
@@ -460,67 +460,67 @@ final class JdbcStatements implements Statements {
         }
     }
 
-    /** {@inheritDoc} Each row's cells read from the driver by the plan's columns ({@link JdbcDecode}), the i-th
-     *  column from the i-th result column; a statement answering another number of columns than the plan declares
-     *  is refused by name before a row is read. */
+    /** {@inheritDoc} Each row's cells read from the driver by the plan's columns ({@link JdbcDecode.Reader#fill}:
+     *  the driver's typed getters into each column's buffer), the i-th column from the i-th result column; a
+     *  statement answering another number of columns than the plan declares is refused by name before a row is
+     *  read. */
     @Override
-    public void rows(PlannedSql statement, List<ExecutionPlan.Slot> slots, List<PlanParameters.Checked> values,
-            List<ExecutionPlan.Column> columns, Cells cells) throws IOException {
-        act();   // THE WALL's rule 3, per act (2026-11-06)
-        DatabaseConnector.Decoding driver = this.driver;
-        DatabaseConnector connector = this.declared;
-        if (driver == null || connector == null) {
-            throw new IllegalStateException("typed rows read on a session no plan target was checked against:"
-                    + " how its driver answers is its database's fact");
-        }
-        cursorRead(connector, () -> {
-            try {
-                send(c, statement, Send.QUERY, read(connector.fetchRows(), st -> bindAll(st, slots, values)), a -> {
-                    ResultSet rs = rowsOf(a);
-                    int answered = rs.getMetaData().getColumnCount();
-                    if (answered == 0 && driver.failedWithoutColumns()) {
-                        // a failing statement's result opened with no columns: the first read raises its own error (the
-                        // database's message, never the column count's; 2026-10-27, measured on the Trino lane)
-                        rs.next();
-                    }
-                    int declared = com.legend.result.RowDecode.physicalColumns(columns);
-                    if (answered != declared) {
-                        throw new IllegalStateException("the statement answers " + answered + " columns, and the plan"
-                                + " declares " + declared + " " + columns.stream().map(ExecutionPlan.Column::name)
-                                .toList() + ": a typed-rows statement answers the plan's columns in their order"
-                                + (declared == columns.size() ? "" : " (a tagged column's slots beside it)"));
-                    }
-                    // a column whose kind is the wire's (a raw grid's, read by name) is read as its result reports it
-                    List<ExecutionPlan.Column> read = columns;
-                    if (columns.stream().anyMatch(c -> c.slot() == null
-                            && com.legend.result.RowDecode.ANY.equals(c.type()))) {
-                        List<Reported> reported = reported(rs.getMetaData());
-                        read = new java.util.ArrayList<>(columns.size());
-                        int at = 0;   // the physical column (a tagged column answers its slots beside it)
-                        for (ExecutionPlan.Column c : columns) {
-                            read.add(WireTypes.decodedAs(c, reported.get(at)));
-                            at += com.legend.result.RowDecode.physicalColumns(List.of(c));
-                        }
-                    }
-                    // the decode kind of each column read once (main's product-path tier 1), over the columns as read
-                    JdbcDecode.Reader reader = new JdbcDecode.Reader(read, driver);
-                    com.legend.base.RunControl control = com.legend.base.RunScope.control();
-                    while (rs.next()) {
-                        control.check();   // a stopped run reads no further row (the serving path's step 3)
-                        cells.row(reader.row(rs));
-                    }
-                    return Boolean.TRUE;   // the rows went to the act's sink
-                });
-            } catch (SQLException e) {
-                throw naming(e, failed(e, statement), slots);
+    public void batches(PlannedSql statement, List<ExecutionPlan.Slot> slots, List<PlanParameters.Checked> values,
+            List<ExecutionPlan.Column> columns, int capacity, Batches batches) throws IOException {
+        typed(statement, slots, values, capacity, batches, (md, driver) -> {
+            int answered = md.getColumnCount();
+            int declared = com.legend.result.RowDecode.physicalColumns(columns);
+            if (answered != declared) {
+                throw new IllegalStateException("the statement answers " + answered + " columns, and the plan"
+                        + " declares " + declared + " " + columns.stream().map(ExecutionPlan.Column::name)
+                        .toList() + ": a typed-rows statement answers the plan's columns in their order"
+                        + (declared == columns.size() ? "" : " (a tagged column's slots beside it)"));
             }
+            // a column whose kind is the wire's (a raw grid's, read by name) is read as its result reports it
+            List<ExecutionPlan.Column> read = columns;
+            if (columns.stream().anyMatch(c -> c.slot() == null
+                    && com.legend.result.RowDecode.ANY.equals(c.type()))) {
+                List<Reported> reported = reported(md);
+                read = new java.util.ArrayList<>(columns.size());
+                int at = 0;   // the physical column (a tagged column answers its slots beside it)
+                for (ExecutionPlan.Column c : columns) {
+                    read.add(WireTypes.decodedAs(c, reported.get(at)));
+                    at += com.legend.result.RowDecode.physicalColumns(List.of(c));
+                }
+            }
+            return new Read(columns, read);
         });
     }
 
     /** {@inheritDoc} Each reported column named by the wire table ({@link WireTypes#column}). */
     @Override
-    public void reportedRows(PlannedSql statement, List<ExecutionPlan.Slot> slots, List<PlanParameters.Checked> values,
-            ReportedColumns columns, Cells cells) throws IOException {
+    public void reportedBatches(PlannedSql statement, List<ExecutionPlan.Slot> slots,
+            List<PlanParameters.Checked> values, ReportedColumns columns, int capacity, Batches batches)
+            throws IOException {
+        typed(statement, slots, values, capacity, batches, (md, driver) -> {
+            List<ExecutionPlan.Column> reported = new java.util.ArrayList<>();
+            for (Reported r : reported(md)) {
+                reported.add(WireTypes.column(r));
+            }
+            columns.columns(reported);
+            return new Read(reported, reported);
+        });
+    }
+
+    /** The columns a typed read's batches hold, and the columns each cell is decoded by. */
+    private record Read(List<ExecutionPlan.Column> held, List<ExecutionPlan.Column> decodedBy) { }
+
+    /** A typed read's columns, decided from the result's metadata once the statement has answered. */
+    @FunctionalInterface
+    private interface Columns {
+        Read of(java.sql.ResultSetMetaData md, DatabaseConnector.Decoding driver) throws SQLException, IOException;
+    }
+
+    /** The one typed read (the serving path's phase 5, 2026-12-15): the statement sent, its columns decided by
+     *  {@code columns}, then every row filled into a batch of up to {@code capacity} rows as it is read, each full
+     *  batch handed on before the next row. */
+    private void typed(PlannedSql statement, List<ExecutionPlan.Slot> slots, List<PlanParameters.Checked> values,
+            int capacity, Batches batches, Columns columns) throws IOException {
         act();   // THE WALL's rule 3, per act (2026-11-06)
         DatabaseConnector.Decoding driver = this.driver;
         DatabaseConnector connector = this.declared;
@@ -532,16 +532,27 @@ final class JdbcStatements implements Statements {
             try {
                 send(c, statement, Send.QUERY, read(connector.fetchRows(), st -> bindAll(st, slots, values)), a -> {
                     ResultSet rs = rowsOf(a);
-                    List<ExecutionPlan.Column> reported = new java.util.ArrayList<>();
-                    for (Reported r : reported(rs.getMetaData())) {
-                        reported.add(WireTypes.column(r));
+                    java.sql.ResultSetMetaData md = rs.getMetaData();
+                    if (md.getColumnCount() == 0 && driver.failedWithoutColumns()) {
+                        // a failing statement's result opened with no columns: the first read raises its own error (the
+                        // database's message, never the column count's; 2026-10-27, measured on the Trino lane)
+                        rs.next();
                     }
-                    columns.columns(reported);
-                    JdbcDecode.Reader reader = new JdbcDecode.Reader(reported, driver);
+                    Read read = columns.of(md, driver);
+                    // what each column's cells need, decided once (main's product-path tier 1), over the columns as read
+                    JdbcDecode.Reader reader = new JdbcDecode.Reader(read.held(), read.decodedBy(), driver, md, connector);
                     com.legend.base.RunControl control = com.legend.base.RunScope.control();
+                    com.legend.result.Batch.Builder b = reader.builder(capacity);
                     while (rs.next()) {
                         control.check();   // a stopped run reads no further row (the serving path's step 3)
-                        cells.row(reader.row(rs));
+                        reader.fill(rs, b);
+                        if (b.full()) {
+                            batches.batch(b.build());
+                            b = reader.builder(capacity);
+                        }
+                    }
+                    if (b.size() > 0) {
+                        batches.batch(b.build());
                     }
                     return Boolean.TRUE;   // the rows went to the act's sink
                 });

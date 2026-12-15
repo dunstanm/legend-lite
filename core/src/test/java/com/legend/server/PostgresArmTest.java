@@ -84,14 +84,18 @@ class PostgresArmTest {
                     new com.legend.executionplan.ExecutionPlan.Database.Platform(com.legend.planner.ConnectionPlans.type(POSTGRES.type()), null),
                     java.util.List.of(),
                     java.util.List.of(), null, null, null));
-            statements.rows(com.legend.testbackend.Unplanned.sql("SELECT inet_server_port() AS port, 41 + 1 AS answer"),
+            statements.batches(com.legend.testbackend.Unplanned.sql("SELECT inet_server_port() AS port, 41 + 1 AS answer"),
                     java.util.List.of(),
                     java.util.List.of(), java.util.List.of(
                             new com.legend.executionplan.ExecutionPlan.Column("port", "Integer",
                                     new com.legend.executionplan.ExecutionPlan.Multiplicity(1, 1), null, null, null),
                             new com.legend.executionplan.ExecutionPlan.Column("answer", "Integer",
                                     new com.legend.executionplan.ExecutionPlan.Multiplicity(1, 1), null, null, null)),
-                    rows::add);
+                    16, batch -> {
+                        for (int r = 0; r < batch.size(); r++) {
+                            rows.add(batch.row(r));
+                        }
+                    });
             assertEquals(1, rows.size());
             assertEquals(java.util.List.of(String.valueOf(com.legend.testing.EmbeddedPostgres.shared().port()), "42"),
                     rows.get(0).stream().map(String::valueOf).toList());
