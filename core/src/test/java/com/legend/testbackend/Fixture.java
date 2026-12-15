@@ -71,6 +71,22 @@ public final class Fixture implements AutoCloseable {
         }
     }
 
+    /** {@link #load(com.legend.setup.RowLoad)} of a declared table's rows, every column in declared order: each cell
+     *  the text its value is written as ({@link #cells}), which the load writes as its column's typed literal. */
+    public void load(com.legend.model.DatabaseDefinition.TableDefinition table, List<List<String>> rows) {
+        load(com.legend.setup.Ddl.metamodelRows(table, null, rows));
+    }
+
+    /** A row's cells: each value the text it is written as (a number's digits, {@code true} or {@code false}, a
+     *  date's or a date-time's ISO text, a text itself), no value a null. */
+    public static List<String> cells(Object... values) {
+        List<String> out = new ArrayList<>(values.length);
+        for (Object value : values) {
+            out.add(value == null ? null : value.toString());
+        }
+        return out;
+    }
+
     /** {@link #execute(String)}, each of {@code statements} in order. */
     public void executeAll(String... statements) {
         for (String sql : statements) {
@@ -86,6 +102,19 @@ public final class Fixture implements AutoCloseable {
      */
     public Read read(String sql) {
         return read(Unplanned.sql(sql));
+    }
+
+    /** The labels of the columns {@code sql} would answer, in order, as the database describes the statement before
+     *  running it ({@link Statements#describe}: nothing is read). For a read whose kinds are named by label
+     *  ({@link #readAs}). */
+    public List<String> labels(String sql) {
+        List<String> labels = new ArrayList<>();
+        try (var run = RunScope.enter()) {
+            for (Statements.Reported column : session.statements().describe(Unplanned.sql(sql))) {
+                labels.add(column.name());
+            }
+        }
+        return labels;
     }
 
     /** {@link #read(String)} of a statement minted with its sites ({@link Unplanned#sql(String, List)}): a token it

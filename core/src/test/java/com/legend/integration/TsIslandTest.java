@@ -4,7 +4,9 @@
 package com.legend.integration;
 
 import com.legend.Compiler;
+import com.legend.exec.Sessions;
 import com.legend.executionplan.ExecutionPlan;
+import com.legend.testbackend.Fixture;
 import com.legend.testbackend.TestBackend;
 import com.legend.testbackend.TestBackends;
 import com.legend.testcases.PlanCases;
@@ -13,7 +15,6 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.sql.Connection;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -126,43 +127,25 @@ class TsIslandTest {
     }
 
     /** {@code c} given the tables, as {@code backend}'s dialect writes them, and their rows. */
-    private static void seed(TestBackend backend, Connection c) throws java.sql.SQLException {
+    private static void seed(TestBackend backend, Sessions.Session c) {
         List<com.legend.model.DatabaseDefinition.TableDefinition> tables = Compiler.parseModel(STORE).elements()
                 .stream().filter(e -> e instanceof com.legend.model.DatabaseDefinition)
                 .flatMap(e -> ((com.legend.model.DatabaseDefinition) e).tables().stream()).toList();
-        try (java.sql.Statement s = c.createStatement()) {
+        try (Fixture s = Fixture.on(c)) {
             for (com.legend.model.DatabaseDefinition.TableDefinition t : tables) {
                 s.execute(backend.dialect().render(com.legend.setup.Ddl.createTable(t, null)));
             }
         }
-        // a driver that binds no java.time value (LocalDate, LocalDateTime; its connector's fact, as the plan runner
-        // reads it) takes a java.sql one; every other the java.time one, as SQLite's driver writes a java.sql.Date as
-        // its epoch milliseconds (2026-11-07, item 10)
-        boolean javaTime = com.legend.exec.Connectors.of(com.legend.planner.ConnectionPlans.type(backend.type())).decoding().bindsJavaTime();
-        String prices = backend.dialect().storedName(tables.get(0).name(), tables.get(0).quoted());
-        try (java.sql.PreparedStatement ps = c.prepareStatement("INSERT INTO " + prices + " VALUES (?, ?, ?)")) {
+        // the rows as the product loads model data: each cell its column's typed literal (a date its ISO text)
+        try (com.legend.testbackend.Fixture s = com.legend.testbackend.Fixture.on(c, backend.type())) {
+            List<List<String>> prices = new ArrayList<>();
             for (Map.Entry<String, double[]> line : Map.of("AAA", AAA, "BBB", BBB).entrySet()) {
                 for (int i = 0; i < line.getValue().length; i++) {
-                    ps.setString(1, line.getKey());
-                    if (!javaTime) {
-                        ps.setDate(2, java.sql.Date.valueOf(FIRST.plusDays(i)));
-                    } else {
-                        ps.setObject(2, FIRST.plusDays(i));
-                    }
-                    ps.setDouble(3, line.getValue()[i]);
-                    ps.addBatch();
+                    prices.add(com.legend.testbackend.Fixture.cells(line.getKey(), FIRST.plusDays(i), line.getValue()[i]));
                 }
             }
-            ps.executeBatch();
-        }
-        String instruments = backend.dialect().storedName(tables.get(1).name(), tables.get(1).quoted());
-        try (java.sql.PreparedStatement ps = c.prepareStatement("INSERT INTO " + instruments + " VALUES (?, ?)")) {
-            for (String[] row : new String[][] {{"AAA", "T"}, {"BBB", "E"}}) {
-                ps.setString(1, row[0]);
-                ps.setString(2, row[1]);
-                ps.addBatch();
-            }
-            ps.executeBatch();
+            s.load(tables.get(0), prices);
+            s.load(tables.get(1), List.of(List.of("AAA", "T"), List.of("BBB", "E")));
         }
         // AAA's ticks: two moments each day, 10:00 and 15:00, at its close less 1 and its close. Written as the
         // dialect writes a date-time literal, never bound: a driver's own text for a bound date-time is not every
@@ -176,28 +159,17 @@ class TsIslandTest {
                         new com.legend.sql.SqlExpr.FloatLit(hour == 10 ? AAA[i] - 1 : AAA[i])));
             }
         }
-        try (java.sql.Statement s = c.createStatement()) {
+        try (Fixture s = Fixture.on(c)) {
             s.execute(backend.dialect().render(new com.legend.sql.SqlDml.InsertValues(null, tables.get(2).name(),
                     new com.legend.sql.NameQuoting(false, tables.get(2).quoted()), List.of(), java.util.Set.of(), ticks)));
         }
         // a cross-section (SECTION_ROWS): four instruments, a date of one, a close missing
-        String section = backend.dialect().storedName(tables.get(3).name(), tables.get(3).quoted());
-        try (java.sql.PreparedStatement ps = c.prepareStatement("INSERT INTO " + section + " VALUES (?, ?, ?)")) {
-            for (Object[] row : SECTION_ROWS) {
-                ps.setString(1, (String) row[0]);
-                if (!javaTime) {
-                    ps.setDate(2, java.sql.Date.valueOf(FIRST.plusDays((Integer) row[1])));
-                } else {
-                    ps.setObject(2, FIRST.plusDays((Integer) row[1]));
-                }
-                if (row[2] == null) {
-                    ps.setNull(3, java.sql.Types.DOUBLE);
-                } else {
-                    ps.setDouble(3, (Double) row[2]);
-                }
-                ps.addBatch();
-            }
-            ps.executeBatch();
+        List<List<String>> section = new ArrayList<>();
+        for (Object[] row : SECTION_ROWS) {
+            section.add(com.legend.testbackend.Fixture.cells(row[0], FIRST.plusDays((Integer) row[1]), row[2]));
+        }
+        try (com.legend.testbackend.Fixture s = com.legend.testbackend.Fixture.on(c, backend.type())) {
+            s.load(tables.get(3), section);
         }
     }
 
@@ -232,7 +204,7 @@ class TsIslandTest {
         ExecutionPlan plan = Compiler.query(model, query).executionPlan("ts::RT");
         String text;
         if (backend.inProcess()) {
-            try (Connection c = backend.open()) {
+            try (Sessions.Session c = backend.openSession()) {
                 seed(backend, c);
                 text = PlanCases.write(plan, c, values, PlanCases.Written.CSV::writer);
             }
@@ -264,42 +236,42 @@ class TsIslandTest {
      * query's answer: no query of the shard opens another.
      */
     private static final class Workspaces {
-        private static final Map<String, Connection> OPEN = new java.util.HashMap<>();
-        private static final Map<String, java.sql.SQLException> FAILED = new java.util.HashMap<>();
+        private static final Map<String, com.legend.exec.Sessions.Session> OPEN = new java.util.HashMap<>();
+        private static final Map<String, RuntimeException> FAILED = new java.util.HashMap<>();
 
         private Workspaces() {
         }
 
-        static synchronized Connection of(TestBackend backend) throws java.sql.SQLException {
-            java.sql.SQLException failed = FAILED.get(backend.name());
+        static synchronized com.legend.exec.Sessions.Session of(TestBackend backend) {
+            RuntimeException failed = FAILED.get(backend.name());
             if (failed != null) {
-                throw new java.sql.SQLException("this shard's workspace was not seeded", failed);
+                throw new IllegalStateException("this shard's workspace was not seeded", failed);
             }
-            Connection c = OPEN.get(backend.name());
+            com.legend.exec.Sessions.Session c = OPEN.get(backend.name());
             if (c == null) {
-                c = backend.openWorkspace();
+                c = backend.openWorkspaceSession();
                 try {
                     seed(backend, c);
-                } catch (java.sql.SQLException | RuntimeException e) {
+                } catch (RuntimeException e) {
                     try {
                         c.close();
-                    } catch (java.sql.SQLException s) {
+                    } catch (RuntimeException s) {
                         e.addSuppressed(s);
                     }
-                    FAILED.put(backend.name(), e instanceof java.sql.SQLException q ? q : new java.sql.SQLException(e));
+                    FAILED.put(backend.name(), e);
                     throw e;
                 }
                 OPEN.put(backend.name(), c);
-                Connection opened = c;
+                com.legend.exec.Sessions.Session opened = c;
                 Runtime.getRuntime().addShutdownHook(new Thread(() -> drop(opened)));
             }
             return c;
         }
 
-        private static void drop(Connection c) {
+        private static void drop(com.legend.exec.Sessions.Session c) {
             try {
                 c.close();
-            } catch (java.sql.SQLException e) {
+            } catch (RuntimeException e) {
                 System.err.println("a workspace was not dropped as the JVM exited: " + e.getMessage());
             }
         }

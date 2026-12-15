@@ -103,8 +103,10 @@ class FixtureWriteCensusTest {
      *  from DuckDB's range(), which no model's data can say (ArrowScorecardTest, 1); the system census's total 949
      *  with it (this file's 920 and SystemFixtureWriteCensusTest's 29), main's 948. 953 held (2026-12-13, PR #278,
      *  the lean SQL's finishing plan, step 2): KnownConditionsTest's one INSERT, the island's EMP table on every
-     *  in-process database. */
-    private static final int CEILING = 953;
+     *  in-process database. 953 -> 942 (2026-12-15, the serving path's phase 4, the tests' contract, PR #314): eleven
+     *  literal INSERTs went, the #TS tests' seeds (10) and the IQ parity corpus's (1), each a typed fixture load on
+     *  the test's session now (testbackend.Fixture.load, the product's own row load). */
+    private static final int CEILING = 942;
 
     /** Each file's literal write sends (2026-11-11, B2c: the baseline as measured). */
     private static final Map<String, Integer> PINNED = Map.ofEntries(
@@ -237,7 +239,8 @@ class FixtureWriteCensusTest {
             Map.entry("core/src/test/java/com/legend/sql/dialect/TempTableAsTest.java", 2),
             Map.entry("core/src/test/java/com/legend/testbackend/PostgresBackend.java", 2),
             Map.entry("core/src/test/java/com/legend/testcases/CypherParity.java", 4),
-            Map.entry("core/src/test/java/com/legend/testcases/IqParity.java", 1),
+            // (testcases/IqParity.java, 1: 0 since 2026-12-15, PR #314, the tests' contract -- the IQ corpus's seed is a
+            // typed fixture load, as the #TS tests' are)
             Map.entry("core/src/test/java/com/legend/testcases/PostgresSeed.java", 4),
             Map.entry("core/src/test/java/com/legend/testcases/SqlParity.java", 1),
             // 2026-11-12, the B checkpoint's G4: the reload keeps a keyless table's ('', 1) and (NULL, 1) as two rows;
@@ -251,22 +254,11 @@ class FixtureWriteCensusTest {
             // statement's parameters): the driver's write path is what its new tests check -- a table, a bound INSERT
             // into it (counted without running, then run twice rebound), and a GRANT's describe counting no parameters
             Map.entry("warehouse/src/test/java/com/legend/warehouse/WarehouseJdbcTest.java", 15),
-            // 2026-11-13, main's #95 merged into the timeseries branch: the branch's own fixtures (the ceiling's note)
-            Map.entry("core/src/test/java/com/legend/integration/TimeseriesLibraryTest.java", 2),
-            Map.entry("core/src/test/java/com/legend/integration/TsAdversarialTest.java", 1),
-            Map.entry("core/src/test/java/com/legend/integration/TsDocumentsTest.java", 1),
-            // 2026-12-11, PR #247 (docs/designs/2026-12-11-ts-exponential-averages-recursive.md, signed off by the user
-            // that day): the exponential average's two forms held to each other over the test's own lines, seeded as
-            // its #TS siblings' (one batched INSERT): a NULL value mid-line, an Integer and a Decimal column, a line
-            // shorter than a start, on DuckDB, Postgres, ClickHouse and Snowflake alike
-            Map.entry("core/src/test/java/com/legend/integration/TsEwmaFormsTest.java", 1),
-            Map.entry("core/src/test/java/com/legend/integration/TsGsquantParityTest.java", 1),
-            // 4 -> 3 (2026-12-06, the setup-SQL build's part 10, the orchestrator's ruling on SQLite's ISO check): the
-            // ticks are written as the dialect writes a date-time literal, no literal INSERT of the test's own
-            Map.entry("core/src/test/java/com/legend/integration/TsIslandTest.java", 3),
-            // TsLineSpikeTest.java's entry (1) went with the file: the CI clean sheet, 2026-12-07, the user's "9 look
-            // okay to delete too"
-            Map.entry("core/src/test/java/com/legend/integration/TsReplayTest.java", 1),
+            // 2026-11-13, main's #95 merged into the timeseries branch: the branch's own fixtures (the ceiling's note).
+            // 2026-12-15, the serving path's phase 4 (the tests' contract, PR #314): the #TS tests' seven entries went
+            // (TimeseriesLibraryTest 2, TsAdversarialTest 1, TsDocumentsTest 1, TsEwmaFormsTest 1, TsGsquantParityTest 1,
+            // TsIslandTest 3, TsReplayTest 1): each seed is a typed fixture load on its session, the product's own row
+            // load (testbackend.Fixture.load), no literal INSERT of the test's own
             Map.entry("core/src/test/java/com/legend/integration/TsScaleMeasureTest.java", 5),
             Map.entry("core/src/test/java/com/legend/sql/dialect/SelectLayersTest.java", 2),
             // + 2026-12-06, the setup-SQL build's part 10 (the orchestrator's ruling on SQLite's ISO check): one row
