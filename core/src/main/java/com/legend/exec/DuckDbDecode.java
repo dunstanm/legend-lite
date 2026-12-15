@@ -570,13 +570,13 @@ final class DuckDbDecode {
                 if (b >= 32 && b <= 126 && b != 0x5C && b != 0x27 && b != 0x22) {
                     out.append((char) b);
                 } else {
-                    out.append("\\x").append(HEX[(b >> 4) & 0xF]).append(HEX[b & 0xF]);
+                    out.append("\\x").append(HEX.charAt((b >> 4) & 0xF)).append(HEX.charAt(b & 0xF));
                 }
             }
             return out.toString();
         }
 
-        private static final char[] HEX = "0123456789ABCDEF".toCharArray();
+        private static final String HEX = "0123456789ABCDEF";
     }
 
     /** DuckDB's BIGNUM as the whole number it is, from the bytes its vector holds: three bytes of header (the first
