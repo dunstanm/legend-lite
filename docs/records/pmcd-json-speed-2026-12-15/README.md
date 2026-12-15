@@ -2,7 +2,8 @@
 
 **Question** (the user, 2026-12-15): "People are complaining that reading the json PMCD in wasm is super slow (not the
 pure grammar text but the json form used in studio in compatibility mode) Can we profile and see if there are smart
-expert fixes for this?", and then: "You are allow to fix anything anywhere that will help including the compiler".
+expert fixes for this?", and then: "You are allow to fix anything anywhere that will help including the compiler", and
+"Can we also look at dsl-json as a json parser to compare timing? See if their byte[] way is better in wasm".
 
 **Answer.** On a model of 1,570 elements, its PMCD 9.5 million characters, the engine module (`//wasm:engine_planner`)
 now compiles the PMCD 1.6 times faster (2,144 to 1,328 ms, the warm medians), answers `lambdaReturnType` on it 1.7
@@ -22,7 +23,8 @@ What remains is the compile itself: in the module, reading the JSON is now about
 the elements about 420 ms and type-checking every body about 580 ms; garbage collection is still 17% of the time. The
 lever past that is not compiling again: Studio sends the whole PMCD with each request, and the module reads and
 compiles it for each one, where a model given as text can be held compiled (`HeldModels`). Holding a PMCD so is a new
-mechanism, so it is proposed below and not built.
+mechanism, so it is proposed below and not built. DSL-JSON's byte[] reader was compared and not adopted: on the same
+bytes it is no faster than this parser, and reading bytes at all saves about 8 ms of a request (below).
 
 ## Method
 
@@ -153,6 +155,50 @@ Garbage collection fell from 2,515 ms (23% of the profiled time) to 1,236 ms (17
 
 One more was tried and dropped: a relation type's duplicate-name check without a hash set for a few columns. It moved
 the cost into the pairwise comparisons (150 to 136 ms in four compiles), not worth a change to the core.
+
+## Compared: DSL-JSON's byte[] reader (not adopted)
+
+The user asked (2026-12-15): "Can we also look at dsl-json as a json parser to compare timing? See if their byte[] way
+is better in wasm". DSL-JSON 2.1.0 (`com.dslplatform:dsl-json`, BSD-3-Clause; the jar's SHA-1
+`25ed60f897300980d5622ca0be63f220fa387fa2`, as Maven Central publishes it) reads a document's UTF-8 bytes. Its reader
+compiles into the module; its `DslJson` front need not (its constructor registers converters for `java.sql`,
+`java.net`, `java.time` and class loading), so the bench made the reader by its package-private constructor. One
+scratch module, built by the same TeaVM compile from the parser above and these variants, timed each way on the 9.5 MB
+model: in Node 22, five rounds of nine runs of each, the median of the rounds' medians (two earlier runs of three rounds
+agreed within 7 ms, but for DSL-JSON's own tree with its value cache, 100 and 110 ms); on the JVM (JDK 25.0.4), the
+same. Every tree built was equal to ours, node by node, and written back to the same text.
+
+| The parse | Module (ms) | JVM (ms) |
+|---|---|---|
+| ours, reading the `String` | 128 | 35 |
+| ours, over a `char[]` copy of the text (`String.getChars` included) | 133 | 38 |
+| ours, over the `char[]` alone | 122 | 30 |
+| ours, ported to read the `byte[]` | 117 | 31 |
+| DSL-JSON's tokens building our tree (its key and value caches) | 119 | 40 |
+| DSL-JSON's own tree (its maps, lists, `Long`s and `BigDecimal`s; its key cache) | 126 | 25 |
+| the same, its value cache on too | 114 | 23 |
+| DSL-JSON's tokenizer alone (`skip`: nothing built) | 26 | 8 |
+| `String.getBytes(UTF_8)` | 39 | 5 |
+| `String.getChars` into a new `char[]` | 11 | 7 |
+
+At the boundary, from JavaScript: the 9.5 MB text handed in as a `String`, 14 ms; `TextEncoder`'s bytes copied in as a
+`byte[]` (`Int8Array.copyToJavaArray`), 17 ms, the encoding 5 of them.
+
+- **Reading bytes, or a `char[]`, instead of the `String` saves about 6 to 11 ms of a 128 ms parse; getting them costs
+  as much or more:** 39 ms to encode in the module, 11 to copy the characters, 3 more at the boundary than a `String`.
+  A byte[] door would net about 8 ms (117 and 17 against 128 and 14) of a route of over a second.
+- **DSL-JSON's own algorithm adds nothing on the same bytes:** building our tree, it is within 5 ms of our parser
+  ported to bytes, either way, in each run.
+- **About three quarters of a parse is building the tree:** its nodes, maps, lists and strings, and the garbage
+  collections they cost. DSL-JSON's tokenizer alone takes 26 to 32 ms. Any parser that hands the readers this tree pays
+  the rest.
+
+So it is not adopted: it would be a new dependency for a few milliseconds, and it answers differently. It reads a raw
+control character in a string, which RFC 8259 forbids and ours refuses (`{"a":"x<U+0001>y"}`). Its reader leaves
+trailing content to its caller. Each refusal is worded its own way and placed by byte offset (`Expecting '"' for string
+start. Found } at position: 8, following: ...` where ours says `Expected '"' at line 1 col 8`). What would move this
+phase is building no tree: the readers reading the JSON as they go, or the PMCD held (below). The bench and its
+sources were scratch, as the scratch targets above, and are not kept.
 
 ## What remains
 
