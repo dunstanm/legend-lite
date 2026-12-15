@@ -1,13 +1,13 @@
 # The serving path, end to end: one pipe of batches, three contracts, one place that waits (2026-12-14)
 
-Not yet signed off. A draft for the user, written on their word of 2026-12-14 ("Yes draft revised design and plan").
-It revises the draft of the same name in PR #276 (at `afa48d66`), whose goal, layers' names and rules it keeps; what
-it changes is the last entry of the plan's log. It keeps every ruling of the first design
+Not yet signed off. A draft for the user, written on their word of 2026-12-14 ("Yes draft revised design and plan"). It
+revises the draft of the same name in PR #276 (at `afa48d66`), whose goal, layers' names and rules it keeps; what it
+changes is the last entry of the plan's log. It keeps every ruling of the first design
 (`docs/designs/2026-12-11-serving-path.md`, signed off 2026-12-12), of the pool's page
 (`docs/designs/2026-12-13-server-database-pool.md`, signed off 2026-12-13) and of the first plan's section 9 (D1 to
-D39), but the four it asks to change, named under "The rulings it rests on". The plan of work and its status board:
-`docs/records/serving-path-2026-12-14/PLAN.md`. "In #276" marks what is on that PR's branch and not yet on `main`:
-the pool's page, `HOMEWORK.md` 15 to 27, `STEP8A_INVENTORY.md` and `results/`.
+D39), but those it changes, named under "The rulings it rests on": two ruled on 2026-12-15, the batch's still open. The
+plan of work and its status board: `docs/records/serving-path-2026-12-14/PLAN.md`. "In #276" marks what is on that PR's
+branch and not yet on `main`: the pool's page, `HOMEWORK.md` 15 to 27, `STEP8A_INVENTORY.md` and `results/`.
 
 ## The problem
 Between a database and a client the server computes nothing: it carries the answer. The first design's steps 1 to 7,
@@ -19,8 +19,8 @@ the pool and step 8 are built in #276, and none of it has landed. Four causes, e
   kind of defect, a wait that no deadline stops, one at a time (the first plan's section 3, 2026-12-13), in the code
   that keeps and lends: `exec/Keeper.java` (1,018 lines, three mechanisms in one static class) and seven kinds of
   session in `exec/Sessions.java`.
-- **Step 8 was built before what it rests on.** The go or no-go was never given (D16), the timestamp's unit never
-  ruled (D20), the batch seam (8b) not built, and no test could reach DuckDB but by JDBC: so the tests got an
+- **Step 8 was built before what it rests on.** The go or no-go had not been given (D16), the timestamp's unit
+  not ruled (D20), the batch seam (8b) not built, and no test could reach DuckDB but by JDBC: so the tests got an
   emulator of JDBC over the binding (`DuckDbJdbc`, `DuckDbJdbcBases`: 4,416 lines), and CI is red at `42690b86fc`.
 - **The read it built is not the read the measures need.** DuckDB hands over a chunk of columns;
   `DuckDbStatements` makes it a list of objects a row, `result/Batcher` makes the rows columns again, and a writer
@@ -53,15 +53,20 @@ cancel, and not the read (each of the three connectors' `fetchRows` says "0: not
   done when the mechanism it replaces is gone. **G9:** a guard for each (the wait's, the tests' count, the JDBC
   register). **G4:** the plan carries a credential by reference alone; who is asking is the host's data.
 - **The user, 2026-12-13,** freezing #276: "we need to reflect on why audit finding huge problems every time".
-  **The user, 2026-12-14:** "We do connect to cloud databases already through credentials".
-- **It would change, each on the user's word** (the plan's section 4):
-  - "one single stacked PR" (2026-12-13): the work lands as a stack of PRs, a layer each (V3);
-  - the result boundary's one accessor (R8, 2026-10-26): the batch's accessor gains typed reads of a whole column,
-    beside the read of a cell, and D20 is ruled with it (V9);
-  - the first design's "no cloud database is on this path today" and its "later": the cloud databases' own Arrow
-    stays later, but each measure exec owns is shown on them in this work (V10);
-  - the pool's page, whose key is the URL and the setup: it gains the identity when the pool lands, not "when
-    credentials come" (the plan's 3.2).
+  **2026-12-14:** "We do connect to cloud databases already through credentials". **2026-12-15,** ruling four of
+  the plan's questions: "Stacked landing layer by layer" (V3), "Duckdb C go" (V8, D16), "Proof on cloud yes" (V10),
+  "Prod creds next okay" (V11).
+- **What it changes, each on the user's word:**
+  - *ruled:* "one single stacked PR" (2026-12-13) becomes a stack of PRs landing on `main`, a layer each;
+  - *ruled:* the first design's "no cloud database is on this path today" and its "later": the cloud databases' own
+    Arrow stays later, but each measure exec owns is shown on them in this work;
+  - *open (V9):* the result boundary's batch (2026-10-26, its section 2), "one typed Java array per column" behind
+    "one accessor", chosen over Arrow's layout because core then had "no Arrow-native source to pass through". With
+    D16's go it has one. This page asks for one layout, Arrow's, and a read of a whole column beside the read of a
+    cell; the ruling's own way back is an Arrow-backed batch beside today's, behind the same accessor. D20 (a
+    timestamp's unit) is ruled with it;
+  - *at phase 3:* the pool's page, whose key is the URL and the setup, gains the identity when the pool lands, not
+    "when credentials come" (the plan's 3.2).
 
 ## The approach
 **The pipe.** One road for an answer, the same for every database and every format:
@@ -101,10 +106,13 @@ Arrow's layout, each with its validity: an integer, a float, a boolean, a decima
 of a fixed width, text as offsets and UTF-8 bytes; no Java object a cell. A column says the width and the unit it
 holds, and a writer writes it in the answer's type (D20). JDBC fills it as it reads each row, with no list a row and
 no box; DuckDB's library fills it from the chunk's own Arrow export, as the warehouse reads DuckDB today (the floor
-is DuckDB's Arrow export, copied out); `ArrowWriter` frames such columns as they are. A structure and a tagged cell
-stay decoded objects, a named list that only shrinks. The read of a cell stays, for the judges and the tests. There
-is one batch, not a batch of typed arrays now and an Arrow-backed one beside it later. *Why today's batch cannot do
-it:* it holds a text, a decimal, a date and a timestamp as an object a cell, and is filled and read a cell at a time.
+is DuckDB's Arrow export, copied out); `ArrowWriter` frames such columns as they are. A structure, a tagged cell
+and a cell that carries its own scale or precision (a bare Decimal, a written temporal) stay as today, a named list
+that only shrinks. The read of a cell stays, for the judges and the tests. There is one batch, not typed arrays now
+and an Arrow-backed one beside it later. *Why today's batch cannot do it:* it holds a text, a decimal, a date and a
+timestamp as an object a cell, and is filled and read a cell at a time. *Its cost, the 2026-10-26 ruling's
+objection:* a JDBC answer written as text goes from the driver's object to a column to text. Phase 5's spike measures
+that and shows no answer moves before anything is built on it; if either fails, the ruling's own way stands (V9).
 
 **One place that waits.** One class in exec waits for a shared thing: a turn on a kept database, a file's holder, a
 pooled connection, another request's build of the same database, the system catalog. Each wait takes the run's
@@ -145,9 +153,9 @@ batch as Arrow; the library shipped beside the server's jar (D18). By T, no test
 | 6 | DuckDB through its C library | 4, 5, D16 |
 | beside | JSON, TDS JSON and CSV streamed, and their endings, after PR #259 (ruled) | 1 |
 
-- **The decisions first.** D16 and D20 are ruled in phase 0, not once the tests' move and the batch have landed: the
-  tests' move is for D16's sake, and D20 decides the batch's shape. D24 already leans on D16: the raw JDBC read alone
-  is 432 to 593 ms against the floor's 64 to 87 ms.
+- **The decisions first.** D16 is ruled (go, 2026-12-15) and D20 is asked in phase 0, not once the tests' move and the
+  batch have landed: the tests' move is for D16's sake, and D20 decides the batch's shape. D24 already leans on D16: the
+  raw JDBC read alone is 432 to 593 ms against the floor's 64 to 87 ms.
 - **Phase 1 first,** a layer a PR, because it was green on JDBC and most of it passed an audit (steps 1 to 4, at
   `8bd64d007f`): landing it takes most of the size out of #276.
 - **Keeping after the contract and the one wait,** because it is where five audits failed: it is reworked before it
@@ -167,9 +175,10 @@ connection to a kept in-memory database; no spooling; no change to the plan, its
 user rules one. The draft's additions stand: no emulator, no DuckDB 2 inside this work (probe #272), no phase before
 what it rests on. And:
 
-- **It does not make the product open a declared connection that carries a credential.** That cannot be parted from
-  who the client is (TLS, authentication), which this page leaves out: it is a design of its own (V11). This page
-  only makes room for it: the identity in a database's key, and a host's session and a product's the same above L4.
+- **It does not make the product open a declared connection that carries a credential.** That cannot be parted from who
+  the client is (TLS, authentication), which this page leaves out: it is a design of its own, the next (the user,
+  2026-12-15). This page only makes room for it: the identity in a database's key, and a host's session and a product's
+  the same above L4.
 - **No cloud driver's own Arrow** (Snowflake's, Databricks', BigQuery's): each later, by its own measurement, into
   the same batch. Until then their read is JDBC's, filling columns.
 - **No second batch** kept "for now", and no reader a row at a time left beside the batches (phase 5 deletes it).
@@ -194,7 +203,7 @@ what it rests on. And:
 ## Tier and landing
 Tier 2 throughout (core, the build and the guards). Each PR is one layer or a slice of one, with its own audit at the
 effort its size needs, xhigh at most; a phase's PRs land before the next phase that rests on it starts. `run-cloud`,
-once, on a PR whose change a cloud database could answer differently (phase 1's cloud proofs, the pool, the batch);
-the nightly after. How the stack reaches `main` is the user's (V3). On this page's sign-off, by the same word, the
-first design's header and the row of `docs/decisions/standing-documents.md` point here. A phase that must depart
-from this page stops and asks the user.
+once, on a PR whose change a cloud database could answer differently (phase 1's cloud proofs, the pool, the batch); the
+nightly after. The stack lands on `main` a layer at a time (the user, 2026-12-15). On this page's sign-off, by the same
+word, the first design's header and the row of `docs/decisions/standing-documents.md` point here. A phase that must
+depart from this page stops and asks the user.

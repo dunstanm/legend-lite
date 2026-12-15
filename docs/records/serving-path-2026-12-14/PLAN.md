@@ -2,7 +2,8 @@
 
 **Start here.** The design is `docs/designs/2026-12-14-serving-path-end-to-end.md` (not yet signed off; read it
 first). This file and that page revise the drafts of the same names in PR #276 (at `afa48d66`), on the user's word
-of 2026-12-14 ("Yes draft revised design and plan"). The first plan,
+of 2026-12-14 ("Yes draft revised design and plan"); four of its questions are ruled (2026-12-15: section 4's
+V3, V8, V10 and V11). The first plan,
 `docs/records/serving-path-2026-12-11/PLAN.md`, stays the record of what the user said (its section 3), the research
 and its numbers (its section 6, with `HOMEWORK.md` and `results/` beside it) and the decisions ruled (its section 9,
 D1 to D39); its steps and progress table are replaced by this file. This file holds four things only: how the work
@@ -42,8 +43,8 @@ names the last audit that judged the piece, its verdict and its effort.
 |---|---|---|---|---|---|---|---|
 | 1 | Step 0: the routes on core's contract | L1 | `main` (#266) | yes: CI | passed (xhigh) | | |
 | 2 | Steps 1 and 2: Jetty behind the wall, the limits | L1, L2 | #276 | CI green | passed at `8bd64d007f` (medium) | | |
-| 3 | Step 3: deadline and cancel, both doors, MongoDB | L3 | #276 | CI green; on no cloud database | passed at `8bd64d007f` (medium) | V10 | a MongoDB command in flight is not cancelled (D33, ruled) |
-| 4 | Step 4: cursors | L4 | #276: MariaDB, PostgreSQL, H2 | CI green; Snowflake, Databricks and BigQuery not run | passed at `8bd64d007f` (medium) | V10 | DuckDB reads a whole answer until phase 6 (D28) |
+| 3 | Step 3: deadline and cancel, both doors, MongoDB | L3 | #276 | CI green; on no cloud database | passed at `8bd64d007f` (medium) | ruled: V10 | a MongoDB command in flight is not cancelled (D33, ruled) |
+| 4 | Step 4: cursors | L4 | #276: MariaDB, PostgreSQL, H2 | CI green; Snowflake, Databricks and BigQuery not run | passed at `8bd64d007f` (medium) | ruled: V10 | DuckDB reads a whole answer until phase 6 (D28) |
 | 5 | Step 6: a kept DuckDB file, the query timeout, idle close, cap, "busy", memory share and spill | L5, L2 | #276 | CI green at `7a53fb6c04` | none passed: the five after `8bd64d007f` failed | V5, V7 | reworked in phase 3 before its next audit; the threads' budget not built (V5) |
 | 6 | The pool for server databases | L5 | #276 (`42c85cce33`) | CI green at `7a53fb6c04` | none passed | | its key has no identity (phase 3) |
 | 7 | The keep-alive | L1 | #276 (`b14381a6b1`) | CI green at `7a53fb6c04` | none passed | V6 | |
@@ -54,8 +55,8 @@ names the last audit that judged the piece, its verdict and its effort.
 | 12 | The one wait and its guard | L5 | `exec/Turn`, for one case | | | | the keeper's files, lender and pool and the catalog each wait in a loop of their own |
 | 13 | T: the tests' contract | T | not built | | | its page (phase 2) | 328 of 456 places hand the product a JDBC connection |
 | 14 | The one batch | L4, L6 | not built | | | V9 | today's holds an object a cell for text, decimals, dates and timestamps |
-| 15 | DuckDB through its C library | L4 | #276's step 8, to leave it (phase 0) | CI red at `42690b86fc` | failed at `34e784bb9d` (xhigh) | V8 | to keep: the binding's C calls, the sessions, the shipping. To redo: the decode (a list of objects a row), the two sets of classes over one binding. To drop: the tests' JDBC emulator |
-| 16 | The measures on the cloud databases | L3, L4, L7 | exec runs on them each night, on the host's sessions | a run's stop and the read: not run | | V10 | |
+| 15 | DuckDB through its C library | L4 | #276's step 8, to leave it (phase 0) | CI red at `42690b86fc` | failed at `34e784bb9d` (xhigh) | ruled: V8 (go) | to keep: the binding's C calls, the sessions, the shipping. To redo: the decode (a list of objects a row), the two sets of classes over one binding. To drop: the tests' JDBC emulator |
+| 16 | The measures on the cloud databases | L3, L4, L7 | exec runs on them each night, on the host's sessions | a run's stop and the read: not run | | ruled: V10 | |
 
 ## 3. The phases
 
@@ -75,7 +76,8 @@ names the last audit that judged the piece, its verdict and its effort.
   query timeout (row 3); (c) the cursors (row 4); (d) Arrow's ending (row 8); (e) keeping: the kept file, the idle
   close, the cap, "busy" (row 5); (f) the pool (row 6). Nothing is rewritten in the cut. Proof: each branch builds
   and passes its layer's tests; the sixth's tree is the reset tree exactly (`git diff` empty).
-- **0.5 The user's answers** to section 4.
+- **0.5 The user's answers** to section 4: V3, V8, V10 and V11 given (2026-12-15); V1, V2 and V9 before phase 0
+  ends; V4 and V6 with phase 1; V5 and V7 at phase 3.
 
 ### Phase 1. What is built and small, a PR each
 
@@ -176,12 +178,11 @@ V1 to V7 keep the numbers of the draft in #276; V8 to V11 are this revision's.
   word, the first design's header and the row of `docs/decisions/standing-documents.md` point to it. *Recommend
   yes.*
 - **V2. Step 8 out of #276** by revert commits (0.1), kept at `42690b86fc` as phase 6's start. *Recommend yes.*
-- **V3. How the work lands.** It changes your word of 2026-12-13 ("one single stacked PR"). (a) A stack of PRs, a
-  layer each (0.4), each landing on `main` when it is green and its audit has passed; (b) the same stack landing on
-  #276's branch, which reaches `main` once, whole; (c) #276 whole as phase 1 (the draft's recommendation).
-  *Recommend (a):* no xhigh audit of #276 has passed in five, and a layer is what one audit can read; the stack and
-  this board are what is handed to the next owner. (b) keeps `main` untouched until the end, and pays for it:
-  nothing is proven on `main` and the branch drifts from it.
+- **V3. How the work lands. Ruled, the user, 2026-12-15: "Stacked landing layer by layer".** A stack of PRs, a layer
+  each (0.4), each landing on `main` when it is green and its audit has passed. It replaces their word of 2026-12-13
+  ("one single stacked PR"). Why: no xhigh audit of #276 has passed in five, and a layer is what one audit can read.
+  Not chosen: the same stack landing on #276's branch, reaching `main` once, whole; #276 whole as phase 1 (the
+  draft's recommendation).
 - **V4. Phase 1 lands with DuckDB answers read whole** (memory grows with a DuckDB answer) and speed unmoved, until
   phases 5 and 6. *Recommend yes:* it is `main`'s behaviour today.
 - **V5. Each DuckDB engine keeps the database's own threads** (`results/28-engine-budget`, in #276: a heavy query
@@ -190,28 +191,50 @@ V1 to V7 keep the numbers of the draft in #276; V8 to V11 are this revision's.
 - **V6. The keep-alive at 75 s and the write stall at 20 s** (built as proposed, not ruled). *Recommend as built.*
 - **V7. At most 64 kept in-memory databases at once** (D12's cap, built, its number not ruled). *Recommend as built,
   asked at phase 3 after 3.0's spike, and reported by row 10's counters so a real log can move it.*
-- **V8. D16, asked now and not at phase 6: DuckDB through its C library, go or no-go.** *Recommend go.* The target
-  you ruled (D24: one request within 2 times DuckDB's own export) cannot be met through JDBC: the raw JDBC read
-  alone is 432 to 593 ms against the floor's 64 to 87 ms (`HOMEWORK.md` 13). The spike says it works (`HOMEWORK.md`
-  25, in #276: a read about five times faster than JDBC's with every cell decoded, a late failure reported, a stop
-  within a millisecond), and step 8 as built is the spike branch the first plan asked for. Not yet shown: PCT, the
-  corpus and core's tests unchanged through the binding (CI failed before they answered). Its size: phase 4's move
-  of the tests, which is why this is asked first.
-- **V9. D20 and the batch's accessor, asked now and not at phase 6,** since they decide the batch's shape (phase
-  5). (i) No answer moves: a timestamp stays `timestamp[ns, UTC]`; a column narrower than the answer's type, and a
-  `TIMESTAMP`'s microseconds, are written in the answer's type by the writer, a whole column at a time, as it does a
-  cell at a time today; read as how a value is written, never what it is (tenet 2 of the six). (ii) The batch's
-  accessor gains typed reads of a whole column beside the read of a cell (against the letter of R8's "one
-  accessor", 2026-10-26). *Recommend yes to both.* The other ways for (i): the answer's unit follows the column (an
-  answer's schema moves), or a cast in the SQL (a statement grows against pins that only go down).
-- **V10. The measures shown on the cloud databases, in this work** (1.3): a run's stop and each driver's read on
-  Snowflake, Databricks and BigQuery, `run-cloud` once on each PR that needs it. *Recommend yes:* exec runs on them
-  each night and none of this was ever run there; the cost is warehouse time for a handful of tests.
-- **V11. The product opening a declared connection that carries a credential** (today only a host opens one; a
-  runtime on Snowflake sent to `query/run` is refused by name). *Recommend a design of its own, not a phase of this
-  one:* a server that opens a warehouse on its own credential for any client that reaches it needs TLS and
-  authentication first, which the serving path leaves out. This plan makes room for it (the identity in a database's
-  key, phase 3). If a server already opens them some way this revision did not find, say so and the board is wrong.
+- **V8. D16: DuckDB through its C library. Ruled, the user, 2026-12-15: "Duckdb C go".** Asked now and not at phase
+  6, since phase 4's move of the tests is for its sake. Why: the target the user ruled (D24: one request within 2
+  times DuckDB's own export) cannot be met through JDBC: the raw JDBC read alone is 432 to 593 ms against the floor's
+  64 to 87 ms (`HOMEWORK.md` 13). The spike says it works (`HOMEWORK.md` 25, in #276: a read about five times faster
+  than JDBC's with every cell decoded, a late failure reported, a stop within a millisecond). Still to be shown, in
+  phase 6: PCT, the corpus and core's tests unchanged through the binding (#276's CI failed before they answered).
+- **V9. The timestamp (D20) and the batch (the ruling of 2026-10-26). Open,** and asked now, since the three
+  decide the batch's shape (phase 5).
+  - **(i) The timestamp.** An Arrow answer writes every DateTime column as `timestamp[ns, UTC]` today, a cell at a
+    time (`ArrowWriter.TimestampNanos`: the seconds times 1,000,000,000 plus the nanoseconds; an instant outside 1678
+    to 2261 refused). DuckDB's own export gives a `TIMESTAMP` column in microseconds and a `TIMESTAMP_NS` column in
+    nanoseconds (`HOMEWORK.md` 25, in #276). Three ways: (a) the writer multiplies a `TIMESTAMP` column by 1,000, a
+    whole column at a time, with today's refusal: no answer moves; (b) the column is framed as it is: a `TIMESTAMP`
+    answer's schema becomes `timestamp[us, UTC]`, an answer moving; (c) a cast in the SQL: a statement grows against
+    pins that only go down. *Recommend (a),* read as how a value is written, never what it is (tenet 2 of the six).
+    The first plan's old reading held any such conversion, a widening included, against that tenet and
+    `WriterCarriageGuardTest`; the user rules the reading here. The unit itself stays S125's question.
+  - **(ii) The batch's layout.** The ruling of 2026-10-26 (`docs/RESULT_BOUNDARY_PROGRAM_2026_10_26.md`, section 2)
+    chose "one typed Java array per column" over Arrow's layout in core, "for one decisive reason: in core there is
+    no Arrow-native source to pass through", and said what follows if one comes: "an Arrow-backed batch implements
+    the same accessor and no writer changes". V8's go brings that source. Two ways: (a) the ruling's own: today's
+    batch stays for JDBC and an Arrow-backed one stands beside it for DuckDB, two layouts behind one accessor; (b)
+    this design's: one layout, Arrow's, which JDBC fills too. *Recommend (b), decided by 5.1's spike:* one layout is
+    one read to build and one path in `ArrowWriter`. Its cost is the ruling's own objection: a JDBC answer written
+    as text goes from the driver's object to a column to text (a decimal, a timestamp). 5.1 measures that cost and
+    shows no answer moves; if either fails, (a). What makes (b) worth the spike: a declared column's cells already
+    share their scale and their nine subsecond digits (`exec/JdbcDecode`), and a cell that carries its own (a bare
+    Decimal, a written temporal) stays as it is today, as `ArrowWriter` already writes it as text.
+  - **(iii) The read of a whole column.** The ruling's accessor is "column count, row count, is-null, a typed read
+    per cell", so that "no writer knows the representation"; today's is `Batch.get(row, column)`, an object a cell.
+    A writer that frames a column as it is must be handed the column: the accessor gains a read of a whole column,
+    read-only, beside the read of a cell (which stays, for the judges and the tests). Needed under (ii)(a) and (b)
+    alike, for `ArrowWriter` at the least (the first plan's 8d recorded it "against the 2026-10-26 ruling"): without
+    it every text, decimal and timestamp cell of a DuckDB column is a Java object again, the cost the baseline says
+    D24 cannot carry (lite's own work a row at a time is four times the floor). *Recommend yes;*
+    `WriterCarriageGuardTest` still holds every writer to deciding nothing.
+- **V10. The measures shown on the cloud databases, in this work** (1.3). **Ruled, the user, 2026-12-15: "Proof on
+  cloud yes".** A run's stop and each driver's read on Snowflake, Databricks and BigQuery, `run-cloud` once on each
+  PR that needs it; the cost is warehouse time for a handful of tests.
+- **V11. The product opening a declared connection that carries a credential. Ruled, the user, 2026-12-15: "Prod
+  creds next okay".** Read here as: a design of its own, the next after this one, not a phase of it. Today only a
+  host opens one, and a runtime on Snowflake sent to `query/run` is refused by name. A server that opens a warehouse
+  on its own credential for any client that reaches it needs TLS and authentication first, which the serving path
+  leaves out. This plan makes room for it (the identity in a database's key, phase 3).
 
 ## 5. Log
 
@@ -222,3 +245,7 @@ V1 to V7 keep the numbers of the draft in #276; V8 to V11 are this revision's.
   the decisions first, one batch, the database contract before T and the keeper, the one wait and its guard, the
   cloud databases inside. The user's correction the same day: "We do connect to cloud databases already through
   credentials" (the nightly's cloud lanes, on the host's sessions).
+- 2026-12-15, the user rules four questions: V3 ("Stacked landing layer by layer"), V8 ("Duckdb C go"), V10 ("Proof
+  on cloud yes") and V11 ("Prod creds next okay"). V9 restated in three parts after their question ("What's the
+  timestamp and batch accessors"): the first text named the accessor alone and left out that the 2026-10-26 ruling
+  chose typed arrays over Arrow's layout in core, with its reason and its own way back.
