@@ -26,8 +26,10 @@ import java.sql.Connection;
 import java.sql.Statement;
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
@@ -376,7 +378,16 @@ final class RunStopTest {
             Duration took = Duration.ofNanos(System.nanoTime() - started);
             // the design's bound, and the second Jetty's pool is given to stop after a wait that ran out
             assertTrue(took.compareTo(FREED.plusSeconds(1)) < 0, "the stop took " + took);
-            assertEquals(0, carried.transport().runsInside(), "the stop returned with a run inside");
+            // The stop returns once Jetty's pool has had its second, whether or not the run it stopped has let go:
+            // the run is given the design's bound from the stop's start, as every other case here is. Asserted the
+            // instant the stop returned, a run that took over a second to let go failed this once on Windows (the
+            // audit of PR #298, must-fix 1, 2026-12-15: PR #276's Windows run at 0ea6d689).
+            long freed = started + FREED.toNanos();
+            while (carried.transport().runsInside() != 0 && System.nanoTime() < freed) {
+                Thread.sleep(10);
+            }
+            assertEquals(0, carried.transport().runsInside(), "the stopped run is still inside " + FREED.toSeconds()
+                    + " s after the stop began");
             // its client hears the stop's 503, or its connection closed: either way, the request ended
             try {
                 HttpResponse<String> answer = running.get(BOUND.toSeconds(), TimeUnit.SECONDS);
@@ -385,6 +396,65 @@ final class RunStopTest {
                 assertTrue(closed.getCause() instanceof IOException, String.valueOf(closed.getCause()));
             }
         } finally {
+            carried.server().stop();
+        }
+    }
+
+    /** The audit of PR #298, should-fix 5 (2026-12-15): the stop walks the runs inside once, so a request still
+     *  planning then, which asked for its run's control afterwards, was handed one nothing stopped and ran to its
+     *  end, holding its database. */
+    @Test
+    @DisplayName("a run that begins after the server's stop is stopped as it begins, for the server's stop")
+    void aRunBegunAfterTheServersStopIsStoppedAsItBegins() throws Exception {
+        CountDownLatch inside = new CountDownLatch(1);
+        CountDownLatch stopped = new CountDownLatch(1);
+        CompletableFuture<com.legend.base.RunControl.Reason> found = new CompletableFuture<>();
+        LegendHttpServer.Routes plans = new LegendHttpServer.Routes() {
+            @Override
+            public String prefix() {
+                return "/test/plans";
+            }
+
+            @Override
+            public LiteV1Api.Answer answer(String method, String path, String rawQuery, String body,
+                    LiteV1Api.Response response) {
+                inside.countDown();
+                // still planning as the server stops (it hears no interrupt), and its run begins afterwards
+                long end = System.nanoTime() + BOUND.toNanos();
+                while (stopped.getCount() > 0 && System.nanoTime() < end) {
+                    try {
+                        stopped.await(100, TimeUnit.MILLISECONDS);
+                    } catch (InterruptedException ignored) {
+                        // the pool's interrupt, which planning does not hear
+                    }
+                }
+                try {
+                    found.complete(response.control().reason());
+                } catch (Throwable failed) {
+                    found.completeExceptionally(failed);
+                }
+                return new LiteV1Api.Answer(503, "stopped");
+            }
+        };
+        Served.Carried carried = Served.on(
+                context -> new LegendHttpServer.Mounted(List.of(plans), List.of("/test/plans")),
+                Transport.Listen.DEFAULT_STALL,
+                new Transport.Limits(4, 4, 64L << 20, Duration.ZERO, Duration.ofMinutes(10)));
+        carried.server().start();
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            CompletableFuture<HttpResponse<String>> asked = client.sendAsync(HttpRequest.newBuilder()
+                    .uri(URI.create("http://localhost:" + carried.transport().port() + "/test/plans"))
+                    .timeout(BOUND).POST(HttpRequest.BodyPublishers.ofString("")).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertTrue(inside.await(BOUND.toSeconds(), TimeUnit.SECONDS), "the request never reached its route");
+            carried.server().stop();
+            assertEquals(0, carried.transport().runsInside(), "no run had begun as the server stopped");
+            stopped.countDown();
+            assertEquals(com.legend.base.RunControl.Reason.STOPPING, found.get(BOUND.toSeconds(), TimeUnit.SECONDS),
+                    "the run's control as it was handed over");
+            asked.handle((answer, failed) -> answer).get(BOUND.toSeconds(), TimeUnit.SECONDS);
+        } finally {
+            stopped.countDown();
             carried.server().stop();
         }
     }

@@ -6,7 +6,7 @@
 
 /** The kinds (spec §3), one closed list: a kind no binding writes is refused by name. */
 // notFound (the user, 2026-11-17 ~23:31): a saved query or saved page the request names does not exist, 404
-// deadline, stopping, gone (the serving path's step 3, D9, pending the user's ruling; spec §3): a run stopped before
+// deadline, stopping, gone (the serving path's step 3, D9, ruled by the user 2026-12-13; spec §3): a run stopped before
 // its answer began, by its deadline (504), the server's stop (503) or its client leaving (499)
 // busy (the serving path's step 6, D13): the kept database the run needs was in another request's use past the
 // server's wait; nothing ran, 503 with Retry-After

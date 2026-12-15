@@ -4,6 +4,7 @@
 package com.legend.exec;
 
 import com.legend.base.RunControl;
+import com.legend.base.RunScope;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -11,9 +12,13 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -130,6 +135,71 @@ class WaitTest {
             assertTrue(met[0] instanceof RunControl.Stopped s && s.reason() == why, why + ": " + met[0]);
             assertTrue(System.nanoTime() - began < TimeUnit.SECONDS.toNanos(5), why + ": the wait ended with the stop");
         }
+    }
+
+    /** A stopped waiter does not hold the wait's guard while its stop is said: the stop's exception reads the control's
+     *  lock, which a slow cancel holds, and the thing's holder gives it back meanwhile (the audit of PR #305,
+     *  should-fix 1, 2026-12-15: until then the holder, and every other waiter, waited out the cancel). */
+    @Test
+    void aStoppedWaiterWhoseCancelIsSlowHoldsUpNoOther() throws Exception {
+        Tokens tokens = new Tokens();
+        RunControl control = new RunControl();
+        CountDownLatch cancelling = new CountDownLatch(1);
+        CountDownLatch cancelled = new CountDownLatch(1);
+        Throwable[] met = new Throwable[1];
+        Thread waiter = new Thread(() -> {
+            // the waiter's run has a statement open, whose cancel is slow
+            try (RunControl.Watch open = control.watch(() -> {
+                cancelling.countDown();
+                cancelled.await();
+            })) {
+                tokens.take(control, null);
+            } catch (Throwable t) {
+                met[0] = t;
+            }
+        }, "waiter");
+        waiter.start();
+        awaitWaiting(waiter);
+        Thread stopper = new Thread(() -> control.stop(RunControl.Reason.DEADLINE), "stopper");
+        stopper.start();
+        assertTrue(cancelling.await(10, TimeUnit.SECONDS), "the stop reached the open statement's cancel");
+        Thread.sleep(3 * Wait.WAIT_MILLIS);   // the waiter has read its stop, and waits for the control's lock
+        try {
+            Thread giver = new Thread(() -> tokens.back("a"), "giver");
+            giver.start();
+            giver.join(5_000);
+            assertFalse(giver.isAlive(), "the wait's guard is free while a stopped waiter's cancel is still running");
+        } finally {
+            cancelled.countDown();
+        }
+        stopper.join(10_000);
+        waiter.join(10_000);
+        assertTrue(met[0] instanceof RunControl.Stopped s && s.reason() == RunControl.Reason.DEADLINE,
+                String.valueOf(met[0]));
+    }
+
+    /** The control a wait reads ({@code RunScope.waitControl}): the one the run's caller handed, else the request's
+     *  ({@code RunScope.serving}); never the one a run handed none makes for itself at its first statement, which
+     *  nobody holds and so stops nothing (the audit of PR #305, should-fix 3, 2026-12-15). */
+    @Test
+    void theControlAWaitReadsIsTheHandedOneOrTheRequests_neverOneNobodyHolds() {
+        assertNull(RunScope.waitControl(), "no run and no request: a wait nothing stops");
+        RunControl request = new RunControl();
+        try (var serving = RunScope.serving(request)) {
+            assertSame(request, RunScope.waitControl(), "outside a run, the request's");
+            try (RunScope run = RunScope.enter()) {
+                assertSame(request, RunScope.waitControl(), "in a run handed no control, the request's");
+                RunControl made = RunScope.control();   // the run's first statement asks, and one is made
+                assertSame(request, RunScope.waitControl(), "still the request's, not the one made: nobody holds"
+                        + " " + made);
+            }
+            RunControl handed = new RunControl();
+            try (RunScope run = RunScope.enter(UUID.randomUUID(), handed)) {
+                assertSame(handed, RunScope.waitControl(), "in a run handed a control, that one");
+            }
+            assertSame(request, RunScope.waitControl(), "the run over, the request's again");
+        }
+        assertNull(RunScope.waitControl());
     }
 
     /** A change wakes the waiters at once, not at their next read of the control; what {@code ready} answers is the

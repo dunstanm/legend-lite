@@ -91,6 +91,14 @@ public final class LiteV1Api {
          *  nobody holds. Both doors ask it here, lite's and a mounted module's, legend-engine's, which is handed no
          *  exchange, only its answer's response (the serving path's D29, ruled 2026-12-13). */
         public abstract com.legend.base.RunControl control();
+
+        /** Whether any of the opened body has gone to the client. Until some has, the host still answers a failure
+         *  as its refusal, so a stream that failed writes no ending into what is held (the serving path's step 7;
+         *  the audit of PR #300, S1, 2026-12-15: the ending, written into the held bytes, could push them out as a
+         *  200 where the refusal was owed). No, for a host that holds whole answers. */
+        boolean sent() {
+            return false;
+        }
     }
 
     /** A response held whole in memory: the answer of a host with no stream of its own (the browser's edge and the
