@@ -32,6 +32,9 @@ import java.util.List;
  */
 public final class Fixture implements AutoCloseable {
 
+    /** How many rows a read asks its session for at a time (the batcher's own). */
+    private static final int CAPACITY = com.legend.result.Batcher.DEFAULT_CAPACITY;
+
     private final Sessions.Session session;
     private final DatabaseType type;
 
@@ -112,11 +115,11 @@ public final class Fixture implements AutoCloseable {
         try (var run = RunScope.enter()) {
             Statements statements = session.statements();
             statements.check(target());
-            statements.reportedRows(Unplanned.sql(sql), slots(values), bound(values), columns -> {
+            statements.reportedBatches(Unplanned.sql(sql), slots(values), bound(values), columns -> {
                 for (ExecutionPlan.Column column : columns) {
                     labels.add(column.name());
                 }
-            }, cells -> rows.add(java.util.Collections.unmodifiableList(new ArrayList<>(cells))));
+            }, CAPACITY, batch -> rowsOf(batch, rows));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -213,11 +216,11 @@ public final class Fixture implements AutoCloseable {
         try (var run = RunScope.enter()) {
             Statements statements = session.statements();
             statements.check(target());
-            statements.reportedRows(statement, List.of(), List.of(), columns -> {
+            statements.reportedBatches(statement, List.of(), List.of(), columns -> {
                 for (ExecutionPlan.Column column : columns) {
                     labels.add(column.name());
                 }
-            }, cells -> rows.add(java.util.Collections.unmodifiableList(new ArrayList<>(cells))));
+            }, CAPACITY, batch -> rowsOf(batch, rows));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -226,7 +229,7 @@ public final class Fixture implements AutoCloseable {
 
     /**
      * {@code sql}'s answer read by the kinds the test NAMES for its columns, in order: a typed fixture call
-     * ({@link Statements#rows}, the read a plan's declared columns get). For an answer {@link #read(String)} refuses
+     * ({@link Statements#batches}, the read a plan's declared columns get). For an answer {@link #read(String)} refuses
      * by name because the database reports a column by a type the raw grid names no Pure type for (DuckDB's HUGEINT
      * under a SUM, SQLite's NUMERIC under an expression): the test knows what its own statement answers and says so.
      * A kind is a Pure primitive's name: {@code Integer}, {@code Float}, {@code String} or {@code Boolean}; any
@@ -259,8 +262,8 @@ public final class Fixture implements AutoCloseable {
         try (var run = RunScope.enter()) {
             Statements statements = session.statements();
             statements.check(target());
-            statements.rows(Unplanned.sql(sql), slots(values), bound(values), declared,
-                    cells -> rows.add(java.util.Collections.unmodifiableList(new ArrayList<>(cells))));
+            statements.batches(Unplanned.sql(sql), slots(values), bound(values), declared, CAPACITY,
+                    batch -> rowsOf(batch, rows));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -285,12 +288,14 @@ public final class Fixture implements AutoCloseable {
         try (var run = RunScope.enter()) {
             Statements statements = session.statements();
             statements.check(target());
-            statements.rows(Unplanned.sql(sql), List.of(), List.of(), declared, cells -> {
-                List<String> row = new ArrayList<>(cells.size());
-                for (Object cell : cells) {
-                    row.add((String) cell);
+            statements.batches(Unplanned.sql(sql), List.of(), List.of(), declared, CAPACITY, batch -> {
+                for (int r = 0; r < batch.size(); r++) {
+                    List<String> row = new ArrayList<>(batch.width());
+                    for (int c = 0; c < batch.width(); c++) {
+                        row.add((String) batch.get(r, c));
+                    }
+                    rows.add(java.util.Collections.unmodifiableList(row));
                 }
-                rows.add(java.util.Collections.unmodifiableList(row));
             });
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -472,6 +477,13 @@ public final class Fixture implements AutoCloseable {
 
     /** The target a typed read is checked against: this session's database as it is, nothing written and nothing
      *  read back (a database that takes settings, H2, declares its own: a test's read asks for no semantics). */
+    /** {@code batch}'s rows added to {@code rows}, each its cells in column order. */
+    private static void rowsOf(com.legend.result.Batch batch, List<List<Object>> rows) {
+        for (int r = 0; r < batch.size(); r++) {
+            rows.add(batch.row(r));
+        }
+    }
+
     private ExecutionPlan.Target target() {
         ExecutionPlan.DatabaseSettings settings = TestBackends.settings(type) == null ? null
                 : ExecutionPlan.DatabaseSettings.THE_DATABASES_OWN;
