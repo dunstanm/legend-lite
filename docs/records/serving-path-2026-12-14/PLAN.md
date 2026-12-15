@@ -1,9 +1,9 @@
 # The serving path, end to end: the plan of work and its status board (2026-12-14)
 
-**Start here.** The design is `docs/designs/2026-12-14-serving-path-end-to-end.md` (not yet signed off; read it
-first). This file and that page revise the drafts of the same names in PR #276 (at `afa48d66`), on the user's word
-of 2026-12-14 ("Yes draft revised design and plan"); four of its questions are ruled (2026-12-15: section 4's
-V3, V8, V10 and V11). The first plan,
+**Start here.** The design is `docs/designs/2026-12-14-serving-path-end-to-end.md` (signed off by the user,
+2026-12-15; read it first). This file and that page revise the drafts of the same names in PR #276 (at `afa48d66`),
+on the user's word of 2026-12-14 ("Yes draft revised design and plan"); section 4 says which questions are ruled
+and which are open, and section 2a where the work stands. The first plan,
 `docs/records/serving-path-2026-12-11/PLAN.md`, stays the record of what the user said (its section 3), the research
 and its numbers (its section 6, with `HOMEWORK.md` and `results/` beside it) and the decisions ruled (its section 9,
 D1 to D39); its steps and progress table are replaced by this file. This file holds four things only: how the work
@@ -57,6 +57,26 @@ names the last audit that judged the piece, its verdict and its effort.
 | 14 | The one batch | L4, L6 | not built | | | V9 | today's holds an object a cell for text, decimals, dates and timestamps |
 | 15 | DuckDB through its C library | L4 | #276's step 8, to leave it (phase 0) | CI red at `42690b86fc` | failed at `34e784bb9d` (xhigh) | ruled: V8 (go) | to keep: the binding's C calls, the sessions, the shipping. To redo: the decode (a list of objects a row), the two sets of classes over one binding. To drop: the tests' JDBC emulator |
 | 16 | The measures on the cloud databases | L3, L4, L7 | exec runs on them each night, on the host's sessions | a run's stop and the read: not run | | ruled: V10 | |
+
+## 2a. Where the work stands (2026-12-15, before the first layer lands)
+
+Built as a stack of draft PRs through phase 7, on the user's word of 2026-12-15 ("enough writing, we have to do the
+actual real work"; "We can do audits of the work at end of large milestones"): rule 1 of section 1 gave way to it.
+Each PR is green in CI; the audits run now, and the stack lands a layer at a time (V3). A PR's landing is one line of
+the log.
+
+| Phase | PR | What it holds | Open |
+|---|---|---|---|
+| 0 | #296, not for merging | the reset tree: #276 without step 8, on `main` | closed once the stack has landed |
+| 1, layers 1 and 2 | #298, #300 | steps 1 to 4 (rows 2 to 4), the query timeout, Arrow's ending (row 8), the keep-alive (row 7) | V6 |
+| 1.2, 1.3 | none yet | sight's counters (row 10); the proofs on the cloud databases (row 16) | owed after the stack lands |
+| 2.2 | #305 | the one wait and its guard (row 12) | |
+| 2.1 | none | the page of the database contract and T (rows 11, 13): not written | the user's to rule |
+| 3 | #311 | one keeper and three policies; the pool, its key with the identity (rows 5, 6) | V5, V7; the pool page's amendment |
+| 4 | #314 | the tests hold a product session; JDBC only in the guard's named lists (row 13) | the referees' heading; exec's record of a run |
+| 5 | #315 | the one batch, the only typed read (row 14); JSON, TDS JSON and CSV still read cells | their typed reads, after #262 |
+| 6 | #316 | DuckDB through its C library, its vectors read directly (row 15) | |
+| 7 | #317 | lists, structs, maps and Variants read whole (`docs/designs/2026-12-15-nested-columns-whole.md`) | |
 
 ## 3. The phases
 
@@ -174,10 +194,12 @@ for it), on phase 1's L6; their typed reads of a column come with phase 5.
 
 V1 to V7 keep the numbers of the draft in #276; V8 to V11 are this revision's.
 
-- **V1. This design as the serving path's design of record,** the first design's goals and rulings kept. By the same
-  word, the first design's header and the row of `docs/decisions/standing-documents.md` point to it. *Recommend
-  yes.*
-- **V2. Step 8 out of #276** by revert commits (0.1), kept at `42690b86fc` as phase 6's start. *Recommend yes.*
+- **V1. This design as the serving path's design of record. Ruled, the user, 2026-12-15: "Sign off yes".** The first
+  design's goals and rulings are kept. By the same word, the first design's header and the row of
+  `docs/decisions/standing-documents.md` point to it.
+- **V2. Step 8 out of #276, kept at `42690b86fc` as phase 6's start. Ruled, the user, 2026-12-15: "Revert whatever
+  we need but we will then do duck c API at the end right?".** Done on the reset tree (#296); #276 itself is another
+  session's PR and was not touched.
 - **V3. How the work lands. Ruled, the user, 2026-12-15: "Stacked landing layer by layer".** A stack of PRs, a layer
   each (0.4), each landing on `main` when it is green and its audit has passed. It replaces their word of 2026-12-13
   ("one single stacked PR"). Why: no xhigh audit of #276 has passed in five, and a layer is what one audit can read.
@@ -198,7 +220,7 @@ V1 to V7 keep the numbers of the draft in #276; V8 to V11 are this revision's.
   than JDBC's with every cell decoded, a late failure reported, a stop within a millisecond). Still to be shown, in
   phase 6: PCT, the corpus and core's tests unchanged through the binding (#276's CI failed before they answered).
 - **V9. The timestamp (D20) and the batch (the ruling of 2026-10-26),** asked now, since they decide the batch's
-  shape (phase 5). **All three ruled, the user, 2026-12-15;** one question beside (i) is open, the widening.
+  shape (phase 5). **All three ruled, the user, 2026-12-15,** and the widening beside (i).
   - **(i) The timestamp. Ruled: the answer's unit is the column's own, as the database answers it.** An Arrow answer
     writes every DateTime column as `timestamp[ns, UTC]` today, a cell at a time (`ArrowWriter.TimestampNanos`), and
     refuses an instant outside 1678 to 2261. DuckDB's own export gives a `TIMESTAMP` column in microseconds and a
@@ -213,27 +235,26 @@ V1 to V7 keep the numbers of the draft in #276; V8 to V11 are this revision's.
     - the warehouse's server answers so already (`duck/ArrowStreams`), legend-engine's Arrow gives a `TIMESTAMP` as
       `timestamp[us, UTC]` (S125), and the Arrow plan of 2026-12-06 recommended it (its decision 5, never ruled).
 
-    What it costs: an answer moves, once, and only in Arrow (a microsecond column's field, from ns to us; JSON,
-    TDS JSON and CSV keep their text); S125's row is ruled with it, and the tests that read the unit move, brought
-    to the user with the PR. The unit then follows the column, so the same query can answer microseconds on one
-    database and nanoseconds on another, and a client that joins two answers casts. Where a JDBC database's unit
-    is read from (the driver's metadata, or a fact its dialect states) is settled in 5.1. Not chosen: the
-    writer multiplying by 1,000 (no answer moves, and the refusal stays); a cast in the SQL (every such statement
-    grows, and DuckDB's cast to `TIMESTAMP_NS` refuses 9999-12-31 itself).
-    No new type is needed in a store (the user's question, 2026-12-15): a store declares `TIMESTAMP` or
-    `TIMESTAMP_NS` already (lite's own extension of the grammar, 2026-10-17; a database that keeps microseconds
-    refuses it by name), and the plan's column carries the declared type to exec (`ExecutionPlan.Column.store`). The
-    unit is still taken from what the database answers, never from the declaration: a computed column has none (the
-    plan's SQL type has one `TIMESTAMP` kind, and which unit an expression answers is the database's own), and a
-    table lite did not create is declared `TIMESTAMP` whichever of DuckDB's four it is (`sql/dialect/DuckDb.java`,
-    the catalog's types).
-    **Open, the widening:** a column narrower than the answer's type (a 32-bit integer for Pure's Integer, which
-    the answer gives as `int64`). (a) The writer widens it, a whole column at a time: no answer moves. (b) It is
-    answered at its own width, as a timestamp is at its own unit: nothing is converted, and the field of every
-    integer column narrower than 64 bits moves. *Recommend (a):* a unit ended a refusal and kept a digit; a width
-    gives a client nothing but a smaller answer, and (b) moves far more answers. (a) is read as how a value is
-    written, never what it is (tenet 2 of the six); the first plan's old reading held it against that tenet and
-    `WriterCarriageGuardTest`, so it is the user's to rule.
+    What it costs: an answer moves, once, and only in Arrow (a microsecond column's field, from ns to us; JSON, TDS JSON
+    and CSV keep their text); S125's row is ruled with it, and the tests that read the unit move, brought to the user
+    with the PR. The unit then follows the column, so the same query can answer microseconds on one database and
+    nanoseconds on another, and a client that joins two answers casts. Where a JDBC database's unit is read from (the
+    driver's metadata, or a fact its dialect states) is settled in 5.1. Not chosen: the writer multiplying by 1,000 (no
+    answer moves, and the refusal stays); a cast in the SQL (every such statement grows, and DuckDB's cast to
+    `TIMESTAMP_NS` refuses 9999-12-31 itself). No new type is needed in a store (the user's question, 2026-12-15): a
+    store declares `TIMESTAMP` or `TIMESTAMP_NS` already (lite's own extension of the grammar, 2026-10-17; a database
+    that keeps microseconds refuses it by name), and the plan's column carries the declared type to exec
+    (`ExecutionPlan.Column.store`). The unit is still taken from what the database answers, never from the declaration:
+    a computed column has none (the plan's SQL type has one `TIMESTAMP` kind, and which unit an expression answers is
+    the database's own), and a table lite did not create is declared `TIMESTAMP` whichever of DuckDB's four it is
+    (`sql/dialect/DuckDb.java`, the catalog's types). **The widening. Ruled, the user, 2026-12-15: "Int width widen",
+    (a) below.** A column narrower than the answer's type (a 32-bit integer for Pure's Integer, which the answer gives
+    as `int64`). (a) The writer widens it, a whole column at a time: no answer moves. (b) It is answered at its own
+    width, as a timestamp is at its own unit: nothing is converted, and the field of every integer column narrower than
+    64 bits moves. *Recommend (a):* a unit ended a refusal and kept a digit; a width gives a client nothing but a
+    smaller answer, and (b) moves far more answers. (a) is read as how a value is written, never what it is (tenet 2 of
+    the six); the first plan's old reading held it against that tenet and `WriterCarriageGuardTest`, so it is the user's
+    to rule.
   - **(ii) The batch's layout. Ruled: one layout, Arrow's, which JDBC fills too, decided by 5.1's spike.** The
     ruling of 2026-10-26 (`docs/RESULT_BOUNDARY_PROGRAM_2026_10_26.md`, section 2) chose "one typed Java array per
     column" over Arrow's layout in core, "for one decisive reason: in core there is no Arrow-native source to pass
@@ -280,3 +301,14 @@ V1 to V7 keep the numbers of the draft in #276; V8 to V11 are this revision's.
 - 2026-12-15, the user: "Okay" to the timestamp as put to them: the answer's unit is the column's own, read from
   what the database answers, with no new type in a store (their question: "Do we need a new timestamp type in lite
   in the store?"). D20 is ruled; S125's row is rewritten when phase 5 builds it. Open beside it: the widening.
+- 2026-12-15, the user: "Int width widen" (the widening: the writer widens, no answer moves), "Sign off yes" (V1)
+  and, of step 8, "Revert whatever we need but we will then do duck c API at the end right?" (V2).
+- 2026-12-15, the user: "enough writing, we have to do the actual real work ... We can do audits of the work at end
+  of large milestones". The stack is built through phase 6 as draft PRs #298, #300, #305, #311, #314, #315 and #316
+  before any lands; section 2a holds where each stands.
+- 2026-12-15, the user, of phase 6's read, after DuckDB's Arrow export and the direct read of its vectors were measured
+  side by side: "Yes, let's pick raw vectors as long as we can get lists, maps, structs, json, variant similar to the
+  arrow version". Phase 7 (#317) is that condition, on its own page.
+- 2026-12-15, the user: "Yes and yes", to folding the streamed-failure fix into #316 and to starting the audits so
+  the stack lands from #298 upward.
+

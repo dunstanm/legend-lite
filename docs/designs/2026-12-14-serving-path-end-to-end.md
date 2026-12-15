@@ -1,13 +1,16 @@
 # The serving path, end to end: one pipe of batches, three contracts, one place that waits (2026-12-14)
 
-Not yet signed off. A draft for the user, written on their word of 2026-12-14 ("Yes draft revised design and plan"). It
-revises the draft of the same name in PR #276 (at `afa48d66`), whose goal, layers' names and rules it keeps; what it
-changes is the last entry of the plan's log. It keeps every ruling of the first design
-(`docs/designs/2026-12-11-serving-path.md`, signed off 2026-12-12), of the pool's page
-(`docs/designs/2026-12-13-server-database-pool.md`, signed off 2026-12-13) and of the first plan's section 9 (D1 to
-D39), but those it changes, named under "The rulings it rests on": four ruled on 2026-12-15, one question open beside
-them. The plan of work and its status board: `docs/records/serving-path-2026-12-14/PLAN.md`. "In #276" marks what is on
-that PR's branch and not yet on `main`: the pool's page, `HOMEWORK.md` 15 to 27, `STEP8A_INVENTORY.md` and `results/`.
+**Signed off:** the user, 2026-12-15: "Sign off yes"
+
+Written on the user's word of 2026-12-14 ("Yes draft revised design and plan"). It revises the draft of the same name
+in PR #276 (at `afa48d66`), whose goal, layers' names and rules it keeps; what it changes is the last entry of the
+plan's log. It keeps every ruling of the first design (`docs/designs/2026-12-11-serving-path.md`, signed off
+2026-12-12), of the pool's page (`docs/designs/2026-12-13-server-database-pool.md`, signed off 2026-12-13) and of the
+first plan's section 9 (D1 to D39), but those it changes, named under "The rulings it rests on", each ruled on
+2026-12-15. What the user ruled after the sign-off, as the work was built, is the last section, "Amended
+(2026-12-15)". The plan of work and its status board: `docs/records/serving-path-2026-12-14/PLAN.md`. "In #276" marks
+what is on that PR's branch and not yet on `main`: the pool's page, `HOMEWORK.md` 15 to 27, `STEP8A_INVENTORY.md` and
+`results/`.
 
 ## The problem
 Between a database and a client the server computes nothing: it carries the answer. The first design's steps 1 to 7,
@@ -55,7 +58,9 @@ cancel, and not the read (each of the three connectors' `fetchRows` says "0: not
 - **The user, 2026-12-13,** freezing #276: "we need to reflect on why audit finding huge problems every time".
   **2026-12-14:** "We do connect to cloud databases already through credentials". **2026-12-15,** ruling on
   the plan's questions: "Stacked landing layer by layer" (V3), "Duckdb C go" (V8, D16), "Proof on cloud yes" (V10),
-  "Prod creds next okay" (V11), "Batch okay" (V9's batch), "Okay" (V9's timestamp, D20).
+  "Prod creds next okay" (V11), "Batch okay" (V9's batch), "Okay" (V9's timestamp, D20), "Int width widen" (V9's
+  widening), "Sign off yes" (V1), and of step 8 "Revert whatever we need but we will then do duck c API at the end
+  right?" (V2).
 - **What it changes, each on the user's word:**
   - *ruled:* "one single stacked PR" (2026-12-13) becomes a stack of PRs landing on `main`, a layer each;
   - *ruled:* the first design's "no cloud database is on this path today" and its "later": the cloud databases' own
@@ -67,8 +72,8 @@ cancel, and not the read (each of the three connectors' `fetchRows` says "0: not
   - *ruled:* a timestamp's unit in an Arrow answer, `timestamp[ns, UTC]` for every column until now, is the
     column's own, as the database answers it (D20, on the user's proposal): an answer moves, in Arrow alone, and a
     milestoned table's 9999-12-31 is no longer refused. S125 is ruled with it;
-  - *open (V9):* a column narrower than the answer's type (a 32-bit integer): widened by the writer, as recommended,
-    or answered at its own width;
+  - *ruled (V9):* a column narrower than the answer's type (a 32-bit integer) is widened by the writer, never
+    answered at its own width: no answer moves;
   - *at phase 3:* the pool's page, whose key is the URL and the setup, gains the identity when the pool lands, not
     "when credentials come" (the plan's 3.2).
 
@@ -108,16 +113,16 @@ client <── HTTP ── transport <────── output: a writer a form
 **One batch (`result.Batch`), for every database and every writer.** Its scalar columns are primitives and bytes in
 Arrow's layout, each with its validity: an integer, a float, a boolean, a decimal, a date and a timestamp as values of a
 fixed width, text as offsets and UTF-8 bytes; no Java object a cell. A column says the width and the unit it holds: a
-timestamp's unit is the column's own (D20), and a column narrower than the answer's type is widened by the writer (V9,
-open). JDBC fills it as it reads each row, with no list a row and no box; DuckDB's library fills it from the chunk's own
-Arrow export, as the warehouse reads DuckDB today (the floor is DuckDB's Arrow export, copied out); `ArrowWriter` frames
-such columns as they are. A structure, a tagged cell and a cell that carries its own scale or precision (a bare Decimal,
-a written temporal) stay as today, a named list that only shrinks. The read of a cell stays, for the judges and the
-tests. There is one batch, not typed arrays now and an Arrow-backed one beside it later. *Why today's batch cannot do
-it:* it holds a text, a decimal, a date and a timestamp as an object a cell, and is filled and read a cell at a time.
-*Its cost, the 2026-10-26 ruling's objection:* a JDBC answer written as text goes from the driver's object to a column
-to text. Phase 5's spike measures that and shows no other answer moves before anything is built on it; if either fails,
-the ruling's own way.
+timestamp's unit is the column's own (D20), and a column narrower than the answer's type is widened by the writer (V9).
+JDBC fills it as it reads each row, with no list a row and no box; DuckDB's library fills it from the chunk's own Arrow
+export, as the warehouse reads DuckDB today (the floor is DuckDB's Arrow export, copied out; amended below: from the
+chunk's vectors, read directly); `ArrowWriter` frames such columns as they are. A structure, a tagged cell and a cell
+that carries its own scale or precision (a bare Decimal, a written temporal) stay as today, a named list that only
+shrinks. The read of a cell stays, for the judges and the tests. There is one batch, not typed arrays now and an
+Arrow-backed one beside it later. *Why today's batch cannot do it:* it holds a text, a decimal, a date and a timestamp
+as an object a cell, and is filled and read a cell at a time. *Its cost, the 2026-10-26 ruling's objection:* a JDBC
+answer written as text goes from the driver's object to a column to text. Phase 5's spike measures that and shows no
+other answer moves before anything is built on it; if either fails, the ruling's own way.
 
 **One place that waits.** One class in exec waits for a shared thing: a turn on a kept database, a file's holder, a
 pooled connection, another request's build of the same database, the system catalog. Each wait takes the run's
@@ -143,7 +148,8 @@ and "busy". Every number still to be ruled (the cap, the busy wait, the idle clo
 
 **DuckDB through its C library,** last and beneath the contract: one binding and one set of classes over it, for
 core and the warehouse; a streamed read whose last fetch asks for the error; cancel by interrupt; a chunk into the
-batch as Arrow; the library shipped beside the server's jar (D18). By T, no test changes.
+batch as Arrow (amended below: its vectors read directly); the library shipped beside the server's jar (D18). By T, no
+test changes.
 
 **The order.** A phase starts when what it rests on has landed and its decisions are ruled.
 
@@ -213,3 +219,17 @@ once, on a PR whose change a cloud database could answer differently (phase 1's 
 nightly after. The stack lands on `main` a layer at a time (the user, 2026-12-15). On this page's sign-off, by the same
 word, the first design's header and the row of `docs/decisions/standing-documents.md` point here. A phase that must
 depart from this page stops and asks the user.
+
+## Amended (2026-12-15): what the user ruled as the work was built
+
+- **DuckDB's chunk is read from its vectors, not from its Arrow export.** The user, 2026-12-15, after the two were
+  measured side by side: "Yes, let's pick raw vectors as long as we can get lists, maps, structs, json, variant similar
+  to the arrow version". One copy and no second layout; the batch, its layout and the floor it is measured against
+  stand. It replaces "from the chunk's own Arrow export" and "a chunk into the batch as Arrow" above. The condition in
+  their words is phase 7, after phase 6, on a page of its own: `docs/designs/2026-12-15-nested-columns-whole.md`.
+- **The stack was built through phase 7 before its first layer landed, and is audited now.** The user, 2026-12-15:
+  "enough writing, we have to do the actual real work" and "We can do audits of the work at end of large milestones".
+  It replaces "a phase's PRs land before the next phase that rests on it starts" and "A phase starts when what it
+  rests on has landed". The stack still lands on `main` a layer at a time, each PR with its own audit. What phase 1
+  still owes after it lands is on the plan's board: sight's counters and the proofs on the cloud databases.
+
