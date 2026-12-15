@@ -7,6 +7,7 @@ import com.legend.base.RunScope;
 import com.legend.exec.Sessions;
 import com.legend.exec.Statements;
 import com.legend.executionplan.ExecutionPlan;
+import com.legend.executionplan.PlannedSql;
 import com.legend.model.ConnectionDefinition.DatabaseType;
 
 import java.io.IOException;
@@ -73,12 +74,19 @@ public final class Fixture implements AutoCloseable {
      * null a null). A run of this one statement.
      */
     public Read read(String sql) {
+        return read(Unplanned.sql(sql));
+    }
+
+    /** {@link #read(String)} of a statement minted with its sites ({@link Unplanned#sql(String, List)}): a token it
+     *  raises is read through them, as a plan's statement's is. */
+    public Read read(PlannedSql statement) {
+        String sql = statement.text();
         List<String> labels = new ArrayList<>();
         List<List<Object>> rows = new ArrayList<>();
         try (var run = RunScope.enter()) {
             Statements statements = session.statements();
             statements.check(target());
-            statements.reportedRows(Unplanned.sql(sql), List.of(), List.of(), columns -> {
+            statements.reportedRows(statement, List.of(), List.of(), columns -> {
                 for (ExecutionPlan.Column column : columns) {
                     labels.add(column.name());
                 }
