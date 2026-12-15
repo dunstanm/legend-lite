@@ -468,7 +468,8 @@ final class DuckDbDecode {
          *  DuckDB's vector, and no more than {@link #MOST_ELEMENTS}. Rows that do not are read a cell at a time, as
          *  their carriers ({@link #carried}: the read of a column no layout holds). DuckDB's vector may hold lists
          *  apart; no statement tried handed one (2026-12-15: a constant's list, a join's, a filter's, an
-         *  aggregate's and a sort's all arrive one after another, its results being copied chunk by chunk). */
+         *  aggregate's and a sort's all arrive one after another, its results being copied chunk by chunk), so
+         *  {@code DuckDbCarriedLayoutsTest} reads them from a chunk rewritten in place. */
         private static boolean standTogether(long elements) {
             return elements >= 0 && elements <= MOST_ELEMENTS;
         }
@@ -502,7 +503,8 @@ final class DuckDbDecode {
         /** A STRUCT column's rows {@code [from, from + n)}: each field's vector filled as its own plan says. A
          *  struct DuckDB holds null over a field it does not (its vectors' rule is that a null struct's fields are
          *  null, and no statement tried handed another, 2026-12-15) is read a cell at a time, as its carriers: a
-         *  field is never read where DuckDB says there is no struct. */
+         *  field is never read where DuckDB says there is no struct ({@code DuckDbCarriedLayoutsTest}, from a chunk
+         *  rewritten in place). */
         private void struct(Place place, Plan p, Node node, int from, int n) throws SQLException {
             DuckVector v = node.vector;
             int nulls = v.nulls(from, n);
