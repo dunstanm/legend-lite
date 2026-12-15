@@ -76,8 +76,8 @@ names the last audit that judged the piece, its verdict and its effort.
   query timeout (row 3); (c) the cursors (row 4); (d) Arrow's ending (row 8); (e) keeping: the kept file, the idle
   close, the cap, "busy" (row 5); (f) the pool (row 6). Nothing is rewritten in the cut. Proof: each branch builds
   and passes its layer's tests; the sixth's tree is the reset tree exactly (`git diff` empty).
-- **0.5 The user's answers** to section 4: V3, V8, V10 and V11 given (2026-12-15); V1, V2 and V9 before phase 0
-  ends; V4 and V6 with phase 1; V5 and V7 at phase 3.
+- **0.5 The user's answers** to section 4: V3, V8, V10, V11 and V9's batch given (2026-12-15); V1, V2 and V9's
+  timestamp before phase 0 ends; V4 and V6 with phase 1; V5 and V7 at phase 3.
 
 ### Phase 1. What is built and small, a PR each
 
@@ -147,7 +147,7 @@ names the last audit that judged the piece, its verdict and its effort.
 - **5.3** The writers read columns: `ArrowWriter` frames them, converting where a column's width or unit is not the
   answer's (V9); JSON, TDS JSON and CSV by typed reads (JSON once #259 has landed).
 - **5.4** The reader a row at a time deleted (`Statements.Cells`, `Batcher`'s row): no second road kept.
-- **Done:** every answer unchanged; the allocation rows fall and their pins move down; speed reported against the
+- **Done:** every answer unchanged but as D20 rules (V9); the allocation rows fall and their pins move down; speed reported against the
   floor on DuckDB and on one server database; an audit passed.
 
 ### Phase 6. DuckDB through its C library, beneath the contract
@@ -197,36 +197,50 @@ V1 to V7 keep the numbers of the draft in #276; V8 to V11 are this revision's.
   64 to 87 ms (`HOMEWORK.md` 13). The spike says it works (`HOMEWORK.md` 25, in #276: a read about five times faster
   than JDBC's with every cell decoded, a late failure reported, a stop within a millisecond). Still to be shown, in
   phase 6: PCT, the corpus and core's tests unchanged through the binding (#276's CI failed before they answered).
-- **V9. The timestamp (D20) and the batch (the ruling of 2026-10-26). Open,** and asked now, since the three
-  decide the batch's shape (phase 5).
-  - **(i) The timestamp.** An Arrow answer writes every DateTime column as `timestamp[ns, UTC]` today, a cell at a
-    time (`ArrowWriter.TimestampNanos`: the seconds times 1,000,000,000 plus the nanoseconds; an instant outside 1678
-    to 2261 refused). DuckDB's own export gives a `TIMESTAMP` column in microseconds and a `TIMESTAMP_NS` column in
-    nanoseconds (`HOMEWORK.md` 25, in #276). Three ways: (a) the writer multiplies a `TIMESTAMP` column by 1,000, a
-    whole column at a time, with today's refusal: no answer moves; (b) the column is framed as it is: a `TIMESTAMP`
-    answer's schema becomes `timestamp[us, UTC]`, an answer moving; (c) a cast in the SQL: a statement grows against
-    pins that only go down. *Recommend (a),* read as how a value is written, never what it is (tenet 2 of the six).
-    The first plan's old reading held any such conversion, a widening included, against that tenet and
-    `WriterCarriageGuardTest`; the user rules the reading here. The unit itself stays S125's question.
-  - **(ii) The batch's layout.** The ruling of 2026-10-26 (`docs/RESULT_BOUNDARY_PROGRAM_2026_10_26.md`, section 2)
-    chose "one typed Java array per column" over Arrow's layout in core, "for one decisive reason: in core there is
-    no Arrow-native source to pass through", and said what follows if one comes: "an Arrow-backed batch implements
-    the same accessor and no writer changes". V8's go brings that source. Two ways: (a) the ruling's own: today's
-    batch stays for JDBC and an Arrow-backed one stands beside it for DuckDB, two layouts behind one accessor; (b)
-    this design's: one layout, Arrow's, which JDBC fills too. *Recommend (b), decided by 5.1's spike:* one layout is
-    one read to build and one path in `ArrowWriter`. Its cost is the ruling's own objection: a JDBC answer written
-    as text goes from the driver's object to a column to text (a decimal, a timestamp). 5.1 measures that cost and
-    shows no answer moves; if either fails, (a). What makes (b) worth the spike: a declared column's cells already
-    share their scale and their nine subsecond digits (`exec/JdbcDecode`), and a cell that carries its own (a bare
-    Decimal, a written temporal) stays as it is today, as `ArrowWriter` already writes it as text.
-  - **(iii) The read of a whole column.** The ruling's accessor is "column count, row count, is-null, a typed read
-    per cell", so that "no writer knows the representation"; today's is `Batch.get(row, column)`, an object a cell.
-    A writer that frames a column as it is must be handed the column: the accessor gains a read of a whole column,
-    read-only, beside the read of a cell (which stays, for the judges and the tests). Needed under (ii)(a) and (b)
-    alike, for `ArrowWriter` at the least (the first plan's 8d recorded it "against the 2026-10-26 ruling"): without
-    it every text, decimal and timestamp cell of a DuckDB column is a Java object again, the cost the baseline says
-    D24 cannot carry (lite's own work a row at a time is four times the floor). *Recommend yes;*
-    `WriterCarriageGuardTest` still holds every writer to deciding nothing.
+- **V9. The timestamp (D20) and the batch (the ruling of 2026-10-26),** asked now, since they decide the batch's
+  shape (phase 5). **(ii) and (iii) ruled, the user, 2026-12-15: "Batch okay". (i) open,** on their own proposal.
+  - **(i) The timestamp. Open.** An Arrow answer writes every DateTime column as `timestamp[ns, UTC]` today, a cell
+    at a time (`ArrowWriter.TimestampNanos`), and refuses an instant outside 1678 to 2261. DuckDB's own export gives
+    a `TIMESTAMP` column in microseconds and a `TIMESTAMP_NS` column in nanoseconds (`HOMEWORK.md` 25, in #276).
+    The user, 2026-12-15: "why can't we return the defined column - like micro if defined or nano if nano?".
+    *Recommend that: the answer's unit is the column's own,* `timestamp[us, UTC]` for a microsecond column and
+    `timestamp[ns, UTC]` for a nanosecond one. Why:
+    - it ends a refusal: a milestoned table's 9999-12-31 is outside what nanoseconds hold, so an Arrow answer of it
+      is refused today. The SQL met the same wall and left `TIMESTAMP_NS` for `TIMESTAMP` on 2026-11-09
+      (`sql/dialect/DuckDb.java`, `parameterType`);
+    - nothing is converted: no arithmetic in Java, no statement grows, no digit cut (S181);
+    - the warehouse's server answers so already (`duck/ArrowStreams`), legend-engine's Arrow gives a `TIMESTAMP` as
+      `timestamp[us, UTC]` (S125), and the Arrow plan of 2026-12-06 recommended it (its decision 5, never ruled).
+
+    What it costs: an answer moves, once, and only in Arrow (a microsecond column's field, from ns to us; JSON,
+    TDS JSON and CSV keep their text); S125's row is ruled with it, and the tests that read the unit move, brought
+    to the user with the PR. The unit then follows the column, so the same query can answer microseconds on one
+    database and nanoseconds on another, and a client that joins two answers casts. Where a JDBC database's unit
+    is read from (the driver's metadata, or a fact its dialect states) is settled in 5.1. Not recommended: the
+    writer multiplying by 1,000 (no answer moves, and the refusal stays); a cast in the SQL (every such statement
+    grows, and DuckDB's cast to `TIMESTAMP_NS` refuses 9999-12-31 itself).
+    One question stays whatever the unit: a column narrower than the answer's type (a 32-bit integer for Pure's
+    Integer, which the answer gives as `int64`) is widened by the writer, a whole column at a time. *Recommend
+    yes,* read as how a value is written, never what it is (tenet 2 of the six); the first plan's old reading held
+    it against that tenet and `WriterCarriageGuardTest`.
+  - **(ii) The batch's layout. Ruled: one layout, Arrow's, which JDBC fills too, decided by 5.1's spike.** The
+    ruling of 2026-10-26 (`docs/RESULT_BOUNDARY_PROGRAM_2026_10_26.md`, section 2) chose "one typed Java array per
+    column" over Arrow's layout in core, "for one decisive reason: in core there is no Arrow-native source to pass
+    through", and said what follows if one comes: "an Arrow-backed batch implements the same accessor and no writer
+    changes". V8's go brings that source. One layout is one read to build and one path in `ArrowWriter`. Its cost
+    is the ruling's own objection: a JDBC answer written as text goes from the driver's object to a column to text
+    (a decimal, a timestamp). 5.1 measures that cost and shows no answer moves but (i)'s; if either fails, the
+    ruling's own way: today's batch for JDBC and an Arrow-backed one beside it for DuckDB. What makes one layout
+    worth the spike: a declared column's cells already share their scale and their nine subsecond digits
+    (`exec/JdbcDecode`), and a cell that carries its own (a bare Decimal, a written temporal) stays as it is today,
+    as `ArrowWriter` already writes it as text.
+  - **(iii) The read of a whole column. Ruled: yes.** The ruling's accessor is "column count, row count, is-null, a
+    typed read per cell", so that "no writer knows the representation"; today's is `Batch.get(row, column)`, an
+    object a cell. A writer that frames a column as it is must be handed the column: the accessor gains a read of a
+    whole column, read-only, beside the read of a cell (which stays, for the judges and the tests). Without it
+    every text, decimal and timestamp cell of a DuckDB column is a Java object again, the cost the baseline says
+    D24 cannot carry (lite's own work a row at a time is four times the floor). `WriterCarriageGuardTest` still
+    holds every writer to deciding nothing.
 - **V10. The measures shown on the cloud databases, in this work** (1.3). **Ruled, the user, 2026-12-15: "Proof on
   cloud yes".** A run's stop and each driver's read on Snowflake, Databricks and BigQuery, `run-cloud` once on each
   PR that needs it; the cost is warehouse time for a handful of tests.
@@ -249,3 +263,6 @@ V1 to V7 keep the numbers of the draft in #276; V8 to V11 are this revision's.
   on cloud yes") and V11 ("Prod creds next okay"). V9 restated in three parts after their question ("What's the
   timestamp and batch accessors"): the first text named the accessor alone and left out that the 2026-10-26 ruling
   chose typed arrays over Arrow's layout in core, with its reason and its own way back.
+- 2026-12-15, the user: "Batch okay" (V9's layout and its read of a whole column), and on the timestamp: "why
+  can't we return the defined column - like micro if defined or nano if nano?". The recommendation for D20 moves
+  to theirs, the column's own unit: it ends the Arrow answer's refusal of 9999-12-31, which the first text missed.

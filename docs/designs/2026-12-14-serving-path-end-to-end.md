@@ -5,9 +5,9 @@ revises the draft of the same name in PR #276 (at `afa48d66`), whose goal, layer
 changes is the last entry of the plan's log. It keeps every ruling of the first design
 (`docs/designs/2026-12-11-serving-path.md`, signed off 2026-12-12), of the pool's page
 (`docs/designs/2026-12-13-server-database-pool.md`, signed off 2026-12-13) and of the first plan's section 9 (D1 to
-D39), but those it changes, named under "The rulings it rests on": two ruled on 2026-12-15, the batch's still open. The
-plan of work and its status board: `docs/records/serving-path-2026-12-14/PLAN.md`. "In #276" marks what is on that PR's
-branch and not yet on `main`: the pool's page, `HOMEWORK.md` 15 to 27, `STEP8A_INVENTORY.md` and `results/`.
+D39), but those it changes, named under "The rulings it rests on": three ruled on 2026-12-15, a timestamp's unit open.
+The plan of work and its status board: `docs/records/serving-path-2026-12-14/PLAN.md`. "In #276" marks what is on that
+PR's branch and not yet on `main`: the pool's page, `HOMEWORK.md` 15 to 27, `STEP8A_INVENTORY.md` and `results/`.
 
 ## The problem
 Between a database and a client the server computes nothing: it carries the answer. The first design's steps 1 to 7,
@@ -53,18 +53,19 @@ cancel, and not the read (each of the three connectors' `fetchRows` says "0: not
   done when the mechanism it replaces is gone. **G9:** a guard for each (the wait's, the tests' count, the JDBC
   register). **G4:** the plan carries a credential by reference alone; who is asking is the host's data.
 - **The user, 2026-12-13,** freezing #276: "we need to reflect on why audit finding huge problems every time".
-  **2026-12-14:** "We do connect to cloud databases already through credentials". **2026-12-15,** ruling four of
+  **2026-12-14:** "We do connect to cloud databases already through credentials". **2026-12-15,** ruling on
   the plan's questions: "Stacked landing layer by layer" (V3), "Duckdb C go" (V8, D16), "Proof on cloud yes" (V10),
-  "Prod creds next okay" (V11).
+  "Prod creds next okay" (V11), "Batch okay" (V9's batch).
 - **What it changes, each on the user's word:**
   - *ruled:* "one single stacked PR" (2026-12-13) becomes a stack of PRs landing on `main`, a layer each;
   - *ruled:* the first design's "no cloud database is on this path today" and its "later": the cloud databases' own
     Arrow stays later, but each measure exec owns is shown on them in this work;
-  - *open (V9):* the result boundary's batch (2026-10-26, its section 2), "one typed Java array per column" behind
-    "one accessor", chosen over Arrow's layout because core then had "no Arrow-native source to pass through". With
-    D16's go it has one. This page asks for one layout, Arrow's, and a read of a whole column beside the read of a
-    cell; the ruling's own way back is an Arrow-backed batch beside today's, behind the same accessor. D20 (a
-    timestamp's unit) is ruled with it;
+  - *ruled:* the result boundary's batch (2026-10-26, its section 2), "one typed Java array per column" behind "one
+    accessor", chosen over Arrow's layout because core then had "no Arrow-native source to pass through". With
+    D16's go it has one: one layout, Arrow's, decided by phase 5's spike, and a read of a whole column beside the
+    read of a cell. The ruling's own way back, if the spike fails: an Arrow-backed batch beside today's;
+  - *open (V9, D20):* a timestamp's unit in an Arrow answer, `timestamp[ns, UTC]` for every column today.
+    Recommended, on the user's proposal: the column's own unit, which moves an answer and is theirs to rule;
   - *at phase 3:* the pool's page, whose key is the URL and the setup, gains the identity when the pool lands, not
     "when credentials come" (the plan's 3.2).
 
@@ -102,17 +103,17 @@ client <── HTTP ── transport <────── output: a writer a form
   it is whole (D15), and a failed one is cut.
 
 **One batch (`result.Batch`), for every database and every writer.** Its scalar columns are primitives and bytes in
-Arrow's layout, each with its validity: an integer, a float, a boolean, a decimal, a date and a timestamp as values
-of a fixed width, text as offsets and UTF-8 bytes; no Java object a cell. A column says the width and the unit it
-holds, and a writer writes it in the answer's type (D20). JDBC fills it as it reads each row, with no list a row and
-no box; DuckDB's library fills it from the chunk's own Arrow export, as the warehouse reads DuckDB today (the floor
-is DuckDB's Arrow export, copied out); `ArrowWriter` frames such columns as they are. A structure, a tagged cell
-and a cell that carries its own scale or precision (a bare Decimal, a written temporal) stay as today, a named list
-that only shrinks. The read of a cell stays, for the judges and the tests. There is one batch, not typed arrays now
-and an Arrow-backed one beside it later. *Why today's batch cannot do it:* it holds a text, a decimal, a date and a
-timestamp as an object a cell, and is filled and read a cell at a time. *Its cost, the 2026-10-26 ruling's
+Arrow's layout, each with its validity: an integer, a float, a boolean, a decimal, a date and a timestamp as values of a
+fixed width, text as offsets and UTF-8 bytes; no Java object a cell. A column says the width and the unit it holds; a
+writer widens a column narrower than the answer's type, and a timestamp's unit is D20's (V9). JDBC fills it as it reads
+each row, with no list a row and no box; DuckDB's library fills it from the chunk's own Arrow export, as the warehouse
+reads DuckDB today (the floor is DuckDB's Arrow export, copied out); `ArrowWriter` frames such columns as they are. A
+structure, a tagged cell and a cell that carries its own scale or precision (a bare Decimal, a written temporal) stay as
+today, a named list that only shrinks. The read of a cell stays, for the judges and the tests. There is one batch, not
+typed arrays now and an Arrow-backed one beside it later. *Why today's batch cannot do it:* it holds a text, a decimal,
+a date and a timestamp as an object a cell, and is filled and read a cell at a time. *Its cost, the 2026-10-26 ruling's
 objection:* a JDBC answer written as text goes from the driver's object to a column to text. Phase 5's spike measures
-that and shows no answer moves before anything is built on it; if either fails, the ruling's own way stands (V9).
+that and shows no answer moves but D20's before anything is built on it; if either fails, the ruling's own way.
 
 **One place that waits.** One class in exec waits for a shared thing: a turn on a kept database, a file's holder, a
 pooled connection, another request's build of the same database, the system catalog. Each wait takes the run's
@@ -195,7 +196,7 @@ what it rests on. And:
   identity is never lent to another (a test); no blocking call outside the one wait (the guard).
 - **Phase 4:** every test's answer unchanged (CI green; the PCT and corpus rosters unmoved); the count at 0 and its
   guard on; the helpers run on H2 and DuckDB alike.
-- **Phase 5:** every answer unchanged; the scorecard's allocation rows fall and their pins move down; speed reported
+- **Phase 5:** every answer unchanged but as D20 rules; the scorecard's allocation rows fall and their pins move down; speed reported
   against the floor, on DuckDB and on one server database; nothing reads a row at a time (the old door deleted).
 - **Phase 6:** PCT, the corpus and core's tests unchanged on DuckDB; a late failure ends as an error; one request
   within 2 times its floor; memory flat for an unsorted read; no product class opens DuckDB by JDBC (a guard).
