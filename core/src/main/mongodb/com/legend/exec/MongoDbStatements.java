@@ -183,7 +183,7 @@ final class MongoDbStatements implements Statements {
                 if (!replies.hasNext()) {
                     break;
                 }
-                b.add(MongoDbDecode.row(replies.next(), columns));
+                MongoDbDecode.fill(replies.next(), columns, b);
                 if (b.full()) {
                     batches.batch(b.build());
                     b = com.legend.result.Batch.builder(columns, capacity);
