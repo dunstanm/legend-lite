@@ -185,6 +185,8 @@ own_corpus.matched:src/test/java/com/legend/exec/ExecutorTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/exec/InterimEdgeSitesTest.java	3
 
+own_corpus.matched:src/test/java/com/legend/exec/KeptDatabaseIdleCloseTest.java	11
+
 own_corpus.matched:src/test/java/com/legend/exec/LiteralChannelTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/exec/MongoDbDifferentialTest.java	2
@@ -514,6 +516,8 @@ own_corpus.matched:src/test/java/com/legend/server/PureV1HttpTest.java	5
 own_corpus.matched:src/test/java/com/legend/server/PureV1SqlTextTest.java	1
 
 own_corpus.matched:src/test/java/com/legend/server/RunStopTest.java	3
+
+own_corpus.matched:src/test/java/com/legend/server/ServerFolderDuckDbTest.java	6
 
 own_corpus.matched:src/test/java/com/legend/server/ServerSessionsTest.java	12
 
