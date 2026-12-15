@@ -102,9 +102,9 @@ class TestsHoldSessionsCensusTest {
      * THE REFEREES: a database answering for itself, by its own driver. A referee's answer is what lite is judged by,
      * so it is never read through lite: Postgres's own answers and upstream's fixture on it, the psql replay and its
      * regress corpus, the differential tests (one statement asked of two engines by their drivers), and the corpus's
-     * referee and its replay. NOT YET THE USER'S: the design's sentence names the implementation's tests alone; this
-     * second heading is brought to them with PR #314 (2026-12-15), and stands here so the count outside the lists is
-     * honest meanwhile. One thing under this heading is not a referee's answer, said so here (the audit of PR #314,
+     * referee and its replay. The design's sentence names the implementation's tests alone; this second heading
+     * was brought to the user with PR #314 and ruled as built (the user, 2026-12-15: "Everything else is fine"; the
+     * serving path's plan, section 4b, "T: the referees"). One thing under this heading is not a referee's answer, said so here (the audit of PR #314,
      * S2): the corpus's replay referee also brackets the body's attempt in a transaction on the body's own session
      * ({@code ReplayReferee.beginAttempt}, {@code commitAttempt}, {@code rollbackAttempt}: the connection beneath it,
      * asked of {@code TestSessions.connectionOf}). That is the case's transaction, JDBC's flag as
