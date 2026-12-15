@@ -25,6 +25,8 @@ public final class DuckConnection implements AutoCloseable {
     private final AtomicBoolean closed = new AtomicBoolean();
     /** The streamed result open on it, or null. */
     private final AtomicReference<@Nullable DuckResult> streaming = new AtomicReference<>();
+    /** Whether {@link #interrupt} was asked since the statement now running on it began ({@link #starting}). */
+    private final AtomicBoolean interruptAsked = new AtomicBoolean();
     /** Whether each statement commits itself (JDBC's auto-commit). One caller's at a time, as the connection is. */
     private boolean autoCommit = true;
     /** Whether a transaction this connection began is open: auto-commit off, and a statement sent since the last end. */
@@ -112,6 +114,7 @@ public final class DuckConnection implements AutoCloseable {
         if (closed.get()) {
             return;
         }
+        interruptAsked.set(true);
         try {
             Duck.api().interrupt.invokeExact(handle);
         } catch (Throwable t) {
@@ -258,6 +261,22 @@ public final class DuckConnection implements AutoCloseable {
             throw new IllegalStateException("a statement sent on a DuckDB connection whose streamed result is still"
                     + " open: one result at a time on a connection");
         }
+    }
+
+    /** A statement begins on it: an interrupt asked before now was an earlier statement's (DuckDB forgets one as a
+     *  statement begins, too). */
+    void starting() {
+        interruptAsked.set(false);
+    }
+
+    /** Whether a caller asked to stop the statement now running ({@link #interrupt}). */
+    boolean interruptAsked() {
+        return interruptAsked.get();
+    }
+
+    /** Whether a transaction it began is open. */
+    boolean inTransaction() {
+        return inTransaction;
     }
 
     void streamOpened(DuckResult result) {

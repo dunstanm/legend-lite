@@ -241,6 +241,131 @@ class DuckRoundTripTest {
         }
     }
 
+    private static void drain(DuckResult r) throws DuckException {
+        for (DuckChunk chunk; (chunk = r.next()) != null; ) {
+            chunk.close();
+        }
+    }
+
+    /** A streamed statement a part of which fails on another thread fails as itself. DuckDB's streamed answer then
+     *  sometimes holds "Interrupted!" in place of the failure ({@link DuckStatement#failureOfStreamedRun}: 68 of
+     *  1,500 such runs under load, 2026-12-15); the binding answers the statement's own failure every time, here
+     *  under the load of busy threads, which is when DuckDB does it. */
+    @Test
+    void aStreamedStatementThatFailsOnAnotherThreadFailsAsItself() throws Exception {
+        java.util.concurrent.atomic.AtomicBoolean busy = new java.util.concurrent.atomic.AtomicBoolean(true);
+        for (int i = 0; i < 8; i++) {
+            Thread load = new Thread(() -> {
+                long x = 0;
+                while (busy.get()) {
+                    x += System.nanoTime() % 7;
+                }
+            });
+            load.setDaemon(true);
+            load.start();
+        }
+        try (DuckDatabase db = DuckDatabase.memory(Map.of()); DuckConnection c = db.connect()) {
+            for (int k = 0; k < 200; k++) {
+                try (DuckStatement s = c.prepare("SELECT CASE WHEN range < 500000 THEN '1' ELSE 'x' END::INTEGER"
+                        + " FROM range(1000000)"); DuckResult r = s.stream()) {
+                    DuckException late = assertThrows(DuckException.class, () -> drain(r));
+                    assertTrue(late.getMessage().startsWith("Conversion Error"), late.getMessage());
+                    assertFalse(late.interrupted(), late.getMessage());
+                }
+            }
+            assertTrue(c.run("SELECT 1"), "the connection is usable after the failures");
+        } finally {
+            busy.set(false);
+        }
+    }
+
+    /** What the binding answers for an interrupt of a streamed run no caller asked for
+     *  ({@link DuckStatement#failureOfStreamedRun}): a SELECT outside a transaction is run again whole and its
+     *  failure is the statement's; one that answers the second time, one inside a transaction and one that writes
+     *  fail by name, and neither of the last two is sent again. */
+    @Test
+    void anInterruptNoCallerAskedForIsTheStatementsOwnFailureWhereItCanBeAsked() throws Exception {
+        DuckException interrupt = new DuckException(Duck.ERROR_INTERRUPT, "INTERRUPT Error: Interrupted!");
+        String unnamed = "DuckDB ended the statement because a part of it failed on another thread, and its streamed"
+                + " answer holds no message for that failure, only: INTERRUPT Error: Interrupted!";
+        try (DuckDatabase db = DuckDatabase.memory(Map.of()); DuckConnection c = db.connect()) {
+            c.run("CREATE TABLE t(v VARCHAR)");
+            c.run("INSERT INTO t VALUES ('1')");
+            List<String> sent = new ArrayList<>();
+            c.whenSent(sent::add);
+            try (DuckStatement s = c.prepare("SELECT v::INTEGER FROM t")) {
+                DuckResult first = s.stream();
+                drain(first);
+                // it answers the second time: what failed is not known
+                DuckException none = s.failureOfStreamedRun(first, interrupt);
+                assertEquals(unnamed, none.getMessage());
+                assertEquals(0, none.kind());
+                assertFalse(c.streaming(), "the streamed answer is closed before the statement runs again");
+                assertEquals(2, sent.size(), "run streamed, then whole");
+                // it fails the second time: that failure is the statement's
+                c.run("INSERT INTO t VALUES ('x')");
+                DuckException own = s.failureOfStreamedRun(first, interrupt);
+                assertTrue(own.getMessage().startsWith("Conversion Error"), own.getMessage());
+                // inside a transaction of the connection's: not run again
+                c.setAutoCommit(false);
+                c.run("SELECT 1");
+                sent.clear();
+                assertEquals(unnamed, s.failureOfStreamedRun(first, interrupt).getMessage());
+                assertEquals(0, sent.size(), "not run again");
+                c.rollback();
+                c.setAutoCommit(true);
+                // inside a transaction a statement's text began, which DuckDB ended for a failure: it answers only
+                // that it has ended
+                c.run("BEGIN");
+                assertThrows(DuckException.class, () -> c.run("SELECT v::INTEGER FROM t"));
+                DuckException ended = assertThrows(DuckException.class, () -> c.run("SELECT 1"));
+                assertEquals(Duck.ERROR_TRANSACTION, ended.kind(), ended.getMessage());
+                assertEquals(unnamed, s.failureOfStreamedRun(first, interrupt).getMessage());
+                c.run("ROLLBACK");
+            }
+            // a statement that writes is not sent again
+            c.run("DELETE FROM t");
+            sent.clear();
+            try (DuckStatement w = c.prepare("INSERT INTO t VALUES ('2') RETURNING v")) {
+                DuckResult wrote = w.stream();
+                drain(wrote);
+                assertEquals(unnamed, w.failureOfStreamedRun(wrote, interrupt).getMessage());
+                wrote.close();
+                assertEquals(1, sent.size(), "run streamed, and not again");
+            }
+            try (DuckStatement n = c.prepare("SELECT count(*)::BIGINT FROM t"); DuckResult r = n.execute()) {
+                assertEquals(List.of(List.of(1L)), rows(r));
+            }
+        }
+    }
+
+    /** An interrupt a caller asked for stops a streamed statement as interrupted: it is not run again. */
+    @Test
+    void anInterruptACallerAskedForStopsAStreamedStatementAsInterrupted() throws Exception {
+        try (DuckDatabase db = DuckDatabase.memory(Map.of()); DuckConnection c = db.connect();
+                DuckStatement s = c.prepare("SELECT count(*) FROM range(10000000000) a")) {
+            List<String> sent = new ArrayList<>();
+            c.whenSent(sent::add);
+            CompletableFuture<Void> stop = CompletableFuture.runAsync(() -> {
+                try {
+                    Thread.sleep(200);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                c.interrupt();
+            });
+            DuckException e = assertThrows(DuckException.class, () -> {
+                try (DuckResult r = s.stream()) {
+                    drain(r);
+                }
+            });
+            assertTrue(e.interrupted(), e.getMessage());
+            stop.get(10, TimeUnit.SECONDS);
+            assertEquals(1, sent.size(), "run once");
+            assertTrue(c.run("SELECT 1"), "the connection is usable after an interrupt");
+        }
+    }
+
     @Test
     void transactionsAreJdbcsShape() throws Exception {
         try (DuckDatabase db = DuckDatabase.memory(Map.of()); DuckConnection c = db.connect();

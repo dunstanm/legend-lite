@@ -22,15 +22,18 @@ public final class DuckResult implements AutoCloseable {
     private final Arena arena;
     private final MemorySegment result;
     private final boolean streamed;
+    /** The statement a streamed answer is of; null for an answer held whole. */
+    private final @Nullable DuckStatement statement;
     private @Nullable List<Column> columns;
     private boolean ended;
     private boolean closed;
 
-    DuckResult(DuckConnection connection, Arena arena, MemorySegment result, boolean streamed) {
+    DuckResult(DuckConnection connection, Arena arena, MemorySegment result, @Nullable DuckStatement streamedOf) {
         this.connection = connection;
         this.arena = arena;
         this.result = result;
-        this.streamed = streamed;
+        this.streamed = streamedOf != null;
+        this.statement = streamedOf;
     }
 
     /** Whether it answers rows (a query), not a count or nothing. */
@@ -94,7 +97,9 @@ public final class DuckResult implements AutoCloseable {
             ended = true;
             DuckException failure = failureOrNull();
             if (failure != null) {
-                throw failure;
+                // an interrupt no caller asked for is DuckDB's own, for a failure it does not hand on here
+                throw statement != null && failure.interrupted() && !connection.interruptAsked()
+                        ? statement.failureOfStreamedRun(this, failure) : failure;
             }
             return null;
         }
