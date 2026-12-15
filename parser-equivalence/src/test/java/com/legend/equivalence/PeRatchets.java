@@ -65,7 +65,11 @@ public final class PeRatchets {
                     + " lite's own query run on Postgres's backend with"
                     + " PostgresArmTest's model template, whose connection is a %s the test fills from the backend, which"
                     + " the reference parser cannot read; the corpus counts the one template under the first file that"
-                    + " has it, so PostgresArmTest's count falls 3 -> 2 and the total does not move");
+                    + " has it, so PostgresArmTest's count falls 3 -> 2 and the total does not move",
+            "own_corpus.rejected:src/test/java/com/legend/exec/TimestampUnitDuckDbTest.java 0 -> 1 (2026-12-15, PR #315,"
+                    + " the serving path's phase 5, a new test file): its model template, whose connection is a %s the"
+                    + " test fills from its backend, which the reference parser cannot read, as TsEwmaFormsTest's; it has"
+                    + " no other element");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {
