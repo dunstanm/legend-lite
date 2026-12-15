@@ -134,6 +134,70 @@ public final class TestSessions {
     }
 
     /**
+     * A RECORDING SESSION on {@code session}'s database: every statement the product sends on it is appended to
+     * {@code into}, in order, as the driver is handed it (a prepared one at each execution: {@link
+     * RecordingConnection}). A session of its own (its own state: seeds, reported types), over the same connection;
+     * closing it closes nothing. What a test reads of a run's statements (the tests' contract, T, 2026-12-15: the test
+     * holds the session and the list, and the recording is its backend's; it is the driver's connection recorded
+     * until exec keeps a record of a run itself, the serving path's plan, 2.1).
+     */
+    public static Sessions.Session recording(Sessions.Session session, java.util.List<String> into) {
+        return watching(session, RecordingConnection.wrap(connectionOf(session), into), false);
+    }
+
+    /** {@link #recording}, the recording session OWNING the connection: closing it closes {@code session}'s
+     *  connection (a runner's session source, which closes what it opened). */
+    public static Sessions.Session recordingOwned(Sessions.Session session, java.util.List<String> into) {
+        return watching(session, RecordingConnection.wrap(connectionOf(session), into), true);
+    }
+
+    /** A session on {@code session}'s database that counts into {@code fetched} every row the product fetches on it
+     *  ({@link RowCountingConnection}); a session of its own, as {@link #recording}'s; closing it closes nothing. */
+    public static Sessions.Session countingRows(Sessions.Session session,
+            java.util.concurrent.atomic.AtomicInteger fetched) {
+        return watching(session, RowCountingConnection.wrap(connectionOf(session), fetched), false);
+    }
+
+    /** An opener of recording sessions' connections for a source that opens its own ({@code SessionSource.Fresh}):
+     *  each connection {@code opener} opens, {@code setup}'s statements sent on it first (unrecorded: the test's own
+     *  fixture), then every statement sent on it appended to {@code into}. */
+    public static Sessions.Opener recordingOpener(Sessions.Opener opener, Setup setup, java.util.List<String> into) {
+        return () -> {
+            Connection c = opener.open();
+            try (java.sql.Statement s = c.createStatement()) {
+                setup.send(s::execute);
+            }
+            return RecordingConnection.wrap(c, into);
+        };
+    }
+
+    /** A fresh connection's setup, sent before the connection is recorded ({@link #recordingOpener}). */
+    @FunctionalInterface
+    public interface Setup {
+        void send(Sender to) throws java.sql.SQLException;
+    }
+
+    /** Where a setup's statements go: the fresh connection, by its driver. */
+    @FunctionalInterface
+    public interface Sender {
+        void execute(String sql) throws java.sql.SQLException;
+    }
+
+    /** A session of this class's own over {@code watching}, a recording or counting form of {@code session}'s
+     *  connection: made here and never through {@link #over} (such a proxy answers equal to the connection it wraps,
+     *  so the memo would answer {@code session} itself and nothing would be seen); it carries {@code session}'s file
+     *  folder and database type, and its connection beneath is the watching one. */
+    private static Sessions.Session watching(Sessions.Session session, Connection watching, boolean owned) {
+        Sessions.FileFolder folder = FOLDERS.get(connectionOf(session));
+        Sessions.Session s = owned
+                ? folder == null ? Sessions.owned(watching) : Sessions.owned(watching, folder)
+                : folder == null ? Sessions.borrowed(watching) : Sessions.borrowed(watching, folder);
+        OF.put(Sessions.identity(s), watching);
+        TYPES.put(Sessions.identity(s), typeOf(session));
+        return s;
+    }
+
+    /**
      * A CASE'S OWN TRANSACTION begins on {@code session}: what the case writes is undone by {@link #rollback}, so the
      * next case starts from the same rows (the parity harnesses roll every write case back). The product joins a
      * transaction its caller holds and neither commits nor rolls it back ({@code exec.Sessions.inTransaction}). On the

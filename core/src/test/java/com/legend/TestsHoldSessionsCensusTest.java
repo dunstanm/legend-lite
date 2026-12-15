@@ -108,9 +108,11 @@ class TestsHoldSessionsCensusTest {
      *  2026-12-15, the twelfth move: the core's 3 to 1 (the Cypher native lane reads its store by the session's typed
      *  read, its dates, times and JSON as the database's text; the cloud identifier probe reads the answer's labels
      *  from the session), the corpus's 1 to 0 (the referee opens its own mirror and brackets the attempt on the
-     *  body's session). What is left is the recorders, which wait on exec's record of a run. */
+     *  body's session). What is left is the recorders, which wait on exec's record of a run.
+     *  2026-12-15, the thirteenth move: the core's 1 to 0 (the streaming test's row counter is the test backend's,
+     *  {@code TestSessions.countingRows}). Nothing outside the lists holds JDBC. */
     private static final Map<String, Integer> HOLDING = Map.of(
-            "core/src/test/java", 1,
+            "core/src/test/java", 0,
             "pct/src/test", 0,
             "spec/src", 0);
 

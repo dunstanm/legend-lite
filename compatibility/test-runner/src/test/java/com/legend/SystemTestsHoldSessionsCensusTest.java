@@ -22,10 +22,13 @@ class SystemTestsHoldSessionsCensusTest extends TestsHoldSessionsCensusTest {
      *  the tenth move (the program helpers' transition overloads gone, Program and EdgeProgram): 3 and 2. With the
      *  lists named (phase 4.4, 2026-12-15) the pins count what is outside them: the test runner's 2 and
      *  compatibility's 2, the four that record what was sent through a JDBC proxy (ExecuteInDbProbeCountTest,
-     *  LadderRender; GeneratedTestDataProgramTest, BodyRouterParityTest), which wait on exec's record of a run. */
+     *  LadderRender; GeneratedTestDataProgramTest, BodyRouterParityTest), which wait on exec's record of a run.
+     *  2026-12-15, the thirteenth move: 0 and 0. The four hold a session and the list of what was sent on it; the
+     *  recording is the test backend's ({@code TestSessions.recording}), the driver's connection recorded there
+     *  until exec keeps a record of a run itself. */
     private static final Map<String, Integer> HOLDING = Map.of(
-            "test-runner/src/test", 2,
-            "compatibility/test-runner/src/test", 2);
+            "test-runner/src/test", 0,
+            "compatibility/test-runner/src/test", 0);
 
     /** The test runner's file among the JDBC implementation's own tests (the core's list,
      *  TestsHoldSessionsCensusTest.IMPLEMENTATION): the proof that each statement sent on the wire is the plan's
@@ -33,10 +36,18 @@ class SystemTestsHoldSessionsCensusTest extends TestsHoldSessionsCensusTest {
     private static final java.util.Set<String> IMPLEMENTATION = java.util.Set.of(
             "test-runner/src/test/java/com/legend/planner/SentStatementsAreThePlansTest.java");
 
+    /** Compatibility's file among the referees (the core's list, TestsHoldSessionsCensusTest.REFEREES, a heading not
+     *  yet the user's): the stub of the SQL replay referee's SPI, the golden replayed on the body's own database by
+     *  its driver. Named 2026-12-15 (the thirteenth move): BodyRouterParityTest's own class until then, in its own
+     *  file so that the test itself holds a session alone. */
+    private static final java.util.Set<String> REFEREES = java.util.Set.of(
+            "compatibility/test-runner/src/test/java/com/legend/testplan/StubReferee.java");
+
     @Override
     java.util.Set<String> named() {
         java.util.Set<String> all = new java.util.TreeSet<>(super.named());
         all.addAll(IMPLEMENTATION);
+        all.addAll(REFEREES);
         return all;
     }
 

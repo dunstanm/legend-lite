@@ -11,8 +11,6 @@ import org.junit.jupiter.api.Test;
 import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.sql.Connection;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -485,58 +483,15 @@ class StreamingIntegrationTest {
             @Override public void flush() {}
             @Override public void close() {}
         };
-        // the recorder: the connection beneath the test's session, counted, and a session of its own over the
-        // counted one (made here, not through the test side's memo: the proxy equals the connection it wraps, so
-        // the memo would answer the test's own session and the count would see nothing)
-        stream(LaneFloor.model(PURE_MODEL, connection), query, com.legend.exec.Sessions.borrowed(countingRows(
-                com.legend.testbackend.TestSessions.connectionOf(connection), fetched)), out, 1);
+        // the recorder: a session on the test's database that counts the rows fetched on it
+        stream(LaneFloor.model(PURE_MODEL, connection), query,
+                com.legend.testbackend.TestSessions.countingRows(connection, fetched), out, 1);
         assertTrue(buffer.size() > 0, "Should have produced some output");
         assertTrue(fetched.get() >= 100, "the recording connection saw " + fetched.get() + " rows fetched, not the"
                 + " 100 the query reads: the stream bypassed it, and this test proves nothing");
         long midFetch = fetchedAtWrites.stream().filter(n -> n > 0 && n < fetched.get()).count();
         assertTrue(midFetch >= 50, "the output was written at only " + midFetch + " distinct points while rows were"
                 + " still being fetched (" + fetchedAtWrites + "): the result was materialized before writing");
-    }
-
-    /** {@code inner}, with every ResultSet its statements return counting its next() calls into {@code fetched}. */
-    private static Connection countingRows(Connection inner, AtomicInteger fetched) {
-        return (Connection) java.lang.reflect.Proxy.newProxyInstance(StreamingIntegrationTest.class.getClassLoader(),
-                new Class<?>[] {Connection.class}, (proxy, m, args) -> {
-                    Object r = invoke(inner, m, args);
-                    if (r instanceof java.sql.PreparedStatement ps) {
-                        return wrapStatement(ps, java.sql.PreparedStatement.class, fetched);
-                    }
-                    if (r instanceof Statement st) {
-                        return wrapStatement(st, Statement.class, fetched);
-                    }
-                    return r;
-                });
-    }
-
-    private static <S extends Statement> S wrapStatement(S inner, Class<S> type, AtomicInteger fetched) {
-        return type.cast(java.lang.reflect.Proxy.newProxyInstance(StreamingIntegrationTest.class.getClassLoader(),
-                new Class<?>[] {type}, (proxy, m, args) -> {
-                    Object r = invoke(inner, m, args);
-                    if (r instanceof java.sql.ResultSet rs) {
-                        return java.lang.reflect.Proxy.newProxyInstance(StreamingIntegrationTest.class.getClassLoader(),
-                                new Class<?>[] {java.sql.ResultSet.class}, (p2, m2, a2) -> {
-                                    Object v = invoke(rs, m2, a2);
-                                    if (m2.getName().equals("next") && Boolean.TRUE.equals(v)) {
-                                        fetched.incrementAndGet();
-                                    }
-                                    return v;
-                                });
-                    }
-                    return r;
-                }));
-    }
-
-    private static Object invoke(Object target, java.lang.reflect.Method m, Object[] args) throws Throwable {
-        try {
-            return m.invoke(target, args);
-        } catch (java.lang.reflect.InvocationTargetException e) {
-            throw e.getCause();
-        }
     }
 
     @Test

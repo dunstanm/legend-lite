@@ -81,6 +81,8 @@ COMPAT_TEST_SRCS = [
     "src/test/java/com/legend/testplan/JudgeJsonTest.java",
     "src/test/java/com/legend/testplan/NumberKindsEdgeTest.java",
     "src/test/java/com/legend/testplan/RenderedTextEdgeTest.java",
+    # BodyRouterParityTest's stub of the SQL replay referee, its own file (phase 4.4, 2026-12-15)
+    "src/test/java/com/legend/testplan/StubReferee.java",
     "src/test/java/com/legend/testplan/TestPlanJsonRoundTripTest.java",
 ]
 
