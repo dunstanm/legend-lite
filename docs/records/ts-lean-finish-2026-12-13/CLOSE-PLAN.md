@@ -10,6 +10,13 @@ The user, 2026-12-15: "Write it up, with spikes if we need more homework instead
 
 - **Merged:** C1 (#285), C2 (#289), C3 (#291). **Open:** #292 (C5's ramp check; its audit failed), #290 (the window
   filter; parked on its function-call corner). **Never done:** C4 (masks below the windows, macd C computed twice).
+- **C5's four document fixes, none merged.** The calendar windows in one frame were measured as a probe and are a
+  finding: spec-15 2.87 s to 2.33 s, spec-01 0.82 s to 1.03 s in two runs, and 26 library functions copied, past the
+  tile's budget. The ramp's check is #292. spec-16's windows on its one answered date and spec-15's lines lined up by
+  one union are follow-ups on the user's word, 2026-12-14: "Follow-up after TS (Recommended)", answering "spec-16
+  [...] and spec-15 [...] each need the #TS translator, about 2,000 lines, to compile a shape differently. [...] Do
+  them inside this program, or close TS first and run them as a follow-up?". spec-02's check across its copies is
+  C2's finding. So the burndown's C5 row is not done as written, and this plan does not do it.
 - **The cut of 2026-12-15** (`cut-2026-12-15.tsv`; Snowflake's compile, best of 5, aa95a5e1fd beside 1e63cd95f2):
   the gallery 71.0 s to 53.5 s (−25%; its 34 statements over 0.5 s, 53.2 s to 37.2 s), the documents 26.2 s to
   25.8 s, the island 4.66 s to 4.22 s. Today 56 statements are over 0.3 s and hold 68.4 s of the 83.6 s.
@@ -31,10 +38,11 @@ The user, 2026-12-15: "Write it up, with spikes if we need more homework instead
   | correlation A | 1.90 | 1.04 | 0.37 | 0.30 | 2.8 |
   | regression A | 1.13 | 0.77 | 0.29 | 0.23 | 2.6 |
   | macd B | 1.16 | 1.17 | 0.53 | 0.39 | 2.2 |
-  | spec-15 | 3.13 | 3.27 | 0.38 | 0.30 | 8.6 (a follow-up, the user, 2026-12-14) |
-  | spec-16 | 3.02 | 2.84 | 1.05 | 0.73 | 2.7 (a follow-up, the user, 2026-12-14) |
+  | spec-15 | 3.13 | 3.27 | 0.38 | 0.30 | 8.6 (a follow-up: the user's word above) |
+  | spec-16 | 3.02 | 2.84 | 1.05 | 0.73 | 2.7 (a follow-up: the user's word above) |
 
-- **Slower than at the start**, at best of 10: macd C 1.64 s to 1.82 s; spec-02 0.14 s to 0.25 s (accepted with C2).
+- **Slower than at the start**, re-timed at best of 10 (so not the cut file's figures, which are its first pass at
+  best of 5): macd C 1.64 s to 1.82 s; spec-02 0.14 s to 0.25 s (accepted with C2).
   Four more of the first pass were noise.
 - **Taken apart by hand, 2026-12-15** (today's SQL edited one change at a time, best of 7; the files were scratch):
 
@@ -55,10 +63,10 @@ and ends with its finding written under "Findings" below. Nothing is built on a 
 
 | # | the question | the method | box | what it decides |
 |---|---|---|---|---|
-| A | What is each of the three rules worth on the 56 statements over 0.3 s, and which statements does none of them reach? | The burndown's ablation tool on today's SQL, timing only: every check out; the answer's filter out; both. (The tool first learns a QUALIFY left with no window.) With spike B's capture for rule 1. One table: per statement, today, hand, and the seconds each rule takes off | half a day | A rule worth under 2 s over the set is not built. The statements no rule reaches are listed with what they need |
+| A | What is each of the three rules worth on the 56 statements over 0.3 s, and which statements does none of them reach? | An ablation script on today's SQL, timing only (scratch, as the burndown's was; it is put beside `sf_bench.py` with this spike's finding): every check out; the answer's filter out; both. With spike B's capture for rule 1. One table: per statement, today, hand, and the seconds each rule takes off | half a day | A rule worth under 2 s over the set is not built. The statements no rule reaches are listed with what they need |
 | B | Which code copies an expression into every window that reads it, and does the rule written there reach the hand edit's shape? | Print lead_lag B's SQL after the lowering and after each rewrite of the dialect (debug lines, never committed): the first stage where `pa` and `pb` stop being columns is the place. A capture of 2026-12-11 with `SelectLayers` off already had the copies, so it is likely before it. Then the rule as a prototype there: all 245 statements captured, answers compared on DuckDB, timed on Snowflake; `ts_island_test` on H2 for its planner's heap | a day | Rule 1 is built if the changed statements are faster in total, none slower, and no SQL-size pin has to rise. If two places copy, that comes to the user |
-| C | Which of the library's 60 `lines::once` sites is a line's first check and which checks a line already checked below, and does leaving out the second keep every refusal? | Classify the 60 sites. On a scratch branch, leave the second checks out; run every refusal test (`ts_island_test`, `ts_adversarial_test`, `ts_gsquant_parity_test`) and a duplicate date through each checked word, on every in-process database and Snowflake; time it. The known hazard: #292's first build lost a refusal on DuckDB | a day | Rule 2 is built only if every refusal holds with no new mechanism and spike A's seconds are there. Otherwise it is a finding, and #292 is closed |
-| D | On the statements where the answer's filter costs most (basket B: 1.35 s), which part of it costs, and do existing columns or the types remove it? | Today's SQL edited one conjunct at a time, timed. Then a probe print of the type-checker's multiplicity for those values: does it already know the value is never empty? | half a day | The half that reads existing columns is built in `NotNullColumns` if spike A's set is faster. The half that reads the types gets a short design of its own if the types do prove it; otherwise a finding |
+| C | Which of the library's 59 calls of `lines::once` is a line's first check and which checks a line already checked below, and does leaving out the second keep every refusal? | Classify the 59 calls. On a scratch branch, leave the second checks out; run every refusal test (`ts_island_test`, `ts_adversarial_test`, `ts_gsquant_parity_test`) and a duplicate date through each checked word, on every in-process database and Snowflake; time it. The known hazard: #292's first build lost a refusal on DuckDB | a day | Rule 2 is built only if every refusal holds with no new mechanism and spike A's seconds are there. Otherwise it is a finding, and #292 is closed |
+| D | On the statements where the answer's filter costs most (basket B: 1.35 s of 2.30 s), which part of it costs, and do existing columns or the types remove it? | Today's SQL edited one conjunct at a time, timed. Then a probe print of the type-checker's multiplicity for those values: does it already know the value is never empty? | half a day | The half that reads existing columns is built in `NotNullColumns` if spike A's set is faster. The half that reads the types gets a short design of its own if the types do prove it; otherwise a finding |
 | E | What does each of the six passes work out for itself, and how much does one shared set of facts replace? | Read the six passes (about 3,200 lines). One table: per pass, the facts it derives (a column's definition, never NULL, sign, unique, is a check) and its lines | half a day | If the shared facts fit one PR that changes no SQL, it is step 1.3. Otherwise the list and the helpers land alone and the facts are a named follow-up |
 | F | Which merge made macd C slower? | Time macd C from the captures kept at C1, C2 and C3, side by side | an hour | Its fix is placed (rule 2, or its check left where it was), or it is recorded as accepted by the user |
 
@@ -74,7 +82,7 @@ for byte (the gallery's 432 files, the documents' and island's 60), and CI's SQL
 
 | # | step | waits on |
 |---|---|---|
-| 1.1 | **One copy of each shared helper.** The 12 helpers that split a condition into its ANDs and the 4 that take off a grouping, each to one, used by the lowering and the dialects; `SelectLayers`' pasted blocks to one | nothing |
+| 1.1 | **One copy of each shared helper.** The helpers that split a condition into its ANDs and those that take off a grouping, each to one home, used by the lowering and the dialects (every copy, the ones outside this program's code too: a shared helper is one only if every reader uses it); `SelectLayers`' pasted blocks to one | nothing |
 | 1.2 | **The simplify rules as one ordered list.** The nested call at the end of `Lowerer` becomes a list, each rule with the reason for its place; the three sites that chain the CASE folds call one function; the root check's second judgment (`NullGuards.leanAll`, keyed on a square root) joins `NonNegative`'s rule | nothing |
 | 1.3 | **One set of facts.** One way to follow a column to its definition (`Definitions`; three today, capped at 32 and 64 levels), one set of sign and zero tests (three today), read by every rule | spike E |
 | 1.4 | **The library, each thing once.** The 55 copies of the line check to one helper; the 21 steps C2 left that do nothing, out; Sharpe's condition tree once (it is written twice, not quite the same); periods a year and the annualized return once (3 and 4 copies); the block size of `ewmaClosed` named once, with its reason restored. A change here that moves any SQL is taken out and measured as a rule, or left | nothing |

@@ -24,7 +24,8 @@ Three things are wrong.
 1. **Most targets are not met.** Of the burndown's 16 rows (target: twice the hand version), 5 are met and 11 are not:
    basket B 5.4 times its hand version, lead_lag B 5.2, basket A 5.1, lead_lag A 4.3, macd C 3.5, regression B 3.0,
    correlation A 2.8, regression A 2.6, macd B 2.2, spec-15 8.6, spec-16 2.7. Two statements are slower than at the
-   start, confirmed at best of 10: macd C 1.64 s to 1.82 s, spec-02 0.14 s to 0.25 s (the second accepted with C2).
+   start, re-timed at best of 10 (the cut file holds the first pass): macd C 1.64 s to 1.82 s, spec-02 0.14 s to
+   0.25 s (the second accepted with C2).
 2. **The steps were each fitted to one statement's timing, and it shows in the code.** The lowering ends in six passes
    over the whole statement, their order hidden in one nested call (`Lowerer.java`, `SubselectPrune.prune(
    NotNullColumns.lean(KnownConditions.lean(NullGuards.leanAll(NonNegative.uncheckedRoots(KeyedCounts.fold(...))))))`),
@@ -49,7 +50,7 @@ Three things are wrong.
    "The correlation family's pairs read once": 1.22 s to 0.72 s on correlation A then). The library does take its
    windows over the masked pairs; the SQL still copies each mask into every window that reads it, 16 windows here.
    It is not the same everywhere: on basket B, naming what its three windows read saved nothing (2.33 s to 2.56 s),
-   and its answer's filter alone costs 1.35 s of 2.33 s however it is written. So each rule below is built only where
+   and its answer's filter alone costs 1.35 s of 2.30 s however it is written. So each rule below is built only where
    its spike shows it pays.
 
 ## The rulings it rests on
@@ -108,8 +109,9 @@ bodies written twice. And, if rule 2 is built: `SelectLayers`' case for a top's 
 - Build a rule its spike did not justify, or keep one that makes any statement slower beyond the noise.
 - Put everything in one pass, or add a pass.
 - Branch by database, or write SQL that imitates a hand's text where the time is the same.
-- Touch duplication outside this program's code: the six passes, the layout, the library. The rest of the lowering
-  is not in scope.
+- Touch duplication outside this program's code (the six passes, the layout, the library), with one exception: the
+  shared helpers of step 1.1, whose every copy goes to the one home, in the rest of the lowering and the dialects
+  too.
 - Rewrite the library's shapes (the basket's four scans, macd C computed twice, spec-15's joins, spec-16's every
   date). They are recorded as follow-ups with their hand versions.
 
@@ -118,7 +120,7 @@ bodies written twice. And, if rule 2 is built: `SelectLayers`' case for a top's 
 - **A refactor changes no SQL.** For every step that only moves code: the #TS statements captured before and after,
   the gallery's 432 files and the documents' and island's 60, byte for byte; every corpus's SQL-size pin and golden
   unchanged in CI.
-- **A rule changes no answer.** The gallery's 216 compared statements row by row on DuckDB; the #TS suites
+- **A rule changes no answer.** The gallery's statements compared row by row on DuckDB; the #TS suites
   (`ts_documents_test`, `ts_island_test`, `ts_adversarial_test`, `ts_gsquant_parity_test`,
   `timeseries_library_test`); `run-cloud` on the final commit.
 - **A rule pays.** Every statement whose SQL changed, side by side against main on Snowflake, best of 5, best of 9
