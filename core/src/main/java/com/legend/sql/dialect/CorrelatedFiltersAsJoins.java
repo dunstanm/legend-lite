@@ -3,6 +3,7 @@
 
 package com.legend.sql.dialect;
 
+import com.legend.sql.Conditions;
 import com.legend.sql.OutputCol;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
@@ -67,7 +68,7 @@ final class CorrelatedFiltersAsJoins extends SqlRewriter {
         }
         List<SqlExpr> local = new ArrayList<>();
         List<SqlExpr> moved = new ArrayList<>();
-        for (SqlExpr c : conjuncts(in.where())) {
+        for (SqlExpr c : Conditions.andOperands(in.where())) {
             Reads r = Reads.of(c);
             if (Collections.disjoint(r.read, out)) {
                 if (!all.defined.containsAll(r.read)) {
@@ -153,15 +154,6 @@ final class CorrelatedFiltersAsJoins extends SqlRewriter {
         } else if (!(src instanceof SqlSource.Dual)) {
             into.add(src.alias());
         }
-    }
-
-    private static List<SqlExpr> conjuncts(SqlExpr e) {
-        if (e instanceof SqlExpr.Call c && c.fn() == SqlFn.AND) {
-            List<SqlExpr> out = new ArrayList<>();
-            c.args().forEach(x -> out.addAll(conjuncts(x)));
-            return out;
-        }
-        return List.of(e);
     }
 
     private static @com.legend.base.Nullable SqlExpr and(List<SqlExpr> parts) {

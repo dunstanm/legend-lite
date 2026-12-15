@@ -184,7 +184,7 @@ class ScaleCostsDuckDbTest {
     @DisplayName("the root of a column non-negative by its definition below writes no check")
     void aRootOfAColumnNonNegativeBelowWritesNoCheck() throws SQLException {
         // x, the band (1 to 7), stays a column of the select below, read by name by both roots: its definition there
-        // can never be negative, so neither root writes its check (NonNegative.uncheckedRoots, the review of the SQL's
+        // can never be negative, so neither root writes its check (NonNegative.roots, the review of the SQL's
         // guards, 2026-12-12: a volatility's periods a year, read so, was checked at every root)
         // (read by six columns, x stays in the select below: the budget charges each copy)
         String query = AGED + "->extend(~x: r|" + BAND + ")"
@@ -205,7 +205,7 @@ class ScaleCostsDuckDbTest {
     void aGuardKeptForARootsCheckIsLeftOutWhenTheCheckIs() throws SQLException {
         // y, the root of the band (1 to 7) plus 5, is its ratio's divisor: when the guard's CASE is written, the root
         // still holds its check, which NonNegative leaves out only in the final passes, so the guard was kept, its
-        // divisor read three times (the rows form of sharpe_ratio's ramp, 2026-12-13); NullGuards.leanAll, after
+        // divisor read three times (the rows form of sharpe_ratio's ramp, 2026-12-13); NonNegative.roots, after
         // NonNegative, writes it age / NULLIF(y, 0), the root read once (x read by six columns stays a column below)
         String query = AGED + "->extend(~x: r|" + BAND + ")"
                 + "->extend(~[s: r|$r.x->sqrt(), t: r|$r.x->sqrt() + 1, u: r|$r.x->sqrt() + 2, v: r|$r.x->sqrt() + 3,"

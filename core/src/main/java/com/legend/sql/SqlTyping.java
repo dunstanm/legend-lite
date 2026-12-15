@@ -766,18 +766,10 @@ public final class SqlTyping {
      * null-safe comparison family) disqualifies the conjunct. */
     private static void strictRejections(SqlExpr where,
             java.util.Set<String> out) {
-        if (where instanceof SqlExpr.Group g) {
-            strictRejections(g.inner(), out);
-            return;
-        }
-        if (where instanceof SqlExpr.Call c && c.fn() == SqlFn.AND) {
-            for (SqlExpr a : c.args()) {
-                strictRejections(a, out);
+        for (SqlExpr conjunct : Conditions.conjuncts(where)) {
+            if (nullStrict(conjunct)) {
+                columnNames(conjunct, out);
             }
-            return;
-        }
-        if (nullStrict(where)) {
-            columnNames(where, out);
         }
     }
 
