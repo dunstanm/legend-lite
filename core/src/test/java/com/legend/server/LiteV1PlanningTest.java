@@ -415,7 +415,32 @@ class LiteV1PlanningTest {
     @DisplayName("query/run in Arrow that fails once its stream began ends with Arrow's end marker and its status, failed")
     void anArrowAnswerThatFailsEndsSayingSo() throws Exception {
         java.io.ByteArrayOutputStream sent = new java.io.ByteArrayOutputStream();
-        LiteV1Api.Response held = new LiteV1Api.Response() {
+        // a host whose body goes to its client as it is written
+        LiteV1Api.Answer failed = LiteV1Api.route(LiteV1Planning.API + "query/run", arrowSince(), failsLate(),
+                LiteV1Api.Models.COMPILED, writingTo(sent, true));
+        assertEquals(422, failed.status(), failed.json());
+        assertEquals("{\"end\":\"failed\",\"rows\":2,\"error\":" + failed.json() + "}",
+                afterTheEnd(sent.toByteArray()));
+        assertEquals("data", Json.parseObject(failed.json()).getString("kind"), failed.json());
+    }
+
+    @Test
+    @DisplayName("query/run in Arrow that fails while its host still holds the body writes no ending into it")
+    void anArrowAnswerThatFailsWhileHeldWritesNoEnding() throws Exception {
+        // the audit of PR #300, S1 (2026-12-15): the host answers the refusal whole while none of the body has gone,
+        // and an ending written into the held bytes could push them out as a 200. So nothing follows the batch.
+        java.io.ByteArrayOutputStream held = new java.io.ByteArrayOutputStream();
+        LiteV1Api.Answer failed = LiteV1Api.route(LiteV1Planning.API + "query/run", arrowSince(), failsLate(),
+                LiteV1Api.Models.COMPILED, writingTo(held, false));
+        assertEquals(422, failed.status(), failed.json());
+        String text = new String(held.toByteArray(), java.nio.charset.StandardCharsets.ISO_8859_1);
+        assertTrue(held.size() > 0 && !text.contains("\"end\""), "an ending was written into a held body: "
+                + text.substring(Math.max(0, text.length() - 120)));
+    }
+
+    /** A response whose body is {@code body}, gone to its client as it is written ({@code sent}) or still held. */
+    private static LiteV1Api.Response writingTo(java.io.ByteArrayOutputStream body, boolean sent) {
+        return new LiteV1Api.Response() {
             private final com.legend.base.RunControl control = new com.legend.base.RunControl();
 
             @Override
@@ -425,13 +450,26 @@ class LiteV1PlanningTest {
 
             @Override
             public java.io.OutputStream open(String contentType, Map<String, String> headers) {
+                return body;
+            }
+
+            @Override
+            boolean sent() {
                 return sent;
             }
         };
-        // the product's run, its answer failing after its first batch was written (as a database's error that arrives
-        // with a later batch does)
+    }
+
+    private static String arrowSince() {
+        return Json.toCompact(request("model", PARTY, "query", lambdaOf(SINCE), "runtime", RUNTIME,
+                "params", request("since", "2020-01-01"), "format", "arrow"));
+    }
+
+    /** The product's run, its answer failing after its first batch was written (as a database's error that arrives
+     *  with a later batch does). */
+    private static LiteV1Planning.Runner failsLate() {
         LiteV1Planning.Runner product = ConnectionResolver.liteRunner(null);
-        LiteV1Planning.Runner failsLate = (query, runtime, values, output) -> product.run(query, runtime, values,
+        return (query, runtime, values, output) -> product.run(query, runtime, values,
                 new com.legend.result.Output.Rows(new com.legend.result.ResultSink() {
                     private final com.legend.result.ResultSink to = ((com.legend.result.Output.Rows) output).sink();
 
@@ -457,14 +495,6 @@ class LiteV1PlanningTest {
                         to.end();
                     }
                 }));
-        String arrow = Json.toCompact(request("model", PARTY, "query", lambdaOf(SINCE), "runtime", RUNTIME,
-                "params", request("since", "2020-01-01"), "format", "arrow"));
-        LiteV1Api.Answer failed = LiteV1Api.route(LiteV1Planning.API + "query/run", arrow, failsLate,
-                LiteV1Api.Models.COMPILED, held);
-        assertEquals(422, failed.status(), failed.json());
-        assertEquals("{\"end\":\"failed\",\"rows\":2,\"error\":" + failed.json() + "}",
-                afterTheEnd(sent.toByteArray()));
-        assertEquals("data", Json.parseObject(failed.json()).getString("kind"), failed.json());
     }
 
     @Test

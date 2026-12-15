@@ -1161,3 +1161,46 @@ LOG:  execute <unnamed>: ALTER TABLE t ADD COLUMN x int
   something ends that transaction. With step 6's pools every pooled connection would hold one; lite's loads and its
   plans' own tables would each need a commit lite does not send today; and `idle_in_transaction_session_timeout`, if
   set, would close idle pooled connections.
+
+## 24. An Arrow answer cut short: do the readers notice? (`probes/ArrowCut.py`, `probes/ArrowCut.mjs`, 2026-12-13)
+
+For D15 (step 7), at the user's question of 2026-12-13, "what about arrow?": an Arrow stream already ends with its own
+end marker (eight bytes, `ffffffff00000000`), so does a reader take a stream that stops before it for a failure? One
+stream of 30,000 rows in three batches of 10,000, written by pyarrow, then read whole and cut: at each batch's end, in
+the middle of a batch, and four bytes into the end marker; then whole with a trailer after it. Read by pyarrow 26.0.1 (`ipc.open_stream(...).read_all()`)
+and by the JavaScript reader `engine-client` pins, apache-arrow 17.0.0 (`tableFromIPC` and `RecordBatchReader`), on
+Node 22. As run: (the lines copied from the console at the time; the console's own output and the cut streams were
+not committed)
+
+```
+pyarrow 26.0.1 | whole stream 240568 bytes, last 8: ffffffff00000000
+cut at after batch 1                ( 80272 bytes): read 10000 rows, no error
+cut at after batch 2                (160416 bytes): read 20000 rows, no error
+cut at after batch 3                (240560 bytes): read 30000 rows, no error
+cut at whole, with the end marker   (240568 bytes): read 30000 rows, no error
+cut in the middle of batch 2    (120344 bytes): OSError: Expected to be able to read 80000 bytes for message body, got 39928
+cut 4 bytes into the end marker (240564 bytes): ArrowInvalid: Corrupted metadata length, only 0 bytes available
+trailer after the end marker: pyarrow read 30000 rows, no error
+whole: tableFromIPC read 30000 rows, no error
+whole: RecordBatchReader read 30000 rows, no error
+cut1: tableFromIPC read 10000 rows, no error
+cut1: RecordBatchReader read 10000 rows, no error
+cutmid: tableFromIPC Error: Expected to read 80000 bytes for message body, but only read 39928.
+cutmid: RecordBatchReader Error: Expected to read 80000 bytes for message body, but only read 39928.
+trailer: tableFromIPC read 30000 rows, no error
+trailer: RecordBatchReader read 30000 rows, no error
+```
+
+The trailer is a line of JSON written after the whole stream's end marker (`{"status":"complete","rows":30000}`), as
+#171's would be; `cut1` is the stream cut after its first batch, `cutmid` in the middle of its second.
+
+- **A cut between two batches is read as a whole answer** by both readers: 10,000 rows of 30,000, no error. A missing
+  end marker is taken for the end; only a cut inside a message fails. So Arrow's own marker does not tell a reader an
+  answer is whole, and a server that stops between batches (a run stopped, a database's failure after the first
+  batches) hands these readers a short answer that looks complete.
+- **What does tell them today is HTTP's framing:** lite cuts such an answer with no terminal chunk, which a client of
+  HTTP/1.1 reports as a broken connection, where it checks. It does not hold for a body kept or forwarded whole
+  (a file, a cache, a proxy that buffers), nor for HTTP/1.0, whose end is the connection's close.
+- **So D15's recommendation stands for Arrow too:** an end-of-answer status the reader can check, written after
+  Arrow's end marker (#171's trailer), which both readers ignore, as run above, so a client that does not look for
+  it reads the answer as today; and the cut kept.

@@ -39,9 +39,8 @@ or how long a connection lives and never in what a route answers:
 
 - **The other routes have a limit of their own:** compile, plan, the LSP and the stores run the processors' count at
   once (4 at least), and one over it waits where before it queued for a thread behind the queries; `--max-control N`
-  sets it. `/health` is under neither limit. (The queries' default was `main`'s again, twice the processors and 8 at
-  least, from the first audit, `PLAN.md` section 3, having been the processors between the two; since D27, 2026-12-13,
-  it is the processors, 4 at least, as the user ruled: "lower it with the DuckDB file change".)
+  sets it. `/health` is under neither limit. (The queries' default is `main`'s again, twice the processors and 8 at
+  least, since the first audit: `PLAN.md` section 3. Between the two it was the processors.)
 - **A connection with no request on it is closed after the keep-alive** (75 s by default, `--keep-alive SECONDS`,
   1 to 3600; since 2026-12-13, step 6). Until then it was closed after the write stall's time (20 s; the first audit's
   nit 2), the transport's one idle timeout; under the JDK's server an idle connection was kept for its own default,

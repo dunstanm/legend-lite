@@ -562,6 +562,12 @@ public class LegendHttpServer {
             return body != null && body.raw != null;
         }
 
+        /** {@inheritDoc} Once the held bytes have gone ({@link #committed}). */
+        @Override
+        boolean sent() {
+            return committed();
+        }
+
         /** The body ended: what is held sent with its length, or the chunked body's last chunk. */
         void finish() throws IOException {
             java.util.Objects.requireNonNull(body, "no body was opened").finish();
@@ -810,7 +816,8 @@ public class LegendHttpServer {
                                   client holds its database for about that long, and the requests behind it wait);
                                   a request whose body stops coming is failed after as long
               --keep-alive SECONDS  close a connection that has had no request on it for SECONDS (75 by default,
-                                  more than a load balancer's usual 60, so the balancer closes it first; 1 to 3600)
+                                  more than a load balancer's usual 60, so the balancer closes it first; 1 to 3600);
+                                  a request whose first line or headers stop coming is closed after as long
               --max-queries N     the most requests that run a query inside at once; one over it waits for a turn
                                   (twice the machine's processors by default, 8 at least; on a database in this
                                   process more than the processors finish no sooner and each holds memory, so
