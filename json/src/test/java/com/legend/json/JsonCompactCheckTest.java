@@ -174,6 +174,57 @@ class JsonCompactCheckTest {
         assertTrue(compactDamaged > 500, "damaged documents still compact: " + compactDamaged);
     }
 
+    /**
+     * A true is never wrong, over numbers: tokens written from JSON's own grammar with runs of digits past every
+     * limit the check and the reader have (seventeen digits of a whole number, nine of an exponent), a digit run
+     * left out or begun with a zero among them. The test above damages a byte at a time, which never writes an
+     * exponent of ten digits: that is how {@code 1e99999999999} was called compact until the audit of 2026-12-15.
+     * Seeded: the same tokens every run.
+     */
+    @Test
+    void everyNumberItCallsCompactIsReadAndWrittenBackAsItsOwnBytes() {
+        Random random = new Random(20261216L);
+        int compact = 0;
+        int refusedByTheReader = 0;
+        for (int i = 0; i < 20_000; i++) {
+            StringBuilder token = new StringBuilder(random.nextInt(3) == 0 ? "-" : "");
+            digits(random, token, 1 + random.nextInt(21));
+            if (random.nextBoolean()) {
+                digits(random, token.append('.'), random.nextInt(24));
+            }
+            if (random.nextBoolean()) {
+                token.append(random.nextBoolean() ? 'e' : 'E').append(List.of("", "+", "-").get(random.nextInt(3)));
+                digits(random, token, random.nextInt(13));
+            }
+            String text = switch (random.nextInt(4)) {
+                case 0 -> "[" + token + "]";
+                case 1 -> "{\"a\":" + token + "}";
+                default -> token.toString();
+            };
+            String written = null;
+            try {
+                written = Json.toCompact(Json.parse(text));
+            } catch (RuntimeException refused) {
+                refusedByTheReader++;
+            }
+            if (compact(text)) {
+                assertEquals(text, written, text + " is called compact");
+                compact++;
+            }
+        }
+        // the tokens are not all one kind: thousands are compact, and thousands the reader refuses
+        assertTrue(compact > 5_000, "numbers called compact: " + compact);
+        assertTrue(refusedByTheReader > 1_000, "numbers the reader refuses: " + refusedByTheReader);
+    }
+
+    /** {@code count} digits, a run of one digit as often as not (zeros and nines reach a limit soonest). */
+    private static void digits(Random random, StringBuilder out, int count) {
+        int one = random.nextBoolean() ? random.nextInt(10) : -1;
+        for (int i = 0; i < count; i++) {
+            out.append((char) ('0' + (one >= 0 ? one : random.nextInt(10))));
+        }
+    }
+
     private static byte[] damaged(byte[] bytes, Random random, byte[] alphabet) {
         int at = random.nextInt(bytes.length + 1);
         byte b = alphabet[random.nextInt(alphabet.length)];
