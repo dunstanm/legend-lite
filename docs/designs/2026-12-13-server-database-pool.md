@@ -121,3 +121,26 @@ cases, each on a database of its own but the one that runs lite's query:
 
 ## Tier and landing
 Core and exec: the audit's highest tier (xhigh). It lands in PR #276 with the rest of the serving path.
+
+## Amended 2026-12-15: the key gains the identity, and the pool waits on the one wait
+
+**Signed off:** the user, 2026-12-15: "Sign off yes", to the serving path's end-to-end design
+(`docs/designs/2026-12-14-serving-path-end-to-end.md`), which says of keeping "a server database's pool, by the
+pool's page, its key gaining the identity", and of the database contract "nothing kept or pooled is lent from one
+identity to another". This section records that for the pool; its plan holds the amendment for the user's word with
+the PR that builds it (phase 3.2), and it lands with that PR, not with #276.
+
+What changes from the page above:
+- **The key is the URL, the identity and the setup** (`Keeper.PoolKey`). The identity is who the pool's connections
+  open as, as the connector says it (`DatabaseConnector.identity`): the user its access names, or none of its own.
+  No declared connection carries a credential today, so every connector answers none and no pool splits; the key
+  holds it so that none is shared when one does. Shown without a database: `KeeperTest`,
+  `aConnectionOfOneIdentityIsNeverLentToAnother`.
+- **A request waits for a connection in `exec.Wait`,** as for every kept thing: in the order it asked, its wait
+  stopped with its run and ended busy after the busy wait. The pool has no lock, condition or loop of its own
+  (`OneWaitGuardTest`).
+- **A connection found dead or past its lifetime when taken is closed, and the request opens one in its place.**
+  The page said its place was freed and the request took or opened another. The place stays the request's, so it
+  does not wait a second time behind requests that asked later.
+
+The ten cases of the proof stand as written (`//core:server_pool_postgres_test`).

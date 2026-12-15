@@ -93,10 +93,12 @@ class CodeShapeGuardrailTest {
             // Wait's guard; one turn a kept session or the system catalog (Wait.Turn, reported by the nested class's
             // outer name)
             "Wait.holder", "Wait.holds",
-            // 2026-12-13, PR #276's step 6 (D12, D35): how many loans are out on a kept in-memory database and when the
-            // last came back, guarded by the keeper's lock and read only under it, as a Turn's holder is; one Kept a
-            // kept database
-            "Kept.loans", "Kept.idleSince",
+            // 2026-12-15, the serving path's phase 3 (the keeper on the one wait; first counted 2026-12-13, PR #276's
+            // step 6, D12 and D35): how many loans are out on a kept in-memory database and when the last came back,
+            // and how many places of a server database's pool are taken; each written and read only inside its Wait's
+            // guard (Wait.change, Wait.read, Wait.until's ready), as a turn's holder is; one Kept a kept database, one
+            // Pool a server database (reported by the nested classes' outer name)
+            "Keeper.loans", "Keeper.idleSince", "Keeper.open",
             // 2026-11-12, C2 (D4): the error read-back the plan's target declared when it last checked the session, a
             // session's fact as its checked driver is -- what the seam sends after a statement, or a bracket's commit,
             // fails on it (the charter's A3(c))

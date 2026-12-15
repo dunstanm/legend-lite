@@ -103,6 +103,12 @@ class OneWaitGuardTest {
         // a waiter reads its run's control every 100 ms and ends got, busy, stopped or with the server's stop.
         r.put("core/src/main/java/com/legend/exec/Wait.java", row("the one place that waits",
                 "ReentrantLock", "Condition", "await", "lock()"));
+        // 2026-12-15, the serving path's phase 3 (keeping on the one wait): the keeper's own sweep thread sleeps a
+        // minute between sweeps. It is the server's thread and serves no request; a request's every wait for a kept
+        // file's holder, another request's make of a database or a pooled connection is exec.Wait's (the keeper names
+        // no lock, no condition and no future).
+        r.put("core/src/main/java/com/legend/exec/Keeper.java", row("the keeper's sweep thread, idle between sweeps:"
+                + " the server's own, no request's", "Thread.sleep"));
         // The rows below are 2026-12-15's too, the guard's first measure: what stood in exec, the server and the
         // transport when the kept session's and the catalog's turns moved onto exec.Wait. None is a request waiting
         // for a thing another request holds through a statement, but the two that say so.

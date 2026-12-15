@@ -289,4 +289,118 @@ class KeeperTest {
             assertFalse(again.held().closed);
         }
     }
+
+    // ---- a server database's pool, as the keeper keeps it (its ten cases on PostgreSQL: ServerPoolPostgresTest) ----
+
+    /** A pool's name no other test's pool has: the keeper reads a URL only as a key (the opener opens). */
+    private static String poolUrl(String name) {
+        return "KeeperTest's pool " + name + " " + System.nanoTime();
+    }
+
+    /** A pool is its database's URL, the identity its connections open as and their setup: a connection opened as
+     *  one identity is never lent to another (the end-to-end design's database contract, "who is asking"), each is
+     *  lent its own again, and a different setup is a different pool too. */
+    @Test
+    void aConnectionOfOneIdentityIsNeverLentToAnother() throws Exception {
+        String url = poolUrl("identity");
+        Keeper.Opener opener = () -> com.legend.testbackend.TestBackends.platform().open();
+        Keeper.Borrowed alice = Keeper.borrow(url, "alice", List.of(), opener);
+        java.sql.Connection alices = alice.connection();
+        alice.giveBack(true);
+        Keeper.Borrowed bob = Keeper.borrow(url, "bob", List.of(), opener);
+        try {
+            assertNotSame(alices, bob.connection(), "bob is not lent the connection alice's request opened");
+            assertEquals(2, Keeper.pooled(url), "a pool an identity");
+            Keeper.Borrowed again = Keeper.borrow(url, "alice", List.of(), opener);
+            try {
+                assertSame(alices, again.connection(), "alice is lent her own again");
+                Keeper.Borrowed other = Keeper.borrow(url, "alice", List.of("SET TimeZone='UTC'"), opener);
+                try {
+                    assertNotSame(alices, other.connection());
+                    assertEquals(3, Keeper.pooled(url), "and a pool a setup");
+                } finally {
+                    other.giveBack(false);
+                }
+            } finally {
+                again.giveBack(false);
+            }
+        } finally {
+            bob.giveBack(false);
+        }
+        assertEquals(0, Keeper.pooled(url), "each given back to be closed: no place taken");
+        assertTrue(alices.isClosed());
+    }
+
+    /** An idle connection found dead is closed, and the request opens one in its place: the place stays the
+     *  request's, so it waits for no other and the pool holds one connection still. */
+    @Test
+    void aDeadIdleConnectionIsReplacedInItsPlace() throws Exception {
+        String url = poolUrl("dead");
+        Keeper.Opener opener = () -> com.legend.testbackend.TestBackends.platform().open();
+        Keeper.Borrowed first = Keeper.borrow(url, "", List.of(), opener);
+        java.sql.Connection dead = first.connection();
+        first.giveBack(true);
+        dead.close();              // behind the pool's back: a database restarted, a connection killed
+        Thread.sleep(600);         // past the half second a connection just given back is lent unasked
+        Keeper.Borrowed next = Keeper.borrow(url, "", List.of(), opener);
+        try {
+            assertNotSame(dead, next.connection());
+            assertFalse(next.connection().isClosed());
+            assertEquals(1, Keeper.pooled(url), "the dead one's place is the new one's");
+        } finally {
+            next.giveBack(false);
+        }
+        assertEquals(0, Keeper.pooled(url));
+    }
+
+    /** While every place of a pool is taken, the requests that wait are served in the order they asked, each as a
+     *  connection comes back; one that waits past the wait before busy is refused and gives its place up. */
+    @Test
+    void aFullPoolServesItsWaitersInTheOrderTheyAsked_andRefusesOnePastTheBusyWait() throws Exception {
+        String url = poolUrl("full");
+        Keeper.Opener opener = () -> com.legend.testbackend.TestBackends.platform().open();
+        Keeper.Limits was = Keeper.limits(new Keeper.Limits(Keeper.Limits.DEFAULT.idle(), Keeper.Limits.DEFAULT.most(),
+                Duration.ofSeconds(30), 1, Keeper.Limits.DEFAULT.lifetime()));
+        try {
+            Keeper.Borrowed held = Keeper.borrow(url, "", List.of(), opener);
+            List<Integer> served = java.util.Collections.synchronizedList(new ArrayList<>());
+            List<Thread> waiters = new ArrayList<>();
+            for (int i = 0; i < 4; i++) {
+                int n = i;
+                Thread t = Thread.ofPlatform().start(() -> {
+                    try {
+                        Keeper.Borrowed b = Keeper.borrow(url, "", List.of(), opener);
+                        served.add(n);
+                        Thread.sleep(50);
+                        b.giveBack(true);
+                    } catch (Exception e) {
+                        served.add(-1);
+                    }
+                });
+                waiters.add(t);
+                Thread.sleep(100);   // each asks after the one before it
+            }
+            assertTrue(served.isEmpty(), "none is served while the one connection is lent: " + served);
+            held.giveBack(true);
+            for (Thread t : waiters) {
+                t.join(10_000);
+            }
+            assertEquals(List.of(0, 1, 2, 3), served, "served in the order they asked");
+            // one place, lent: a request that waits past the wait before busy is refused
+            Keeper.limits(new Keeper.Limits(Keeper.Limits.DEFAULT.idle(), Keeper.Limits.DEFAULT.most(),
+                    Duration.ofMillis(200), 1, Keeper.Limits.DEFAULT.lifetime()));
+            Keeper.Borrowed lent = Keeper.borrow(url, "", List.of(), opener);
+            try {
+                com.legend.error.Busy busy = assertThrows(com.legend.error.Busy.class,
+                        () -> Keeper.borrow(url, "", List.of(), opener));
+                assertEquals(Duration.ofMillis(200), busy.retryAfter());
+                assertTrue(busy.getMessage().contains("in other requests' use (1)"), busy.getMessage());
+            } finally {
+                lent.giveBack(false);
+            }
+            assertEquals(0, Keeper.pooled(url));
+        } finally {
+            Keeper.limits(was);
+        }
+    }
 }

@@ -136,6 +136,32 @@ class KeptDuckDbFilesTest {
         }
     }
 
+    /** The sessions on a file take their places in the order they asked (exec.Wait): a read that comes while a write
+     *  waits for the file's read-only sessions is served after the write, on its read-write holder, never ahead of it
+     *  on the read-only one, so a write is not passed by reads for ever. */
+    @Test
+    void aReadThatComesWhileAWriteWaitsIsServedAfterIt() throws Exception {
+        Path f = file("ordered.duckdb");
+        ExecutorService others = Executors.newFixedThreadPool(2);
+        try {
+            Sessions.Session first = reading(f);
+            Future<Sessions.Session> write = others.submit(() -> writing(f));
+            assertThrows(TimeoutException.class, () -> write.get(300, TimeUnit.MILLISECONDS),
+                    "the write waits for the read");
+            Future<Sessions.Session> late = others.submit(() -> reading(f));
+            assertThrows(TimeoutException.class, () -> late.get(300, TimeUnit.MILLISECONDS),
+                    "a read that comes while a write waits is not served ahead of it");
+            first.close();
+            try (Sessions.Session w = write.get(10, TimeUnit.SECONDS);
+                    Sessions.Session r = late.get(10, TimeUnit.SECONDS)) {
+                assertEquals("read_write", mode(w));
+                assertEquals("read_write", mode(r), "served after the write, on its holder");
+            }
+        } finally {
+            others.shutdownNow();
+        }
+    }
+
     /** A read waiting behind a waiting write, its request's control set before its run enters (ProductRun opens the
      *  answer's session so: {@code RunScope.serving}), is stopped with its request (the round 9 audit's must-fix 1). */
     @Test

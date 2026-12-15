@@ -142,6 +142,17 @@ public interface DatabaseConnector {
         return new java.util.Properties();
     }
 
+    /** Who a connection to a SERVER database this connector opens by URL opens as (the serving path's end-to-end
+     *  design, the database contract's "who is asking": nothing kept or pooled is lent from one identity to another):
+     *  the user its {@link #serverAccess} names, or none of its own, the process's, where it names none. A declared
+     *  connection carries no credential today ({@code Sessions.openingFor} refuses one), so every connector answers
+     *  none; a pool's key holds the answer ({@link Keeper#borrow}), so two identities never share a pool when one
+     *  does. */
+    default String identity() {
+        String user = serverAccess().getProperty("user");
+        return user == null ? "" : user;
+    }
+
     /** Whether a connection to a SERVER database this connector opens by URL is kept in a pool between requests
      *  ({@link Keeper#borrow}; the serving path's step 6, pooling): where a request leaves nothing on its connection but
      *  what its transaction held, and its target's session statements hold once run as the connection opens. No, by

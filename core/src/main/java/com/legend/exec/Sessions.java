@@ -766,12 +766,14 @@ public final class Sessions {
     }
 
     /** A session on a connection from the pool of the server database {@code url} reaches ({@link Keeper#borrow}),
-     *  among those opened with {@code opening}: one the pool opens is set up by them as it is opened, outside any
-     *  transaction, so they hold for its life and are not sent on it again ({@link SessionState#openedWith}). */
+     *  among those opened as {@code connector}'s identity ({@link DatabaseConnector#identity}) with {@code opening}:
+     *  one the pool opens is set up by them as it is opened, outside any transaction, so they hold for its life and
+     *  are not sent on it again ({@link SessionState#openedWith}). */
     static Session pooled(String url, DatabaseConnector connector,
             java.util.List<com.legend.executionplan.PlannedSql> opening) throws SQLException {
         java.util.List<String> texts = opening.stream().map(com.legend.executionplan.PlannedSql::text).toList();
-        Session session = new OnPooled(Keeper.borrow(url, texts, () -> openedForPool(url, connector, opening)));
+        Session session = new OnPooled(Keeper.borrow(url, connector.identity(), texts,
+                () -> openedForPool(url, connector, opening)));
         session.state().connectionOpenedWith(texts);
         return session;
     }
