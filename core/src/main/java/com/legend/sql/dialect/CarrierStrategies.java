@@ -3,6 +3,7 @@
 
 package com.legend.sql.dialect;
 
+import com.legend.sql.Conditions;
 import com.legend.sql.DialectCapability;
 
 import com.legend.sql.SqlAgg;
@@ -419,8 +420,7 @@ public final class CarrierStrategies extends SqlRewriter {
     private static com.legend.sql.@com.legend.base.Nullable SqlSource asOfEmulation(
             com.legend.sql.SqlSource.Join j) {
         String rightAlias = j.right().alias();
-        List<SqlExpr> conjuncts = new ArrayList<>();
-        flattenAnd(java.util.Objects.requireNonNull(j.on()), conjuncts);
+        List<SqlExpr> conjuncts = Conditions.conjuncts(java.util.Objects.requireNonNull(j.on()));
         AsOfKey key = asOfKey(j);
         if (key == null) {
             return null;
@@ -490,8 +490,7 @@ public final class CarrierStrategies extends SqlRewriter {
         if (la == null || ra == null || la.equals(ra)) {
             return null;
         }
-        List<SqlExpr> conjuncts = new ArrayList<>();
-        flattenAnd(java.util.Objects.requireNonNull(j.on()), conjuncts);
+        List<SqlExpr> conjuncts = Conditions.conjuncts(java.util.Objects.requireNonNull(j.on()));
         List<SqlExpr.Column> leftKeys = new ArrayList<>();
         List<SqlExpr.Column> rightKeys = new ArrayList<>();
         List<SqlExpr> rightOnly = new ArrayList<>();
@@ -779,8 +778,7 @@ public final class CarrierStrategies extends SqlRewriter {
     /** {@code j}'s as-of key: its ON's one inequality between the two sides (null when it has none). */
     static @com.legend.base.Nullable AsOfKey asOfKey(com.legend.sql.SqlSource.Join j) {
         String rightAlias = j.right().alias();
-        List<SqlExpr> conjuncts = new ArrayList<>();
-        flattenAnd(java.util.Objects.requireNonNull(j.on()), conjuncts);
+        List<SqlExpr> conjuncts = Conditions.conjuncts(java.util.Objects.requireNonNull(j.on()));
         AsOfKey key = null;
         for (SqlExpr c : conjuncts) {
             if (c instanceof SqlExpr.Call cc && cc.args().size() == 2) {
@@ -801,23 +799,6 @@ public final class CarrierStrategies extends SqlRewriter {
             }
         }
         return key;
-    }
-
-    private static void flattenAnd(SqlExpr e, List<SqlExpr> out) {
-        // a parenthesized conjunction is one (the library's as-of match, (bd IS NOT NULL AND at >= bd): the third
-        // review's Postgres lane, 2026-11-07)
-        if (e instanceof SqlExpr.Group g) {
-            flattenAnd(g.inner(), out);
-            return;
-        }
-        if (e instanceof SqlExpr.Call c
-                && c.fn() == com.legend.sql.SqlFn.AND) {
-            for (SqlExpr a : c.args()) {
-                flattenAnd(a, out);
-            }
-            return;
-        }
-        out.add(e);
     }
 
     private static boolean mentionsAlias(SqlExpr e, String alias) {

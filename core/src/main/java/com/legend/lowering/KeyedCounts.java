@@ -3,6 +3,7 @@
 
 package com.legend.lowering;
 
+import com.legend.sql.Conditions;
 import com.legend.sql.SqlAgg;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
@@ -19,6 +20,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+
+import static com.legend.sql.Conditions.ungrouped;
 
 /**
  * A COUNT OF ROWS A DECLARED KEY MAKES ONE IS ONE (2026-11-04; the timeseries time model's D2, agreed: "the check
@@ -129,8 +132,7 @@ final class KeyedCounts {
     private static SqlExpr.@com.legend.base.Nullable BoolLit decided(SqlExpr cond, Definitions defs) {
         SqlExpr bare = ungrouped(cond);
         if (bare instanceof SqlExpr.Call and && and.fn() == SqlFn.AND) {
-            List<SqlExpr> conjuncts = new ArrayList<>();
-            flatten(and, conjuncts);
+            List<SqlExpr> conjuncts = Conditions.conjuncts(and);
             boolean anyFalse = false;
             for (SqlExpr conjunct : conjuncts) {
                 SqlExpr.BoolLit v = decided(conjunct, defs);
@@ -178,26 +180,8 @@ final class KeyedCounts {
     private static boolean plainComparison(SqlExpr e) {
         return ungrouped(e) instanceof SqlExpr.Call cmp
                 && (ORDER.contains(cmp.fn()) || cmp.fn() == SqlFn.IS_NULL || cmp.fn() == SqlFn.IS_NOT_NULL)
-                && cmp.args().stream().map(KeyedCounts::ungrouped)
+                && cmp.args().stream().map(Conditions::ungrouped)
                         .allMatch(a -> a instanceof SqlExpr.Column || a instanceof SqlExpr.IntLit);
-    }
-
-    /** {@code e}'s conjuncts, through its nested ANDs and parentheses. */
-    private static void flatten(SqlExpr e, List<SqlExpr> out) {
-        if (ungrouped(e) instanceof SqlExpr.Call c && c.fn() == SqlFn.AND) {
-            c.args().forEach(a -> flatten(a, out));
-        } else {
-            out.add(e);
-        }
-    }
-
-    /** {@code e} under its parentheses. */
-    private static SqlExpr ungrouped(SqlExpr e) {
-        SqlExpr inner = e;
-        while (inner instanceof SqlExpr.Group g) {
-            inner = g.inner();
-        }
-        return inner;
     }
 
     private static final class Walk {
@@ -380,7 +364,7 @@ final class KeyedCounts {
             List<SqlExpr> eqs = new ArrayList<>();
             innerOns(s.from(), eqs);
             if (s.where() != null) {
-                eqs.addAll(conjuncts(s.where()));
+                eqs.addAll(Conditions.andOperands(s.where()));
             }
             for (SqlExpr c : eqs) {
                 if (c instanceof SqlExpr.Call call && (call.fn() == SqlFn.EQUAL || call.fn() == SqlFn.NULL_SAFE_EQUAL)
@@ -489,7 +473,7 @@ final class KeyedCounts {
                 innerOns(j.left(), out);
                 innerOns(j.right(), out);
                 if (j.kind() == SqlSource.Join.Kind.INNER && j.on() != null) {
-                    out.addAll(conjuncts(j.on()));
+                    out.addAll(Conditions.andOperands(j.on()));
                 }
             }
         }
@@ -665,7 +649,7 @@ final class KeyedCounts {
                 return keys;
             }
             Set<Col> fixed = new HashSet<>();
-            for (SqlExpr c : conjuncts(s.where())) {
+            for (SqlExpr c : Conditions.andOperands(s.where())) {
                 if (c instanceof SqlExpr.Call call && call.fn() == SqlFn.EQUAL && call.args().size() == 2) {
                     SqlExpr a = call.args().get(0);
                     SqlExpr b = call.args().get(1);
@@ -731,7 +715,7 @@ final class KeyedCounts {
             Set<Col> boundLeft = new HashSet<>();
             Set<Col> boundRight = new HashSet<>();
             if (j.on() != null) {
-                for (SqlExpr c : conjuncts(j.on())) {
+                for (SqlExpr c : Conditions.andOperands(j.on())) {
                     if (c instanceof SqlExpr.Call call && (call.fn() == SqlFn.EQUAL || call.fn() == SqlFn.NULL_SAFE_EQUAL)
                             && call.args().size() == 2 && call.args().get(0) instanceof SqlExpr.Column a
                             && call.args().get(1) instanceof SqlExpr.Column b && a.table() != null
@@ -782,15 +766,6 @@ final class KeyedCounts {
                 }
             }
             return out;
-        }
-
-        private static List<SqlExpr> conjuncts(SqlExpr e) {
-            if (e instanceof SqlExpr.Call c && c.fn() == SqlFn.AND) {
-                List<SqlExpr> out = new ArrayList<>();
-                c.args().forEach(a -> out.addAll(conjuncts(a)));
-                return out;
-            }
-            return List.of(e);
         }
 
         private static boolean literal(SqlExpr e) {
