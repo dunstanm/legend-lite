@@ -315,8 +315,9 @@ public final class Sessions {
      *  closed, so two requests never run statements on one connection at once (two payloads' tables dropped and made
      *  over each other: the correctness audit's S8). Reentrant: a request's nested views of its own session wait on
      *  nothing. The requests are served in the order they asked, and a wait for another's turn is stopped with this
-     *  request's run ({@link Wait.Turn}), or refused as busy ({@link com.legend.error.Busy}) once it has waited the keeper's
-     *  {@code busy} (the serving path's D13). */
+     *  request's run ({@link Wait.Turn}), or refused as busy ({@link com.legend.error.Busy}) once it has waited the
+     *  wait its run's caller named ({@code RunControl.busyAfter}: lite's own HTTP door names one; a run that names
+     *  none waits its turn; the serving path's D13, ruled 2026-12-15). */
     static Session locked(Session owner) {
         return locked(owner, null);
     }
@@ -362,7 +363,8 @@ public final class Sessions {
         private final java.util.concurrent.atomic.AtomicBoolean held = new java.util.concurrent.atomic.AtomicBoolean(true);
 
         Locked(Session owner, Wait.Turn turn, Keeper.@com.legend.base.Nullable Loan<?> loan) {
-            turn.take(com.legend.base.RunScope.waitControl(), Keeper.limits().busy());
+            com.legend.base.RunControl control = com.legend.base.RunScope.waitControl();
+            turn.take(control, control == null ? null : control.busy());
             this.owner = owner;
             this.turn = turn;
             this.loan = loan;

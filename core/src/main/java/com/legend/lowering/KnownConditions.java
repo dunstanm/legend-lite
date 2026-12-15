@@ -3,6 +3,7 @@
 
 package com.legend.lowering;
 
+import com.legend.sql.Conditions;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
 import com.legend.sql.SqlQuery;
@@ -120,8 +121,7 @@ final class KnownConditions {
      *  ({@link #comparesNull}) left out where the others raise nothing ({@link #othersQuiet}), the comparison standing
      *  where the earlier of the two stood. */
     static SqlExpr condition(SqlExpr cond) {
-        List<SqlExpr> conjuncts = new ArrayList<>();
-        flatten(cond, conjuncts);
+        List<SqlExpr> conjuncts = Conditions.conjuncts(cond);
         boolean changed = false;
         for (boolean again = conjuncts.size() > 1; again; ) {
             again = false;
@@ -175,17 +175,6 @@ final class KnownConditions {
         boolean node = e instanceof SqlExpr.Call c && !c.fn().drawsAfresh() && !c.fn().producesList()
                 || e instanceof SqlExpr.Case || e instanceof SqlExpr.Cast || e instanceof SqlExpr.Group;
         return node && e.children().stream().allMatch(KnownConditions::rowOnly);
-    }
-
-    /** {@code e}'s conjuncts, through its ANDs and parentheses. */
-    private static void flatten(SqlExpr e, List<SqlExpr> out) {
-        if (e instanceof SqlExpr.Group g) {
-            flatten(g.inner(), out);
-        } else if (e instanceof SqlExpr.Call c && c.fn() == SqlFn.AND) {
-            c.args().forEach(a -> flatten(a, out));
-        } else {
-            out.add(e);
-        }
     }
 
     /** SQL's order comparisons, NULL where either side is (an equality is the equality classes' to say: EqSame). */

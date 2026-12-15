@@ -3,6 +3,7 @@
 
 package com.legend.lowering;
 
+import com.legend.sql.Conditions;
 import com.legend.testing.Lean;
 
 import com.legend.database.Databases;
@@ -50,7 +51,7 @@ class BurnLaneTest {
         SqlSource inner = new SqlSource.Join(p, d, SqlSource.Join.Kind.INNER,
                 new SqlExpr.BoolLit(true));
         SqlSelect sub = SqlSelect.starOf(inner).withWhere(
-                Fold.mergeAnd(
+                Conditions.allOf(
                         SqlExpr.Call.of(SqlFn.EQUAL,
                                 new SqlExpr.Column("o", "A"),
                                 new SqlExpr.Column("p", "NAME")),

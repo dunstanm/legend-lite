@@ -34,7 +34,9 @@ import java.util.function.Supplier;
  * ({@code RunControl.undoing}) no stop is read, a wait's included. The stop is thrown once the wait's guard is left:
  * its exception reads the control's lock, which a slow cancel holds, and a waiter holding the guard meanwhile would
  * hold up the turn's holder and every other waiter (the audit of PR #305, should-fix 1). A caller with no run (a test,
- * the library's door) hands no control, and its wait ends only as got or busy.
+ * the library's door) hands no control, and its wait ends only as got. The wait before busy is the run's caller's to
+ * name on its control ({@code RunControl.busyAfter}: lite's own HTTP door says the server's {@code --busy-wait}); a run
+ * that names none, legend-engine's door's among them, waits its turn (the user's ruling of 2026-12-15).
  *
  * <p><b>In the order asked.</b> Waiters are served first come, first served: a waiter keeps its place while it reads
  * its control, and one that leaves (busy, stopped) gives its place up and the next is served. A {@code lock()} nothing
@@ -164,8 +166,8 @@ final class Wait {
         /**
          * The turn taken by this thread: at once where it holds it already, else after every thread that asked before
          * it. {@code control} and {@code busy} are {@link Wait#until}'s: a stop ends the wait, and a thread not served
-         * within {@code busy} is refused (the serving path's D13: a request finding its kept database in another's use
-         * is told to come back, not held).
+         * within {@code busy} is refused (the serving path's D13: a request of lite's own API finding its kept database
+         * in another's use is told to come back, not held).
          */
         void take(@Nullable RunControl control, @Nullable Duration busy) {
             Thread me = Thread.currentThread();
