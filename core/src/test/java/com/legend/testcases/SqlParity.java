@@ -175,11 +175,18 @@ public final class SqlParity {
         };
     }
 
-    /** Creates and fills the tables on {@code backend}'s database as the product creates a declared table: each table as
-     *  the schema's {@link #store} declares it, rendered by the backend's dialect ({@code setup.Ddl}), and each value
-     *  bound by its YAML type. On Postgres, the database the answers were snapped on, the lanes seed upstream's own
-     *  fixture instead ({@link PostgresSeed}). */
-    public static void seed(TestBackend backend, Connection c, List<Table> tables) throws SQLException {
+    /** {@link #seed(TestBackend, com.legend.exec.Sessions.Session, List)} for a caller that still holds a connection
+     *  (THE TRANSITION'S: gone when its last caller holds a session). */
+    public static void seed(TestBackend backend, Connection c, List<Table> tables) {
+        seed(backend, com.legend.testbackend.TestSessions.over(c), tables);
+    }
+
+    /** Creates and fills the tables on {@code backend}'s database as the product creates and loads a declared table:
+     *  each table as the schema's {@link #store} declares it, rendered by the backend's dialect ({@code setup.Ddl}),
+     *  and its rows loaded as the product loads model data ({@code setup.RowLoad}: inserts of the dialect's typed
+     *  literals, each cell by the type its column declares). On Postgres, the database the answers were snapped on,
+     *  the lanes seed upstream's own fixture instead ({@link PostgresSeed}). */
+    public static void seed(TestBackend backend, com.legend.exec.Sessions.Session c, List<Table> tables) {
         com.legend.sql.dialect.SqlDialect dialect = backend.dialect();
         Map<String, com.legend.model.DatabaseDefinition.TableDefinition> declared = new LinkedHashMap<>();
         for (var element : com.legend.Compiler.parseModel(store(tables)).elements()) {
@@ -191,12 +198,22 @@ public final class SqlParity {
         }
         for (Table t : tables) {
             var table = java.util.Objects.requireNonNull(declared.get(t.name()), t.name());
-            try (Statement s = c.createStatement()) {
+            try (com.legend.testbackend.Fixture s = com.legend.testbackend.Fixture.on(c, backend.type())) {
                 s.execute(dialect.render(new com.legend.sql.SqlDdl.DropTable(null, table.name(),
                         com.legend.setup.Ddl.quoting(table, null))));
                 s.execute(dialect.render(com.legend.setup.Ddl.createTable(table, null)));
+                // each cell the text its value is written as (a number's digits, true or false, a date's or a
+                // date-time's ISO text, a JSON's text), which the load writes as its column's typed literal
+                List<List<String>> rows = new ArrayList<>(t.rows().size());
+                for (List<Object> row : t.rows()) {
+                    List<String> cells = new ArrayList<>(row.size());
+                    for (Object value : row) {
+                        cells.add(value == null ? null : value.toString());
+                    }
+                    rows.add(cells);
+                }
+                s.load(com.legend.setup.Ddl.metamodelRows(table, null, rows));
             }
-            fill(c, dialect.storedName(table.name(), table.quoted()), t, (ps, i, type, json) -> ps.setString(i, json));
         }
     }
 

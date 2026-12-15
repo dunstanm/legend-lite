@@ -60,6 +60,17 @@ public final class Fixture implements AutoCloseable {
         }
     }
 
+    /**
+     * A TABLE'S ROWS, loaded as the product loads model data ({@code setup.RowLoad}: multi-row inserts whose cells are
+     * the dialect's own typed literals, each by the type its column declares), in order: a test's typed fixture, where
+     * JDBC bound a prepared statement's values. Each insert is a run of its one statement.
+     */
+    public void load(com.legend.setup.RowLoad rows) {
+        for (String statement : rows.statements(TestBackends.of(type).dialect())) {
+            execute(statement);
+        }
+    }
+
     /** {@link #execute(String)}, each of {@code statements} in order. */
     public void executeAll(String... statements) {
         for (String sql : statements) {

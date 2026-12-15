@@ -46,7 +46,7 @@ class SqlParityTest {
         String model = SqlParity.model(tables, platform.connectionBody());
         Map<String, SqlParity.Outcome> outcomes = new LinkedHashMap<>();
         try (Sessions.Session session = platform.openSession()) {
-            SqlParity.seed(platform, com.legend.testbackend.TestSessions.connectionOf(session), tables);
+            SqlParity.seed(platform, session, tables);
             SqlParity.Legend legend = new SqlParity.Legend() {
                 @Override
                 public Lean.Result run(String island) throws Exception {

@@ -190,7 +190,7 @@ class CypherParityTest {
 
                 @Override
                 public void seed(List<SqlParity.Table> tables) throws Exception {
-                    SqlParity.seed(PLATFORM, com.legend.testbackend.TestSessions.connectionOf(session), tables);
+                    SqlParity.seed(PLATFORM, session, tables);
                 }
 
                 // each graph's model compiled once and held (the CI clean sheet's profile B, 2026-12-07)

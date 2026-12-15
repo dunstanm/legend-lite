@@ -52,7 +52,7 @@ class CypherWritePlansTest {
         CypherGraph.Native store = java.util.Objects.requireNonNull(inferred.nativeStore());
         String model = CypherGraph.model(inferred, PLATFORM.connectionBody());
         try (Sessions.Session session = PLATFORM.openSession()) {
-            SqlParity.seed(PLATFORM, com.legend.testbackend.TestSessions.connectionOf(session), store.tables());
+            SqlParity.seed(PLATFORM, session, store.tables());
             try (Fixture s = Fixture.on(session)) {
                 for (String view : store.views()) {
                     s.execute(view);
