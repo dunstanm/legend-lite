@@ -497,6 +497,10 @@ class JdbcDecodeDuckDbTest {
             new Kind("'6ba7b810-9dad-11d1-80b4-00c04fd430c8'::UUID", "String", "VARCHAR"),
             new Kind("'b'::ENUM('a','b')", "String", "VARCHAR"), new Kind("'101'::BIT", "String", "VARCHAR"),
             new Kind("'{\"k\": 1}'::JSON", "meta::pure::metamodel::variant::Variant", "JSON"),
+            // a stored Variant in a UNION column, as the product's statement answers it: the dialect ends a whole
+            // stored Variant in to_json (its Variant egress), so the read meets JSON, never DuckDB's UNION itself
+            new Kind("to_json(union_value(n := 1))", "meta::pure::metamodel::variant::Variant", "JSON"),
+            new Kind("to_json(union_value(s := 'a'))", "meta::pure::metamodel::variant::Variant", "JSON"),
             new Kind("[1, NULL, 3]::BIGINT[]", "Integer", "ARRAY<BIGINT>"),
             new Kind("[1, 2]::BIGINT[2]", "Integer", "ARRAY<BIGINT>"),
             new Kind("[['a'], []]::VARCHAR[][]", "String", "ARRAY<ARRAY<VARCHAR>>"),

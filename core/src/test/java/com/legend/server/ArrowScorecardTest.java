@@ -101,8 +101,10 @@ final class ArrowScorecardTest {
             // the million rows, the query's ORDER BY; the same read unsorted hands its first byte at 20 ms. What
             // fell is the whole request, about 700 ms to about 175 (arrow.speed_x100 133 -> 26 to 38), so the same
             // first byte is a larger share of it. The answer streams as before; the row no longer says so by a
-            // share of 10, and a measure that does (the first byte against a one-row answer's time) is brought to
-            // the user with this phase.
+            // share of 10, and a measure that does (the first byte against a one-row answer's time) was brought to
+            // the user with this phase. Ruled, the user, 2026-12-15: "Everything else is fine", to the pin at 25
+            // now and an absolute time for this row later (the serving path's plan, section 4b, "The first-byte
+            // gate").
             "arrow.first_byte_x100", 25,
             "arrow.run_ahead_x100", 25
             // The timed rows (speed and concurrency: neither is pinned now, below), pinned 2026-12-07 at the worst of
@@ -145,7 +147,7 @@ final class ArrowScorecardTest {
     static final Map<String, String> TARGETS = Map.of(
             "arrow.alloc_bytes_per_row", "P2: near 0 (no Java object per cell)",
             "arrow.alloc_x100_per_answer_byte", "P0: 100 or less (one copy); P6: near 0",
-            "arrow.first_byte_x100", "P0: 10 or less (the answer streams)",
+            "arrow.first_byte_x100", "25 or less, since the serving path's phase 6 (the answer streams)",
             "arrow.run_ahead_x100", "P0: 25 or less (the server waits on its client)",
             "arrow.speed_x100", "P2: lite's ADBC pull as the reference, 130 or less",
             "arrow.concurrent_x100", "none: it reads the machine's cores (the serving path's baseline)",

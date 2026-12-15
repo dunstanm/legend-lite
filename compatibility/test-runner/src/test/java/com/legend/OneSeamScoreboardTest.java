@@ -1742,7 +1742,8 @@ class OneSeamScoreboardTest {
             // Batcher#row -> Batcher#batch (2026-12-15, the serving path's phase 5): the same end under the name
             // the signed plan gives it -- 5.4 deletes "Batcher's row", and the batcher's one void method that
             // hands ResultSink.batch is now batch(Batch). One end out, one in, no end added; put to the user
-            // with the phase's PR, as a new end is theirs to rule
+            // with the phase's PR, as a new end is theirs to rule, and ruled: the user, 2026-12-15, "Everything
+            // else is fine" (the serving path's plan, section 4b, "The batch's guard")
             "com.legend.result.Batcher#batch",
             "com.legend.result.Batcher#end",
             "com.legend.result.Batcher#start",

@@ -503,8 +503,9 @@ public final class LiteV1Api {
      * ({@code compile}, where its position is known); a construct refused by name ({@code unsupported}); a run's raise
      * ({@code data}, its kind in {@code raise}); a run's parameter values ({@code parameters}); a malformed request
      * ({@code request}); a run stopped by its control, by its reason ({@code deadline}, {@code stopping}, {@code gone};
-     * the serving path's step 3); a kept database in another request's use past the server's wait ({@code busy},
-     * step 6); anything else a defect ({@code internal}, its class named).
+     * the serving path's step 3); a kept database in another request's use past the wait its door named ({@code busy},
+     * step 6: lite's own door names the server's {@code --busy-wait}); anything else a defect ({@code internal}, its
+     * class named).
      */
     public static Refusal refusal(Throwable e) {
         if (e instanceof com.legend.parser.ParseException p) {

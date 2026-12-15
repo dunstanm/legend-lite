@@ -138,12 +138,14 @@ What changes from the page above:
   holds it so that none is shared when one does. Shown without a database: `KeeperTest`,
   `aConnectionOfOneIdentityIsNeverLentToAnother`.
 - **A request waits for a connection in `exec.Wait`,** as for every kept thing: in the order it asked, its wait
-  stopped with its run and ended busy after the busy wait. The pool has no lock, condition or loop of its own
+  stopped with its run and ended busy after the wait its door named: lite's own HTTP door names the server's
+  `--busy-wait`, a second by default, and a request at legend-engine's door waits its turn (the user, 2026-12-15:
+  "Everything else is fine", to this as put to them). The pool has no lock, condition or loop of its own
   (`OneWaitGuardTest`).
 - **A connection found dead or past its lifetime when taken is closed, and the request opens one in its place.**
   The page said its place was freed and the request took or opened another. The place stays the request's, so it
-  does not wait a second time behind requests that asked later. **This point is not covered by the sign-off above:**
-  it is the building PR's own departure from the page as signed, put to the user with that PR and awaiting their
-  word (the audit of layer 4, 2026-12-15).
+  does not wait a second time behind requests that asked later. This point was not covered by the sign-off above:
+  it is the building PR's own departure from the page as signed (the audit of layer 4, 2026-12-15), put to the
+  user with that PR. Ruled, the user, 2026-12-15: "Everything else is fine".
 
 The ten cases of the proof stand as written (`//core:server_pool_postgres_test`).

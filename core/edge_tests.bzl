@@ -194,6 +194,9 @@ EDGE_TEST_SRCS = [
     "src/test/java/com/legend/server/EdgeServerWireTest.java",
     # legend-engine's door under the run control (the serving path's D29 follow-up, 2026-12-13)
     "src/test/java/com/legend/server/EdgeRunStopTest.java",
+    # legend-engine's door waits its turn for a kept database, never answered busy (the serving path's D13, the
+    # user's ruling of 2026-12-15)
+    "src/test/java/com/legend/server/EdgeBusyTest.java",
     "src/test/java/com/legend/server/ServerBootTest.java",
     "src/test/java/com/legend/server/EngineAnswerRefusedBeforeTheRunTest.java",
     "src/test/java/com/legend/server/LegendHttpServerIntegrationTest.java",

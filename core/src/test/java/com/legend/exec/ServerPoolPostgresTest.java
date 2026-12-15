@@ -271,9 +271,12 @@ class ServerPoolPostgresTest {
 
     @Test
     void aFullPoolAnswersBusyAfterItsWait() throws SQLException {
-        Keeper.limits(new Keeper.Limits(was.idle(), was.most(), Duration.ofMillis(200), 1, was.lifetime()));
+        Keeper.limits(new Keeper.Limits(was.idle(), was.most(), 1, was.lifetime()));
         String url = database();
-        try (Sessions.Session held = borrow(url)) {
+        // the request's door names its wait before busy on its run's control (D13, ruled 2026-12-15)
+        try (Sessions.Session held = borrow(url);
+                var serving = com.legend.base.RunScope.serving(
+                        new com.legend.base.RunControl().busyAfter(Duration.ofMillis(200)))) {
             long start = System.nanoTime();
             var busy = assertThrows(com.legend.error.Busy.class, () -> borrow(url));
             long waited = Duration.ofNanos(System.nanoTime() - start).toMillis();
@@ -288,7 +291,7 @@ class ServerPoolPostgresTest {
 
     @Test
     void aConnectionPastItsLifetimeIsClosedWhenGivenBack() throws SQLException {
-        Keeper.limits(new Keeper.Limits(was.idle(), was.most(), was.busy(), was.connections(), Duration.ZERO));
+        Keeper.limits(new Keeper.Limits(was.idle(), was.most(), was.connections(), Duration.ZERO));
         String url = database();
         int first;
         try (Sessions.Session b = borrow(url)) {
@@ -309,7 +312,7 @@ class ServerPoolPostgresTest {
         assertEquals(1, Keeper.pooled(url));
         Keeper.sweep();
         assertEquals(1, Keeper.pooled(url), "not idle for ten minutes");
-        Keeper.limits(new Keeper.Limits(Duration.ZERO, was.most(), was.busy(), was.connections(), was.lifetime()));
+        Keeper.limits(new Keeper.Limits(Duration.ZERO, was.most(), was.connections(), was.lifetime()));
         Keeper.sweep();
         assertEquals(0, Keeper.pooled(url));
     }
