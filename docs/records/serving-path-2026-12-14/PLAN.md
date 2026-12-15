@@ -282,6 +282,37 @@ V1 to V7 keep the numbers of the draft in #276; V8 to V11 are this revision's.
   on its own credential for any client that reaches it needs TLS and authentication first, which the serving path
   leaves out. This plan makes room for it (the identity in a database's key, phase 3).
 
+## 4a. After this plan: the follow-ups, named
+
+The user, 2026-12-15: "Let's make sure we have real follow ups for Auth / Connection pooling for servers that
+support / Graph/m2m as typed". None is a phase of this plan. Each is named here so it is not lost, with where it
+starts from; each gets a design or a PR of its own.
+
+- **F1. Auth (V11's design).** Who is calling (TLS, and a caller each door authenticates), which identity a
+  database's connection opens as (the server's own or the caller's), and where a credential comes from (never the
+  model's text). It starts from: the product refuses a declared connection that carries a credential
+  (`Sessions.openingFor`), and a kept or pooled database's key already holds the identity (phase 3). A design, signed
+  off before the work.
+- **F2. Pooling for every server database that keeps a connection.** As built in #311 only PostgreSQL pools
+  (`PostgresConnector.pooled()`). MariaDB, MySQL, Snowflake, Databricks and BigQuery open a connection a request;
+  ClickHouse and Trino are HTTP and have none to pool. For each connector: its connect cost measured, what resets a
+  connection between two requests, a bound on its open (only PostgreSQL's has one, so another database that never
+  answers its open holds the request), and a run on the real database. After F1 where the identity differs by caller.
+- **F3. Graph fetch and model-to-model answers as typed values.** Today a graph fetch, and a class query through a
+  mapping, is JSON text the database builds, cast to text at the statement's end (`Lowerer.serializeGraph`,
+  `conformJsonEgress`; model-to-model not probed, expected the same). The follow-up answers them as typed nested
+  values, structs and lists read whole as phase 7 reads DuckDB's nested columns, the writers spelling the JSON at the
+  boundary. It changes what the product's SQL answers, so a design first, with what a database without structs does.
+
+Proposed beside them by the session, the same day, the user's to strike or keep:
+
+- **F4. The proofs owed:** a capped heap's read through lite on each server database and the scorecard's memory rows
+  (the first plan's step 4); a run's stop and each driver's read on the cloud databases (V10).
+- **F5. The other formats streamed:** JSON, TDS JSON and CSV written from the one batch (after PR #262).
+- **F6. Sight:** counters for the waits, "busy", the pool and the kept databases, so real use can move the numbers of
+  V5 to V7.
+- **F7. The language server on the one wait:** its one message at a time is the last known wait no bound ends.
+
 ## 5. Log
 
 - 2026-12-12 to 2026-12-14, #276: steps 1 to 4, 6, 7's Arrow half, the pool, the keep-alive and step 8 built; the
