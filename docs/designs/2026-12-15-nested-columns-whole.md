@@ -30,9 +30,19 @@ properties); the others are hand-written statements under the plan's column type
 - The serving path's design (PR #294, `docs/designs/2026-12-14-serving-path-end-to-end.md`): one batch, the plan's
   types, "No emulator of a library, in any phase."
 - The user, 2026-12-15, choosing the direct vector read over DuckDB's own Arrow export, on the condition quoted above.
-- Register row S194: a Variant's text is the database's own printing of its parsed JSON.
+- Register row S115: a Variant cell is the database's own JSON text, compacted, each number keeping the database's
+  digits. That rule stands; this page only skips the read and the write where they would change no byte.
 - Tenet 2 of the six: Java decides nothing about a value. Nothing here changes a cell; `Batch.get` answers the same
   carrier as before.
+- Ruling D20 and register row S125: a timestamp column is written to Arrow in the unit its database holds it in.
+
+## What moves
+
+No cell moves: every cell is the cell the cell-by-cell read answers. One Arrow type moves, as D20 and S125 already
+rule it. A many-valued DateTime column (a property's values, `Class.all().createdAt`) over a DuckDB `TIMESTAMP` was
+a carrier column, so Arrow wrote it `timestamp[ns, UTC]` and refused an instant before 1678 or after 2261. It is now
+read whole in the column's own unit, so Arrow writes `timestamp[us, UTC]`, as it already did for a relation's column,
+and that refusal ends.
 
 ## The approach
 
@@ -43,13 +53,16 @@ properties); the others are hand-written statements under the plan's column type
 - **DuckDB's read plans each column once a statement**, part by part: whole where DuckDB holds the type in a layout
   the batch takes, else each cell as its carrier, as before. DuckDB may hold a list's elements apart in its vector, or
   a null struct over a field that is not null; those rows are read cell by cell (no statement tried produced either).
+  A batch's text of more than 2 GB in one column is read cell by cell too.
 - **The slot and DuckDB's type decide how a cell is read, never the column's multiplicity.** A value's many elements
   arrive one a row under their own slot (a property's values, a class's instances as structs), and a cell is decoded by
   its slot alone, so they are read whole as a relation's column is. Until this page a many-valued column was a carrier
-  a cell under every slot but a list's.
+  a cell under every slot.
 - **A Variant under a JSON slot** is the text lite's writer writes for the document. `Json.CompactCheck` scans the bytes
   and says yes only where that text is the database's text, byte for byte; a batch whose cells all pass is taken whole,
-  any other is read and written cell by cell, as before. A yes is never wrong; a no only costs time.
+  any other is read and written cell by cell, as before. A yes is never wrong; a no only costs time. A text the
+  reader refuses is never a yes (a number whose exponent its exact decimal does not hold, `1e99999999999`, among
+  them: the audit's finding, 2026-12-15), so it is refused as before, whatever the batch.
 - **The Arrow writer writes those columns from their buffers.**
 
 No existing mechanism does this: the batch had no column kind for a structure, so every structure had to be a carrier.
@@ -78,4 +91,4 @@ No existing mechanism does this: the batch had no column kind for a structure, s
 
 ## Tier and landing
 
-Tier: xhigh (`core/`). One PR, stacked on phase 6 (#316).
+Tier 2 (`core/`), audited at xhigh. One PR, stacked on phase 6 (#316).

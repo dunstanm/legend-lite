@@ -851,9 +851,12 @@ public final class Json {
      * {@link #parse} reads from it, so that reading and writing it would change no byte: no white space, each
      * string escape the writer's own, no {@code -0}, no object that names a member twice (its last value would be
      * written at its first place), no deeper than {@link #DEFAULT_MAX_DEPTH}. A TRUE IS NEVER WRONG. A false may be:
-     * a whole number of eighteen digits or more, an object of more than {@value #MOST_MEMBERS} members and two
-     * member names of one hash are answered false unread; and false is the answer for bytes {@code parse} refuses.
-     * The caller then reads the document and writes it, or is refused, as it would have been.
+     * a whole number of eighteen digits or more, a number whose exponent is written in ten digits or more (or
+     * whose fraction in more than {@value #MOST_FRACTION_DIGITS}), an object of more than {@value #MOST_MEMBERS}
+     * members and two member names of one hash are answered false unread; and false is the answer for bytes
+     * {@code parse} refuses, a number whose exponent the reader's exact decimal does not hold among them
+     * ({@code 1e99999999999}). The caller then reads the document and writes it, or is refused, as it would have
+     * been.
      *
      * <p>For a reader that holds a database's JSON text as bytes and hands a compact document on unread (the serving
      * path's phase 7, 2026-12-15: a Variant cell was a string made, a tree parsed and a string written, each cell).
@@ -863,6 +866,12 @@ public final class Json {
     public static final class CompactCheck {
         /** The most members of one object whose names are compared for one written twice. */
         public static final int MOST_MEMBERS = 256;
+        /** The most digits of an exponent that is read: the reader's exact decimal ({@code java.math.BigDecimal})
+         *  refuses an exponent that takes its scale, the fraction's digits less the exponent, out of an
+         *  {@code int}, and nine digits under a fraction of at most {@link #MOST_FRACTION_DIGITS} never do. */
+        private static final int MOST_EXPONENT_DIGITS = 9;
+        /** The most digits of a fraction that is read beside an exponent ({@link #MOST_EXPONENT_DIGITS}). */
+        public static final int MOST_FRACTION_DIGITS = 1_000_000_000;
 
         private byte[] s = new byte[0];
         private int at;
@@ -1064,8 +1073,10 @@ public final class Json {
             return more;
         }
 
-        /** A number in JSON's grammar that the writer writes as it stands: any with a fraction or an exponent (its
-         *  token is kept), and a whole one of at most seventeen digits other than {@code -0}. */
+        /** A number in JSON's grammar that the reader reads and the writer writes as it stands: one with a fraction
+         *  or an exponent (its token is kept) whose exponent the reader's exact decimal holds
+         *  ({@link #MOST_EXPONENT_DIGITS}: the reader refuses {@code 1e99999999999}, so it is no compact document),
+         *  and a whole one of at most seventeen digits other than {@code -0}. */
         private boolean number() {
             int start = at;
             boolean negative = s[at] == '-';
@@ -1083,12 +1094,14 @@ public final class Json {
                 return false;
             }
             boolean whole = true;
+            int fraction = 0;
             if (at < end && s[at] == '.') {
                 whole = false;
                 int after = digits(at + 1);
                 if (after == at + 1) {
                     return false;
                 }
+                fraction = after - (at + 1);
                 at = after;
             }
             if (at < end && (s[at] == 'e' || s[at] == 'E')) {
@@ -1098,7 +1111,7 @@ public final class Json {
                     at++;
                 }
                 int after = digits(at);
-                if (after == at) {
+                if (after == at || after - at > MOST_EXPONENT_DIGITS || fraction > MOST_FRACTION_DIGITS) {
                     return false;
                 }
                 at = after;

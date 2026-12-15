@@ -29,15 +29,28 @@ import java.util.Map;
 
 /**
  * DUCKDB'S DECODE, READ THROUGH ITS C LIBRARY (the serving path's phase 6, ruling D16;
- * docs/records/serving-path-2026-12-14/PLAN.md 6.2): a statement's rows read off DuckDB's chunks ({@link DuckChunk}:
+ * docs/records/serving-path-2026-12-14/PLAN.md 6.2; a structure's and a Variant's columns since phase 7,
+ * docs/designs/2026-12-15-nested-columns-whole.md): a statement's rows read off DuckDB's chunks ({@link DuckChunk}:
  * one vector a column) into the batch ({@link Batch}) by the plan's columns, by {@link JdbcDecode.Reader}'s rules, so
- * a plan answers the same cells as it did through DuckDB's JDBC driver. A column whose cells the batch holds in a
- * buffer -- an Integer over an integer, a Float over a DOUBLE, a Boolean, a text, a decimal at its declared scale, a
- * timestamp in its type's own unit (ruling D20) -- is COPIED WHOLE, vector to buffer, no object a cell
- * ({@link DuckVector#fixed} and its kin); every other column's cell is first the object DuckDB's JDBC driver handed
- * for it ({@link #object}: its {@code getObject}, a timestamp as the {@code java.time} the reader re-read it as, a
- * JSON cell as its text ({@link JdbcDecode.JsonText}), a list as its elements ({@link JdbcDecode.Items}), a struct as
- * its attributes, a map as its ordered entries) or, under a text slot, the text that driver's {@code getString} gave
+ * a plan answers the same cells as it did through DuckDB's JDBC driver. How a column's cells reach the batch is
+ * chosen once a statement, from its slot's kind and the type DuckDB answers ({@code Reader.plan}), one of two ways.
+ *
+ * <p>COPIED WHOLE, vector to buffer, no object a cell ({@link DuckVector#fixed} and its kin), where the batch holds
+ * the column's kind in buffers and DuckDB holds the type in a layout they take: an Integer over an integer of up to
+ * 64 bits, a Float over a DOUBLE, a Boolean, a text (a Variant under no slot is one), a decimal at its declared
+ * scale, a timestamp in its type's own unit (ruling D20); a LIST (where each row's elements end, and the elements a
+ * column of their own), a STRUCT (a column a field) and a MAP (where each row's entries end, and keys and values a
+ * column each), each part chosen as a column is, so they nest; and a Variant under a JSON slot as DuckDB's text of
+ * it, where every cell of the rows is a document lite's writer would write back byte for byte
+ * ({@link com.legend.json.Json.CompactCheck}).
+ *
+ * <p>EACH CELL AS ITS CARRIER, every other column (a fixed-length ARRAY, an object carried as JSON text and a tagged
+ * column among them), and the rows of a whole one its layout does not hold (a list whose elements DuckDB holds
+ * apart, a null struct over a field that is not null, a Variant's rows with a document written another way, a
+ * text's rows of more than a column's bytes): the cell is first the object DuckDB's JDBC driver handed for it
+ * ({@link #object}: its {@code getObject}, a timestamp as the {@code java.time} the reader re-read it as, a JSON
+ * cell as its text ({@link JdbcDecode.JsonText}), a list as its elements ({@link JdbcDecode.Items}), a struct as its
+ * attributes, a map as its ordered entries) or, under a text slot, the text that driver's {@code getString} gave
  * ({@link #text}); then {@link JdbcDecode#decode} reads it to the carrier, nothing computed (Charter C1.2).
  *
  * <p>A type the driver's objects carry nothing for here is refused by name, never guessed (AGENTS.md invariant 4): a
@@ -180,7 +193,7 @@ final class DuckDbDecode {
          *  of boxed elements). The slot and DuckDB's own type decide, never the column's multiplicity: a cell is
          *  read by its slot alone ({@link JdbcDecode#decode}), so a value's many elements, one a row under their
          *  own slot (a class's instances as structs, a property's values), are read whole as a relation's column
-         *  is (until 2026-12-15 a many-valued column was a carrier a cell under every slot but a list's). */
+         *  is (until 2026-12-15 a many-valued column was a carrier a cell under every slot). */
         private Plan plan(ExecutionPlan.Column c, DuckType t, boolean part) {
             String word = com.legend.result.RowDecode.slotWord(c.slot());
             JdbcDecode.Kind kind = JdbcDecode.Kind.of(word);
@@ -391,12 +404,15 @@ final class DuckDbDecode {
                 case TEXT -> {
                     long bytes = v.textBytes(from, n);
                     if (bytes > Integer.MAX_VALUE - 16) {
-                        throw new IllegalStateException("column '" + p.column.name() + "': " + n + " rows hold " + bytes
-                                + " bytes of text, more than one batch's column holds: read it in smaller batches");
+                        // more text than a column's one buffer holds: each cell its carrier, as the driver's read
+                        // held them and as a Variant's rows are (phase 6 refused such rows of a batch's own column
+                        // by name; a part's, one list's elements among them, no smaller batch would have read)
+                        carried(place.carried(), p, node, from, n);
+                    } else {
+                        Batch.Whole w = place.as(p.layout());
+                        v.texts(from, n, w.ends(), w.text((int) bytes));
+                        nulls(w, v, from, n);
                     }
-                    Batch.Whole w = place.as(p.layout());
-                    v.texts(from, n, w.ends(), w.text((int) bytes));
-                    nulls(w, v, from, n);
                 }
                 case DECIMAL -> {
                     Batch.Whole w = place.as(p.layout());

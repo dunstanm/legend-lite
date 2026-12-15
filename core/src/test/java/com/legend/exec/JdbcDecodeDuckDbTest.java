@@ -251,14 +251,17 @@ class JdbcDecodeDuckDbTest {
             "1", "-12", "1.5", "true", "false", "null", "\"\\n\\t\\\"\\\\\"", "{\"k\":\"caf\u00e9 \ud83d\ude00\"}",
             "[{\"a\":1,\"b\":\"name-1\"},{\"a\":2,\"b\":null}]", "0.1", "-1.25", "[[],[[]],{}]",
             // a text that spells what DuckDB writes for a double that is no number: a text all the same
-            "\"NaN\"", "{\"Infinity\":\"-Infinity\"}", "[\"x NaN y\",\"\"]", "1.50", "1E5");
+            "\"NaN\"", "{\"Infinity\":\"-Infinity\"}", "[\"x NaN y\",\"\"]",
+            // a number with a fraction or an exponent: the writer keeps its token, whatever it spells
+            "1.50", "1E5", "1.0", "1e5", "1e-7", "0.1234567890123456789", "1.0E10", "[1e999999999]");
 
-    /** JSON texts it would write another way, or might: spaces, other escapes, other number spellings, a name
-     *  twice, numbers past a double's digits. */
+    /** JSON texts it would write another way (spaces, other escapes, {@code -0}, a name twice, what DuckDB writes
+     *  for a double that is no number), and whole numbers of eighteen digits or more, which it writes as they stand
+     *  and the check does not read. */
     private static final List<String> WRITTEN_ANOTHER_WAY = java.util.Arrays.asList(
-            "{\"a\": 1}", "[1, 2]", " 1", "\"a\\/b\"", "\"\\u00e9\"", "\"\\u0001\"", "-0", "1.0", "1.50", "1e5", "1E5",
-            "1e-7", "12345678901234567890", "123456789012345678", "0.1234567890123456789", "{\"a\":1,\"a\":2}",
-            "[NaN,Infinity,-Infinity]", "100000000000000000000000", "1.0E10", "{\"a\":1}\n");
+            "{\"a\": 1}", "[1, 2]", " 1", "\"a\\/b\"", "\"\\u00e9\"", "\"\\u0001\"", "-0",
+            "12345678901234567890", "123456789012345678", "{\"a\":1,\"a\":2}",
+            "[NaN,Infinity,-Infinity]", "100000000000000000000000", "{\"a\":1}\n", "1e0000000005");
 
     /** A Variant's cells: every text written as it stands, some of them another way, and the two among each other
      *  (a batch whose cells are all written as they stand is read whole; any other, cell by cell). */
@@ -431,7 +434,11 @@ class JdbcDecodeDuckDbTest {
     void aVariantThatIsNoJsonIsRefusedAsTheDriversReadRefusesIt() throws Exception {
         try (Connection c = DriverManager.getConnection("jdbc:duckdb:");
                 Sessions.Session s = com.legend.testbackend.TestBackends.of(DUCKDB).openSession()) {
-            for (String text : List.of("{\"a\":", "[1,]", "{\"a\":1}{", "\"a\tb\"", "01", "tru")) {
+            for (String text : List.of("{\"a\":", "[1,]", "{\"a\":1}{", "\"a\tb\"", "01", "tru",
+                    // a number in JSON's grammar whose exponent the reader's exact decimal refuses (the audit of
+                    // phase 7, 2026-12-15, M1: these were called compact and answered, a batch of them whole)
+                    "1e99999999999", "[1e99999999999]", "{\"a\":1e2147483649}", "1e-2147483648", "1.5e-2147483647",
+                    "0e99999999999")) {
                 String sql = texts(List.of("{\"a\":1}", text));
                 List<ExecutionPlan.Column> columns = List.of(JdbcDecodeCases.opt("j", VARIANT, "JSON"));
                 Exception driver = assertThrows(Exception.class, () -> JdbcDecodeCases.rows(c, DUCKDB, sql, columns),

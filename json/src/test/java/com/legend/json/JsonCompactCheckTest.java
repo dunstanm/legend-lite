@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -69,6 +70,32 @@ class JsonCompactCheckTest {
                 "--1", "1x", "\"\\x\"", "\"\\u12\"", "\"a\nb\"", "\"\u0001\"", "[1 2]", "{\"a\":1 \"b\":2}", "[1]]",
                 "{}{}", "NaN", "Infinity", "-Infinity", "[NaN]")) {
             assertFalse(compact(text), text);
+        }
+    }
+
+    /** The audit of the serving path's phase 7 (2026-12-15, M1): the check called {@code 1e99999999999} compact,
+     *  and the reader's exact decimal refuses its exponent, so a batch of such cells answered where one read cell by
+     *  cell was refused. */
+    @Test
+    void aNumberWhoseExponentTheReaderRefusesIsNotCompact() {
+        for (String text : List.of("1e99999999999", "[1e99999999999]", "{\"a\":1e2147483649}", "1e-2147483648",
+                "1.5e-2147483647", "0e99999999999", "1E+2147483649", "[0.1e-2147483647]")) {
+            assertFalse(compact(text), text);
+            assertThrows(RuntimeException.class, () -> Json.parse(text), text);
+        }
+    }
+
+    @Test
+    void aNumberWhoseExponentTheReaderReadsIsCompactToNineDigitsOfIt() {
+        for (String text : List.of("1e999999999", "1.5e-999999999", "[1E+999999999]", "{\"a\":0e999999999}",
+                "1e-000000001")) {
+            assertTrue(compact(text), text);
+            assertEquals(text, Json.toCompact(Json.parse(text)), text);
+        }
+        // ten digits or more are answered false unread, whatever they spell
+        for (String text : List.of("1e0000000001", "[1.5E-0000000000]")) {
+            assertFalse(compact(text), text);
+            assertEquals(text, Json.toCompact(Json.parse(text)), text);
         }
     }
 
