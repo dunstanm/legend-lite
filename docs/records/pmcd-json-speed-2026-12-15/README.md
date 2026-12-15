@@ -49,6 +49,11 @@ mechanism, so it is proposed below and not built.
   no reader rule takes, in the first object that can hold it and in the last; a string field holding a number; a
   boolean field holding a string; the document cut in half; a class no element defines, asked of two routes), with an
   escaped string and a repeated key that change nothing.
+- **The parser's own differential** ([scripts/DiffJson.java](scripts/DiffJson.java), on the JVM): the parser at
+  `e8998ac9` against this change's, on the repository's 118 JSON files and on the PMCD, each with forty truncations,
+  forty one-character edits and forty insertions, then 300,000 random small documents and targeted cases (escapes,
+  numbers at a long's edges, repeated keys, the depth limit): the same text, or the same refusal with the same
+  message, in all 614,712 cases.
 - **The profiles:** builds with TeaVM's names kept (`tools/teavm/TeaVmCompile.java`'s `setObfuscated(false)`, never
   committed), four compiles of the PMCD under Node's `--cpu-prof`, read by [scripts/prof.mjs](scripts/prof.mjs) (self
   and inclusive time by function), [scripts/callers.mjs](scripts/callers.mjs),
@@ -174,6 +179,7 @@ what a held one costs in memory), so it needs a design signed off by the user be
 - [results/routes.txt](results/routes.txt): the route timings, three rounds alternating.
 - [results/phases-wasm.txt](results/phases-wasm.txt), [results/phases-jvm.txt](results/phases-jvm.txt): the phases.
 - [results/answers.txt](results/answers.txt): the fifteen answers, before and after, compared.
+- [results/parser-differential.txt](results/parser-differential.txt): the parsers compared.
 - [results/profile-before.txt](results/profile-before.txt), [results/profile-after.txt](results/profile-after.txt): the
   profiles' self and inclusive time by function (`prof.mjs`, the top 60 of each).
 - [scripts/](scripts/): the model, the timings, the answers and the profile readers, each with its command line.
