@@ -31,14 +31,16 @@ import java.util.function.IntFunction;
  * format are register S125, pending the user's ruling): an Integer slot int64, a HUGEINT
  * decimal128(38, 0), a Float float64, {@code DECIMAL(p,s)} decimal128(p, s) at exactly that scale (a cell with more
  * digits is refused, never rounded: S28's defect is not copied), a Decimal of no declared scale its plain digits as
- * text, a StrictDate date32, a time-bearing column timestamp[ns, UTC] (lite's DateTime holds nine digits:
+ * text, a StrictDate date32, a time-bearing column timestamp[unit, UTC] in the unit its database holds it in where
+ * the session's connector names one (ruling D20 of the serving path, 2026-12-15: DuckDB's TIMESTAMP microseconds, its
+ * TIMESTAMP_NS nanoseconds) and nanoseconds otherwise (lite's DateTime holds nine digits:
  * {@link ExecutionPlan.Precision#INSTANT}), a WRITTEN temporal (a literal, a partial date) Pure's text, a time
  * time64[ns], a list a List, a struct a Struct, a map a Map, a tagged column a dense Union of its slots, a JSON-carried
  * value its text. The plan's facts per column ride as the field's metadata ({@code legend.type}, {@code legend.slot},
  * {@code legend.precision}, {@code legend.multiplicity}); the stream's own metadata is the caller's (the engine's
  * {@code legend.builder} and the rest for the {@code ARROW_IPC} answer). A cell that is not its column's carrier is
- * refused by name; nothing here converts a value: an epoch day, epoch nanoseconds and a decimal's unscaled digits at
- * the column's scale are Arrow's representation of the value held whole.
+ * refused by name; nothing here converts a value: an epoch day, a count since the epoch and a decimal's unscaled
+ * digits at the column's scale are Arrow's representation of the value held whole.
  */
 public final class ArrowWriter implements ResultSink {
 
@@ -66,11 +68,15 @@ public final class ArrowWriter implements ResultSink {
     }
 
     @Override
-    public void columns(List<ExecutionPlan.Column> columns) throws IOException {
+    public void columns(List<ExecutionPlan.Column> columns, List<Batch.Unit> units) throws IOException {
+        if (units.size() != columns.size()) {
+            throw new IllegalArgumentException(columns.size() + " columns told with " + units.size() + " units");
+        }
         List<Enc> encs = new ArrayList<>(columns.size());
         List<ArrowField> fields = new ArrayList<>(columns.size());
-        for (ExecutionPlan.Column c : columns) {
-            Enc e = encoder(c, c.name(), facts(c));
+        for (int i = 0; i < columns.size(); i++) {
+            ExecutionPlan.Column c = columns.get(i);
+            Enc e = encoder(c, c.name(), facts(c), units.get(i));
             encs.add(e);
             fields.add(e.field());
         }
@@ -156,7 +162,7 @@ public final class ArrowWriter implements ResultSink {
         TEXT,
         /** date32. */
         DATE32,
-        /** timestamp[ns, UTC]. */
+        /** timestamp[unit, UTC], the unit the column's batches hold it in. */
         TIMESTAMP,
         /** utf8: Pure's text of a cell ({@link CellText#pure}: a written temporal, a partial date). */
         PURE_TEXT,
@@ -247,7 +253,13 @@ public final class ArrowWriter implements ResultSink {
                 + c.slot() + "): no Arrow type for it yet");
     }
 
+    /** A structure's element, field, key, value or member: held as its carrier, a timestamp's nine digits. */
     private Enc encoder(ExecutionPlan.Column c, String name, Map<String, String> metadata) {
+        return encoder(c, name, metadata, Batch.Unit.NANOSECOND);
+    }
+
+    /** {@code c}'s encoder, a timestamp column's in {@code unit}: the unit its batches hold it in. */
+    private Enc encoder(ExecutionPlan.Column c, String name, Map<String, String> metadata, Batch.Unit unit) {
         return switch (kind(c)) {
             case INT64 -> new Int64(name, metadata, c);
             case HUGEINT -> new Decimal128(name, metadata, c, 38, 0);
@@ -260,7 +272,7 @@ public final class ArrowWriter implements ResultSink {
             case BOOLS -> new Bools(name, metadata, c);
             case TEXT -> new Text(name, metadata, c, Text.Form.TEXT);
             case DATE32 -> new Date32(name, metadata, c);
-            case TIMESTAMP -> new TimestampOf(name, metadata, c, Batch.Unit.NANOSECOND);
+            case TIMESTAMP -> new TimestampOf(name, metadata, c, unit);
             case PURE_TEXT -> new Text(name, metadata, c, Text.Form.PURE);
             case TIME64 -> new Time64(name, metadata, c);
             case JSON_TEXT -> new Text(name, metadata, c, Text.Form.JSON);
@@ -651,9 +663,10 @@ public final class ArrowWriter implements ResultSink {
     }
 
     /** timestamp[unit, UTC]: a time-bearing date as the count of {@code unit} since the epoch it is (Arrow's
-     *  representation of the instant); the answer's unit is nanoseconds (lite's DateTime holds nine digits). A batch
-     *  that holds the column as counts of that unit is written as its own buffer; one that holds a coarser unit (the
-     *  column's own, as its database answers it: ruling D20) has each count widened, no object a cell (V9). A cell
+     *  representation of the instant); the answer's unit is the one the columns were told with -- the column's own,
+     *  as its database answers it (ruling D20), nanoseconds for a column of carriers (lite's DateTime holds nine
+     *  digits). A batch that holds the column as counts of that unit is written as its own buffer; one that holds a
+     *  coarser unit has each count widened, no object a cell (V9). A cell
      *  held as its carrier is converted: a date of no time of day is refused by name (nothing here invents
      *  midnight), and so is an instant the unit does not hold exactly or in 64 bits (as nanoseconds, years before
      *  1678 or after 2261). */

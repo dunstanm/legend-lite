@@ -441,9 +441,10 @@ class LiteV1PlanningTest {
                     }
 
                     @Override
-                    public void columns(List<com.legend.executionplan.ExecutionPlan.Column> columns)
+                    public void columns(List<com.legend.executionplan.ExecutionPlan.Column> columns,
+                            List<com.legend.result.Batch.Unit> units)
                             throws java.io.IOException {
-                        to.columns(columns);
+                        to.columns(columns, units);
                     }
 
                     @Override

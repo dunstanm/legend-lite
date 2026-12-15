@@ -416,7 +416,7 @@ class MongoDbPlanTest {
             com.legend.base.@com.legend.base.Nullable RunControl stop) {
         return new com.legend.result.ResultSink() {
             @Override
-            public void columns(List<ExecutionPlan.Column> columns) {
+            public void columns(List<ExecutionPlan.Column> columns, List<com.legend.result.Batch.Unit> units) {
             }
 
             @Override

@@ -181,7 +181,7 @@ class TestDoorTest {
                     throw new AssertionError("no verdict in these programs");
                 }, new com.legend.exec.ProgramRunner.ProgramSink() {
                     @Override
-                    public void columns(List<ExecutionPlan.Column> columns) {
+                    public void columns(List<ExecutionPlan.Column> columns, List<com.legend.result.Batch.Unit> units) {
                     }
 
                     @Override

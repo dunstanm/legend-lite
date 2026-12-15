@@ -126,7 +126,10 @@ def raw_values(array, t, field):
     each out of its member at the member's own precision."""
     if pa.types.is_timestamp(t) or pa.types.is_time64(t):
         tag = "timestamp" if pa.types.is_timestamp(t) else "time"
-        return [None if x is None else (tag, x) for x in array.cast(pa.int64()).to_pylist()]
+        # the count in the column's own unit (a timestamp's is its database's: the serving path's ruling D20) as
+        # nanoseconds, the unit the instants are compared in
+        each = {"s": 1_000_000_000, "ms": 1_000_000, "us": 1_000, "ns": 1}[t.unit]
+        return [None if x is None else (tag, x * each) for x in array.cast(pa.int64()).to_pylist()]
     if pa.types.is_union(t):
         union = array.combine_chunks() if isinstance(array, pa.ChunkedArray) else array
         codes = union.type_codes.to_pylist()

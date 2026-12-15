@@ -101,7 +101,9 @@ public interface Statements {
      * CONVERTS the driver's value and computes nothing (Charter C1.2; the Z2 ruling's carrier-decode bridge,
      * docs/TENET_CHARTER.md Clause 2c); a cell no rule reads is refused by name, never guessed (AGENTS.md
      * invariant 4). A timestamp column the session's database names a unit for is held in that unit, the column's
-     * own (ruling D20): the batch's column says which.
+     * own (ruling D20): the batch's column says which. A session that fills typed columns hands on AT LEAST ONE
+     * batch -- an answer of no rows is one batch of none, which says how its columns are held -- so a caller takes a
+     * batch of no rows.
      */
     void batches(PlannedSql statement, List<ExecutionPlan.Slot> slots, List<PlanParameters.Checked> values,
             List<ExecutionPlan.Column> columns, int capacity, Batches batches) throws IOException;

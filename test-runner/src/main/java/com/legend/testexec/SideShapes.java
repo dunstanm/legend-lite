@@ -137,8 +137,8 @@ public final class SideShapes {
         }
 
         @Override
-        public void columns(List<ExecutionPlan.Column> columns) throws java.io.IOException {
-            sink.columns(columns);
+        public void columns(List<ExecutionPlan.Column> columns, List<com.legend.result.Batch.Unit> units) throws java.io.IOException {
+            sink.columns(columns, units);
         }
 
         @Override

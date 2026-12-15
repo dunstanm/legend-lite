@@ -54,14 +54,20 @@ class ArrowWriterTest {
         return b.build();
     }
 
-    /** Both writers over the same columns and batches; the comparator's verdict. */
+    /** Both writers over the same columns and batches of carriers; the comparator's verdict. */
     private static void matches(List<ExecutionPlan.Column> columns, List<Batch> batches) throws Exception {
+        matches(columns, Batch.carried(columns.size()), batches);
+    }
+
+    /** Both writers over the same columns, told with {@code units}, and batches; the comparator's verdict. */
+    private static void matches(List<ExecutionPlan.Column> columns, List<Batch.Unit> units, List<Batch> batches)
+            throws Exception {
         ByteArrayOutputStream arrow = new ByteArrayOutputStream();
         StringWriter json = new StringWriter();
         ArrowWriter aw = new ArrowWriter(arrow, Map.of("legend.test", "round trip"));
         JsonRowsWriter jw = new JsonRowsWriter(json, ExecutionPlan.TdsResult.Shape.RELATION);
-        aw.columns(columns);
-        jw.columns(columns);
+        aw.columns(columns, units);
+        jw.columns(columns, units);
         for (Batch b : batches) {
             aw.batch(b);
             jw.batch(b);
@@ -83,6 +89,33 @@ class ArrowWriterTest {
 
     private static List<Object> row(Object... cells) {
         return Arrays.asList(cells);
+    }
+
+    /** A timestamp column held in its database's own unit (the serving path's ruling D20, 2026-12-15): the schema
+     *  names that unit and the counts are written as they stand, so pyarrow reads the instants the JSON rows spell --
+     *  for each of the four units, with a null, an instant before the epoch, and (where the unit reaches it) a year
+     *  a nanosecond count cannot hold. */
+    @Test
+    void aTimestampColumnInItsOwnUnitReadsBackTheSameInstants() throws Exception {
+        List<ExecutionPlan.Column> columns = List.of(col("at", "DateTime", "TIMESTAMP",
+                ExecutionPlan.Precision.INSTANT));
+        for (Batch.Unit unit : Batch.Unit.values()) {
+            Batch.Builder b = Batch.builder(columns, 4);
+            b.asTimestamps(0, unit);
+            assertTrue(b.setTimestamp(0, 1_704_164_645L, 0), "2024-01-02T03:04:05");
+            b.endRow();
+            b.setNull(0);
+            b.endRow();
+            assertTrue(b.setTimestamp(0, -1L, 0), "1969-12-31T23:59:59");
+            b.endRow();
+            if (unit != Batch.Unit.NANOSECOND) {
+                assertTrue(b.setTimestamp(0, 32_503_680_000L, 0), "3000-01-01T00:00:00");
+                b.endRow();
+            }
+            Batch batch = b.build();
+            assertEquals(List.of(unit), batch.units());
+            matches(columns, batch.units(), List.of(batch));
+        }
     }
 
     @Test
@@ -131,21 +164,21 @@ class ArrowWriterTest {
     void aValueTheColumnCannotHoldIsRefusedByName() throws Exception {
         List<ExecutionPlan.Column> decimal = List.of(col("d", "Decimal", "DECIMAL(10,2)", null));
         ArrowWriter w = new ArrowWriter(new ByteArrayOutputStream(), Map.of());
-        w.columns(decimal);
+        w.columns(decimal, Batch.carried(decimal.size()));
         IllegalStateException more = assertThrows(IllegalStateException.class,
                 () -> w.batch(batch(decimal, List.of(row(new BigDecimal("1.234"))))));
         assertTrue(more.getMessage().contains("never rounded"), more.getMessage());
         // a HUGEINT past decimal128(38, 0)'s 38 digits (DuckDB's HUGEINT reaches 39): refused by name, never truncated
         List<ExecutionPlan.Column> huge = List.of(col("h", "Integer", "HUGEINT", null));
         ArrowWriter w4 = new ArrowWriter(new ByteArrayOutputStream(), Map.of());
-        w4.columns(huge);
+        w4.columns(huge, Batch.carried(huge.size()));
         IllegalStateException digits = assertThrows(IllegalStateException.class,
                 () -> w4.batch(batch(huge, List.of(row(new BigInteger("170141183460469231731687303715884105727"))))));
         assertTrue(digits.getMessage().contains("more digits"), digits.getMessage());
 
         List<ExecutionPlan.Column> instant = List.of(col("at", "DateTime", "TIMESTAMP", ExecutionPlan.Precision.INSTANT));
         ArrowWriter w2 = new ArrowWriter(new ByteArrayOutputStream(), Map.of());
-        w2.columns(instant);
+        w2.columns(instant, Batch.carried(instant.size()));
         IllegalStateException day = assertThrows(IllegalStateException.class,
                 () -> w2.batch(batch(instant, List.of(row(PureDateLiteral.parse("2024-01-02"))))));
         assertTrue(day.getMessage().contains("time of day"), day.getMessage());
@@ -214,7 +247,7 @@ class ArrowWriterTest {
         List<ExecutionPlan.Column> instant = List.of(col("at", "DateTime", "TIMESTAMP", ExecutionPlan.Precision.INSTANT));
         ArrowWriter w = new ArrowWriter(new ByteArrayOutputStream(), Map.of());
         IllegalStateException ten = assertThrows(IllegalStateException.class, () -> {
-            w.columns(instant);
+            w.columns(instant, Batch.carried(instant.size()));
             w.batch(batch(instant, List.of(row(PureDateLiteral.parse("2024-01-02T03:04:05.1234567891")))));
         });
         assertTrue(ten.getMessage().contains("never truncated"), ten.getMessage());

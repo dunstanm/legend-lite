@@ -601,7 +601,8 @@ class UpstreamPrintsTest {
                     com.legend.testexec.NoEdgeRun.NONE, com.legend.testdoor.ExecuteOptions.NONE,
                     new com.legend.result.Output.Rows(new com.legend.result.ResultSink() {
                         @Override
-                        public void columns(List<com.legend.executionplan.ExecutionPlan.Column> columns) {
+                        public void columns(List<com.legend.executionplan.ExecutionPlan.Column> columns,
+                                List<com.legend.result.Batch.Unit> units) {
                         }
 
                         @Override

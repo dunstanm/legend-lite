@@ -437,7 +437,7 @@ class SentStatementsAreThePlansTest {
     private static com.legend.exec.ProgramRunner.ProgramSink sink(List<List<Object>> rows) {
         return new com.legend.exec.ProgramRunner.ProgramSink() {
             @Override
-            public void columns(List<ExecutionPlan.Column> columns) {
+            public void columns(List<ExecutionPlan.Column> columns, List<com.legend.result.Batch.Unit> units) {
             }
 
             @Override

@@ -543,15 +543,19 @@ final class JdbcStatements implements Statements {
                     JdbcDecode.Reader reader = new JdbcDecode.Reader(read.held(), read.decodedBy(), driver, md, connector);
                     com.legend.base.RunControl control = com.legend.base.RunScope.control();
                     com.legend.result.Batch.Builder b = reader.builder(capacity);
+                    boolean handed = false;
                     while (rs.next()) {
                         control.check();   // a stopped run reads no further row (the serving path's step 3)
                         reader.fill(rs, b);
                         if (b.full()) {
                             batches.batch(b.build());
+                            handed = true;
                             b = reader.builder(capacity);
                         }
                     }
-                    if (b.size() > 0) {
+                    // an answer of no rows is one batch of none: it says how the columns are held (a timestamp
+                    // column's unit, ruling D20), so an empty answer's schema is the one its rows would have
+                    if (b.size() > 0 || !handed) {
                         batches.batch(b.build());
                     }
                     return Boolean.TRUE;   // the rows went to the act's sink

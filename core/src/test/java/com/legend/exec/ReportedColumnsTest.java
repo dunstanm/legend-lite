@@ -41,7 +41,7 @@ final class ReportedColumnsTest {
         try (Connection c = backend.open()) {
             PlanRunner.stream(plan, Map.of(), PlanSessions.acquired(TestSessions.over(c), target), new ResultSink() {
                 @Override
-                public void columns(List<ExecutionPlan.Column> reported) {
+                public void columns(List<ExecutionPlan.Column> reported, List<Batch.Unit> units) {
                     columns.addAll(reported);
                 }
 

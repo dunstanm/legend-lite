@@ -283,8 +283,9 @@ class ProductStatementsTest {
                     throw new AssertionError("no callback");
                 }, new com.legend.exec.ProgramRunner.ProgramSink() {
                     @Override
-                    public void columns(List<ExecutionPlan.Column> columns) throws java.io.IOException {
-                        collector.columns(columns);
+                    public void columns(List<ExecutionPlan.Column> columns,
+                            List<com.legend.result.Batch.Unit> units) throws java.io.IOException {
+                        collector.columns(columns, units);
                     }
 
                     @Override

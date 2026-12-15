@@ -204,8 +204,9 @@ public final class ProgramRunner {
         }
 
         @Override
-        public void columns(List<ExecutionPlan.Column> columns) throws IOException {
-            sink.columns(columns);
+        public void columns(List<ExecutionPlan.Column> columns,
+                List<com.legend.result.Batch.Unit> units) throws IOException {
+            sink.columns(columns, units);
         }
 
         @Override

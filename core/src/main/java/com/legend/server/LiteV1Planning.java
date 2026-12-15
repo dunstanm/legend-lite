@@ -361,8 +361,9 @@ public final class LiteV1Planning {
         }
 
         @Override
-        public void columns(List<com.legend.executionplan.ExecutionPlan.Column> columns) throws java.io.IOException {
-            opened().writer().columns(columns);
+        public void columns(List<com.legend.executionplan.ExecutionPlan.Column> columns,
+                List<com.legend.result.Batch.Unit> units) throws java.io.IOException {
+            opened().writer().columns(columns, units);
             stage = Stage.FRAMED;
         }
 
@@ -441,7 +442,8 @@ public final class LiteV1Planning {
         }
 
         @Override
-        public void columns(List<com.legend.executionplan.ExecutionPlan.Column> answered) {
+        public void columns(List<com.legend.executionplan.ExecutionPlan.Column> answered,
+                List<com.legend.result.Batch.Unit> units) {
             columns.addAll(answered);
             answer.put("columns", answered.stream().map(c -> {
                 Map<String, Object> column = new java.util.LinkedHashMap<>();

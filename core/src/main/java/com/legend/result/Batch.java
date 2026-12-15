@@ -40,6 +40,22 @@ public final class Batch {
         return columns;
     }
 
+    /** The unit a timestamp in each column is held in, in column order: the column's own where its reader filled it
+     *  typed (ruling D20 of the serving path), a nanosecond where its cells are carriers (a carrier holds nine
+     *  digits). A column of no timestamp says a nanosecond too, and nobody reads it. */
+    public List<Unit> units() {
+        List<Unit> out = new ArrayList<>(vectors.length);
+        for (Vector v : vectors) {
+            out.add(v instanceof Timestamps stamps ? stamps.unit : Unit.NANOSECOND);
+        }
+        return List.copyOf(out);
+    }
+
+    /** {@link #units} of an answer of {@code width} columns held as carriers: a nanosecond each. */
+    public static List<Unit> carried(int width) {
+        return Collections.nCopies(width, Unit.NANOSECOND);
+    }
+
     /** These rows as a batch of {@code placed}: this batch's i-th column held at {@code place[i]}, its buffer the
      *  same one (no cell copied). For a reader whose statement answers its columns in another order, or under other
      *  names, than its answer's (a keyed plan's body). */
