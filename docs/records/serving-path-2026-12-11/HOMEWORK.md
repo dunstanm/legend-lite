@@ -1510,4 +1510,6 @@ A request's hold of a kept database (its lock, view taken to view closed; 373 ho
   since round 10; `HandleStoreTest`, `KeptSessionTurnTest`). The turn's first fix, a loop of timed `tryLock`s, lost
   the requests' order, and the system catalog's turn was a third such wait: both found by round 11's audit, both
   fixed by `exec/Turn` (in the order asked, stopped with the run; `KeptSessionTurnTest`, `SystemDatabaseTest`).
+  (Since the stacked landing, 2026-12-15: `HandleStoreTest` and `exec/Turn` are gone with what they tested, the
+  keyed store and the turn; the keeper and the one wait hold both, `KeeperTest` and `WaitTest`.)
 - The declared data of the 20 databases built empty runs on every acquisition, inside the lock: in the hold above.

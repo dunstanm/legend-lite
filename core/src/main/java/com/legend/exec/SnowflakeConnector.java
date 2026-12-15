@@ -55,7 +55,7 @@ final class SnowflakeConnector implements DatabaseConnector {
      *  date-time parameter go as java.sql.Date and java.sql.Timestamp. */
     @Override
     public DatabaseConnector.Decoding decoding() {
-        return new DatabaseConnector.Decoding(false, false, false, false, false);
+        return new DatabaseConnector.Decoding(false, false, false, false, false, false);
     }
 
     /** {@inheritDoc} 0: not run (the serving path's step 4 ran SQLite's, H2's, PostgreSQL's and MariaDB's drivers:

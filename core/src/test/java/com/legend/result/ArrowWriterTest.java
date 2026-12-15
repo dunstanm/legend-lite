@@ -190,6 +190,75 @@ class ArrowWriterTest {
         assertTrue(bare.getMessage().contains("TaggedCell"), bare.getMessage());
     }
 
+    /** A Float-typed column over an integer slot: its cell is the integer the database holds (the decode's rule,
+     *  {@code JdbcDecodeDuckDbTest.aTextUnderANumericSlotIsTheTextUnlessThePureTypeIsNumeric}), the batch carries it
+     *  beside its double buffer, and each writer writes it by the SLOT: Arrow an int64 column, the JSON rows the
+     *  integer. Until the serving path's phase 5 (PR #315) the batch refused such a cell by name ("is not its type's
+     *  carrier") on the product's answer path; the carried integer is put to the user with that PR, and this test
+     *  says what it answers (the audit of 2026-12-15, M2: the PR had said the Arrow writer still refused it). */
+    @Test
+    void aFloatOverAnIntegerSlotIsTheIntegerInBothWriters() throws Exception {
+        List<ExecutionPlan.Column> columns = List.of(col("q", "Float", "INTEGER", null),
+                col("f", "Float", "DOUBLE", null));
+        assertEquals(ArrowWriter.Kind.INT64, ArrowWriter.kind(columns.get(0)));
+        assertEquals(ArrowWriter.Kind.FLOAT64, ArrowWriter.kind(columns.get(1)));
+        Batch held = batch(columns, List.of(row(1000000L, 1.5), row(null, 2.5), row(7L, null)));
+        assertEquals(1000000L, held.get(0, 0));
+        matches(columns, List.of(held));
+        StringWriter json = new StringWriter();
+        JsonRowsWriter jw = new JsonRowsWriter(json, ExecutionPlan.TdsResult.Shape.RELATION);
+        jw.columns(columns, Batch.carried(columns.size()));
+        jw.batch(held);
+        jw.end();
+        assertTrue(json.toString().contains("{\"q\":1000000,\"f\":1.5}"), json.toString());
+    }
+
+    /** A text UTF-8 does not hold (a lone surrogate): the cell stays the String it is, beside the column's bytes,
+     *  as the carrier kept it until the batch held a text column's bytes (the audit of the serving path's phase 5,
+     *  2026-12-15: the bytes alone answered a question mark in its place). */
+    @Test
+    void aTextUtf8DoesNotHoldStaysTheStringItIs() {
+        List<ExecutionPlan.Column> columns = List.of(col("s", "String", "VARCHAR", null));
+        Batch.Builder b = Batch.builder(columns, 3);
+        b.asUtf8(0);
+        String lone = "a" + (char) 0xD800 + "b";
+        String accented = "caf" + (char) 0xE9;
+        for (String text : List.of("plain", lone, accented)) {
+            b.setText(0, text);
+            b.endRow();
+        }
+        Batch held = b.build();
+        assertEquals("plain", held.get(0, 0));
+        assertEquals(lone, held.get(1, 0));
+        assertEquals(accented, held.get(2, 0));
+    }
+
+    /** The lowest count a timestamp's unit holds is held as the highest is (the audit of the serving path's phase 5,
+     *  2026-12-15: the lowest partial second was refused though its count fits a long, so DuckDB's infinity was
+     *  answered and its minus infinity refused); a count past either end, and a digit finer than the unit, are not
+     *  held, and the caller hands the carrier. */
+    @Test
+    void theLowestCountATimestampsUnitHoldsIsHeldAsTheHighestIs() {
+        List<ExecutionPlan.Column> columns = List.of(col("at", "DateTime", "TIMESTAMP", ExecutionPlan.Precision.INSTANT));
+        Batch.Builder b = Batch.builder(columns, 4);
+        b.asTimestamps(0, Batch.Unit.MICROSECOND);
+        // the highest count of microseconds a long holds, the lowest but one, and the lowest
+        assertTrue(b.setTimestamp(0, 9223372036854L, 775807000));
+        b.endRow();
+        assertTrue(b.setTimestamp(0, -9223372036855L, 224193000));
+        b.endRow();
+        assertTrue(b.setTimestamp(0, -9223372036855L, 224192000));
+        b.endRow();
+        assertTrue(b.setTimestamp(0, -1L, 999999000));
+        b.endRow();
+        // one past each end, and a nanosecond
+        assertTrue(!b.setTimestamp(0, 9223372036854L, 775808000));
+        assertTrue(!b.setTimestamp(0, -9223372036855L, 224191000));
+        assertTrue(!b.setTimestamp(0, 0L, 1));
+        Batch held = b.build();
+        assertEquals(PureDateLiteral.parse("1969-12-31T23:59:59.999999000"), held.get(3, 0));
+    }
+
     @Test
     void aNonNumericTypeOverANumericSlotIsItsText() throws Exception {
         // the decoders' rule: a String-typed property over an INT column carries the column's own text (the track A

@@ -110,6 +110,35 @@ class DuckRoundTripTest {
         }
     }
 
+    /**
+     * A text is bound by its length in bytes, so one holding U+0000 arrives whole. The binding by a C string
+     * ended it at that character and said nothing (the audit of PR #316, 2026-12-15).
+     */
+    @Test
+    void aTextParameterHoldingANulCharacterArrivesWhole() throws Exception {
+        String nul = String.valueOf((char) 0);
+        String text = "ab" + nul + "cd";
+        try (DuckDatabase db = DuckDatabase.memory(Map.of()); DuckConnection c = db.connect();
+                DuckStatement s = c.prepare("SELECT ?::VARCHAR, length(?::VARCHAR), ?::VARCHAR, ?::VARCHAR")) {
+            s.bindText(1, text);
+            s.bindText(2, text);
+            s.bindText(3, "");
+            s.bindText(4, nul);
+            try (DuckResult r = s.execute()) {
+                DuckChunk chunk = r.next();
+                assertNotNull(chunk);
+                try (chunk) {
+                    assertEquals(text, chunk.vector(0).getString(0));
+                    assertEquals(5L, chunk.vector(1).getLong(0));
+                    assertTrue(chunk.vector(2).valid(0));
+                    assertEquals("", chunk.vector(2).getString(0));
+                    assertEquals(nul, chunk.vector(3).getString(0));
+                }
+                assertNull(r.next());
+            }
+        }
+    }
+
     @Test
     void bindsEveryKindCoreSends() throws Exception {
         try (DuckDatabase db = DuckDatabase.memory(Map.of()); DuckConnection c = db.connect();

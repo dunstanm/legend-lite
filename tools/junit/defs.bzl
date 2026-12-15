@@ -62,9 +62,9 @@ def junit_test(
     # open the referee (testbackend/EngineH2Referee; the user, 2026-11-05)
     inputs.append("@h2_engine//jar:file")
     flags.append("-Dlegend.referee.h2.rlocation=$(rlocationpath @h2_engine//jar:file)")
-    # DuckDB's C library, by path: the product's DuckDB sessions and the tests' JDBC over them read one engine through it
-    # (the serving path's step 8, 2026-12-14; JUnitMain resolves the path to the file the product is told), its
-    # downcalls allowed
+    # DuckDB's C library, by path: the product's DuckDB sessions read DuckDB through it (the serving path's step 8,
+    # 2026-12-14; JUnitMain resolves the path to the file the product is told), its downcalls allowed. A test's own
+    # JDBC connection to DuckDB is DuckDB's driver with its jar's copy of the library: another engine
     inputs.append("//duckdb:library")
     flags += [
         "-Dlegend.duckdb.library.rlocation=$(rlocationpath //duckdb:library)",

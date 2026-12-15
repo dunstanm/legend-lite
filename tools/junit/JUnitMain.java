@@ -491,9 +491,10 @@ public final class JUnitMain {
     }
 
     /**
-     * DuckDB's C library, the one file every DuckDB in a test is read through (the serving path's step 8,
-     * 2026-12-14): the product's sessions and the tests' JDBC over them alike, so a test's tables and the product's
-     * reads are one engine. Every test is handed its runfiles path ({@code junit_test}'s
+     * DuckDB's C library, the file the product's DuckDB sessions are read through in a test (the serving path's
+     * step 8, 2026-12-14). A test's own JDBC connection to DuckDB is DuckDB's driver, which loads the copy of the
+     * library its jar carries: another engine in the same process, sharing no database with the product's sessions
+     * (the audit of PR #316, 2026-12-15: no JDBC over the product's sessions was brought over). Every test is handed its runfiles path ({@code junit_test}'s
      * {@code legend.duckdb.library.rlocation}); the product names a file ({@code legend.duckdb.library}, as the server's
      * {@code --duckdb-library} sets it), set here to the file that path resolves to, before any test runs.
      */

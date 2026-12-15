@@ -83,7 +83,9 @@ class TestsHoldSessionsCensusTest {
      * The stack's other tests that held one moved onto their sessions in the same change. The same day, PR #316:
      * three leave the list, holding sessions now -- {@code CatalogTurnFailureTest}, {@code PlanRunnerDuckDbTest} and
      * {@code TaggedSelectionTest} tested the JDBC implementation over DuckDB's driver, a path the product no longer
-     * takes (it reads DuckDB through its C library), so they run on the session's own statements.
+     * takes (it reads DuckDB through its C library), so they run on the session's own statements. The same day,
+     * where layer 5's audit fix (PR #315) meets this census: {@code JdbcDecodeSqliteTest}, the decoder's test on
+     * SQLite's driver (a column's cells typed one by one), joins its siblings here.
      */
     private static final java.util.Set<String> IMPLEMENTATION = java.util.Set.of(
             "core/src/test/java/com/legend/ArchitectureTest.java",
@@ -93,6 +95,7 @@ class TestsHoldSessionsCensusTest {
             "core/src/test/java/com/legend/exec/JdbcDecodeCases.java",
             "core/src/test/java/com/legend/exec/JdbcDecodeDuckDbTest.java",
             "core/src/test/java/com/legend/exec/JdbcDecodeH2Test.java",
+            "core/src/test/java/com/legend/exec/JdbcDecodeSqliteTest.java",
             "core/src/test/java/com/legend/exec/KeeperTest.java",
             "core/src/test/java/com/legend/exec/PlantedJdbcSend.java",
             "core/src/test/java/com/legend/exec/PlantedMethodReference.java",

@@ -125,9 +125,17 @@ public final class DuckStatement implements AutoCloseable {
         }
     }
 
+    /**
+     * Binds a text by its length in bytes, so a text holding U+0000 arrives whole: the binding by a C string
+     * ({@code duckdb_bind_varchar}) would end it at that character and say nothing.
+     */
     public void bindText(int index, String value) throws DuckException {
         try (Arena a = Arena.ofConfined()) {
-            check(index, (int) Duck.api().bindVarchar.invokeExact(handle, (long) index, a.allocateFrom(value)));
+            byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
+            MemorySegment text = a.allocate(Math.max(1, bytes.length));
+            MemorySegment.copy(bytes, 0, text, JAVA_BYTE, 0, bytes.length);
+            check(index, (int) Duck.api().bindVarcharLength.invokeExact(handle, (long) index, text,
+                    (long) bytes.length));
         } catch (DuckException e) {
             throw e;
         } catch (Throwable t) {

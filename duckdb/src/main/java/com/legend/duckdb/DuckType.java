@@ -155,7 +155,14 @@ public record DuckType(int id, @Nullable String alias, int width, int scale, int
             case Duck.BIT -> "BIT";
             case Duck.TIME_TZ -> "TIME WITH TIME ZONE";
             case Duck.TIMESTAMP_TZ -> "TIMESTAMP WITH TIME ZONE";
-            default -> "TYPE" + id;
+            case Duck.BIGNUM -> "BIGNUM";
+            case Duck.TIME_NS -> "TIME_NS";
+            case Duck.GEOMETRY -> "GEOMETRY";
+            case Duck.VARIANT -> "VARIANT";
+            // no name made up for a type this binding does not know (the audit of PR #316, 2026-12-15: "TYPE35"
+            // was BIGNUM's): the ids above are every one DuckDB 1.5.6 answers a column in
+            default -> throw new IllegalStateException("DuckDB's type id " + id + " is not one this binding names"
+                    + " (Duck's duckdb_type ids): name it in DuckType.sqlName before a column of it is read");
         };
     }
 

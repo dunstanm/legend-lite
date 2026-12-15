@@ -206,10 +206,10 @@ class WriterCarriageGuardTest {
                     Map.entry("setScale", 1),
                     Map.entry("scale", 2),
                     Map.entry("bitLength", 1),
-                    // 3 -> 4 (2026-12-15, the serving path's phase 5, ruling V9): a timestamp column the batch holds
-                    // in a coarser unit than the answer's is widened count by count (multiplyExact: exact, an
-                    // overflow left to the cell-by-cell read, which refuses it by name)
-                    Map.entry("Math.", 4),
+                    // (4 for a day, 2026-12-15, the serving path's phase 5: a timestamp column the batch held in a
+                    // coarser unit than the answer's was widened count by count; no reader hands one and no test
+                    // reached it, so the audit of that phase's PR had it deleted, and the pin is 3 again)
+                    Map.entry("Math.", 3),
                     Map.entry("Long.parseLong", 2),
                     Map.entry("Integer.parseInt", 2),
                     // a date's own precision, carried in the value: whether it has a time of day (a timestamp's
@@ -305,10 +305,13 @@ class WriterCarriageGuardTest {
             // HUGEINT's; scale x7, the type's declared scale read: six for a cell's value, and one to say whether a
             // column's decimals are at the column's own scale, so the batch's buffer holds them, as JdbcDecode's
             // typed fill reads it); a TIMESTAMP_MS/_NS/microsecond count as its seconds and nanoseconds
-            // (Math.floorDiv and floorMod, x6); a union's tag as the int it is (intValue)
+            // (Math.floorDiv and floorMod, x6); a tagged column's tag as the int it is (intValue). 2026-12-15, the
+            // audit of PR #316 (M5: the C read made equal to the JDBC driver's): a BIGNUM cell read as the whole
+            // number its bytes hold, its sign and its magnitude (new BigInteger x1), as that driver answered it
             Map.entry("DuckDbDecode.java", Map.ofEntries(
                     Map.entry("BigDecimal.valueOf", 3),
                     Map.entry("new BigDecimal", 1),
+                    Map.entry("new BigInteger", 1),
                     Map.entry("scale", 7),
                     Map.entry("Math.", 6),
                     Map.entry("intValue", 1))),

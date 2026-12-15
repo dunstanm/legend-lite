@@ -847,9 +847,11 @@ public class LegendHttpServer {
                                   None given, the file of that name beside the server's jar; with neither, a query on
                                   DuckDB is refused by name
             A DuckDB database file a connection names is kept open between requests, read-only while the server only
-            reads it, until no request has used it for 10 minutes or the process ends: while it is kept no other
-            program can write it (one may read it, except while the server writes it or a read it began during a
-            write is open), and a file replaced on disk is read as it was until it is let go.
+            reads it, until no request has used it for 10 minutes, more than 64 databases are kept (the one unused
+            longest is let go first) or the process ends: while it is kept no other program can write it (one may
+            read it, except while the server writes it or a read it began during a write is open), and a file
+            replaced on disk is read as it was until it is let go. A file kept open has DuckDB's own memory limit,
+            not the share an in-memory database is given.
             Environment: LEGEND_LITE_BIND (the listen address, loopback by default), LEGEND_LITE_ALLOWED_ORIGINS (the
             pages beside loopback that may call it), LEGEND_LITE_SOURCE_DIRS (as
             --sources).""";
@@ -1069,8 +1071,10 @@ public class LegendHttpServer {
         com.legend.base.EngineShare.set(limits.queries());
         server.start();
         // what is in force, said once: each default is read from this machine (Transport.Limits)
-        System.out.println("Limits: " + limits.said() + "; each in-process database 1/" + limits.queries()
-                + " of the memory one would take alone");
+        // (a DuckDB file kept open is opened with its access mode alone, so its engine keeps DuckDB's own limit: the
+        // audit of layer 4, 2026-12-15; a bound on what kept databases hold together is a named follow-up)
+        System.out.println("Limits: " + limits.said() + "; each in-memory database 1/" + limits.queries()
+                + " of the memory one would take alone (a DuckDB file kept open keeps DuckDB's own limit)");
 
         System.out.println();
         System.out.println("======================================");
