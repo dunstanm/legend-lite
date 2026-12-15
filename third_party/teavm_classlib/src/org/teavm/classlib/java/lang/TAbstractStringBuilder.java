@@ -18,10 +18,11 @@ package org.teavm.classlib.java.lang;
 /*
  *  Modified 2026 by Legend Contributors (legend-lite, third_party/teavm_classlib): append(float) and append(double)
  *  take their digits from ExactDecimal, the decimal the Java SE specification of Float.toString and Double.toString
- *  chooses; FloatAnalyzer and DoubleAnalyzer could choose another in the last digits. append(String) copies the
- *  string's characters at once (String.getChars) and append(char) stores its one character, at the end with nothing to
- *  move, where both went through the general insert a character at a time; append(TObject) and append(boolean) append
- *  their text so (2026-12-15). Offered back to TeaVM under the same licence.
+ *  chooses; FloatAnalyzer and DoubleAnalyzer could choose another in the last digits. Offered back to TeaVM under the
+ *  same licence. Lite's own change, 2026-12-15, not offered upstream yet: append(String) copies the string's
+ *  characters at once (String.getChars) and append(char) stores its one character, at the end with nothing to move,
+ *  where both went through the general insert a character at a time; append(TObject) and append(boolean) append their
+ *  text so.
  */
 import java.util.Arrays;
 import org.teavm.classlib.impl.text.DoubleAnalyzer;

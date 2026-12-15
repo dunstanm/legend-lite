@@ -34,9 +34,10 @@ public final class ProtocolUpgrade {
 
     /**
      * {@code node} with every converter applied, {@code node} untouched: a subtree no converter changes is answered as
-     * it is, shared with {@code node} (the readers only read a tree), and only the objects and arrays on the way to a
-     * converted node are new. (Until 2026-12-15 every object and array was built again, a converted node or not: a
-     * second copy of a whole model's JSON on each read, a measured share of reading it in the browser's module.)
+     * it is, shared with {@code node} (the readers only read a tree; a caller that changed the answer's maps would
+     * change {@code node}'s), and only the objects and arrays on the way to a converted node are new. (Until 2026-12-15
+     * every object and array was built again, a converted node or not: a second copy of a whole model's JSON on each
+     * read, a measured share of reading it in the browser's module.)
      */
     public static Json.Node upgrade(Json.Node node) {
         if (node instanceof Json.Arr a) {

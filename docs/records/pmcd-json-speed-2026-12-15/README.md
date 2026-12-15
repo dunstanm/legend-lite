@@ -145,7 +145,7 @@ figures are the inclusive milliseconds in four profiled compiles of the PMCD, be
    exception in the module captures a JavaScript stack trace. `Overloads.lambdaAritiesFit`: 156 to 8 ms (every
    exception's stack trace, 143 to 45).
 6. **TeaVM's string builder** (`third_party/teavm_classlib/.../TAbstractStringBuilder.java`). `append(String)` copies
-   the string's characters at once, `append(char)` stores its character, and `append(Object)` and `append(boolean)`
+   the string's characters at once, `append(char)` stores its character, and `append(TObject)` and `append(boolean)`
    append their text so; each went through the general `insert`, a character at a time. The builder's inserts: 282 to
    about 14 ms. Held against the JDK's `StringBuilder` on the JVM (`//third_party/teavm_classlib:tests`).
 
