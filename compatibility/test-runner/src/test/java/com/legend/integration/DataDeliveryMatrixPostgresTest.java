@@ -3,6 +3,7 @@
 
 package com.legend.integration;
 
+import com.legend.exec.Sessions;
 import com.legend.model.ConnectionDefinition.DatabaseType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -73,8 +74,8 @@ class DataDeliveryMatrixPostgresTest {
      */
     @Test
     void aPayloadReadsBack() throws Exception {
-        try (java.sql.Connection c = DeliveryFixtures.session(DatabaseType.Postgres)) {
-            JsonPayloadFormsTest.assertReadsBack(DatabaseType.Postgres, c);
+        try (Sessions.Session c = DeliveryFixtures.session(DatabaseType.Postgres)) {
+            JsonPayloadFormsTest.assertReadsBack(DatabaseType.Postgres, com.legend.testbackend.TestSessions.connectionOf(c));
         }
     }
 }

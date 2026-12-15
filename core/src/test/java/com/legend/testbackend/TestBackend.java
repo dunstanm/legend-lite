@@ -88,6 +88,16 @@ public interface TestBackend {
         }
     }
 
+    /** {@link #openWorkspace(com.legend.model.ConnectionData)} as a session its holder owns
+     *  ({@link #openSession()}). */
+    default com.legend.exec.Sessions.Session openWorkspaceSession(com.legend.model.ConnectionData style) {
+        try {
+            return TestSessions.opened(TestSessions.owning(openWorkspace(style)), type());
+        } catch (SQLException e) {
+            throw new com.legend.error.DataError(String.valueOf(e.getMessage()), e);
+        }
+    }
+
     /** Whether it runs in-process (the platform opens its own private instances of it), or is a server. */
     boolean inProcess();
 

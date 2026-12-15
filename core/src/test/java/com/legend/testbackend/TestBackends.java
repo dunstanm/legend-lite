@@ -84,6 +84,26 @@ public final class TestBackends {
         return DuckDbBackend.openFile(file);
     }
 
+    /**
+     * A session on a PRIVATE in-memory instance of {@code type} AS THE ENGINE COMES: its own defaults, none of the
+     * product's database settings and no session setup. For a dialect's test whose SQL must hold on the engine itself
+     * (a backend's {@link TestBackend#openSession} is the database as the product declares it). DuckDB, H2 and SQLite.
+     */
+    public static Sessions.Session bare(DatabaseType type) {
+        String url = switch (type) {
+            case DuckDB -> "jdbc:duckdb:";
+            case H2 -> "jdbc:h2:mem:";
+            case SQLite -> "jdbc:sqlite::memory:";
+            default -> throw new IllegalArgumentException("no bare in-memory instance of " + type
+                    + ": DuckDB, H2 and SQLite run in process");
+        };
+        try {
+            return TestSessions.opened(TestSessions.owning(java.sql.DriverManager.getConnection(url)), type);
+        } catch (SQLException e) {
+            throw new com.legend.error.DataError(String.valueOf(e.getMessage()), e);
+        }
+    }
+
     /** The platform's own engine ({@code Databases.PLATFORM}): where a test that is about no database runs. */
     public static TestBackend platform() {
         return of(Databases.PLATFORM);
