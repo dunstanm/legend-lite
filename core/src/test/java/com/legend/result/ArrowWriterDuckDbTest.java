@@ -104,6 +104,51 @@ class ArrowWriterDuckDbTest {
         }
     }
 
+    private static ExecutionPlan.Column many(String name, String type, String slot, ExecutionPlan.Precision p) {
+        return new ExecutionPlan.Column(name, type, new ExecutionPlan.Multiplicity(0, null), slot, null, p);
+    }
+
+    private static final String MANY = "SELECT CASE WHEN i % 5 = 1 THEN NULL ELSE i END AS v,"
+            + " CASE WHEN i % 4 = 1 THEN NULL ELSE 'name-' || i END AS s, i / 4 AS f, i % 2 = 0 AS b,"
+            + " (i / 4)::DECIMAL(10,2) AS d, TIMESTAMP '2024-01-02 10:30:00.123456' + to_days(i::INTEGER) AS t,"
+            + " CASE WHEN i % 4 = 1 THEN NULL ELSE {'x': i, 'y': 'y-' || i} END AS st,"
+            + " json_object('a', i, 'b', 'name-' || i)::VARCHAR AS j FROM range(43) t(i)";
+
+    /** A value's many elements, one a row under their own slot (a property's values, a class's instances as
+     *  structs), are read whole as a relation's column is: the slot and DuckDB's type decide how a cell is read,
+     *  never the column's multiplicity (2026-12-15: until then each was a carrier a cell). pyarrow reads the values
+     *  the JSON rows spell, from the buffers and from the same rows as carriers. */
+    @Test
+    void aValuesManyElementsReadWholeFromDuckDbCarryTheSameValuesAsTheirJsonRows() throws Exception {
+        List<ExecutionPlan.Column> columns = List.of(many("v", "Integer", "BIGINT", null),
+                many("s", "String", "VARCHAR", null), many("f", "Float", "DOUBLE", null),
+                many("b", "Boolean", "BOOLEAN", null), many("d", "Decimal", "DECIMAL(10,2)", null),
+                many("t", "DateTime", "TIMESTAMP", ExecutionPlan.Precision.INSTANT),
+                many("st", "Any", "STRUCT<x BIGINT, y VARCHAR>", null), many("j", RowDecode.VARIANT, "JSON", null));
+        for (int capacity : new int[] {16, 4096}) {
+            List<Batch> whole = readFromDuckDb(MANY, columns, capacity);
+            Batch first = whole.get(0);
+            assertTrue(first.vector(0) instanceof Batch.Longs);
+            assertTrue(first.vector(1) instanceof Batch.Utf8);
+            assertTrue(first.vector(2) instanceof Batch.Doubles);
+            assertTrue(first.vector(3) instanceof Batch.Booleans);
+            assertTrue(first.vector(4) instanceof Batch.Decimals);
+            assertTrue(first.vector(5) instanceof Batch.Timestamps);
+            assertTrue(first.vector(6) instanceof Batch.Structs);
+            assertTrue(first.vector(7) instanceof Batch.Utf8);
+            ArrowWriterTest.matches(columns, first.units(), whole);
+            List<Batch> carried = new ArrayList<>();
+            for (Batch b : whole) {
+                List<List<Object>> rows = new ArrayList<>();
+                for (int r = 0; r < b.size(); r++) {
+                    rows.add(new ArrayList<>(b.row(r)));
+                }
+                carried.add(ArrowWriterTest.batch(columns, rows));
+            }
+            ArrowWriterTest.matches(columns, carried);
+        }
+    }
+
     /** An answer of no rows names the same columns as one of some: the batch DuckDB's read hands for it holds each
      *  structure whole, its parts not laid out, and is written as a stream pyarrow reads no rows from. */
     @Test

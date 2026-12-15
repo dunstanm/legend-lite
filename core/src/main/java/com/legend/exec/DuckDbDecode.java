@@ -175,16 +175,16 @@ final class DuckDbDecode {
 
         /** How {@code c}'s cells, which DuckDB answers as {@code t}, reach the batch: whole where the batch holds
          *  the column's kind in buffers and DuckDB holds the type in a layout they take, else each cell as its
-         *  carrier. {@code part} for a structure's part: one value a cell, whatever its column's multiplicity says
-         *  of the structure. A list's, a struct's and a map's parts are each planned so in turn (the serving path's
-         *  phase 7, 2026-12-15: until then every structure was a carrier a cell, a list of boxed elements). */
+         *  carrier. {@code part} for a structure's part. A list's, a struct's and a map's parts are each planned so
+         *  in turn (the serving path's phase 7, 2026-12-15: until then every structure was a carrier a cell, a list
+         *  of boxed elements). The slot and DuckDB's own type decide, never the column's multiplicity: a cell is
+         *  read by its slot alone ({@link JdbcDecode#decode}), so a value's many elements, one a row under their
+         *  own slot (a class's instances as structs, a property's values), are read whole as a relation's column
+         *  is (until 2026-12-15 a many-valued column was a carrier a cell under every slot but a list's). */
         private Plan plan(ExecutionPlan.Column c, DuckType t, boolean part) {
             String word = com.legend.result.RowDecode.slotWord(c.slot());
             JdbcDecode.Kind kind = JdbcDecode.Kind.of(word);
             String type = c.type();
-            Integer upper = c.multiplicity().upper();
-            // a many-valued cell is a list: under any slot but a list's it is its carrier
-            boolean one = part || upper != null && upper <= 1;
             switch (kind) {
                 case ARRAY -> {
                     if (t.id() == Duck.LIST) {
@@ -194,7 +194,7 @@ final class DuckDbDecode {
                     }
                 }
                 case STRUCT -> {
-                    List<ExecutionPlan.Column> fields = one && t.id() == Duck.STRUCT
+                    List<ExecutionPlan.Column> fields = t.id() == Duck.STRUCT
                             ? com.legend.result.RowDecode.fields(c) : List.of();
                     if (!fields.isEmpty() && t.fields().size() == fields.size()) {
                         Plan[] parts = new Plan[fields.size()];
@@ -207,46 +207,46 @@ final class DuckDbDecode {
                     }
                 }
                 case MAP -> {
-                    if (one && t.id() == Duck.MAP && t.fields().size() == 2) {
+                    if (t.id() == Duck.MAP && t.fields().size() == 2) {
                         ExecutionPlan.Column[] kv = com.legend.result.RowDecode.mapSlots(c);
                         return new Plan(Fill.MAP, c, kind, part, Batch.Layout.MAP,
                                 plan(kv[0], t.fields().get(0).type(), true), plan(kv[1], t.fields().get(1).type(), true));
                     }
                 }
                 case JSON -> {
-                    if (one && type.equals(com.legend.result.RowDecode.VARIANT) && t.id() == Duck.VARCHAR) {
+                    if (type.equals(com.legend.result.RowDecode.VARIANT) && t.id() == Duck.VARCHAR) {
                         return new Plan(Fill.VARIANT, c, kind, part, Batch.Layout.UTF8);
                     }
                 }
                 case BY_PURE_TYPE -> {
                     // a Variant under no slot is its JSON text as the database holds it (JdbcDecode.byPureType)
-                    if (one && type.equals(com.legend.result.RowDecode.VARIANT) && t.id() == Duck.VARCHAR) {
+                    if (type.equals(com.legend.result.RowDecode.VARIANT) && t.id() == Duck.VARCHAR) {
                         return new Plan(Fill.TEXT, c, kind, part, Batch.Layout.UTF8);
                     }
                 }
                 case INTEGRAL -> {
-                    if (one && type.equals("Integer") && fitsALong(t.id())) {
+                    if (type.equals("Integer") && fitsALong(t.id())) {
                         return new Plan(Fill.LONG, c, kind, part, Batch.Layout.INT64);
                     }
                 }
                 case FLOATING -> {
-                    if (one && type.equals("Float") && t.id() == Duck.DOUBLE) {
+                    if (type.equals("Float") && t.id() == Duck.DOUBLE) {
                         return new Plan(Fill.DOUBLE, c, kind, part, Batch.Layout.FLOAT64);
                     }
                 }
                 case BOOLEAN -> {
-                    if (one && type.equals("Boolean") && t.id() == Duck.BOOLEAN) {
+                    if (type.equals("Boolean") && t.id() == Duck.BOOLEAN) {
                         return new Plan(Fill.BOOLEAN, c, kind, part, Batch.Layout.BOOL);
                     }
                 }
                 case TEXT -> {
-                    if (one && JdbcDecode.Reader.heldAsCells(type) && t.id() == Duck.VARCHAR && !t.json()) {
+                    if (JdbcDecode.Reader.heldAsCells(type) && t.id() == Duck.VARCHAR && !t.json()) {
                         return new Plan(Fill.TEXT, c, kind, part, Batch.Layout.UTF8);
                     }
                 }
                 case DECIMAL -> {
                     int scale = JdbcDecode.declaredScale(c);
-                    if (one && JdbcDecode.Reader.heldAsCells(type) && com.legend.result.RowDecode.numericPure(type)
+                    if (JdbcDecode.Reader.heldAsCells(type) && com.legend.result.RowDecode.numericPure(type)
                             && scale >= 0 && !driver.dropsDecimalZeros() && t.id() == Duck.DECIMAL_T) {
                         return new Plan(t.scale() == scale ? Fill.DECIMAL : Fill.DECIMAL_CELLS, c, kind, part,
                                 Batch.Layout.decimal(scale));
@@ -254,7 +254,7 @@ final class DuckDbDecode {
                 }
                 case TEMPORAL -> {
                     Batch.Unit unit = word.equals("TIMESTAMP") && driver.javaTime() ? unitOf(t.id()) : null;
-                    if (one && JdbcDecode.Reader.heldAsCells(type) && unit != null) {
+                    if (JdbcDecode.Reader.heldAsCells(type) && unit != null) {
                         return new Plan(Fill.TIMESTAMP, c, kind, part, Batch.Layout.timestamp(unit));
                     }
                 }

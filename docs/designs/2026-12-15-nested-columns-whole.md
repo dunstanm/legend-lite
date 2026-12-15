@@ -17,6 +17,13 @@ document. Measured on a million rows, read and written as Arrow, median of seven
 | map of text to number | 443 | not measured | 429 to 435 |
 | Variant under a JSON slot | 109 to 116 | 771 | 126 |
 | Variant under no slot | 109 to 116 | 214 | 112 |
+| a class's instances, two properties | not measured | not measured | 37 to 40 |
+| a class's instances, six properties, one a class | not measured | not measured | 137 to 143 |
+| a property's values, numbers (`Class.all().age`) | not measured | 28 | 5 |
+| a property's values, texts (`Class.all().name`) | not measured | 66 | 17 |
+
+The last four rows are real plans (a class's instances are a struct a row on DuckDB, its identity fields beside its
+properties); the others are hand-written statements under the plan's column types.
 
 ## The rulings it rests on
 
@@ -36,6 +43,10 @@ document. Measured on a million rows, read and written as Arrow, median of seven
 - **DuckDB's read plans each column once a statement**, part by part: whole where DuckDB holds the type in a layout
   the batch takes, else each cell as its carrier, as before. DuckDB may hold a list's elements apart in its vector, or
   a null struct over a field that is not null; those rows are read cell by cell (no statement tried produced either).
+- **The slot and DuckDB's type decide how a cell is read, never the column's multiplicity.** A value's many elements
+  arrive one a row under their own slot (a property's values, a class's instances as structs), and a cell is decoded by
+  its slot alone, so they are read whole as a relation's column is. Until this page a many-valued column was a carrier
+  a cell under every slot but a list's.
 - **A Variant under a JSON slot** is the text lite's writer writes for the document. `Json.CompactCheck` scans the bytes
   and says yes only where that text is the database's text, byte for byte; a batch whose cells all pass is taken whole,
   any other is read and written cell by cell, as before. A yes is never wrong; a no only costs time.
@@ -47,14 +58,18 @@ No existing mechanism does this: the batch had no column kind for a structure, s
 
 - Pass DuckDB's Arrow through: the answer's types stay the plan's, on one road for every database and format.
 - Change any other database's read: a JDBC driver's structure is still a carrier a cell.
-- Read whole a class-typed column carried as JSON (its answer is Pure's spelling of the object, not the database's
-  text) or a list of a fixed length (DuckDB's `ARRAY`): both stay cell by cell.
+- Read whole an object carried as JSON text: an object among a mix of values of other kinds (`[1, 'a', ^P(...)]`), or
+  a self-referencing class past its second level. Its answer is Pure's spelling of the object without its identity
+  fields, not the database's text, and no plan tried holds many of them. A class's instances themselves are structs
+  on DuckDB and are read whole.
+- Read whole a list of a fixed length (DuckDB's `ARRAY`) or a tagged column (a mix of number kinds): cell by cell.
 - Change the JSON or CSV writers: they read cells.
 
 ## The proof
 
-- `JdbcDecodeDuckDbTest`: 40 statements of lists, structs, maps and Variants read through DuckDB's JDBC driver (each
-  cell decoded alone) and through the product's session, in batches of three rows and of a whole chunk: equal cells.
+- `JdbcDecodeDuckDbTest`: 49 statements of lists, structs, maps, Variants and many-valued values read through DuckDB's
+  JDBC driver (each cell decoded alone) and through the product's session, in batches of three rows and of a whole
+  chunk: equal cells.
   And 39,000 generated and damaged documents: every one called compact is the text the cell read answers.
 - `ArrowWriterDuckDbTest`: the whole columns written as Arrow and read back by pyarrow as the values the JSON rows
   spell; the same rows as carriers read back the same.

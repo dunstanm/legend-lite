@@ -279,6 +279,45 @@ class JdbcDecodeDuckDbTest {
         return cases;
     }
 
+    /** A value's many elements, one a row under their own slot (a property's values, a class's instances as the
+     *  product plans them: a struct a row, its identity fields beside its properties): the kinds a batch holds in
+     *  buffers, nulls among them, and more rows than a chunk holds. */
+    private static List<Case> valuesOfMany() {
+        List<String> mixed = new ArrayList<>(WRITTEN_AS_THEY_STAND);
+        mixed.addAll(WRITTEN_ANOTHER_WAY);
+        List<Case> cases = new ArrayList<>();
+        cases.add(Case.of("SELECT CASE WHEN i % 5 = 1 THEN NULL ELSE i END AS v,"
+                + " CASE WHEN i % 4 = 1 THEN NULL ELSE 'name-' || i END AS s, i / 4 AS f, i % 2 = 0 AS b,"
+                + " (i / 4)::DECIMAL(10,2) AS d, (i / 8)::DECIMAL(10,3) AS d3,"
+                + " TIMESTAMP '2024-01-02 10:30:00.123456' + to_days(i::INTEGER) AS t,"
+                + " DATE '2024-01-02' + i::INTEGER AS day FROM range(11) t(i) ORDER BY i",
+                JdbcDecodeCases.many("v", "Integer", "BIGINT"), JdbcDecodeCases.many("s", "String", "VARCHAR"),
+                JdbcDecodeCases.many("f", "Float", "DOUBLE"), JdbcDecodeCases.many("b", "Boolean", "BOOLEAN"),
+                JdbcDecodeCases.many("d", "Decimal", "DECIMAL(10,2)"),
+                JdbcDecodeCases.many("d3", "Decimal", "DECIMAL(10,2)"),
+                JdbcDecodeCases.many("t", "DateTime", "TIMESTAMP"), JdbcDecodeCases.many("day", "StrictDate", "DATE")));
+        cases.add(Case.of("SELECT CASE WHEN i % 4 = 1 THEN NULL ELSE {'name': 'name-' || i, 'age': i,"
+                + " 'tags': CASE WHEN i % 3 = 0 THEN NULL ELSE ['t' || i, NULL] END, 'boss': CASE WHEN i % 2 = 0 THEN NULL"
+                + " ELSE {'name': 'b', '__id': 'o2', '__type': 't::P'} END, '__id': 'o1#' || i, '__type': 't::P'} END"
+                + " AS value FROM range(11) t(i) ORDER BY i",
+                JdbcDecodeCases.many("value", "t::P", "STRUCT<name VARCHAR, age BIGINT, tags ARRAY<VARCHAR>,"
+                        + " boss STRUCT<name VARCHAR, __id VARCHAR, __type VARCHAR>, __id VARCHAR, __type VARCHAR>")));
+        cases.add(Case.of("SELECT {'name': 'name-' || i, 'age': i, '__id': 'o1#' || i, '__type': 't::P'} AS value"
+                + " FROM range(5000) t(i)",
+                JdbcDecodeCases.many("value", "t::P", "STRUCT<name VARCHAR, age BIGINT, __id VARCHAR, __type VARCHAR>")));
+        cases.add(Case.of("SELECT CASE WHEN i % 4 = 1 THEN NULL ELSE MAP {'a': i, 'b': NULL} END::MAP(VARCHAR, BIGINT)"
+                + " AS value FROM range(11) t(i) ORDER BY i",
+                JdbcDecodeCases.many("value", "meta::pure::metamodel::type::Any", "MAP<VARCHAR, BIGINT>")));
+        cases.add(Case.of("SELECT json_object('a', i, 'b', 'name-' || i) AS value FROM range(11) t(i)",
+                JdbcDecodeCases.many("value", VARIANT, "JSON")));
+        cases.add(Case.of(texts(mixed), JdbcDecodeCases.many("j", VARIANT, "JSON")));
+        cases.add(Case.of(texts(mixed), JdbcDecodeCases.many("j", VARIANT, null)));
+        cases.add(Case.of("SELECT i AS value FROM range(5000) t(i)", JdbcDecodeCases.many("value", "Integer", "BIGINT")));
+        cases.add(Case.of("SELECT 'name-' || i AS value FROM range(5000) t(i) WHERE i % 3 = 0",
+                JdbcDecodeCases.many("value", "String", "VARCHAR")));
+        return cases;
+    }
+
     /** A list, a struct, a map and a Variant are read whole from DuckDB's vectors where the batch holds their kind
      *  in buffers (the serving path's phase 7, 2026-12-15), and every cell is the cell the driver's read answers:
      *  the same statement read through DuckDB's JDBC driver, which decodes each cell alone, and through the
@@ -288,6 +327,7 @@ class JdbcDecodeDuckDbTest {
     void aStructureReadWholeAnswersEveryCellAsTheDriversReadDoes() throws Exception {
         List<Case> cases = structures();
         cases.addAll(variants());
+        cases.addAll(valuesOfMany());
         try (Connection c = DriverManager.getConnection("jdbc:duckdb:");
                 Sessions.Session s = com.legend.testbackend.TestBackends.of(DUCKDB).openSession()) {
             for (Case k : cases) {
