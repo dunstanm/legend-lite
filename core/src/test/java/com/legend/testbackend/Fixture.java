@@ -67,24 +67,34 @@ public final class Fixture implements AutoCloseable {
     }
 
     /**
-     * {@code sql}'s rows, each its typed cells in the result's own columns ({@link Statements#reportedRows}: an
-     * integral column a {@code Long}, a floating one a {@code Double}, a decimal an exact {@code BigDecimal}, a text
-     * a {@code String}, a date or timestamp a {@code PureDateLiteral}, a null a null). A run of this one statement.
+     * {@code sql}'s answer, read whole: its columns' labels and its rows, each row its typed cells in the result's own
+     * columns ({@link Statements#reportedRows}: an integral column a {@code Long}, a floating one a {@code Double}, a
+     * decimal an exact {@code BigDecimal}, a text a {@code String}, a date or timestamp a {@code PureDateLiteral}, a
+     * null a null). A run of this one statement.
      */
-    public List<List<Object>> rows(String sql) {
+    public Read read(String sql) {
+        List<String> labels = new ArrayList<>();
         List<List<Object>> rows = new ArrayList<>();
         try (var run = RunScope.enter()) {
             Statements statements = session.statements();
             statements.check(target());
-            statements.reportedRows(Unplanned.sql(sql), List.of(), List.of(), columns -> { },
-                    cells -> rows.add(new ArrayList<>(cells)));
+            statements.reportedRows(Unplanned.sql(sql), List.of(), List.of(), columns -> {
+                for (ExecutionPlan.Column column : columns) {
+                    labels.add(column.name());
+                }
+            }, cells -> rows.add(java.util.Collections.unmodifiableList(new ArrayList<>(cells))));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        return rows;
+        return new Read(sql, List.copyOf(labels), java.util.Collections.unmodifiableList(rows));
     }
 
-    /** {@code sql}'s one value: the one cell of its one row ({@link #rows}); any other shape is refused by name. */
+    /** {@code sql}'s rows ({@link #read}), each its typed cells. */
+    public List<List<Object>> rows(String sql) {
+        return read(sql).rows();
+    }
+
+    /** {@code sql}'s one value: the one cell of its one row ({@link #read}); any other shape is refused by name. */
     public Object value(String sql) {
         List<List<Object>> rows = rows(sql);
         if (rows.size() != 1 || rows.get(0).size() != 1) {
@@ -95,13 +105,160 @@ public final class Fixture implements AutoCloseable {
         return rows.get(0).get(0);
     }
 
-    /** The first column of {@code sql}'s rows ({@link #rows}), in order. */
-    public List<Object> column(String sql) {
-        List<Object> column = new ArrayList<>();
-        for (List<Object> row : rows(sql)) {
-            column.add(row.get(0));
+    /**
+     * A TEST'S READ OF ITS OWN ROWS: a statement's answer, already read whole ({@link Fixture#read}), walked a row at
+     * a time. A column is named by its place, counted from 1 as SQL counts a result's columns, or by its label (any
+     * case). Each accessor says the kind the test expects and converts nothing but a number's width: a cell of
+     * another kind, a null where a number or a truth is asked, a column or a row that is not there, is refused by
+     * name. Closing it does nothing: the rows are held, not a cursor of the database's.
+     */
+    public static final class Read implements AutoCloseable {
+        private final String sql;
+        private final List<String> columns;
+        private final List<List<Object>> rows;
+        private int at = -1;
+
+        private Read(String sql, List<String> columns, List<List<Object>> rows) {
+            this.sql = sql;
+            this.columns = columns;
+            this.rows = rows;
         }
-        return column;
+
+        /** The columns' labels, in order. */
+        public List<String> columns() {
+            return columns;
+        }
+
+        /** Every row, each its typed cells. */
+        public List<List<Object>> rows() {
+            return rows;
+        }
+
+        /** Moves to the next row: whether there is one. */
+        public boolean next() {
+            if (at < rows.size()) {
+                at++;
+            }
+            return at < rows.size();
+        }
+
+        /** The cell in column {@code column} (from 1) of the row this read is at, as it was read: null for a null. */
+        public Object value(int column) {
+            if (at < 0 || at >= rows.size()) {
+                throw new IllegalStateException("a read is at no row (next() answers whether there is one): " + sql);
+            }
+            if (column < 1 || column > columns.size()) {
+                throw new IllegalArgumentException("no column " + column + " in " + columns + ": " + sql);
+            }
+            return rows.get(at).get(column - 1);
+        }
+
+        /** {@link #value(int)} of the column labelled {@code label} (any case). */
+        public Object value(String label) {
+            return value(place(label));
+        }
+
+        /** Whether the cell is null. */
+        public boolean isNull(int column) {
+            return value(column) == null;
+        }
+
+        /** {@link #isNull(int)} by label. */
+        public boolean isNull(String label) {
+            return value(label) == null;
+        }
+
+        /** The cell as text: a text cell as it is, null for a null, any other cell as Java writes it
+         *  ({@code String.valueOf}: a test that pins such a text pins the typed cell's own). */
+        public String text(int column) {
+            Object v = value(column);
+            return v == null ? null : String.valueOf(v);
+        }
+
+        /** {@link #text(int)} by label. */
+        public String text(String label) {
+            return text(place(label));
+        }
+
+        /** A whole-number cell's value; a number of another width or family is narrowed as Java narrows it. */
+        public long integer(int column) {
+            return number(column, "a whole number").longValue();
+        }
+
+        /** {@link #integer(int)} by label. */
+        public long integer(String label) {
+            return integer(place(label));
+        }
+
+        /** A number cell's value as a double. */
+        public double number(int column) {
+            return number(column, "a number").doubleValue();
+        }
+
+        /** {@link #number(int)} by label. */
+        public double number(String label) {
+            return number(place(label));
+        }
+
+        /** A number cell's value, exact. */
+        public java.math.BigDecimal decimal(int column) {
+            Object v = value(column);
+            if (v == null) {
+                return null;
+            }
+            Number n = number(column, "a decimal");
+            return n instanceof java.math.BigDecimal d ? d
+                    : n instanceof java.math.BigInteger i ? new java.math.BigDecimal(i)
+                    : n instanceof Double || n instanceof Float ? java.math.BigDecimal.valueOf(n.doubleValue())
+                    : java.math.BigDecimal.valueOf(n.longValue());
+        }
+
+        /** {@link #decimal(int)} by label. */
+        public java.math.BigDecimal decimal(String label) {
+            return decimal(place(label));
+        }
+
+        /** A Boolean cell's value. */
+        public boolean truth(int column) {
+            Object v = value(column);
+            if (v instanceof Boolean b) {
+                return b;
+            }
+            throw new IllegalStateException("column " + column + " of " + columns + " holds " + described(v)
+                    + ", not a truth: " + sql);
+        }
+
+        /** {@link #truth(int)} by label. */
+        public boolean truth(String label) {
+            return truth(place(label));
+        }
+
+        private Number number(int column, String asked) {
+            Object v = value(column);
+            if (v instanceof Number n) {
+                return n;
+            }
+            throw new IllegalStateException("column " + column + " of " + columns + " holds " + described(v) + ", not "
+                    + asked + ": " + sql);
+        }
+
+        private static String described(Object v) {
+            return v == null ? "a null" : "a " + v.getClass().getSimpleName() + " (" + v + ")";
+        }
+
+        private int place(String label) {
+            for (int i = 0; i < columns.size(); i++) {
+                if (columns.get(i).equalsIgnoreCase(label)) {
+                    return i + 1;
+                }
+            }
+            throw new IllegalArgumentException("no column labelled '" + label + "' in " + columns + ": " + sql);
+        }
+
+        /** Nothing: the rows are held. */
+        @Override
+        public void close() {
+        }
     }
 
     /** The target a typed read is checked against: this session's database as it is, nothing written and nothing

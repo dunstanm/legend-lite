@@ -7,10 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.legend.testdoor.ExecuteOptions;
 import com.legend.database.Databases;
 import com.legend.error.AssertFailed;
+import com.legend.exec.Sessions;
 import com.legend.testbackend.StorelessRuntime;
 import com.legend.testbackend.TestBackends;
 
-import java.sql.Connection;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -37,7 +37,7 @@ class NumberKindsEdgeTest {
     private static final List<com.legend.testplan.PlanningOptions.JudgeMode> JUDGES = List.of(
             com.legend.testplan.PlanningOptions.JudgeMode.HOST);
 
-    private static void run(Connection c, String body, ExecuteOptions options) {
+    private static void run(Sessions.Session c, String body, ExecuteOptions options) {
         com.legend.testing.EdgeProgram.run(StorelessRuntime.with(MODEL, Databases.PLATFORM), body,
                 StorelessRuntime.RUNTIME, c, options);
     }
@@ -48,7 +48,7 @@ class NumberKindsEdgeTest {
      *  2026-11-20 -- and measured to move no compatibility verdict on PCT channel B or the corpus). */
     @Test
     void theEdgesDoorComparesNumberKindsByLitesRule() throws Exception {
-        try (Connection c = TestBackends.platform().open()) {
+        try (Sessions.Session c = TestBackends.platform().openSession()) {
             for (com.legend.testplan.PlanningOptions.JudgeMode mode : JUDGES) {
                 ExecuteOptions compat = com.legend.testing.EdgeProgram.compat(mode);
                 for (String body : List.of("{|assertEquals(1D, 1)}", "{|assertEquals(3, 3D)}",
@@ -73,7 +73,7 @@ class NumberKindsEdgeTest {
             Database p::DB ( Table T (ID INTEGER PRIMARY KEY, D INTEGER) )
             ###Mapping
             Mapping p::M ( p::P: Relational { ~mainTable [p::DB] T id: T.ID, d: T.D } )
-            ###Connection
+            ###Sessions.Session
             RelationalDatabaseConnection p::C { store: p::DB; type: %s;
                 specification: LocalH2 { testDataSetupCSV: 'default\\nT\\nID,D\\n1,1\\n'; }; auth: DefaultH2; }
             ###Runtime

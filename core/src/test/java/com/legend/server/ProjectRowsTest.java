@@ -3,6 +3,7 @@
 
 package com.legend.server;
 
+import com.legend.exec.Sessions;
 import com.legend.testing.Lean;
 
 import org.junit.jupiter.api.Test;
@@ -36,7 +37,7 @@ class ProjectRowsTest {
                 name: [proj::PartyDB] PARTY.PARTY.NAME
               }
             )
-            ###Connection
+            ###Sessions.Session
             RelationalDatabaseConnection proj::Conn { store: proj::PartyDB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime proj::RT { mappings: [ proj::PartyMapping ]; connections: [ proj::PartyDB: [ db: proj::Conn ] ]; }
@@ -67,11 +68,11 @@ class ProjectRowsTest {
     /** The project's connection, and the same connection on an in-memory database its opener names (legend-engine's
      *  test specification). */
     private static final String HELD = """
-            ###Connection
+            ###Sessions.Session
             RelationalDatabaseConnection proj::Conn { store: proj::PartyDB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             """;
     private static final String OPENER_NAMED = """
-            ###Connection
+            ###Sessions.Session
             RelationalDatabaseConnection proj::Conn { store: proj::PartyDB; type: H2; specification: LocalH2 { }; auth: DefaultH2; }
             """;
 
@@ -94,7 +95,7 @@ class ProjectRowsTest {
      *  (the M1 correctness audit's C1, 2026-11-09: since L2 the connection no longer carried the test data, and the
      *  server's key named the project alone). */
     private static final String WITH_U = """
-            ###Connection
+            ###Sessions.Session
             RelationalDatabaseConnection proj::Conn { store: proj::PartyDB; type: H2; specification: LocalH2 { testDataSetupSqls: ['create table if not exists PARTY.U(ID INT)', 'delete from PARTY.U', 'insert into PARTY.U values (7)']; }; auth: DefaultH2; }
             """;
 
@@ -157,8 +158,8 @@ class ProjectRowsTest {
                 .answerSql().target();
         assertTrue(target.loads().stream().anyMatch(
                 l -> l.cadence() == com.legend.executionplan.ExecutionPlan.Load.Cadence.ONCE), String.valueOf(target));
-        try (java.sql.Connection c = com.legend.testbackend.TestBackends.platform().open()) {
-            var session = com.legend.testbackend.TestSessions.over(c);
+        try (Sessions.Session c = com.legend.testbackend.TestBackends.platform().openSession()) {
+            var session = c;
             var acquired = org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
                     () -> com.legend.exec.PlanSessions.acquired(session, target));
             assertTrue(String.valueOf(acquired.getMessage()).contains("does not run"), acquired.getMessage());

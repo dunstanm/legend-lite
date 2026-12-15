@@ -13,6 +13,7 @@ import com.legend.database.Databases;
 import com.legend.model.ConnectionData;
 import com.legend.exec.PlanRunner;
 import com.legend.exec.PlanSessions;
+import com.legend.exec.Sessions;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.model.ConnectionDefinition.DatabaseType;
 import com.legend.sql.dialect.SqlDialect;
@@ -22,7 +23,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
-import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -58,7 +58,7 @@ class UpstreamTiesTest {
             function u::amongFloats(a: Number[1]): Boolean[1] { $a->in([0.0, 1.0]) }
             ###Relational
             Database s::DB ( Table T ( ID INTEGER PRIMARY KEY, I INTEGER, F FLOAT ) )
-            ###Connection
+            ###Sessions.Session
             RelationalDatabaseConnection s::Conn
             {
                 store: s::DB;
@@ -133,11 +133,11 @@ class UpstreamTiesTest {
     /** {@code query}'s answer at {@code door}, each value with its type. */
     private static List<String> answer(Door door, String query) throws Exception {
         ExecutionPlan plan = plan(door, query);
-        try (Connection c = TestBackends.platform().open(door.opens())) {
+        try (Sessions.Session c = TestBackends.platform().openSession(door.opens())) {
             List<String> out = new ArrayList<>();
             for (List<Object> row : com.legend.testexec.Rows.of(plan, Map.of(), plan.sendsTheAnswer()
-                    ? PlanSessions.acquired(TestSessions.over(c), plan.answerSql().target())
-                    : PlanSessions.of(TestSessions.over(c)), java.util.UUID.randomUUID()).rows()) {
+                    ? PlanSessions.acquired(c, plan.answerSql().target())
+                    : PlanSessions.of(c), java.util.UUID.randomUUID()).rows()) {
                 assertEquals(1, row.size(), query);
                 out.add(typed(row.get(0)));
             }
@@ -402,7 +402,7 @@ class UpstreamTiesTest {
             Database s::DB ( Table T ( ID INTEGER PRIMARY KEY, I INTEGER, F FLOAT ) )
             ###Mapping
             Mapping u::M ( u::Loose: Relational { ~mainTable [s::DB] T n: T.I, m: T.F } )
-            ###Connection
+            ###Sessions.Session
             RelationalDatabaseConnection s::Conn { store: s::DB; type: %s; specification: LocalH2 { };
                 auth: DefaultH2; }
             ###Runtime
@@ -529,7 +529,7 @@ class UpstreamTiesTest {
                 m::One: Relational { ~primaryKey ( [m::DB]TH.K1 ) ~mainTable [m::DB]TH
                     k1: [m::DB]TH.K1, label: [m::DB]TH.LABEL }
             )
-            ###Connection
+            ###Sessions.Session
             RelationalDatabaseConnection m::Conn
             {
                 store: m::DB;

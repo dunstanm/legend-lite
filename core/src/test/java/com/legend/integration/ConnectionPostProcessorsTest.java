@@ -3,6 +3,7 @@
 
 package com.legend.integration;
 
+import com.legend.exec.Sessions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -11,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A CONNECTION ELEMENT'S POST-PROCESSORS (the third review, 2026-11-07): upstream applies a {@code ###Connection}'s
+ * A CONNECTION ELEMENT'S POST-PROCESSORS (the third review, 2026-11-07): upstream applies a {@code ###Sessions.Session}'s
  * {@code postProcessors} to every query on it (legend-engine's postprocessor.pure: a mapper's table and schema
  * renames, a relational mapper's). Lite applies them not yet, and read them as nothing before: a mapper's query read
  * the tables as written, other rows than upstream's. A query on a connection whose post-processors map its tables is
@@ -21,7 +22,7 @@ class ConnectionPostProcessorsTest extends AbstractDatabaseTest {
 
     private String withConnection(String postProcessors) {
         return getCompletePureModelWithRuntime() + "\n" + """
-                ###Connection
+                ###Sessions.Session
                 RelationalDatabaseConnection store::MappedConnection
                 {
                     type: %s;

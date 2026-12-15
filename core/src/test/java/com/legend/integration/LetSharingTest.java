@@ -8,7 +8,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import java.sql.SQLException;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -68,13 +67,13 @@ class LetSharingTest extends AbstractDatabaseTest {
     private static final String TABLE = "#>{store::PersonDatabase.T_PERSON}#";
 
     @BeforeEach
-    void setUp() throws SQLException {
-        connection = backend().open();
+    void setUp() {
+        connection = backend().openSession();
         setupDatabase();
     }
 
     @AfterEach
-    void tearDown() throws SQLException {
+    void tearDown() {
         if (connection != null) {
             connection.close();
         }
@@ -100,7 +99,7 @@ class LetSharingTest extends AbstractDatabaseTest {
 
     @Test
     @DisplayName("a let read twice is one common table expression: the table read once, the rows the same")
-    void aLetReadTwiceIsWrittenOnce() throws SQLException {
+    void aLetReadTwiceIsWrittenOnce() {
         String q = "test::selfJoined(" + PEOPLE + ")->sort(ascending(~ID))->from(test::TestRuntime)";
         String sql = generateSql(q);
         assertEquals(1, tableReads(sql), sql);
@@ -113,7 +112,7 @@ class LetSharingTest extends AbstractDatabaseTest {
 
     @Test
     @DisplayName("a let read twice inside a function called three deep: one table read, not eight")
-    void nestedCallsStayLinear() throws SQLException {
+    void nestedCallsStayLinear() {
         String q = "test::selfJoined(test::selfJoined(test::selfJoined(" + PEOPLE + ")))"
                 + "->sort(ascending(~ID))->from(test::TestRuntime)";
         String sql = generateSql(q);
@@ -128,7 +127,7 @@ class LetSharingTest extends AbstractDatabaseTest {
     @Test
     @DisplayName("a let read twice in a function generic over relations is one common table expression: its body is"
             + " typed into the call, the let bound once")
-    void aGenericFunctionsLetReadTwiceIsWrittenOnce() throws SQLException {
+    void aGenericFunctionsLetReadTwiceIsWrittenOnce() {
         // until 2026-12-12 the expansion spliced the let's source at each read, so each read was typed, inlined and
         // written apart: the table read twice, no common table expression
         String q = "test::withTotal(" + TABLE + ", ~AGE_VAL, ~TOTAL)->select(~[ID, AGE_VAL, TOTAL])"
@@ -144,7 +143,7 @@ class LetSharingTest extends AbstractDatabaseTest {
 
     @Test
     @DisplayName("a generic function's let read twice, the function called three deep: one table read, not eight")
-    void aGenericFunctionsNestedCallsStayLinear() throws SQLException {
+    void aGenericFunctionsNestedCallsStayLinear() {
         String q = "test::withTotal(test::withTotal(test::withTotal(" + TABLE + ", ~AGE_VAL, ~T1), ~AGE_VAL, ~T2),"
                 + " ~T1, ~T3)->select(~[ID, AGE_VAL, T1, T2, T3])->sort(ascending(~ID))->from(test::TestRuntime)";
         String sql = generateSql(q);
@@ -173,7 +172,7 @@ class LetSharingTest extends AbstractDatabaseTest {
     @Test
     @DisplayName("a union read twice is written at each read, what its members read shared: a common table expression carries"
             + " no order, and a graph envelope serializes a union's members in theirs (UnionSerialOrder)")
-    void aUnionReadTwiceIsWrittenAtEachRead() throws SQLException {
+    void aUnionReadTwiceIsWrittenAtEachRead() {
         // CI on #81, 2026-11-06: a graph fetch's union written once, the envelope over its read found no union to
         // order by, and testUnionWithQualifiedProperty's employees came in another order on each runner
         String q = "test::unionJoined(" + PEOPLE + ")->sort(ascending(~ID))->from(test::TestRuntime)";

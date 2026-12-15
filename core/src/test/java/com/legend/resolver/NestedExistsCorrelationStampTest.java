@@ -12,11 +12,11 @@ import com.legend.compiler.spec.SpecCompiler;
 import com.legend.compiler.spec.typed.TypedFilter;
 import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.exec.Sessions;
+import com.legend.testbackend.Fixture;
 import com.legend.testing.Own;
 import org.junit.jupiter.api.Test;
 
-import java.sql.Connection;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -57,7 +57,7 @@ class NestedExistsCorrelationStampTest {
               m::Emp: Relational { AssociationMapping ( employer: [s::DB] @PF, staff: [s::DB] @PF ) }
               m::Own: Relational { AssociationMapping ( owner: [s::DB] @PC, cars: [s::DB] @PC ) }
             )
-            ###Connection
+            ###Sessions.Session
             RelationalDatabaseConnection m::Conn { type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime m::RT { mappings: [m::M]; connections: [ s::DB: [ c1: m::Conn ] ]; }
@@ -70,8 +70,8 @@ class NestedExistsCorrelationStampTest {
 
     /** Nul has a NULL id; the VW has a NULL owner key: under '=' they are not related. */
     private static List<String> rows(String query) throws Exception {
-        try (Connection c = TestBackends.platform().open()) {
-            try (Statement st = c.createStatement()) {
+        try (Sessions.Session c = TestBackends.platform().openSession()) {
+            try (Fixture st = Fixture.on(c)) {
                 st.execute("CREATE TABLE F (ID INTEGER, LEGAL VARCHAR)");
                 st.execute("INSERT INTO F VALUES (1, 'ACME'), (2, 'BETA')");
                 st.execute("CREATE TABLE P (ID INTEGER, FID INTEGER, NAME VARCHAR)");

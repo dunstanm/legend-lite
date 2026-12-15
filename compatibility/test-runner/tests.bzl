@@ -150,6 +150,8 @@ COMPAT_GUARD_SRCS = [
     "src/test/java/com/legend/SystemRawSqlLedgerTest.java",
     "src/test/java/com/legend/SystemSqlTextRatchetTest.java",
     "src/test/java/com/legend/SystemTerminalRowsFrozenTest.java",
+    # the tests that still hold JDBC, counted over the system (the serving path's phase 4, 2026-12-15)
+    "src/test/java/com/legend/SystemTestsHoldSessionsCensusTest.java",
     "src/test/java/com/legend/SystemTestLaneOrderGuardrailTest.java",
     "src/test/java/com/legend/SystemWriterCarriageGuardTest.java",
     # (SystemNativeCallStampGuardTest and core's NativeCallStampGuardTest: gone 2026-12-02 with their subject, the

@@ -5,7 +5,9 @@ package com.legend.integration;
 
 import com.legend.Compiler;
 import com.legend.compiler.element.ModelContext;
+import com.legend.exec.Sessions;
 import com.legend.executionplan.ExecutionPlan;
+import com.legend.testbackend.Fixture;
 import com.legend.testbackend.TestBackend;
 import com.legend.testbackend.TestBackends;
 import com.legend.testcases.PlanCases;
@@ -20,9 +22,6 @@ import org.junit.jupiter.api.TestMethodOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Connection;
-import java.sql.ResultSet;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -116,7 +115,7 @@ class TsScaleMeasureTest {
             + " SELECT count(*) AS n FROM s";
 
     private static TestBackend backend;
-    private static Connection session;
+    private static Sessions.Session session;
     private static ModelContext model;
     private static String prices;
     private static String symbol;
@@ -132,7 +131,7 @@ class TsScaleMeasureTest {
         String library = Files.readString(Runfile.property("timeseries.library"), StandardCharsets.UTF_8);
         long t0 = System.nanoTime();
         model = Compiler.compileModel(STORE + """
-                ###Connection
+                ###Sessions.Session
                 RelationalDatabaseConnection ts::Conn
                 {
                   store: ts::DB;
@@ -142,7 +141,7 @@ class TsScaleMeasureTest {
                 Runtime ts::RT { mappings: [ ]; connections: [ ts::DB: [ c: ts::Conn ] ]; }
                 """.formatted(backend.connectionBody()), library);
         System.out.printf("the model over the library: %d ms%n", (System.nanoTime() - t0) / 1_000_000);
-        session = backend.inProcess() ? backend.open() : backend.openWorkspace();
+        session = backend.inProcess() ? backend.openSession() : backend.openWorkspaceSession();
         List<com.legend.model.DatabaseDefinition.TableDefinition> tables = Compiler.parseModel(STORE).elements()
                 .stream().filter(e -> e instanceof com.legend.model.DatabaseDefinition)
                 .flatMap(e -> ((com.legend.model.DatabaseDefinition) e).tables().stream()).toList();
@@ -153,7 +152,7 @@ class TsScaleMeasureTest {
         symbol = dialect.storedName(pc.get(0).name(), pc.get(0).quoted());
         day = dialect.storedName(pc.get(1).name(), pc.get(1).quoted());
         close = dialect.storedName(pc.get(2).name(), pc.get(2).quoted());
-        try (Statement s = session.createStatement()) {
+        try (Fixture s = Fixture.on(session)) {
             for (com.legend.model.DatabaseDefinition.TableDefinition t : tables) {
                 s.execute(dialect.render(com.legend.setup.Ddl.createTable(t, null)));
             }
@@ -252,9 +251,9 @@ class TsScaleMeasureTest {
         long t = System.nanoTime();
         String rows;
         String ms;
-        try (Statement s = session.createStatement(); ResultSet r = s.executeQuery(sql)) {
+        try (Fixture s = Fixture.on(session); Fixture.Read r = s.read(sql)) {
             r.next();
-            rows = String.valueOf(r.getLong(1));
+            rows = String.valueOf(r.integer(1));
             ms = String.valueOf((System.nanoTime() - t) / 1_000_000);
         } catch (java.sql.SQLException e) {
             if (!timedOut(e)) {
@@ -270,20 +269,20 @@ class TsScaleMeasureTest {
      *  else its plan alone. */
     private static void explain(String name, String sql) throws Exception {
         EXPLAINED.append("== ").append(name).append("\n").append(sql).append("\n\n");
-        try (Statement s = session.createStatement()) {
+        try (Fixture s = Fixture.on(session)) {
             List<String> lines = new ArrayList<>();
-            try (ResultSet r = s.executeQuery("EXPLAIN (ANALYZE, BUFFERS) " + sql)) {
+            try (Fixture.Read r = s.read("EXPLAIN (ANALYZE, BUFFERS) " + sql)) {
                 while (r.next()) {
-                    lines.add(r.getString(1));
+                    lines.add(r.text(1));
                 }
             } catch (java.sql.SQLException e) {
                 if (!timedOut(e)) {
                     throw e;
                 }
                 lines.add("(past " + TIMEOUT + "s: the plan alone)");
-                try (ResultSet r = s.executeQuery("EXPLAIN " + sql)) {
+                try (Fixture.Read r = s.read("EXPLAIN " + sql)) {
                     while (r.next()) {
-                        lines.add(r.getString(1));
+                        lines.add(r.text(1));
                     }
                 }
             }
@@ -395,7 +394,7 @@ class TsScaleMeasureTest {
         }
         // the index the experts' form reads: (key, date)
         long t = System.nanoTime();
-        try (Statement s = session.createStatement()) {
+        try (Fixture s = Fixture.on(session)) {
             s.execute("SET statement_timeout = 0");
             s.execute("CREATE INDEX prices_symbol_day ON " + prices + " (" + symbol + ", " + day + ")");
             s.execute("ANALYZE " + prices);

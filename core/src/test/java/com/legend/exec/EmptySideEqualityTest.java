@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.legend.testbackend.TestBackends;
 import com.legend.testing.Lean;
 
-import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,7 +41,7 @@ class EmptySideEqualityTest {
             Database p::DB ( Table OPT (ID INTEGER PRIMARY KEY, NICK VARCHAR(20), N INTEGER) )
             ###Mapping
             Mapping p::M ( p::O: Relational { ~mainTable [p::DB] OPT id: OPT.ID, nick: OPT.NICK, n: OPT.N } )
-            ###Connection
+            ###Sessions.Session
             RelationalDatabaseConnection p::C { store: p::DB; type: %s;
                 specification: LocalH2 { testDataSetupCSV: 'default\\nOPT\\nID,NICK,N\\n1,a,1\\n2,,\\n'; };
                 auth: DefaultH2; }
@@ -127,7 +126,7 @@ class EmptySideEqualityTest {
                     // form for: refused there by name, before step 6 and after -- the database follow-up)
                     continue;
                 }
-                try (Connection connection = backend.open()) {
+                try (Sessions.Session connection = backend.openSession()) {
                     Lean.Result r = Lean.established(model, c.getKey(), "p::RT", connection);
                     if (!c.getValue().equals(r.rows())) {
                         wrong.add(backend.type() + ": " + c.getKey() + " -> " + r.rows());

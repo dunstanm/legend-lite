@@ -9,9 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
+import com.legend.exec.Sessions;
 import com.legend.testing.LaneFloor;
 import com.legend.testing.Program;
-import java.sql.Connection;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,7 +42,7 @@ class PlanHandleOnLitesTestDoorTest {
             ###Mapping
             Mapping model::EmployeeMapping
             ( model::Employee: Relational { ~mainTable [store::EmployeeDb] T_EMPLOYEE name: T_EMPLOYEE.NAME } )
-            ###Connection
+            ###Sessions.Session
             RelationalDatabaseConnection store::C { store: store::EmployeeDb; type: %s;
                 specification: LocalH2 {
                     testDataSetupCSV: 'default\\nT_EMPLOYEE\\nID,NAME\\n1,Ann\\n2,Bob\\n'; };
@@ -56,16 +56,16 @@ class PlanHandleOnLitesTestDoorTest {
             + "|model::Employee.all()->project([e|$e.name], ['col']), model::EmployeeMapping,"
             + " test::TestRuntime.runtimeValue, [])";
 
-    private Connection connection;
+    private Sessions.Session connection;
 
     @BeforeEach
     void setUp() throws Exception {
-        connection = LaneFloor.backend().open();
+        connection = LaneFloor.backend().openSession();
     }
 
     @AfterEach
     void tearDown() throws Exception {
-        if (connection != null && !connection.isClosed()) {
+        if (connection != null && !Sessions.closed(connection)) {
             connection.close();
         }
     }

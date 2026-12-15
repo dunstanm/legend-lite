@@ -3,14 +3,14 @@
 
 package com.legend.normalizer;
 
+import com.legend.exec.Sessions;
+import com.legend.testbackend.Fixture;
 import com.legend.testing.Lean;
 
 import com.legend.testbackend.TestBackends;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import java.sql.Connection;
-import java.sql.Statement;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -44,7 +44,7 @@ class AssociationViewJoinTest {
                 AssociationMapping ( b: [db::DB]@AB_J )
               }
             )
-            ###Connection
+            ###Sessions.Session
             RelationalDatabaseConnection db::DBDuckDB { store: db::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime my::RT { mappings: [my::M]; connections: [ db::DB: [ c0: db::DBDuckDB ] ]; }
@@ -53,8 +53,8 @@ class AssociationViewJoinTest {
     @Test
     @DisplayName("association joining through a view column navigates")
     void viewJoinNavigates() throws Exception {
-        try (Connection c = TestBackends.platform().open()) {
-            try (Statement st = c.createStatement()) {
+        try (Sessions.Session c = TestBackends.platform().openSession()) {
+            try (Fixture st = Fixture.on(c)) {
                 st.execute("CREATE TABLE TA (ID INTEGER)");
                 st.execute("CREATE TABLE TB (ID INTEGER, AID INTEGER)");
                 st.execute("INSERT INTO TA VALUES (1), (2)");
@@ -77,8 +77,8 @@ class AssociationViewJoinTest {
     @Test
     @DisplayName("view-mapped SOURCE keeps its frame columns (backing-view exemption)")
     void viewMappedSourceNavigates() throws Exception {
-        try (Connection c = TestBackends.platform().open()) {
-            try (Statement st = c.createStatement()) {
+        try (Sessions.Session c = TestBackends.platform().openSession()) {
+            try (Fixture st = Fixture.on(c)) {
                 st.execute("CREATE TABLE TA (ID INTEGER)");
                 st.execute("CREATE TABLE TB (ID INTEGER, AID INTEGER)");
                 st.execute("INSERT INTO TA VALUES (1), (2)");

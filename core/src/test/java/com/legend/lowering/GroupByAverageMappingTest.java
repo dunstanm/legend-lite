@@ -3,14 +3,14 @@
 
 package com.legend.lowering;
 
+import com.legend.exec.Sessions;
+import com.legend.testbackend.Fixture;
 import com.legend.testing.Lean;
 
 import com.legend.testbackend.TestBackends;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import java.sql.Connection;
-import java.sql.Statement;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -36,7 +36,7 @@ class GroupByAverageMappingTest {
                 avgQty: average(T.QTY)
               }
             )
-            ###Connection
+            ###Sessions.Session
             RelationalDatabaseConnection g::DBDuckDB { store: g::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime g::RT { mappings: [g::M]; connections: [ g::DB: [ c0: g::DBDuckDB ] ]; }
@@ -45,8 +45,8 @@ class GroupByAverageMappingTest {
     @Test
     @DisplayName("~groupBy average(COL) lowers and executes")
     void averageLowersAndExecutes() throws Exception {
-        try (Connection c = TestBackends.platform().open()) {
-            try (Statement st = c.createStatement()) {
+        try (Sessions.Session c = TestBackends.platform().openSession()) {
+            try (Fixture st = Fixture.on(c)) {
                 st.execute("CREATE TABLE T (K VARCHAR, QTY INTEGER)");
                 st.execute("INSERT INTO T VALUES ('a', 10), ('a', 20), ('b', 5)");
             }

@@ -12,12 +12,12 @@ import com.legend.Compiler;
 import com.legend.database.Databases;
 import com.legend.exec.PlanRunner;
 import com.legend.exec.PlanSessions;
+import com.legend.exec.Sessions;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.testbackend.StorelessRuntime;
 import com.legend.testbackend.TestBackends;
 import com.legend.testbackend.TestSessions;
 import com.legend.testcases.PlanRoundTrip;
-import java.sql.Connection;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -37,7 +37,7 @@ class ProductStatementsTest {
     private static final String WRITES = """
             ###Relational
             Database s::DB ( Table T ( ID INTEGER PRIMARY KEY, NAME VARCHAR(20) ) )
-            ###Connection
+            ###Sessions.Session
             RelationalDatabaseConnection s::Conn
             {
                 store: s::DB;
@@ -57,10 +57,10 @@ class ProductStatementsTest {
     }
 
     private static List<List<Object>> rows(ExecutionPlan plan) throws Exception {
-        try (Connection c = TestBackends.platform().open()) {
+        try (Sessions.Session c = TestBackends.platform().openSession()) {
             return com.legend.testing.PlanRows.of(plan, Map.of(), plan.sendsTheAnswer()
-                    ? PlanSessions.acquired(TestSessions.over(c), plan.answerSql().target())
-                    : PlanSessions.of(TestSessions.over(c)), java.util.UUID.randomUUID()).rows();
+                    ? PlanSessions.acquired(c, plan.answerSql().target())
+                    : PlanSessions.of(c), java.util.UUID.randomUUID()).rows();
         }
     }
 
@@ -319,7 +319,7 @@ class ProductStatementsTest {
         String model = """
                 ###Relational
                 Database s::DB ( Table T ( ID INTEGER PRIMARY KEY, TS TIMESTAMP ) )
-                ###Connection
+                ###Sessions.Session
                 RelationalDatabaseConnection s::Conn
                 {
                     store: s::DB;

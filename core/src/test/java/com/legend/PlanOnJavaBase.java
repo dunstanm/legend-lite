@@ -1,5 +1,7 @@
 package com.legend;
 
+import com.legend.exec.Sessions;
+
 /**
  * THE PLANNER RUNS ON java.base ALONE: parse, type, resolve, lower and render a query in a JVM whose only module is
  * {@code java.base} ({@code java.sql} absent). That is what a WASM or slim-runtime planner needs, and it is invisible
@@ -23,7 +25,7 @@ public final class PlanOnJavaBase {
                 ###Mapping
                 Mapping x::M ( *x::Firm: Relational { ~mainTable [x::DB] FIRM
                     name: [x::DB] FIRM.NAME, size: [x::DB] FIRM.SIZE } )
-                ###Connection
+                ###Sessions.Session
                 RelationalDatabaseConnection x::DBDuckDB { store: x::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
                 ###Runtime
                 Runtime x::RT { mappings: [x::M]; connections: [ x::DB: [ c0: x::DBDuckDB ] ]; }
@@ -41,7 +43,7 @@ public final class PlanOnJavaBase {
             String declared = """
                     ###Relational
                     Database x::DB ( Table FIRM (ID INTEGER PRIMARY KEY, NAME VARCHAR(32), SIZE INTEGER) )
-                    ###Connection
+                    ###Sessions.Session
                     RelationalDatabaseConnection x::Conn { store: x::DB; type: %s;
                       specification: DuckDB { }; auth: Test; }
                     ###Runtime

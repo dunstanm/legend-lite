@@ -7,6 +7,7 @@ import com.legend.Compiler;
 import com.legend.TypedQuery;
 
 import com.legend.database.Databases;
+import com.legend.exec.Sessions;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.model.ConnectionDefinition.DatabaseType;
 import com.legend.testcases.PlanCases;
@@ -18,11 +19,7 @@ import com.legend.testbackend.TestBackends;
 import org.junit.jupiter.api.Test;
 
 import java.io.StringWriter;
-import java.sql.Connection;
 import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -127,7 +124,7 @@ class PlanMakerTest {
                 ###Mapping
                 Mapping s::M ( *s::Item: Relational { ~mainTable [s::DB] T
                     id: [s::DB] T.ID, name: [s::DB] T.NAME, price: [s::DB] T.PRICE } )
-                ###Connection
+                ###Sessions.Session
                 RelationalDatabaseConnection s::Conn
                 {
                     store: s::DB;
@@ -320,7 +317,7 @@ class PlanMakerTest {
 
     /** {@link #aDoubleThatIsNoNumberPrintsAsPurePrintsIt} on {@code type}. */
     static void assertNoNumberPrintsAsPure(DatabaseType type) throws Exception {
-        try (Connection c = fresh(type)) {
+        try (Sessions.Session c = fresh(type)) {
             assertEquals("value\r\nNaN\r\n",
                     PlanCases.write(plan(type, "|'NaN'->parseFloat()", Written.CSV), c, java.util.Map.of(),
                             Written.CSV::writer),
@@ -367,8 +364,8 @@ class PlanMakerTest {
         ExecutionPlan.Target served = target(typed.projectPlan("m::RT"));
         assertTrue(served.database() instanceof ExecutionPlan.Database.Platform q
                 && q.project() != null && served.loads().isEmpty(), String.valueOf(served));
-        try (Connection today = TestBackends.platform().open();
-             Connection planned = TestBackends.platform().open()) {
+        try (Sessions.Session today = TestBackends.platform().openSession();
+             Sessions.Session planned = TestBackends.platform().openSession()) {
             StringWriter out = new StringWriter();
             assertEquals(PlanCases.today(model, query, "m::RT", today, Written.JSON),
                     PlanCases.write(plan, planned, java.util.Map.of(), Written.JSON::writer));
@@ -383,7 +380,7 @@ class PlanMakerTest {
                 ###Runtime
                 Runtime s::RT { mappings: [s::M]; connections: [ s::DB: [ c1: s::Conn ] ]; }
                 """, """
-                ###Connection
+                ###Sessions.Session
                 RelationalDatabaseConnection s::Other { store: s::DB2; type: H2; specification: LocalH2 { }; auth: DefaultH2; }
                 ###Relational
                 Database s::DB2 ( Table U ( ID INTEGER PRIMARY KEY ) )
@@ -502,7 +499,7 @@ class PlanMakerTest {
             assertTrue(typed.root() instanceof ExecutionPlan.Keyed, type + ": a keyed typed plan");
             com.legend.testcases.PlanRoundTrip.assertRoundTrips(typed, query);
             for (Written output : List.of(Written.CSV, Written.JSON)) {
-                try (Connection c = fresh(type)) {
+                try (Sessions.Session c = fresh(type)) {
                     assertEquals(output == Written.CSV
                             ? "city,2000__|__newCol,2011__|__newCol\r\nNYC,15,5\r\nSAN,3,2\r\n" : json,
                             PlanCases.write(typed, c, java.util.Map.of(), output::writer), type + " " + output);
@@ -514,7 +511,7 @@ class PlanMakerTest {
         String statics = TREES + "->pivot(~year, [2000, 2011], ~newCol : x | $x.treePlanted : y | $y->plus())"
                 + "->sort(~city->ascending())";
         String model = model(Databases.PLATFORM.name());
-        try (Connection c = fresh(Databases.PLATFORM)) {
+        try (Sessions.Session c = fresh(Databases.PLATFORM)) {
             ExecutionPlan typed = Compiler.query(Compiler.compileModel(model), statics).executionPlan("s::RT");
             assertEquals("city,2000__|__newCol,2011__|__newCol\r\nNYC,15,5\r\nSAN,3,2\r\n",
                     PlanCases.write(typed, c, java.util.Map.of(), Written.CSV::writer));
@@ -553,7 +550,7 @@ class PlanMakerTest {
                 + "->pivot(~[year], ~['newCol' : x | $x.treePlanted : y | $y->plus()])";
         for (DatabaseType type : IN_PROCESS) {
             ExecutionPlan plan = Compiler.query(Compiler.compileModel(model(type.name())), empty).executionPlan("s::RT");
-            try (Connection c = fresh(type)) {
+            try (Sessions.Session c = fresh(type)) {
                 assertEquals("city\r\n", csv(plan, c), type.name());
             }
         }
@@ -578,10 +575,10 @@ class PlanMakerTest {
             assertEquals(sequence, com.legend.executionplan.PlanJson.read(com.legend.executionplan.PlanJson.write(sequence)),
                     type + ": the sequence read back");
             String expected;
-            try (Connection c = fresh(type)) {
+            try (Sessions.Session c = fresh(type)) {
                 expected = csv(root, c);
             }
-            try (Connection c = fresh(type)) {
+            try (Sessions.Session c = fresh(type)) {
                 assertEquals(expected, csv(sequence, c), type + ": the keyed step's answer");
             }
         }
@@ -592,10 +589,10 @@ class PlanMakerTest {
         ExecutionPlan sequence = ExecutionPlan.reading(List.of(), new ExecutionPlan.Sequence(List.of(
                 new ExecutionPlan.Check(ExecutionPlan.Sql.of("SELECT 1", keyed.keys().target())), keyed)));
         String expected;
-        try (Connection c = fresh(Databases.PLATFORM)) {
+        try (Sessions.Session c = fresh(Databases.PLATFORM)) {
             expected = csv(root, c);
         }
-        try (Connection c = fresh(Databases.PLATFORM)) {
+        try (Sessions.Session c = fresh(Databases.PLATFORM)) {
             assertEquals(expected, csv(sequence, c), "a check, then the keyed step");
         }
     }
@@ -624,7 +621,7 @@ class PlanMakerTest {
     void aPivotOverAnExpressionAndACastOverADynamicPivotAnswerAsTheEngine() throws Exception {
         String model = model(Databases.PLATFORM.name());
         var ctx = Compiler.compileModel(model);
-        try (Connection c = fresh(Databases.PLATFORM)) {
+        try (Sessions.Session c = fresh(Databases.PLATFORM)) {
             String expression = TREES_PCT + "->pivot(~[year], ~[sum: x | $x.treePlanted->toOne() * $x.coefficient->toOne()"
                     + " : y | $y->plus(), count: x | 1 : y | $y->plus()])->sort(~city->ascending())";
             assertEquals("city,country,2000__|__sum,2000__|__count,2011__|__sum,2011__|__count,2012__|__sum,"
@@ -661,7 +658,7 @@ class PlanMakerTest {
         String query = TREES_4 + "->pivot(~[year], ~[newCol: x | $x.treePlanted : y | $y->plus()])" + cast
                 + "->sort(~city->ascending())";
         String expected;
-        try (Connection c = fresh(Databases.PLATFORM)) {
+        try (Sessions.Session c = fresh(Databases.PLATFORM)) {
             ExecutionPlan dynamic = Compiler.query(Compiler.compileModel(model(Databases.PLATFORM.name())), query)
                     .executionPlan("s::RT");
             assertTrue(dynamic.answerSql().statement().contains("PIVOT"), "the platform's dynamic form");
@@ -685,7 +682,7 @@ class PlanMakerTest {
             assertFalse(statement.contains("PIVOT"), type + ": " + statement);
             assertTrue(statement.contains("CASE WHEN") && statement.contains("= 2011") && statement.contains("= 2012"),
                     type + ": " + statement);
-            try (Connection c = fresh(type)) {
+            try (Sessions.Session c = fresh(type)) {
                 assertEquals(expected, csv(plan, c), type.name());
             }
         }
@@ -916,7 +913,7 @@ class PlanMakerTest {
     }
 
     /** {@code plan}'s typed answer on {@code c} (its setup run first), written as lite's CSV. */
-    private static String csv(ExecutionPlan plan, Connection c) throws java.io.IOException {
+    private static String csv(ExecutionPlan plan, Sessions.Session c) throws java.io.IOException {
         return PlanCases.write(plan, c, java.util.Map.of(), Written.CSV::writer);
     }
 
@@ -969,7 +966,7 @@ class PlanMakerTest {
             String what) throws Exception {
         TypedQuery parameterised = Compiler.query(Compiler.compileModel(model), withParameters);
         ExecutionPlan plan = parameterised.executionPlan("s::RT");
-        try (Connection today = fresh(type); Connection planned = fresh(type)) {
+        try (Sessions.Session today = fresh(type); Sessions.Session planned = fresh(type)) {
             var ctx = Compiler.compileModel(model);
             var dialect = Databases.dialect(type);
             // the declared test data: today's door establishes its target's loads on the session it acquires (the M1
@@ -981,7 +978,7 @@ class PlanMakerTest {
         }
     }
 
-    private static Connection fresh(DatabaseType type) throws SQLException {
-        return TestBackends.of(type).open();
+    private static Sessions.Session fresh(DatabaseType type) {
+        return TestBackends.of(type).openSession();
     }
 }

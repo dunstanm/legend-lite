@@ -157,6 +157,10 @@ WATCHED = {
     "compatibility/test-runner/src/test/java/com/legend/SystemTerminalRowsFrozenTest.java": ["TERMINAL"],
     # (SystemCompatSpellingGuardTest.REGISTER is this list by name)
     "test-runner/src/test/java/com/legend/TestRunnerSpellingRows.java": ["REGISTER"],
+    # the tests that still hold JDBC, by test tree (the serving path's tests' contract, phase 4, 2026-12-15): a pin
+    # raised admits a new test file on a java.sql.Connection
+    "core/src/test/java/com/legend/TestsHoldSessionsCensusTest.java": ["HOLDING"],
+    "compatibility/test-runner/src/test/java/com/legend/SystemTestsHoldSessionsCensusTest.java": ["HOLDING"],
 }
 
 # THE GROW-ONLY PINS (the review of C.13-CI, S5, 2026-11-18): vocabularies EdgeSeparationTest.found() flags by
