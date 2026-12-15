@@ -1,6 +1,8 @@
 # The lean #TS SQL: three jobs, one home each, and the three rules the hand versions follow (2026-12-15)
 
-**Signed off:** Not yet signed off.
+**Signed off:** the user, 2026-12-15: "Let's go", answering "Do you sign off the design in PR #297 as written, so the
+spikes and the four no-SQL-change cleanup steps can start?". With it: "Let's make sure are execute expertly, and have
+really nice and fast and simple implementation".
 
 Asked for by the user, 2026-12-15: "Come up with a sane design and plan for this that is expert and simple and
 performant please", and "Write it up, with spikes if we need more homework instead of guessing". The plan, its spikes

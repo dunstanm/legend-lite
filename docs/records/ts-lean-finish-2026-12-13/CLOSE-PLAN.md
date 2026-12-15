@@ -1,8 +1,8 @@
 # The plan to close the lean #TS SQL program (2026-12-15)
 
-**Status:** drafted for the user's review, 2026-12-15. Nothing in it has started; no product code changes before the
-design it builds (`docs/designs/2026-12-15-ts-lean-sql-three-homes.md`) is signed off. Once signed off, it replaces
-the rest of the burndown's steps (`BURNDOWN.md`: C4, what is left of C5, and C6's place in the order).
+**Status:** signed off with its design (`docs/designs/2026-12-15-ts-lean-sql-three-homes.md`) by the user, 2026-12-15:
+"Let's go". Started the same day. It replaces the rest of the burndown's steps (`BURNDOWN.md`: C4, what is left of
+C5, and C6's place in the order).
 
 The user, 2026-12-15: "Write it up, with spikes if we need more homework instead of guessing".
 

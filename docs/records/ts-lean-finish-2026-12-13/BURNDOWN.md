@@ -100,10 +100,10 @@ beyond it, is not merged; its finding is written here instead.
 | — | **the window filter (#290), finished** (the user, 2026-12-14: "fix 290 before we lock c6 in case we have to make bigger changes in 290 that impact TS") | legend-engine's edition across a user function call; it changes no #TS statement's SQL today (432 gallery and 60 documents and island files, byte for byte) | lands before C6 |
 | C6 | **the size guard for #TS** | the gallery's and documents' statements added to `//core:lean_sql_baseline_test`, shrink-only, so no later change grows them unnoticed. Today it measures none of them | holds every step above |
 
-**2026-12-15: what is left of these steps, replaced once the user signs off.** C1, C2 and C3 are merged; C4 was never
-done; #292 (C5's ramp check) failed its audit. The cut of 2026-12-15 (`cut-2026-12-15.tsv`: every statement at the
-start and today) and the plan for the rest are `CLOSE-PLAN.md`. It replaces C4 to C6 above once its design
-(`docs/designs/2026-12-15-ts-lean-sql-three-homes.md`) is signed off; until then this table stands.
+**2026-12-15: what is left of these steps, replaced.** C1, C2 and C3 are merged; C4 was never done; #292 (C5's ramp
+check) failed its audit. The cut of 2026-12-15 (`cut-2026-12-15.tsv`: every statement at the start and today) and the
+plan for the rest are `CLOSE-PLAN.md`, which replaces C4 to C6 above: its design
+(`docs/designs/2026-12-15-ts-lean-sql-three-homes.md`) was signed off by the user that day ("Let's go").
 
 ## Done
 
