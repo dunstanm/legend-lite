@@ -87,6 +87,81 @@ public final class Fixture implements AutoCloseable {
         return out;
     }
 
+    /**
+     * {@code sql}, a write, sent with one of {@code values} bound at each of its placeholders, in order, as exec binds
+     * a plan's one value ({@link Statements#update}: a date or a date-time as the session's driver takes one): the
+     * count of rows the database says it wrote. A typed fixture call, where JDBC prepared a statement and set its
+     * values. A value is a whole number, a floating one, a decimal, a truth, a text, a date or a date-time; no value
+     * is written NULL in the statement, never bound.
+     */
+    public long write(String sql, Object... values) {
+        try (var run = RunScope.enter()) {
+            Statements statements = session.statements();
+            statements.check(target());
+            return statements.update(Unplanned.sql(sql), slots(values), bound(values));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** {@link #read(String)} with one of {@code values} bound at each of {@code sql}'s placeholders, in order, as
+     *  {@link #write} binds them. */
+    public Read readBound(String sql, Object... values) {
+        List<String> labels = new ArrayList<>();
+        List<List<Object>> rows = new ArrayList<>();
+        try (var run = RunScope.enter()) {
+            Statements statements = session.statements();
+            statements.check(target());
+            statements.reportedRows(Unplanned.sql(sql), slots(values), bound(values), columns -> {
+                for (ExecutionPlan.Column column : columns) {
+                    labels.add(column.name());
+                }
+            }, cells -> rows.add(java.util.Collections.unmodifiableList(new ArrayList<>(cells))));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return new Read(sql, List.copyOf(labels), java.util.Collections.unmodifiableList(rows));
+    }
+
+    /** A placeholder for each of {@code values}, in order: one value bound as it is, its null type its kind's (never
+     *  used: no value is bound absent). A kind no rule names is refused by name. */
+    private static List<ExecutionPlan.Slot> slots(Object[] values) {
+        List<ExecutionPlan.Slot> slots = new ArrayList<>(values.length);
+        for (int i = 0; i < values.length; i++) {
+            Object v = values[i];
+            String kind;
+            if (v instanceof Integer || v instanceof Long) {
+                kind = "BIGINT";
+            } else if (v instanceof Double) {
+                kind = "DOUBLE";
+            } else if (v instanceof java.math.BigDecimal) {
+                kind = "DECIMAL";
+            } else if (v instanceof Boolean) {
+                kind = "BOOLEAN";
+            } else if (v instanceof String) {
+                kind = "VARCHAR";
+            } else if (v instanceof java.time.LocalDate) {
+                kind = "DATE";
+            } else if (v instanceof java.time.LocalDateTime) {
+                kind = "TIMESTAMP";
+            } else {
+                throw new IllegalArgumentException("a fixture binds a whole number, a floating one, a decimal, a truth,"
+                        + " a text, a date or a date-time, never " + (v == null ? "no value (write NULL in the"
+                        + " statement)" : "a " + v.getClass().getName()));
+            }
+            slots.add(new ExecutionPlan.Slot("p" + (i + 1), new ExecutionPlan.Binding.One(kind, null)));
+        }
+        return slots;
+    }
+
+    private static List<com.legend.exec.PlanParameters.Checked> bound(Object[] values) {
+        List<com.legend.exec.PlanParameters.Checked> out = new ArrayList<>(values.length);
+        for (Object v : values) {
+            out.add(new com.legend.exec.PlanParameters.One(v));
+        }
+        return out;
+    }
+
     /** {@link #execute(String)}, each of {@code statements} in order. */
     public void executeAll(String... statements) {
         for (String sql : statements) {
@@ -115,6 +190,18 @@ public final class Fixture implements AutoCloseable {
             }
         }
         return labels;
+    }
+
+    /** The type the database itself reports for each column {@code sql} would answer, by the column's label, in
+     *  order ({@link Statements#describe}, as {@link #labels}): what a result's decoder sees. */
+    public java.util.Map<String, String> reportedTypes(String sql) {
+        java.util.Map<String, String> types = new java.util.LinkedHashMap<>();
+        try (var run = RunScope.enter()) {
+            for (Statements.Reported column : session.statements().describe(Unplanned.sql(sql))) {
+                types.put(column.name(), column.driverType());
+            }
+        }
+        return types;
     }
 
     /** {@link #read(String)} of a statement minted with its sites ({@link Unplanned#sql(String, List)}): a token it
@@ -146,6 +233,13 @@ public final class Fixture implements AutoCloseable {
      * other is refused by name. The columns are labelled by their place ({@code c1}, {@code c2}, ...).
      */
     public Read readAs(String sql, String... kinds) {
+        return readBoundAs(sql, List.of(kinds));
+    }
+
+    /** {@link #readAs} with one of {@code values} bound at each of {@code sql}'s placeholders, in order, as
+     *  {@link #write} binds them. */
+    public Read readBoundAs(String sql, List<String> kindsNamed, Object... values) {
+        String[] kinds = kindsNamed.toArray(new String[0]);
         List<ExecutionPlan.Column> declared = new ArrayList<>();
         List<String> labels = new ArrayList<>();
         for (int i = 0; i < kinds.length; i++) {
@@ -165,12 +259,43 @@ public final class Fixture implements AutoCloseable {
         try (var run = RunScope.enter()) {
             Statements statements = session.statements();
             statements.check(target());
-            statements.rows(Unplanned.sql(sql), List.of(), List.of(), declared,
+            statements.rows(Unplanned.sql(sql), slots(values), bound(values), declared,
                     cells -> rows.add(java.util.Collections.unmodifiableList(new ArrayList<>(cells))));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
         return new Read(sql, List.copyOf(labels), java.util.Collections.unmodifiableList(rows));
+    }
+
+    /**
+     * {@code sql}'s answer AS THE DATABASE'S OWN TEXT: every row, each cell the text its driver gives for it (no value
+     * a null), whatever its type. A typed fixture call that names every column a String ({@link #readAs}), its
+     * columns counted from the statement as the database describes it ({@link #labels}: a statement with a
+     * placeholder is not described whole before its values are bound, so this read binds none). For a test of the
+     * SQL itself (a dialect's statement is valid on its engine and answers these rows), which reads a HUGEINT sum, a
+     * list or a JSON as it is written and names no type for it.
+     */
+    public List<List<String>> texts(String sql) {
+        List<ExecutionPlan.Column> declared = new ArrayList<>();
+        for (String label : labels(sql)) {
+            declared.add(new ExecutionPlan.Column(label, "String", new ExecutionPlan.Multiplicity(0, 1), "VARCHAR", null,
+                    null));
+        }
+        List<List<String>> rows = new ArrayList<>();
+        try (var run = RunScope.enter()) {
+            Statements statements = session.statements();
+            statements.check(target());
+            statements.rows(Unplanned.sql(sql), List.of(), List.of(), declared, cells -> {
+                List<String> row = new ArrayList<>(cells.size());
+                for (Object cell : cells) {
+                    row.add((String) cell);
+                }
+                rows.add(java.util.Collections.unmodifiableList(row));
+            });
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return java.util.Collections.unmodifiableList(rows);
     }
 
     /** {@code sql}'s rows ({@link #read}), each its typed cells. */

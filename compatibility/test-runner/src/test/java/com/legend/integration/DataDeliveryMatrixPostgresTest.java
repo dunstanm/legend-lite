@@ -75,7 +75,7 @@ class DataDeliveryMatrixPostgresTest {
     @Test
     void aPayloadReadsBack() throws Exception {
         try (Sessions.Session c = DeliveryFixtures.session(DatabaseType.Postgres)) {
-            JsonPayloadFormsTest.assertReadsBack(DatabaseType.Postgres, com.legend.testbackend.TestSessions.connectionOf(c));
+            JsonPayloadFormsTest.assertReadsBack(DatabaseType.Postgres, c);
         }
     }
 }

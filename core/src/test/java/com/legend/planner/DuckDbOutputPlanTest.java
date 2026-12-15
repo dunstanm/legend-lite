@@ -32,7 +32,8 @@ class DuckDbOutputPlanTest {
 
     /** The box's one table, as its fixture makes it. */
     private static Sessions.Session withTrades() {
-        Sessions.Session c = com.legend.testbackend.TestBackends.platform().openSession();
+        Sessions.Session c = com.legend.testbackend.TestBackends.bare(
+                com.legend.model.ConnectionDefinition.DatabaseType.DuckDB);
         try (Fixture s = Fixture.on(c)) {
             s.execute("CREATE TABLE trades (id INTEGER, desk VARCHAR, amount DECIMAL(10,2), day DATE)");
             s.execute("INSERT INTO trades VALUES (1, 'FX', 10.50, DATE '2024-01-01'),"

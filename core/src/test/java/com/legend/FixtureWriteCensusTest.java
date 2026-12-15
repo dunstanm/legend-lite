@@ -105,8 +105,11 @@ class FixtureWriteCensusTest {
      *  the lean SQL's finishing plan, step 2): KnownConditionsTest's one INSERT, the island's EMP table on every
      *  in-process database. 953 -> 942 (2026-12-15, the serving path's phase 4, the tests' contract, PR #314): eleven
      *  literal INSERTs went, the #TS tests' seeds (10) and the IQ parity corpus's (1), each a typed fixture load on
-     *  the test's session now (testbackend.Fixture.load, the product's own row load). */
-    private static final int CEILING = 942;
+     *  the test's session now (testbackend.Fixture.load, the product's own row load). 942 -> 939 (2026-12-15, the
+     *  same PR's ninth move): SqliteIsoCheckTest's one bound row is exec's own bind on the test's session
+     *  (testbackend.Fixture.write), and FrameQuotedColumnTest's two statements (the system census's row) are sent
+     *  through its session's fixture (testbackend.Fixture.executeAll). */
+    private static final int CEILING = 939;
 
     /** Each file's literal write sends (2026-11-11, B2c: the baseline as measured). */
     private static final Map<String, Integer> PINNED = Map.ofEntries(
@@ -261,9 +264,9 @@ class FixtureWriteCensusTest {
             // load (testbackend.Fixture.load), no literal INSERT of the test's own
             Map.entry("core/src/test/java/com/legend/integration/TsScaleMeasureTest.java", 5),
             Map.entry("core/src/test/java/com/legend/sql/dialect/SelectLayersTest.java", 2),
-            // + 2026-12-06, the setup-SQL build's part 10 (the orchestrator's ruling on SQLite's ISO check): one row
-            // bound as exec binds a date-time on SQLite, the refusal it holds; the total unchanged (TsIslandTest 4 -> 3)
-            Map.entry("core/src/test/java/com/legend/sql/dialect/SqliteIsoCheckTest.java", 1),
+            // (sql/dialect/SqliteIsoCheckTest.java, 1 since the setup-SQL build's part 10, 2026-12-06: 0 since
+            // 2026-12-15, PR #314, the tests' contract -- its one row is bound by exec itself now, a typed fixture
+            // write on the test's session, testbackend.Fixture.write)
             Map.entry("core/src/test/java/com/legend/sql/dialect/SharedRelationsInPlaceTest.java", 2),
             Map.entry("core/src/test/java/com/legend/testbackend/ClickHouseBackend.java", 2),
             Map.entry("core/src/test/java/com/legend/testbackend/SnowflakeBackend.java", 3));

@@ -137,7 +137,8 @@ class DuckDbSynthesizeTest {
     void theDemoTableIsFilledWithTwoHundredThousandRows() throws Exception {
         int n = 200_000;
         ExecutionPlan plan = plan(TRADES, "trades::DB", "TRADES", n, tradeKnobs());
-        try (Sessions.Session c = com.legend.testbackend.TestBackends.platform().openSession()) {
+        try (Sessions.Session c = com.legend.testbackend.TestBackends.bare(
+                com.legend.model.ConnectionDefinition.DatabaseType.DuckDB)) {
             try (Fixture s = Fixture.on(c)) {
                 for (ExecutionPlan.LoadStep step : load(plan).steps()) {
                     s.execute(((ExecutionPlan.LoadStep.Statement) step).sql());

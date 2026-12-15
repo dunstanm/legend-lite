@@ -82,8 +82,7 @@ class DataSourceServersTest {
         for (DatabaseType type : java.util.List.of(DatabaseType.MariaDB, DatabaseType.MySQL, DatabaseType.Trino,
                 DatabaseType.ClickHouse)) {
             try (Sessions.Session c = TestBackends.of(type).openSession()) {
-                com.legend.integration.JsonPayloadFormsTest.assertReadsBack(type,
-                        com.legend.testbackend.TestSessions.connectionOf(c));
+                com.legend.integration.JsonPayloadFormsTest.assertReadsBack(type, c);
             }
         }
     }
