@@ -24,7 +24,6 @@ import com.legend.testbackend.TestBackends;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -553,7 +552,6 @@ public final class MinimalCorpus {
      * recorder with the session's seed ledger, and the text-decided census —
      * everything the harness adds to a run, and nothing it judges. */
     private final class CorpusObserver implements TestObserver {
-        private @com.legend.base.Nullable Connection mirrorConn;
         /** The session's non-query statements so far — the referee's seed
          * ledger prefix for every later test of the session. */
         private final List<com.legend.compat.RawLedger.Raw> seedLedger = new ArrayList<>();
@@ -581,11 +579,10 @@ public final class MinimalCorpus {
             // the referee's mirror replays goldens beside the session (every lane's: none is the referee's own)
             if (com.legend.harness.RefereeVerify.ready()) {
                 try {
-                    mirrorConn = com.legend.testbackend.RefereeBackend.instance().openReferee("c2Mirror" + MIRROR_IDS.getAndIncrement());
+                    com.legend.harness.ReplayReferee.mirrorBegin("c2Mirror" + MIRROR_IDS.getAndIncrement());
                 } catch (SQLException e) {
                     throw new com.legend.error.DataError(String.valueOf(e.getMessage()), e);
                 }
-                com.legend.harness.ReplayReferee.mirrorBegin(mirrorConn);
             }
             seedLedger.clear();
         }
@@ -593,14 +590,6 @@ public final class MinimalCorpus {
         @Override
         public void sessionEnding() {
             com.legend.harness.ReplayReferee.mirrorEnd();
-            if (mirrorConn != null) {
-                try {
-                    mirrorConn.close();
-                } catch (SQLException ignored) {
-                    // a mirror that fails to close cannot poison the next
-                }
-            }
-            mirrorConn = null;
         }
 
         @Override
@@ -634,9 +623,9 @@ public final class MinimalCorpus {
 
         @Override
         public void bodyStarting(com.legend.exec.Sessions.Session conn, boolean effectful) {
-            // the harness's own referee brackets the attempt on the driver's connection: the session's, asked for it
+            // the harness's own referee brackets the attempt on the body's session
             try {
-                mark = effectful ? java.util.Objects.requireNonNull(referee).beginAttempt(com.legend.testbackend.TestSessions.connectionOf(conn)) : null;
+                mark = effectful ? java.util.Objects.requireNonNull(referee).beginAttempt(conn) : null;
             } catch (SQLException e) {
                 throw new com.legend.error.DataError(String.valueOf(e.getMessage()), e);
             }
@@ -648,7 +637,7 @@ public final class MinimalCorpus {
             // leaves too — kept whether or not the body adjudicated anything
             if (effectful) {
                 try {
-                    com.legend.harness.ReplayReferee.commitAttempt(com.legend.testbackend.TestSessions.connectionOf(conn));
+                    com.legend.harness.ReplayReferee.commitAttempt(conn);
                 } catch (SQLException e) {
                     throw new com.legend.error.DataError(String.valueOf(e.getMessage()), e);
                 }
@@ -660,7 +649,7 @@ public final class MinimalCorpus {
         public void bodyFailed(com.legend.exec.Sessions.Session conn, boolean effectful) {
             if (effectful && mark != null) {
                 try {
-                    java.util.Objects.requireNonNull(referee).rollbackAttempt(com.legend.testbackend.TestSessions.connectionOf(conn), mark);
+                    java.util.Objects.requireNonNull(referee).rollbackAttempt(conn, mark);
                 } catch (SQLException e) {
                     throw new com.legend.error.DataError(String.valueOf(e.getMessage()), e);
                 }

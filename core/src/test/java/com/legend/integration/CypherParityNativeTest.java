@@ -91,22 +91,10 @@ class CypherParityNativeTest {
                 }
 
                 @Override
-                public List<List<Object>> query(String sql) throws Exception {
-                    List<List<Object>> rows = new ArrayList<>();
-                    // (the harness reads the store's typed columns as the driver's own objects: a date, a time,
-                    // a JSON value -- on the connection beneath the lane's session)
-                    try (java.sql.Statement s = com.legend.testbackend.TestSessions.connectionOf(session).createStatement();
-                            java.sql.ResultSet rs = s.executeQuery(sql)) {
-                        int n = rs.getMetaData().getColumnCount();
-                        while (rs.next()) {
-                            List<Object> row = new ArrayList<>();
-                            for (int i = 1; i <= n; i++) {
-                                row.add(rs.getObject(i));
-                            }
-                            rows.add(row);
-                        }
+                public List<List<Object>> query(String sql, String... kinds) throws Exception {
+                    try (com.legend.testbackend.Fixture s = com.legend.testbackend.Fixture.on(session)) {
+                        return s.readAs(sql, kinds).rows();
                     }
-                    return rows;
                 }
             }, problems, CypherGraph.Realization.NATIVE);
         }

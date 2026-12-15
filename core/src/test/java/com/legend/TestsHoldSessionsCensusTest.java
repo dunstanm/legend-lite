@@ -104,11 +104,15 @@ class TestsHoldSessionsCensusTest {
      *  fixture statements and read their own rows): the core's 273 to 29, PCT's 2, the corpus's 3. With the lists
      *  named (phase 4.4, the same day) the pins count what is outside them: the core's 3 (the Cypher native lane's
      *  read of its store, the streaming test's row counter, the cloud identifier probe), PCT's 0 (its lane backend
-     *  and channel B hold sessions), the corpus's 1 (the harness that hands the body's connection to the referee). */
+     *  and channel B hold sessions), the corpus's 1 (the harness that hands the body's connection to the referee).
+     *  2026-12-15, the twelfth move: the core's 3 to 1 (the Cypher native lane reads its store by the session's typed
+     *  read, its dates, times and JSON as the database's text; the cloud identifier probe reads the answer's labels
+     *  from the session), the corpus's 1 to 0 (the referee opens its own mirror and brackets the attempt on the
+     *  body's session). What is left is the recorders, which wait on exec's record of a run. */
     private static final Map<String, Integer> HOLDING = Map.of(
-            "core/src/test/java", 3,
+            "core/src/test/java", 1,
             "pct/src/test", 0,
-            "spec/src", 1);
+            "spec/src", 0);
 
     /** The files named as holding JDBC by design, as this run reads them: the implementation's tests and the
      *  referees of the trees this guard counts (compatibility's guard target adds the test runner's). */
