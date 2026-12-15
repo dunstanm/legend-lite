@@ -196,8 +196,9 @@ what it rests on. And:
   identity is never lent to another (a test); no blocking call outside the one wait (the guard).
 - **Phase 4:** every test's answer unchanged (CI green; the PCT and corpus rosters unmoved); the count at 0 and its
   guard on; the helpers run on H2 and DuckDB alike.
-- **Phase 5:** every answer unchanged but as D20 rules; the scorecard's allocation rows fall and their pins move down; speed reported
-  against the floor, on DuckDB and on one server database; nothing reads a row at a time (the old door deleted).
+- **Phase 5:** every answer unchanged but as D20 rules; the scorecard's allocation rows fall and their pins move down;
+  speed reported against the floor, on DuckDB and on one server database; nothing reads a row at a time (the old door
+  deleted).
 - **Phase 6:** PCT, the corpus and core's tests unchanged on DuckDB; a late failure ends as an error; one request
   within 2 times its floor; memory flat for an unsorted read; no product class opens DuckDB by JDBC (a guard).
 

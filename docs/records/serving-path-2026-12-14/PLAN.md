@@ -147,8 +147,8 @@ names the last audit that judged the piece, its verdict and its effort.
 - **5.3** The writers read columns: `ArrowWriter` frames them, converting where a column's width or unit is not the
   answer's (V9); JSON, TDS JSON and CSV by typed reads (JSON once #259 has landed).
 - **5.4** The reader a row at a time deleted (`Statements.Cells`, `Batcher`'s row): no second road kept.
-- **Done:** every answer unchanged but as D20 rules (V9); the allocation rows fall and their pins move down; speed reported against the
-  floor on DuckDB and on one server database; an audit passed.
+- **Done:** every answer unchanged but as D20 rules (V9); the allocation rows fall and their pins move down; speed
+  reported against the floor on DuckDB and on one server database; an audit passed.
 
 ### Phase 6. DuckDB through its C library, beneath the contract
 
