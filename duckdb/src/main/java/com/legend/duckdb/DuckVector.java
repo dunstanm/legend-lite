@@ -96,6 +96,32 @@ public final class DuckVector {
         return data.get(JAVA_LONG_UNALIGNED, 16L * row + 8);
     }
 
+    /** An INTERVAL as DuckDB writes it ({@code duckdb_get_varchar} of the value: the text its JDBC driver handed). */
+    public String intervalText(int row) {
+        Duck d = Duck.api();
+        try (java.lang.foreign.Arena a = java.lang.foreign.Arena.ofConfined()) {
+            MemorySegment in = a.allocate(Duck.INTERVAL);
+            in.set(java.lang.foreign.ValueLayout.JAVA_INT, 0, intervalMonths(row));
+            in.set(java.lang.foreign.ValueLayout.JAVA_INT, 4, intervalDays(row));
+            in.set(java.lang.foreign.ValueLayout.JAVA_LONG, 8, intervalMicros(row));
+            MemorySegment value = (MemorySegment) d.createInterval.invokeExact(in);
+            try {
+                return d.owned((MemorySegment) d.getVarchar.invokeExact(value));
+            } finally {
+                MemorySegment p = a.allocate(ADDRESS);
+                p.set(ADDRESS, 0, value);
+                d.destroyValue.invokeExact(p);
+            }
+        } catch (Throwable t) {
+            throw Duck.fail(t);
+        }
+    }
+
+    /** A UUID: a 128-bit integer whose top bit DuckDB flips so they sort as text does (as its JDBC driver read it). */
+    public java.util.UUID getUuid(int row) {
+        return new java.util.UUID(getUpper(row) ^ Long.MIN_VALUE, getLower(row));
+    }
+
     /** A text's (or a blob's) bytes: a {@code duckdb_string_t}, at most 12 bytes inlined, else a pointer to them. */
     public byte[] getBytes(int row) {
         long at = 16L * row;

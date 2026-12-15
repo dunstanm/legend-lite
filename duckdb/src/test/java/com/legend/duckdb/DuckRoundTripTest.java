@@ -29,7 +29,7 @@ class DuckRoundTripTest {
 
     @BeforeAll
     static void load() {
-        Duck.load(Runfile.property("legend.duckdb.library"));
+        Duck.load(Runfile.property("legend.duckdb.library.rlocation"));
     }
 
     private static List<List<Object>> rows(DuckResult result) throws DuckException {

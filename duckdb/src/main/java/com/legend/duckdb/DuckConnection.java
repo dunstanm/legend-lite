@@ -29,6 +29,11 @@ public final class DuckConnection implements AutoCloseable {
     private boolean autoCommit = true;
     /** Whether a transaction this connection began is open: auto-commit off, and a statement sent since the last end. */
     private boolean inTransaction;
+    /** What is told each statement's text as it runs ({@link #whenSent}). */
+    private final java.util.List<java.util.function.Consumer<String>> whenSent =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
+    /** What runs once it is closed ({@link #whenClosed}). */
+    private final java.util.List<Runnable> whenClosed = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     DuckConnection(MemorySegment handle, String name) {
         this.handle = handle;
@@ -43,6 +48,11 @@ public final class DuckConnection implements AutoCloseable {
     /** Whether it is closed. */
     public boolean closed() {
         return closed.get();
+    }
+
+    /** Whether a streamed result is open on it: until it is closed, no other statement may be sent. */
+    public boolean streaming() {
+        return streaming.get() != null;
     }
 
     /** {@code sql} prepared: a script's statements before its last run first, each as it is prepared, the last the
@@ -69,7 +79,7 @@ public final class DuckConnection implements AutoCloseable {
                         DuckStatement.destroy(prepared);
                         throw new DuckException(0, error == null ? "DuckDB could not prepare the statement" : error);
                     }
-                    DuckStatement statement = new DuckStatement(this, prepared);
+                    DuckStatement statement = new DuckStatement(this, prepared, i == count - 1 ? sql : null);
                     if (i == count - 1) {
                         return statement;
                     }
@@ -125,6 +135,36 @@ public final class DuckConnection implements AutoCloseable {
             Duck.api().disconnect.invokeExact(p);
         } catch (Throwable t) {
             throw Duck.fail(t);
+        } finally {
+            for (Runnable r : whenClosed) {
+                // run by whoever takes it off the list: once, though a whenClosed may race the close
+                if (whenClosed.remove(r)) {
+                    r.run();
+                }
+            }
+        }
+    }
+
+    /** {@code sent} told the text of each statement run on it from now, each time it runs: a prepared statement's whole
+     *  text, a script's once (the statements before its last run as it is prepared, under it). What a driver's
+     *  statement log is: a caller that must see every statement a connection runs, its own and its users', reads them
+     *  here, where none goes past it. */
+    public void whenSent(java.util.function.Consumer<String> sent) {
+        whenSent.add(sent);
+    }
+
+    void sent(String text) {
+        for (java.util.function.Consumer<String> s : whenSent) {
+            s.accept(text);
+        }
+    }
+
+    /** {@code then} run once the connection is closed, by whoever closes it (at once if it is closed already): what a
+     *  holder of it must do then, such as closing what it was opened for. */
+    public void whenClosed(Runnable then) {
+        whenClosed.add(then);
+        if (closed.get() && whenClosed.remove(then)) {
+            then.run();
         }
     }
 

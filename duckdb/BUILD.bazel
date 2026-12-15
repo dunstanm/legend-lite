@@ -42,15 +42,9 @@ junit_test(
     size = "small",
     memory_mb = 512,
     srcs = glob(["src/test/java/com/legend/duckdb/*.java"]),
-    data = [
-        ":duckdb",
-        ":library",
-    ],
-    jvm_flags = [
-        "-Dlegend.duckdb.library=$(rlocationpath :library)",
-        "--enable-native-access=ALL-UNNAMED",
-        "-Dduckdb.binding.jar=$(rlocationpath :duckdb)",
-    ],
+    # (its library, and the native access its downcalls need, every junit_test's: tools/junit/defs.bzl)
+    data = [":duckdb"],
+    jvm_flags = ["-Dduckdb.binding.jar=$(rlocationpath :duckdb)"],
     select = ["--select-package=com.legend.duckdb"],
     deps = [
         ":duckdb",

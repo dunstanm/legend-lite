@@ -5,6 +5,7 @@ import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
+import com.legend.base.Nullable;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.math.BigDecimal;
@@ -24,11 +25,15 @@ public final class DuckStatement implements AutoCloseable {
 
     private final DuckConnection connection;
     private final MemorySegment handle;
+    /** The text its connection's statement log is told as it runs ({@link DuckConnection#whenSent}): the whole text it
+     *  was prepared from; null for a script's statement before its last, which runs under it. */
+    private final @Nullable String text;
     private boolean closed;
 
-    DuckStatement(DuckConnection connection, MemorySegment handle) {
+    DuckStatement(DuckConnection connection, MemorySegment handle, @Nullable String text) {
         this.connection = connection;
         this.handle = handle;
+        this.text = text;
     }
 
     /** How many parameters it binds. */
@@ -142,11 +147,11 @@ public final class DuckStatement implements AutoCloseable {
         }
     }
 
-    /** {@code value} as the {@code DECIMAL} of its own precision and scale (at most 38 digits; a negative scale is the
-     *  whole number it is). */
+    /** {@code value} as the {@code DECIMAL} of its own precision and scale, as DuckDB's JDBC driver binds one (at most
+     *  38 digits; a negative scale is the whole number it is). */
     public void bindDecimal(int index, BigDecimal value) throws DuckException {
         BigDecimal v = value.scale() < 0 ? value.setScale(0) : value;
-        int width = Math.max(v.precision(), v.scale() + 1);
+        int width = Math.max(v.precision(), v.scale());
         if (width > 38) {
             throw new DuckException(0, "the decimal " + value + " has " + width + " digits; DuckDB's DECIMAL holds 38");
         }
@@ -184,6 +189,19 @@ public final class DuckStatement implements AutoCloseable {
             MemorySegment timestamp = a.allocate(Duck.INT64);
             timestamp.set(JAVA_LONG, 0, micros);
             check(index, (int) Duck.api().bindTimestamp.invokeExact(handle, (long) index, timestamp));
+        } catch (DuckException e) {
+            throw e;
+        } catch (Throwable t) {
+            throw Duck.fail(t);
+        }
+    }
+
+    /** A {@code TIME}: {@code micros} since midnight. */
+    public void bindTime(int index, long micros) throws DuckException {
+        try (Arena a = Arena.ofConfined()) {
+            MemorySegment time = a.allocate(Duck.INT64);
+            time.set(JAVA_LONG, 0, micros);
+            check(index, (int) Duck.api().bindTime.invokeExact(handle, (long) index, time));
         } catch (DuckException e) {
             throw e;
         } catch (Throwable t) {
@@ -272,6 +290,9 @@ public final class DuckStatement implements AutoCloseable {
     private DuckResult run(boolean streamed) throws DuckException {
         connection.open();
         connection.beginIfAsked();
+        if (text != null) {
+            connection.sent(text);
+        }
         Duck d = Duck.api();
         Arena arena = Arena.ofShared();
         MemorySegment result = arena.allocate(Duck.RESULT);
