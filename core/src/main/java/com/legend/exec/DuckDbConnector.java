@@ -40,6 +40,24 @@ final class DuckDbConnector implements DatabaseConnector {
         return DatabaseConnector.refused(def);
     }
 
+    /** {@inheritDoc} Yes (the serving path's D27, ruled 2026-12-13): a DuckDB file opened and closed once a request
+     *  could refuse a short query where requests overlapped ("Unique file handle conflict", HOMEWORK.md 15 (c)); held,
+     *  it never did. */
+    @Override
+    public boolean keepsFiles() {
+        return true;
+    }
+
+    /** {@inheritDoc} DuckDB's {@code access_mode}: {@code READ_ONLY} lets another program read the file while it is
+     *  kept, and none write it; {@code READ_WRITE} lets no other program open it. The driver refuses a connection whose
+     *  mode is not its database's (HOMEWORK.md 23). */
+    @Override
+    public java.util.Properties keptFileAccess(boolean writable) {
+        java.util.Properties access = new java.util.Properties();
+        access.setProperty("access_mode", writable ? "READ_WRITE" : "READ_ONLY");
+        return access;
+    }
+
     @Override
     public boolean inProcess() {
         return true;
@@ -48,7 +66,16 @@ final class DuckDbConnector implements DatabaseConnector {
     @Override
     public Connection openPrivate(com.legend.executionplan.ExecutionPlan.@com.legend.base.Nullable DatabaseSettings settings) throws SQLException {
         DatabaseConnector.noSettings(type(), settings);
-        return DriverManager.getConnection("jdbc:duckdb:");
+        // a budget per engine (the serving path's step 6): its share of the machine's memory where the server shares
+        // it, and a folder of its own to spill to past it; its threads the database's own (the machine's cores:
+        // measured 2026-12-13, a heavy query 1.4 to 3.4 times faster on 4 than on 1, and 64 idle engines' threads 33 MB)
+        java.util.Properties budget = new java.util.Properties();
+        budget.setProperty("temp_directory", Keeper.spillFolder());
+        long memory = Keeper.engineMemory();
+        if (memory > 0) {
+            budget.setProperty("memory_limit", memory + "B");
+        }
+        return DriverManager.getConnection("jdbc:duckdb:", budget);
     }
 
     @Override

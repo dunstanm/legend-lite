@@ -62,14 +62,13 @@ public interface Transport {
      * connections, is the design's step 6; these are the server's whole, which stand over every database.
      * <ul>
      *   <li>{@code queries} ({@code --max-queries N}): the requests that run a query inside at once; one over it
-     *       waits for a turn, holding no thread. By default twice the machine's processors, as the JVM counts them (a
-     *       container's share where one is set), and eight at least: the number of handlers the server ran at once
-     *       before this transport, so no server takes in fewer by default than it did. Measured on a DuckDB file,
-     *       nothing finished sooner with more inside than the machine has processors, and each one more held about a
-     *       gigabyte (docs/records/serving-path-2026-12-11/HOMEWORK.md 15): the default moves down to the processors
-     *       with the design's step 6, whose kept database ends the failure that fewer inside meets more often today
-     *       (the plan's D27; the audit of 2026-12-12). A server whose queries run on another machine (a warehouse)
-     *       is the case for a larger number.</li>
+     *       waits for a turn, holding no thread. By default the machine's processors, as the JVM counts them (a
+     *       container's share where one is set), and four at least (the plan's D4, ruled 2026-12-13): measured on a
+     *       DuckDB file, nothing finished sooner with more inside than the machine has processors, and each one more
+     *       held about a gigabyte (docs/records/serving-path-2026-12-11/HOMEWORK.md 15). It was twice the processors
+     *       and eight at least, the handlers the server ran at once before this transport, until a DuckDB file was kept
+     *       open across requests (the plan's D27, step 6), which ended the failure fewer inside met more often. A
+     *       server whose queries run on another machine (a warehouse) is the case for a larger number.</li>
      *   <li>{@code control} ({@code --max-control N}): the requests of every other route inside at once, the paths
      *       answered always aside. By default the processors, and four at least: they compute in this process.</li>
      *   <li>{@code body} ({@code --max-body MIB}): the most bytes a request's body may have; one over it is refused.
@@ -132,7 +131,7 @@ public interface Transport {
                 @com.legend.base.Nullable String deadline) {
             int processors = Runtime.getRuntime().availableProcessors();
             return new Limits(
-                    queries == null ? Math.min(MOST, Math.max(8, 2 * processors))
+                    queries == null ? Math.min(MOST, Math.max(4, processors))
                             : (int) whole("--max-queries", queries, 1, MOST),
                     control == null ? Math.min(MOST, Math.max(4, processors))
                             : (int) whole("--max-control", control, 1, MOST),

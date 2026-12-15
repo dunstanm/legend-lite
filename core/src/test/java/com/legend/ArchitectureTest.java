@@ -2250,6 +2250,12 @@ final class ArchitectureTest {
             .orShould().accessTargetWhere(invokes(StrictMath.class, "random"))
             // SecureRandom and ThreadLocalRandom are Randoms
             .orShould().dependOnClassesThat().areAssignableTo(java.util.Random.class)
+            // and each by its name: the import holds the product's classes, not the JDK's, so a JDK class's supertype
+            // is unknown to it and ThreadLocalRandom passed the line above (2026-12-13, PR #276: the pool's lifetime
+            // spread drew from it, seen by reading the rule's words; the planted Drawn and DrawnSecurely show it bites)
+            .orShould().dependOnClassesThat().belongToAnyOf(java.util.Random.class, java.util.SplittableRandom.class,
+                    java.util.concurrent.ThreadLocalRandom.class, java.security.SecureRandom.class,
+                    java.util.random.RandomGenerator.class)
             .as("exec makes no value of its own: an execution's id is its door's (Execution, TestExecution), passed in"
                     + " and bound, never made by exec, the test's run, the result library or the run's scope -- not"
                     + " drawn at random, built, parsed nor named");
@@ -2320,6 +2326,12 @@ final class ArchitectureTest {
                     a -> a.getName().equals("now") && a.getTargetOwner().getPackageName().equals("java.time")))
             // SecureRandom and ThreadLocalRandom are Randoms
             .orShould().dependOnClassesThat().areAssignableTo(java.util.Random.class)
+            // and each by its name: the import holds the product's classes, not the JDK's, so a JDK class's supertype
+            // is unknown to it and ThreadLocalRandom passed the line above (2026-12-13, PR #276: the pool's lifetime
+            // spread drew from it, seen by reading the rule's words; the planted Drawn and DrawnSecurely show it bites)
+            .orShould().dependOnClassesThat().belongToAnyOf(java.util.Random.class, java.util.SplittableRandom.class,
+                    java.util.concurrent.ThreadLocalRandom.class, java.security.SecureRandom.class,
+                    java.util.random.RandomGenerator.class)
             .as("planning makes no value of its own: the same model and query plan to the same plan, byte for byte");
     }
 
@@ -2357,7 +2369,9 @@ final class ArchitectureTest {
                 com.legend.exec.PlantedRandomUuid.Built.class, com.legend.exec.PlantedRandomUuid.Parsed.class,
                 com.legend.exec.PlantedRandomUuid.Named.class,
                 // an id built by the constructor's reference (2026-11-13, the orchestrator's completion B)
-                com.legend.exec.PlantedRandomUuid.BuiltByReference.class)) {
+                com.legend.exec.PlantedRandomUuid.BuiltByReference.class,
+                // a value drawn from a generator of the JDK's, the thread's or a secure one (2026-12-13, PR #276)
+                com.legend.exec.PlantedRandomUuid.Drawn.class, com.legend.exec.PlantedRandomUuid.DrawnSecurely.class)) {
             bites(EXEC_MAKES_NO_VALUE, planted);
         }
     }

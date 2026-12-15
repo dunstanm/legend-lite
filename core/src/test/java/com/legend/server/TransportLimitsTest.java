@@ -401,12 +401,12 @@ final class TransportLimitsTest {
     @DisplayName("--max-queries, --max-control, --max-body, --stop-wait: each read from the machine or stated once"
             + " unless named; a value that is no whole number in its range refused by name")
     void theOtherLimitsAreSettings() {
-        // unless named: twice the machine's processors and eight at least for the queries (what the server ran at
-        // once before this transport; the audit of 2026-12-12: fewer by default met the plan's D27 more often), the
-        // processors and four at least for every other route, 64 MiB, ten seconds
+        // unless named: the machine's processors and four at least for the queries (the plan's D4, ruled 2026-12-13:
+        // "lower it with the DuckDB file change", D27's kept file; until then twice the processors and eight at
+        // least), the same for every other route, 64 MiB, ten seconds
         int processors = Runtime.getRuntime().availableProcessors();
         Transport.Limits standing = Transport.Limits.named(null, null, null, null, null);
-        assertEquals(Math.max(8, 2 * processors), standing.queries());
+        assertEquals(Math.max(4, processors), standing.queries());
         assertEquals(Math.max(4, processors), standing.control());
         assertEquals(64L << 20, standing.body());
         assertEquals(Duration.ofSeconds(10), standing.stop());

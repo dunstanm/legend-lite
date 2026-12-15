@@ -62,10 +62,11 @@ public final class EngineEnvelope {
             if (refusesTheText(e) && !uncaught.test(e)) {
                 return error(status, errorType, words.apply(e));
             }
-            if (e instanceof com.legend.base.RunControl.Stopped stopped) {
-                // a run stopped by its deadline, its client leaving or the server's stop (the serving path's D29):
-                // legend-engine's failure of a run, 500, in the stop's own words; no failure of the code's
-                return error(500, null, String.valueOf(stopped.getMessage()));
+            if (e instanceof com.legend.base.RunControl.Stopped || e instanceof com.legend.error.Busy) {
+                // a run stopped by its deadline, its client leaving or the server's stop (the serving path's D29), or
+                // one whose kept database another request held past the server's wait (step 6, D13): legend-engine's
+                // failure of a run, 500, in the stop's own words; no failure of the code's
+                return error(500, null, String.valueOf(e.getMessage()));
             }
             if (!(e instanceof IllegalArgumentException || e instanceof com.legend.error.DataError)) {
                 e.printStackTrace();

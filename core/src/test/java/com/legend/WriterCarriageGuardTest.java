@@ -311,6 +311,10 @@ class WriterCarriageGuardTest {
             Map.entry("RaisedErrors.java", Map.of("Integer.parseInt", 2)),
             // a list parameter's date-time finer than its database keeps refused, never cut (S181)
             Map.entry("JdbcStatements.java", Map.of("getNano", 1)),
+            // the pool's wait for a connection given back: the lesser of what is left of the busy wait and one step, a
+            // wait's length, never a cell (the serving path's step 6, the pool for server databases, PR #276,
+            // 2026-12-13)
+            Map.entry("Keeper.java", Map.of("Math.", 1)),
             // a date-time parameter finer than milliseconds refused (S181) (Integer.parseInt x1 GONE 2026-11-12: the
             // server's version check deleted by the C final audit's J3)
             Map.entry("MongoDbStatements.java", Map.of("getNano", 1)),

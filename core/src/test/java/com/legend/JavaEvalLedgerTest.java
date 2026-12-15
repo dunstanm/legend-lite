@@ -624,6 +624,15 @@ class JavaEvalLedgerTest {
                     // against its run's control and ended got, busy, stopped or with the server's stop. It orders
                     // threads; it sends nothing, and no value is evaluated, produced or compared
                     "Wait.java",
+                    // 2026-12-13, the serving path's D27 (ruled that day: "a file kept open across requests, closed
+                    // when idle, opened read-only where lite only reads"; PR #276): a database file held open by one
+                    // connection across sessions, read-only for reads, read-write for a write, its holder closed when
+                    // idle. It opens and closes connections and counts the sessions on a file; it sends nothing, and
+                    // no value is evaluated, produced or compared. Renamed from KeptFiles.java 2026-12-13 (PR #276,
+                    // step 6, D35 ruled "3 - okay": one keeper for files and in-memory databases): it also keeps the
+                    // in-memory databases, lends them, closes one idle or past the most kept, and counts them; still
+                    // nothing sent, evaluated, produced or compared
+                    "Keeper.java",
                     // the dialect program's Phase 5 (2026-10-16, docs/DIALECT_LEAK_CENSUS_AND_PLAN_2026_10_12.md):
                     // each database's sessions in a connector of its own -- its driver's product name, the URL a
                     // declared connection opens, its private in-memory instance -- and Connectors the one place

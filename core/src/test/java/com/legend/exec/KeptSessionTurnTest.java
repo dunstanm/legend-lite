@@ -39,9 +39,11 @@ class KeptSessionTurnTest {
 
     /** Six requests asking one after another, each holding its turn longer than a waiter's 100 ms between reads of its
      *  control (which, with a timed {@code tryLock}, sent a waiter to the back each time it woke), are served in the
-     *  order they asked. */
+     *  order they asked. The wait before busy set past the last one's (D13: a second by default). */
     @Test
     void requestsAreServedInTheOrderTheyAsked() throws Exception {
+        Keeper.Limits was = Keeper.limits(new Keeper.Limits(Keeper.Limits.DEFAULT.idle(), Keeper.Limits.DEFAULT.most(),
+                java.time.Duration.ofSeconds(30), Keeper.Limits.DEFAULT.connections(), Keeper.Limits.DEFAULT.lifetime()));
         try (Connection c = TestBackends.platform().open()) {
             Sessions.Session owner = Sessions.owned(c);
             List<Integer> served = Collections.synchronizedList(new ArrayList<>());
@@ -67,6 +69,51 @@ class KeptSessionTurnTest {
                 assertFalse(t.isAlive(), t.getName() + " was served");
             }
             assertEquals(List.of(0, 1, 2, 3, 4, 5), served);
+        } finally {
+            Keeper.limits(was);
+        }
+    }
+
+    /** A request that waits for its turn past the keeper's wait before busy gives up its place and is answered busy,
+     *  told to ask again after the same wait (the serving path's D13); the one behind it keeps its place, and is served
+     *  once the turn is let go. */
+    @Test
+    void aRequestWaitingPastTheBusyWaitIsAnsweredBusy_andTheNextKeepsItsPlace() throws Exception {
+        java.time.Duration busy = java.time.Duration.ofMillis(300);
+        Keeper.Limits was = Keeper.limits(new Keeper.Limits(Keeper.Limits.DEFAULT.idle(), Keeper.Limits.DEFAULT.most(),
+                busy, Keeper.Limits.DEFAULT.connections(), Keeper.Limits.DEFAULT.lifetime()));
+        try (Connection c = TestBackends.platform().open()) {
+            Sessions.Session owner = Sessions.owned(c);
+            CompletableFuture<Throwable> refused;
+            CompletableFuture<Throwable> next;
+            try (Sessions.Session first = Sessions.locked(owner)) {
+                long asked = System.nanoTime();
+                refused = CompletableFuture.supplyAsync(() -> {
+                    try (Sessions.Session t = Sessions.locked(owner)) {
+                        return null;
+                    } catch (Throwable t) {
+                        return t;
+                    }
+                });
+                Throwable met = refused.get(10, TimeUnit.SECONDS);
+                long waited = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - asked);
+                assertTrue(met instanceof com.legend.error.Busy b && b.retryAfter().equals(busy), String.valueOf(met));
+                assertTrue(waited >= busy.toMillis(), "refused once it had waited the wait before busy: " + waited);
+                Keeper.limits(new Keeper.Limits(Keeper.Limits.DEFAULT.idle(), Keeper.Limits.DEFAULT.most(),
+                        java.time.Duration.ofSeconds(30), Keeper.Limits.DEFAULT.connections(), Keeper.Limits.DEFAULT.lifetime()));
+                next = CompletableFuture.supplyAsync(() -> {
+                    try (Sessions.Session t = Sessions.locked(owner)) {
+                        return null;
+                    } catch (Throwable t) {
+                        return t;
+                    }
+                });
+                Thread.sleep(200);
+                assertFalse(next.isDone(), "the next waits for the first's turn");
+            }
+            assertNull(next.get(10, TimeUnit.SECONDS), "served once the turn is let go");
+        } finally {
+            Keeper.limits(was);
         }
     }
 

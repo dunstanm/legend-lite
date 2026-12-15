@@ -812,9 +812,9 @@ public class LegendHttpServer {
               --keep-alive SECONDS  close a connection that has had no request on it for SECONDS (75 by default,
                                   more than a load balancer's usual 60, so the balancer closes it first; 1 to 3600)
               --max-queries N     the most requests that run a query inside at once; one over it waits for a turn
-                                  (twice the machine's processors by default, 8 at least; on a database in this
-                                  process more than the processors finish no sooner and each holds memory, so
-                                  lower it there; raise it where queries run on another machine; 1 to 10000)
+                                  (the machine's processors by default, 4 at least; on a database in this process
+                                  more than the processors finish no sooner and each holds memory; raise it where
+                                  queries run on another machine; 1 to 10000)
               --max-control N     the most requests of every other route inside at once (compile, plan, the LSP,
                                   the stores; the processors by default, 4 at least; 1 to 10000); /health is under
                                   neither limit and always answers
@@ -832,6 +832,10 @@ public class LegendHttpServer {
                                   500; one begun is cut). Such a run is also stopped when its client leaves, and
                                   sooner where a connection it reaches declares a queryTimeOutInSeconds (from the
                                   run's start, for the whole run). (600 by default; 1 to 86400)
+            A DuckDB database file a connection names is kept open between requests, read-only while the server only
+            reads it, until no request has used it for 10 minutes or the process ends: while it is kept no other
+            program can write it (one may read it, except while the server writes it or a read it began during a
+            write is open), and a file replaced on disk is read as it was until it is let go.
             Environment: LEGEND_LITE_BIND (the listen address, loopback by default), LEGEND_LITE_ALLOWED_ORIGINS (the
             pages beside loopback that may call it), LEGEND_LITE_SOURCE_DIRS (as
             --sources).""";
@@ -1035,9 +1039,12 @@ public class LegendHttpServer {
             System.exit(2);
             return;
         }
+        // the in-process databases' memory shared as many ways as queries run at once (a budget per engine, step 6)
+        com.legend.base.EngineShare.set(limits.queries());
         server.start();
         // what is in force, said once: each default is read from this machine (Transport.Limits)
-        System.out.println("Limits: " + limits.said());
+        System.out.println("Limits: " + limits.said() + "; each in-process database 1/" + limits.queries()
+                + " of the memory one would take alone");
 
         System.out.println();
         System.out.println("======================================");

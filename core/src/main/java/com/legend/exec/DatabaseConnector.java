@@ -121,6 +121,35 @@ public interface DatabaseConnector {
             boolean nonFiniteJson, boolean bindsJavaTime) {
     }
 
+    /** Whether a database FILE this connector's opening names ({@link Sessions.Opening.Url}) is kept open across
+     *  sessions ({@code Keeper}, the serving path's D27, ruled 2026-12-13): held by one connection from its first
+     *  session until idle, every session's own connection beside it. No, by default: such a URL is opened anew for each
+     *  session and closed with it. */
+    default boolean keepsFiles() {
+        return false;
+    }
+
+    /** The driver's properties that open a kept file ({@link #keepsFiles}) read-write where {@code writable}, else
+     *  read-only: the holder's and every session's beside it, which must be the same mode. */
+    default java.util.Properties keptFileAccess(boolean writable) {
+        throw new IllegalStateException(type() + " keeps no database file open across sessions (keepsFiles)");
+    }
+
+    /** The driver's properties a connection to a SERVER database this connector's opening names ({@link
+     *  Sessions.Opening.Url}) is opened with, pooled or not (the serving path's step 6, pooling): the bounds of its
+     *  open. None, by default: the driver's own. */
+    default java.util.Properties serverAccess() {
+        return new java.util.Properties();
+    }
+
+    /** Whether a connection to a SERVER database this connector opens by URL is kept in a pool between requests
+     *  ({@link Keeper#borrow}; the serving path's step 6, pooling): where a request leaves nothing on its connection but
+     *  what its transaction held, and its target's session statements hold once run as the connection opens. No, by
+     *  default: a connection opened for each session and closed after it. */
+    default boolean pooled() {
+        return false;
+    }
+
     /** Whether its sessions are its own and not JDBC's (MongoDB's, docs/MONGODB_PLAN_2026_10_16.md D12, 2026-10-17):
      *  {@link #open} opens one on a declared connection, its credential read by the connector and carried no further,
      *  and nothing reads a JDBC product, an opening or a held raise from it. */

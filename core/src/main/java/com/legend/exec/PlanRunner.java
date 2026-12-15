@@ -1083,7 +1083,8 @@ public final class PlanRunner {
     static Statements opened(Sessions.Session session, ExecutionPlan.Target target, StatementOrigin mark) {
         Statements st = Statements.marked(session.statements(), mark);
         st.check(target);
-        if (!target.session().isEmpty()) {
+        // none sent on a connection that ran them as it was opened (a pooled one: the serving path's step 6, pooling)
+        if (!target.session().isEmpty() && !session.state().openedWith(target.session())) {
             boolean memo = st.ownsTransaction() || session.state().inOwnTransaction();
             if (!memo || session.state().needsSessionStatements(target.session())) {
                 for (PlannedSql s : target.plannedSession()) {

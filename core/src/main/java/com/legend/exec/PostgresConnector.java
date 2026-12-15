@@ -34,6 +34,25 @@ final class PostgresConnector implements DatabaseConnector {
         return DatabaseConnector.refused(def);
     }
 
+    /** {@inheritDoc} A login that has not answered within 10 seconds ends, the run's failure (PgJDBC's
+     *  {@code loginTimeout}, in seconds; by default it waits forever: on the pool trial's network gone quiet,
+     *  2026-12-13, results/29, an open was still waiting at 60 seconds, where HikariCP's, which sets it, ended at 5).
+     *  The TCP connect's own bound is the driver's ({@code connectTimeout}: 10 seconds by default). */
+    @Override
+    public java.util.Properties serverAccess() {
+        java.util.Properties access = new java.util.Properties();
+        access.setProperty("loginTimeout", "10");
+        return access;
+    }
+
+    /** {@inheritDoc} Yes: PostgreSQL's dialect leaves nothing on a session but what its transaction holds (a staged
+     *  table is dropped within it), and its session statement (the time zone) holds once run as the connection opens
+     *  ({@code ServerPoolPostgresTest} proves both). */
+    @Override
+    public boolean pooled() {
+        return true;
+    }
+
     @Override
     public String storelessDeclaration() {
         throw new IllegalArgumentException(type() + " is a server: its storeless runtime declares the session's"
