@@ -34,10 +34,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * to move, to 0. A named file that no longer holds JDBC leaves its list in the same change (the guard says which); a
  * list grows only with a dated note naming the new file's reason.
  *
- * <p>What is counted is the file's text: an import of the type, {@code java.sql.*}, or its qualified name.
- * {@code java.sql.SQLException} and the value types ({@code Timestamp}, {@code Date}, {@code Types}) hold nothing
- * and are not counted. The test backends themselves ({@code testbackend/}: where a session is opened over the
- * driver's connection) are the JDBC side by construction, and are not counted either.
+ * <p>What is counted is the file's text: an import of the type, {@code java.sql.*}, or its qualified name; a reach
+ * for the connection beneath a session ({@code TestSessions.connectionOf}); and a connection, or an opener of one,
+ * handed to the product without its type named (2026-12-15, the audit of PR #314, M1: a method reference or a lambda
+ * given to {@code SessionSource.Fresh}, {@code Sessions.open} or {@code PlanSessions.lane}, whose opener answers a
+ * {@code java.sql.Connection} until DuckDB leaves JDBC, phase 6; a connection a test wraps itself,
+ * {@code TestSessions.owning} or {@code over}). {@code java.sql.SQLException} and the value types
+ * ({@code Timestamp}, {@code Date}, {@code Types}) hold nothing and are not counted. The test backends themselves
+ * ({@code testbackend/}: where a session is opened over the driver's connection) are the JDBC side by construction,
+ * and are not counted either.
+ *
+ * <p>NOT READ, said plainly: the warehouse's tests ({@code warehouse/src/test}: the warehouse's own JDBC driver is
+ * their subject) and compatibility's harness ({@code compatibility/test-harness}: its backends and legend-engine's
+ * H2 referee, the JDBC side as {@code testbackend/} is). And a test that reads what a run sent holds a session and a
+ * list and is not counted: the recording beneath is its backend's ({@code TestSessions.recording}), on the driver's
+ * connection until exec keeps a record of a run itself.
  */
 @Tag("census")
 class TestsHoldSessionsCensusTest {
@@ -46,7 +57,13 @@ class TestsHoldSessionsCensusTest {
     private static final Pattern HOLDS = Pattern.compile("java\\.sql\\.(?:Connection|Statement|PreparedStatement"
             + "|CallableStatement|ResultSet|ResultSetMetaData|DatabaseMetaData|DriverManager|Savepoint|\\*)(?![\\w])"
             // a file that reaches the connection beneath its session holds it too, whatever type it names
-            + "|TestSessions\\.connectionOf\\(");
+            + "|TestSessions\\.connectionOf\\("
+            // and so does a file that hands the product a connection, or an opener of one, without naming its type (a
+            // method reference, a lambda): exec's opener answers a java.sql.Connection until DuckDB leaves JDBC
+            // (phase 6), so each of these calls takes one; and a connection a test wraps as a session itself
+            // (2026-12-15, the audit of PR #314, M1: the count read 0 while seven files did this)
+            + "|SessionSource\\.Fresh\\(|(?<![\\w])Sessions\\.open\\(|PlanSessions\\.lane\\("
+            + "|TestSessions\\.(?:owning|over)\\(");
 
     /** The tests' backends: where the driver's connection becomes a session. */
     private static final String BACKENDS = "/testbackend/";
@@ -87,7 +104,11 @@ class TestsHoldSessionsCensusTest {
      * regress corpus, the differential tests (one statement asked of two engines by their drivers), and the corpus's
      * referee and its replay. NOT YET THE USER'S: the design's sentence names the implementation's tests alone; this
      * second heading is brought to them with PR #314 (2026-12-15), and stands here so the count outside the lists is
-     * honest meanwhile.
+     * honest meanwhile. One thing under this heading is not a referee's answer, said so here (the audit of PR #314,
+     * S2): the corpus's replay referee also brackets the body's attempt in a transaction on the body's own session
+     * ({@code ReplayReferee.beginAttempt}, {@code commitAttempt}, {@code rollbackAttempt}: the connection beneath it,
+     * asked of {@code TestSessions.connectionOf}). That is the case's transaction, JDBC's flag as
+     * {@code TestSessions.begin} is, and it leaves with it when the contract has a transaction verb (the plan's 2.1).
      */
     private static final java.util.Set<String> REFEREES = java.util.Set.of(
             "core/src/test/java/com/legend/integration/CorpusDifferentialTest.java",
@@ -110,10 +131,15 @@ class TestsHoldSessionsCensusTest {
      *  from the session), the corpus's 1 to 0 (the referee opens its own mirror and brackets the attempt on the
      *  body's session). What is left is the recorders, which wait on exec's record of a run.
      *  2026-12-15, the thirteenth move: the core's 1 to 0 (the streaming test's row counter is the test backend's,
-     *  {@code TestSessions.countingRows}). Nothing outside the lists holds JDBC. */
+     *  {@code TestSessions.countingRows}).
+     *  2026-12-15, the audit of PR #314 (M1): the count also reads a connection, or an opener of one, handed to the
+     *  product without its type named, which it had missed. Measured so: PCT's 0 to 1 (its lane backend,
+     *  {@code PctBackend}: a fresh session a query from the backend's JDBC opener). The corpus's stays 0 (its
+     *  workspace is opened as a session, {@code TestBackend.openWorkspaceSession}, in the same change). PCT's one
+     *  moves where exec's opener answers a session, not a connection (phase 6, PR #316). */
     private static final Map<String, Integer> HOLDING = Map.of(
             "core/src/test/java", 0,
-            "pct/src/test", 0,
+            "pct/src/test", 1,
             "spec/src", 0);
 
     /** The files named as holding JDBC by design, as this run reads them: the implementation's tests and the
@@ -160,7 +186,8 @@ class TestsHoldSessionsCensusTest {
             found.put(root, holders.size());
             files.put(root, holders);
         }
-        assertEquals(new TreeMap<>(holding()), found, "the test files that hold a JDBC type outside the named lists"
+        assertEquals(new TreeMap<>(holding()), found, "the test files that hold a JDBC type, or hand the product a"
+                + " connection, outside the named lists"
                 + " moved: one moved onto its session (testbackend.Fixture) lowers its tree's pin here, in the same"
                 + " change; a new test holds a session, never a java.sql.Connection (the tests' contract). The"
                 + " holders: " + files);
@@ -182,5 +209,17 @@ class TestsHoldSessionsCensusTest {
         assertTrue(holds("SqlParity.seed(backend, TestSessions.connectionOf(session), tables)"));
         assertTrue(!holds("A.java: import java.sql.SQLException; import java.sql.Timestamp; import java.sql.Types;"));
         assertTrue(!holds("A.java: import com.legend.exec.Sessions;"));
+    }
+
+    @Test
+    void theCountReadsAConnectionHandedToTheProductWithoutItsTypeNamed() {
+        assertTrue(holds("new com.legend.exec.SessionSource.Fresh(backend::open)"));
+        assertTrue(holds("d -> com.legend.exec.Sessions.open(TestBackends.of(d)::open)"));
+        assertTrue(holds("return com.legend.exec.PlanSessions.lane(held(backend), backend::openSystem);"));
+        assertTrue(holds("return TestSessions.owning(backend.open(style));"));
+        assertTrue(holds("Sessions.Session session = TestSessions.over(c);"));
+        // a session the backend opened, and the test side's own calls, hand over no connection
+        assertTrue(!holds("Sessions.Session c = backend.openSession(style); Fixture st = Fixture.on(c);"));
+        assertTrue(!holds("TestSessions.opened(session, type); TestSessions.open(x); TestSessions.begin(session);"));
     }
 }

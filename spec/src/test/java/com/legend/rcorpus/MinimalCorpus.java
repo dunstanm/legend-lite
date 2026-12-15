@@ -538,14 +538,10 @@ public final class MinimalCorpus {
     /** A workspace of the lane's backend as a session the runner owns (D68, 2026-10-30): closing it detaches and
      *  closes the workspace, as the backend's connection did. */
     private static com.legend.exec.Sessions.Session openWorkspace() {
-        try {
-            // the corpus runs on the edge's database (the audit's J22, 2026-11-17)
-            // (a backend whose database reads files only from a folder its settings name registers it with each
-            // connection: TestSessions.readsFilesFrom, the warehouse's import folder, A2b)
-            return com.legend.testbackend.TestSessions.owning(BACKEND.openWorkspace(com.legend.edge.PureText.ENGINE_CONNECTION_DATA));
-        } catch (SQLException e) {
-            throw new com.legend.error.DataError(String.valueOf(e.getMessage()), e);
-        }
+        // the corpus runs on the edge's database (the audit's J22, 2026-11-17)
+        // (a backend whose database reads files only from a folder its settings name registers it with each
+        // connection: TestSessions.readsFilesFrom, the warehouse's import folder, A2b)
+        return BACKEND.openWorkspaceSession(com.legend.edge.PureText.ENGINE_CONNECTION_DATA);
     }
 
     /** The referee (the replay referee with its H2 mirror), the raw-SQL
