@@ -26,21 +26,25 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * ONE PLACE THAT WAITS, HELD (the serving path's end-to-end design, docs/designs/2026-12-14-serving-path-end-to-end.md,
  * "One place that waits"; its plan's phase 2.2): a request's wait for a thing it shares with other requests is a call of
  * {@code exec.Wait}, which reads the run's control while it waits and ends one of four ways. Until this guard a wait
- * was found one at a time, by an audit, after it had hung a request no deadline stopped (the first plan's section 3:
- * the kept session's {@code lock()}, the catalog's, a kept file's holder, the keyed store's build).
+ * was found one at a time, by an audit, after it had hung a request no deadline stopped (PR #276's audits, rounds 9
+ * to 12: the kept session's {@code lock()}, the catalog's, a kept file's holder, the keyed store's build).
  *
  * <p>The measure: every source file of exec, the server and its transport, comments stripped, read for the spellings
- * of a blocking primitive ({@link #PRIMITIVES}: a synchronizer's type, a call that parks the thread, a monitor). A file
- * that spells one has a row of {@link #REGISTER} naming exactly which, with what bounds it: {@code exec/Wait.java} is
- * the one that waits for a shared thing; every other row is a critical section that calls nothing that blocks, or a
- * thread of the server's own (never a request's) idling. A spelling in a file with no row, a row's file spelling
- * another primitive, and a row whose file no longer spells what it names each fail.
+ * of a blocking primitive ({@link #PRIMITIVES}: a synchronizer's type, a call that parks the thread, a monitor, and a
+ * call of another package that waits inside it). A file that spells one has a row of {@link #REGISTER} naming exactly
+ * which, with what bounds it: {@code exec/Wait.java} is the one that waits for a shared thing, and every other row
+ * says what its own is (a critical section and what it calls, a thread of the server's own idling, or a request's
+ * wait that nothing bounds yet, which its row says in capitals). A spelling in a file with no row, a row's file
+ * spelling another primitive, and a row whose file no longer spells what it names each fail.
  *
  * <p>Its limits, said: it reads spellings, not bytecode, so a blocking call it does not name is not seen (a
- * {@code Future.get()} is caught by the type's name in the file, a queue's {@code put} likewise); and it does not
- * prove a critical section short, which its row's reason says and its reviewer reads. A statement the database is
- * working on is not a wait of this kind: the run's cancel bounds it ({@code base.RunControl}), and an open is bounded
- * by its connector's timeout.
+ * {@code Future.get()} is caught by the type's name in the file, a queue's {@code put} likewise; a call into another
+ * package that waits there is seen only where its name is a spelling here, as the keyed store's build is since the
+ * audit of PR #305); and it does not prove a critical section short, which its row's reason says and its reviewer
+ * reads. A statement the database is working on is not a wait of this kind: the run's cancel bounds it
+ * ({@code base.RunControl}). An open is bounded only where its connector says so: PostgreSQL's by its login timeout
+ * (10 s, since keeping); no other connector sets one yet, so another database that never answers its open holds the
+ * request.
  */
 @Tag("census")
 class OneWaitGuardTest {
@@ -79,6 +83,11 @@ class OneWaitGuardTest {
         p.put("lock()", Pattern.compile("\\.\\s*(lock|lockInterruptibly|tryLock)\\s*\\("));
         p.put("acquire()", Pattern.compile("\\.\\s*(acquire|acquireUninterruptibly|tryAcquire)\\s*\\("));
         p.put("invokeAll()", Pattern.compile("\\.\\s*(invokeAll|invokeAny)\\s*\\("));
+        // 2026-12-15, the audit of PR #305, must-fix 1: a call of another package that waits inside it. The keyed
+        // store's slow open (cache.HandleStore) made a later caller for a key wait for the first's open in a
+        // CompletableFuture.join(), in a file this guard does not read, so its call is a spelling here. Keeping
+        // (phase 3) deleted the store and its call; the spelling stays, so the call cannot come back unseen.
+        p.put("the keyed store's build", Pattern.compile("\\.\\s*getOrOpenSlowly\\s*\\("));
         return p;
     }
 
@@ -110,22 +119,25 @@ class OneWaitGuardTest {
         r.put("core/src/main/java/com/legend/exec/Keeper.java", row("the keeper's sweep thread, idle between sweeps:"
                 + " the server's own, no request's", "Thread.sleep"));
         // The rows below are 2026-12-15's too, the guard's first measure: what stood in exec, the server and the
-        // transport when the kept session's and the catalog's turns moved onto exec.Wait. None is a request waiting
-        // for a thing another request holds through a statement, but the two that say so.
-        r.put("core/src/main/java/com/legend/exec/PlanSessions.java", row("a run's own session's loads, once: the"
-                + " object is made for one run (ProductRun, PlanSessions.acquired) and no other request reaches it",
-                "synchronized"));
+        // transport when the kept session's and the catalog's turns moved onto exec.Wait. One is a request's wait
+        // with NO BOUND, and says so: LegendHttpServer's (the language server's). PlanSessions' second, another
+        // request's build of the same database in the keyed store (the audit of PR #305, must-fix 1), left this
+        // row on 2026-12-15 with keeping: the make is the keeper's, a wait of exec.Wait, and the call is deleted.
+        r.put("core/src/main/java/com/legend/exec/PlanSessions.java", row("a run's own session's loads, once, under a"
+                + " monitor: the object is made for one run (ProductRun, PlanSessions.acquired) and no other request"
+                + " reaches it", "synchronized"));
         r.put("core/src/main/java/com/legend/exec/SessionState.java", row("a session's notes, read and written: field"
                 + " reads and writes, nothing called that blocks", "synchronized"));
         r.put("core/src/main/java/com/legend/exec/Sessions.java", row("a session's first open and its close: entered"
                 + " by the run that holds the session (the kept session's by its turn's holder, which waited in"
-                + " exec.Wait); the open beneath is bounded by its connector's timeout", "synchronized"));
+                + " exec.Wait); the open beneath runs under the monitor, bounded where its connector says so"
+                + " (PostgreSQL's login timeout, 10 s) and by nothing for the others yet", "synchronized"));
         r.put("core/src/main/java/com/legend/exec/SystemDatabase.java", row("the process's catalog, registered: a"
                 + " map read and written, the session made lazily and opened outside it, in the catalog's turn"
                 + " (exec.Wait)", "synchronized"));
         // A KNOWN WAIT WITH NO BOUND, named: an IDE's message waits for the one before it, and a message can compile.
-        // It is the language server's door, no query's run; the plan's phase 3 (keeping) gives it a turn of exec.Wait
-        // or its own page says why not.
+        // It is the language server's door, no query's run. No phase of the plan moves it yet: it is a follow-up
+        // named to the user with this PR, to give it a turn of exec.Wait or to say on its own page why not.
         r.put("core/src/main/java/com/legend/server/LegendHttpServer.java", row("the language server, one message at"
                 + " a time: UNBOUNDED, the IDE door's, no run's control reaches it", "synchronized"));
         r.put("core/src/main/java/com/legend/server/QueryLog.java", row("the log's own writer thread takes lines from"
@@ -138,6 +150,49 @@ class OneWaitGuardTest {
         return r;
     }
 
+    /** {@code source} with its comments and the text of its string and character literals taken out, read as Java
+     *  reads them: a {@code //} inside a string is no comment and hides nothing after it, and a primitive's name
+     *  inside a string is no spelling (the audit of PR #305, a nit: the two regular expressions this replaces cut a
+     *  line at a {@code //} wherever it stood). */
+    static String code(String source) {
+        StringBuilder out = new StringBuilder(source.length());
+        int i = 0;
+        int n = source.length();
+        while (i < n) {
+            char c = source.charAt(i);
+            if (source.startsWith("//", i)) {
+                int end = source.indexOf('\n', i);
+                i = end < 0 ? n : end;
+            } else if (source.startsWith("/*", i)) {
+                int end = source.indexOf("*/", i + 2);
+                i = end < 0 ? n : end + 2;
+                out.append(' ');
+            } else if (source.startsWith("\"\"\"", i)) {
+                int end = source.indexOf("\"\"\"", i + 3);
+                i = end < 0 ? n : end + 3;
+                out.append("\"\"");
+            } else if (c == '"' || c == '\'') {
+                int j = i + 1;
+                while (j < n && source.charAt(j) != c && source.charAt(j) != '\n') {
+                    j += source.charAt(j) == '\\' ? 2 : 1;
+                }
+                i = Math.min(n, j + 1);
+                out.append(c).append(c);
+            } else {
+                out.append(c);
+                i++;
+            }
+        }
+        return out.toString();
+    }
+
+    @Test
+    void theMeasureReadsCodeAndNeitherCommentsNorStrings() {
+        assertEquals("a(\"\"); b.lock(); \n c = '';   d();\n",
+                code("a(\"see // here\"); b.lock(); // lock()\n c = '\\''; /* x.join( */ d();\n"));
+        assertEquals("t = \"\"; e();", code("t = \"\"\"\n  // .join(\n  \"\"\"; e();"));
+    }
+
     @Test
     void everyBlockingPrimitiveOfExecAndTheServerIsARowOfTheRegister() throws IOException {
         Map<String, Set<String>> measured = new TreeMap<>();
@@ -148,7 +203,7 @@ class OneWaitGuardTest {
                 continue;
             }
             files++;
-            String source = Files.readString(p).replaceAll("//.*", "").replaceAll("(?s)/\\*.*?\\*/", "");
+            String source = code(Files.readString(p));
             Set<String> spelled = new TreeSet<>();
             for (Map.Entry<String, Pattern> e : PRIMITIVES.entrySet()) {
                 Matcher m = e.getValue().matcher(source);
