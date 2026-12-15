@@ -504,6 +504,9 @@ public class LegendHttpServer {
 
         private final Exchange exchange;
         private @com.legend.base.Nullable Body body;
+        /** The text writer {@link #openText} handed out, flushed by {@link #finish} before the body ends (the serving
+         *  path's step 5: a route that never flushed it would otherwise end its answer short). */
+        private java.io.@com.legend.base.Nullable Writer text;
 
         Streamed(Exchange exchange) {
             this.exchange = exchange;
@@ -530,6 +533,13 @@ public class LegendHttpServer {
             return body;
         }
 
+        @Override
+        public java.io.Writer openText(String contentType, java.util.Map<String, String> headers) {
+            java.io.Writer w = new java.io.OutputStreamWriter(open(contentType, headers), StandardCharsets.UTF_8);
+            text = w;
+            return w;
+        }
+
         boolean opened() {
             return body != null;
         }
@@ -538,9 +548,15 @@ public class LegendHttpServer {
             return body != null && body.raw != null;
         }
 
-        /** The body ended: what is held sent with its length, or the chunked body's last chunk. */
+        /** The body ended: a text writer's last characters flushed into it, then what is held sent with its length,
+         *  or the chunked body's last chunk. */
         void finish() throws IOException {
-            java.util.Objects.requireNonNull(body, "no body was opened").finish();
+            Body b = java.util.Objects.requireNonNull(body, "no body was opened");
+            java.io.Writer w = text;
+            if (w != null) {
+                w.flush();
+            }
+            b.finish();
         }
     }
 
@@ -641,7 +657,8 @@ public class LegendHttpServer {
                 body = new String(in.readAllBytes(), StandardCharsets.UTF_8);
             }
             String path = exchange.path();
-            // a streamed answer (query/run's Arrow) written to the response as the run makes it
+            // a streamed answer (query/run's, in Arrow and, since the serving path's step 5, in JSON) written to the
+            // response as the run makes it
             LiteV1Api.Response response = Streamed.of(exchange);
             LiteV1Api.Answer answer = "POST".equals(exchange.method())
                     ? LiteV1Api.route(path, body, runner, LiteV1Api.Models.COMPILED, response)

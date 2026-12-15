@@ -32,13 +32,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <p>TWO CARDS, BY HOW THEY REPEAT (the owner's ruling, 2026-12-09, on the pull request of P0: "Gate PRs on the
  * measures that repeat; move the timing measures to the nightly", because "first byte measured up to 11% against its
- * 12% gate on Linux, so as a PR gate it would turn unrelated PRs red"). This class is the PR's card
- * ({@code //core:arrow_scorecard_test} in the {@code perf} lane, {@code //gates:perf}): the two allocation rows, the
- * same answer, and the planted copy that shows the card bites; with {@link ArrowScorecardHeapTest}'s capped heap,
- * every PR gates on them. The four timing rows ({@link #TIMED}) are {@link ArrowScorecardTimingTest}'s
- * ({@code //core:arrow_scorecard_timing_test}), which the nightly runs on Linux x86_64 and no per-push PR shard does
- * (a PR labelled {@code run-heavy} runs the nightly's extra lanes, that card among them). Both cards are held to the
- * one {@link #PINS} here; a row with no pin is reported, not gated (speed and concurrency, since 2026-12-12).
+ * 12% gate on Linux, so as a PR gate it would turn unrelated PRs red"). This class is the PR's card ({@code
+ * //core:arrow_scorecard_test} in the {@code perf} lane, {@code //gates:perf}): the two allocation rows (and their JSON
+ * twins since the serving path's step 5, 2026-12-14), the same answer, and the planted copies that show the card bites
+ * (Arrow's, and JSON's since the serving path's step 5, 2026-12-14); with {@link ArrowScorecardHeapTest}'s capped heap,
+ * every PR gates on them. The four timing rows ({@link #TIMED}) are {@link ArrowScorecardTimingTest}'s ({@code
+ * //core:arrow_scorecard_timing_test}), which the nightly runs on Linux x86_64 and no per-push PR shard does (a PR
+ * labelled {@code run-heavy} runs the nightly's extra lanes, that card among them). Both cards are held to the one
+ * {@link #PINS} here; a row with no pin is reported, not gated (speed and concurrency, since 2026-12-12).
  *
  * <p>Wall-clock time on a shared runner moves by tens of percent from run to run, so a gated number is an exact
  * count, a ratio of two numbers taken in the same request, or a ratio against a reference measured in the same job.
@@ -63,6 +64,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *       it reads the machine's cores. That requests overlap at all is {@code ServerOverlapTest}'s, without a clock,
  *       on every PR.</li>
  *   <li>{@code arrow.same_answer}: the answer over HTTP is byte for byte the answer of the same run in process.</li>
+ *   <li>{@code json.alloc_bytes_per_row} and {@code json.alloc_x100_per_answer_byte}: the two allocation rows for the
+ *       same query's answer in JSON, lite's typed rows (the serving path's step 5, 2026-12-14, the owner's ruling of
+ *       2026-12-09 on #165: one streaming mode for every answer, JSON's written as the run makes it as Arrow's is).
+ *       legend-engine's {@code execute} in JSON has no row of its own here.</li>
  * </ul>
  * The capped heap's row is {@link ArrowScorecardHeapTest}'s, a target of its own with a 256 MB heap.
  *
@@ -92,7 +97,7 @@ final class ArrowScorecardTest {
             "arrow.alloc_bytes_per_row", 1398,
             "arrow.alloc_x100_per_answer_byte", 2573,
             "arrow.first_byte_x100", 10,
-            "arrow.run_ahead_x100", 25
+            "arrow.run_ahead_x100", 25,
             // The timed rows (speed and concurrency: neither is pinned now, below), pinned 2026-12-07 at the worst of
             // four Linux x86_64 runs ("Worst of four", proposed by
             // the contributor; merged as built, the owner on P0's pull request, 2026-12-11: "The four proposals and
@@ -127,7 +132,18 @@ final class ArrowScorecardTest {
             // test's own. A query path run one at a time behind a lock of its own shows only in this row's reported
             // number, until the serving path's step 8 measures four at once beside a floor. The log: docs/gates/log/,
             // 2026-12-12-the-arrow-scorecard-s-concurrency-row-reported-not-gated.md.
-            );
+            // + 2026-12-14 (the serving path's step 5, docs/designs/2026-12-11-serving-path.md: query/run's JSON answer
+            // written as the run makes it, result.TypedRowsWriter): the JSON answer's two allocation rows, pinned at
+            // the value GitHub's Linux x86_64 runner read on this pull request's first CI run (#262, run 48988056574):
+            // 1549 and 2213. macOS arm64 read 1525 and 2179 in three runs (and so did two of #259's three); the Arrow
+            // rows read the same on both, so the JSON rows' 1.6% is the platform's, and the pin follows the runner that
+            // judges. The answer built whole before the change measured about 21% more a byte (the spike's R3,
+            // docs/records/json-stream-spike-2026-12-11/README.md); a planted eight copies of the answer reads 2981 on
+            // macOS and 3015 on Linux, past the limit (theJsonRowBitesAPlantedCopy): a copy costs about 100, so one or
+            // two transient copies pass this row, as for Arrow's, and a held copy is the capped heap's to catch.
+            // PROPOSED, awaiting the owner's word
+            "json.alloc_bytes_per_row", 1549,
+            "json.alloc_x100_per_answer_byte", 2213);
 
     /** The plan's targets, printed beside each row (not gated: a target becomes the pin once a phase meets it). */
     static final Map<String, String> TARGETS = Map.of(
@@ -137,7 +153,9 @@ final class ArrowScorecardTest {
             "arrow.run_ahead_x100", "P0: 25 or less (the server waits on its client)",
             "arrow.speed_x100", "P2: lite's ADBC pull as the reference, 130 or less",
             "arrow.concurrent_x100", "none: it reads the machine's cores (the serving path's baseline)",
-            "arrow.same_answer", "always yes");
+            "arrow.same_answer", "always yes",
+            "json.alloc_bytes_per_row", "the serving path's step 5: no tree of the answer (the batch is the unit)",
+            "json.alloc_x100_per_answer_byte", "the serving path's step 5: no copy of the whole answer");
 
     /** How much worse than its pin a row may be: 10% for an allocation count, 15% for a timed ratio; and never less
      *  than {@link #SLACK} (a small ratio's 15% is no room at all). A pinned row's alone: speed's and concurrency's
@@ -148,7 +166,11 @@ final class ArrowScorecardTest {
             "arrow.alloc_bytes_per_row", 10,
             "arrow.alloc_x100_per_answer_byte", 10,
             "arrow.first_byte_x100", 15,
-            "arrow.run_ahead_x100", 10);
+            "arrow.run_ahead_x100", 10,
+            // + 2026-12-14 (the serving path's step 5): the JSON answer's allocation rows, an allocation count's 10% as
+            // Arrow's
+            "json.alloc_bytes_per_row", 10,
+            "json.alloc_x100_per_answer_byte", 10);
 
     private static final int SLACK = 2;
 
@@ -210,6 +232,10 @@ final class ArrowScorecardTest {
         long[] allocation = allocation(body, Counting::new);
         card.put("arrow.alloc_bytes_per_row", allocation[0] / ROWS);
         card.put("arrow.alloc_x100_per_answer_byte", allocation[0] * 100 / allocation[1]);
+        // the same query's answer in JSON (the serving path's step 5), measured the same way
+        long[] json = allocation(Bench.request(model, "json"), Counting::new);
+        card.put("json.alloc_bytes_per_row", json[0] / ROWS);
+        card.put("json.alloc_x100_per_answer_byte", json[0] * 100 / json[1]);
 
         // the same answer: over HTTP, byte for byte the answer of the same run in process
         Counting inProcess = new Counting();
@@ -250,6 +276,24 @@ final class ArrowScorecardTest {
                 + " (pin " + pin + ", limit " + limit + ")");
         assertTrue(measured > limit, "a planted eight copies of the answer stay inside the card's limit (" + measured
                 + " <= " + limit + "): the allocation row does not see copies");
+    }
+
+    /**
+     * THE JSON ROW BITES TOO (the serving path's step 5, 2026-12-14; the owner's-eye review of #259 found no planted
+     * copy for JSON): the same query's JSON answer copied eight more times on its way out, as the Arrow row's plant,
+     * moves the JSON allocation row past its pin's limit.
+     */
+    @Test
+    void theJsonRowBitesAPlantedCopy() throws Exception {
+        String row = "json.alloc_x100_per_answer_byte";
+        Integer pin = PINS.get(row);
+        long[] planted = allocation(Bench.request(model, "json"), () -> new Copying(8));
+        long measured = planted[0] * 100 / planted[1];
+        long limit = limit(row, pin);
+        System.out.println("[scorecard] planted: eight more copies of the JSON answer -> " + row + " = " + measured
+                + " (pin " + pin + ", limit " + limit + ")");
+        assertTrue(measured > limit, "a planted eight copies of the JSON answer stay inside the card's limit ("
+                + measured + " <= " + limit + "): the JSON allocation row does not see copies");
     }
 
     /** The most a row may measure before it fails: its pin, and its tolerance or {@link #SLACK}, the larger. */
@@ -419,13 +463,19 @@ final class ArrowScorecardTest {
 
         /** {@code query/run}'s request for every bench row in Arrow, in id order. */
         static String request(String model) {
+            return request(model, "arrow");
+        }
+
+        /** {@code query/run}'s request for every bench row in {@code format} ({@code arrow} or {@code json}), in id
+         *  order. */
+        static String request(String model, String format) {
             Map<String, Object> request = new LinkedHashMap<>();
             request.put("model", model);
             request.put("query", Json.parse(com.legend.door.Parse.lambdaJson("|bench::Row.all()->project(~[id: r|$r.id,"
                     + " name: r|$r.name, amount: r|$r.amount, ts: r|$r.ts, bucket: r|$r.bucket])->sort(~id->ascending())"
                     + "->from(bench::M, bench::RT)", false)));
             request.put("runtime", "bench::RT");
-            request.put("format", "arrow");
+            request.put("format", format);
             return Json.toCompact(request);
         }
 

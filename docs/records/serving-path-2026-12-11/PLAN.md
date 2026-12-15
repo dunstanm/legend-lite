@@ -848,7 +848,7 @@ pin of `OneEqualityLedgerTest` or `OneSeamLedgerTest` rising, a known red.
 | 1 and 2. The wall, and Jetty | | being built (stopped for the revalidation, and gone on at the user's "Jetty yes": section 3); lands after step 0. On its branch: the five jars in the table, their checksums checked | |
 | 3. A deadline and a cancel | | | |
 | 4. Cursors | | | |
-| 5. Every format streamed | | needs step 0 only. PR #259 (the contributor's, draft, 2026-12-12) builds JSON's streaming on both doors from #171's order of work: section 4 | |
+| 5. Every format streamed | #262 | draft, the contributor's (PROPOSED, awaiting the user's ruling): JSON written as the run produces it on both doors, on step 0's contract (#266), with the scorecard's two JSON rows and both doors' capped heap (`docs/gates/log/2026-12-14-the-serving-path-s-step-5-every-json-answer-written-as-the-run-produces-it.md`); #259 reworked there and closed as superseded. A first cut carried its own step 0 too, gone once #266 landed. D11 and its departures are put to the user in the PR | 2026-12-14 |
 | 6. Kept databases, "busy" | | | |
 | 7. The end of an answer | | | |
 | 8. The batch seam, DuckDB by C | | 8a may start any time; the rest waits on D16 | |
