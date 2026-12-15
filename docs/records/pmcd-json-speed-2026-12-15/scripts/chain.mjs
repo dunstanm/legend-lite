@@ -1,9 +1,9 @@
 // RECORD (2026-12-15, docs/records/pmcd-json-speed-2026-12-15): for samples whose stack contains <target>: the first
-// frame ABOVE the deepest <target> frame that matches <marker>.
-//   node chain.mjs <file.cpuprofile> <target> <marker regexp>
+// frame ABOVE the deepest <target> frame whose name contains one of the <markers> (substrings separated by '|').
+//   node chain.mjs <file.cpuprofile> <target> <markers>
 import { readFileSync } from 'node:fs';
-const [file, target, marker] = process.argv.slice(2);
-const re = new RegExp(marker);
+const [file, target, markerArg] = process.argv.slice(2);
+const markers = markerArg.split('|');
 const p = JSON.parse(readFileSync(file, 'utf8'));
 const byId = new Map(p.nodes.map((n) => [n.id, n]));
 const parent = new Map();
@@ -18,7 +18,7 @@ for (const s of p.samples) {
   while (cur !== undefined) {
     const n = name(cur);
     if (!hit && n.includes(target)) hit = true;
-    if (hit && re.test(n) && !n.includes(target)) chain.push(n);
+    if (hit && markers.some((m) => n.includes(m)) && !n.includes(target)) chain.push(n);
     cur = parent.get(cur);
   }
   if (!hit) continue;
