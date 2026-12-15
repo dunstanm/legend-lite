@@ -179,6 +179,15 @@ public final class LaneFloor implements InvocationInterceptor {
         return respell(model, on);
     }
 
+    /** {@link #model(String, java.sql.Connection)} for the session a test holds (the tests' contract, T, 2026-12-15):
+     *  the backend of the session's database type ({@code TestSessions.typeOf}). */
+    public static String model(String model, com.legend.exec.Sessions.Session s) {
+        if (lane() == null) {
+            return model;
+        }
+        return respell(model, TestBackends.of(com.legend.testbackend.TestSessions.typeOf(s)));
+    }
+
     /** {@link #model(String, java.sql.Connection)} for a run with no caller's session: the lane's backend. */
     public static String model(String model) {
         return lane() == null ? model : respell(model, backend());

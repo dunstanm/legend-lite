@@ -4,6 +4,7 @@
 package com.legend.testbackend;
 
 import com.legend.exec.Sessions;
+import com.legend.model.ConnectionDefinition.DatabaseType;
 
 import java.sql.Connection;
 import java.util.Map;
@@ -85,6 +86,41 @@ public final class TestSessions {
             OVER.values().removeIf(Sessions::closed);
         }
     }
+
+    /** {@code session} as a backend of {@code type} opened it ({@link TestBackend#openSession}): the type is what a
+     *  test's own reads on it are checked against ({@link Fixture#on(Sessions.Session)}; the tests' contract, T,
+     *  2026-12-15: a test holds the session, not the connection its backend opened). */
+    public static Sessions.Session opened(Sessions.Session session, DatabaseType type) {
+        TYPES.put(Sessions.identity(session), type);
+        return session;
+    }
+
+    /** The database type of {@code session} (or any view of it): the one its backend named ({@link #opened}), else,
+     *  for a session made over a test's own connection ({@link #over}), the one its connection's product names; any
+     *  other session is refused by name. */
+    public static DatabaseType typeOf(Sessions.Session session) {
+        Object identity = Sessions.identity(session);
+        DatabaseType type = TYPES.get(identity);
+        if (type == null) {
+            Connection beneath = OF.get(identity);
+            if (beneath == null) {
+                throw new IllegalStateException("no database type is known for this session: a test backend names the"
+                        + " type of the sessions it opens (TestBackend.openSession); for any other, name it"
+                        + " (Fixture.on(session, type))");
+            }
+            try {
+                type = TestBackends.of(beneath).type();
+            } catch (java.sql.SQLException e) {
+                throw new IllegalStateException("the session's database cannot be told from its connection", e);
+            }
+            TYPES.put(identity, type);
+        }
+        return type;
+    }
+
+    /** Each session's database type by the session's identity (the entry clears with the session). */
+    private static final Map<Object, DatabaseType> TYPES =
+            java.util.Collections.synchronizedMap(new WeakHashMap<>());
 
     /** The connection beneath {@code session} (or any view of it), for a session this class made; a session it did
      *  not make is refused by name. */

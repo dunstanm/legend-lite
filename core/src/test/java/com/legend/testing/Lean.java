@@ -44,7 +44,7 @@ public final class Lean {
     public static final java.util.Set<com.legend.platform.PlanOption> TEST_OPTIONS =
             java.util.Set.of(com.legend.platform.PlanOption.DETERMINISTIC_AS_OF);
 
-    public static Result run(String model, String query, @com.legend.base.Nullable String runtime, Connection c) {
+    public static Result run(String model, String query, @com.legend.base.Nullable String runtime, Sessions.Session c) {
         return run(model, query, runtime, c, com.legend.exec.SourceAdmission.any());
     }
 
@@ -77,17 +77,15 @@ public final class Lean {
      *  for this run and closed after it. */
     public static Result runAt(String model, String query, @com.legend.base.Nullable String runtime,
             com.legend.testbackend.TestBackend backend, Door door) {
-        try (Connection c = backend.open(door.opens())) {
+        try (Sessions.Session c = backend.openSession(door.opens())) {
             return runAt(model, query, runtime, c, door);
-        } catch (java.sql.SQLException e) {
-            throw new IllegalStateException(e);
         }
     }
 
     /** {@link #run(String, String, String, Connection)} through {@code door}: typed in its edition and planned with its
      *  connection data (the compatibility edge's, {@code edge.PureText.ENGINE_CONNECTION_DATA}, raises legend-pure's sentence -- a size
      *  or a value a test pins: the D part 1 audit's S5, 2026-11-15). */
-    public static Result runAt(String model, String query, @com.legend.base.Nullable String runtime, Connection c,
+    public static Result runAt(String model, String query, @com.legend.base.Nullable String runtime, Sessions.Session c,
             Door door) {
         StringWriter out = new StringWriter();
         Capturing sink = new Capturing(out);
@@ -95,8 +93,8 @@ public final class Lean {
         try {
             plan = Execution.run(door.typed(com.legend.Compiler.query(com.legend.Compiler.compileModel(
                             LaneFloor.model(model, c)), query)).withOptions(TEST_OPTIONS), runtime,
-                    com.legend.exec.SessionSource.given(com.legend.testbackend.TestSessions.over(c)),
-                    PlanSessions.of(com.legend.testbackend.TestSessions.over(c)),
+                    com.legend.exec.SessionSource.given(c),
+                    PlanSessions.of(c),
                     com.legend.exec.ProductRun.Establish.DECLARED_SETUP, java.util.Set.of(),
                     new com.legend.result.Output.Rows(sink), com.legend.result.Batcher.DEFAULT_CAPACITY);
         } catch (IOException e) {
@@ -107,14 +105,14 @@ public final class Lean {
 
     /** {@link #run(String, String, String, Connection)} for a query the caller typed itself: a body it rewrote
      *  ({@code TypedQuery.withBody}), as the legend-engine door's {@code engine} rewrite does (A3, 2026-11-19). */
-    public static Result run(com.legend.TypedQuery typed, @com.legend.base.Nullable String runtime, Connection c) {
+    public static Result run(com.legend.TypedQuery typed, @com.legend.base.Nullable String runtime, Sessions.Session c) {
         StringWriter out = new StringWriter();
         Capturing sink = new Capturing(out);
         ExecutionPlan plan;
         try {
             plan = Execution.run(typed.withOptions(TEST_OPTIONS), runtime,
-                    com.legend.exec.SessionSource.given(com.legend.testbackend.TestSessions.over(c)),
-                    PlanSessions.of(com.legend.testbackend.TestSessions.over(c)),
+                    com.legend.exec.SessionSource.given(c),
+                    PlanSessions.of(c),
                     com.legend.exec.ProductRun.Establish.DECLARED_SETUP,
                     new com.legend.result.Output.Rows(sink));
         } catch (IOException e) {
@@ -125,7 +123,7 @@ public final class Lean {
 
     /** {@link #run(String, String, String, Connection)} under the query's FEATURE FLAGS, which the product's door
      *  takes ({@code Execution.run}'s own parameter): a test of a flag needs no test body for it. */
-    public static Result run(String model, String query, @com.legend.base.Nullable String runtime, Connection c,
+    public static Result run(String model, String query, @com.legend.base.Nullable String runtime, Sessions.Session c,
             java.util.Set<com.legend.platform.Feature> features) {
         StringWriter out = new StringWriter();
         Capturing sink = new Capturing(out);
@@ -133,8 +131,8 @@ public final class Lean {
         try {
             plan = Execution.run(com.legend.Compiler.query(com.legend.Compiler.compileModel(LaneFloor.model(model, c)), query)
                             .withOptions(TEST_OPTIONS), runtime,
-                    com.legend.exec.SessionSource.given(com.legend.testbackend.TestSessions.over(c)),
-                    PlanSessions.of(com.legend.testbackend.TestSessions.over(c)),
+                    com.legend.exec.SessionSource.given(c),
+                    PlanSessions.of(c),
                     com.legend.exec.ProductRun.Establish.DECLARED_SETUP, features,
                     new com.legend.result.Output.Rows(sink), com.legend.result.Batcher.DEFAULT_CAPACITY);
         } catch (IOException e) {
@@ -145,9 +143,39 @@ public final class Lean {
 
     /** {@link #run(String, String, String, Connection)} whose live sources may read under {@code admitted}'s
      *  directories (a {@code file:} source, L6: the user's ruling of 2026-11-10). */
-    public static Result run(String model, String query, @com.legend.base.Nullable String runtime, Connection c,
+    public static Result run(String model, String query, @com.legend.base.Nullable String runtime, Sessions.Session c,
             com.legend.exec.SourceAdmission admitted) {
         return runOn(com.legend.Compiler.compileModel(LaneFloor.model(model, c)), query, runtime, c, admitted);
+    }
+
+    // ---- THE TRANSITION'S (the tests' contract, T, 2026-12-15: a test holds a product session, never a JDBC
+    // connection). A caller that still holds a connection runs on the one session over it; each of these goes when its
+    // last caller holds a session (TestsHoldSessionsCensusTest counts what is left).
+
+    public static Result run(String model, String query, @com.legend.base.Nullable String runtime, Connection c) {
+        return run(model, query, runtime, com.legend.testbackend.TestSessions.over(c));
+    }
+
+    public static Result runAt(String model, String query, @com.legend.base.Nullable String runtime, Connection c, Door door) {
+        return runAt(model, query, runtime, com.legend.testbackend.TestSessions.over(c), door);
+    }
+
+    public static Result run(com.legend.TypedQuery typed, @com.legend.base.Nullable String runtime, Connection c) {
+        return run(typed, runtime, com.legend.testbackend.TestSessions.over(c));
+    }
+
+    public static Result run(String model, String query, @com.legend.base.Nullable String runtime, Connection c,
+            java.util.Set<com.legend.platform.Feature> features) {
+        return run(model, query, runtime, com.legend.testbackend.TestSessions.over(c), features);
+    }
+
+    public static Result run(String model, String query, @com.legend.base.Nullable String runtime, Connection c,
+            com.legend.exec.SourceAdmission admitted) {
+        return run(model, query, runtime, com.legend.testbackend.TestSessions.over(c), admitted);
+    }
+
+    public static Result established(String model, String query, @com.legend.base.Nullable String runtime, Connection c) {
+        return established(model, query, runtime, com.legend.testbackend.TestSessions.over(c));
     }
 
     /**
@@ -175,14 +203,19 @@ public final class Lean {
             }
         };
 
+        /** The transition's ({@link Lean#run(String, String, String, Connection)}): a caller's connection. */
         public Result run(String model, String query, @com.legend.base.Nullable String runtime, Connection c) {
+            return run(model, query, runtime, com.legend.testbackend.TestSessions.over(c));
+        }
+
+        public Result run(String model, String query, @com.legend.base.Nullable String runtime, Sessions.Session c) {
             int handle = handles.computeIfAbsent(LaneFloor.model(model, c), models::hold);
             return models.with(handle, ctx -> runOn(ctx, query, runtime, c, com.legend.exec.SourceAdmission.any()));
         }
     }
 
     private static Result runOn(com.legend.compiler.element.ModelContext ctx, String query,
-            @com.legend.base.Nullable String runtime, Connection c, com.legend.exec.SourceAdmission admitted) {
+            @com.legend.base.Nullable String runtime, Sessions.Session c, com.legend.exec.SourceAdmission admitted) {
         StringWriter out = new StringWriter();
         Capturing sink = new Capturing(out);
         ExecutionPlan plan;
@@ -191,8 +224,8 @@ public final class Lean {
             // default; the user, 2026-11-07: "our tests should use the option")
             plan = Execution.run(com.legend.Compiler.query(ctx, query)
                             .withOptions(TEST_OPTIONS), runtime,
-                    com.legend.exec.SessionSource.given(com.legend.testbackend.TestSessions.over(c)),
-                    PlanSessions.admitting(PlanSessions.of(com.legend.testbackend.TestSessions.over(c)), admitted),
+                    com.legend.exec.SessionSource.given(c),
+                    PlanSessions.admitting(PlanSessions.of(c), admitted),
                     // the string door's establishment (main's #95: the target's loads on the session it acquires)
                     com.legend.exec.ProductRun.Establish.DECLARED_SETUP,
                     new com.legend.result.Output.Rows(sink));
@@ -227,14 +260,14 @@ public final class Lean {
      *  acquisition ({@code ConnectionResolver.RUNNER}: {@code com.legend.exec.ProductRun.Establish.DECLARED_SETUP}); a test of the
      *  declared data's loading judges this route. Lite's JSON rows, read back. */
     public static Result established(String model, String query, @com.legend.base.Nullable String runtime,
-            Connection c) {
+            Sessions.Session c) {
         StringWriter out = new StringWriter();
         Capturing sink = new Capturing(out);
         ExecutionPlan plan;
         try {
             plan = Execution.run(com.legend.Compiler.query(com.legend.Compiler.compileModel(LaneFloor.model(model, c)), query),
                     runtime,
-                    com.legend.exec.SessionSource.given(com.legend.testbackend.TestSessions.over(c)), PlanSessions.of(com.legend.testbackend.TestSessions.over(c)), com.legend.exec.ProductRun.Establish.DECLARED_SETUP, new com.legend.result.Output.Rows(sink));
+                    com.legend.exec.SessionSource.given(c), PlanSessions.of(c), com.legend.exec.ProductRun.Establish.DECLARED_SETUP, new com.legend.result.Output.Rows(sink));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
