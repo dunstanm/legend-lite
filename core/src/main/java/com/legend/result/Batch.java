@@ -17,7 +17,11 @@ import java.util.List;
  * representation. A column of Pure type {@code Integer} is held as {@code long}s, {@code Float} as {@code double}s,
  * {@code Boolean} as {@code boolean}s, every other kind as the cell the session decoded (an exact {@code BigDecimal},
  * a date literal, a text, a structure's map or list); an Integer past 63 bits is held exactly beside the {@code long}s.
- * Each cell is the session's carrier ({@code exec.Statements#rows}), carried as it is: nothing here converts a value.
+ * A reader that knows a column's kind lays it out in Arrow's own buffers instead (the serving path's phase 5,
+ * 2026-12-15: a text column's UTF-8 bytes, a decimal's unscaled integers at the column's scale, a timestamp's counts
+ * of the column's own unit), a cell the buffer does not hold exactly held beside it as its carrier. Either way
+ * {@link #get} answers the session's carrier of the cell ({@code exec.Statements#batches}): nothing here converts a
+ * value.
  * A tagged column's cell arrives as a {@link TaggedCell}, the slot index beside the slot's carrier (track F,
  * 2026-10-29): {@link #get} is the carrier, {@link #tag} the slot.
  *
@@ -597,6 +601,8 @@ public final class Batch {
         final byte[] offsets;
         byte[] data;
         int used;
+        /** A text UTF-8 does not hold (one with a lone surrogate), as the String it is, beside its bytes. */
+        private Object @com.legend.base.Nullable [] other;
 
         Utf8(int capacity) {
             super(capacity);
@@ -625,7 +631,13 @@ public final class Batch {
                     d[at++] = (byte) (0x80 | cp >> 6 & 0x3F);
                     d[at++] = (byte) (0x80 | cp & 0x3F);
                 } else if (Character.isSurrogate(ch)) {
-                    d[at++] = '?';   // a lone surrogate, as String.getBytes(UTF_8) writes one
+                    // a lone surrogate, as String.getBytes(UTF_8) writes one; the cell stays the String it is
+                    // (the audit of 2026-12-15: the bytes alone answered a '?' where the carrier had kept it)
+                    d[at++] = '?';
+                    if (other == null) {
+                        other = new Object[capacity];
+                    }
+                    other[row] = s;
                 } else {
                     d[at++] = (byte) (0xE0 | ch >> 12);
                     d[at++] = (byte) (0x80 | ch >> 6 & 0x3F);
@@ -646,9 +658,17 @@ public final class Batch {
             if (isNull(row)) {
                 return null;
             }
+            if (other != null && other[row] != null) {
+                return other[row];
+            }
             int from = intAt(offsets, row << 2);
             return new String(data, from, intAt(offsets, (row + 1) << 2) - from,
                     java.nio.charset.StandardCharsets.UTF_8);
+        }
+
+        @Override
+        boolean plain() {
+            return other == null;
         }
 
         @Override
@@ -675,17 +695,28 @@ public final class Batch {
             this.unit = unit;
         }
 
+        /** The instant {@code seconds} and {@code nanos} past the epoch held as its count of the column's unit;
+         *  false where the unit does not hold it exactly (a finer digit, a count past a long), nothing written. */
         boolean put(int row, long seconds, int nanos) {
             if (nanos % unit.nanosEach != 0) {
                 return false;
             }
             long per = unit.perSecond;
-            if (seconds > Long.MAX_VALUE / per || seconds < Long.MIN_VALUE / per) {
+            long whole = seconds;
+            long part = nanos / unit.nanosEach;
+            if (whole < 0 && part != 0) {
+                // a part of a second before the epoch is counted back from the second after it, so the lowest
+                // count a long holds is reached without passing under it (the audit of 2026-12-15: the lowest
+                // partial second was refused though its count fits, where the highest was held)
+                whole++;
+                part -= per;
+            }
+            if (whole > Long.MAX_VALUE / per || whole < Long.MIN_VALUE / per) {
                 return false;
             }
-            long lo = seconds * per;
-            long v = lo + nanos / unit.nanosEach;
-            if (v < lo) {
+            long lo = whole * per;
+            long v = lo + part;
+            if (part >= 0 ? v < lo : v > lo) {
                 return false;
             }
             longAt(values, row << 3, v);

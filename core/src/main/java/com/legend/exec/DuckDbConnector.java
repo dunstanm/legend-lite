@@ -177,7 +177,7 @@ final class DuckDbConnector implements DatabaseConnector {
      *  {@code -Infinity} (a float divided by a zero inside a list; the Cypher TCK's ordered values of every type). */
     @Override
     public DatabaseConnector.Decoding decoding() {
-        return new DatabaseConnector.Decoding(true, false, false, true, true);
+        return new DatabaseConnector.Decoding(true, false, false, true, false, true);
     }
 
     /** {@inheritDoc} 0: no fetch size is asked of DuckDB: its session streams every answer a chunk at a time through

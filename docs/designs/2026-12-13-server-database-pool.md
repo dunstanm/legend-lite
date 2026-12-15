@@ -44,9 +44,9 @@ Java in New York time):
    (above), so it is one `SET` a connection, about once each 30 minutes, not one a request. The plan still decides
    the statement; only when it is sent changes, and it is the plan's text as before (A3).
 2. **A pool for each database and setup, in the keeper** (`Keeper`, beside the kept in-process databases). Its key is
-   the URL and the setup statements, so every connection in a pool was opened that way: nothing is remembered about a
-   connection. The runner sends no session statement on a connection that ran it as it opened
-   (`SessionState.openedWith`). The rules are HikariCP's, read in its sources, without its threads:
+   the URL and the setup statements (and, since the amendment of 2026-12-15 below, the identity), so every
+   connection in a pool was opened that way: nothing is remembered about a connection. The runner sends no session
+   statement on a connection that ran it as it opened (`SessionState.openedWith`). The rules are HikariCP's, read in its sources, without its threads:
    - at most 8 connections open for each pool (`Keeper.Limits.connections`);
    - the connection given back last is lent first;
    - one idle for under 0.5 s is lent without a check, and an older one only after `isValid(1)`;
@@ -120,7 +120,8 @@ cases, each on a database of its own but the one that runs lite's query:
     gets another pool.
 
 ## Tier and landing
-Core and exec: the audit's highest tier (xhigh). It lands in PR #276 with the rest of the serving path.
+Core and exec: the audit's highest tier (xhigh). It lands in PR #276 with the rest of the serving path. (Since the
+amendment of 2026-12-15 below: with the PR that builds keeping, layer 4 of the stacked landing, not with #276.)
 
 ## Amended 2026-12-15: the key gains the identity, and the pool waits on the one wait
 
@@ -141,6 +142,8 @@ What changes from the page above:
   (`OneWaitGuardTest`).
 - **A connection found dead or past its lifetime when taken is closed, and the request opens one in its place.**
   The page said its place was freed and the request took or opened another. The place stays the request's, so it
-  does not wait a second time behind requests that asked later.
+  does not wait a second time behind requests that asked later. **This point is not covered by the sign-off above:**
+  it is the building PR's own departure from the page as signed, put to the user with that PR and awaiting their
+  word (the audit of layer 4, 2026-12-15).
 
 The ten cases of the proof stand as written (`//core:server_pool_postgres_test`).

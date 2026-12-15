@@ -109,15 +109,20 @@ public interface DatabaseConnector {
      *  statement that fails before its columns are known with none (its error on the first read: a result with no
      *  columns is then no claim to check), and whether the database's JSON writes a double that is not finite as a
      *  bare token ({@code NaN}, {@code Infinity}, {@code -Infinity}: read as that double, written back as read,
-     *  {@link NonFiniteJson}); and, the one fact of sending a value rather than reading one, whether the driver binds
+     *  {@link NonFiniteJson}), and whether the database types each CELL, not each column (SQLite: a column's
+     *  declared type is an affinity, a product past 64 bits is a REAL, and its driver's metadata describes the first
+     *  row alone; measured on sqlite-jdbc 3.53.1.0 by the audit of the serving path's phase 5, 2026-12-15: over such
+     *  a column {@code getLong} answered 9223372036854775807 for a REAL of 3.7e19 and 0 for a text): no column is
+     *  then read by a typed getter chosen from the metadata, every cell is its carrier, checked by its slot's rule
+     *  ({@code JdbcDecode.Reader}); and, the one fact of sending a value rather than reading one, whether the driver binds
      *  a {@code java.time} date and date-time as a statement's parameter (JDBC 4.2's {@code setObject}; Snowflake's
      *  does not, measured 2026-11-07 in its cloud lane, docs/TS_DECISIONS_2026_11_07.md item 10: those are bound as
      *  {@code java.sql.Date} and {@code java.sql.Timestamp}). Whether it takes a transaction at all is
      *  {@link #takesTransactions}, the one answer (the correctness audit of PR #81, 2026-11-13: a sixth field here
      *  repeated it, read by nothing). Default: re-fetches, keeps the zeros, reports its columns, writes JSON alone,
-     *  binds java.time. */
+     *  types each column, binds java.time. */
     default Decoding decoding() {
-        return new Decoding(true, false, false, false, true);
+        return new Decoding(true, false, false, false, false, true);
     }
 
     /** The unit a result column holds a timestamp in, where the driver names the column's type {@code typeName}
@@ -129,11 +134,21 @@ public interface DatabaseConnector {
         return null;
     }
 
-    /** {@link #decoding}'s five facts, the reader's four in the order it reads them, then the binder's (the
+    /** {@link #decoding}'s six facts, the reader's five in the order it reads them, then the binder's (the
      *  connector's own record since the D72 audit: the decoder's package-private class had held it, a
      *  type no caller outside exec could name). */
     record Decoding(boolean javaTime, boolean dropsDecimalZeros, boolean failedWithoutColumns,
-            boolean nonFiniteJson, boolean bindsJavaTime) {
+            boolean nonFiniteJson, boolean typesEachCell, boolean bindsJavaTime) {
+    }
+
+    /** Whether the typed read may ask this database's driver a result column's type name
+     *  ({@code ResultSetMetaData.getColumnTypeName}): what tells a signed 64-bit integer from another the driver
+     *  reports as {@code BIGINT}, and what a timestamp's unit is named by ({@link #timestampUnit}). No where the
+     *  driver answers a name by a statement of its own to the database, which is not the plan's (the execution
+     *  tenet: exec sends only the plan's statements): the connector then says that every column its driver reports
+     *  {@code BIGINT} holds a signed 64-bit integer, and it names no timestamp unit. Yes, by default. */
+    default boolean namesResultTypes() {
+        return true;
     }
 
     /** Whether a database FILE this connector's opening names ({@link Sessions.Opening.Url}) is kept open across

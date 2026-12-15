@@ -54,7 +54,7 @@ final class DatabricksConnector implements DatabaseConnector {
      *  a BC date-time is designed, not built (docs/CLOUD_BACKENDS_PCT_2026_10_11.md §15). */
     @Override
     public DatabaseConnector.Decoding decoding() {
-        return new DatabaseConnector.Decoding(false, false, false, false, true);
+        return new DatabaseConnector.Decoding(false, false, false, false, false, true);
     }
 
     /** {@inheritDoc} 0: not run (the serving path's step 4 ran SQLite's, H2's, PostgreSQL's and MariaDB's drivers:
