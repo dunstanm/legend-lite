@@ -305,10 +305,13 @@ class WriterCarriageGuardTest {
             // HUGEINT's; scale x7, the type's declared scale read: six for a cell's value, and one to say whether a
             // column's decimals are at the column's own scale, so the batch's buffer holds them, as JdbcDecode's
             // typed fill reads it); a TIMESTAMP_MS/_NS/microsecond count as its seconds and nanoseconds
-            // (Math.floorDiv and floorMod, x6); a union's tag as the int it is (intValue)
+            // (Math.floorDiv and floorMod, x6); a tagged column's tag as the int it is (intValue). 2026-12-15, the
+            // audit of PR #316 (M5: the C read made equal to the JDBC driver's): a BIGNUM cell read as the whole
+            // number its bytes hold, its sign and its magnitude (new BigInteger x1), as that driver answered it
             Map.entry("DuckDbDecode.java", Map.ofEntries(
                     Map.entry("BigDecimal.valueOf", 3),
                     Map.entry("new BigDecimal", 1),
+                    Map.entry("new BigInteger", 1),
                     Map.entry("scale", 7),
                     Map.entry("Math.", 6),
                     Map.entry("intValue", 1))),

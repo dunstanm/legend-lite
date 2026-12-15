@@ -55,7 +55,8 @@ public final class Duck {
             UINTEGER = 8, UBIGINT = 9, FLOAT = 10, DOUBLE = 11, TIMESTAMP = 12, DATE = 13, TIME = 14, INTERVAL_T = 15,
             HUGEINT_T = 16, VARCHAR = 17, BLOB = 18, DECIMAL_T = 19, TIMESTAMP_S = 20, TIMESTAMP_MS = 21,
             TIMESTAMP_NS = 22, ENUM = 23, LIST = 24, STRUCT = 25, MAP = 26, UUID = 27, UNION = 28, BIT = 29,
-            TIME_TZ = 30, TIMESTAMP_TZ = 31, UHUGEINT = 32, ARRAY = 33;
+            TIME_TZ = 30, TIMESTAMP_TZ = 31, UHUGEINT = 32, ARRAY = 33, BIGNUM = 35, TIME_NS = 39, GEOMETRY = 40,
+            VARIANT = 41;
 
     // duckdb_result_type
     public static final int RESULT_CHANGED_ROWS = 1, RESULT_NOTHING = 2, RESULT_QUERY = 3;
@@ -142,6 +143,9 @@ public final class Duck {
         signatures.put("duckdb_prepare_extracted_statement", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS));
         signatures.put("duckdb_destroy_extracted", FunctionDescriptor.ofVoid(ADDRESS));
         signatures.put("duckdb_bind_varchar", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS));
+        // a text parameter by its length in bytes: the one above ends its text at the first U+0000
+        signatures.put("duckdb_bind_varchar_length",
+                FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG));
         signatures.put("duckdb_bind_int64", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_LONG, JAVA_LONG));
         signatures.put("duckdb_bind_null", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_LONG));
         // a statement's double and boolean parameters (the warehouse API's parameters, ruling (a), 2026-11-17)
@@ -264,8 +268,8 @@ public final class Duck {
             errorMessage, destroyError, release;
     // -- prepared statements and scripts ---------------------------------------------------
     public final MethodHandle prepare, prepareError, destroyPrepare, psColumnCount, psColumnName, psColumnLogicalType,
-            nparams, executePrepared, extract, extractError, prepareExtracted, destroyExtracted, bindVarchar, bindInt64,
-            bindNull, bindDouble, bindBoolean;
+            nparams, executePrepared, extract, extractError, prepareExtracted, destroyExtracted, bindVarchar,
+            bindVarcharLength, bindInt64, bindNull, bindDouble, bindBoolean;
     // -- client context --------------------------------------------------------------------
     public final MethodHandle connectionContext, contextConnectionId, destroyContext;
     // -- logical types ---------------------------------------------------------------------
@@ -334,6 +338,7 @@ public final class Duck {
         prepareExtracted = fn("duckdb_prepare_extracted_statement");
         destroyExtracted = fn("duckdb_destroy_extracted");
         bindVarchar = fn("duckdb_bind_varchar");
+        bindVarcharLength = fn("duckdb_bind_varchar_length");
         bindInt64 = fn("duckdb_bind_int64");
         bindNull = fn("duckdb_bind_null");
         bindDouble = fn("duckdb_bind_double");

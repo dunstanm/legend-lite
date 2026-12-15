@@ -20,6 +20,7 @@ load("//tools/platforms:defs.bzl", "compatible_with")
 load(":layers.bzl", "core_layer_queries")
 load(":stress.bzl", "LINKED_PROJECTS", "STRESS_GENERATED", "stress_index", "stress_layout")
 load(":edge_tests.bzl", "EDGE_TEST_SRCS", "edge_test_classes", "product_tests_closure")
+load(":server_folder.bzl", "server_folder")
 
 # PRIVATE BY DEFAULT (Bazel workplan P1-20): a target is visible outside core only where it says to whom.
 package(default_visibility = ["//visibility:private"])
@@ -565,7 +566,9 @@ legend_java_library(
 
 # THE PRODUCT, runnable: the HTTP server (LSP, query execution, SQL, diagrams) with
 # the JDBC drivers. `bazel run //core:server` (port 8080, or $PORT);
-# `bazel build //core:server_deploy.jar` is the one self-contained jar to ship. Its root is the PRODUCT's (K2's server
+# `bazel build //core:server_folder` is what ships: the deploy jar and DuckDB's C library beside it (:server_folder,
+# below; the jar alone carries every class and no native library, so alone it reads DuckDB only where
+# --duckdb-library names the file: the audit of PR #316, 2026-12-15). Its root is the PRODUCT's (K2's server
 # half, the user's ruling of 2026-11-18: "Product root, edge opt-in"): lite's own server, legend-engine's API
 # (edge/EdgeServer.java, edge/EngineMount.java) carried in the same jar and mounted only with --engine legend-engine.
 legend_java_binary(
@@ -601,6 +604,24 @@ legend_java_binary(
         "//query:__pkg__",
         "//query-store:__pkg__",
     ],
+)
+
+# THE SERVER AS IT SHIPS (the serving path's D18; the audit of PR #316, 2026-12-15, found the library put beside the
+# jar by no rule): one folder, bazel-bin/core/server_folder, holding server_deploy.jar and DuckDB's C library under its
+# platform's name. `java -jar server_folder/server_deploy.jar` reads DuckDB with no flag, the server finding the
+# library beside its jar (DuckDbConnector.besideTheJar); ServerFolderDuckDbTest starts it that way and asks it a query.
+server_folder(
+    name = "server_folder",
+    jar = ":server_deploy.jar",
+    library = "//duckdb:library",
+    visibility = ["//visibility:public"],
+)
+
+# the folder's jar alone, for the test that starts it (its runfiles path is the test's -Dcore.server.folder.jar)
+filegroup(
+    name = "server_folder_jar",
+    srcs = [":server_folder"],
+    output_group = "jar",
 )
 
 # every file a core test reads by path, declared, so it exists in runfiles and
@@ -959,10 +980,25 @@ _CORE_MANUAL_PROBES = {
     "sql": [".*IdentifierEscapingCloudProbeTest"],
 }
 
+# what one package's tests are handed beside the test library: the server's shipped folder, which ServerFolderDuckDbTest
+# starts as a user does (the audit of PR #316, 2026-12-15)
+_CORE_TEST_DATA = {
+    "server": [
+        ":server_folder",
+        ":server_folder_jar",
+    ],
+}
+
+_CORE_TEST_FLAGS = {
+    "server": ["-Dcore.server.folder.jar=$(rlocationpath :server_folder_jar)"],
+}
+
 [junit_test(
     name = "core_tests_" + p,
     memory_mb = _CORE_TEST_MEMORY_MB,
     size = "large" if p in _CORE_TEST_LARGE else "medium",
+    data = _CORE_TEST_DATA.get(p, []),
+    jvm_flags = _CORE_TEST_FLAGS.get(p, []),
     # A7: the differential runs in //core:corpus_differential_test alone, where its data is declared; a manual probe
     # in its own target
     select = ["--select-package=com.legend." + p] + (

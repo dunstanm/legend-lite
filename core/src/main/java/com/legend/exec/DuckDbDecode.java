@@ -433,7 +433,8 @@ final class DuckDbDecode {
 
     /**
      * Row {@code row} of {@code n} as DuckDB's JDBC driver's {@code getObject} answered it (1.5, measured
-     * 2026-12-14; {@code JdbcDecodeDuckDbTest} holds the two reads equal), null for SQL's null: a timestamp of any
+     * 2026-12-14; {@code JdbcDecodeDuckDbTest.theSessionsReadAnswersEveryCellAsTheDriversReadDoes} holds the two
+     * reads equal, and names where they are not), null for SQL's null: a timestamp of any
      * precision as the {@link LocalDateTime} the reader re-read it as, a zoned one at UTC, a JSON cell as its text
      * ({@link JdbcDecode.JsonText}), a list or an array as its elements ({@link JdbcDecode.Items}), a struct as its
      * attributes, a map as its ordered entries, an interval as DuckDB's own text of it, a blob as its bytes
@@ -463,6 +464,8 @@ final class DuckDbDecode {
             case Duck.VARCHAR -> t.json() ? new JdbcDecode.JsonText(v.getString(row)) : v.getString(row);
             case Duck.DATE -> LocalDate.ofEpochDay(v.getInt(row));
             case Duck.TIME -> LocalTime.ofNanoOfDay(v.getLong(row) * 1_000L);
+            case Duck.TIME_NS -> LocalTime.ofNanoOfDay(v.getLong(row));
+            case Duck.BIGNUM -> bignum(v.getBytes(row));
             case Duck.TIMESTAMP -> micros(v.getLong(row));
             case Duck.TIMESTAMP_S -> LocalDateTime.ofEpochSecond(v.getLong(row), 0, ZoneOffset.UTC);
             case Duck.TIMESTAMP_MS -> nanos(Math.floorDiv(v.getLong(row), 1_000L),
@@ -477,7 +480,9 @@ final class DuckDbDecode {
             case Duck.ENUM -> t.dictionary().get(switch (t.internal()) {
                 case Duck.UTINYINT -> Byte.toUnsignedInt(v.getByte(row));
                 case Duck.USMALLINT -> Short.toUnsignedInt(v.getShort(row));
-                default -> v.getInt(row);
+                case Duck.UINTEGER -> v.getInt(row);
+                default -> throw new IllegalStateException("DuckDB's ENUM is held as its type id " + t.internal()
+                        + ", which is none of the three it holds one as");
             });
             case Duck.BIT -> bits(v.getBytes(row));
             case Duck.LIST -> {
@@ -526,8 +531,8 @@ final class DuckDbDecode {
     /**
      * Row {@code row} of {@code n} as DuckDB's JDBC driver's {@code getString} answered it, null for SQL's null: the
      * text of the object it answered ({@link #object}), a timestamp's as {@link java.sql.Timestamp} wrote it, a
-     * blob's bytes as UTF-8. A list, an array, a struct, a map or a union is refused by name: that driver wrote its
-     * own text for each, which a text slot never asks of DuckDB.
+     * blob as DuckDB writes one as text ({@link Blob#text}). A list, an array, a struct, a map or a union is refused
+     * by name: that driver wrote its own text for each, which a text slot never asks of DuckDB.
      */
     static @com.legend.base.Nullable String text(Node n, int row) {
         if (!n.vector.valid(row)) {
@@ -543,8 +548,7 @@ final class DuckDbDecode {
                             + " not read as text: a text slot reads a scalar");
             default -> {
                 Object o = object(n, row);
-                yield o instanceof Blob b ? new String(b.bytes(), StandardCharsets.UTF_8)
-                        : o instanceof JdbcDecode.JsonText j ? j.text() : String.valueOf(o);
+                yield o instanceof Blob b ? b.text() : o instanceof JdbcDecode.JsonText j ? j.text() : String.valueOf(o);
             }
         };
     }
@@ -555,6 +559,42 @@ final class DuckDbDecode {
         public String toString() {
             return "BLOB of " + bytes.length + " bytes";
         }
+
+        /** The blob as DuckDB writes one as text, which is what its JDBC driver's {@code getString} answered: a
+         *  printable ASCII character but a backslash or a quote as itself, any other byte as {@code \xHH}
+         *  ({@code JdbcDecodeDuckDbTest} holds it against the driver for every byte). */
+        String text() {
+            StringBuilder out = new StringBuilder(bytes.length);
+            for (byte b : bytes) {
+                // a backslash (0x5C), a single quote (0x27) and a double quote (0x22) are written as their bytes too
+                if (b >= 32 && b <= 126 && b != 0x5C && b != 0x27 && b != 0x22) {
+                    out.append((char) b);
+                } else {
+                    out.append("\\x").append(HEX[(b >> 4) & 0xF]).append(HEX[b & 0xF]);
+                }
+            }
+            return out.toString();
+        }
+
+        private static final char[] HEX = "0123456789ABCDEF".toCharArray();
+    }
+
+    /** DuckDB's BIGNUM as the whole number it is, from the bytes its vector holds: three bytes of header (the first
+     *  bit set for a number not negative, the rest the count of bytes that follow), then the magnitude's bytes, the
+     *  most significant first; a negative number has every bit of both inverted (read from DuckDB 1.5.6's vectors,
+     *  2026-12-15; {@code JdbcDecodeDuckDbTest} holds it against the driver's read). */
+    private static BigInteger bignum(byte[] held) {
+        if (held.length < 4) {
+            throw new IllegalStateException("DuckDB's BIGNUM cell holds " + held.length + " bytes, fewer than its"
+                    + " header and one byte of magnitude");
+        }
+        boolean negative = (held[0] & 0x80) == 0;
+        byte[] magnitude = new byte[held.length - 3];
+        for (int i = 0; i < magnitude.length; i++) {
+            magnitude[i] = negative ? (byte) ~held[i + 3] : held[i + 3];
+        }
+        // (zero is held as a number not negative, so a negative sign never meets a magnitude of none)
+        return new BigInteger(negative ? -1 : 1, magnitude);
     }
 
     /** The JDBC type a column of DuckDB's {@code type} reports as (DuckDB's JDBC driver's, 1.5): what the wire table
@@ -579,7 +619,12 @@ final class DuckDbDecode {
             case Duck.LIST, Duck.ARRAY -> java.sql.Types.ARRAY;
             case Duck.STRUCT -> java.sql.Types.STRUCT;
             case Duck.BIT -> java.sql.Types.BIT;
-            default -> java.sql.Types.OTHER;
+            // the kinds that driver reported as OTHER, each by name: a kind this read does not know is refused, never
+            // called OTHER (the audit of PR #316, 2026-12-15)
+            case Duck.UBIGINT, Duck.HUGEINT_T, Duck.UHUGEINT, Duck.INTERVAL_T, Duck.ENUM, Duck.MAP, Duck.UUID,
+                    Duck.UNION, Duck.BIGNUM, Duck.TIME_NS, Duck.GEOMETRY, Duck.VARIANT -> java.sql.Types.OTHER;
+            default -> throw new IllegalStateException("DuckDB's " + type.sqlName() + " (type id " + type.id()
+                    + ") has no JDBC type named here: name it in DuckDbDecode.jdbcType");
         };
     }
 
