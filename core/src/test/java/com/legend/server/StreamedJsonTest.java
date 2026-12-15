@@ -19,6 +19,8 @@ import java.util.Locale;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -31,6 +33,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * lite's, and for legend-engine's byte for byte with each run's id masked (the id is each run's own, in the answer's
  * activity; the whole body read and compared since the owner's-eye review of #259, 2026-12-12: until then its length
  * and head). The spike that measured the change first: docs/records/json-stream-spike-2026-12-11/README.md.
+ *
+ * <p>legend-engine's run that fails is asked here too (should-fix 2 of the second round of the step's audit, on #262,
+ * 2026-12-15): its route now opens the response before the run, so a failure while the answer is held is answered as
+ * the route's refusal by the server's held answer, and one after its first bytes went is cut short. Until then only
+ * lite's door was asked so ({@code StreamedResponseTest}).
  */
 final class StreamedJsonTest {
 
@@ -102,12 +109,7 @@ final class StreamedJsonTest {
     @DisplayName("legend-engine's execute in JSON: chunked over HTTP/1.1, held whole over HTTP/1.0, the route's answer"
             + " in process but for the run's id")
     void legendEnginesJsonAnswer() throws IOException {
-        Map<String, Object> text = new LinkedHashMap<>();
-        text.put("_type", "text");
-        text.put("code", model);
-        String body = "{\"clientVersion\":\"vX_X_X\",\"function\":"
-                + com.legend.edge.PureV1Routes.grammarToJsonLambda(QUERY, false).json() + ",\"model\":"
-                + Json.toCompact(text) + ",\"context\":{\"_type\":\"BaseExecutionContext\"}}";
+        String body = engineBody(QUERY);
         LiteV1Api.Answer whole = com.legend.edge.PureV1Routes.execute(body,
                 com.legend.edge.EdgeServer.runner(dir.toString()), LiteV1Api.Models.COMPILED);
         assertEquals(200, whole.status(), whole.json());
@@ -129,6 +131,85 @@ final class StreamedJsonTest {
             assertEquals(masked, ids(new String(raw.body(), StandardCharsets.UTF_8)),
                     version + ": the body is the route's answer in process, the run's id masked");
         }
+    }
+
+    /** legend-engine's {@code execute} of one column, its run scripted ({@link #failingAfter}). */
+    private static final String ONE_COLUMN = "|bench::Row.all()->project(~[id: r|$r.id])->from(bench::M, bench::RT)";
+
+    /** {@code /test/engine?rows=N}: legend-engine's execute ({@link com.legend.edge.PureV1Routes#execute}, the function
+     *  the server's own route calls) in JSON, its run scripted to fail after N rows ({@link #failingAfter}). */
+    private static final LegendHttpServer.Routes FAILING = new LegendHttpServer.Routes() {
+        @Override
+        public String prefix() {
+            return "/test/engine";
+        }
+
+        @Override
+        public LiteV1Api.Answer answer(String method, String path, String rawQuery, String body,
+                LiteV1Api.Response response) {
+            int rows = Integer.parseInt(rawQuery.substring("rows=".length()));
+            return com.legend.edge.PureV1Routes.execute(body, failingAfter(rows), LiteV1Api.Models.COMPILED,
+                    response);
+        }
+    };
+
+    /** A run of the query's plan that tells {@code rows} rows of its one column to the route's receiver, in batches of
+     *  256 as a run tells them, then fails: the receiver made from the plan, as a run makes it ({@code ProductRun}),
+     *  since legend-engine's answer states the plan's statement and columns. */
+    private static LiteV1Api.Runner failingAfter(int rows) {
+        return (query, runtime, output) -> {
+            com.legend.executionplan.ExecutionPlan plan = query.plan(runtime).plan();
+            com.legend.result.Batcher b = new com.legend.result.Batcher(
+                    java.util.Objects.requireNonNull(plan.answerColumns(), "the plan states its columns"),
+                    output.writerFor(plan, java.util.UUID.randomUUID()), 256);
+            b.start();
+            for (long i = 0; i < rows; i++) {
+                b.row(List.of(i));
+            }
+            throw new com.legend.error.NotImplementedException("the run failed after " + rows + " rows");
+        };
+    }
+
+    @Test
+    @DisplayName("legend-engine's execute in JSON whose run fails while its answer is held is answered over HTTP/1.1 as"
+            + " the route's refusal in process, none of the rows sent; one that fails after its first bytes went is cut"
+            + " short")
+    void legendEnginesFailedRunIsItsRefusalWhileHeldAndCutAfter() throws IOException {
+        String body = engineBody(ONE_COLUMN);
+        // 300 rows: one batch of 256 written into the held bytes before the run fails, well within them
+        LiteV1Api.Answer refused = com.legend.edge.PureV1Routes.execute(body, failingAfter(300),
+                LiteV1Api.Models.COMPILED);
+        assertNotEquals(200, refused.status(), refused.json());
+        assertTrue(refused.json().contains("the run failed after 300 rows"), refused.json());
+        LegendHttpServer failing = new LegendHttpServer(0, java.net.InetAddress.getLoopbackAddress(),
+                LegendHttpServer.Origins.LOOPBACK, null, LegendHttpServer.NO_SOURCES, context -> List.of(FAILING));
+        failing.start();
+        try {
+            Wire.Answer held = Wire.sendAs("HTTP/1.1", failing.getPort(), "POST", "/test/engine?rows=300", body);
+            assertTrue(held.statusLine().startsWith("HTTP/1.1 " + refused.status() + " "), held.statusLine());
+            assertEquals("length " + refused.body().length, held.framing(),
+                    "the refusal goes whole, its length stated");
+            assertEquals(ids(refused.json()), ids(new String(held.body(), StandardCharsets.UTF_8)),
+                    "the refusal is the route's in process, the run's id masked");
+            // 20,000 rows: past the held bytes before the run fails
+            Http.Response cut = Http.post(failing.getPort(), "/test/engine?rows=20000", body, null, "HTTP/1.1",
+                    60_000);
+            assertEquals(200, cut.status(), "the status went with the answer's first bytes");
+            assertEquals("chunked", cut.headers().get("transfer-encoding"));
+            assertFalse(cut.complete(), "a cut answer has no terminal chunk");
+        } finally {
+            failing.stop();
+        }
+    }
+
+    /** legend-engine's {@code execute} request for {@code query} over the bench's model. */
+    private static String engineBody(String query) {
+        Map<String, Object> text = new LinkedHashMap<>();
+        text.put("_type", "text");
+        text.put("code", model);
+        return "{\"clientVersion\":\"vX_X_X\",\"function\":"
+                + com.legend.edge.PureV1Routes.grammarToJsonLambda(query, false).json() + ",\"model\":"
+                + Json.toCompact(text) + ",\"context\":{\"_type\":\"BaseExecutionContext\"}}";
     }
 
     /** Chunked over HTTP/1.1, whole and complete; held whole with its length over HTTP/1.0; JSON either way. */

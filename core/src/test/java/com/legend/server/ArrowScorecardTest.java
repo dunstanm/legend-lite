@@ -36,7 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * //core:arrow_scorecard_test} in the {@code perf} lane, {@code //gates:perf}): the two allocation rows (and their JSON
  * twins since the serving path's step 5, 2026-12-14), the same answer, and the planted copies that show the card bites
  * (Arrow's, and JSON's since the serving path's step 5, 2026-12-14); with {@link ArrowScorecardHeapTest}'s capped heap,
- * every PR gates on them. The four timing rows ({@link #TIMED}) are {@link ArrowScorecardTimingTest}'s ({@code
+ * every PR gates on them. The timing rows ({@link #TIMED}) are {@link ArrowScorecardTimingTest}'s ({@code
  * //core:arrow_scorecard_timing_test}), which the nightly runs on Linux x86_64 and no per-push PR shard does (a PR
  * labelled {@code run-heavy} runs the nightly's extra lanes, that card among them). Both cards are held to the one
  * {@link #PINS} here; a row with no pin is reported, not gated (speed and concurrency, since 2026-12-12).
@@ -68,6 +68,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *       same query's answer in JSON, lite's typed rows (the serving path's step 5, 2026-12-14, the owner's ruling of
  *       2026-12-09 on #165: one streaming mode for every answer, JSON's written as the run makes it as Arrow's is).
  *       legend-engine's {@code execute} in JSON has no row of its own here.</li>
+ *   <li>{@code json.first_byte_x100} (timing): {@code arrow.first_byte_x100} for the same query's answer in JSON (the
+ *       serving path's step 5, 2026-12-15: about 100 while the answer was built whole; small once it streams).</li>
  * </ul>
  * The capped heap's row is {@link ArrowScorecardHeapTest}'s, a target of its own with a 256 MB heap.
  *
@@ -143,7 +145,15 @@ final class ArrowScorecardTest {
             // two transient copies pass this row, as for Arrow's, and a held copy is the capped heap's to catch.
             // PROPOSED, awaiting the owner's word
             "json.alloc_bytes_per_row", 1549,
-            "json.alloc_x100_per_answer_byte", 2213);
+            "json.alloc_x100_per_answer_byte", 2213,
+            // + 2026-12-15 (the serving path's step 5; must-fix 1 of the second round of its audit, on #262): the first
+            // byte's share of a JSON request, a timing row beside Arrow's (TIMED), pinned at the plan's target, 10, as
+            // Arrow's is (PLATFORM_BOUND), not at a measurement. The owner's table of targets, 2026-12-12 ("Agree with
+            // table", D24; docs/records/serving-path-2026-12-11/PLAN.md, section 6), gives step 5 "a JSON row beside
+            // Arrow's" at "10% or less". The serving path's baseline, the answer built whole: 98 and 99; after the
+            // change, macOS arm64 read 2, 2 and 1 in three runs (the gates log of 2026-12-14 on the serving path's
+            // step 5).
+            "json.first_byte_x100", 10);
 
     /** The plan's targets, printed beside each row (not gated: a target becomes the pin once a phase meets it). */
     static final Map<String, String> TARGETS = Map.of(
@@ -155,7 +165,8 @@ final class ArrowScorecardTest {
             "arrow.concurrent_x100", "none: it reads the machine's cores (the serving path's baseline)",
             "arrow.same_answer", "always yes",
             "json.alloc_bytes_per_row", "the serving path's step 5: no tree of the answer (the batch is the unit)",
-            "json.alloc_x100_per_answer_byte", "the serving path's step 5: no copy of the whole answer");
+            "json.alloc_x100_per_answer_byte", "the serving path's step 5: no copy of the whole answer",
+            "json.first_byte_x100", "the serving path's step 5: 10 or less (the answer streams)");
 
     /** How much worse than its pin a row may be: 10% for an allocation count, 15% for a timed ratio; and never less
      *  than {@link #SLACK} (a small ratio's 15% is no room at all). A pinned row's alone: speed's and concurrency's
@@ -170,13 +181,17 @@ final class ArrowScorecardTest {
             // + 2026-12-14 (the serving path's step 5): the JSON answer's allocation rows, an allocation count's 10% as
             // Arrow's
             "json.alloc_bytes_per_row", 10,
-            "json.alloc_x100_per_answer_byte", 10);
+            "json.alloc_x100_per_answer_byte", 10,
+            // + 2026-12-15 (the serving path's step 5): JSON's first byte, a timed ratio's 15% as Arrow's
+            "json.first_byte_x100", 15);
 
     private static final int SLACK = 2;
 
     /** The rows pinned at the plan's target rather than at a measurement (their measure depends on the platform's
      *  socket buffers): held to the target, never told to move toward a better measurement. */
-    private static final List<String> PLATFORM_BOUND = List.of("arrow.first_byte_x100", "arrow.run_ahead_x100");
+    private static final List<String> PLATFORM_BOUND = List.of("arrow.first_byte_x100", "arrow.run_ahead_x100",
+            // + 2026-12-15 (the serving path's step 5): JSON's first byte, pinned at the plan's target as Arrow's
+            "json.first_byte_x100");
 
     /** THE TIMING ROWS: {@link ArrowScorecardTimingTest}'s card, which the nightly runs, gated on Linux x86_64
      *  alone. A row added here leaves every PR's card. */
@@ -191,7 +206,11 @@ final class ArrowScorecardTest {
             // the same ruling of 2026-12-09 (speed and concurrency are measured and reported there, with no pin to
             // gate either: PINS)
             "arrow.speed_x100",
-            "arrow.concurrent_x100");
+            "arrow.concurrent_x100",
+            // + 2026-12-15 (the serving path's step 5): JSON's first byte, measured as Arrow's and with it, gated on
+            // Linux x86_64 alone by the nightly; the plan's table of targets holds it there ("a JSON row beside
+            // Arrow's", D24)
+            "json.first_byte_x100");
 
     /** The relation's rows. A constant, not a switch: a harness property is a switch by another road (the one-edition
      *  finish line's L1, SystemOneEditionFinishLineTest); a measurement at another size edits this line. */
