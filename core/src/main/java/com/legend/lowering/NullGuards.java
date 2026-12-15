@@ -74,39 +74,6 @@ final class NullGuards {
         return quietBut(value, guarded) ? value : e;
     }
 
-    /**
-     * {@code q} with each guard a square root's check kept judged again ({@link #lean}), after the final passes: a
-     * guard is first judged where its CASE is written, while a square root in it still holds the lowering's check,
-     * which {@link NonNegative} leaves out only at the end where the root's operand is non-negative by construction.
-     * Such a guard ({@code CASE WHEN v IS NULL OR r IS NULL OR v = 0 THEN NULL ELSE r / v END}, v a volatility
-     * {@code sd * sqrt(perYear) * 100}: the rows form of sharpe_ratio's ramp, 2026-12-13) was kept, its divisor read
-     * three times, each written out in full on Snowflake; judged again it is {@code r / NULLIF(v, 0)}. Only a CASE
-     * whose guard reads a square root is judged again, never a canon of printed text (the audit of #277: a quiet cast
-     * is not NULL-strict on every database -- SQLite prints a Decimal by printf, '0.00' of a NULL), so this reaches no
-     * CASE {@link #lean} would not have judged but for the root's check.
-     */
-    static com.legend.sql.SqlQuery leanAll(com.legend.sql.SqlQuery q) {
-        return new com.legend.sql.SqlRewriter() {
-            @Override
-            protected SqlExpr expr(SqlExpr e) {
-                return e instanceof SqlExpr.Case c && c.reason() != SqlExpr.Reason.PRINT && c.whens().size() == 1
-                        && readsRoot(c.whens().get(0).condition()) ? lean(e) : e;
-            }
-        }.rewrite(q);
-    }
-
-    /** Whether {@code e} reads a square root, through its row's own operators, CASEs, casts and parentheses. */
-    private static boolean readsRoot(SqlExpr e) {
-        return switch (e) {
-            case SqlExpr.Call call -> call.fn() == SqlFn.SQRT || call.args().stream().anyMatch(NullGuards::readsRoot);
-            case SqlExpr.Case c -> c.whens().stream().anyMatch(w -> readsRoot(w.condition()) || readsRoot(w.then()))
-                    || c.otherwise() != null && readsRoot(c.otherwise());
-            case SqlExpr.Cast cast -> readsRoot(cast.value());
-            case SqlExpr.Group g -> readsRoot(g.inner());
-            default -> false;
-        };
-    }
-
     /** Whether {@code cond} is {@code g1 IS NULL OR d1 = 0 ...}: each {@code gi} added to {@code nulls}, each
      *  {@code di} to {@code zeros} with its zero literal. */
     private static boolean tests(SqlExpr cond, List<SqlExpr> nulls, java.util.Map<SqlExpr, SqlExpr> zeros) {
@@ -205,7 +172,7 @@ final class NullGuards {
         return switch (e) {
             case SqlExpr.Group grp -> nullWhereZero(grp.inner(), d);
             case SqlExpr.Cast cast -> SqlExpr.raisesNothing(cast) && nullWhereZero(cast.value(), d);
-            case SqlExpr.Call call when call.fn() == SqlFn.DIVIDE && safeDivisor(call) -> {
+            case SqlExpr.Call call when call.fn() == SqlFn.DIVIDE && nonZero(call.args().get(1)) -> {
                 SqlExpr div = call.args().get(1);
                 yield div instanceof SqlExpr.Call n && n.fn() == SqlFn.NULLIF && unwrapped(n.args().get(0)).equals(d)
                         || nullWhereZero(call.args().get(0), d) || nullWhereZero(div, d);
@@ -247,17 +214,9 @@ final class NullGuards {
         return from == com.legend.sql.SqlType.Scalar.DOUBLE && to == com.legend.sql.SqlType.Scalar.DOUBLE;
     }
 
-    /** A division that raises nothing and is NULL for a NULL operand on every database: its divisor a
-     *  {@code NULLIF(..., 0)}, a literal other than zero, or a {@code GREATEST} of a literal above zero (at least that
-     *  literal, or NULL: never zero -- timeseries::bounded's {@code c / max(1.0, abs(c))}); {@link #nonZero} accepts
-     *  more. */
-    private static boolean safeDivisor(SqlExpr.Call div) {
-        return nonZero(div.args().get(1));
-    }
-
     /** Whether {@code d} can never be 0, so a division by it needs no zero check (DecimalKindRules): a value above 0
      *  ({@link #positive}), a {@code NULLIF(..., 0)} or its CASE form, a literal other than zero, or a {@code GREATEST}
-     *  of a literal above zero. */
+     *  of a literal above zero (at least that literal, or NULL: timeseries::bounded's {@code c / max(1.0, abs(c))}). */
     static boolean nonZero(SqlExpr d) {
         return positive(d) || nullWhereZeroCase(unwrapped(d)) || d instanceof SqlExpr.Call n && n.fn() == SqlFn.NULLIF && n.args().size() == 2 && zero(n.args().get(1))
                 || (d instanceof SqlExpr.IntLit || d instanceof SqlExpr.FloatLit || d instanceof SqlExpr.DecimalLit)
@@ -391,9 +350,10 @@ final class NullGuards {
         };
     }
 
-    /** A safe division ({@link #safeDivisor}) or a {@code NULLIF(x, 0)}: NULL for a NULL operand, raising nothing. */
+    /** A division by a value that can never be 0 ({@link #nonZero}) or a {@code NULLIF(x, 0)}: NULL where its dividend
+     *  or its divisor is, and raising nothing of its own. */
     private static boolean nullPassing(SqlExpr.Call call) {
-        return call.fn() == SqlFn.DIVIDE && call.args().size() == 2 && safeDivisor(call)
+        return call.fn() == SqlFn.DIVIDE && call.args().size() == 2 && nonZero(call.args().get(1))
                 || call.fn() == SqlFn.NULLIF && call.args().size() == 2 && zero(call.args().get(1));
     }
 

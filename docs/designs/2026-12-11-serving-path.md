@@ -8,6 +8,10 @@ before it; the plan's section 9 says where each stands.
 Revised 2026-12-12 after a clean-sheet review the user asked for; what it changed, and why, is section 7 of the plan
 (`docs/records/serving-path-2026-12-11/PLAN.md`).
 
+**The serving path's design of record is now `docs/designs/2026-12-14-serving-path-end-to-end.md`** (the user,
+2026-12-15: "Sign off yes"). It keeps this page's goals and rulings but those it names as changed; where the two
+differ, it governs.
+
 ## The problem
 Between a database and a client lite's server computes nothing: it carries the answer. Each part of that is built by
 hand, missing or unbounded. Every number below was run; the runs and their programs are in

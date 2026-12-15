@@ -3,6 +3,7 @@
 
 package com.legend.sql.dialect;
 
+import com.legend.sql.Conditions;
 import com.legend.sql.DialectCapability;
 
 import com.legend.sql.SqlAgg;
@@ -306,11 +307,11 @@ public class ClickHouse extends AnsiSqlRenderer {
         // that always holds where the inequality can -- each operand's hash times zero (a NULL operand matches nothing
         // either way); a constant key would be folded away, and "needs at least one equi-join column" (measured 25.8)
         if (src instanceof com.legend.sql.SqlSource.Join j && j.kind() == com.legend.sql.SqlSource.Join.Kind.ASOF_LEFT
-                && j.on() != null && !conjuncts(j.on()).stream().anyMatch(c -> c instanceof SqlExpr.Call call
+                && j.on() != null && !Conditions.andOperands(j.on()).stream().anyMatch(c -> c instanceof SqlExpr.Call call
                         && call.fn() == SqlFn.EQUAL)) {
             // the inequality whose operands read the two sides, where there is one (an operand of one side only would
             // make the hash key constant on both, which the server refuses)
-            SqlExpr.Call ineq = conjuncts(j.on()).stream()
+            SqlExpr.Call ineq = Conditions.andOperands(j.on()).stream()
                     .filter(c -> c instanceof SqlExpr.Call call && (call.fn() == SqlFn.LESS
                             || call.fn() == SqlFn.LESS_EQUAL || call.fn() == SqlFn.GREATER
                             || call.fn() == SqlFn.GREATER_EQUAL))
@@ -365,7 +366,7 @@ public class ClickHouse extends AnsiSqlRenderer {
             aliasesOf(s.from(), inner);
             List<SqlExpr> local = new ArrayList<>();
             List<SqlExpr> correlated = new ArrayList<>();
-            for (SqlExpr c : conjuncts(s.where())) {
+            for (SqlExpr c : Conditions.andOperands(s.where())) {
                 (TablesRead.of(c).stream().allMatch(inner::contains) ? local : correlated).add(c);
             }
             // its own columns only: an aggregate or a window would be over the source before the filter, and a
@@ -407,14 +408,14 @@ public class ClickHouse extends AnsiSqlRenderer {
         if (src instanceof com.legend.sql.SqlSource.Join j && j.on() != null
                 && (j.kind() == com.legend.sql.SqlSource.Join.Kind.INNER
                         || j.kind() == com.legend.sql.SqlSource.Join.Kind.LEFT)
-                && conjuncts(j.on()).stream().allMatch(c -> c instanceof SqlExpr.Call call
+                && Conditions.andOperands(j.on()).stream().allMatch(c -> c instanceof SqlExpr.Call call
                         && (call.fn() == SqlFn.NULL_SAFE_EQUAL || call.fn() == SqlFn.EQUAL))
-                && conjuncts(j.on()).stream().anyMatch(c -> ((SqlExpr.Call) c).fn() == SqlFn.NULL_SAFE_EQUAL)) {
+                && Conditions.andOperands(j.on()).stream().anyMatch(c -> ((SqlExpr.Call) c).fn() == SqlFn.NULL_SAFE_EQUAL)) {
             source(writer, j.left(), depth);
             nl(writer, depth).append(joinKeyword(j.kind())).append(" ");
             source(writer, j.right(), depth);
             writer.append(" ON ");
-            List<SqlExpr> keys = conjuncts(j.on());
+            List<SqlExpr> keys = Conditions.andOperands(j.on());
             for (int i = 0; i < keys.size(); i++) {
                 SqlExpr.Call key = (SqlExpr.Call) keys.get(i);
                 writer.append(i > 0 ? " AND " : "");
@@ -650,7 +651,7 @@ public class ClickHouse extends AnsiSqlRenderer {
     private static boolean correlatedRight(SqlSelect s) {
         java.util.Set<String> own = new java.util.HashSet<>();
         aliasesOf(s.from(), own);
-        return s.where() != null && conjuncts(s.where()).stream().allMatch(x -> nullRejecting(x, own));
+        return s.where() != null && Conditions.andOperands(s.where()).stream().allMatch(x -> nullRejecting(x, own));
     }
 
     /** A correlated EXISTS ClickHouse would answer wrong (its filter reads the outer row other than as a comparison's
@@ -749,16 +750,6 @@ public class ClickHouse extends AnsiSqlRenderer {
             }
             return e;
         }
-    }
-
-    /** {@code e}'s conjuncts: an AND's operands, each flattened; any other expression is its own one. */
-    private static List<SqlExpr> conjuncts(SqlExpr e) {
-        if (e instanceof SqlExpr.Call c && c.fn() == SqlFn.AND) {
-            List<SqlExpr> out = new ArrayList<>();
-            c.args().forEach(x -> out.addAll(conjuncts(x)));
-            return out;
-        }
-        return List.of(e);
     }
 
     /** ClickHouse's own as-of join: the ON's equalities and its one inequality, the right side's key on its right. */
@@ -1141,7 +1132,7 @@ public class ClickHouse extends AnsiSqlRenderer {
                 aliasesOf(s.from(), own);
                 SqlExpr w = s.where();
                 if (w == null || !own.containsAll(TablesRead.of(c)) || !nullRejecting(v, own)
-                        || !conjuncts(w).stream().allMatch(x -> nullRejecting(x, own))) {
+                        || !Conditions.andOperands(w).stream().allMatch(x -> nullRejecting(x, own))) {
                     throw new DialectCapability("a correlated subquery as IN's argument reached ClickHouse, whose"
                             + " correlated subqueries answer false for an outer row with a NULL (measured 25.8): its"
                             + " filter reads the outer row other than as a comparison's operand");
