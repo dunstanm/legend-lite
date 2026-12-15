@@ -77,7 +77,7 @@ class KeptDatabaseIdleCloseTest {
     /** The sweep's work, run now, with nothing kept having been used for the idle time (none, here). */
     private static void closeIdle() {
         Keeper.Limits was = Keeper.limits(new Keeper.Limits(Duration.ZERO, Keeper.Limits.DEFAULT.most(),
-                Keeper.Limits.DEFAULT.busy(), Keeper.Limits.DEFAULT.connections(), Keeper.Limits.DEFAULT.lifetime()));
+                Keeper.Limits.DEFAULT.connections(), Keeper.Limits.DEFAULT.lifetime()));
         try {
             Keeper.sweep();
         } finally {

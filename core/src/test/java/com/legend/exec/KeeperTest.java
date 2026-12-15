@@ -230,7 +230,7 @@ class KeeperTest {
             idle = loan.held();
         }
         Keeper.Limits was = Keeper.limits(new Keeper.Limits(Duration.ZERO, Keeper.Limits.DEFAULT.most(),
-                Keeper.Limits.DEFAULT.busy(), Keeper.Limits.DEFAULT.connections(), Keeper.Limits.DEFAULT.lifetime()));
+                Keeper.Limits.DEFAULT.connections(), Keeper.Limits.DEFAULT.lifetime()));
         try (Keeper.Loan<Thing> lent = kind.lend(b, () -> new Thing(2, false))) {
             Keeper.sweep();
             assertTrue(idle.closed, "idle past the idle close: closed");
@@ -249,12 +249,12 @@ class KeeperTest {
     void pastTheMostKept_theOneUnusedLongestIsClosed() {
         Keeper.Databases<Thing> kind = kind();
         Keeper.Limits was = Keeper.limits(new Keeper.Limits(Duration.ZERO, Keeper.Limits.DEFAULT.most(),
-                Keeper.Limits.DEFAULT.busy(), Keeper.Limits.DEFAULT.connections(), Keeper.Limits.DEFAULT.lifetime()));
+                Keeper.Limits.DEFAULT.connections(), Keeper.Limits.DEFAULT.lifetime()));
         try {
             // everything idle in this JVM closed first (what other tests kept), so the count is this test's
             Keeper.sweep();
             int base = Keeper.kept();
-            Keeper.limits(new Keeper.Limits(Duration.ofHours(1), base + 2, Keeper.Limits.DEFAULT.busy(), Keeper.Limits.DEFAULT.connections(), Keeper.Limits.DEFAULT.lifetime()));
+            Keeper.limits(new Keeper.Limits(Duration.ofHours(1), base + 2, Keeper.Limits.DEFAULT.connections(), Keeper.Limits.DEFAULT.lifetime()));
             List<Thing> made = new ArrayList<>();
             for (String name : List.of("a", "b")) {
                 try (Keeper.Loan<Thing> loan = kind.lend(key(name), () -> new Thing(made.size(), false))) {
@@ -398,13 +398,14 @@ class KeeperTest {
     }
 
     /** While every place of a pool is taken, the requests that wait are served in the order they asked, each as a
-     *  connection comes back; one that waits past the wait before busy is refused and gives its place up. */
+     *  connection comes back (none names a wait before busy, so each waits its turn); one whose door named such a
+     *  wait is refused past it and gives its place up. */
     @Test
     void aFullPoolServesItsWaitersInTheOrderTheyAsked_andRefusesOnePastTheBusyWait() throws Exception {
         String url = poolUrl("full");
         Keeper.Opener opener = () -> com.legend.testbackend.TestBackends.byDriver().open();
         Keeper.Limits was = Keeper.limits(new Keeper.Limits(Keeper.Limits.DEFAULT.idle(), Keeper.Limits.DEFAULT.most(),
-                Duration.ofSeconds(30), 1, Keeper.Limits.DEFAULT.lifetime()));
+                1, Keeper.Limits.DEFAULT.lifetime()));
         try {
             Keeper.Borrowed held = Keeper.borrow(url, "", List.of(), opener);
             List<Integer> served = java.util.Collections.synchronizedList(new ArrayList<>());
@@ -436,11 +437,10 @@ class KeeperTest {
                 t.join(10_000);
             }
             assertEquals(List.of(0, 1, 2, 3), served, "served in the order they asked");
-            // one place, lent: a request that waits past the wait before busy is refused
-            Keeper.limits(new Keeper.Limits(Keeper.Limits.DEFAULT.idle(), Keeper.Limits.DEFAULT.most(),
-                    Duration.ofMillis(200), 1, Keeper.Limits.DEFAULT.lifetime()));
+            // one place, lent: a request whose door named a wait before busy is refused once it has waited it
             Keeper.Borrowed lent = Keeper.borrow(url, "", List.of(), opener);
-            try {
+            try (var serving = com.legend.base.RunScope.serving(
+                    new com.legend.base.RunControl().busyAfter(Duration.ofMillis(200)))) {
                 com.legend.error.Busy busy = assertThrows(com.legend.error.Busy.class,
                         () -> Keeper.borrow(url, "", List.of(), opener));
                 assertEquals(Duration.ofMillis(200), busy.retryAfter());

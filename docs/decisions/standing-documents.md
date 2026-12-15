@@ -64,3 +64,16 @@ The row:
 | Doc | What it is |
 |---|---|
 | `docs/records/serving-path-2026-12-11/PLAN.md` | **Start here for the serving path** (the design `docs/designs/2026-12-11-serving-path.md`, signed off by the user 2026-12-12): lite's server carrying answers fast and safely. Its routes on a contract of core's own, Jetty's core as the one HTTP transport behind a dependency wall, every run with a deadline and a cancel, every answer read as a cursor and streamed in every format, kept databases bounded with a "busy" answer, an end-of-answer status, and DuckDB read through its C library. It replaces P1 to P6 and decision 2 of `docs/ARROW_DATA_PATH_PLAN_2026_12_06.md`, whose P0 as built stays of record, and issue #171's order of work. Progress is its section 11 |
+
+## Amended (2026-12-15): the serving path's design of record
+
+**Signed off:** the user, 2026-12-15: "Sign off yes", their answer to whether the revised design becomes the serving
+path's design of record (`docs/records/serving-path-2026-12-14/PLAN.md`, section 4, V1: "By the same word, the first
+design's header and the row of `docs/decisions/standing-documents.md` point to it").
+
+The row above stays as the record of the first plan. The row that replaces it as the start page:
+
+| Doc | What it is |
+|---|---|
+| `docs/records/serving-path-2026-12-14/PLAN.md` | **Start here for the serving path** (the design `docs/designs/2026-12-14-serving-path-end-to-end.md`, signed off by the user 2026-12-15): one pipe of batches, three contracts, one place that waits, landing as a stack of PRs, a layer each. It keeps the first design's goals and rulings but those it names as changed. `docs/records/serving-path-2026-12-11/PLAN.md` stays the record of what the user said, the research and its numbers, and decisions D1 to D39. |
+

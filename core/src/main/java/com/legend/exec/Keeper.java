@@ -50,7 +50,8 @@ import java.util.function.UnaryOperator;
  *       its target's loads by the first request that needs it and lent to each after it; one closed is made again
  *       from the same loads by the next request that needs it (they are what its key names, so it holds what it held:
  *       PlanSessions.projectKey). A request on a kept in-memory database takes its turn on it ({@link Sessions#lent}),
- *       one at a time, and waits at most {@link Limits#busy} for it before it is answered busy (D13).</li>
+ *       one at a time, and waits for it at most the wait its run's caller named, then is answered busy (D13:
+ *       {@code RunControl.busyAfter}, which lite's own HTTP door says; a run that names none waits its turn).</li>
  *   <li><b>A server database's pool</b> ({@link #borrow}; docs/designs/2026-12-13-server-database-pool.md): its
  *       connections kept between requests, each set up once as it opens, lent to one request at a time, by the
  *       database's URL, the identity its connections open as and their setup.</li>
@@ -68,26 +69,25 @@ final class Keeper {
      * What the keeper keeps and how long (the serving path's D12 and D13): {@code idle}, how long a thing kept waits
      * with no request using it before it is closed (D12, ruled at 10 minutes), a pooled connection too; {@code most}, how
      * many things it keeps at once, files and in-memory databases together, before it closes the one unused longest to
-     * keep another (D12's cap: a count, since every in-memory DuckDB is an engine of its own); {@code busy}, how long a
-     * request waits for a kept in-memory database another request is using, or for a server database's connection
-     * while all of its pool's are lent, before it is answered busy (D13); {@code connections}, how many connections a
-     * server database's pool holds at most, lent and idle together; {@code lifetime}, how long a pooled connection
-     * serves at most (HikariCP's 30 minutes, read in its 7.0.2 sources, 2026-12-13; not its random part of up to a
-     * quarter less, which spreads the reopening of connections opened together: exec draws no random value, and a pool
-     * here opens a connection only for a request that finds none idle).
+     * keep another (D12's cap: a count, since every in-memory DuckDB is an engine of its own); {@code connections},
+     * how many connections a server database's pool holds at most, lent and idle together; {@code lifetime}, how
+     * long a pooled connection serves at most (HikariCP's 30 minutes, read in its 7.0.2 sources, 2026-12-13; not its
+     * random part of up to a quarter less, which spreads the reopening of connections opened together: exec draws no
+     * random value, and a pool here opens a connection only for a request that finds none idle). How long a request
+     * waits for a database other requests hold before it is answered busy (D13) is no limit of the keeper's: it is
+     * the request's own, said by its door on its run's control ({@code RunControl.busyAfter}; ruled 2026-12-15).
      */
-    record Limits(Duration idle, int most, Duration busy, int connections, Duration lifetime) {
+    record Limits(Duration idle, int most, int connections, Duration lifetime) {
 
-        /** The limits unless the server's settings name others: 10 minutes, 64 things, 1 second, 8 connections a server
+        /** The limits unless the server's settings name others: 10 minutes, 64 things, 8 connections a server
          *  database, 30 minutes a connection. */
-        static final Limits DEFAULT = new Limits(Duration.ofMinutes(10), 64, Duration.ofSeconds(1), 8,
-                Duration.ofMinutes(30));
+        static final Limits DEFAULT = new Limits(Duration.ofMinutes(10), 64, 8, Duration.ofMinutes(30));
 
         Limits {
-            if (idle.isNegative() || most < 1 || busy.isNegative() || connections < 1 || lifetime.isNegative()) {
-                throw new IllegalArgumentException("the keeper's limits: an idle close, a busy wait and a connection's"
-                        + " lifetime of no less than none, one thing kept and one connection a database at least; not "
-                        + idle + ", " + most + ", " + busy + ", " + connections + ", " + lifetime);
+            if (idle.isNegative() || most < 1 || connections < 1 || lifetime.isNegative()) {
+                throw new IllegalArgumentException("the keeper's limits: an idle close and a connection's lifetime of"
+                        + " no less than none, one thing kept and one connection a database at least; not "
+                        + idle + ", " + most + ", " + connections + ", " + lifetime);
             }
         }
     }
@@ -718,9 +718,9 @@ final class Keeper {
      * than {@link #ALIVE_WITHOUT_CHECK} is asked whether it is alive before it is lent (the database restarted, the
      * connection killed: a dead one is closed and one opened in its place); one given back has had its transaction
      * ended by its session, and is closed where that failed (a dead one) or where the request sent SQL of its own (a
-     * program's script); one past its {@link Limits#lifetime} is closed when it comes back; a request waits for one at
-     * most {@link Limits#busy} while all of the pool's are lent, in the order it asked, then is answered busy, its wait
-     * stopped with its run as every wait here is; the sweep closes one idle past {@link Limits#idle}. No thread of its
+     * program's script); one past its {@link Limits#lifetime} is closed when it comes back; a request waits for one
+     * while all of the pool's are lent, in the order it asked, at most the wait its run's caller named
+     * ({@code RunControl.busyAfter}), then is answered busy, its wait stopped with its run as every wait here is; the sweep closes one idle past {@link Limits#idle}. No thread of its
      * own: the keeper's one sweep.
      */
     private static final ConcurrentHashMap<PoolKey, Pool> POOLS = new ConcurrentHashMap<>();
@@ -822,8 +822,9 @@ final class Keeper {
      * {@code opening}, from its pool ({@link PoolKey}; {@code Sessions} borrows, and ends the connection's transaction
      * before it is given back). The request takes a place of the pool's in the order it asked: an idle connection,
      * the one given back last, or, where fewer than {@link Limits#connections} places are taken, the right to open
-     * one; else it waits for one to come back or be closed, at most {@link Limits#busy}, then is answered busy; its
-     * wait is stopped with its run. An idle connection past its lifetime, or idle longer than
+     * one; else it waits for one to come back or be closed, at most the wait its run's caller named
+     * ({@code RunControl.busyAfter}), then is answered busy, and with no such wait until one comes; its wait is
+     * stopped with its run. An idle connection past its lifetime, or idle longer than
      * {@link #ALIVE_WITHOUT_CHECK} and not alive, is closed, and the request opens one in its place. A connection is
      * opened by {@code opener}, outside the pool's guard.
      */
@@ -831,6 +832,7 @@ final class Keeper {
         Pool pool = POOLS.computeIfAbsent(new PoolKey(url, identity, opening), k -> new Pool());
         sweeping();
         Limits limits = LIMITS.get();
+        RunControl control = control();
         Taken taken = pool.waits.until(() -> {
             Idled idle = pool.idle.pollFirst();
             if (idle != null) {
@@ -841,8 +843,9 @@ final class Keeper {
                 return new Taken(null);
             }
             return null;
-        }, control(), limits.busy(), "every connection of the database this request reads is in other requests' use ("
-                + limits.connections() + ")");
+        }, control, control == null ? null : control.busy(),
+                "every connection of the database this request reads is in other requests' use ("
+                        + limits.connections() + ")");
         Idled idle = taken.idle();
         if (idle != null) {
             long now = System.nanoTime();
