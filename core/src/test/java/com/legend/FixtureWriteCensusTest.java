@@ -101,10 +101,18 @@ class FixtureWriteCensusTest {
      *  the Arrow data path's P0, docs/ARROW_DATA_PATH_PLAN_2026_12_06.md section 3, rebased onto main 0f0a4a12c9,
      *  measured by the census's run on the rebased tree): the Arrow scorecard's generated relation, 1,000,000 rows
      *  from DuckDB's range(), which no model's data can say (ArrowScorecardTest, 1); the system census's total 949
-     *  with it (this file's 920 and SystemFixtureWriteCensusTest's 29), main's 948. 953 held (2026-12-13, PR #278,
+     *  with it (this file's 920 and SystemFixtureWriteCensusTest's 29), main's 948. 953 held (2026-12-13, the serving
+     *  path's step 3): the stopped runs' generated table, 10,000,000 rows from DuckDB's range() (RunStopTest, 1); this
+     *  file's 921. 953 held (2026-12-13, the serving path's step 4, PR #275): MariaDB's cursor test's generated table
+     *  (DataSourceServersTest, 3 -> 4); this file's 922, the system census's 951. 953 held (2026-12-13, PR #278,
      *  the lean SQL's finishing plan, step 2): KnownConditionsTest's one INSERT, the island's EMP table on every
-     *  in-process database. */
-    private static final int CEILING = 953;
+     *  in-process database. 953 -> 956 (2026-12-13, the serving path's step 4 and D29, PR #276, with main's #278
+     *  merged in, measured by both censuses' runs on the merged tree): PostgreSQL's and H2's cursors shown through
+     *  lite, each on a generated table of its database's own (DataSourceServersTest 4 -> 5, DatabaseSettingsH2Test
+     *  2 -> 3), and legend-engine's door stopped at its deadline on a generated DuckDB table (EdgeRunStopTest, 1); none
+     *  a model's data can say; this file's 927 (923 before #276's three, measured, where the notes above say 922, and
+     *  #278's one), the system census's 956. */
+    private static final int CEILING = 956;
 
     /** Each file's literal write sends (2026-11-11, B2c: the baseline as measured). */
     private static final Map<String, Integer> PINNED = Map.ofEntries(
@@ -118,10 +126,19 @@ class FixtureWriteCensusTest {
             // 2026-11-13, the ClickHouse identifier breakout (the user's ruling: every dialect's identifier escaped for
             // its own lexer): the test's own table, its backslash-named columns in ClickHouse's own spelling -- made
             // by the server's DDL, never by the dialect whose identifier writer the test checks
-            Map.entry("core/src/test/java/com/legend/exec/DataSourceServersTest.java", 3),
+            // 3 -> 4 (2026-12-13, the serving path's step 4, PR #275, its audit's should-fix 2): MariaDB's cursor shown
+            // through lite, a generated table of 10,000 rows (one CREATE ... SELECT from MariaDB's seq_1_to_10000),
+            // which no model's data says
+            // 4 -> 5 (2026-12-13, the serving path's step 4, D10): PostgreSQL's cursor shown through lite, a session's
+            // own temporary table of 10,000 generated rows (one CREATE ... AS SELECT from generate_series), which no
+            // model's data says
+            Map.entry("core/src/test/java/com/legend/exec/DataSourceServersTest.java", 5),
             // 2026-11-12, the third re-audit's MUST-FIX 2: a declared database's own table, made by its user (the
             // ceiling's note)
-            Map.entry("core/src/test/java/com/legend/exec/DatabaseSettingsH2Test.java", 2),
+            // 2 -> 3 (2026-12-13, the serving path's step 4): H2's cursor shown through lite, 10,000 generated rows on
+            // the platform's private in-memory H2 (one CREATE ... AS SELECT from SYSTEM_RANGE), which no model's data
+            // says
+            Map.entry("core/src/test/java/com/legend/exec/DatabaseSettingsH2Test.java", 3),
             // 2026-11-12, the C checkpoint's MUST-FIX 1: the savepoint's three stand-in texts, typed by Unplanned.sql
             Map.entry("core/src/test/java/com/legend/exec/ProgramRunnerTest.java", 3),
             Map.entry("core/src/test/java/com/legend/exec/ExecutorTest.java", 4),
@@ -215,6 +232,13 @@ class FixtureWriteCensusTest {
             Map.entry("core/src/test/java/com/legend/server/IqParityPostgresTest.java", 2),
             // 2026-11-12, the B2d.3 audit's M4: a column's own collation on Postgres (the ceiling's note)
             Map.entry("core/src/test/java/com/legend/server/PostgresArmTest.java", 2),
+            // 2026-12-13, the serving path's step 3 (docs/records/serving-path-2026-12-11/PLAN.md): the runs a server
+            // stops need a query that runs for minutes and an answer larger than a connection holds, 10,000,000 rows
+            // from DuckDB's range(), which no model's data can say (one CREATE)
+            Map.entry("core/src/test/java/com/legend/server/RunStopTest.java", 1),
+            // 2026-12-13, the serving path's D29: legend-engine's door stopped at its deadline needs a query that runs
+            // for hours, 1,000,000 rows from DuckDB's range(), which no model's data can say (one CREATE)
+            Map.entry("core/src/test/java/com/legend/server/EdgeRunStopTest.java", 1),
             Map.entry("core/src/test/java/com/legend/server/SqlIslandPostgresTest.java", 4),
             Map.entry("core/src/test/java/com/legend/server/SqlParityPostgresTest.java", 2),
             Map.entry("core/src/test/java/com/legend/setup/RowLoadCellsTest.java", 2),

@@ -690,6 +690,13 @@ class PureV1ApiTest {
         int[] writes = {0};
         java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
         LiteV1Api.Response counting = new LiteV1Api.Response() {
+            private final com.legend.base.RunControl control = new com.legend.base.RunControl();
+
+            @Override
+            public com.legend.base.RunControl control() {
+                return control;
+            }
+
             @Override
             public java.io.OutputStream open(String contentType, Map<String, String> headers) {
                 assertEquals("application/json", contentType);

@@ -57,4 +57,20 @@ final class PostgresConnector implements DatabaseConnector {
     public boolean takesTransactions() {
         return true;
     }
+
+    /** {@inheritDoc} 1,000: asked for a fetch size inside a transaction ({@link #fetchesInTransaction}), pgjdbc reads
+     *  the answer as a cursor; 5,000,000 rows read under a heap of 96 MiB, where read whole they failed that heap and
+     *  took 780 MiB of a larger one (the serving path's step 4,
+     *  docs/records/serving-path-2026-12-11/HOMEWORK.md 19). */
+    @Override
+    public int fetchRows() {
+        return 1_000;
+    }
+
+    /** {@inheritDoc} Yes: pgjdbc does not use a fetch size in autocommit (HOMEWORK.md 19), so a read of typed rows
+     *  runs in a transaction of its own (the serving path's D10, ruled 2026-12-13). */
+    @Override
+    public boolean fetchesInTransaction() {
+        return true;
+    }
 }

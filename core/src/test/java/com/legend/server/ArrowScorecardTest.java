@@ -185,7 +185,7 @@ final class ArrowScorecardTest {
         Path database = dir.resolve("bench.duckdb");
         generate(database, ROWS);
         model = Bench.model(database);
-        server = new LegendHttpServer(0, java.net.InetAddress.getLoopbackAddress(), LegendHttpServer.Origins.LOOPBACK,
+        server = Served.on(0, java.net.InetAddress.getLoopbackAddress(), LegendHttpServer.Origins.LOOPBACK,
                 null, dir.toString());
         server.start();
     }
@@ -433,6 +433,13 @@ final class ArrowScorecardTest {
          *  makes it (the server's own response holds the first 64 KiB, then passes each write on). */
         static void inProcess(String body, Path sources, OutputStream sink) throws IOException {
             LiteV1Api.Response response = new LiteV1Api.Response() {
+                private final com.legend.base.RunControl control = new com.legend.base.RunControl();
+
+                @Override
+                public com.legend.base.RunControl control() {
+                    return control;
+                }
+
                 @Override
                 public OutputStream open(String contentType, Map<String, String> headers) {
                     return sink;

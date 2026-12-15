@@ -452,6 +452,9 @@ class SystemArchitectureTest {
             java.util.Map.entry("ide", "com.legend.ide.ModelIndex"),
             java.util.Map.entry("test", "com.legend.test.PureTestRunner"),
             java.util.Map.entry("server_lib", "com.legend.server.ConnectionResolver"),
+            // the server's transport, Jetty's core behind the server's contract (the serving path's step 2,
+            // 2026-12-12): the one library that names Jetty, judged as product code
+            java.util.Map.entry("jetty_transport", "com.legend.server.jetty.JettyTransport"),
             // DuckDB's cell types (:duckdb_load, with its Appender, until A2, 2026-11-10)
             java.util.Map.entry("duckdb_cells", "com.legend.exec.DuckDbCells"),
             // MongoDB's connector, beside the drivers (2026-10-17, docs/MONGODB_PLAN_2026_10_16.md D12)
@@ -1288,6 +1291,11 @@ class SystemArchitectureTest {
      * statement's session -- the caller's code deciding inside the run. (Planning's inputs are not a run's: the test
      * door's planning options carry a resource resolver, a function the planner calls for a CSV load's path -- D3,
      * which the user moved into the data-in-the-plan design session, 2026-11-09.)
+     *
+     * <p>A run's control ({@code com.legend.base.RunControl}; the serving path's step 3, 2026-12-13,
+     * docs/designs/2026-12-11-serving-path.md, D7 of its plan, ruled 2026-12-13) passes as a final class: the reason
+     * the caller's other thread marks, read by the run between rows. It carries no code of the caller's into the run:
+     * the cancels it calls are the run's own statements', registered by the run's thread, and it decides no value.
      */
     @Test
     void aRunTakesDataSealedSourcesAndNamedReceiversAlone() {

@@ -74,4 +74,18 @@ final class DuckDbConnector implements DatabaseConnector {
     public DatabaseConnector.Decoding decoding() {
         return new DatabaseConnector.Decoding(true, false, false, true, true);
     }
+
+    /** {@inheritDoc} 0: its JDBC driver builds the answer whole in native memory whatever fetch size is asked; its cursor is the
+     *  serving path's step 8, the read through DuckDB's C library (D28 of docs/records/serving-path-2026-12-11/PLAN.md;
+     *  HOMEWORK.md 6, 17). */
+    @Override
+    public int fetchRows() {
+        return 0;
+    }
+
+    /** {@inheritDoc} No: it asks no fetch size ({@link #fetchRows}): DuckDB's cursor is step 8's. */
+    @Override
+    public boolean fetchesInTransaction() {
+        return false;
+    }
 }

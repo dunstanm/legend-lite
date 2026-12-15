@@ -48,11 +48,12 @@ public final class PlanRunner {
     // collector, step 9's S11, 2026-11-30, the user's ruling "Option A for Collector - yes": exec streams every answer
     // to the writer its caller hands it; holding a whole answer is the test runner's (testexec.Collector, testexec.Rows))
 
-    /** {@link #stream(ExecutionPlan, Map, PlanSessions.Source, com.legend.result.ResultSink, int, java.util.UUID)} in
-     *  batches of {@link com.legend.result.Batcher#DEFAULT_CAPACITY} rows. */
+    /** {@link #stream(ExecutionPlan, Map, PlanSessions.Source, com.legend.result.ResultSink, int, java.util.UUID,
+     *  com.legend.base.RunControl)} in batches of {@link com.legend.result.Batcher#DEFAULT_CAPACITY} rows, a run nobody
+     *  stops. */
     public static void stream(ExecutionPlan plan, Map<String, ?> values, PlanSessions.Source sessions,
             ResultSink sink, java.util.UUID execution) throws IOException {
-        stream(plan, values, sessions, sink, Batcher.DEFAULT_CAPACITY, execution);
+        stream(plan, values, sessions, sink, Batcher.DEFAULT_CAPACITY, execution, new com.legend.base.RunControl());
     }
 
     /**
@@ -63,14 +64,33 @@ public final class PlanRunner {
      * then hands it on (no answer leaves for a change rolled back). {@code execution}: the id of this execution, which
      * its DOOR minted (exec makes no value of its own; the user's ruling of 2026-11-12, "Do the exec id as part of C"):
      * what the statements' stamps bind and the sink is told before the columns.
+     *
+     * <p>The run is under {@code control} (the serving path's step 3, 2026-12-12): its statements watched by it while
+     * they are open, its rows checked against it, so another thread of the caller's can stop the run. A run that was
+     * stopped ends in its stop ({@link com.legend.base.RunControl.Stopped}, its reason), whatever failure the stop made
+     * it meet: a driver's cancel (the sender's {@link com.legend.error.DataError}), a write to a connection closed, the
+     * next statement refused. Why a run stopped comes from its control, never from the failure. A run nobody stops is
+     * given a control its caller keeps no reference to.
      */
     public static void stream(ExecutionPlan plan, Map<String, ?> values, PlanSessions.Source sessions,
-            ResultSink sink, int capacity, java.util.UUID execution) throws IOException {
+            ResultSink sink, int capacity, java.util.UUID execution, com.legend.base.RunControl control)
+            throws IOException {
         // the runtime wall (the deep audit, 2026-11-05): while the plan runs, nothing on this thread plans
-        try (var run = com.legend.base.RunScope.enter(execution)) {
+        try (var run = com.legend.base.RunScope.enter(execution, control)) {
             streamRun(plan, values, sessions, sink, capacity);
         } catch (com.legend.error.DataError e) {
+            com.legend.base.RunControl.Stopped stopped = control.stoppedBy(e);
+            if (stopped != null) {
+                throw stopped;
+            }
             throw declared(plan, e);
+        } catch (IOException e) {
+            // a write to a connection the transport closed (the deadline's cut, a client gone): the stop's, where it was
+            com.legend.base.RunControl.Stopped stopped = control.stoppedBy(e);
+            if (stopped != null) {
+                throw stopped;
+            }
+            throw e;
         }
     }
 
@@ -451,7 +471,10 @@ public final class PlanRunner {
         } catch (DataError failed) {
             PlannedSql abort = script.plannedAbort();
             if (abort != null) {
-                sendStatement(abort, st);
+                // what undoes the script's own work: sent whether or not the run was stopped
+                try (var undoing = com.legend.base.RunScope.control().undoing()) {
+                    sendStatement(abort, st);
+                }
             }
             throw failed;
         }
@@ -575,19 +598,24 @@ public final class PlanRunner {
                                     // whatever failed (§3 rule 2, the A checkpoint's tenets audit, 14; the A delta
                                     // audit's note 11, 2026-11-11: until then on a DataError alone): an undo that fails
                                     // is kept beside the load's own failure, never in its place, which is rethrown
-                                    for (PlannedSql statement : reads.plannedAfter()) {
-                                        StatementOrigin.sent(seeding.mark(), statement.text());
-                                        try {
-                                            seeding.execute(statement);
-                                        } catch (com.legend.error.DataError undo) {
-                                            failed.addSuppressed(undo);
+                                    // what undoes the reading's own work: sent whether or not the run was stopped
+                                    try (var undoing = com.legend.base.RunScope.control().undoing()) {
+                                        for (PlannedSql statement : reads.plannedAfter()) {
+                                            StatementOrigin.sent(seeding.mark(), statement.text());
+                                            try {
+                                                seeding.execute(statement);
+                                            } catch (com.legend.error.DataError undo) {
+                                                failed.addSuppressed(undo);
+                                            }
                                         }
                                     }
                                     throw failed;
                                 }
-                                for (PlannedSql statement : reads.plannedAfter()) {
-                                    StatementOrigin.sent(seeding.mark(), statement.text());
-                                    seeding.execute(statement);
+                                try (var undoing = com.legend.base.RunScope.control().undoing()) {
+                                    for (PlannedSql statement : reads.plannedAfter()) {
+                                        StatementOrigin.sent(seeding.mark(), statement.text());
+                                        seeding.execute(statement);
+                                    }
                                 }
                             }
                         }

@@ -67,4 +67,17 @@ final class SqliteConnector implements DatabaseConnector {
     public boolean takesTransactions() {
         return true;
     }
+
+    /** {@inheritDoc} 0: its driver reads an answer as a cursor as it is (the serving path's step 4,
+     *  docs/records/serving-path-2026-12-11/HOMEWORK.md 19). */
+    @Override
+    public int fetchRows() {
+        return 0;
+    }
+
+    /** {@inheritDoc} No: its driver reads a cursor as it is (HOMEWORK.md 19). */
+    @Override
+    public boolean fetchesInTransaction() {
+        return false;
+    }
 }

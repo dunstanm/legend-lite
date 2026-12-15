@@ -9,14 +9,37 @@ programs that made them are `HOMEWORK.md` and `probes/` beside this file.
 **Status, 2026-12-12.** The design is **signed off** (the user, 2026-12-12: section 3's checkpoint entry). Step A,
 PR #252, is merged (`c4513ae8df`); step B, this folder's own PR, #255, is merged (`c102f31eda`). **The baseline is
 measured** (the user asked for it before any step started: section 3; `HOMEWORK.md` 13), and **its targets are
-the user's** (2026-12-12: "Agree with table", section 3's last entry; section 6's last table; D24, and D19 with it).
+the user's** (2026-12-12: "Agree with table", section 3's entry "the baseline's table"; section 6's last table; D24,
+and D19 with it).
 The baseline's PR, #261, is merged (`100ee17cca`), and so is #267, which takes the gate off the concurrency row
-(`5bfcc71919`; D19); step 0 is in its PR, #266; its one question is ruled (D25: the user, 2026-12-12, "1 - option a", section 3's last
-entry). **The server choice
-was revalidated at the user's asking before steps 1 and 2** (section 3's last entry; `HOMEWORK.md` 14): Jetty stands
-by that record and by the user's word ("Jetty yes"), and steps 1 and 2 go on, to land after step 0. Nothing else of this plan is built. Step B's
-branch was cut from main at `9db5e751` (PR #165, the Arrow data path's P0, merged 2026-12-11 as `93005e7c81`), and
-section 5's files and lines are that commit's; main has moved since (its rules of 2026-12-12 among it).
+(`5bfcc71919`; D19); **step 0 is merged** (#266, `98570429ad`), its one question ruled (D25: the user, 2026-12-12,
+"1 - option a", section 3's entry "the one-seam question (D25), ruled"). **The server choice was
+revalidated at the user's asking before steps 1 and 2** (section 3's entry "the server choice, before steps 1 and
+2"; `HOMEWORK.md` 14; #269, merged as
+`4a6f8c6039`): Jetty stands by that record and by the user's word ("Jetty yes"). **Steps 1 and 2 are built, in a draft
+PR, #270,** stacked on step 0. Of what they waited on, the one-seam question (D25), the wire changes
+(`STEP2_WIRE_CHANGES.md`) and the logging provider's route (D5: "For logs your pick", the service file) are ruled.
+The limits (D4) are measured (`HOMEWORK.md` 15) and built as the user's question of 2026-12-12 put it, each a flag
+whose default is read from the machine. **#270's first audit failed** (2026-12-12, xhigh; section 3's entry "the
+first audit of steps 1 and 2"): `/health` had no thread with both limits full on a machine of six processors or more,
+which is fixed and tested; the default for the queries is back at what `main` runs (twice the processors, eight at
+least), so the PR brings no new number but the other routes' limit. **Its second audit passed** (high, no must-fix;
+section 3's entry "the second audit of steps 1 and 2") and its CI is green. The user ruled the limits as built on
+2026-12-13 (D4), the queries' default to move to the processors with D27's kept DuckDB file (their answer when the
+session put it back), and D27 the same day (a DuckDB file kept open, in step 6). **Step 4's first try found the
+pinned DuckDB driver unsafe to stream** (`HOMEWORK.md` 17: a query that fails late ends as a short answer with no
+error): nothing of it is committed, and how DuckDB gets its cursor is a new question, D28 (the driver's 2.0.1.0
+raises the failure, and is no drop-in: DuckDB 2 refuses the arrow lite writes for a lambda). **Since then (2026-12-13)
+steps 1 to 3 and step 4's first part (MariaDB's cursor) are built, in one draft PR, #276, which replaced the stacked
+drafts #270, #273, #274 and #275 so that one person can own it;** step 3's audit failed and its fixes are in #276, whose
+own audit passed in its second round (medium, at `9cf15f505e`), failed its third on the rulings' record (stale text, at
+`e715ad22b7`) and passed its fourth (medium, at `62650fc44e`; section 11). The user ruled #276's decisions on 2026-12-13
+(section 9), the last of them (D4's default for the queries: with D27's kept file) after the rest. Then PostgreSQL's
+cursor (step 4's second part, D10), H2's (its third part) and D29's follow-up (MongoDB's statements and legend-engine's
+door under the run control, step 6's "Before this step") were built in #276, and the three questions they raised put to
+the user (D32 to D34), ruled 2026-12-13 ("1-3 yes"). Nothing else of this plan is built. Step B's branch was cut from main at `9db5e751` (PR #165, the
+Arrow data path's P0, merged 2026-12-11 as `93005e7c81`), and section 5's files and lines are that commit's; main has
+moved since (its rules of 2026-12-12 among it).
 Progress goes in section 11, one line a PR.
 
 **This is the second draft.** The first (2026-12-12, on the branch `claude/sweet-mendel-0cnjcc`, the first commit of
@@ -151,9 +174,120 @@ And with the fewest outside jars, each behind a wall that cannot leak into the p
   name as the two entries; every other call still counts. Totals stay 164 (ruled seams) and 318 (raw). Neither call
   decides anything by who is asking, and if counted they could never reach the goal's zero. (b) Count them: the pins
   rise by 4, to 168 and 322. (c) Move `main` back into the core, which then finds the transport with
-  `ServiceLoader`." Their answer: **"1 - option a"**. Step 0 carries its half: the server hands its transport a
-  class, the guard reads the transport's call, and `OneSeamScoreboardTest.DOOR_ENTRIES` names it, a pinned, exact
-  list that grows only on their word; steps 1 and 2 add the row for the module's `main`.
+  `ServiceLoader`. That adds a lookup the signed-off design said it would not have, and the per-request call still
+  needs (a) or (b)." Asked the same day to say the decisions "clearly in detail in plain English with any
+  downsides", the session put (a) again as: "Name the two calls as the server's front door and exempt them (my
+  pick). The count stays at 164. Downside: this is the first exception in a guard built to have none, and exceptions
+  are how such guards erode. The list would be fixed at exactly two entries, so a third fails the build. It needs a
+  small change to the guard." Their answer: **"1 - option a"**. Step 0 carries its half: the server hands its
+  transport a class, the guard reads the transport's call, and `OneSeamScoreboardTest.DOOR_ENTRIES` names it, a
+  pinned, exact list that grows only on their word; steps 1 and 2 add the module's `main`, a row for each hook type
+  its call reaches (three). The ruling is recorded where the rule lives with steps 1 and 2
+  (`docs/decisions/one-seam-goal.md`, "Amended (2026-12-12)"; step 0's audit, round 2, asked for it).
+- **2026-12-12, the same message, on steps 1 and 2's other three decisions.** They had been put with the one-seam
+  question: 2, the limits' numbers as built (D4); 3, the logging provider's route (D5), the service file recommended;
+  4, what a client sees change and the deleted `WriteStallTest` (`STEP2_WIRE_CHANGES.md`). Their answers: **"4 -
+  okay"**: the wire changes stand. **"2 - what is the expert way to do this"**: a question, not a ruling. Answered:
+  the expert's way is to measure where what the server finishes a second stops rising and to set the limit there,
+  each limit a setting; the measurement is `HOMEWORK.md` 15, and D4's row carries what it recommends. **"3- which
+  guard trips and why"**: a question, not a ruling. Answered: `ServiceLoaderSitesTest`, whose `PROVIDERS` pins every
+  `META-INF/services` file of every product jar, so a new file fails until a row with a dated reason is added.
+  **D4 and D5 stay open**; the measurement found a defect of today's server, which is D27.
+- **2026-12-12, on the limits and the logging.** Put to them with the measurement (`HOMEWORK.md` 15): the limits as
+  recommended (D4: the processors by default, the limit and the body's bound each a flag, every route but `/health`
+  under a limit), the service file for the logging (D5), and the kept-open file database brought forward (D27).
+  Their answer, whole: **"For 2 should it all be configurable based on server size and connection pool config"** and
+  **"For logs your pick"**. The second rules D5 by leaving the choice to the session, whose pick is the one it
+  recommended: the service file, with its row of `ServiceLoaderSitesTest.PROVIDERS`. The first is a question, not a
+  ruling. Answered yes, and built so in #270: every limit is a flag of the server's (`--max-queries`,
+  `--max-control`, `--max-body`, `--stop-wait`, beside `--write-stall`), every default is read from the machine (its
+  processors as the JVM counts them, a container's share where one is set) or stated once, and the server says what
+  is in force when it starts. "Connection pool config" has nothing to read until step 6 makes the pools: there a
+  database's own bound is its pool's size and an engine's threads and memory are shares of the server's budget (step
+  6's brief says so now, as the session's proposal). **D4 waits for their yes to that reading; D27 was not
+  answered.**
+
+- **2026-12-12, on the pace.** Their words, whole: **"Dude have we seriously still not done anything?  This is
+  crazy - how we do actually start the real work - we've literally done zero"**. It rules nothing. What the session
+  took from it: a question is asked once, with everything open beside it; work that needs no word of theirs goes on
+  meanwhile; and a step is built with this plan's recommendation where the rules leave the choice to the session.
+  What stays theirs is what the rules reserve (`AGENTS.md`, "Asking the user"): a number the design says is theirs
+  (D4), a test's answer moving, a new difference from legend-engine, a pin rising, a change to a ruling (D21),
+  anything irreversible.
+- **2026-12-12, the first audit of steps 1 and 2** (#270, on `8cac3c7033`, xhigh: fail; its report is on the PR).
+  Two must-fix. (1) `/health` and every new connection had no thread with both limits full wherever Jetty parked two
+  or more of the pool's threads for itself, which it does from six processors or from a limit of eight: shown on the
+  shipped binary, missed by every run of the session's (4 processors, limits of 2 and 2). Fixed (`setReservedThreads(0)`),
+  with a test at 16 and 16 that fails without the fix, and run again on the binary at 6, 8 and 16 processors
+  (`HOMEWORK.md` 16). (2) The limits' numbers are the user's (the design says so), and the build differed from the
+  design: the queries' default was the processors where the design recommended P0's `max(8, 2 x cores)`, and the
+  other routes' limit is new. The audit also showed what the smaller default cost today: with 4 inside, the failure
+  of D27 met any load of 4 clients or more (6 and 41 of about 790 requests at 16 clients), where `main`'s 8 inside
+  meets it only at about 4 clients. **The default is `max(8, 2 x cores)` again**, `main`'s own number, and the
+  processors wait for step 6, whose kept database ends that failure. What is left to rule in D4: the other routes'
+  limit (`--max-control`, the processors and four at least), the flags themselves, and the two numbers nobody has
+  ruled, the body's 64 MiB with its 413 and the stop's 10 s. Its three should-fix (a stop
+  whose wait elapsed threw; a transport stopped before its start kept its port; `THIRD_PARTY_NOTICES.md`) and five
+  nits are fixed with it.
+- **2026-12-12, step 4's first try** (no PR; `HOMEWORK.md` 17). The plan's step 4 turns on the DuckDB driver's
+  streamed results. The step's own test, a query that fails at its row 5,000,000, showed that on the pinned driver
+  (1.5.6.0) such a read ends at row 4,935,680 with no error, and nothing in JDBC says so afterwards: a short answer
+  that reads as whole. The driver's newest release (2.0.1.0) raises the failure on the read. Nothing was committed.
+  The question it leaves is D28.
+- **2026-12-12, the second audit of steps 1 and 2** (#270, on `b368a86b8d`, high: pass, no must-fix; its report is
+  on the PR). Round 1's findings are fixed, the first shown on the shipped binary in six configurations (the
+  defaults at 1, 2, 6 and 8 processors; `--max-queries 16`, and 64 with `--max-control 32`, on 4). It holds that D4
+  is still an open escalation: its pass does not clear the PR to merge until the user's answer is recorded. Two
+  should-fix: the stop's one line of the log is never seen from the shipped server, whose only stop is the JVM's
+  shutdown, where the JDK's logging is closed before the line is written; and two of the committed probes do not
+  compile (a rename of the files rewrote two identifiers inside them). Five nits. Those that are Markdown are fixed
+  in #270, which the audit carries across; those that are code (the line written to standard error, the two
+  probes, what `--stop-wait 0` does and says, a second failure of a stop taken for the elapsed wait, a test's
+  comment) are a follow-up PR with an audit of its own, so that #270 needs no third round.
+- **2026-12-12, DuckDB 2.0.1.0 under lite's tests** (no PR; `HOMEWORK.md` 17's last part). D28's way (a) was
+  tried here before asking: with the pin moved, core builds and 35 of exec's tests fail on one cause, DuckDB 2
+  refusing the arrow the DuckDB dialect writes for a lambda. The move is a dialect change before it is a version
+  change, so D28's recommendation is now (b). The pin's edit was not committed.
+- **2026-12-12, the follow-up to #270** (#273, a draft stacked on #270, the branch
+  `claude/serving-path-steps-1-2-followup-2f1ffk`; it merges after #270, with its own audit). The second audit's
+  findings that are code: the
+  stop's line is written to standard error, where the JVM's shutdown can still write (shown on the built jar under
+  SIGTERM: `HOMEWORK.md` 16); a second failure of a stop is thrown, not taken for the wait's; the pool is given
+  one second to stop whether the wait ran out or none was asked, so `--stop-wait 0` interrupts after half a second
+  where Jetty's default left 2.5 s; the usage text and the transport's words say what happens; the two probes
+  compile again; a test's comment is true. With it, steps 3 and 4's homework for the drivers that can be run in
+  a session (`HOMEWORK.md` 18 and 19).
+- **2026-12-13, DuckDB 2.0.1.0 under a PR's CI** (#272, a draft probe, never to merge; the branch
+  `claude/serving-path-duckdb2-probe-2f1ffk`). 34 targets fail, 40 test cases, none red on main; answers move and
+  the judges disagree on an error's text (`HOMEWORK.md` 17's last part). D28's recommendation stays (b).
+- **2026-12-13, one PR for what is built** (the user, in the session's chat): "I don't want to push anything to main,
+  can we do one single stacked PR? I want at the end to give it to another person working on the project to own".
+  Steps 1 and 2, the follow-up, step 3 and step 4's first part are one draft PR, #276, against `main`, with one audit
+  of the whole in place of the four drafts' (#270, #273, #274 and #275, each closed in its favour with a comment). It
+  sets aside, for these steps and on their word, the design's landing rule ("each step its own PR or PRs ... (steps
+  1 and 2 one PR)", the design's "Tier and landing"). Nothing of it reaches `main` until #276 merges, which waits on
+  the decisions of section 9; it is built to be handed to another person to own.
+- **2026-12-13, the first answers on #276's decisions** (the user, in the session's chat, answering the twelve put
+  together with their recommendations): D6 "deadline okay - can it also be specified per query / request? Or bad
+  idea?"; D9 "okay - again why asking is there some hidden nuance here?"; D29 "okay, def need follow up though"; D28
+  "we can wait but we should also explore upgrade as followup"; D31 "yes"; D10 "I think so yes but again what if any
+  downside" (held until the downside is answered). D4, D7, D8, D21, D27 and D30 came back as questions, answered in
+  the chat; their rows stay open.
+- **2026-12-13, the rest** (the user, after the answers and the session's view of all twelve, "Are these the right
+  decisions? Do you like all 12"): "yes record them and add the follow-up before step 6". D4 (the limits as built,
+  and the queries' default to the processors now), D7, D8, D10, D21, D27 and D30 as recommended; a request's own
+  deadline a follow-up (D6); the follow-up that puts legend-engine's door and MongoDB under the run control lands
+  before step 6 or with it (D29). The session then held D4's default for the queries and put it back to them: its
+  row says why.
+- **2026-12-13, D4's default for the queries** (the user, after "Teach me why the query limit change is a big deal? I
+  thought it's a config parameter" was answered in the chat): "lower it with the DuckDB file change, and run round 4".
+  The default moves to the processors, at least 4, in the change that keeps a DuckDB file open (D27, step 6), not
+  before.
+- **2026-12-13, D32 to D34 and D10's home** (the user, answering the four put together with their recommendations,
+  D10's home being whether its transaction is C1.1's or a fourth case of A3): "1-3 yes", then on D10's home "what do
+  we send and how? Why not on the connection?", answered with a probe (`HOMEWORK.md` 22) and its row open until they
+  rule. D32: the edge golden's moved answer accepted and regenerated; D33: MongoDB's check-only stop accepted, the
+  bound of a command a follow-up; D34: legend-engine's door's control and its 500 accepted, with a register row.
 
 The checkpoint's entry is the design's sign-off; none of the others is. Never write a ruling or words the user did not
 give. The entries of
@@ -369,7 +503,7 @@ the fork's four. `tools/guards/shrink_only.py` watches `PINS`, `TOLERANCE_PERCEN
 **The baseline, 2026-12-12** (`HOMEWORK.md` 13; `probes/ServingBaselineProbeTest.java`; three runs in a 4-core
 container, two on GitHub's runner, which has 4 processors on 2 cores). The scorecard's bench: 1,000,000 rows by 5
 columns, sorted, about 55 MB as Arrow. "Today" is the container's runs, then GitHub's. **The targets are the user's,
-2026-12-12: "Agree with table" (D24; section 3's last entry).** Each step's PR runs the probe on its own branch and shows its rows before and after.
+2026-12-12: "Agree with table" (D24; section 3's entry "the baseline's table").** Each step's PR runs the probe on its own branch and shows its rows before and after.
 
 | Measure | Today | Its floor | Proposed for the new version | Step | How it is held |
 |---|---|---|---|---|---|
@@ -483,7 +617,8 @@ row that moves the wrong way is brought to the user, never explained away.
 
 - **Why first:** section 7, rows 1 to 3.
 - **The contract** (in core, JDK only): what a route reads (the method, the path and query, headers, the protocol's
-  version, the body as a stream with a limit, and later "the client is gone") and what it writes (a status and
+  version, the body as a stream, and later "the client is gone"; no limit on the body, which is step 2's, a
+  setting of the transport) and what it writes (a status and
   headers, then a body that holds its first 64 KiB and streams the rest, an end, or a cut). `LiteV1Api.Response`,
   `Streamed` and `Buffered` are its body; no new streaming protocol. The HTTP/1.0 whole answer is the contract's rule.
 - **The routes** (`LspHandler`, `LiteHandler`, `ModuleHandler`, `DiagramHandler`, health, the edge's mounts through
@@ -518,8 +653,8 @@ row that moves the wrong way is brought to the user, never explained away.
   written); the tests' 13 constructions. Two test-only plants name `com.legend.edge.EdgeServer` as their main class
   (`//core:planted_edge_rooted_artifact`, `//core:planted_opt_in_carrier`: the root check's proof that it bites,
   read by attribute alone): they keep proving it with `main` gone, and their comments are corrected in the same PR.
-- **The limits, one table, each a setting with a test** (numbers are D4's to rule; the recommendation is P0's where
-  P0 had one):
+- **The limits, one table, each a setting with a test** (numbers are D4's, ruled 2026-12-13 but the queries' default;
+  the recommendation was P0's where P0 had one):
 
   | Limit | Today | Step 2 |
   |---|---|---|
@@ -531,6 +666,35 @@ row that moves the wrong way is brought to the user, never explained away.
   | A request's headers | the JDK's default | Jetty's default, 8 KiB, every route |
   | Stop | 10 s for handlers | Jetty's graceful stop, 10 s; step 3 adds the cancel of what is still running |
 
+- **The limits as built since the measurement** (D4: `HOMEWORK.md` 15, and the user's question of 2026-12-12,
+  section 3; the table above is the plan as first written). Each is a flag of the server's command line, read where
+  `--write-stall` is and carried to the transport in core's contract (`Transport.Limits`, in `Transport.Listen`);
+  each default is read from the machine or stated once; a value out of its range refuses the start by name; and the
+  server prints what is in force when it starts.
+
+  | Flag | What it bounds | Default | Range |
+  |---|---|---|---|
+  | `--max-queries N` | the requests that run a query, inside at once; one over it waits, holding no thread | twice the processors as the JVM counts them, 8 at least: what `main` runs at once (P0's rule). The processors (4 on the measured machine) are the knee, and wait for step 6: with 4 inside, D27's failure met every load of 4 clients or more (the first audit, section 3) | 1 to 10000 |
+  | `--max-control N` | the requests of every other route but `/health`, inside at once (a second `QoSHandler`, outside the first; new) | the processors, 4 at least | 1 to 10000 |
+  | `--max-body MIB` | a request's body; one over it is refused, a 413 | 64 MiB | 1 to 2047 |
+  | `--stop-wait SECONDS` | how long a stop waits for the requests inside | 10 s | 0 to 3600 |
+  | `--write-stall SECONDS` | a client that takes no bytes (as before) | 20 s | above 0, under 30 |
+
+  `/health`, a preflight and the transport's own refusals are under no limit, and the pool keeps two threads no limit
+  can take, with none parked by Jetty for itself (`setReservedThreads(0)`: the first audit's must-fix, section 3;
+  Jetty's default parks more the larger the pool, and a parked thread serves no job of the pool's queue): `/health`
+  answers with both limits full, at 2 and 2 with ten requests waiting and at 16 and 16 with sixteen waiting
+  (`TransportLimitsTest`), and on the shipped binary at 4, 6, 8 and 16 processors (`HOMEWORK.md` 16). A request's
+  headers stay Jetty's 8 KiB, not a flag: nothing has asked for another. On a database that computes in this process
+  more than the processors finish no sooner (`HOMEWORK.md` 15), so `--max-queries` is the flag to lower there until
+  step 6; a server in front of a warehouse raises it until step 6 gives each database a bound of its own (its pool's
+  size). A stop whose wait runs out with a request still inside returns and says so in one line on standard error
+  (not the log: the server's only stop is the JVM's shutdown, where the JDK's logging is closed first; the second
+  audit's should-fix 1, section 3, fixed in the follow-up to #270). A stop told to wait for nothing
+  (`--stop-wait 0`) closes the connections at once and says nothing; in both, a thread still inside half a second
+  after the connections close is interrupted. A
+  connection with no request on it is closed after the write stall's time, as is one whose request's body stops
+  coming.
 - **Sight:** one line a request through Jetty's `CustomRequestLog` (the route, the status, the bytes, the time), on the
   same logger as Jetty's own; `QoSHandler`'s counts are read where step 6 needs them.
 - **Logging (D5):** Jetty logs through slf4j; with no backend it prints three warnings and logs nothing. Recommend a
@@ -543,6 +707,9 @@ row that moves the wrong way is brought to the user, never explained away.
   and slf4j's three warnings go, for one line of slf4j's own on stderr. Recommend the service file all the same: it
   is the declared route, it shows in the guard's list, it needs no ordering in `main`, and a merged deploy jar keeps
   it; the row is the user's word (D5), and the property is the other answer if they would rather not add one.
+  **Ruled 2026-12-12 ("For logs your pick", section 3): the service file.** Built: the file in the module, its row
+  in `ServiceLoaderSitesTest.PROVIDERS` with a dated note, the property and its two installs gone; run on the shipped
+  binary, slf4j prints nothing of its own (`HOMEWORK.md` 16; `TransportLogTest`).
 - **Deleted in the same PR:** `WriteStall.java` and its test (its assertions move to a test of the idle timeout), the
   fixed pool, the JDK adapter of step 0, every `com.sun.net.httpserver` import in core; a guard (ArchUnit) that no
   judged class depends on `com.sun.net.httpserver..`. `JavaEvalLedgerTest` names `WriteStall.java` in a list of server
@@ -565,8 +732,14 @@ row that moves the wrong way is brought to the user, never explained away.
 - **Today:** nothing. A query runs to its end whoever waits; `stop()` waits 10 s and leaves the rest running.
 - **The seam:** `exec.Statements` gains a cancel, callable from another thread: JDBC's `Statement.cancel()`; a
   connector's own sessions bring their own (MongoDB's; step 8's DuckDB: `duckdb_interrupt`). **Homework first:** each
-  pinned driver's `cancel` run once (DuckDB: 2 ms, `HOMEWORK.md` 8; H2, SQLite, PostgreSQL, MariaDB, Trino, MongoDB not
-  run). A driver that cannot cancel is brought to the user, never papered over.
+  pinned driver's `cancel` run once. **Run for five** (`HOMEWORK.md` 8 and 18): DuckDB stops 2 ms after a cancel
+  from a second thread, H2 6 ms, SQLite 5 ms, PostgreSQL 7 to 9 ms, MariaDB 9 ms, each connection usable
+  afterwards; Trino and MongoDB not run. A driver that cannot cancel is brought to the user, never papered over.
+  **Two things it found that shape the step:** a cancel alone does not end a read by cursor (PostgreSQL's went on
+  to its last row, three runs of three: the server is between two fetches and has nothing to stop), so the run's
+  own thread also reads a mark between batches and stops reading; and a driver's own timeout is no deadline
+  (SQLite's does not stop a statement that computes; H2's and PostgreSQL's end with the failure a cancel gives,
+  so why a run stopped comes from its control, never from the failure).
 - **A second thread (D21):** the cancel is called by a thread that is not the run's (the transport's watch, the
   deadline's timer, the server's stop). Two things on record speak to that, and the user answers them, nobody works
   around them: Q4 of the plan-and-result model (`docs/PLAN_AND_RESULT_MODEL_2026_10_18.md`, ratified: "One thread of
@@ -598,6 +771,59 @@ row that moves the wrong way is brought to the user, never explained away.
 - **Proof:** a run past its deadline ends, its database free within a second; a client that leaves frees its
   database within a second (today: when the query ends); `stop()` leaves no run behind; a run that ends in time is
   untouched (the scorecard holds).
+- **As built** (#274, now in #276; D6 to D9, D21, D29 and D30 ruled 2026-12-13):
+  - **The control** is `base.RunControl`: a reason (deadline, stopping, gone); `mark`, which sets the reason and sends
+    nothing, and `cancelOpen`, which calls the driver's cancel of each statement open (`stop` is the two together);
+    `watch` for each open statement; `check` between rows and just before a statement is sent; `undoing`, inside
+    which what undoes the run's own work is neither refused nor watched; and `stoppedBy`, which names the stop as the
+    cause of whatever failure the run met once stopped. No flag: a run outside a server is given a control nobody
+    holds (`RunScope` makes one the first time a statement asks).
+  - **How it reaches the statement:** the run's entry takes it (`ProductRun.run` and `onProjectDatabases`,
+    `PlanRunner.stream`, `Execution.runOnProjectDatabases`: D7), and `RunScope.enter` holds it for the run's thread.
+    `JdbcStatements`, core's one sender, watches every statement it opens with the statement's `cancel` and reads
+    the mark on every row. So the seam is the run's control, not a cancel added to `exec.Statements`: one place
+    sends and one place cancels. The JDBC census gains the act `CANCELS`, on that one row. `PlanRunner.stream` keeps
+    two entries, a run nobody stops and the run under a control; the test runner calls the second with a control nobody holds, so
+    the core's contract with it does not grow.
+  - **Who stops it** is the transport (`jetty/Runs.java`). It marks the run at once on its own thread and sends the
+    cancels from a virtual thread of their own, again after waits of 50, 100, 200 and 400 ms while a statement stays
+    open (a cancel that reaches a statement before its driver runs it is lost: DuckDB's and MariaDB's, by the audit's
+    probes), so no transport thread waits on a driver's cancel (MariaDB's opens a connection to send `KILL QUERY`). The
+    cancels run under the control's lock, so a statement never closes while it is cancelled and no cancel reaches the
+    session after:
+    - the deadline, by Jetty's scheduler, from the moment the route asks for the control to the answer's last byte
+      (`--run-deadline`, 10 minutes by default, 1 s to a day; an answer already begun has its connection closed);
+    - the client gone, by one selector of the transport's own, which watches each running request's channel for
+      reading (D8); a kept-alive connection's next request drops its last watch before it registers again, and the
+      watch's thread outlives whatever one change throws (the audit's must-fix 2: it died, and no client gone was
+      seen again);
+    - the server's stop, when Jetty stops its connector after the stop's wait (`--stop-wait`).
+  - **What a stopped run answers** before its first byte (D9, proposed in `docs/records/lite-api-v1-2026-11-17.md`
+    §3): 504 `deadline`, 503 `stopping`, 499 `gone`; the TypeScript client knows the three kinds.
+  - **What undoes a stopped run's work is still sent** (the audit's should-fix c), inside `RunControl.undoing`: a file
+    load's reset, a script's abort, a savepoint's rollback, and a raise's read-back and reset.
+  - **Against `docs/TENET_CHARTER.md` A3** ("exec does exactly three things beyond sending a plan's text"): a cancel is
+    no fourth. It sends no text and no statement; it is the driver's signal to end the statement the plan sent, on
+    the session that statement holds, and nothing is computed or decided with it.
+  - **Runs not under control at step 3:** legend-engine's door (the edge's routes are a mounted module handed no exchange, so
+    its runs are given a control nobody holds) and MongoDB's statements (no cancel here; it could still check the mark
+    between rows). The design says every run (D29). The `--run-deadline` usage text said lite's door. (Both since put
+    under the control, step 6's "Before this step": MongoDB's statements, and legend-engine's door.)
+  - **Deferred** (written here so they outlive the PR): a kept in-memory database stopped in the middle of a load (the
+    audit's should-fix d, its second half); step 3's rows of the scorecard before and after (should-fix e, which this
+    step's proof, "the scorecard holds", waits on: the baseline's probe copied into core and run on two commits);
+    `Sessions.locked`'s lock, which a stop does not interrupt; an answer whose database has finished is still written
+    to its end after its deadline; and an expiry that fires as its request ends, which `cancel` cannot stop, may close
+    the kept-alive connection after the next request on it began (#276's audit, a nit; the window is that moment).
+  - **Proof:** `RunStopTest` runs a real server on a DuckDB file of ten million rows.
+    - Each name compared with every other before the first row, hours of work: stopped by a deadline of 1 s (a 504),
+      by its client closing the connection, and by the server's stop with a wait of 0. Each time the run ends, its
+      statement cancelled, within the design's second with two of slack (measured: 0.05 s after the deadline, 0.54 s
+      after the client left, about 2 s for the stop with Jetty's own second), and the next query on the same database
+      is answered within that bound.
+    - Fifty requests back to back on one kept-alive connection, then a client gone: still seen.
+    - Ten million ids in Arrow, whose client stops reading: cut by a deadline of 2 s.
+    - `RunControlTest` holds the control's contract.
 
 ### Step 4. Every answer is read as a cursor
 
@@ -605,15 +831,84 @@ row that moves the wrong way is brought to the user, never explained away.
   PostgreSQL's and MariaDB's drivers build it whole in the heap.
 - **DuckDB:** the driver's streamed results on every connection core opens (`probes/stream-results.diff`: the server's
   and exec's tests and the scorecard pass). To show: no statement is sent on a connection while its streamed result is
-  open (PCT, the corpus and the test runner in the PR's CI).
+  open (PCT, the corpus and the test runner in the PR's CI). **Not on the pinned driver** (found 2026-12-12 by the
+  step's own test, `HOMEWORK.md` 17): on 1.5.6.0 a streamed read whose query fails late ends as a short answer with
+  no error, and nothing in JDBC tells it from a whole one; 2.0.1.0 raises the failure on the read. So DuckDB's cursor
+  comes one of two ways, D28: with a move to DuckDB 2.0.1 (then this bullet as written, its test parked as
+  `probes/step4-streamed.diff`), or with step 8's read through the C library on the pinned version, which reports a
+  failed fetch (`duckdb_result_error` after a null chunk). The move is no drop-in (`HOMEWORK.md` 17's last part:
+  DuckDB 2 refuses the arrow lite's dialect writes for a lambda, 35 of exec's tests), so the second is recommended.
 - **The others, by homework:** PostgreSQL's driver reads by cursor only with a fetch size and autocommit off, so a
   read runs in a transaction (D10, against `docs/TENET_CHARTER.md` A3); MariaDB's with a fetch size; Trino, H2 and
   SQLite to be read and run. One row of a table a driver: how it is made a cursor, run, with the heap or resident
-  memory it then needs.
+  memory it then needs. **Run for four** (`HOMEWORK.md` 19; 5,000,000 rows under a heap of 96 MiB): SQLite is a
+  cursor as it is; MariaDB with a fetch size alone (first row at 4 ms, 1,330 ms whole); PostgreSQL only with a
+  fetch size and autocommit off (the fetch size in autocommit was run and is not used: D10 stands as asked); H2
+  not by a fetch size but by `LAZY_QUERY_EXECUTION=1` in its URL (first row at 12 ms, 2,773 ms whole), whose
+  limits are to be read before it is used. As today, H2, PostgreSQL and MariaDB each fail that read under 96 MiB
+  and take 473 to 845 MiB of heap for it under 1 GiB. Trino not run.
 - **The scorecard:** a row for the process's peak resident memory over the answer's bytes on DuckDB (gated where it
   repeats: measure its spread first), beside the capped heap; a capped-heap run of a large PostgreSQL answer through
   `tools/postgres/as_unprivileged.sh`, in the heavy lane.
 - **Proof:** those rows; every answer unchanged (`arrow.same_answer`, PCT, the corpus).
+- **As built, its first part** (#275, a draft stacked on #274): MariaDB's cursor. Each database's connector declares
+  how many rows a read of typed rows asks its driver for at a time (`DatabaseConnector.fetchRows`, no default: each
+  connector answers, with its reason), and the one sender asks it (`JdbcStatements`, both typed reads). MariaDB's is
+  1,000, the homework's number; every other connector's is 0, so nothing else changes: SQLite is a cursor already,
+  H2's cursor is a setting of its URL not used until its limits are read, PostgreSQL's waits on D10, DuckDB's on D28
+  (step 8), MySQL's driver is MariaDB's but not run on MySQL's server, and Trino, ClickHouse and the clouds are not
+  run. Shown: the embedded servers' test (`//core:data_source_servers_test`) reads a MariaDB answer a fetch at a time
+  through `PlanRunner`, its first rows reaching the sink before a division by zero at row 5,000 arrives typed, its kind
+  read back from `@legend_raise` (the audit of #275 asked for it: nothing else reads past a first fetch there);
+  `ConnectorsTest` pins each connector's number; exec's tests and core's guards pass; MariaDB's PCT suites run on every
+  PR (`//gates:servers`). The audit's probes on the embedded MariaDB 11.4.13 also showed a cancel ending a streamed
+  read in 23 ms, the connection usable after, and a second statement succeeding while a streamed answer is open.
+  **What a client sees changes for a MariaDB answer that fails late:** before, MariaDB's failure always came when the
+  statement ran, before a byte was sent, so the client got an error status; now one past the first 1,000 rows can
+  come after the answer's status is sent, and the server then cuts the connection
+  (`JettyTransport`), as it does already for SQLite. Step 7's end-of-answer status is what tells such a client why.
+  Not yet shown through lite itself: a capped heap's read of a large MariaDB answer (the homework showed it on the
+  driver alone).
+- **As built, its second part** (2026-12-13, in #276): PostgreSQL's cursor, D10 as ruled. Its connector asks 1,000 rows
+  a fetch and declares that its driver uses them only inside a transaction (`DatabaseConnector.fetchesInTransaction`, no
+  default: each connector answers, PostgreSQL's alone yes). The one sender runs such a read in a transaction of its own,
+  the keyed snapshot's (`JdbcStatements.cursorRead`, through `inSnapshot` at the database's own isolation): autocommit
+  off, committed after the read, rolled back if it fails or is stopped, autocommit set back; a transaction the caller
+  holds is joined, as a snapshot joins one. Its cost, told to the user before the ruling: the read's snapshot stays open
+  while the answer is written, which holds back PostgreSQL's cleanup of old rows and makes a change to the table's
+  schema wait, both until the read ends or its deadline stops it (on the server; a run through the library has no
+  deadline but its caller's). Found since: a database set with `idle_in_transaction_session_timeout` ends a read whose
+  writer waits longer than that between two fetches (a slow client), the session closed and the read failed; and the
+  isolation is read only where a snapshot sets one (pgjdbc asks the server each time it is read). A stop between two
+  fetches is the run's own check of its control on every row (step 3), since PostgreSQL's cancel finds no statement then
+  (`HOMEWORK.md` 18). Where it sits in the tenet charter: a transaction and a fetch size are C1.1 ("manage transactions
+  and savepoints ... bound the driver (fetch size, timeouts)"), and exec writes no text for them, so A3's list of three
+  is unchanged. D10's row had said "as a named case of A3": which home it has is put to the user (D10's row). Shown: the
+  embedded servers' test reads a PostgreSQL answer a fetch at a time through `PlanRunner`, its first rows reaching the
+  sink before a division by zero at row 5,000 arrives typed, the session handed back in autocommit and a whole read
+  after it on the same session; `ConnectorsTest` pins each connector's two answers; PostgreSQL's PCT suites run every
+  read this way on every PR (`//gates:pct_postgres`). **What a client sees changes for a PostgreSQL answer that fails
+  late,** as for MariaDB's: one past the first 1,000 rows can come after the answer's status is sent. Not yet shown
+  through lite: a capped heap's read of a large PostgreSQL answer.
+- **As built, its third part** (2026-12-13, in #276): H2's cursor. Its limits read and run first (`HOMEWORK.md` 21,
+  `probes/H2Lazy.java`, on the pinned 2.5.252): a late failure raises on the read; a query, a table made and a row
+  written on the connection while an answer is open all run, and the answer reads on whole and in order (the concern
+  of the gates log of 2026-11-01, which had held the setting back, does not hold on this version); a plain read
+  streams, and a `DISTINCT` or a `GROUP BY` is built whole first, as before. So every in-memory H2 database the
+  platform opens, private, named or kept, is opened with `LAZY_QUERY_EXECUTION=1` on its URL (`H2Connector.CURSOR`), a
+  setting of the session and not of the database; a file or a server a connection declares is opened as declared, read
+  whole as before. Shown: `DatabaseSettingsH2Test` reads an H2 answer through `PlanRunner` on a session the platform
+  made, its first rows reaching the sink before a division by zero at row 5,000 arrives typed, and the session runs
+  its next statement; H2's PCT suites run every read this way on every PR (their sessions the platform's private
+  ones). The corpus on H2 does not: it opens its own workspace database (`H2Backend.openWorkspace`), read whole as
+  before. What a client sees changes for an H2 answer that fails late, as for MariaDB's and PostgreSQL's. **One answer
+  moved** (#276's CI on `59f99680b4`, the edge golden net `//core:update_edge_pure_v1_0_test`): legend-engine's door's
+  error for a division by zero on H2 (`raise.divideByZero`) no longer quotes the SQL statement after H2's message,
+  since the failure now arrives on the read and H2 quotes a statement only at its send; the code (22012), the kind
+  and the 500 are unchanged. Put to the user (D32), the golden not regenerated before their word; ruled 2026-12-13
+  ("1-3 yes"), the golden regenerated.
+  Left in step 4: DuckDB's (D28: step 8), Trino's (not run), a capped heap's read through lite on each server
+  database, and the scorecard's rows.
 
 ### Step 5. Every format through its writer, as the run produces it
 
@@ -648,6 +943,50 @@ row that moves the wrong way is brought to the user, never explained away.
 - **A budget per engine:** a kept DuckDB opened with `threads` and `memory_limit` from the server's budget, not the
   machine's whole (and a `temp_directory`, so a sort past its memory spills and does not fail). **Spike first:** a
   heavy query's time at `threads` 2, 4 and all; what a query over its `memory_limit` answers.
+- **The limits read from the pools** (the session's proposal from the user's question of 2026-12-12, section 3:
+  "should it all be configurable based on server size and connection pool config"; theirs to rule at this step's
+  checkpoint). A database's bound on queries at once is the size of its pool, a setting of that database's with a
+  default by where it computes: in this process (DuckDB, H2), the processors, since `HOMEWORK.md` 15 measured that
+  more finish no sooner; on another machine (PostgreSQL, a warehouse), a number of its own, since a query's wait
+  there uses no processor here. The budget per engine above is the other half of "server size": a kept DuckDB's
+  `threads` and `memory_limit` are shares of the machine's, so memory is bounded where it is used and not by a
+  count (the measurement's 16 exports ended the process because each request's engine took the machine's whole).
+  Step 2's `--max-queries` stays as the server's whole, over every database; how its default follows the pools'
+  sizes is decided here. D4 (2026-12-13): the user said yes to the queries' default at the processors, at least 4, now,
+  and a limit per database here; the session held the move and put it back (the measured failure at 4 inside waits on a
+  DuckDB file kept open), and the user ruled it ("lower it with the DuckDB file change, and run round 4"): the default
+  moves in the change that keeps a DuckDB file open (D27, also this step's).
+- **Before this step (D29, the user, 2026-12-13: "add the follow-up before step 6"):** legend-engine's door and
+  MongoDB's statements under the run control, as lite's door is (step 3). Once databases are kept and shared, a run
+  that cannot be stopped holds a database every other request on it waits for.
+  - **MongoDB's half, built** (2026-12-13, in #276): its one send reads the run's control just before a command is
+    sent, and its two row reads before each row, before the cursor is asked for it (`MongoDbStatements`, as
+    `JdbcStatements` since step 3; at a batch's end the cursor's ask is a `getMore`), so a stopped run sends nothing
+    further and reads no further document; what undoes a run's work goes through inside
+    `RunControl.undoing`. A command the server is working on is not cancelled (the driver's cursor is not one to close
+    from another thread): a stop takes effect when the server answers its next batch. Shown: `MongoDbPlanTest` on the
+    embedded MongoDB, a run stopped before its send reading no row, one stopped after its first batch of 100
+    reading at most a second, and one stopped as the server's first batch (101 documents) runs out sending no
+    `getMore` (round 7's should-fix 2: the check had come after the cursor's ask, which sent one). Put to the user
+    (D33): a stop is checked, never sent to the server; ruled 2026-12-13 ("1-3 yes").
+  - **legend-engine's half, built** (2026-12-13, in #276): the response the server hands a route carries the request's
+    run control (`LiteV1Api.Response#control`, asked when a run starts: the exchange's for a streamed answer,
+    `LegendHttpServer.Streamed`, and for an HTTP/1.0 client's held one, `LegendHttpServer.HeldWhole`; for a host with
+    no transport, a `LiteV1Api.Buffered`, one nobody holds), and both doors' runners take it from there (lite's
+    `ConnectionResolver.liteRunner(sources, response::control)`, the edge's `EdgeServer.runner(sources,
+    response::control)`, made per request). No hook type and no call site is added: `Routes.answer` is unchanged, the
+    one-seam ledger's pins stand and the one-seam scoreboard's function doors are unchanged (the edge hands the
+    product no function: an earlier draft that had it hand `Buffered` one was refused by `OneSeamScoreboardTest`'s M5,
+    a row the user's word). A run stopped on legend-engine's door is answered in that door's error body, 500 in the
+    stop's words (`EngineEnvelope`), the way that door answers a run's failure; one whose answer has begun (Arrow) is
+    cut, as any failure there is. Shown: `EdgeRunStopTest`, a server mounting legend-engine's routes with a deadline
+    of 1 s and a query of hours on a DuckDB file through `pure/v1/execution/execute`: answered 500 within the
+    design's bound, nothing left inside, and the next query answered at once. Put to the user (D34; D29's row: "the
+    hook's change put to the user when it is built"): the control's route to the module, and the 500; ruled 2026-12-13
+    ("1-3 yes"), its register row `docs/register/run-deadline-at-legend-engines-door.md`.
+- **A DuckDB file kept open (D27, ruled 2026-12-13):** one instance a file across requests, lent as an in-memory one
+  is, closed when idle, opened read-only where lite only reads; no other program can write a kept file, said where
+  the server is documented.
 - **"Busy" (D13):** a request that does not get its database within a short wait, or finds every data slot taken and
   the waiting line full, is answered at once: recommend 503 with `Retry-After` on lite's door. The wait for a
   database bounds the turn #165's record left as it was ("requests to one in-memory database take turns, as on main",
@@ -719,6 +1058,13 @@ The largest step and the least certain. It starts only after the user's go on 8a
   - **the spike branch:** the binding's sessions under `//core:core_tests_server`, `//core:core_tests_exec` and the
     scorecard, never merged: every class that fails, listed, and the scorecard's rows.
   - Bring the user the inventory, the spike's list and numbers, and a size for 8b to 8f: **go or no-go (D16).**
+  - **The reading half is done** (2026-12-12; `STEP8A_INVENTORY.md`, summarised in `HOMEWORK.md` 20). The binding
+    has no streamed read, takes a null chunk for the end without asking for the error (the pinned driver's own
+    fault, `HOMEWORK.md` 17), reads no DuckDB vector (a decoder from Arrow to core's cells has to be written)
+    and lacks three binds; set-up, loads, transactions and cancel need nothing. The tests: 456 sites, 328 of
+    them handing the product a connection that is the product's own (one root), 21 that need JDBC itself. Sizes:
+    the decode, the sessions and the tests are each large. Not done: the spike branch, and the timestamp
+    export's run (D20).
 - **8b, the batch seam, for every database:** `Statements` hands on a whole batch; JDBC fills primitive columns a
   column at a time (no `ArrayList` a row). Measured on the scorecard's allocation rows, whose pins move down.
 - **8c, the binding moves out:** `warehouse/.../server/duck/` becomes a module of its own (as `//arrow_ipc` moved out
@@ -773,6 +1119,19 @@ second protocol beside HTTP/1.1 (three more Jetty jars, two more for TLS; as run
 or cancel itself, `HOMEWORK.md` 12; HTTP/1.1 and step 3's watch stay for the clients that speak nothing else, browsers
 without TLS and Python's `requests` among them); Arrow Flight SQL as a door.
 
+### Follow-ups the user asked for (2026-12-13)
+
+- **legend-engine's door and MongoDB under the run control** (D29), before step 6 or with it: built in #276 (step 6's
+  "Before this step"), its questions D33 and D34.
+- **A request's own deadline** (D6): shorter than the server's `--run-deadline`, never longer; a field of lite's API.
+- **A connection's `queryTimeOutInSeconds` applied** (found 2026-12-13 reading legend-engine's sources for D34; not
+  ruled): lite reads it and applies it nowhere, where legend-engine hands it to the driver as each statement's query
+  timeout. Applying it is C1.1's "bound the driver (timeouts)"; until then it is a difference no row records.
+- **A MongoDB command bounded by the run's time left** (D33, ruled 2026-12-13): MongoDB's `maxTimeMS` on each command,
+  so a stop reaches a command the server is working on; with the scorecard's MongoDB row.
+- **DuckDB 2 explored** (D28: "we should also explore upgrade as followup"): the dialect's lambdas written as DuckDB 2
+  takes them, then the answers #272 found moving, read one by one.
+
 ## 9. What the user must rule, each with the recommendation
 
 | | When | The question | Recommendation |
@@ -780,30 +1139,38 @@ without TLS and Python's `requests` among them); Arrow Flight SQL as a door.
 | D1 | now | Sign off the design | Yes: nothing from step 0 on starts without it. **Signed off 2026-12-12:** "2 okay" |
 | D2 | now | Step 0 as its own PR before steps 1 and 2 (the user said steps 1 and 2 are one PR; step 0 is new) | Yes: no jar and no behaviour change, so it is reviewable and green alone; steps 1 and 2 stay one PR. **Ruled 2026-12-12:** "4 yes" |
 | D3 | now | `docs/decisions/standing-documents.md`: a row for this plan | Yes, one row (a rules file, so their word). **Ruled 2026-12-12:** "5 okay"; the row is that file's "Amended 2026-12-12" section |
-| D4 | step 2 | The limits' numbers (section 8's table), the 64 MiB body limit and its 413 among them | P0's numbers where P0 had one, with Jetty's own threads added to the pool; 64 MiB; no minimum data rate (its spike was not clean: `HOMEWORK.md` 11), the run's deadline bounding a slow reader from step 3 |
-| D5 | step 2 | Jetty's logging, and a line a request. A provider of our own (zero jars) is found one of two ways, and either way code that is not ours loads our class by its name: a `META-INF/services` file (the JDK's `ServiceLoader`; one new row of `ServiceLoaderSitesTest.PROVIDERS`), or the system property `slf4j.provider` (slf4j's own `loadClass`; no row, set first thing in `main`) | The provider, by the service file: the declared route, on their word for the row; the request line on |
-| D6 | step 3 | The run's deadline, and what it covers. As proposed it runs to the answer's last byte, so a large answer still being read at the deadline is cut: against the reason P0 took no response timeout (the old plan's decision 9, accepted: "no response timeout (the JDK's caps the whole response, which would cut a long download)"). The other readings: the deadline ends at the answer's first byte (the query's computing alone), which leaves a reader that is slow but never stops holding its database for as long as it likes, as today; or two bounds, a short one to the first byte and a long one to the last | A flag, `--run-deadline`, default 10 minutes, refused at 0, covering the whole answer: a kept database serves one request at a time, so a bound a slow reader cannot outlast is what keeps the others' wait bounded, and a client that needs a longer download is given a longer deadline, not none. Their word on what it covers and on the number, together |
-| D7 | step 3 | A run's entry takes its control (a deadline and a stop), beside "a run takes data from its caller" | Yes: it is data the caller sets, exec reads it, it decides no value; the guard's note names this design |
-| D8 | step 3 | A client that half-closes its connection while waiting counts as gone | Yes on plain HTTP/1.1 (no client of ours half-closes); revisit with TLS and HTTP/2 |
-| D9 | step 3 | What a stopped run answers on lite's door before its first byte | A named error kind for each reason; the statuses proposed at the step, with upstream's read for the other door |
-| D10 | step 4 | A read on PostgreSQL inside a transaction, which its driver's cursor needs | Yes, as a named case of A3, if the homework finds no other way |
+| D4 | step 2 | The limits' numbers (section 8's table), the 64 MiB body limit and its 413 among them | P0's numbers where P0 had one, with Jetty's own threads added to the pool; 64 MiB; no minimum data rate (its spike was not clean: `HOMEWORK.md` 11), the run's deadline bounding a slow reader from step 3. **As first built in #270:** `max(8, 2 x cores)` requests that run a query inside at once (P0's handler count); `max(4, cores)` more threads for every other route (new: with the pool at P0's number alone and the limit equal to it, the control routes would have had no thread); Jetty's acceptor and selectors on top; 64 MiB a body (413); Jetty's 8 KiB of headers; 10 s to stop; the write stall as before (20 s; above 0, under 30). The transport's own refusals (413, 400, 431) are Jetty's plain text with no CORS headers: a page over the limit sees a failed request, not a 413 (to rule with the numbers: leave it, or have the routes' CORS answer them). **Measured 2026-12-12 (`HOMEWORK.md` 15), at their question "what is the expert way to do this":** on 4 processors nothing is finished faster with more than 4 queries inside (the export 140 to 170 MB a second with 4 inside, 134 with 8; the group-by 39 to 40 a second with 4 inside and 16 clients waiting, 38 with 16 inside); 8 inside takes twice the memory and twice the time for the same bytes; 16 exports at once ended the process (12.7 GB). **Recommended now, for their ruling:** (a) the default the processors, not `max(8, 2 x cores)`; (b) with it, the limit and the body's bound each a flag, because the processors are the right number only for a database that computes in this process: in front of a warehouse a query's wait uses none of them, and the default would run fewer at once than today (2 processors: 2, where P0 ran 8) until step 6 gives each database its own bound; (c) every route but `/health` under a limit, so `/health` always finds a thread; (d) the rest kept: 64 MiB (the stress suite's largest model is 10.8 MB), 8 KiB, 10 s, 20 s; the transport's refusals' CORS headers with step 6's "busy". **Their question, 2026-12-12: "For 2 should it all be configurable based on server size and connection pool config"** (section 3): yes. **As built in #270 since, for their yes:** (a) to (d) with every limit a flag and every default read from the machine or stated once (`--max-queries`: the processors; `--max-control`: the processors, 4 at least; `--max-body`: 64 MiB; `--stop-wait`: 10 s; `--write-stall` as before), the limits in force printed at the start, `/health` under no limit with two threads no limit can take (section 8's second table). The first build's `max(8, 2 x cores)` is gone. What reads the pools' config is step 6's (its brief). **After the first audit (2026-12-12, section 3):** `--max-queries`' default is `max(8, 2 x cores)` again, `main`'s number, because with the processors inside D27's failure met every load of 4 clients or more; the processors come with step 6. No thread of the pool is parked by Jetty, so `/health` answers at every size of limit. Left to rule: the other routes' limit (`--max-control`: the processors, 4 at least; new, and what keeps `/health` answering when those routes are flooded), the flags themselves, and the two numbers kept from before with nobody's ruling, the body's 64 MiB with its 413 and the stop's 10 s. Not ruled until they say. **The second audit (2026-12-12, high) passed with this open,** and says its pass does not clear the merge until their answer is recorded **Ruled 2026-12-13** ("yes record them and add the follow-up before step 6", on the recommendations as put that day): the limits as built (each a flag with a default read from the machine; the other routes' own limit; 64 MiB a body; 10 s to stop), and the queries' default to the processors, at least 4, now, a limit per database at step 6. **That default is not moved yet:** moving it, the code's note led back to this plan's own measurement (`HOMEWORK.md` 15 (c), D27): the file-handle failure is seen at exactly 4 inside, never at 8 or 16, so the processors' default on a machine of 4 would meet it under any overlapping load until a DuckDB file is kept open. Put back to the user the same day, recommending it move with D27's kept file. **Ruled 2026-12-13:** "lower it with the DuckDB file change, and run round 4". The transport's own refusals without CORS headers stay as built (not put to them separately) |
+| D5 | step 2 | Jetty's logging, and a line a request. A provider of our own (zero jars) is found one of two ways, and either way code that is not ours loads our class by its name: a `META-INF/services` file (the JDK's `ServiceLoader`; one new row of `ServiceLoaderSitesTest.PROVIDERS`), or the system property `slf4j.provider` (slf4j's own `loadClass`; no row, set first thing in `main`) | The provider, by the service file: the declared route, on their word for the row; the request line on. **As built in #270, for their ruling:** the provider is found by the property (set by the module's `Main`, and by the transport's class before Jetty's first), so no row was needed to build; the request's line is on (the method, the path with no query, the status, the bytes in and out, the milliseconds). The recommendation stands: the service file, if they give the row; the property stays if they would rather not. **Their question, 2026-12-12: "3- which guard trips and why"**: `ServiceLoaderSitesTest.PROVIDERS` (section 3). **Ruled 2026-12-12: "For logs your pick"** (section 3): the session's pick is the one recommended, the service file. Built in #270: `core/src/main/jetty/META-INF/services/org.slf4j.spi.SLF4JServiceProvider`, the row in `PROVIDERS` with its dated note, the property and its installs gone, `TransportLogTest` |
+| D6 | step 3 | The run's deadline, and what it covers. As proposed it runs to the answer's last byte, so a large answer still being read at the deadline is cut: against the reason P0 took no response timeout (the old plan's decision 9, accepted: "no response timeout (the JDK's caps the whole response, which would cut a long download)"). The other readings: the deadline ends at the answer's first byte (the query's computing alone), which leaves a reader that is slow but never stops holding its database for as long as it likes, as today; or two bounds, a short one to the first byte and a long one to the last | A flag, `--run-deadline`, default 10 minutes, refused at 0, covering the whole answer: a kept database serves one request at a time, so a bound a slow reader cannot outlast is what keeps the others' wait bounded, and a client that needs a longer download is given a longer deadline, not none. Their word on what it covers and on the number, together **Ruled 2026-12-13:** "deadline okay" (with a question: "can it also be specified per query / request? Or bad idea?", answered in the chat: a follow-up, after section 8); a request's own deadline, shorter than the server's and never longer, is a follow-up (2026-12-13, "yes record them and add the follow-up before step 6") |
+| D7 | step 3 | A run's entry takes its control (a deadline and a stop), beside "a run takes data from its caller" | Yes: it is data the caller sets, exec reads it, it decides no value; the guard's note names this design **Ruled 2026-12-13:** yes, as built ("yes record them and add the follow-up before step 6") |
+| D8 | step 3 | A client that half-closes its connection while waiting counts as gone | Yes on plain HTTP/1.1 (no client of ours half-closes); revisit with TLS and HTTP/2 **Ruled 2026-12-13:** yes, as built, on plain HTTP/1.1; looked at again with TLS or HTTP/2 ("yes record them and add the follow-up before step 6") |
+| D9 | step 3 | What a stopped run answers on lite's door before its first byte | A named error kind for each reason; the statuses proposed at the step, with upstream's read for the other door **Ruled 2026-12-13:** "okay" |
+| D10 | step 4 | A read on PostgreSQL inside a transaction, which its driver's cursor needs | Yes, as a named case of A3, if the homework finds no other way **Ruled 2026-12-13:** yes ("I think so yes but again what if any downside", then "yes record them and add the follow-up before step 6" once told the downside: the read's snapshot held open, which holds back PostgreSQL's cleanup and makes a schema change on the table wait, both bounded by the deadline). **Put to the user since** (#276's fifth audit): as built, the transaction and the fetch size are the tenet charter's C1.1 ("manage transactions and savepoints ... bound the driver (fetch size, timeouts)") and exec writes no text for them, so A3's list of three is unchanged; the row's "as a named case of A3" is the user's to confirm or correct. Also found: `idle_in_transaction_session_timeout` ends a slow client's read (step 4's "As built, its second part"). **Their question, 2026-12-13:** "what do we send and how? Why not on the connection?" Answered with a probe (`HOMEWORK.md` 22): lite sends no text of its own; five JDBC calls around the plan's statement (one, autocommit's read, sending nothing), which the driver turns into `BEGIN`, the statement read 1,000 rows a fetch, `COMMIT`; autocommit left on, the driver reads the whole answer at once; autocommit off for a connection's life streams too, but leaves a kept connection `idle in transaction` between requests, a schema change on its tables waiting on it. Open until they rule |
 | D11 | step 5 | A CSV route | Not now: no client asks for it; the writer stays |
 | D12 | step 6 | Closing an idle kept in-memory database (against "No eviction"); one written to; the cap; the two answers a database made again can move (PR #217's ask 7: a setup that is not repeatable, a setup that fails when run again) | Close and rebuild from its load; never one written to; idle 10 minutes, a cap of 64 (numbers theirs); the two setup cases run on legend-engine first, then brought as tests whose answers move, with a register row where one differs |
 | D13 | step 6 | The "busy" answer on lite's door, and a bound on the wait for a kept database that is lent (#165's record: such requests "take turns, as on main") | 503 with `Retry-After`, after a short wait whose number is theirs; a named answer a client can retry, not P0's 30 s refusal as `internal` |
 | D14 | step 6 | PR #217: adopt the contributor's design, or build this plan's keeper | This plan's keeper (one for every host, no jar), with #217's measurements and idle close; one recommendation per ask at the step |
 | D15 | step 7 | The end-of-answer status on lite's door | #171's: a JSON closing field, an Arrow trailer after the end marker; a failed answer also cut |
-| D16 | step 8 | Go or no-go on DuckDB through its C library, on 8a's findings | To be recommended from the findings |
+| D16 | step 8 | Go or no-go on DuckDB through its C library, on 8a's findings | To be recommended from the findings. **The reading half (2026-12-12, `HOMEWORK.md` 20)** sizes it: the decode from Arrow to core's cells, the sessions for the platform's engine and the tests (328 sites on one root) are each large; the binding itself needs little (a streamed read with its error check, three binds). The spike's list and numbers are still owed before the recommendation |
 | D17 | step 8 | Where the C binding lives under `REFLECTION_BANNED`, and its one class that finds its own methods by name (`AuthenticatedUser`, the warehouse's callbacks): is that reflection in their sense | Outside the judged jars, with its own narrow rule (downcalls alone, no Java member looked up by name); that class stays in the warehouse |
 | D18 | step 8 | Shipping DuckDB's native library with the server | Beside the jar by default, a flag to override |
 | D19 | now, from step A's audit and the baseline | The scorecard's concurrency row (`arrow.concurrent_x100`: four requests at once, their time over the same four one after another, times 100; 100 is a server that answers one at a time) reads 50 to 56 on GitHub's runner against its limit of 57 (pinned at 50, with 15% of room). **The baseline (`HOMEWORK.md` 13) says why:** that runner has 4 processors on 2 cores, a request is one thread's work, and the raw JDBC read with no server reads 52 and 58 there, the second above the product's own limit, so the gate sits on the machine's floor; and the ratio should rise as the read gets cheaper (DuckDB's Arrow export reads 58 to 63 in the container and 69 and 75 on the runner while moving six to eight times the rows), so step 8 would be likely to fail it by succeeding | **Ruled 2026-12-12: (b), reported and not gated.** The user, shown section 6's last table, whose row for this ratio says "none; stop gating it": "Agree with table" (section 3's last entry). Asked first the same day: "6 what is the concurrency row do", then "What does the number in the concurrency row mean" and the question that became the baseline. The three ways put to them: (a) keep it gated, pinned at the old plan's target, 60 (its limit 69); (b) report it without a gate, as speed is; (c) leave it, and accept a nightly that can go red on noise. **Recommended since the baseline: (b)**, with what the row guarded asked without a clock by step 2's test (a second request finishes while the first is held), and rows a second at four at once reported beside its floor (D24). Until the baseline the recommendation was (a): against a floor of 52 to 58 a limit of 69 has room today, and none once step 8 lands. The gate comes off in a PR of its own, as step A's did for speed |
 | D20 | step 8 | A timestamp column when DuckDB's buffers are framed as they are: a `TIMESTAMP` column gives microseconds and a `TIMESTAMP_NS` column nanoseconds, and the answer today is `timestamp[ns, UTC]` for both (the old plan's decision 5, never ruled; register S125 pending); and the old plan's reading that any such conversion, a widening included, is against tenet 2 of the six and `WriterCarriageGuardTest` | Step 8 moves no answer: the writer converts in bulk what it converts a cell at a time today, with today's refusal outside the nanosecond range; the unit itself stays its own question, ruled with S125, with 8a's cost of the conversion beside it |
-| D21 | step 3 | The cancel is called from a second thread: against Q4 ("no queue, no second thread", ratified 2026-10-18) and outside the run wall's rule 3 (a thread's scope) | Yes, named in both: the second thread carries no row, sends no statement and only signals the driver; the run's thread still does every read and write |
+| D21 | step 3 | The cancel is called from a second thread: against Q4 ("no queue, no second thread", ratified 2026-10-18) and outside the run wall's rule 3 (a thread's scope) | Yes, named in both: the second thread carries no row, sends no statement and only signals the driver; the run's thread still does every read and write **Ruled 2026-12-13:** yes ("yes record them and add the follow-up before step 6"), named in Q4 (`docs/PLAN_AND_RESULT_MODEL_2026_10_18.md`, a dated note), in `RunScope`'s rule 3 and in `base.RunControl` |
 | D22 | now | This design stands as the signed-off page #165's record asked for, in place of a page of P0's own (`docs/designs/2026-12-07-arrow-data-path-p0.md`) | Yes: P0 as built stays recorded in the old plan's sections 3 to 5, and this page carries the reason for decision 9's drop and what replaces P1 to P6. If they want the P0 page too, it is a small follow-up. **Ruled 2026-12-12:** "7 okay" |
 | D23 | now, with the sign-off | Against the words of 2026-12-09 ("A bounded queue that answers 'busy, retry later', per-database limits and a separate pool for control routes are wanted, together"): control routes are kept answering by a limit on data routes in one pool, not a second pool (step 2); "busy" comes at step 6, not together with it; the per-database limit is one request at a time for a kept in-memory database, and none of its own for a file or server database until its connections are kept | Yes: one pool with a limit reaches the same end by a setting, with no second pool to size; "busy" waits for the keeper that makes it true. **Ruled 2026-12-12:** "8 okay" |
 
 | D24 | now, from the baseline | What each measure should be in the new version: section 6's last table, proposed from the floors measured beside each. Its three choices: a request within 2 times DuckDB's own Arrow export in the same run, and half its rows a second at four at once (both reported as ratios to a floor measured beside them, in place of the speed and concurrency rows, at step 8); a new gated row for memory outside the heap once step 4 pins it; `/health` within 100 ms while the data routes are full, held by a test without a clock | **Ruled 2026-12-12: as the table has them.** The user: "Agree with table" (section 3's last entry). A number here is a target a step reports against, not a pin: a pin is set from that step's own runs and moves only down |
-| D25 | step 0, from its audit | Does the transport's call into the server count on the one-seam scoreboard? Step 0 hands the server's routing to its transport as a method reference (`transport.bind(this::handle)`), which `OneSeamScoreboardTest` does not follow, so no pin moved. Written as a class, the same call is counted as one more call into the `Routes` hook from outside its place: `Routes` 3 to 4, the door's input 5 ways in to 6, the totals 164 to 165 (ruled seams), 318 to 319 (raw) and 315 to 316 (method level). The audit holds the PR on this: the pins move up only on the user's word, and a call the guard cannot see is not theirs to wave through | Not counted, and said so in the scoreboard's own comment: the call is the request arriving at the door, the one the JDK's server made into `LegendHttpServer` before step 0 (uncounted then, being the JDK's); nothing about who is asking is decided by it. The other answer: count it, the handler written as a class and the four pins raised by one on their word; step 2's adapter then inherits either answer **Ruled 2026-12-12**, as steps 1 and 2 widened it and as three options (section 3's last entry): "1 - option a". The call is written as a class (`LegendHttpServer$Entry`), read by the guard, and named in `OneSeamScoreboardTest.DOOR_ENTRIES`, a pinned, exact list (a hook type, the call as written, the method of the door it enters): a call on a row is in none of the counts, a row no call matches fails, a call on no row is counted. No pin moved: 164, 318, 315, and 5 ways into the door's input |
+| D25 | step 0, from its audit | Does the transport's call into the server count on the one-seam scoreboard? Step 0 hands the server's routing to its transport as a method reference (`transport.bind(this::handle)`), which `OneSeamScoreboardTest` does not follow, so no pin moved. Written as a class, the same call is counted as one more call into the `Routes` hook from outside its place: `Routes` 3 to 4, the door's input 5 ways in to 6, the totals 164 to 165 (ruled seams), 318 to 319 (raw) and 315 to 316 (method level). The audit holds the PR on this: the pins move up only on the user's word, and a call the guard cannot see is not theirs to wave through | Not counted, and said so in the scoreboard's own comment: the call is the request arriving at the door, the one the JDK's server made into `LegendHttpServer` before step 0 (uncounted then, being the JDK's); nothing about who is asking is decided by it. The other answer: count it, the handler written as a class and the four pins raised by one on their word; step 2's adapter then inherits either answer. **Widened by step 2 (#270):** the module's `Main#main` calls the core's entry, `LegendHttpServer.launch`, the call the JVM made into `LegendHttpServer.main` until now (uncounted, being the JVM's). This one the scoreboard sees, and refuses: it counts once for each hook `launch` reaches (`Mount` 1 to 2, `Routes` 3 to 4, `MountProvider` 3 to 4; the totals 164 to 167 and 318 to 321; a new chain end, `LegendHttpServer#launch`; `MountProvider`'s ways in 0 to 1). No pin was moved; two of the scoreboard's tests are red on #270 until the user rules. The two calls are one question: the server started, and handed each request, by the module that carries it. The answers: **(a)** the door's entry, not counted: both calls written so the guard sees them (the handler as a class), and listed in the guard by name as the door's two entries, every other call still counted (recommended: neither chooses anything by who is asking, both were the JDK's and the JVM's before, and counted they could never reach the goal's zero); **(b)** counted: the pins up by 4 in all (164 to 168, 318 to 322) on their word; **(c)** `main` back in the core, which then finds the module's transport by `ServiceLoader`: one new site and one provider row, against the design's "looks none up", and the request's call still needs (a) or (b). **Ruled 2026-12-12** (section 3's last entries): "1 - option a". Both calls are written so the guard reads them (the server's handler a class, `LegendHttpServer$Entry`) and named in `OneSeamScoreboardTest.DOOR_ENTRIES`, a pinned, exact list (a hook type, the call as written, the method of the door it enters): a call on a row is in none of the counts, a row no call matches fails, a call on no row is counted. No pin of the calls moved (164, 318, 315). The ways into the door's input: 5 at step 0; 4 at step 2, where the edge's own `main` is deleted and the module's `main`, which starts a server now, is a named entry and no counted way in (a drop the entry's label decides, pinned with their word beside it; `Mount`'s and `Routes`' own ways in 2 to 1 by the same) |
 | D26 | now, before steps 1 and 2 | The server choice, revalidated at their asking (section 3; section 6's table; `HOMEWORK.md` 14): does Jetty's core stand | Yes. What would change it: one jar wanted above everything else (Tomcat, with the wait and the body's bound written by us and the servlet API aboard), or HTTP/2 wanted without three more jars (Undertow, on eleven). **Ruled 2026-12-12:** "Jetty yes" |
+| D27 | now (found by D4's measurement) | A short query on a DuckDB file can fail when requests overlap (`HOMEWORK.md` 15 (c)): about 1 to 5 in 100 at 4 at once, each a 500 ("Unique file handle conflict"), on the JDK's server as on Jetty; none with one connection to the file held open, and the same queries then finish 15 to 35% more a second. Step 6 as planned keeps in-memory databases and leaves a file's database opened anew for every request. When is it fixed, and how | Keep a file's database open across requests, in step 6, under the one keeper and its idle close; never a retry (invariant 4). The part that is theirs: a kept file is one no other process can open to write until it is let go (DuckDB's lock), where today it is free between requests; and whether to bring that part of step 6 forward, as its own step after steps 1 and 2, since the failure is on main today **Ruled 2026-12-13:** yes, in step 6 ("yes record them and add the follow-up before step 6"): a file kept open across requests, closed when idle, opened read-only where lite only reads; that no other program can write a kept file is said where the server is documented |
+| D28 | now (found by step 4's first try) | How DuckDB gets its cursor. On the pinned driver (1.5.6.0) a streamed read whose query fails late ends as a short answer with no error (`HOMEWORK.md` 17), so step 4's switch cannot be turned on there. Two ways: (a) move core's DuckDB to 2.0.1.0, whose driver raises the failure on the read, then turn the switch on; a version move is theirs (1.5.6.0 was "on the user's ask"), and what it moves in PCT and the corpus is not known until a probe PR runs them; (b) leave the version and take the cursor from step 8's read through the C library, which reports a failed fetch; nothing moves, and DuckDB keeps its whole answer in memory until step 8 lands | **(b), and the probe PR says why (2026-12-13, #272, never to merge; `HOMEWORK.md` 17's last part):** with the pin at 2.0.1.0 and the lambdas rewritten, 34 targets of a PR's CI fail, none red on main: answers move (`ROUND(DOUBLE, 2)`, `substr` over a column, Cypher patterns of more than one hop losing rows) and the two judges disagree on an error's text, which DuckDB 2 makes quote the statement. **Before the probe, (b) since (a) was tried locally the same day** (nothing committed): with the pin at 2.0.1.0 core builds, and 35 of `//core:core_tests_exec`'s tests fail on one cause, "Binder Error: Deprecated lambda arrow (->) detected": DuckDB 2 refuses the arrow the DuckDB dialect writes for every lambda. So (a) is a dialect change first (each lambda written `lambda x: ...`, five characters longer, against SQL size pins that only go down; what else moves in PCT and the corpus cannot be read until that is done), and only then a version move. (b) moves nothing and brings the cursor with the read that also reports a failed fetch. Until the first recommendation was tested it read: (a) as a probe first, a draft PR that only moves the version; if it moves answers, (b) **Ruled 2026-12-13:** "we can wait but we should also explore upgrade as followup": (b), and a follow-up that explores the move to DuckDB 2 (the dialect's lambdas first, then the answers #272 found moving) |
+| D29 | step 3 (its audit's must-fix 3a) | The design says every run has a deadline and can be stopped. As built, lite's door is; legend-engine's door is not (its routes are a mounted module handed no exchange; a control would reach them through that module's hook, which the one-seam ruling makes the user's word) and MongoDB's statements are not (no cancel here) | Lite's door now; legend-engine's door and MongoDB as a follow-up step, written into the plan, with the hook's change put to the user when it is built **Ruled 2026-12-13:** "okay, def need follow up though": lite's door now; legend-engine's door and MongoDB a follow-up step. **Built 2026-12-13** in #276 (step 6's "Before this step"); its questions are D33 (MongoDB) and D34 (legend-engine's door) |
+| D30 | step 3 (its audit's must-fix 3b) | The design says "`Statements` gains a cancel". As built, the run's entry takes a `RunControl`, `RunScope` holds it, and core's one sender watches each statement with it: one place sends and one cancels, and `Statements` is unchanged | Accept the control as built (D7's question, now said as a departure from the design's sentence), and amend the design's sentence on the user's word **Ruled 2026-12-13:** accepted as built ("yes record them and add the follow-up before step 6"); the design's sentence amended (its approach, step 3, a dated note) |
+| D31 | now (asked in the session's chat, 2026-12-12) | How the rest of the plan is built: ask before each step's choices, or build on the plan's recommendations and bring each step's decisions together once it is built. Since 2026-12-13 nothing reaches `main` before #276 merges (section 3), so a step built on a recommendation is undone, not reverted, if the answer differs | Build on the recommendations and bring the decisions at each step's checkpoint, stopping first only for what the rules reserve (a test's answer moving, a new difference from legend-engine, a guard's pin rising, a change to a ruling, anything costly or irreversible) **Ruled 2026-12-13:** "yes" |
+| D32 | step 4 (#276's CI on `59f99680b4`) | H2's lazy reads move one answer: legend-engine's door's error for a division by zero on H2 (the edge golden's `raise.divideByZero`) no longer quotes the SQL statement after H2's message, since the failure arrives on the read and H2 quotes a statement only at its send; code, kind and status unchanged. The setting had been held back by the gates log of 2026-11-01 for a concern the homework found gone on the pinned 2.5.252 (`HOMEWORK.md` 21) | Accept: the golden regenerated citing the ruling (`bazel run //core:update_edge_pure_v1`). The other way: keep H2 reading whole, dropping step 4's third part (no first rows before the last on H2, an answer's memory the database's) **Ruled 2026-12-13:** "1-3 yes": accepted; the golden regenerated in #276 |
+| D33 | step 6's "Before this step" (MongoDB's half, #276) | A stopped run on MongoDB sends no further command and reads no further document, but a command the server is working on is not cancelled: the stop takes effect when the server answers its next batch | Accept now; a follow-up bounds each command by the run's time left (MongoDB's `maxTimeMS`, a driver bound, C1.1), with the scorecard's MongoDB row **Ruled 2026-12-13:** "1-3 yes": accepted; the follow-up written after section 8 |
+| D34 | step 6's "Before this step" (legend-engine's half, #276) | legend-engine's door is now under the run control: the control reaches the mounted module through the response it is handed (`LiteV1Api.Response#control`), no hook type or call site added; a stopped run is answered 500 in that door's error body, the stop's words, since that door answers a run's failure so | Accept both; a register row for the deadline on legend-engine's door, its wording read from the pinned sources first **Ruled 2026-12-13:** "1-3 yes": accepted; the row is `docs/register/run-deadline-at-legend-engines-door.md`, read in the pinned sources (upstream's execute bounds no run of its own; a connection's `queryTimeOutInSeconds` bounds each statement). Found while reading them, and not this row's: lite reads a connection's `queryTimeOutInSeconds` and applies it nowhere, a difference no row records (put to the user) |
 
 Ask once, at the step's natural checkpoint, every open decision of that step together, each with its reason
 (`AGENTS.md`, "Asking the user"). Escalate unmerged: any test whose answer moves, any new difference from upstream, a
@@ -843,18 +1210,23 @@ pin of `OneEqualityLedgerTest` or `OneSeamLedgerTest` rising, a known red.
 | B. Design and plan, second draft | #255 | **merged** as `c102f31eda`, on the user's sign-off (2026-12-12); its audit's first round failed on the text (two must-fix, fixed), its second passed (four should-fix, fixed), and its third, which the user allowed, passed on the signed-off head (three should-fix: one fixed there, two left for the baseline's PR, each in a file whose change no audit carries across) | 2026-12-12 |
 | The baseline: every measure beside its floor, and the targets proposed (the user's question, section 3) | #261 | **merged** as `100ee17cca`, on the user's word ("Agree with table", 2026-12-12: D24, D19; CI green; its audit passed, medium, three should-fix and five nits, fixed): `HOMEWORK.md` 13, the probe and its five runs, section 6's last table; with it #255's third round's leftovers (the ruling's amendment in the sign-off line's form, the design's sentence on the open decisions, the HTTP/2 probe renamed `Http2Spike`) | 2026-12-12 |
 | The concurrency row reported, not gated (D19) | #267 | **merged** as `5bfcc71919` (a PR of its own, as step A's; CI green; its audit passed, two rounds, no must-fix): the pin and its tolerance out with a dated note, the row still measured and printed; `ServerOverlapTest` asks that requests overlap without a clock, on every PR (the server's dispatch; a query path run one at a time shows only in the reported number until step 8's rows). | 2026-12-12 |
-| 0. The routes on core's contract | #266 | draft (D2: its own PR); CI green. Its audit (xhigh) found the refactor sound in every run and failed it on one question that is the user's: whether the transport's call into the server counts on the one-seam scoreboard (the pins are unmoved because the server hands itself over as a method reference, which the scoreboard does not follow; written as a class the call counts as one more into the `Routes` hook from outside its place). Put to them and ruled ("1 - option a", section 3; D25): the server hands its transport a class, the scoreboard reads the transport's call and names it as the door's entry (`DOOR_ENTRIES`), and no pin moved. The audit's other findings are fixed. It moves no row of the baseline: the card's timing rows before and after are in the PR | 2026-12-12 |
-| The server choice revalidated (the user's question, section 3) | #269 | four servers under the same checks, each limit set with classes the server ships (`HOMEWORK.md` 14, `probes/Bake.java`, `servers/`): Jetty passes every check but the client that leaves, which none of the four passes, on 5 jars; Undertow is the nearest, on 11; Tomcat (2 jars) has no wait that holds no thread and no bound on a body; Helidon never cuts a stalled reader and its virtual threads are held by native calls. Reported to the user, who answered "Jetty yes" (D26) | 2026-12-12 |
-| 1 and 2. The wall, and Jetty | | being built (stopped for the revalidation, and gone on at the user's "Jetty yes": section 3); lands after step 0. On its branch: the five jars in the table, their checksums checked | |
-| 3. A deadline and a cancel | | | |
-| 4. Cursors | | | |
+| 0. The routes on core's contract | #266 | **merged** as `98570429ad` (D2: its own PR; CI green; its audit's second round passed, xhigh, no must-fix, its one should-fix and its nits taken into #270). Its audit's first round (xhigh) found the refactor sound in every run and failed it on one question that is the user's: whether the transport's call into the server counts on the one-seam scoreboard (the pins are unmoved because the server hands itself over as a method reference, which the scoreboard does not follow; written as a class the call counts as one more into the `Routes` hook from outside its place). Put to them and ruled ("1 - option a", section 3; D25): the server hands its transport a class, the scoreboard reads the transport's call and names it as the door's entry (`DOOR_ENTRIES`), and no pin moved. The audit's other findings are fixed. It moves no row of the baseline: the card's timing rows before and after are in the PR | 2026-12-12 |
+| The server choice revalidated (the user's question, section 3) | #269 | four servers under the same checks, each limit set with classes the server ships (`HOMEWORK.md` 14, `probes/Bake.java`, `servers/`): Jetty passes every check but the client that leaves, which none of the four passes, on 5 jars; Undertow is the nearest, on 11; Tomcat (2 jars) has no wait that holds no thread and no bound on a body; Helidon never cuts a stalled reader and its virtual threads are held by native calls. Reported to the user, who answered "Jetty yes" (D26). **Merged** as `4a6f8c6039` (CI green; its audit passed, two rounds, no must-fix) | 2026-12-12 |
+| 1 and 2. The wall, and Jetty | #270, now in #276 (2026-12-13) | built (stopped for the revalidation, gone on at the user's "Jetty yes"). The module `//core:jetty_transport` is the only code naming Jetty or slf4j; the core names no transport (`JdkHttpTransport`, `WriteStall` and every `com.sun.net.httpserver` import gone); the limits each a setting with a test (`TransportLimitsTest`); the jars wall in `tools/deps`. The server's and the edge's tests, the scorecard and every guard run pass. The one-seam question is ruled (D25: "1 - option a"): the module's `main` and the transport's call of the routes are the door's named entries (`DOOR_ENTRIES`); no pin of the calls moved, and the ways into the door's input fall 5 to 4 (the edge's own `main` is deleted; what starts a server now is a named entry). PR #165's probe on Jetty: `/health` 2 to 5 ms in every scenario (24 s before, with the handlers full); first byte 323 ms; a stalled reader cut and its database let go 20.1 s after it stopped. What a client sees change is accepted ("4 - okay"; `STEP2_WIRE_CHANGES.md`: no status and no body; framing alone). The limits' numbers measured (`HOMEWORK.md` 15: on 4 processors nothing is finished faster with more than 4 inside, and 16 exports at once ended the process) and rebuilt on the user's question ("should it all be configurable based on server size and connection pool config"): each a flag, each default read from the machine, `/health` under no limit. The logging provider is found by its service file (D5: "For logs your pick"). **Its first audit failed** (xhigh, on `8cac3c7033`: `/health` with no thread from six processors up, and D4 unruled; three should-fix, five nits): all fixed in one pass, the queries' default back at `main`'s number. **Its second audit passed** (high, on `b368a86b8d`: no must-fix, two should-fix, five nits; the Markdown among them fixed here, the code in a follow-up PR) and CI is green on that commit. D4 ruled 2026-12-13 (the other routes' limit, the flags, the body's 64 MiB, the stop's 10 s), all but the queries' default, to move with D27's kept DuckDB file (the user, the same day; D4's row); D27, a defect of today's server the measurement found, ruled the same day (a DuckDB file kept open, in step 6) | 2026-12-12 |
+| The second audit's code findings; steps 3 and 4's driver homework; step 8a's reading half | #273, now in #276 (2026-12-13) | built and run: the stop's line on standard error (seen under SIGTERM on the built jar), `--stop-wait 0` at half a second, the probes compiling; `HOMEWORK.md` 18 and 19; the inventory, `STEP8A_INVENTORY.md` and `HOMEWORK.md` 20. Its audit (medium) passed, two should-fix and four nits, fixed in one pass: the stderr guard scans every tree of `core/src/main` (32 measured, the ceiling unchanged), the stop's line says "an interrupt sent to their threads" | 2026-12-12 |
+| 3. A deadline and a cancel | #274, now in #276 (2026-12-13) | homework run for five drivers (`HOMEWORK.md` 8, 18): each stops within 10 ms of a cancel from a second thread; a cancel alone does not end PostgreSQL's read by cursor; SQLite's own timeout does not stop a statement. Trino and MongoDB not run. **Built** as recommended (step 3's "As built"): a run's control, cancelled by its deadline, by its client leaving and by the server's stop, each shown on a real server and a DuckDB query that would run for minutes. **Its audit failed** (xhigh, on `d9940570ca`: the client-gone thread could die on a kept-alive connection, a ratchet's row, and two departures from the design, now D29 and D30); its fixes are in #276 (the cancels off the transport's threads and sent again, what undoes a run's work sent once it is stopped, the design's one-second bound tested), and #276's audit passed in its second round (medium, at `9cf15f505e`); its third, on the rulings' record, failed on stale text (at `e715ad22b7`), and its fourth passed (medium, at `62650fc44e`). D6 to D9, D21, D29 and D30 ruled 2026-12-13; legend-engine's door and MongoDB are the follow-up before step 6 (D29), both built in #276 (step 6's "Before this step"; D33, D34) | 2026-12-13 |
+| 4. Cursors | #275 (MariaDB's), now in #276 (2026-12-13) | MariaDB's built: its connector asks 1,000 rows at a time, every other connector declares 0 with its reason (step 4's "As built"). PostgreSQL's built in #276 (2026-12-13, D10): 1,000 rows a fetch inside a transaction of the read's own (step 4's "As built, its second part"). H2's built in #276 (2026-12-13): lazy execution on every in-memory H2 the platform opens, its limits run first (`HOMEWORK.md` 21; "its third part"); it moves one edge golden answer, put to the user (D32) and ruled 2026-12-13 ("1-3 yes"), the golden regenerated. DuckDB's first try stopped by the pinned driver (`HOMEWORK.md` 17; D28): nothing committed; the driver that raises the failure (2.0.1.0) is no drop-in (35 of exec's tests, one cause: the lambda's arrow). The other databases' homework run (`HOMEWORK.md` 19: SQLite a cursor as it is, MariaDB by a fetch size, PostgreSQL by a fetch size and autocommit off, H2 by a setting of its URL), but Trino's | 2026-12-13 |
 | 5. Every format streamed | | needs step 0 only. PR #259 (the contributor's, draft, 2026-12-12) builds JSON's streaming on both doors from #171's order of work: section 4 | |
-| 6. Kept databases, "busy" | | | |
+| 6. Kept databases, "busy" | #276 (its "Before this step") | MongoDB's statements and legend-engine's door under the run control (D29's follow-up), built 2026-12-13; D33 and D34 put to the user and ruled 2026-12-13 ("1-3 yes"). The step itself not begun | 2026-12-13 |
 | 7. The end of an answer | | | |
-| 8. The batch seam, DuckDB by C | | 8a may start any time; the rest waits on D16 | |
+| 8. The batch seam, DuckDB by C | | 8a's reading half done (`STEP8A_INVENTORY.md`, `HOMEWORK.md` 20; in the follow-up to #270): three large pieces (the decode, the sessions, the tests). Its spike branch not started; the rest waits on D16 | 2026-12-12 |
 
 ## 12. Traps already found
 
+- A DuckDB file is opened and closed once a request, and where short queries on it overlap about 1 to 5 in 100 are
+  refused with a 500 ("Unique file handle conflict: Cannot attach ... is already attached"): seen at 4 at once, never
+  at 1, 2, 8 or 16, on the JDK's server and on Jetty; none with a connection to the file held open (`HOMEWORK.md` 15
+  (c); D27). A load test of short queries on today's server will meet it.
 - Arrow's Java library loads Jackson with its first schema; without `--add-opens` its import fails; DuckDB JDBC's
   `arrowExportStream` accepts only Arrow's own allocator (it looks the Arrow classes up by name). None of this is used.
 - The Arrow C stream read by hand needs every buffer length worked out from the format and checked; the warehouse's

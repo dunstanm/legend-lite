@@ -6,7 +6,10 @@
 
 /** The kinds (spec §3), one closed list: a kind no binding writes is refused by name. */
 // notFound (the user, 2026-11-17 ~23:31): a saved query or saved page the request names does not exist, 404
-export const LITE_ERROR_KINDS = ['parse', 'compile', 'unsupported', 'data', 'parameters', 'request', 'notFound', 'internal'] as const;
+// deadline, stopping, gone (the serving path's step 3, D9, pending the user's ruling; spec §3): a run stopped before
+// its answer began, by its deadline (504), the server's stop (503) or its client leaving (499)
+export const LITE_ERROR_KINDS = ['parse', 'compile', 'unsupported', 'data', 'parameters', 'request', 'notFound', 'internal',
+  'deadline', 'stopping', 'gone'] as const;
 
 export type LiteErrorKind = (typeof LITE_ERROR_KINDS)[number];
 

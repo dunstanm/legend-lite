@@ -80,6 +80,19 @@ public interface DatabaseConnector {
      *  rule 1, the orchestrator's check of 2026-11-10). Each connector answers. */
     boolean takesTransactions();
 
+    /** The rows a read of typed rows asks this database's driver to hold at a time ({@code Statement.setFetchSize}),
+     *  where asking is what makes the driver read an answer as a cursor, row by row, rather than whole into memory
+     *  before its first row; 0 where it is not asked: its driver reads as a cursor already, asking changes nothing, or
+     *  what asking does is not yet run (the serving path's step 4; each database's driver read and run,
+     *  docs/records/serving-path-2026-12-11/HOMEWORK.md 19). Each connector answers. */
+    int fetchRows();
+
+    /** Whether this database's driver reads an answer by {@link #fetchRows} only inside a transaction (autocommit off):
+     *  then the read of typed rows runs in a transaction of its own, committed after it and rolled back if it fails, or
+     *  joins one the caller holds (PostgreSQL's driver: a fetch size in autocommit is not used, HOMEWORK.md 19; the
+     *  serving path's D10, ruled 2026-12-13). Each connector answers. */
+    boolean fetchesInTransaction();
+
     /** The facts of this database's JDBC driver that reading a row back needs and no plan column's slot can say
      *  (D72, 2026-10-30; until then four {@code SqlDialect} hooks the runtime read through the plan side -- a driver's
      *  fact is the connector's, the execution side's counterpart of a dialect): whether the driver re-fetches a
