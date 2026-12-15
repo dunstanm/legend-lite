@@ -76,8 +76,8 @@ names the last audit that judged the piece, its verdict and its effort.
   query timeout (row 3); (c) the cursors (row 4); (d) Arrow's ending (row 8); (e) keeping: the kept file, the idle
   close, the cap, "busy" (row 5); (f) the pool (row 6). Nothing is rewritten in the cut. Proof: each branch builds
   and passes its layer's tests; the sixth's tree is the reset tree exactly (`git diff` empty).
-- **0.5 The user's answers** to section 4: V3, V8, V10, V11 and V9's batch given (2026-12-15); V1, V2 and V9's
-  timestamp before phase 0 ends; V4 and V6 with phase 1; V5 and V7 at phase 3.
+- **0.5 The user's answers** to section 4: V3, V8, V10, V11 and V9 given (2026-12-15); V1, V2 and V9's
+  widening before phase 0 ends; V4 and V6 with phase 1; V5 and V7 at phase 3.
 
 ### Phase 1. What is built and small, a PR each
 
@@ -147,8 +147,8 @@ names the last audit that judged the piece, its verdict and its effort.
 - **5.3** The writers read columns: `ArrowWriter` frames them, converting where a column's width or unit is not the
   answer's (V9); JSON, TDS JSON and CSV by typed reads (JSON once #259 has landed).
 - **5.4** The reader a row at a time deleted (`Statements.Cells`, `Batcher`'s row): no second road kept.
-- **Done:** every answer unchanged but as D20 rules (V9); the allocation rows fall and their pins move down; speed
-  reported against the floor on DuckDB and on one server database; an audit passed.
+- **Done:** every answer unchanged but a timestamp's unit in Arrow (V9); the allocation rows fall and their pins move
+  down; speed reported against the floor on DuckDB and on one server database; an audit passed.
 
 ### Phase 6. DuckDB through its C library, beneath the contract
 
@@ -198,13 +198,14 @@ V1 to V7 keep the numbers of the draft in #276; V8 to V11 are this revision's.
   than JDBC's with every cell decoded, a late failure reported, a stop within a millisecond). Still to be shown, in
   phase 6: PCT, the corpus and core's tests unchanged through the binding (#276's CI failed before they answered).
 - **V9. The timestamp (D20) and the batch (the ruling of 2026-10-26),** asked now, since they decide the batch's
-  shape (phase 5). **(ii) and (iii) ruled, the user, 2026-12-15: "Batch okay". (i) open,** on their own proposal.
-  - **(i) The timestamp. Open.** An Arrow answer writes every DateTime column as `timestamp[ns, UTC]` today, a cell
-    at a time (`ArrowWriter.TimestampNanos`), and refuses an instant outside 1678 to 2261. DuckDB's own export gives
-    a `TIMESTAMP` column in microseconds and a `TIMESTAMP_NS` column in nanoseconds (`HOMEWORK.md` 25, in #276).
-    The user, 2026-12-15: "why can't we return the defined column - like micro if defined or nano if nano?".
-    *Recommend that: the answer's unit is the column's own,* `timestamp[us, UTC]` for a microsecond column and
-    `timestamp[ns, UTC]` for a nanosecond one. Why:
+  shape (phase 5). **All three ruled, the user, 2026-12-15;** one question beside (i) is open, the widening.
+  - **(i) The timestamp. Ruled: the answer's unit is the column's own, as the database answers it.** An Arrow answer
+    writes every DateTime column as `timestamp[ns, UTC]` today, a cell at a time (`ArrowWriter.TimestampNanos`), and
+    refuses an instant outside 1678 to 2261. DuckDB's own export gives a `TIMESTAMP` column in microseconds and a
+    `TIMESTAMP_NS` column in nanoseconds (`HOMEWORK.md` 25, in #276). The user, 2026-12-15, proposing it: "why can't we
+    return the defined column - like micro if defined or nano if nano?"; and once it was put to them with its cost, and
+    with no new type in a store: "Okay". So: `timestamp[us, UTC]` for a microsecond column and `timestamp[ns, UTC]` for
+    a nanosecond one. Why:
     - it ends a refusal: a milestoned table's 9999-12-31 is outside what nanoseconds hold, so an Arrow answer of it
       is refused today. The SQL met the same wall and left `TIMESTAMP_NS` for `TIMESTAMP` on 2026-11-09
       (`sql/dialect/DuckDb.java`, `parameterType`);
@@ -216,7 +217,7 @@ V1 to V7 keep the numbers of the draft in #276; V8 to V11 are this revision's.
     TDS JSON and CSV keep their text); S125's row is ruled with it, and the tests that read the unit move, brought
     to the user with the PR. The unit then follows the column, so the same query can answer microseconds on one
     database and nanoseconds on another, and a client that joins two answers casts. Where a JDBC database's unit
-    is read from (the driver's metadata, or a fact its dialect states) is settled in 5.1. Not recommended: the
+    is read from (the driver's metadata, or a fact its dialect states) is settled in 5.1. Not chosen: the
     writer multiplying by 1,000 (no answer moves, and the refusal stays); a cast in the SQL (every such statement
     grows, and DuckDB's cast to `TIMESTAMP_NS` refuses 9999-12-31 itself).
     No new type is needed in a store (the user's question, 2026-12-15): a store declares `TIMESTAMP` or
@@ -226,10 +227,13 @@ V1 to V7 keep the numbers of the draft in #276; V8 to V11 are this revision's.
     plan's SQL type has one `TIMESTAMP` kind, and which unit an expression answers is the database's own), and a
     table lite did not create is declared `TIMESTAMP` whichever of DuckDB's four it is (`sql/dialect/DuckDb.java`,
     the catalog's types).
-    One question stays whatever the unit: a column narrower than the answer's type (a 32-bit integer for Pure's
-    Integer, which the answer gives as `int64`) is widened by the writer, a whole column at a time. *Recommend
-    yes,* read as how a value is written, never what it is (tenet 2 of the six); the first plan's old reading held
-    it against that tenet and `WriterCarriageGuardTest`.
+    **Open, the widening:** a column narrower than the answer's type (a 32-bit integer for Pure's Integer, which
+    the answer gives as `int64`). (a) The writer widens it, a whole column at a time: no answer moves. (b) It is
+    answered at its own width, as a timestamp is at its own unit: nothing is converted, and the field of every
+    integer column narrower than 64 bits moves. *Recommend (a):* a unit ended a refusal and kept a digit; a width
+    gives a client nothing but a smaller answer, and (b) moves far more answers. (a) is read as how a value is
+    written, never what it is (tenet 2 of the six); the first plan's old reading held it against that tenet and
+    `WriterCarriageGuardTest`, so it is the user's to rule.
   - **(ii) The batch's layout. Ruled: one layout, Arrow's, which JDBC fills too, decided by 5.1's spike.** The
     ruling of 2026-10-26 (`docs/RESULT_BOUNDARY_PROGRAM_2026_10_26.md`, section 2) chose "one typed Java array per
     column" over Arrow's layout in core, "for one decisive reason: in core there is no Arrow-native source to pass
@@ -273,3 +277,6 @@ V1 to V7 keep the numbers of the draft in #276; V8 to V11 are this revision's.
 - 2026-12-15, the user: "Batch okay" (V9's layout and its read of a whole column), and on the timestamp: "why
   can't we return the defined column - like micro if defined or nano if nano?". The recommendation for D20 moves
   to theirs, the column's own unit: it ends the Arrow answer's refusal of 9999-12-31, which the first text missed.
+- 2026-12-15, the user: "Okay" to the timestamp as put to them: the answer's unit is the column's own, read from
+  what the database answers, with no new type in a store (their question: "Do we need a new timestamp type in lite
+  in the store?"). D20 is ruled; S125's row is rewritten when phase 5 builds it. Open beside it: the widening.
