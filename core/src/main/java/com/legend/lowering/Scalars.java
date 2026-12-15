@@ -19,6 +19,7 @@ import com.legend.compiler.spec.typed.TypedVariable;
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
 import com.legend.error.NotImplementedException;
+import com.legend.sql.Conditions;
 import com.legend.sql.DatePart;
 import com.legend.sql.SqlAgg;
 import com.legend.sql.SqlExpr;
@@ -163,7 +164,7 @@ final class Scalars {
                             : SqlExpr.Call.of(SqlFn.COALESCE,
                                     new SqlExpr.Call(SqlFn.LIST_BOOL_AND, args),
                                     new SqlExpr.BoolLit(true)))
-                    : Fold.mergeAnd(args.toArray(new SqlExpr[0])));
+                    : Conditions.allOf(args.toArray(new SqlExpr[0])));
         }
         for (com.legend.model.FunctionId f : com.legend.model.FunctionId.all(Pure.AT_BOOLEAN_OR, Pure.AT_COLLECTION_OR)) {
             RULES.put(f, (n, args) -> args.size() == 1
