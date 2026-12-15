@@ -13,8 +13,6 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Connection;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -352,9 +350,8 @@ final class ArrowScorecardTest {
 
     /** The bench relation of {@code rows} rows, in a DuckDB file (the seam benchmark's shape, GATES 2026-11-01). */
     static void generate(Path database, long rows) throws Exception {
-        try (Connection c = com.legend.testbackend.TestBackends.platformFile(database);
-                Statement s = c.createStatement()) {
-            s.execute("CREATE TABLE BENCH AS SELECT CAST(i AS BIGINT) AS ID, 'name' || CAST(i AS VARCHAR) AS NAME,"
+        try (com.legend.exec.Sessions.Session c = com.legend.testbackend.TestBackends.platformFileSession(database)) {
+            com.legend.testbackend.Fixture.on(c).execute("CREATE TABLE BENCH AS SELECT CAST(i AS BIGINT) AS ID, 'name' || CAST(i AS VARCHAR) AS NAME,"
                     + " CAST(CAST(i AS DECIMAL(18,2)) / 7 AS DECIMAL(18,2)) AS AMOUNT,"
                     + " TIMESTAMP '2024-01-01 00:00:00' + INTERVAL (i % 86400) SECOND AS TS,"
                     + " CASE WHEN i % 10 = 0 THEN NULL ELSE CAST(i % 1000 AS INTEGER) END AS BUCKET"

@@ -4,6 +4,7 @@
 package com.legend.testbackend;
 
 import com.legend.exec.Sessions;
+import com.legend.model.ConnectionDefinition.DatabaseType;
 
 import java.sql.Connection;
 import java.util.Map;
@@ -86,6 +87,41 @@ public final class TestSessions {
         }
     }
 
+    /** {@code session} as a backend of {@code type} opened it ({@link TestBackend#openSession}): the type is what a
+     *  test's own reads on it are checked against ({@link Fixture#on(Sessions.Session)}; the tests' contract, T,
+     *  2026-12-15: a test holds the session, not the connection its backend opened). */
+    public static Sessions.Session opened(Sessions.Session session, DatabaseType type) {
+        TYPES.put(Sessions.identity(session), type);
+        return session;
+    }
+
+    /** The database type of {@code session} (or any view of it): the one its backend named ({@link #opened}), else,
+     *  for a session made over a test's own connection ({@link #over}), the one its connection's product names; any
+     *  other session is refused by name. */
+    public static DatabaseType typeOf(Sessions.Session session) {
+        Object identity = Sessions.identity(session);
+        DatabaseType type = TYPES.get(identity);
+        if (type == null) {
+            Connection beneath = OF.get(identity);
+            if (beneath == null) {
+                throw new IllegalStateException("no database type is known for this session: a test backend names the"
+                        + " type of the sessions it opens (TestBackend.openSession); for any other, name it"
+                        + " (Fixture.on(session, type))");
+            }
+            try {
+                type = TestBackends.of(beneath).type();
+            } catch (java.sql.SQLException e) {
+                throw new IllegalStateException("the session's database cannot be told from its connection", e);
+            }
+            TYPES.put(identity, type);
+        }
+        return type;
+    }
+
+    /** Each session's database type by the session's identity (the entry clears with the session). */
+    private static final Map<Object, DatabaseType> TYPES =
+            java.util.Collections.synchronizedMap(new WeakHashMap<>());
+
     /** The connection beneath {@code session} (or any view of it), for a session this class made; a session it did
      *  not make is refused by name. */
     public static Connection connectionOf(Sessions.Session session) {
@@ -95,5 +131,105 @@ public final class TestSessions {
                     + " sessions it made (TestSessions.over, TestSessions.owning), not the product's own");
         }
         return c;
+    }
+
+    /**
+     * A RECORDING SESSION on {@code session}'s database: every statement the product sends on it is appended to
+     * {@code into}, in order, as the driver is handed it (a prepared one at each execution: {@link
+     * RecordingConnection}). A session of its own (its own state: seeds, reported types), over the same connection;
+     * closing it closes nothing. What a test reads of a run's statements (the tests' contract, T, 2026-12-15: the test
+     * holds the session and the list, and the recording is its backend's; it is the driver's connection recorded
+     * until exec keeps a record of a run itself, the serving path's plan, 2.1).
+     */
+    public static Sessions.Session recording(Sessions.Session session, java.util.List<String> into) {
+        return watching(session, RecordingConnection.wrap(connectionOf(session), into), false);
+    }
+
+    /** {@link #recording}, the recording session OWNING the connection: closing it closes {@code session}'s
+     *  connection (a runner's session source, which closes what it opened). */
+    public static Sessions.Session recordingOwned(Sessions.Session session, java.util.List<String> into) {
+        return watching(session, RecordingConnection.wrap(connectionOf(session), into), true);
+    }
+
+    /** A session on {@code session}'s database that counts into {@code fetched} every row the product fetches on it
+     *  ({@link RowCountingConnection}); a session of its own, as {@link #recording}'s; closing it closes nothing. */
+    public static Sessions.Session countingRows(Sessions.Session session,
+            java.util.concurrent.atomic.AtomicInteger fetched) {
+        return watching(session, RowCountingConnection.wrap(connectionOf(session), fetched), false);
+    }
+
+    /** An opener of recording sessions' connections for a source that opens its own ({@code SessionSource.Fresh}):
+     *  each connection {@code opener} opens, {@code setup}'s statements sent on it first (unrecorded: the test's own
+     *  fixture), then every statement sent on it appended to {@code into}. */
+    public static Sessions.Opener recordingOpener(Sessions.Opener opener, Setup setup, java.util.List<String> into) {
+        return () -> {
+            Connection c = opener.open();
+            try (java.sql.Statement s = c.createStatement()) {
+                setup.send(s::execute);
+            }
+            return RecordingConnection.wrap(c, into);
+        };
+    }
+
+    /** A fresh connection's setup, sent before the connection is recorded ({@link #recordingOpener}). */
+    @FunctionalInterface
+    public interface Setup {
+        void send(Sender to) throws java.sql.SQLException;
+    }
+
+    /** Where a setup's statements go: the fresh connection, by its driver. */
+    @FunctionalInterface
+    public interface Sender {
+        void execute(String sql) throws java.sql.SQLException;
+    }
+
+    /** A session of this class's own over {@code watching}, a recording or counting form of {@code session}'s
+     *  connection: made here and never through {@link #over} (such a proxy answers equal to the connection it wraps,
+     *  so the memo would answer {@code session} itself and nothing would be seen); it carries {@code session}'s file
+     *  folder and database type, and its connection beneath is the watching one. */
+    private static Sessions.Session watching(Sessions.Session session, Connection watching, boolean owned) {
+        Sessions.FileFolder folder = FOLDERS.get(connectionOf(session));
+        Sessions.Session s = owned
+                ? folder == null ? Sessions.owned(watching) : Sessions.owned(watching, folder)
+                : folder == null ? Sessions.borrowed(watching) : Sessions.borrowed(watching, folder);
+        OF.put(Sessions.identity(s), watching);
+        TYPES.put(Sessions.identity(s), typeOf(session));
+        return s;
+    }
+
+    /**
+     * A CASE'S OWN TRANSACTION begins on {@code session}: what the case writes is undone by {@link #rollback}, so the
+     * next case starts from the same rows (the parity harnesses roll every write case back). The product joins a
+     * transaction its caller holds and neither commits nor rolls it back ({@code exec.Sessions.inTransaction}). On the
+     * JDBC session beneath that is autocommit off; held here, the one place, so no test file holds the connection
+     * for it.
+     */
+    public static void begin(Sessions.Session session) {
+        try {
+            connectionOf(session).setAutoCommit(false);
+        } catch (java.sql.SQLException e) {
+            throw new IllegalStateException("the case's transaction could not begin", e);
+        }
+    }
+
+    /** The case's transaction ({@link #begin}) rolled back and ended: the session commits each statement again. */
+    public static void rollback(Sessions.Session session) {
+        try {
+            Connection c = connectionOf(session);
+            c.rollback();
+            c.setAutoCommit(true);
+        } catch (java.sql.SQLException e) {
+            throw new IllegalStateException("the case's transaction could not be rolled back", e);
+        }
+    }
+
+    /** Whether a transaction is open on {@code session}: a case's ({@link #begin}), or one a run left behind (which a
+     *  test of the run's own transaction asserts is never so). */
+    public static boolean transactionOpen(Sessions.Session session) {
+        try {
+            return !connectionOf(session).getAutoCommit();
+        } catch (java.sql.SQLException e) {
+            throw new IllegalStateException("the session's transaction state could not be read", e);
+        }
     }
 }

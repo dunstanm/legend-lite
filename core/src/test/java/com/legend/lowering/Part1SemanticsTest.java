@@ -6,12 +6,12 @@ package com.legend.lowering;
 import com.legend.testing.Lean;
 
 import com.legend.database.Databases;
+import com.legend.exec.Sessions;
 import com.legend.testbackend.TestBackends;
 import com.legend.testbackend.StorelessRuntime;
 
 import org.junit.jupiter.api.Test;
 
-import java.sql.Connection;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -38,14 +38,14 @@ class Part1SemanticsTest {
     private static final String MODEL =
             "Class my::A { name: String[1]; age: Integer[1]; }";
 
-    private static Object scalar(String q, Connection conn) throws Exception {
+    private static Object scalar(String q, Sessions.Session conn) throws Exception {
         Lean.Result r = Lean.run(StorelessRuntime.with(MODEL, Databases.PLATFORM), q, StorelessRuntime.RUNTIME, conn);
         return r.value();
     }
 
     @Test
     void part1Semantics() throws Exception {
-        try (Connection conn = TestBackends.platform().open()) {
+        try (Sessions.Session conn = TestBackends.platform().openSession()) {
             // integer / integer by zero RAISES (legend-pure's interpreter: the double lane's Infinity, which no Pure
             // Float holds): the product's DIVIDE_BY_ZERO, in legend-pure's words (the one catalog, stage B's BE,
             // 2026-11-21)

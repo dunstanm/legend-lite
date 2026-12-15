@@ -7,6 +7,7 @@ import com.legend.Compiler;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.model.ConnectionDefinition.DatabaseType;
 import com.legend.sql.dialect.SqlDialect;
+import com.legend.testbackend.Fixture;
 import com.legend.testbackend.StorelessRuntime;
 import com.legend.testbackend.TestBackends;
 import com.legend.testcases.PlanCases;
@@ -80,7 +81,7 @@ class DataSourceServersTest {
     void aPayloadReadsBackOnEachSqlServer() throws Exception {
         for (DatabaseType type : java.util.List.of(DatabaseType.MariaDB, DatabaseType.MySQL, DatabaseType.Trino,
                 DatabaseType.ClickHouse)) {
-            try (java.sql.Connection c = TestBackends.of(type).open()) {
+            try (Sessions.Session c = TestBackends.of(type).openSession()) {
                 com.legend.integration.JsonPayloadFormsTest.assertReadsBack(type, c);
             }
         }
@@ -137,7 +138,7 @@ class DataSourceServersTest {
     @Test
     void clickHouseNamesEachColumnExactlyAsWritten() throws Exception {
         var backend = TestBackends.of(DatabaseType.ClickHouse);
-        try (java.sql.Connection c = backend.open(); java.sql.Statement s = c.createStatement()) {
+        try (Sessions.Session c = backend.openSession(); Fixture s = Fixture.on(c)) {
             // the test's own table, its two columns declared with a backslash (ClickHouse's own spelling of them)
             s.execute("DROP TABLE IF EXISTS IDENTS");
             s.execute("CREATE TABLE IDENTS (ID Int64, \"a\\\\b\" Int64, \"e\\\\\" Int64) ENGINE = Memory");
@@ -163,8 +164,8 @@ class DataSourceServersTest {
         for (Map.Entry<String, List<String>> a : asked.entrySet()) {
             ExecutionPlan plan = Compiler.query(Compiler.compileModel(model), a.getKey()).executionPlan("s::RT");
             StringWriter out = new StringWriter();
-            try (java.sql.Connection c = backend.open()) {
-                PlanRunner.stream(plan, Map.of(), PlanSessions.of(com.legend.testbackend.TestSessions.over(c)),
+            try (Sessions.Session c = backend.openSession()) {
+                PlanRunner.stream(plan, Map.of(), PlanSessions.of(c),
                         PlanCases.Written.JSON.writer(out, plan.answerShape()), java.util.UUID.randomUUID());
             }
             var rows = ((com.legend.json.Json.Arr) com.legend.json.Json.parse(out.toString())).items();
@@ -301,8 +302,8 @@ class DataSourceServersTest {
             PlanRunner.stream(plan, Map.of(), PlanSessions.shared(), PlanCases.Written.JSON.writer(out,
                     plan.answerShape()), java.util.UUID.randomUUID());
         } else {
-            try (java.sql.Connection c = backend.open()) {
-                PlanRunner.stream(plan, Map.of(), PlanSessions.of(com.legend.testbackend.TestSessions.over(c)),
+            try (Sessions.Session c = backend.openSession()) {
+                PlanRunner.stream(plan, Map.of(), PlanSessions.of(c),
                         PlanCases.Written.JSON.writer(out, plan.answerShape()), java.util.UUID.randomUUID());
             }
         }

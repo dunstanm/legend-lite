@@ -51,12 +51,56 @@ public interface TestBackend {
         return true;
     }
 
-    /** {@link #open()} as a session the runner owns: closing it closes the connection (D68, 2026-10-30: the test
-     *  runners hold sessions, not connections); a connection the driver refuses is a {@code DataError} (a backend
-     *  that opens no JDBC session refuses by its own name, as before). */
+    /** {@link #open()} as a session its holder owns: closing it closes the connection (D68, 2026-10-30: the test
+     *  runners hold sessions, not connections; the tests' contract, T, 2026-12-15: every test does, and sends its own
+     *  statements on it by {@link Fixture}); a connection the driver refuses is a {@code DataError} (a backend
+     *  that opens no JDBC session refuses by its own name, as before). A backend that holds one session for the suite
+     *  ({@link #held}) gives a view of it. */
     default com.legend.exec.Sessions.Session openSession() {
         try {
-            return TestSessions.owning(open());
+            return sessionOver(open());
+        } catch (SQLException e) {
+            throw new com.legend.error.DataError(String.valueOf(e.getMessage()), e);
+        }
+    }
+
+    /** {@code opened}, a connection this backend just gave, as the session a test holds: the suite's one held
+     *  session ({@link #held}: a cloud's, which every open answers) is the one platform session over it, viewed, so
+     *  its state is the suite's and closing the view closes nothing (CloudBackend's one view, 2026-11-05: a new
+     *  session per test sent the session statements again, a round trip a test); any other is owned by its holder.
+     *  Every form of open goes through here (2026-12-15, PR #314: until then only {@link #openSession()} did, and a
+     *  styled or workspace open on a cloud made a new session per call). */
+    private com.legend.exec.Sessions.Session sessionOver(Connection opened) throws SQLException {
+        Connection held = held();
+        if (held != null && held == opened) {
+            return TestSessions.opened(com.legend.exec.Sessions.view(TestSessions.over(held)), type());
+        }
+        return TestSessions.opened(TestSessions.owning(opened), type());
+    }
+
+    /** {@link #open(com.legend.model.ConnectionData)} as a session its holder owns ({@link #openSession()}). */
+    default com.legend.exec.Sessions.Session openSession(com.legend.model.ConnectionData style) {
+        try {
+            return sessionOver(open(style));
+        } catch (SQLException e) {
+            throw new com.legend.error.DataError(String.valueOf(e.getMessage()), e);
+        }
+    }
+
+    /** {@link #openWorkspace()} as a session its holder owns ({@link #openSession()}). */
+    default com.legend.exec.Sessions.Session openWorkspaceSession() {
+        try {
+            return sessionOver(openWorkspace());
+        } catch (SQLException e) {
+            throw new com.legend.error.DataError(String.valueOf(e.getMessage()), e);
+        }
+    }
+
+    /** {@link #openWorkspace(com.legend.model.ConnectionData)} as a session its holder owns
+     *  ({@link #openSession()}). */
+    default com.legend.exec.Sessions.Session openWorkspaceSession(com.legend.model.ConnectionData style) {
+        try {
+            return sessionOver(openWorkspace(style));
         } catch (SQLException e) {
             throw new com.legend.error.DataError(String.valueOf(e.getMessage()), e);
         }

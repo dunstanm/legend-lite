@@ -54,7 +54,8 @@ class SentStatementsAreThePlansTest {
                 List<String> planned = ordered(plan);
                 List<String> sent = new ArrayList<>();
                 try (Connection c = RecordingConnection.wrap(TestBackends.of(type).open(), sent)) {
-                    PlanCases.write(plan, c, q.values(), PlanCases.Written.JSON::writer);
+                    PlanCases.write(plan, com.legend.testbackend.TestSessions.over(c), q.values(),
+                            PlanCases.Written.JSON::writer);
                 } catch (com.legend.error.DataError refused) {
                     // a value finer than its slot keeps, refused by the statement's own raise, which was sent as the
                     // plan wrote it (S181, A7, 2026-11-10: DuckDB's microsecond slot and the nanosecond case)
@@ -84,7 +85,7 @@ class SentStatementsAreThePlansTest {
             assertFalse(keyed.body().regions().isEmpty(), type + ": a keyed body has its per-key regions");
             List<String> sent = new ArrayList<>();
             try (Connection c = RecordingConnection.wrap(TestBackends.of(type).open(), sent)) {
-                PlanCases.write(plan, c, Map.of(), PlanCases.Written.JSON::writer);
+                PlanCases.write(plan, com.legend.testbackend.TestSessions.over(c), Map.of(), PlanCases.Written.JSON::writer);
             }
             List<String> head = sent.subList(0, sent.size() - 1);
             List<String> planned = targetTexts(keyed.keys().target());

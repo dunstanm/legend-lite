@@ -3,6 +3,7 @@
 
 package com.legend.sql.dialect;
 
+import com.legend.sql.Conditions;
 import com.legend.sql.DialectCapability;
 
 import com.legend.sql.DatePart;
@@ -3311,8 +3312,8 @@ public class Snowflake extends AnsiSqlRenderer {
         // the right side only (the library's `u IS NOT NULL`, 2026-11-07, TS decisions item 10) filters the right side
         // before the join: a right row it rejects matches no left row either way.
         if (src instanceof SqlSource.Join j && j.kind() == SqlSource.Join.Kind.ASOF_LEFT) {
-            List<SqlExpr> conjuncts = new ArrayList<>();
-            conjuncts(j.on(), conjuncts);
+            List<SqlExpr> conjuncts = Conditions.conjuncts(j.on());
+            conjuncts.removeIf(c -> c instanceof SqlExpr.BoolLit b && b.value());
             String rightAlias = j.right().alias();
             List<SqlExpr> rightOnly = conjuncts.stream().filter(e -> rightAlias != null && readsOnly(e, rightAlias))
                     .toList();
@@ -3353,19 +3354,6 @@ public class Snowflake extends AnsiSqlRenderer {
                     + " laterally, and without ON)");
         }
         return super.source(writer, src, depth);
-    }
-
-    private static void conjuncts(@com.legend.base.Nullable SqlExpr e, List<SqlExpr> into) {
-        if (e == null || e instanceof SqlExpr.BoolLit b && b.value()) {
-            return;
-        }
-        if (e instanceof SqlExpr.Group g) {
-            conjuncts(g.inner(), into);
-        } else if (e instanceof SqlExpr.Call c && c.fn() == SqlFn.AND) {
-            c.args().forEach(x -> conjuncts(x, into));
-        } else {
-            into.add(e);
-        }
     }
 
     /** Whether {@code e} reads columns, every one of them {@code alias}'s. */

@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.legend;
 
+import com.legend.exec.Sessions;
 import com.legend.testdoor.TestExecution;
 import com.legend.testdoor.ExecuteOptions;
 import com.legend.testexecutionplan.AssertListener;
 import com.legend.model.ConnectionDefinition.DatabaseType;
 import org.junit.jupiter.api.Test;
 
-import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -119,7 +119,7 @@ class JudgesOnPlansTest {
                 }
                 List<String> told = new ArrayList<>();
                 String outcome;
-                try (Connection conn = backend.open()) {
+                try (Sessions.Session conn = backend.openSession()) {
                     com.legend.protocol.spec.ValueSpecification parsed = Compiler.parseQuery("|" + c.body() + ";");
                     List<com.legend.protocol.spec.ValueSpecification> statements =
                             ((com.legend.protocol.spec.LambdaFunction) parsed).body();
@@ -171,7 +171,7 @@ class JudgesOnPlansTest {
     @Test
     void aFailingAssertFailsUnderBothJudges_withTheHostsMessage() throws Exception {
         var ctx = Compiler.compileModel(MODEL.formatted(com.legend.database.Databases.PLATFORM.name()));
-        try (Connection conn = com.legend.testbackend.TestBackends.platform().open()) {
+        try (Sessions.Session conn = com.legend.testbackend.TestBackends.platform().openSession()) {
             com.legend.protocol.spec.ValueSpecification parsed = Compiler.parseQuery("|assertEquals(1, 1 + 1);");
             var failed = org.junit.jupiter.api.Assertions.assertThrows(com.legend.error.AssertFailed.class,
                     () -> TestExecution.runProgram(Compiler.queryResolved(ctx, Compiler.resolveQuery(

@@ -5,6 +5,7 @@ package com.legend.planner;
 
 import com.legend.Compiler;
 import com.legend.database.Databases;
+import com.legend.exec.Sessions;
 import com.legend.model.ConnectionDefinition.DatabaseType;
 import org.junit.jupiter.api.Test;
 
@@ -308,9 +309,9 @@ class DateTimeFractionTest {
             throws Exception {
         com.legend.executionplan.ExecutionPlan plan = plan(type, cell, query);
         List<Object> out = new java.util.ArrayList<>();
-        try (java.sql.Connection c = com.legend.testbackend.TestBackends.of(type).open()) {
+        try (Sessions.Session c = com.legend.testbackend.TestBackends.of(type).openSession()) {
             com.legend.exec.PlanRunner.stream(plan, Map.of("ts", ts), com.legend.exec.PlanSessions.acquired(
-                    com.legend.testbackend.TestSessions.over(c), plan.answerSql().target()),
+                    c, plan.answerSql().target()),
                     new com.legend.result.ResultSink() {
                         @Override
                         public void columns(List<com.legend.executionplan.ExecutionPlan.Column> columns,
