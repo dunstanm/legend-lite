@@ -3,6 +3,7 @@
 
 package com.legend.lowering;
 
+import com.legend.sql.Conditions;
 import com.legend.sql.OutputCol;
 import com.legend.sql.SqlAgg;
 import com.legend.sql.SqlExpr;
@@ -21,6 +22,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+
+import static com.legend.sql.Conditions.ungrouped;
 
 /**
  * A VALUE'S NOT-NULL TEST READS ITS OWN INPUTS (the #TS lean SQL's burndown, step C1, 2026-12-13): a WHERE or QUALIFY
@@ -109,8 +112,7 @@ final class NotNullColumns {
     /** {@code clause} with each conjunct that tests a computed value not null read from the value's inputs, the columns
      *  it brings up added to {@code from[0]}; {@code clause} itself where none is. */
     private static SqlExpr rewriteClause(SqlExpr clause, SqlSource[] from) {
-        List<SqlExpr> conjuncts = new ArrayList<>();
-        flatten(clause, conjuncts);
+        List<SqlExpr> conjuncts = Conditions.conjuncts(clause);
         boolean changed = false;
         for (int i = 0; i < conjuncts.size(); i++) {
             SqlExpr tested = testedNotNull(conjuncts.get(i));
@@ -137,13 +139,13 @@ final class NotNullColumns {
 
     /** The x of a conjunct {@code x IS NOT NULL} or {@code NOT x IS NULL}; null for any other conjunct. */
     private static @com.legend.base.Nullable SqlExpr testedNotNull(SqlExpr c) {
-        if (!(ungroup(c) instanceof SqlExpr.Call call) || call.args().size() != 1) {
+        if (!(ungrouped(c) instanceof SqlExpr.Call call) || call.args().size() != 1) {
             return null;
         }
         if (call.fn() == SqlFn.IS_NOT_NULL) {
             return call.args().get(0);
         }
-        if (call.fn() == SqlFn.NOT && ungroup(call.args().get(0)) instanceof SqlExpr.Call inner
+        if (call.fn() == SqlFn.NOT && ungrouped(call.args().get(0)) instanceof SqlExpr.Call inner
                 && inner.fn() == SqlFn.IS_NULL && inner.args().size() == 1) {
             return inner.args().get(0);
         }
@@ -189,7 +191,7 @@ final class NotNullColumns {
     }
 
     private static @com.legend.base.Nullable SqlExpr atOnce(SqlExpr e, Holder h, Set<SqlExpr> nonZero) {
-        SqlExpr bare = ungroup(e);
+        SqlExpr bare = ungrouped(e);
         if (bare instanceof SqlExpr.Column col && col.table() != null) {
             // followed only where the value's own level takes something apart: else the column is read as it is
             Took below = new Took();
@@ -223,7 +225,7 @@ final class NotNullColumns {
             Set<SqlExpr> known = new java.util.LinkedHashSet<>(nonZero);
             List<SqlExpr.Case.When> whens = new ArrayList<>(c.whens().size());
             for (SqlExpr.Case.When w : c.whens()) {
-                SqlExpr arm = ungroup(w.then()) instanceof SqlExpr.NullLit ? null : at(w.then(), h, known);
+                SqlExpr arm = ungrouped(w.then()) instanceof SqlExpr.NullLit ? null : at(w.then(), h, known);
                 any |= arm != null;
                 SqlExpr then = arm != null ? arm : plain(w.then(), known, h.took);
                 if (then == null) {
@@ -232,7 +234,7 @@ final class NotNullColumns {
                 whens.add(new SqlExpr.Case.When(w.condition(), then));
                 known.addAll(zeroTested(w.condition()));
             }
-            SqlExpr otherwise = c.otherwise() == null || ungroup(c.otherwise()) instanceof SqlExpr.NullLit ? null
+            SqlExpr otherwise = c.otherwise() == null || ungrouped(c.otherwise()) instanceof SqlExpr.NullLit ? null
                     : at(c.otherwise(), h, known);
             any |= otherwise != null;
             SqlExpr els = otherwise != null ? otherwise
@@ -263,7 +265,7 @@ final class NotNullColumns {
     }
 
     private static @com.legend.base.Nullable SqlExpr plainOnce(SqlExpr e, Set<SqlExpr> nonZero, Took took) {
-        SqlExpr bare = ungroup(e);
+        SqlExpr bare = ungrouped(e);
         switch (bare) {
             case SqlExpr.NullLit n -> {
                 return new SqlExpr.BoolLit(false);
@@ -315,7 +317,7 @@ final class NotNullColumns {
                     return and(terms);
                 }
                 SqlExpr x = nullIfZero(bare);
-                if (x != null && ungroup(x) instanceof SqlExpr.Column) {
+                if (x != null && ungrouped(x) instanceof SqlExpr.Column) {
                     // NULL where the column is NULL or zero: tested as it is, over the plain column
                     return SqlExpr.Call.of(SqlFn.IS_NOT_NULL, bare);
                 }
@@ -350,7 +352,7 @@ final class NotNullColumns {
                 }
                 for (SqlExpr a : ((SqlExpr.Call) greatest).args()) {
                     Set<SqlExpr> read = new java.util.HashSet<>();
-                    if (!literal(ungroup(a)) && (!strictColumns(a, read) || !dividend.containsAll(read))) {
+                    if (!literal(ungrouped(a)) && (!strictColumns(a, read) || !dividend.containsAll(read))) {
                         return null;
                     }
                 }
@@ -367,7 +369,7 @@ final class NotNullColumns {
 
     /** The GREATEST under {@code e}'s casts to a Float; null where there is none. */
     private static @com.legend.base.Nullable SqlExpr greatestUnder(SqlExpr e) {
-        SqlExpr bare = ungroup(e);
+        SqlExpr bare = ungrouped(e);
         if (bare instanceof SqlExpr.Cast c && c.target() == SqlType.Scalar.DOUBLE) {
             return greatestUnder(c.value());
         }
@@ -377,7 +379,7 @@ final class NotNullColumns {
     /** Whether {@code e} is NULL wherever one of the columns it reads is (columns, arithmetics, number casts to a Float,
      *  over them): those columns into {@code into}. */
     private static boolean strictColumns(SqlExpr e, Set<SqlExpr> into) {
-        SqlExpr bare = ungroup(e);
+        SqlExpr bare = ungrouped(e);
         if (bare instanceof SqlExpr.Column c) {
             into.add(c);
             return true;
@@ -406,7 +408,7 @@ final class NotNullColumns {
      * test); a cast of such a number to a Float; a CASE each of whose arms is NULL or such.
      */
     private static boolean nonZero(SqlExpr e, Set<SqlExpr> known) {
-        SqlExpr bare = ungroup(e);
+        SqlExpr bare = ungrouped(e);
         if (positive(bare) || known.contains(bare)) {
             return true;
         }
@@ -420,12 +422,12 @@ final class NotNullColumns {
         if (bare instanceof SqlExpr.Case c) {
             Set<SqlExpr> armKnown = new java.util.LinkedHashSet<>(known);
             for (SqlExpr.Case.When w : c.whens()) {
-                if (!(ungroup(w.then()) instanceof SqlExpr.NullLit) && !nonZero(w.then(), armKnown)) {
+                if (!(ungrouped(w.then()) instanceof SqlExpr.NullLit) && !nonZero(w.then(), armKnown)) {
                     return false;
                 }
                 armKnown.addAll(zeroTested(w.condition()));
             }
-            return c.otherwise() == null || ungroup(c.otherwise()) instanceof SqlExpr.NullLit
+            return c.otherwise() == null || ungrouped(c.otherwise()) instanceof SqlExpr.NullLit
                     || nonZero(c.otherwise(), armKnown);
         }
         return false;
@@ -438,9 +440,9 @@ final class NotNullColumns {
         disjuncts(condition, disjuncts);
         List<SqlExpr> out = new ArrayList<>();
         for (SqlExpr d : disjuncts) {
-            if (ungroup(d) instanceof SqlExpr.Call eq && EqSame.isEquality(eq)) {
-                SqlExpr a = ungroup(eq.args().get(0));
-                SqlExpr b = ungroup(eq.args().get(1));
+            if (ungrouped(d) instanceof SqlExpr.Call eq && EqSame.isEquality(eq)) {
+                SqlExpr a = ungrouped(eq.args().get(0));
+                SqlExpr b = ungrouped(eq.args().get(1));
                 if (zero(b) && SqlExpr.raisesNothing(a)) {
                     out.add(a);
                 } else if (zero(a) && SqlExpr.raisesNothing(b)) {
@@ -465,7 +467,7 @@ final class NotNullColumns {
      * B's filter in 4.9 s with {@code se IS NOT NULL} beside {@code se = 0}, 2.9 s without it (2026-12-13).
      */
     private static SqlExpr tighten(SqlExpr e) {
-        SqlExpr bare = ungroup(e);
+        SqlExpr bare = ungrouped(e);
         if (bare instanceof SqlExpr.Call and && and.fn() == SqlFn.AND) {
             return and(and.args().stream().map(NotNullColumns::tighten).toList());
         }
@@ -478,18 +480,17 @@ final class NotNullColumns {
         }
         SqlExpr els = c.otherwise() == null ? null : tighten(c.otherwise());
         // only where x raises nothing: an AND keeps no order, and a check in x must stay in its branch (#285's audit, S1)
-        if (whens.size() == 1 && els != null && ungroup(whens.get(0).then()) instanceof SqlExpr.BoolLit b
+        if (whens.size() == 1 && els != null && ungrouped(whens.get(0).then()) instanceof SqlExpr.BoolLit b
                 && !b.value() && SqlExpr.raisesNothing(els)) {
             SqlExpr cond = whens.get(0).condition();
             Set<SqlExpr> compared = new java.util.LinkedHashSet<>();
             Set<SqlExpr> nullTested = new java.util.LinkedHashSet<>();
             if (comparesColumns(cond, compared, nullTested)) {
-                List<SqlExpr> terms = new ArrayList<>();
-                flatten(els, terms);
+                List<SqlExpr> terms = Conditions.conjuncts(els);
                 Set<SqlExpr> testedNotNull = new java.util.HashSet<>();
                 for (SqlExpr t : terms) {
-                    if (ungroup(t) instanceof SqlExpr.Call nn && nn.fn() == SqlFn.IS_NOT_NULL) {
-                        testedNotNull.add(ungroup(nn.args().get(0)));
+                    if (ungrouped(t) instanceof SqlExpr.Call nn && nn.fn() == SqlFn.IS_NOT_NULL) {
+                        testedNotNull.add(ungrouped(nn.args().get(0)));
                     }
                 }
                 boolean covered = compared.stream().allMatch(col -> testedNotNull.contains(col)
@@ -498,9 +499,9 @@ final class NotNullColumns {
                     List<SqlExpr> kept = new ArrayList<>();
                     kept.add(SqlExpr.Call.of(SqlFn.NOT, cond));
                     for (SqlExpr t : terms) {
-                        if (!(ungroup(t) instanceof SqlExpr.Call nn && nn.fn() == SqlFn.IS_NOT_NULL
-                                && (compared.contains(ungroup(nn.args().get(0)))
-                                        || nullTested.contains(ungroup(nn.args().get(0)))))) {
+                        if (!(ungrouped(t) instanceof SqlExpr.Call nn && nn.fn() == SqlFn.IS_NOT_NULL
+                                && (compared.contains(ungrouped(nn.args().get(0)))
+                                        || nullTested.contains(ungrouped(nn.args().get(0)))))) {
                             kept.add(t);
                         }
                     }
@@ -517,11 +518,11 @@ final class NotNullColumns {
         List<SqlExpr> ds = new ArrayList<>();
         disjuncts(c, ds);
         for (SqlExpr d : ds) {
-            if (!(ungroup(d) instanceof SqlExpr.Call call)) {
+            if (!(ungrouped(d) instanceof SqlExpr.Call call)) {
                 return false;
             }
             if (call.fn() == SqlFn.IS_NULL && call.args().size() == 1
-                    && ungroup(call.args().get(0)) instanceof SqlExpr.Column col) {
+                    && ungrouped(call.args().get(0)) instanceof SqlExpr.Column col) {
                 nullTested.add(col);
                 continue;
             }
@@ -529,7 +530,7 @@ final class NotNullColumns {
                 return false;
             }
             for (SqlExpr a : call.args()) {
-                SqlExpr x = ungroup(a);
+                SqlExpr x = ungrouped(a);
                 if (x instanceof SqlExpr.Column col) {
                     compared.add(col);
                 } else if (!literal(x)) {
@@ -547,7 +548,7 @@ final class NotNullColumns {
             case SqlExpr.FloatLit f -> true;
             case SqlExpr.DecimalLit d -> true;
             case SqlExpr.StringLit s -> true;
-            case SqlExpr.Cast c -> literal(ungroup(c.value()));
+            case SqlExpr.Cast c -> literal(ungrouped(c.value()));
             default -> false;
         };
     }
@@ -556,7 +557,7 @@ final class NotNullColumns {
      *  any other expression. */
     private static @com.legend.base.Nullable SqlExpr nullIfZero(SqlExpr bare) {
         return bare instanceof SqlExpr.Call c && c.fn() == SqlFn.NULLIF && c.args().size() == 2
-                && zero(ungroup(c.args().get(1))) && SqlExpr.raisesNothing(c) ? c.args().get(0) : null;
+                && zero(ungrouped(c.args().get(1))) && SqlExpr.raisesNothing(c) ? c.args().get(0) : null;
     }
 
     private static boolean zero(SqlExpr e) {
@@ -566,7 +567,7 @@ final class NotNullColumns {
             case SqlExpr.DecimalLit d -> d.value().signum() == 0;
             case SqlExpr.Cast c -> c.target() instanceof SqlType.Decimal || c.target() == SqlType.Scalar.DOUBLE
                     || c.target() == SqlType.Scalar.INTEGER || c.target() == SqlType.Scalar.BIGINT
-                    ? zero(ungroup(c.value())) : false;
+                    ? zero(ungrouped(c.value())) : false;
             default -> false;
         };
     }
@@ -586,7 +587,7 @@ final class NotNullColumns {
      *  GREATEST skips NULLs or not). A fact fixed by the program's own
      *  literals, never by row data (the folds ruling, amended 2026-12-12: a literal's sign may choose the SQL). */
     private static boolean positive(SqlExpr e) {
-        SqlExpr bare = ungroup(e);
+        SqlExpr bare = ungrouped(e);
         return switch (bare) {
             case SqlExpr.IntLit i -> i.value() > 0;
             case SqlExpr.FloatLit f -> f.value() > 0;
@@ -607,7 +608,7 @@ final class NotNullColumns {
     private static SqlExpr and(List<SqlExpr> terms) {
         List<SqlExpr> flat = new ArrayList<>();
         for (SqlExpr t : terms) {
-            flatten(t, flat);
+            flat.addAll(Conditions.conjuncts(t));
         }
         List<SqlExpr> kept = new ArrayList<>();
         for (SqlExpr t : flat) {
@@ -688,7 +689,7 @@ final class NotNullColumns {
         }
         SqlExpr value;
         if (p != null) {
-            value = ungroup(p.expr());
+            value = ungrouped(p.expr());
         } else {
             // a column a star passes on is its source's column, read as it is
             String source = starSource(s, column);
@@ -831,23 +832,5 @@ final class NotNullColumns {
             OutputCol.@com.legend.base.Nullable Origin origin) {
         return c.type() instanceof TypeFact.Typed t ? SqlExpr.Column.of(table, name, t.type(), t.nullable(),
                 origin != null ? origin : OutputCol.Origin.DERIVED) : SqlExpr.Column.derived(table, name);
-    }
-
-    private static SqlExpr ungroup(SqlExpr e) {
-        SqlExpr x = e;
-        while (x instanceof SqlExpr.Group g) {
-            x = g.inner();
-        }
-        return x;
-    }
-
-    private static void flatten(SqlExpr e, List<SqlExpr> out) {
-        if (e instanceof SqlExpr.Group g) {
-            flatten(g.inner(), out);
-        } else if (e instanceof SqlExpr.Call c && c.fn() == SqlFn.AND) {
-            c.args().forEach(a -> flatten(a, out));
-        } else {
-            out.add(e);
-        }
     }
 }
