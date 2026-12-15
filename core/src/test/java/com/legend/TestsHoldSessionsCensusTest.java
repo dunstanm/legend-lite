@@ -40,16 +40,18 @@ class TestsHoldSessionsCensusTest {
 
     /** A JDBC type that holds a database, named: imported, or written out. */
     private static final Pattern HOLDS = Pattern.compile("java\\.sql\\.(?:Connection|Statement|PreparedStatement"
-            + "|CallableStatement|ResultSet|ResultSetMetaData|DatabaseMetaData|DriverManager|Savepoint|\\*)(?![\\w])");
+            + "|CallableStatement|ResultSet|ResultSetMetaData|DatabaseMetaData|DriverManager|Savepoint|\\*)(?![\\w])"
+            // a file that reaches the connection beneath its session holds it too, whatever type it names
+            + "|TestSessions\\.connectionOf\\(");
 
     /** The tests' backends: where the driver's connection becomes a session. */
     private static final String BACKENDS = "/testbackend/";
 
     /** Each test tree's files that still hold JDBC. Only falls. Measured 2026-12-15 with the first move (the files
      *  that only handed their connection to the product, sent fixture statements and read their own rows): the core's
-     *  273 to 88; PCT's 2 and the corpus's 3 not yet moved. */
+     *  273 to 84; PCT's 2 and the corpus's 3 not yet moved. */
     private static final Map<String, Integer> HOLDING = Map.of(
-            "core/src/test/java", 88,
+            "core/src/test/java", 84,
             "pct/src/test", 2,
             "spec/src", 3);
 
@@ -97,6 +99,7 @@ class TestsHoldSessionsCensusTest {
         assertTrue(holds("A.java: import java.sql.*;"));
         assertTrue(holds("try (java.sql.Statement st = c.createStatement()) {"));
         assertTrue(holds("java.sql.DriverManager.getConnection(url)"));
+        assertTrue(holds("SqlParity.seed(backend, TestSessions.connectionOf(session), tables)"));
         assertTrue(!holds("A.java: import java.sql.SQLException; import java.sql.Timestamp; import java.sql.Types;"));
         assertTrue(!holds("A.java: import com.legend.exec.Sessions;"));
     }

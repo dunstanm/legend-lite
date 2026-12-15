@@ -132,4 +132,40 @@ public final class TestSessions {
         }
         return c;
     }
+
+    /**
+     * A CASE'S OWN TRANSACTION begins on {@code session}: what the case writes is undone by {@link #rollback}, so the
+     * next case starts from the same rows (the parity harnesses roll every write case back). The product joins a
+     * transaction its caller holds and neither commits nor rolls it back ({@code exec.Sessions.inTransaction}). On the
+     * JDBC session beneath that is autocommit off; held here, the one place, so no test file holds the connection
+     * for it.
+     */
+    public static void begin(Sessions.Session session) {
+        try {
+            connectionOf(session).setAutoCommit(false);
+        } catch (java.sql.SQLException e) {
+            throw new IllegalStateException("the case's transaction could not begin", e);
+        }
+    }
+
+    /** The case's transaction ({@link #begin}) rolled back and ended: the session commits each statement again. */
+    public static void rollback(Sessions.Session session) {
+        try {
+            Connection c = connectionOf(session);
+            c.rollback();
+            c.setAutoCommit(true);
+        } catch (java.sql.SQLException e) {
+            throw new IllegalStateException("the case's transaction could not be rolled back", e);
+        }
+    }
+
+    /** Whether a transaction is open on {@code session}: a case's ({@link #begin}), or one a run left behind (which a
+     *  test of the run's own transaction asserts is never so). */
+    public static boolean transactionOpen(Sessions.Session session) {
+        try {
+            return !connectionOf(session).getAutoCommit();
+        } catch (java.sql.SQLException e) {
+            throw new IllegalStateException("the session's transaction state could not be read", e);
+        }
+    }
 }

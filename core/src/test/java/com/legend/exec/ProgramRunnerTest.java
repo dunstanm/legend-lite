@@ -7,6 +7,7 @@ import com.legend.database.Databases;
 import com.legend.executionplan.DataStores;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.executionplan.PlanJson;
+import com.legend.testbackend.Fixture;
 import com.legend.testbackend.TestBackends;
 import com.legend.testbackend.TestSessions;
 import org.junit.jupiter.api.AfterAll;
@@ -15,8 +16,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
-import java.sql.Connection;
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -36,23 +35,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 final class ProgramRunnerTest {
 
-    private static Connection conn;
+    private static Sessions.Session conn;
     private static ExecutionPlan.Target target;
 
     @BeforeAll
-    static void setUp() throws SQLException {
-        conn = TestBackends.platform().open();
+    static void setUp() {
+        conn = TestBackends.platform().openSession();
         target = new ExecutionPlan.Target(new ExecutionPlan.Database.Platform(com.legend.planner.ConnectionPlans.type(Databases.PLATFORM), null),
                 List.of(), List.of(), null, null, null);
     }
 
     @AfterAll
-    static void tearDown() throws SQLException {
+    static void tearDown() {
         conn.close();
     }
 
     private static PlanSessions.Source sessions() {
-        return PlanSessions.acquired(TestSessions.over(conn), target);
+        return PlanSessions.acquired(conn, target);
     }
 
     /** The test-is-the-product plan's M10a: a target naming the process's catalog opens the session its leases hand the
@@ -60,9 +59,9 @@ final class ProgramRunnerTest {
      *  session, the shared source and a writing open refuse it by name (the runner knows no database). */
     @Test
     void aSystemTargetOpensTheSystemOpenersSession() throws Exception {
-        try (Connection other = TestBackends.platform().open()) {
-            Sessions.Session body = TestSessions.over(conn);
-            Sessions.Session system = TestSessions.over(other);
+        try (Sessions.Session other = TestBackends.platform().openSession()) {
+            Sessions.Session body = conn;
+            Sessions.Session system = other;
             // the process's catalog as the planner names it (B4, 2026-11-11: a target of no load that makes it is
             // refused by name, aSystemTargetThatMakesNoCatalogIsRefusedByName)
             ExecutionPlan.Target systemTarget = com.legend.planner.SystemCatalog.target(
@@ -260,25 +259,25 @@ final class ProgramRunnerTest {
 
     // ---- M3b (the test-is-the-product plan's B12): an effect's script, a seed step ----
 
-    private static void exec(String sql) throws SQLException {
-        try (java.sql.Statement st = conn.createStatement()) {
+    private static void exec(String sql) {
+        try (Fixture st = Fixture.on(conn)) {
             st.execute(sql);
         }
     }
 
-    private static long count(String table) throws SQLException {
-        try (java.sql.Statement st = conn.createStatement();
-                java.sql.ResultSet rs = st.executeQuery("SELECT count(*) FROM " + table)) {
+    private static long count(String table) {
+        try (Fixture st = Fixture.on(conn);
+                Fixture.Read rs = st.read("SELECT count(*) FROM " + table)) {
             rs.next();
-            return rs.getLong(1);
+            return rs.integer(1);
         }
     }
 
-    private static List<String> column(String sql) throws SQLException {
+    private static List<String> column(String sql) {
         List<String> out = new ArrayList<>();
-        try (java.sql.Statement st = conn.createStatement(); java.sql.ResultSet rs = st.executeQuery(sql)) {
+        try (Fixture st = Fixture.on(conn); Fixture.Read rs = st.read(sql)) {
             while (rs.next()) {
-                out.add(rs.getString(1));
+                out.add(rs.text(1));
             }
         }
         return out;

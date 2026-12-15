@@ -15,9 +15,9 @@ class SystemTestsHoldSessionsCensusTest extends TestsHoldSessionsCensusTest {
 
     /** The test runner's and compatibility's test files that still hold JDBC. Only falls. Measured 2026-12-15 with
      *  the first move: the test runner's 31 to 8, compatibility's 35 to 10; the second (the tests that opened the
-     *  platform's engine by its JDBC URL): 7 and 9. */
+     *  platform's engine by its JDBC URL): 7 and 9; the third (a case's own transaction): 6 and 9. */
     private static final Map<String, Integer> HOLDING = Map.of(
-            "test-runner/src/test", 7,
+            "test-runner/src/test", 6,
             "compatibility/test-runner/src/test", 9);
 
     @Override
