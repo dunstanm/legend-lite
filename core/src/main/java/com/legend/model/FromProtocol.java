@@ -501,7 +501,7 @@ public final class FromProtocol {
                             // an inline island may omit store: — the OUTER
                             // binding names it
                             // its query timeout carried (the serving path's follow-up, 2026-12-13); its row mappers
-                            // are not, as before (found 2026-12-13, put to the user)
+                            // are not, as before (found 2026-12-13; ruled the same day, the plan's D38: fixed in a PR of its own)
                             cd = new ConnectionDefinition(synth, store,
                                     cd.databaseType(), cd.specification(),
                                     cd.authentication(), List.of(), cd.data(), cd.queryTimeOutInSeconds());

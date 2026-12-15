@@ -25,7 +25,15 @@ class SystemTestsHoldSessionsCensusTest extends TestsHoldSessionsCensusTest {
      *  LadderRender; GeneratedTestDataProgramTest, BodyRouterParityTest), which wait on exec's record of a run.
      *  2026-12-15, the thirteenth move: 0 and 0. The four hold a session and the list of what was sent on it; the
      *  recording is the test backend's ({@code TestSessions.recording}), the driver's connection recorded there
-     *  until exec keeps a record of a run itself. */
+     *  until exec keeps a record of a run itself.
+     *  2026-12-15, the audit of PR #314 (M1): the count also reads a connection, or an opener of one, handed to the
+     *  product without its type named, which it had missed. Measured so: the test runner's 0 to 3 ({@code Program},
+     *  {@code JudgesOnPlansTest}, {@code EqualityMeasure}: a fresh session a run from a backend's JDBC opener) and
+     *  compatibility's 0 to 1 ({@code GeneratedTestDataProgramTest}: a seeded, recorded opener, its seed sent on the
+     *  driver's statement). {@code ServiceSessions} opens its session from the backend in the same change. The four
+     *  move where exec's opener answers a session, not a connection (phase 6, PR #316).
+     *  2026-12-15, phase 6 (PR #316): they moved. Exec's opener answers a session, each of the four hands the product
+     *  one its backend opened, and the count no longer reads those calls: 3 to 0 and 1 to 0. */
     private static final Map<String, Integer> HOLDING = Map.of(
             "test-runner/src/test", 0,
             "compatibility/test-runner/src/test", 0);

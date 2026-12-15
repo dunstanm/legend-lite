@@ -17,8 +17,9 @@ import java.util.function.Supplier;
  * THE ONE PLACE THAT WAITS (the serving path's end-to-end design, docs/designs/2026-12-14-serving-path-end-to-end.md,
  * "One place that waits"): every wait of a request for a thing it shares with other requests is a call of
  * {@link #until} -- a turn on a kept session or on the system catalog ({@link Turn}) here, and a kept file's holder, a
- * pooled connection and another request's build of the same database as keeping moves onto it. No other class of exec,
- * the server or its transport calls a blocking primitive ({@code OneWaitGuardTest}, its list exact).
+ * pooled connection and another request's build of the same database as keeping moves onto it. Every other blocking
+ * primitive of exec, the server and its transport is a row of {@code OneWaitGuardTest}'s exact list, which says what
+ * bounds it, or that nothing does yet.
  *
  * <p>A wait ends one of four ways, and no other:
  * <ol>
@@ -28,9 +29,12 @@ import java.util.function.Supplier;
  *   <li><b>the run stopped</b>: its deadline passed or its client is gone ({@link RunControl.Stopped});</li>
  *   <li><b>the server stopping</b>: the same exception, its reason the server's stop.</li>
  * </ol>
- * The last two are read from the run's control every {@link #WAIT_MILLIS} while the thread waits, so a wait never
- * outlives its run by more than that; a caller with no run (a test, the library's door) hands no control, and its wait
- * ends only as got or busy.
+ * The last two are read from the run's control every {@link #WAIT_MILLIS} while the thread waits, so a waiter leaves
+ * within that of its run's stop, with one exception: while the run undoes its own work or makes the catalog
+ * ({@code RunControl.undoing}) no stop is read, a wait's included. The stop is thrown once the wait's guard is left:
+ * its exception reads the control's lock, which a slow cancel holds, and a waiter holding the guard meanwhile would
+ * hold up the turn's holder and every other waiter (the audit of PR #305, should-fix 1). A caller with no run (a test,
+ * the library's door) hands no control, and its wait ends only as got or busy.
  *
  * <p><b>In the order asked.</b> Waiters are served first come, first served: a waiter keeps its place while it reads
  * its control, and one that leaves (busy, stopped) gives its place up and the next is served. A {@code lock()} nothing
@@ -65,6 +69,7 @@ final class Wait {
     <T> T until(Supplier<@Nullable T> ready, @Nullable RunControl control, @Nullable Duration busy, String what) {
         Thread me = Thread.currentThread();
         boolean interrupted = false;
+        @Nullable RunControl stopped = null;
         long until = busy == null ? 0L : System.nanoTime() + busy.toNanos();
         guard.lock();
         try {
@@ -93,8 +98,9 @@ final class Wait {
                     } catch (InterruptedException e) {
                         interrupted = true;
                     }
-                    if (control != null) {
-                        control.check();
+                    if (control != null && control.stopDue()) {
+                        stopped = control;   // thrown below, the guard left
+                        break;
                     }
                 }
             } finally {
@@ -108,6 +114,10 @@ final class Wait {
                 me.interrupt();
             }
         }
+        if (stopped != null) {
+            stopped.check();
+        }
+        throw new IllegalStateException("a wait left for its run's stop, and the run's control did not stop it");
     }
 
     /** {@code change} made under this wait's guard, to what its waiters' {@code ready} reads; the waiters are woken to
