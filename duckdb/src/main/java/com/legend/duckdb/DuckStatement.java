@@ -287,8 +287,37 @@ public final class DuckStatement implements AutoCloseable {
         return run(true);
     }
 
+    /**
+     * The failure of a streamed run of it that DuckDB ended as interrupted though no caller asked it to. A part of
+     * the statement failed on another thread, and DuckDB's streamed answer hands on the interrupt that failure
+     * raised for the statement's other parts in place of the failure (DuckDB 1.5.5: the interrupt check of
+     * {@code SimpleBufferedData::ExecuteTaskInternal} reads the flag {@code Executor::PushError} sets for a worker's
+     * failure, and throws before the failure is asked for; measured 2026-12-15 under load: 68 of 1,500 streamed
+     * runs, none of 1,500 run whole, none of 1,500 streamed on one thread). The streamed answer holds no other
+     * message. A SELECT outside a transaction is run again, whole, where DuckDB answers the failure itself, and
+     * that failure is the statement's. Any other statement fails by name without DuckDB's message: one that writes
+     * is never sent twice, and a transaction DuckDB ended for the failure answers nothing more.
+     */
+    DuckException failureOfStreamedRun(DuckResult streamed, DuckException interrupt) {
+        if (statementType() == Duck.STATEMENT_SELECT && !connection.inTransaction()) {
+            streamed.close();
+            try (DuckResult whole = execute()) {
+                // it answers this time: what failed the first run is not known
+            } catch (DuckException e) {
+                // (a transaction begun by a statement's own text, which DuckDB ended for the failure, answers only
+                // that it has ended)
+                if (e.kind() != Duck.ERROR_TRANSACTION) {
+                    return e;
+                }
+            }
+        }
+        return new DuckException(0, "DuckDB ended the statement because a part of it failed on another thread, and"
+                + " its streamed answer holds no message for that failure, only: " + interrupt.getMessage());
+    }
+
     private DuckResult run(boolean streamed) throws DuckException {
         connection.open();
+        connection.starting();
         connection.beginIfAsked();
         if (text != null) {
             connection.sent(text);
@@ -304,7 +333,7 @@ public final class DuckStatement implements AutoCloseable {
             arena.close();
             throw Duck.fail(t);
         }
-        DuckResult answer = new DuckResult(connection, arena, result, streamed);
+        DuckResult answer = new DuckResult(connection, arena, result, streamed ? this : null);
         if (state != 0) {
             DuckException failure = answer.failure("DuckDB could not run the statement");
             answer.close();

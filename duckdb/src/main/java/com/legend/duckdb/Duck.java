@@ -60,7 +60,10 @@ public final class Duck {
     // duckdb_result_type
     public static final int RESULT_CHANGED_ROWS = 1, RESULT_NOTHING = 2, RESULT_QUERY = 3;
     // duckdb_error_type
-    public static final int ERROR_PARSER = 14, ERROR_CATALOG = 13, ERROR_BINDER = 24, ERROR_INTERRUPT = 29;
+    public static final int ERROR_PARSER = 14, ERROR_CATALOG = 13, ERROR_BINDER = 24, ERROR_INTERRUPT = 29,
+            ERROR_TRANSACTION = 10;
+    // duckdb_statement_type
+    public static final int STATEMENT_SELECT = 1;
 
     private static volatile @Nullable Duck loaded;
 
