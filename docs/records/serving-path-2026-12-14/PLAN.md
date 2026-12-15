@@ -219,6 +219,13 @@ V1 to V7 keep the numbers of the draft in #276; V8 to V11 are this revision's.
     is read from (the driver's metadata, or a fact its dialect states) is settled in 5.1. Not recommended: the
     writer multiplying by 1,000 (no answer moves, and the refusal stays); a cast in the SQL (every such statement
     grows, and DuckDB's cast to `TIMESTAMP_NS` refuses 9999-12-31 itself).
+    No new type is needed in a store (the user's question, 2026-12-15): a store declares `TIMESTAMP` or
+    `TIMESTAMP_NS` already (lite's own extension of the grammar, 2026-10-17; a database that keeps microseconds
+    refuses it by name), and the plan's column carries the declared type to exec (`ExecutionPlan.Column.store`). The
+    unit is still taken from what the database answers, never from the declaration: a computed column has none (the
+    plan's SQL type has one `TIMESTAMP` kind, and which unit an expression answers is the database's own), and a
+    table lite did not create is declared `TIMESTAMP` whichever of DuckDB's four it is (`sql/dialect/DuckDb.java`,
+    the catalog's types).
     One question stays whatever the unit: a column narrower than the answer's type (a 32-bit integer for Pure's
     Integer, which the answer gives as `int64`) is widened by the writer, a whole column at a time. *Recommend
     yes,* read as how a value is written, never what it is (tenet 2 of the six); the first plan's old reading held
