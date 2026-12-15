@@ -84,9 +84,9 @@ DUCKDB_PLATFORMS = {
 # M1: https://github.com/neems2/legend-lite/pull/211#issuecomment-7604772374): Trino's ten PCT targets
 # (pct/BUILD.bazel; Trino 483 exits 100 off Linux and macOS). Bazel skips them on Windows, a desk's or a later trial's;
 # today CI runs them on Linux x86-64 alone in any case (//gates:servers is no lane of //gates:lanes_every_platform).
-# And Python's linter, type checker and formatter (#133: //python:ruff_test, //python:ty_test,
-# //tools/format:format_test; rules_lint's actions are bash): in `checks`, so CI runs them on Linux and macOS, and
-# Windows's CI names them and Bazel skips them.
+# And Python's linter and type checker (#133: //python:ruff_test, //python:ty_test; rules_lint's aspects are bash):
+# in `checks`, so CI runs them on Linux and macOS, and Windows's CI names them and Bazel skips them. The formatter's
+# check, //tools/format:format_test, runs on every platform (#133's audit, M1: rules_lint's macro takes no constraint).
 LINUX_AND_MACOS = compatible_with(["linux_aarch64", "linux_x86_64", "macos_arm64", "macos_x86_64"])
 
 INCOMPATIBLE_WINDOWS = select({
