@@ -3,12 +3,11 @@
 
 package com.legend.sql.dialect;
 
+import com.legend.exec.Sessions;
+import com.legend.testbackend.Fixture;
 import com.legend.testing.Lean;
 import org.junit.jupiter.api.Test;
 
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.Statement;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -36,9 +35,9 @@ class H2ArgExtremeAndTimeBucketTest {
             """;
 
     private static List<String> run(String query) throws Exception {
-        try (Connection c = DriverManager.getConnection("jdbc:h2:mem:argext" + System.nanoTime()
-                + com.legend.testbackend.TestBackends.h2UrlSettings())) {
-            try (Statement st = c.createStatement()) {
+        try (Sessions.Session c = com.legend.testbackend.TestBackends.of(
+                com.legend.model.ConnectionDefinition.DatabaseType.H2).openSession()) {
+            try (Fixture st = Fixture.on(c)) {
                 st.execute("CREATE TABLE t (sym VARCHAR(8), seq INTEGER, px DOUBLE, tm TIMESTAMP NOT NULL)");
                 st.execute("INSERT INTO t VALUES ('A', 2, 10.5, TIMESTAMP '2024-06-03 09:04:59'),"
                         + " ('A', 1, 10.0, TIMESTAMP '2024-06-03 09:00:01'), ('A', 3, 11.0, TIMESTAMP '2024-06-03 09:05:00'),"
