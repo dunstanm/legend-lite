@@ -19,7 +19,6 @@ import com.legend.testbackend.TestBackends;
 import org.junit.jupiter.api.Test;
 
 import java.io.StringWriter;
-import java.sql.PreparedStatement;
 import java.util.ArrayList;
 import java.util.List;
 

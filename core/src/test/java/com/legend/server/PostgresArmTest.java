@@ -116,7 +116,8 @@ class PostgresArmTest {
     void reservedNamesSeedAndAnswer() throws Exception {
         try (Connection c = POSTGRES.open()) {
             com.legend.testcases.ReservedNames.seedsAndAnswers(
-                    com.legend.testcases.ReservedNames.model(POSTGRES.connectionBody()), POSTGRES.dialect(), c);
+                    com.legend.testcases.ReservedNames.model(POSTGRES.connectionBody()), POSTGRES.dialect(),
+                    com.legend.testbackend.TestSessions.over(c));
         }
     }
 
