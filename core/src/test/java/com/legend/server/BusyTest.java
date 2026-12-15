@@ -19,12 +19,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A REQUEST FOR A KEPT DATABASE IN ANOTHER REQUEST'S USE IS ANSWERED BUSY (the serving path's D13; the kind, a 503
- * telling the client when to ask again, is signed with the design of 2026-12-14; the wait's length, a second, is a
- * working number the user has not ruled): a real server, lite's own routes on Jetty, and a request for an in-memory
- * database another holds waits its second, then is answered 503 with {@code Retry-After: 1} and the kind
- * {@code busy}; once the other lets it go, the same request is answered. The server's other routes are not held
- * meanwhile: {@code /health} answers while the request waits.
+ * A REQUEST FOR A KEPT DATABASE IN ANOTHER REQUEST'S USE IS ANSWERED BUSY AT LITE'S OWN DOOR (the serving path's D13;
+ * the kind, a 503 telling the client when to ask again, is signed with the design of 2026-12-14; the wait is the
+ * door's, the server's {@code --busy-wait}, a second by default, and legend-engine's door names none: the user's
+ * ruling of 2026-12-15, {@code EdgeBusyTest} its other half): a real server, lite's own routes on Jetty, and a
+ * request for an in-memory database another holds waits its second, then is answered 503 with {@code Retry-After: 1}
+ * and the kind {@code busy}; once the other lets it go, the same request is answered. The server's other routes are
+ * not held meanwhile: {@code /health} answers while the request waits. The setting itself is read by name, refused
+ * out of its range.
  */
 final class BusyTest {
 
@@ -74,6 +76,22 @@ final class BusyTest {
         } finally {
             carried.server().stop();
         }
+    }
+
+    @Test
+    @DisplayName("--busy-wait: a whole number of seconds from 0 to 3600, a second where none is named")
+    void theWaitBeforeBusyIsASetting() {
+        assertEquals(Duration.ofSeconds(1), LegendHttpServer.busyWait(null));
+        assertEquals(Duration.ZERO, LegendHttpServer.busyWait("0"));
+        assertEquals(Duration.ofSeconds(30), LegendHttpServer.busyWait(" 30 "));
+        assertEquals(Duration.ofHours(1), LegendHttpServer.busyWait("3600"));
+        for (String refused : java.util.List.of("3601", "-1", "1.5", "a second", "", "99999999999999999999")) {
+            IllegalArgumentException e = org.junit.jupiter.api.Assertions.assertThrows(
+                    IllegalArgumentException.class, () -> LegendHttpServer.busyWait(refused), refused);
+            assertTrue(e.getMessage().startsWith("--busy-wait takes a whole number of seconds from 0 to 3600"),
+                    e.getMessage());
+        }
+        assertTrue(LegendHttpServer.USAGE.contains("--busy-wait SECONDS"), LegendHttpServer.USAGE);
     }
 
     /** {@code query/run}'s request for the table's ids, as JSON. */

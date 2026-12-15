@@ -490,6 +490,8 @@ own_corpus.matched:src/test/java/com/legend/server/CreateClassTest.java	11
 
 own_corpus.matched:src/test/java/com/legend/server/DiagramServiceTest.java	19
 
+own_corpus.matched:src/test/java/com/legend/server/EdgeBusyTest.java	3
+
 own_corpus.matched:src/test/java/com/legend/server/EdgeRunStopTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/server/EndOfAnswerTest.java	6
