@@ -74,7 +74,7 @@ class GeneratedTestDataPrintingTest {
     @MethodSource("backendsAndJudges")
     void theTextPrintsATimestampAsTheBodyIsJudged(TestBackend backend, PlanningOptions.JudgeMode judge)
             throws Exception {
-        String model = STORE + "\n###Sessions.Session\nRelationalDatabaseConnection t::C { store: t::DB; "
+        String model = STORE + "\n###Connection\nRelationalDatabaseConnection t::C { store: t::DB; "
                 + backend.connectionBody() + " }\n###Runtime\n"
                 + "Runtime t::RT { mappings: [t::M]; connections: [ t::DB: [ c0: t::C ] ]; }\n";
         ModelContext ctx = Compiler.compileModel(model);

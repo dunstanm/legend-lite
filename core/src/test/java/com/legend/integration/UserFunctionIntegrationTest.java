@@ -65,7 +65,7 @@ class UserFunctionIntegrationTest {
                 }
             )
 
-            ###Sessions.Session
+            ###Connection
             import store::*;
             RelationalDatabaseConnection store::TestConnection
             {
@@ -83,7 +83,7 @@ class UserFunctionIntegrationTest {
             }
             """;
 
-    // ==================== Shared DuckDB Sessions.Session ====================
+    // ==================== Shared DuckDB Connection ====================
 
     private static Sessions.Session connection;
 
@@ -1045,7 +1045,7 @@ class UserFunctionIntegrationTest {
                             dept: [PersonDatabase] T_EMPLOYEE.DEPT
                         }
                     )
-                    ###Sessions.Session
+                    ###Connection
                     import store::*;
                     RelationalDatabaseConnection store::TestConnection
                     {

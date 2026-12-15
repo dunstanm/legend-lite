@@ -33,7 +33,7 @@ class ExecutorTest {
               Table T_PERSON (NAME VARCHAR(100) NOT NULL, AGE INTEGER NOT NULL)
               Table T_TREES (CITY VARCHAR(100) NOT NULL, YR INTEGER NOT NULL, TREES INTEGER NOT NULL)
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection test::Conn { store: test::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime test::RT { mappings: []; connections: [ test::DB: [ c: test::Conn ] ]; }

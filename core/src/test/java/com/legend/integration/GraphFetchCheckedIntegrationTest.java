@@ -93,7 +93,7 @@ class GraphFetchCheckedIntegrationTest {
                     sInt: [store::DB] T_EDGE.S_INT
                 }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection store::Conn { type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime test::RT { mappings: [ test::M ]; connections: [ store::DB: [ environment: store::Conn ] ]; }
@@ -191,7 +191,7 @@ class GraphFetchCheckedIntegrationTest {
                     employees: [store::FDB] @FirmPerson
                 }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection store::FConn { type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime test::FRT { mappings: [ test::FM ]; connections: [ store::FDB: [ environment: store::FConn ] ]; }
@@ -274,7 +274,7 @@ class GraphFetchCheckedIntegrationTest {
                     firm: [store::NDB] @PersonFirm
                 }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection store::NConn { type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime test::NRT { mappings: [ test::NM ]; connections: [ store::NDB: [ environment: store::NConn ] ]; }

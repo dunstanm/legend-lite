@@ -5,14 +5,15 @@ import com.legend.Compiler;
 import com.legend.compiler.NameResolver;
 import com.legend.compiler.spec.SpecCompiler;
 import com.legend.compiler.spec.typed.TypedSpec;
-import com.legend.exec.Sessions;
-import com.legend.testbackend.Fixture;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -58,12 +59,12 @@ class RuntimeTypeDispatchTest {
             Runtime rt::RT { mappings: [rt::M]; }
             """.formatted(INHERITANCE_OP);
 
-    private static Sessions.Session conn;
+    private static Connection conn;
 
     @BeforeAll
     static void setUp() throws SQLException {
-        conn = TestBackends.platform().openSession();
-        try (Fixture st = Fixture.on(conn)) {
+        conn = TestBackends.platform().open();
+        try (Statement st = conn.createStatement()) {
             st.execute("CREATE TABLE CAR (ID INTEGER, NAME VARCHAR, ENGINE VARCHAR)");
             st.execute("INSERT INTO CAR VALUES (1, 'Sedan', 'V8'), (3, 'Hatch', 'electric')");
             st.execute("CREATE TABLE BIKE (ID INTEGER, NAME VARCHAR, GEARS INTEGER)");
@@ -90,15 +91,15 @@ class RuntimeTypeDispatchTest {
 
     private List<String> exec(String sql) throws SQLException {
         List<String> rows = new ArrayList<>();
-        try (Fixture st = Fixture.on(conn); Fixture.Read rs = st.read(sql)) {
-            int n = rs.columns().size();
+        try (Statement st = conn.createStatement(); ResultSet rs = st.executeQuery(sql)) {
+            int n = rs.getMetaData().getColumnCount();
             while (rs.next()) {
                 StringBuilder sb = new StringBuilder();
                 for (int i = 1; i <= n; i++) {
                     if (i > 1) {
                         sb.append('|');
                     }
-                    sb.append(rs.text(i));
+                    sb.append(rs.getString(i));
                 }
                 rows.add(sb.toString());
             }

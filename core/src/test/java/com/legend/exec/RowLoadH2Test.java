@@ -55,7 +55,7 @@ class RowLoadH2Test {
                 ###Mapping
                 Mapping x::M ( *x::Firm: Relational { ~mainTable [x::DB] FIRM
                     name: [x::DB] FIRM.NAME, since: [x::DB] FIRM.SINCE, size: [x::DB] FIRM.SIZE } )
-                ###Sessions.Session
+                ###Connection
                 RelationalDatabaseConnection x::Conn
                 {
                     store: x::DB;

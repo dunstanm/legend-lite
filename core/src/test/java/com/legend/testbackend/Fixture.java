@@ -89,6 +89,42 @@ public final class Fixture implements AutoCloseable {
         return new Read(sql, List.copyOf(labels), java.util.Collections.unmodifiableList(rows));
     }
 
+    /**
+     * {@code sql}'s answer read by the kinds the test NAMES for its columns, in order: a typed fixture call
+     * ({@link Statements#rows}, the read a plan's declared columns get). For an answer {@link #read(String)} refuses
+     * by name because the database reports a column by a type the raw grid names no Pure type for (DuckDB's HUGEINT
+     * under a SUM, SQLite's NUMERIC under an expression): the test knows what its own statement answers and says so.
+     * A kind is a Pure primitive's name: {@code Integer}, {@code Float}, {@code String} or {@code Boolean}; any
+     * other is refused by name. The columns are labelled by their place ({@code c1}, {@code c2}, ...).
+     */
+    public Read readAs(String sql, String... kinds) {
+        List<ExecutionPlan.Column> declared = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        for (int i = 0; i < kinds.length; i++) {
+            String slot = switch (kinds[i]) {
+                case "Integer" -> "BIGINT";
+                case "Float" -> "DOUBLE";
+                case "String" -> "VARCHAR";
+                case "Boolean" -> "BOOLEAN";
+                default -> throw new IllegalArgumentException("a fixture's typed read names a column Integer, Float,"
+                        + " String or Boolean, never '" + kinds[i] + "'");
+            };
+            labels.add("c" + (i + 1));
+            declared.add(new ExecutionPlan.Column("c" + (i + 1), kinds[i], new ExecutionPlan.Multiplicity(0, 1), slot,
+                    null, null));
+        }
+        List<List<Object>> rows = new ArrayList<>();
+        try (var run = RunScope.enter()) {
+            Statements statements = session.statements();
+            statements.check(target());
+            statements.rows(Unplanned.sql(sql), List.of(), List.of(), declared,
+                    cells -> rows.add(java.util.Collections.unmodifiableList(new ArrayList<>(cells))));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return new Read(sql, List.copyOf(labels), java.util.Collections.unmodifiableList(rows));
+    }
+
     /** {@code sql}'s rows ({@link #read}), each its typed cells. */
     public List<List<Object>> rows(String sql) {
         return read(sql).rows();

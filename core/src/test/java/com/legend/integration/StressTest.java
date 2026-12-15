@@ -28,7 +28,7 @@ class StressTest {
 
     private String withRuntime(String model, String dbName, String mappingName) {
         return model + """
-                ###Sessions.Session
+                ###Connection
                 import test::*;
                 RelationalDatabaseConnection store::Conn { type: DuckDB; specification: DuckDB { }; auth: Test; }
                 ###Runtime

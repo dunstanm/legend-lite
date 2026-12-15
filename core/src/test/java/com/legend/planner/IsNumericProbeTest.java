@@ -36,7 +36,7 @@ class IsNumericProbeTest {
         return """
                 ###Relational
                 Database s::DB ( Table T ( ID INTEGER PRIMARY KEY, S VARCHAR(10) ) )
-                ###Sessions.Session
+                ###Connection
                 RelationalDatabaseConnection s::Conn
                 {
                     store: s::DB;
@@ -69,7 +69,12 @@ class IsNumericProbeTest {
             List<Boolean> got = new ArrayList<>();
             try (Sessions.Session c = TestBackends.of(type).openSession(); Fixture st = Fixture.on(c)) {
                 // the relation an inline row (no fixture written: FixtureWriteCensusTest), each text a literal
-                try (Fixture.Read rs = st.read(sql)) {
+                // the answer's columns named: the row's ID, then one verdict a text (SQLite reports a NULL verdict
+                // as NUMERIC, which the raw grid names no type for)
+                String[] kinds = new String[TEXTS.size() + 2];
+                java.util.Arrays.fill(kinds, "Boolean");
+                kinds[0] = "Integer";
+                try (Fixture.Read rs = st.readAs(sql, kinds)) {
                     rs.next();
                     for (int i = 0; i <= TEXTS.size(); i++) {
                         Object v = rs.value(2 + i);

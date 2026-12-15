@@ -34,7 +34,7 @@ class ContainsOverloadTest {
     private static final String MODEL = """
             ###Relational
             Database m::DB ( Table T ( S VARCHAR(8), I INTEGER ) )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection m::Conn { store: m::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime m::RT { mappings: []; connections: [ m::DB: [ c: m::Conn ] ]; }

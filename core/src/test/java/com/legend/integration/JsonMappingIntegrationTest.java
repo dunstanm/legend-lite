@@ -98,7 +98,7 @@ class JsonMappingIntegrationTest {
             """;
 
     private static final String CONNECTION = """
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection store::TestConnection {
                 type: DuckDB;
                 specification: DuckDB { };

@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * is a closed-vocabulary recognizer, not a typed platform feature.
  * This pin holds the honest current behavior and MUST FLIP when the
  * execution-backed metamodel-classes leg lands (Phase 3a: model
- * Result/Fixture.Read/Row so ANY well-typed expression compiles) — a
+ * Result/ResultSet/Row so ANY well-typed expression compiles) — a
  * green flip here is that leg's acceptance test.
  */
 // step 9's S4 (2026-11-30): the tests over an executeInDb grid are Phase1AuditProgramTest's, on the test runner's list

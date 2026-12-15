@@ -48,7 +48,7 @@ class ClassWritesExecutionTest {
               c::Adult: Relational { ~filter [c::DB]Grown ~mainTable [c::DB]PERSON name: [c::DB]PERSON.NAME }
               c::Employment: Relational { AssociationMapping ( firm: [c::DB]@PersonFirm, employees: [c::DB]@PersonFirm ) }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection c::Conn {
               store: c::DB;
               %s
@@ -88,7 +88,7 @@ class ClassWritesExecutionTest {
               e::Event: Relational { ~mainTable [e::DB]EVENT name: [e::DB]EVENT.NAME,
                 span ( start: [e::DB]EVENT.SPAN_FROM, stop: [e::DB]EVENT.SPAN_TO ) }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection e::Conn {
               store: e::DB;
               %s

@@ -59,7 +59,7 @@ class RenderCsvIntegrationTest extends AbstractDatabaseTest {
             Mapping test::M ( test::Person: Relational { ~mainTable [DB] T_PERSON
                 id: [DB] T_PERSON.ID, name: [DB] T_PERSON.NAME,
                 nick: [DB] T_PERSON.NICK, dob: [DB] T_PERSON.DOB } )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection store::Conn { type: DuckDB;
                 specification: DuckDB { }; auth: Test; }
             ###Runtime

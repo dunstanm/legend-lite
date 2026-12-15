@@ -40,7 +40,7 @@ class TestDoorTest {
             Database x::DB ( Table FIRM (ID INTEGER PRIMARY KEY, NAME VARCHAR(32)) )
             ###Mapping
             Mapping x::M ( *x::Firm: Relational { ~mainTable [x::DB] FIRM name: [x::DB] FIRM.NAME } )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection x::Conn
             {
                 store: x::DB;

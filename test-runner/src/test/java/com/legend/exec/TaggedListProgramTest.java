@@ -51,7 +51,7 @@ class TaggedListProgramTest {
             Database t::DB ( Table P (ID INTEGER PRIMARY KEY, NAME VARCHAR(200), AGE INTEGER) )
             ###Mapping
             Mapping t::M ( *t::Person : Relational { ~mainTable [t::DB] P name: P.NAME, age: P.AGE } )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime t::RT { mappings: [t::M]; connections: [ t::DB: [ c0: t::C ] ]; }

@@ -6,7 +6,6 @@ package com.legend.exec;
 import com.legend.testing.Lean;
 import com.legend.testing.Program;
 import com.legend.database.Databases;
-import com.legend.testbackend.Fixture;
 import com.legend.testbackend.TestBackends;
 import com.legend.testbackend.StorelessRuntime;
 
@@ -36,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * is a closed-vocabulary recognizer, not a typed platform feature.
  * This pin holds the honest current behavior and MUST FLIP when the
  * execution-backed metamodel-classes leg lands (Phase 3a: model
- * Result/Fixture.Read/Row so ANY well-typed expression compiles) — a
+ * Result/ResultSet/Row so ANY well-typed expression compiles) — a
  * green flip here is that leg's acceptance test.
  */
 // step 9's S4 (2026-11-30): split from Phase1AuditTest -- these tests run a test body, so they run through the test runner, on its list

@@ -36,7 +36,7 @@ class TaggedListTest {
             Enum s::Alpha { Z }
             ###Relational
             Database s::DB ( Table T ( ID INTEGER PRIMARY KEY ) )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection s::Conn
             {
                 store: s::DB;

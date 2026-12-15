@@ -33,7 +33,7 @@ class StagedRowsTest {
               Table T (ID INTEGER PRIMARY KEY, NAME VARCHAR(20), AGE INTEGER)
               Table SRC (ID INTEGER, NAME VARCHAR(20), AGE INTEGER)
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection w::Conn {
               store: w::DB;
               %s

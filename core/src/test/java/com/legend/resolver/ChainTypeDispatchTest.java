@@ -1,14 +1,15 @@
 package com.legend.resolver;
 
-import com.legend.exec.Sessions;
-import com.legend.testbackend.Fixture;
 import com.legend.testbackend.TestBackends;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -52,12 +53,12 @@ class ChainTypeDispatchTest {
             Runtime rt::RT { mappings: [rt::M]; }
             """;
 
-    private static Sessions.Session conn;
+    private static Connection conn;
 
     @BeforeAll
     static void setUp() throws SQLException {
-        conn = TestBackends.platform().openSession();
-        try (Fixture st = Fixture.on(conn)) {
+        conn = TestBackends.platform().open();
+        try (Statement st = conn.createStatement()) {
             st.execute("CREATE TABLE CAR(ID INTEGER, NAME VARCHAR, ENGINE VARCHAR)");
             st.execute("INSERT INTO CAR VALUES (1,'Sedan','V8'),(3,'Hatch','electric')");
             st.execute("CREATE TABLE BIKE(ID INTEGER, NAME VARCHAR, GEARS INTEGER)");
@@ -78,10 +79,10 @@ class ChainTypeDispatchTest {
 
     private static List<String> rows(String chain) throws SQLException {
         List<String> out = new ArrayList<>();
-        try (Fixture st = Fixture.on(conn);
-             Fixture.Read rs = st.read(sqlOf(chain))) {
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(sqlOf(chain))) {
             while (rs.next()) {
-                out.add(rs.text(1));
+                out.add(rs.getString(1));
             }
         }
         return out;

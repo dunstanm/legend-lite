@@ -87,7 +87,7 @@ class UnionTargetLeanJoinTest {
                     lastName: [ul::db]P2.LAST
                 }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection ul::conn { type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime ul::rt { mappings: [ ul::m ]; connections: [ ul::db: [ environment: ul::conn ] ]; }

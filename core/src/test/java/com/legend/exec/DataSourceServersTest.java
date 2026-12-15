@@ -82,7 +82,8 @@ class DataSourceServersTest {
         for (DatabaseType type : java.util.List.of(DatabaseType.MariaDB, DatabaseType.MySQL, DatabaseType.Trino,
                 DatabaseType.ClickHouse)) {
             try (Sessions.Session c = TestBackends.of(type).openSession()) {
-                com.legend.integration.JsonPayloadFormsTest.assertReadsBack(type, c);
+                com.legend.integration.JsonPayloadFormsTest.assertReadsBack(type,
+                        com.legend.testbackend.TestSessions.connectionOf(c));
             }
         }
     }
@@ -147,7 +148,7 @@ class DataSourceServersTest {
         String model = """
                 ###Relational
                 Database s::DB ( Table IDENTS ( ID INTEGER PRIMARY KEY, "a\\\\b" INTEGER, "e\\\\" INTEGER ) )
-                ###Sessions.Session
+                ###Connection
                 RelationalDatabaseConnection s::Conn { store: s::DB; %s }
                 ###Runtime
                 Runtime s::RT { mappings: [ ]; connections: [ s::DB: [ c1: s::Conn ] ]; }

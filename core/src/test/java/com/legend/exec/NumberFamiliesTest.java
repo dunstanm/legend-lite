@@ -37,7 +37,7 @@ class NumberFamiliesTest {
             Mapping p::M ( p::Party: Relational { ~mainTable [p::DB] PARTY id: PARTY.ID, amount: PARTY.AMOUNT,
                 ratio: PARTY.RATIO }
               p::Loose: Relational { ~mainTable [p::DB] PARTY n: PARTY.ID, k: PARTY.AMOUNT, m: PARTY.RATIO } )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection p::C { store: p::DB; type: %s;
                 specification: LocalH2 {
                     testDataSetupCSV: 'default\\nPARTY\\nID,AMOUNT,RATIO\\n1,1.00,1.0\\n2,2.50,2.5\\n'; };

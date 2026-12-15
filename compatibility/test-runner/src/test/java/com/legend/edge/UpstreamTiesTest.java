@@ -58,7 +58,7 @@ class UpstreamTiesTest {
             function u::amongFloats(a: Number[1]): Boolean[1] { $a->in([0.0, 1.0]) }
             ###Relational
             Database s::DB ( Table T ( ID INTEGER PRIMARY KEY, I INTEGER, F FLOAT ) )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection s::Conn
             {
                 store: s::DB;
@@ -402,7 +402,7 @@ class UpstreamTiesTest {
             Database s::DB ( Table T ( ID INTEGER PRIMARY KEY, I INTEGER, F FLOAT ) )
             ###Mapping
             Mapping u::M ( u::Loose: Relational { ~mainTable [s::DB] T n: T.I, m: T.F } )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection s::Conn { store: s::DB; type: %s; specification: LocalH2 { };
                 auth: DefaultH2; }
             ###Runtime
@@ -529,7 +529,7 @@ class UpstreamTiesTest {
                 m::One: Relational { ~primaryKey ( [m::DB]TH.K1 ) ~mainTable [m::DB]TH
                     k1: [m::DB]TH.K1, label: [m::DB]TH.LABEL }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection m::Conn
             {
                 store: m::DB;

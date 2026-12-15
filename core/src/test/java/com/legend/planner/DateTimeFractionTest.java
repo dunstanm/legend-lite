@@ -36,7 +36,7 @@ class DateTimeFractionTest {
         return """
                 ###Relational
                 Database s::DB ( Table T ( ID INTEGER PRIMARY KEY, TS TIMESTAMP ) )
-                ###Sessions.Session
+                ###Connection
                 RelationalDatabaseConnection s::Conn
                 {
                     store: s::DB;
@@ -151,7 +151,7 @@ class DateTimeFractionTest {
         String model = """
                 ###Relational
                 Database s::DB ( Table T ( ID INTEGER PRIMARY KEY, TS TIMESTAMP ) )
-                ###Sessions.Session
+                ###Connection
                 RelationalDatabaseConnection s::Conn
                 {
                     store: s::DB;

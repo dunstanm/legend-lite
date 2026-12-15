@@ -35,7 +35,7 @@ class OutputMatrixTest {
     private static final String MODEL = """
             ###Relational
             Database s::DB ( Table T ( ID INTEGER PRIMARY KEY ) )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection s::Conn
             {
                 store: s::DB;

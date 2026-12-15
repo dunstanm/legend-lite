@@ -157,7 +157,7 @@ class M2M2RTabularTest {
                 }
             )
 
-            ###Sessions.Session
+            ###Connection
             import model::*;
             import store::*;
             import test::*;

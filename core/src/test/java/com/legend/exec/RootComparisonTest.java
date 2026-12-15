@@ -32,7 +32,7 @@ class RootComparisonTest {
             Database p::DB ( Table PARTY (ID INTEGER PRIMARY KEY, NAME VARCHAR(64)) )
             ###Mapping
             Mapping p::M ( p::Party: Relational { ~mainTable [p::DB] PARTY id: PARTY.ID, name: PARTY.NAME } )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection p::C { store: p::DB; type: %s;
                 specification: LocalH2 {
                     testDataSetupCSV: 'default\\nPARTY\\nID,NAME\\n1,Meridian\\n'; };

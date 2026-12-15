@@ -37,7 +37,7 @@ class PureMeaningPostgresTest {
                 "###Pure\nClass t::Schema { name: String[1]; }",
                 "###Mapping\nMapping t::M ( t::Schema: Relational { ~mainTable [t::DB]information_schema.schemata"
                         + " name: [t::DB]information_schema.schemata.schema_name } )",
-                "###Sessions.Session\nRelationalDatabaseConnection t::Conn { store: t::DB; " + postgres.connectionBody() + " }",
+                "###Connection\nRelationalDatabaseConnection t::Conn { store: t::DB; " + postgres.connectionBody() + " }",
                 "###Runtime\nRuntime t::RT { mappings: [t::M]; connections: [ t::DB: [ c1: t::Conn ] ]; }",
                 "");
     }

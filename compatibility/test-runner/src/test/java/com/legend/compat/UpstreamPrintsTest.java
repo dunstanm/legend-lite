@@ -57,7 +57,7 @@ class UpstreamPrintsTest {
         run(marked, c, new RawLedger.Recorder());
     }
 
-    /** {@link #run(com.legend.TypedQuery, Sessions.Session)}, every statement the run sends recorded by
+    /** {@link #run(com.legend.TypedQuery, com.legend.exec.Sessions.Session)}, every statement the run sends recorded by
      *  {@code sent}. */
     private static void run(com.legend.TypedQuery marked, Sessions.Session c, RawLedger.Recorder sent) {
         com.legend.testdoor.TestExecution.runProgram(marked, com.legend.testbackend.StorelessRuntime.RUNTIME,

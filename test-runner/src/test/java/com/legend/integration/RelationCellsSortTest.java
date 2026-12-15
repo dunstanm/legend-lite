@@ -38,7 +38,7 @@ class RelationCellsSortTest {
             Mapping m::M (
               m::Trade: Relational { ~mainTable [s::DB] T id: T.ID, date: T.D }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection s::C { store: s::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime m::RT { mappings: [m::M]; connections: [ s::DB: [ c0: s::C ] ]; }

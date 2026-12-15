@@ -307,7 +307,7 @@ class SQLiteIntegrationTest extends AbstractDatabaseTest {
                     model::Adult.all()->filter({p | $p.age >= 18})
                 }
 
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -385,7 +385,7 @@ class SQLiteIntegrationTest extends AbstractDatabaseTest {
                     model::Worker.all()->project([{w | $w.dept}, {w | $w.salary}], ['department', 'sal'])
                 }
 
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;

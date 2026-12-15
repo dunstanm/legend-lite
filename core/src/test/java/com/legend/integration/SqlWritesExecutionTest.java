@@ -30,7 +30,7 @@ class SqlWritesExecutionTest {
               Table ITEM (ID INTEGER PRIMARY KEY, NAME VARCHAR(20), QTY INTEGER)
               Table NOTE (ID INTEGER, TEXT VARCHAR(20))
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection w::Conn {
               store: w::DB;
               %s

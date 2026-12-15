@@ -55,7 +55,7 @@ class RelationalMappingCompositionTest {
                 import test::*;
 
 
-                ###Sessions.Session
+                ###Connection
                 import test::*;
                 RelationalDatabaseConnection store::Conn { type: DuckDB; specification: DuckDB { }; auth: Test; }
                 ###Runtime

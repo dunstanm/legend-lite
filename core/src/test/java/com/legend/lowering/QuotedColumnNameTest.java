@@ -46,7 +46,7 @@ class QuotedColumnNameTest {
                     plain VARCHAR(32)
                 )
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection local::Conn
             { type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime

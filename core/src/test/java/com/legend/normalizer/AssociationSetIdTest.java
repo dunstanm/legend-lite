@@ -44,7 +44,7 @@ class AssociationSetIdTest {
                 AssociationMapping ( b[a, b2]: [db::DB]@AB2 )
               }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection db::DBDuckDB { store: db::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime my::RT { mappings: [my::M]; connections: [ db::DB: [ c0: db::DBDuckDB ] ]; }

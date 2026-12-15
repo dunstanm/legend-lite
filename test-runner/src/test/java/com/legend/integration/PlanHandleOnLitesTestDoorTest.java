@@ -42,7 +42,7 @@ class PlanHandleOnLitesTestDoorTest {
             ###Mapping
             Mapping model::EmployeeMapping
             ( model::Employee: Relational { ~mainTable [store::EmployeeDb] T_EMPLOYEE name: T_EMPLOYEE.NAME } )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection store::C { store: store::EmployeeDb; type: %s;
                 specification: LocalH2 {
                     testDataSetupCSV: 'default\\nT_EMPLOYEE\\nID,NAME\\n1,Ann\\n2,Bob\\n'; };

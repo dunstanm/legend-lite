@@ -49,7 +49,7 @@ class RunTimeComparisonTest {
             Database p::DB ( Table PARTY (ID INTEGER PRIMARY KEY, RATIO DOUBLE) )
             ###Mapping
             Mapping p::M ( p::Party: Relational { ~mainTable [p::DB] PARTY id: PARTY.ID, ratio: PARTY.RATIO } )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection p::C { store: p::DB; type: %s;
                 specification: LocalH2 {
                     testDataSetupCSV: 'default\\nPARTY\\nID,RATIO\\n1,1.0\\n2,2.5\\n'; };

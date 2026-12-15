@@ -43,7 +43,7 @@ class FrameBoundaryTest {
             Database s::DB ( Table T ( ID INTEGER PRIMARY KEY, NAME VARCHAR(32) ) )
             ###Mapping
             Mapping m::M ( m::P: Relational { ~mainTable [s::DB] T id: T.ID, name: T.NAME } )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection s::C { store: s::DB; type: %s; specification: LocalH2 {
                 testDataSetupSqls: ['CREATE TABLE T (ID INTEGER PRIMARY KEY, NAME VARCHAR(32))',
                     'INSERT INTO T VALUES (1, \\'a\\')']; }; auth: DefaultH2; }

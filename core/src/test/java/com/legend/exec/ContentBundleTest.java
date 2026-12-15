@@ -31,7 +31,7 @@ class ContentBundleTest {
             Class store::Marker {}
             ###Relational
             Database store::Db ( Table T_X (id INTEGER PRIMARY KEY) )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection store::Conn
             {
                 store: store::Db;

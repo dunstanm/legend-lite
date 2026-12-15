@@ -73,7 +73,7 @@ class IsDistinctByTreeIntegrationTest {
                     employees: [store::DB] @FirmPerson
                 }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection store::Conn { type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime test::RT { mappings: [ test::M ]; connections: [ store::DB: [ environment: store::Conn ] ]; }

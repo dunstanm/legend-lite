@@ -85,7 +85,7 @@ class RoutedEquiJoinTest {
             + "  x::OpToTy: Relational { AssociationMapping (\n" + pairs() + "\n  ) }\n"
             + """
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection x::DBDuckDB { store: x::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime x::RT { mappings: [x::M]; connections: [ x::DB: [ c0: x::DBDuckDB ] ]; }

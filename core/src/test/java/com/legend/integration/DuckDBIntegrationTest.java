@@ -805,7 +805,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 
                     model::Emp_Dept_MC: Relational { AssociationMapping ( emp: [store::McDb]@Emp_Dept_MC, dept: [store::McDb]@Emp_Dept_MC ) }
 )
-###Sessions.Session
+###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -872,7 +872,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 
                     model::Emp_Dept_MC2: Relational { AssociationMapping ( emp: [store::McDbSecond]@Emp_Dept_MC2, dept: [store::McDbSecond]@Emp_Dept_MC2 ) }
 )
-###Sessions.Session
+###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -997,7 +997,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import test::*;
                 Mapping model::EmpMap ( Emp: Relational { ~mainTable [EmpDb] T_EMP dept: [EmpDb] T_EMP.DEPT, sal: [EmpDb] T_EMP.SAL } )
 
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -1061,7 +1061,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::EmpMap ( Emp: Relational { ~mainTable [EmpDb] T_EMP dept: [EmpDb] T_EMP.DEPT, sal: [EmpDb] T_EMP.SAL } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -1107,7 +1107,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import test::*;
                 Mapping model::EmpMap ( Emp: Relational { ~mainTable [EmpDb] T_EMP name: [EmpDb] T_EMP.NAME, sal: [EmpDb] T_EMP.SAL } )
 
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -1180,7 +1180,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import test::*;
                 Mapping model::EmpMap ( Emp: Relational { ~mainTable [EmpDb] T_EMP name: [EmpDb] T_EMP.NAME, sal: [EmpDb] T_EMP.SAL } )
 
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -1257,7 +1257,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                     model::Adult.all()->filter({p | $p.age >= 18})
                 }
 
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -1335,7 +1335,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                     model::Worker.all()->project([{w | $w.dept}, {w | $w.salary}], ['department', 'sal'])
                 }
 
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -1444,7 +1444,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::ItemMap ( Item: Relational { ~mainTable [ItemDb] T_ITEMS category: [ItemDb] T_ITEMS.CATEGORY, value: [ItemDb] T_ITEMS.VALUE } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -1523,7 +1523,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                     Table T_ACTIVE_USERS ( ID INTEGER, NAME VARCHAR(100) )
                     Table T_INACTIVE_USERS ( ID INTEGER, NAME VARCHAR(100) )
                 )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -1591,7 +1591,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import test::*;
                 Mapping model::StatsMap ( Stats: Relational { ~mainTable [StatsDb] T_STATS dept: [StatsDb] T_STATS.DEPT, sal: [StatsDb] T_STATS.SAL } )
 
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -1663,7 +1663,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import test::*;
                 Mapping model::VarMap ( Var: Relational { ~mainTable [VarDb] T_VAR dept: [VarDb] T_VAR.DEPT, sal: [VarDb] T_VAR.SAL } )
 
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -1713,7 +1713,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import test::*;
                 Mapping model::MedMap ( Med: Relational { ~mainTable [MedDb] T_MED dept: [MedDb] T_MED.DEPT, sal: [MedDb] T_MED.SAL } )
 
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -1761,7 +1761,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::StdSampMap ( StdSamp: Relational { ~mainTable [StdSampDb] T_STDDEV_SAMP dept: [StdSampDb] T_STDDEV_SAMP.DEPT, sal: [StdSampDb] T_STDDEV_SAMP.SAL } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -1807,7 +1807,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::StdPopMap ( StdPop: Relational { ~mainTable [StdPopDb] T_STDDEV_POP dept: [StdPopDb] T_STDDEV_POP.DEPT, sal: [StdPopDb] T_STDDEV_POP.SAL } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -1854,7 +1854,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::VarSampMap ( VarSamp: Relational { ~mainTable [VarSampDb] T_VAR_SAMP dept: [VarSampDb] T_VAR_SAMP.DEPT, sal: [VarSampDb] T_VAR_SAMP.SAL } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -1900,7 +1900,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::VarPopMap ( VarPop: Relational { ~mainTable [VarPopDb] T_VAR_POP dept: [VarPopDb] T_VAR_POP.DEPT, sal: [VarPopDb] T_VAR_POP.SAL } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -1948,7 +1948,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::CorrMap ( Corr: Relational { ~mainTable [CorrDb] T_CORR dept: [CorrDb] T_CORR.DEPT, sal: [CorrDb] T_CORR.SAL, years: [CorrDb] T_CORR.YEARS } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -2000,7 +2000,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::CovarSampMap ( CovarSamp: Relational { ~mainTable [CovarSampDb] T_COVAR_SAMP dept: [CovarSampDb] T_COVAR_SAMP.DEPT, sal: [CovarSampDb] T_COVAR_SAMP.SAL, years: [CovarSampDb] T_COVAR_SAMP.YEARS } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -2051,7 +2051,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::CovarPopMap ( CovarPop: Relational { ~mainTable [CovarPopDb] T_COVAR_POP dept: [CovarPopDb] T_COVAR_POP.DEPT, sal: [CovarPopDb] T_COVAR_POP.SAL, years: [CovarPopDb] T_COVAR_POP.YEARS } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -2105,7 +2105,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::PctMap ( PctEmployee: Relational { ~mainTable [PctDb] T_PERCENTILE dept: [PctDb] T_PERCENTILE.DEPT, sal: [PctDb] T_PERCENTILE.SAL } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -2164,7 +2164,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::DiscMap ( DiscEmployee: Relational { ~mainTable [DiscDb] T_PERCENTILE_DISC dept: [DiscDb] T_PERCENTILE_DISC.DEPT, sal: [DiscDb] T_PERCENTILE_DISC.SAL } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -2216,7 +2216,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::DateMap ( DatePerson: Relational { ~mainTable [DateDb] T_DATE_TEST name: [DateDb] T_DATE_TEST.NAME, birthDate: [DateDb] T_DATE_TEST.BIRTH_DATE } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -2287,7 +2287,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::TimeMap ( TimeEvent: Relational { ~mainTable [TimeDb] T_TIME_TEST name: [TimeDb] T_TIME_TEST.NAME, eventTime: [TimeDb] T_TIME_TEST.EVENT_TIME } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -2352,7 +2352,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::QuarterMap ( Sale: Relational { ~mainTable [QuarterDb] T_QUARTER_TEST saleDate: [QuarterDb] T_QUARTER_TEST.SALE_DATE, amount: [QuarterDb] T_QUARTER_TEST.AMOUNT } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -2407,7 +2407,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::DowMap ( Event: Relational { ~mainTable [DowDb] T_DOW_TEST eventDate: [DowDb] T_DOW_TEST.EVENT_DATE } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -2465,7 +2465,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::WeekMap ( WeekEvent: Relational { ~mainTable [WeekDb] T_WEEK_TEST eventDate: [WeekDb] T_WEEK_TEST.EVENT_DATE } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -2517,7 +2517,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::DateTimeMap ( User: Relational { ~mainTable [DateTimeDb] T_DATETIME_TEST name: [DateTimeDb] T_DATETIME_TEST.NAME, birthDate: [DateTimeDb] T_DATETIME_TEST.BIRTH_DATE, lastLogin: [DateTimeDb] T_DATETIME_TEST.LAST_LOGIN } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -2576,7 +2576,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::NowMap ( TestRecord: Relational { ~mainTable [NowDb] T_NOW_TEST name: [NowDb] T_NOW_TEST.NAME } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -2628,7 +2628,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::FirstDayMap ( EventRecord: Relational { ~mainTable [FirstDayDb] T_FIRST_DAY_TEST eventDate: [FirstDayDb] T_FIRST_DAY_TEST.EVENT_DATE } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -2679,7 +2679,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::TruncMap ( TruncRecord: Relational { ~mainTable [TruncDb] T_TRUNC_TEST eventDate: [TruncDb] T_TRUNC_TEST.EVENT_DATE } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -2730,7 +2730,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::DateDiffMap ( DateRange: Relational { ~mainTable [DateDiffDb] T_DATE_DIFF_TEST startDate: [DateDiffDb] T_DATE_DIFF_TEST.START_DATE, endDate: [DateDiffDb] T_DATE_DIFF_TEST.END_DATE } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -2781,7 +2781,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::AdjustMap ( AdjustRecord: Relational { ~mainTable [AdjustDb] T_ADJUST_TEST baseDate: [AdjustDb] T_ADJUST_TEST.BASE_DATE } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -2832,7 +2832,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::AdjustMethodMap ( AdjustMethodRecord: Relational { ~mainTable [AdjustMethodDb] T_ADJUST_METHOD_TEST baseDate: [AdjustMethodDb] T_ADJUST_METHOD_TEST.BASE_DATE } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -3008,7 +3008,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::EpochMap ( EpochRecord: Relational { ~mainTable [EpochDb] T_EPOCH_TEST eventDate: [EpochDb] T_EPOCH_TEST.EVENT_DATE } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -3055,7 +3055,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::FromEpochMap ( FromEpochRecord: Relational { ~mainTable [FromEpochDb] T_FROM_EPOCH_TEST epochSeconds: [FromEpochDb] T_FROM_EPOCH_TEST.EPOCH_SECONDS } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -3104,7 +3104,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::DateCompareMap ( DateCompareRecord: Relational { ~mainTable [DateCompareDb] T_DATE_COMPARE date1: [DateCompareDb] T_DATE_COMPARE.DATE1, date2: [DateCompareDb] T_DATE_COMPARE.DATE2 } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -3151,7 +3151,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::AfterBeforeMap ( AfterBeforeRecord: Relational { ~mainTable [AfterBeforeDb] T_AFTER_BEFORE date1: [AfterBeforeDb] T_AFTER_BEFORE.DATE1, date2: [AfterBeforeDb] T_AFTER_BEFORE.DATE2 } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -3204,7 +3204,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::OnOrMap ( OnOrRecord: Relational { ~mainTable [OnOrDb] T_ON_OR date1: [OnOrDb] T_ON_OR.DATE1, date2: [OnOrDb] T_ON_OR.DATE2 } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -3253,7 +3253,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::DatePartMap ( DatePartRecord: Relational { ~mainTable [DatePartDb] T_DATEPART eventTime: [DatePartDb] T_DATEPART.EVENT_TIME } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -3300,7 +3300,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::FirstHourMap ( FirstHourRecord: Relational { ~mainTable [FirstHourDb] T_FIRST_HOUR eventTime: [FirstHourDb] T_FIRST_HOUR.EVENT_TIME } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -3349,7 +3349,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::TimeBucketMap ( TimeBucketRecord: Relational { ~mainTable [TimeBucketDb] T_TIMEBUCKET eventTime: [TimeBucketDb] T_TIMEBUCKET.EVENT_TIME } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -3403,7 +3403,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::DayBucketMap ( DayBucketRecord: Relational { ~mainTable [DayBucketDb] T_TIMEBUCKET_DAYS eventDate: [DayBucketDb] T_TIMEBUCKET_DAYS.EVENT_DATE } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -3454,7 +3454,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::MonthMap ( MonthRecord: Relational { ~mainTable [MonthDb] T_MONTH eventDate: [MonthDb] T_MONTH.EVENT_DATE } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -3505,7 +3505,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::QuarterMap ( QuarterRecord: Relational { ~mainTable [QuarterDb] T_QUARTER eventDate: [QuarterDb] T_QUARTER.EVENT_DATE } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -3555,7 +3555,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::MinMaxMap ( MinMaxRecord: Relational { ~mainTable [MinMaxDb] T_MINMAX_DATE date1: [MinMaxDb] T_MINMAX_DATE.DATE1, date2: [MinMaxDb] T_MINMAX_DATE.DATE2 } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -3632,7 +3632,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::DowMap ( DowRecord: Relational { ~mainTable [DowDb] T_DOW eventDate: [DowDb] T_DOW.EVENT_DATE } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -3683,7 +3683,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::DoyMap ( DoyRecord: Relational { ~mainTable [DoyDb] T_DOY eventDate: [DoyDb] T_DOY.EVENT_DATE } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -3728,7 +3728,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::DummyMap ( Dummy: Relational { ~mainTable [DummyDb] T_DUMMY name: [DummyDb] T_DUMMY.NAME } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -3766,7 +3766,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::DummyMap ( Dummy: Relational { ~mainTable [DummyDb] T_DUMMY name: [DummyDb] T_DUMMY.NAME } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -3803,7 +3803,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::DummyMap ( Dummy: Relational { ~mainTable [DummyDb] T_DUMMY name: [DummyDb] T_DUMMY.NAME } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -3841,7 +3841,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::DummyMap ( Dummy: Relational { ~mainTable [DummyDb] T_DUMMY name: [DummyDb] T_DUMMY.NAME } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -3878,7 +3878,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::DummyMap ( Dummy: Relational { ~mainTable [DummyDb] T_DUMMY name: [DummyDb] T_DUMMY.NAME } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -3915,7 +3915,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::DummyMap ( Dummy: Relational { ~mainTable [DummyDb] T_DUMMY name: [DummyDb] T_DUMMY.NAME } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -3952,7 +3952,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::DummyMap ( Dummy: Relational { ~mainTable [DummyDb] T_DUMMY name: [DummyDb] T_DUMMY.NAME } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -3989,7 +3989,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::DummyMap ( Dummy: Relational { ~mainTable [DummyDb] T_DUMMY name: [DummyDb] T_DUMMY.NAME } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -4029,7 +4029,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::DummyMap ( Dummy: Relational { ~mainTable [DummyDb] T_DUMMY name: [DummyDb] T_DUMMY.NAME } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -4066,7 +4066,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::DummyMap ( Dummy: Relational { ~mainTable [DummyDb] T_DUMMY name: [DummyDb] T_DUMMY.NAME } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -4103,7 +4103,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::DummyMap ( Dummy: Relational { ~mainTable [DummyDb] T_DUMMY name: [DummyDb] T_DUMMY.NAME } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -4140,7 +4140,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::DummyMap ( Dummy: Relational { ~mainTable [DummyDb] T_DUMMY name: [DummyDb] T_DUMMY.NAME } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -4178,7 +4178,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                 import store::*;
                 import test::*;
                 Mapping model::DummyMap ( Dummy: Relational { ~mainTable [DummyDb] T_DUMMY name: [DummyDb] T_DUMMY.NAME } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -4240,7 +4240,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                     name: [EmpDb] T_EMPLOYEE.NAME,
                     hireDate: [EmpDb] T_EMPLOYEE.HIRE_DATE
                 } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -4305,7 +4305,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                     name: [EmpDb] T_EMPLOYEE.NAME,
                     hireDate: [EmpDb] T_EMPLOYEE.HIRE_DATE
                 } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -4351,7 +4351,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
         String pureSource = """
                 ###Relational
                 Database store::EventDb ( Table T_EVENTS ( ID INTEGER, EVENT_NAME VARCHAR(100), EVENT_DATE DATE ) )
-                ###Sessions.Session
+                ###Connection
                 import store::*;
                 import test::*;
                 RelationalDatabaseConnection store::TestConn { type: DuckDB; specification: DuckDB { }; auth: Test; }
@@ -4414,7 +4414,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                     title: [ApptDb] T_APPOINTMENTS.TITLE,
                     scheduledAt: [ApptDb] T_APPOINTMENTS.SCHEDULED_AT
                 } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;
@@ -4480,7 +4480,7 @@ class DuckDBIntegrationTest extends AbstractDatabaseTest {
                     title: [ApptDb] T_APPOINTMENTS.TITLE,
                     scheduledAt: [ApptDb] T_APPOINTMENTS.SCHEDULED_AT
                 } )
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;

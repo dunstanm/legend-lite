@@ -44,7 +44,7 @@ class AssociationViewJoinTest {
                 AssociationMapping ( b: [db::DB]@AB_J )
               }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection db::DBDuckDB { store: db::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime my::RT { mappings: [my::M]; connections: [ db::DB: [ c0: db::DBDuckDB ] ]; }

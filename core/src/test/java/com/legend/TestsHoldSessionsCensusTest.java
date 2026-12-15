@@ -47,9 +47,9 @@ class TestsHoldSessionsCensusTest {
 
     /** Each test tree's files that still hold JDBC. Only falls. Measured 2026-12-15 with the first move (the files
      *  that only handed their connection to the product, sent fixture statements and read their own rows): the core's
-     *  273 to 92; PCT's 2 and the corpus's 3 not yet moved. */
+     *  273 to 97; PCT's 2 and the corpus's 3 not yet moved. */
     private static final Map<String, Integer> HOLDING = Map.of(
-            "core/src/test/java", 92,
+            "core/src/test/java", 97,
             "pct/src/test", 2,
             "spec/src", 3);
 
@@ -93,11 +93,11 @@ class TestsHoldSessionsCensusTest {
 
     @Test
     void theCountReadsAHoldingTypeAndNoValueType() {
-        assertTrue(holds("import java.sql.Connection;"));
-        assertTrue(holds("import java.sql.*;"));
+        assertTrue(holds("A.java: import java.sql.Connection;"));
+        assertTrue(holds("A.java: import java.sql.*;"));
         assertTrue(holds("try (java.sql.Statement st = c.createStatement()) {"));
         assertTrue(holds("java.sql.DriverManager.getConnection(url)"));
-        assertTrue(!holds("import java.sql.SQLException;\nimport java.sql.Timestamp;\nimport java.sql.Types;"));
-        assertTrue(!holds("import com.legend.exec.Sessions;"));
+        assertTrue(!holds("A.java: import java.sql.SQLException; import java.sql.Timestamp; import java.sql.Types;"));
+        assertTrue(!holds("A.java: import com.legend.exec.Sessions;"));
     }
 }

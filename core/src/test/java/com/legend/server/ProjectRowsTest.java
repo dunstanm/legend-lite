@@ -37,7 +37,7 @@ class ProjectRowsTest {
                 name: [proj::PartyDB] PARTY.PARTY.NAME
               }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection proj::Conn { store: proj::PartyDB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime proj::RT { mappings: [ proj::PartyMapping ]; connections: [ proj::PartyDB: [ db: proj::Conn ] ]; }
@@ -68,11 +68,11 @@ class ProjectRowsTest {
     /** The project's connection, and the same connection on an in-memory database its opener names (legend-engine's
      *  test specification). */
     private static final String HELD = """
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection proj::Conn { store: proj::PartyDB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             """;
     private static final String OPENER_NAMED = """
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection proj::Conn { store: proj::PartyDB; type: H2; specification: LocalH2 { }; auth: DefaultH2; }
             """;
 
@@ -95,7 +95,7 @@ class ProjectRowsTest {
      *  (the M1 correctness audit's C1, 2026-11-09: since L2 the connection no longer carried the test data, and the
      *  server's key named the project alone). */
     private static final String WITH_U = """
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection proj::Conn { store: proj::PartyDB; type: H2; specification: LocalH2 { testDataSetupSqls: ['create table if not exists PARTY.U(ID INT)', 'delete from PARTY.U', 'insert into PARTY.U values (7)']; }; auth: DefaultH2; }
             """;
 

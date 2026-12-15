@@ -69,7 +69,7 @@ class WindowFunctionTest {
                 }
             )
 
-            ###Sessions.Session
+            ###Connection
             import model::*;
             import store::*;
             import test::*;

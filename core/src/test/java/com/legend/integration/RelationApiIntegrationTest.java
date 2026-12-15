@@ -338,7 +338,7 @@ class RelationApiIntegrationTest extends AbstractDatabaseTest {
                     """;
 
             try (Fixture stmt = Fixture.on(connection);
-                    Fixture.Read rs = stmt.read(sql)) {
+                    Fixture.Read rs = stmt.readAs(sql, "String", "Integer")) {
 
                 assertTrue(rs.next());
                 assertEquals("Engineering", rs.text(1));
@@ -838,7 +838,7 @@ class RelationApiIntegrationTest extends AbstractDatabaseTest {
                     """;
 
             try (Fixture stmt = Fixture.on(connection);
-                    Fixture.Read rs = stmt.read(sql)) {
+                    Fixture.Read rs = stmt.readAs(sql, "String", "Integer", "Integer")) {
 
                 // All East rows should have total = 450 (100 + 150 + 200)
                 assertTrue(rs.next());
@@ -873,7 +873,7 @@ class RelationApiIntegrationTest extends AbstractDatabaseTest {
                     """;
 
             try (Fixture stmt = Fixture.on(connection);
-                    Fixture.Read rs = stmt.read(sql)) {
+                    Fixture.Read rs = stmt.readAs(sql, "String", "Integer", "Integer")) {
 
                 assertTrue(rs.next());
                 assertEquals("East", rs.text(1));

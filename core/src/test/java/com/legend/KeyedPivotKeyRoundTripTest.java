@@ -32,7 +32,7 @@ class KeyedPivotKeyRoundTripTest {
     private static final String MODEL = """
             ###Relational
             Database local::DB ( Table T ( K %s, V INTEGER ) )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection local::Conn
             %s
             ###Runtime

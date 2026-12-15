@@ -72,7 +72,7 @@ class JsonM2MIntegrationTest {
             (
             )
 
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection store::TestConnection
             {
                 type: DuckDB;

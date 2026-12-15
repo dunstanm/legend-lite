@@ -360,7 +360,7 @@ class JoinTortureTest {
         assertTrue(exec(sql).size() >= 3, "executes with a wrapped composite right side");
     }
 
-    /** Column labels from Fixture.Read metadata — value-only asserts miss label bugs. */
+    /** Column labels from ResultSet metadata — value-only asserts miss label bugs. */
     private List<String> labels(String sql) {
         try (Fixture st = Fixture.on(conn);
              Fixture.Read rs = st.read(sql)) {

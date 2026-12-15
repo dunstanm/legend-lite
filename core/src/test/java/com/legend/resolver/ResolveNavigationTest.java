@@ -57,7 +57,7 @@ class ResolveNavigationTest {
               m::Emp: Relational { AssociationMapping ( employer: [s::DB] @PF ) }
               m::Mgr: Relational { AssociationMapping ( boss: [s::DB] @PB ) }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection s::DBDuckDB { store: s::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime m::RT { mappings: [m::M]; connections: [ s::DB: [ c0: s::DBDuckDB ] ]; }
@@ -95,9 +95,12 @@ class ResolveNavigationTest {
         return ResolvedSql.of(MODEL, query, "m::RT");
     }
 
-    private List<String> exec(String sql) {
+    /** {@code sql}'s rows; {@code kinds} names its columns' kinds where the database's report names none the raw
+     *  grid reads (a sum is DuckDB's HUGEINT). */
+    private List<String> exec(String sql, String... kinds) {
         List<String> rows = new ArrayList<>();
-        try (Fixture st = Fixture.on(conn); Fixture.Read rs = st.read(sql)) {
+        try (Fixture st = Fixture.on(conn);
+                Fixture.Read rs = kinds.length == 0 ? st.read(sql) : st.readAs(sql, kinds)) {
             int n = rs.columns().size();
             while (rs.next()) {
                 StringBuilder b = new StringBuilder();
@@ -245,7 +248,7 @@ class ResolveNavigationTest {
               *m::P: Relational { ~mainTable [s::DB] P name: P.NAME }
               *m::E: Relational { ~mainTable [s::DB] E orgName: @EO | O.ONAME }
               m::PE: Relational { AssociationMapping ( emp: [s::DB] @PE ) } )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection s::DBDuckDB { store: s::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime m::RT { mappings: [m::M]; connections: [ s::DB: [ c0: s::DBDuckDB ] ]; }
@@ -278,7 +281,7 @@ class ResolveNavigationTest {
             Mapping m::M (
               *m::P: Relational { ~mainTable [s::DB] P name: P.NAME, firm: [s::DB] @PF }
               *m::F: Relational { ~mainTable [s::DB] F legal: F.LEGAL } )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection s::DBDuckDB { store: s::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime m::RT { mappings: [m::M]; connections: [ s::DB: [ c0: s::DBDuckDB ] ]; }
@@ -459,7 +462,7 @@ class ResolveNavigationTest {
         // ACME partition {Ann, Cat} sums name lengths 3+3; Bob's NULL
         // employer is its own partition (SQL PARTITION BY null-group)
         assertEquals(List.of("Ann|6", "Bob|3", "Cat|6"),
-                exec(sql).stream().sorted().toList());
+                exec(sql, "String", "Integer").stream().sorted().toList());
     }
 
     @Test

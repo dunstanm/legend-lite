@@ -41,7 +41,7 @@ class EmptySideEqualityTest {
             Database p::DB ( Table OPT (ID INTEGER PRIMARY KEY, NICK VARCHAR(20), N INTEGER) )
             ###Mapping
             Mapping p::M ( p::O: Relational { ~mainTable [p::DB] OPT id: OPT.ID, nick: OPT.NICK, n: OPT.N } )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection p::C { store: p::DB; type: %s;
                 specification: LocalH2 { testDataSetupCSV: 'default\\nOPT\\nID,NICK,N\\n1,a,1\\n2,,\\n'; };
                 auth: DefaultH2; }

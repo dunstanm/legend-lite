@@ -520,7 +520,7 @@ class AssertBarTest {
             ###Mapping
             Mapping p::M ( p::P: Relational { ~mainTable [p::DB] T id: T.ID, d: T.D }
                 p::Q: Relational { ~mainTable [p::DB] U id: U.ID, e: U.E } )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection p::C { store: p::DB; type: %s;
                 specification: LocalH2 { testDataSetupCSV: 'default\\nT\\nID,D\\n1,1\\n-----\\ndefault\\nU\\nID,E\\n1,1.50\\n2,-2.00\\n'; };
                 auth: DefaultH2; }
@@ -823,7 +823,7 @@ class AssertBarTest {
                 Mapping p::M ( ext::A[a] : Relational { id : [p::DB]ABC.id, aName : [p::DB]ABC.aName } )
                 Mapping p::M2 ( include p::M
                     ext::B[b2] extends [a] : Relational { bName : [p::DB]ABC.bName } )
-                ###Sessions.Session
+                ###Connection
                 RelationalDatabaseConnection p::C { store: p::DB; type: %s; specification: LocalH2 { }; auth: DefaultH2; }
                 ###Runtime
                 Runtime p::RT { mappings: [p::M]; connections: [ p::DB: [ c0: p::C ] ]; }
@@ -1533,7 +1533,7 @@ class AssertBarTest {
             ###Mapping
             Mapping p::M ( p::A: Relational { ~mainTable [p::DB] TA id: TA.ID, bs: [p::DB]@AB }
                 p::B: Relational { ~mainTable [p::DB] TB id: TB.ID } )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection p::C { store: p::DB; type: %s;
                 specification: LocalH2 { testDataSetupCSV: 'default\\nTA\\nID\\n1\\n2\\n-----\\ndefault\\nTB\\nID,AID\\n1,1\\n2,1\\n3,1\\n'; };
                 auth: DefaultH2; }

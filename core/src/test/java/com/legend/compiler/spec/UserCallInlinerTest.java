@@ -32,7 +32,7 @@ class UserCallInlinerTest {
             Mapping m::M (
               *m::Person: Relational { ~mainTable [s::DB] P name: P.NAME, age: P.AGE }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection s::DBDuckDB { store: s::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime m::RT { mappings: [m::M]; connections: [ s::DB: [ c0: s::DBDuckDB ] ]; }

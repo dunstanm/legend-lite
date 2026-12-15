@@ -78,7 +78,7 @@ class ResolveGraphUnionProbeTest {
               g::Address[a1] : Relational { ~mainTable [g::DB] A1 name: A1.NAME }
               g::Address[a2] : Relational { ~mainTable [g::DB] A2 name: A2.NAME }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection g::DBDuckDB { store: g::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime g::RT { mappings: [g::M]; connections: [ g::DB: [ c0: g::DBDuckDB ] ]; }
@@ -134,7 +134,7 @@ class ResolveGraphUnionProbeTest {
               g::Person[p1] : Relational { ~mainTable [g::DB] P1
                 lastName: P1.NAME }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection g::DBDuckDB { store: g::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime g::RT2 { mappings: [g::M2]; connections: [ g::DB: [ c0: g::DBDuckDB ] ]; }
@@ -171,7 +171,7 @@ class ResolveGraphUnionProbeTest {
                 productId: PR2.productId,
                 productName: PR2.NAME }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection g::DB3DuckDB { store: g::DB3; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime g::RT3 { mappings: [g::M3]; connections: [ g::DB3: [ c0: g::DB3DuckDB ] ]; }
@@ -192,7 +192,7 @@ class ResolveGraphUnionProbeTest {
                 firm ( legalName: PT.FL,
                        employees: [g::DB4] @firmEmployees ) }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection g::DB4DuckDB { store: g::DB4; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime g::RT4 { mappings: [g::M4]; connections: [ g::DB4: [ c0: g::DB4DuckDB ] ]; }
@@ -230,7 +230,7 @@ class ResolveGraphUnionProbeTest {
               g::MProduct[p2] : Relational { ~mainTable [g::DB5] PT2
                 pname: PT2.pname }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection g::DB5DuckDB { store: g::DB5; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime g::RT5 { mappings: [g::M5]; connections: [ g::DB5: [ c0: g::DB5DuckDB ] ]; }
@@ -261,7 +261,7 @@ class ResolveGraphUnionProbeTest {
               g::NProduct[np2] : Relational { ~mainTable [g::DB7] NPT2
                 pname: NPT2.pname }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection g::DB7DuckDB { store: g::DB7; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime g::RT7 { mappings: [g::M7]; connections: [ g::DB7: [ c0: g::DB7DuckDB ] ]; }
@@ -312,7 +312,7 @@ class ResolveGraphUnionProbeTest {
               g::TProduct[p] : Relational { ~mainTable [g::DB6] TPT
                 pname: TPT.pname }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection g::DB6DuckDB { store: g::DB6; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime g::RT6 { mappings: [g::M6]; connections: [ g::DB6: [ c0: g::DB6DuckDB ] ]; }

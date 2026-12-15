@@ -34,7 +34,7 @@ class DatesTypedByTheirColumnsTest {
             Database p::DB ( Table TRADE (ID INTEGER PRIMARY KEY, DAY DATE, AT TIMESTAMP) )
             ###Mapping
             Mapping p::M ( p::Trade: Relational { ~mainTable [p::DB] TRADE id: TRADE.ID, day: TRADE.DAY, at: TRADE.AT } )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection p::C { store: p::DB; type: %s;
                 specification: LocalH2 {
                     testDataSetupCSV: 'default\\nTRADE\\nID,DAY,AT\\n1,2020-01-01,2020-01-01 00:00:00\\n2,2020-01-02,2020-01-02 10:30:00\\n'; };

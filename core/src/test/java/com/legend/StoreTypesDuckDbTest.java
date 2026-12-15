@@ -25,7 +25,7 @@ class StoreTypesDuckDbTest {
         String model = """
                 ###Relational
                 Database s::DB ( Table HOSTS (ID INTEGER PRIMARY KEY, REF OTHER) )
-                ###Sessions.Session
+                ###Connection
                 RelationalDatabaseConnection s::Conn { store: s::DB; type: DuckDB;
                   specification: DuckDB { }; auth: Test; }
                 ###Runtime

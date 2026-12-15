@@ -37,7 +37,7 @@ class ProductStatementsTest {
     private static final String WRITES = """
             ###Relational
             Database s::DB ( Table T ( ID INTEGER PRIMARY KEY, NAME VARCHAR(20) ) )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection s::Conn
             {
                 store: s::DB;
@@ -319,7 +319,7 @@ class ProductStatementsTest {
         String model = """
                 ###Relational
                 Database s::DB ( Table T ( ID INTEGER PRIMARY KEY, TS TIMESTAMP ) )
-                ###Sessions.Session
+                ###Connection
                 RelationalDatabaseConnection s::Conn
                 {
                     store: s::DB;

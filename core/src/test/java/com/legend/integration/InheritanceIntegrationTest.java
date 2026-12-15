@@ -95,7 +95,7 @@ class InheritanceIntegrationTest {
                     }
                 )
 
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;

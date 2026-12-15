@@ -91,7 +91,7 @@ class RelationMappingWindowSeamTest {
               }
             )
 
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection store::Conn { type: DuckDB; specification: DuckDB { }; auth: Test; }
 
             ###Runtime

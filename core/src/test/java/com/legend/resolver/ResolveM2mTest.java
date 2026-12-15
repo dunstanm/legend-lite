@@ -47,7 +47,7 @@ class ResolveM2mTest {
                 fullName: $src.firstName + ' ' + $src.lastName,
                 age: $src.age }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection s::DBDuckDB { store: s::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime m::RT { mappings: [m::M]; connections: [ s::DB: [ c0: s::DBDuckDB ] ]; }
@@ -158,7 +158,7 @@ class ResolveM2mTest {
                 Mapping m::BaseA ( *m::Raw: Relational { ~mainTable [s::DB] A name: A.NAME } )
                 Mapping m::BaseB ( *m::Raw: Relational { ~mainTable [s::DB] B name: B.NAME } )
                 Mapping m::M2M ( *m::Person: Pure { ~src m::Raw label: $src.name } )
-                ###Sessions.Session
+                ###Connection
                 RelationalDatabaseConnection s::DBDuckDB { store: s::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
                 ###Runtime
                 Runtime m::RT1 { mappings: [m::M2M, m::BaseA]; connections: [ s::DB: [ c0: s::DBDuckDB ] ]; }

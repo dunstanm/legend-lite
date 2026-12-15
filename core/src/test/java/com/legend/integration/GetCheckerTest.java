@@ -49,7 +49,7 @@ public class GetCheckerTest {
             """;
 
     private static final String CONNECTION_DEF = """
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection store::TestConnection
             {
                 type: DuckDB;

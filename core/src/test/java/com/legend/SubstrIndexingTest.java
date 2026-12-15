@@ -39,7 +39,7 @@ class SubstrIndexingTest {
             Class t::Marker {}
             ###Relational
             Database t::Db ( Table T_X (id INTEGER PRIMARY KEY) )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection t::Conn
             {
                 store: t::Db;

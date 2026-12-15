@@ -32,7 +32,7 @@ class JudgesOnPlansTest {
             ###Relational
             Database s::DB ( Table T ( ID INTEGER PRIMARY KEY, NAME VARCHAR(20), PRICE DECIMAL(10,2), D DATE,
                 TS TIMESTAMP, B BIT ) )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection s::Conn
             {
                 store: s::DB;

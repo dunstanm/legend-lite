@@ -57,7 +57,7 @@ class ResolveDeepEmptinessProbeTest {
                 place: L.PLACE,
                 person: [e::DB] @PL }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection e::DBDuckDB { store: e::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime e::RT { mappings: [e::M]; connections: [ e::DB: [ c0: e::DBDuckDB ] ]; }
@@ -120,9 +120,10 @@ class ResolveDeepEmptinessProbeTest {
 
     private List<String> execTwo(String sql) {
         List<String> rows = new ArrayList<>();
-        try (Fixture st = Fixture.on(conn); Fixture.Read rs = st.read(sql)) {
+        // the sum is DuckDB's HUGEINT, which the raw grid names no type for: the test names its two columns
+        try (Fixture st = Fixture.on(conn); Fixture.Read rs = st.readAs(sql, "String", "Integer")) {
             while (rs.next()) {
-                rows.add(rs.text(1) + "|" + rs.text(2));
+                rows.add(rs.text(1) + "|" + rs.integer(2));
             }
         }
         return rows;

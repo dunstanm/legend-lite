@@ -126,7 +126,7 @@ class TestDataTextAsWrittenTest {
                 ###Relational
                 Database s::DB1 ( Table A (ID INTEGER PRIMARY KEY, NAME VARCHAR(10)) )
                 Database s::DB2 ( Table B (ID INTEGER PRIMARY KEY, N INTEGER) )
-                ###Sessions.Session
+                ###Connection
                 RelationalDatabaseConnection s::C
                 {
                     store: s::DB1;

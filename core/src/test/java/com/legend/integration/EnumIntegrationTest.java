@@ -388,7 +388,7 @@ class EnumIntegrationTest {
                         }
                     )
 
-                    ###Sessions.Session
+                    ###Connection
                     import app::*;
                     import model::*;
                     import store::*;
@@ -483,7 +483,7 @@ class EnumIntegrationTest {
                         }
                     )
 
-                    ###Sessions.Session
+                    ###Connection
                     import app::*;
                     import model::*;
                     import store::*;
@@ -577,7 +577,7 @@ class EnumIntegrationTest {
                         }
                     )
 
-                    ###Sessions.Session
+                    ###Connection
                     import app::*;
                     import model::*;
                     import store::*;
@@ -689,7 +689,7 @@ class EnumIntegrationTest {
                         }
                     )
 
-                    ###Sessions.Session
+                    ###Connection
                     import app::*;
                     import model::*;
                     import store::*;
@@ -785,7 +785,7 @@ class EnumIntegrationTest {
                         }
                     )
 
-                    ###Sessions.Session
+                    ###Connection
                     import app::*;
                     import model::*;
                     import store::*;

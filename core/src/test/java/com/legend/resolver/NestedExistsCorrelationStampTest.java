@@ -57,7 +57,7 @@ class NestedExistsCorrelationStampTest {
               m::Emp: Relational { AssociationMapping ( employer: [s::DB] @PF, staff: [s::DB] @PF ) }
               m::Own: Relational { AssociationMapping ( owner: [s::DB] @PC, cars: [s::DB] @PC ) }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection m::Conn { type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime m::RT { mappings: [m::M]; connections: [ s::DB: [ c1: m::Conn ] ]; }

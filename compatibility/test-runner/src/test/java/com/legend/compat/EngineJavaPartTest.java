@@ -26,7 +26,7 @@ class EngineJavaPartTest {
             Class q::Item { id: Integer[1]; }
             ###Relational
             Database q::DB ( Table T ( ID INTEGER PRIMARY KEY ) )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection q::Conn
             {
                 store: q::DB;

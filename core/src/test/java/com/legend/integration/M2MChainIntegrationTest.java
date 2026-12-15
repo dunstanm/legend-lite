@@ -410,7 +410,7 @@ class M2MChainIntegrationTest {
             )
 
             // ===== Runtime =====
-###Sessions.Session
+###Connection
             import model::*;
             import store::*;
             RelationalDatabaseConnection store::Conn

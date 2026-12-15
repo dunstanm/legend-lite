@@ -36,7 +36,7 @@ class WritePlansH2Test {
         String model = """
                 ###Relational
                 Database w::DB ( Table T (ID INTEGER PRIMARY KEY, NAME VARCHAR(20)) )
-                ###Sessions.Session
+                ###Connection
                 RelationalDatabaseConnection w::Conn {
                   store: w::DB;
                   type: H2;

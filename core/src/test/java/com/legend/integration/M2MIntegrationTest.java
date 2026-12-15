@@ -40,7 +40,7 @@ class M2MIntegrationTest {
      * - Target classes (Person, PersonView, etc.) for M2M transforms
      * - Database and relational mapping for RawPerson
      * - M2M mappings defining transformations
-     * - Sessions.Session and Runtime for execution
+     * - Connection and Runtime for execution
      */
     private static final String PURE_MODEL = """
             ###Pure
@@ -274,7 +274,7 @@ class M2MIntegrationTest {
                 }
             )
 
-            ###Sessions.Session
+            ###Connection
             import model::*;
             import store::*;
             import test::*;

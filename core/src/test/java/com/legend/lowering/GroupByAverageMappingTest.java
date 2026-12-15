@@ -36,7 +36,7 @@ class GroupByAverageMappingTest {
                 avgQty: average(T.QTY)
               }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection g::DBDuckDB { store: g::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime g::RT { mappings: [g::M]; connections: [ g::DB: [ c0: g::DBDuckDB ] ]; }

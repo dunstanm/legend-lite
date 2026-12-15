@@ -38,7 +38,7 @@ class VariantIntegrationTest {
             """;
 
     private static final String CONNECTION_DEFINITION = """
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection store::TestConnection
             {
                 type: DuckDB;
@@ -350,7 +350,7 @@ class VariantIntegrationTest {
                     }
                 )
 
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 import test::*;

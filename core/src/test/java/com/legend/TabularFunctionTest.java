@@ -35,7 +35,7 @@ class TabularFunctionTest {
               Table PLAIN ( a VARCHAR(64), n DOUBLE )
               TabularFunction FN ( a VARCHAR(64), n DOUBLE )
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection tf::Conn
             { type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime

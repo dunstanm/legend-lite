@@ -48,7 +48,7 @@ public class ComputedProjectIntegrationTest {
             }
             ###Relational
             Database store::TestDb ( Table T_DUMMY ( ID INTEGER ) )
-            ###Sessions.Session
+            ###Connection
             import meta::pure::functions::relation::tests::project::*;
             import store::*;
             import test::*;
@@ -132,7 +132,7 @@ public class ComputedProjectIntegrationTest {
             }
             ###Relational
             Database store::TestDb ( Table T_DUMMY ( ID INTEGER ) )
-            ###Sessions.Session
+            ###Connection
             import meta::pure::functions::relation::tests::composition::*;
             import store::*;
             import test::*;
@@ -196,7 +196,7 @@ public class ComputedProjectIntegrationTest {
     private static final String TDS_MODEL = """
             ###Relational
             Database store::TestDb ( Table T_DUMMY ( ID INTEGER ) )
-            ###Sessions.Session
+            ###Connection
             import store::*;
             import test::*;
             RelationalDatabaseConnection store::TestConn { type: DuckDB; specification: DuckDB { }; auth: Test; }
@@ -315,7 +315,7 @@ public class ComputedProjectIntegrationTest {
     private static final String TDS_3COL_MODEL = """
             ###Relational
             Database store::TestDb ( Table T_DUMMY ( ID INTEGER ) )
-            ###Sessions.Session
+            ###Connection
             import store::*;
             import test::*;
             RelationalDatabaseConnection store::TestConn { type: DuckDB; specification: DuckDB { }; auth: Test; }

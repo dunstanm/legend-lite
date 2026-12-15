@@ -205,13 +205,13 @@ class JsonM2MChainIntegrationTest {
                 }
             )
 
-            // ===== Sessions.Session & Runtime =====
+            // ===== Connection & Runtime =====
             ###Relational
             Database store::TestDb
             (
             )
 
-            ###Sessions.Session
+            ###Connection
             import model::*;
             import store::*;
             RelationalDatabaseConnection store::Conn
@@ -305,7 +305,7 @@ class JsonM2MChainIntegrationTest {
             (
             )
 
-            ###Sessions.Session
+            ###Connection
             import model::*;
             import store::*;
             RelationalDatabaseConnection store::Conn
@@ -831,7 +831,7 @@ class JsonM2MChainIntegrationTest {
                 (
                 )
 
-                ###Sessions.Session
+                ###Connection
                 import model::*;
                 import store::*;
                 RelationalDatabaseConnection store::Conn
@@ -1042,7 +1042,7 @@ class JsonM2MChainIntegrationTest {
                     (
                     )
 
-                    ###Sessions.Session
+                    ###Connection
                     import model::*;
                     import store::*;
                     RelationalDatabaseConnection store::Conn

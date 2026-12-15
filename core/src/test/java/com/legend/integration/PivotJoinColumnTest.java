@@ -32,7 +32,7 @@ class PivotJoinColumnTest {
     private static final String MODEL = """
             ###Relational
             Database local::DB ( Table T ( region VARCHAR(20), desk VARCHAR(20), amt DOUBLE ) )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection local::Conn { type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime local::RT { mappings: [ ]; connections: [ local::DB: [ environment: local::Conn ] ]; }

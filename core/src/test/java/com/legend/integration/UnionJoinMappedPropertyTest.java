@@ -77,7 +77,7 @@ class UnionJoinMappedPropertyTest {
                     id: [ux::db]RT.id
                 }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection ux::conn { type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime ux::rt { mappings: [ ux::m ]; connections: [ ux::db: [ environment: ux::conn ] ]; }

@@ -32,7 +32,7 @@ class RenderedTextTest {
             Mapping r::M (
               *r::P: Relational { ~mainTable [r::DB] PT name: PT.NAME }
             )
-            ###Sessions.Session
+            ###Connection
             RelationalDatabaseConnection r::C { store: r::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime r::RT { mappings: [r::M]; connections: [ r::DB: [ c0: r::C ] ]; }

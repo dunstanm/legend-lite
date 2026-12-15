@@ -34,7 +34,7 @@ class MissingValueInComputedColumnTest {
                 (
                   Table T (ID INTEGER PRIMARY KEY, STR VARCHAR(10), N INTEGER)
                 )
-                ###Sessions.Session
+                ###Connection
                 RelationalDatabaseConnection h5::Conn { store: h5::db; %s }
                 ###Runtime
                 Runtime h5::RT { mappings: []; connections: [ h5::db: [ c: h5::Conn ] ]; }

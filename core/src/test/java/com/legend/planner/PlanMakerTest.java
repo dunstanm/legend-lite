@@ -124,7 +124,7 @@ class PlanMakerTest {
                 ###Mapping
                 Mapping s::M ( *s::Item: Relational { ~mainTable [s::DB] T
                     id: [s::DB] T.ID, name: [s::DB] T.NAME, price: [s::DB] T.PRICE } )
-                ###Sessions.Session
+                ###Connection
                 RelationalDatabaseConnection s::Conn
                 {
                     store: s::DB;
@@ -380,7 +380,7 @@ class PlanMakerTest {
                 ###Runtime
                 Runtime s::RT { mappings: [s::M]; connections: [ s::DB: [ c1: s::Conn ] ]; }
                 """, """
-                ###Sessions.Session
+                ###Connection
                 RelationalDatabaseConnection s::Other { store: s::DB2; type: H2; specification: LocalH2 { }; auth: DefaultH2; }
                 ###Relational
                 Database s::DB2 ( Table U ( ID INTEGER PRIMARY KEY ) )

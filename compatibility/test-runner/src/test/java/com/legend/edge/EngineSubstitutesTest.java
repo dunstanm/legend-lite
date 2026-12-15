@@ -60,7 +60,7 @@ class EngineSubstitutesTest {
     // text is unchanged)
     private static final String STORE = String.join("\n",
             "###Relational\nDatabase t::DB ( Table DESKS ( DESK VARCHAR(32) PRIMARY KEY ) )",
-            "###Sessions.Session",
+            "###Connection",
             "RelationalDatabaseConnection t::Conn { store: t::DB; %s }",
             "###Runtime\nRuntime t::RT { mappings: []; connections: [ t::DB: [ c1: t::Conn ] ]; }",
             "");
