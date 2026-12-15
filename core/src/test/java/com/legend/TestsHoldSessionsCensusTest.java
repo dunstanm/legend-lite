@@ -27,8 +27,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * ({@code testbackend.Fixture}); a test file that still names a JDBC type that holds a database (a connection, a
  * statement, a result set, the driver manager) is counted here, by test tree, and each tree's count is pinned at what
  * it is: a file moved onto sessions lowers its tree's pin in the same change, and a pin never rises
- * (tools/guards/shrink_only.py watches {@code HOLDING}). At the end the pins are the JDBC implementation's own tests,
- * a named list.
+ * (tools/guards/shrink_only.py watches {@code HOLDING}).
+ *
+ * <p>THE NAMED LISTS (phase 4.4, 2026-12-15): the files that hold JDBC by design are named, each under the reason it
+ * holds it ({@link #IMPLEMENTATION}, {@link #REFEREES}), and the pins count what is OUTSIDE the lists: the tests still
+ * to move, to 0. A named file that no longer holds JDBC leaves its list in the same change (the guard says which); a
+ * list grows only with a dated note naming the new file's reason.
  *
  * <p>What is counted is the file's text: an import of the type, {@code java.sql.*}, or its qualified name.
  * {@code java.sql.SQLException} and the value types ({@code Timestamp}, {@code Date}, {@code Types}) hold nothing
@@ -47,13 +51,72 @@ class TestsHoldSessionsCensusTest {
     /** The tests' backends: where the driver's connection becomes a session. */
     private static final String BACKENDS = "/testbackend/";
 
-    /** Each test tree's files that still hold JDBC. Only falls. Measured 2026-12-15 with the first move (the files
-     *  that only handed their connection to the product, sent fixture statements and read their own rows): the core's
-     *  273 to 29; PCT's 2 and the corpus's 3 not yet moved. */
+    /**
+     * THE JDBC IMPLEMENTATION'S OWN TESTS (the design's "Only the JDBC implementation's own tests hold JDBC, a named
+     * list"): a test whose subject is the JDBC side itself, so it holds the driver's types to say what it tests.
+     * The decoder's (a cell read off a driver's result set); exec's one sender, its read of a raise and a turn, and
+     * the guards' planted violations; the seam's benchmark, whose baseline is the driver alone; the settings, the
+     * catalog and the connectors as a driver's connection shows them; the architecture rules, which name the types
+     * they forbid; the Arrow scorecard's timing, whose baseline is a raw JDBC read.
+     */
+    private static final java.util.Set<String> IMPLEMENTATION = java.util.Set.of(
+            "core/src/test/java/com/legend/ArchitectureTest.java",
+            "core/src/test/java/com/legend/exec/CatalogTurnFailureTest.java",
+            "core/src/test/java/com/legend/exec/ConnectorsTest.java",
+            "core/src/test/java/com/legend/exec/DataLoadsTest.java",
+            "core/src/test/java/com/legend/exec/DatabaseSettingsH2Test.java",
+            "core/src/test/java/com/legend/exec/JdbcDecodeCases.java",
+            "core/src/test/java/com/legend/exec/JdbcDecodeDuckDbTest.java",
+            "core/src/test/java/com/legend/exec/JdbcDecodeH2Test.java",
+            "core/src/test/java/com/legend/exec/PlanRunnerDuckDbTest.java",
+            "core/src/test/java/com/legend/exec/PlantedJdbcSend.java",
+            "core/src/test/java/com/legend/exec/PlantedMethodReference.java",
+            "core/src/test/java/com/legend/exec/RaiseReadBackTest.java",
+            "core/src/test/java/com/legend/exec/SeamBenchmark.java",
+            "core/src/test/java/com/legend/exec/SeamBenchmarkDuckDbTest.java",
+            "core/src/test/java/com/legend/exec/SeamBenchmarkH2Test.java",
+            "core/src/test/java/com/legend/exec/SnapshotRestoreH2Test.java",
+            "core/src/test/java/com/legend/exec/TaggedSelectionTest.java",
+            "core/src/test/java/com/legend/server/ArrowScorecardTimingTest.java",
+            "core/src/test/java/com/legend/sql/dialect/CatalogGridTest.java",
+            "core/src/test/java/com/legend/sql/dialect/H2SettingsReadBackTest.java");
+
+    /**
+     * THE REFEREES: a database answering for itself, by its own driver. A referee's answer is what lite is judged by,
+     * so it is never read through lite: Postgres's own answers and upstream's fixture on it, the psql replay and its
+     * regress corpus, the differential tests (one statement asked of two engines by their drivers), and the corpus's
+     * referee and its replay. NOT YET THE USER'S: the design's sentence names the implementation's tests alone; this
+     * second heading is brought to them with PR #314 (2026-12-15), and stands here so the count outside the lists is
+     * honest meanwhile.
+     */
+    private static final java.util.Set<String> REFEREES = java.util.Set.of(
+            "core/src/test/java/com/legend/integration/CorpusDifferentialTest.java",
+            "core/src/test/java/com/legend/integration/PostgresRegressCorpusTest.java",
+            "core/src/test/java/com/legend/sql/dialect/CarrierDifferentialTest.java",
+            "core/src/test/java/com/legend/testcases/PostgresReferee.java",
+            "core/src/test/java/com/legend/testcases/PostgresSeed.java",
+            "core/src/test/java/com/legend/testcases/Psql.java",
+            "spec/src/test/java/com/legend/harness/RefereeVerify.java",
+            "spec/src/test/java/com/legend/harness/ReplayReferee.java");
+
+    /** Each test tree's files that still hold JDBC OUTSIDE THE NAMED LISTS: the tests still to move. Only falls, to 0.
+     *  Measured 2026-12-15 with the first move (the files that only handed their connection to the product, sent
+     *  fixture statements and read their own rows): the core's 273 to 29, PCT's 2, the corpus's 3. With the lists
+     *  named (phase 4.4, the same day) the pins count what is outside them: the core's 3 (the Cypher native lane's
+     *  read of its store, the streaming test's row counter, the cloud identifier probe), PCT's 0 (its lane backend
+     *  and channel B hold sessions), the corpus's 1 (the harness that hands the body's connection to the referee). */
     private static final Map<String, Integer> HOLDING = Map.of(
-            "core/src/test/java", 29,
-            "pct/src/test", 2,
-            "spec/src", 3);
+            "core/src/test/java", 3,
+            "pct/src/test", 0,
+            "spec/src", 1);
+
+    /** The files named as holding JDBC by design, as this run reads them: the implementation's tests and the
+     *  referees of the trees this guard counts (compatibility's guard target adds the test runner's). */
+    java.util.Set<String> named() {
+        java.util.Set<String> all = new java.util.TreeSet<>(IMPLEMENTATION);
+        all.addAll(REFEREES);
+        return all;
+    }
 
     /** Each counted tree's pin, as this run reads them: the core's, PCT's and the corpus's (compatibility's guard
      *  target adds the test runner's and compatibility's: SystemTestsHoldSessionsCensusTest). */
@@ -65,6 +128,8 @@ class TestsHoldSessionsCensusTest {
     void theTestsThatHoldJdbcOnlyFall() throws IOException {
         Map<String, Integer> found = new TreeMap<>();
         Map<String, List<String>> files = new TreeMap<>();
+        java.util.Set<String> named = named();
+        java.util.Set<String> stillNamed = new java.util.TreeSet<>();
         for (String root : holding().keySet()) {
             List<Path> declared = SourceFiles.under(root);
             assertTrue(declared.stream().anyMatch(f -> f.toString().endsWith(".java")), "the census read no Java"
@@ -77,15 +142,24 @@ class TestsHoldSessionsCensusTest {
                     continue;
                 }
                 if (holds(Files.readString(f, StandardCharsets.UTF_8))) {
-                    holders.add(path);
+                    // a file a list names is named there; the pin counts the rest
+                    String listed = named.stream().filter(path::endsWith).findFirst().orElse(null);
+                    if (listed != null) {
+                        stillNamed.add(listed);
+                    } else {
+                        holders.add(path);
+                    }
                 }
             }
             found.put(root, holders.size());
             files.put(root, holders);
         }
-        assertEquals(new TreeMap<>(holding()), found, "the test files that hold a JDBC type moved: one moved onto its"
-                + " session (testbackend.Fixture) lowers its tree's pin here, in the same change; a new test holds a"
-                + " session, never a java.sql.Connection (the tests' contract). The holders: " + files);
+        assertEquals(new TreeMap<>(holding()), found, "the test files that hold a JDBC type outside the named lists"
+                + " moved: one moved onto its session (testbackend.Fixture) lowers its tree's pin here, in the same"
+                + " change; a new test holds a session, never a java.sql.Connection (the tests' contract). The"
+                + " holders: " + files);
+        assertEquals(named, stillNamed, "a file named as holding JDBC by design (the implementation's tests, the"
+                + " referees) holds none now, or is gone: it leaves its list in the same change");
     }
 
     /** Whether {@code source} names a JDBC type that holds a database. */

@@ -19,10 +19,26 @@ class SystemTestsHoldSessionsCensusTest extends TestsHoldSessionsCensusTest {
      *  delivery fixtures' family, a session where the fixtures handed out a connection: 6 and 6; the Pure API's
      *  host rows read through the session: 6 and 5; the ninth move (a frame's table made through the fixture, a
      *  storeless run on the platform's session; the assert-error test and the Postgres delivery matrix): 4 and 3;
-     *  the tenth move (the program helpers' transition overloads gone, Program and EdgeProgram): 3 and 2. */
+     *  the tenth move (the program helpers' transition overloads gone, Program and EdgeProgram): 3 and 2. With the
+     *  lists named (phase 4.4, 2026-12-15) the pins count what is outside them: the test runner's 2 and
+     *  compatibility's 2, the four that record what was sent through a JDBC proxy (ExecuteInDbProbeCountTest,
+     *  LadderRender; GeneratedTestDataProgramTest, BodyRouterParityTest), which wait on exec's record of a run. */
     private static final Map<String, Integer> HOLDING = Map.of(
-            "test-runner/src/test", 3,
+            "test-runner/src/test", 2,
             "compatibility/test-runner/src/test", 2);
+
+    /** The test runner's file among the JDBC implementation's own tests (the core's list,
+     *  TestsHoldSessionsCensusTest.IMPLEMENTATION): the proof that each statement sent on the wire is the plan's
+     *  text, read where the driver is handed it. */
+    private static final java.util.Set<String> IMPLEMENTATION = java.util.Set.of(
+            "test-runner/src/test/java/com/legend/planner/SentStatementsAreThePlansTest.java");
+
+    @Override
+    java.util.Set<String> named() {
+        java.util.Set<String> all = new java.util.TreeSet<>(super.named());
+        all.addAll(IMPLEMENTATION);
+        return all;
+    }
 
     @Override
     Map<String, Integer> holding() {
