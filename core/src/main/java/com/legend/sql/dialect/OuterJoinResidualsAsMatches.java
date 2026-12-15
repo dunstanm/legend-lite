@@ -3,6 +3,7 @@
 
 package com.legend.sql.dialect;
 
+import com.legend.sql.Conditions;
 import com.legend.sql.OutputCol;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
@@ -74,7 +75,7 @@ final class OuterJoinResidualsAsMatches extends SqlRewriter {
         Set<String> lefts = new LinkedHashSet<>();
         aliases(j.left(), lefts);
         boolean residual = false;
-        for (SqlExpr c : conjuncts(on)) {
+        for (SqlExpr c : Conditions.conjuncts(on)) {
             Set<String> read = new LinkedHashSet<>();
             tablesRead(c, read);
             boolean both = read.contains(rightAlias) && read.stream().anyMatch(lefts::contains);
@@ -171,20 +172,6 @@ final class OuterJoinResidualsAsMatches extends SqlRewriter {
             out.add(n);
         }
         return changed ? e.withChildren(out) : e;
-    }
-
-    private static List<SqlExpr> conjuncts(SqlExpr e) {
-        if (e instanceof SqlExpr.Call c && c.fn() == SqlFn.AND) {
-            List<SqlExpr> out = new ArrayList<>();
-            for (SqlExpr a : c.args()) {
-                out.addAll(conjuncts(a));
-            }
-            return out;
-        }
-        if (e instanceof SqlExpr.Group g) {
-            return conjuncts(g.inner());
-        }
-        return List.of(e);
     }
 
     private static void aliases(SqlSource s, Set<String> out) {

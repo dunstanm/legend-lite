@@ -4,6 +4,7 @@
 package com.legend.sql.dialect;
 
 import com.legend.base.Nullable;
+import com.legend.sql.Conditions;
 import com.legend.sql.OutputCol;
 import com.legend.sql.SqlAgg;
 import com.legend.sql.SqlExpr;
@@ -101,8 +102,7 @@ final class SelectLayers extends SqlRewriter {
         }
         // its conjuncts: at least one check, and every other a filter that reads no window (it stays the top's, a
         // WHERE above every window the chain computes)
-        List<SqlExpr> conjuncts = new ArrayList<>();
-        conjuncts(check, conjuncts);
+        List<SqlExpr> conjuncts = Conditions.conjuncts(check);
         if (conjuncts.stream().noneMatch(SelectLayers::checksOnly)
                 || conjuncts.stream().anyMatch(c -> !checksOnly(c) && windowed(c))) {
             return null;
@@ -217,13 +217,10 @@ final class SelectLayers extends SqlRewriter {
             SqlSelect level = chain.get(i);
             if (i == 0 && topChecked && level.where() != null) {
                 // the top's QUALIFY: each check read where its reads are, each other conjunct the top's own filter
-                List<SqlExpr> parts = new ArrayList<>();
-                conjuncts(level.where(), parts);
+                List<SqlExpr> parts = Conditions.conjuncts(level.where());
                 for (SqlExpr part : parts) {
-                    Resolve r = new Resolve(((SqlSource.Subselect) level.from()).alias(),
-                            java.util.Objects.requireNonNull(below));
-                    SqlExpr c = r.apply(part);
-                    if (r.refused) {
+                    SqlExpr c = Resolve.read(part, level, java.util.Objects.requireNonNull(below));
+                    if (c == null) {
                         return null;
                     }
                     Def d = intern(c, defs, byExpr);
@@ -235,10 +232,8 @@ final class SelectLayers extends SqlRewriter {
             } else if (i < chain.size() - 1 && level.where() != null) {
                 // a check of a level above the bottom: TRUE on every row, or a raise -- the rows it is read on are the
                 // level's, which are the bottom's, so it is the same check read again as a WHERE where its reads are
-                Resolve r = new Resolve(((SqlSource.Subselect) level.from()).alias(), java.util.Objects.requireNonNull(
-                        below));
-                SqlExpr c = r.apply(level.where());
-                if (r.refused) {
+                SqlExpr c = Resolve.read(level.where(), level, java.util.Objects.requireNonNull(below));
+                if (c == null) {
                     return null;
                 }
                 Def check = intern(c, defs, byExpr);
@@ -249,18 +244,18 @@ final class SelectLayers extends SqlRewriter {
             }
             Map<String, Def> mine = new LinkedHashMap<>();
             for (SqlSelect.Projection p : level.projections()) {
-                SqlExpr e = p.expr();
+                SqlExpr e;
                 if (below != null) {
-                    Resolve r = new Resolve(((SqlSource.Subselect) level.from()).alias(), below);
-                    e = r.apply(e);
-                    if (r.refused) {
+                    SqlExpr read = Resolve.read(p.expr(), level, below);
+                    if (read == null) {
                         return null;
                     }
-                } else if (reads(e, REF)) {
+                    e = read;
+                } else if (reads(p.expr(), REF)) {
                     return null;
                 } else {
                     // the bottom's reads of its source: each column a value of its own, read at the first level
-                    e = new Bases(defs, byExpr).apply(e);
+                    e = new Bases(defs, byExpr).apply(p.expr());
                 }
                 Def d = intern(e, defs, byExpr);
                 if (d.name == null) {
@@ -467,8 +462,7 @@ final class SelectLayers extends SqlRewriter {
      * user, 2026-12-13). Such a WHERE drops no row; a row it does not keep it refuses.
      */
     private static boolean checksOnly(SqlExpr w) {
-        List<SqlExpr> conjuncts = new ArrayList<>();
-        conjuncts(w, conjuncts);
+        List<SqlExpr> conjuncts = Conditions.conjuncts(w);
         for (SqlExpr c : conjuncts) {
             if (!(c instanceof SqlExpr.Case k) || k.otherwise() == null) {
                 return false;
@@ -484,16 +478,6 @@ final class SelectLayers extends SqlRewriter {
             }
         }
         return true;
-    }
-
-    private static void conjuncts(SqlExpr e, List<SqlExpr> out) {
-        if (e instanceof SqlExpr.Group g) {
-            conjuncts(g.inner(), out);
-        } else if (e instanceof SqlExpr.Call c && c.fn() == SqlFn.AND) {
-            c.args().forEach(a -> conjuncts(a, out));
-        } else {
-            out.add(e);
-        }
     }
 
     /** {@code e}'s nodes. */
@@ -742,8 +726,12 @@ final class SelectLayers extends SqlRewriter {
             this.below = below;
         }
 
-        SqlExpr apply(SqlExpr e) {
-            return rewriteExpr(e);
+        /** {@code e}, a value of {@code level}, with each of its reads the value {@code below} names for it; null
+         *  where it reads anything but a column of the level's one subselect. */
+        static @Nullable SqlExpr read(SqlExpr e, SqlSelect level, Map<String, Def> below) {
+            Resolve r = new Resolve(((SqlSource.Subselect) level.from()).alias(), below);
+            SqlExpr out = r.rewriteExpr(e);
+            return r.refused ? null : out;
         }
 
         @Override

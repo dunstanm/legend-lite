@@ -66,6 +66,7 @@ import com.legend.compiler.spec.typed.TypedWrite;
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
 import com.legend.error.NotImplementedException;
+import com.legend.sql.Conditions;
 import com.legend.sql.OutputCol;
 import com.legend.sql.SqlAgg;
 import com.legend.sql.SqlExpr;
@@ -2566,9 +2567,9 @@ public final class Lowerer {
                 yield src.withWhere(mergeWhere(src.where(), predicate));
             }
             case HAVING -> src.withHaving(src.having() == null ? predicate
-                    : Fold.mergeAnd(src.having(), predicate));
+                    : Conditions.allOf(src.having(), predicate));
             case QUALIFY -> src.withQualify(src.qualify() == null ? predicate
-                    : Fold.mergeAnd(src.qualify(), predicate));
+                    : Conditions.allOf(src.qualify(), predicate));
             case ISOLATE -> throw new IllegalStateException("unreachable: isolated above");
         };
     }
@@ -2661,7 +2662,7 @@ public final class Lowerer {
      *  2026-12-02, L10's zones: legend-engine's form ordered the conjuncts by zone to write legend-engine's SQL shape --
      *  deleted, the one-edition program's L2, census C12f.) */
     private static SqlExpr mergeWhere(@com.legend.base.Nullable SqlExpr existing, SqlExpr predicate) {
-        return existing == null ? predicate : Fold.mergeAnd(existing, predicate);
+        return existing == null ? predicate : Conditions.allOf(existing, predicate);
     }
 
     /** The isolate-terminal boundary: the select was JUST isolated, so an
@@ -3354,8 +3355,7 @@ public final class Lowerer {
             return right;
         }
         String ra = right.alias();
-        List<SqlExpr> conjuncts = new ArrayList<>();
-        conjunctsOf(on, conjuncts);
+        List<SqlExpr> conjuncts = Conditions.conjuncts(on);
         List<SqlExpr> keys = new ArrayList<>();
         // a conjunct of the right side alone (q.venue != 'DARK') filters its rows before the rank, so the row kept is
         // one the ON takes; a conjunct of the left side alone chooses no right row; any other that reads both sides
@@ -3426,17 +3426,6 @@ public final class Lowerer {
         SqlSelect one = SqlSelect.starOf(rankedSource).withProjections(kept).withWhere(
                 SqlExpr.Call.of(SqlFn.EQUAL, SqlExpr.Column.of(inner, rankOut), new SqlExpr.IntLit(1)));
         return new SqlSource.Subselect(one, ra, null);
-    }
-
-    /** {@code e}'s conjuncts: an AND's, a parenthesized one's, else itself. */
-    private static void conjunctsOf(SqlExpr e, List<SqlExpr> out) {
-        if (e instanceof SqlExpr.Group g) {
-            conjunctsOf(g.inner(), out);
-        } else if (e instanceof SqlExpr.Call c && c.fn() == SqlFn.AND) {
-            c.args().forEach(a -> conjunctsOf(a, out));
-        } else {
-            out.add(e);
-        }
     }
 
     /** Whether {@code e} reads a column of {@code alias}. */
