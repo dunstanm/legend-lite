@@ -56,7 +56,8 @@ cut from #276's audited tree by the serving path's second plan (`docs/records/se
 PR #294), which is the program's start page from the day it lands. Where the text above and below says a step is "in
 #276" or that nothing reaches `main` until #276 merges, read #298 and #300. Not shown yet for step 4, and owed: a
 capped heap's read through lite on each server database, and the scorecard's memory rows (step 4's "As built", its
-"Left in step 4").
+"Left in step 4"). D10's home is ruled (its row in section 9, with the user's words); the day's later entries of
+section 3, that one among them, land with #300.
 
 **This is the second draft.** The first (2026-12-12, on the branch `claude/sweet-mendel-0cnjcc`, the first commit of
 step B's PR) had five steps. The user asked for a clean-sheet look at it (section 3); section 7 is that review, and the
