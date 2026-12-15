@@ -82,6 +82,48 @@ class KeeperTest {
         }
     }
 
+    /** A make that fails while another request waits for it is the failing request's: it is forgotten, and the one
+     *  that waited makes the database in its turn (the counterpart of the deleted
+     *  {@code HandleStoreTest.aFailedSlowOpenIsForgotten_andAWaiterOpensInItsTurn}; the audit of layer 4,
+     *  2026-12-15). */
+    @Test
+    void aMakeThatFailsIsItsMakers_andARequestThatWaitedMakesInItsTurn() throws Exception {
+        Keeper.Databases<Thing> kind = kind();
+        Hash a = key("a");
+        AtomicInteger makes = new AtomicInteger();
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Throwable[] failure = new Throwable[1];
+        Thread maker = new Thread(() -> {
+            try (Keeper.Loan<Thing> loan = kind.lend(a, () -> {
+                entered.countDown();
+                awaitQuietly(release);
+                throw new IllegalStateException("boom");
+            })) {
+                failure[0] = new AssertionError("a failed make lent " + loan.held().id);
+            } catch (Throwable t) {
+                failure[0] = t;
+            }
+        }, "maker");
+        maker.start();
+        entered.await();
+        Thing[] got = new Thing[1];
+        Thread waiter = new Thread(() -> {
+            try (Keeper.Loan<Thing> loan = kind.lend(a, () -> new Thing(makes.incrementAndGet(), false))) {
+                got[0] = loan.held();
+            }
+        }, "waiter");
+        waiter.start();
+        awaitParked(waiter);
+        release.countDown();
+        maker.join();
+        waiter.join();
+        assertTrue(failure[0] instanceof IllegalStateException e && "boom".equals(e.getMessage()),
+                "the failure is the maker's, as it was thrown: " + failure[0]);
+        assertEquals(1, makes.get(), "the request that waited made it in its turn, once");
+        assertEquals(1, got[0].id);
+    }
+
     /** One make for a key, however many need it while it runs: every later request waits for it, and a request for
      *  another key is not held up meanwhile. */
     @Test
@@ -378,7 +420,13 @@ class KeeperTest {
                     }
                 });
                 waiters.add(t);
-                Thread.sleep(100);   // each asks after the one before it
+                // each asks once the one before it waits, so the order asked is 0, 1, 2, 3 on any runner (the
+                // audit of layer 4, 2026-12-15: a sleep between them ordered nothing a loaded runner kept)
+                long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+                while (t.getState() != Thread.State.TIMED_WAITING) {
+                    assertTrue(System.nanoTime() < deadline, "waiter " + n + " never waited: " + t.getState());
+                    Thread.sleep(1);
+                }
             }
             assertTrue(served.isEmpty(), "none is served while the one connection is lent: " + served);
             held.giveBack(true);

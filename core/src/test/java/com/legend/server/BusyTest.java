@@ -19,10 +19,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A REQUEST FOR A KEPT DATABASE IN ANOTHER REQUEST'S USE IS ANSWERED BUSY (the serving path's D13, ruled 2026-12-13:
- * "busy" after a wait of a second, its answer a 503 telling the client when to ask again): a real server, lite's own
- * routes on Jetty, and a request for an in-memory database another holds waits its second, then is answered 503 with
- * {@code Retry-After: 1} and the kind {@code busy}; once the other lets it go, the same request is answered.
+ * A REQUEST FOR A KEPT DATABASE IN ANOTHER REQUEST'S USE IS ANSWERED BUSY (the serving path's D13; the kind, a 503
+ * telling the client when to ask again, is signed with the design of 2026-12-14; the wait's length, a second, is a
+ * working number the user has not ruled): a real server, lite's own routes on Jetty, and a request for an in-memory
+ * database another holds waits its second, then is answered 503 with {@code Retry-After: 1} and the kind
+ * {@code busy}; once the other lets it go, the same request is answered. The server's other routes are not held
+ * meanwhile: {@code /health} answers while the request waits.
  */
 final class BusyTest {
 
@@ -50,7 +52,16 @@ final class BusyTest {
         try (HttpClient client = HttpClient.newHttpClient()) {
             try (com.legend.exec.Sessions.Session held = ServerSessions.session(ctx, "busy::RT")) {
                 long started = System.nanoTime();
-                HttpResponse<String> answer = client.send(post(carried), HttpResponse.BodyHandlers.ofString());
+                java.util.concurrent.CompletableFuture<HttpResponse<String>> waiting =
+                        client.sendAsync(post(carried), HttpResponse.BodyHandlers.ofString());
+                // the database is held and a request for it is on its way or waiting: the health route, which
+                // reads no database, is answered all the same (no order between the two is asserted: a loaded
+                // runner could answer either first)
+                HttpResponse<String> health = client.send(HttpRequest.newBuilder()
+                        .uri(URI.create("http://localhost:" + carried.transport().port() + "/health"))
+                        .timeout(BOUND).GET().build(), HttpResponse.BodyHandlers.ofString());
+                assertEquals(200, health.statusCode(), health.body());
+                HttpResponse<String> answer = waiting.get(BOUND.toSeconds(), java.util.concurrent.TimeUnit.SECONDS);
                 Duration took = Duration.ofNanos(System.nanoTime() - started);
                 assertEquals(503, answer.statusCode(), answer.body());
                 assertEquals("busy", ((Json.Obj) Json.parse(answer.body())).getString("kind"), answer.body());
