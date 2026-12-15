@@ -9,8 +9,9 @@ plan's log. It keeps every ruling of the first design (`docs/designs/2026-12-11-
 first plan's section 9 (D1 to D39), but those it changes, named under "The rulings it rests on", each ruled on
 2026-12-15. What the user ruled after the sign-off, as the work was built, is the last section, "Amended
 (2026-12-15)". The plan of work and its status board: `docs/records/serving-path-2026-12-14/PLAN.md`. "In #276" marks
-what is on that PR's branch and not yet on `main`: the pool's page, `HOMEWORK.md` 15 to 27, `STEP8A_INVENTORY.md` and
-`results/`.
+what is on that PR's branch and not yet on `main`: the first plan's D27 to D39 (on `main` its section 9 ends at D26),
+the pool's page, `HOMEWORK.md` 15 to 27, `STEP8A_INVENTORY.md` and `results/`. They reach `main` with the stack's
+PRs, which carry #276's records (#298 to #311).
 
 ## The problem
 Between a database and a client the server computes nothing: it carries the answer. The first design's steps 1 to 7,
@@ -166,7 +167,8 @@ test changes.
 
 - **The decisions first.** D16 is ruled (go, 2026-12-15) and D20 is asked in phase 0, not once the tests' move and the
   batch have landed: the tests' move is for D16's sake, and D20 decides the batch's shape. D24 already leans on D16: the
-  raw JDBC read alone is 432 to 593 ms against the floor's 64 to 87 ms.
+  raw JDBC read alone is 432 to 593 ms against the floor's 64 to 87 ms (the range over every run of `HOMEWORK.md`
+  13; the 76 to 79 ms above is the container's runs alone).
 - **Phase 1 first,** a layer a PR, because it was green on JDBC and most of it passed an audit (steps 1 to 4, at
   `8bd64d007f`): landing it takes most of the size out of #276.
 - **Keeping after the contract and the one wait,** because it is where five audits failed: it is reworked before it
@@ -226,7 +228,8 @@ depart from this page stops and asks the user.
   measured side by side: "Yes, let's pick raw vectors as long as we can get lists, maps, structs, json, variant similar
   to the arrow version". One copy and no second layout; the batch, its layout and the floor it is measured against
   stand. It replaces "from the chunk's own Arrow export" and "a chunk into the batch as Arrow" above. The condition in
-  their words is phase 7, after phase 6, on a page of its own: `docs/designs/2026-12-15-nested-columns-whole.md`.
+  their words is phase 7, after phase 6, on a page of its own: `docs/designs/2026-12-15-nested-columns-whole.md`
+  (in #317, not yet on `main`).
 - **The stack was built through phase 7 before its first layer landed, and is audited now.** The user, 2026-12-15:
   "enough writing, we have to do the actual real work" and "We can do audits of the work at end of large milestones".
   It replaces "a phase's PRs land before the next phase that rests on it starts" and "A phase starts when what it
@@ -238,11 +241,16 @@ depart from this page stops and asks the user.
   - *"Busy" is lite's own door's answer alone,* and the wait before it a setting of the server's (`--busy-wait`, a
     second by default). The wait is named by a run's caller on its control: lite's own HTTP door names one;
     legend-engine's door, the library and the test runner name none and wait their turn, as legend-engine answers
-    both of two requests. It replaces "Each wait takes the run's control and the busy wait": a wait takes the run's
-    control, and is bounded as busy only where the control names a wait; a kept file's sessions and the wait for
-    another request's build of a database are never refused as busy.
+    both of two requests (the audit of #311 read it from the pinned sources: a pool of up to 100 connections,
+    `LocalH2DataSourceSpecification.java:40-41`, and a 30 s wait for one, `AuthenticationStrategy.java:40`). The
+    session's reading of the one-seam goal, the user's to overrule: the wait is a number a run's caller hands with
+    its run, as its transport hands the run's deadline on the same control; exec reads that number and never asks
+    which door it serves, so no hook and no flag is added. It replaces "Each wait takes the run's control and the
+    busy wait": a wait takes the run's control, and is bounded as busy only where the control names a wait; a kept
+    file's sessions and the wait for another request's build of a database are never refused as busy.
   - *The database contract's page is not written.* It replaces "It is written as one page and signed before it is
-    built (phase 2)": the contract is the code and its guards.
+    built (phase 2)", the order's "one page, signed" (phase 2) and the proof's "the page signed": the contract is
+    the code and its guards. (The order's "D20 is asked in phase 0" is also past: D20 is ruled, above.)
   - *The warehouse keeps its own DuckDB classes and version* until a PR of its own (the plan's F10). It amends "one
     binding and one set of classes over it, for core and the warehouse".
   - *The gates as measured.* Of D24's table: the first byte is pinned at 25 % of the request (measured 22 to 23 %,

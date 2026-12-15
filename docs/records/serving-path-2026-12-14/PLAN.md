@@ -8,7 +8,8 @@ and which are open, and section 2a where the work stands. The first plan,
 and its numbers (its section 6, with `HOMEWORK.md` and `results/` beside it) and the decisions ruled (its section 9,
 D1 to D39); its steps and progress table are replaced by this file. This file holds four things only: how the work
 is done, the status board, the phases, and the questions open for the user. History goes to the log at the end, one
-line a PR. "In #276" marks what is on that PR's branch and not yet on `main`.
+line a PR. "In #276" marks what is on that PR's branch and not yet on `main`: D27 to D39 among them (on `main` the
+first plan's section 9 ends at D26), which reach `main` with the stack's PRs (#298 to #311).
 
 ## 1. How the work is done
 
@@ -76,9 +77,14 @@ the log.
 | 4 | #314 | the tests hold a product session; JDBC only in the guard's named lists (row 13) | exec's record of a run (F6) |
 | 5 | #315 | the one batch, the only typed read (row 14); JSON, TDS JSON and CSV still read cells | their typed reads, after #262 |
 | 6 | #316 | DuckDB through its C library, its vectors read directly (row 15) | what the C read refuses (4b's last paragraph); the warehouse (F10) |
-| 7 | #317 | lists, structs, maps and Variants read whole (`docs/designs/2026-12-15-nested-columns-whole.md`) | |
+| 7 | #317 | lists, structs, maps and Variants read whole (`docs/designs/2026-12-15-nested-columns-whole.md`, in #317) | |
 
 ## 3. The phases
+
+Written before the work and kept as written. Where a phase's text and sections 2a and 4b differ, 2a and 4b hold:
+phase 1 is two PRs, not 1.1's four; the page of 2.1 is not written, so "the page signed" is no condition of phase 2
+and rows 11 and 13 of the board wait on no page; V5 and V7 are ruled without 3.0's spike (0.5, 3.0); and DuckDB's
+chunk is read from its vectors, not from its Arrow export (5.1, 6.2: the design's amended section).
 
 ### Phase 0. Reset, ground truth and the decisions (no new product code)
 
