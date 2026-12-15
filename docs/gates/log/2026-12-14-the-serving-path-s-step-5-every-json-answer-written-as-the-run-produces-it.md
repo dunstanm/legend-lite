@@ -12,11 +12,11 @@ P0. No test's expected answer moved.
 
 The serving path's design (`docs/designs/2026-12-11-serving-path.md`, signed off by the owner 2026-12-12; its plan
 `docs/records/serving-path-2026-12-11/PLAN.md`), step 5, built by the contributor on step 0 as the owner landed it
-(#266), from main db3e5b69c7. **PROPOSED, awaiting the owner's ruling.** It reworks #259 (#171's step 1, built on
-#171's order of work and today's server, closed as superseded), with the findings of an independent audit and a review
-that read the work as the owner would. A first cut of this pull request carried its own step 0 too (an offer of both
-steps in one); the owner's step 0 landed first, so that commit is gone and step 5 stands on the owner's contract
-(`Exchange`, `Transport`) alone.
+(#266), from main db3e5b69c7. **PROPOSED, awaiting the owner's ruling.** It reworks #259 (#171's step 1, built on #171's
+order of work and today's server, closed as superseded), with the findings of an independent audit and a review that
+read the work as the owner would, and of the audit's second round (2026-12-15). A first cut of this pull request carried
+its own step 0 too (an offer of both steps in one); the owner's step 0 landed first, so that commit is gone and step 5
+stands on the owner's contract (`Exchange`, `Transport`) alone.
 
 ## What changed
 
@@ -37,6 +37,8 @@ steps in one); the owner's step 0 landed first, so that commit is gone and step 
   whether a door gains a CSV route is D11, put to the owner below (the plan recommends not now; not ruled).
 - **Lite's API spec** (`docs/records/lite-api-v1-2026-11-17.md`, section 4) gains one sentence: over HTTP/1.1 a run
   that fails after its answer's first 64 KiB is cut short, in either format; an HTTP/1.0 client's answer is whole.
+- **The timing card** (`ArrowScorecardTimingTest`, the nightly's) gains `json.first_byte_x100`, the row the plan's
+  table of targets gives this step ("a JSON row beside Arrow's", D24), measured last so the Arrow rows run as before.
 
 ## The proof
 
@@ -46,7 +48,11 @@ steps in one); the owner's step 0 landed first, so that commit is gone and step 
   arrives whole); `StreamedJsonTest` (both doors over a DuckDB relation, over HTTP/1.1 and 1.0: lite's byte for byte,
   legend-engine's whole body byte for byte with each run's id masked); `TypedRowsWriterTest` (the writer's text is the
   old tree's for every cell kind, shape and batch size). Step 0's `ServerWireTest` pins lite's JSON answers under
-  64 KiB as before: held, they still go with their length.
+  64 KiB as before: held, they still go with their length. Since the audit's second round (its should-fix 2),
+  `StreamedJsonTest` also asks legend-engine's `execute` whose run fails, through the route's own function with its
+  run scripted on the query's plan: failing while its answer is held (one batch of 256 rows written), it is answered
+  over HTTP/1.1 as the route's refusal in process, whole with its length; failing past the held bytes, it is cut
+  short.
 - **The scorecard's JSON rows** (`//core:arrow_scorecard_test`, every PR; PROPOSED, awaiting the owner's word): lite's
   `query/run` in JSON over the card's 1,000,000 rows, measured as the Arrow rows are, an allocation count's 10%
   tolerance, pinned at the values GitHub's Linux x86_64 runner read (the first cut's CI, run 48988056574):
@@ -62,6 +68,28 @@ steps in one); the owner's step 0 landed first, so that commit is gone and step 
   macOS and 3,015 on Linux, past the limit (`theJsonRowBitesAPlantedCopy`). A copy costs about 100 a hundred answer
   bytes, so one or two transient copies pass this row, as they pass Arrow's; a copy held whole is the capped heap's to
   catch.
+- **JSON's first byte, a timing row** (`//core:arrow_scorecard_timing_test`, the nightly's, gated on Linux x86_64
+  alone; must-fix 1 of the audit's second round; PROPOSED): `json.first_byte_x100`, the first byte's share of the same
+  query's request in JSON, pinned at the plan's target of 10 as Arrow's is (platform-bound, 15%: gated at 12). macOS
+  arm64 read 2, 2 and 1 in three runs, Arrow's row 2 each time. **Linux x86_64 is unproven:** the card runs in the
+  nightly and on the `run-heavy` label, which a contributor cannot put on the owner's repository, so the nightly's
+  first run after a merge reads it. Arrow's row read 6 to 8 on Linux in the baseline (the plan, section 6); a JSON
+  request is longer than Arrow's, so its first byte's share is expected no larger.
+- **The baseline's rows, before and after** (the plan, section 6's last table; the probe
+  `docs/records/serving-path-2026-12-11/probes/ServingBaselineProbeTest.java`, its section E with the Arrow request it
+  divides by, section A's first row, run alone; three runs on each commit on the same macOS arm64 machine, one after
+  another; the machine was busy, an Arrow request reading 0.65 to 1.63 s here against 0.86 to 0.93 s in the baseline's
+  container, so the times are a spread, not a measurement):
+
+  | Row (target, D24) | Before (main db3e5b69c7) | After (this pull request) |
+  |---|---|---|
+  | A JSON request's time (none proposed; reported) | 2.52, 0.85 and 2.40 s | 1.70, 1.60 and 0.83 s |
+  | ... over the Arrow request's in the same run, times 100 | 154, 130 and 187 | 106, 115 and 71 |
+  | The first byte's share of a JSON request (10% or less) | 98% each run | 2% each run |
+  | ... its first byte | 2,486, 834 and 2,360 ms | 35, 37 and 18 ms |
+  | The answer | 70,001,216 bytes | the same |
+
+  No row moved the wrong way. The probe's other rows are other steps' (the plan, section 6).
 - **The capped heap** (`//core:arrow_scorecard_heap_test`, every PR, a 256 MB Java heap; PROPOSED, no pin of its own):
   the same 10,000,000 rows through the server over a socket, both doors in JSON beside the Arrow row: lite's JSON,
   730,010,216 bytes, whole; legend-engine's JSON, 870,010,701 bytes, whole; Arrow, 553,656,128 bytes, whole, on Linux
@@ -82,7 +110,9 @@ steps in one); the owner's step 0 landed first, so that commit is gone and step 
   `LiteV1Api.contentType` and `LiteV1Api.headers`; `LiteV1Planning.ended` and `LegendHttpServer.text`. And one that
   rides an entry already there: `TypedRows.writer` is keyed `LiteV1Planning.writer`, P0's entry for
   `ShapedArrow.writer`, so it needs no row of its own (the guard keys a field by its file).
-- `ArrowScorecardTest.PINS`: the two JSON rows, with their tolerances.
+- `ArrowScorecardTest.PINS`: the two JSON rows, with their tolerances; and, since the audit's second round,
+  `json.first_byte_x100` in `PINS`, `TOLERANCE_PERCENT`, `PLATFORM_BOUND` and `TIMED`, pinned at the plan's target
+  before any Linux reading, as Arrow's was.
 - `core/BUILD.bazel`: the heap target's tag and library (above).
 - `OneSeamScoreboardTest`: unchanged. It stays at 42 calls into `ResultSink` because `TypedRows` holds its writer as the
   concrete `TypedRowsWriter`, as `ShapedArrow` holds `ArrowWriter` on main (a first cut of #259 with one receiver for
@@ -112,13 +142,23 @@ steps in one); the owner's step 0 landed first, so that commit is gone and step 
   holds its database for as long as it reads, unbounded until step 3's deadline (the plan, section 7: "A reader that is
   slow but never stops | unbounded").
 
+## Known, not from this change
+
+- **A test JVM that does not exit, on this macOS machine.** One run in three of the timing card and of the probe
+  printed its results, passed, and reached the runner's last line before `System.exit`, then did not exit before
+  Bazel's timeout. Main (db3e5b69c7) did the same, one run in three of each, and the audit's second round saw it with
+  `//core:guardrails`, which starts no server. Not seen on CI. Not investigated here.
+- **The heap target builds two 10,000,000-row databases in one run** (one a class). Its time on the nightly's macOS,
+  Windows and Linux arm64 runs of `//gates:perf` is unmeasured; Linux x86_64 in CI took 71.3 s, macOS here 29.1 s.
+
 ## Questions for the owner (each PROPOSED until ruled)
 
 1. Accept step 5 as built: `TypedRowsWriter` (departure 1), no CSV route now (D11), no allocation row for
    legend-engine's door?
 2. The heap target: one target tagged `edge_test` (as built), or a second target and the shard maps repacked?
 3. The API spec's sentence on the cut: keep it, or leave the spec to step 7?
-4. The guard rows and pins above, as listed.
+4. The guard rows and pins above, as listed, `json.first_byte_x100` among them (pinned at the plan's target with no
+   Linux reading yet).
 
 ## What ran
 
@@ -137,4 +177,9 @@ steps in one); the owner's step 0 landed first, so that commit is gone and step 
 - **CI on this cut:** green on ae026d2afe (run 49439020844: 53 passed, 7 skipped, the perf shards among the passed,
   so the JSON pins hold on Linux at 1,549 and 2,213) and on 21cb438b79, three lines of text after it (run 49444131787:
   53 passed, 7 skipped).
-- **Not measured here:** the database lanes, the other platforms (the nightly's).
+- **The audit's second round** (xhigh, on 21cb438b79): fail, one must-fix (the JSON first-byte row and the baseline's
+  rows before and after) and two should-fix, posted on the pull request. Its fixes (0eedcc9971), macOS arm64:
+  `StreamedJsonTest` 3 of 3, the new case among them; `//core:arrow_scorecard_test` (JSON 1,525 and 2,179, Arrow 1,397
+  and 2,570); the timing card three times on the branch (JSON's first byte 2, 2 and 1) and three on main (Arrow's 2, 2
+  and 3); the probe as above; `tools/guards/shrink_only.py --worktree` passed (51 pins in 24 files).
+- **Not measured here:** the database lanes, the other platforms (the nightly's); the timing card on Linux x86_64.

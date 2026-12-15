@@ -129,7 +129,7 @@ Arrow over a generated DuckDB relation of 1,000,000 rows (the seam benchmark's f
 shared runner moves by tens of percent from run to run, so a gated number is an exact count, a ratio taken within one
 request, or a ratio against a reference in the same job. *(2026-12-14, the serving path's step 5:
 the PR card holds the same query's JSON answer too, its heap per row and per answer byte, and both doors' JSON answers
-of 10M rows in the capped heap;
+of 10M rows in the capped heap; the timing card holds its first byte's share, `json.first_byte_x100`, beside Arrow's;
 `docs/gates/log/2026-12-14-the-serving-path-s-step-5-every-json-answer-written-as-the-run-produces-it.md`.)* Two cards, by how their rows repeat (the owner's review of P0's
 pull request, 2026-12-09: "Gate PRs on the measures that repeat; move the timing measures to the nightly", because
 "first byte measured up to 11% against its 12% gate on Linux, so as a PR gate it would turn unrelated PRs red"):
