@@ -517,6 +517,8 @@ own_corpus.matched:src/test/java/com/legend/server/PureV1SqlTextTest.java	1
 
 own_corpus.matched:src/test/java/com/legend/server/RunStopTest.java	3
 
+own_corpus.matched:src/test/java/com/legend/server/ServerFolderDuckDbTest.java	6
+
 own_corpus.matched:src/test/java/com/legend/server/ServerSessionsTest.java	12
 
 own_corpus.matched:src/test/java/com/legend/server/SetupAgainTest.java	15

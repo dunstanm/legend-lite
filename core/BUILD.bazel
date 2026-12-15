@@ -872,6 +872,8 @@ legend_java_library(
         ":test_backends",
         ":test_cases",
         "//arrow_ipc",
+        # ServerFolderDuckDbTest names the library's file as the binding does (DuckLibrary.resourceName)
+        "//duckdb",
         "//testing",
         "//wasm:boundary",
         "@maven_test//:com_tngtech_archunit_archunit",
@@ -980,25 +982,10 @@ _CORE_MANUAL_PROBES = {
     "sql": [".*IdentifierEscapingCloudProbeTest"],
 }
 
-# what one package's tests are handed beside the test library: the server's shipped folder, which ServerFolderDuckDbTest
-# starts as a user does (the audit of PR #316, 2026-12-15)
-_CORE_TEST_DATA = {
-    "server": [
-        ":server_folder",
-        ":server_folder_jar",
-    ],
-}
-
-_CORE_TEST_FLAGS = {
-    "server": ["-Dcore.server.folder.jar=$(rlocationpath :server_folder_jar)"],
-}
-
 [junit_test(
     name = "core_tests_" + p,
     memory_mb = _CORE_TEST_MEMORY_MB,
     size = "large" if p in _CORE_TEST_LARGE else "medium",
-    data = _CORE_TEST_DATA.get(p, []),
-    jvm_flags = _CORE_TEST_FLAGS.get(p, []),
     # A7: the differential runs in //core:corpus_differential_test alone, where its data is declared; a manual probe
     # in its own target
     select = ["--select-package=com.legend." + p] + (
@@ -1141,6 +1128,14 @@ junit_test(
     select = edge_test_classes() + ["--exclude-classname=.*CorpusDifferentialTest"] +
              ["--exclude-classname=" + c for p in _CORE_MANUAL_PROBES for c in _CORE_MANUAL_PROBES[p]],
     exclude_tags = _CORE_TEST_EXCLUDED_TAGS,
+    # the server's shipped folder, which ServerFolderDuckDbTest starts as a user does (the audit of PR #316,
+    # 2026-12-15). The shipped jar holds the edge, so the test that carries it is the edge's: a product test's closure
+    # names no edge target (//tools/deps:edge_separation_closure_test)
+    data = [
+        ":server_folder",
+        ":server_folder_jar",
+    ],
+    jvm_flags = ["-Dcore.server.folder.jar=$(rlocationpath :server_folder_jar)"],
     tags = ["edge_test"],
     runtime_deps = [
         ":core_edge_tests_lib",
