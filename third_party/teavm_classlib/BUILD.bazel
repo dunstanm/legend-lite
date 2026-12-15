@@ -30,8 +30,8 @@ legend_java_library(
 
 # ExactDecimal and the corrected TBigDecimal held to the JDK on the JVM (both are plain Java), value by value; the
 # corrected TCollections wrappers and TAbstractMap's key set held to the JDK's contract (lookups open no iterator or
-# entry set; mutation refused); TList.copyOf's immutable list answered as it is, every other copied (the
-# module's own differential is //wasm:conformance_test)
+# entry set; mutation refused); TList.copyOf's immutable list answered as it is, every other copied; the builder's
+# appends against the JDK's StringBuilder (the module's own differential is //wasm:conformance_test)
 junit_test(
     name = "tests",
     memory_mb = 768,
@@ -39,6 +39,7 @@ junit_test(
     srcs = glob(["test/org/**/*.java"]),
     select = [
         "--select-package=org.teavm.classlib.impl.text",
+        "--select-package=org.teavm.classlib.java.lang",
         "--select-package=org.teavm.classlib.java.math",
         "--select-package=org.teavm.classlib.java.util",
     ],
