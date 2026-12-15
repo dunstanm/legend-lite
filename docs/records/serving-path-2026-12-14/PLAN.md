@@ -292,7 +292,8 @@ starts from; each gets a design or a PR of its own.
   database's connection opens as (the server's own or the caller's), and where a credential comes from (never the
   model's text). It starts from: the product refuses a declared connection that carries a credential
   (`Sessions.openingFor`), and a kept or pooled database's key already holds the identity (phase 3). A design, signed
-  off before the work.
+  off before the work. With it: a total cap of connections per database across identities, since a pool by key bounds
+  each identity and never their sum.
 - **F2. Pooling for every server database that keeps a connection.** As built in #311 only PostgreSQL pools
   (`PostgresConnector.pooled()`). MariaDB, MySQL, Snowflake, Databricks and BigQuery open a connection a request;
   ClickHouse and Trino are HTTP and have none to pool. For each connector: its connect cost measured, what resets a
@@ -303,6 +304,14 @@ starts from; each gets a design or a PR of its own.
   `conformJsonEgress`; model-to-model not probed, expected the same). The follow-up answers them as typed nested
   values, structs and lists read whole as phase 7 reads DuckDB's nested columns, the writers spelling the JSON at the
   boundary. It changes what the product's SQL answers, so a design first, with what a database without structs does.
+  **They must stream** (the user, 2026-12-15: "Have to make sure we fix that in follow-up when we fix those"): one
+  row per root object on every door and in every format, proven by a flat-memory run on a large fetch. As traced the
+  same day, the planner already asks for the streamed root on a query's plan, a program's last statement and a
+  snapshot's copy (`ProductStatements.lower(..., true, ...)` from `PlanMaker` and `ProgramState.lowered`): there a
+  root is one `json_object` a row (`StreamingGraphRoot`). A statement that is not last, a staged let, a side of a
+  whole comparison and a store write take the other form, one `json_group_array` cell. A root's nested children are
+  aggregated inside its row in both. Not proven yet: that each writer passes those rows on with flat memory, and
+  model-to-model at all.
 
 Proposed beside them by the session, the same day, the user's to strike or keep:
 
