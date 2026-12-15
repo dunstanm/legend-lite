@@ -28,7 +28,7 @@ import java.util.function.IntFunction;
  * each batch a record batch, the end marker -- framed by the warehouse's own framer ({@code com.legend.arrowipc}), no
  * Arrow library. A column's Arrow type is its SLOT's (the database type the plan declares), as legend-engine's Arrow
  * answer types a column from its JDBC metadata (docs/SEMANTICS_REGISTER.md S28; the four divergences from S28's
- * format are register S125, pending the user's ruling): an Integer slot int64, a HUGEINT
+ * format are register S125, ruled with the serving path's design, 2026-12-15): an Integer slot int64, a HUGEINT
  * decimal128(38, 0), a Float float64, {@code DECIMAL(p,s)} decimal128(p, s) at exactly that scale (a cell with more
  * digits is refused, never rounded: S28's defect is not copied), a Decimal of no declared scale its plain digits as
  * text, a StrictDate date32, a time-bearing column timestamp[unit, UTC] in the unit its database holds it in where
@@ -688,28 +688,13 @@ public final class ArrowWriter implements ResultSink {
             if (!(v instanceof Batch.Timestamps stamps) || !stamps.plain()) {
                 return false;
             }
-            if (stamps.unit == unit) {
-                validity(n, v, out);
-                out.buffer(stamps.values, n << 3);
-                return true;
-            }
-            if (stamps.unit.nanosEach % unit.nanosEach != 0) {
-                return false;   // a finer unit than the answer's: each cell read, and refused where it is not exact
-            }
-            long each = stamps.unit.nanosEach / unit.nanosEach;
-            long[] widened = new long[n];
-            for (int i = 0; i < n; i++) {
-                if (v.isNull(i)) {
-                    continue;
-                }
-                try {
-                    widened[i] = Math.multiplyExact(Batch.longAt(stamps.values, i << 3), each);
-                } catch (ArithmeticException outside) {
-                    return false;   // outside the answer's range: the cell-by-cell read refuses it by name
-                }
+            if (stamps.unit != unit) {
+                // another unit than the answer's (no reader hands one: a batch's unit is the answer's): each cell
+                // read, and refused where it is not exact
+                return false;
             }
             validity(n, v, out);
-            out.buffer(ArrowIpc.int64s(widened, n));
+            out.buffer(stamps.values, n << 3);
             return true;
         }
 

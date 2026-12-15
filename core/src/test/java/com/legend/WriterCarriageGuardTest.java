@@ -206,10 +206,10 @@ class WriterCarriageGuardTest {
                     Map.entry("setScale", 1),
                     Map.entry("scale", 2),
                     Map.entry("bitLength", 1),
-                    // 3 -> 4 (2026-12-15, the serving path's phase 5, ruling V9): a timestamp column the batch holds
-                    // in a coarser unit than the answer's is widened count by count (multiplyExact: exact, an
-                    // overflow left to the cell-by-cell read, which refuses it by name)
-                    Map.entry("Math.", 4),
+                    // (4 for a day, 2026-12-15, the serving path's phase 5: a timestamp column the batch held in a
+                    // coarser unit than the answer's was widened count by count; no reader hands one and no test
+                    // reached it, so the audit of that phase's PR had it deleted, and the pin is 3 again)
+                    Map.entry("Math.", 3),
                     Map.entry("Long.parseLong", 2),
                     Map.entry("Integer.parseInt", 2),
                     // a date's own precision, carried in the value: whether it has a time of day (a timestamp's

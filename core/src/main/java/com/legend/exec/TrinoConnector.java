@@ -94,7 +94,7 @@ final class TrinoConnector implements DatabaseConnector {
      *  read; a statement that succeeds always reports its columns. */
     @Override
     public DatabaseConnector.Decoding decoding() {
-        return new DatabaseConnector.Decoding(true, false, true, false, true);
+        return new DatabaseConnector.Decoding(true, false, true, false, false, true);
     }
 
     /** {@inheritDoc} 0: not run (the serving path's step 4 ran SQLite's, H2's, PostgreSQL's and MariaDB's drivers:

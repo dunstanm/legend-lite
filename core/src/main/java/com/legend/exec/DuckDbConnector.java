@@ -111,7 +111,7 @@ final class DuckDbConnector implements DatabaseConnector {
      *  {@code -Infinity} (a float divided by a zero inside a list; the Cypher TCK's ordered values of every type). */
     @Override
     public DatabaseConnector.Decoding decoding() {
-        return new DatabaseConnector.Decoding(true, false, false, true, true);
+        return new DatabaseConnector.Decoding(true, false, false, true, false, true);
     }
 
     /** {@inheritDoc} 0: its JDBC driver builds the answer whole in native memory whatever fetch size is asked; its cursor is the

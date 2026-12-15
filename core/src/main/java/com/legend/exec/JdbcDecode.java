@@ -98,15 +98,23 @@ final class JdbcDecode {
         private enum Fill { CARRIER, LONG, DOUBLE, BOOLEAN, TEXT, DECIMAL, TIMESTAMP }
 
         /** The names a driver gives a result column it reports as {@code BIGINT} that hold a signed 64-bit integer,
-         *  upper case: such a column is read by {@code getLong}. A column reported BIGINT under another name (an
-         *  unsigned one: DuckDB's UBIGINT, MariaDB's BIGINT UNSIGNED) is read as its carrier, exact past 63 bits. */
+         *  upper case: such a column is read by {@code getLong}. A column reported BIGINT under another name
+         *  (MariaDB's BIGINT UNSIGNED, Snowflake's NUMBER; DuckDB's UINTEGER too, which a long would hold) is read
+         *  as its carrier, exact past 63 bits. (DuckDB's UBIGINT is reported {@code OTHER}, so it is a carrier
+         *  whatever its name.) */
         private static final java.util.Set<String> SIGNED_64 = java.util.Set.of("BIGINT", "INT8", "INT64", "BIGSERIAL",
                 "INTEGER", "INT", "LONG");
 
         /**
          * The read of a result whose metadata is {@code md}: {@code held} the batch's columns, {@code read} the
          * columns each cell is decoded by (the same list but for a column whose kind is the wire's), {@code connector}
-         * the database's (the unit it answers each timestamp type in), null for a read that asks none.
+         * the database's (the unit it answers each timestamp type in, and whether its driver is asked a type's
+         * name), null for a read that asks none. A column is read by a typed getter only where the metadata is the
+         * type of every cell: on a database that types each cell ({@code Decoding.typesEachCell}: SQLite) every
+         * column is its cells' carriers, each checked by its slot's rule (the audit of phase 5, 2026-12-15: a typed
+         * getter chosen from the first row's class answered a later REAL as the largest long, a text as 0). A
+         * column's type name is asked only where it decides (a BIGINT's signedness, a timestamp's unit), and never
+         * of a driver that answers it by a statement of its own ({@code DatabaseConnector.namesResultTypes}).
          */
         Reader(List<ExecutionPlan.Column> held, List<ExecutionPlan.Column> read, DatabaseConnector.Decoding driver,
                 java.sql.ResultSetMetaData md, @com.legend.base.Nullable DatabaseConnector connector)
@@ -128,21 +136,24 @@ final class JdbcDecode {
             List<Batch.@com.legend.base.Nullable Unit> told = new ArrayList<>(java.util.Collections.nCopies(n, null));
             // a tagged column's slots stand beside it: the i-th column is then not the i-th result column
             boolean plainColumns = com.legend.result.RowDecode.physicalColumns(columns) == n;
+            boolean named = connector == null || connector.namesResultTypes();
             for (int i = 0; i < n; i++) {
                 ExecutionPlan.Column c = columns.get(i);
                 fills[i] = Fill.CARRIER;
                 Integer upper = c.multiplicity().upper();
-                if (!plainColumns || upper == null || upper > 1 || !c.equals(this.held.get(i))) {
-                    continue;   // a many-valued cell is a list; a column decoded by the wire's kind is its carrier
+                if (driver.typesEachCell() || !plainColumns || upper == null || upper > 1
+                        || !c.equals(this.held.get(i))) {
+                    // a database that types each cell says nothing of a column; a many-valued cell is a list; a
+                    // column decoded by the wire's kind is its carrier
+                    continue;
                 }
                 int reported = md.getColumnType(i + 1);
-                String name = String.valueOf(md.getColumnTypeName(i + 1)).toUpperCase(java.util.Locale.ROOT);
                 String type = c.type();
                 switch (kinds[i]) {
                     case INTEGRAL -> {
                         boolean fits = reported == java.sql.Types.INTEGER || reported == java.sql.Types.SMALLINT
                                 || reported == java.sql.Types.TINYINT
-                                || reported == java.sql.Types.BIGINT && SIGNED_64.contains(name);
+                                || reported == java.sql.Types.BIGINT && (!named || SIGNED_64.contains(typeName(md, i)));
                         if (type.equals("Integer") && fits) {
                             fills[i] = Fill.LONG;
                         }
@@ -173,9 +184,9 @@ final class JdbcDecode {
                         }
                     }
                     case TEMPORAL -> {
-                        Batch.Unit unit = connector != null && timestampSlot[i]
+                        Batch.Unit unit = connector != null && named && timestampSlot[i]
                                 && reported == java.sql.Types.TIMESTAMP && driver.javaTime()
-                                ? connector.timestampUnit(name) : null;
+                                ? connector.timestampUnit(typeName(md, i)) : null;
                         if (heldAsCells(type) && unit != null) {
                             fills[i] = Fill.TIMESTAMP;
                             told.set(i, unit);
@@ -185,6 +196,11 @@ final class JdbcDecode {
                 }
             }
             this.units = java.util.Collections.unmodifiableList(told);
+        }
+
+        /** The name the driver gives result column {@code i}'s type, upper case. */
+        private static String typeName(java.sql.ResultSetMetaData md, int i) throws SQLException {
+            return String.valueOf(md.getColumnTypeName(i + 1)).toUpperCase(java.util.Locale.ROOT);
         }
 
         /** Whether a single-valued column of Pure type {@code type} is held as its cells' carriers where no layout is

@@ -45,6 +45,12 @@ final class SqliteConnector implements DatabaseConnector {
         return true;
     }
 
+    /** {@inheritDoc} SQLite types each cell: the default facts, but that one. */
+    @Override
+    public DatabaseConnector.Decoding decoding() {
+        return new DatabaseConnector.Decoding(true, false, false, false, true, true);
+    }
+
     @Override
     public Connection openPrivate(com.legend.executionplan.ExecutionPlan.@com.legend.base.Nullable DatabaseSettings settings) throws SQLException {
         DatabaseConnector.noSettings(type(), settings);
