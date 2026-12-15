@@ -217,7 +217,10 @@ class JdbcSurfaceCensusTest {
                     + " in the mode the connector names), the holder closed when idle, past the most kept or when a"
                     + " test lets it go, a session's connection closed with its session. It sends nothing. Renamed"
                     + " from KeptFiles.java 2026-12-13 (PR #276, step 6, D35: one keeper for files and in-memory"
-                    + " databases; its in-memory half opens nothing, its owners' makers do)",
+                    + " databases; its in-memory half opens nothing, its owners' makers do). Since layer 4 of the"
+                    + " serving path (2026-12-15) it also keeps a server database's pooled connections: each opened"
+                    + " by the opener its caller hands it, asked whether it is alive (isValid) when taken, and"
+                    + " closed when dead, idle, past its lifetime or spoiled",
                     Act.OPENS, Act.CLOSES),
             row("core/src/main/java/com/legend/exec/Connectors.java",
                     "which database a session is on, the driver's product name (the dialect program's Phase 5,"

@@ -6,6 +6,13 @@ and what it changed, each step's brief with its spikes, what the user must rule,
 found. The design is `docs/designs/2026-12-11-serving-path.md` (one page; read it second). The measurements and the
 programs that made them are `HOMEWORK.md` and `probes/` beside this file.
 
+**History since 2026-12-15.** This plan is PR #276's, kept as the record of the work up to that PR's freeze. The work
+was cut again by the end-to-end design (`docs/designs/2026-12-14-serving-path-end-to-end.md`) and its plan
+(`docs/records/serving-path-2026-12-14/PLAN.md`; both arrive with PR #294), whose board says what is built and where.
+A sentence below that says something is "not built", "not begun" or "not fixed", and a class it names that is since
+replaced (`exec.KeptFiles`, `cache.HandleStore`, `exec/Turn`: one keeper, `exec.Keeper`, and one wait, `exec.Wait`),
+describes #276 at its freeze, not this tree.
+
 **Status, 2026-12-12.** The design is **signed off** (the user, 2026-12-12: section 3's checkpoint entry). Step A,
 PR #252, is merged (`c4513ae8df`); step B, this folder's own PR, #255, is merged (`c102f31eda`). **The baseline is
 measured** (the user asked for it before any step started: section 3; `HOMEWORK.md` 13), and **its targets are

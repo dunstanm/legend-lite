@@ -631,7 +631,9 @@ class JavaEvalLedgerTest {
                     // no value is evaluated, produced or compared. Renamed from KeptFiles.java 2026-12-13 (PR #276,
                     // step 6, D35 ruled "3 - okay": one keeper for files and in-memory databases): it also keeps the
                     // in-memory databases, lends them, closes one idle or past the most kept, and counts them; still
-                    // nothing sent, evaluated, produced or compared
+                    // nothing sent, evaluated, produced or compared. Since layer 4 of the serving path (2026-12-15)
+                    // it keeps a server database's pooled connections too (lent in the order asked, closed when
+                    // dead, idle or past their lifetime): no value there either
                     "Keeper.java",
                     // the dialect program's Phase 5 (2026-10-16, docs/DIALECT_LEAK_CENSUS_AND_PLAN_2026_10_12.md):
                     // each database's sessions in a connector of its own -- its driver's product name, the URL a

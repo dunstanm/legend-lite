@@ -544,9 +544,10 @@ final class Keeper {
         }
 
         private Loan<T> made(Kept<T> k, Supplier<T> make) {
-            sweeping();
             Made<T> made = new Made<>(null);
             try {
+                // inside the try: whatever fails from here on, the make is settled and its waiters woken
+                sweeping();
                 made = new Made<>(make.get());
             } finally {
                 settled(k, made);
