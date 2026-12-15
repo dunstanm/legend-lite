@@ -173,6 +173,15 @@ public final class TestBackends {
         return all().stream().filter(TestBackend::inProcess).toList();
     }
 
+    /** An in-process database opened BY ITS JDBC DRIVER: the first whose sessions are JDBC ones (it has no library
+     *  of its own, {@link TestBackend#ownSessions}). Where a test's subject is a JDBC connection itself (the pool of a
+     *  server database's connections, the recording connection), whichever database is beneath it: the platform's own
+     *  sessions are its library's (the serving path's phase 6, 2026-12-15), so the platform is no stand-in for one. */
+    public static TestBackend byDriver() {
+        return inProcess().stream().filter(b -> b.ownSessions() == null).findFirst().orElseThrow(
+                () -> new IllegalStateException("no in-process database is read by its JDBC driver"));
+    }
+
     /** The backend a lane names ({@link TestBackend#name}); a name no backend has is refused, listing those there
      *  are. */
     public static TestBackend named(String name) {

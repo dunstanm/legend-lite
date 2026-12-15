@@ -100,6 +100,42 @@ final class DuckDbBackend extends InProcessBackend {
         return TestSessions.opened(session, type());
     }
 
+    /** {@inheritDoc} A private in-memory instance whose session carries {@code folder}
+     *  ({@code DuckDbSessions.owned}), the dialect's session statements run on it as {@link #openSession()} runs
+     *  them. */
+    @Override
+    public Sessions.Session openSession(Sessions.FileFolder folder) {
+        DuckDbSessions.library();
+        DuckConnection c;
+        try {
+            DuckDatabase database = DuckDatabase.memory(Map.of());
+            try {
+                c = database.connect();
+            } catch (DuckException e) {
+                database.close();
+                throw e;
+            }
+            c.whenClosed(database::close);
+        } catch (DuckException e) {
+            throw new com.legend.error.DataError(String.valueOf(e.getMessage()), e);
+        }
+        Sessions.Session session = DuckDbSessions.owned(c, folder);
+        try {
+            com.legend.executionplan.ExecutionPlan.Target target = com.legend.planner.Targets.of(
+                    new com.legend.executionplan.ExecutionPlan.Database.Platform(
+                            com.legend.planner.ConnectionPlans.type(type()), null),
+                    com.legend.database.Databases.dialect(type(), com.legend.database.Databases.settings(
+                            com.legend.model.ConnectionData.PRODUCT.sessionSettings())));
+            for (String statement : target.session()) {
+                send(c, statement);
+            }
+        } catch (RuntimeException e) {
+            session.close();
+            throw e;
+        }
+        return TestSessions.opened(session, type());
+    }
+
     /** {@code sql}, the backend's own statement, sent on {@code c} and counted as the session's. */
     private static void send(DuckConnection c, String sql) {
         com.legend.exec.StatementOrigin.count(com.legend.exec.StatementOrigin.SESSION);

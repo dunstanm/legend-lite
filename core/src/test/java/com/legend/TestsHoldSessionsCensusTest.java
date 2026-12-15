@@ -61,11 +61,13 @@ class TestsHoldSessionsCensusTest {
      * phase 6 branch, where phase 3's tests (PR #311) first meet this census (PR #314): the pool of a server
      * database's JDBC connections, whose two tests hold the connection the pool lends to say what it is (the one
      * lent before, another identity's, a dead one's replacement): {@code KeeperTest}, {@code ServerPoolPostgresTest}.
-     * The stack's other tests that held one moved onto their sessions in the same change.
+     * The stack's other tests that held one moved onto their sessions in the same change. The same day, PR #316:
+     * three leave the list, holding sessions now -- {@code CatalogTurnFailureTest}, {@code PlanRunnerDuckDbTest} and
+     * {@code TaggedSelectionTest} tested the JDBC implementation over DuckDB's driver, a path the product no longer
+     * takes (it reads DuckDB through its C library), so they run on the session's own statements.
      */
     private static final java.util.Set<String> IMPLEMENTATION = java.util.Set.of(
             "core/src/test/java/com/legend/ArchitectureTest.java",
-            "core/src/test/java/com/legend/exec/CatalogTurnFailureTest.java",
             "core/src/test/java/com/legend/exec/ConnectorsTest.java",
             "core/src/test/java/com/legend/exec/DataLoadsTest.java",
             "core/src/test/java/com/legend/exec/DatabaseSettingsH2Test.java",
@@ -73,7 +75,6 @@ class TestsHoldSessionsCensusTest {
             "core/src/test/java/com/legend/exec/JdbcDecodeDuckDbTest.java",
             "core/src/test/java/com/legend/exec/JdbcDecodeH2Test.java",
             "core/src/test/java/com/legend/exec/KeeperTest.java",
-            "core/src/test/java/com/legend/exec/PlanRunnerDuckDbTest.java",
             "core/src/test/java/com/legend/exec/PlantedJdbcSend.java",
             "core/src/test/java/com/legend/exec/PlantedMethodReference.java",
             "core/src/test/java/com/legend/exec/RaiseReadBackTest.java",
@@ -82,7 +83,6 @@ class TestsHoldSessionsCensusTest {
             "core/src/test/java/com/legend/exec/SeamBenchmarkH2Test.java",
             "core/src/test/java/com/legend/exec/ServerPoolPostgresTest.java",
             "core/src/test/java/com/legend/exec/SnapshotRestoreH2Test.java",
-            "core/src/test/java/com/legend/exec/TaggedSelectionTest.java",
             "core/src/test/java/com/legend/server/ArrowScorecardTimingTest.java",
             "core/src/test/java/com/legend/sql/dialect/CatalogGridTest.java",
             "core/src/test/java/com/legend/sql/dialect/H2SettingsReadBackTest.java");

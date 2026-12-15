@@ -78,6 +78,18 @@ public interface TestBackend {
         return TestSessions.opened(TestSessions.owning(opened), type());
     }
 
+    /** {@link #openSession()}, its database reading a load's file from {@code folder}
+     *  ({@code Sessions.FileFolder}): the session carries it, as a backend that fences its database registers it. */
+    default com.legend.exec.Sessions.Session openSession(com.legend.exec.Sessions.FileFolder folder) {
+        try {
+            Connection opened = open();
+            TestSessions.readsFilesFrom(opened, folder);
+            return sessionOver(opened);
+        } catch (SQLException e) {
+            throw new com.legend.error.DataError(String.valueOf(e.getMessage()), e);
+        }
+    }
+
     /** {@link #open(com.legend.model.ConnectionData)} as a session its holder owns ({@link #openSession()}). */
     default com.legend.exec.Sessions.Session openSession(com.legend.model.ConnectionData style) {
         try {

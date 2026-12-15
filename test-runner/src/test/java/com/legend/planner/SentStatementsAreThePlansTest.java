@@ -223,7 +223,9 @@ class SentStatementsAreThePlansTest {
     @Test
     void theRecordingConnectionLeadsNowherePastIt() throws Exception {
         List<String> sent = new ArrayList<>();
-        try (Connection c = RecordingConnection.wrap(TestBackends.platform().open(), sent)) {
+        // (a database read by its JDBC driver: the recording connection is a JDBC connection's wrapper, and the
+        // platform's sessions are its own library's since the serving path's phase 6, 2026-12-15)
+        try (Connection c = RecordingConnection.wrap(TestBackends.byDriver().open(), sent)) {
             for (java.sql.Wrapper w : List.<java.sql.Wrapper>of(c, c.createStatement(), c.prepareStatement("SELECT 1"),
                     c.getMetaData())) {
                 java.sql.SQLException refused = org.junit.jupiter.api.Assertions.assertThrows(java.sql.SQLException.class,
