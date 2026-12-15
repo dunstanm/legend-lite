@@ -68,14 +68,14 @@ the log.
 | Phase | PR | What it holds | Open |
 |---|---|---|---|
 | 0 | #296, not for merging | the reset tree: #276 without step 8, on `main` | closed once the stack has landed |
-| 1, layers 1 and 2 | #298, #300 | steps 1 to 4 (rows 2 to 4), the query timeout, Arrow's ending (row 8), the keep-alive (row 7) | V6 |
+| 1, layers 1 and 2 | #298, #300 | steps 1 to 4 (rows 2 to 4), the query timeout, Arrow's ending (row 8), the keep-alive (row 7) | |
 | 1.2, 1.3 | none yet | sight's counters (row 10); the proofs on the cloud databases (row 16) | owed after the stack lands |
 | 2.2 | #305 | the one wait and its guard (row 12) | |
-| 2.1 | none | the page of the database contract and T (rows 11, 13): not written | the user's to rule |
-| 3 | #311 | one keeper and three policies; the pool, its key with the identity (rows 5, 6) | V5, V7; the pool page's amendment |
-| 4 | #314 | the tests hold a product session; JDBC only in the guard's named lists (row 13) | the referees' heading; exec's record of a run |
+| 2.1 | none | the page of the database contract and T (rows 11, 13): not written, by the user's ruling (4b) | |
+| 3 | #311 | one keeper and three policies; the pool, its key with the identity (rows 5, 6); "busy" at lite's own door alone | |
+| 4 | #314 | the tests hold a product session; JDBC only in the guard's named lists (row 13) | exec's record of a run (F6) |
 | 5 | #315 | the one batch, the only typed read (row 14); JSON, TDS JSON and CSV still read cells | their typed reads, after #262 |
-| 6 | #316 | DuckDB through its C library, its vectors read directly (row 15) | |
+| 6 | #316 | DuckDB through its C library, its vectors read directly (row 15) | what the C read refuses (4b's last paragraph); the warehouse (F10) |
 | 7 | #317 | lists, structs, maps and Variants read whole (`docs/designs/2026-12-15-nested-columns-whole.md`) | |
 
 ## 3. The phases
@@ -206,13 +206,16 @@ V1 to V7 keep the numbers of the draft in #276; V8 to V11 are this revision's.
   Not chosen: the same stack landing on #276's branch, reaching `main` once, whole; #276 whole as phase 1 (the
   draft's recommendation).
 - **V4. Phase 1 lands with DuckDB answers read whole** (memory grows with a DuckDB answer) and speed unmoved, until
-  phases 5 and 6. *Recommend yes:* it is `main`'s behaviour today.
+  phases 5 and 6. *Recommend yes:* it is `main`'s behaviour today. **Ruled as recommended** (section 4b).
 - **V5. Each DuckDB engine keeps the database's own threads** (`results/28-engine-budget`, in #276: a heavy query
   1.4 to 3.4 times faster on 4 threads than on 1; 64 idle engines' extra threads cost 33 MB), amending the first
-  design's "a budget of threads". *Recommend yes as measured, asked at phase 3, after 3.0's spike.*
-- **V6. The keep-alive at 75 s and the write stall at 20 s** (built as proposed, not ruled). *Recommend as built.*
+  design's "a budget of threads". *Recommend yes as measured, asked at phase 3, after 3.0's spike.* **Ruled as
+  recommended, without the spike** (section 4b).
+- **V6. The keep-alive at 75 s and the write stall at 20 s** (built as proposed). *Recommend as built.* **Ruled as
+  recommended** (section 4b).
 - **V7. At most 64 kept in-memory databases at once** (D12's cap, built, its number not ruled). *Recommend as built,
-  asked at phase 3 after 3.0's spike, and reported by row 10's counters so a real log can move it.*
+  asked at phase 3 after 3.0's spike, and reported by row 10's counters so a real log can move it.* **Ruled as
+  recommended, without the spike** (section 4b).
 - **V8. D16: DuckDB through its C library. Ruled, the user, 2026-12-15: "Duckdb C go".** Asked now and not at phase
   6, since phase 4's move of the tests is for its sake. Why: the target the user ruled (D24: one request within 2
   times DuckDB's own export) cannot be met through JDBC: the raw JDBC read alone is 432 to 593 ms against the floor's
@@ -313,14 +316,62 @@ starts from; each gets a design or a PR of its own.
   aggregated inside its row in both. Not proven yet: that each writer passes those rows on with flat memory, and
   model-to-model at all.
 
-Proposed beside them by the session, the same day, the user's to strike or keep:
+Proposed beside them by the session and kept (the user, 2026-12-15: "Everything else is fine"; section 4b):
 
 - **F4. The proofs owed:** a capped heap's read through lite on each server database and the scorecard's memory rows
-  (the first plan's step 4); a run's stop and each driver's read on the cloud databases (V10).
+  (the first plan's step 4); a run's stop and each driver's read on the cloud databases (V10); flat memory for a
+  large unsorted read and four requests at once through DuckDB's C library (phase 6).
 - **F5. The other formats streamed:** JSON, TDS JSON and CSV written from the one batch (after PR #262).
 - **F6. Sight:** counters for the waits, "busy", the pool and the kept databases, so real use can move the numbers of
-  V5 to V7.
+  V5 to V7 and of `--busy-wait`; a run's id, so a failed answer is matched to the server's line for it.
 - **F7. The language server on the one wait:** its one message at a time is the last known wait no bound ends.
+- **F8. A bound on what kept DuckDB databases hold together:** the cap counts databases, never bytes, and a kept
+  DuckDB file keeps DuckDB's own memory limit.
+- **F9. The catalog's first build under the run's control:** a deadline, a client gone or the server's stop does not
+  end a request waiting on it today.
+- **F10. The warehouse on core's DuckDB classes and version:** it keeps its own set (and DuckDB 1.5.5.1 against
+  core's 1.5.6.0) until a PR of its own; the design's "one set of classes" is whole only then.
+
+## 4b. What the audits left for the user, ruled
+
+The eight audits of 2026-12-15 (one a PR, #298 to #317) left questions only the user rules. They were put to the
+user as a numbered list, each with a recommendation. Their answer, 2026-12-15: "Everything else is fine", to all of
+them but one (the last row). Each row is ruled as recommended.
+
+| Asked | Ruled as recommended |
+|---|---|
+| Phase 1's cut | two PRs (#298, #300), not the four of step 0.4 |
+| V4 | DuckDB answers read whole until phase 6 lands |
+| V6 | the keep-alive 75 s, a stalled client cut after 20 s, both settings |
+| V5, V7 | each DuckDB engine keeps the database's own threads; at most 64 kept in-memory databases; neither waited for 3.0's spike |
+| D15 as built | Arrow's end-of-answer status after its end marker; no run id yet (F6) |
+| The pool's page | its key gains the identity, it waits on the one wait, and a dead or expired connection is replaced in its place |
+| T: the referees | they keep JDBC, a second named list of the guard |
+| T: exec's record of a run | deferred (F6); a test case's transaction stays JDBC's autocommit flag |
+| The database contract's page (2.1) | not written: the contract is the code and its guards |
+| The batch's guard | `Batcher#row` renamed `Batcher#batch` |
+| A Float column over an integer column | it answers the integer (JSON the integer, Arrow int64), read a cell at a time for now |
+| Two stops that reach nothing | the catalog's first build (F9) and the language server (F7), named gaps |
+| "Busy" (D13) | only lite's own HTTP door answers it; legend-engine's door, the library and the test runner wait their turn |
+| The wait before busy | a setting, `--busy-wait SECONDS`, a second by default |
+| Two keeper waits with no busy bound | a file's sessions and the wait for another request's build stay as built |
+| What a setup left | gone when its kept database is closed for being idle; lite's answer is pinned by a test |
+| A kept DuckDB file's memory | DuckDB's own limit, said at the server's start; a bound is F8 |
+| The warehouse (phase 6) | lands without it; F10 |
+| The first-byte gate (D24's table) | the pin at 25 % of the request, measured 22 to 23 %; an absolute time later |
+| "Within 2 times the floor" (D24) | accepted as measured: 1.3 times in process, 2.2 to 2.4 times over HTTP |
+| DuckDB's library | handed to every test and program launcher, not only those that reach DuckDB |
+| Phase 7's exclusions | an object carried as JSON text, a fixed-length array and a column of mixed number kinds stay cell by cell |
+| A deleted test | `HandleStoreTest` went with its class; the keeper's tests replace it |
+
+**Still open, the one the user did not rule:** what DuckDB's C read refuses that the JDBC read answered: DuckDB's
+own `VARIANT` and `UNION` column types read as text or a number, `GEOMETRY` as text, and a list, struct or map
+under a text slot. Their question, the same day: "Aren't variant and union like fundemental parts of legend that need
+to work?". Legend's Variant and its unions do work, on every database: a stored Variant is a JSON, struct, list, map
+or union column, answered as JSON. What is refused is a hand-written SQL column of DuckDB's own types of those
+names, read without a cast. The session's recommendation, awaiting their word: keep the refusals, add a test that
+a stored `UNION` column answers as JSON through the C read, and name a follow-up for DuckDB's native `VARIANT` as
+a store for Legend's Variant (lite's catalog refuses that type on `main` today, as not yet decided).
 
 ## 5. Log
 
@@ -351,4 +402,7 @@ Proposed beside them by the session, the same day, the user's to strike or keep:
   arrow version". Phase 7 (#317) is that condition, on its own page.
 - 2026-12-15, the user: "Yes and yes", to folding the streamed-failure fix into #316 and to starting the audits so
   the stack lands from #298 upward.
+- 2026-12-15: every PR of the stack failed its first audit; the fixes are pushed, a PR each. The audits' questions
+  for the user are ruled ("Everything else is fine": section 4b) but one, what DuckDB's C read refuses. By that
+  ruling "busy" is lite's own door's answer alone and its wait a setting (#311).
 

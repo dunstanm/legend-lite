@@ -232,4 +232,21 @@ depart from this page stops and asks the user.
   It replaces "a phase's PRs land before the next phase that rests on it starts" and "A phase starts when what it
   rests on has landed". The stack still lands on `main` a layer at a time, each PR with its own audit. What phase 1
   still owes after it lands is on the plan's board: sight's counters and the proofs on the cloud databases.
-
+- **What the audits of the stack left for the user.** Put to them as a numbered list, each with a recommendation; the
+  user, 2026-12-15: "Everything else is fine", to all but one (what DuckDB's C read refuses, still open). The whole
+  list is the plan's section 4b. Those that change a sentence of this page:
+  - *"Busy" is lite's own door's answer alone,* and the wait before it a setting of the server's (`--busy-wait`, a
+    second by default). The wait is named by a run's caller on its control: lite's own HTTP door names one;
+    legend-engine's door, the library and the test runner name none and wait their turn, as legend-engine answers
+    both of two requests. It replaces "Each wait takes the run's control and the busy wait": a wait takes the run's
+    control, and is bounded as busy only where the control names a wait; a kept file's sessions and the wait for
+    another request's build of a database are never refused as busy.
+  - *The database contract's page is not written.* It replaces "It is written as one page and signed before it is
+    built (phase 2)": the contract is the code and its guards.
+  - *The warehouse keeps its own DuckDB classes and version* until a PR of its own (the plan's F10). It amends "one
+    binding and one set of classes over it, for core and the warehouse".
+  - *The gates as measured.* Of D24's table: the first byte is pinned at 25 % of the request (measured 22 to 23 %,
+    the request having become about four times faster), and "within 2 times the floor" holds in process (1.3 times)
+    and not over HTTP (2.2 to 2.4 times).
+  - *Phase 1 is two PRs,* #298 and #300, and DuckDB's threads (V5) and the cap of 64 kept in-memory databases (V7)
+    are ruled as built without phase 3's spike. They replace "a PR each" of phase 1 and "waits on what they show".
