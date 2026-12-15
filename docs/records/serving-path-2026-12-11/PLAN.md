@@ -1,5 +1,10 @@
 # The serving path: the plan of work, start here (2026-12-12)
 
+**Since 2026-12-15 the work starts at `docs/records/serving-path-2026-12-14/PLAN.md`** and its design,
+`docs/designs/2026-12-14-serving-path-end-to-end.md` (the user, 2026-12-15: "Sign off yes"). This file stays the
+record of what the user said, the research and its numbers, and the decisions ruled; its steps and its progress table
+are replaced.
+
 **For a session from any account.** Everything needed to do this work is here or linked from here: the goal, the
 user's words, how an answer travels today (with file and line), the research and its numbers, the clean-sheet review
 and what it changed, each step's brief with its spikes, what the user must rule, how to land, and the traps already
