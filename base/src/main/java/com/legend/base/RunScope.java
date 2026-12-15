@@ -60,6 +60,9 @@ public final class RunScope implements AutoCloseable {
     private static final class Execution {
         java.util.@Nullable UUID id;
         @Nullable RunControl control;
+        /** The control of the request this thread serves, inside its run and outside it ({@link #serving}); null where
+         *  none is set. A run's entry and end leave it as it is. */
+        @Nullable RunControl serving;
     }
 
     /**
@@ -131,6 +134,37 @@ public final class RunScope implements AutoCloseable {
             running.control = control;
         }
         return control;
+    }
+
+    /**
+     * {@code control} the control of what this thread does until the returned scope closes, outside a plan's run as well
+     * as inside it: a run's databases are opened before its run enters (the answer's session; a project's database made,
+     * its loads in a run of their own), and a wait for one ({@code exec.Keeper}) is stopped with the run (the serving
+     * path's D27, the round 9 audit of PR #276, must-fix 1, 2026-12-13). It admits no statement and sends nothing: a
+     * statement is still a run's ({@link #control}). The scope restores the control it found when it closes.
+     */
+    public static Serving serving(RunControl control) {
+        java.util.Objects.requireNonNull(control, "control: the request's");
+        Execution e = EXECUTION.get();
+        @Nullable RunControl was = e.serving;
+        e.serving = control;
+        return () -> e.serving = was;
+    }
+
+    /** What {@link #serving} hands back. */
+    public interface Serving extends AutoCloseable {
+        @Override
+        void close();
+    }
+
+    /** The control a wait for a database on this thread reads: the control its caller handed the run running here, else
+     *  the one {@link #serving} set, else null (a wait nothing stops but the database it waits for). */
+    public static @Nullable RunControl waitControl() {
+        Execution e = EXECUTION.get();
+        if (DEPTH.get()[0] > 0 && e.control != null) {
+            return e.control;
+        }
+        return e.serving;
     }
 
     /** The id of the execution running on this thread: what EVERY stamp its statements read binds (one id per plan

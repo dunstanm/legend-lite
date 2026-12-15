@@ -51,7 +51,7 @@ public final class Sessions {
         private final Object token = new Object();
 
         /** One request at a time on a kept session ({@link Sessions#locked}): its views' lock. */
-        final java.util.concurrent.locks.ReentrantLock requests = new java.util.concurrent.locks.ReentrantLock();
+        final Wait.Turn requests = new Wait.Turn();
 
         Session() {
         }
@@ -310,10 +310,11 @@ public final class Sessions {
     }
 
     /** A view of a KEPT session (a project's database, a lane's shared one) that serves one request at a time
-     *  (docs/DATA_DELIVERY_DESIGN_2026_11_10.md §3 rule 4, A4): it takes the owner's lock when made and lets it go when
-     *  closed, so two requests never run statements on one connection at once (two payloads' tables dropped and made
-     *  over each other: the correctness audit's S8). Reentrant: a request's nested views of its own session wait on
-     *  nothing. */
+     *  (docs/DATA_DELIVERY_DESIGN_2026_11_10.md §3 rule 4, A4): it takes the owner's turn when made and gives it back
+     *  when closed, so two requests never run statements on one connection at once (two payloads' tables dropped and
+     *  made over each other: the correctness audit's S8). The requests are served in the order they asked, and a
+     *  request's wait for its turn is stopped with its run ({@link Wait.Turn}; the control {@code RunScope.waitControl}
+     *  answers on this thread). Reentrant: a request's nested views of its own session wait on nothing. */
     static Session locked(Session owner) {
         Session root = owner;
         while (root instanceof View v) {
@@ -322,16 +323,16 @@ public final class Sessions {
         return new Locked(owner, root.requests);
     }
 
-    /** {@link #locked}'s view: the lock held from its making to its first close. */
+    /** {@link #locked}'s view: the turn held from its making to its first close. */
     private static final class Locked extends Session {
         private final Session owner;
-        private final java.util.concurrent.locks.ReentrantLock lock;
+        private final Wait.Turn turn;
         private final java.util.concurrent.atomic.AtomicBoolean held = new java.util.concurrent.atomic.AtomicBoolean(true);
 
-        Locked(Session owner, java.util.concurrent.locks.ReentrantLock lock) {
-            lock.lock();
+        Locked(Session owner, Wait.Turn turn) {
+            turn.take(com.legend.base.RunScope.waitControl());
             this.owner = owner;
-            this.lock = lock;
+            this.turn = turn;
         }
 
         @Override
@@ -361,9 +362,9 @@ public final class Sessions {
 
         @Override
         public void close() {
-            // a view: the owner closes; the request's lock goes
+            // a view: the owner closes; the request's turn goes
             if (held.compareAndSet(true, false)) {
-                lock.unlock();
+                turn.give();
             }
         }
     }

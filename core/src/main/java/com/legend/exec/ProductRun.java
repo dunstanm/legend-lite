@@ -65,8 +65,11 @@ public final class ProductRun {
         // the run bounded by its connections' query timeouts before any session of it is opened, so a wait for one is
         // bounded too (the serving path's follow-up, ruled 2026-12-13: "1 - B yes")
         PlanRunner.bound(plan, control);
-        // a receiver of the caller's is told the answer here, before the plan's run opens: it plans nothing
-        try (var callbacks = com.legend.base.RunScope.callingBack()) {
+        // a receiver of the caller's is told the answer here, before the plan's run opens: it plans nothing; and the
+        // run's control is this thread's from here, so a wait for a database the run opens before its run enters is
+        // stopped with it (the serving path's D27; the round 9 audit of PR #276, must-fix 1)
+        try (var serving = com.legend.base.RunScope.serving(control);
+                var callbacks = com.legend.base.RunScope.callingBack()) {
             ResultSink sink = output.writerFor(plan, execution);
             runCalledBack(plan, sessions, planSessions, establish, values, sink, batchRows, execution, control);
         }
