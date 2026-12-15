@@ -60,8 +60,9 @@ public final class DuckDatabase implements AutoCloseable {
             MemorySegment config = configOut.get(ADDRESS, 0);
             try {
                 for (Map.Entry<String, String> e : settings.entrySet()) {
-                    int state = (int) d.setConfig.invokeExact(config, a.allocateFrom(e.getKey()),
-                            a.allocateFrom(e.getValue()));
+                    MemorySegment name = Duck.cString(a, "a setting's name", e.getKey());
+                    MemorySegment value = Duck.cString(a, "the setting " + e.getKey(), e.getValue());
+                    int state = (int) d.setConfig.invokeExact(config, name, value);
                     if (state != 0) {
                         throw new DuckException(0, "DuckDB refused the setting " + e.getKey() + "=" + e.getValue());
                     }
@@ -69,7 +70,8 @@ public final class DuckDatabase implements AutoCloseable {
                 MemorySegment out = a.allocate(ADDRESS);
                 MemorySegment error = a.allocate(ADDRESS);
                 error.set(ADDRESS, 0, MemorySegment.NULL);
-                MemorySegment where = path == null ? MemorySegment.NULL : a.allocateFrom(path);
+                MemorySegment where = path == null ? MemorySegment.NULL
+                        : Duck.cString(a, "the database's path", path);
                 int state = cached
                         ? (int) d.getOrCreateFromCache.invokeExact(cache(), where, out, config, error)
                         : (int) d.openExt.invokeExact(where, out, config, error);

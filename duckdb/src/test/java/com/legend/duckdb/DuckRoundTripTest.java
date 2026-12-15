@@ -139,6 +139,44 @@ class DuckRoundTripTest {
         }
     }
 
+    /**
+     * DuckDB's C API takes a statement's text, a setting and a path as C strings, which end at U+0000: a text
+     * holding that character is refused by name, never sent cut short ({@code SELECT 1<U+0000> + 1} ran as
+     * {@code SELECT 1} until 2026-12-15, the sibling of the bound text above). The product's own SQL holds none:
+     * the dialect writes a text constant's U+0000 as {@code chr(0)}.
+     */
+    @Test
+    void aStatementASettingOrAPathHoldingANulCharacterIsRefusedByName() throws Exception {
+        String nul = String.valueOf((char) 0);
+        try (DuckDatabase db = DuckDatabase.memory(Map.of()); DuckConnection c = db.connect()) {
+            for (String sql : List.of("SELECT 1" + nul + " + 1", "SELECT 'ab" + nul + "cd'",
+                    "SELECT 1; SELECT 2" + nul, nul, "SELECT 7 AS \"a" + nul + "b\"")) {
+                DuckException refused = assertThrows(DuckException.class, () -> c.prepare(sql).close());
+                assertTrue(refused.getMessage().contains("the statement's text holds the character U+0000"),
+                        refused.getMessage());
+            }
+            // the connection is as it was, and the character itself is no stranger to a statement
+            try (DuckStatement s = c.prepare("SELECT 'ab' || chr(0) || 'cd', 1 + 1"); DuckResult r = s.execute()) {
+                DuckChunk chunk = r.next();
+                assertNotNull(chunk);
+                try (chunk) {
+                    assertEquals("ab" + nul + "cd", chunk.vector(0).getString(0));
+                    assertEquals(2, chunk.vector(1).getInt(0));
+                }
+            }
+        }
+        DuckException setting = assertThrows(DuckException.class,
+                () -> DuckDatabase.memory(Map.of("threads", "1" + nul + "6")).close());
+        assertTrue(setting.getMessage().contains("the setting threads holds the character U+0000"),
+                setting.getMessage());
+        DuckException name = assertThrows(DuckException.class,
+                () -> DuckDatabase.memory(Map.of("thr" + nul + "eads", "1")).close());
+        assertTrue(name.getMessage().contains("a setting's name holds the character U+0000"), name.getMessage());
+        DuckException path = assertThrows(DuckException.class,
+                () -> DuckDatabase.file("/tmp/a" + nul + "b.duckdb", Map.of()).close());
+        assertTrue(path.getMessage().contains("the database's path holds the character U+0000"), path.getMessage());
+    }
+
     @Test
     void bindsEveryKindCoreSends() throws Exception {
         try (DuckDatabase db = DuckDatabase.memory(Map.of()); DuckConnection c = db.connect();
