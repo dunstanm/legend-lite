@@ -305,6 +305,57 @@ public final class DuckVector {
         }
     }
 
+    /** How many elements the lists (or the maps' entries) of rows {@code [from, from + n)} hold together (a null
+     *  row none), where they stand one after another in the child vector, in row order: the rows' elements are then
+     *  that many of the child's rows, from the place {@link #lists} answers. Where they stand apart (a list two rows
+     *  name; a child holding, between two rows' elements, ones no row names), the count {@code c} as
+     *  {@code -1 - c}: a negative number. */
+    public long listElements(int from, int n) {
+        boolean nulls = nulls(from, n) != 0;
+        long total = 0;
+        long next = -1;
+        boolean apart = false;
+        for (int i = 0; i < n; i++) {
+            int row = from + i;
+            if (!(nulls && !valid(row))) {
+                long length = data.get(JAVA_LONG_UNALIGNED, 16L * row + 8);
+                if (length != 0) {
+                    long offset = data.get(JAVA_LONG_UNALIGNED, 16L * row);
+                    apart |= next >= 0 && offset != next;
+                    next = offset + length;
+                    total += length;
+                }
+            }
+        }
+        return apart ? -1 - total : total;
+    }
+
+    /** Rows {@code [from, from + n)} of a list column (or a map's) whose elements stand one after another
+     *  ({@link #listElements}, which the caller has checked an int32 counts): where row {@code i}'s elements end
+     *  among them, as the {@code i + 1}-th int32 of {@code ends} (the first is the caller's 0; a null row ends where
+     *  the row before it did). Answers where the first of them stands in the child vector; 0 when the rows hold
+     *  none. */
+    public long lists(int from, int n, byte[] ends) {
+        MemorySegment to = MemorySegment.ofArray(ends);
+        boolean nulls = nulls(from, n) != 0;
+        long first = -1;
+        int at = 0;
+        for (int i = 0; i < n; i++) {
+            int row = from + i;
+            if (!(nulls && !valid(row))) {
+                long length = data.get(JAVA_LONG_UNALIGNED, 16L * row + 8);
+                if (length != 0) {
+                    if (first < 0) {
+                        first = data.get(JAVA_LONG_UNALIGNED, 16L * row);
+                    }
+                    at += (int) length;
+                }
+            }
+            to.set(LE_INT, (long) (i + 1) << 2, at);
+        }
+        return first < 0 ? 0 : first;
+    }
+
     /** A list's first element in its child vector ({@code duckdb_list_entry.offset}). */
     public long listOffset(int row) {
         return data.get(JAVA_LONG_UNALIGNED, 16L * row);

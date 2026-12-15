@@ -259,64 +259,22 @@ public final class Batch {
         }
 
         // ---- the columnar fill (the serving path's phase 6, 2026-12-15): a session that holds its rows a column at
-        // a time (DuckDB's chunk, read through its C library) writes each column's buffers whole, for rows from the
-        // first of a builder no row was added to, then says how many rows they are ({@link #filled}). A cell the
-        // buffers do not hold (a carrier; a value past its buffer's width) is put at its row ({@link #setCellAt}).
+        // a time (DuckDB's chunk, read through its C library) writes each column's buffers whole ({@link Whole}), for
+        // rows from the first of a builder no row was added to, then says how many rows they are ({@link #filled}).
 
-        /** Column {@code column}'s values' buffer, the caller's to write from its first row: eight little-endian
-         *  bytes a cell of an Integer, a Float or a timestamp column, sixteen of a decimal's. */
-        public byte[] values(int column) {
-            return switch (vectors[column]) {
-                case Longs v -> v.values;
-                case Doubles v -> v.values;
-                case Timestamps v -> v.values;
-                case Decimals v -> v.values;
-                default -> throw new IllegalStateException("column '" + columns.get(column).name()
-                        + "' holds its cells in no buffer of fixed width");
-            };
+        /** Column {@code column}'s buffers, the caller's to write whole, the column held as the batch lays one of its
+         *  type out (each cell its carrier, but an Integer's, a Float's and a Boolean's). */
+        public Whole whole(int column) {
+            return new Whole(vectors[column], columns.get(column));
         }
 
-        /** A Boolean column's bits, the caller's to write from its first row (a bit a cell, all clear). */
-        public byte[] bits(int column) {
-            return ((Booleans) vectors[column]).bits;
-        }
-
-        /** Column {@code column}'s validity bitmap for a column of {@code nulls} null cells (one or more), every bit
-         *  set: the caller clears each null cell's. */
-        public byte[] validity(int column, int nulls) {
-            Vector v = vectors[column];
-            if (nulls < 1 || v.validity != null) {
-                throw new IllegalStateException("a column's validity is written once, for a column that has a null");
+        /** Column {@code column} held as {@code layout} (laid out so, before the first row, where it is not), its
+         *  buffers the caller's to write whole. */
+        public Whole whole(int column, Layout layout) {
+            if (!layout.holds.test(vectors[column])) {
+                layout(column, layout.make.apply(capacity));
             }
-            byte[] bits = new byte[(capacity + 7) >>> 3];
-            Arrays.fill(bits, (byte) 0xFF);
-            v.validity = bits;
-            v.nullCount = nulls;
-            return bits;
-        }
-
-        /** A text column's ends, the caller's to write: {@code capacity + 1} little-endian int32s, the first 0, cell
-         *  {@code i}'s bytes ending at the {@code i + 1}-th (a null cell's where the cell before it ends). */
-        public byte[] offsets(int column) {
-            return ((Utf8) vectors[column]).offsets;
-        }
-
-        /** A text column's bytes, the caller's to write: a buffer of at least {@code bytes}, every one of which the
-         *  column's cells use. */
-        public byte[] text(int column, int bytes) {
-            Utf8 v = (Utf8) vectors[column];
-            if (v.data.length < bytes) {
-                v.data = new byte[bytes];
-            }
-            v.used = bytes;
-            return v.data;
-        }
-
-        /** Row {@code row}'s cell of column {@code column} as its carrier ({@link #setCell}'s, at a row the caller
-         *  names): a null cell of a column whose validity the caller did not write, or a cell its buffer does not
-         *  hold. */
-        public void setCellAt(int column, int row, @com.legend.base.Nullable Object cell) {
-            vectors[column].set(row, cell, columns.get(column));
+            return new Whole(vectors[column], columns.get(column));
         }
 
         /** The columns hold {@code rows} rows, written whole: the batch's size. */
@@ -342,6 +300,183 @@ public final class Batch {
             }
             built = true;
             return new Batch(columns, vectors, size);
+        }
+    }
+
+    /** How a column written whole holds its cells (the columnar fill): Arrow's layout of its kind, or each cell its
+     *  carrier. */
+    public static final class Layout {
+        private final java.util.function.IntFunction<Vector> make;
+        private final java.util.function.Predicate<Vector> holds;
+
+        private Layout(java.util.function.IntFunction<Vector> make, java.util.function.Predicate<Vector> holds) {
+            this.make = make;
+            this.holds = holds;
+        }
+
+        /** Each cell its carrier. */
+        public static final Layout CARRIED = new Layout(Cells::new, v -> v instanceof Cells);
+        /** Arrow's int64. */
+        public static final Layout INT64 = new Layout(Longs::new, v -> v instanceof Longs);
+        /** Arrow's float64. */
+        public static final Layout FLOAT64 = new Layout(Doubles::new, v -> v instanceof Doubles);
+        /** Arrow's bool. */
+        public static final Layout BOOL = new Layout(Booleans::new, v -> v instanceof Booleans);
+        /** Arrow's utf8, its bytes' buffer the writer's to size ({@link Whole#text}). */
+        public static final Layout UTF8 = new Layout(n -> new Utf8(n, 0), v -> v instanceof Utf8);
+        /** Arrow's list: where each cell's elements end, and one column of every cell's elements
+         *  ({@link Whole#elements}). */
+        public static final Layout LIST = new Layout(Lists::new, v -> v instanceof Lists l && l.elements == null);
+        /** Arrow's map: where each cell's entries end, and a column of every cell's keys and one of its values
+         *  ({@link Whole#keys}, {@link Whole#mapValues}). */
+        public static final Layout MAP = new Layout(Maps::new, v -> v instanceof Maps m && m.keys == null);
+
+        /** Arrow's timestamp of {@code unit}. */
+        public static Layout timestamp(Unit unit) {
+            return new Layout(n -> new Timestamps(n, unit), v -> v instanceof Timestamps t && t.unit == unit);
+        }
+
+        /** Arrow's decimal128 at {@code scale}. */
+        public static Layout decimal(int scale) {
+            return new Layout(n -> new Decimals(n, scale), v -> v instanceof Decimals d && d.scale == scale);
+        }
+
+        /** Arrow's struct of fields named {@code names}, in order: a column a field ({@link Whole#field}). */
+        public static Layout struct(List<String> names) {
+            String[] held = names.toArray(new String[0]);
+            return new Layout(n -> new Structs(n, held), v -> false);
+        }
+    }
+
+    /**
+     * One column's buffers, a session's to write whole (the columnar fill): a batch's own column
+     * ({@link Builder#whole}), or the column a structure holds its parts in -- a list's elements, a struct's field, a
+     * map's keys or its values -- which the session lays out as it reads them. A cell the buffers do not hold (a
+     * carrier; a value past its buffer's width) is put at its row ({@link #setCellAt}).
+     */
+    public static final class Whole {
+        private final Vector v;
+        private final ExecutionPlan.Column c;
+
+        private Whole(Vector v, ExecutionPlan.Column c) {
+            this.v = v;
+            this.c = c;
+        }
+
+        /** The values' buffer, the caller's to write from its first row: eight little-endian bytes a cell of an
+         *  Integer, a Float or a timestamp column, sixteen of a decimal's. */
+        public byte[] values() {
+            return switch (v) {
+                case Longs l -> l.values;
+                case Doubles d -> d.values;
+                case Timestamps t -> t.values;
+                case Decimals d -> d.values;
+                default -> throw new IllegalStateException("column '" + c.name()
+                        + "' holds its cells in no buffer of fixed width");
+            };
+        }
+
+        /** A Boolean column's bits, the caller's to write from its first row (a bit a cell, all clear). */
+        public byte[] bits() {
+            return ((Booleans) v).bits;
+        }
+
+        /** The validity bitmap for a column of {@code nulls} null cells (one or more), every bit set: the caller
+         *  clears each null cell's. */
+        public byte[] validity(int nulls) {
+            if (nulls < 1 || v.validity != null) {
+                throw new IllegalStateException("a column's validity is written once, for a column that has a null");
+            }
+            byte[] bits = new byte[(v.capacity + 7) >>> 3];
+            Arrays.fill(bits, (byte) 0xFF);
+            v.validity = bits;
+            v.nullCount = nulls;
+            return bits;
+        }
+
+        /** Where each cell ends, the caller's to write: a little-endian int32 a cell after a first of 0 -- a text
+         *  column's cell {@code i} its bytes up to the {@code i + 1}-th, a list's or a map's its elements or entries
+         *  (a null cell ends where the cell before it does). */
+        public byte[] ends() {
+            return switch (v) {
+                case Utf8 t -> t.offsets;
+                case Lists l -> l.offsets;
+                case Maps m -> m.offsets;
+                default -> throw new IllegalStateException("column '" + c.name() + "' holds no cell by where it ends");
+            };
+        }
+
+        /** A text column's bytes, the caller's to write: a buffer of at least {@code bytes}, every one of which the
+         *  column's cells use. */
+        public byte[] text(int bytes) {
+            Utf8 t = (Utf8) v;
+            if (t.data.length < bytes) {
+                t.data = new byte[bytes];
+            }
+            t.used = bytes;
+            return t.data;
+        }
+
+        /** A text column's cells handed whole, in arrays of the caller's that the column then holds: {@code ends}
+         *  where each cell ends ({@link #ends}'s layout) and {@code bytes} the cells' bytes, the first {@code used}
+         *  of them. */
+        public void texts(byte[] ends, byte[] bytes, int used) {
+            Utf8 t = (Utf8) v;
+            if (ends.length < (t.capacity + 1) << 2 || used > bytes.length) {
+                throw new IllegalArgumentException("column '" + c.name() + "': " + ends.length + " bytes of ends and "
+                        + bytes.length + " of text for " + t.capacity + " cells of " + used + " bytes");
+            }
+            t.offsets = ends;
+            t.data = bytes;
+            t.used = used;
+        }
+
+        /** Row {@code row}'s cell as its carrier: a null cell of a column whose validity the caller did not write,
+         *  or a cell its buffer does not hold. */
+        public void setCellAt(int row, @com.legend.base.Nullable Object cell) {
+            v.set(row, cell, c);
+        }
+
+        /** A list column's elements: one column of the {@code count} elements its cells hold together, held as
+         *  {@code layout}, the caller's to write whole. */
+        public Whole elements(ExecutionPlan.Column element, Layout layout, int count) {
+            Lists l = (Lists) v;
+            if (l.elements != null) {
+                throw new IllegalStateException("column '" + c.name() + "': a list's elements are laid out once");
+            }
+            l.elements = layout.make.apply(count);
+            return new Whole(l.elements, element);
+        }
+
+        /** A struct column's field {@code field} (from 0): a column of the struct's rows, held as {@code layout},
+         *  the caller's to write whole. */
+        public Whole field(int field, ExecutionPlan.Column column, Layout layout) {
+            Structs s = (Structs) v;
+            if (s.fields[field] != null) {
+                throw new IllegalStateException("column '" + c.name() + "': a struct's field is laid out once");
+            }
+            s.fields[field] = layout.make.apply(s.capacity);
+            return new Whole(s.fields[field], column);
+        }
+
+        /** A map column's keys: one column of the {@code count} entries its cells hold together. */
+        public Whole keys(ExecutionPlan.Column key, Layout layout, int count) {
+            Maps m = (Maps) v;
+            if (m.keys != null) {
+                throw new IllegalStateException("column '" + c.name() + "': a map's keys are laid out once");
+            }
+            m.keys = layout.make.apply(count);
+            return new Whole(m.keys, key);
+        }
+
+        /** A map column's values: one column of the {@code count} entries its cells hold together. */
+        public Whole mapValues(ExecutionPlan.Column value, Layout layout, int count) {
+            Maps m = (Maps) v;
+            if (m.values != null) {
+                throw new IllegalStateException("column '" + c.name() + "': a map's values are laid out once");
+            }
+            m.values = layout.make.apply(count);
+            return new Whole(m.values, value);
         }
     }
 
@@ -382,7 +517,7 @@ public final class Batch {
         a[at + 7] = (byte) (v >>> 56);
     }
 
-    private static int intAt(byte[] a, int at) {
+    static int intAt(byte[] a, int at) {
         return (a[at] & 0xFF) | (a[at + 1] & 0xFF) << 8 | (a[at + 2] & 0xFF) << 16 | (a[at + 3] & 0xFF) << 24;
     }
 
@@ -396,7 +531,7 @@ public final class Batch {
     /** One column's cells in Arrow's layout: its values' buffers, and a validity bitmap (a bit set: present) made at
      *  the column's first null -- none while every cell is present, as Arrow writes a column of no null. */
     abstract static sealed class Vector permits Longs, Doubles, Booleans, Utf8, Timestamps, Decimals, Cells,
-            TaggedCells {
+            TaggedCells, Lists, Structs, Maps {
         final int capacity;
         byte @com.legend.base.Nullable [] validity;
         int nullCount;
@@ -594,14 +729,19 @@ public final class Batch {
     /** A text column, Arrow's utf8: each cell's UTF-8 bytes one after the other, and where each ends. */
     static final class Utf8 extends Vector {
         /** {@code capacity + 1} little-endian int32s: cell {@code i} is {@code data[offsets[i], offsets[i + 1])}. */
-        final byte[] offsets;
+        byte[] offsets;
         byte[] data;
         int used;
 
         Utf8(int capacity) {
+            this(capacity, capacity << 4);
+        }
+
+        /** Of {@code bytes} bytes to begin with: none where the writer sizes the buffer ({@link Whole#text}). */
+        Utf8(int capacity, int bytes) {
             super(capacity);
             offsets = new byte[(capacity + 1) << 2];
-            data = new byte[capacity << 4];
+            data = new byte[bytes];
         }
 
         void put(int row, String s) {
@@ -793,6 +933,108 @@ public final class Batch {
                 values[row] = cell;
             }
         }
+    }
+
+    /** A list column, Arrow's list: every cell's elements one after another in one column of their own, and where
+     *  each cell's end. Written whole ({@link Whole#elements}); a cell is read as the list of its elements' cells,
+     *  the carrier a session that reads a cell at a time hands. */
+    static final class Lists extends Vector {
+        /** {@code capacity + 1} little-endian int32s: cell {@code i} is elements {@code [offsets[i], offsets[i + 1])}. */
+        final byte[] offsets;
+        @com.legend.base.Nullable Vector elements;
+
+        Lists(int capacity) {
+            super(capacity);
+            offsets = new byte[(capacity + 1) << 2];
+        }
+
+        @Override
+        @com.legend.base.Nullable Object get(int row) {
+            if (isNull(row)) {
+                return null;
+            }
+            int from = intAt(offsets, row << 2);
+            int to = intAt(offsets, (row + 1) << 2);
+            List<Object> out = new ArrayList<>(to - from);
+            Vector e = elements;
+            for (int i = from; i < to; i++) {
+                out.add(java.util.Objects.requireNonNull(e, "a list's elements").get(i));
+            }
+            return out;
+        }
+
+        @Override
+        void set(int row, @com.legend.base.Nullable Object cell, ExecutionPlan.Column c) {
+            throw wholeOnly(c);
+        }
+    }
+
+    /** A struct column, Arrow's struct: a column a field, each of the struct's rows. Written whole
+     *  ({@link Whole#field}); a cell is read as the map of its fields' cells by name, in order. */
+    static final class Structs extends Vector {
+        final String[] names;
+        final Vector[] fields;
+
+        Structs(int capacity, String[] names) {
+            super(capacity);
+            this.names = names;
+            this.fields = new Vector[names.length];
+        }
+
+        @Override
+        @com.legend.base.Nullable Object get(int row) {
+            if (isNull(row)) {
+                return null;
+            }
+            java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+            for (int i = 0; i < names.length; i++) {
+                out.put(names[i], fields[i].get(row));
+            }
+            return out;
+        }
+
+        @Override
+        void set(int row, @com.legend.base.Nullable Object cell, ExecutionPlan.Column c) {
+            throw wholeOnly(c);
+        }
+    }
+
+    /** A map column, Arrow's map: every cell's entries one after another, their keys in one column and their values
+     *  in another, and where each cell's end. Written whole ({@link Whole#keys}, {@link Whole#mapValues}); a cell is
+     *  read as the map of its entries' cells, in order. */
+    static final class Maps extends Vector {
+        final byte[] offsets;
+        @com.legend.base.Nullable Vector keys;
+        @com.legend.base.Nullable Vector values;
+
+        Maps(int capacity) {
+            super(capacity);
+            offsets = new byte[(capacity + 1) << 2];
+        }
+
+        @Override
+        @com.legend.base.Nullable Object get(int row) {
+            if (isNull(row)) {
+                return null;
+            }
+            java.util.Map<Object, Object> out = new java.util.LinkedHashMap<>();
+            Vector k = java.util.Objects.requireNonNull(keys, "a map's keys");
+            Vector v = java.util.Objects.requireNonNull(values, "a map's values");
+            for (int i = intAt(offsets, row << 2), to = intAt(offsets, (row + 1) << 2); i < to; i++) {
+                out.put(k.get(i), v.get(i));
+            }
+            return out;
+        }
+
+        @Override
+        void set(int row, @com.legend.base.Nullable Object cell, ExecutionPlan.Column c) {
+            throw wholeOnly(c);
+        }
+    }
+
+    private static IllegalStateException wholeOnly(ExecutionPlan.Column c) {
+        return new IllegalStateException("column '" + c.name() + "' (" + c.type() + ", slot " + c.slot()
+                + ") is written whole, its parts in columns of their own: it takes no cell beside them");
     }
 
     /** A tagged column: each cell's carrier in its slot's own kind, and the slot index beside it (the tag the decoders

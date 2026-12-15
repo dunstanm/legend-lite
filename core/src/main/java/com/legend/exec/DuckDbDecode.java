@@ -62,16 +62,14 @@ final class DuckDbDecode {
         private final List<ExecutionPlan.Column> columns;
         private final List<DuckResult.Column> answered;
         private final DatabaseConnector.Decoding driver;
-        private final JdbcDecode.Kind[] kinds;
-        private final Fill[] fills;
-        /** The unit each {@link Fill#TIMESTAMP} column is held in: its DuckDB type's own. */
-        private final Batch.@com.legend.base.Nullable Unit[] units;
-        /** The scale each decimal column's cells are held at. */
-        private final int[] scales;
+        /** How each column's cells reach the batch. */
+        private final Plan[] plans;
         /** The physical column of each name, the first of it (JDBC's {@code findColumn}): a tagged column's slots. */
         private final Map<String, Integer> byName = new HashMap<>();
+        /** The reader's check of a Variant's text ({@link Fill#VARIANT}): one reader is one thread's. */
+        private final com.legend.json.Json.CompactCheck json = new com.legend.json.Json.CompactCheck();
 
-        /** How a column's cells reach the batch: its vector copied whole into the column's buffer, or each cell as
+        /** How a column's cells reach the batch: its vector copied whole into the column's buffers, or each cell as
          *  its carrier. */
         private enum Fill {
             /** Each cell decoded to its carrier ({@link JdbcDecode#decode}). */
@@ -86,7 +84,59 @@ final class DuckDbDecode {
             /** A DECIMAL at another scale than the column declares: each cell its exact carrier, beside the buffer
              *  (as {@code JdbcDecode.Reader} holds a cell whose scale is not the column's). */
             DECIMAL_CELLS,
-            TIMESTAMP
+            TIMESTAMP,
+            /** A LIST: where each row's elements end, and the elements a column of their own, filled as their own
+             *  plan says ({@link Plan#parts}' one). */
+            LIST,
+            /** A STRUCT: a column a field, each filled as its own plan says. */
+            STRUCT,
+            /** A MAP: where each row's entries end, and the entries' keys and values a column each. */
+            MAP,
+            /** A Variant under a JSON slot, whose cell is its JSON text as lite's writer writes the document read
+             *  from it ({@link JdbcDecode#decode}'s JSON arm): the text DuckDB holds, whole, where every cell of
+             *  the rows is such a document already ({@link com.legend.json.Json.CompactCheck}: what DuckDB's own
+             *  JSON functions write); else each cell read and written, as its carrier. */
+            VARIANT
+        }
+
+        /** How one column's cells reach the batch: a batch's own column, or a structure's part (a list's element, a
+         *  struct's field, a map's key or value), chosen once a statement. */
+        private static final class Plan {
+            final Fill fill;
+            final ExecutionPlan.Column column;
+            final JdbcDecode.Kind kind;
+            /** Whether the column is a structure's part: its cell is then read as the object the structure holds
+             *  ({@link #object}: what {@link JdbcDecode#decode} reads a structure's item from), whatever its slot. */
+            final boolean part;
+            /** How the batch holds the column; null where each cell is its carrier. */
+            final Batch.@com.legend.base.Nullable Layout layout;
+            /** A list's element; a struct's fields; a map's key and value. */
+            final Plan[] parts;
+
+            Plan(Fill fill, ExecutionPlan.Column column, JdbcDecode.Kind kind, boolean part,
+                    Batch.@com.legend.base.Nullable Layout layout, Plan... parts) {
+                this.fill = fill;
+                this.column = column;
+                this.kind = kind;
+                this.part = part;
+                this.layout = layout;
+                this.parts = parts;
+            }
+
+            Batch.Layout layout() {
+                return java.util.Objects.requireNonNull(layout, "a column filled whole has a layout");
+            }
+        }
+
+        /** Where a column's cells go: the column is laid out when its fill has seen the rows it reads (a struct
+         *  whose rows the batch's layout cannot hold is laid out as its carriers instead). */
+        private interface Place {
+            Batch.Whole as(Batch.Layout layout);
+
+            /** As its carriers: a batch's own column as the batch lays one of its type out, a part as cells. */
+            default Batch.Whole carried() {
+                return as(Batch.Layout.CARRIED);
+            }
         }
 
         /**
@@ -100,10 +150,7 @@ final class DuckDbDecode {
             this.answered = List.copyOf(answered);
             this.driver = driver;
             int n = columns.size();
-            this.kinds = new JdbcDecode.Kind[n];
-            this.fills = new Fill[n];
-            this.units = new Batch.Unit[n];
-            this.scales = new int[n];
+            this.plans = new Plan[n];
             for (int i = 0; i < answered.size(); i++) {
                 byName.putIfAbsent(answered.get(i).name().toLowerCase(java.util.Locale.ROOT), i);
             }
@@ -112,55 +159,108 @@ final class DuckDbDecode {
             int at = 0;   // the physical column
             for (int i = 0; i < n; i++) {
                 ExecutionPlan.Column c = columns.get(i);
-                String word = com.legend.result.RowDecode.slotWord(c.slot());
-                kinds[i] = JdbcDecode.Kind.of(word);
-                fills[i] = kinds[i] == JdbcDecode.Kind.TAGGED ? Fill.TAGGED : Fill.CARRIER;
+                JdbcDecode.Kind kind = JdbcDecode.Kind.of(com.legend.result.RowDecode.slotWord(c.slot()));
                 DuckType t = answered.get(at).type();
                 at += com.legend.result.RowDecode.physicalColumns(List.of(c));
-                Integer upper = c.multiplicity().upper();
-                if (!plainColumns || upper == null || upper > 1 || !c.equals(this.held.get(i))) {
-                    continue;   // a many-valued cell is a list; a column decoded by the wire's kind is its carrier
-                }
-                String type = c.type();
-                switch (kinds[i]) {
-                    case INTEGRAL -> {
-                        if (type.equals("Integer") && fitsALong(t.id())) {
-                            fills[i] = Fill.LONG;
-                        }
-                    }
-                    case FLOATING -> {
-                        if (type.equals("Float") && t.id() == Duck.DOUBLE) {
-                            fills[i] = Fill.DOUBLE;
-                        }
-                    }
-                    case BOOLEAN -> {
-                        if (type.equals("Boolean") && t.id() == Duck.BOOLEAN) {
-                            fills[i] = Fill.BOOLEAN;
-                        }
-                    }
-                    case TEXT -> {
-                        if (JdbcDecode.Reader.heldAsCells(type) && t.id() == Duck.VARCHAR && !t.json()) {
-                            fills[i] = Fill.TEXT;
-                        }
-                    }
-                    case DECIMAL -> {
-                        int scale = JdbcDecode.declaredScale(c);
-                        if (JdbcDecode.Reader.heldAsCells(type) && com.legend.result.RowDecode.numericPure(type)
-                                && scale >= 0 && !driver.dropsDecimalZeros() && t.id() == Duck.DECIMAL_T) {
-                            fills[i] = t.scale() == scale ? Fill.DECIMAL : Fill.DECIMAL_CELLS;
-                            scales[i] = scale;
-                        }
-                    }
-                    case TEMPORAL -> {
-                        Batch.Unit unit = word.equals("TIMESTAMP") && driver.javaTime() ? unitOf(t.id()) : null;
-                        if (JdbcDecode.Reader.heldAsCells(type) && unit != null) {
-                            fills[i] = Fill.TIMESTAMP;
-                            units[i] = unit;
-                        }
-                    }
-                    default -> { }
+                if (kind == JdbcDecode.Kind.TAGGED) {
+                    plans[i] = new Plan(Fill.TAGGED, c, kind, false, null);
+                } else if (!plainColumns || !c.equals(this.held.get(i))) {
+                    // a column decoded by the wire's kind is its carrier
+                    plans[i] = new Plan(Fill.CARRIER, c, kind, false, null);
+                } else {
+                    plans[i] = plan(c, t, false);
                 }
             }
+        }
+
+        /** How {@code c}'s cells, which DuckDB answers as {@code t}, reach the batch: whole where the batch holds
+         *  the column's kind in buffers and DuckDB holds the type in a layout they take, else each cell as its
+         *  carrier. {@code part} for a structure's part: one value a cell, whatever its column's multiplicity says
+         *  of the structure. A list's, a struct's and a map's parts are each planned so in turn (the serving path's
+         *  phase 7, 2026-12-15: until then every structure was a carrier a cell, a list of boxed elements). */
+        private Plan plan(ExecutionPlan.Column c, DuckType t, boolean part) {
+            String word = com.legend.result.RowDecode.slotWord(c.slot());
+            JdbcDecode.Kind kind = JdbcDecode.Kind.of(word);
+            String type = c.type();
+            Integer upper = c.multiplicity().upper();
+            // a many-valued cell is a list: under any slot but a list's it is its carrier
+            boolean one = part || upper != null && upper <= 1;
+            switch (kind) {
+                case ARRAY -> {
+                    if (t.id() == Duck.LIST) {
+                        return new Plan(Fill.LIST, c, kind, part, Batch.Layout.LIST, plan(
+                                com.legend.result.RowDecode.element(c), java.util.Objects.requireNonNull(t.element()),
+                                true));
+                    }
+                }
+                case STRUCT -> {
+                    List<ExecutionPlan.Column> fields = one && t.id() == Duck.STRUCT
+                            ? com.legend.result.RowDecode.fields(c) : List.of();
+                    if (!fields.isEmpty() && t.fields().size() == fields.size()) {
+                        Plan[] parts = new Plan[fields.size()];
+                        List<String> names = new ArrayList<>(parts.length);
+                        for (int j = 0; j < parts.length; j++) {
+                            parts[j] = plan(fields.get(j), t.fields().get(j).type(), true);
+                            names.add(fields.get(j).name());
+                        }
+                        return new Plan(Fill.STRUCT, c, kind, part, Batch.Layout.struct(names), parts);
+                    }
+                }
+                case MAP -> {
+                    if (one && t.id() == Duck.MAP && t.fields().size() == 2) {
+                        ExecutionPlan.Column[] kv = com.legend.result.RowDecode.mapSlots(c);
+                        return new Plan(Fill.MAP, c, kind, part, Batch.Layout.MAP,
+                                plan(kv[0], t.fields().get(0).type(), true), plan(kv[1], t.fields().get(1).type(), true));
+                    }
+                }
+                case JSON -> {
+                    if (one && type.equals(com.legend.result.RowDecode.VARIANT) && t.id() == Duck.VARCHAR) {
+                        return new Plan(Fill.VARIANT, c, kind, part, Batch.Layout.UTF8);
+                    }
+                }
+                case BY_PURE_TYPE -> {
+                    // a Variant under no slot is its JSON text as the database holds it (JdbcDecode.byPureType)
+                    if (one && type.equals(com.legend.result.RowDecode.VARIANT) && t.id() == Duck.VARCHAR) {
+                        return new Plan(Fill.TEXT, c, kind, part, Batch.Layout.UTF8);
+                    }
+                }
+                case INTEGRAL -> {
+                    if (one && type.equals("Integer") && fitsALong(t.id())) {
+                        return new Plan(Fill.LONG, c, kind, part, Batch.Layout.INT64);
+                    }
+                }
+                case FLOATING -> {
+                    if (one && type.equals("Float") && t.id() == Duck.DOUBLE) {
+                        return new Plan(Fill.DOUBLE, c, kind, part, Batch.Layout.FLOAT64);
+                    }
+                }
+                case BOOLEAN -> {
+                    if (one && type.equals("Boolean") && t.id() == Duck.BOOLEAN) {
+                        return new Plan(Fill.BOOLEAN, c, kind, part, Batch.Layout.BOOL);
+                    }
+                }
+                case TEXT -> {
+                    if (one && JdbcDecode.Reader.heldAsCells(type) && t.id() == Duck.VARCHAR && !t.json()) {
+                        return new Plan(Fill.TEXT, c, kind, part, Batch.Layout.UTF8);
+                    }
+                }
+                case DECIMAL -> {
+                    int scale = JdbcDecode.declaredScale(c);
+                    if (one && JdbcDecode.Reader.heldAsCells(type) && com.legend.result.RowDecode.numericPure(type)
+                            && scale >= 0 && !driver.dropsDecimalZeros() && t.id() == Duck.DECIMAL_T) {
+                        return new Plan(t.scale() == scale ? Fill.DECIMAL : Fill.DECIMAL_CELLS, c, kind, part,
+                                Batch.Layout.decimal(scale));
+                    }
+                }
+                case TEMPORAL -> {
+                    Batch.Unit unit = word.equals("TIMESTAMP") && driver.javaTime() ? unitOf(t.id()) : null;
+                    if (one && JdbcDecode.Reader.heldAsCells(type) && unit != null) {
+                        return new Plan(Fill.TIMESTAMP, c, kind, part, Batch.Layout.timestamp(unit));
+                    }
+                }
+                default -> { }
+            }
+            return new Plan(Fill.CARRIER, c, kind, part, null);
         }
 
         /** Whether DuckDB holds an integer of type {@code id} in a width a batch's 64-bit column holds exactly (a
@@ -199,23 +299,16 @@ final class DuckDbDecode {
             };
         }
 
-        /** A batch of the held columns for up to {@code capacity} rows, each column laid out as it is filled. */
-        private Batch.Builder builder(int capacity) {
-            Batch.Builder b = Batch.builder(held, capacity);
-            for (int i = 0; i < fills.length; i++) {
-                switch (fills[i]) {
-                    case TEXT -> b.asUtf8(i);
-                    case DECIMAL, DECIMAL_CELLS -> b.asDecimals(i, scales[i]);
-                    case TIMESTAMP -> b.asTimestamps(i, java.util.Objects.requireNonNull(units[i]));
-                    default -> { }
-                }
-            }
-            return b;
-        }
-
         /** A batch of no rows: what an answer of none hands on, which says how its columns are held (D20). */
         Batch empty() {
-            return builder(1).build();
+            Batch.Builder b = Batch.builder(held, 1);
+            for (int i = 0; i < plans.length; i++) {
+                Batch.Layout layout = plans[i].layout;
+                if (layout != null) {
+                    b.whole(i, layout);
+                }
+            }
+            return b.build();
         }
 
         /** {@code chunk}'s rows handed to {@code batches}, in order, as batches of up to {@code capacity} rows; the
@@ -233,12 +326,31 @@ final class DuckDbDecode {
             for (int from = 0; from < rows; from += capacity) {
                 control.check();
                 int n = rows - from < capacity ? rows - from : capacity;
-                Batch.Builder b = builder(n);
+                Batch.Builder b = Batch.builder(held, n);
                 int at = 0;   // the physical column
-                for (int i = 0; i < fills.length; i++) {
+                for (int i = 0; i < plans.length; i++) {
+                    Plan p = plans[i];
                     ExecutionPlan.Column c = columns.get(i);
+                    int column = i;
                     try {
-                        fill(b, i, nodes, at, from, n);
+                        if (p.fill == Fill.TAGGED) {
+                            Batch.Whole w = b.whole(i);
+                            for (int r = 0; r < n; r++) {
+                                w.setCellAt(r, tagged(nodes, at, from + r, c));
+                            }
+                        } else {
+                            fill(new Place() {
+                                @Override
+                                public Batch.Whole as(Batch.Layout layout) {
+                                    return b.whole(column, layout);
+                                }
+
+                                @Override
+                                public Batch.Whole carried() {
+                                    return b.whole(column);
+                                }
+                            }, p, nodes[at], from, n);
+                        }
                     } catch (SQLException | java.time.DateTimeException e) {
                         throw new IllegalStateException("column '" + c.name() + "': DuckDB's "
                                 + answered.get(at).type().sqlName() + " cell is not read: " + e.getMessage(), e);
@@ -251,77 +363,211 @@ final class DuckDbDecode {
             return rows;
         }
 
-        /** Column {@code i}'s cells of rows {@code [from, from + n)}, read off physical column {@code at}, written
-         *  as the batch's rows {@code [0, n)}. */
-        private void fill(Batch.Builder b, int i, Node[] nodes, int at, int from, int n) throws SQLException {
-            Node node = nodes[at];
+        /** The cells of rows {@code [from, from + n)} of {@code node}, read as {@code p} says, written as rows
+         *  {@code [0, n)} of the column {@code place} lays out. */
+        private void fill(Place place, Plan p, Node node, int from, int n) throws SQLException {
             DuckVector v = node.vector;
-            ExecutionPlan.Column c = columns.get(i);
-            switch (fills[i]) {
+            switch (p.fill) {
                 case LONG -> {
+                    Batch.Whole w = place.as(p.layout());
                     int width = integerBytes(node.type.id());
                     if (width == 8) {
-                        v.fixed(8, from, n, b.values(i));
+                        v.fixed(8, from, n, w.values());
                     } else {
-                        v.widened(width, !isUnsigned(node.type.id()), from, n, b.values(i));
+                        v.widened(width, !isUnsigned(node.type.id()), from, n, w.values());
                     }
-                    nulls(b, i, v, from, n);
+                    nulls(w, v, from, n);
                 }
                 case DOUBLE, TIMESTAMP -> {
-                    v.fixed(8, from, n, b.values(i));
-                    nulls(b, i, v, from, n);
+                    Batch.Whole w = place.as(p.layout());
+                    v.fixed(8, from, n, w.values());
+                    nulls(w, v, from, n);
                 }
                 case BOOLEAN -> {
-                    v.bits(from, n, b.bits(i));
-                    nulls(b, i, v, from, n);
+                    Batch.Whole w = place.as(p.layout());
+                    v.bits(from, n, w.bits());
+                    nulls(w, v, from, n);
                 }
                 case TEXT -> {
                     long bytes = v.textBytes(from, n);
                     if (bytes > Integer.MAX_VALUE - 16) {
-                        throw new IllegalStateException("column '" + c.name() + "': " + n + " rows hold " + bytes
+                        throw new IllegalStateException("column '" + p.column.name() + "': " + n + " rows hold " + bytes
                                 + " bytes of text, more than one batch's column holds: read it in smaller batches");
                     }
-                    v.texts(from, n, b.offsets(i), b.text(i, (int) bytes));
-                    nulls(b, i, v, from, n);
+                    Batch.Whole w = place.as(p.layout());
+                    v.texts(from, n, w.ends(), w.text((int) bytes));
+                    nulls(w, v, from, n);
                 }
                 case DECIMAL -> {
+                    Batch.Whole w = place.as(p.layout());
                     switch (node.type.internal()) {
-                        case Duck.SMALLINT -> v.widened128(2, from, n, b.values(i));
-                        case Duck.INTEGER -> v.widened128(4, from, n, b.values(i));
-                        case Duck.BIGINT -> v.widened128(8, from, n, b.values(i));
-                        case Duck.HUGEINT_T -> wide(b, i, node, from, n);
+                        case Duck.SMALLINT -> v.widened128(2, from, n, w.values());
+                        case Duck.INTEGER -> v.widened128(4, from, n, w.values());
+                        case Duck.BIGINT -> v.widened128(8, from, n, w.values());
+                        case Duck.HUGEINT_T -> wide(w, node, from, n);
                         default -> throw new IllegalStateException("DuckDB's " + node.type.sqlName() + " stored as"
                                 + " type " + node.type.internal() + " is not read");
                     }
-                    nulls(b, i, v, from, n);
+                    nulls(w, v, from, n);
                 }
                 case DECIMAL_CELLS -> {
+                    Batch.Whole w = place.as(p.layout());
                     for (int r = 0; r < n; r++) {
-                        b.setCellAt(i, r, v.valid(from + r) ? decimal(v, node.type, from + r) : null);
+                        w.setCellAt(r, v.valid(from + r) ? decimal(v, node.type, from + r) : null);
                     }
                 }
-                case TAGGED -> {
-                    for (int r = 0; r < n; r++) {
-                        b.setCellAt(i, r, tagged(nodes, at, from + r, c));
-                    }
-                }
-                case CARRIER -> {
-                    JdbcDecode.Kind kind = kinds[i];
-                    boolean object = kind.readsObject();
-                    for (int r = 0; r < n; r++) {
-                        int row = from + r;
-                        b.setCellAt(i, r, !v.valid(row) ? null
-                                : JdbcDecode.decode(object ? object(node, row) : text(node, row), c, kind, driver));
-                    }
-                }
+                case LIST -> list(place, p, node, from, n);
+                case STRUCT -> struct(place, p, node, from, n);
+                case MAP -> map(place, p, node, from, n);
+                case VARIANT -> variant(place, p, node, from, n);
+                case CARRIER -> carried(place.carried(), p, node, from, n);
+                case TAGGED -> throw new IllegalStateException("column '" + p.column.name() + "': a tagged cell is"
+                        + " read with its row");
             }
         }
 
-        /** Column {@code i}'s validity written where rows {@code [from, from + n)} of {@code v} hold a null. */
-        private static void nulls(Batch.Builder b, int i, DuckVector v, int from, int n) {
+        /** Each cell of rows {@code [from, from + n)} as its carrier ({@link #carrier}). */
+        private void carried(Batch.Whole w, Plan p, Node node, int from, int n) throws SQLException {
+            for (int r = 0; r < n; r++) {
+                w.setCellAt(r, carrier(node, from + r, p));
+            }
+        }
+
+        /** Row {@code row} of {@code node} as the carrier of {@code p}'s column: the object DuckDB's JDBC driver
+         *  handed for it (a text slot's own cell: the text it handed), decoded by the column's slot. */
+        private @com.legend.base.Nullable Object carrier(Node node, int row, Plan p) throws SQLException {
+            if (!node.vector.valid(row)) {
+                return null;
+            }
+            return JdbcDecode.decode(p.part || p.kind.readsObject() ? object(node, row) : text(node, row), p.column,
+                    p.kind, driver);
+        }
+
+        /** The most elements (a list's, a map's entries) a batch holds in one column of their own (a column's
+         *  buffer is a byte array, sixteen bytes a decimal). */
+        private static final long MOST_ELEMENTS = Integer.MAX_VALUE >> 5;
+
+        /** Whether the lists (or the maps) of rows {@code [from, from + n)} hold their {@code elements}
+         *  ({@code DuckVector.listElements}) so that a column of their own takes them whole: one after another in
+         *  DuckDB's vector, and no more than {@link #MOST_ELEMENTS}. Rows that do not are read a cell at a time, as
+         *  their carriers ({@link #carried}: the read of a column no layout holds). DuckDB's vector may hold lists
+         *  apart; no statement tried handed one (2026-12-15: a constant's list, a join's, a filter's, an
+         *  aggregate's and a sort's all arrive one after another, its results being copied chunk by chunk). */
+        private static boolean standTogether(long elements) {
+            return elements >= 0 && elements <= MOST_ELEMENTS;
+        }
+
+        /** Where the first of {@code count} elements stands in DuckDB's vector, as the row a fill reads from. */
+        private static int firstOf(long first, int count, Plan p) {
+            if (first > Integer.MAX_VALUE - count) {
+                throw new IllegalStateException("column '" + p.column.name() + "': its elements stand past row "
+                        + Integer.MAX_VALUE + " of DuckDB's vector, which is not read");
+            }
+            return (int) first;
+        }
+
+        /** A LIST column's rows {@code [from, from + n)}: where each row's elements end, and the elements -- which
+         *  DuckDB holds in one vector of their own -- filled as their own plan says, whole where it says so. */
+        private void list(Place place, Plan p, Node node, int from, int n) throws SQLException {
+            DuckVector v = node.vector;
+            long total = v.listElements(from, n);
+            if (!standTogether(total)) {
+                carried(place.carried(), p, node, from, n);
+                return;
+            }
+            int count = (int) total;
+            Batch.Whole w = place.as(p.layout());
+            int first = firstOf(v.lists(from, n, w.ends()), count, p);
+            nulls(w, v, from, n);
+            Plan element = p.parts[0];
+            fill(layout -> w.elements(element.column, layout, count), element, node.child(), first, count);
+        }
+
+        /** A STRUCT column's rows {@code [from, from + n)}: each field's vector filled as its own plan says. A
+         *  struct DuckDB holds null over a field it does not (its vectors' rule is that a null struct's fields are
+         *  null, and no statement tried handed another, 2026-12-15) is read a cell at a time, as its carriers: a
+         *  field is never read where DuckDB says there is no struct. */
+        private void struct(Place place, Plan p, Node node, int from, int n) throws SQLException {
+            DuckVector v = node.vector;
             int nulls = v.nulls(from, n);
             if (nulls != 0) {
-                v.validity(from, n, b.validity(i, nulls));
+                for (int r = 0; r < n; r++) {
+                    int row = from + r;
+                    if (v.valid(row)) {
+                        continue;
+                    }
+                    for (int j = 0; j < p.parts.length; j++) {
+                        if (node.field(j).vector.valid(row)) {
+                            carried(place.carried(), p, node, from, n);
+                            return;
+                        }
+                    }
+                }
+            }
+            Batch.Whole w = place.as(p.layout());
+            if (nulls != 0) {
+                v.validity(from, n, w.validity(nulls));
+            }
+            for (int j = 0; j < p.parts.length; j++) {
+                Plan field = p.parts[j];
+                int index = j;
+                fill(layout -> w.field(index, field.column, layout), field, node.field(j), from, n);
+            }
+        }
+
+        /** A MAP column's rows {@code [from, from + n)}: where each row's entries end, and the entries' keys and
+         *  values -- two vectors of DuckDB's own -- each filled as its own plan says. */
+        private void map(Place place, Plan p, Node node, int from, int n) throws SQLException {
+            DuckVector v = node.vector;
+            long total = v.listElements(from, n);
+            if (!standTogether(total)) {
+                carried(place.carried(), p, node, from, n);
+                return;
+            }
+            int count = (int) total;
+            Batch.Whole w = place.as(p.layout());
+            int first = firstOf(v.lists(from, n, w.ends()), count, p);
+            nulls(w, v, from, n);
+            Plan key = p.parts[0];
+            Plan value = p.parts[1];
+            fill(layout -> w.keys(key.column, layout, count), key, node.child().field(0), first, count);
+            fill(layout -> w.mapValues(value.column, layout, count), value, node.child().field(1), first, count);
+        }
+
+        /** A Variant column's rows {@code [from, from + n)} under a JSON slot: DuckDB's text of them, whole, where
+         *  every cell is a document lite's writer would write back as it stands; else each cell as its carrier,
+         *  read and written ({@link Fill#VARIANT}). */
+        private void variant(Place place, Plan p, Node node, int from, int n) throws SQLException {
+            DuckVector v = node.vector;
+            long bytes = v.textBytes(from, n);
+            if (bytes <= Integer.MAX_VALUE - 16) {
+                byte[] ends = new byte[(n + 1) << 2];
+                byte[] text = new byte[(int) bytes];
+                v.texts(from, n, ends, text);
+                boolean nulls = v.nulls(from, n) != 0;
+                boolean compact = true;
+                int at = 0;
+                for (int r = 0; r < n && compact; r++) {
+                    int end = (ends[(r + 1) << 2] & 0xFF) | (ends[((r + 1) << 2) + 1] & 0xFF) << 8
+                            | (ends[((r + 1) << 2) + 2] & 0xFF) << 16 | (ends[((r + 1) << 2) + 3] & 0xFF) << 24;
+                    compact = nulls && !v.valid(from + r) || json.compact(text, at, end);
+                    at = end;
+                }
+                if (compact) {
+                    Batch.Whole w = place.as(p.layout());
+                    w.texts(ends, text, (int) bytes);
+                    nulls(w, v, from, n);
+                    return;
+                }
+            }
+            carried(place.carried(), p, node, from, n);
+        }
+
+        /** The column's validity written where rows {@code [from, from + n)} of {@code v} hold a null. */
+        private static void nulls(Batch.Whole w, DuckVector v, int from, int n) {
+            int nulls = v.nulls(from, n);
+            if (nulls != 0) {
+                v.validity(from, n, w.validity(nulls));
             }
         }
 
@@ -329,9 +575,9 @@ final class DuckDbDecode {
          *  stored, the batch's own layout; a value of more than 18 digits is held as its exact carrier beside the
          *  buffer, its bytes there zero (as {@code JdbcDecode.Reader} holds one: the batch's read of a decimal cell
          *  reads 64 bits). */
-        private static void wide(Batch.Builder b, int i, Node node, int from, int n) {
+        private static void wide(Batch.Whole w, Node node, int from, int n) {
             DuckVector v = node.vector;
-            byte[] values = b.values(i);
+            byte[] values = w.values();
             v.fixed(16, from, n, values);
             for (int r = 0; r < n; r++) {
                 int row = from + r;
@@ -341,7 +587,7 @@ final class DuckDbDecode {
                 long low = v.getLower(row);
                 if (v.getUpper(row) != low >> 63 || low <= -EIGHTEEN_DIGITS || low >= EIGHTEEN_DIGITS) {
                     java.util.Arrays.fill(values, r << 4, (r + 1) << 4, (byte) 0);
-                    b.setCellAt(i, r, decimal(v, node.type, row));
+                    w.setCellAt(r, decimal(v, node.type, row));
                 }
             }
         }

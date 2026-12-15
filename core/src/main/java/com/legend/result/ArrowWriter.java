@@ -348,6 +348,21 @@ public final class ArrowWriter implements ResultSink {
             return false;
         }
 
+        /** A structure's part (a list's elements, a struct's field, a map's keys or values), {@code n} cells held
+         *  in {@code v}: its own buffers where it holds them in {@code part}'s layout, else its cells read one by
+         *  one; a column never laid out (a batch of no rows) holds none. */
+        static void part(Enc part, int n, Batch.@com.legend.base.Nullable Vector v, ArrowIpc.Layout out) {
+            if (v == null) {
+                if (n != 0) {
+                    throw new IllegalStateException("column '" + part.column.name() + "': " + n
+                            + " cells of a structure's part that was never laid out");
+                }
+                part.layout(0, i -> null, out);
+            } else if (!part.whole(n, v, out)) {
+                part.layout(n, v::get, out);
+            }
+        }
+
         /** The node and the validity buffer of {@code v}'s {@code n} values. */
         static void validity(int n, Batch.Vector v, ArrowIpc.Layout out) {
             out.node(n, v.nullCount);
@@ -840,6 +855,17 @@ public final class ArrowWriter implements ResultSink {
         }
 
         @Override
+        boolean whole(int n, Batch.Vector v, ArrowIpc.Layout out) {
+            if (!(v instanceof Batch.Lists lists)) {
+                return false;
+            }
+            validity(n, v, out);
+            out.buffer(lists.offsets, (n + 1) << 2);
+            part(element, Batch.intAt(lists.offsets, n << 2), lists.elements, out);
+            return true;
+        }
+
+        @Override
         void layout(int n, IntFunction<Object> cells, ArrowIpc.Layout out) {
             nullable(n, cells, out);
             int[] offsets = new int[n + 1];
@@ -866,6 +892,23 @@ public final class ArrowWriter implements ResultSink {
             super(new ArrowField(name, new ArrowType.Struct(), true, fields.stream().map(Enc::field).toList(),
                     metadata), c);
             this.fields = fields;
+        }
+
+        @Override
+        boolean whole(int n, Batch.Vector v, ArrowIpc.Layout out) {
+            if (!(v instanceof Batch.Structs structs) || structs.names.length != fields.size()) {
+                return false;
+            }
+            for (int i = 0; i < structs.names.length; i++) {
+                if (!structs.names[i].equals(fields.get(i).field().name())) {
+                    return false;
+                }
+            }
+            validity(n, v, out);
+            for (int i = 0; i < structs.fields.length; i++) {
+                part(fields.get(i), n, structs.fields[i], out);
+            }
+            return true;
         }
 
         @Override
@@ -898,6 +941,26 @@ public final class ArrowWriter implements ResultSink {
                             key.field().children(), key.field().metadata()), value.field()), Map.of())), metadata), c);
             this.key = key;
             this.value = value;
+        }
+
+        @Override
+        boolean whole(int n, Batch.Vector v, ArrowIpc.Layout out) {
+            if (!(v instanceof Batch.Maps maps)) {
+                return false;
+            }
+            Batch.Vector keys = maps.keys;
+            if (keys != null && keys.nullCount != 0) {
+                throw new IllegalStateException("column '" + column.name() + "': a map's key is null");
+            }
+            validity(n, v, out);
+            out.buffer(maps.offsets, (n + 1) << 2);
+            int entries = Batch.intAt(maps.offsets, n << 2);
+            // the entries struct: never null, so no validity bytes
+            out.node(entries, 0);
+            out.buffer(NONE);
+            part(key, entries, keys, out);
+            part(value, entries, maps.values, out);
+            return true;
         }
 
         @Override
