@@ -119,6 +119,10 @@ final class Pipeline {
                 }
                 return false;
             }
+            @Override public boolean expandsMapping() {
+                // a mapping's pipeline carries its ledger; a view's (the lift, E.5) none
+                return ledgerOrNull != null;
+            }
         };
     }
 

@@ -38,6 +38,10 @@ final class ResolvedMapping {
     /** The sets the validation walled, BY SET ID (never by object: the
      * construction steps rebuild the records) with the recorded reason. */
     private final Map<String, String> invalid;
+    /** The association mappings the record refused (MappingReferences), BY
+     * POSITION in {@link #associationMappings()} (no construction step
+     * rebuilds or reorders that list), with the recorded reason. */
+    private final Map<Integer, String> invalidAssociations;
     /** The lifted view bodies (E.5, LiftedViews) every view-expansion site of
      * this mapping reads — an input of the phase, never recomputed here. */
     private final LiftedViews views;
@@ -53,11 +57,19 @@ final class ResolvedMapping {
     ResolvedMapping(LegacyMappingDefinition md, LegacyMappingDefinition surface,
             Map<String, MappingDefinition.ClassBinding.DeclaredKeys> declaredKeys,
             Map<String, String> invalid, MappingClosures.Closure closure, LiftedViews views) {
+        this(md, surface, declaredKeys, invalid, Map.of(), closure, views);
+    }
+
+    private ResolvedMapping(LegacyMappingDefinition md, LegacyMappingDefinition surface,
+            Map<String, MappingDefinition.ClassBinding.DeclaredKeys> declaredKeys,
+            Map<String, String> invalid, Map<Integer, String> invalidAssociations,
+            MappingClosures.Closure closure, LiftedViews views) {
         this.md = md;
         this.closure = closure;
         this.surface = surface;
         this.declaredKeys = declaredKeys;
         this.invalid = invalid;
+        this.invalidAssociations = invalidAssociations;
         this.views = views;
         Map<String, List<ClassMapping>> byClass = new HashMap<>();
         Map<String, ClassMapping> byId = new HashMap<>();
@@ -77,12 +89,13 @@ final class ResolvedMapping {
     /** The same record over a rewritten mapping (a construction step, the
      * multi-hop injection). */
     ResolvedMapping withMapping(LegacyMappingDefinition rewritten) {
-        return new ResolvedMapping(rewritten, surface, declaredKeys, invalid, closure, views);
+        return new ResolvedMapping(rewritten, surface, declaredKeys, invalid, invalidAssociations, closure, views);
     }
 
-    /** The same record with the sets the validation walled (by set id). */
-    ResolvedMapping withInvalid(Map<String, String> walled) {
-        return new ResolvedMapping(md, surface, declaredKeys, walled, closure, views);
+    /** The same record with the sets the validation walled (by set id) and
+     * the association mappings the record refused (by position). */
+    ResolvedMapping withInvalid(Map<String, String> walled, Map<Integer, String> walledAssociations) {
+        return new ResolvedMapping(md, surface, declaredKeys, walled, walledAssociations, closure, views);
     }
 
     LegacyMappingDefinition surface() { return surface; }
@@ -90,6 +103,12 @@ final class ResolvedMapping {
 
     /** The validation's recorded reason for {@code cm}'s set, else null. */
     @com.legend.base.Nullable String invalidReason(ClassMapping cm) { return invalid.get(idOf(cm)); }
+
+    /** The record's reason for the association mapping at {@code position}
+     * in {@link #associationMappings()}, else null. */
+    @com.legend.base.Nullable String invalidAssociationReason(int position) {
+        return invalidAssociations.get(position);
+    }
 
 
 

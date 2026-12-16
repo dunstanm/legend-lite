@@ -68,26 +68,41 @@ final class RelOpTranslator {
          * (unquoted-identifier case rules). */
         boolean targetHasColumn(@com.legend.base.Nullable String alias, String column);
 
-        /** Outside any pipeline: nothing is ambiguous, no slots exist. */
-        PipelineView NONE = new PipelineView() {
-            @Override public boolean targetHasColumn(
-                    @com.legend.base.Nullable String alias, String column) {
-                return false;
-            }
-            @Override public Set<String> ambiguousTables() {
-                return Set.of();
-            }
-            @Override public boolean hasSlots() {
-                return false;
-            }
-            @Override public String slotFor(List<JoinChainElement> chain) {
-                throw new IllegalStateException("no pipeline slots in this context");
-            }
-            @Override public @com.legend.base.Nullable String targetTable(
-                    @com.legend.base.Nullable String alias) {
-                return null;
-            }
-        };
+        /** Whether this translation expands a MAPPING (its record, MappingReferences, checked the model first, so
+         *  a model error met here is a bug, and a shape lite cannot write yet is a gap) or lifts a store VIEW (E.5,
+         *  LiftedViews: the view's own errors, its wall). */
+        boolean expandsMapping();
+
+        /** Outside any pipeline, in a mapping's expansion: nothing is ambiguous, no slots exist. */
+        PipelineView NONE = none(true);
+
+        /** Outside any pipeline, in the view lift (a view's join conditions). */
+        PipelineView LIFT = none(false);
+
+        private static PipelineView none(boolean mapping) {
+            return new PipelineView() {
+                @Override public boolean targetHasColumn(
+                        @com.legend.base.Nullable String alias, String column) {
+                    return false;
+                }
+                @Override public Set<String> ambiguousTables() {
+                    return Set.of();
+                }
+                @Override public boolean hasSlots() {
+                    return false;
+                }
+                @Override public String slotFor(List<JoinChainElement> chain) {
+                    throw new IllegalStateException("no pipeline slots in this context");
+                }
+                @Override public @com.legend.base.Nullable String targetTable(
+                        @com.legend.base.Nullable String alias) {
+                    return null;
+                }
+                @Override public boolean expandsMapping() {
+                    return mapping;
+                }
+            };
+        }
     }
 
     static void collectTablesIn(RelationalOperation op, Set<String> sink) {
@@ -108,9 +123,12 @@ final class RelOpTranslator {
         }
         if (base == null) base = tableScope.get(defaultTable);
         if (base == null) {
-            throw new ModelException(LegendCompileException.Phase.NORMALIZE, 
-                    "No row variable in scope for table '" + table
-                  + "'; available=" + tableScope.keySet());
+            // a read of a table the mapping never joins: legend-engine compiles it, so in a mapping it is a gap of
+            // lite's, refused when a query needs it (the normalizer on demand, 2026-12-16)
+            String reason = "No row variable in scope for table '" + table
+                  + "'; available=" + tableScope.keySet();
+            throw pipeline.expandsMapping() ? new NotImplementedException(reason)
+                    : new ModelException(LegendCompileException.Phase.NORMALIZE, reason);
         }
         return new AppliedProperty(base, column);
     }
@@ -230,17 +248,23 @@ final class RelOpTranslator {
                     throw ambiguousTableRef(refTable, ref.column());
                 }
                 if (path == null) {
-                    throw new ModelException(LegendCompileException.Phase.NORMALIZE, 
-                            "ColumnRef references table '" + refTable
-                          + "' not in scope; available=" + tableScope.keySet());
+                    // an expression reading a table it never joins: legend-engine compiles such a mapping, so in a
+                    // mapping it is a gap of lite's, refused when a query needs it (the normalizer on demand,
+                    // 2026-12-16); the view lift (E.5) keeps its own error
+                    String reason = "ColumnRef references table '" + refTable
+                          + "' not in scope; available=" + tableScope.keySet();
+                    throw pipeline.expandsMapping() ? new NotImplementedException(reason)
+                            : new ModelException(LegendCompileException.Phase.NORMALIZE, reason);
                 }
                 yield new AppliedProperty(path, ref.column());
             }
             case RelationalOperation.TargetColumnRef tref -> {
                 if (targetVarOrNull == null) {
-                    throw new ModelException(LegendCompileException.Phase.NORMALIZE, 
-                            "TargetColumnRef {target}." + tref.column()
-                          + " outside a join condition context");
+                    // in a mapping the record refuses it first (MappingReferences); the view lift (E.5) keeps its
+                    // own error
+                    String reason = MappingReferences.targetOutsideJoin(tref.column());
+                    throw pipeline.expandsMapping() ? MappingReferences.missedByRecord(reason)
+                            : new ModelException(LegendCompileException.Phase.NORMALIZE, reason);
                 }
                 yield new AppliedProperty(targetVarOrNull, tref.column());
             }

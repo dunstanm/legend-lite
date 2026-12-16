@@ -1,0 +1,113 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.normalizer;
+
+import com.legend.Compiler;
+import com.legend.error.LegendCompileException;
+import com.legend.error.ModelException;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The mapping's record (the normalizer on demand, step 1: docs/designs/2026-12-16-normalizer-on-demand.md): the
+ * reference and structure checks the expansion raised from inside now run in the pre-pass (MappingReferences), a
+ * strict build rejecting the first, a module build poisoning the set or the association mapping; a model error the
+ * expansion used to raise for a shape lite cannot write yet is a gap, refused when a query needs it.
+ */
+class MappingRecordTest {
+
+    private static final String MODEL = """
+            Class w::Person { name: String[1]; age: Integer[0..1]; }
+            Class w::Firm { legal: String[1]; }
+            Association w::Emp { firm: w::Firm[0..1]; staff: w::Person[*]; }
+            ###Relational
+            Database w::DB (
+              Table PERSON (ID INTEGER PRIMARY KEY, NAME VARCHAR(100), AGE INTEGER, FIRM_ID INTEGER)
+              Table FIRM (ID INTEGER PRIMARY KEY, LEGAL VARCHAR(100))
+              Join PersonFirm(PERSON.FIRM_ID = FIRM.ID)
+            )
+            ###Mapping
+            Mapping w::M (
+              *w::Person : Relational { ~mainTable [w::DB] PERSON name: %s, age: [w::DB] PERSON.AGE }
+              *w::Firm : Relational { ~mainTable [w::DB] FIRM legal: [w::DB] FIRM.LEGAL }
+              w::Emp : Relational { AssociationMapping ( firm: [w::DB]@%s, staff: [w::DB]@PersonFirm ) }
+            )
+            """;
+
+    private static String model(String name, String join) {
+        return MODEL.formatted(name, join);
+    }
+
+    private static Compiler.BuiltModule module(String text) {
+        return Compiler.buildModule(Compiler.parseSources(List.of(new Compiler.ModelSource("m.pure", text))).model());
+    }
+
+    @Test
+    @DisplayName("a column its table does not declare: strict rejects, module poisons the set")
+    void unknownColumn() {
+        String text = model("[w::DB] PERSON.NAMEX", "PersonFirm");
+        ModelException strict = assertThrows(ModelException.class, () -> Compiler.compileModel(text));
+        assertEquals(LegendCompileException.Phase.MODEL, strict.phase());
+        assertTrue(strict.getMessage().contains("PropertyMapping 'name' reads column 'NAMEX', which table 'PERSON'"
+                + " of database 'w::DB' does not declare; mapping=w::M"), strict.getMessage());
+        Compiler.BuiltModule module = module(text);
+        String poison = module.context().mappingPoison("w::M", "w::Person").orElseThrow();
+        assertTrue(poison.contains("reads column 'NAMEX'"), poison);
+        assertTrue(module.context().mappingPoison("w::M", "w::Firm").isEmpty());
+        assertTrue(module.context().mappingAssociationPoison("w::M", "w::Emp").isEmpty());
+    }
+
+    @Test
+    @DisplayName("an association mapping's unknown join: strict rejects, module poisons the association alone")
+    void unknownAssociationJoin() {
+        String text = model("[w::DB] PERSON.NAME", "PersonFirmX");
+        ModelException strict = assertThrows(ModelException.class, () -> Compiler.compileModel(text));
+        assertTrue(strict.getMessage().contains("AssociationMapping join 'PersonFirmX' not found in db 'w::DB';"
+                + " association='w::Emp', mapping=w::M"), strict.getMessage());
+        Compiler.BuiltModule module = module(text);
+        String poison = module.context().mappingAssociationPoison("w::M", "w::Emp").orElseThrow();
+        assertTrue(poison.contains("PersonFirmX"), poison);
+        assertTrue(module.context().mappingPoison("w::M", "w::Person").isEmpty());
+        assertTrue(module.context().mappingPoison("w::M", "w::Firm").isEmpty());
+    }
+
+    @Test
+    @DisplayName("a strict build rejects the sets' errors, then the associations', then the columns'")
+    void strictOrder() {
+        // an unknown column (Person) and an association's unknown join: the join's error, as before the record
+        ModelException strict = assertThrows(ModelException.class,
+                () -> Compiler.compileModel(model("[w::DB] PERSON.NAMEX", "PersonFirmX")));
+        assertTrue(strict.getMessage().contains("PersonFirmX"), strict.getMessage());
+    }
+
+    @Test
+    @DisplayName("an XStore association mapping of an undeclared association is the model's error, not a gap")
+    void undeclaredXStoreAssociation() {
+        String text = """
+                ###Mapping
+                Mapping w::M ( w::A_B: XStore { x: $this.p == $that.q } )
+                """;
+        ModelException strict = assertThrows(ModelException.class, () -> Compiler.compileModel(text));
+        assertEquals(LegendCompileException.Phase.MAPPING, strict.phase());
+        assertTrue(strict.getMessage().contains("Can't find association 'w::A_B'"), strict.getMessage());
+        String poison = module(text).context().mappingAssociationPoison("w::M", "w::A_B").orElseThrow();
+        assertTrue(poison.contains("Can't find association 'w::A_B'"), poison);
+    }
+
+    @Test
+    @DisplayName("an expression reading a table it never joins is a gap of lite's: the model compiles, the set is refused")
+    void expressionReadingAnUnjoinedTable() {
+        // legend-engine 4.145.0 compiles such a model (the record's probe expression-unjoined-table.pure)
+        String text = model("concat([w::DB] PERSON.NAME, [w::DB] FIRM.LEGAL)", "PersonFirm");
+        Compiler.compileModel(text);
+        String poison = module(text).context().mappingPoison("w::M", "w::Person").orElseThrow();
+        assertTrue(poison.contains("ColumnRef references table 'FIRM' not in scope"), poison);
+    }
+}

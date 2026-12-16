@@ -488,7 +488,21 @@ public final class MappingNormalizer {
         // mapped in an INCLUDED mapping whose set-routed property targets a
          List<MappingDefinition.AssociationBinding> assocBindings =
                 new ArrayList<>(md.associationMappings().size());
-        for (AssociationMapping am : md.associationMappings()) {
+        List<AssociationMapping> associations = md.associationMappings();
+        for (int position = 0; position < associations.size(); position++) {
+            AssociationMapping am = associations.get(position);
+            // the record refused it (MappingReferences, the normalizer on
+            // demand, 2026-12-16): poisoned with its reason, never synthesized
+            // — a strict build rejected it in the pre-pass already
+            String invalidAssociation = pp.invalidAssociationReason(position);
+            if (invalidAssociation != null) {
+                ledger.poison(new PoisonKey.ForAssociation(
+                        AssociationSynthesis.resolveAssociation(model, md, am)
+                                .map(a -> a.qualifiedName())
+                                .orElse(am.associationName())),
+                        invalidAssociation);
+                continue;
+            }
             // null => multi-hop association (per-end navigation above).
             FunctionDefinition fn;
             try {
@@ -933,12 +947,9 @@ public final class MappingNormalizer {
                     }
                 }
                 if (sibling == null) {
-                    throw new ModelException(
-                            LegendCompileException.Phase.NORMALIZE,
-                            "inline-embedded property '" + c.property()
-                            + "' names set '" + c.inlineSetId()
-                            + "' which is not a Relation set of mapping "
-                            + md.qualifiedName());
+                    // the record refuses it first (MappingReferences)
+                    throw MappingReferences.missedByRecord(MappingReferences.relationInlineNotARelationSet(
+                            c.property(), c.inlineSetId(), md.qualifiedName()));
                 }
                 Map<String, KeyExpression> inner = new LinkedHashMap<>();
                 putRelationCols(inner, sibling.columns(), row,
@@ -949,19 +960,14 @@ public final class MappingNormalizer {
                 continue;
             }
             if (c.isEmbedded()) {
+                // the record refuses an unknown owner and a non-class property first (MappingReferences)
                 ClassDefinition owner = model.knowledge().hierarchyClass(ownerClassFqn)
-                        .orElseThrow(() -> new ModelException(
-                                LegendCompileException.Phase.NORMALIZE,
-                                "Relation mapping embedded property '"
-                                + c.property() + "': unknown owner class '"
-                                + ownerClassFqn + "'"));
+                        .orElseThrow(() -> MappingReferences.missedByRecord(
+                                MappingReferences.relationEmbeddedUnknownOwner(c.property(), ownerClassFqn)));
                 TypeExpression t = model.knowledge().propertyType(owner, c.property());
                 if (!(t instanceof TypeExpression.NameRef nr)) {
-                    throw new ModelException(
-                            LegendCompileException.Phase.NORMALIZE,
-                            "Relation mapping embedded property '"
-                            + c.property() + "' of '" + ownerClassFqn
-                            + "' has non-class type — cannot embed");
+                    throw MappingReferences.missedByRecord(
+                            MappingReferences.relationEmbeddedNonClass(c.property(), ownerClassFqn));
                 }
                 Map<String, KeyExpression> inner = new LinkedHashMap<>();
                 putRelationCols(inner, c.embedded(), row, nr.name(), md, model);
@@ -1056,10 +1062,9 @@ public final class MappingNormalizer {
         ClassMapping.RelationFunction rfA = endA.colsView();
         ClassMapping.RelationFunction rfB = endB.colsView();
         if (xs.propertyMappings2().isEmpty()) {
-            throw new ModelException(
-                    LegendCompileException.Phase.NORMALIZE,
-                    "XStore mapping for '" + xs.associationName()
-                    + "' has no property lines; mapping=" + md.qualifiedName());
+            // the record refuses it first (MappingReferences)
+            throw MappingReferences.missedByRecord(
+                    MappingReferences.xstoreNoLines(xs.associationName(), md.qualifiedName()));
         }
         Variable srcRow = new Variable("srcRow");
         Variable tgtRow = new Variable("tgtRow");
@@ -1075,11 +1080,9 @@ public final class MappingNormalizer {
         for (AssociationMapping.Cross.XStoreProperty cand : xs.propertyMappings2()) {
             boolean isProp1 = cand.propertyName().equals(ad.property1().propertyName());
             if (!isProp1 && !cand.propertyName().equals(ad.property2().propertyName())) {
-                throw new ModelException(
-                        LegendCompileException.Phase.NORMALIZE,
-                        "XStore line '" + cand.propertyName() + "' matches"
-                        + " neither end of association '" + xs.associationName()
-                        + "'; mapping=" + md.qualifiedName());
+                // the record refuses it first (MappingReferences)
+                throw MappingReferences.missedByRecord(MappingReferences.xstoreLineMatchesNeitherEnd(
+                        cand.propertyName(), xs.associationName(), md.qualifiedName()));
             }
             Variable thatRow;
             if (selfAssoc) {
@@ -1290,24 +1293,30 @@ public final class MappingNormalizer {
                                    List.of(buildNewInstance(pcm.className(), fields)))));
     }
 
-    private static ValueSpecification m2mPropertyValue(
-            ClassMapping.Pure.PropertyBinding pb, @com.legend.base.Nullable ClassDefinition tgt,
-            ResolvedMapping md, ModelBuilder model, MappingLedger ledger) {
-        if (tgt == null) return pb.expression();
+    /** The class an M2M binding's value constructs: the property's declared class (the base property's for the
+     *  synthetic milestoned {@code <p>AllVersions} sweep), null when the property is not class-typed — ONE answer,
+     *  read by the record (MappingReferences: such a class must be mapped) and by the binding's emission below. */
+    static @com.legend.base.Nullable String m2mTargetClass(ClassMapping.Pure.PropertyBinding pb,
+            @com.legend.base.Nullable ClassDefinition tgt, ModelBuilder model) {
+        if (tgt == null) return null;
         TypeExpression propType = model.knowledge().propertyType(tgt, pb.propertyName());
         if (propType == null && pb.propertyName().endsWith("AllVersions")) {
             propType = model.knowledge().propertyType(tgt, pb.propertyName().substring(0,
                     pb.propertyName().length() - "AllVersions".length()));
         }
-        if (!(propType instanceof TypeExpression.NameRef nr)) return pb.expression();
-        String innerFqn = nr.name();
-        if (model.knowledge().hierarchyClass(innerFqn).isEmpty()) return pb.expression();
+        if (!(propType instanceof TypeExpression.NameRef nr)) return null;
+        return model.knowledge().hierarchyClass(nr.name()).isEmpty() ? null : nr.name();
+    }
+
+    private static ValueSpecification m2mPropertyValue(
+            ClassMapping.Pure.PropertyBinding pb, @com.legend.base.Nullable ClassDefinition tgt,
+            ResolvedMapping md, ModelBuilder model, MappingLedger ledger) {
+        String innerFqn = m2mTargetClass(pb, tgt, model);
+        if (innerFqn == null) return pb.expression();
         if (!ledger.isMapped(innerFqn)) {
-            throw new ModelException(LegendCompileException.Phase.NORMALIZE, 
-                    "M2M class-typed property '" + pb.propertyName() + "' on '"
-                  + tgt.qualifiedName() + "' targets unmapped class '" + innerFqn
-                  + "'; map '" + innerFqn + "' or use Embedded. Mapping="
-                  + md.qualifiedName());
+            // the record refuses it first (MappingReferences)
+            throw MappingReferences.missedByRecord(MappingReferences.m2mUnmappedClass(pb.propertyName(),
+                    java.util.Objects.requireNonNull(tgt).qualifiedName(), innerFqn, md.qualifiedName()));
         }
         // audit 21a heads honored: the line's [targetSetId] route rides
         // the cast — the whole-$src graph child dispatches by it. No
@@ -1399,8 +1408,14 @@ public final class MappingNormalizer {
             return synthJsonSourceMapping(md, rcm, model);
         }
         if (rcm.mainTable() == null) {
-            // the model told, so one table's name under two databases is told one table from two (exact, as upstream)
-            LegacyMappingDefinition.TableReference inferred = inferMainTable(rcm, model);
+            // the model told, so one table's name under two databases is told one table from two (exact, as upstream);
+            // the record infers every set's main table first and refuses what cannot be (MappingReferences)
+            LegacyMappingDefinition.TableReference inferred;
+            try {
+                inferred = inferMainTable(rcm, model);
+            } catch (ModelException refused) {
+                throw MappingReferences.missedByRecord(String.valueOf(refused.getMessage()));
+            }
             if (inferred == null) {
                 throw new NotImplementedException(
                         "Relational mapping without ~mainTable, sourceUrl, or an"
@@ -1667,9 +1682,10 @@ public final class MappingNormalizer {
                 List.of(new CString(java.util.Objects.requireNonNull(rcm.sourceUrl(),
                         "sourceUrl-backed set without a source url"))));
         Variable rowBind = new Variable("row");
+        // the record refuses an unknown class first (MappingReferences)
         ClassDefinition cd = model.knowledge().hierarchyClass(rcm.className()).orElseThrow(() ->
-                new ModelException(LegendCompileException.Phase.NORMALIZE, "JSON-source mapping references unknown class '"
-                        + rcm.className() + "'; mapping=" + md.qualifiedName()));
+                MappingReferences.missedByRecord(
+                        MappingReferences.jsonSourceUnknownClass(rcm.className(), md.qualifiedName())));
         Map<String, KeyExpression> fields = new LinkedHashMap<>();
         for (ClassDefinition.PropertyDefinition prop : cd.properties()) {
             // get($row.data, 'propName') — 2-arg variant access. The only
@@ -2200,19 +2216,18 @@ public final class MappingNormalizer {
             Map<String, ValueSpecification> tableScope, String defaultTable,
             Pipeline pipeline, String ownerClassFqn, ResolvedMapping md,
             ModelBuilder model, @com.legend.base.Nullable String innerOverride) {
+        // the record refuses an unknown owner and a non-class property first (MappingReferences)
         ClassDefinition owner = MissProbe.knownMiss(model.knowledge().hierarchyClass(ownerClassFqn));
         if (owner == null) {
-            throw new ModelException(LegendCompileException.Phase.NORMALIZE, 
-                    "Embedded PM '" + propName + "' on '" + ownerClassFqn
-                  + "' but owner class unknown; mapping=" + md.qualifiedName());
+            throw MappingReferences.missedByRecord(
+                    MappingReferences.embeddedUnknownOwner(propName, ownerClassFqn, md.qualifiedName()));
         }
         String innerFqn = innerOverride != null ? innerOverride
                 : model.knowledge().propertyType(owner, propName)
                         instanceof TypeExpression.NameRef nr ? nr.name() : null;
         if (innerFqn == null) {
-            throw new ModelException(LegendCompileException.Phase.NORMALIZE, 
-                    "Embedded PM '" + propName + "' on '" + ownerClassFqn
-                  + "' has non-class property type; mapping=" + md.qualifiedName());
+            throw MappingReferences.missedByRecord(
+                    MappingReferences.embeddedNonClass(propName, ownerClassFqn, md.qualifiedName()));
         }
         Map<String, KeyExpression> fields = new LinkedHashMap<>();
         for (PropertyMapping sub : subPms) {
@@ -2280,20 +2295,15 @@ public final class MappingNormalizer {
                 }
             }
         }
+        // the record refuses an unknown set, an ambiguous one, a foreign class and a cycle first (MappingReferences)
         if (matches.isEmpty()) {
-            throw new ModelException(LegendCompileException.Phase.NORMALIZE,
-                    "InlineEmbedded PM '" + ie.propertyName()
-                  + "' references unknown setId '" + ie.setId()
-                  + "' in mapping=" + md.qualifiedName());
+            throw MappingReferences.missedByRecord(
+                    MappingReferences.inlineUnknownSet(ie.propertyName(), ie.setId(), md.qualifiedName()));
         }
         if (matches.size() > 1) {
-            throw new ModelException(LegendCompileException.Phase.NORMALIZE,
-                    "InlineEmbedded PM '" + ie.propertyName() + "' references setId '"
-                  + ie.setId() + "', which " + matches.size() + " class mappings of the"
-                  + " include closure declare (" + matches.stream()
-                          .map(ClassMapping::className).distinct().toList()
-                  + "); the engine requires exactly one match. Mapping="
-                  + md.qualifiedName());
+            throw MappingReferences.missedByRecord(MappingReferences.inlineAmbiguousSet(ie.propertyName(),
+                    ie.setId(), matches.size(), matches.stream().map(ClassMapping::className).distinct().toList(),
+                    md.qualifiedName()));
         }
         ClassMapping.Relational referenced = matches.get(0);
         // the referenced set's class must BE the declared property type or a
@@ -2306,21 +2316,16 @@ public final class MappingNormalizer {
                 : model.knowledge().propertyType(inlineOwner, ie.propertyName());
         if (declared instanceof TypeExpression.NameRef dn
                 && !model.knowledge().isSubtype(referenced.className(), dn.name())) {
-            throw new ModelException(LegendCompileException.Phase.NORMALIZE,
-                    "InlineEmbedded PM '" + ie.propertyName() + "' references set '"
-                  + ie.setId() + "' of class '" + referenced.className()
-                  + "', which is not '" + dn.name() + "' or a subclass of it; mapping="
-                  + md.qualifiedName());
+            throw MappingReferences.missedByRecord(MappingReferences.inlineNotSubtype(ie.propertyName(),
+                    ie.setId(), referenced.className(), dn.name(), md.qualifiedName()));
         }
         // THE cycle guard: an Inline reference is the only way an embedded
         // materialization can recurse (set a splices set b splices set a).
         // Keyed by SET ID on the pipeline — the one object every level
         // shares — so a legal re-use of one CLASS at two paths never trips.
         if (!pipeline.inlineStack.add(ie.setId())) {
-            throw new ModelException(LegendCompileException.Phase.NORMALIZE,
-                    "Cycle materializing Inline embedded set '" + ie.setId() + "' via '"
-                  + ie.propertyName() + "' on '" + ownerClassFqn + "': the splice chain "
-                  + pipeline.inlineStack + " returns to it; mapping=" + md.qualifiedName());
+            throw MappingReferences.missedByRecord(MappingReferences.inlineCycle(ie.setId(), ie.propertyName(),
+                    ownerClassFqn, pipeline.inlineStack, md.qualifiedName()));
         }
         try {
             return materializeEmbedded(ie.propertyName(),
@@ -2362,11 +2367,11 @@ public final class MappingNormalizer {
             case FilterPointer.Cross c -> c.db();
             case FilterPointer.Local l -> mainDb;
         };
+        // the record refuses an unknown filter first (MappingReferences)
         DatabaseDefinition.FilterDefinition fd = model.findFilter(
-                dbFqn, direct.filter().name()).orElseThrow(() -> new ModelException(LegendCompileException.Phase.NORMALIZE, 
-                "~filter '" + direct.filter().name() + "' not found in db '"
-              + dbFqn + "'; class=" + rcm.className() + ", mapping="
-              + md.qualifiedName()));
+                dbFqn, direct.filter().name()).orElseThrow(() -> MappingReferences.missedByRecord(
+                        MappingReferences.filterNotFound(direct.filter().name(), dbFqn, rcm.className(),
+                                md.qualifiedName())));
         Map<String, ValueSpecification> scope = new LinkedHashMap<>();
         scope.put(mainTable, rowBind);
         seedAliasScope(scope, p, rowBind, mainTable);
@@ -2392,11 +2397,11 @@ public final class MappingNormalizer {
             case FilterPointer.Cross c -> c.db();
             case FilterPointer.Local l -> jm.sourceDb();
         };
+        // the record refuses an unknown filter first (MappingReferences)
         DatabaseDefinition.FilterDefinition fd = model.findFilter(
-                dbFqn, jm.filter().name()).orElseThrow(() -> new ModelException(LegendCompileException.Phase.NORMALIZE, 
-                "~filter '" + jm.filter().name() + "' not found in db '"
-              + dbFqn + "'; class=" + rcm.className() + ", mapping="
-              + md.qualifiedName()));
+                dbFqn, jm.filter().name()).orElseThrow(() -> MappingReferences.missedByRecord(
+                        MappingReferences.filterNotFound(jm.filter().name(), dbFqn, rcm.className(),
+                                md.qualifiedName())));
         // The chain was emitted as join hops in Pass 3 of
         // synthTableBackedMapping. The terminal-table row path is at
         // $row.<terminalAlias>. Build scope that maps the filter's
@@ -2492,14 +2497,21 @@ public final class MappingNormalizer {
                 colRead, md, ownerClassFqn, model);
     }
 
+    /** The enumeration mapping an enum-mapped read decodes through, or why there is none (or why it cannot
+     *  decode): {@code refusal} non-null exactly when {@code mapping} is null. */
+    record EnumDecode(@com.legend.base.Nullable EnumerationMapping mapping,
+            @com.legend.base.Nullable String refusal) {
+    }
+
     /**
-     * The enum-decode if/equal chain over ANY source read — a column or a
-     * translated expression ({@code role: EnumerationMapping M : case(...)},
-     * constants included). Each mapped enum value tests its source values
-     * in turn; no match yields {@code []}.
+     * ONE resolution of an enum-mapped property's enumeration mapping, read by the record (MappingReferences
+     * refuses the model with the reason, before anything is expanded) and by the decode chain
+     * ({@link #translateEnumeratedSource}, which then meets no reason the record let through): the mapping by its
+     * id, or for an anonymous reference by the property's declared enumeration (one, never two); every value it
+     * maps declared by the enumeration, each with a source value — in the order the decode chain reads them, the
+     * last value first.
      */
-    static ValueSpecification translateEnumeratedSource(
-            String propertyName, @com.legend.base.Nullable String enumMappingId, ValueSpecification sourceRead,
+    static EnumDecode enumDecode(String propertyName, @com.legend.base.Nullable String enumMappingId,
             ResolvedMapping md, String ownerClassFqn, ModelBuilder model) {
         EnumerationMapping em = null;
         List<EnumerationMapping> ems =
@@ -2524,9 +2536,7 @@ public final class MappingNormalizer {
             for (EnumerationMapping cand : ems) {
                 if (cand.enumName().equals(enumFqn)) {
                     if (em != null) {
-                        throw new ModelException(
-                                LegendCompileException.Phase.NORMALIZE,
-                                "enum-mapped property '" + propertyName + "' uses an"
+                        return new EnumDecode(null, "enum-mapped property '" + propertyName + "' uses an"
                               + " anonymous EnumerationMapping but '" + enumFqn
                               + "' has more than one — name the mapping id; mapping="
                               + md.qualifiedName());
@@ -2536,8 +2546,7 @@ public final class MappingNormalizer {
             }
         }
         if (em == null) {
-            throw new ModelException(LegendCompileException.Phase.NORMALIZE, 
-                    enumMappingId != null
+            return new EnumDecode(null, enumMappingId != null
                             ? "enum-mapped property '" + propertyName + "' references unknown "
                                     + "enum mapping '" + enumMappingId + "'; mapping="
                                     + md.qualifiedName()
@@ -2546,7 +2555,6 @@ public final class MappingNormalizer {
                                     + " enum type exists (or the property is not enum-typed);"
                                     + " mapping=" + md.qualifiedName());
         }
-        ValueSpecification tail = new PureCollection(List.of());
         List<EnumerationMapping.EnumValueMapping> values = em.valueMappings();
         // An entry naming a NON-EXISTENT enum value is a COMPILE error —
         // the real engine resolves every entry against the enumeration
@@ -2557,12 +2565,39 @@ public final class MappingNormalizer {
         for (int i = values.size() - 1; i >= 0; i--) {
             EnumerationMapping.EnumValueMapping ev = values.get(i);
             if (knownValues != null && !knownValues.contains(ev.enumValue())) {
-                throw new ModelException(
-                        LegendCompileException.Phase.NORMALIZE,
-                        "EnumerationMapping '" + em.mappingId() + "' maps value '"
+                return new EnumDecode(null, "EnumerationMapping '" + em.mappingId() + "' maps value '"
                                 + ev.enumValue() + "' which enumeration '"
                                 + em.enumName() + "' does not declare");
             }
+            if (ev.sourceValues().isEmpty()) {
+                return new EnumDecode(null, "EnumerationMapping '" + enumMappingId + "' value '"
+                      + ev.enumValue() + "' declares no source values; cannot build "
+                      + "a match condition for property '" + propertyName
+                      + "'. Mapping=" + md.qualifiedName());
+            }
+        }
+        return new EnumDecode(em, null);
+    }
+
+    /**
+     * The enum-decode if/equal chain over ANY source read — a column or a
+     * translated expression ({@code role: EnumerationMapping M : case(...)},
+     * constants included). Each mapped enum value tests its source values
+     * in turn; no match yields {@code []}.
+     */
+    static ValueSpecification translateEnumeratedSource(
+            String propertyName, @com.legend.base.Nullable String enumMappingId, ValueSpecification sourceRead,
+            ResolvedMapping md, String ownerClassFqn, ModelBuilder model) {
+        EnumDecode decode = enumDecode(propertyName, enumMappingId, md, ownerClassFqn, model);
+        if (decode.refusal() != null) {
+            // the record refuses it first (MappingReferences)
+            throw MappingReferences.missedByRecord(decode.refusal());
+        }
+        EnumerationMapping em = java.util.Objects.requireNonNull(decode.mapping());
+        ValueSpecification tail = new PureCollection(List.of());
+        List<EnumerationMapping.EnumValueMapping> values = em.valueMappings();
+        for (int i = values.size() - 1; i >= 0; i--) {
+            EnumerationMapping.EnumValueMapping ev = values.get(i);
             ValueSpecification disj = null;
             for (EnumerationMapping.SourceValue sv : ev.sourceValues()) {
                 ValueSpecification srcLit;
@@ -2581,15 +2616,9 @@ public final class MappingNormalizer {
                 disj = disj == null ? eq
                         : Calls.platform("or", List.of(disj, eq));
             }
-            if (disj == null) {
-                throw new ModelException(LegendCompileException.Phase.NORMALIZE, 
-                        "EnumerationMapping '" + enumMappingId + "' value '"
-                      + ev.enumValue() + "' declares no source values; cannot build "
-                      + "a match condition for property '" + propertyName
-                      + "'. Mapping=" + md.qualifiedName());
-            }
             ValueSpecification then = new EnumValue(em.enumName(), ev.enumValue());
-            tail = Calls.platform("if", List.of(disj,
+            tail = Calls.platform("if", List.of(java.util.Objects.requireNonNull(disj,
+                            "a value the record let through declares a source value"),
                     new LambdaFunction(List.of(), List.of(then)),
                     new LambdaFunction(List.of(), List.of(tail))));
         }

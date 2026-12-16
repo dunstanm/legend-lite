@@ -175,8 +175,8 @@ mode. The legend-engine column comes from 4.145.0's compile through the engine r
 ## The spikes before step 1 (2026-12-16, after the sign-off)
 
 1. **Where each error of the expansion goes:** [ERRORS.md](ERRORS.md).
-   - 21 name checks and 22 structure checks move into the record.
-   - 11 of lite's gaps, today raised as model errors, go to plan time.
+   - 21 name checks and 20 structure checks move into the record.
+   - 13 of lite's gaps, today raised as model errors, go to plan time.
    - About 45 errors are already "not supported yet" refusals; the association mappings' ones stop failing a strict
      compile.
    - 13 errors are bugs.

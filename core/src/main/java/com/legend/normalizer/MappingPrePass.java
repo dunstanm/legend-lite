@@ -55,20 +55,26 @@ final class MappingPrePass {
                 pre.put(md.qualifiedName(), MappingNormalizer.withElement(
                         md.qualifiedName(), () -> {
                             ResolvedMapping r = prePass(md, model, views);
-                            // VALIDATION before synthesis (step 5): the
-                            // translator records every invalid set; THE
-                            // DRIVER'S policy (B4) — a strict build rejects
-                            // the first IN DECLARATION ORDER, a module build
-                            // poisons them (by set id: the record survives
-                            // the construction steps that rebuild the sets)
-                            Map<String, ModelException> invalid =
-                                    MappingValidation.run(r, model);
-                            if (wallSink == null && !invalid.isEmpty()) {
-                                throw invalid.values().iterator().next();
+                            // VALIDATION before synthesis (step 5), and the
+                            // record's reference and structure checks (the
+                            // normalizer on demand, step 1): the translator
+                            // records every invalid set and association
+                            // mapping; THE DRIVER'S policy (B4) — a strict
+                            // build rejects the first IN ITS ORDER, a module
+                            // build poisons them (a set by id: the record
+                            // survives the construction steps that rebuild the
+                            // sets; an association mapping by position)
+                            MappingValidation.Findings found =
+                                    MappingValidation.run(r, model, pre);
+                            if (wallSink == null && found.first() != null) {
+                                throw found.first();
                             }
                             Map<String, String> reasons = new LinkedHashMap<>();
-                            invalid.forEach((setId, e) -> reasons.put(setId, String.valueOf(e.getMessage())));
-                            return r.withInvalid(reasons);
+                            found.sets().forEach((setId, e) -> reasons.put(setId, String.valueOf(e.getMessage())));
+                            Map<Integer, String> associationReasons = new LinkedHashMap<>();
+                            found.associations().forEach((i, e) ->
+                                    associationReasons.put(i, String.valueOf(e.getMessage())));
+                            return r.withInvalid(reasons, associationReasons);
                         }));
             } catch (ModelException e) {
                 if (wallSink == null || e.element() == null) {

@@ -304,8 +304,14 @@ final class UnionSynthesis {
             ClassMapping.Relational rcm, ModelBuilder model, Pipeline p) {
         Map<String, List<PropertyMapping.Join>> routedByProp = new LinkedHashMap<>();
         Map<String, String> ownerByProp = new LinkedHashMap<>();
-        collectRoutedJoins(rcm.propertyMappings(), rcm.className(), md,
-                model, routedByProp, ownerByProp);
+        try {
+            collectRoutedJoins(rcm.propertyMappings(), rcm.className(), md,
+                    model, routedByProp, ownerByProp);
+        } catch (ModelException refused) {
+            // an Inline splice returning to itself: the record collects the same routes first and refuses it
+            // there (MappingReferences; the pre-pass's own sets in ImplicitInheritance before it)
+            throw MappingReferences.missedByRecord(String.valueOf(refused.getMessage()));
+        }
         for (var e : routedByProp.entrySet()) {
             String prop = e.getKey();
             ClassDefinition owner = model.knowledge().hierarchyClass(ownerByProp
@@ -457,11 +463,9 @@ final class UnionSynthesis {
             // stray setId landing on an unrelated class with coincidental
             // property names would union unrelated rows (audit 8 S8)
             if (!model.knowledge().isSubtype(member.className(), u.className())) {
-                throw new ModelException(
-                        LegendCompileException.Phase.NORMALIZE,
-                        "Operation union member set '" + setId + "' maps '"
-                      + member.className() + "', which is not '" + u.className()
-                      + "' or a subclass; mapping=" + md.qualifiedName());
+                // the record refuses it first (MappingReferences)
+                throw MappingReferences.missedByRecord(MappingReferences.unionMemberUnrelated(setId,
+                        member.className(), u.className(), md.qualifiedName()));
             }
             memberSets.add(member);
         }
@@ -850,15 +854,11 @@ final class UnionSynthesis {
             JoinChainElement midHop = j.joins().get(h);
             String midDb = midHop.databaseName() != null
                     ? midHop.databaseName() : j.database();
+            // the record refuses an unknown join first (MappingReferences)
             DatabaseDefinition.JoinDefinition mjd =
                     model.findJoin(midDb, midHop.joinName()).orElseThrow(() ->
-                            new ModelException(
-                                    LegendCompileException
-                                            .Phase.NORMALIZE,
-                                    "Join '" + midHop.joinName() + "' not"
-                                    + " found in db '" + midDb + "'; PM='"
-                                    + prop + "', mapping="
-                                    + md.qualifiedName()));
+                            MappingReferences.missedByRecord(MappingReferences.joinNotFound(midHop.joinName(),
+                                    midDb, prop, md.qualifiedName())));
             String midTgt = MappingNormalizer.determineTargetTable(mjd.operation(),
                     prevTable, midHop.joinName(), prop, h,
                     md.qualifiedName());

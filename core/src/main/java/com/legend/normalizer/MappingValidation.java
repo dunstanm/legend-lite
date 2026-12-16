@@ -6,14 +6,18 @@ package com.legend.normalizer;
 import com.legend.compiler.ModelBuilder;
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
+import com.legend.model.AssociationMapping;
 import com.legend.model.ClassDefinition;
 import com.legend.model.ClassMapping;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.PropertyMapping;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * VALIDATION BEFORE SYNTHESIS (T4.1 step 5): the user-model checks Phase
@@ -26,10 +30,23 @@ import java.util.Map;
  * the set (the binding is withheld; the reason raises at use). The
  * roadmap gaps ({@code NotImplementedException}) are not validation:
  * they stay per-set poisons in both builds.
+ *
+ * <p>The record (the normalizer on demand, step 1, 2026-12-16): after these, the reference and structure checks the
+ * expansion raised from inside ({@link MappingReferences}), over the sets the expansion synthesizes in its order,
+ * then over the association mappings, then every column the sets' property mappings read. A set's first reason
+ * wins; a strict build rejects the first in that order (these checks, the record's, the associations', the
+ * columns').
  */
 final class MappingValidation {
 
     private MappingValidation() {}
+
+    /** What the validation found: the invalid sets BY SET ID and the invalid association mappings BY POSITION in
+     *  the mapping's list (no construction step rebuilds or reorders that list), each with its reason, and the
+     *  error a strict build rejects. */
+    record Findings(Map<String, ModelException> sets, Map<Integer, ModelException> associations,
+            @com.legend.base.Nullable ModelException first) {
+    }
 
     /** The invalid sets of {@code md} BY SET ID, in declaration order, with
      * the engine's compile-time rejection of each — recorded, never thrown
@@ -39,8 +56,10 @@ final class MappingValidation {
      * verdict there (audit 2026-09-15 P0-1, proven by probe); declaration
      * order makes "a strict build rejects the first" a stable statement
      * (P0-2). Mapping-level errors (duplicate ids) still throw: they are the
-     * mapping's, not a set's. */
-    static Map<String, ModelException> run(ResolvedMapping r, ModelBuilder model) {
+     * mapping's, not a set's. {@code prePassed}: the mappings pre-passed so
+     * far, whose records say which classes the closure maps (the ledger's
+     * fact, {@link MappingLedger#mappedInClosure}). */
+    static Findings run(ResolvedMapping r, ModelBuilder model, Map<String, ResolvedMapping> prePassed) {
         LegacyMappingDefinition md = r.raw();
         // MAPPING-level errors the engine's compiler raises (R5): a class
         // mapping id taken by two distinct sets across the include closure,
@@ -58,6 +77,7 @@ final class MappingValidation {
                     md.qualifiedName());
         }
         Map<String, ModelException> invalid = new LinkedHashMap<>();
+        List<ModelException> inOrder = new ArrayList<>();
         for (ClassMapping cm : md.classMappings()) {
             try {
                 switch (cm) {
@@ -67,10 +87,64 @@ final class MappingValidation {
                     default -> { }
                 }
             } catch (ModelException e) {
-                invalid.put(ResolvedMapping.idOf(cm), e);
+                record(invalid, ResolvedMapping.idOf(cm), e, inOrder);
             }
         }
-        return invalid;
+        // the record: the sets the expansion synthesizes (the association ends injected, included sets hoisted
+        // with them), each as the expansion would meet it; a set already invalid keeps its first reason
+        ResolvedMapping view = MappingReferences.expansionView(r, model);
+        Set<String> mapped = MappingLedger.mappedInClosure(r, prePassed);
+        Map<String, Integer> setsPerClass = new HashMap<>();
+        for (ClassMapping cm : view.classMappings()) {
+            setsPerClass.merge(cm.className(), 1, Integer::sum);
+        }
+        for (ClassMapping cm : view.classMappings()) {
+            if (invalid.containsKey(ResolvedMapping.idOf(cm))) {
+                continue;
+            }
+            try {
+                MappingReferences.checkSet(cm, view, model, mapped, aggregateViews(cm, setsPerClass));
+            } catch (ModelException e) {
+                record(invalid, ResolvedMapping.idOf(cm), e, inOrder);
+            }
+        }
+        // the association mappings, by position (MappingNormalizer.normalizeMapping's association loop)
+        Map<Integer, ModelException> invalidAssociations = new LinkedHashMap<>();
+        List<AssociationMapping> associations = view.associationMappings();
+        for (int i = 0; i < associations.size(); i++) {
+            try {
+                MappingReferences.checkAssociation(associations.get(i), view, model);
+            } catch (ModelException e) {
+                invalidAssociations.put(i, e);
+                inOrder.add(e);
+            }
+        }
+        // the columns the property mappings read, last: an error the expansion raised before stays first
+        for (ClassMapping cm : view.classMappings()) {
+            if (invalid.containsKey(ResolvedMapping.idOf(cm))) {
+                continue;
+            }
+            try {
+                MappingReferences.checkColumns(cm, model, view.qualifiedName(), aggregateViews(cm, setsPerClass));
+            } catch (ModelException e) {
+                record(invalid, ResolvedMapping.idOf(cm), e, inOrder);
+            }
+        }
+        return new Findings(invalid, invalidAssociations, inOrder.isEmpty() ? null : inOrder.get(0));
+    }
+
+    /** A set's first reason, kept; the order a strict build rejects in. */
+    private static void record(Map<String, ModelException> invalid, String setId, ModelException e,
+            List<ModelException> inOrder) {
+        if (invalid.putIfAbsent(setId, e) == null) {
+            inOrder.add(e);
+        }
+    }
+
+    /** Whether the expansion synthesizes {@code cm}'s AggregationAware views (MappingNormalizer.normalizeMapping:
+     *  a root or sole set's, never a non-root set of a class mapped several times). */
+    private static boolean aggregateViews(ClassMapping cm, Map<String, Integer> setsPerClass) {
+        return !(setsPerClass.getOrDefault(cm.className(), 0) > 1 && !cm.root());
     }
 
     /** An Operation union's every member set is a class mapping of the mapping or its includes, as legend-engine's

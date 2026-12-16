@@ -28,7 +28,7 @@ They are checked before anything is expanded, on every route, as today, now with
   mapping".
 - **New: unknown column.** Today only typing the class function finds it; legend-engine refuses: "Can't find column".
 
-## Into the record: structure checks (22)
+## Into the record: structure checks (20)
 
 - Cycles: `MappingNormalizer` 2238; `UnionSynthesis` 224.
 - Empty or missing parts: `MappingNormalizer` 981; `XStorePureEnds` 216; `AssociationSynthesis` 422, 633;
@@ -38,12 +38,10 @@ They are checked before anything is expanded, on every route, as today, now with
 - A self-join with no `{target}`: `MappingNormalizer` 2702. legend-engine refuses too: "The system can only find one
   table in the join".
 - `{target}` outside a join: `RelOpTranslator` 240.
-- Two checks where lite is stricter than legend-engine (legend-engine compiles both), kept as today:
-  - a union member set of an unrelated class (`UnionSynthesis` 459);
-  - an expression reading a table it never joins (`RelOpTranslator` 110, 232). Its rule is simple: an expression's
-    tables are its main table and the tables its own joins reach.
+- One check where lite is stricter than legend-engine (legend-engine compiles it), kept as today: a union member set of
+  an unrelated class (`UnionSynthesis` 459).
 
-## To plan time: lite's gaps, today raised as model errors (11)
+## To plan time: lite's gaps, today raised as model errors (13)
 
 These become "lite cannot run this yet" (`NotImplementedException`), raised when a query needs the shape. A model with
 one of them stops failing every compile.
@@ -59,6 +57,9 @@ one of them stops failing every compile.
   - a property routed under two owners (`UnionSynthesis` 267).
 - A column reached by two join paths (`RelOpTranslator` 209). It depends on the expansion's own slots; it goes to plan
   time unless a corpus test shows legend-engine refuses it at compile.
+- An expression reading a table it never joins (`RelOpTranslator` 110, 232). legend-engine compiles such a model (the
+  probe [expression-unjoined-table.pure](probes/expression-unjoined-table.pure)), so it is a gap of lite's, not a
+  stricter check. The view lift (E.5) keeps its own error for the same shape in a view.
 
 ## Gaps already "not supported yet" (about 45)
 
@@ -76,9 +77,30 @@ kind.
 One is raised as a model error today. `AssociationSynthesis` 690 says a multi-hop association "should have been handled
 by per-end injection", which is a bug, not a model error.
 
+## Found in step 1, beyond the census
+
+- Into the record:
+  - an M2M binding naming no property of its class (`M2mRouteGuards.m2mBindingKey`), a name check;
+  - an undeclared association on an XStore or ModelJoin association mapping. It fell through the kind dispatch to
+    "Association mapping kind Cross/ModelJoin not supported" (`AssociationSynthesis` 404-412). The record refuses it for
+    every kind, before the dispatch, in the pre-pass's words for a Relational one: "Can't find association".
+- To plan time: an M2M local property (`+p`) colliding with a declared one (`M2mRouteGuards.localField`).
+  legend-engine 4.145.0 compiles it (the engine runner, 2026-12-16).
+- Still model errors raised inside the expansion: the record cannot compute their input without copying the
+  expansion's own walk.
+  - `MappingNormalizer.determineTargetTable`: a join with no table but its source and no `{target}`. The record checks
+    a set's unrouted chains through tables only, with the same helper on the same inputs. The expansion alone lands a
+    hop through a view, a routed property's chains (`JoinChainEmission.routeList`, `UnionSynthesis.inboundArmSteps`)
+    and an association's predicate (`AssociationSynthesis.buildAssocPredicateBody`).
+  - `MappingNormalizer.mainTableDefOf`, "No ~mainTable for class": an XStore or ModelJoin end whose Relational set has
+    no main table to name or infer (`XStorePureEnds.xstoreEndOf` through `ViewRelation.mainSourceRef`).
+  - `ModelBuilder.viewMainTable`: a join condition naming a malformed view, in a tolerant build. A strict build stops at
+    the view's lift first.
+  - A walled view's error, rethrown by `LiftedViews.body` when a set reads the view, in a tolerant build.
+
 ## The answers this predicts will move in step 1
 
-- Models with one of the 11 lite gaps above, or an association gap, stop failing every compile. Their queries are
+- Models with one of the 13 lite gaps above, or an association gap, stop failing every compile. Their queries are
   refused instead.
 - A model with an unknown column is refused on every route.
 - On a model with several errors, which one a route reports first can change.
