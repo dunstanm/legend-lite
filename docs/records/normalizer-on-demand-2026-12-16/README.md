@@ -1,0 +1,173 @@
+# The normalizer on demand: the measurements (2026-12-16)
+
+The measurements behind the design `docs/designs/2026-12-16-normalizer-on-demand.md`. This page has the baseline (`main`
+at `5947f98e`, without PR #322's reader) and the scratch experiments. The design's step 1 adds its own before and after
+here.
+
+## Method
+
+- **The model:** the PMCD speed record's (`../pmcd-json-speed-2026-12-15/scripts/make-model.sh`). That is every project
+  in `projects/` but timeseries: 3,158,582 bytes, SHA-1 `6bcb0b9a93658cac240c848c3e23b8ff5451b42d`. Its PMCD is lite's
+  own `PmcdParser.parseDocument(text, false)` (9,554,024 characters, `NormBench make-pmcd`).
+- **The lambdas:** `lambdaReturnType` takes `|1`. `lambdaRelationType` takes
+  `|core_party::LegalEntity.all()->project(~[entityId: x|$x.entityId, legalName: x|$x.legalName])`.
+- **The JVM:** [scripts/NormBench.java](scripts/NormBench.java) on the build's JDK (Zulu 25.0.4), with `-Xmx6g`. Each
+  route runs in a process of its own, 40 runs, and warm is the median of the last 20. Processes alternate A B B A.
+- **wasm:** the engine module (`//wasm:engine_planner_dir`, TeaVM 0.15.0) in Node 22.23.5. [scripts/routes.mjs](scripts/routes.mjs)
+  times a route on its own, with 10 runs after 2 warm-ups. [scripts/paired.mjs](scripts/paired.mjs) compares two builds
+  in one process.
+- **Phases and kinds in wasm:** [scripts/WasmBench.java](scripts/WasmBench.java), a module of its own, run by
+  [scripts/wbench.mjs](scripts/wbench.mjs).
+- **Profiles:** JFR on the JVM (NormBench's `profile` mode: 20 warm-ups, then 1 ms samples over 40 runs), read by
+  [scripts/JfrTree.java](scripts/JfrTree.java) and [scripts/JfrIncl.java](scripts/JfrIncl.java). Node's inspector in
+  wasm ([scripts/profile.mjs](scripts/profile.mjs)), on a module with TeaVM's names kept
+  (`tools/teavm/TeaVmCompile.java`'s `setObfuscated(false)`, never committed), read by
+  [scripts/cputree.mjs](scripts/cputree.mjs).
+- **Where:** a 4-core, 15 GB shared cloud container. Runs vary by 20 to 40%: compare medians, ratios and the fastest
+  runs.
+
+The scratch targets, added to `wasm/BUILD.bazel` for a run and never committed. Copy the two Java files to
+`wasm/scratch_normbench/` and `wasm/scratch_normbench_wasm/`, add `legend_java_binary` to the file's `//tools/java:defs.bzl`
+load, then:
+
+```
+legend_java_library(
+    name = "scratch_normbench",
+    nullaway = False,
+    srcs = glob(["scratch_normbench/*.java"]),
+    deps = [":boundary", ":edge_boundary", "//core:edge", "//core:plan_side", "//json"],
+)
+
+legend_java_binary(
+    name = "scratch_normbench_jvm",
+    main_class = "normbench.NormBench",
+    jvm_flags = ["-Xmx6g"],
+    runtime_deps = [":scratch_normbench"],
+)
+
+legend_java_library(
+    name = "scratch_normbench_wasm_lib",
+    nullaway = False,
+    srcs = glob(["scratch_normbench_wasm/*.java"]),
+    deps = [":boundary", ":tab", "//core:plan_side", "//json", "//tools/teavm:api"],
+)
+
+teavm_wasm(
+    name = "scratch_normbench_wasm",
+    main_class = "normbenchwasm.WasmBench",
+    deps = [":scratch_normbench_wasm_lib", "@maven_teavm//:org_teavm_teavm_classlib", "@maven_teavm//:org_teavm_teavm_jso"],
+)
+```
+
+## The routes on `main`
+
+| Route | JVM, warm median (two processes) | wasm, median of 10 |
+|---|---|---|
+| compile (PMCD) | 356, 331 ms | 1,694 ms |
+| compile text | 381, 360 ms | 1,691 ms |
+| jsonToGrammar | 117, 126 ms | 568 ms |
+| lambdaReturnType | 213, 240 ms | 831 ms |
+| lambdaRelationType | 189, 205 ms | 813 ms |
+
+The compile routes answer the model's one error, on both: a derived property calls `orElse`, which lite's catalog
+lacks.
+
+## Where the time goes
+
+**lambdaReturnType on the JVM, JFR** (share of all samples):
+- reading the JSON: 42%;
+- `Compiler.compileModel`: 56%. Of that:
+  - phase E (`normalizeWithSystem`): 35.8%. The mapping normalizer is 24.6% of it: writing the class and association
+    functions 17.8%, its pre-pass 6.0%. Resolving names in the synthesized bodies (E.6) is 8.6%;
+  - phase F (`PureModelContext.from`): 12.0%, of which `ModelIntegrity.check` is 9.8%;
+  - the door's records to the model: 4.2%;
+  - name resolution: 4.3%.
+
+**In wasm, Node's profiler** (share of all samples):
+- **lambdaReturnType:** phase E 31.8% and phase F 9.3%, with garbage collection at 18.7% of the samples.
+- **compile:** the body checks are 42.2%, and the model's compile (A to F) 23.7%, with garbage collection at 15.2%.
+
+**Phases:** milliseconds a run, the median of the warm half.
+
+| Phase | JVM | wasm |
+|---|---|---|
+| `Json.parse` | 46 | 186-220 |
+| `ModelReader.read` | 48 | 150-154 |
+| the door (`Parse.model`) | 8 | 35 |
+| `NameResolver.resolveAlongside` | 9 | 36 |
+| `ModelNormalizer.normalize` (E) | 67-76 | 263-275 |
+| `Compiler.compileModel(records)` (A to F) | 105-119 | 414-488 |
+
+**The body checks by kind:** every function `Compiler.bodyFailures` checks, timed alone over a fresh model each round.
+On the JVM this is the median of three processes of 30 rounds, which ranged widely (the class functions 112 to 179 ms).
+wasm used lite's edition, because the scratch module carries no engine edition.
+
+| Kind | Functions | JVM | wasm |
+|---|---|---|---|
+| `$class$` | 893 | 154 ms | 600 ms |
+| `$prop$` (146 refused) | 1,211 | 25 ms | 100 ms |
+| `$assoc$` | 455 | 16 ms | 64 ms |
+| `$constraint$` | 348 | 4.5 ms | 19 ms |
+| `$view$` | 50 | 4.3 ms | 17 ms |
+| the user's functions | 44 | 0.5 ms | 1.6 ms |
+
+**The class functions by the mapping's shape:** JVM, 20 rounds, `NormBench census`.
+
+| Shape | Sets | Total | Each |
+|---|---|---|---|
+| columns only | 378 | 14.2 ms | 0.04 ms |
+| columns and enumeration columns | 27 | 2.9 ms | 0.11 ms |
+| a join navigated | 370 | 61.2 ms | 0.17 ms |
+| `~filter`, `~distinct` or `~groupBy` | 111 | 53.4 ms | 0.48 ms |
+| embedded | 5 | 1.3 ms | 0.25 ms |
+| other (unions, extends, implicit sets) | 86 | 12.5 ms | 0.15 ms |
+
+The model has 1,114 joins, 225 filters, 50 views and 734 tables. Its 55 mappings hold 7,179 column property
+mappings, 930 join property mappings, 284 join-terminal columns, 74 enumeration columns and 7 embedded ones.
+
+**E.6** (`NormBench e6`, JVM) spends 17.0 to 34.3 ms on the class functions, 1.8 to 4.7 ms on the association
+functions, and about 2 ms on the rest. On the derived properties (1,211) and constraints (348), as lifted before E.6,
+it changes no body.
+
+## The scratch experiments
+
+Each experiment is a one-line change to a build, never committed: answers checked, then reverted.
+
+1. **No mapping functions written.** In `MappingNormalizer.normalize`, each legacy mapping is skipped after its
+   pre-pass. `lambdaReturnType` and `lambdaRelationType` answer the same.
+
+   | Measure | `main` | not written |
+   |---|---|---|
+   | wasm lambdaReturnType, 12 pairs | 794 ms | 603 ms (1.32 times; faster in 11 of 12) |
+   | wasm lambdaRelationType, 12 pairs | 823 ms | 584 ms (1.44 times; faster in 11 of 12) |
+   | JVM lambdaReturnType, fastest | 200, 187 ms | 132, 132 ms |
+   | JVM lambdaRelationType, fastest | 193, 189 ms | 132, 131 ms |
+   | phase E, JVM | 67-68 ms | 18-19 ms |
+   | phase E, wasm | 263 ms | 57 ms |
+   | A to F, JVM | 105-111 ms | 56 ms |
+   | A to F, wasm | 414 ms | 192 ms |
+
+2. **No class or association function type-checked.** In `Compiler.bodyFailures`, names holding `$class$` or `$assoc$`
+   are skipped.
+
+   | Measure | `main` | not checked |
+   |---|---|---|
+   | wasm compile (PMCD), 8 pairs | 1,615 ms | 907 ms (1.84 times; faster in 8 of 8) |
+   | wasm compile text, 8 pairs | 1,410 ms | 771 ms (1.81 times; faster in 8 of 8) |
+   | JVM compile, warm median | 348, 351 ms | 257, 248 ms |
+
+## Where each mapping error is raised: the probes
+
+The [probes](probes/) are a two-class model, one error planted in each. The lite columns come from NormBench's `probe`
+mode. The legend-engine column comes from 4.145.0's compile through the engine runner (`//tools/engine-runner:testable`).
+
+| Probe | lite: model (A to F) | lite: compile route | lite: lambdaReturnType | legend-engine compile |
+|---|---|---|---|---|
+| `ok` | compiles | 200 | 200 | compiles |
+| `unknown-column` | compiles | 400, typing `p::M$class$p::Person` | 200 | refused: "Can't find column 'NAMEX'" |
+| `unknown-join` | refused in E | 400 | 400 | refused: "Can't find join 'PersonFirmX' in database 'Db'" |
+| `unknown-table` (main table) | refused in E | 400 | 400 | not run |
+| `unknown-enum-mapping` | refused in E | 400 | 400 | not run |
+| `unknown-property` | refused in E (validation) | 400 | 400 | not run |
+| `type-mismatch` (column against property) | compiles | 200 | 200 | compiles |
+| `dyna-type-error` (expression against property) | compiles | 400, typing the class function | 200 | compiles |

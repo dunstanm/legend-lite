@@ -10,7 +10,8 @@ model that is 1,348 functions from 55 mappings (893 class, 455 association). The
 of them, and the compile route type-checks every one.
 
 Measured on `main` at `5947f98e`, without PR #322's reader, in a 4-core cloud container. The model is the PMCD speed
-record's: every project but timeseries, 3.2 MB of text, 9.6 MB of PMCD.
+record's: every project but timeseries, 3.2 MB of text, 9.6 MB of PMCD. The method, the scripts and every number are in
+`docs/records/normalizer-on-demand-2026-12-16/`.
 
 | Route | JVM, warm median | wasm, warm median |
 |---|---|---|
