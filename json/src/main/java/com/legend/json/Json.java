@@ -110,7 +110,7 @@ public final class Json {
 
     /** Object node — insertion-ordered for deterministic output. */
     public record Obj(LinkedHashMap<String, Node> fields) implements Node {
-        public Obj { fields = new LinkedHashMap<>(fields); }
+        public Obj { fields = Parsed.adopt(fields); }
 
         public boolean has(String key) { return fields.containsKey(key); }
 
@@ -186,6 +186,34 @@ public final class Json {
             Node n = fields.get(key);
             if (n == null || n instanceof Null) return def;
             return getStringArray(key);
+        }
+    }
+
+    /**
+     * An object's fields as the parser filled them, handed to the {@link Obj} it builds without the copy every other
+     * caller's map is given -- once: the parser holds no reference to the map after, so the object is its only owner. A
+     * second {@code new Obj(parsed.fields())} copies, as for any map, so two objects never share one. (The copy was
+     * the parser's second build of every object's map: a measured share of reading a model's JSON in the browser's
+     * module, 2026-12-15.)
+     */
+    private static final class Parsed extends LinkedHashMap<String, Node> {
+        private static final long serialVersionUID = 1L;
+
+        private transient boolean adopted;
+
+        /** A map sized for {@code fields} entries, put without a rehash (a table of the default 16 for a field or two
+         *  was most of an object's bytes). */
+        Parsed(int fields) {
+            super(Math.max(1, (int) Math.ceil(fields / 0.75)));
+        }
+
+        /** {@code fields} as an object's own: the parser's map, the first time it is handed over; else a copy. */
+        static LinkedHashMap<String, Node> adopt(LinkedHashMap<String, Node> fields) {
+            if (fields instanceof Parsed p && !p.adopted) {
+                p.adopted = true;
+                return p;
+            }
+            return new LinkedHashMap<>(fields);
         }
     }
 
@@ -1133,26 +1161,59 @@ public final class Json {
         }
     }
 
+    /**
+     * The strict parser. Takes a string with no escape as one {@code substring} of the text, never a character at a
+     * time through a builder (TeaVM's builder appends a character through a general insert); reads a short string
+     * repeated through the document (a model's keys, its {@code _type}s, its types' and stores' names) as one
+     * {@code String}, its hash computed once, and as a value as one {@link Str} (a node is a value, and nothing asks
+     * which node: {@code true} and {@code false} are one node each, as {@code null} was); and builds each array and
+     * object at its close at its exact size (an empty array, most of a model's, holds no list of its own). Every
+     * answer and every refusal, its message and its position, is the character-at-a-time reader's (2026-12-15: a
+     * 9.5 MB model's JSON parsed in about half the time in the browser's module; the measurements in
+     * {@code docs/records/pmcd-json-speed-2026-12-15/}).
+     */
     private static final class Parser {
+        /** The most distinct strings a document's table holds; past it a string is read new (the table bounded for a
+         *  document whose strings are its data). */
+        private static final int MAX_STRINGS = 4096;
+        /** The longest string the table holds: a repeated string is a name, a key or a kind. */
+        private static final int SHORT = 64;
+
         final String src;
+        private final int end;
         final Config config;
         int pos;
         int depth = 0;
+        /** the short strings read so far, by their characters' hash (open addressing, at most half full) */
+        private String[] strings = new String[64];
+        /** each kept string's node as a value, made the first time it is one (beside it, at its place) */
+        private Str[] nodes = new Str[64];
+        private int stringCount;
+        /** where the string {@link #parseString} last answered is kept, -1 when it is not */
+        private int lastSlot = -1;
+        /** a document's true and false: values, shared like its strings' nodes */
+        private static final Bool TRUE = new Bool(true);
+        private static final Bool FALSE = new Bool(false);
+        /** the open containers' items read so far (an object's as key, value pairs), a container's above its
+         *  parent's: each container built at its close at its exact size, never grown */
+        private Object[] stack = new Object[64];
+        private int top;
 
         Parser(String src, Config config) {
             this.src = src;
+            this.end = src.length();
             this.config = config;
             this.pos = 0;
         }
 
         Node parseValue() {
             skipWs();
-            if (pos >= src.length()) throw error("Unexpected end of input");
+            if (pos >= end) throw error("Unexpected end of input");
             char c = src.charAt(pos);
             return switch (c) {
                 case '{' -> parseObject();
                 case '[' -> parseArray();
-                case '"' -> new Str(parseString());
+                case '"' -> strNode(parseString());
                 case 't', 'f' -> parseBool();
                 case 'n' -> parseNull();
                 default -> parseNumber();
@@ -1162,20 +1223,29 @@ public final class Json {
         Obj parseObject() {
             expect('{');
             enterContainer();
-            LinkedHashMap<String, Node> fields = new LinkedHashMap<>();
             skipWs();
-            if (peek() == '}') { pos++; leaveContainer(); return new Obj(fields); }
+            if (peek() == '}') { pos++; leaveContainer(); return new Obj(new Parsed(0)); }
+            int base = top;
             while (true) {
                 skipWs();
                 String key = parseString();
                 skipWs();
                 expect(':');
-                Node value = parseValue();
-                fields.put(key, value);
+                push(key);
+                push(parseValue());
                 skipWs();
                 char c = next();
                 if (c == ',') continue;
-                if (c == '}') { leaveContainer(); return new Obj(fields); }
+                if (c == '}') {
+                    leaveContainer();
+                    // put in the order read: a repeated key keeps its first place and its last value, as before
+                    Parsed fields = new Parsed((top - base) / 2);
+                    for (int i = base; i < top; i += 2) {
+                        fields.put((String) stack[i], (Node) stack[i + 1]);
+                    }
+                    pop(base);
+                    return new Obj(fields);
+                }
                 throw error("Expected ',' or '}' in object");
             }
         }
@@ -1183,17 +1253,50 @@ public final class Json {
         Arr parseArray() {
             expect('[');
             enterContainer();
-            List<Node> items = new ArrayList<>();
             skipWs();
-            if (peek() == ']') { pos++; leaveContainer(); return new Arr(items); }
+            if (peek() == ']') { pos++; leaveContainer(); return new Arr(List.of()); }
+            int base = top;
             while (true) {
-                items.add(parseValue());
+                push(parseValue());
                 skipWs();
                 char c = next();
                 if (c == ',') continue;
-                if (c == ']') { leaveContainer(); return new Arr(items); }
+                if (c == ']') {
+                    leaveContainer();
+                    List<Node> items = items(base);
+                    pop(base);
+                    return new Arr(items);
+                }
                 throw error("Expected ',' or ']' in array");
             }
+        }
+
+        private void push(Object item) {
+            if (top == stack.length) {
+                stack = java.util.Arrays.copyOf(stack, top * 2);
+            }
+            stack[top++] = item;
+        }
+
+        /** The stack back to {@code base}, its slots cleared (a parsed node held by the parser no longer). */
+        private void pop(int base) {
+            java.util.Arrays.fill(stack, base, top, null);
+            top = base;
+        }
+
+        /** The items from {@code base} to the top, as the immutable list an {@link Arr} holds: up to three with no
+         *  array at all, more as one array of their number. */
+        private List<Node> items(int base) {
+            return switch (top - base) {
+                case 1 -> List.of((Node) stack[base]);
+                case 2 -> List.of((Node) stack[base], (Node) stack[base + 1]);
+                case 3 -> List.of((Node) stack[base], (Node) stack[base + 1], (Node) stack[base + 2]);
+                default -> {
+                    Node[] items = new Node[top - base];
+                    System.arraycopy(stack, base, items, 0, items.length);
+                    yield List.of(items);
+                }
+            };
         }
 
         void enterContainer() {
@@ -1205,14 +1308,135 @@ public final class Json {
 
         void leaveContainer() { depth--; }
 
+        /**
+         * A string (an object's key, or a value): its characters up to the closing quote taken at once when none is an
+         * escape, and a short one the one {@code String} of those characters this document has read before, else a new
+         * one, kept for the next time ({@link #canonical}).
+         */
         String parseString() {
             expect('"');
-            StringBuilder out = new StringBuilder();
-            while (pos < src.length()) {
+            int start = pos;
+            int h = 0;
+            while (pos < end) {
+                char c = src.charAt(pos);
+                if (c == '"') {
+                    int len = pos - start;
+                    String s;
+                    if (len <= SHORT) {
+                        s = canonical(start, len, h);
+                    } else {
+                        s = src.substring(start, start + len);
+                        lastSlot = -1;
+                    }
+                    pos++;
+                    return s;
+                }
+                if (c == '\\' || c < 0x20) {
+                    break;
+                }
+                // String.hashCode's own sum, so a kept string's cached hash is compared, never recomputed
+                h = 31 * h + c;
+                pos++;
+            }
+            lastSlot = -1;
+            return finishString(start);
+        }
+
+        /** {@code s}, the string just read, as a value: a kept string's one node, made the first time (a node is a
+         *  value: its string is all it holds), else a new one. */
+        private Str strNode(String s) {
+            int slot = lastSlot;
+            if (slot < 0 || strings[slot] != s) {
+                return new Str(s);
+            }
+            Str node = nodes[slot];
+            if (node == null) {
+                node = new Str(s);
+                nodes[slot] = node;
+            }
+            return node;
+        }
+
+        /**
+         * The string of the {@code len} characters at {@code start}, whose {@code String.hashCode} is {@code h}: the
+         * one read before, else a new one, kept. A model's JSON repeats a few names thousands of times (its keys, its
+         * {@code _type}s, its types and stores: in a 9.5 MB model, 436 thousand keys spelling 108 names and 241
+         * thousand string values spelling 17 thousand), and each was a {@code String} and an array of its own.
+         */
+        private String canonical(int start, int len, int h) {
+            String[] table = strings;
+            int mask = table.length - 1;
+            int i = (h ^ (h >>> 16)) & mask;
+            for (String k = table[i]; k != null; k = table[i]) {
+                if (k.length() == len && k.hashCode() == h && sameChars(k, start, len)) {
+                    lastSlot = i;
+                    return k;
+                }
+                i = (i + 1) & mask;
+            }
+            String string = src.substring(start, start + len);
+            if (stringCount < MAX_STRINGS) {
+                table[i] = string;
+                lastSlot = i;
+                if (++stringCount * 2 > table.length) {
+                    grow();
+                }
+            } else {
+                lastSlot = -1;
+            }
+            return string;
+        }
+
+        private boolean sameChars(String k, int start, int len) {
+            for (int j = 0; j < len; j++) {
+                if (k.charAt(j) != src.charAt(start + j)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /** The table at twice its size, each string placed again with its node ({@link #lastSlot} following its
+         *  string). */
+        private void grow() {
+            String[] old = strings;
+            Str[] oldNodes = nodes;
+            String[] table = new String[old.length * 2];
+            Str[] tableNodes = new Str[table.length];
+            int mask = table.length - 1;
+            int last = lastSlot;
+            for (int j = 0; j < old.length; j++) {
+                String k = old[j];
+                if (k != null) {
+                    int h = k.hashCode();
+                    int i = (h ^ (h >>> 16)) & mask;
+                    while (table[i] != null) {
+                        i = (i + 1) & mask;
+                    }
+                    table[i] = k;
+                    tableNodes[i] = oldNodes[j];
+                    if (j == last) {
+                        lastSlot = i;
+                    }
+                }
+            }
+            strings = table;
+            nodes = tableNodes;
+        }
+
+        /**
+         * The rest of a string whose characters from {@code start} to {@code pos} are plain: from {@code pos}, escapes
+         * decoded, a control character or the text's end refused -- the character-at-a-time reader's loop, and its
+         * messages at its positions.
+         */
+        private String finishString(int start) {
+            StringBuilder out = new StringBuilder(pos - start + 16);
+            out.append(src, start, pos);
+            while (pos < end) {
                 char c = src.charAt(pos++);
                 if (c == '"') return out.toString();
                 if (c == '\\') {
-                    if (pos >= src.length()) throw error("Bad escape at end of string");
+                    if (pos >= end) throw error("Bad escape at end of string");
                     char e = src.charAt(pos++);
                     switch (e) {
                         case '"'  -> out.append('"');
@@ -1224,7 +1448,7 @@ public final class Json {
                         case 'b'  -> out.append('\b');
                         case 'f'  -> out.append('\f');
                         case 'u'  -> {
-                            if (pos + 4 > src.length()) throw error("Bad unicode escape");
+                            if (pos + 4 > end) throw error("Bad unicode escape");
                             out.append((char) Integer.parseInt(src.substring(pos, pos + 4), 16));
                             pos += 4;
                         }
@@ -1240,14 +1464,19 @@ public final class Json {
         }
 
         Bool parseBool() {
-            if (src.startsWith("true", pos)) { pos += 4; return new Bool(true); }
-            if (src.startsWith("false", pos)) { pos += 5; return new Bool(false); }
+            if (src.startsWith("true", pos)) { pos += 4; return TRUE; }
+            if (src.startsWith("false", pos)) { pos += 5; return FALSE; }
             throw error("Expected boolean literal");
         }
 
         Null parseNull() {
             if (src.startsWith("null", pos)) { pos += 4; return Null.INSTANCE; }
             throw error("Expected null literal");
+        }
+
+        /** {@link Character#isDigit}, an ASCII character answered without the Unicode table. */
+        private static boolean digit(char c) {
+            return c >= '0' && c <= '9' || c >= 0x80 && Character.isDigit(c);
         }
 
         Num parseNumber() {
@@ -1260,17 +1489,23 @@ public final class Json {
             if (peek() == '-') pos++;
 
             // Integer part: "0" or digit1-9 followed by any digits.
-            if (pos >= src.length()) throw error("Invalid number: expected digit");
+            if (pos >= end) throw error("Invalid number: expected digit");
             char first = src.charAt(pos);
+            // whether every digit is ASCII (Character.isDigit takes other scripts' digits too, which Long.parseLong
+            // reads): only then is a whole number's value summed here
+            boolean ascii = true;
             if (first == '0') {
                 pos++;
                 // After leading zero, next character cannot be another digit.
-                if (pos < src.length() && Character.isDigit(src.charAt(pos))) {
+                if (pos < end && digit(src.charAt(pos))) {
                     throw error("Leading zeros are not permitted in JSON numbers");
                 }
             } else if (first >= '1' && first <= '9') {
                 pos++;
-                while (pos < src.length() && Character.isDigit(src.charAt(pos))) pos++;
+                while (pos < end && digit(src.charAt(pos))) {
+                    ascii &= src.charAt(pos) <= '9';
+                    pos++;
+                }
             } else {
                 throw error("Invalid number: expected digit, got '" + first + "'");
             }
@@ -1278,26 +1513,37 @@ public final class Json {
             boolean isFloat = false;
 
             // Optional fraction.
-            if (pos < src.length() && src.charAt(pos) == '.') {
+            if (pos < end && src.charAt(pos) == '.') {
                 isFloat = true;
                 pos++;
-                if (pos >= src.length() || !Character.isDigit(src.charAt(pos))) {
+                if (pos >= end || !digit(src.charAt(pos))) {
                     throw error("Number fraction requires at least one digit after '.'");
                 }
-                while (pos < src.length() && Character.isDigit(src.charAt(pos))) pos++;
+                while (pos < end && digit(src.charAt(pos))) pos++;
             }
 
             // Optional exponent.
-            if (pos < src.length() && (src.charAt(pos) == 'e' || src.charAt(pos) == 'E')) {
+            if (pos < end && (src.charAt(pos) == 'e' || src.charAt(pos) == 'E')) {
                 isFloat = true;
                 pos++;
-                if (pos < src.length() && (src.charAt(pos) == '+' || src.charAt(pos) == '-')) pos++;
-                if (pos >= src.length() || !Character.isDigit(src.charAt(pos))) {
+                if (pos < end && (src.charAt(pos) == '+' || src.charAt(pos) == '-')) pos++;
+                if (pos >= end || !digit(src.charAt(pos))) {
                     throw error("Number exponent requires at least one digit");
                 }
-                while (pos < src.length() && Character.isDigit(src.charAt(pos))) pos++;
+                while (pos < end && digit(src.charAt(pos))) pos++;
             }
 
+            if (!isFloat && ascii && pos - start < 19) {
+                // a whole number of at most 18 digits, summed as Long.parseLong reads it (no overflow, no substring)
+                int i = start;
+                boolean negative = src.charAt(i) == '-';
+                if (negative) i++;
+                long value = 0;
+                for (; i < pos; i++) {
+                    value = value * 10 + (src.charAt(i) - '0');
+                }
+                return Num.ofLong(negative ? -value : value);
+            }
             String num = src.substring(start, pos);
             if (isFloat) {
                 java.math.BigDecimal exact = new java.math.BigDecimal(num);
@@ -1314,21 +1560,21 @@ public final class Json {
         }
 
         void expect(char c) {
-            if (pos >= src.length() || src.charAt(pos) != c) throw error("Expected '" + c + "'");
+            if (pos >= end || src.charAt(pos) != c) throw error("Expected '" + c + "'");
             pos++;
         }
 
         char next() {
-            if (pos >= src.length()) throw error("Unexpected end of input");
+            if (pos >= end) throw error("Unexpected end of input");
             return src.charAt(pos++);
         }
 
         char peek() {
-            return pos < src.length() ? src.charAt(pos) : '\0';
+            return pos < end ? src.charAt(pos) : '\0';
         }
 
         void skipWs() {
-            while (pos < src.length()) {
+            while (pos < end) {
                 char c = src.charAt(pos);
                 if (c == ' ' || c == '\t' || c == '\n' || c == '\r') pos++;
                 else break;

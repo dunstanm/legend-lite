@@ -18,7 +18,8 @@ import org.junit.jupiter.api.Test;
 /**
  * The index answers exactly what building {@code pkg + "::" + name} and asking the set answers (the resolver's tiers
  * before 2026-12-11): every lookup of an indexed universe, a probed one and a mix, over awkward names (colons at the
- * separator, a qualified name, a package ending in a colon, a name in two layers), against that naive answer.
+ * separator, a qualified name, a package ending in a colon, a name in two layers), against that naive answer. A
+ * qualified name is answered from the index too (2026-12-15), tried over random spellings of colons and segments.
  */
 class NameUniverseTest {
 
@@ -59,9 +60,14 @@ class NameUniverseTest {
     }
 
     private static void sameAsNaive(NameUniverse u, Set<String> all) {
-        List<String> wildcards = List.of("my::app", "a:", "meta::pure::functions::relation", "my::app");
-        for (String name : NAMES) {
-            for (String pkg : PACKAGES) {
+        sameAsNaive(u, all, PACKAGES, NAMES,
+                List.of("my::app", "a:", "meta::pure::functions::relation", "my::app"));
+    }
+
+    private static void sameAsNaive(NameUniverse u, Set<String> all, List<String> packages, List<String> names,
+            List<String> wildcards) {
+        for (String name : names) {
+            for (String pkg : packages) {
                 String naive = all.contains(pkg + "::" + name) ? pkg + "::" + name : null;
                 assertEquals(naive, u.spelled(pkg, name), pkg + " / " + name);
             }
@@ -73,9 +79,12 @@ class NameUniverseTest {
             u.addCore(core, name);
             assertEquals(naiveCore, core, "core / " + name);
             assertEquals(naiveCore.isEmpty() ? null : naiveCore.get(0), u.firstCore(name), "first core / " + name);
-            List<String> naiveAll = naiveSpelled(all, PACKAGES, name);
-            assertEquals(naiveAll.isEmpty() ? null : naiveAll.get(0), u.firstSpelled(PACKAGES, name),
+            List<String> naiveAll = naiveSpelled(all, packages, name);
+            assertEquals(naiveAll.isEmpty() ? null : naiveAll.get(0), u.firstSpelled(packages, name),
                     "first / " + name);
+            List<String> every = new ArrayList<>();
+            u.addSpelled(every, packages, name);
+            assertEquals(naiveAll, every, "every / " + name);
             // what out already holds is not added twice
             List<String> held = new ArrayList<>(naiveCore);
             u.addCore(held, name);
@@ -107,6 +116,54 @@ class NameUniverseTest {
             sameAsNaive(NameUniverse.union(l, NameUniverse.indexed(Collections.unmodifiableSet(right))), all);
             sameAsNaive(NameUniverse.union(l, NameUniverse.of(right)), all);
         }
+    }
+
+    /** Random spellings of segments and colons (a separator, a lone colon, three in a row), as packages and names
+     *  alike, and members built of them: a qualified name meets packages that end in a colon and names that start
+     *  with one, each answered from the index as the naive probe answers. */
+    @Test
+    void qualifiedNamesAnswerAsTheNaiveProbe() {
+        String[] parts = {"a", "b", "x", ":", "::", ":::", "::"};
+        Random r = new Random(7);
+        for (int round = 0; round < 400; round++) {
+            List<String> packages = new ArrayList<>(List.of(CoreImports.SEQUENCE.get(0), CoreImports.SEQUENCE.get(3)));
+            List<String> names = new ArrayList<>(List.of("b::x", "::x"));
+            for (int i = 0; i < 6; i++) {
+                packages.add(spelling(r, parts));
+                names.add(spelling(r, parts));
+            }
+            Set<String> left = new LinkedHashSet<>();
+            Set<String> right = new LinkedHashSet<>();
+            for (String pkg : packages) {
+                for (String name : names) {
+                    int pick = r.nextInt(4);
+                    if (pick == 0) {
+                        left.add(pkg + "::" + name);
+                    } else if (pick == 1) {
+                        right.add(pkg + "::" + name);
+                    }
+                }
+            }
+            for (int i = 0; i < 4; i++) {
+                left.add(spelling(r, parts));
+            }
+            Set<String> all = new LinkedHashSet<>(left);
+            all.addAll(right);
+            List<String> wildcards = List.of(packages.get(2), packages.get(5), packages.get(2));
+            sameAsNaive(NameUniverse.indexed(Collections.unmodifiableSet(all)), all, packages, names, wildcards);
+            sameAsNaive(NameUniverse.union(NameUniverse.indexed(Collections.unmodifiableSet(left)),
+                    NameUniverse.indexed(Collections.unmodifiableSet(right))), all, packages, names, wildcards);
+            sameAsNaive(NameUniverse.union(NameUniverse.indexed(Collections.unmodifiableSet(left)),
+                    NameUniverse.of(right)), all, packages, names, wildcards);
+        }
+    }
+
+    private static String spelling(Random r, String[] parts) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 1 + r.nextInt(4); i > 0; i--) {
+            b.append(parts[r.nextInt(parts.length)]);
+        }
+        return b.toString();
     }
 
     @Test

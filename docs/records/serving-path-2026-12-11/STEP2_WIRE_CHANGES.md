@@ -64,9 +64,10 @@ or how long a connection lives and never in what a route answers:
 Which of these the user has ruled (checked 2026-12-13, before #276's fourth audit): the other routes' limit and
 the stop's wait of 10 s are D4's, ruled 2026-12-13 with the limits as built (`PLAN.md` D4: "the other routes' own
 limit; ... 10 s to stop"). The idle connection closed after the write stall (20 s, where the JDK's
-server kept one 30 s) and the stalled body ended after as long were never put to the user: they go to them at #276's
-checkpoint, unmerged. The keep-alive of 75 s on its own flag (2026-12-13) was put to them with the expert's
-numbers (a balancer's 60 s, nginx's 75 s) and built on that recommendation, the user's ruling still to come.
+server kept one 30 s), the stalled body ended after as long, and the keep-alive of 75 s on its own flag (2026-12-13,
+put to them with the expert's numbers: a balancer's 60 s, nginx's 75 s) went to the user as V6 and were ruled as
+built, 2026-12-15: "Everything else is fine", to V6 as put to them ("the keep-alive 75 s, a stalled client cut after
+20 s, both settings"; `docs/records/serving-path-2026-12-14/PLAN.md`, section 4b).
 
 ## ServerWireTest: every changed line
 
