@@ -221,6 +221,20 @@ start. Found } at position: 8, following: ...` where ours says `Expected '"' at 
 phase is building no tree: the readers reading the JSON as they go, or the PMCD held (below). The bench and its
 sources were scratch, as the scratch targets above, and are not kept.
 
+## What remained after round 1
+
+As round 1 left it, 2026-12-15 ([results/profile-after.txt](results/profile-after.txt)). Round 2 (below) took up the
+class library's `String.equals` and the compile's small costs; what remains now is [after it](#what-remains).
+
+- **The compile:** type-checking every body (`SpecCompiler.checkBody`, 2,399 ms of the 7,117 profiled) and compiling
+  the elements (`Compiler.compileModel`, 1,914). Neither has one hot spot left: the profile is flat across the typer,
+  the mapping normalizer and the hash maps they fill.
+- **Garbage collection:** 17% of the profiled time, most of it the compiler's own allocation.
+- **TeaVM's class library:** its `String.equals` compares a character at a time through `charAt` (about 6% of the
+  profile, most of it a hash map's matching keys), and its `LinkedHashMap.getOrDefault` divides for each lookup (about
+  3%, the readers' lookups by key). A corrected `TString` would be TeaVM's whole class, re-ported at each bump, for a
+  few percent.
+
 ## Round 2 (2026-12-16): the compiler's lookups and walks
 
 **Question** (the user, 2026-12-16): "Why not hold the compiled model content based by hash of the pmcd - is that a bad
@@ -341,6 +355,13 @@ The figures are inclusive milliseconds, before and after, in four profiled compi
    - Held to the JDK's `equals` by `//wasm:conformance_test`'s new `string.equals` family.
 2. **The upgrade's walk** (`ProtocolUpgrade.within`) goes down only into objects and arrays: a string, number, boolean
    or null is its own upgrade, and most of a model's values are strings.
+   - The profiles show no gain: `ProtocolUpgrade.upgrade` 146 to 208 ms; 301 to 344 in six `lambdaReturnType`s.
+   - Measured alone, it is a little faster ([upgrade-probe.md](upgrade-probe.md)). A module that only parses the PMCD
+     and upgrades it was built with `main`'s class and with this one, everything else the same. Ten upgrades took 217
+     ms where they took 227 (each timing in its own process, the median of 20 a build), faster in 14 of 20 pairs, by
+     less than the timings varied (168 to 380 ms).
+   - So the probe does not reproduce the profiles' rise; their two builds differ by all ten fixes, the probe's by this
+     one.
 3. **A legacy TDS function's bare name** (`TdsLegacy`) is cut once, when its constant is made; it was cut again for
    every call the typer checked against it. `TdsDesugars.tdsSchemaDesugars`: 264 to 68 ms.
 4. **A relation type's duplicate-name check** (`Type.RelationType`).
@@ -353,8 +374,9 @@ The figures are inclusive milliseconds, before and after, in four profiled compi
    name, then the name with its quotes stripped. 152 to 61 ms.
 6. **The knowledge layer's walks** (`KnowledgeLayer`).
    - A column's kind is answered from the table's column before the walk through views builds its set and its key.
-     A column the table does not have is looked up once, the walk starting from its first step's view. `columnKind`:
-     88 to 9 ms; 140 to 15 in six `lambdaReturnType`s.
+     `columnKind`: 88 to 9 ms; 140 to 15 in six `lambdaReturnType`s. A column the table does not have is looked up
+     once, the walk starting from its first step's view: the audit's change (`a92a00ef`), made after the profiles,
+     whose build (`570c4005`) looked such a column up twice.
    - A property's walk up the superclasses builds its set of the classes visited only when it first climbs: most
      properties are found on the class asked.
    - A table's column is found by a loop.
@@ -366,7 +388,10 @@ The figures are inclusive milliseconds, before and after, in four profiled compi
    stream at every node.
    - `tables`: 26 to 11 ms; 46 to 19 in six `lambdaReturnType`s.
    - `navigatesJoin`: 22 to 13 ms; 44 to 12 in six `lambdaReturnType`s.
+   - `descendants` itself, which now fills the list and has no other caller: 2 to 14 ms; 5 to 17 in six
+     `lambdaReturnType`s, counted in the two above.
 9. **A list of names resolved** (`NameResolver.resolveList`) is copied only when a name in it changes, which few do.
+   380 to 362 ms; 527 to 580 in six `lambdaReturnType`s (below).
 10. **A slot's alias** (`JoinChainEmission.mintNavSlotAlias`) asks the table for a column with a loop where it used a
     stream. 28 to 17 ms.
 
@@ -375,9 +400,22 @@ Together:
 - Type-checking every body (`SpecCompiler.checkBody`): 4,057 to 3,273 ms.
 - The four compiles' profiles in all: 9,354 to 8,230 ms.
 
+`checkBody`'s figures are not in the committed profile's list; from the same two profiles by
+[scripts/incl.mjs](scripts/incl.mjs) (`node incl.mjs <before> <after> checkBody`):
+
+```
+total 9354 -> 8230 ms
+  4057 ->   3273 ms  checkBody
+```
+
 The six `lambdaReturnType`s were profiled while the machine was busier, and their total rose (6,147 to 6,400 ms):
-- the functions this round changed fell;
-- the read side, which it did not change, rose (`ModelReader.read` 1,030 to 1,223 ms).
+- most of the functions this round changed fell, and four rose:
+  - the upgrade's walk (fix 2: 301 to 344 ms);
+  - `NameResolver.resolveList` (fix 9: 527 to 580);
+  - `KnowledgeLayer.propertyDef` (fix 6: 38 to 45);
+  - `RelationalOperation.descendants` (fix 8: 5 to 17), which now fills the list its callers' streams built, while
+    they fell;
+- `ModelReader.read`, which it did not change, rose too (1,030 to 1,223 ms).
 
 Tried and not kept: **`NativeFn.Member.matches` reading a native's bare name in place,** where it cut the name out.
 - It showed in no profile.
@@ -483,6 +521,7 @@ It is a new mechanism, so it needs a design signed off by the user before it is 
   - [results/round2-string-equals.txt](results/round2-string-equals.txt): the `String.equals` probe.
   - [results/round2-full.txt](results/round2-full.txt): TeaVM's FULL level.
   - [results/round2-hold.txt](results/round2-hold.txt): the hold's numbers.
+  - [upgrade-probe.md](upgrade-probe.md): the upgrade's walk measured alone, its probe's sources and runs inline.
 - [scripts/](scripts/): the model, the timings, the answers and the profile readers, each with its command line.
   - Round 2's: `paired.mjs`, `profile.mjs`, `incl.mjs`, `jfr-allocations.mjs`, `Probe.java` with `probe.mjs`, and
     `hold.mjs`.
