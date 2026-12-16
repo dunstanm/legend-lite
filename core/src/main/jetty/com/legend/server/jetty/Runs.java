@@ -33,7 +33,10 @@ import java.util.concurrent.TimeoutException;
  *   <li><b>Its deadline</b> ({@code --run-deadline}, D6): Jetty's scheduler stops the run that long after its route
  *       asked, and where its answer has begun the connection is closed too, which fails a write the run's thread is
  *       waiting in: the deadline runs to the answer's last byte, so it also ends a reader that is slow but never stops,
- *       which no setting of Jetty's does.</li>
+ *       which no setting of Jetty's does. A connection the run reaches that declares a {@code queryTimeOutInSeconds}
+ *       makes the deadline earlier where that time from the route's asking comes first, never later (the run's
+ *       bound, {@link RunControl#bound}: the serving path's follow-up, ruled by the user 2026-12-13, "1 - B
+ *       yes").</li>
  *   <li><b>Its client gone</b> (D8): over HTTP/1.1 Jetty reads nothing from a connection while its handler has not
  *       asked for more, so it does not learn that a client left until the handler writes (the homework's section 8).
  *       A watch of the connection's channel of the transport's own, one thread for every connection, registered for
@@ -118,33 +121,83 @@ final class Runs {
     /** {@code request}'s run begun, its answer {@code response}: its control, stopped from here on as this class
      *  says, until {@link Run#close}. */
     Run begin(Request request, Response response) {
-        RunControl control = new RunControl();
         EndPoint endPoint = request.getConnectionMetaData().getConnection().getEndPoint();
         if (!(endPoint instanceof SelectableChannelEndPoint channelled)) {
             // the transport serves plain HTTP/1.1 over sockets alone: another end point is a transport defect
             throw new IllegalStateException("a run's connection is watched through its channel, and this one has"
                     + " none: " + endPoint.getClass().getName());
         }
+        Expiry expiry = new Expiry(scheduler, () -> {
+            if (response.isCommitted()) {
+                // the answer has begun: its write, where the run's thread waits in one, fails with the connection
+                endPoint.close(new TimeoutException("the run passed its deadline"));
+            }
+        });
+        RunControl control = new RunControl(expiry);
         inside.add(control);
         if (stopped) {
             // read after the run is among those inside: the stop's walk saw it there, or this reads the stop's mark
             stop(control, RunControl.Reason.STOPPING);
         }
-        Scheduler.Task expiry = scheduler.schedule(() -> {
-            // marked here, before the connection's close, so the write that close fails is the deadline's
-            stop(control, RunControl.Reason.DEADLINE);
-            if (response.isCommitted()) {
-                // the answer has begun: its write, where the run's thread waits in one, fails with the connection
-                endPoint.close(new TimeoutException("the run passed its deadline of " + deadline.toSeconds()
-                        + " s (--run-deadline)"));
-            }
-        }, deadline.toMillis(), TimeUnit.MILLISECONDS);
+        expiry.stopIn(control, deadline);
         Runnable unwatched = gone.watch(channelled.getChannel(), control);
         return new Run(control, () -> {
-            expiry.cancel();
+            expiry.end();
             unwatched.run();
             inside.remove(control);
         });
+    }
+
+    /**
+     * A run's deadline on Jetty's scheduler: set at the server's {@code --run-deadline} when the run begins, and made
+     * earlier by the run's bound ({@link RunControl#bound}, a connection's {@code queryTimeOutInSeconds}), never later.
+     * At its time the run is stopped for its deadline, marked before the connection's close ({@code cut}) so the write
+     * that close fails is the deadline's. Once the request is over ({@link #end}) nothing is scheduled again, so no
+     * deadline of a run that ended cuts the connection's next request.
+     */
+    private static final class Expiry implements RunControl.Timer {
+        private final Scheduler scheduler;
+        private final Runnable cut;
+        /** The scheduled stop, its time ({@link System#nanoTime}), and whether the request is over: guarded by this. */
+        private Scheduler.@com.legend.base.Nullable Task task;
+        private long at;
+        private boolean ended;
+
+        Expiry(Scheduler scheduler, Runnable cut) {
+            this.scheduler = scheduler;
+            this.cut = cut;
+        }
+
+        @Override
+        public synchronized void stopIn(RunControl run, Duration left) {
+            long when = System.nanoTime() + left.toNanos();
+            if (ended || (task != null && when - at >= 0)) {
+                return;
+            }
+            if (task != null) {
+                task.cancel();
+            }
+            at = when;
+            task = scheduler.schedule(() -> expire(run), left.toNanos(), TimeUnit.NANOSECONDS);
+        }
+
+        private void expire(RunControl run) {
+            synchronized (this) {
+                if (ended) {
+                    return;
+                }
+            }
+            stop(run, RunControl.Reason.DEADLINE);
+            cut.run();
+        }
+
+        /** The request is over: its scheduled stop cancelled, and none scheduled again. */
+        synchronized void end() {
+            ended = true;
+            if (task != null) {
+                task.cancel();
+            }
+        }
     }
 
     /** One request's run: its control, and its end. */

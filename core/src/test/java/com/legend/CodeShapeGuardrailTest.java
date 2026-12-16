@@ -434,8 +434,14 @@ class CodeShapeGuardrailTest {
             // body's held bytes' count and the exchange's stream once the answer has gone (LegendHttpServer.Streamed and
             // Body); a held whole answer's media type and headers once opened (LiteV1Api.Buffered). Six entries added,
             // accepted by the owner 2026-12-09 with the guard changes of P0's pull request.
-            "LiteV1Planning.writer", "LegendHttpServer.body", "LegendHttpServer.count", "LegendHttpServer.raw",
+            // 2026-12-13 (the serving path's step 7, D15): LiteV1Planning.writer became LiteV1Planning.opened, the
+            // body and its writer together, which the answer's status is written onto after the stream
+            "LiteV1Planning.opened", "LegendHttpServer.body", "LegendHttpServer.count", "LegendHttpServer.raw",
             "LiteV1Api.contentType", "LiteV1Api.headers",
+            // 2026-12-13 (the serving path's step 7, D15: every answer ends by saying whether it is whole): query/run's
+            // Arrow receiver's rows written and how far its stream went, the status written after the stream from
+            // them once the run ends or fails; one answer each, as the writer is
+            "LiteV1Planning.rows", "LiteV1Planning.stage",
             // 2026-10-17 (docs/MONGODB_PLAN_2026_10_16.md §5.1): the MongoDb pipeline writer's stage counter -- Stages
             // IS the frame object, one per pipeline level, scoped to one render() as the renderer's cursor is: it
             // puts the comma before every stage but the first

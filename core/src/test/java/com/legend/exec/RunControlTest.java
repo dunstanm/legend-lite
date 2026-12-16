@@ -14,13 +14,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A RUN'S CONTROL, ITS CONTRACT (the serving path's step 3; D7 and D21 of its plan,
  * docs/records/serving-path-2026-12-11/PLAN.md, ruled 2026-12-13): a stop cancels the statements open then and
  * refuses any after; the run's thread reads the mark between rows; a failure met once stopped is the stop's, with the
  * reason the first stop gave; a mark sends nothing, and the cancels come after it; what undoes the run's own work is
- * neither refused nor watched.
+ * neither refused nor watched. A bound (a connection's {@code queryTimeOutInSeconds}, ruled 2026-12-13: "1 - B yes")
+ * is handed to the control's timer, only ever earlier, or, with none, read from the clock by the run's thread.
  */
 final class RunControlTest {
 
@@ -102,5 +104,53 @@ final class RunControlTest {
         }
         assertThrows(RunControl.Stopped.class, () -> control.watch(() -> { }));
         assertThrows(RunControl.Stopped.class, control::check);
+    }
+
+    @Test
+    @DisplayName("a bound is handed to the control's timer, only where it is earlier than the one it has")
+    void aBoundIsHandedToTheTimerOnlyEarlier() {
+        List<java.time.Duration> told = new ArrayList<>();
+        RunControl control = new RunControl((run, left) -> told.add(left));
+        control.bound(java.time.Duration.ofSeconds(60));
+        control.bound(java.time.Duration.ofSeconds(120));
+        control.bound(java.time.Duration.ofSeconds(30));
+        assertEquals(2, told.size(), told.toString());
+        assertTrue(told.get(0).compareTo(java.time.Duration.ofSeconds(60)) <= 0
+                && told.get(0).compareTo(java.time.Duration.ofSeconds(59)) > 0, told.toString());
+        assertTrue(told.get(1).compareTo(java.time.Duration.ofSeconds(30)) <= 0
+                && told.get(1).compareTo(java.time.Duration.ofSeconds(29)) > 0, told.toString());
+        // with a timer, the run's thread does not read the clock: the timer stops it
+        control.check();
+        assertNull(control.reason());
+    }
+
+    @Test
+    @DisplayName("with no timer, a bound that has passed stops the run at its next row, for its deadline")
+    void aBoundWithNoTimerStopsTheRunAtItsNextRow() {
+        RunControl control = new RunControl();
+        control.bound(java.time.Duration.ofHours(1));
+        control.check();
+        assertNull(control.reason());
+        control.bound(java.time.Duration.ZERO);
+        RunControl.Stopped stopped = assertThrows(RunControl.Stopped.class, control::check);
+        assertSame(RunControl.Reason.DEADLINE, stopped.reason());
+        assertThrows(RunControl.Stopped.class, () -> control.watch(() -> { }));
+    }
+
+    @Test
+    @DisplayName("with no timer, a failure met once the bound has passed is the deadline's")
+    void aFailurePastTheBoundIsTheDeadlines() {
+        RunControl control = new RunControl();
+        control.bound(java.time.Duration.ZERO);
+        IllegalStateException met = new IllegalStateException("the driver's timeout");
+        RunControl.Stopped stopped = control.stoppedBy(met);
+        assertSame(RunControl.Reason.DEADLINE, java.util.Objects.requireNonNull(stopped).reason());
+        assertSame(met, stopped.getCause());
+    }
+
+    @Test
+    @DisplayName("a bound is a time to come")
+    void aBoundIsATimeToCome() {
+        assertThrows(IllegalArgumentException.class, () -> new RunControl().bound(java.time.Duration.ofSeconds(-1)));
     }
 }

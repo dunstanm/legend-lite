@@ -296,7 +296,8 @@ final class TransportLimitsTest {
         assertEquals(Duration.ofSeconds(29), Transport.Listen.stall(" 29 "));
         assertEquals(Duration.ofSeconds(5), Transport.Listen.stall("+5"));
         assertEquals(Duration.ofSeconds(29),
-                new Transport.Listen(here, 0, Transport.Listen.stall("29"), LIMITS).stall());
+                new Transport.Listen(here, 0, Transport.Listen.stall("29"), Transport.Listen.DEFAULT_KEEP_ALIVE,
+                        LIMITS).stall());
         var notANumber = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
                 () -> Transport.Listen.stall("soon"));
         assertTrue(notANumber.getMessage().contains("--write-stall takes a whole number of seconds, not soon"),
@@ -306,7 +307,8 @@ final class TransportLimitsTest {
         for (String refused : List.of("0", "-5", "30", "+30", "31", "86400", String.valueOf(Long.MAX_VALUE),
                 "99999999999999999999", "-99999999999999999999")) {
             var e = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
-                    () -> new Transport.Listen(here, 0, Transport.Listen.stall(refused), LIMITS), refused);
+                    () -> new Transport.Listen(here, 0, Transport.Listen.stall(refused),
+                            Transport.Listen.DEFAULT_KEEP_ALIVE, LIMITS), refused);
             assertTrue(e.getMessage().startsWith("--write-stall must be more than 0 and less than 30 seconds"),
                     e.getMessage());
             assertTrue(e.getMessage().endsWith("not " + refused), e.getMessage());
@@ -315,7 +317,8 @@ final class TransportLimitsTest {
         for (Duration refused : List.of(Duration.ZERO, Duration.ofSeconds(30), Duration.ofSeconds(Long.MAX_VALUE),
                 Duration.ofSeconds(-1))) {
             var e = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
-                    () -> new Transport.Listen(here, 0, refused, LIMITS), refused.toString());
+                    () -> new Transport.Listen(here, 0, refused, Transport.Listen.DEFAULT_KEEP_ALIVE, LIMITS),
+                    refused.toString());
             assertTrue(e.getMessage().startsWith("--write-stall must be more than 0 and less than 30 seconds"),
                     e.getMessage());
         }
@@ -324,6 +327,74 @@ final class TransportLimitsTest {
                 "the usage names the ceiling: " + LegendHttpServer.USAGE);
         assertTrue(Transport.Listen.DEFAULT_STALL.compareTo(Transport.Listen.STALL_CEILING) < 0,
                 "the default limit is under the ceiling");
+    }
+
+    @Test
+    @DisplayName("--keep-alive: 75 s unless named; a value that is no whole number of seconds from 1 to 3600 refused"
+            + " by name")
+    void theKeepAliveIsASetting() {
+        java.net.InetAddress here = java.net.InetAddress.getLoopbackAddress();
+        assertEquals(Duration.ofSeconds(75), Transport.Listen.keepAlive(null));
+        assertEquals(Duration.ofSeconds(120), Transport.Listen.keepAlive(" 120 "));
+        assertEquals(Duration.ofSeconds(3600), Transport.Listen.keepAlive("3600"));
+        // longer than a load balancer's usual idle timeout (60 s), so the balancer closes first
+        assertTrue(Transport.Listen.DEFAULT_KEEP_ALIVE.compareTo(Duration.ofSeconds(60)) > 0);
+        for (String refused : List.of("0", "3601", "-5", "soon", "99999999999999999999")) {
+            var e = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                    () -> Transport.Listen.keepAlive(refused), refused);
+            assertTrue(e.getMessage().startsWith("--keep-alive "), e.getMessage());
+            assertTrue(e.getMessage().contains("from 1 to 3600"), e.getMessage());
+        }
+        for (Duration refused : List.of(Duration.ZERO, Duration.ofMillis(999), Duration.ofSeconds(3601))) {
+            var e = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                    () -> new Transport.Listen(here, 0, LIMIT, refused, LIMITS), refused.toString());
+            assertTrue(e.getMessage().startsWith("--keep-alive must be from 1 to 3600"), e.getMessage());
+        }
+        assertTrue(LegendHttpServer.USAGE.contains("--keep-alive SECONDS"), LegendHttpServer.USAGE);
+    }
+
+    @Test
+    @DisplayName("a connection with no request on it outlives the write stall, and is closed after the keep-alive")
+    void anIdleConnectionIsKeptForTheKeepAliveNotTheStall() throws Exception {
+        // a stall of 1 s, a keep-alive of 3 s
+        Served.Carried carried = Served.on(context -> new LegendHttpServer.Mounted(List.of(ECHO), List.of()),
+                LegendHttpServer.NO_SOURCES, LIMIT, Duration.ofSeconds(3), LIMITS);
+        LegendHttpServer kept = carried.server();
+        kept.start();
+        try (Socket s = new Socket(java.net.InetAddress.getLoopbackAddress(), kept.getPort())) {
+            s.setSoTimeout(10_000);
+            InputStream in = s.getInputStream();
+            OutputStream out = s.getOutputStream();
+            byte[] health = "GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n".getBytes(StandardCharsets.US_ASCII);
+            out.write(health);
+            assertTrue(answer(in).startsWith("HTTP/1.1 200 "), "the first request answered");
+            // idle past the stall: the connection is still open, and carries the next request
+            Thread.sleep(LIMIT.toMillis() * 2);
+            out.write(health);
+            assertTrue(answer(in).startsWith("HTTP/1.1 200 "), "the second request, on the same connection");
+            // idle past the keep-alive: the server closes it
+            long idleSince = System.nanoTime();
+            assertEquals(-1, in.read(), "the server closed the connection");
+            long idled = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - idleSince);
+            assertTrue(idled >= 2_500 && idled < 8_000, "closed after the keep-alive (3 s), not the stall: " + idled);
+        } finally {
+            kept.stop();
+        }
+    }
+
+    /** One answer read from {@code in}: its head and its body of the length the head names. */
+    private static String answer(InputStream in) throws IOException {
+        ByteArrayOutputStream head = new ByteArrayOutputStream();
+        while (!head.toString(StandardCharsets.ISO_8859_1).endsWith("\r\n\r\n")) {
+            int b = in.read();
+            assertTrue(b >= 0, "the answer's head ended early: " + head.toString(StandardCharsets.ISO_8859_1));
+            head.write(b);
+        }
+        String text = head.toString(StandardCharsets.ISO_8859_1);
+        java.util.regex.Matcher length = java.util.regex.Pattern.compile("(?im)^content-length: *(\\d+)").matcher(text);
+        assertTrue(length.find(), "an answer with its length: " + text);
+        byte[] body = in.readNBytes(Integer.parseInt(length.group(1)));
+        return text + new String(body, StandardCharsets.ISO_8859_1);
     }
 
     @Test

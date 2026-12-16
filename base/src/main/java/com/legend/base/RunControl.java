@@ -22,12 +22,21 @@ package com.legend.base;
  * control, never from the failure (a driver's cancel and its timeout fail alike).
  *
  * <p>A run outside a server (a test, the library's door) is given a control its caller keeps no reference to, so
- * nothing stops it: an ordinary control, no flag and nothing that behaves otherwise (the audit of PR #274, should-fix
- * g: until then a flag made it a control that refused a stop and watched nothing).
+ * no other thread stops it: an ordinary control, no flag (the audit of PR #274, should-fix g: until then a flag made it
+ * a control that refused a stop and watched nothing). What differs is only how a bound is kept (below): a control made
+ * without a {@link Timer} reads the clock itself.
  *
  * <p>What undoes the run's own work on its session (a file load's reset, a script's abort, a savepoint's rollback, a
  * raise's read-back and reset) is sent inside {@link #undoing}: neither refused nor cancelled, so a stopped run still
  * leaves its session as it found it (the audit of PR #274, should-fix c).
+ *
+ * <p><b>A bound</b> ({@link #bound}): a connection the run reaches may declare a {@code queryTimeOutInSeconds}, and the
+ * run is then stopped at its deadline or at that time from the control's making, whichever comes first, for its
+ * DEADLINE (the serving path's follow-up, ruled by the user 2026-12-13: "1 - B yes"; register row
+ * {@code connection-query-timeout-bounds-the-run}). A control its caller made with a {@link Timer} (the server's
+ * transport's) hands the bound to the timer, which stops the run, its statement cancelled, as at the deadline; one
+ * made without (a test, the library's door, where nothing else stops a run) reads the clock itself, between rows and
+ * before each statement, and so does not cancel a statement the database is working on.
  *
  * <p>JDK-only, as base is, and within what the WebAssembly planner's class library has (no planner path reaches it).
  */
@@ -82,6 +91,15 @@ public final class RunControl {
         }
     }
 
+    /** What stops a run at its deadline, of the control's maker's (the server's transport): told when a bound makes
+     *  the deadline earlier. */
+    @FunctionalInterface
+    public interface Timer {
+        /** {@code run} is to be stopped, for its deadline ({@link Reason#DEADLINE}), {@code left} from now at the
+         *  latest: never later than the timer would stop it already. The control calls it on the run's thread. */
+        void stopIn(RunControl run, java.time.Duration left);
+    }
+
     private static final Watch UNWATCHED = () -> { };
 
     /** Why the run was stopped, or null while it was not; read on the run's thread between rows, without a lock. */
@@ -94,9 +112,44 @@ public final class RunControl {
     private @Nullable Exception cancelFailed;
     /** How deep the run's thread is in {@link #undoing}: read and written by the run's thread alone. */
     private int undoing;
+    /** When the control was made ({@link System#nanoTime}): a bound counts from it. */
+    private final long made = System.nanoTime();
+    /** The run's bound, a {@link System#nanoTime} instant, or null while it has none ({@link #bound}). */
+    private final java.util.concurrent.atomic.AtomicReference<@Nullable Long> boundAt =
+            new java.util.concurrent.atomic.AtomicReference<>();
+    /** What stops the run at its deadline, of the control's maker's, or null where nothing does but the control. */
+    private final @Nullable Timer timer;
 
-    /** A control: stopped by whoever holds it ({@link #stop}, or {@link #mark} and {@link #cancelOpen}). */
+    /** A control: stopped by whoever holds it ({@link #stop}, or {@link #mark} and {@link #cancelOpen}); a bound read
+     *  from the clock by the run's thread ({@link #bound}). */
     public RunControl() {
+        this.timer = null;
+    }
+
+    /** A control whose maker stops the run at its deadline with {@code timer}, which is told a bound
+     *  ({@link #bound}). */
+    public RunControl(Timer timer) {
+        this.timer = java.util.Objects.requireNonNull(timer, "timer");
+    }
+
+    /**
+     * The run bounded to {@code within} from the control's making (a connection's {@code queryTimeOutInSeconds}): from
+     * then on it is stopped, for its deadline, at the bound where that comes before the deadline it has. A later bound
+     * only ever makes it earlier. On the run's thread: the control's timer is told, or, where it has none, the run's
+     * thread stops at its next row or statement once the bound has passed ({@link #check}).
+     */
+    public void bound(java.time.Duration within) {
+        if (within.isNegative()) {
+            throw new IllegalArgumentException("a run's bound is a time to come: " + within);
+        }
+        long at = made + within.toNanos();
+        Long was = boundAt.getAndAccumulate(at, (old, now) -> old == null || now - old < 0 ? now : old);
+        if (was != null && at - was >= 0) {
+            return;
+        }
+        if (timer != null) {
+            timer.stopIn(this, java.time.Duration.ofNanos(Math.max(0, at - System.nanoTime())));
+        }
     }
 
     /**
@@ -161,6 +214,7 @@ public final class RunControl {
         if (undoing > 0) {
             return UNWATCHED;
         }
+        passed();
         synchronized (this) {
             if (reason.get() != null) {
                 throw stopped(null);
@@ -177,8 +231,22 @@ public final class RunControl {
     /** The run's thread, between rows and before it sends a statement: its stop ({@link Stopped}) once it was told
      *  to stop, but inside {@link #undoing}. */
     public void check() {
-        if (undoing == 0 && reason.get() != null) {
-            throw stopped(null);
+        if (undoing == 0) {
+            passed();
+            if (reason.get() != null) {
+                throw stopped(null);
+            }
+        }
+    }
+
+    /** Where the control has no timer and its bound has passed, the run marked stopped for its deadline: read from
+     *  the clock by the run's thread, only where a bound was set. */
+    private void passed() {
+        if (timer == null && reason.get() == null) {
+            Long at = boundAt.get();
+            if (at != null && System.nanoTime() - at >= 0) {
+                mark(Reason.DEADLINE);
+            }
         }
     }
 
@@ -203,6 +271,7 @@ public final class RunControl {
         if (met instanceof Stopped already) {
             return already;
         }
+        passed();
         return reason.get() == null ? null : stopped(met);
     }
 

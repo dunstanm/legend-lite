@@ -156,12 +156,29 @@ public final class ProgramRunner {
     public static void run(Program program, Map<String, ?> values, PlanSessions.Source sessions,
             com.legend.executionplan.DataStores stores, Callbacks callbacks, ProgramSink sink, java.util.UUID execution)
             throws IOException {
-        // the runtime wall (the deep audit, 2026-11-05): while the program runs, nothing on this thread plans
-        try (var run = com.legend.base.RunScope.enter(execution)) {
+        // the runtime wall (the deep audit, 2026-11-05): while the program runs, nothing on this thread plans. A program
+        // runs under a control, as a plan's run does, bounded by the query timeouts of the connections its steps reach
+        // (register row connection-query-timeout-bounds-the-run; the round 10 audit of #276, 2026-12-13: a test body's
+        // program was not bounded where its typed rows were)
+        com.legend.base.RunControl control = new com.legend.base.RunControl();
+        try (var run = com.legend.base.RunScope.enter(execution, control)) {
+            PlanRunner.bound(nodes(program), control);
             // (the execution's id told to the sink here: gone 2026-12-03, census C35 -- a fact of the answer, told where its
             // writer is made, result.Output#writerFor)
             programRun(program, values, sessions, stores, callbacks, sink, com.legend.result.Batcher.DEFAULT_CAPACITY);
         }
+    }
+
+    /** Every plan node {@code program}'s steps hold: a node's, and those a callback declares. */
+    private static List<ExecutionPlan.Node> nodes(Program program) {
+        List<ExecutionPlan.Node> out = new ArrayList<>();
+        for (Step step : program.steps()) {
+            switch (step) {
+                case Node n -> out.add(n.node());
+                case Callback c -> out.addAll(c.declared());
+            }
+        }
+        return out;
     }
 
     /** A product plan's {@code sequence} (its declared {@code parameters}): a program of its nodes, in order, with no

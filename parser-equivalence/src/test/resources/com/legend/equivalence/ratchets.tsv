@@ -339,6 +339,8 @@ own_corpus.matched:src/test/java/com/legend/lowering/ReadThroughExecuteValuesTes
 
 own_corpus.matched:src/test/java/com/legend/lowering/TdsTemporalCellTest.java	3
 
+own_corpus.matched:src/test/java/com/legend/model/ConnectionWireTest.java	3
+
 own_corpus.matched:src/test/java/com/legend/normalizer/AssocSimpleNameProbeTest.java	10
 
 own_corpus.matched:src/test/java/com/legend/normalizer/AssociationSetIdTest.java	7
@@ -484,6 +486,8 @@ own_corpus.matched:src/test/java/com/legend/server/CreateClassTest.java	11
 own_corpus.matched:src/test/java/com/legend/server/DiagramServiceTest.java	19
 
 own_corpus.matched:src/test/java/com/legend/server/EdgeRunStopTest.java	3
+
+own_corpus.matched:src/test/java/com/legend/server/EndOfAnswerTest.java	6
 
 own_corpus.matched:src/test/java/com/legend/server/EngineAnswerRefusedBeforeTheRunTest.java	3
 

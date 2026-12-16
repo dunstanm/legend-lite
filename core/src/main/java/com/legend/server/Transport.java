@@ -184,9 +184,10 @@ public interface Transport {
      * a streamed answer whose client has taken nothing is cut, so its run lets its database go (decision 10 of the
      * Arrow data path, accepted by the owner 2026-12-09: "Every design needs a write deadline; only its mechanism may
      * change." The mechanism was a clock of the core's own, {@code WriteStall}, until step 2; it is the transport's
-     * idle timeout since).
+     * idle timeout since), and the keep-alive ({@code --keep-alive SECONDS}), how long a connection with no request
+     * on it is kept open for the client's next one.
      */
-    record Listen(InetAddress bind, int port, Duration stall, Limits limits) {
+    record Listen(InetAddress bind, int port, Duration stall, Duration keepAlive, Limits limits) {
 
         /**
          * The stall unless the server's settings name one: a stalled client's kept database is let go about that long
@@ -203,11 +204,33 @@ public interface Transport {
          */
         public static final Duration STALL_CEILING = Duration.ofSeconds(30);
 
+        /**
+         * The keep-alive unless the server's settings name one: longer than a load balancer's idle timeout (60 s by
+         * default on the common ones), so the balancer closes an idle connection first and never sends a request on
+         * one this server is closing; nginx's own default (the serving path's step 6, 2026-12-13: until then the write
+         * stall's 20 s closed it, the transport's one idle timeout).
+         */
+        public static final Duration DEFAULT_KEEP_ALIVE = Duration.ofSeconds(75);
+
+        /** No keep-alive is longer than this: an idle connection holds a socket and its buffers. */
+        public static final Duration LONGEST_KEEP_ALIVE = Duration.ofHours(1);
+
         public Listen {
             // compared as durations: a huge stall is refused here, never overflowed in a transport's arithmetic
             if (stall.isNegative() || stall.isZero() || stall.compareTo(STALL_CEILING) >= 0) {
                 throw outOfRange(stall.toString());
             }
+            if (keepAlive.compareTo(Duration.ofSeconds(1)) < 0 || keepAlive.compareTo(LONGEST_KEEP_ALIVE) > 0) {
+                throw Limits.outOfRange("--keep-alive", 1, LONGEST_KEEP_ALIVE.getSeconds(), keepAlive.toString());
+            }
+        }
+
+        /** The keep-alive {@code --keep-alive SECONDS} names, or {@link #DEFAULT_KEEP_ALIVE} when it names none: a
+         *  whole number of seconds from 1 to {@link #LONGEST_KEEP_ALIVE}'s, else refused by name (where the server is
+         *  made: the server does not start). */
+        public static Duration keepAlive(@com.legend.base.Nullable String seconds) {
+            return seconds == null ? DEFAULT_KEEP_ALIVE
+                    : Duration.ofSeconds(Limits.whole("--keep-alive", seconds, 1, LONGEST_KEEP_ALIVE.getSeconds()));
         }
 
         /** The stall {@code --write-stall SECONDS} names, or {@link #DEFAULT_STALL} when it names none: a whole number
