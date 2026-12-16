@@ -427,6 +427,8 @@ own_corpus.matched:src/test/java/com/legend/protocol/ModelReaderRoundTripTest.ja
 
 own_corpus.matched:src/test/java/com/legend/protocol/OlderModelShapesTest.java	7
 
+own_corpus.matched:src/test/java/com/legend/protocol/OnePassReaderTest.java	4
+
 own_corpus.matched:src/test/java/com/legend/protocol/PrintedFormsReadTest.java	14
 
 own_corpus.matched:src/test/java/com/legend/protocol/SemiStructuredEmissionTest.java	2

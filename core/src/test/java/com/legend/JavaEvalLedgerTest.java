@@ -1146,6 +1146,11 @@ class JavaEvalLedgerTest {
                             // and compiled only; no connection, no JDBC, no value. Moved here from com.legend.server
                             // 2026-11-18 (J40.ModelInput: legend-engine's routes alone read it)
                             "ModelInput.java",
+                            // a legend-engine request's body indexed once (2026-12-16, PR #322, the one-pass reader,
+                            // docs/designs/2026-12-16-pmcd-one-pass-reader.md): the text's index, its model and its
+                            // lambdas handed to the protocol's readers, its other fields as a tree -- reads, decides
+                            // nothing, no connection, no value computed
+                            "EngineRequest.java",
                             // legend-engine's error envelope ({code: -1, status, message, errorType}) and its pure/v1
                             // call boundary, moved byte for byte from server.LiteV1Api (2026-11-17, lite's API v1 J18:
                             // lite answers its own shape, {kind, message, where?, raise?}): spells a failure, decides
