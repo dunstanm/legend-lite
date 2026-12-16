@@ -76,19 +76,6 @@ final class Wire {
         throw refuseAt(where() + "." + key + " is not a JSON object: " + abbreviate(new Node(t, v)), v);
     }
 
-    /** A refusal of the JSON: a named reason, never a guess, and where in the text the refused value is. */
-    static final class Refusal extends IllegalArgumentException {
-        private static final long serialVersionUID = 1L;
-        /** Whether the message names its place, or the JSON is no text's and none can be named; when not, the rule
-         *  reading the innermost object names that object's ({@link #read}). */
-        final boolean placed;
-
-        Refusal(String message, boolean placed) {
-            super(message);
-            this.placed = placed;
-        }
-    }
-
     /** The refusal every reader raises: a named reason, never a guess; the place, of the innermost object a rule is
      *  reading, added by that rule ({@link #read}). */
     static Refusal refuse(String why) {

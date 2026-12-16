@@ -1463,6 +1463,32 @@ public final class Json {
             throw error("Unterminated string");
         }
 
+        /** Past a string, checked as {@link #parseString} checks it (each refusal its message at its place), nothing
+         *  kept ({@link JsonCursor#skip}). */
+        void skipString() {
+            expect('"');
+            while (pos < end) {
+                char c = src.charAt(pos++);
+                if (c == '"') return;
+                if (c == '\\') {
+                    if (pos >= end) throw error("Bad escape at end of string");
+                    char e = src.charAt(pos++);
+                    switch (e) {
+                        case '"', '\\', '/', 'n', 'r', 't', 'b', 'f' -> { }
+                        case 'u' -> {
+                            if (pos + 4 > end) throw error("Bad unicode escape");
+                            Integer.parseInt(src.substring(pos, pos + 4), 16);
+                            pos += 4;
+                        }
+                        default -> throw error("Invalid escape: \\" + e);
+                    }
+                } else if (c < 0x20) {
+                    throw error("Unescaped control character in string: 0x" + Integer.toHexString(c));
+                }
+            }
+            throw error("Unterminated string");
+        }
+
         Bool parseBool() {
             if (src.startsWith("true", pos)) { pos += 4; return TRUE; }
             if (src.startsWith("false", pos)) { pos += 5; return FALSE; }

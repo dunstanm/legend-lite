@@ -71,3 +71,42 @@ Why an index, not a reader that streams each record from the text:
 
 ## Tier and landing
 `core/` and `json/`: an xhigh audit. One PR.
+
+## Amended 2026-12-16: a cursor over the text, not an index
+
+**Signed off:** the user, 2026-12-16, asking "What is the real clean sheet expert design for the reader to be as fast as
+possible?", answered with the reader below, and then: "Should we use the current index code for inspiration but build
+our expert one now instead of fighting index?"
+
+**Why.** Measured on the 9.5 MB model, each read in a JVM process of its own:
+
+| step | median |
+|---|---|
+| a bare scan of the text, every string value cut from it | 14.4 ms |
+| the index (`JsonTape`) | 26.3 ms |
+| the index and the readers on it | 51.1 ms |
+
+The estimate above, that the index costs about 4 ms more than a scan of the bare tokens, was wrong: it costs 12 ms. The
+readers on it cost 25 ms more, finding each field among its object's, marking it, and making a node, a list and a
+closure for what they read.
+
+**The approach** (it replaces points 1, 2, 4 and 5 above; points 3 and 6 stand):
+1. **One cursor reads the text front to back** (`com.legend.json.JsonCursor`), with `Json.parse`'s grammar, messages
+   and places. There is no index and no tree.
+2. **Each rule reads its object's fields in the order written**, with a switch on the key, into the record's parts,
+   and builds the record when the object ends. A key the parser has read before comes back as the same string, so no
+   key is copied. A field no rule reads is refused where it is written. A field a rule needs and lacks is refused at
+   its object's end.
+3. **`_type` is read first.** Studio and legend-engine write it first; when it is not first, the cursor looks ahead
+   for it and comes back.
+4. **A field whose reading depends on another field** (a `func`'s parameters on its function) is read in the order
+   written when the field it depends on comes first. Otherwise its place is kept, and it is read when its object
+   ends.
+5. **A field kept as JSON is read as a tree of that field alone.** The edge reads a request's top level the same way:
+   each field is read as it comes, with the model's own reader or the lambda's.
+6. **Errors** name the line and the column where the cursor stopped, computed only when one is raised.
+
+**Proof**, besides the tests above:
+- The 9.5 MB model reads to the same records as the index's reader gave.
+- `JsonTape`, `Wire` and `Node` are deleted with the index.
+- Timings are taken as before.

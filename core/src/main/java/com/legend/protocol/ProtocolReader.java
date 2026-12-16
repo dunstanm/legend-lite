@@ -4,6 +4,8 @@
 package com.legend.protocol;
 
 import com.legend.json.Json;
+import com.legend.json.JsonCursor;
+import com.legend.json.JsonTape;
 import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.AppliedProperty;
 import com.legend.protocol.spec.CBoolean;
@@ -15,6 +17,7 @@ import com.legend.protocol.spec.CInteger;
 import com.legend.protocol.spec.CLatestDate;
 import com.legend.protocol.spec.CString;
 import com.legend.protocol.spec.CTime;
+import com.legend.protocol.spec.ColSpec;
 import com.legend.protocol.spec.EnumValue;
 import com.legend.protocol.spec.LambdaFunction;
 import com.legend.protocol.spec.PackageableElementPtr;
@@ -45,8 +48,12 @@ import java.util.function.Function;
  * {@code Class<X>} type instance; {@code #>{db.schema.T}#} as a {@code classInstance} of type {@code ">"}
  * with a path; the root package as a literal {@code null}. A {@code _type} (or {@code classInstance}
  * type) with no rule here is REFUSED, naming it &mdash; never skipped, never guessed; so is a field no
- * rule takes ({@link Wire}). Positions come from {@code sourceInformation} when the JSON carries it, and
+ * rule takes ({@link Fields}). Positions come from {@code sourceInformation} when the JSON carries it, and
  * are absent otherwise. Islands and literals with a shape of their own read in {@link SpecIslandReader}.
+ *
+ * <p>The JSON is read front to back, once, through the text's cursor ({@link JsonCursor}): each rule takes its
+ * object's fields as they are written, in a switch on the key, and builds its record when the object ends
+ * (2026-12-16, {@code docs/designs/2026-12-16-pmcd-one-pass-reader.md}, amended).
  */
 public final class ProtocolReader {
 
@@ -59,13 +66,18 @@ public final class ProtocolReader {
      */
     private static final Json.Config DEPTH = new Json.Config(1024);
 
+    /** {@code [1]}: what a single value is. */
+    static final Multiplicity ONE = Multiplicity.Concrete.PURE_ONE;
+
     /** A {@code {"_type":"lambda",...}} object, as text, read at the lambda depth limit. */
     public static LambdaFunction lambda(String json) {
-        Node lambda = Node.read(json, DEPTH);
-        if (!lambda.isObject()) {
+        JsonCursor c = JsonCursor.of(json, DEPTH);
+        if (c.kind() != JsonCursor.OBJECT) {
             throw new IllegalArgumentException("protocol JSON: a lambda is not a JSON object");
         }
-        return lambdaNode(lambda);
+        LambdaFunction out = lambda(c);
+        c.end();
+        return out;
     }
 
     /**
@@ -74,34 +86,34 @@ public final class ProtocolReader {
      * that meet them ({@link #varType}, {@link OlderSpecReader#converted}).
      */
     public static LambdaFunction lambda(Json.Obj o) {
-        return lambdaNode(Node.of(o));
+        return lambda(JsonCursor.of(o));
     }
 
     /**
      * The {@code {"_type":"lambda",...}} object at {@code at} in a text's index: a request's lambda read where the
      * request's text was indexed (the edge's routes, one pass over the text).
      */
-    public static LambdaFunction lambda(com.legend.json.JsonTape tape, int at) {
-        return lambdaNode(new Node(tape, at));
+    public static LambdaFunction lambda(JsonTape tape, int at) {
+        return lambda(JsonCursor.at(tape.text(), tape.offset(at), DEPTH));
     }
 
-    /** A lambda node. */
-    static LambdaFunction lambdaNode(Node node) {
-        Wire w = Wire.of(node, "lambda");
-        String type = w.type();
+    /** The {@code {"_type":"lambda",...}} object the cursor is at, read; the cursor past it. */
+    static LambdaFunction lambda(JsonCursor c) {
+        Fields f = Fields.open(c, "lambda");
+        String type = f.type();
         if (!"lambda".equals(type)) {
-            throw w.refuseHere("expected a lambda, got _type '" + type + "'");
+            throw f.refuseHere("expected a lambda, got _type '" + type + "'");
         }
-        return w.placing(() -> readLambda(w));
+        return f.read(ProtocolReader::readLambda);
     }
 
     /**
-     * One value specification node. An older shape legend-engine still reads is brought to today's record first
-     * ({@link OlderSpecReader}): a literal written as a {@code values} list, a single value's {@code multiplicity},
-     * and the older {@code _type}s.
+     * One value specification. An older shape legend-engine still reads is brought to today's record by the rule that
+     * meets it ({@link OlderSpecReader}): a literal written as a {@code values} list, a single value's
+     * {@code multiplicity}, and the older {@code _type}s.
      */
     public static ValueSpecification valueSpec(Json.Node json) {
-        return valueSpec(Node.of(json));
+        return valueSpec(JsonCursor.of(json));
     }
 
     /**
@@ -110,135 +122,168 @@ public final class ProtocolReader {
      * value at {@code at} in a text's index (legend-engine's execute binds each parameter so: the edge's
      * {@code ExecuteInputs}; until 2026-12-16 it wrote that JSON into the lambda's, and read the lambda then).
      */
-    public static ValueSpecification let(String name, com.legend.json.JsonTape tape, int at) {
-        return let(name, new Node(tape, at));
+    public static ValueSpecification let(String name, JsonTape tape, int at) {
+        return let(name, JsonCursor.at(tape.text(), tape.offset(at), DEPTH));
     }
 
-    /** {@link #let(String, com.legend.json.JsonTape, int)}, of a value a caller holds as a tree. */
+    /** {@link #let(String, JsonTape, int)}, of a value a caller holds as a tree. */
     public static ValueSpecification let(String name, Json.Node value) {
-        return let(name, Node.of(value));
+        return let(name, JsonCursor.of(value));
     }
 
     /** As {@link #func} reads a let with no {@code sourceInformation}: its name a string with no span, its value a
      *  let's value. */
-    private static ValueSpecification let(String name, Node value) {
-        return new AppliedFunction("letFunction", List.of(new CString(name, null, false),
-                SpecIslandReader.letValue(value, null)), List.of(), null, false, false, false, false, null, null);
+    private static ValueSpecification let(String name, JsonCursor value) {
+        LetValue v = letValue(value);
+        v.check(null);
+        return new AppliedFunction("letFunction", List.of(new CString(name, null, false), v.value()), List.of(), null,
+                false, false, false, false, null, null);
     }
 
-    /** {@link #valueSpec(Json.Node)}, of a value in a text's index. */
-    static ValueSpecification valueSpec(Node node) {
-        if (node.isNull()) {
+    /** The value specification the cursor is at, read; the cursor past it. */
+    static ValueSpecification valueSpec(JsonCursor c) {
+        if (c.kind() == JsonCursor.NULL) {
             // the ROOT PACKAGE spelled '::' is a literal null on the wire
+            c.nul();
             return new PackageableElementPtr("::");
         }
-        Wire w = Wire.of(node, "value specification");
-        String type = w.type();
-        if (type != null && OlderSpecReader.isValuesList(w, type)) {
-            return w.read(v -> OlderSpecReader.valuesList(v, type));
-        }
-        return w.placing(() -> {
-            OlderSpecReader.singleValue(w, type);
-            return w.read(SPECS, type, "value specification");
-        });
+        Fields f = Fields.open(c, "value specification");
+        return valueSpec(f, f.type());
+    }
+
+    /** The value specification {@code f}, of {@code _type} {@code type}, read by its type's rule. */
+    static ValueSpecification valueSpec(Fields f, @com.legend.base.Nullable String type) {
+        return f.read(SPECS, type, "value specification");
     }
 
     /** The reader rule for each value-specification {@code _type} on the wire: today's, then the older ones. */
-    private static final Map<String, Function<Wire, ValueSpecification>> SPECS = OlderSpecReader.withOlder(Map.ofEntries(
-            Map.entry("lambda", ProtocolReader::readLambda),
-            Map.entry("var", ProtocolReader::variableRef),
-            Map.entry("func", ProtocolReader::func),
-            Map.entry("property", ProtocolReader::property),
-            Map.entry("collection", w -> new PureCollection(w.listOrEmpty("values", ProtocolReader::valueSpec),
-                    collectionSpan(w))),
-            Map.entry("string", ProtocolReader::string),
-            Map.entry("boolean", w -> new CBoolean(w.bool("value"), w.span())),
-            Map.entry("integer", w -> integer(w.take("value"), w.span())),
-            Map.entry("float", ProtocolReader::floating),
-            Map.entry("decimal", w -> new CDecimal(w.decimal("value"), w.span())),
-            Map.entry("strictDate", w -> date(w, true)),
-            Map.entry("dateTime", w -> date(w, false)),
-            Map.entry("latestDate", w -> new CLatestDate(w.span())),
-            Map.entry("strictTime", ProtocolReader::time),
-            Map.entry("packageableElementPtr", w -> pointer(w, false)),
-            Map.entry("unitType", w -> pointer(w, true)),
-            Map.entry("enumValue", w -> new EnumValue(w.str("fullPath"), w.str("value"), null, w.span(), true)),
-            Map.entry("byteArray", w -> new CByteArray(w.str("value"), w.span())),
-            Map.entry("classInstance", SpecIslandReader::classInstance),
-            Map.entry("genericTypeInstance", SpecIslandReader::typeInstance)));
+    private static final Map<String, Function<Fields, ValueSpecification>> SPECS = OlderSpecReader.withOlder(
+            Map.ofEntries(
+                    Map.entry("lambda", ProtocolReader::readLambda),
+                    Map.entry("var", ProtocolReader::variableRef),
+                    Map.entry("func", ProtocolReader::func),
+                    Map.entry("property", ProtocolReader::property),
+                    Map.entry("collection", ProtocolReader::collection),
+                    Map.entry("string", f -> literal(f, Literal.STRING)),
+                    Map.entry("boolean", f -> literal(f, Literal.BOOLEAN)),
+                    Map.entry("integer", f -> literal(f, Literal.INTEGER)),
+                    Map.entry("float", f -> literal(f, Literal.FLOAT)),
+                    Map.entry("decimal", f -> literal(f, Literal.DECIMAL)),
+                    Map.entry("strictDate", f -> literal(f, Literal.STRICT_DATE)),
+                    Map.entry("dateTime", f -> literal(f, Literal.DATE_TIME)),
+                    Map.entry("latestDate", f -> literal(f, Literal.LATEST_DATE)),
+                    Map.entry("strictTime", f -> text(f, "strictTime")),
+                    Map.entry("byteArray", f -> text(f, "byteArray")),
+                    Map.entry("packageableElementPtr", f -> pointer(f, false)),
+                    Map.entry("unitType", f -> pointer(f, true)),
+                    Map.entry("enumValue", ProtocolReader::enumValue),
+                    Map.entry("classInstance", SpecIslandReader::classInstance),
+                    Map.entry("genericTypeInstance", SpecIslandReader::typeInstance)));
 
     // ---------------------------------------------------------------------
     // Lambdas and variables
     // ---------------------------------------------------------------------
 
-    private static LambdaFunction readLambda(Wire w) {
-        // left out: none, as the engine's LambdaFunction starts them
-        List<Variable> params = w.listOrEmpty("parameters", ProtocolReader::lambdaParameter);
-        List<ValueSpecification> body = w.list("body", ProtocolReader::valueSpec);
-        return w.done(new LambdaFunction(params, body, w.span()));
+    private static LambdaFunction readLambda(Fields f) {
+        List<Variable> params = null;
+        List<ValueSpecification> body = null;
+        SourceInfo pos = null;
+        for (String k; (k = f.next()) != null; ) {
+            switch (k) {
+                case "parameters" -> params = f.objects("lambda parameter", ProtocolReader::lambdaParameter);
+                case "body" -> body = f.list(ProtocolReader::valueSpec);
+                case "sourceInformation" -> pos = f.span();
+                default -> throw f.unknown();
+            }
+        }
+        // parameters left out: none, as the engine's LambdaFunction starts them
+        return new LambdaFunction(params == null ? List.of() : params, f.need(body, "body"), pos);
     }
 
     /**
      * A lambda parameter: an UNTYPED one is the bare {@code {"_type":"var","name":...}} (no span, no
      * multiplicity); a TYPED one carries its type, multiplicity and the span of its declaration.
      */
-    private static Variable lambdaParameter(Node node) {
-        Wire w = Wire.of(node, "lambda parameter");
-        expectVar(w);
-        TypeExpression type = varType(w);
+    private static Variable lambdaParameter(Fields f) {
+        String kind = f.type();
+        if (!"var".equals(kind)) {
+            throw Fields.refuse("expected a var, got _type '" + kind + "'");
+        }
+        String name = null;
+        TypeExpression generic = null;
+        String named = null;
+        Multiplicity m = null;
+        SourceInfo pos = null;
+        boolean spanned = false;
+        for (String k; (k = f.next()) != null; ) {
+            switch (k) {
+                case "name" -> name = f.str();
+                case "genericType" -> generic = f.obj(g -> genericType(g, true));
+                case "class" -> named = varClass(f);
+                case "multiplicity" -> m = multiplicity(f.value());
+                case "sourceInformation" -> {
+                    pos = f.span();
+                    spanned = true;
+                }
+                default -> throw f.unknown();
+            }
+        }
+        String n = f.need(name, "name");
+        TypeExpression type = varType(f, generic, named);
         if (type == null) {
             // a class constraint's $this: the engine's grammar writes its multiplicity and no type
-            Node m = w.opt("multiplicity");
-            return w.done(m == null ? new Variable(w.str("name"))
-                    : new Variable(w.str("name"), null, multiplicity(m), null));
+            if (spanned) {
+                throw f.refuseHere(f.where() + " has a sourceInformation and no type: an untyped parameter is"
+                        + " written without one");
+            }
+            return m == null ? new Variable(n) : new Variable(n, null, m, null);
         }
-        return w.done(new Variable(w.str("name"), type, multiplicity(w.take("multiplicity")), w.span()));
+        return new Variable(n, type, f.need(m, "multiplicity"), pos);
     }
 
     /**
-     * A variable's type, as legend-engine reads a {@code var}: its {@code genericType}; or, in the older protocol
-     * ({@code Variable.VariableDeserializer}, "backward compatibility - old protocol"), the type its {@code class}
-     * names when it has no {@code genericType}; and a {@code Result} with no type argument is {@code Result<Any|1..*>}
-     * (the engine's protocol converter, {@code CorePureProtocolExtension}). {@code null} when the variable has
-     * neither; a {@code class} that is not a name is left, for {@link Wire#done} to refuse. (Until 2026-12-16 a walk
-     * of the whole JSON, {@code ProtocolUpgrade}, wrote both into the JSON before it was read.)
+     * A variable's {@code class}, the older protocol's name of its type ({@code Variable.VariableDeserializer},
+     * "backward compatibility - old protocol"): a string, or no field a rule takes.
      */
-    static @com.legend.base.Nullable TypeExpression varType(Wire v) {
-        Node gt = v.opt("genericType");
-        if (gt != null) {
-            return genericType(gt, true);
+    static String varClass(Fields f) {
+        if (f.kind() != JsonCursor.STRING) {
+            throw f.unknown();
         }
-        Node named = v.node().field("class");
-        if (named == null || !named.isString()) {
+        return f.str();
+    }
+
+    /**
+     * A variable's type, as legend-engine reads a {@code var}: its {@code genericType} ({@code generic}, read by
+     * {@link #genericType(Fields, boolean)} as a variable's); or, in the older protocol, the type its {@code class}
+     * ({@code named}) names when it has no {@code genericType}; and a {@code Result} with no type argument is
+     * {@code Result<Any|1..*>} (the engine's protocol converter, {@code CorePureProtocolExtension}). {@code null} when
+     * the variable has neither. (Until 2026-12-16 a walk of the whole JSON, {@code ProtocolUpgrade}, wrote both into
+     * the JSON before it was read.)
+     */
+    static @com.legend.base.Nullable TypeExpression varType(Fields f, @com.legend.base.Nullable TypeExpression generic,
+            @com.legend.base.Nullable String named) {
+        if (generic != null) {
+            if (named != null) {
+                // the engine reads the genericType, and drops the class beside it
+                throw f.refuseHere(f.where() + " has a field no reader rule takes: 'class'");
+            }
+            return generic;
+        }
+        if (named == null) {
             return null;
         }
-        v.take("class");
-        String path = named.string();
-        return isResult(path) ? resultOfAny(path, List.of(), null) : new TypeExpression.NameRef(path, null);
+        return isResult(named) ? resultOfAny(named, List.of(), null) : new TypeExpression.NameRef(named, null);
     }
 
-    /** {@link #varType}, which a variable must have: refused, as a field it lacks, when it has none. */
-    static TypeExpression varTypeOf(Wire v) {
-        TypeExpression type = varType(v);
+    /** {@link #varType(Fields, TypeExpression, String)}, which a variable must have: refused, as a field it lacks, when
+     *  it has none. */
+    static TypeExpression varTypeOf(Fields f, @com.legend.base.Nullable TypeExpression generic,
+            @com.legend.base.Nullable String named) {
+        TypeExpression type = varType(f, generic, named);
         if (type == null) {
-            throw v.refuseHere(v.where() + " has no 'genericType'");
+            throw f.refuseHere(f.where() + " has no 'genericType'");
         }
         return type;
-    }
-
-    /**
-     * A variable's type taken and not read (a declaration whose type the reader does not trust): its
-     * {@code genericType}, or the older {@code class} naming it ({@link #varType}); refused when it has neither.
-     */
-    static void varTypeUnread(Wire v) {
-        if (v.opt("genericType") != null) {
-            return;
-        }
-        Node named = v.node().field("class");
-        if (named == null || !named.isString()) {
-            throw v.refuseHere(v.where() + " has no 'genericType'");
-        }
-        v.take("class");
     }
 
     private static boolean isResult(String path) {
@@ -258,29 +303,35 @@ public final class ProtocolReader {
 
     private static final String ANY = "meta::pure::metamodel::type::Any";
 
-    private static void expectVar(Wire w) {
-        String type = w.type();
-        if (!"var".equals(type)) {
-            throw Wire.refuse("expected a var, got _type '" + type + "'");
-        }
-    }
-
     /**
      * A variable REFERENCE ({@code $x}): name and span. Older JSON (the engine's Pure-side serializer) also writes
      * the variable's type and multiplicity on a reference; the engine then declares the variable with that type
      * ({@code ValueSpecificationBuilder.visit(Variable)}), so the record keeps both. One without the other the
      * engine reads and ignores: refused.
      */
-    private static ValueSpecification variableRef(Wire w) {
-        String name = w.str("name");
-        TypeExpression type = varType(w);
-        Node m = w.opt("multiplicity");
+    private static ValueSpecification variableRef(Fields f) {
+        String name = null;
+        TypeExpression generic = null;
+        String named = null;
+        Multiplicity m = null;
+        SourceInfo pos = null;
+        for (String k; (k = f.next()) != null; ) {
+            switch (k) {
+                case "name" -> name = f.str();
+                case "genericType" -> generic = f.obj(g -> genericType(g, true));
+                case "class" -> named = varClass(f);
+                case "multiplicity" -> m = multiplicity(f.value());
+                case "sourceInformation" -> pos = f.span();
+                default -> throw f.unknown();
+            }
+        }
+        String n = f.need(name, "name");
+        TypeExpression type = varType(f, generic, named);
         if ((type == null) != (m == null)) {
-            throw w.refuseHere("variable reference $" + name + " has a " + (type == null ? "multiplicity" : "type")
+            throw f.refuseHere("variable reference $" + n + " has a " + (type == null ? "multiplicity" : "type")
                     + " and no " + (type == null ? "type" : "multiplicity") + ": the engine ignores it alone");
         }
-        return type == null ? new Variable(name, null, null, w.span())
-                : new Variable(name, type, multiplicity(m), w.span());
+        return new Variable(n, type, m, pos);
     }
 
     // ---------------------------------------------------------------------
@@ -289,35 +340,123 @@ public final class ProtocolReader {
 
     /**
      * A {@code func}. Two spellings come back to the record the grammar builds: {@code ^X(...)} (a
-     * {@code new} over a {@code Class<X>} type instance, {@link SpecIslandReader#newInstance}), and every
+     * {@code new} over a {@code Class<X>} type instance, {@link SpecIslandReader#newArgs}), and every
      * other call, kept as written ({@code let}'s name string, the caret specials {@code pair}/{@code col}
      * the engine desugars to, a table reference spelled as a call). An {@code fControl} (the overload's id,
      * written by the engine's Pure-side serializer and its {@code new} converter, which the engine only checks to
      * log a warning: {@code CompileContext.testFunction}) is kept on the record as a written detail and written back.
+     * The parameters are read once the function is: after it, as Studio and legend-engine write them; written before
+     * it, they are passed and read then ({@link Fields#hold}).
      */
-    private static ValueSpecification func(Wire w) {
-        String fControl = w.optStr("fControl");
-        String function = w.str("function");
-        List<Node> raw = w.arrOrEmpty("parameters");   // left out: none, as the engine's AppliedFunction starts
-        SourceInfo pos = w.span();
+    private static ValueSpecification func(Fields f) {
+        String fControl = null;
+        String function = null;
+        SourceInfo pos = null;
+        Args args = null;
+        long held = Fields.NONE;
+        for (String k; (k = f.next()) != null; ) {
+            switch (k) {
+                case "fControl" -> fControl = f.str();
+                case "function" -> function = f.str();
+                case "parameters" -> {
+                    if (function != null) {
+                        args = args(f, function);
+                        held = Fields.NONE;
+                    } else {
+                        held = f.hold();
+                        args = null;
+                    }
+                }
+                case "sourceInformation" -> pos = f.span();
+                default -> throw f.unknown();
+            }
+        }
+        String fn = f.need(function, "function");
+        if (held != Fields.NONE) {
+            args = f.at(held, "parameters", c -> args(f, fn));
+        }
+        // parameters left out: none, as the engine's AppliedFunction starts them
+        return (args == null ? plain(new ArrayList<>(0)) : args).call(fn, fControl, pos);
+    }
+
+    /** A func's parameters, the field's value, read for {@code function}. */
+    private static Args args(Fields f, String function) {
         if (AppliedFunction.NEW.equals(function)) {
-            // a new of the four classes the engine's converter makes a call of: that call
-            AppliedFunction call = OlderSpecReader.converted(raw, pos);
-            if (call != null) {
-                return call;
+            return SpecIslandReader.newArgs(f);
+        }
+        if ("letFunction".equals(function)) {
+            // a let's value is read knowing it is one: a column spec there carries the let's span outside (the
+            // let-value form), checked once the let's span is read
+            JsonCursor c = f.array();
+            List<ValueSpecification> params = new ArrayList<>(2);
+            LetValue let = null;
+            for (int i = 0; c.nextItem(); i++) {
+                if (i == 1) {
+                    let = letValue(c);
+                    params.add(let.value());
+                } else {
+                    params.add(valueSpec(c));
+                }
             }
-            ValueSpecification ni = SpecIslandReader.newInstance(raw, pos);
-            if (ni instanceof AppliedFunction af) {
-                return af.withWrittenDetails(fControl, null);
+            return new Plain(params, let);
+        }
+        return plain(f.list(ProtocolReader::valueSpec));
+    }
+
+    /** A func's parameters, read: the call they make, once the func's span and fControl are read (written before
+     *  or after them). */
+    @FunctionalInterface
+    interface Args {
+        ValueSpecification call(String function, @com.legend.base.Nullable String fControl,
+                @com.legend.base.Nullable SourceInfo pos);
+    }
+
+    /** Parameters read as written: the call is the function over them. */
+    static Args plain(List<ValueSpecification> params) {
+        return new Plain(params, null);
+    }
+
+    private record Plain(List<ValueSpecification> params, @com.legend.base.Nullable LetValue let) implements Args {
+        @Override
+        public ValueSpecification call(String function, @com.legend.base.Nullable String fControl,
+                @com.legend.base.Nullable SourceInfo pos) {
+            LetValue l = let;
+            if (l != null) {
+                l.check(pos);
+            }
+            return new AppliedFunction(function, params, List.of(), pos, false, false, false, false, fControl, null);
+        }
+    }
+
+    /**
+     * A let's value: read as any value -- but a column spec's outer span is the let's and its value keeps its own (the
+     * let-value form, as the engine writes it and the emitter writes it back from the let), so there the outer span
+     * ({@code outer}) must be the let's exactly ({@link #check}).
+     */
+    record LetValue(ValueSpecification value, @com.legend.base.Nullable ColSpec colSpec,
+            @com.legend.base.Nullable SourceInfo outer) {
+
+        /** The let's span {@code letSpan} is a column spec's outer one. */
+        void check(@com.legend.base.Nullable SourceInfo letSpan) {
+            ColSpec cs = colSpec;
+            if (cs != null) {
+                SpecIslandReader.sameSpan(outer, letSpan, "colSpec " + cs.name() + " as a let's value: the let's span");
             }
         }
-        List<ValueSpecification> params = new ArrayList<>(raw.size());
-        for (int i = 0; i < raw.size(); i++) {
-            // a let's value is read knowing the let's span: a column spec there carries it outside (the let-value form)
-            params.add("letFunction".equals(function) && i == 1 ? SpecIslandReader.letValue(raw.get(i), pos)
-                    : valueSpec(raw.get(i)));
+    }
+
+    /** The let's value the cursor is at ({@link LetValue}). */
+    static LetValue letValue(JsonCursor c) {
+        if (c.kind() != JsonCursor.OBJECT) {
+            return new LetValue(valueSpec(c), null, null);
         }
-        return new AppliedFunction(function, params, List.of(), pos, false, false, false, false, fControl, null);
+        Fields f = Fields.open(c, "value specification");
+        String type = f.type();
+        if ("classInstance".equals(type)) {
+            f.oneValue("classInstance");
+            return f.read(SpecIslandReader::letClassInstance);
+        }
+        return new LetValue(valueSpec(f, type), null, null);
     }
 
     /**
@@ -326,21 +465,32 @@ public final class ProtocolReader {
      * after the receiver), or a plain property access. A {@code class} (the receiver's class, written by older
      * serializers, which no compile step of the engine's reads) is kept on the record as a written detail.
      */
-    private static ValueSpecification property(Wire w) {
-        List<ValueSpecification> params = w.listOrEmpty("parameters", ProtocolReader::valueSpec);
-        String ownerClass = w.optStr("class");
-        return propertyAccess(w.str("property"), params, w.span(), ownerClass);
+    private static ValueSpecification property(Fields f) {
+        List<ValueSpecification> params = null;
+        String ownerClass = null;
+        String name = null;
+        SourceInfo pos = null;
+        for (String k; (k = f.next()) != null; ) {
+            switch (k) {
+                case "parameters" -> params = f.list(ProtocolReader::valueSpec);
+                case "class" -> ownerClass = f.str();
+                case "property" -> name = f.str();
+                case "sourceInformation" -> pos = f.span();
+                default -> throw f.unknown();
+            }
+        }
+        return propertyAccess(f.need(name, "property"), params == null ? List.of() : params, pos, ownerClass);
     }
 
     /** A property access {@code receiver.name} or {@code receiver.name(args)}, or an enum value, as the parser builds it. */
     static ValueSpecification propertyAccess(String name, List<ValueSpecification> params,
             @com.legend.base.Nullable SourceInfo pos, @com.legend.base.Nullable String ownerClass) {
         if (params.isEmpty()) {
-            throw Wire.refuse("a property node has no receiver: " + name);
+            throw Fields.refuse("a property node has no receiver: " + name);
         }
         if (params.size() == 1 && params.get(0) instanceof PackageableElementPtr ptr) {
             if (ownerClass != null) {
-                throw Wire.refuse("an enum value " + ptr.fullPath() + "." + name + " written with a class ('"
+                throw Fields.refuse("an enum value " + ptr.fullPath() + "." + name + " written with a class ('"
                         + ownerClass + "'): no record carries it");
             }
             return new EnumValue(ptr.fullPath(), name, ptr.pos(), pos, false);
@@ -352,24 +502,34 @@ public final class ProtocolReader {
     }
 
     /**
-     * A collection's multiplicity is its size, written twice; anything else has no record. Older JSON may leave the
-     * values out (none, as the engine's Collection starts them) and then the multiplicity too (the engine's [0..0]).
+     * A collection: its values, and its multiplicity, which is its size, written twice; anything else has no record.
+     * Older JSON may leave the values out (none, as the engine's Collection starts them) and then the multiplicity
+     * too (the engine's [0..0]).
      */
-    private static @com.legend.base.Nullable SourceInfo collectionSpan(Wire w) {
-        int size = w.arrOrEmpty("values").size();
-        Node m = w.opt("multiplicity");
-        if (m != null || size != 0) {
-            multiplicityOfSize(w.take("multiplicity"), size, "collection");
+    private static ValueSpecification collection(Fields f) {
+        List<ValueSpecification> values = null;
+        Multiplicity m = null;
+        SourceInfo pos = null;
+        for (String k; (k = f.next()) != null; ) {
+            switch (k) {
+                case "values" -> values = f.list(ProtocolReader::valueSpec);
+                case "multiplicity" -> m = multiplicity(f.value());
+                case "sourceInformation" -> pos = f.span();
+                default -> throw f.unknown();
+            }
         }
-        return w.span();
+        int size = values == null ? 0 : values.size();
+        if (m != null || size != 0) {
+            multiplicityOfSize(f.need(m, "multiplicity"), size, "collection");
+        }
+        return new PureCollection(values == null ? List.of() : values, pos);
     }
 
     /** {@code {"lowerBound":n,"upperBound":n}} where {@code n} is a collection's size. */
-    static void multiplicityOfSize(Node m, int size, String what) {
-        Multiplicity read = multiplicity(m);
+    static void multiplicityOfSize(Multiplicity read, int size, String what) {
         if (!(read instanceof Multiplicity.Concrete c) || c.lowerBound() != size || c.upperBound() == null
                 || c.upperBound() != size) {
-            throw Wire.refuse(what + " multiplicity " + read + " is not its size " + size);
+            throw Fields.refuse(what + " multiplicity " + read + " is not its size " + size);
         }
     }
 
@@ -377,21 +537,104 @@ public final class ProtocolReader {
     // Literals
     // ---------------------------------------------------------------------
 
-    private static ValueSpecification string(Wire w) {
-        Boolean multiLine = w.optBool("multiLine");
-        if (multiLine != null && !multiLine) {
-            throw Wire.refuse("a string with multiLine:false -- the wire never spells it");
+    /** The literals legend-engine reads through {@code PrimitiveValueSpecification.customParsePrimitive}: each may be
+     *  written as a {@code values} list ({@link OlderSpecReader#valuesList}). */
+    enum Literal {
+        INTEGER("integer"), FLOAT("float"), DECIMAL("decimal"), BOOLEAN("boolean"), STRICT_DATE("strictDate"),
+        DATE_TIME("dateTime"), LATEST_DATE("latestDate"), STRING("string");
+
+        /** its {@code _type} */
+        final String wire;
+
+        Literal(String wire) {
+            this.wire = wire;
         }
-        return new CString(w.str("value"), w.span(), multiLine != null);
     }
 
-    static CInteger integer(Node v, @com.legend.base.Nullable SourceInfo pos) {
-        BigDecimal d = Wire.exact(v, "integer literal");
-        BigInteger i;
-        if (d.scale() > 0 && d.stripTrailingZeros().scale() > 0) {
-            throw Wire.refuse("an integer literal whose value is not an integer: " + d);
+    /**
+     * A literal: its {@code value} and span (a string's {@code multiLine} too); or the older form, a {@code values}
+     * list ({@link OlderSpecReader#valuesList}). A {@code multiplicity} on the one value, which the engine never reads,
+     * must be {@code [1]}, what the value is.
+     */
+    private static ValueSpecification literal(Fields f, Literal kind) {
+        Object value = null;
+        List<Object> values = null;
+        Multiplicity m = null;
+        SourceInfo pos = null;
+        Boolean multiLine = null;
+        for (String k; (k = f.next()) != null; ) {
+            switch (k) {
+                case "value" -> {
+                    if (kind == Literal.LATEST_DATE) {
+                        throw f.unknown();
+                    }
+                    value = literalValue(f, kind);
+                }
+                case "values" -> values = f.list(c -> literalValue(f, kind));
+                case "multiplicity" -> m = multiplicity(f.value());
+                case "sourceInformation" -> pos = f.span();
+                case "multiLine" -> {
+                    if (kind != Literal.STRING) {
+                        throw f.unknown();
+                    }
+                    multiLine = f.bool();
+                }
+                default -> throw f.unknown();
+            }
         }
-        i = d.toBigIntegerExact();
+        if (values != null) {
+            return OlderSpecReader.valuesList(kind, values, value != null, m, pos, multiLine);
+        }
+        if (m != null && !m.equals(ONE)) {
+            throw Fields.refuse("a " + kind.wire + " with multiplicity " + m
+                    + ": the engine ignores it, and the value is one");
+        }
+        if (kind == Literal.LATEST_DATE) {
+            return new CLatestDate(pos);
+        }
+        return literalOf(kind, f.need(value, "value"), pos, multiLine);
+    }
+
+    /** A literal's value, the field's, as its kind reads it ({@link #literalOf}). */
+    private static Object literalValue(Fields f, Literal kind) {
+        return switch (kind) {
+            case INTEGER, FLOAT, DECIMAL -> f.number();
+            case BOOLEAN -> f.bool();
+            case STRICT_DATE, DATE_TIME, STRING -> f.str();
+            case LATEST_DATE -> throw f.refuseValue(f.where() + "." + f.key()
+                    + " holds a value: a latestDate has none");
+        };
+    }
+
+    /** The literal of {@code kind} whose value {@link #literalValue} read. */
+    static ValueSpecification literalOf(Literal kind, Object value, @com.legend.base.Nullable SourceInfo pos,
+            @com.legend.base.Nullable Boolean multiLine) {
+        return switch (kind) {
+            case INTEGER -> integer((Json.Num) value, pos);
+            case FLOAT -> floating((Json.Num) value, pos);
+            case DECIMAL -> new CDecimal(Fields.exact((Json.Num) value), pos);
+            case BOOLEAN -> new CBoolean((Boolean) value, pos);
+            case STRICT_DATE -> date((String) value, true, pos);
+            case DATE_TIME -> date((String) value, false, pos);
+            case STRING -> {
+                if (multiLine != null && !multiLine) {
+                    throw Fields.refuse("a string with multiLine:false -- the wire never spells it");
+                }
+                yield new CString((String) value, pos, multiLine != null);
+            }
+            case LATEST_DATE -> new CLatestDate(pos);
+        };
+    }
+
+    static CInteger integer(Json.Num n, @com.legend.base.Nullable SourceInfo pos) {
+        if (n.isInteger()) {
+            return new CInteger(n.longValue(), pos);
+        }
+        BigDecimal d = Fields.exact(n);
+        if (d.scale() > 0 && d.stripTrailingZeros().scale() > 0) {
+            throw Fields.refuse("an integer literal whose value is not an integer: " + d);
+        }
+        BigInteger i = d.toBigIntegerExact();
         return i.bitLength() <= 63 ? new CInteger(i.longValue(), pos) : new CInteger(i, pos);
     }
 
@@ -400,10 +643,11 @@ public final class ProtocolReader {
      * double (the parser's rule, NumberLiterals.floating) -- never for JSON the emitter wrote, whose float is a
      * double's own spelling.
      */
-    private static ValueSpecification floating(Wire w) {
-        double d = Wire.asDouble(w.take("value"), "float literal");
-        BigDecimal exact = w.decimal("value");
-        return new CFloat(d, exact.compareTo(java.math.BigDecimal.valueOf(d)) != 0 ? exact : null, w.span());
+    static CFloat floating(Json.Num n, @com.legend.base.Nullable SourceInfo pos) {
+        // the parser's double, from the token: a decimal has no negative zero
+        double d = n.doubleValue();
+        BigDecimal exact = Fields.exact(n);
+        return new CFloat(d, exact.compareTo(BigDecimal.valueOf(d)) != 0 ? exact : null, pos);
     }
 
     /**
@@ -411,22 +655,36 @@ public final class ProtocolReader {
      * leading {@code %} (the emitter's quirk), undone here. DAY precision is {@code strictDate}, every
      * other precision {@code dateTime}: a value on the other tag has no record that emits it.
      */
-    private static ValueSpecification date(Wire w, boolean strict) {
-        String written = w.str("value");
+    private static ValueSpecification date(String written, boolean strict, @com.legend.base.Nullable SourceInfo pos) {
         String body = written.startsWith("%") ? written.substring(1) : written;
         PureDateLiteral value = PureDateLiteral.parse(body);
         boolean day = value.precision() == PureDateLiteral.Precision.DAY;
         boolean month = value.precision() == PureDateLiteral.Precision.MONTH;
         if (day != strict || month != written.startsWith("%")) {
-            throw Wire.refuse("date literal '" + written + "' on the wrong tag for its precision");
+            throw Fields.refuse("date literal '" + written + "' on the wrong tag for its precision");
         }
-        return new CDate(value, body, w.span());
+        return new CDate(value, body, pos);
     }
 
-    /** {@code %10:10:10} -- the value verbatim without the {@code %}; an out-of-range time keeps its text. */
-    private static ValueSpecification time(Wire w) {
-        String written = w.str("value");
-        return new CTime(timeOrNull(written), written, w.span());
+    /**
+     * {@code strictTime} ({@code %10:10:10}: the value verbatim without the {@code %}; an out-of-range time keeps its
+     * text) and {@code byteArray}: a value read field by field, which the engine never reads as a {@code values} list.
+     */
+    private static ValueSpecification text(Fields f, String type) {
+        String value = null;
+        SourceInfo pos = null;
+        for (String k; (k = f.next()) != null; ) {
+            switch (k) {
+                case "value" -> value = f.str();
+                case "sourceInformation" -> pos = f.span();
+                case "values" -> throw f.refuseValue("a " + type + " written as a values list: the engine reads a "
+                        + type + " field by field and drops the list");
+                default -> throw f.unknown();
+            }
+        }
+        String written = f.need(value, "value");
+        return "strictTime".equals(type) ? new CTime(timeOrNull(written), written, pos)
+                : new CByteArray(written, pos);
     }
 
     private static @com.legend.base.Nullable PureTimeLiteral timeOrNull(String written) {
@@ -441,12 +699,44 @@ public final class ProtocolReader {
      * A {@code packageableElementPtr}, or a {@code unitType} -- the same pointer, a {@code ~} in its path. An older
      * {@code unitType} names its unit in a field of that name ({@code UnitType.UnitTypeDeserializer}).
      */
-    static ValueSpecification pointer(Wire w, boolean unit) {
-        String path = unit ? OlderSpecReader.oneOf(w, "unitType", "fullPath") : w.str("fullPath");
-        if ((path.indexOf('~') >= 0) != unit) {
-            throw Wire.refuse("pointer '" + path + "' on the wrong tag (a unit path has '~' and only a unit has)");
+    static ValueSpecification pointer(Fields f, boolean unit) {
+        String fullPath = null;
+        String unitType = null;
+        SourceInfo pos = null;
+        for (String k; (k = f.next()) != null; ) {
+            switch (k) {
+                case "fullPath" -> fullPath = f.str();
+                case "unitType" -> {
+                    if (!unit) {
+                        throw f.unknown();
+                    }
+                    unitType = f.str();
+                }
+                case "sourceInformation" -> pos = f.span();
+                default -> throw f.unknown();
+            }
         }
-        return new PackageableElementPtr(path, w.span());
+        String path = unit ? OlderSpecReader.oneOf(f, "unitType", unitType, "fullPath", fullPath)
+                : f.need(fullPath, "fullPath");
+        if ((path.indexOf('~') >= 0) != unit) {
+            throw Fields.refuse("pointer '" + path + "' on the wrong tag (a unit path has '~' and only a unit has)");
+        }
+        return new PackageableElementPtr(path, pos);
+    }
+
+    private static ValueSpecification enumValue(Fields f) {
+        String fullPath = null;
+        String value = null;
+        SourceInfo pos = null;
+        for (String k; (k = f.next()) != null; ) {
+            switch (k) {
+                case "fullPath" -> fullPath = f.str();
+                case "value" -> value = f.str();
+                case "sourceInformation" -> pos = f.span();
+                default -> throw f.unknown();
+            }
+        }
+        return new EnumValue(f.need(fullPath, "fullPath"), f.need(value, "value"), null, pos, true);
     }
 
     // ---------------------------------------------------------------------
@@ -454,121 +744,163 @@ public final class ProtocolReader {
     // ---------------------------------------------------------------------
 
     /**
-     * The wire's {@code genericType}: a named type, a generic application (type arguments,
-     * multiplicity arguments, type-variable values), or a relation type. The engine's backward-compat
-     * {@code Result} -- written {@code Result<Any|1..*>} with a span-less {@code Any} -- is the bare
-     * {@code Result} the grammar parsed.
+     * The wire's {@code genericType}, the object the cursor is at: a named type, a generic application (type
+     * arguments, multiplicity arguments, type-variable values), or a relation type. The engine's backward-compat
+     * {@code Result} -- written {@code Result<Any|1..*>} with a span-less {@code Any} -- is the bare {@code Result}
+     * the grammar parsed.
      */
-    static TypeExpression genericType(Node node) {
-        return genericType(node, false);
+    static TypeExpression genericType(JsonCursor c) {
+        return Fields.open(c, "genericType").read(g -> genericType(g, false));
     }
 
-    /** A generic type; a variable's ({@code variable}) with the engine's {@code Result} rule ({@link #varType}). */
-    private static TypeExpression genericType(Node node, boolean variable) {
-        Wire gt = Wire.of(node, "genericType");
+    /**
+     * A generic type; a variable's ({@code variable}) with the engine's {@code Result} rule ({@link #varType}): a
+     * {@code Result} with no type argument (none written, a JSON {@code null}, or none listed) is
+     * {@code Result<Any|1..*>}, its type and multiplicity arguments written over whatever was written
+     * ({@code CorePureProtocolExtension}), so a variable's multiplicity arguments are read once the rest is.
+     */
+    static TypeExpression genericType(Fields gt, boolean variable) {
+        List<String> mults = null;
+        long heldMults = Fields.NONE;
+        TypeExpression raw = null;
+        List<TypeExpression> args = null;
+        boolean argsNull = false;
+        List<ValueSpecification> tvv = null;
+        for (String k; (k = gt.next()) != null; ) {
+            switch (k) {
+                case "multiplicityArguments" -> {
+                    if (variable) {
+                        heldMults = gt.hold();
+                    } else {
+                        mults = gt.list(ProtocolReader::multiplicityText);
+                    }
+                }
+                case "rawType" -> raw = gt.obj(ProtocolReader::rawType);
+                case "typeArguments" -> {
+                    argsNull = variable && gt.isNull();
+                    if (argsNull) {
+                        gt.value().nul();
+                        args = null;
+                    } else {
+                        args = gt.list(ProtocolReader::genericType);
+                    }
+                }
+                case "typeVariableValues" -> tvv = gt.list(ProtocolReader::valueSpec);
+                default -> throw gt.unknown();
+            }
+        }
+        TypeExpression r = gt.need(raw, "rawType");
+        List<ValueSpecification> values = tvv == null ? List.of() : tvv;
         if (variable) {
-            TypeExpression result = resultWithNoArgument(gt);
-            if (result != null) {
-                return result;
+            if (r instanceof TypeExpression.NameRef n && isResult(n.name()) && (args == null || args.isEmpty())) {
+                return resultOfAny(n.name(), values, n.pos());
+            }
+            if (argsNull) {
+                throw gt.refuseHere(gt.where() + ".typeArguments is not an array: null");
+            }
+            if (heldMults != Fields.NONE) {
+                mults = gt.at(heldMults, "multiplicityArguments", c -> gt.list(ProtocolReader::multiplicityText));
             }
         }
         // a list older JSON leaves out is empty, as the engine's GenericType starts it
-        List<Node> multArgs = gt.arrOrEmpty("multiplicityArguments");
-        Wire raw = gt.obj("rawType");
-        List<Node> typeArgs = gt.arrOrEmpty("typeArguments");
-        List<ValueSpecification> tvv = new ArrayList<>();
-        for (Node v : gt.arrOrEmpty("typeVariableValues")) {
-            tvv.add(valueSpec(v));
-        }
-        String rawType = raw.type();
-        if ("relationType".equals(rawType)) {
-            if (!multArgs.isEmpty() || !typeArgs.isEmpty() || !tvv.isEmpty()) {
-                throw Wire.refuse("a relation type with type, multiplicity or value arguments");
+        List<TypeExpression> typeArgs = args == null ? List.of() : args;
+        List<String> multArgs = mults == null ? List.of() : mults;
+        if (r instanceof TypeExpression.RelationType rt) {
+            if (!multArgs.isEmpty() || !typeArgs.isEmpty() || !values.isEmpty()) {
+                throw Fields.refuse("a relation type with type, multiplicity or value arguments");
             }
-            TypeExpression rt = new TypeExpression.RelationType(raw.list("columns", ProtocolReader::column));
-            raw.done(rt);
-            return gt.done(rt);
+            return rt;
         }
-        if (!"packageableType".equals(rawType)) {
-            throw Wire.refuse("no reader rule for a generic type whose rawType is '" + rawType
-                    + "' -- add the rule, do not drop it");
+        TypeExpression.NameRef named = (TypeExpression.NameRef) r;
+        if (isBareResult(named.name(), multArgs, typeArgs, values)) {
+            return named;
         }
-        String path = raw.str("fullPath");
-        SourceInfo pos = raw.span();
-        raw.done(path);
-        if (isBareResult(path, multArgs, typeArgs, tvv)) {
-            return gt.done(new TypeExpression.NameRef(path, pos));
-        }
-        List<TypeExpression> args = new ArrayList<>(typeArgs.size());
-        for (Node a : typeArgs) {
-            args.add(genericType(a));
-        }
-        List<String> mults = new ArrayList<>(multArgs.size());
-        for (Node m : multArgs) {
-            mults.add(multiplicityText(multiplicity(m)));
-        }
-        return gt.done(args.isEmpty() && mults.isEmpty() && tvv.isEmpty()
-                ? new TypeExpression.NameRef(path, pos)
-                : new TypeExpression.Generic(path, args, mults, tvv, pos));
+        return typeArgs.isEmpty() && multArgs.isEmpty() && values.isEmpty() ? named
+                : new TypeExpression.Generic(named.name(), typeArgs, multArgs, values, named.pos());
     }
 
-    /**
-     * A variable's {@code Result} with no type argument (none written, a JSON {@code null}, or none listed): the
-     * engine's converter makes it {@code Result<Any|1..*>}, writing its type and multiplicity arguments over whatever
-     * was written ({@code CorePureProtocolExtension}). {@code null} for any other type, read as written.
-     */
-    private static @com.legend.base.Nullable TypeExpression resultWithNoArgument(Wire gt) {
-        Node peek = gt.node();
-        Node raw = peek.field("rawType");
-        if (raw == null || !"packageableType".equals(raw.type())) {
-            return null;
+    /** A generic type's {@code rawType}: a packageable type, as its name and span, or a relation type. */
+    private static TypeExpression rawType(Fields r) {
+        String type = r.type();
+        if ("relationType".equals(type)) {
+            List<TypeExpression.Column> columns = null;
+            for (String k; (k = r.next()) != null; ) {
+                if (k.equals("columns")) {
+                    columns = r.objects("relation column", ProtocolReader::column);
+                } else {
+                    throw r.unknown();
+                }
+            }
+            return new TypeExpression.RelationType(r.need(columns, "columns"));
         }
-        Node named = raw.field("fullPath");
-        Node args = peek.field("typeArguments");
-        if (named == null || !named.isString() || !isResult(named.string())
-                || args != null && !args.isNull() && !(args.isArray() && args.items().isEmpty())) {
-            return null;
+        if (!"packageableType".equals(type)) {
+            throw r.refuseHere("no reader rule for a generic type whose rawType is '" + type
+                    + "' -- add the rule, do not drop it");
         }
-        gt.opt("typeArguments");
-        gt.opt("multiplicityArguments");
-        List<ValueSpecification> tvv = gt.listOrEmpty("typeVariableValues", ProtocolReader::valueSpec);
-        Wire r = gt.obj("rawType");
-        r.type();
-        String path = r.str("fullPath");
-        SourceInfo pos = r.span();
-        r.done(path);
-        return gt.done(resultOfAny(path, tvv, pos));
+        String path = null;
+        SourceInfo pos = null;
+        for (String k; (k = r.next()) != null; ) {
+            switch (k) {
+                case "fullPath" -> path = r.str();
+                case "sourceInformation" -> pos = r.span();
+                default -> throw r.unknown();
+            }
+        }
+        return new TypeExpression.NameRef(r.need(path, "fullPath"), pos);
     }
 
     /** {@code Result} with exactly the engine's synthesized {@code <Any|1..*>} (a span-less Any). */
-    private static boolean isBareResult(String path, List<Node> multArgs, List<Node> typeArgs,
+    private static boolean isBareResult(String path, List<String> multArgs, List<TypeExpression> typeArgs,
             List<ValueSpecification> tvv) {
-        if (!"Result".equals(path) || multArgs.size() != 1 || typeArgs.size() != 1 || !tvv.isEmpty()) {
-            return false;
-        }
-        Multiplicity m = multiplicity(multArgs.get(0));
-        TypeExpression any = genericType(typeArgs.get(0));
-        return m.equals(new Multiplicity.Concrete(1, null)) && any instanceof TypeExpression.NameRef n
-                && n.name().equals("meta::pure::metamodel::type::Any") && n.pos() == null;
+        return "Result".equals(path) && multArgs.size() == 1 && typeArgs.size() == 1 && tvv.isEmpty()
+                && multArgs.get(0).equals("1..*") && typeArgs.get(0) instanceof TypeExpression.NameRef n
+                && n.name().equals(ANY) && n.pos() == null;
     }
 
     /** A relation-type column: always spelled with its multiplicity on the wire. */
-    private static TypeExpression.Column column(Node node) {
-        Wire c = Wire.of(node, "relation column");
-        return c.done(new TypeExpression.Column(c.str("name"), genericType(c.take("genericType")),
-                multiplicity(c.take("multiplicity")), c.span()));
+    private static TypeExpression.Column column(Fields c) {
+        String name = null;
+        TypeExpression type = null;
+        Multiplicity m = null;
+        SourceInfo pos = null;
+        for (String k; (k = c.next()) != null; ) {
+            switch (k) {
+                case "name" -> name = c.str();
+                case "genericType" -> type = c.obj(g -> genericType(g, false));
+                case "multiplicity" -> m = multiplicity(c.value());
+                case "sourceInformation" -> pos = c.span();
+                default -> throw c.unknown();
+            }
+        }
+        return new TypeExpression.Column(c.need(name, "name"), c.need(type, "genericType"), c.need(m, "multiplicity"),
+                pos);
     }
 
     /**
-     * {@code {"lowerBound":n,"upperBound":m}}; an absent upper bound is {@code *}, and so are the older spellings
-     * of it, {@code null} and {@code 2147483647} ({@code Multiplicity.setUpperBound}).
+     * {@code {"lowerBound":n,"upperBound":m}}, the object the cursor is at; an absent upper bound is {@code *}, and so
+     * are the older spellings of it, {@code null} and {@code 2147483647} ({@code Multiplicity.setUpperBound}).
      */
-    static Multiplicity multiplicity(Node node) {
-        Wire m = Wire.of(node, "multiplicity");
-        Node upper = m.opt("upperBound");
-        Integer bound = upper == null || upper.isNull() ? null : m.optInt("upperBound");
-        return m.done(new Multiplicity.Concrete(m.integer("lowerBound"),
-                bound == null || bound == Integer.MAX_VALUE ? null : bound));
+    static Multiplicity multiplicity(JsonCursor c) {
+        return Fields.open(c, "multiplicity").read(ProtocolReader::multiplicity);
+    }
+
+    private static Multiplicity multiplicity(Fields m) {
+        Integer lower = null;
+        Integer upper = null;
+        for (String k; (k = m.next()) != null; ) {
+            switch (k) {
+                case "lowerBound" -> lower = m.integer();
+                case "upperBound" -> upper = m.intOrNull();
+                default -> throw m.unknown();
+            }
+        }
+        return new Multiplicity.Concrete(m.need(lower, "lowerBound"),
+                upper == null || upper == Integer.MAX_VALUE ? null : upper);
+    }
+
+    /** A multiplicity argument, the object the cursor is at, as the grammar spells it ({@link #multiplicityText}). */
+    private static String multiplicityText(JsonCursor c) {
+        return multiplicityText(multiplicity(c));
     }
 
     /** A multiplicity argument as the grammar spells it ({@code *}, {@code 1}, {@code 0..1}, {@code 1..*}). */
@@ -584,5 +916,72 @@ public final class ProtocolReader {
     /** A {@code @Type} annotation's record: a unit type keeps its name span on the annotation. */
     static TypeAnnotation.Named named(TypeExpression type, @com.legend.base.Nullable SourceInfo pos) {
         return new TypeAnnotation.Named(type, pos);
+    }
+
+    // ---------------------------------------------------------------------
+    // Until every reader reads the cursor: the index's values read through it (2026-12-16, the one-pass reader's
+    // amendment; deleted with the index)
+    // ---------------------------------------------------------------------
+
+    private static final Json.Config DEEP = new Json.Config(4096);
+
+    /** A value of the index, read through a cursor at its place in the text; a tree's, through its own text. */
+    static JsonCursor cursor(Node node) {
+        JsonTape t = node.tape;
+        return t.place(t.root()) == null ? JsonCursor.of(node.json()) : JsonCursor.at(t.text(), t.offset(node.at), DEEP);
+    }
+
+    static ValueSpecification valueSpec(Node node) {
+        return valueSpec(cursor(node));
+    }
+
+    static LambdaFunction lambdaNode(Node node) {
+        return lambda(cursor(node));
+    }
+
+    static TypeExpression genericType(Node node) {
+        return genericType(cursor(node));
+    }
+
+    static Multiplicity multiplicity(Node node) {
+        return multiplicity(cursor(node));
+    }
+
+    static void multiplicityOfSize(Node m, int size, String what) {
+        multiplicityOfSize(multiplicity(m), size, what);
+    }
+
+    /** {@link #varType(Fields, TypeExpression, String)} of an object of the index. */
+    static @com.legend.base.Nullable TypeExpression varType(Wire v) {
+        Node gt = v.opt("genericType");
+        if (gt != null) {
+            return Fields.open(cursor(gt), "genericType").read(g -> genericType(g, true));
+        }
+        Node named = v.node().field("class");
+        if (named == null || !named.isString()) {
+            return null;
+        }
+        v.take("class");
+        String path = named.string();
+        return isResult(path) ? resultOfAny(path, List.of(), null) : new TypeExpression.NameRef(path, null);
+    }
+
+    static TypeExpression varTypeOf(Wire v) {
+        TypeExpression type = varType(v);
+        if (type == null) {
+            throw v.refuseHere(v.where() + " has no 'genericType'");
+        }
+        return type;
+    }
+
+    static void varTypeUnread(Wire v) {
+        if (v.opt("genericType") != null) {
+            return;
+        }
+        Node named = v.node().field("class");
+        if (named == null || !named.isString()) {
+            throw v.refuseHere(v.where() + " has no 'genericType'");
+        }
+        v.take("class");
     }
 }

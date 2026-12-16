@@ -381,6 +381,86 @@ final class DomainReader {
         return t.done(new PTaggedValue(ptag, t.asStr(v, "value"), false, t.span()));
     }
 
+    /** A stereotype, its object open ({@link Fields}). */
+    static PStereotype stereotype(Fields s) {
+        String profile = null;
+        String value = null;
+        SourceInfo profilePos = null;
+        SourceInfo pos = null;
+        for (String k; (k = s.next()) != null; ) {
+            switch (k) {
+                case "profile" -> profile = s.str();
+                case "value" -> value = s.str();
+                case "profileSourceInformation" -> profilePos = s.span();
+                case "sourceInformation" -> pos = s.span();
+                default -> throw s.unknown();
+            }
+        }
+        return new PStereotype(s.need(profile, "profile"), s.need(value, "value"), profilePos, pos);
+    }
+
+    /** A tagged value, its object open ({@link Fields}): a bare string, or the {@code multiLine} string object a
+     *  {@code '''} block writes. */
+    static PTaggedValue taggedValue(Fields t) {
+        Protocol.PTag tag = null;
+        String value = null;
+        boolean multiLine = false;
+        SourceInfo pos = null;
+        for (String k; (k = t.next()) != null; ) {
+            switch (k) {
+                case "tag" -> tag = t.obj(DomainReader::tag);
+                case "value" -> {
+                    multiLine = t.kind() == com.legend.json.JsonCursor.OBJECT;
+                    value = multiLine ? t.obj(DomainReader::multiLineString) : t.str();
+                }
+                case "sourceInformation" -> pos = t.span();
+                default -> throw t.unknown();
+            }
+        }
+        return new PTaggedValue(t.need(tag, "tag"), t.need(value, "value"), multiLine, pos);
+    }
+
+    private static Protocol.PTag tag(Fields tag) {
+        String profile = null;
+        String value = null;
+        SourceInfo profilePos = null;
+        SourceInfo pos = null;
+        for (String k; (k = tag.next()) != null; ) {
+            switch (k) {
+                case "profile" -> profile = tag.str();
+                case "value" -> value = tag.str();
+                case "profileSourceInformation" -> profilePos = tag.span();
+                case "sourceInformation" -> pos = tag.span();
+                default -> throw tag.unknown();
+            }
+        }
+        return new Protocol.PTag(tag.need(profile, "profile"), tag.need(value, "value"), profilePos, pos);
+    }
+
+    /** A tagged value's {@code '''} string: {@code {"_type":"string","multiLine":true,"value":..}}. */
+    private static String multiLineString(Fields s) {
+        boolean type = false;
+        boolean multiLine = false;
+        String value = null;
+        for (String k; (k = s.next()) != null; ) {
+            switch (k) {
+                case "_type" -> {
+                    s.constant("string");
+                    type = true;
+                }
+                case "multiLine" -> {
+                    s.constant(true);
+                    multiLine = true;
+                }
+                case "value" -> value = s.str();
+                default -> throw s.unknown();
+            }
+        }
+        s.need(type, "_type");
+        s.need(multiLine, "multiLine");
+        return s.need(value, "value");
+    }
+
     /** A typed packageable-element pointer {@code {"path":..,"sourceInformation":..,"type":..}}. */
     static Protocol.PPointer pointer(Node node) {
         Wire p = Wire.of(node, "pointer");
