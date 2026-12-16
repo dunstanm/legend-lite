@@ -1025,7 +1025,11 @@ junit_test(
         ":arrow_matches_rows_executable",
     ],
     jvm_flags = ["-Dcore.arrow.comparator=$(rlocationpath :arrow_matches_rows_executable)"],
-    select = ["--select-class=com.legend.result.ArrowWriterTest"],
+    select = [
+        "--select-class=com.legend.result.ArrowWriterTest",
+        # the same gate over the batches DuckDB's read lays out whole (the serving path's phase 7, 2026-12-15)
+        "--select-class=com.legend.result.ArrowWriterDuckDbTest",
+    ],
     target_compatible_with = compatible_with(["linux_aarch64", "linux_x86_64", "macos_arm64", "macos_x86_64", "windows_x86_64"]),
     runtime_deps = [":core_tests_lib"],
 )

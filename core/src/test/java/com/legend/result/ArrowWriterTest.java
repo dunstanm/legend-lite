@@ -41,12 +41,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Tag("arrow")
 class ArrowWriterTest {
 
-    private static ExecutionPlan.Column col(String name, String type, String slot, ExecutionPlan.Precision p) {
+    static ExecutionPlan.Column col(String name, String type, String slot, ExecutionPlan.Precision p) {
         boolean many = slot != null && slot.startsWith("ARRAY<");
         return new ExecutionPlan.Column(name, type, new ExecutionPlan.Multiplicity(0, many ? null : 1), slot, null, p);
     }
 
-    private static Batch batch(List<ExecutionPlan.Column> columns, List<List<Object>> rows) {
+    static Batch batch(List<ExecutionPlan.Column> columns, List<List<Object>> rows) {
         Batch.Builder b = Batch.builder(columns, Math.max(1, rows.size()));
         for (List<Object> r : rows) {
             b.add(r);
@@ -55,12 +55,12 @@ class ArrowWriterTest {
     }
 
     /** Both writers over the same columns and batches of carriers; the comparator's verdict. */
-    private static void matches(List<ExecutionPlan.Column> columns, List<Batch> batches) throws Exception {
+    static void matches(List<ExecutionPlan.Column> columns, List<Batch> batches) throws Exception {
         matches(columns, Batch.carried(columns.size()), batches);
     }
 
     /** Both writers over the same columns, told with {@code units}, and batches; the comparator's verdict. */
-    private static void matches(List<ExecutionPlan.Column> columns, List<Batch.Unit> units, List<Batch> batches)
+    static void matches(List<ExecutionPlan.Column> columns, List<Batch.Unit> units, List<Batch> batches)
             throws Exception {
         ByteArrayOutputStream arrow = new ByteArrayOutputStream();
         StringWriter json = new StringWriter();

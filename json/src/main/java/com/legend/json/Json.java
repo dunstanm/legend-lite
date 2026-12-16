@@ -872,6 +872,295 @@ public final class Json {
         return sb.toString();
     }
 
+    // ==================== A document already compact ====================
+
+    /**
+     * Whether a JSON document held as UTF-8 bytes is exactly what {@link #toCompact} writes of the document
+     * {@link #parse} reads from it, so that reading and writing it would change no byte: no white space, each
+     * string escape the writer's own, no {@code -0}, no object that names a member twice (its last value would be
+     * written at its first place), no deeper than {@link #DEFAULT_MAX_DEPTH}. A TRUE IS NEVER WRONG. A false may be:
+     * a whole number of eighteen digits or more, a number whose exponent is written in ten digits or more (or
+     * whose fraction in more than {@value #MOST_FRACTION_DIGITS}), an object of more than {@value #MOST_MEMBERS}
+     * members and two member names of one hash are answered false unread; and false is the answer for bytes
+     * {@code parse} refuses, a number whose exponent the reader's exact decimal does not hold among them
+     * ({@code 1e99999999999}). The caller then reads the document and writes it, or is refused, as it would have
+     * been.
+     *
+     * <p>For a reader that holds a database's JSON text as bytes and hands a compact document on unread (the serving
+     * path's phase 7, 2026-12-15: a Variant cell was a string made, a tree parsed and a string written, each cell).
+     * One check reads many documents and is one thread's: it keeps the open objects' member names between calls,
+     * so a document allocates nothing.
+     */
+    public static final class CompactCheck {
+        /** The most members of one object whose names are compared for one written twice. */
+        public static final int MOST_MEMBERS = 256;
+        /** The most digits of an exponent that is read: the reader's exact decimal ({@code java.math.BigDecimal})
+         *  refuses an exponent that takes its scale, the fraction's digits less the exponent, out of an
+         *  {@code int}, and nine digits under a fraction of at most {@link #MOST_FRACTION_DIGITS} never do. */
+        private static final int MOST_EXPONENT_DIGITS = 9;
+        /** The most digits of a fraction that is read beside an exponent ({@link #MOST_EXPONENT_DIGITS}). */
+        public static final int MOST_FRACTION_DIGITS = 1_000_000_000;
+
+        private byte[] s = new byte[0];
+        private int at;
+        private int end;
+        /** The hashes of the member names of the objects open at {@code at}, an object's after its parent's. */
+        private long[] names = new long[64];
+        private int held;
+        /** The hash of the string {@link #string} last read. */
+        private long hash;
+
+        /** Whether bytes {@code [from, to)} of {@code utf8} are such a document. */
+        public boolean compact(byte[] utf8, int from, int to) {
+            s = utf8;
+            at = from;
+            end = to;
+            held = 0;
+            return value(0) && at == end;
+        }
+
+        private boolean value(int depth) {
+            if (at >= end) {
+                return false;
+            }
+            return switch (s[at]) {
+                case '{' -> object(depth + 1);
+                case '[' -> array(depth + 1);
+                case '"' -> {
+                    at++;
+                    yield string();
+                }
+                case 't' -> literal('r', 'u', 'e');
+                case 'n' -> literal('u', 'l', 'l');
+                case 'f' -> at + 5 <= end && s[at + 1] == 'a' && s[at + 2] == 'l' && s[at + 3] == 's'
+                        && s[at + 4] == 'e' && step(5);
+                default -> number();
+            };
+        }
+
+        private boolean step(int bytes) {
+            at += bytes;
+            return true;
+        }
+
+        private boolean literal(char second, char third, char fourth) {
+            return at + 4 <= end && s[at + 1] == second && s[at + 2] == third && s[at + 3] == fourth && step(4);
+        }
+
+        private boolean object(int depth) {
+            if (depth > DEFAULT_MAX_DEPTH) {
+                return false;
+            }
+            at++;
+            if (at < end && s[at] == '}') {
+                at++;
+                return true;
+            }
+            int first = held;
+            while (true) {
+                if (at >= end || s[at] != '"') {
+                    return false;
+                }
+                at++;
+                if (!string()) {
+                    return false;
+                }
+                long name = hash;
+                for (int i = first; i < held; i++) {
+                    if (names[i] == name) {
+                        return false;
+                    }
+                }
+                if (held - first == MOST_MEMBERS) {
+                    return false;
+                }
+                if (held == names.length) {
+                    names = java.util.Arrays.copyOf(names, held << 1);
+                }
+                names[held++] = name;
+                if (at >= end || s[at] != ':') {
+                    return false;
+                }
+                at++;
+                if (!value(depth) || at >= end) {
+                    return false;
+                }
+                byte b = s[at++];
+                if (b == '}') {
+                    held = first;
+                    return true;
+                }
+                if (b != ',') {
+                    return false;
+                }
+            }
+        }
+
+        private boolean array(int depth) {
+            if (depth > DEFAULT_MAX_DEPTH) {
+                return false;
+            }
+            at++;
+            if (at < end && s[at] == ']') {
+                at++;
+                return true;
+            }
+            while (true) {
+                if (!value(depth) || at >= end) {
+                    return false;
+                }
+                byte b = s[at++];
+                if (b == ']') {
+                    return true;
+                }
+                if (b != ',') {
+                    return false;
+                }
+            }
+        }
+
+        /** A string from after its opening quote to after its closing one, each character written as
+         *  {@link #escapeTo} writes it: {@link #hash} is then its bytes' (two strings are one where their bytes
+         *  are, each character having one spelling). */
+        private boolean string() {
+            long h = 0xcbf29ce484222325L;
+            while (at < end) {
+                byte b = s[at++];
+                if (b == '"') {
+                    hash = h;
+                    return true;
+                }
+                if (b == '\\') {
+                    if (at >= end) {
+                        return false;
+                    }
+                    byte e = s[at++];
+                    h = (h ^ '\\') * 0x100000001b3L;
+                    switch (e) {
+                        case '"', '\\', 'n', 'r', 't', 'b', 'f' -> h = (h ^ e) * 0x100000001b3L;
+                        case 'u' -> {
+                            // the writer's own: a control it has no letter for, as a backslash, u, 00 and two lowercase digits
+                            if (end - at < 4 || s[at] != '0' || s[at + 1] != '0') {
+                                return false;
+                            }
+                            byte high = s[at + 2];
+                            byte low = s[at + 3];
+                            boolean digit = low >= '0' && low <= '9';
+                            if (high != '0' && high != '1' || !digit && (low < 'a' || low > 'f')) {
+                                return false;
+                            }
+                            if (high == '0' && (low == '8' || low == '9' || low == 'a' || low == 'c' || low == 'd')) {
+                                return false;   // \b, \t, \n, \f and \r are written by their letters
+                            }
+                            h = (((h ^ 'u') * 0x100000001b3L ^ high) * 0x100000001b3L ^ low) * 0x100000001b3L;
+                            at += 4;
+                        }
+                        default -> {
+                            return false;   // \/ is written /, and parse refuses any other
+                        }
+                    }
+                } else if (b >= 0x20) {
+                    h = (h ^ b) * 0x100000001b3L;
+                } else if (b >= 0) {
+                    return false;   // a control character: parse refuses it bare
+                } else {
+                    // a character past ASCII: well-formed UTF-8 is read and written as the same bytes
+                    int more = wellFormed(b);
+                    if (more == 0) {
+                        return false;
+                    }
+                    h = (h ^ b) * 0x100000001b3L;
+                    for (int i = 0; i < more; i++) {
+                        h = (h ^ s[at++]) * 0x100000001b3L;
+                    }
+                }
+            }
+            return false;
+        }
+
+        /** How many bytes follow lead byte {@code b} of a well-formed UTF-8 character at {@code at - 1} (Unicode's
+         *  table 3-7: no overlong form, no surrogate, nothing past U+10FFFF), 0 where it is none. */
+        private int wellFormed(byte b) {
+            int lead = b & 0xFF;
+            int more = lead >= 0xC2 && lead <= 0xDF ? 1 : lead >= 0xE0 && lead <= 0xEF ? 2
+                    : lead >= 0xF0 && lead <= 0xF4 ? 3 : 0;
+            if (more == 0 || end - at < more) {
+                return 0;
+            }
+            int second = s[at] & 0xFF;
+            int low = lead == 0xE0 ? 0xA0 : lead == 0xF0 ? 0x90 : 0x80;
+            int high = lead == 0xED ? 0x9F : lead == 0xF4 ? 0x8F : 0xBF;
+            if (second < low || second > high) {
+                return 0;
+            }
+            for (int i = 1; i < more; i++) {
+                if ((s[at + i] & 0xC0) != 0x80) {
+                    return 0;
+                }
+            }
+            return more;
+        }
+
+        /** A number in JSON's grammar that the reader reads and the writer writes as it stands: one with a fraction
+         *  or an exponent (its token is kept) whose exponent the reader's exact decimal holds
+         *  ({@link #MOST_EXPONENT_DIGITS}: the reader refuses {@code 1e99999999999}, so it is no compact document),
+         *  and a whole one of at most seventeen digits other than {@code -0}. */
+        private boolean number() {
+            int start = at;
+            boolean negative = s[at] == '-';
+            if (negative) {
+                at++;
+            }
+            if (at >= end) {
+                return false;
+            }
+            if (s[at] == '0') {
+                at++;
+            } else if (s[at] >= '1' && s[at] <= '9') {
+                at = digits(at + 1);
+            } else {
+                return false;
+            }
+            boolean whole = true;
+            int fraction = 0;
+            if (at < end && s[at] == '.') {
+                whole = false;
+                int after = digits(at + 1);
+                if (after == at + 1) {
+                    return false;
+                }
+                fraction = after - (at + 1);
+                at = after;
+            }
+            if (at < end && (s[at] == 'e' || s[at] == 'E')) {
+                whole = false;
+                at++;
+                if (at < end && (s[at] == '+' || s[at] == '-')) {
+                    at++;
+                }
+                int after = digits(at);
+                if (after == at || after - at > MOST_EXPONENT_DIGITS || fraction > MOST_FRACTION_DIGITS) {
+                    return false;
+                }
+                at = after;
+            }
+            if (whole) {
+                int digits = at - start - (negative ? 1 : 0);
+                return digits < 18 && !(negative && digits == 1 && s[start + 1] == '0');
+            }
+            return true;
+        }
+
+        /** The place after the digits at {@code from}. */
+        private int digits(int from) {
+            int i = from;
+            while (i < end && s[i] >= '0' && s[i] <= '9') {
+                i++;
+            }
+            return i;
+        }
+    }
+
     /**
      * The strict parser. Takes a string with no escape as one {@code substring} of the text, never a character at a
      * time through a builder (TeaVM's builder appends a character through a general insert); reads a short string
