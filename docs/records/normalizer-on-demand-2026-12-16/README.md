@@ -171,3 +171,31 @@ mode. The legend-engine column comes from 4.145.0's compile through the engine r
 | `unknown-property` | refused in E (validation) | 400 | 400 | not run |
 | `type-mismatch` (column against property) | compiles | 200 | 200 | compiles |
 | `dyna-type-error` (expression against property) | compiles | 400, typing the class function | 200 | compiles |
+
+## The spikes before step 1 (2026-12-16, after the sign-off)
+
+1. **Where each error of the expansion goes:** [ERRORS.md](ERRORS.md).
+   - 21 name checks and 22 structure checks move into the record.
+   - 11 of lite's gaps, today raised as model errors, go to plan time.
+   - About 45 errors are already "not supported yet" refusals; the association mappings' ones stop failing a strict
+     compile.
+   - 13 errors are bugs.
+2. **A later expansion is the same expansion.** For the spike, a scratch hook in `MappingNormalizer.normalize` (never
+   committed) re-runs each mapping's `normalizeMapping` after the model is built: phase F has indexed it, the
+   platform's elements are in, every other mapping is expanded. It then compares the compiled mapping and its
+   functions with phase E's (NormBench's `spike2` mode).
+   - On the benchmark model, 56 mappings (its 55 and the platform's) are the same.
+   - On the projects with the 226 stress files of `core/src/test/resources/stress/`, 263 mappings are the same. This
+     model fails a strict compile on an M2M explosion, one of the 11 gaps above, so the spike built it tolerantly, as
+     lite's tests do.
+3. **Readers of mappings, and models shared across threads.** Every reader of a compiled mapping or its functions goes
+   through the one index (`ModelBuilder`): `findMapping`, `findFunction`, `mappings()`, `functions()`. Step 1 expands
+   there. Three readers want names, or every function, and must not expand anything:
+   - the element names (`elementFqns`, behind the typer's `isPackage`, the islands and lineage);
+   - the declaration and implementation tables, which each model builds over every function at its first typed call.
+     A function added later reads as a body there, as `UserCallInliner` already treats a missing row;
+   - phase F's integrity check.
+
+   A compiled model is shared only through `HeldModels`, one thread at a time per model, and through the platform and
+   library layers. The platform layer holds one mapping (`meta::lite::metamodel::MetamodelMapping`), so those layers
+   are expanded whole when built.

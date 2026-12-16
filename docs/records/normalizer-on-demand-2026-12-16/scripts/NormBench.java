@@ -14,7 +14,9 @@ import java.util.Arrays;
  * phases A to F; {@code kinds <edition>} times each body check by its synthesized kind over a fresh model each round;
  * {@code census} counts the class mappings by shape and times their checks; {@code e6} times E.6 by kind and checks
  * that it changes no lifted derived property or constraint; {@code show <regex>} prints the synthesized functions
- * whose name matches; {@code probe <model.pure>...} answers where each probe model's error is raised.
+ * whose name matches; {@code probe <model.pure>...} answers where each probe model's error is raised; {@code spike2
+ * <model.pure>...} runs the re-expansion comparison of the record's spike 2 (it needs that spike's scratch hook in
+ * MappingNormalizer, never committed).
  */
 public final class NormBench {
     private NormBench() {
@@ -48,6 +50,38 @@ public final class NormBench {
             String lambda = com.legend.Compiler.parseQueryJson(args[3]);
             Files.writeString(Path.of(args[4]), lambda, StandardCharsets.UTF_8);
             System.out.println("pmcd " + pmcd.length() + " chars; lambda " + lambda);
+            return;
+        }
+        if (mode.equals("spike2")) {
+            int models = 0, failed = 0, mappings = 0, differ = 0;
+            for (int i = 1; i < args.length; i++) {
+                String code = Files.readString(Path.of(args[i]), StandardCharsets.UTF_8);
+                com.legend.normalizer.MappingNormalizer.SPIKE2 = new java.util.ArrayList<>();
+                try {
+                    com.legend.Compiler.compileModel(code);
+                } catch (RuntimeException e) {
+                    failed++;
+                    System.out.println("strict compile failed: " + args[i] + ": " + String.valueOf(e.getMessage()).split("\n")[0]
+                            + "; building it tolerantly");
+                    com.legend.normalizer.MappingNormalizer.SPIKE2 = new java.util.ArrayList<>();
+                    var built = com.legend.Compiler.buildModule(com.legend.Compiler.parseSources(
+                            java.util.List.of(new com.legend.Compiler.ModelSource(args[i], code))).model());
+                    System.out.println("  walls " + built.walls().size());
+                } finally {
+                    models++;
+                }
+                var checks = com.legend.normalizer.MappingNormalizer.SPIKE2;
+                com.legend.normalizer.MappingNormalizer.SPIKE2 = null;
+                for (var c : checks) {
+                    mappings++;
+                    String d = c.get();
+                    if (d != null) {
+                        differ++;
+                        System.out.println("DIFFERS in " + args[i] + ": " + d);
+                    }
+                }
+            }
+            System.out.println("models " + models + " (" + failed + " did not compile), mappings re-expanded " + mappings + ", differing " + differ);
             return;
         }
         if (mode.equals("probe")) {
