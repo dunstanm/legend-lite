@@ -121,6 +121,9 @@ public final class RunControl {
             new java.util.concurrent.atomic.AtomicReference<>();
     /** What stops the run at its deadline, of the control's maker's, or null where nothing does but the control. */
     private final @Nullable Timer timer;
+    /** How long the run waits for a database other runs hold before it is refused as busy, or null while its caller
+     *  named no such wait ({@link #busyAfter}). */
+    private volatile java.time.@Nullable Duration busy;
 
     /** A control: stopped by whoever holds it ({@link #stop}, or {@link #mark} and {@link #cancelOpen}); a bound read
      *  from the clock by the run's thread ({@link #bound}). */
@@ -132,6 +135,26 @@ public final class RunControl {
      *  ({@link #bound}). */
     public RunControl(Timer timer) {
         this.timer = java.util.Objects.requireNonNull(timer, "timer");
+    }
+
+    /**
+     * The run refused as busy once it has waited {@code wait} for a database other runs hold (a kept in-memory
+     * database in another's turn, a server database's pool with every connection lent): its caller's to say, as its
+     * deadline is, data the run reads and no value. Lite's own HTTP door says the server's {@code --busy-wait}; a
+     * caller that says none (legend-engine's door, the library's, a test's) waits its turn until its run is stopped
+     * (the serving path's D13, ruled by the user 2026-12-15). Answers this control.
+     */
+    public RunControl busyAfter(java.time.Duration wait) {
+        if (wait.isNegative()) {
+            throw new IllegalArgumentException("a run's wait before busy is no less than none: " + wait);
+        }
+        this.busy = wait;
+        return this;
+    }
+
+    /** {@link #busyAfter}'s wait, or null: the run waits its turn. */
+    public java.time.@Nullable Duration busy() {
+        return busy;
     }
 
     /**

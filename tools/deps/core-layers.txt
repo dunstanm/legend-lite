@@ -24,7 +24,8 @@
 # planner reaches `setup` (a target's declared test data written into the plan) and database reaches
 # `execution_plan` (the server versions a database's statements are written for, Databases.servers).
 # 2026-10-09: step 3, the runner (§9): exec reaches `execution_plan` (PlanRunner runs the plan records) and `cache`
-# (PlanSessions shares a target's database in the content-keyed HandleStore, decision A); setup reaches
+# (PlanSessions shared a target's database in the content-keyed HandleStore, decision A; since 2026-12-13 the one
+# keeper, exec.Keeper, PR #276's step 6, and exec reaches `cache` for its Hash); setup reaches
 # `execution_plan` (a staged row load is the plan's SetupStep.Rows, which the bulk loader takes).
 # 2026-10-08: `pure_v1` (server/PureV1Api: legend-engine's pure/v1 API, the plan side, so the compiler's boundary
 # answers with the server's code; docs/DATACUBE_PYTHON_SHOW_DESIGN_2026_10_08.md); server_lib reaches it.

@@ -404,6 +404,9 @@ public final class LiteV1Api {
         /** A run stopped because its client is gone (step 3, D9): no client reads it; a 499, the status servers log for
          *  a client that closed its request, so the request's log line says so. */
         GONE(499, "gone"),
+        /** The kept database the run needs was in another request's use past the server's wait (the serving path's
+         *  step 6, D13): nothing ran; a 503 with {@code Retry-After}, so a client asks again after it. */
+        BUSY(503, "busy"),
         /** Anything else: a defect, said as one. */
         INTERNAL(500, "internal");
 
@@ -453,6 +456,14 @@ public final class LiteV1Api {
         public Answer answer() {
             return new Answer(kind.status(), json());
         }
+
+        /** {@link #answer}, telling the client when to ask again ({@code Retry-After}, whole seconds, one at least):
+         *  a {@code busy} refusal's. */
+        public Answer answer(java.time.Duration retryAfter) {
+            long seconds = Math.max(1L, (retryAfter.toMillis() + 999L) / 1000L);
+            return new Answer(kind.status(), json(), "application/json", null,
+                    Map.of("Retry-After", Long.toString(seconds)));
+        }
     }
 
     /** A request lite cannot read: not a JSON object, a key it does not read or one it lacks, a value of the wrong kind
@@ -477,7 +488,7 @@ public final class LiteV1Api {
             if (r.kind() == Kind.INTERNAL) {
                 e.printStackTrace();
             }
-            return r.answer();
+            return e instanceof com.legend.error.Busy busy ? r.answer(busy.retryAfter()) : r.answer();
         }
     }
 
@@ -492,7 +503,9 @@ public final class LiteV1Api {
      * ({@code compile}, where its position is known); a construct refused by name ({@code unsupported}); a run's raise
      * ({@code data}, its kind in {@code raise}); a run's parameter values ({@code parameters}); a malformed request
      * ({@code request}); a run stopped by its control, by its reason ({@code deadline}, {@code stopping}, {@code gone};
-     * the serving path's step 3); anything else a defect ({@code internal}, its class named).
+     * the serving path's step 3); a kept database in another request's use past the wait its door named ({@code busy},
+     * step 6: lite's own door names the server's {@code --busy-wait}); anything else a defect ({@code internal}, its
+     * class named).
      */
     public static Refusal refusal(Throwable e) {
         if (e instanceof com.legend.parser.ParseException p) {
@@ -521,6 +534,9 @@ public final class LiteV1Api {
                 case STOPPING -> Kind.STOPPING;
                 case GONE -> Kind.GONE;
             }, String.valueOf(stopped.getMessage()), null, null);
+        }
+        if (e instanceof com.legend.error.Busy) {
+            return new Refusal(Kind.BUSY, String.valueOf(e.getMessage()), null, null);
         }
         return new Refusal(Kind.INTERNAL, e.getClass().getSimpleName() + ": " + e.getMessage(), null, null);
     }

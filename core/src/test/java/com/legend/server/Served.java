@@ -33,7 +33,8 @@ final class Served {
             throws IOException {
         return new LegendHttpServer(origins, queryStore, sources, mount,
                 JettyTransport.MAKER.at(new Transport.Listen(bind, port, Transport.Listen.DEFAULT_STALL,
-                        Transport.Listen.DEFAULT_KEEP_ALIVE, Transport.Limits.named(null, null, null, null, null))));
+                        Transport.Listen.DEFAULT_KEEP_ALIVE, Transport.Limits.named(null, null, null, null, null))),
+                LegendHttpServer.BUSY_WAIT);
     }
 
     /** A server and the transport that carries it: for a test that reads the transport's own counts. */
@@ -64,7 +65,7 @@ final class Served {
                 sources, mount, (routes, runs, always) -> {
                     made[0] = (JettyTransport) binder.bind(routes, runs, always);
                     return made[0];
-                });
+                }, LegendHttpServer.BUSY_WAIT);
         return new Carried(server, made[0]);
     }
 }

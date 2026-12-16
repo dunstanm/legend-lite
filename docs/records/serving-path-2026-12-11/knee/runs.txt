@@ -69,3 +69,11 @@ ATTACH  8 threads, opened and closed a query: answered 531, refused 0
 ATTACH 16 threads, opened and closed a query: answered 542, refused 0
 ATTACH  4 threads, opened and closed a query, one connection held open beside them: answered 579, refused 0
 ATTACH 16 threads, opened and closed a query, one connection held open beside them: answered 591, refused 0
+
+probes/KneeKeptProbeTest.java (2026-12-13, D27 built in #276: the file kept open by the server, read-only; KNEE_HELD_ONLY=1)
+KNEE processors 4, rows 10000000, 20 s a level
+KNEE aggregate, the file kept (D27) clients  4:  52.64 requests/s,      76 ms a request,     1 MB answered/s, resident   681 MB (peak   682 MB), failed 0
+KNEE aggregate, the file kept (D27) clients  4:  60.17 requests/s,      66 ms a request,     1 MB answered/s, resident   693 MB (peak   694 MB), failed 0
+KNEE aggregate, the file kept (D27) clients  4:  60.22 requests/s,      66 ms a request,     1 MB answered/s, resident   716 MB (peak   717 MB), failed 0
+KNEE aggregate, the file kept (D27), 16 clients, at most 4 inside clients 16:  60.44 requests/s,     265 ms a request,     1 MB answered/s, resident   768 MB (peak   775 MB), failed 0
+KNEE aggregate, the file kept (D27), 16 clients, at most 4 inside clients 16:  61.87 requests/s,     259 ms a request,     1 MB answered/s, resident   759 MB (peak   775 MB), failed 0

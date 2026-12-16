@@ -2087,6 +2087,23 @@ class SystemArchitectureTest {
             java.util.Map.entry("com.legend.exec.SystemDatabase.CURRENT", StaticKind.RESOURCE),
             // a private in-memory database's unique name
             java.util.Map.entry("com.legend.exec.H2Connector.PRIVATE_IDS", StaticKind.RESOURCE),
+            // 2026-12-13, the serving path's D27 (ruled that day, PR #276): the database files the process keeps open
+            // across requests, each with its holder and its sessions, and whether the sweep that closes an idle one runs
+            // renamed 2026-12-13 to the one keeper (PR #276, step 6; D35 ruled "3 - okay": one keeper for files and
+            // in-memory databases), which also holds every kind of kept in-memory database (it has no lock of its own
+            // since the one wait, layer 3 of the serving path: each kind waits on an exec.Wait it holds, no static), and
+            // the limits in force: how long a thing kept may idle, how many are kept, the wait before busy
+            java.util.Map.entry("com.legend.exec.Keeper.FILES", StaticKind.RESOURCE),
+            java.util.Map.entry("com.legend.exec.Keeper.SWEEPING", StaticKind.RESOURCE),
+            java.util.Map.entry("com.legend.exec.Keeper.KINDS", StaticKind.RESOURCE),
+            java.util.Map.entry("com.legend.exec.Keeper.LIMITS", StaticKind.RESOURCE),
+            // 2026-12-13, PR #276's step 6 (a budget per engine): each in-process database's spill folder numbered, and
+            // how many ways their memory is shared (a server's queries at once, set where it starts; none in a test)
+            java.util.Map.entry("com.legend.exec.Keeper.SPILLS", StaticKind.RESOURCE),
+            // 2026-12-13, PR #276's step 6 (the pool for server databases): each server database's pool of connections,
+            // by its URL, its idle ones and how many are open
+            java.util.Map.entry("com.legend.exec.Keeper.POOLS", StaticKind.RESOURCE),
+            java.util.Map.entry("com.legend.base.EngineShare.WAYS", StaticKind.RESOURCE),
             // the boot model compiled once; a bare name's referents and a built call's names over the platform's tables
             java.util.Map.entry("com.legend.Compiler.BOOT", StaticKind.CACHE),
             // a library's text compiled once a process, by its content (the timeseries branch's A5, docs/TS_V1_PROGRAM

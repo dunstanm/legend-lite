@@ -610,6 +610,11 @@ public final class ProgramRunner {
                 // marked written BEFORE it runs, as the walk marks it: a script that fails part-applied leaves the
                 // session's seeds to establish again (the M3 audit's B5)
                 session.state().markWriting();
+                // a program's own SQL (executeInDb's script) may leave anything on the connection: a pooled one is
+                // closed after this session, never lent again (the serving path's step 6, pooling)
+                if (e.script() != null) {
+                    session.state().programsOwnSqlSent();
+                }
                 // a failure is the database's own error, raised as it is (upstream's executeInDb), its script's abort
                 // sent first; nothing reads which statement failed (P1, 2026-11-07)
                 PlanRunner.script(e, live, st, !st.ownsTransaction());

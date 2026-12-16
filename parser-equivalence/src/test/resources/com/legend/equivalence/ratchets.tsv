@@ -5,6 +5,7 @@
 # own_corpus.rejected:src/test/java/com/legend/sql/dialect/NarrowedStarReadsTest.java 0 -> 3 (2026-12-12, PR #249, a new test file): its model is joined from pieces around each case's column names and connection, so the reference parser reads three fragments, never the model; it has no other element
 # own_corpus.rejected:src/test/java/com/legend/integration/LetSharingTest.java 0 -> 1 (2026-12-12, PR #250, a new test file): its function generic over relations, lite's own grammar (legend-engine refuses a function's type parameters; S112), as ComparisonProvenanceTest's; its other models match
 # own_corpus.rejected:src/test/java/com/legend/exec/DataSourceServersTest.java 1 -> 2 (2026-12-13, PR #275, the serving path's step 4, its audit's should-fix 2; landed 2026-12-15 by PR #298, the serving path's layer 1): its MariaDB cursor test's model template, whose connection is a %s the test fills from the embedded server, which the reference parser cannot read, as the same file's ClickHouse model already is
+# own_corpus.rejected:src/test/java/com/legend/exec/ServerPoolPostgresTest.java 0 -> 1 (2026-12-13, PR #276, the serving path's step 6, the pool rebuilt; landed 2026-12-15 by the serving path's layer 4): lite's own query run on Postgres's backend with PostgresArmTest's model template, whose connection is a %s the test fills from the backend, which the reference parser cannot read; the corpus counts the one template under the first file that has it, so PostgresArmTest's count falls 3 -> 2 and the total does not move
 mutation.deck	950
 
 own_corpus.matched:src/test/java/com/legend/AssertVerdictSpliceTest.java	17
@@ -182,6 +183,8 @@ own_corpus.matched:src/test/java/com/legend/exec/ExecuteInDbDuckDbTest.java	6
 own_corpus.matched:src/test/java/com/legend/exec/ExecutorTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/exec/InterimEdgeSitesTest.java	3
+
+own_corpus.matched:src/test/java/com/legend/exec/KeptDatabaseIdleCloseTest.java	11
 
 own_corpus.matched:src/test/java/com/legend/exec/LiteralChannelTest.java	3
 
@@ -475,6 +478,8 @@ own_corpus.matched:src/test/java/com/legend/resolver/ValueMapPlacementTest.java	
 
 own_corpus.matched:src/test/java/com/legend/server/ArrowScorecardTest.java	5
 
+own_corpus.matched:src/test/java/com/legend/server/BusyTest.java	3
+
 own_corpus.matched:src/test/java/com/legend/server/ConnectionIsolationTest.java	10
 
 own_corpus.matched:src/test/java/com/legend/server/ConnectionLeaseH2Test.java	5
@@ -484,6 +489,8 @@ own_corpus.matched:src/test/java/com/legend/server/ConnectionLeaseTest.java	5
 own_corpus.matched:src/test/java/com/legend/server/CreateClassTest.java	11
 
 own_corpus.matched:src/test/java/com/legend/server/DiagramServiceTest.java	19
+
+own_corpus.matched:src/test/java/com/legend/server/EdgeBusyTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/server/EdgeRunStopTest.java	3
 
@@ -512,6 +519,8 @@ own_corpus.matched:src/test/java/com/legend/server/PureV1SqlTextTest.java	1
 own_corpus.matched:src/test/java/com/legend/server/RunStopTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/server/ServerSessionsTest.java	12
+
+own_corpus.matched:src/test/java/com/legend/server/SetupAgainTest.java	15
 
 own_corpus.matched:src/test/java/com/legend/server/TestDataRoutesTest.java	19
 
@@ -674,6 +683,8 @@ own_corpus.rejected:src/test/java/com/legend/exec/RaiseReadBackTest.java	1
 own_corpus.rejected:src/test/java/com/legend/exec/RootComparisonTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/exec/RunTimeComparisonTest.java	1
+
+own_corpus.rejected:src/test/java/com/legend/exec/ServerPoolPostgresTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/exec/SubstringRangeTest.java	1
 
@@ -853,7 +864,7 @@ own_corpus.rejected:src/test/java/com/legend/server/ModelTextInjectionFuzzTest.j
 
 own_corpus.rejected:src/test/java/com/legend/server/ModelWriterUpstreamTest.java	1
 
-own_corpus.rejected:src/test/java/com/legend/server/PostgresArmTest.java	3
+own_corpus.rejected:src/test/java/com/legend/server/PostgresArmTest.java	2
 
 own_corpus.rejected:src/test/java/com/legend/server/PureLspServerTest.java	2
 

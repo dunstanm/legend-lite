@@ -656,6 +656,9 @@ legend_java_library(
             # a product raise's envelope fixture is :raise_envelope_conformance_test's alone (#104's M2(b), 2026-11-15)
             "src/test/java/com/legend/exec/RaiseEnvelopeConformanceTest.java",
             "src/test/java/com/legend/exec/DataLoadsPostgresTest.java",
+            # a server database's pool on Postgres is :server_pool_postgres_test's alone (the serving path's step 6,
+            # pooling, 2026-12-13): the embedded Postgres in its runfiles
+            "src/test/java/com/legend/exec/ServerPoolPostgresTest.java",
             # the legend-engine door's test-data route on Postgres is :pure_meaning_postgres_test's alone (A3, 2026-11-20)
             "src/test/java/com/legend/edge/PureMeaningPostgresTest.java",
             "src/test/java/com/legend/integration/SqlParityTest.java",
@@ -1558,6 +1561,33 @@ junit_test(
     deps = [
         ":core",
         ":test_backends",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+    ],
+    visibility = ["//gates:__pkg__"],
+)
+
+# A server database's pool on Postgres (the serving path's step 6, pooling; PR #276): a connection set up once as it
+# opens, lite's own query leaving nothing on it, one a program's own SQL ran on closed, a killed one not lent, a full
+# pool's busy answer, the lifetime and the idle close
+junit_test(
+    name = "server_pool_postgres_test",
+    memory_mb = 768,
+    size = "medium",
+    srcs = ["src/test/java/com/legend/exec/ServerPoolPostgresTest.java"],
+    data = [
+        "@embedded_postgres//:pg/PG_ROOT",
+        "@embedded_postgres//:postgres",
+    ],
+    jvm_flags = ["-Dembedded.postgres.root=$(rlocationpath @embedded_postgres//:pg/PG_ROOT)"],
+    select = ["--select-class=com.legend.exec.ServerPoolPostgresTest"],
+    runtime_deps = [":drivers"],
+    target_compatible_with = EMBEDDED_POSTGRES_COMPATIBLE,
+    deps = [
+        ":core",
+        # lite's own query on Postgres's backend, run as the server runs it (testing/Lean)
+        ":test_backends",
+        ":test_cases",
+        "//testing",
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",
     ],
     visibility = ["//gates:__pkg__"],

@@ -39,7 +39,7 @@ class KeptSessionTurnTest {
 
     /** Six requests asking one after another, each holding its turn longer than a waiter's 100 ms between reads of its
      *  control (which, with a timed {@code tryLock}, sent a waiter to the back each time it woke), are served in the
-     *  order they asked. */
+     *  order they asked. None names a wait before busy (D13: its door's to say), so each waits its turn. */
     @Test
     void requestsAreServedInTheOrderTheyAsked() throws Exception {
         try (Connection c = TestBackends.platform().open()) {
@@ -67,6 +67,45 @@ class KeptSessionTurnTest {
                 assertFalse(t.isAlive(), t.getName() + " was served");
             }
             assertEquals(List.of(0, 1, 2, 3, 4, 5), served);
+        }
+    }
+
+    /** A request that waits for its turn past the wait before busy its door named gives up its place and is answered
+     *  busy, told to ask again after the same wait (the serving path's D13); the one behind it, whose door named
+     *  none, keeps its place and waits past that long, and is served once the turn is let go. */
+    @Test
+    void aRequestWaitingPastTheBusyWaitIsAnsweredBusy_andTheNextKeepsItsPlace() throws Exception {
+        java.time.Duration busy = java.time.Duration.ofMillis(300);
+        try (Connection c = TestBackends.platform().open()) {
+            Sessions.Session owner = Sessions.owned(c);
+            CompletableFuture<Throwable> refused;
+            CompletableFuture<Throwable> next;
+            try (Sessions.Session first = Sessions.locked(owner)) {
+                long asked = System.nanoTime();
+                refused = CompletableFuture.supplyAsync(() -> {
+                    try (var serving = com.legend.base.RunScope.serving(
+                            new com.legend.base.RunControl().busyAfter(busy));
+                            Sessions.Session t = Sessions.locked(owner)) {
+                        return null;
+                    } catch (Throwable t) {
+                        return t;
+                    }
+                });
+                Throwable met = refused.get(10, TimeUnit.SECONDS);
+                long waited = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - asked);
+                assertTrue(met instanceof com.legend.error.Busy b && b.retryAfter().equals(busy), String.valueOf(met));
+                assertTrue(waited >= busy.toMillis(), "refused once it had waited the wait before busy: " + waited);
+                next = CompletableFuture.supplyAsync(() -> {
+                    try (Sessions.Session t = Sessions.locked(owner)) {
+                        return null;
+                    } catch (Throwable t) {
+                        return t;
+                    }
+                });
+                Thread.sleep(busy.toMillis() + 200);
+                assertFalse(next.isDone(), "the next, naming no wait before busy, waits for the first's turn");
+            }
+            assertNull(next.get(10, TimeUnit.SECONDS), "served once the turn is let go");
         }
     }
 

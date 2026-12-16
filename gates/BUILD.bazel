@@ -94,6 +94,8 @@ test_suite(
         # //core:duckdb_load_test went with DuckDB's Appender (A2, 2026-11-10: the model's data is statements in the
         # plan, docs/DATA_DELIVERY_DESIGN_2026_11_10.md)
         "//core:section_grammar_registry_test",
+        # a server database's pool on the embedded Postgres 16 (the serving path's step 6, pooling, 2026-12-13)
+        "//core:server_pool_postgres_test",
         # the #SQL{}# island's cases on the embedded Postgres 16: Postgres's own answers, and the islands through the
         # Postgres dialect
         "//core:sql_island_postgres_test",

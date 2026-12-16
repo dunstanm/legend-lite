@@ -42,8 +42,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * package that waits there is seen only where its name is a spelling here, as the keyed store's build is since the
  * audit of PR #305); and it does not prove a critical section short, which its row's reason says and its reviewer
  * reads. A statement the database is working on is not a wait of this kind: the run's cancel bounds it
- * ({@code base.RunControl}). An open is not bounded at this layer: no connector sets a login or connect timeout yet
- * (the plan's phase 3 gives PostgreSQL's one), so a database that never answers its open holds the request.
+ * ({@code base.RunControl}). An open is bounded only where its connector says so: PostgreSQL's by its login timeout
+ * (10 s, since keeping); no other connector sets one yet, so another database that never answers its open holds the
+ * request.
  */
 @Tag("census")
 class OneWaitGuardTest {
@@ -83,8 +84,9 @@ class OneWaitGuardTest {
         p.put("acquire()", Pattern.compile("\\.\\s*(acquire|acquireUninterruptibly|tryAcquire)\\s*\\("));
         p.put("invokeAll()", Pattern.compile("\\.\\s*(invokeAll|invokeAny)\\s*\\("));
         // 2026-12-15, the audit of PR #305, must-fix 1: a call of another package that waits inside it. The keyed
-        // store's slow open (cache.HandleStore) makes a later caller for a key wait for the first's open in a
-        // CompletableFuture.join(), in a file this guard does not read, so its call is a spelling here.
+        // store's slow open (cache.HandleStore) made a later caller for a key wait for the first's open in a
+        // CompletableFuture.join(), in a file this guard does not read, so its call is a spelling here. Keeping
+        // (phase 3) deleted the store and its call; the spelling stays, so the call cannot come back unseen.
         p.put("the keyed store's build", Pattern.compile("\\.\\s*getOrOpenSlowly\\s*\\("));
         return p;
     }
@@ -110,27 +112,26 @@ class OneWaitGuardTest {
         // a waiter reads its run's control every 100 ms and ends got, busy, stopped or with the server's stop.
         r.put("core/src/main/java/com/legend/exec/Wait.java", row("the one place that waits",
                 "ReentrantLock", "Condition", "await", "lock()"));
+        // 2026-12-15, the serving path's phase 3 (keeping on the one wait): the keeper's own sweep thread sleeps a
+        // minute between sweeps. It is the server's thread and serves no request; a request's every wait for a kept
+        // file's holder, another request's make of a database or a pooled connection is exec.Wait's (the keeper names
+        // no lock, no condition and no future).
+        r.put("core/src/main/java/com/legend/exec/Keeper.java", row("the keeper's sweep thread, idle between sweeps:"
+                + " the server's own, no request's", "Thread.sleep"));
         // The rows below are 2026-12-15's too, the guard's first measure: what stood in exec, the server and the
-        // transport when the kept session's and the catalog's turns moved onto exec.Wait. Two are a request's wait
-        // with NO BOUND, and say so: PlanSessions' (another request's build of the same database) and
-        // LegendHttpServer's (the language server's).
-        //
-        // A KNOWN WAIT WITH NO BOUND, named (the audit of PR #305, must-fix 1, 2026-12-15): two requests need the
-        // same database, which is not made yet; the second waits for the first's make and its loads in the keyed
-        // store, and its deadline, its client going away and the server's stop do not end that wait. It is main's
-        // behaviour, unchanged here. The plan's phase 3 (keeping) moves the make onto exec.Wait and deletes the
-        // call, and this exact list then fails until the spelling leaves this row.
+        // transport when the kept session's and the catalog's turns moved onto exec.Wait. One is a request's wait
+        // with NO BOUND, and says so: LegendHttpServer's (the language server's). PlanSessions' second, another
+        // request's build of the same database in the keyed store (the audit of PR #305, must-fix 1), left this
+        // row on 2026-12-15 with keeping: the make is the keeper's, a wait of exec.Wait, and the call is deleted.
         r.put("core/src/main/java/com/legend/exec/PlanSessions.java", row("a run's own session's loads, once, under a"
                 + " monitor: the object is made for one run (ProductRun, PlanSessions.acquired) and no other request"
-                + " reaches it. The keyed store's build: UNBOUNDED, a request waits for another request's make of the"
-                + " same database, and no run's control reaches it until keeping moves it onto exec.Wait",
-                "synchronized", "the keyed store's build"));
+                + " reaches it", "synchronized"));
         r.put("core/src/main/java/com/legend/exec/SessionState.java", row("a session's notes, read and written: field"
                 + " reads and writes, nothing called that blocks", "synchronized"));
         r.put("core/src/main/java/com/legend/exec/Sessions.java", row("a session's first open and its close: entered"
                 + " by the run that holds the session (the kept session's by its turn's holder, which waited in"
-                + " exec.Wait); the open beneath runs under the monitor and no connector bounds it yet (no login or"
-                + " connect timeout is set at this layer)", "synchronized"));
+                + " exec.Wait); the open beneath runs under the monitor, bounded where its connector says so"
+                + " (PostgreSQL's login timeout, 10 s) and by nothing for the others yet", "synchronized"));
         r.put("core/src/main/java/com/legend/exec/SystemDatabase.java", row("the process's catalog, registered: a"
                 + " map read and written, the session made lazily and opened outside it, in the catalog's turn"
                 + " (exec.Wait)", "synchronized"));

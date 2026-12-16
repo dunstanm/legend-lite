@@ -18,8 +18,9 @@ public final class ConnectionResolver {
     }
 
     // The Lease (docs/CONNECTION_LEASE_DESIGN_2026_09_09.md) left 2026-10-30 (D70, the seam's step A): a session the
-    // store owns is handed out as a non-closing VIEW (Sessions.view: releasing it closes nothing, HandleStore owns it
-    // for the life of the process because evicting it would silently drop its tables), every other arm is an OWNED
+    // store owns is handed out as a non-closing VIEW (Sessions.view: releasing it closes nothing, the one keeper owns it
+    // -- HandleStore until 2026-12-13, for the life of the process; now exec.Keeper, closed when idle and made again
+    // from its loads, PR #276's step 6), every other arm is an OWNED
     // session that closes its connection (before leases nobody closed them: 25 calls, 25 file descriptors, measured
     // by ConnectionLeaseTest). The contract is the same -- callers always close -- and the seam's session carries it.
 

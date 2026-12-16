@@ -99,7 +99,11 @@ final class ArrowScorecardTimingTest {
         }
         card.put("arrow.first_byte_x100", ArrowScorecardTest.median(share));
 
-        // the reference: the raw JDBC read of the same rows, a getter per cell (the median of five)
+        // the reference: the raw JDBC read of the same rows, a getter per cell (the median of five). The server keeps
+        // the file open read-only between requests (the serving path's D27), and the driver refuses a connection in
+        // another mode beside it: let it go first, so the reference opens the file as it always has (the round 9
+        // audit of PR #276, must-fix 2)
+        com.legend.exec.Sessions.releaseKeptFiles();
         long[] raw = new long[5];
         for (int i = 0; i < raw.length; i++) {
             raw[i] = rawRead(database);
