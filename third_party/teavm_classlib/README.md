@@ -41,7 +41,10 @@ compare with the JDK's behaviour; their inputs are generated, not taken from Ope
 
 - `:tests` (JVM): `ExactDecimal` against the JDK -- random bits, every power of two, decimals as people write them,
   random decimals of up to 25 digits, the decimals exactly halfway between neighbours and a hair either side, the
-  specification's grammar with its edge cases, `BigDecimal.doubleValue`/`floatValue` -- and the corrected `TBigDecimal`
+  specification's grammar with its edge cases, `BigDecimal.doubleValue`/`floatValue`; its constant-time route for
+  writing (`scaled`, 2026-12-15) against its exact one, value by value, with what it refuses counted (the least
+  subnormals alone; 500 million random doubles ran against the JDK without a difference before it landed) -- and the
+  corrected `TBigDecimal`
   (plain Java, so it runs on the JVM) against `java.math.BigDecimal`: precision and rounding to a precision, both
   divisions, `equals`, the conversions, at every long extreme and each digit count's edge. Before landing, the same
   comparison ran three times at nine million values per family without a difference
