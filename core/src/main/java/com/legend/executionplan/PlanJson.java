@@ -1712,6 +1712,11 @@ public final class PlanJson {
             }
 
             @Override
+            public long whole(String key) {
+                return o.getLong(key);
+            }
+
+            @Override
             public boolean bool(String key) {
                 return o.getBool(key);
             }

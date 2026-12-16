@@ -283,7 +283,11 @@ class CoreContractLedgerTest {
     // claude/c07-wip-z7trsb, which replaces item 24's "net doors unchanged"): the test planner's reading of a seed's raw
     // text into the tree -- setup.CsvSeed$Step$Sql#writtenFor and CsvSeed$Step$Values#<init> in; PlanStyle#withWriters
     // out, the plan style's writers deleted
-    static final int TEST_ONLY_DOORS = 255;
+    // 255 -> 254 (2026-12-15, the serving path's phase 5, the one batch; a shrink): Batch#row is no door for the
+    // tests alone -- exec reads a keyed plan's keys from batches by it (PlanRunner.keyedOn), the reader a row at a
+    // time deleted. Count 9 holds at 1395: Batcher#row, Batcher#start and the batcher's three-argument
+    // constructor out; Batcher#batch, Batch#of and the two-argument constructor in
+    static final int TEST_ONLY_DOORS = 254;
 
     static final Set<String> MACHINERY_PACKAGES = Set.of("com.legend.testplan", "com.legend.testexec",
             "com.legend.testexecutionplan", "com.legend.test", "com.legend.testdoor", "com.legend.probe");

@@ -3,7 +3,7 @@ package com.legend.warehouse.server;
 import com.legend.base.Nullable;
 import com.legend.warehouse.server.duck.Conn;
 import com.legend.warehouse.server.duck.Database;
-import com.legend.warehouse.server.duck.DuckException;
+import com.legend.duckdb.DuckException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

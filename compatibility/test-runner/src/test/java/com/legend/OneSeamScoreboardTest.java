@@ -1112,9 +1112,24 @@ class OneSeamScoreboardTest {
             // request. The JDK's server made this call unseen until step 0; it is written since as a call of
             // Transport.Handler, which the server answers with a class of its own (LegendHttpServer$Entry) and not a
             // method reference, so that it is read here
-            "com.legend.server.LegendHttpServer$Routes <- com.legend.server.JdkHttpTransport#<init>"
+            // (2026-12-12, the serving path's step 2: the caller is the Jetty module's handler, JettyTransport$Routes,
+            // since JdkHttpTransport is deleted; the row is the same call from its new writer)
+            "com.legend.server.LegendHttpServer$Routes <- com.legend.server.jetty.JettyTransport$Routes#handle"
                     + " -> com.legend.server.Transport$Handler.handle,"
-                    + " entering com.legend.server.LegendHttpServer$Entry#handle");
+                    + " entering com.legend.server.LegendHttpServer$Entry#handle",
+            // 2026-12-12, the serving path's step 2 (the user, "1 - option a"): the transport's module starts the
+            // server. The JVM made this call, into LegendHttpServer.main, unseen until step 2; the module's main
+            // makes it since, into the core's entry, LegendHttpServer.launch. One row for each hook type launch
+            // reaches: which doors a server serves (Mount, MountProvider) and their routes (Routes)
+            "com.legend.server.LegendHttpServer$Mount <- com.legend.server.jetty.Main#main"
+                    + " -> com.legend.server.LegendHttpServer.launch,"
+                    + " entering com.legend.server.LegendHttpServer#launch",
+            "com.legend.server.LegendHttpServer$Routes <- com.legend.server.jetty.Main#main"
+                    + " -> com.legend.server.LegendHttpServer.launch,"
+                    + " entering com.legend.server.LegendHttpServer#launch",
+            "com.legend.server.MountProvider <- com.legend.server.jetty.Main#main"
+                    + " -> com.legend.server.LegendHttpServer.launch,"
+                    + " entering com.legend.server.LegendHttpServer#launch");
 
     /** What is wrong with the door's entries: each pinned row no call matched, and each that is no call from the
      *  product into a door's own class; empty when the list is exact. */
@@ -1647,9 +1662,17 @@ class OneSeamScoreboardTest {
             Map.entry("com.legend.error.ErrorRecord$Words", c(15, 15, 15, 0, 15, 0, 0)),
             // 44 -> 42 (2026-12-06, PlanStyle deleted, the user's "agree on b - lets delete the code"; a shrink): the
             // styled overloads of Execution#run and #runOnProjectDatabases, each a caller of the writer, deleted
-            Map.entry("com.legend.result.ResultSink", c(42, 42, 42, 0, 42, 0, 0)),
-            Map.entry("com.legend.server.LegendHttpServer$Mount", c(1, 1, 1, 0, 0, 1, 2)),
-            Map.entry("com.legend.server.LegendHttpServer$Routes", c(3, 3, 3, 0, 0, 3, 2)),
+            // 42 -> 38 (2026-12-15, the serving path's phase 5, the one batch; a shrink): the reader a row at a
+            // time is deleted (Statements.Cells, Batcher#row: the plan's 5.4), so exec's readers and the test
+            // runner's host side hand whole batches to Batcher#batch, and a batcher starts itself at its first
+            // batch or its end -- the callers of Batcher#row and of Batcher#start outside HostRows are gone
+            Map.entry("com.legend.result.ResultSink", c(38, 38, 38, 0, 38, 0, 0)),
+            // ways in 2 -> 1, both rows (2026-12-12, the serving path's step 2): the edge's own main is deleted, and
+            // with it its call of LegendHttpServer.serve; a server is started by the transport's module, whose call
+            // of LegendHttpServer.launch is one of the door's named entries (DOOR_ENTRIES; the user, 2026-12-12,
+            // "1 - option a"), so no counted way in. The one left is the edge's loopback server
+            Map.entry("com.legend.server.LegendHttpServer$Mount", c(1, 1, 1, 0, 0, 1, 1)),
+            Map.entry("com.legend.server.LegendHttpServer$Routes", c(3, 3, 3, 0, 0, 3, 1)),
             Map.entry("com.legend.server.LiteV1Api$Models", c(7, 7, 7, 1, 0, 3, 3)),
             Map.entry("com.legend.server.LiteV1Api$Runner", c(0, 0, 0, 0, 0, 0, 0)),
             Map.entry("com.legend.server.LiteV1Planning$Runner", c(2, 2, 2, 1, 0, 0, 0)),
@@ -1673,11 +1696,14 @@ class OneSeamScoreboardTest {
     // at the measured value is no raise; from here each pin moves up only on the user's word
     // 2026-12-06, PlanStyle deleted (the user's "agree on b - lets delete the code"; a shrink): ruled 166 -> 164, raw
     // 320 -> 318, method level 317 -> 315, layer 257 -> 255 -- ResultSink's two callers, the styled Execution overloads
-    static final int RULED_TOTAL = 164;
-    static final int RAW_TOTAL = 318;
-    static final int METHOD_TOTAL = 315;
+    // 2026-12-15, the serving path's phase 5, the one batch (a shrink): ruled 164 -> 160, raw 318 -> 314, method
+    // level 315 -> 311, layer 255 -> 251 -- ResultSink's four callers through Batcher#row and Batcher#start, gone
+    // with the reader a row at a time (the plan's 5.4)
+    static final int RULED_TOTAL = 160;
+    static final int RAW_TOTAL = 314;
+    static final int METHOD_TOTAL = 311;
     static final int COUNTED_TOTAL = 23;
-    static final int LAYER_TOTAL = 255;
+    static final int LAYER_TOTAL = 251;
 
     /** M2's chain ends: every method where a wrapper's chain ends (the raw view), a label in effect. */
     static final Set<String> CHAIN_ENDS = Set.of(
@@ -1713,8 +1739,13 @@ class OneSeamScoreboardTest {
             "com.legend.exec.ProgramRunner$Through#batch",
             "com.legend.exec.ProgramRunner$Through#columns",
             "com.legend.exec.ProgramRunner$Through#end",
+            // Batcher#row -> Batcher#batch (2026-12-15, the serving path's phase 5): the same end under the name
+            // the signed plan gives it -- 5.4 deletes "Batcher's row", and the batcher's one void method that
+            // hands ResultSink.batch is now batch(Batch). One end out, one in, no end added; put to the user
+            // with the phase's PR, as a new end is theirs to rule, and ruled: the user, 2026-12-15, "Everything
+            // else is fine" (the serving path's plan, section 4b, "The batch's guard")
+            "com.legend.result.Batcher#batch",
             "com.legend.result.Batcher#end",
-            "com.legend.result.Batcher#row",
             "com.legend.result.Batcher#start",
             "com.legend.server.LiteV1Api#operate",
             "com.legend.server.LiteV1Api#route",
@@ -1751,7 +1782,13 @@ class OneSeamScoreboardTest {
             // the rows' history before it is the guard's branch's (claude/build-guard-f4703r, build-5.md), the
             // changes on main in docs/records/build-guard-pin-2026-12-06/BUILD.md
             Map.entry("AFTER_INLINING", 0),
-            Map.entry("DOOR_INPUT", 5),
+            // 5 -> 4 (2026-12-12, the serving path's step 2). The way in that went is the edge's own main
+            // (EdgeServer#main -> LegendHttpServer.serve), deleted: one module starts every server. What starts it
+            // now, the module's main calling LegendHttpServer.launch, is the door's named entry and no counted way
+            // in (DOOR_ENTRIES). The raw total did not fall with it, so this is a drop the entry's label decides, the
+            // user's word: "1 - option a", 2026-12-12, of the option put to them (the calls by which a server is
+            // started and handed each request are the door's entry, listed by name, every other call still counted)
+            Map.entry("DOOR_INPUT", 4),
             Map.entry("HARNESS", 9));
 
     /** M4: the "what am I" methods of the hook types, at the raw level (target: none but the edition rows' own, the

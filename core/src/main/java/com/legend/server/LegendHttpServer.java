@@ -16,8 +16,8 @@ import java.util.regex.Pattern;
  *
  * <p>Its routes speak a contract of the server's own ({@link Exchange}) and name no HTTP server (the serving path's
  * step 0, docs/designs/2026-12-11-serving-path.md, signed off by the user 2026-12-12); what carries them is a
- * {@link Transport}: the JDK's built-in server ({@code JdkHttpTransport}, no external dependencies) until the
- * design's step 2.
+ * {@link Transport}, which the core does not name: the shipped one is Jetty's core, in a module of its own that holds
+ * the server's {@code main} (the design's step 2, 2026-12-12; the JDK's built-in server until then).
  *
  * Endpoints (lite's own; phase D's D1.0b, 2026-11-12: legend-engine's routes are the edge's, a {@link Mount} the
  * shipped server mounts only when configured -- {@code --engine legend-engine}, a {@link MountProvider} found by
@@ -49,10 +49,14 @@ public class LegendHttpServer {
     private final @com.legend.base.Nullable SavedQueries queryStore;
     /** DataCube's saved pages, beside the queries ({@code DIR/dataCube}; the program's B6), or null. */
     private final @com.legend.base.Nullable SavedCubes cubeStore;
-    /** The product door with its run's parameter values, its file: sources fenced to the folders the server's startup
-     *  settings name, none when they name none ({@link #sources}; the user's ruling of 2026-11-10): {@code query/run}'s
-     *  ({@link LiteV1Planning#queryRun}; the edge program's H7 and lite's API v1, 2026-11-17). */
-    private final LiteV1Planning.Runner liteRunner;
+    /** The folders the server's startup settings name, to which {@code query/run}'s file: sources are fenced, none
+     *  when they name none ({@link #sources}; the user's ruling of 2026-11-10): each request's runner is made from them
+     *  with the request's run control ({@link LiteV1Planning#queryRun}; the edge program's H7 and lite's API v1,
+     *  2026-11-17; the serving path's step 3). */
+    private final String liteSources;
+
+    /** How long a request at lite's own door waits for a database other requests hold before it is answered busy. */
+    private final java.time.Duration busyWait;
     /**
      * A module of routes the server mounts beside lite's own (phase D's D1.0b, 2026-11-12): everything under its
      * {@link #prefix}, answered by {@link #answer}. Lite's own server mounts none; the shipped binary's root, the edge's
@@ -80,69 +84,65 @@ public class LegendHttpServer {
             @com.legend.base.Nullable SavedCubes cubeStore) {
     }
 
+    /**
+     * What a mount hands the server, plain data: its {@code modules}, and {@code runs}, the paths under them whose
+     * routes run a query on a database (a request's decoded path starts with one). The server hands the paths on to
+     * its transport, which bounds how many such requests are inside at once ({@link Transport.Binder},
+     * {@link Transport.Limits#queries}: the serving path's step 2, 2026-12-12); nothing else reads them, and no route
+     * is chosen by them.
+     */
+    public record Mounted(List<Routes> modules, List<String> runs) {
+        public Mounted {
+            modules = List.copyOf(modules);
+            runs = List.copyOf(runs);
+        }
+    }
+
     /** The modules a server mounts, made from its {@link Context}. */
     @FunctionalInterface
     public interface Mount {
-        List<Routes> routes(Context context);
+        Mounted routes(Context context);
     }
 
     /** Lite's own server: no module beside its own routes. */
-    public static final Mount LITE = context -> List.of();
+    public static final Mount LITE = context -> new Mounted(List.of(), List.of());
 
-    /** On the loopback interface, loopback origins only: the development server, reading no file: source. */
-    public LegendHttpServer(int port) throws IOException {
-        this(port, java.net.InetAddress.getLoopbackAddress(), Origins.LOOPBACK, null);
-    }
+    /** Lite's own routes that run a query on a database ({@link Mounted#runs}'s meaning): {@code query/run}. */
+    static final List<String> RUNS = List.of("/api/lite/v1/query/run");
 
-    /** {@code queryStore}: the directory {@code --query-store DIR} names -- the saved queries in it, DataCube's saved
-     *  pages in its {@code dataCube} -- or null, every call of the store's then refused. No file: source is read. */
-    public LegendHttpServer(int port, java.net.InetAddress bind, Origins origins,
-            java.nio.file.@com.legend.base.Nullable Path queryStore) throws IOException {
-        this(port, bind, origins, queryStore, NO_SOURCES);
-    }
-
-    /** {@link #LegendHttpServer(int, java.net.InetAddress, Origins, java.nio.file.Path)}, its file: sources read from
-     *  the folders {@code sources} names ({@link #sources}: {@code any}, {@code none}, or folders separated by the
-     *  platform's path separator). */
-    public LegendHttpServer(int port, java.net.InetAddress bind, Origins origins,
-            java.nio.file.@com.legend.base.Nullable Path queryStore, String sources) throws IOException {
-        this(port, bind, origins, queryStore, sources, LITE);
-    }
-
-    /** {@link #LegendHttpServer(int, java.net.InetAddress, Origins, java.nio.file.Path, String)} with {@code mount}'s
-     *  modules beside lite's own routes. */
-    public LegendHttpServer(int port, java.net.InetAddress bind, Origins origins,
-            java.nio.file.@com.legend.base.Nullable Path queryStore, String sources, Mount mount) throws IOException {
-        this(port, bind, origins, queryStore, sources, mount, WriteStall.DEFAULT);
-    }
-
-    /** {@link #LegendHttpServer(int, java.net.InetAddress, Origins, java.nio.file.Path, String, Mount)}, a streamed
-     *  answer cut once its client has accepted no bytes for {@code writeStall} ({@code --write-stall SECONDS};
-     *  {@link WriteStall}). Carried by the JDK's own server on {@code port} of {@code bind}. */
-    public LegendHttpServer(int port, java.net.InetAddress bind, Origins origins,
-            java.nio.file.@com.legend.base.Nullable Path queryStore, String sources, Mount mount,
-            java.time.Duration writeStall) throws IOException {
-        this(origins, queryStore, sources, mount, jdk(bind, port, new WriteStall(writeStall)));
-    }
-
-    /** The JDK's own server on {@code port} of {@code bind}, as a server's transport. */
-    private static Transport.Binder jdk(java.net.InetAddress bind, int port, WriteStall stall) {
-        return routes -> new JdkHttpTransport(bind, port, stall, routes);
-    }
+    /** The paths answered whatever is inside, under no limit of the transport's ({@link Transport.Binder}): health,
+     *  which whoever watches the server asks while every turn is taken (the serving path's step 2, D4). */
+    static final List<String> ALWAYS = List.of("/health");
 
     /**
-     * The server's routes, carried by the transport {@code transport} binds for them (the serving path's step 0): the
-     * one constructor every other reaches, and the one that names no HTTP server. The transport is bound where the
-     * JDK's server was created until step 0, after the settings are checked and before the routes are made, so what
-     * refuses a start, and in which order, is as it was.
+     * The server's routes, carried by the transport {@code transport} binds for them: the one constructor, and it
+     * names no HTTP server (the serving path's step 0; since step 2, 2026-12-12, the core holds no transport at all,
+     * and the constructors that took a port are gone with the JDK's server). {@code queryStore}: the directory
+     * {@code --query-store DIR} names -- the saved queries in it, DataCube's saved pages in its {@code dataCube} --
+     * or null, every call of the store's then refused. {@code sources}: the folders a model's file: sources may read
+     * ({@link #sources}: {@code any}, {@code none}, or folders separated by the platform's path separator).
+     * {@code mount}'s modules are served beside lite's own routes.
+     *
+     * <p>The settings are checked first, so a folder that is none refuses the start before anything is made. The
+     * transport is bound last, once the routes and the mount's modules are made, because it is handed the paths that
+     * run a query ({@link Mounted#runs}); until step 2 it was bound before the stores were opened.
+     *
+     * <p>{@code busyWait}: how long a request at lite's own door waits for a database other requests hold before it
+     * is answered busy ({@code --busy-wait}, {@link #busyWait}; the serving path's D13). The wait is this door's
+     * alone: a mounted module's door names none, so legend-engine's requests wait their turn (the user's ruling of
+     * 2026-12-15).
      */
-    LegendHttpServer(Origins origins, java.nio.file.@com.legend.base.Nullable Path queryStore, String sources,
-            Mount mount, Transport.Binder transport) throws IOException {
+    public LegendHttpServer(Origins origins, java.nio.file.@com.legend.base.Nullable Path queryStore, String sources,
+            Mount mount, Transport.Binder transport, java.time.Duration busyWait) throws IOException {
         // the folders validated once, where the server starts: a folder that is none refuses the start, never every
         // query after it (the A delta audit's 5, 2026-11-11)
         validateSources(sources);
-        this.liteRunner = ConnectionResolver.liteRunner(sources);
-        this.transport = transport.bind(new Entry());
+        if (busyWait.isNegative() || busyWait.compareTo(LONGEST_BUSY_WAIT) > 0) {
+            throw new IllegalArgumentException("--busy-wait must be from 0 to " + LONGEST_BUSY_WAIT.toSeconds()
+                    + ", not " + busyWait);
+        }
+        this.busyWait = busyWait;
+        this.liteSources = sources;
         this.lspServer = new PureLspServer();
         this.origins = origins;
         this.queryStore = queryStore == null ? null
@@ -150,9 +150,35 @@ public class LegendHttpServer {
         this.cubeStore = queryStore == null ? null
                 : new SavedCubes(new FileCubeRecords(queryStore.resolve("dataCube")), System::currentTimeMillis);
         setupRoutes();
-        for (Routes module : mount.routes(new Context(sources, this.queryStore, this.cubeStore))) {
+        Mounted mounted = mount.routes(new Context(sources, this.queryStore, this.cubeStore));
+        for (Routes module : mounted.modules()) {
             route(module.prefix(), new ModuleHandler(module));
         }
+        List<String> runs = new java.util.ArrayList<>(RUNS);
+        runs.addAll(mounted.runs());
+        this.transport = transport.bind(new Entry(), List.copyOf(runs), ALWAYS);
+    }
+
+    /** The wait before busy where the settings name none: a second (the serving path's D13; a setting since the
+     *  user's ruling of 2026-12-15). */
+    public static final java.time.Duration BUSY_WAIT = java.time.Duration.ofSeconds(1);
+
+    /** No wait before busy is longer than this. */
+    static final java.time.Duration LONGEST_BUSY_WAIT = java.time.Duration.ofHours(1);
+
+    /** {@code --busy-wait SECONDS} as written on the command line, or {@link #BUSY_WAIT} where the settings name
+     *  none (null): a whole number of seconds from 0, a request for a database in use refused at once, to 3600; any
+     *  other is refused by name, where the server is made. */
+    static java.time.Duration busyWait(@com.legend.base.Nullable String named) {
+        if (named == null) {
+            return BUSY_WAIT;
+        }
+        String text = named.strip();
+        if (!text.matches("[+]?[0-9]{1,4}") || Long.parseLong(text) > LONGEST_BUSY_WAIT.toSeconds()) {
+            throw new IllegalArgumentException("--busy-wait takes a whole number of seconds from 0 to "
+                    + LONGEST_BUSY_WAIT.toSeconds() + ", not " + named);
+        }
+        return java.time.Duration.ofSeconds(Long.parseLong(text));
     }
 
     /**
@@ -266,7 +292,7 @@ public class LegendHttpServer {
         // lite's own API, v1 (lite's API v1 spec §2, 2026-11-17): one POST per operation, /api/lite/v1/<operation>
         // (LiteV1Api.route); legend-engine's pure/v1 routes are the edge's module, mounted by the shipped binary's root
         // (phase D's D1.0b, 2026-11-12; spec §6)
-        route("/api/lite/v1/", new LiteHandler(liteRunner));
+        route("/api/lite/v1/", new LiteHandler(liteSources, busyWait));
         // the saved queries and DataCube's saved pages at lite's own route, queries/ (spec §2 and §7: the same store and
         // the same records; the orchestrator's ruling of 2026-11-12: the store is the product's, legend-engine's
         // /api/pure/v1/query the edge's adapter over it)
@@ -449,8 +475,8 @@ public class LegendHttpServer {
     }
 
     /**
-     * An answer sent: a streamed one's body finished ({@link Streamed}), a held one ({@link LiteV1Api.Buffered}: an
-     * HTTP/1.0 client's) and any other in one piece. A streamed answer that failed is answered as its refusal while
+     * An answer sent: a streamed one's body finished ({@link Streamed}), a held one ({@link HeldWhole}: an HTTP/1.0
+     * client's) and any other in one piece. A streamed answer that failed is answered as its refusal while
      * none of its body has gone, and cut short once some has: the handler throws with its body's stream open, which the
      * transport answers by ending the connection with no end of the body sent ({@link Exchange}; the JDK's server: no
      * terminal chunk, sun.net.httpserver.ServerImpl.Exchange#run), so no HTTP/1.1 client takes the part for the whole
@@ -461,7 +487,7 @@ public class LegendHttpServer {
      */
     static void respond(Exchange exchange, LiteV1Api.Answer answer, LiteV1Api.Response response)
             throws IOException {
-        if (response instanceof LiteV1Api.Buffered whole) {
+        if (response instanceof HeldWhole whole) {
             sendWhole(exchange, whole.answer(answer));
             return;
         }
@@ -492,6 +518,34 @@ public class LegendHttpServer {
         sendResponse(exchange, answer.status(), answer.body(), answer.contentType());
     }
 
+    /** An HTTP/1.0 client's answer, held whole ({@link Streamed#of}): its body a {@link LiteV1Api.Buffered}'s, sent
+     *  with its length; its run's control the exchange's, as a streamed answer's (the serving path's D29: both doors
+     *  ask a run's control of the response they are handed). */
+    static final class HeldWhole extends LiteV1Api.Response {
+        private final Exchange exchange;
+        private final LiteV1Api.Buffered whole = new LiteV1Api.Buffered();
+
+        HeldWhole(Exchange exchange) {
+            this.exchange = exchange;
+        }
+
+        /** {@inheritDoc} The exchange's ({@link Exchange#runControl}), begun at the first ask. */
+        @Override
+        public com.legend.base.RunControl control() {
+            return exchange.runControl();
+        }
+
+        @Override
+        public OutputStream open(String contentType, java.util.Map<String, String> headers) {
+            return whole.open(contentType, headers);
+        }
+
+        /** {@code routed} with the body held here, as {@link LiteV1Api.Buffered#answer} answers it. */
+        LiteV1Api.Answer answer(LiteV1Api.Answer routed) {
+            return whole.answer(routed);
+        }
+    }
+
     /**
      * THE SERVER'S STREAMED RESPONSE (the Arrow data path's P0, docs/ARROW_DATA_PATH_PLAN_2026_12_06.md section 4,
      * 2026-12-07): the body held until {@link #HELD} bytes are written, then sent as the route writes it, chunked. A body
@@ -520,8 +574,13 @@ public class LegendHttpServer {
          * answer went before P0. The rule is the routes', whatever carries them ({@link Exchange#protocol}).
          */
         static LiteV1Api.Response of(Exchange exchange) {
-            return "HTTP/1.0".equalsIgnoreCase(exchange.protocol()) ? new LiteV1Api.Buffered()
-                    : new Streamed(exchange);
+            return "HTTP/1.0".equalsIgnoreCase(exchange.protocol()) ? new HeldWhole(exchange) : new Streamed(exchange);
+        }
+
+        /** {@inheritDoc} The exchange's ({@link Exchange#runControl}), begun at the first ask. */
+        @Override
+        public com.legend.base.RunControl control() {
+            return exchange.runControl();
         }
 
         @Override
@@ -546,6 +605,12 @@ public class LegendHttpServer {
 
         boolean committed() {
             return body != null && body.raw != null;
+        }
+
+        /** {@inheritDoc} Once the held bytes have gone ({@link #committed}). */
+        @Override
+        boolean sent() {
+            return committed();
         }
 
         /** The body ended: a text writer's last characters flushed into it, then what is held sent with its length,
@@ -639,10 +704,12 @@ public class LegendHttpServer {
      * lite's shape, kind {@code request}.
      */
     private static final class LiteHandler implements RouteHandler {
-        private final LiteV1Planning.Runner runner;
+        private final String sources;
+        private final java.time.Duration busyWait;
 
-        LiteHandler(LiteV1Planning.Runner runner) {
-            this.runner = runner;
+        LiteHandler(String sources, java.time.Duration busyWait) {
+            this.sources = sources;
+            this.busyWait = busyWait;
         }
 
         @Override
@@ -660,6 +727,12 @@ public class LegendHttpServer {
             // a streamed answer (query/run's, in Arrow and, since the serving path's step 5, in JSON) written to the
             // response as the run makes it
             LiteV1Api.Response response = Streamed.of(exchange);
+            // the request's run under the control its transport stops it by (the serving path's step 3), asked of
+            // its response when the run starts, after the body was read above: as legend-engine's door asks it (D29).
+            // This door also says how long its run waits for a database other requests hold before it is answered
+            // busy (D13, the user's ruling of 2026-12-15: the wait is the door's; legend-engine's names none)
+            LiteV1Planning.Runner runner = ConnectionResolver.liteRunner(sources,
+                    () -> response.control().busyAfter(busyWait));
             LiteV1Api.Answer answer = "POST".equals(exchange.method())
                     ? LiteV1Api.route(path, body, runner, LiteV1Api.Models.COMPILED, response)
                     : LiteV1Api.refuse(LiteV1Api.Kind.REQUEST, "lite's operations take POST, not "
@@ -783,7 +856,9 @@ public class LegendHttpServer {
     /** The server's command line, its {@code --help}. */
     static final String USAGE = """
             legend-lite server: [PORT] [--query-store DIR] [--sources DIR]... [--engine NAME] [--query-log FILE]
-                                [--write-stall SECONDS] [--help]
+                                [--write-stall SECONDS] [--keep-alive SECONDS] [--max-queries N] [--max-control N]
+                                [--max-body MIB] [--stop-wait SECONDS] [--run-deadline SECONDS]
+                                [--busy-wait SECONDS] [--duckdb-library FILE] [--help]
               PORT                the port to listen on (or $PORT; 8080 by default)
               --query-store DIR   the saved queries' directory (DataCube's saved pages in DIR/dataCube)
               --sources DIR       a folder a model's file: sources may read, repeatable (or $LEGEND_LITE_SOURCE_DIRS,
@@ -796,7 +871,49 @@ public class LegendHttpServer {
                                   in the file: a file the server makes is its owner's alone); none by default
               --write-stall SECONDS  cut a streamed answer whose client has accepted no bytes for SECONDS, so its run
                                   lets its database go (20 by default; more than 0 and less than 30; a stalled
-                                  client holds its database for about that long, and the requests behind it wait)
+                                  client holds its database for about that long, and the requests behind it wait);
+                                  a request whose body stops coming is failed after as long
+              --keep-alive SECONDS  close a connection that has had no request on it for SECONDS (75 by default,
+                                  more than a load balancer's usual 60, so the balancer closes it first; 1 to 3600);
+                                  a request whose first line or headers stop coming is closed after as long
+              --max-queries N     the most requests that run a query inside at once; one over it waits for a turn
+                                  (the machine's processors by default, 4 at least; on a database in this process
+                                  more than the processors finish no sooner and each holds memory; raise it where
+                                  queries run on another machine; 1 to 10000)
+              --max-control N     the most requests of every other route inside at once (compile, plan, the LSP,
+                                  the stores; the processors by default, 4 at least; 1 to 10000); /health is under
+                                  neither limit and always answers
+              --max-body MIB      the most a request's body may be, in MiB; one over it is refused, a 413 (64 by
+                                  default; 1 to 2047)
+              --stop-wait SECONDS how long a stop waits for the requests inside; after it (at once at 0) the runs
+                                  among them are stopped, their connections closed and a thread
+                                  still inside half a second later sent an interrupt; a wait that ran out is said
+                                  on standard error
+                                  (10 by default; 0 to 3600; a wait that ends early, every request done, leaves
+                                  nothing to stop)
+              --run-deadline SECONDS
+                                  how long a query's run may take, to its answer's last byte; after it the run is
+                                  stopped (on lite's door an answer not begun is a 504, on legend-engine's door its
+                                  500; one begun is cut). Such a run is also stopped when its client leaves, and
+                                  sooner where a connection it reaches declares a queryTimeOutInSeconds (from the
+                                  run's start, for the whole run). (600 by default; 1 to 86400)
+              --busy-wait SECONDS how long a request of lite's own API waits for a database kept open that other
+                                  requests hold (an in-memory database, or every connection of a server's pool)
+                                  before it is refused: a 503, kind busy, with Retry-After (1 by default; 0 to
+                                  3600, 0 refusing at once). A request at legend-engine's door is never refused so:
+                                  it waits its turn, until its run is stopped
+              --duckdb-library FILE
+                                  DuckDB's C library, through which the server reads every DuckDB database: the
+                                  native library DuckDB's JDBC jar carries for this platform
+                                  (libduckdb_java.so_linux_amd64 and its kin; `bazel run //core:server` names it).
+                                  None given, the file of that name beside the server's jar; with neither, a query on
+                                  DuckDB is refused by name
+            A DuckDB database file a connection names is kept open between requests, read-only while the server only
+            reads it, until no request has used it for 10 minutes, more than 64 databases are kept (the one unused
+            longest is let go first) or the process ends: while it is kept no other program can write it (one may
+            read it, except while the server writes it or a read it began during a write is open), and a file
+            replaced on disk is read as it was until it is let go. A file kept open has DuckDB's own memory limit,
+            not the share an in-memory database is given.
             Environment: LEGEND_LITE_BIND (the listen address, loopback by default), LEGEND_LITE_ALLOWED_ORIGINS (the
             pages beside loopback that may call it), LEGEND_LITE_SOURCE_DIRS (as
             --sources).""";
@@ -848,10 +965,12 @@ public class LegendHttpServer {
         return transport.port();
     }
 
-    /** THE SHIPPED SERVER'S ROOT (K2's server half, the user's ruling of 2026-11-18: "Product root, edge opt-in"): lite's
-     *  own server, started as {@link #serve} starts one, mounting beside lite's routes only the module its configuration
-     *  names ({@link #configured}): none by default. */
-    public static void main(String[] args) throws IOException {
+    /** THE SHIPPED SERVER'S ROOT, BUT ITS TRANSPORT (K2's server half, the user's ruling of 2026-11-18: "Product root,
+     *  edge opt-in"): lite's own server, started as {@link #serve} starts one, mounting beside lite's routes only the
+     *  module its configuration names ({@link #configured}): none by default. The shipped binary's {@code main} is
+     *  the transport module's ({@code com.legend.server.jetty.Main}, the serving path's step 2, 2026-12-12), which
+     *  calls this with its own {@code transport}: the core names none. */
+    public static void launch(String[] args, Transport.Maker transport) throws IOException {
         Mount mount;
         try {
             mount = configured(engineOf(args));
@@ -861,7 +980,7 @@ public class LegendHttpServer {
             System.exit(2);
             return;
         }
-        serve(args, mount);
+        serve(args, mount, transport);
     }
 
     /** The engine the startup settings name: {@code --engine NAME} of {@code args}, else none. */
@@ -897,9 +1016,10 @@ public class LegendHttpServer {
 
     /** A server started from the command line's {@code args} and the environment (the port, {@code --query-store DIR},
      *  {@code --sources DIR}..., {@code LEGEND_LITE_BIND}, {@code LEGEND_LITE_ALLOWED_ORIGINS},
-     *  {@code LEGEND_LITE_SOURCE_DIRS}), {@code mount}'s modules beside lite's own routes: lite's own main, and the
-     *  shipped binary's root, the edge's. */
-    public static void serve(String[] args, Mount mount) throws IOException {
+     *  {@code LEGEND_LITE_SOURCE_DIRS}), {@code mount}'s modules beside lite's own routes, carried by the transport
+     *  {@code transport} makes for the address, the port, the write stall and the limits the settings name
+     *  ({@link Transport.Limits}: each a flag, each default read from the machine). */
+    public static void serve(String[] args, Mount mount, Transport.Maker transport) throws IOException {
         int port = 8080;
         String envPort = System.getenv("PORT");
         if (envPort != null && !envPort.strip().isEmpty()) {
@@ -913,6 +1033,14 @@ public class LegendHttpServer {
         // a model's file: sources may read) [--help]
         java.nio.file.Path queryStore = null;
         String writeStall = null;
+        String keepAlive = null;
+        String maxQueries = null;
+        String maxControl = null;
+        String maxBody = null;
+        String stopWait = null;
+        String runDeadline = null;
+        String busyWait = null;
+        String library = null;
         for (int i = 0; i < args.length; i++) {
             if ("--help".equals(args[i]) || "-h".equals(args[i])) {
                 System.out.println(USAGE);
@@ -925,10 +1053,35 @@ public class LegendHttpServer {
             } else if ("--sources".equals(args[i]) && i + 1 < args.length) {
                 i++;   // read by sources(args, ...) below
             } else if ("--write-stall".equals(args[i]) && i + 1 < args.length) {
-                // how long a streamed answer's client may accept no bytes before it is cut (WriteStall; decision 10,
-                // accepted by the owner 2026-12-09); read where the server is made, a value that is no whole number
-                // of seconds from 1 to 29 refusing the start by name
+                // how long a streamed answer's client may accept no bytes before it is cut (Transport.Listen; decision
+                // 10, accepted by the owner 2026-12-09); read where the server is made, a value that is no whole
+                // number of seconds from 1 to 29 refusing the start by name
                 writeStall = args[++i];
+            } else if ("--keep-alive".equals(args[i]) && i + 1 < args.length) {
+                // how long a connection with no request on it is kept (Transport.Listen; the serving path's step 6),
+                // read as --write-stall is
+                keepAlive = args[++i];
+            } else if ("--max-queries".equals(args[i]) && i + 1 < args.length) {
+                // how much the transport takes in at once (Transport.Limits; the serving path's step 2, D4): read
+                // where the server is made, as --write-stall is, a value out of its range refusing the start by name
+                maxQueries = args[++i];
+            } else if ("--max-control".equals(args[i]) && i + 1 < args.length) {
+                maxControl = args[++i];
+            } else if ("--max-body".equals(args[i]) && i + 1 < args.length) {
+                maxBody = args[++i];
+            } else if ("--stop-wait".equals(args[i]) && i + 1 < args.length) {
+                stopWait = args[++i];
+            } else if ("--run-deadline".equals(args[i]) && i + 1 < args.length) {
+                // a run's deadline (Transport.Limits; the serving path's step 3, D6), read as the other limits are
+                runDeadline = args[++i];
+            } else if ("--busy-wait".equals(args[i]) && i + 1 < args.length) {
+                // how long a request at lite's own door waits for a kept database in use before it is answered busy
+                // (the serving path's D13; a setting since the user's ruling of 2026-12-15), read as the limits are
+                busyWait = args[++i];
+            } else if ("--duckdb-library".equals(args[i]) && i + 1 < args.length) {
+                // the in-process database's C library (the serving path's step 8f, 2026-12-14): its connector loads it
+                // on the first session that needs it, from the file the property names
+                library = args[++i];
             } else if ("--query-log".equals(args[i]) && i + 1 < args.length) {
                 // the query log (step 9's S11, 2026-11-30): the planner's typed observer heard by the server, which
                 // owns the file; off unless named
@@ -946,6 +1099,13 @@ public class LegendHttpServer {
             }
         }
 
+        if (library != null) {
+            java.nio.file.Path file = java.nio.file.Path.of(library).toAbsolutePath();
+            if (!java.nio.file.Files.isRegularFile(file)) {
+                throw new IllegalArgumentException("--duckdb-library " + library + ": no such file");
+            }
+            System.setProperty("legend.duckdb.library", file.toString());
+        }
         String bind = System.getenv("LEGEND_LITE_BIND");
         java.net.InetAddress address = bind == null || bind.strip().isEmpty()
                 ? java.net.InetAddress.getLoopbackAddress()
@@ -960,18 +1120,33 @@ public class LegendHttpServer {
                     + " file).");
         }
         LegendHttpServer server;
+        Transport.Limits limits;
+        java.time.Duration busy;
         try {
-            server = new LegendHttpServer(port, address,
-                    Origins.fromEnv(System.getenv("LEGEND_LITE_ALLOWED_ORIGINS")), queryStore, sources, mount,
-                    WriteStall.of(writeStall));
+            limits = Transport.Limits.named(maxQueries, maxControl, maxBody, stopWait, runDeadline);
+            busy = busyWait(busyWait);
+            server = new LegendHttpServer(Origins.fromEnv(System.getenv("LEGEND_LITE_ALLOWED_ORIGINS")), queryStore,
+                    sources, mount,
+                    transport.at(new Transport.Listen(address, port, Transport.Listen.stall(writeStall),
+                            Transport.Listen.keepAlive(keepAlive), limits)), busy);
         } catch (IllegalArgumentException refused) {
-            // a startup setting that names no folder, or a --write-stall that is no whole number of seconds from 1 to
-            // 29: refused by name, the server not started
+            // a startup setting that names no folder, a --write-stall that is no whole number of seconds from 1 to
+            // 29, a --keep-alive out of its range, a limit out of its range, or a --busy-wait out of its: refused by
+            // name, the server not started
             System.err.println("ERROR: " + refused.getMessage());
             System.exit(2);
             return;
         }
+        // the in-process databases' memory shared as many ways as queries run at once (a budget per engine, step 6)
+        com.legend.base.EngineShare.set(limits.queries());
         server.start();
+        // what is in force, said once: each default is read from this machine (Transport.Limits)
+        // (a DuckDB file kept open is opened with its access mode alone, so its engine keeps DuckDB's own limit: the
+        // audit of layer 4, 2026-12-15; a bound on what kept databases hold together is a named follow-up)
+        System.out.println("Limits: " + limits.said() + "; each in-memory database 1/" + limits.queries()
+                + " of the memory one would take alone (a DuckDB file kept open keeps DuckDB's own limit); lite's"
+                + " API answers busy after " + busy.toSeconds() + " s of waiting for a kept database in use"
+                + " (--busy-wait)");
 
         System.out.println();
         System.out.println("======================================");

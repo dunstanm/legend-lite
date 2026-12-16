@@ -3,19 +3,16 @@
 
 package com.legend.sql.dialect;
 
+import com.legend.exec.Sessions;
 import com.legend.sql.SqlAgg;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
 import com.legend.sql.SqlQuery;
 import com.legend.sql.SqlSelect;
 import com.legend.sql.SqlSource;
+import com.legend.testbackend.Fixture;
 import org.junit.jupiter.api.Test;
 
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -85,7 +82,7 @@ class SelectLayersTest {
     }
 
     @Test
-    void twoWordsIdenticalWindowsAreOneWindowAtTheLowestLevel() throws SQLException {
+    void twoWordsIdenticalWindowsAreOneWindowAtTheLowestLevel() {
         SqlQuery out = new SelectLayers(java.util.function.UnaryOperator.identity()).rewriteRoot(twoWords());
         List<SqlSelect> levels = levels(out);
         assertEquals(2, levels.size(), "the mean at the first level, the double and the mean read at the second");
@@ -99,7 +96,7 @@ class SelectLayersTest {
     }
 
     @Test
-    void aRankingFunctionsArgumentsAreItsReads() throws SQLException {
+    void aRankingFunctionsArgumentsAreItsReads() {
         // LAG's arguments are no child of its window's (a ranking function is no expression): read as any value's,
         // the lag one level above the mean its argument doubles
         SqlSelect l1 = level(PRICES, as(col("t0", "SYMBOL"), "SYMBOL"), as(col("t0", "DAY"), "DAY"),
@@ -119,7 +116,7 @@ class SelectLayersTest {
     }
 
     @Test
-    void aColumnOfTheSourceIsCarriedUpToItsReaders() throws SQLException {
+    void aColumnOfTheSourceIsCarriedUpToItsReaders() {
         // the bottom's CLOSE less its running mean, written as one expression over the source: the mean a value of its
         // own at the first level, the difference at the second -- CLOSE a column of the first level read there, never
         // the source's name out of its scope
@@ -199,7 +196,7 @@ class SelectLayersTest {
     }
 
     @Test
-    void aWhereThatOnlyChecksIsReadThroughAndWrittenAgainAsAWhere() throws SQLException {
+    void aWhereThatOnlyChecksIsReadThroughAndWrittenAgainAsAWhere() {
         // the plan's step C2 (2026-12-13): a WHERE each of whose conjuncts is TRUE or a raise keeps every row, so the
         // chain reads through it -- the two means are one window -- and the check is written again as a WHERE of the
         // level its reads allow, never a column (an unread column an engine may skip), once
@@ -221,7 +218,7 @@ class SelectLayersTest {
     }
 
     @Test
-    void aQualifyThatOnlyChecksAtTheTopIsWrittenWhereItsReadsAre() throws SQLException {
+    void aQualifyThatOnlyChecksAtTheTopIsWrittenWhereItsReadsAre() {
         // the outermost word's check (the plan's step C2, 2026-12-13): a QUALIFY of the statement's top whose window
         // counts each date's rows -- written again as a WHERE over that count, computed at the level of the columns it
         // partitions by, never a window over the whole statement; its ORDER BY kept, by the column it sorts by
@@ -252,7 +249,7 @@ class SelectLayersTest {
     }
 
     @Test
-    void aTopQualifysFilterStaysAboveEveryWindowItsCheckGoesWhereItsReadsAre() throws SQLException {
+    void aTopQualifysFilterStaysAboveEveryWindowItsCheckGoesWhereItsReadsAre() {
         // the answer's own filter beside the check in the top's QUALIFY (total_return B's, excess D's): the check is
         // written where its reads are, the filter stays the top's, a WHERE above every window -- it drops rows the
         // windows below read
@@ -286,7 +283,7 @@ class SelectLayersTest {
     }
 
     /** Column {@code i} of {@code sql}'s rows over the small PRICES, in the order the database returns them. */
-    private static List<String> column(String sql, int i) throws SQLException {
+    private static List<String> column(String sql, int i) {
         List<String> out = new ArrayList<>();
         for (String row : answer(sql, false)) {
             out.add(row.split("\\|", -1)[i - 1]);
@@ -295,7 +292,7 @@ class SelectLayersTest {
     }
 
     @Test
-    void aTopFilterThatIsAColumnIsReadAsTheColumn() throws SQLException {
+    void aTopFilterThatIsAColumnIsReadAsTheColumn() {
         // a Boolean column read as the answer's filter beside the check (#289's third audit): read as the column the
         // chain carries up, never its expression written again at the top -- the bottom's t0.FLAG is out of scope
         // there, and a window's call is no WHERE's
@@ -342,25 +339,25 @@ class SelectLayersTest {
     }
 
     /** {@code sql}'s rows over a small PRICES, sorted, each a line. */
-    private static List<String> answer(String sql) throws SQLException {
+    private static List<String> answer(String sql) {
         return answer(sql, true);
     }
 
     /** {@code sql}'s rows over a small PRICES, each a line, sorted where {@code sort}. */
-    private static List<String> answer(String sql, boolean sort) throws SQLException {
-        try (Connection c = DriverManager.getConnection("jdbc:duckdb:"); Statement s = c.createStatement()) {
+    private static List<String> answer(String sql, boolean sort) {
+        try (Sessions.Session c = com.legend.testbackend.TestBackends.platform().openSession(); Fixture s = Fixture.on(c)) {
             s.execute("CREATE TABLE PRICES (SYMBOL VARCHAR, DAY DATE, CLOSE DOUBLE, FLAG BOOLEAN)");
             s.execute("INSERT INTO PRICES VALUES ('A', DATE '2024-01-01', 10, TRUE), ('A', DATE '2024-01-02', 11,"
                     + " FALSE), ('A', DATE '2024-01-03', 13, TRUE), ('A', DATE '2024-01-04', 12, TRUE),"
                     + " ('B', DATE '2024-01-01', 50, TRUE), ('B', DATE '2024-01-02', 48, TRUE),"
                     + " ('B', DATE '2024-01-03', 51, TRUE)");
             List<String> rows = new ArrayList<>();
-            try (ResultSet r = s.executeQuery(sql)) {
-                int n = r.getMetaData().getColumnCount();
+            try (Fixture.Read r = s.read(sql)) {
+                int n = r.columns().size();
                 while (r.next()) {
                     StringBuilder b = new StringBuilder();
                     for (int i = 1; i <= n; i++) {
-                        Object o = r.getObject(i);
+                        Object o = r.value(i);
                         b.append(i > 1 ? "|" : "").append(o instanceof Number x ? String.format(java.util.Locale.ROOT,
                                 "%.9f", x.doubleValue()) : String.valueOf(o));
                     }

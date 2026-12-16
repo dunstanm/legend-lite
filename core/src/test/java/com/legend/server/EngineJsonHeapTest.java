@@ -46,8 +46,8 @@ final class EngineJsonHeapTest {
         Path database = dir.resolve("bench.duckdb");
         ArrowScorecardTest.generate(database, ROWS);
         model = ArrowScorecardTest.Bench.model(database);
-        server = new LegendHttpServer(0, java.net.InetAddress.getLoopbackAddress(), LegendHttpServer.Origins.LOOPBACK,
-                null, dir.toString(), com.legend.edge.EdgeServer.UPSTREAM);
+        server = Served.on(0, java.net.InetAddress.getLoopbackAddress(), LegendHttpServer.Origins.LOOPBACK, null,
+                dir.toString(), com.legend.edge.EdgeServer.UPSTREAM);
         server.start();
     }
 

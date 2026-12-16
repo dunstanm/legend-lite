@@ -3,6 +3,7 @@
 
 package com.legend.sql.dialect;
 
+import com.legend.sql.Conditions;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
 import com.legend.sql.SqlQuery;
@@ -44,8 +45,7 @@ final class OuterJoinSubqueryFilters extends SqlRewriter {
                 && (right instanceof SqlSource.Table || right instanceof SqlSource.Subselect)) {
             Set<String> leftAliases = new HashSet<>();
             aliases(left, leftAliases);
-            List<SqlExpr> conjuncts = new ArrayList<>();
-            conjuncts(on, conjuncts);
+            List<SqlExpr> conjuncts = Conditions.conjuncts(on);
             List<SqlExpr> kept = new ArrayList<>();
             List<SqlExpr> filters = new ArrayList<>();
             for (SqlExpr c : conjuncts) {
@@ -68,16 +68,6 @@ final class OuterJoinSubqueryFilters extends SqlRewriter {
             aliases(j.right(), out);
         } else {
             out.add(s.alias());
-        }
-    }
-
-    private static void conjuncts(SqlExpr e, List<SqlExpr> out) {
-        if (e instanceof SqlExpr.Call c && c.fn() == SqlFn.AND) {
-            c.args().forEach(a -> conjuncts(a, out));
-        } else if (e instanceof SqlExpr.Group g) {
-            conjuncts(g.inner(), out);
-        } else {
-            out.add(e);
         }
     }
 

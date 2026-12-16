@@ -1949,9 +1949,13 @@ node_test(
         ":src",
         "//query-store:legend_server",
         "//query-store:lite_server",
+        "//duckdb:library",
     ],
     entry_point = "test/saved-pages/server.test.ts",
-    env = {"LEGEND_SERVER": "$(rlocationpath //query-store:legend_server)"},
+    env = {
+        "LEGEND_DUCKDB_LIBRARY": "$(rlocationpath //duckdb:library)",
+        "LEGEND_SERVER": "$(rlocationpath //query-store:legend_server)",
+    },
 )
 
 # THE TAB'S EXECUTE, ONE IMPLEMENTATION (docs/ONE_PLATFORM_PROGRAM_2026_10_12.md C1): an execute answered in the tab

@@ -4,6 +4,7 @@
 package com.legend.integration;
 
 import com.legend.Compiler;
+import com.legend.exec.Sessions;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.testbackend.TestBackend;
 import com.legend.testbackend.TestBackends;
@@ -13,7 +14,6 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.sql.Connection;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -89,41 +89,24 @@ class TsEwmaFormsTest {
     }
 
     /** The lines of {@link #rows}; the 100th row of AAA and BBB has no value. */
-    private static void seed(TestBackend backend, Connection c) throws java.sql.SQLException {
+    private static void seed(TestBackend backend, Sessions.Session c) {
         com.legend.model.DatabaseDefinition.TableDefinition t = Compiler.parseModel(STORE).elements().stream()
                 .filter(e -> e instanceof com.legend.model.DatabaseDefinition)
                 .flatMap(e -> ((com.legend.model.DatabaseDefinition) e).tables().stream()).findFirst().orElseThrow();
-        try (java.sql.Statement s = c.createStatement()) {
-            s.execute(backend.dialect().render(com.legend.setup.Ddl.createTable(t, null)));
-        }
-        boolean javaTime = com.legend.exec.Connectors.of(com.legend.planner.ConnectionPlans.type(backend.type()))
-                .decoding().bindsJavaTime();
-        try (java.sql.PreparedStatement ps = c.prepareStatement("INSERT INTO "
-                + backend.dialect().storedName(t.name(), t.quoted()) + " VALUES (?, ?, ?, ?, ?)")) {
-            for (String sym : new String[] {"AAA", "BBB", "CCC"}) {
-                double base = sym.equals("AAA") ? 100 : 40;
-                for (int i = 0; i < rows(sym); i++) {
-                    ps.setString(1, sym);
-                    LocalDate day = FIRST.plusDays(i);
-                    if (javaTime) {
-                        ps.setObject(2, day);
-                    } else {
-                        ps.setDate(2, java.sql.Date.valueOf(day));
-                    }
-                    double x = Math.round(base * (1 + 0.05 * Math.sin(i / 9.0) + 0.001 * i) * 10000) / 10000.0;
-                    if (i == 100) {
-                        ps.setNull(3, java.sql.Types.DOUBLE);
-                        ps.setNull(4, java.sql.Types.BIGINT);
-                        ps.setNull(5, java.sql.Types.DECIMAL);
-                    } else {
-                        ps.setDouble(3, x);
-                        ps.setLong(4, Math.round(x));
-                        ps.setBigDecimal(5, java.math.BigDecimal.valueOf(x).setScale(4, java.math.RoundingMode.HALF_UP));
-                    }
-                    ps.addBatch();
-                }
+        List<List<String>> rows = new ArrayList<>();
+        for (String sym : new String[] {"AAA", "BBB", "CCC"}) {
+            double base = sym.equals("AAA") ? 100 : 40;
+            for (int i = 0; i < rows(sym); i++) {
+                LocalDate day = FIRST.plusDays(i);
+                double x = Math.round(base * (1 + 0.05 * Math.sin(i / 9.0) + 0.001 * i) * 10000) / 10000.0;
+                rows.add(i == 100 ? com.legend.testbackend.Fixture.cells(sym, day, null, null, null)
+                        : com.legend.testbackend.Fixture.cells(sym, day, x, Math.round(x),
+                                java.math.BigDecimal.valueOf(x).setScale(4, java.math.RoundingMode.HALF_UP)));
             }
-            ps.executeBatch();
+        }
+        try (com.legend.testbackend.Fixture s = com.legend.testbackend.Fixture.on(c, backend.type())) {
+            s.execute(backend.dialect().render(com.legend.setup.Ddl.createTable(t, null)));
+            s.load(t, rows);
         }
     }
 
@@ -143,7 +126,7 @@ class TsEwmaFormsTest {
             {"xd", "0.9", "0", "xd"}, {"x", "0.8", "5", "x"}, {"x", "0.9", "5", "xi"}};
         for (TestBackend backend : backends()) {
             com.legend.compiler.element.ModelContext model = Compiler.compileModel(model(backend.connectionBody()));
-            try (Connection c = backend.inProcess() ? backend.open() : backend.openWorkspace()) {
+            try (Sessions.Session c = backend.inProcess() ? backend.openSession() : backend.openWorkspaceSession()) {
                 seed(backend, c);
                 for (String[] k : cases) {
                     String q = query(k[0], Double.parseDouble(k[1]), Integer.parseInt(k[2]), k[3]);

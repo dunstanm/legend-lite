@@ -38,7 +38,7 @@ public final class TypedRowsWriter implements ResultSink {
     }
 
     @Override
-    public void columns(List<ExecutionPlan.Column> announced) throws IOException {
+    public void columns(List<ExecutionPlan.Column> announced, List<Batch.Unit> units) throws IOException {
         columns = List.copyOf(announced);
         tokens.beginObject();
         tokens.name("shape").writeString(shape.name());

@@ -41,18 +41,18 @@ class TypedRowsWriterTest {
     void eachBatchIsWrittenAsItArrives() throws IOException {
         StringWriter out = new StringWriter();
         List<Column> columns = List.of(col("ID", "Integer", "BIGINT"), col("S", "String", "VARCHAR"));
-        Batcher b = new Batcher(columns, new TypedRowsWriter(out, Shape.RELATION), 2);
+        List<Batch> batches = Batch.of(columns, List.of(List.of(1L, "a"), List.of(2L, "b"), List.of(3L, "c")), 2);
+        Batcher b = new Batcher(columns, new TypedRowsWriter(out, Shape.RELATION));
         b.start();
         String announced = out.toString();
-        b.row(List.of(1L, "a"));
-        b.row(List.of(2L, "b"));
+        b.batch(batches.get(0));
         String afterOneBatch = out.toString();
-        b.row(List.of(3L, "c"));
+        b.batch(batches.get(1));
         b.end();
         String frame = "{\"shape\":\"RELATION\",\"columns\":[{\"name\":\"ID\",\"type\":\"Integer\"},"
                 + "{\"name\":\"S\",\"type\":\"String\"}],\"rows\":[";
         assertEquals(frame, announced, "the frame goes when the columns are announced");
-        assertEquals(frame + "[1,\"a\"],[2,\"b\"]", afterOneBatch, "the first batch goes when it is full");
+        assertEquals(frame + "[1,\"a\"],[2,\"b\"]", afterOneBatch, "the first batch goes when it is handed on");
         assertEquals(frame + "[1,\"a\"],[2,\"b\"],[3,\"c\"]]}", out.toString());
     }
 
@@ -150,10 +150,9 @@ class TypedRowsWriterTest {
             Shape shape, List<Column> columns, List<List<?>> rows, int capacity) {
         try {
             Batcher b = new Batcher(columns, tree != null ? tree : new TypedRowsWriter(java.util.Objects.requireNonNull(
-                    out), shape), capacity);
-            b.start();
-            for (List<?> r : rows) {
-                b.row(r);
+                    out), shape));
+            for (Batch batch : Batch.of(columns, rows, capacity)) {
+                b.batch(batch);
             }
             b.end();
             return tree != null ? tree.json() : java.util.Objects.requireNonNull(out).toString();
@@ -177,7 +176,7 @@ class TypedRowsWriterTest {
         }
 
         @Override
-        public void columns(List<Column> answered) {
+        public void columns(List<Column> answered, List<Batch.Unit> units) {
             columns.addAll(answered);
             answer.put("columns", answered.stream().map(c -> {
                 Map<String, Object> column = new LinkedHashMap<>();

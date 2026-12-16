@@ -1628,7 +1628,7 @@ public final class NameResolver {
         if (Objects.equals(store, cd.storeName())) return cd;
         // its data kept: the name an object reference gives it is where it was declared (2026-12-06)
         return new ConnectionDefinition(cd.qualifiedName(), store, cd.databaseType(),
-                cd.specification(), cd.authentication(), cd.rowMappers(), cd.data());
+                cd.specification(), cd.authentication(), cd.rowMappers(), cd.data(), cd.queryTimeOutInSeconds());
     }
 
     // =================================================================
@@ -2133,14 +2133,21 @@ public final class NameResolver {
     private static <T> List<T> resolveList(
             List<T> in, Resolver<T> fn, Scope scope) {
         if (in == null || in.isEmpty()) return in;
-        boolean changed = false;
-        List<T> out = new ArrayList<>(in.size());
+        // the copy made at the first change, the elements before it as they were (each resolved to itself); a list
+        // made for every walk was a measured share of reading a large model in the browser's module (2026-12-16,
+        // docs/records/pmcd-json-speed-2026-12-15/)
+        List<T> out = null;
+        int i = 0;
         for (T t : in) {
             T r = fn.apply(t, scope);
-            if (r != t) changed = true;
-            out.add(r);
+            if (out == null && r != t) {
+                out = new ArrayList<>(in.size());
+                out.addAll(in.subList(0, i));
+            }
+            if (out != null) out.add(r);
+            i++;
         }
-        return changed ? List.copyOf(out) : in;
+        return out != null ? List.copyOf(out) : in;
     }
 
     private static List<TypeExpression> resolveTypeList(List<TypeExpression> types, Scope scope) {

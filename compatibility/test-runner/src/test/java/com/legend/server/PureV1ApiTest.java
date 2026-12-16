@@ -1,15 +1,13 @@
 package com.legend.server;
 
+import com.legend.exec.Sessions;
 import com.legend.json.Json;
+import com.legend.testbackend.Fixture;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.sql.Connection;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -403,6 +401,57 @@ class PureV1ApiTest {
         assertEquals(brokenText.json(), com.legend.edge.PureV1Routes.compile(com.legend.edge.PureV1Routes.grammarToJsonModel(broken, true).json()).json());
     }
 
+    /**
+     * A refusal of the protocol JSON reaches both doors as main's did, an IllegalArgumentException naming where it is
+     * (PR #322's second audit, must-fix 3); a request's lambda is read at the request's depth limit, 4096, as it was
+     * inside the request's tree (its must-fix 4: a not 520 deep, its JSON deeper than 1,024, is read); and a request
+     * whose model or lambda is no JSON object is refused by name (its nit 4: main's module crashed on both).
+     */
+    @Test
+    void aProtocolJsonRefusal_isAnIllegalArgument_atBothDoors_andALambdaNestsAsDeepAsItsRequest() throws Exception {
+        String small = Json.toCompact(Map.of("_type", "text", "code", "Class a::B { x: Integer[1]; }"));
+        String ok = "{\"_type\":\"lambda\",\"body\":[{\"_type\":\"boolean\",\"value\":true}],\"parameters\":[]}";
+        assertEquals("{\"code\":-1,\"message\":\"IllegalArgumentException: protocol JSON: no reader rule for element "
+                + "_type 'nosuchElement' -- add the rule, do not drop it, at line 1, column 29\",\"status\":\"error\"}",
+                com.legend.edge.PureV1Routes.compile("{\"_type\":\"data\",\"elements\":[{\"_type\":\"nosuchElement\"}]}")
+                        .json());
+        assertEquals("{\"code\":-1,\"message\":\"IllegalArgumentException: protocol JSON: value specification has a field "
+                + "no reader rule takes: 'y', at line 1, column 137\",\"status\":\"error\"}",
+                com.legend.edge.PureV1Routes.lambdaReturnType("{\"model\":" + small + ",\"lambda\":{\"_type\":\"lambda\","
+                        + "\"body\":[{\"_type\":\"boolean\",\"value\":true,\"y\":1}]}}").json());
+        // lite's routes read a query from its place in the request too, so its refusal names that place: the refused
+        // object's, in the body (2026-12-16, the one-pass reader's follow-ups; until then read from a tree, none)
+        assertEquals("{\"kind\":\"internal\",\"message\":\"IllegalArgumentException: protocol JSON: no reader rule for "
+                + "value specification _type 'nosuchSpec' -- add the rule, do not drop it, at line 1, column 76\"}",
+                lite("query/type", "{\"model\":\"Class a::B { x: Integer[1]; }\",\"query\":{\"_type\":\"lambda\","
+                        + "\"body\":[{\"_type\":\"nosuchSpec\"}]}}").json());
+        String not = "{\"_type\":\"boolean\",\"value\":true}";
+        for (int i = 0; i < 520; i++) {
+            not = "{\"_type\":\"func\",\"function\":\"not\",\"parameters\":[" + not + "]}";
+        }
+        // read at the request's limit, the lambda is answered as a shallow one is, by the model's refusal: the model is
+        // one that does not compile, so the answer is the reader's alone, whatever the typer's stack (on the JVM's
+        // default 1 MiB stack the typer types 500 nested calls and overflows from 600 in a warm JVM, from 700 in a
+        // fresh one, measured 2026-12-16; the server's threads have Transport.STACK, EdgeServerWireTest)
+        String broken = Json.toCompact(Map.of("_type", "text", "code", "Class a::B { x: Strin[1]; }"));
+        LiteV1Api.Answer shallow = com.legend.edge.PureV1Routes.lambdaReturnType("{\"model\":" + broken
+                + ",\"lambda\":" + ok + "}");
+        assertEquals(400, shallow.status(), shallow.json());
+        // on a thread with a 64 MB stack: a deep read's stack is not what this is about
+        String deep = "{\"model\":" + broken + ",\"lambda\":{\"_type\":\"lambda\",\"body\":[" + not + "]}}";
+        java.util.concurrent.FutureTask<String> read = new java.util.concurrent.FutureTask<>(
+                () -> com.legend.edge.PureV1Routes.lambdaReturnType(deep).json());
+        Thread onABigStack = new Thread(null, read, "a big stack", 64L << 20);
+        onABigStack.start();
+        assertEquals(shallow.json(), read.get());
+        assertEquals("{\"code\":-1,\"message\":\"IllegalArgumentException: the request's 'model' is not a JSON object, at "
+                + "line 1, column 10\",\"status\":\"error\"}",
+                com.legend.edge.PureV1Routes.lambdaReturnType("{\"model\":null,\"lambda\":" + ok + "}").json());
+        assertEquals("{\"code\":-1,\"message\":\"IllegalArgumentException: the request's 'lambda' is not a JSON object, at "
+                + "line 1, column 75\",\"status\":\"error\"}",
+                com.legend.edge.PureV1Routes.lambdaReturnType("{\"model\":" + small + ",\"lambda\":\"x\"}").json());
+    }
+
     @Test
     void aModelContextOfAnotherKind_isRefusedByName() {
         LiteV1Api.Answer a = com.legend.edge.PureV1Routes.compile("{\"_type\":\"pointer\",\"sdlcInfo\":{}}");
@@ -690,6 +739,13 @@ class PureV1ApiTest {
         int[] writes = {0};
         java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
         LiteV1Api.Response counting = new LiteV1Api.Response() {
+            private final com.legend.base.RunControl control = new com.legend.base.RunControl();
+
+            @Override
+            public com.legend.base.RunControl control() {
+                return control;
+            }
+
             @Override
             public java.io.OutputStream open(String contentType, Map<String, String> headers) {
                 assertEquals("application/json", contentType);
@@ -1287,19 +1343,19 @@ class PureV1ApiTest {
     /** {@code sql}'s rows on the referee's database over {@code setup}, as a host hands them back to the plan half
      *  ({@code LiteV1Api.jsonAnswer}): a JSON array of objects, each cell as the driver read it -- an integer's
      *  digits, a double's shortest digits, a decimal and a date as their text, a text, a boolean, null. */
-    private static String hostRows(List<String> setup, String sql) throws SQLException {
-        try (Connection c = com.legend.testbackend.RefereeBackend.instance().open();
-                Statement st = c.createStatement()) {
+    private static String hostRows(List<String> setup, String sql) {
+        try (Sessions.Session c = com.legend.testbackend.RefereeBackend.instance().openSession();
+                Fixture st = Fixture.on(c)) {
             for (String s : setup) {
                 st.execute(s);
             }
             StringBuilder out = new StringBuilder("[");
-            try (ResultSet rs = st.executeQuery(sql)) {
-                var md = rs.getMetaData();
+            try (Fixture.Read rs = st.read(sql)) {
+                List<String> labels = rs.columns();
                 while (rs.next()) {
                     out.append(out.length() == 1 ? "{" : ",{");
-                    for (int i = 1; i <= md.getColumnCount(); i++) {
-                        Object v = rs.getObject(i);
+                    for (int i = 1; i <= labels.size(); i++) {
+                        Object v = rs.value(i);
                         String token = switch (v) {
                             case null -> "null";
                             case java.math.BigDecimal d -> Json.toCompact(d.toPlainString());
@@ -1309,7 +1365,7 @@ class PureV1ApiTest {
                             case Boolean b -> b.toString();
                             default -> Json.toCompact(v.toString());
                         };
-                        out.append(i == 1 ? "" : ",").append(Json.toCompact(md.getColumnLabel(i))).append(':')
+                        out.append(i == 1 ? "" : ",").append(Json.toCompact(labels.get(i - 1))).append(':')
                                 .append(token);
                     }
                     out.append('}');
@@ -1319,21 +1375,21 @@ class PureV1ApiTest {
         }
     }
 
-    private static List<List<Object>> rows(List<String> setup, String sql) throws SQLException {
+    private static List<List<Object>> rows(List<String> setup, String sql) {
         // legend-engine's text, replayed on the referee's database with its session settings (the engine's own: its
         // NON_KEYWORDS list, MODE=LEGACY): the setup data names a `year` column, reserved in a bare session
-        try (Connection c = com.legend.testbackend.RefereeBackend.instance().open();
-                Statement st = c.createStatement()) {
+        try (Sessions.Session c = com.legend.testbackend.RefereeBackend.instance().openSession();
+                Fixture st = Fixture.on(c)) {
             for (String s : setup) {
                 st.execute(s);
             }
             List<List<Object>> out = new ArrayList<>();
-            try (ResultSet rs = st.executeQuery(sql)) {
-                int n = rs.getMetaData().getColumnCount();
+            try (Fixture.Read rs = st.read(sql)) {
+                int n = rs.columns().size();
                 while (rs.next()) {
                     List<Object> row = new ArrayList<>();
                     for (int i = 1; i <= n; i++) {
-                        Object v = rs.getObject(i);
+                        Object v = rs.value(i);
                         row.add(v instanceof Number num ? num.doubleValue() : v);
                     }
                     out.add(row);

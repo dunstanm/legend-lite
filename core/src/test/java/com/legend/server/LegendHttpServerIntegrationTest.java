@@ -50,7 +50,10 @@ class LegendHttpServerIntegrationTest {
         // and pass, which is how a leaked connection hid here for the life of
         // the module — on Windows the delete fails outright ("the process
         // cannot access the file"), and a test that prints and goes green
-        // reports nothing. The delete is part of the contract now.
+        // reports nothing. The delete is part of the contract now. The file's
+        // holder is let go first (D27, 2026-12-13: a file is kept open
+        // across requests until it has been idle for 10 minutes).
+        com.legend.exec.Sessions.releaseKeptFiles();
         try {
             Files.deleteIfExists(tempDbFile);
             // DuckDB also creates .wal file

@@ -1067,10 +1067,8 @@ final class Overloads {
                 // no structural signature to fit against — self-typable slot
                 continue;
             }
-            Integer want;
-            try {
-                want = extractFunctionType(pt).params().size();
-            } catch (TypeInferenceException e) {
+            Type.FunctionType ft = functionTypeOrNull(pt);
+            if (ft == null) {
                 // a deferred LAMBDA against a non-function, non-variable
                 // param can never type — except the TOP type: a lambda
                 // IS an Any (cast(lambda, @FunctionDefinition<Any>))
@@ -1080,6 +1078,7 @@ final class Overloads {
                 }
                 continue;
             }
+            int want = ft.params().size();
             if (raw.get(i) instanceof LambdaFunction lf
                     && lf.parameters().size() != want) {
                 return false;
@@ -1107,13 +1106,11 @@ final class Overloads {
                     || c.parameters().get(i).type() instanceof Type.TypeVar) {
                 continue;
             }
-            int want;
-            try {
-                want = extractFunctionType(c.parameters().get(i).type())
-                        .params().size();
-            } catch (TypeInferenceException e) {
+            Type.FunctionType ft = functionTypeOrNull(c.parameters().get(i).type());
+            if (ft == null) {
                 continue;
             }
+            int want = ft.params().size();
             LambdaFunction lf = raw.get(i) instanceof LambdaFunction l ? l
                     : raw.get(i) instanceof PureCollection pc
                             ? pc.values().stream()
@@ -1291,6 +1288,17 @@ final class Overloads {
     }
 
     static Type.FunctionType extractFunctionType(Type t) {
+        Type.FunctionType ft = functionTypeOrNull(t);
+        if (ft == null) {
+            throw new TypeInferenceException("expected a function-typed parameter, got " + t.typeName());
+        }
+        return ft;
+    }
+
+    /** {@link #extractFunctionType}'s function type, or null where it refuses: for the arity checks, which ask
+     *  every candidate's every deferred slot and took a refusal as a plain "no" (an exception's stack trace is
+     *  costly in the browser's module: 2% of a large model's compile there, 2026-12-15). */
+    private static Type.@com.legend.base.Nullable FunctionType functionTypeOrNull(Type t) {
         if (t instanceof Type.FunctionType ft) {
             return ft;
         }
@@ -1298,7 +1306,7 @@ final class Overloads {
                 && g.arguments().get(0) instanceof Type.FunctionType ft) {
             return ft;
         }
-        throw new TypeInferenceException("expected a function-typed parameter, got " + t.typeName());
+        return null;
     }
 
     /**

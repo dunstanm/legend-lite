@@ -4,7 +4,6 @@
 package com.legend.server;
 
 import com.legend.json.Json;
-import com.legend.protocol.ProtocolReader;
 import com.legend.protocol.PureComposer;
 import com.legend.server.LiteV1Api.Answer;
 import com.legend.server.LiteV1Api.Models;
@@ -76,11 +75,14 @@ public final class LiteV1Planning {
         return "{\"query\":" + com.legend.Compiler.parseQueryJson(text) + "}";
     }
 
-    /** {@code query/print}: {@code {text}}, in the style {@code pretty} or {@code standard}; any other refused by
-     *  name. */
-    public static String queryPrint(Json.Obj query, String style) {
-        PureComposer.Style s = spelled(PureComposer.Style.class, style, "a query prints in the style pretty or standard");
-        return Json.toCompact(Map.of("text", PureComposer.lambda(query, s)));
+    /** {@code query/print}'s style, {@code pretty} or {@code standard}; any other refused by name. */
+    public static PureComposer.Style printStyle(String style) {
+        return spelled(PureComposer.Style.class, style, "a query prints in the style pretty or standard");
+    }
+
+    /** {@code query/print}: {@code {text}}, the query in {@code style} ({@link #printStyle}). */
+    public static String queryPrint(com.legend.protocol.spec.LambdaFunction query, PureComposer.Style style) {
+        return Json.toCompact(Map.of("text", PureComposer.lambda(query, style)));
     }
 
     /** {@code query/run}'s formats (lite's API v1 spec §4), by their spec words: {@code json} and {@code arrow}. */
@@ -144,22 +146,30 @@ public final class LiteV1Planning {
      * run ended).
      */
     public static Answer queryRun(String body, Runner runner, Models models, LiteV1Api.Response response) {
+        var streamed = new java.util.concurrent.atomic.AtomicReference<ShapedArrow>();
         Answer answered = LiteV1Api.answer(() -> {
-            Json.Obj request = LiteV1Api.read(body, "a query/run request", Set.of("params"),
+            LiteV1Api.Request request = LiteV1Api.read(body, "a query/run request", Set.of("params"),
                     "model", "query", "runtime", "format");
-            Json.Obj queryJson = LiteV1Api.object(request, "query");
-            com.legend.protocol.spec.LambdaFunction query = ProtocolReader.lambda(queryJson);
+            com.legend.protocol.spec.LambdaFunction query = LiteV1Api.lambda(request, "query");
             String runtime = LiteV1Api.text(request, "runtime");
-            Map<String, Object> values = values(queryJson,
+            Map<String, Object> values = values(query,
                     request.has("params") ? LiteV1Api.object(request, "params") : new Json.Obj(new java.util.LinkedHashMap<>()));
-            Format format = spelled(Format.class, LiteV1Api.text(request, "format"), "a query runs in the format json or arrow");
+            Format format = spelled(Format.class, LiteV1Api.text(request, "format"),
+                    "a query runs in the format json or arrow");
             return models.with(LiteV1Api.text(request, "model"), ctx -> {
                 com.legend.TypedQuery typed = com.legend.Compiler.query(ctx, query);
                 TypedRows rows = format == Format.JSON ? new TypedRows(response) : null;
                 ShapedArrow shaped = format == Format.ARROW ? new ShapedArrow(response) : null;
+                if (shaped != null) {
+                    streamed.set(shaped);
+                }
                 try {
                     runner.run(typed, runtime, values, new com.legend.result.Output.Rows(shaped != null ? shaped
                             : java.util.Objects.requireNonNull(rows)));
+                    if (shaped != null) {
+                        // the run ended, every statement of it: the answer said whole (step 7)
+                        shaped.whole();
+                    }
                 } catch (java.io.IOException e) {
                     throw new java.io.UncheckedIOException(e);
                 }
@@ -171,7 +181,15 @@ public final class LiteV1Planning {
                 return "";
             });
         });
-        return answered.status() != 200 ? answered : Answer.written();
+        if (answered.status() != 200) {
+            ShapedArrow shaped = streamed.get();
+            if (shaped != null) {
+                // a run that failed once its answer began: the answer says so at its end, then is cut (step 7)
+                shaped.failed(answered);
+            }
+            return answered;
+        }
+        return Answer.written();
     }
 
     /**
@@ -183,23 +201,30 @@ public final class LiteV1Planning {
      * (its ISO 8601 text in UTC, {@code YYYY-MM-DD[T ]HH:MM[:SS[.fffffffff]][Z]}), a Date either, an enumeration's value
      * its name; a list its values; JSON null none. A value of a JSON kind its type is not is refused by name, kind
      * {@code parameters}; whether a value is one its parameter takes (an enumeration's names, a list's size) is the run's
-     * ({@code PlanParameters.check}). A value for no declared parameter is ignored, as the run ignores one.
+     * ({@code PlanParameters.check}). A value for no declared parameter is ignored, as the run ignores one. Each
+     * declaration is the query's as its reader read it (2026-12-16, the one-pass reader's follow-ups: until then its
+     * JSON, read a second time here): a type its older JSON names by its {@code class} is that type.
      */
-    static Map<String, Object> values(Json.Obj query, Json.Obj params) {
+    static Map<String, Object> values(com.legend.protocol.spec.LambdaFunction query, Json.Obj params) {
         Map<String, Object> out = new java.util.LinkedHashMap<>();
-        List<Json.Node> declared = query.has("parameters") ? query.getArr("parameters").items() : List.of();
-        for (Json.Node n : declared) {
-            Json.Obj p = (Json.Obj) n;
-            String name = p.getString("name");
+        for (com.legend.protocol.spec.Variable p : query.parameters()) {
+            String name = p.name();
             Json.Node value = params.fields().get(name);
             if (value == null) {
                 continue;
             }
-            if (!p.has("genericType")) {
+            com.legend.protocol.TypeExpression declared = p.type();
+            if (declared == null) {
                 throw new com.legend.error.InvalidParameters(List.of("parameter '" + name + "' declares no type: a query's"
                         + " parameters are typed ({" + name + ": String[1]|...})"));
             }
-            String type = p.getObj("genericType").getObj("rawType").getString("fullPath");
+            String type = declared instanceof com.legend.protocol.TypeExpression.NameRef n ? n.name()
+                    : declared instanceof com.legend.protocol.TypeExpression.Generic g ? g.name() : null;
+            if (type == null) {
+                // a relation's type, or a function's: no value of a run's params is one
+                throw new com.legend.error.InvalidParameters(List.of("parameter '" + name + "' is of a type no path"
+                        + " names, and a run's params give values of named types"));
+            }
             out.put(name, value instanceof Json.Arr list
                     ? list.items().stream().map(v -> value(name, type, v)).toList()
                     : value(name, type, value));
@@ -291,15 +316,38 @@ public final class LiteV1Planning {
      * answer says as {@code shape}. Written to the response as the run makes it (the Arrow data path's P0, 2026-12-07):
      * the response opened once the run tells the answer, its id the response's header. A receiver of the run's; it
      * decides nothing.
+     *
+     * <p>EVERY ANSWER ENDS BY SAYING WHETHER IT IS WHOLE (the serving path's step 7, D15; issue #171's proposal): after
+     * Arrow's own end marker, the answer's status, one JSON object in UTF-8 -- {@code {"end":"whole","rows":N}} once
+     * the run has ended, {@code {"end":"failed","rows":N,"error":{kind, message, where?, raise?}}} for a run that failed
+     * once its stream began (the rows written before it; the error lite's refusal) -- and nothing after it. Arrow's
+     * readers stop at the end marker and never read it (measured, {@code HOMEWORK.md} 24), so a client that does not
+     * look for it reads the answer as before; one that does finds it after the last {@code ffffffff00000000} of the
+     * body (UTF-8 has no {@code ff} byte). A failed answer is still cut (no terminal chunk), so a client that reads no
+     * status cannot take it for whole; one that fails while the server still holds its first bytes is answered as its
+     * refusal, as before. The run's id stays the response's header, so a whole answer's bytes are the same from one
+     * run to the next.
      */
     static final class ShapedArrow implements com.legend.result.ResultSink {
         /** The stream's metadata, its shape once the run tells it. */
         private final Map<String, String> told = new java.util.LinkedHashMap<>();
         private final LiteV1Api.Response response;
-        /** The writer, once the run tells the answer and the response is opened. */
-        private com.legend.result.@com.legend.base.Nullable ArrowWriter writer;
+        /** The response's body and its writer, once the run tells the answer and the response is opened. */
+        private @com.legend.base.Nullable Opened opened;
         /** The run the answer is of, once it is told. */
         private java.util.@com.legend.base.Nullable UUID execution;
+        /** The rows written so far. */
+        private long rows;
+        /** How far the stream went. */
+        private Stage stage = Stage.OPENED;
+
+        /** The response's body, and the writer of the stream onto it. */
+        private record Opened(java.io.OutputStream body, com.legend.result.ArrowWriter writer) {
+        }
+
+        /** How far the stream went: opened (or not yet), its schema written (an ending can follow it), Arrow's end
+         *  marker written, the status written. */
+        private enum Stage { OPENED, FRAMED, ENDED, SAID }
 
         ShapedArrow(LiteV1Api.Response response) {
             this.response = response;
@@ -310,30 +358,78 @@ public final class LiteV1Planning {
             execution = answer.execution();
             told.put("legend.shape", answer.shape().name());
             try {
-                writer = new com.legend.result.ArrowWriter(response.open(ARROW,
-                        Map.of(EXECUTION_HEADER, answer.execution().toString())), told);
+                java.io.OutputStream body = response.open(ARROW, Map.of(EXECUTION_HEADER,
+                        answer.execution().toString()));
+                opened = new Opened(body, new com.legend.result.ArrowWriter(body, told));
             } catch (java.io.IOException e) {
                 throw new java.io.UncheckedIOException(e);
             }
         }
 
-        private com.legend.result.ArrowWriter writer() {
-            return java.util.Objects.requireNonNull(writer, "the run told its columns before its answer");
+        private Opened opened() {
+            return java.util.Objects.requireNonNull(opened, "the run told its columns before its answer");
         }
 
         @Override
-        public void columns(List<com.legend.executionplan.ExecutionPlan.Column> columns) throws java.io.IOException {
-            writer().columns(columns);
+        public void columns(List<com.legend.executionplan.ExecutionPlan.Column> columns,
+                List<com.legend.result.Batch.Unit> units) throws java.io.IOException {
+            opened().writer().columns(columns, units);
+            stage = Stage.FRAMED;
         }
 
         @Override
         public void batch(com.legend.result.Batch batch) throws java.io.IOException {
-            writer().batch(batch);
+            opened().writer().batch(batch);
+            rows += batch.size();
         }
 
         @Override
         public void end() throws java.io.IOException {
-            writer().end();
+            opened().writer().end();
+            stage = Stage.ENDED;
+        }
+
+        /** The run ended: the answer's status after its end marker, whole. */
+        void whole() throws java.io.IOException {
+            if (stage != Stage.ENDED) {
+                throw new IllegalStateException("the run ended and its answer did not (" + stage + ")");
+            }
+            say("whole", null);
+        }
+
+        /** The run failed, {@code refusal} its error: where the stream began and some of it has gone to the client,
+         *  Arrow's end marker if it has not gone, then the status, failed. Where none of the body has gone (the host
+         *  still holds it, {@link LiteV1Api.Response#sent}), nothing is written: the host answers the refusal whole,
+         *  and an ending written into the held bytes could push them out as a 200. Where the stream cannot be written
+         *  (its client left, or a write failed), nothing: the cut alone says it. */
+        void failed(Answer refusal) {
+            if (stage == Stage.OPENED || stage == Stage.SAID || !response.sent()) {
+                // nothing of the stream was written or none of it has gone (the refusal is answered whole), or the
+                // status went already
+                return;
+            }
+            try {
+                if (stage == Stage.FRAMED) {
+                    opened().writer().end();
+                    stage = Stage.ENDED;
+                }
+                say("failed", Json.parse(refusal.json()));
+            } catch (java.io.IOException e) {
+                // the stream is broken: the answer is cut with nothing more written
+            }
+        }
+
+        private void say(String end, Json.@com.legend.base.Nullable Node error) throws java.io.IOException {
+            Map<String, Object> status = new java.util.LinkedHashMap<>();
+            status.put("end", end);
+            status.put("rows", rows);
+            if (error != null) {
+                status.put("error", error);
+            }
+            java.io.OutputStream body = opened().body();
+            body.write(Json.toCompact(status).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            body.flush();
+            stage = Stage.SAID;
         }
     }
 
@@ -376,8 +472,9 @@ public final class LiteV1Planning {
         }
 
         @Override
-        public void columns(List<com.legend.executionplan.ExecutionPlan.Column> columns) throws java.io.IOException {
-            writer().columns(columns);
+        public void columns(List<com.legend.executionplan.ExecutionPlan.Column> columns,
+                List<com.legend.result.Batch.Unit> units) throws java.io.IOException {
+            writer().columns(columns, units);
         }
 
         @Override

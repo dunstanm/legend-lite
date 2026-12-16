@@ -1,0 +1,163 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.json;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+/** The cursor reads what {@link Json#parse} reads, and refuses what it refuses, with its messages at its places. */
+class JsonCursorTest {
+
+    /** The value at the cursor, built from what the cursor gives, member by member. */
+    private static Json.Node build(JsonCursor c) {
+        return switch (c.kind()) {
+            case JsonCursor.OBJECT -> {
+                c.enterObject();
+                LinkedHashMap<String, Json.Node> fields = new LinkedHashMap<>();
+                for (String k; (k = c.nextKey()) != null; ) {
+                    fields.put(k, build(c));
+                }
+                yield new Json.Obj(fields);
+            }
+            case JsonCursor.ARRAY -> {
+                c.enterArray();
+                List<Json.Node> items = new ArrayList<>();
+                while (c.nextItem()) {
+                    items.add(build(c));
+                }
+                yield new Json.Arr(items);
+            }
+            case JsonCursor.STRING -> new Json.Str(c.string());
+            case JsonCursor.NUMBER -> c.number();
+            case JsonCursor.TRUE, JsonCursor.FALSE -> new Json.Bool(c.bool());
+            default -> {
+                c.nul();
+                yield Json.Null.INSTANCE;
+            }
+        };
+    }
+
+    private static String read(String text) {
+        JsonCursor c = JsonCursor.of(text, Json.Config.DEFAULT);
+        Json.Node n = build(c);
+        c.end();
+        return Json.toCompact(n);
+    }
+
+    private static void skip(String text) {
+        JsonCursor c = JsonCursor.of(text, Json.Config.DEFAULT);
+        c.skip();
+        c.end();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{}", "[]", "1", "-0.0", "1e5", "\"a\"", "true", "false", "null", " { \"a\" : [ 1 , 2 , {} , [ ] ] } ",
+            "{\"a\":1,\"b\":{\"c\":[true,false,null,\"x\\n\\u0041\"]},\"a\":2}",
+            "[[[[]]],[{}],{\"\":\"\"}]", "{\"k\":12345678901234567890123}", "[0.1,-2.5E-3,7]"})
+    void readsWhatParseReads(String text) {
+        assertEquals(Json.toCompact(Json.parse(text)), read(text));
+        skip(text);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "", "{", "[", "{\"a\":1,}", "[1,]", "{\"a\" 1}", "{\"a\":1 \"b\":2}", "[1 2]", "\"abc", "\"\\q\"",
+            "{\"a\":tru}", "01", "1.", "-", "{} x", "{\"a\":", "\"\\u12\"", "\"a\u0001\"", "{1:2}", "[nul]",
+            "{\"a\":{\"b\":[1,2,}]}}"})
+    void refusesWhatParseRefuses(String text) {
+        IllegalArgumentException parse = assertThrows(IllegalArgumentException.class, () -> Json.parse(text));
+        IllegalArgumentException cursor = assertThrows(IllegalArgumentException.class, () -> read(text));
+        assertEquals(parse.getMessage(), cursor.getMessage());
+        IllegalArgumentException skipped = assertThrows(IllegalArgumentException.class, () -> skip(text));
+        assertEquals(parse.getMessage(), skipped.getMessage());
+    }
+
+    /** A number in the grammar that {@link Json#parse} refuses as it reads it: an exponent its exact decimal does not
+     *  hold, a digit not ASCII in a float. A skip passed them unread, and lite's request check with it (the second
+     *  audit of PR #324, 2026-12-16, S1). */
+    @ParameterizedTest
+    @ValueSource(strings = {"1e99999999999", "[1e2147483649]", "{\"a\":1.5e-2147483647}", "[0.1e-2147483647]",
+            "1.\u0663", "[1e\u0663]"})
+    void refusesTheNumbersParseRefusesAsItReadsThem(String text) {
+        refusesWhatParseRefuses(text);
+    }
+
+    /** ...and passes the ones it reads: an exponent of nine digits, or of ten with a zero first, and a whole number with
+     *  another script's digit. */
+    @ParameterizedTest
+    @ValueSource(strings = {"1e999999999", "[1E-0000000001]", "{\"a\":1.5e-999999999}", "1\u0663"})
+    void readsTheNumbersParseReads(String text) {
+        readsWhatParseReads(text);
+    }
+
+    @Test
+    void refusesNestingPastTheLimitAsParseDoes() {
+        String deep = "[".repeat(40) + "]".repeat(40);
+        Json.Config config = new Json.Config(32);
+        IllegalArgumentException parse = assertThrows(IllegalArgumentException.class, () -> Json.parse(deep, config));
+        IllegalArgumentException cursor = assertThrows(IllegalArgumentException.class, () -> {
+            JsonCursor c = JsonCursor.of(deep, config);
+            build(c);
+        });
+        assertEquals(parse.getMessage(), cursor.getMessage());
+    }
+
+    @Test
+    void aKeyReadBeforeIsTheSameString() {
+        JsonCursor c = JsonCursor.of("[{\"name\":1},{\"name\":2}]", Json.Config.DEFAULT);
+        c.enterArray();
+        c.nextItem();
+        c.enterObject();
+        String first = c.nextKey();
+        c.number();
+        assertNull(c.nextKey());
+        c.nextItem();
+        c.enterObject();
+        assertSame(first, c.nextKey());
+    }
+
+    @Test
+    void comesBackToAValueItPassed() {
+        JsonCursor c = JsonCursor.of("{\"a\":{\"x\":[1,2]},\"b\":\"B\"}", Json.Config.DEFAULT);
+        c.enterObject();
+        assertEquals("a", c.nextKey());
+        long a = c.mark();
+        c.skip();
+        assertEquals("b", c.nextKey());
+        long b = c.mark();
+        assertEquals("B", c.string());
+        assertNull(c.nextKey());
+        long end = c.mark();
+        c.reset(a);
+        assertEquals("{\"x\":[1,2]}", Json.toCompact(build(c)));
+        c.reset(b);
+        assertEquals("B", c.string());
+        c.reset(end);
+        c.end();
+    }
+
+    @Test
+    void namesTheLineAndColumnOfAPlace() {
+        JsonCursor c = JsonCursor.of("{\n  \"a\": [1,\n    2]}", Json.Config.DEFAULT);
+        c.enterObject();
+        c.nextKey();
+        c.enterArray();
+        c.nextItem();
+        c.number();
+        c.nextItem();
+        assertEquals("line 3, column 5", c.place(c.offset()));
+        assertNull(JsonCursor.of(Json.parse("[1]")).place(1));
+    }
+}

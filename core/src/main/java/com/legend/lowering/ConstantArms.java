@@ -3,6 +3,7 @@
 
 package com.legend.lowering;
 
+import com.legend.sql.Conditions;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.TypeFact;
 
@@ -35,7 +36,7 @@ final class ConstantArms {
         SqlExpr otherwise = c.otherwise();
         boolean decided = false;
         for (SqlExpr.Case.When w : c.whens()) {
-            if (constant(w.condition()) instanceof SqlExpr.BoolLit b) {
+            if (Conditions.ungrouped(w.condition()) instanceof SqlExpr.BoolLit b) {
                 decided = true;
                 if (b.value()) {
                     otherwise = w.then();
@@ -112,20 +113,11 @@ final class ConstantArms {
         for (SqlExpr arm : arms) {
             if (arm == left && !seen) {
                 seen = true;
-            } else if (!(constant(arm) instanceof SqlExpr.NullLit)) {
+            } else if (!(Conditions.ungrouped(arm) instanceof SqlExpr.NullLit)) {
                 return false;
             }
         }
         return seen;
-    }
-
-    /** {@code e} under its parentheses. */
-    private static SqlExpr constant(SqlExpr e) {
-        SqlExpr inner = e;
-        while (inner instanceof SqlExpr.Group g) {
-            inner = g.inner();
-        }
-        return inner;
     }
 
     /** {@code t}'s SQL type, null where it states none. */

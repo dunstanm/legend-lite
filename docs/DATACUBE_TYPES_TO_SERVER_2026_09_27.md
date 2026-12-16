@@ -209,7 +209,8 @@ T4c typed keys, members, filter values and saved views. The text entries stay be
 
 **T4a as landed (2026-09-27).** `PureComposer` prints protocol JSON as upstream's
 `jsonToGrammar/lambda` does (its composer ported rule for rule, STANDARD and PRETTY), after
-`ProtocolUpgrade` brings older shapes current as upstream's protocol converters do. Proof:
+`ProtocolUpgrade` brings older shapes current as upstream's protocol converters do (since 2026-12-16, the reader
+does, where it meets them: `docs/designs/2026-12-16-pmcd-one-pass-reader.md`). Proof:
 `parser-equivalence` ComposerParityTest composes every lambda of every oracle-accepted corpus
 source (28,183) and of upstream's lambda round-trip tests (313) with both printers: 56,990 of
 56,990 prints byte-identical, 0 refused (upstream's own printer throws on 2). Served as E4

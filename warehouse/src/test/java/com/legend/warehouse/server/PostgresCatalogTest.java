@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.legend.warehouse.server.duck.Database;
-import com.legend.warehouse.server.duck.DuckLibrary;
+import com.legend.duckdb.DuckLibrary;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;

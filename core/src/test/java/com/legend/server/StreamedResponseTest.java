@@ -95,10 +95,11 @@ final class StreamedResponseTest {
                     new com.legend.executionplan.ExecutionPlan.Column("id", "Integer", one, "BIGINT", null, null),
                     new com.legend.executionplan.ExecutionPlan.Column("name", "String", one, "VARCHAR", null, null));
             com.legend.result.Batcher b = new com.legend.result.Batcher(columns, output.writerFor(
-                    com.legend.executionplan.ExecutionPlan.TdsResult.Shape.RELATION, java.util.UUID.randomUUID()), 256);
+                    com.legend.executionplan.ExecutionPlan.TdsResult.Shape.RELATION, java.util.UUID.randomUUID()));
             b.start();
-            for (long i = 0; i < rows; i++) {
-                b.row(List.of(i, "name " + i));
+            for (com.legend.result.Batch batch : com.legend.result.Batch.of(columns,
+                    java.util.stream.LongStream.range(0, rows).mapToObj(i -> List.of(i, "name " + i)).toList(), 256)) {
+                b.batch(batch);
             }
             if (fail) {
                 throw new com.legend.error.NotImplementedException("the run failed after " + rows + " rows");
@@ -180,8 +181,9 @@ final class StreamedResponseTest {
 
     @BeforeAll
     static void start() throws IOException {
-        server = new LegendHttpServer(0, java.net.InetAddress.getLoopbackAddress(), LegendHttpServer.Origins.LOOPBACK,
-                null, LegendHttpServer.NO_SOURCES, context -> List.of(STREAM, MEETING, ROWS, TEXT));
+        server = Served.on(0, java.net.InetAddress.getLoopbackAddress(), LegendHttpServer.Origins.LOOPBACK,
+                null, LegendHttpServer.NO_SOURCES,
+                context -> new LegendHttpServer.Mounted(List.of(STREAM, MEETING, ROWS, TEXT), List.of()));
         server.start();
     }
 

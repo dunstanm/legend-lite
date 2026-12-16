@@ -51,21 +51,41 @@ final class NonNegative {
      * "do B and C": 20 of the gallery's 26 root checks read such a column). The check is the lowering's own
      * ({@code Scalars}: {@code CASE WHEN CAST(x AS DOUBLE) < 0 THEN <SQRT_OF_NEGATIVE> ELSE sqrt(x) END}); its ELSE is
      * kept. A name that two sources (or two common table expressions) share is left alone.
+     *
+     * <p>And each guard that reads a square root judged again ({@link NullGuards#lean}), in the same walk, bottom up,
+     * so after the roots under it: a guard is first judged where its CASE is written, while a root in it still holds
+     * the lowering's check, which is left out only here. Such a guard ({@code CASE WHEN v IS NULL OR r IS NULL OR v = 0
+     * THEN NULL ELSE r / v END}, v a volatility {@code sd * sqrt(perYear) * 100}: the rows form of sharpe_ratio's
+     * ramp, 2026-12-13) was kept, its divisor read three times, each written out in full on Snowflake; judged again it
+     * is {@code r / NULLIF(v, 0)}. Only a CASE whose guard reads a square root is judged again, never a canon of
+     * printed text (the audit of #277: a quiet cast is not NULL-strict on every database -- SQLite prints a Decimal by
+     * printf, '0.00' of a NULL), so this reaches no CASE {@link NullGuards#lean} would not have judged but for the
+     * root's check.
      */
-    static com.legend.sql.SqlQuery uncheckedRoots(com.legend.sql.SqlQuery q) {
+    static com.legend.sql.SqlQuery roots(com.legend.sql.SqlQuery q) {
         Definitions defs = Definitions.of(q);
-        if (defs.isEmpty()) {
-            return q;
-        }
         return new com.legend.sql.SqlRewriter() {
             @Override
             protected SqlExpr expr(SqlExpr e) {
                 if (rootChecked(e) instanceof SqlExpr.Column col && defs.of(col) instanceof SqlExpr def && of(def)) {
                     return java.util.Objects.requireNonNull(((SqlExpr.Case) e).otherwise());
                 }
-                return e;
+                return e instanceof SqlExpr.Case c && c.reason() != SqlExpr.Reason.PRINT && c.whens().size() == 1
+                        && readsRoot(c.whens().get(0).condition()) ? NullGuards.lean(e) : e;
             }
         }.rewrite(q);
+    }
+
+    /** Whether {@code e} reads a square root, through its row's own operators, CASEs, casts and parentheses. */
+    private static boolean readsRoot(SqlExpr e) {
+        return switch (e) {
+            case SqlExpr.Call call -> call.fn() == SqlFn.SQRT || call.args().stream().anyMatch(NonNegative::readsRoot);
+            case SqlExpr.Case c -> c.whens().stream().anyMatch(w -> readsRoot(w.condition()) || readsRoot(w.then()))
+                    || c.otherwise() != null && readsRoot(c.otherwise());
+            case SqlExpr.Cast cast -> readsRoot(cast.value());
+            case SqlExpr.Group g -> readsRoot(g.inner());
+            default -> false;
+        };
     }
 
     /** The x of the lowering's square-root check {@code CASE WHEN CAST(x AS DOUBLE) < 0 THEN <SQRT_OF_NEGATIVE x>

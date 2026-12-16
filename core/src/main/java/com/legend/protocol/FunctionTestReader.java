@@ -3,31 +3,73 @@
 
 package com.legend.protocol;
 
-import com.legend.json.Json;
+import com.legend.json.JsonCursor;
 import com.legend.protocol.Protocol.PTestPayload;
+import com.legend.protocol.spec.ValueSpecification;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+
+import static com.legend.protocol.DomainReader.orEmpty;
 
 /**
  * A function's {@code functionTestSuite}s read back -- the mirror of {@link ProtocolEmitter}'s
  * {@code testSuite}, {@code assertion}, {@code testPayload} and {@code relationElement} rules. An
  * unnamed suite is written {@code "default"} and reads back unnamed; a test's single assertion is
- * always {@code "default"}.
+ * always {@code "default"}. Each object is one switch over its fields ({@link Fields}).
  */
 final class FunctionTestReader {
 
     private FunctionTestReader() {
     }
 
-    static Protocol.PTestSuite testSuite(Json.Node node) {
-        Wire s = Wire.of(node, "function test suite");
-        s.constant("_type", "functionTestSuite");
-        String id = s.str("id");
-        return s.done(new Protocol.PTestSuite("default".equals(id) ? null : id, s.span(),
-                s.list("testData", FunctionTestReader::testData), s.list("tests", FunctionTestReader::test)));
+    /** A function test suite, the cursor at it. */
+    static Protocol.PTestSuite testSuite(JsonCursor c) {
+        return Fields.open(c, "function test suite").read(s -> {
+            s.type("functionTestSuite");
+            String id = null;
+            SourceInfo pos = null;
+            List<Protocol.PTestData> data = null;
+            List<Protocol.PFunctionTest> tests = null;
+            for (String k; (k = s.next()) != null; ) {
+                switch (k) {
+                    case "id" -> id = s.str();
+                    case "sourceInformation" -> pos = s.span();
+                    case "testData" -> data = s.objects("function test data", FunctionTestReader::testData);
+                    case "tests" -> tests = s.objects("function test", FunctionTestReader::test);
+                    default -> throw s.unknown();
+                }
+            }
+            String name = s.need(id, "id");
+            return new Protocol.PTestSuite("default".equals(name) ? null : name, pos, s.need(data, "testData"),
+                    s.need(tests, "tests"));
+        });
+    }
+
+    /** A store pointer as written: a bare path, or the pointer object's path, span and type. */
+    private record Pointer(String path, boolean bare, @com.legend.base.Nullable SourceInfo span,
+            @com.legend.base.Nullable String type) {
+    }
+
+    private static Pointer pointer(Fields d) {
+        if (d.kind() == JsonCursor.STRING) {
+            return new Pointer(d.str(), true, null, null);
+        }
+        return d.obj(p -> {
+            String path = null;
+            SourceInfo pos = null;
+            String type = null;
+            for (String k; (k = p.next()) != null; ) {
+                switch (k) {
+                    case "path" -> path = p.str();
+                    case "sourceInformation" -> pos = p.span();
+                    case "type" -> type = p.str();
+                    default -> throw p.unknown();
+                }
+            }
+            return new Pointer(p.need(path, "path"), false, pos, type);
+        });
     }
 
     /**
@@ -36,134 +78,329 @@ final class FunctionTestReader {
      * {@code packageableElementPointer} ({@code Function.FunctionDeserializer}); it reads the newer key first, so
      * both at once is refused.
      */
-    private static Protocol.PTestData testData(Json.Node node) {
-        Wire d = Wire.of(node, "function test data");
-        Json.Node older = d.opt("store");
-        Json.Node current = d.opt("packageableElementPointer");
+    private static Protocol.PTestData testData(Fields d) {
+        Pointer older = null;
+        Pointer current = null;
+        PTestPayload data = null;
+        SourceInfo pos = null;
+        for (String k; (k = d.next()) != null; ) {
+            switch (k) {
+                case "store" -> older = pointer(d);
+                case "packageableElementPointer" -> current = pointer(d);
+                case "data" -> data = payload(d.value());
+                case "sourceInformation" -> pos = d.span();
+                default -> throw d.unknown();
+            }
+        }
         if (older != null && current != null) {
-            throw Wire.refuse("function test data with both 'packageableElementPointer' and the older 'store': the"
+            throw Fields.refuse("function test data with both 'packageableElementPointer' and the older 'store': the"
                     + " engine reads the first and drops the other");
         }
         // neither: refused, naming the current key
-        Json.Node pointer = current != null ? current : older != null ? older : d.take("packageableElementPointer");
-        if (pointer instanceof Json.Str path) {
+        Pointer p = d.need(current != null ? current : older, "packageableElementPointer");
+        PTestPayload payload = d.need(data, "data");
+        if (p.bare()) {
             // a bare path: under `store` a STORE (StoreProviderPointer's string creator), under
             // packageableElementPointer untyped (PackageableElementPointer's)
-            return d.done(new Protocol.PTestData(path.value(), null, payload(d.take("data")),
-                    current == null ? "STORE" : null, d.span()));
+            return new Protocol.PTestData(p.path(), null, payload, current == null ? "STORE" : null, pos);
         }
-        Wire ptr = Wire.of(pointer, "store pointer");
-        String path = ptr.str("path");
-        SourceInfo storeSpan = ptr.span();
-        String type = ptr.done(ptr.optStr("type"));
-        return d.done(new Protocol.PTestData(path, storeSpan, payload(d.take("data")), type, d.span()));
+        return new Protocol.PTestData(p.path(), p.span(), payload, p.type(), pos);
     }
 
-    private static Protocol.PFunctionTest test(Json.Node node) {
-        Wire t = Wire.of(node, "function test");
-        t.constant("_type", "functionTest");
-        // none is read (the engine prints 'id | f() => ;'); more than one the engine's printer refuses
-        List<Json.Node> assertions = t.arr("assertions");
-        if (assertions.size() > 1) {
-            throw Wire.refuse("a function test with " + assertions.size() + " assertions (the grammar has one)");
-        }
-        List<Protocol.PTestParam> params = t.listOrEmpty("parameters", FunctionTestReader::param);
-        if (t.has("parameters") && params.isEmpty()) {
-            throw Wire.refuse("a function test with an empty parameters array (the wire omits it)");
-        }
-        return t.done(new Protocol.PFunctionTest(t.str("id"), t.span(), params,
-                assertions.isEmpty() ? null : assertion(assertions.get(0)), t.optStr("doc")));
-    }
-
-    private static Protocol.PTestParam param(Json.Node node) {
-        Wire p = Wire.of(node, "function test parameter");
-        return p.done(new Protocol.PTestParam(p.optStr("name"), ProtocolReader.valueSpec(p.take("value")),
-                p.span()));
-    }
-
-    private static Protocol.PAssertion assertion(Json.Node node) {
-        Wire a = Wire.of(node, "function test assertion");
-        String type = a.type();
-        a.constant("id", "default");
-        SourceInfo span = a.span();
-        Json.Node expected = a.take("expected");
-        Protocol.PAssertion out;
-        if ("equalTo".equals(type)) {
-            out = new Protocol.PAssertion.EqualTo(ProtocolReader.valueSpec(expected), span);
-        } else if ("equalToJson".equals(type)) {
-            if (!(payload(expected) instanceof PTestPayload.ExternalFormat ef)) {
-                throw Wire.refuse("an equalToJson whose expected value is not externalFormat");
+    private static Protocol.PFunctionTest test(Fields t) {
+        t.type("functionTest");
+        boolean assertions = false;
+        Protocol.PAssertion assertion = null;
+        List<Protocol.PTestParam> params = null;
+        String id = null;
+        SourceInfo pos = null;
+        String doc = null;
+        for (String k; (k = t.next()) != null; ) {
+            switch (k) {
+                case "assertions" -> {
+                    // none is read (the engine prints 'id | f() => ;'); more than one the engine's printer refuses
+                    int n = t.count();
+                    if (n > 1) {
+                        throw Fields.refuse("a function test with " + n + " assertions (the grammar has one)");
+                    }
+                    JsonCursor a = t.array();
+                    assertion = null;
+                    if (a.nextItem()) {
+                        assertion = assertion(a);
+                        a.nextItem();
+                    }
+                    assertions = true;
+                }
+                case "parameters" -> {
+                    params = t.objects("function test parameter", FunctionTestReader::param);
+                    if (params.isEmpty()) {
+                        throw Fields.refuse("a function test with an empty parameters array (the wire omits it)");
+                    }
+                }
+                case "id" -> id = t.str();
+                case "sourceInformation" -> pos = t.span();
+                case "doc" -> doc = t.str();
+                default -> throw t.unknown();
             }
-            out = new Protocol.PAssertion.EqualToJson(ef, span);
-        } else if ("equalToRelation".equals(type)) {
-            out = new Protocol.PAssertion.EqualToRelation(relationElement(expected), span);
-        } else {
-            throw Wire.refuse("no reader rule for function test assertion _type '" + type + "'");
         }
-        return a.done(out);
+        t.need(assertions, "assertions");
+        return new Protocol.PFunctionTest(t.need(id, "id"), pos, orEmpty(params), assertion, doc);
+    }
+
+    private static Protocol.PTestParam param(Fields p) {
+        String name = null;
+        ValueSpecification value = null;
+        SourceInfo pos = null;
+        for (String k; (k = p.next()) != null; ) {
+            switch (k) {
+                case "name" -> name = p.str();
+                case "value" -> value = ProtocolReader.valueSpec(p.value());
+                case "sourceInformation" -> pos = p.span();
+                default -> throw p.unknown();
+            }
+        }
+        return new Protocol.PTestParam(name, p.need(value, "value"), pos);
+    }
+
+    private static Protocol.PAssertion assertion(JsonCursor c) {
+        Fields a = Fields.open(c, "function test assertion");
+        String type = a.type();
+        boolean equalTo = "equalTo".equals(type);
+        boolean json = "equalToJson".equals(type);
+        boolean relation = "equalToRelation".equals(type);
+        if (!equalTo && !json && !relation) {
+            throw a.refuseHere("no reader rule for function test assertion _type '" + type + "'");
+        }
+        return a.read(x -> {
+            boolean id = false;
+            SourceInfo span = null;
+            ValueSpecification value = null;
+            PTestPayload.ExternalFormat format = null;
+            PTestPayload.RelationElement element = null;
+            for (String k; (k = x.next()) != null; ) {
+                switch (k) {
+                    case "id" -> {
+                        x.constant("default");
+                        id = true;
+                    }
+                    case "sourceInformation" -> span = x.span();
+                    case "expected" -> {
+                        if (equalTo) {
+                            value = ProtocolReader.valueSpec(x.value());
+                        } else if (json) {
+                            if (!(payload(x.value()) instanceof PTestPayload.ExternalFormat ef)) {
+                                throw Fields.refuse("an equalToJson whose expected value is not externalFormat");
+                            }
+                            format = ef;
+                        } else {
+                            element = relationElement(x.value());
+                        }
+                    }
+                    default -> throw x.unknown();
+                }
+            }
+            x.need(id, "id");
+            if (equalTo) {
+                return new Protocol.PAssertion.EqualTo(x.need(value, "expected"), span);
+            }
+            if (json) {
+                return new Protocol.PAssertion.EqualToJson(x.need(format, "expected"), span);
+            }
+            return new Protocol.PAssertion.EqualToRelation(x.need(element, "expected"), span);
+        });
     }
 
     /** The reader rule for each test-data payload {@code _type}. */
-    private static final Map<String, Function<Wire, PTestPayload>> PAYLOADS = Map.of(
-            "externalFormat", w -> new PTestPayload.ExternalFormat(w.str("contentType"), w.str("data"), w.span()),
+    private static final Map<String, Function<Fields, PTestPayload>> PAYLOADS = Map.of(
+            "externalFormat", FunctionTestReader::externalFormat,
             "reference", FunctionTestReader::reference,
-            "relationAccessor", w -> new PTestPayload.RelationElements(
-                    w.list("relationElements", FunctionTestReader::relationElement), w.span()),
-            "modelStore", w -> new PTestPayload.ModelStoreData(w.list("modelData", FunctionTestReader::modelEmbedded),
-                    w.span()),
-            "relationalCSVData", w -> new PTestPayload.RelationalCsv(w.list("tables", FunctionTestReader::csvTable),
-                    w.span()));
+            "relationAccessor", FunctionTestReader::relationAccessor,
+            "modelStore", FunctionTestReader::modelStore,
+            "relationalCSVData", FunctionTestReader::relationalCsv);
 
-    static PTestPayload payload(Json.Node node) {
-        Wire w = Wire.of(node, "test data");
-        return w.done(Wire.rule(PAYLOADS, w.type(), "test data").apply(w));
+    /** A test-data payload, the cursor at it. */
+    static PTestPayload payload(JsonCursor c) {
+        Fields w = Fields.open(c, "test data");
+        return w.read(PAYLOADS, w.type(), "test data");
+    }
+
+    private static PTestPayload.ExternalFormat externalFormat(Fields w) {
+        String contentType = null;
+        String data = null;
+        SourceInfo pos = null;
+        for (String k; (k = w.next()) != null; ) {
+            switch (k) {
+                case "contentType" -> contentType = w.str();
+                case "data" -> data = w.str();
+                case "sourceInformation" -> pos = w.span();
+                default -> throw w.unknown();
+            }
+        }
+        return new PTestPayload.ExternalFormat(w.need(contentType, "contentType"), w.need(data, "data"), pos);
+    }
+
+    private static PTestPayload relationAccessor(Fields w) {
+        List<PTestPayload.RelationElement> elements = null;
+        SourceInfo pos = null;
+        for (String k; (k = w.next()) != null; ) {
+            switch (k) {
+                case "relationElements" -> elements = w.list(FunctionTestReader::relationElement);
+                case "sourceInformation" -> pos = w.span();
+                default -> throw w.unknown();
+            }
+        }
+        return new PTestPayload.RelationElements(w.need(elements, "relationElements"), pos);
+    }
+
+    private static PTestPayload modelStore(Fields w) {
+        List<PTestPayload.ModelEmbedded> data = null;
+        SourceInfo pos = null;
+        for (String k; (k = w.next()) != null; ) {
+            switch (k) {
+                case "modelData" -> data = w.objects("model embedded data", FunctionTestReader::modelEmbedded);
+                case "sourceInformation" -> pos = w.span();
+                default -> throw w.unknown();
+            }
+        }
+        return new PTestPayload.ModelStoreData(w.need(data, "modelData"), pos);
+    }
+
+    private static PTestPayload relationalCsv(Fields w) {
+        List<PTestPayload.CsvTable> tables = null;
+        SourceInfo pos = null;
+        for (String k; (k = w.next()) != null; ) {
+            switch (k) {
+                case "tables" -> tables = w.objects("csv table", FunctionTestReader::csvTable);
+                case "sourceInformation" -> pos = w.span();
+                default -> throw w.unknown();
+            }
+        }
+        return new PTestPayload.RelationalCsv(w.need(tables, "tables"), pos);
     }
 
     /**
      * A data-element reference: the pointer and the payload share one span; {@code DATA} is the default type. Older
      * JSON writes the bare path ({@code PackageableElementPointer}'s string creator): that DATA pointer, no span.
      */
-    private static PTestPayload reference(Wire w) {
-        Json.Node written = w.take("dataElement");
-        if (written instanceof Json.Str bare) {
-            if (w.span() != null) {
-                throw Wire.refuse("a reference to " + bare.value() + " with a span and a bare path");
+    private static PTestPayload reference(Fields w) {
+        String bare = null;
+        DataPointer pointer = null;
+        SourceInfo outer = null;
+        for (String k; (k = w.next()) != null; ) {
+            switch (k) {
+                case "dataElement" -> {
+                    if (w.kind() == JsonCursor.STRING) {
+                        bare = w.str();
+                        pointer = null;
+                    } else {
+                        pointer = w.obj(FunctionTestReader::dataPointer);
+                        bare = null;
+                    }
+                }
+                case "sourceInformation" -> outer = w.span();
+                default -> throw w.unknown();
             }
-            return new PTestPayload.Reference(bare.value(), null, null);
         }
-        Wire de = Wire.of(written, "test data.dataElement");
-        String path = de.str("path");
-        SourceInfo inner = de.span();
-        String type = de.done(de.str("type"));
-        SourceInfo outer = w.span();
-        if (!java.util.Objects.equals(inner, outer)) {
-            throw Wire.refuse("a reference whose pointer span " + inner + " is not its own " + outer);
+        if (bare != null) {
+            if (outer != null) {
+                throw Fields.refuse("a reference to " + bare + " with a span and a bare path");
+            }
+            return new PTestPayload.Reference(bare, null, null);
         }
-        return new PTestPayload.Reference(path, "DATA".equals(type) ? null : type, outer);
+        DataPointer p = w.need(pointer, "dataElement");
+        if (!java.util.Objects.equals(p.span(), outer)) {
+            throw Fields.refuse("a reference whose pointer span " + p.span() + " is not its own " + outer);
+        }
+        return new PTestPayload.Reference(p.path(), "DATA".equals(p.type()) ? null : p.type(), outer);
     }
 
-    private static PTestPayload.ModelEmbedded modelEmbedded(Json.Node node) {
-        Wire m = Wire.of(node, "model embedded data");
-        m.constant("_type", "modelEmbeddedData");
-        if (!(payload(m.take("data")) instanceof PTestPayload.ExternalFormat ef)) {
-            throw Wire.refuse("model embedded data that is not externalFormat");
-        }
-        return m.done(new PTestPayload.ModelEmbedded(m.str("model"), ef, m.span()));
+    /** A reference's data-element pointer: path, span and type. */
+    private record DataPointer(String path, @com.legend.base.Nullable SourceInfo span, String type) {
     }
 
-    private static PTestPayload.CsvTable csvTable(Json.Node node) {
-        Wire t = Wire.of(node, "csv table");
-        return t.done(new PTestPayload.CsvTable(t.str("schema"), t.str("table"), t.optStr("values"), t.span()));
+    private static DataPointer dataPointer(Fields de) {
+        String path = null;
+        SourceInfo pos = null;
+        String type = null;
+        for (String k; (k = de.next()) != null; ) {
+            switch (k) {
+                case "path" -> path = de.str();
+                case "sourceInformation" -> pos = de.span();
+                case "type" -> type = de.str();
+                default -> throw de.unknown();
+            }
+        }
+        return new DataPointer(de.need(path, "path"), pos, de.need(type, "type"));
     }
 
-    /** The bare columns/paths/rows shape -- every cell a string. */
-    static PTestPayload.RelationElement relationElement(Json.Node node) {
-        Wire r = Wire.of(node, "relation element");
-        List<List<String>> rows = new ArrayList<>();
-        for (Json.Node row : r.arr("rows")) {
-            Wire rw = Wire.of(row, "relation row");
-            rows.add(rw.done(rw.strings("values")));
+    private static PTestPayload.ModelEmbedded modelEmbedded(Fields m) {
+        m.type("modelEmbeddedData");
+        PTestPayload.ExternalFormat data = null;
+        String model = null;
+        SourceInfo pos = null;
+        for (String k; (k = m.next()) != null; ) {
+            switch (k) {
+                case "data" -> {
+                    if (!(payload(m.value()) instanceof PTestPayload.ExternalFormat ef)) {
+                        throw Fields.refuse("model embedded data that is not externalFormat");
+                    }
+                    data = ef;
+                }
+                case "model" -> model = m.str();
+                case "sourceInformation" -> pos = m.span();
+                default -> throw m.unknown();
+            }
         }
-        return r.done(new PTestPayload.RelationElement(r.strings("columns"), r.strings("paths"), rows, r.span()));
+        return new PTestPayload.ModelEmbedded(m.need(model, "model"), m.need(data, "data"), pos);
+    }
+
+    private static PTestPayload.CsvTable csvTable(Fields t) {
+        String schema = null;
+        String table = null;
+        String values = null;
+        SourceInfo pos = null;
+        for (String k; (k = t.next()) != null; ) {
+            switch (k) {
+                case "schema" -> schema = t.str();
+                case "table" -> table = t.str();
+                case "values" -> values = t.str();
+                case "sourceInformation" -> pos = t.span();
+                default -> throw t.unknown();
+            }
+        }
+        return new PTestPayload.CsvTable(t.need(schema, "schema"), t.need(table, "table"), values, pos);
+    }
+
+    /** The bare columns/paths/rows shape -- every cell a string -- the cursor at it. */
+    static PTestPayload.RelationElement relationElement(JsonCursor c) {
+        return Fields.open(c, "relation element").read(r -> {
+            List<List<String>> rows = null;
+            List<String> columns = null;
+            List<String> paths = null;
+            SourceInfo pos = null;
+            for (String k; (k = r.next()) != null; ) {
+                switch (k) {
+                    case "rows" -> rows = r.objects("relation row", FunctionTestReader::row);
+                    case "columns" -> columns = r.strings();
+                    case "paths" -> paths = r.strings();
+                    case "sourceInformation" -> pos = r.span();
+                    default -> throw r.unknown();
+                }
+            }
+            return new PTestPayload.RelationElement(r.need(columns, "columns"), r.need(paths, "paths"),
+                    r.need(rows, "rows"), pos);
+        });
+    }
+
+    private static List<String> row(Fields rw) {
+        List<String> values = null;
+        for (String k; (k = rw.next()) != null; ) {
+            if (k.equals("values")) {
+                values = rw.strings();
+            } else {
+                throw rw.unknown();
+            }
+        }
+        return rw.need(values, "values");
     }
 }

@@ -58,8 +58,8 @@ final class StreamedJsonTest {
         Path database = dir.resolve("bench.duckdb");
         ArrowScorecardTest.generate(database, ROWS);
         model = ArrowScorecardTest.Bench.model(database);
-        server = new LegendHttpServer(0, java.net.InetAddress.getLoopbackAddress(), LegendHttpServer.Origins.LOOPBACK,
-                null, dir.toString(), com.legend.edge.EdgeServer.UPSTREAM);
+        server = Served.on(0, java.net.InetAddress.getLoopbackAddress(), LegendHttpServer.Origins.LOOPBACK, null,
+                dir.toString(), com.legend.edge.EdgeServer.UPSTREAM);
         server.start();
     }
 
@@ -159,12 +159,14 @@ final class StreamedJsonTest {
     private static LiteV1Api.Runner failingAfter(int rows) {
         return (query, runtime, output) -> {
             com.legend.executionplan.ExecutionPlan plan = query.plan(runtime).plan();
-            com.legend.result.Batcher b = new com.legend.result.Batcher(
-                    java.util.Objects.requireNonNull(plan.answerColumns(), "the plan states its columns"),
-                    output.writerFor(plan, java.util.UUID.randomUUID()), 256);
+            List<com.legend.executionplan.ExecutionPlan.Column> columns =
+                    java.util.Objects.requireNonNull(plan.answerColumns(), "the plan states its columns");
+            com.legend.result.Batcher b = new com.legend.result.Batcher(columns,
+                    output.writerFor(plan, java.util.UUID.randomUUID()));
             b.start();
-            for (long i = 0; i < rows; i++) {
-                b.row(List.of(i));
+            for (com.legend.result.Batch batch : com.legend.result.Batch.of(columns,
+                    java.util.stream.LongStream.range(0, rows).mapToObj(i -> List.of(i)).toList(), 256)) {
+                b.batch(batch);
             }
             throw new com.legend.error.NotImplementedException("the run failed after " + rows + " rows");
         };
@@ -181,8 +183,9 @@ final class StreamedJsonTest {
                 LiteV1Api.Models.COMPILED);
         assertNotEquals(200, refused.status(), refused.json());
         assertTrue(refused.json().contains("the run failed after 300 rows"), refused.json());
-        LegendHttpServer failing = new LegendHttpServer(0, java.net.InetAddress.getLoopbackAddress(),
-                LegendHttpServer.Origins.LOOPBACK, null, LegendHttpServer.NO_SOURCES, context -> List.of(FAILING));
+        LegendHttpServer failing = Served.on(0, java.net.InetAddress.getLoopbackAddress(),
+                LegendHttpServer.Origins.LOOPBACK, null, LegendHttpServer.NO_SOURCES,
+                context -> new LegendHttpServer.Mounted(List.of(FAILING), List.of()));
         failing.start();
         try {
             Wire.Answer held = Wire.sendAs("HTTP/1.1", failing.getPort(), "POST", "/test/engine?rows=300", body);
