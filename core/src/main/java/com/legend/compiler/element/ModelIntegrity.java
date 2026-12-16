@@ -66,7 +66,10 @@ final class ModelIntegrity {
         checkInheritanceAcyclic(model, classifier, wallSink, fresh);
         // a function's wall is under its KEY, its id (ParsedModel.keyOf): the
         // overload the signature belongs to, with its own file and position
-        model.functions().filter(fresh).forEach(f -> withElement(com.legend.model.FunctionId.of(f).qualified(),
+        // the functions indexed so far, expanding nothing: a mapping waiting for its expansion lifts functions whose
+        // signatures are the mapping's own classes and associations, which its record checked in phase E (the
+        // normalizer on demand)
+        model.functionsSoFar().filter(fresh).forEach(f -> withElement(com.legend.model.FunctionId.of(f).qualified(),
                 () -> checkFunction(f, classifier, model), wallSink));
         checkDuplicateSignatures(model, wallSink, fresh,
                 prior == null ? java.util.Set.of() : prior.signatureKeys());
@@ -98,8 +101,14 @@ final class ModelIntegrity {
         }, wallSink));
         model.databases().filter(fresh).forEach(db -> withElement(db.qualifiedName(),
                 () -> checkDatabase(db, model), wallSink));
-        model.mappings().filter(fresh).forEach(md -> withElement(md.qualifiedName(),
+        model.mappingsSoFar().filter(fresh).forEach(md -> withElement(md.qualifiedName(),
                 () -> checkMapping(md, model, classifier, functions), wallSink));
+        // a mapping waiting for its expansion: what checkMapping asks of a compiled one that is not tautological for
+        // the functions its expansion lifts -- its includes' stores, and that every class it maps is a class
+        for (String waiting : model.waitingMappings()) {
+            model.findLegacyMapping(waiting).ifPresent(md -> withElement(md.qualifiedName(),
+                    () -> checkWaitingMapping(md, model, classifier), wallSink));
+        }
         // the elements that only NAME others (2026-10-21, ReferenceIntegrityTest): each name is an element of its
         // kind, as legend-engine's compiler resolves them (PureModel.getMapping / getRuntime / getConnection /
         // getStore, its own words). Not a connection's store: the engine gives a relational connection naming a
@@ -186,7 +195,7 @@ final class ModelIntegrity {
 
     /** A named mapping exists; {@code null} is a reference not written (an optional one). */
     private static void requireMapping(@com.legend.base.Nullable String mapping, ModelBuilder model) {
-        if (mapping != null && model.findMapping(mapping).isEmpty()) {
+        if (mapping != null && !model.hasMapping(mapping)) {
             throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
                     com.legend.error.CompileKind.MISSING, List.of("mapping", mapping));
         }
@@ -341,7 +350,7 @@ final class ModelIntegrity {
             java.util.@com.legend.base.Nullable Map<String, String> wallSink,
             java.util.function.Predicate<Object> fresh, java.util.Set<com.legend.model.FunctionId> priorKeys) {
         java.util.Set<com.legend.model.FunctionId> seen = new java.util.HashSet<>();
-        for (Function f : model.functions().filter(fresh).toList()) {
+        for (Function f : model.functionsSoFar().filter(fresh).toList()) {
             com.legend.model.FunctionId key = com.legend.model.FunctionId.of(f);
             if (priorKeys.contains(key) || !seen.add(key)) {
                 withElement(key.qualified(), () -> {
@@ -413,6 +422,25 @@ final class ModelIntegrity {
             functions.requireShape(ab.predicateFunctionFqn(),
                     f -> f.parameters().size() == 2 && FunctionCompiler.returnsBooleanOne(f),
                     site, "of the form (source, target): Boolean[1]");
+        }
+    }
+
+    /** {@link #checkMapping} for a mapping waiting for its expansion (the normalizer on demand): its includes'
+     *  substitutions name stores, and each class it maps is a class, by checkMapping's own words. The binding table's
+     *  functions, which checkMapping also asks for, are its expansion's, whose shapes are fixed by construction. */
+    private static void checkWaitingMapping(com.legend.model.LegacyMappingDefinition md, ModelBuilder model,
+            TypeClassifier classifier) {
+        for (com.legend.model.MappingInclude inc : md.includes()) {
+            for (com.legend.model.MappingInclude.StoreSubstitution sub : inc.substitutions()) {
+                requireStore(sub.originalStore(), model);
+                requireStore(sub.replacementStore(), model);
+            }
+        }
+        for (com.legend.model.ClassMapping cm : md.classMappings()) {
+            if (!classifier.isClassFqn(cm.className())) {
+                throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                        "mapping '" + md.qualifiedName() + "' binds unknown class '" + cm.className() + "'");
+            }
         }
     }
 

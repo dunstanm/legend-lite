@@ -193,7 +193,9 @@ public final class Compiler {
             Layer layer;
             PureModelContext checked;
             try {
-                layer = normalizeWithSystem(NameResolver.resolveAlongside(parsed, bootFqns(), null), null, null);
+                // a layer the process holds for every model over it, and every thread: its mappings expanded whole
+                // when it is built (the normalizer on demand)
+                layer = normalizeWithSystem(NameResolver.resolveAlongside(parsed, bootFqns(), null), null, null, true);
                 checked = PureModelContext.from(layer.model(), layer.index(), null,
                         boot().checked().without(layer.adopted()), com.legend.lowering.PlatformRegistrations.current());
             } catch (com.legend.error.ModelException e) {
@@ -414,6 +416,12 @@ public final class Compiler {
         Layer(NormalizedModel model, ModelBuilder index) {
             this(model, index, java.util.Set.of(), model.elements().size());
         }
+
+        /** This layer with every waiting mapping expanded now (the normalizer on demand): a layer the process builds
+         *  once and shares -- the boot layer, a library -- is expanded whole when it is built. */
+        Layer expanded() {
+            return model.expansions().isEmpty() ? this : new Layer(model.expanded(), index);
+        }
     }
 
     /**
@@ -521,9 +529,11 @@ public final class Compiler {
             all.addAll(merged);
             // the boot layer's own index is checked and then discarded: its
             // prepared elements enter every graph's index at that graph's gate
+            // built once a process and shared by every graph and every thread: its mappings (the system
+            // metamodel's) expanded whole now (the normalizer on demand)
             Layer layer = normalizeLayer(new ParsedModel(all, resolved.imports(), resolved.source(),
                     resolved.elementOffsets(), resolved.elementImports(), resolved.elementSources(),
-                    resolved.unclaimedSections()), null);
+                    resolved.unclaimedSections()), null).expanded();
             java.util.Map<com.legend.model.FunctionId, com.legend.model.FunctionDefinition> byId =
                     new java.util.LinkedHashMap<>();
             for (com.legend.model.PackageableElement el : layer.model().elements()) {
@@ -613,7 +623,7 @@ public final class Compiler {
      */
     private static Layer normalizeWithSystem(ParsedModel resolved,
             java.util.@com.legend.base.Nullable Map<String, String> walls) {
-        return normalizeWithSystem(resolved, walls, null);
+        return normalizeWithSystem(resolved, walls, null, false);
     }
 
     /** {@link #normalizeWithSystem(ParsedModel, Map)} over a library's prepared elements too ({@link Library}): they
@@ -622,6 +632,15 @@ public final class Compiler {
     private static Layer normalizeWithSystem(ParsedModel resolved,
             java.util.@com.legend.base.Nullable Map<String, String> walls,
             @com.legend.base.Nullable Library lib) {
+        return normalizeWithSystem(resolved, walls, lib, false);
+    }
+
+    /** {@link #normalizeWithSystem(ParsedModel, Map, Library)}, the graph's own mappings expanded now when
+     *  {@code expandNow} (a library: a layer the process holds and shares, its own elements cut from the front of the
+     *  layer's), else left waiting for the first lookup that needs each one (the normalizer on demand). */
+    private static Layer normalizeWithSystem(ParsedModel resolved,
+            java.util.@com.legend.base.Nullable Map<String, String> walls,
+            @com.legend.base.Nullable Library lib, boolean expandNow) {
         List<com.legend.model.PackageableElement> library = lib == null ? List.of() : lib.model().elements();
         Boot boot = boot();
         ParsedModel graph = com.legend.builtin.SystemMetamodel.requireNoSystemElementRedefined(
@@ -653,6 +672,9 @@ public final class Compiler {
         Layer user = normalizeLayer(adopted.isEmpty() ? graph
                 : new ParsedModel(own, graph.imports(), graph.source(), graph.elementOffsets(),
                         graph.elementImports(), graph.elementSources(), graph.unclaimedSections()), walls, library);
+        if (expandNow) {
+            user = user.expanded();
+        }
         NormalizedModel sys = boot.model();
         List<com.legend.model.PackageableElement> elements = new java.util.ArrayList<>(
                 user.model().elements().size() + library.size() + sys.elements().size());
@@ -670,7 +692,8 @@ public final class Compiler {
         // nullable census) — the layer union has nothing else to merge
         return new Layer(new NormalizedModel(elements, user.model().imports(),
                 union(user.model().legacySurfaces(), lib == null ? sys.legacySurfaces()
-                        : union(lib.model().legacySurfaces(), sys.legacySurfaces()))), user.index(), adopted, graphs);
+                        : union(lib.model().legacySurfaces(), sys.legacySurfaces())),
+                user.model().expansions()), user.index(), adopted, graphs);
     }
 
     private static <V> java.util.Map<String, V> union(
@@ -1075,6 +1098,10 @@ public final class Compiler {
         ModelContext ctx;
         try {
             ctx = model.get();
+            // the whole model's check expands every mapping before it types a body, as phase E expanded them all
+            // before (the normalizer on demand): what an expansion raises is the model's failure, as it was; a gap of
+            // lite's fails nothing (the index refuses the mapping when a query needs it)
+            ctx.functionFqns();
         } catch (com.legend.error.LegendCompileException | com.legend.error.NotImplementedException e) {
             return java.util.List.of(e);
         }

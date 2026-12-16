@@ -146,16 +146,28 @@ public final class MappingNormalizer {
         com.legend.base.RunScope.planning("normalize a model's mappings (phase E)");
         LiftedViews views = new LiftedViews(parsed, model);
         views.liftAll(wallSink);
-        return normalize(parsed, model, wallSink, views);
+        // E.1 alone, as a test reads it: every mapping expanded now, its functions as written (E.6, resolving their
+        // names, is ModelNormalizer's)
+        return normalize(parsed, model, wallSink, views, null).expanded();
     }
 
     /** {@code views}: the lifted view bodies (E.5), built by the caller BEFORE
      *  this phase and read by every view-expansion site through the mapping
-     *  handle — never computed here twice. */
+     *  handle — never computed here twice. {@code names}: E.6, which a mapping
+     *  expanded on demand runs on what it writes (null: the functions stay as
+     *  written).
+     *
+     *  <p>THE NORMALIZER ON DEMAND (docs/designs/2026-12-16-normalizer-on-demand.md): every legacy mapping's
+     *  record is checked here (the pre-pass, on every route); a STRICT build leaves each one's expansion -- its
+     *  compiled binding table and realizing functions -- waiting for the first lookup that needs it
+     *  ({@link NormalizedModel#expansions}, run by the index); a TOLERANT build ({@code wallSink}, the module compile)
+     *  diagnoses the whole module at once, so it expands each mapping here, walling a failure, as before. */
     static NormalizedModel normalize(ParsedModel parsed, ModelBuilder model,
-            java.util.@com.legend.base.Nullable Map<String, String> wallSink, LiftedViews views) {
+            java.util.@com.legend.base.Nullable Map<String, String> wallSink, LiftedViews views,
+            @com.legend.base.Nullable SynthesizedNames names) {
         Objects.requireNonNull(parsed, "parsed");
         Objects.requireNonNull(model, "model");
+        List<com.legend.model.MappingExpansion> expansions = new ArrayList<>();
         List<PackageableElement> out = new ArrayList<>(parsed.elements().size());
         List<FunctionDefinition> lifted = new ArrayList<>();
         java.util.Map<String, LegacyMappingDefinition> legacySurfaces =
@@ -183,21 +195,18 @@ public final class MappingNormalizer {
                 // record does NOT flow past Phase E (CLEAN_SHEET_INVERSION §1.5).
                 // What this mapping's synthesis learns rides its own ledger,
                 // stamped on the compiled mapping — never the shared index.
-                MappingLedger ledger = new MappingLedger(
-                        MappingLedger.mappedInClosure(pp, resolved));
+                LegacyExpansion expansion = new LegacyExpansion(pp, model,
+                        resolvedStores.getOrDefault(md.qualifiedName(), java.util.Map.of()),
+                        resolved, wallSink == null, names);
+                if (wallSink == null) {
+                    // expanded when first needed (the index runs it at most once)
+                    expansions.add(expansion);
+                    continue;
+                }
                 try {
-                    out.add(withElement(md.qualifiedName(), () -> {
-                        MappingDefinition m = normalizeMapping(pp, model, lifted,
-                                resolvedStores.getOrDefault(md.qualifiedName(),
-                                        java.util.Map.of()), ledger);
-                        // THE DRIVER'S policy (B4): a STRICT build rejects
-                        // what the engine's compiler rejects — the first
-                        // recorded error; a MODULE build keeps the poisons
-                        if (wallSink == null && !ledger.strictErrors.isEmpty()) {
-                            throw ledger.strictErrors.get(0);
-                        }
-                        return m;
-                    }));
+                    LegacyExpansion.Written x = withElement(md.qualifiedName(), expansion::write);
+                    out.add(x.mapping());
+                    lifted.addAll(x.functions());
                 } catch (ModelException e) {
                     if (wallSink == null || e.element() == null) {
                         throw e;
@@ -228,8 +237,73 @@ public final class MappingNormalizer {
         // Lifted realizing functions are ordinary top-level elements
         // (docs/CLEAN_SHEET_INVERSION.md §1) — appended after the
         // structural elements, never stored on the mapping record.
-        out.addAll(lifted);
-        return new NormalizedModel(out, parsed.imports(), legacySurfaces);
+        out.addAll(names == null ? lifted : names.resolve(lifted));
+        return new NormalizedModel(out, parsed.imports(), legacySurfaces, expansions);
+    }
+
+    /**
+     * ONE legacy mapping's expansion: its synthesis ({@link #normalizeMapping}, unchanged) over the record its
+     * pre-pass resolved, then E.6 over what it wrote. Run once: by the index at the first lookup that needs the
+     * mapping (a strict build), or here at once (a tolerant build). Its ledger is its own, made when it runs, so a
+     * mapping's expansion never depends on when it runs (the record's spike 2: every mapping of the benchmark and
+     * stress models expanded after the model was built is the one phase E expanded).
+     */
+    private static final class LegacyExpansion implements com.legend.model.MappingExpansion {
+        private final ResolvedMapping pp;
+        private final ModelBuilder model;
+        private final java.util.Map<String, String> stores;
+        private final java.util.Map<String, ResolvedMapping> resolved;
+        private final boolean strict;
+        private final @com.legend.base.Nullable SynthesizedNames names;
+
+        LegacyExpansion(ResolvedMapping pp, ModelBuilder model, java.util.Map<String, String> stores,
+                java.util.Map<String, ResolvedMapping> resolved, boolean strict,
+                @com.legend.base.Nullable SynthesizedNames names) {
+            this.pp = pp;
+            this.model = model;
+            this.stores = stores;
+            this.resolved = resolved;
+            this.strict = strict;
+            this.names = names;
+        }
+
+        /** The compiled binding table and the realizing functions, as written. */
+        record Written(MappingDefinition mapping, List<FunctionDefinition> functions) {
+        }
+
+        @Override
+        public String mappingFqn() {
+            return pp.qualifiedName();
+        }
+
+        @Override
+        public Expanded expand() {
+            // a model error a strict build records is the model's error, placed at the mapping; a gap of lite's that
+            // keeps the whole mapping from expanding passes as it is: the index refuses the mapping when it is used
+            Written x;
+            try {
+                x = write();
+            } catch (ModelException e) {
+                if (e.element() != null) {
+                    throw e;
+                }
+                throw ModelException.attributed(e, pp.qualifiedName());
+            }
+            return new Expanded(x.mapping(), names == null ? x.functions() : names.resolve(x.functions()));
+        }
+
+        Written write() {
+            MappingLedger ledger = new MappingLedger(MappingLedger.mappedInClosure(pp, resolved));
+            List<FunctionDefinition> lifted = new ArrayList<>();
+            MappingDefinition m = normalizeMapping(pp, model, lifted, stores, ledger);
+            // THE DRIVER'S policy (B4): a STRICT build rejects
+            // what the engine's compiler rejects — the first
+            // recorded error; a MODULE build keeps the poisons
+            if (strict && !ledger.strictErrors.isEmpty()) {
+                throw ledger.strictErrors.get(0);
+            }
+            return new Written(m, lifted);
+        }
     }
 
     /**

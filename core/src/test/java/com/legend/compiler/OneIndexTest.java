@@ -93,8 +93,13 @@ class OneIndexTest {
         assertEquals(before, identities(knowledge(index)), "Phase E changed the index");
         assertEquals(functionsBefore, index.functions().count(), "Phase E added functions to the index");
         assertEquals(0, index.mappings().count(), "Phase E indexed a compiled mapping");
-        // and its products exist only on the normalized model
-        assertTrue(normalized.elements().stream().anyMatch(e -> e instanceof MappingDefinition));
+        // and its products exist only on the normalized model: the lifted body sites among its elements, the
+        // mapping as an expansion waiting for its first use (the normalizer on demand, 2026-12-16), which writes
+        // the compiled mapping when it runs
+        assertTrue(normalized.elements().stream().noneMatch(e -> e instanceof MappingDefinition));
+        assertEquals(List.of("w::M"), normalized.expansions().stream()
+                .map(com.legend.model.MappingExpansion::mappingFqn).toList());
+        assertTrue(normalized.expanded().elements().stream().anyMatch(e -> e instanceof MappingDefinition));
         assertTrue(normalized.elements().stream().anyMatch(e ->
                 e.qualifiedName().equals(SynthFqn.prop("w::Person", "greeting"))));
     }
@@ -115,9 +120,16 @@ class OneIndexTest {
         assertSame(personBefore, index.findClass("w::Person").orElseThrow());
         assertEquals(classOrderBefore, index.classes().map(PackageableElement::qualifiedName).toList());
         assertTrue(index.duplicateElements().isEmpty(), index.duplicateElements().toString());
-        // the products are in: the compiled mapping, the lifted functions
+        // the gate expands no mapping: the mapping waits for its first use (the normalizer on demand, 2026-12-16)
+        assertEquals(java.util.Set.of("w::M"), index.waitingMappings());
+        assertTrue(index.expandedMappings().isEmpty(), index.expandedMappings().toString());
+        assertTrue(ctx.hasMapping("w::M"));
+        assertTrue(index.expandedMappings().isEmpty(), "a check that a name is a mapping expanded it");
+        // the products are in: the compiled mapping, the lifted functions (the mapping's, written by its expansion
+        // when a listing of every mapping asks for it)
         assertEquals(1, index.mappings().count());
-        long lifted = normalized.elements().stream()
+        assertEquals(List.of("w::M"), List.copyOf(index.expandedMappings()));
+        long lifted = normalized.expanded().elements().stream()
                 .filter(e -> e instanceof com.legend.model.FunctionDefinition fd && fd.isSynthesized())
                 .count();
         assertEquals(functionsBefore + lifted, index.functions().count());

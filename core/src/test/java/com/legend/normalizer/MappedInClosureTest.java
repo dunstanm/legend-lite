@@ -114,9 +114,9 @@ class MappedInClosureTest {
     @DisplayName("the compiled mappings are the same in either element order (no order-dependent synthesis)")
     void compiledMappingsIgnoreElementOrder() {
         NormalizedModel a = com.legend.testing.Phases.normalize(
-                NameResolver.resolve(com.legend.testing.Own.model(CLASSES + IMPLYING + UNRELATED)));
+                NameResolver.resolve(com.legend.testing.Own.model(CLASSES + IMPLYING + UNRELATED))).expanded();
         NormalizedModel b = com.legend.testing.Phases.normalize(
-                NameResolver.resolve(com.legend.testing.Own.model(CLASSES + UNRELATED + IMPLYING)));
+                NameResolver.resolve(com.legend.testing.Own.model(CLASSES + UNRELATED + IMPLYING))).expanded();
         // audit 2026-09-15 P5-3: this compared SORTED class FQNs, discarding
         // binding ORDER, set ids, root flags and function FQNs, and never
         // compared the synthesized bodies — the very things an order-
@@ -136,9 +136,9 @@ class MappedInClosureTest {
         // and the same for a closure with an INCLUDE — the only mapping that
         // has one was excluded from this test entirely (audit P5-3)
         NormalizedModel c = com.legend.testing.Phases.normalize(
-                NameResolver.resolve(com.legend.testing.Own.model(CLASSES + UNRELATED + INCLUDER)));
+                NameResolver.resolve(com.legend.testing.Own.model(CLASSES + UNRELATED + INCLUDER))).expanded();
         NormalizedModel d = com.legend.testing.Phases.normalize(
-                NameResolver.resolve(com.legend.testing.Own.model(CLASSES + INCLUDER + UNRELATED)));
+                NameResolver.resolve(com.legend.testing.Own.model(CLASSES + INCLUDER + UNRELATED))).expanded();
         for (String fqn : new String[] {"w::Includer", "w::Unrelated"}) {
             assertEquals(mapping(c, fqn).classBindings(), mapping(d, fqn).classBindings(),
                     fqn + ": an included mapping declared AFTER its includer binds the same");

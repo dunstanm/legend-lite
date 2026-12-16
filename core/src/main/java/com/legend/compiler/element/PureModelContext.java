@@ -201,6 +201,9 @@ public final class PureModelContext implements ModelContext {
         // prepared elements; the pass-through structural elements are
         // already there and are skipped. Nothing is re-indexed.
         index.add(normalized.elements());
+        // the mappings whose expansion waits for the first lookup that needs it (the normalizer on demand,
+        // docs/designs/2026-12-16-normalizer-on-demand.md): the index runs each at most once
+        index.addExpansions(normalized.expansions());
         // the pre-Door-1 mapping surfaces ride as an ANALYSIS archive
         // (static lineage #44) — F+ compilation never reads them
         normalized.legacySurfaces().values()
@@ -367,11 +370,13 @@ public final class PureModelContext implements ModelContext {
         model.enums().forEach(e -> out.add(e.qualifiedName()));
         model.measures().forEach(e -> out.add(e.qualifiedName()));
         model.associations().forEach(e -> out.add(e.qualifiedName()));
-        model.mappings().forEach(e -> out.add(e.qualifiedName()));
+        // the names, expanding nothing: a waiting mapping is named by its legacy record; its realizing functions,
+        // which no caller of the element names reads, are named once it is expanded
+        model.mappingsSoFar().forEach(e -> out.add(e.qualifiedName()));
         model.legacyMappings().forEach(e -> out.add(e.qualifiedName()));
         model.databases().forEach(e -> out.add(e.qualifiedName()));
         model.runtimes().forEach(e -> out.add(e.qualifiedName()));
-        model.functions().forEach(e -> out.add(e.qualifiedName()));
+        model.functionsSoFar().forEach(e -> out.add(e.qualifiedName()));
         // primitive extensions (Primitive X extends Integer) — without
         // this a simple @ExtendedInteger under a wildcard import never
         // qualifies, and findPrimitiveExtension's EXACT-FQN lookup
@@ -494,6 +499,19 @@ public final class PureModelContext implements ModelContext {
     public java.util.Optional<com.legend.model.MappingDefinition> findMapping(String fqn) {
         Objects.requireNonNull(fqn, "fqn");
         return model.findMapping(fqn);
+    }
+
+    @Override
+    public boolean hasMapping(String fqn) {
+        Objects.requireNonNull(fqn, "fqn");
+        return model.hasMapping(fqn);
+    }
+
+    /** The mappings this model has expanded so far, in the order it did (the normalizer on demand,
+     *  docs/designs/2026-12-16-normalizer-on-demand.md: typing a query expands none, planning one expands the mappings
+     *  it reads, the compile check of every body expands them all). */
+    public java.util.Set<String> expandedMappings() {
+        return model.expandedMappings();
     }
 
     /** T4.1 step 4b: the SURFACE facts Phase F reads off the compiled
@@ -637,7 +655,7 @@ public final class PureModelContext implements ModelContext {
         // not verify runtime refs): a typo'd mapping fails HERE by name,
         // never mid-query
         for (String m : runtime.mappings()) {
-            if (findMapping(m).isEmpty() && findLegacyMapping(m).isEmpty()) {
+            if (!hasMapping(m) && findLegacyMapping(m).isEmpty()) {
                 throw new IllegalArgumentException("execution overlay"
                         + " runtime '" + runtime.qualifiedName()
                         + "' names unknown mapping '" + m + "'");
@@ -654,8 +672,10 @@ public final class PureModelContext implements ModelContext {
         }
         com.legend.platform.DeclarationTable d = declarations;
         if (d == null) {
+            // the declarations indexed so far, expanding nothing: a mapping's realizing function, which nothing
+            // registers a rule for, is a body whether or not it has a row (ImplementationTable.rowOf, the inliner)
             d = com.legend.platform.DeclarationTable.of(java.util.stream.Stream.concat(
-                    com.legend.builtin.Pure.all().stream(), model.functions()).toList());
+                    com.legend.builtin.Pure.all().stream(), model.functionsSoFar()).toList());
             declarations = d;
         }
         return d;
@@ -718,7 +738,7 @@ public final class PureModelContext implements ModelContext {
     @Override
     public boolean isExecutionContextElement(String fqn) {
         Objects.requireNonNull(fqn, "fqn");
-        return model.findMapping(fqn).isPresent()
+        return model.hasMapping(fqn)
                 || model.findLegacyMapping(fqn).isPresent()
                 || findRuntime(fqn).isPresent()
                 || findConnection(fqn).isPresent()
@@ -873,6 +893,17 @@ public final class PureModelContext implements ModelContext {
     public java.util.Set<String> functionFqns() {
         java.util.Set<String> out = new java.util.HashSet<>();
         model.functions().forEach(f -> out.add(f.qualifiedName()));
+        return out;
+    }
+
+    @Override
+    public java.util.Set<String> nameableFunctionFqns() {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        model.functionsSoFar().forEach(f -> {
+            if (f.qualifiedName().indexOf('$') < 0) {
+                out.add(f.qualifiedName());
+            }
+        });
         return out;
     }
 

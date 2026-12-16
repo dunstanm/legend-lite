@@ -1,9 +1,9 @@
 // RECORD (2026-12-16, docs/records/normalizer-on-demand-2026-12-16): a .cpuprofile's call tree (profile.mjs's) rooted
-// at the first frame whose name matches a regex, to a depth, above a share of all samples; direct recursion folded;
-// garbage collection's share printed first.
-//   node cputree.mjs <file.cpuprofile> <root regex> <depth> <min %>
+// at the first frame whose name contains a given text, to a depth, above a share of all samples; direct recursion
+// folded; garbage collection's share printed first.
+//   node cputree.mjs <file.cpuprofile> <root name text> <depth> <min %>
 import { readFileSync } from 'node:fs';
-const [file, rootRe, depthArg, minArg] = process.argv.slice(2);
+const [file, rootName, depthArg, minArg] = process.argv.slice(2);
 const p = JSON.parse(readFileSync(file, 'utf8'));
 const byId = new Map(p.nodes.map((n) => [n.id, n]));
 const parent = new Map();
@@ -11,14 +11,13 @@ for (const n of p.nodes) for (const c of n.children ?? []) parent.set(c, n.id);
 const total = p.samples.length;
 const msPer = (p.endTime - p.startTime) / 1000 / total;
 const root = { name: 'ROOT', n: 0, kids: new Map() };
-const re = new RegExp(rootRe);
 let gc = 0;
 for (const s of p.samples) {
   const names = [];
   for (let cur = s; cur !== undefined; cur = parent.get(cur)) names.push(byId.get(cur).callFrame.functionName || '(anonymous)');
   names.reverse();
   if (names[names.length - 1] === '(garbage collector)') gc++;
-  const start = names.findIndex((x) => re.test(x));
+  const start = names.findIndex((x) => x.includes(rootName));
   if (start < 0) continue;
   let node = root;
   let prev = null;

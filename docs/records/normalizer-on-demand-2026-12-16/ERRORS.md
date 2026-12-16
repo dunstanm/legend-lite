@@ -50,7 +50,7 @@ one of them stops failing every compile.
 - An M2M class mapping with no `~src` (`MappingNormalizer` 1150). legend-engine compiles it; the code's own comment
   says so.
 - What its own text calls a roadmap feature: an M2M explosion and an M2M enumeration transformer (`MappingNormalizer`
-  1185, 1195).
+  1185, 1195). legend-engine compiles both (probes `m2m-explosion.pure`, `m2m-enum-transform.pure`, run after step 1a).
 - Shapes the translation cannot write:
   - an unhandled source value (`MappingNormalizer` 2494);
   - a join navigation inside a join condition, or one with no pipeline (`MappingNormalizer` 2731; `RelOpTranslator`

@@ -59,7 +59,7 @@ class ClassSourceTest {
                     com.legend.testing.Own.model(fx.getValue()));
             // the fixture's OWN normalization, only to list its mappings
             NormalizedModel normalized = com.legend.testing.Phases.normalize(
-                    NameResolver.resolve(com.legend.testing.Own.model(fx.getValue())));
+                    NameResolver.resolve(com.legend.testing.Own.model(fx.getValue()))).expanded();
             ClassSources sources = new ClassSources(ctx, new SpecCompiler(ctx), StampedCode.NONE);
             for (MappingDefinition md : mappingsOf(normalized)) {
                 for (MappingDefinition.ClassBinding cb : md.classBindings()) {

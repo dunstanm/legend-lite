@@ -152,6 +152,21 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     public record LegacySet(LegacyMappingDefinition defining, ClassMapping set) {
     }
     private final ArrayList<MappingDefinition>     mappings      = new ArrayList<>();
+    /**
+     * THE MAPPINGS WAITING FOR THEIR EXPANSION (the normalizer on demand,
+     * docs/designs/2026-12-16-normalizer-on-demand.md): phase E checked each one's record and left its
+     * compiled binding table and realizing functions to the first lookup that needs them -- {@link #findMapping}, a
+     * function name the mapping lifts ({@code <mapping>$...}), or a listing of every mapping or function -- in
+     * element order. An expansion runs once: it leaves this map when it runs, whatever it answers.
+     */
+    private final java.util.LinkedHashMap<String, com.legend.model.MappingExpansion> waiting =
+            new java.util.LinkedHashMap<>();
+    /** A mapping whose expansion failed: the failure, raised again at every use (a gap of lite's, refused when a
+     *  query needs the mapping; or, from a strict build's ledger, the model's error). */
+    private final Map<String, RuntimeException> failedExpansions = new HashMap<>();
+    /** The mappings expanded in this index, in the order they were (the guard's count: a route that reads no
+     *  mapping expands none). */
+    private final java.util.LinkedHashSet<String> expandedMappings = new java.util.LinkedHashSet<>();
     private final ArrayList<ServiceDefinition>     services      = new ArrayList<>();
     /** {@code ###Data} elements — the bodies test suites reference by name. */
     private final ArrayList<com.legend.model.DataDefinition> dataElements = new ArrayList<>();
@@ -897,7 +912,99 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
      * {@code fqn}, if any. Populated at Phase F (from a {@code NormalizedModel}).
      */
     public Optional<MappingDefinition> findMapping(String fqn) {
+        expandIfWaiting(fqn);
         return Optional.ofNullable(idGet(mappings, symbols.resolveId(fqn)));
+    }
+
+    // ====================================================================
+    // Expansion on demand (the normalizer on demand, step 1)
+    // ====================================================================
+
+    /** Hand the index phase E's waiting expansions (the E-to-F gate): each runs at the first lookup that needs it. */
+    public void addExpansions(List<com.legend.model.MappingExpansion> expansions) {
+        for (com.legend.model.MappingExpansion x : expansions) {
+            waiting.putIfAbsent(x.mappingFqn(), x);
+        }
+    }
+
+    /** Run every waiting expansion now, in element order (a listing of every mapping or function, the compile
+     *  route's check of every body). A gap of lite's that keeps a whole mapping from expanding is recorded, raised
+     *  again when the mapping is used, and fails nothing here; any other failure is thrown, the first in element
+     *  order. */
+    public void expandAll() {
+        while (!waiting.isEmpty()) {
+            String next = waiting.keySet().iterator().next();
+            try {
+                expandIfWaiting(next);
+            } catch (com.legend.error.NotImplementedException gap) {
+                // recorded by expandIfWaiting: the mapping is refused when a query needs it
+            }
+        }
+    }
+
+    /** Whether {@code fqn} names a compiled mapping, or one waiting for its expansion (or one whose expansion failed:
+     *  it exists, and is refused when used), expanding nothing -- the question of a check that a name is a mapping
+     *  (a runtime's, a query's {@code from}), which needs no binding table. */
+    public boolean hasMapping(String fqn) {
+        return waiting.containsKey(fqn) || failedExpansions.containsKey(fqn)
+                || idGet(mappings, symbols.resolveId(fqn)) != null;
+    }
+
+    /** The mappings expanded in this index so far, in the order they were. */
+    public Set<String> expandedMappings() {
+        return Collections.unmodifiableSet(expandedMappings);
+    }
+
+    /** The mappings still waiting for their expansion, in element order. */
+    public Set<String> waitingMappings() {
+        return Collections.unmodifiableSet(waiting.keySet());
+    }
+
+    /** Run {@code mappingFqn}'s waiting expansion, if it has one; a mapping whose expansion failed raises the
+     *  failure again. */
+    private void expandIfWaiting(String mappingFqn) {
+        if (waiting.isEmpty() && failedExpansions.isEmpty()) {
+            return;
+        }
+        RuntimeException failed = failedExpansions.get(mappingFqn);
+        if (failed != null) {
+            throw failed;
+        }
+        com.legend.model.MappingExpansion x = waiting.remove(mappingFqn);
+        if (x == null) {
+            return;
+        }
+        expandedMappings.add(mappingFqn);
+        com.legend.model.MappingExpansion.Expanded e;
+        try {
+            e = x.expand();
+        } catch (RuntimeException failure) {
+            failedExpansions.put(mappingFqn, failure);
+            throw failure;
+        }
+        // registered as the gate registers a compiled mapping and lifted functions: by name, in order; nothing
+        // the class knowledge holds changes, so its indexes stay
+        elementOrder.add(intern(e.mapping().qualifiedName()));
+        putAtId(mappings, intern(e.mapping().qualifiedName()), e.mapping());
+        for (FunctionDefinition fn : e.functions()) {
+            elementOrder.add(intern(fn.qualifiedName()));
+            appendFunction(fn);
+        }
+    }
+
+    /** The mapping whose expansion lifts {@code functionName} ({@code <mapping>$<hat>$...}: the reserved sigil
+     *  after the mapping's path) expanded first, when it waits. */
+    private void expandOwnerOf(String functionName) {
+        if (waiting.isEmpty()) {
+            return;
+        }
+        int sigil = functionName.indexOf('$');
+        if (sigil > 0) {
+            String owner = functionName.substring(0, sigil);
+            if (waiting.containsKey(owner)) {
+                expandIfWaiting(owner);
+            }
+        }
     }
 
     /**
@@ -962,6 +1069,7 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
      * Empty list if none are declared. The list is unmodifiable.
      */
     public List<Function> findFunction(String fqn) {
+        expandOwnerOf(fqn);
         List<Function> hit = idGet(functions, symbols.resolveId(fqn));
         return hit == null ? List.of() : Collections.unmodifiableList(hit);
     }
@@ -970,12 +1078,14 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
      * ({@code meta::pure::functions::boolean::and_Boolean_1__Boolean_1__Boolean_1_}):
      * an exact key, never a name cut apart. Empty if none. */
     public List<Function> findFunctionById(String qualifiedId) {
+        expandOwnerOf(qualifiedId);
         List<Function> hit = functionsById.get(qualifiedId);
         return hit == null ? List.of() : Collections.unmodifiableList(hit);
     }
 
     /** Whether some registered function's engine signature id is exactly {@code qualifiedId}. */
     public boolean hasFunctionId(String qualifiedId) {
+        expandOwnerOf(qualifiedId);
         return functionsById.containsKey(qualifiedId);
     }
 
@@ -1306,8 +1416,16 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         return inOrder(associations);
     }
 
-    /** All function overloads (user + Phase-E lifted) in ingest order. */
+    /** All function overloads (user + Phase-E lifted) in ingest order: every waiting mapping expanded first. */
     public Stream<Function> functions() {
+        expandAll();
+        return functionsSoFar();
+    }
+
+    /** The function overloads indexed so far, in ingest order, expanding nothing: a waiting mapping's realizing
+     *  functions are not among them (the element names, the declaration table, phase F's integrity check -- none of
+     *  which reads a mapping's functions). */
+    public Stream<Function> functionsSoFar() {
         return inOrder(functions).flatMap(List::stream);
     }
 
@@ -1321,8 +1439,15 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         return inOrder(dataElements);
     }
 
-    /** All canonical {@link MappingDefinition}s in ingest order (Phase F). */
+    /** All canonical {@link MappingDefinition}s in ingest order (Phase F): every waiting mapping expanded first. */
     public Stream<MappingDefinition> mappings() {
+        expandAll();
+        return mappingsSoFar();
+    }
+
+    /** The compiled mappings indexed so far, expanding nothing (phase F's integrity check: a waiting mapping's record
+     *  was checked in phase E). */
+    public Stream<MappingDefinition> mappingsSoFar() {
         return inOrder(mappings);
     }
 
