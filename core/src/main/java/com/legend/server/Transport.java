@@ -31,7 +31,9 @@ public interface Transport {
      * for every level of a request's nesting, which the readers bound: a request's JSON at 4096 levels, a lambda of
      * about 2,000 calls nested in one another. Typed at that depth, and typed and planned, a lambda took 4 to 8 MiB of
      * stack, measured; a thread of the JVM's own default, 1 MiB, ran out at about 600 nested calls. This is twice the
-     * most measured. The space is reserved, not taken: a thread's stack takes memory only as deep as it has run.
+     * most measured. On the usual settings the space is reserved, not taken: a thread's stack takes memory only as
+     * deep as it has run (an operating system that commits every reservation, Linux's strict overcommit, counts each
+     * thread's whole stack against its limit). Its modifiers are written out, as the code-shape guard reads them.
      */
     static final long STACK = 16L << 20;
 

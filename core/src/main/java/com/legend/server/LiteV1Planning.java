@@ -75,11 +75,14 @@ public final class LiteV1Planning {
         return "{\"query\":" + com.legend.Compiler.parseQueryJson(text) + "}";
     }
 
-    /** {@code query/print}: {@code {text}}, in the style {@code pretty} or {@code standard}; any other refused by
-     *  name. */
-    public static String queryPrint(com.legend.protocol.spec.LambdaFunction query, String style) {
-        PureComposer.Style s = spelled(PureComposer.Style.class, style, "a query prints in the style pretty or standard");
-        return Json.toCompact(Map.of("text", PureComposer.lambda(query, s)));
+    /** {@code query/print}'s style, {@code pretty} or {@code standard}; any other refused by name. */
+    public static PureComposer.Style printStyle(String style) {
+        return spelled(PureComposer.Style.class, style, "a query prints in the style pretty or standard");
+    }
+
+    /** {@code query/print}: {@code {text}}, the query in {@code style} ({@link #printStyle}). */
+    public static String queryPrint(com.legend.protocol.spec.LambdaFunction query, PureComposer.Style style) {
+        return Json.toCompact(Map.of("text", PureComposer.lambda(query, style)));
     }
 
     /** {@code query/run}'s formats (lite's API v1 spec §4), by their spec words: {@code json} and {@code arrow}. */

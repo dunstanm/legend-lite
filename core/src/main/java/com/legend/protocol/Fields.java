@@ -578,15 +578,27 @@ final class Fields {
     /** A field the record needs: refused, naming it, at this object's place when the object lacked it. */
     <T> T need(@com.legend.base.Nullable T value, String field) {
         if (value == null) {
-            throw missing(field);
+            throw refuseHere(where() + " has no '" + field + "'");
         }
         return value;
     }
 
-    /** The refusal of this object for lacking {@code field} ({@link #need}'s), at its place: made while the object is
-     *  read, for a record that learns only later whether it needs the field. */
-    IllegalArgumentException missing(String field) {
-        return refuseHere(where() + " has no '" + field + "'");
+    /** This object as a refusal names it, its name and its place, for a record that learns only after the object is
+     *  read whether it lacks a field it needs ({@link Named#lacking}): it holds no Fields once its object is read. */
+    Named named() {
+        return new Named(c, start, where());
+    }
+
+    /**
+     * An object read, as a refusal names it ({@link #named}): its place in the cursor's text written only when a
+     * refusal is made, as every place is (a refusal made while the object was read, and never raised, cost a scan of
+     * the text before it: PR #324's audit, M1, 2026-12-16).
+     */
+    record Named(JsonCursor c, int start, String where) {
+        /** The refusal of the object for lacking {@code field}, in {@link #need}'s words. */
+        IllegalArgumentException lacking(String field) {
+            return refuseAt(where + " has no '" + field + "'", c, start);
+        }
     }
 
     // Every refusal leaves the readers a plain IllegalArgumentException naming its place (the doors' name of a refusal

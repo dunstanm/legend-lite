@@ -171,6 +171,10 @@ class LiteV1PlanningTest {
                 lambdaOf("|demo::Person.all()->project(~[x: p|$p.nope])"))), "compile", 400, "nope");
         refused(call("query/print", request("query", lambdaOf(QUERY), "style", "COMPACT")), "request", 400,
                 "a query prints in the style pretty or standard, not 'COMPACT'");
+        // a style refused before the query is read, as when the query was read from a tree (PR #324's audit, S1)
+        refused(call("query/print", request("query", request("_type", "lambda", "body", List.of(request("_type",
+                "nosuch"))), "style", "COMPACT")), "request", 400,
+                "a query prints in the style pretty or standard, not 'COMPACT'");
     }
 
     @Test

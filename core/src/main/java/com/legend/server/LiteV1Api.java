@@ -7,6 +7,7 @@ package com.legend.server;
 import com.legend.json.Json;
 import com.legend.json.JsonCursor;
 import com.legend.protocol.ProtocolReader;
+import com.legend.protocol.PureComposer;
 import com.legend.protocol.spec.LambdaFunction;
 
 import java.util.LinkedHashMap;
@@ -247,7 +248,11 @@ public final class LiteV1Api {
             }
             case "/api/lite/v1/query/print" -> {
                 Request in = read(body, "a query/print request", java.util.Set.of("style"), "query");
-                yield LiteV1Planning.queryPrint(lambda(in, "query"), in.has("style") ? text(in, "style") : "pretty");
+                // refused in the order it was when the query was a tree (PR #324's audit, S1): a query that is no JSON
+                // object, then the style, and only then the query read
+                int query = objectAt(in, "query");
+                PureComposer.Style style = LiteV1Planning.printStyle(in.has("style") ? text(in, "style") : "pretty");
+                yield LiteV1Planning.queryPrint(ProtocolReader.lambda(in.body, query, REQUEST), style);
             }
             case "/api/lite/v1/query/type" -> {
                 Request in = read(body, "a query/type request", java.util.Set.of(), "model", "query");
@@ -670,10 +675,15 @@ public final class LiteV1Api {
      *  ({@link ProtocolReader#lambda(String, int, Json.Config)}); refused by name, as {@link #object} refuses it, when
      *  it is no JSON object. */
     public static LambdaFunction lambda(Request request, String key) {
+        return ProtocolReader.lambda(request.body, objectAt(request, key), REQUEST);
+    }
+
+    /** The place of {@code request}'s {@code key}, a JSON object, else refused by name, as {@link #object} refuses it. */
+    private static int objectAt(Request request, String key) {
         Integer at = request.fields.get(key);
         if (at == null || request.body.charAt(at) != '{') {
             throw new MalformedRequest("the request's " + key + " is not a JSON object");
         }
-        return ProtocolReader.lambda(request.body, at, REQUEST);
+        return at;
     }
 }

@@ -415,7 +415,9 @@ public final class ProtocolReader {
         return (args == null ? plain(new ArrayList<>(0)) : args).call(fn, fControl, pos);
     }
 
-    /** A func's parameters, the field's value, read for {@code function}. */
+    /** A func's parameters, the field's value, read for {@code function}: a new's and a let's, and a plain call's when
+     *  they were written before its function and held ({@link #func} reads a plain call's written after it itself, the
+     *  same loop as the last below, a stack frame fewer a level of nesting). */
     private static Args args(Fields f, String function) {
         if (AppliedFunction.NEW.equals(function)) {
             return SpecIslandReader.newArgs(f);
@@ -931,9 +933,8 @@ public final class ProtocolReader {
         return written(m).multiplicity();
     }
 
-    /** A multiplicity's bounds as written ({@link Written}); a missing lower bound's refusal made here, at the
-     *  object's place, so that nothing holds the object's fields once it is read (the third audit of PR #322, its
-     *  nit 5, 2026-12-16). */
+    /** A multiplicity's bounds as written ({@link Written}); an object with no lower bound kept as a refusal names it,
+     *  so that nothing holds its fields once it is read (the third audit of PR #322, its nit 5, 2026-12-16). */
     private static Written written(Fields m) {
         Integer lower = null;
         Integer upper = null;
@@ -944,21 +945,21 @@ public final class ProtocolReader {
                 default -> throw m.unknown();
             }
         }
-        return new Written(lower, upper, lower == null ? m.missing("lowerBound") : null);
+        return new Written(lower, upper, lower == null ? m.named() : null);
     }
 
     /**
      * A multiplicity's bounds as written. Every multiplicity needs its lower bound but one: a literal's is read before
      * it is known whether the literal is a string's empty values list, whose "Fix Empty Set Bug" reads the upper bound
-     * alone, as the engine does ({@link OlderSpecReader#valuesList}). {@code noLower} is the refusal of an object with
-     * no lower bound, made as it was read; null when it has one.
+     * alone, as the engine does ({@link OlderSpecReader#valuesList}). {@code noLower} is the object as a refusal names
+     * it when it has no lower bound; null when it has one.
      */
     record Written(@com.legend.base.Nullable Integer lower, @com.legend.base.Nullable Integer upper,
-            @com.legend.base.Nullable IllegalArgumentException noLower) {
+            Fields.@com.legend.base.Nullable Named noLower) {
         /** The multiplicity: refused, naming the field, at the object's place when it has no lower bound. */
         Multiplicity multiplicity() {
             if (lower == null) {
-                throw java.util.Objects.requireNonNull(noLower, "lowerBound");
+                throw java.util.Objects.requireNonNull(noLower, "lowerBound").lacking("lowerBound");
             }
             return new Multiplicity.Concrete(lower, upper == null || upper == Integer.MAX_VALUE ? null : upper);
         }

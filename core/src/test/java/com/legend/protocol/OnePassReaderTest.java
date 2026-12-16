@@ -205,6 +205,25 @@ class OnePassReaderTest {
         assertTrue(e.getMessage().endsWith(", at line 2, column 43"), e.getMessage());
     }
 
+    /** A lambda's text that is no JSON object is refused at its place, as every refusal of a text is (the third audit
+     *  of PR #322, its nit 3). */
+    @Test
+    void aLambdaThatIsNoObjectIsRefusedAtItsPlace() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> ProtocolReader.lambda("  [1]"));
+        assertEquals("protocol JSON: a lambda is not a JSON object, at line 1, column 3", e.getMessage());
+    }
+
+    /** A multiplicity with no lower bound, which a literal's needs but the empty-set fix's does not, is refused at its
+     *  object once the literal is read: its place written only then (PR #324's audit, M1: a refusal made as every such
+     *  multiplicity was read, and never raised by the empty-set fix, cost a scan of the text before it). */
+    @Test
+    void aMultiplicityWithNoLowerBoundIsRefusedAtItsObject() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> ProtocolReader.lambda("{\"_type\":\"lambda\",\"parameters\":[],\n\"body\":[{\"_type\":\"integer\","
+                        + "\"value\":1,\"multiplicity\":{\"upperBound\":1}}]}"));
+        assertEquals("protocol JSON: multiplicity has no 'lowerBound', at line 2, column 53", e.getMessage());
+    }
+
     @Test
     void aTypeNoRuleReadsIsRefusedAtItsObject() {
         // the body's second value, of a _type no rule reads: its object, on the third line at column 2
