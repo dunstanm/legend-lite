@@ -559,6 +559,9 @@ class QueryRunRoute(Served):
         status, headers, body = self.ask(**self.frame_query())
         self.assertEqual((status, headers["Content-Type"]), (200, "application/vnd.apache.arrow.stream"), body[:300])
         rows = pyarrow.ipc.open_stream(pa.py_buffer(body)).read_all()
+        # it ends by saying it is whole, after Arrow's end marker (the serving path's step 7), as the server's does
+        end = body.rindex(b"\xff\xff\xff\xff\x00\x00\x00\x00") + 8
+        self.assertEqual(json.loads(body[end:]), {"end": "whole", "rows": rows.num_rows})
         self.assertEqual(rows.schema.metadata[b"legend.shape"], b"RELATION")
         self.assertEqual({f.name: f.metadata[b"legend.type"] for f in rows.schema}, {"desk": b"String", "q": b"Float"})
         kept = self.df[self.df.qty > 5]

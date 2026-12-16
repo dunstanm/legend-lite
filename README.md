@@ -301,8 +301,11 @@ Each gate is one test target; `docs/GATES.md` lists them.
 
 ```bash
 bazel run //core:server                  # LSP, query execution, SQL, diagrams
-bazel build //core:server_deploy.jar     # the one self-contained jar to ship
+bazel build //core:server_folder         # what ships: bazel-bin/core/server_folder
 ```
+
+The folder holds `server_deploy.jar` and DuckDB's native library beside it: `java -jar server_deploy.jar` finds the
+library there. The jar moved alone reads DuckDB only where `--duckdb-library FILE` names the library.
 
 The server starts on **port 8080**. Point any legend-engine client (DataCube, for one) at `http://localhost:8080`.
 It listens on the loopback interface only and serves pages from loopback origins (any port); set

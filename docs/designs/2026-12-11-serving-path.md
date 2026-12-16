@@ -8,6 +8,10 @@ before it; the plan's section 9 says where each stands.
 Revised 2026-12-12 after a clean-sheet review the user asked for; what it changed, and why, is section 7 of the plan
 (`docs/records/serving-path-2026-12-11/PLAN.md`).
 
+**The serving path's design of record is now `docs/designs/2026-12-14-serving-path-end-to-end.md`** (the user,
+2026-12-15: "Sign off yes"). It keeps this page's goals and rulings but those it names as changed; where the two
+differ, it governs.
+
 ## The problem
 Between a database and a client lite's server computes nothing: it carries the answer. Each part of that is built by
 hand, missing or unbounded. Every number below was run; the runs and their programs are in
@@ -97,8 +101,11 @@ sight. Nine steps, the small and certain first, the largest last behind a go or 
    routes' limit.
    `com.sun.net.httpserver` and `WriteStall` leave in the same PR (steps 1 and 2 are one PR), kept nowhere.
 3. **Every run has a deadline and can be cancelled.** `Statements` gains a cancel, called from another thread; a run
-   ends at its deadline, at the server's stop, or when its client is gone (before the first byte the transport
-   watches the connection; after it, a write fails), and the database stops working for it.
+   ends at its deadline, at the server's stop, or when its client is gone (before the first byte the transport watches
+   the connection; after it, a write fails), and the database stops working for it. *Amended 2026-12-13 (the plan's D30,
+   the user: "yes record them and add the follow-up before step 6"):* `Statements` is unchanged; the run's entry takes a
+   run control (`base.RunControl`), `RunScope` holds it for the run's thread, and core's one sender watches each
+   statement it opens with that statement's cancel, which the control calls from the stopping thread.
 4. **Every answer is read as a cursor.** DuckDB's streamed results, a fetch size where a driver needs one; the
    scorecard gains a row for the process's memory, so the bound is proven where the answer lives.
 5. **Every format through its writer, as the run produces it.** JSON, legend-engine's TDS JSON and CSV stream as Arrow

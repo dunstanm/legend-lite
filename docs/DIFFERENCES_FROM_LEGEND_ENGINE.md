@@ -892,3 +892,12 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   without an alias (legend-engine keys a Decimal `rate(Decimal 1.50)`).
 - **What to do:** give the property an alias (`'syn': synonyms(%2023-10-15T00:00:00)`) when a client reads the key by
   name; an alias is the key on every door.
+
+### 41. A connection's `queryTimeOutInSeconds` bounds the whole run (the serving path, 2026-12-13; ruled by the user, register `connection-query-timeout-bounds-the-run`)
+- **You declare** `queryTimeOutInSeconds` on a relational connection.
+- **legend-engine** hands it to the driver for each statement, counted from the moment that statement is sent.
+- **lite bounds the whole run** that reaches the connection, from the run's start, and stops it at the timeout or
+  at the server's deadline, whichever comes first: a 504 of kind `deadline` on lite's own API, a 500 with the
+  stop's words at legend-engine's door. Where no connection declares one, lite makes up no default (Pure's is
+  3600): the server's deadline bounds the run (register `query-timeout-default-and-outside-a-server`).
+- **What to do:** size the timeout for the whole run, not for one statement.

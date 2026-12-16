@@ -3,6 +3,7 @@
 
 package com.legend.integration;
 
+import com.legend.exec.Sessions;
 import com.legend.testing.Lean;
 
 import com.legend.protocol.sql.iq.IqProfile;
@@ -16,7 +17,6 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -70,7 +70,7 @@ class IqParityTest {
         List<String> problems = new ArrayList<>(IqAnswers.guards(runs, answers, Files.readAllBytes(schemaFile)));
         String model = IqParity.model(tables, PLATFORM.connectionBody());
         Map<String, SqlParity.Outcome> outcomes = new LinkedHashMap<>();
-        try (Connection session = PLATFORM.open()) {
+        try (Sessions.Session session = PLATFORM.openSession()) {
             IqParity.seed(PLATFORM, session, tables);
             // the one model compiled once and held (the CI clean sheet's profile B, 2026-12-07)
             Lean.Held held = new Lean.Held();

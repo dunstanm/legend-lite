@@ -7,6 +7,7 @@ import com.legend.sql.Conditions;
 import com.legend.testing.Lean;
 
 import com.legend.database.Databases;
+import com.legend.exec.Sessions;
 import com.legend.testbackend.TestBackends;
 import com.legend.testbackend.StorelessRuntime;
 
@@ -21,7 +22,6 @@ import com.legend.sql.SqlUnion;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import java.sql.Connection;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -123,7 +123,7 @@ class BurnLaneTest {
     @Test
     @DisplayName("D2: c1-collapsed singletons box by stamp at collection consumers")
     void singletonCollectionOps() throws Exception {
-        try (Connection conn = TestBackends.platform().open()) {
+        try (Sessions.Session conn = TestBackends.platform().openSession()) {
             record P(String q, String want) {
             }
             for (P p : List.of(
@@ -155,7 +155,7 @@ class BurnLaneTest {
     @Test
     @DisplayName("cast: cross-kind primitive casts raise pure's Cast exception")
     void crossKindCastRaises() throws Exception {
-        try (Connection conn = TestBackends.platform().open()) {
+        try (Sessions.Session conn = TestBackends.platform().openSession()) {
             // NOTE: string<->numeric/temporal casts CONVERT — the
             // standing product contract, pinned by
             // TypeConversionCheckerTest (the corpus referee rejected the

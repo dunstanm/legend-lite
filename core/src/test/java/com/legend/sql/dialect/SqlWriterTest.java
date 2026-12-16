@@ -12,11 +12,6 @@ import com.legend.sql.SqlSelect;
 import com.legend.sql.SqlSource;
 import org.junit.jupiter.api.Test;
 
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -82,28 +77,29 @@ class SqlWriterTest {
 
     /** Runs the statement on a DuckDB holding three people, binding each placeholder from {@code values} by its
      *  parameter, in the statement's order: the NAMEs it answers, sorted (the statements have no ORDER BY). */
-    private static List<String> run(RenderedStatement s, Map<String, Object> values) throws SQLException {
-        try (Connection c = DriverManager.getConnection("jdbc:duckdb:")) {
-            c.createStatement().execute("CREATE TABLE T_PERSON(NAME VARCHAR, AGE INTEGER)");
-            c.createStatement().execute("INSERT INTO T_PERSON VALUES ('a', 20), ('b', 40), ('c', 60)");
-            try (PreparedStatement ps = c.prepareStatement(s.sql())) {
-                for (int i = 0; i < s.binds().size(); i++) {
-                    ps.setObject(i + 1, values.get(s.binds().get(i).parameter()));
-                }
-                List<String> names = new ArrayList<>();
-                try (ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        names.add(rs.getString("NAME"));
-                    }
-                }
-                names.sort(null);
-                return names;
+    private static List<String> run(RenderedStatement s, Map<String, Object> values) {
+        try (com.legend.exec.Sessions.Session c = com.legend.testbackend.TestBackends.bare(
+                com.legend.model.ConnectionDefinition.DatabaseType.DuckDB);
+                com.legend.testbackend.Fixture f = com.legend.testbackend.Fixture.on(c)) {
+            f.execute("CREATE TABLE T_PERSON(NAME VARCHAR, AGE INTEGER)");
+            f.execute("INSERT INTO T_PERSON VALUES ('a', 20), ('b', 40), ('c', 60)");
+            Object[] bound = new Object[s.binds().size()];
+            for (int i = 0; i < bound.length; i++) {
+                bound[i] = values.get(s.binds().get(i).parameter());
             }
+            List<String> names = new ArrayList<>();
+            try (com.legend.testbackend.Fixture.Read rs = f.readBound(s.sql(), bound)) {
+                while (rs.next()) {
+                    names.add(rs.text("NAME"));
+                }
+            }
+            names.sort(null);
+            return names;
         }
     }
 
     @Test
-    void parametersUnderAndAndNotBindInPlaceholderOrder() throws SQLException {
+    void parametersUnderAndAndNotBindInPlaceholderOrder() {
         SqlSelect q = where(SqlExpr.Call.of(SqlFn.AND,
                 SqlExpr.Call.of(SqlFn.NOT, SqlExpr.Call.of(SqlFn.EQUAL, NAME, P_NAME)),
                 SqlExpr.Call.of(SqlFn.LESS_EQUAL, AGE, P_AGE)));
@@ -113,7 +109,7 @@ class SqlWriterTest {
     }
 
     @Test
-    void aParameterWrittenTwiceIsBoundTwice() throws SQLException {
+    void aParameterWrittenTwiceIsBoundTwice() {
         // XOR writes each operand twice: (x AND NOT y) OR (NOT x AND y)
         SqlSelect q = where(SqlExpr.Call.of(SqlFn.XOR,
                 SqlExpr.Call.of(SqlFn.EQUAL, NAME, P_NAME), SqlExpr.Call.of(SqlFn.LESS_EQUAL, AGE, P_AGE)));
@@ -125,7 +121,7 @@ class SqlWriterTest {
     }
 
     @Test
-    void aParameterInsideASubqueryIsBoundInPlace() throws SQLException {
+    void aParameterInsideASubqueryIsBoundInPlace() {
         SqlSelect inner = SqlSelect.starOf(new SqlSource.Table("T_PERSON", "t1", List.of(), false, Map.of(), com.legend.sql.NameQuoting.BARE))
                 .withProjections(List.of(new SqlSelect.Projection(SqlExpr.Column.physical("t1", "NAME"), null, null)))
                 .withWhere(SqlExpr.Call.of(SqlFn.LESS_EQUAL, SqlExpr.Column.physical("t1", "AGE"), P_AGE));
@@ -150,7 +146,7 @@ class SqlWriterTest {
     }
 
     @Test
-    void aParameterUnderAHelperIsBoundEveryPlaceItIsWritten() throws SQLException {
+    void aParameterUnderAHelperIsBoundEveryPlaceItIsWritten() {
         // DuckDB's acos writes its argument three times: the domain guard, the call, and the test that keeps an absent
         // argument absent (E-3; the third since 2026-11-26, the independent review of step 5's batch)
         SqlSelect q = where(SqlExpr.Call.of(SqlFn.LESS_EQUAL, SqlExpr.Call.of(SqlFn.ACOS, P_AGE), AGE));

@@ -671,9 +671,10 @@ public final class ServiceTestRunner implements AutoCloseable {
         }
 
         @Override
-        public void columns(java.util.List<com.legend.executionplan.ExecutionPlan.Column> columns)
+        public void columns(java.util.List<com.legend.executionplan.ExecutionPlan.Column> columns,
+                java.util.List<com.legend.result.Batch.Unit> units)
                 throws java.io.IOException {
-            writer().columns(columns);
+            writer().columns(columns, units);
         }
 
         @Override

@@ -73,6 +73,9 @@ legend_java_library(
         # core's Arrow writer
         "//arrow_ipc",
         "//base",
+        # DuckDB's C API through java.lang.foreign: the repository's one binding, its own module since the serving
+        # path's step 8 (8c, PR #276), core's DuckDB sessions on it too
+        "//duckdb",
         "//json",
         # the site's media types, the one table every host serving a site answers with (C4)
         "//site:types",
@@ -153,6 +156,7 @@ legend_java_library(
         ":server_lib",
         ":sqlapi",
         "//base",
+        "//duckdb",
         "//json",
         "//testing",
         "@duckdb_jdbc_warehouse//jar",
@@ -426,7 +430,10 @@ legend_java_library(
     nullaway = False,
     testonly = True,
     srcs = ["src/test/java/com/legend/warehouse/server/duck/ReachabilityMetadata.java"],
-    deps = [":server_lib"],
+    deps = [
+        ":server_lib",
+        "//duckdb",
+    ],
 )
 
 java_run(

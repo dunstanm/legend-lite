@@ -7,7 +7,8 @@ the tab's profile found it answering slowly where the JDK's is constant-time. Th
 conversions (PARK-23; `docs/WEB_IMAGE_SPIKE_2026_10_10.md`, step 2), the unmodifiable wrappers' lookups
 (`docs/build-inventory/program/TEAVM_UNMODIFIABLE_DESIGN_2026_10_11.md`), and a map key set's lookups and
 `List.copyOf`'s copies (the WebAssembly planner's profile on `main`,
-`docs/records/name-index-speed-2026-12-11/results/wasm/profile-main.txt`). `teavm_wasm`
+`docs/records/name-index-speed-2026-12-11/results/wasm/profile-main.txt`), and the builder's appends (a large model's
+compile in the browser's module, `docs/records/pmcd-json-speed-2026-12-15/`). `teavm_wasm`
 (`//tools/teavm/defs.bzl`) puts this package's jar first on TeaVM's class path, so these classes are the ones compiled.
 
 ## What is here
@@ -15,7 +16,7 @@ conversions (PARK-23; `docs/WEB_IMAGE_SPIKE_2026_10_10.md`, step 2), the unmodif
 | File | From | What changed |
 |---|---|---|
 | `src/.../impl/text/ExactDecimal.java` | new | The decimal `Double.toString`/`Float.toString` write and the value `Double.valueOf`/`Float.valueOf` read, exactly as the Java SE specification says |
-| `src/.../java/lang/TAbstractStringBuilder.java` | TeaVM 0.15.0 | `append(float)` and `append(double)` take their digits from `ExactDecimal` (`FloatAnalyzer`/`DoubleAnalyzer` could choose a longer decimal or the other last digit) |
+| `src/.../java/lang/TAbstractStringBuilder.java` | TeaVM 0.15.0 | `append(float)` and `append(double)` take their digits from `ExactDecimal` (`FloatAnalyzer`/`DoubleAnalyzer` could choose a longer decimal or the other last digit); `append(String)` copies the string's characters at once (`String.getChars`), `append(char)` stores its one character, and `append(TObject)` and `append(boolean)` append their text so, where each went through the general insert a character at a time (lite's own change, 2026-12-15: the builder was a measured share of a large model's compile in the browser's module, `docs/records/pmcd-json-speed-2026-12-15/`) |
 | `src/.../java/lang/TDouble.java` | TeaVM 0.15.0 | `parseDouble` reads through `ExactDecimal` (it kept 19 digits and dropped the rest; `DoubleSynthesizer` could land a unit off; hex floats were refused) |
 | `src/.../java/lang/TFloat.java` | TeaVM 0.15.0 | `parseFloat` likewise, rounded once from the text |
 | `src/.../java/math/TBigDecimal.java` | TeaVM 0.15.0 | `equals` compares bit lengths first (`0` equalled a large value); `dividePrimitiveLongs`'s half-way test no longer overflows past 2^62; `precision()` and the rounding's digit counts are exact (the string constructor stored a miscounted precision, `-0.000123` counting 7), and `inplaceRound` no longer skips a value its lower-bound estimate undercounts; `doubleValue`/`floatValue` are the nearest value |
@@ -51,8 +52,9 @@ compare with the JDK's behaviour; their inputs are generated, not taken from Ope
   contract: a counting set and map, wrapped, answer their lookups right and open no iterator, and still refuse every
   mutation. The corrected `TAbstractMap` key set against the same contract (lookups and removals open no entry
   set; through the unmodifiable wrapper, mutation refused), and `TList.copyOf` (an immutable list answered as it is,
-  every other collection copied, a null refused either way). The measured effect of the wrappers on the production
-  module is
+  every other collection copied, a null refused either way). The builder's appends against the JDK's `StringBuilder`:
+  random appends and inserts of strings, characters, objects, booleans and nulls, the text and length after each. The
+  measured effect of the wrappers on the production module is
   `docs/build-inventory/program/evidence/teavm-unmodifiable/` (boot 3,575 to 299 ms; a 200-class page 3,975 to 73 ms).
 - `//wasm:conformance_test` (the compiled module): every number family it probes (a double's and a float's text both
   ways, BigDecimal) equal to the JDK; what still differs elsewhere is `//wasm:conformance-known.tsv`, which only
@@ -63,6 +65,8 @@ compare with the JDK's behaviour; their inputs are generated, not taken from Ope
 Each fix is offered to TeaVM under its own licence (TeaVM issue #735 is the double round trip; `TCollections` and
 `TAbstractMap` are TeaVM's own changes, already in 0.16.0, so they are deleted at that bump; `TList.copyOf` is lite's own
 change, not in any TeaVM release (0.17.1 still copies) and not offered upstream yet (offering it is the user's call),
-so it stays at a bump and is re-ported: the one class here kept for a change of lite's own). When a TeaVM release carries a fix, its file here is deleted in the same change as the version bump; when none is left, so is the package
+so it stays at a bump and is re-ported; so do the builder's appends in `TAbstractStringBuilder`, lite's own change too
+(whether a later TeaVM appends so was not checked) and not offered upstream yet). When a TeaVM release carries a fix,
+its file here is deleted in the same change as the version bump; when none is left, so is the package
 and `teavm_wasm`'s `_classlib_fixes`. A TeaVM bump must re-port these files onto the new version's sources first: they
 replace TeaVM's classes whole.
