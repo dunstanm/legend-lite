@@ -1,6 +1,6 @@
 package com.legend.edge;
 
-import com.legend.json.Json;
+import com.legend.json.JsonTape;
 import com.legend.protocol.ModelReader;
 import com.legend.protocol.Protocol;
 import com.legend.server.LiteV1Api;
@@ -90,14 +90,26 @@ public sealed interface ModelInput {
      *  the words a door's since the one-edition program's L7, C38, 2026-12-03). */
     List<RuntimeException> compileFailures();
 
-    /** A request's {@code model}: text or data; any other context is refused, naming it. */
-    static ModelInput of(Json.Obj model) {
-        String type = model.getStringOr("_type", "");
+    /**
+     * A request's {@code model}, the object at {@code at} in the request's index ({@link EngineRequest}): text or data,
+     * a data model's records read from the index, the JSON never a tree (2026-12-16, the one-pass reader); any other
+     * context is refused, naming it.
+     */
+    static ModelInput of(JsonTape tape, int at) {
+        int t = tape.field(at, "_type");
+        String type = t >= 0 && tape.kind(t) == JsonTape.STRING ? tape.string(t) : "";
         if ("text".equals(type)) {
-            return new Text(model.getString("code"));
+            int code = tape.field(at, "code");
+            if (code < 0) {
+                throw new IllegalArgumentException("Missing required field: code");
+            }
+            if (tape.kind(code) != JsonTape.STRING) {
+                throw new IllegalArgumentException("a model's code is not a string");
+            }
+            return new Text(tape.string(code));
         }
         if ("data".equals(type)) {
-            return new Data(ModelReader.read(model));
+            return new Data(ModelReader.read(tape, at));
         }
         throw new IllegalArgumentException("a model of _type '" + type + "': legend-lite reads "
                 + "PureModelContextText ({\"_type\":\"text\",\"code\":...}) and PureModelContextData "

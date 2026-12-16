@@ -317,6 +317,14 @@ class EdgeOnlyMembersTest {
             // printer half taking the lambda's JSON text
             Map.entry("com.legend.protocol.PureComposer#lambda(java.lang.String, com.legend.protocol.PureComposer$Style)",
                     "2026-11-18: a half of lite's protocol printer: a lambda's JSON as Pure text"),
+            // the protocol reader's entries over a text's index (2026-12-16, the one-pass reader,
+            // docs/designs/2026-12-16-pmcd-one-pass-reader.md, the user's "Yes let's do it"): legend-engine's routes
+            // index a request's body once and read its model and its lambdas from that index (edge.EngineRequest); the
+            // reader's own entries, as its entries over a text and over a tree, which the product reads
+            Map.entry("com.legend.protocol.ModelReader#read(com.legend.json.JsonTape, int)",
+                    "2026-12-16: lite's protocol reader's own entry: a model read from a text's index"),
+            Map.entry("com.legend.protocol.ProtocolReader#lambda(com.legend.json.JsonTape, int)",
+                    "2026-12-16: lite's protocol reader's own entry: a lambda read from a text's index"),
             // (SavedQueries$Refusal#kind: the product reads it again, train 19's host train -- SavedQueries' answer)
             Map.entry("com.legend.queries.SavedQueries$Refusal#operands()",
                     "2026-11-18: lite's saved-query refusal's own facts"),

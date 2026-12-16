@@ -310,6 +310,11 @@ class CodeShapeGuardrailTest {
             // the shared minimal JSON reader's walk position — a parser
             // cursor, same family as Lexer.pos
             "Json.i",
+            // 2026-12-16, the one-pass reader (docs/designs/2026-12-16-pmcd-one-pass-reader.md): a protocol object's
+            // read over the text's index -- the fields it has taken (a bit each, the first 64 in one word) and where
+            // its next lookup starts (a cursor, same family as Lexer.pos); one Wire per object read, never shared,
+            // where until then a final set of the taken keys carried the same state
+            "Wire.taken", "Wire.more", "Wire.next", "Wire.nextPlace",
             // (JsonSimpleGrammar.at, .kind, .value, json-simple 1.1.1's parser cursor, register S144: deleted with the
             // grammar 2026-11-24, B3 step 2 -- the judges read strict JSON on every route; a guard moving down)
             // ';'-ownership context for unbraced lambda code blocks: where the

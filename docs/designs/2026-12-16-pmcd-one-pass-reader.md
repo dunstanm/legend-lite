@@ -39,8 +39,9 @@ collects mostly these trees, is another 23%. The tree is built only to be read o
 4. **The edge indexes the request's text once**, and the model and the lambda are read from that index.
 5. **A field kept as JSON** (persistence, connection extensions, a section kept whole) builds a `Json` tree of that
    field alone.
-6. **Errors** name the line and the column, which the index holds for every value. The first problem in the text's
-   order is the one reported.
+6. **Errors** name the line and the column of the value refused, which the index holds for every value. Within an
+   object, a field no rule takes is refused in the text's order; a field a rule needs and lacks is refused when the
+   rule asks for it (the exact order is not needed: the user, above).
 
 Why an index, not a reader that streams each record from the text:
 - Studio writes each object's keys alphabetically after `_type`. The readers ask for them in the record's order, and
@@ -61,6 +62,10 @@ Why an index, not a reader that streams each record from the text:
 - The readers' tests and the round trips are unchanged; `emit(read(json))` still gives the same bytes.
 - On the 9.5 MB Studio model, the new reader gives the same records as main's reader, checked once before the old
   reader is deleted.
+- The conversions are judged by legend-engine's own read of the same JSON, with its converters (the older-JSON
+  parity test, and the read parity test's converted elements), and by hand-written expected answers. No copy of the
+  old walk is kept, not even in a test (the user: "if we keep a copy we will always be tempted to use it as a
+  fallback").
 - Timings on the JVM and in the module, in Chromium and Node.
 - A test whose expected answer moves (an error message with its new place) is listed for the user before merging.
 

@@ -271,9 +271,10 @@ public final class TestDataRoutes {
     /** {@code pure/v1/execution/testDataGeneration/generateSeedData}: the seed's keys as upstream's JSON. */
     static LiteV1Api.Answer seedData(String body, LiteV1Api.Runner runner, LiteV1Api.Models models) {
         return answer(500, "COMPILATION", () -> {
-            Request r = Request.of(LiteV1Api.request(body));
+            EngineRequest indexed = EngineRequest.of(body);
+            Request r = Request.of(indexed.json());
             // doored first, before the seed scans the query's relations (the final audit of 9af16fbe58's J8)
-            return ModelInput.of(r.json().getObj("model")).with(models, ctx -> run(doored(ctx, r),
+            return indexed.getModel("model").with(models, ctx -> run(doored(ctx, r),
                     seedJson(TestDataPlanner.seedFacts(ctx, seed(ctx, r, true)), TestDataRoutes::upstreamKeyText), r.runtime(), runner));
         });
     }
@@ -329,8 +330,9 @@ public final class TestDataRoutes {
     private static LiteV1Api.Answer testData(String body, LiteV1Api.Runner runner, LiteV1Api.Models models,
             boolean defaultSeed) {
         LiteV1Api.Answer a = answer(500, "COMPILATION", () -> {
-            Request r = Request.of(LiteV1Api.request(body));
-            return ModelInput.of(r.json().getObj("model")).with(models, ctx -> {
+            EngineRequest indexed = EngineRequest.of(body);
+            Request r = Request.of(indexed.json());
+            return indexed.getModel("model").with(models, ctx -> {
                 // every route doored first, before its query's relations are scanned (ScanRelations.relTree: a raw
                 // read's query with no root, or several, was answered by the scan's words until the final audit of
                 // 9af16fbe58's J8, 2026-11-14); the seed's entry refuses raw SQL inside itself too
@@ -406,10 +408,11 @@ public final class TestDataRoutes {
      *  "tables":[{"schema":..,"table":..,"values":..},...]}]}}, a model fact: nothing runs. */
     static LiteV1Api.Answer census(String body, LiteV1Api.Models models) {
         return answer(400, "COMPILATION", () -> {
-            Json.Obj request = LiteV1Api.request(body);
+            EngineRequest indexed = EngineRequest.of(body);
+            Json.Obj request = indexed.json();
             LambdaFunction query = resolved(request.getObj("query"));
             String mapping = request.getString("mapping");
-            return ModelInput.of(request.getObj("model")).with(models, ctx -> {
+            return indexed.getModel("model").with(models, ctx -> {
                 // through the product's door before its scan, as the generator's other routes (the last list of
                 // 2026-11-14's observation: the census scanned first; it plans and runs nothing either way)
                 com.legend.planner.QueryDoor.refuseRawSql(EngineComparisons.query(ctx, query));
