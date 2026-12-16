@@ -337,6 +337,9 @@ Proposed beside them by the session and kept (the user, 2026-12-15: "Everything 
   end a request waiting on it today.
 - **F10. The warehouse on core's DuckDB classes and version:** it keeps its own set (and DuckDB 1.5.5.1 against
   core's 1.5.6.0) until a PR of its own; the design's "one set of classes" is whole only then.
+- **F11. DuckDB's native `VARIANT` column type** (the user, 2026-12-15: "Need to add that to follow ups with DuckDb
+  2.0 upgrade if it can replace json"): as the store for Legend's Variant, weighed with the DuckDB 2 upgrade, if it
+  can replace JSON. Today lite's catalog refuses a table that holds the type, and the C read refuses its cells.
 
 ## 4b. What the audits left for the user, ruled
 
@@ -379,6 +382,12 @@ names, read without a cast. The session's recommendation, awaiting their word: k
 a stored `UNION` column answers as JSON through the C read, and name a follow-up for DuckDB's native `VARIANT` as
 a store for Legend's Variant (lite's catalog refuses that type on `main` today, as not yet decided).
 
+**What they answered, 2026-12-15:** "Oh we don't have support for variant column type at all?  Need to add that to
+follow ups with DuckDb 2.0 upgrade if it can replace json". The follow-up is F11, and the test is in #316
+(`JdbcDecodeDuckDbTest`: a stored `UNION` column answers the same through the C read and the driver). They did not
+say "keep the refusals" in words. The session read their answer that way, told them so three times before #316
+merged, and they did not object: that is the session's reading, recorded as such, and theirs to overrule.
+
 ## 5. Log
 
 - 2026-12-12 to 2026-12-14, #276: steps 1 to 4, 6, 7's Arrow half, the pool, the keep-alive and step 8 built; the
@@ -411,4 +420,17 @@ a store for Legend's Variant (lite's catalog refuses that type on `main` today, 
 - 2026-12-15: every PR of the stack failed its first audit; the fixes are pushed, a PR each. The audits' questions
   for the user are ruled ("Everything else is fine": section 4b) but one, what DuckDB's C read refuses. By that
   ruling "busy" is lite's own door's answer alone and its wait a setting (#311).
-
+- 2026-12-15, the user, of the second round of audits: "Do we need new audits for each change?  If so let's do it
+  no?", and, when #300's second audit failed on the wording of records alone (its code found sound): "We should only
+  fix must fix code issues nothing else - we can't nitpick on documentation or else we are in audit hell again".
+  From there a finding about a document, a comment or a nit was not pursued, and #300 landed on its audit's finding
+  on the code. Later the same day: "Tell the remaining audits to come back with whatever they have - we are running
+  out of tokens"; the audits of #316 and #317 reported early, each with no must-fix and a list of what it did not
+  reach.
+- 2026-12-16: the stack is on `main`, a merge commit a PR, in order: #298 (`459e7207f4`), #300 (`9b4f44f433`), #305
+  (`9691fe4c9a`), #311 (`fb1d2125d7`), #315 (`80281cfb06`), #316 with #314 inside it (`7ea3796310`), #317
+  (`abf8ae59dd`). No audit of the second round found a must-fix in code. Before landing: #298 and #316 each ran
+  green on Windows, macOS and Linux arm64, and #311 on BigQuery, Databricks and Snowflake. #317 met one conflict
+  with `main` (`Json.java`, both sides kept whole) after its audit; asked whether to merge it without a further
+  audit of that merge, the user: "Yes". The board of section 2 and the text of 2a describe the stack before it
+  landed; the audits' open should-fixes and nits are in each PR's last audit report.
