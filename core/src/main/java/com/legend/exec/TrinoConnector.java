@@ -96,4 +96,17 @@ final class TrinoConnector implements DatabaseConnector {
     public DatabaseConnector.Decoding decoding() {
         return new DatabaseConnector.Decoding(true, false, true, false, true);
     }
+
+    /** {@inheritDoc} 0: not run (the serving path's step 4 ran SQLite's, H2's, PostgreSQL's and MariaDB's drivers:
+     *  docs/records/serving-path-2026-12-11/HOMEWORK.md 19). */
+    @Override
+    public int fetchRows() {
+        return 0;
+    }
+
+    /** {@inheritDoc} No: it asks no fetch size ({@link #fetchRows}). */
+    @Override
+    public boolean fetchesInTransaction() {
+        return false;
+    }
 }

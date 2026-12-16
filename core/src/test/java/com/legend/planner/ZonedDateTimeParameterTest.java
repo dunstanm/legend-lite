@@ -72,7 +72,7 @@ class ZonedDateTimeParameterTest {
                         @Override
                         public void end() {
                         }
-                    }, 16, java.util.UUID.randomUUID());
+                    }, 16, java.util.UUID.randomUUID(), new com.legend.base.RunControl());
         }
         assertEquals(1, cells.size(), "one cell: " + cells);
         return cells.get(0);

@@ -101,8 +101,11 @@ sight. Nine steps, the small and certain first, the largest last behind a go or 
    routes' limit.
    `com.sun.net.httpserver` and `WriteStall` leave in the same PR (steps 1 and 2 are one PR), kept nowhere.
 3. **Every run has a deadline and can be cancelled.** `Statements` gains a cancel, called from another thread; a run
-   ends at its deadline, at the server's stop, or when its client is gone (before the first byte the transport
-   watches the connection; after it, a write fails), and the database stops working for it.
+   ends at its deadline, at the server's stop, or when its client is gone (before the first byte the transport watches
+   the connection; after it, a write fails), and the database stops working for it. *Amended 2026-12-13 (the plan's D30,
+   the user: "yes record them and add the follow-up before step 6"):* `Statements` is unchanged; the run's entry takes a
+   run control (`base.RunControl`), `RunScope` holds it for the run's thread, and core's one sender watches each
+   statement it opens with that statement's cancel, which the control calls from the stopping thread.
 4. **Every answer is read as a cursor.** DuckDB's streamed results, a fetch size where a driver needs one; the
    scorecard gains a row for the process's memory, so the bound is proven where the answer lives.
 5. **Every format through its writer, as the run produces it.** JSON, legend-engine's TDS JSON and CSV stream as Arrow

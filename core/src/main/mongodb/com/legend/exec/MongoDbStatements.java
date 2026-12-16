@@ -151,7 +151,14 @@ final class MongoDbStatements implements Statements {
             Rows rows) throws IOException {
         com.legend.base.RunScope.statement("a statement");   // THE WALL's rule 3, per act (2026-11-06)
         try (Replies replies = send(statement, slots, values)) {
-            while (replies.hasNext()) {
+            com.legend.base.RunControl control = com.legend.base.RunScope.control();
+            for (;;) {
+                // checked before the cursor is asked: at a batch's end it sends a getMore, so a stopped run sends no
+                // further command (D33) and reads no further row (D29)
+                control.check();
+                if (!replies.hasNext()) {
+                    break;
+                }
                 rows.row(text(replies.next()));
             }
         } catch (MongoException e) {
@@ -166,7 +173,14 @@ final class MongoDbStatements implements Statements {
             List<ExecutionPlan.Column> columns, Cells cells) throws IOException {
         com.legend.base.RunScope.statement("a statement");   // THE WALL's rule 3, per act (2026-11-06)
         try (Replies replies = send(statement, slots, values)) {
-            while (replies.hasNext()) {
+            com.legend.base.RunControl control = com.legend.base.RunScope.control();
+            for (;;) {
+                // checked before the cursor is asked: at a batch's end it sends a getMore, so a stopped run sends no
+                // further command (D33) and reads no further row (D29)
+                control.check();
+                if (!replies.hasNext()) {
+                    break;
+                }
                 cells.row(MongoDbDecode.row(replies.next(), columns));
             }
         } catch (MongoException e) {
@@ -183,8 +197,15 @@ final class MongoDbStatements implements Statements {
      * marker, in document order. Every call of the MongoDB driver that sends is made here and nowhere else, and it takes
      * the plan's type, never a document exec built ({@code ArchitectureTest.theMongoDbDriverSendsAtOneChokePoint}): an
      * aggregate answers its cursor, another command its one reply.
+     *
+     * <p><b>A stopped run sends nothing further</b> (the serving path's D29, ruled 2026-12-13, as
+     * {@code JdbcStatements}' sends since step 3): its control is read just before the command is sent, and between
+     * the rows read ({@link com.legend.base.RunControl#check}; what undoes the run's work, inside
+     * {@code RunControl.undoing}, goes through). A command the server is working on is not cancelled: the driver's
+     * cursor is not one to close from another thread, so a stop takes effect when the server answers its next batch.
      */
     private Replies send(PlannedSql statement, List<ExecutionPlan.Slot> slots, List<PlanParameters.Checked> values) {
+        com.legend.base.RunScope.control().check();
         BsonDocument let = new BsonDocument();
         List<ExecutionPlan.Slot> keySlots = new ArrayList<>();
         List<PlanParameters.Checked> keys = new ArrayList<>();

@@ -189,6 +189,8 @@ EDGE_TEST_SRCS = [
     "src/test/java/com/legend/server/CreateClassTest.java",
     "src/test/java/com/legend/server/EdgeServerTest.java",
     "src/test/java/com/legend/server/EdgeServerWireTest.java",
+    # legend-engine's door under the run control (the serving path's D29 follow-up, 2026-12-13)
+    "src/test/java/com/legend/server/EdgeRunStopTest.java",
     "src/test/java/com/legend/server/ServerBootTest.java",
     "src/test/java/com/legend/server/EngineAnswerRefusedBeforeTheRunTest.java",
     "src/test/java/com/legend/server/LegendHttpServerIntegrationTest.java",

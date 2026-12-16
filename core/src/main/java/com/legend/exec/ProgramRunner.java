@@ -374,7 +374,10 @@ public final class ProgramRunner {
             try {
                 out = work.run();
             } catch (RuntimeException | IOException e) {
-                PlanRunner.sendStatement(savepoint.rollbackTo(), home);
+                // what undoes the step's own work: sent whether or not the run was stopped
+                try (var undoing = com.legend.base.RunScope.control().undoing()) {
+                    PlanRunner.sendStatement(savepoint.rollbackTo(), home);
+                }
                 return failed.failed(e);
             }
             PlanRunner.sendStatement(savepoint.release(), home);

@@ -326,7 +326,7 @@ class DateTimeFractionTest {
                         @Override
                         public void end() {
                         }
-                    }, 16, java.util.UUID.randomUUID());
+                    }, 16, java.util.UUID.randomUUID(), new com.legend.base.RunControl());
         }
         return out;
     }

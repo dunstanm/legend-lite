@@ -299,8 +299,15 @@ class LiteV1PlanningTest {
     @DisplayName("query/run in Arrow on a kept database: an answer whose client fails mid-write lets the database go")
     void aFailedStreamLetsItsKeptDatabaseGo() throws Exception {
         // the client's stream fails at its first write, as a stalled client's does once the server cuts it
-        // (server.WriteStall, decision 10, accepted by the owner 2026-12-09)
+        // (the transport's write stall, Transport.Listen, decision 10, accepted by the owner 2026-12-09)
         LiteV1Api.Response gone = new LiteV1Api.Response() {
+            private final com.legend.base.RunControl control = new com.legend.base.RunControl();
+
+            @Override
+            public com.legend.base.RunControl control() {
+                return control;
+            }
+
             @Override
             public java.io.OutputStream open(String contentType, Map<String, String> headers) {
                 return new java.io.OutputStream() {

@@ -84,6 +84,13 @@ public final class LiteV1Api {
         /** The body, opened once, under a 200, {@code contentType} and {@code headers}. */
         public abstract java.io.OutputStream open(String contentType, Map<String, String> headers)
                 throws java.io.IOException;
+
+        /** The control of the run this request starts, asked once its body is read and when its run starts, the same
+         *  however often it is asked: the server's request's ({@code Exchange#runControl}: the transport stops the run
+         *  at its deadline, when its client leaves, or when the server stops), or, for a host with no transport, one
+         *  nobody holds. Both doors ask it here, lite's and a mounted module's, legend-engine's, which is handed no
+         *  exchange, only its answer's response (the serving path's D29, ruled 2026-12-13). */
+        public abstract com.legend.base.RunControl control();
     }
 
     /** A response held whole in memory: the answer of a host with no stream of its own (the browser's edge and the
@@ -92,6 +99,17 @@ public final class LiteV1Api {
         private final java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
         private @com.legend.base.Nullable String contentType;
         private Map<String, String> headers = Map.of();
+        /** The run's control, made at the first {@link #control} and held, so every ask is answered the same. */
+        private final java.util.concurrent.atomic.AtomicReference<com.legend.base.RunControl> control =
+                new java.util.concurrent.atomic.AtomicReference<>();
+
+        /** {@inheritDoc} One nobody holds: this host has no transport to stop a run (the browser's edge, the tests). The
+         *  server holds an HTTP/1.0 client's answer whole in one of these, and answers the exchange's control itself
+         *  ({@code LegendHttpServer.HeldWhole}). */
+        @Override
+        public com.legend.base.RunControl control() {
+            return control.updateAndGet(held -> held != null ? held : new com.legend.base.RunControl());
+        }
 
         @Override
         public java.io.OutputStream open(String contentType, Map<String, String> headers) {
@@ -370,6 +388,14 @@ public final class LiteV1Api {
         REQUEST(400, "request"),
         /** A saved query or saved page the request names does not exist (the user, 2026-11-17 ~23:31; spec §3). */
         NOT_FOUND(404, "notFound"),
+        /** A run stopped at its deadline before its answer began (the serving path's step 3, 2026-12-12; D9 of its
+         *  plan, ruled 2026-12-13): {@code --run-deadline}. A 504, as gRPC's {@code DEADLINE_EXCEEDED} is mapped. */
+        DEADLINE(504, "deadline"),
+        /** A run stopped because the server is stopping (step 3, D9): a 503, as {@code UNAVAILABLE} is. */
+        STOPPING(503, "stopping"),
+        /** A run stopped because its client is gone (step 3, D9): no client reads it; a 499, the status servers log for
+         *  a client that closed its request, so the request's log line says so. */
+        GONE(499, "gone"),
         /** Anything else: a defect, said as one. */
         INTERNAL(500, "internal");
 
@@ -457,7 +483,8 @@ public final class LiteV1Api {
      * and Python bindings' folds): the text does not parse ({@code parse}); the model or the query does not compile
      * ({@code compile}, where its position is known); a construct refused by name ({@code unsupported}); a run's raise
      * ({@code data}, its kind in {@code raise}); a run's parameter values ({@code parameters}); a malformed request
-     * ({@code request}); anything else a defect ({@code internal}, its class named).
+     * ({@code request}); a run stopped by its control, by its reason ({@code deadline}, {@code stopping}, {@code gone};
+     * the serving path's step 3); anything else a defect ({@code internal}, its class named).
      */
     public static Refusal refusal(Throwable e) {
         if (e instanceof com.legend.parser.ParseException p) {
@@ -478,6 +505,14 @@ public final class LiteV1Api {
         }
         if (e instanceof MalformedRequest) {
             return new Refusal(Kind.REQUEST, String.valueOf(e.getMessage()), null, null);
+        }
+        if (e instanceof com.legend.base.RunControl.Stopped stopped) {
+            // why the run stopped is its control's, never the failure it met (the serving path's step 3)
+            return new Refusal(switch (stopped.reason()) {
+                case DEADLINE -> Kind.DEADLINE;
+                case STOPPING -> Kind.STOPPING;
+                case GONE -> Kind.GONE;
+            }, String.valueOf(stopped.getMessage()), null, null);
         }
         return new Refusal(Kind.INTERNAL, e.getClass().getSimpleName() + ": " + e.getMessage(), null, null);
     }

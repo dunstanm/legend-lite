@@ -159,4 +159,16 @@ public final class MongoDbConnector implements DatabaseConnector {
             client.close();
         }
     }
+
+    /** {@inheritDoc} 0: its sessions are its own, never JDBC's ({@link #ownSessions}). */
+    @Override
+    public int fetchRows() {
+        return 0;
+    }
+
+    /** {@inheritDoc} No: its sessions are its own, never JDBC's ({@link #ownSessions}). */
+    @Override
+    public boolean fetchesInTransaction() {
+        return false;
+    }
 }

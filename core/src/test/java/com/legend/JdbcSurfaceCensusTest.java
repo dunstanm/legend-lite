@@ -128,6 +128,10 @@ class JdbcSurfaceCensusTest {
                 + "|\\.get(Int|Long|Short|Byte|Float|Double|Boolean|BigDecimal|Timestamp|Date|Time|Bytes|NString)\\("
                 + "|\\.wasNull\\(|\\.findColumn\\(|\\.getColumnCount\\(|\\.getColumnLabel\\(|\\.getColumnType\\("
                 + "|\\.getColumnTypeName\\(|\\.getPrecision\\(|\\.getScale\\(|PGobject|JsonNode|BsonValue|\\bDocument\\b"),
+        /** Signals the driver to stop a statement that runs, from a thread that is not the run's: JDBC's
+         *  {@code Statement.cancel}, spelled as the method reference a run's control is handed (2026-12-12, the
+         *  serving path's step 3: the act until then had no spelling here, so it would have read as not performed). */
+        CANCELS("::cancel\\b|\\.cancel\\("),
         /** Brackets a transaction: autocommit, commit, rollback, the isolation level, savepoints. */
         TRANSACTS("\\.commit\\(|\\.rollback\\(|\\.setAutoCommit\\(|\\.getAutoCommit\\("
                 + "|\\.(set|get)TransactionIsolation\\(|\\.(set|release)Savepoint\\("),
@@ -232,8 +236,9 @@ class JdbcSurfaceCensusTest {
                     + " getString of the plan path (carriage, C1.2) and a result's columns as the driver reports"
                     + " them; the transaction bracket; a MariaDB raise read back by the two statements the plan's"
                     + " target declares (C2, 2026-11-12, the charter's A3(c)); its bulk load went with the plan's"
-                    + " rows step (A2, 2026-11-10)",
-                    Act.SENDS, Act.DECODES, Act.TRANSACTS),
+                    + " rows step (A2, 2026-11-10); each open statement's cancel handed to the run's control, which a"
+                    + " stop from another thread calls (2026-12-12, the serving path's step 3, D21)",
+                    Act.SENDS, Act.DECODES, Act.CANCELS, Act.TRANSACTS),
             row("core/src/main/mongodb/com/legend/exec/MongoDbStatements.java",
                     "the pipeline through the driver's cursor and a command run, each row's cells by the plan's"
                     + " slots (D12); its bulk load's refusal went with the seam's method (A2, 2026-11-10); closes the"

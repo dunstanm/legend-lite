@@ -54,7 +54,12 @@ public final class PeRatchets {
                     + " element",
             "own_corpus.rejected:src/test/java/com/legend/integration/LetSharingTest.java 0 -> 1 (2026-12-12, PR #250, a new"
                     + " test file): its function generic over relations, lite's own grammar (legend-engine refuses a"
-                    + " function's type parameters; S112), as ComparisonProvenanceTest's; its other models match");
+                    + " function's type parameters; S112), as ComparisonProvenanceTest's; its other models match",
+            "own_corpus.rejected:src/test/java/com/legend/exec/DataSourceServersTest.java 1 -> 2 (2026-12-13, PR #275, the"
+                    + " serving path's step 4, its audit's should-fix 2; landed 2026-12-15 by PR #298, the serving path's"
+                    + " layer 1): its MariaDB cursor test's model template, whose connection is a %s the test fills from"
+                    + " the embedded server, which the reference parser cannot read, as the same file's ClickHouse model"
+                    + " already is");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

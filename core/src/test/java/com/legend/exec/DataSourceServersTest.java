@@ -174,6 +174,123 @@ class DataSourceServersTest {
         }
     }
 
+    /**
+     * A MARIADB ANSWER IS READ AS A CURSOR (the serving path's step 4, PR #275: {@code MariaDbConnector.fetchRows},
+     * 1,000 rows a fetch, set where {@code JdbcStatements} reads; its audit asked for this test, since no other reads
+     * past a first fetch there). The first rows reach the sink before the database has computed the rest, and a raise met
+     * past the first fetch still arrives typed, its kind read back by the plan's declared read of
+     * {@code @legend_raise}. Were the answer fetched whole, no row would reach the sink: the failure would come at the
+     * statement's execution.
+     */
+    @Test
+    void aMariaDbAnswerIsReadAsACursor_aLateRaiseArrivingTypedAfterItsFirstRows() throws Exception {
+        var backend = TestBackends.of(DatabaseType.MariaDB);
+        try (java.sql.Connection c = backend.open(); java.sql.Statement s = c.createStatement()) {
+            // 10,000 generated rows, which no model's data says; row 5,000's divisor zero: lite's guarded division
+            // raises there, past the first fetch's 1,000 rows
+            s.execute("CREATE OR REPLACE TABLE LATE (ID BIGINT NOT NULL PRIMARY KEY, D BIGINT NOT NULL)"
+                    + " SELECT seq AS ID, CASE WHEN seq = 5000 THEN 0 ELSE 1 END AS D FROM seq_1_to_10000");
+        }
+        String model = """
+                ###Relational
+                Database s::DB ( Table LATE ( ID BIGINT PRIMARY KEY, D BIGINT NOT NULL ) )
+                ###Connection
+                RelationalDatabaseConnection s::Conn { store: s::DB; %s }
+                ###Runtime
+                Runtime s::RT { mappings: [ ]; connections: [ s::DB: [ c1: s::Conn ] ]; }
+                """.formatted(backend.connectionBody());
+        ExecutionPlan plan = Compiler.query(Compiler.compileModel(model),
+                "|#>{s::DB.LATE}#->extend(~r: x|$x.ID / $x.D)->select(~r)").executionPlan("s::RT");
+        int[] reached = {0};
+        com.legend.result.ResultSink counting = new com.legend.result.ResultSink() {
+            @Override
+            public void columns(List<ExecutionPlan.Column> columns) {
+            }
+
+            @Override
+            public void batch(com.legend.result.Batch batch) {
+                reached[0] += batch.size();
+            }
+
+            @Override
+            public void end() {
+            }
+        };
+        com.legend.error.DataError raised;
+        try (java.sql.Connection c = backend.open()) {
+            raised = org.junit.jupiter.api.Assertions.assertThrows(com.legend.error.DataError.class, () ->
+                    PlanRunner.stream(plan, Map.of(), PlanSessions.of(com.legend.testbackend.TestSessions.over(c)),
+                            counting, java.util.UUID.randomUUID()));
+        }
+        assertEquals(com.legend.error.ErrorKind.DIVIDE_BY_ZERO, raised.kind(), raised.getMessage());
+        assertTrue(reached[0] >= 1_000 && reached[0] < 5_000,
+                "the rows before the raise reached the sink, read a fetch at a time: " + reached[0]);
+    }
+
+    /**
+     * A POSTGRESQL ANSWER IS READ AS A CURSOR, IN A TRANSACTION OF ITS OWN (the serving path's step 4, D10, ruled
+     * 2026-12-13: {@code PostgresConnector.fetchRows}, 1,000 rows a fetch, and {@code fetchesInTransaction}, since
+     * pgjdbc uses a fetch size only with autocommit off). The first rows reach the sink before the database has
+     * computed the rest, and a division by zero met past the first fetch still arrives typed; the read's transaction
+     * is rolled back and the session handed back in autocommit, usable. A whole read is committed, the session in
+     * autocommit after it. Were the answer fetched whole, no row would reach the sink before the failure.
+     */
+    @Test
+    void aPostgresAnswerIsReadAsACursorInItsOwnTransaction_aLateRaiseArrivingTypedAfterItsFirstRows()
+            throws Exception {
+        var backend = TestBackends.of(DatabaseType.Postgres);
+        String model = """
+                ###Relational
+                Database s::DB ( Table LATE ( ID BIGINT PRIMARY KEY, D BIGINT NOT NULL ) )
+                ###Connection
+                RelationalDatabaseConnection s::Conn { store: s::DB; %s }
+                ###Runtime
+                Runtime s::RT { mappings: [ ]; connections: [ s::DB: [ c1: s::Conn ] ]; }
+                """.formatted(backend.connectionBody());
+        var compiled = Compiler.compileModel(model);
+        ExecutionPlan late = Compiler.query(compiled, "|#>{s::DB.LATE}#->extend(~r: x|$x.ID / $x.D)->select(~r)")
+                .executionPlan("s::RT");
+        ExecutionPlan whole = Compiler.query(compiled, "|#>{s::DB.LATE}#->select(~ID)").executionPlan("s::RT");
+        int[] reached = {0};
+        com.legend.result.ResultSink counting = new com.legend.result.ResultSink() {
+            @Override
+            public void columns(List<ExecutionPlan.Column> columns) {
+            }
+
+            @Override
+            public void batch(com.legend.result.Batch batch) {
+                reached[0] += batch.size();
+            }
+
+            @Override
+            public void end() {
+            }
+        };
+        try (java.sql.Connection c = backend.open()) {
+            try (java.sql.Statement s = c.createStatement()) {
+                // 10,000 generated rows, which no model's data says, the session's own (gone with it); row 5,000's
+                // divisor zero: the division raises there, past the first fetch's 1,000 rows (unquoted, as lite's SQL
+                // names it)
+                s.execute("CREATE TEMPORARY TABLE LATE AS SELECT CAST(g AS BIGINT) AS ID, CAST(CASE WHEN g = 5000"
+                        + " THEN 0 ELSE 1 END AS BIGINT) AS D FROM generate_series(1, 10000) AS g");
+            }
+            com.legend.error.DataError raised = org.junit.jupiter.api.Assertions.assertThrows(
+                    com.legend.error.DataError.class, () -> PlanRunner.stream(late, Map.of(),
+                            PlanSessions.of(com.legend.testbackend.TestSessions.over(c)), counting,
+                            java.util.UUID.randomUUID()));
+            assertEquals(com.legend.error.ErrorKind.DIVIDE_BY_ZERO, raised.kind(), raised.getMessage());
+            assertTrue(reached[0] >= 1_000 && reached[0] < 5_000,
+                    "the rows before the raise reached the sink, read a fetch at a time: " + reached[0]);
+            assertTrue(c.getAutoCommit(), "the read's own transaction ended, the session handed back in autocommit");
+
+            reached[0] = 0;
+            PlanRunner.stream(whole, Map.of(), PlanSessions.of(com.legend.testbackend.TestSessions.over(c)), counting,
+                    java.util.UUID.randomUUID());
+            assertEquals(10_000, reached[0], "a whole read after the failed one, on the same session");
+            assertTrue(c.getAutoCommit(), "the whole read's transaction committed, the session in autocommit");
+        }
+    }
+
     /** {@code type}'s plan of {@code query}, run: no load, its JSON rows. */
     private static String rows(DatabaseType type, String query) throws Exception {
         var backend = TestBackends.of(type);

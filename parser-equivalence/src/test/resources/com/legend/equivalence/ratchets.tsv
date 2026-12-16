@@ -4,6 +4,7 @@
 # own_corpus.rejected:src/test/java/com/legend/integration/TsEwmaFormsTest.java 0 -> 1 (2026-12-11, PR #247, a new test file): its model template, whose connection is a %s the test fills per database, which the reference parser cannot read, as TsDocumentsTest's; its store matches (own_corpus.matched 1)
 # own_corpus.rejected:src/test/java/com/legend/sql/dialect/NarrowedStarReadsTest.java 0 -> 3 (2026-12-12, PR #249, a new test file): its model is joined from pieces around each case's column names and connection, so the reference parser reads three fragments, never the model; it has no other element
 # own_corpus.rejected:src/test/java/com/legend/integration/LetSharingTest.java 0 -> 1 (2026-12-12, PR #250, a new test file): its function generic over relations, lite's own grammar (legend-engine refuses a function's type parameters; S112), as ComparisonProvenanceTest's; its other models match
+# own_corpus.rejected:src/test/java/com/legend/exec/DataSourceServersTest.java 1 -> 2 (2026-12-13, PR #275, the serving path's step 4, its audit's should-fix 2; landed 2026-12-15 by PR #298, the serving path's layer 1): its MariaDB cursor test's model template, whose connection is a %s the test fills from the embedded server, which the reference parser cannot read, as the same file's ClickHouse model already is
 mutation.deck	950
 
 own_corpus.matched:src/test/java/com/legend/AssertVerdictSpliceTest.java	17
@@ -482,6 +483,8 @@ own_corpus.matched:src/test/java/com/legend/server/CreateClassTest.java	11
 
 own_corpus.matched:src/test/java/com/legend/server/DiagramServiceTest.java	19
 
+own_corpus.matched:src/test/java/com/legend/server/EdgeRunStopTest.java	3
+
 own_corpus.matched:src/test/java/com/legend/server/EngineAnswerRefusedBeforeTheRunTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/server/LegendHttpServerIntegrationTest.java	11
@@ -501,6 +504,8 @@ own_corpus.matched:src/test/java/com/legend/server/PureV1ApiTest.java	12
 own_corpus.matched:src/test/java/com/legend/server/PureV1HttpTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/server/PureV1SqlTextTest.java	1
+
+own_corpus.matched:src/test/java/com/legend/server/RunStopTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/server/ServerSessionsTest.java	12
 
@@ -642,7 +647,7 @@ own_corpus.rejected:src/test/java/com/legend/edge/UpstreamTiesTest.java	3
 
 own_corpus.rejected:src/test/java/com/legend/equalitymeasure/EqualityMeasure.java	1
 
-own_corpus.rejected:src/test/java/com/legend/exec/DataSourceServersTest.java	1
+own_corpus.rejected:src/test/java/com/legend/exec/DataSourceServersTest.java	2
 
 own_corpus.rejected:src/test/java/com/legend/exec/DatabaseSettingsH2Test.java	1
 
