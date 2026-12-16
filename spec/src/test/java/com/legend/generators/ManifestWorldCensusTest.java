@@ -370,7 +370,8 @@ public class ManifestWorldCensusTest {
             // resolves (since 3e7e1d1d2 checked the values, 2026-11-05); it keeps and resolves them now, and cast.pure
             // loads; failing bodies 928, unchanged. The pin did not move.
             // 27 -> 15 walls, 928 -> 935 failing bodies, 16,358 -> 16,575 typed (2026-12-16, PR #323, the normalizer on
-            // demand, step 1; BROUGHT TO THE USER before merge, this comment's own rule being "never a pin to raise"):
+            // demand, step 1; accepted by the user, 2026-12-16, "Accept 935", this comment's own rule being "never a
+            // pin to raise"):
             // a mapping shape lite cannot expand yet is a gap refused when used, no longer a model error (register S1,
             // amended), so 12 files load that lite walled: 10 for an M2M explosion or enumeration transform, 1 for an
             // association gap (modelJoinAdvancedSetup.pure), 1 whose classes live in those (modelChainTest.pure). Of

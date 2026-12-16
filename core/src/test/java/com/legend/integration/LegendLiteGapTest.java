@@ -178,7 +178,8 @@ class LegendLiteGapTest {
         // (legend-engine 4.145.0 compiles it: the record's probe m2m-passthrough.pure, 2026-12-16). Still refused when
         // the model is built: the same check refuses a value of another type than the property's class, which
         // legend-engine refuses too ("Can't find class mapping", probe m2m-unmapped-target.pure), and telling the two
-        // apart needs the value's type, which the normalizer's step 2 checks in place
+        // apart needs the value's type, which the normalizer's step 2 checks in place (register:
+        // m2m-passthrough-refused-at-build)
         rejectsWith("a complex property passthrough", "targets unmapped class", """
                 Class demo::Firm { name: String[1]; }
                 Class demo::Src { k: String[1]; firm: demo::Firm[0..1]; }

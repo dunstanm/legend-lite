@@ -90,7 +90,8 @@ by per-end injection", which is a bug, not a model error.
   1224, now the record's). legend-engine compiles a passthrough of the property's own class (`firm: $src.firm`, probe
   `m2m-passthrough.pure`) and refuses a value of another type (`inner: $src`, "Can't find class mapping", probe
   `m2m-unmapped-target.pure`). Telling the two apart needs the value's type, which step 2 checks in place; until then
-  the record refuses both, as `main` did. No register row records the passthrough's difference: brought to the user.
+  the record refuses both, as `main` did. Register row `m2m-passthrough-refused-at-build` records the difference (the
+  user, 2026-12-16).
 - Still model errors raised inside the expansion: the record cannot compute their input without copying the
   expansion's own walk.
   - `MappingNormalizer.determineTargetTable`: a join with no table but its source and no `{target}`. The record checks
