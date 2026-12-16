@@ -6,6 +6,7 @@ package com.legend.integration;
 import com.legend.Compiler;
 import com.legend.error.DataError;
 import com.legend.error.LegendCompileException;
+import com.legend.exec.Sessions;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.testbackend.TestBackend;
 import com.legend.testbackend.TestBackends;
@@ -18,7 +19,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -141,7 +141,7 @@ class TsAdversarialTest {
         com.legend.compiler.element.ModelContext model = Compiler.compileModel(model(backend));
         List<String> problems = new ArrayList<>();
         Map<String, Outcome> outcomes = new LinkedHashMap<>();
-        try (Connection c = backend.open()) {
+        try (Sessions.Session c = backend.openSession()) {
             seed(backend, c);
             for (Trap t : traps.values()) {
                 // a holiday is the calendar's: a closed day on its market between two open ones
@@ -242,16 +242,13 @@ class TsAdversarialTest {
         String date = java.util.Objects.requireNonNull(traps.get("duplicate_row").duplicate(), "duplicate_row's date");
         TestBackend backend = TestBackends.named(backendName());
         com.legend.compiler.element.ModelContext model = Compiler.compileModel(model(backend));
-        try (Connection c = backend.open()) {
+        try (Sessions.Session c = backend.openSession()) {
             seed(backend, c);
             List<Double> closes = new ArrayList<>();
-            try (java.sql.PreparedStatement ps = c.prepareStatement(
-                    "SELECT CLOSE FROM PRICES WHERE SYMBOL = 'BTCUSD' AND DATE = ? ORDER BY SEQ")) {
-                ps.setObject(1, java.time.LocalDate.parse(date));
-                try (java.sql.ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        closes.add(rs.getDouble(1));
-                    }
+            try (com.legend.testbackend.Fixture.Read rs = com.legend.testbackend.Fixture.on(c).readAs("SELECT CLOSE FROM PRICES WHERE SYMBOL = 'BTCUSD' AND DATE = DATE '"
+                    + java.time.LocalDate.parse(date) + "' ORDER BY SEQ", "Float")) {
+                while (rs.next()) {
+                    closes.add(rs.number(1));
                 }
             }
             assertEquals(2, closes.size(), "the duplicate's date has two rows, the print and its correction");
@@ -310,15 +307,10 @@ class TsAdversarialTest {
     /** The tables, as the dialect writes them, and the fixture's rows: prices.csv's and prices_adjusted.csv's in their
      *  files' order (a late print and a corrected print where they arrived), prices.csv's again in the reverse order,
      *  and calendar.csv's. */
-    private static void seed(TestBackend backend, Connection c) throws Exception {
+    private static void seed(TestBackend backend, Sessions.Session c) throws Exception {
         List<com.legend.model.DatabaseDefinition.TableDefinition> tables = Compiler.parseModel(STORE).elements()
                 .stream().filter(e -> e instanceof com.legend.model.DatabaseDefinition)
                 .flatMap(e -> ((com.legend.model.DatabaseDefinition) e).tables().stream()).toList();
-        try (java.sql.Statement s = c.createStatement()) {
-            for (com.legend.model.DatabaseDefinition.TableDefinition t : tables) {
-                s.execute(backend.dialect().render(com.legend.setup.Ddl.createTable(t, null)));
-            }
-        }
         String columns = "symbol,date,open,high,low,close,volume,seq";
         List<String> prices = rows(Runfile.property("ts.adversarial.prices"), columns);
         List<String> reversed = new ArrayList<>(prices);
@@ -327,30 +319,18 @@ class TsAdversarialTest {
                 rows(Runfile.property("ts.adversarial.prices_adjusted"), columns),
                 "PRICES_REVERSED", reversed,
                 "CALENDAR", rows(Runfile.property("ts.adversarial.calendar"), "date,market,is_business_day"));
-        for (com.legend.model.DatabaseDefinition.TableDefinition t : tables) {
-            List<String> lines = java.util.Objects.requireNonNull(data.get(t.name()), t.name());
-            boolean calendar = t.name().equals("CALENDAR");
-            String table = backend.dialect().storedName(t.name(), t.quoted());
-            try (java.sql.PreparedStatement ps = c.prepareStatement("INSERT INTO " + table
-                    + (calendar ? " VALUES (?, ?, ?)" : " VALUES (?, ?, ?, ?, ?, ?, ?, ?)"))) {
-                for (String line : lines) {
-                    String[] x = line.split(",", -1);
-                    if (calendar) {
-                        ps.setObject(1, java.time.LocalDate.parse(x[0]));
-                        ps.setString(2, x[1]);
-                        ps.setString(3, x[2]);
-                    } else {
-                        ps.setString(1, x[0]);
-                        ps.setObject(2, java.time.LocalDate.parse(x[1]));
-                        for (int i = 2; i < 6; i++) {
-                            ps.setDouble(i + 1, Double.parseDouble(x[i]));
-                        }
-                        ps.setLong(7, Long.parseLong(x[6]));
-                        ps.setLong(8, Long.parseLong(x[7]));
-                    }
-                    ps.addBatch();
+        try (com.legend.testbackend.Fixture s = com.legend.testbackend.Fixture.on(c, backend.type())) {
+            for (com.legend.model.DatabaseDefinition.TableDefinition t : tables) {
+                s.execute(backend.dialect().render(com.legend.setup.Ddl.createTable(t, null)));
+            }
+            // a fixture file's cells are loaded as written, each as its column's typed literal (the product's own
+            // load), in the file's order
+            for (com.legend.model.DatabaseDefinition.TableDefinition t : tables) {
+                List<List<String>> rows = new ArrayList<>();
+                for (String line : java.util.Objects.requireNonNull(data.get(t.name()), t.name())) {
+                    rows.add(java.util.Arrays.asList(line.split(",", -1)));
                 }
-                ps.executeBatch();
+                s.load(t, rows);
             }
         }
     }
@@ -364,23 +344,20 @@ class TsAdversarialTest {
 
     /** A holiday trap's calendar: its holiday closed on its market, the trading days either side of it open -- read
      *  by the database, the flags compared. */
-    private static List<String> holiday(Connection c, Trap t) throws java.sql.SQLException {
+    private static List<String> holiday(Sessions.Session c, Trap t) {
         List<String> problems = new ArrayList<>();
         Map<String, String> want = new LinkedHashMap<>();
         want.put(t.dateRange().get(0), "true");
         want.put(java.util.Objects.requireNonNull(t.holiday()), "false");
         want.put(t.dateRange().get(1), "true");
-        try (java.sql.PreparedStatement ps = c.prepareStatement(
-                "SELECT IS_BUSINESS_DAY FROM CALENDAR WHERE MARKET = ? AND DATE = ?")) {
-            for (Map.Entry<String, String> day : want.entrySet()) {
-                ps.setString(1, t.market());
-                ps.setObject(2, java.time.LocalDate.parse(day.getKey()));
-                try (java.sql.ResultSet rs = ps.executeQuery()) {
-                    String got = rs.next() ? rs.getString(1) : "no row";
-                    if (!day.getValue().equals(got)) {
-                        problems.add("CALENDAR: " + t.name() + ": " + t.market() + " on " + day.getKey()
-                                + " is_business_day " + got + ", the trap needs " + day.getValue());
-                    }
+        String market = java.util.Objects.requireNonNull(t.market(), "a holiday trap's market").replace("'", "''");
+        for (Map.Entry<String, String> day : want.entrySet()) {
+            try (com.legend.testbackend.Fixture.Read rs = com.legend.testbackend.Fixture.on(c).read("SELECT IS_BUSINESS_DAY FROM CALENDAR WHERE MARKET = '" + market
+                    + "' AND DATE = DATE '" + java.time.LocalDate.parse(day.getKey()) + "'")) {
+                String got = rs.next() ? rs.text(1) : "no row";
+                if (!day.getValue().equals(got)) {
+                    problems.add("CALENDAR: " + t.name() + ": " + t.market() + " on " + day.getKey()
+                            + " is_business_day " + got + ", the trap needs " + day.getValue());
                 }
             }
         }
@@ -388,7 +365,7 @@ class TsAdversarialTest {
     }
 
     /** {@code query}'s rows, each by its column's name: a value's text, or null where it has none. */
-    private static List<Map<String, String>> rows(com.legend.compiler.element.ModelContext model, Connection c,
+    private static List<Map<String, String>> rows(com.legend.compiler.element.ModelContext model, Sessions.Session c,
             String query) throws Exception {
         ExecutionPlan plan = Compiler.query(model, query).withOptions(Lean.TEST_OPTIONS).executionPlan("adv::RT");
         String text = PlanCases.write(plan, c, Map.of(), PlanCases.Written.CSV::writer);
@@ -445,22 +422,32 @@ class TsAdversarialTest {
 
     /** The naive SQL's answer: its one row's {@code date} and {@code value}. A naive SQL answering no row, several,
      *  no date or another column is the fixture's error. */
-    private static Answer naive(Connection c, String sql) throws java.sql.SQLException {
-        try (java.sql.Statement s = c.createStatement(); java.sql.ResultSet rs = s.executeQuery(sql)) {
+    private static Answer naive(Sessions.Session c, String sql) {
+        // its columns by their labels, each read as the kind its label says (a date its text, a value a Float)
+        List<String> labels = com.legend.testbackend.Fixture.on(c).labels(sql);
+        String[] kinds = new String[labels.size()];
+        for (int i = 0; i < kinds.length; i++) {
+            if (labels.get(i).equalsIgnoreCase("date")) {
+                kinds[i] = "String";
+            } else if (labels.get(i).equalsIgnoreCase("value")) {
+                kinds[i] = "Float";
+            } else {
+                throw new AssertionError("a naive SQL answers date and value, not " + labels.get(i));
+            }
+        }
+        try (com.legend.testbackend.Fixture.Read rs = com.legend.testbackend.Fixture.on(c).readAs(sql, kinds)) {
             if (!rs.next()) {
                 throw new AssertionError("a naive SQL answers one row, its date and its value; this one none: " + sql);
             }
-            java.sql.ResultSetMetaData md = rs.getMetaData();
             String date = null;
             Double value = null;
-            for (int i = 1; i <= md.getColumnCount(); i++) {
-                if (md.getColumnLabel(i).equalsIgnoreCase("date")) {
-                    date = rs.getString(i);
-                } else if (md.getColumnLabel(i).equalsIgnoreCase("value")) {
-                    Object o = rs.getObject(i);
-                    value = o == null ? null : ((Number) o).doubleValue();
+            for (int i = 1; i <= labels.size(); i++) {
+                if (labels.get(i - 1).equalsIgnoreCase("date")) {
+                    date = rs.text(i);
+                } else if (labels.get(i - 1).equalsIgnoreCase("value")) {
+                    value = rs.isNull(i) ? null : rs.number(i);
                 } else {
-                    throw new AssertionError("a naive SQL answers date and value, not " + md.getColumnLabel(i));
+                    throw new AssertionError("a naive SQL answers date and value, not " + labels.get(i - 1));
                 }
             }
             if (date == null) {

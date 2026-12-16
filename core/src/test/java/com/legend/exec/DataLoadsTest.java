@@ -14,7 +14,6 @@ import com.legend.sql.SqlDml;
 import com.legend.sql.dialect.SqlDialect;
 import com.legend.testbackend.TestBackend;
 import com.legend.testbackend.TestBackends;
-import com.legend.testbackend.TestSessions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -22,8 +21,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
-import java.sql.ResultSet;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -96,35 +93,41 @@ class DataLoadsTest {
     /** {@link #loaded}, on a session whose database reads a load's file from {@code folder} (null: none). */
     private static List<List<Object>> loaded(TestBackend b, DataStores stores, ExecutionPlan.Load load,
             Sessions.@com.legend.base.Nullable FileFolder folder, String... setup) throws Exception {
-        try (Connection c = b.open(); Statement st = c.createStatement()) {
+        // a session as the product reads this database (through the database's own library where it has one: the
+        // serving path's phase 6, 2026-12-15), carrying the folder where one is named, as a backend that fences its
+        // database registers it (TestBackend.openSession(FileFolder))
+        try (Sessions.Session session = folder == null ? b.openSession() : b.openSession(folder)) {
+            com.legend.testbackend.Fixture on = com.legend.testbackend.Fixture.on(session, b.type());
             for (String s : setup) {
-                st.execute(s);
+                on.execute(s);
             }
-            st.execute("CREATE TABLE data_loads_people (FIRSTNAME VARCHAR(200), LASTNAME VARCHAR(200), AGE INT)");
+            on.execute("CREATE TABLE data_loads_people (FIRSTNAME VARCHAR(200), LASTNAME VARCHAR(200), AGE INT)");
             try {
-                // the folder registered with the connection, as a backend registers it (TestSessions.readsFilesFrom):
-                // the session the harness makes over it carries it
-                if (folder != null) {
-                    TestSessions.readsFilesFrom(c, folder);
-                }
-                Sessions.Session session = TestSessions.over(c);
                 List<List<Boolean>> ran = new ArrayList<>();
                 try (var run = com.legend.base.RunScope.enter()) {
                     PlanRunner.seed(load, session, PlanRunner.opened(session, load.target()), stores, ran::add);
                 }
                 assertEquals(List.of(List.of(false)), ran, "the load ran its one step");
-                List<List<Object>> rows = new ArrayList<>();
-                try (ResultSet rs = st.executeQuery(
-                        "SELECT FIRSTNAME, LASTNAME, AGE FROM data_loads_people ORDER BY CASE WHEN AGE IS NULL THEN 1 ELSE 0 END, AGE")) {
-                    while (rs.next()) {
-                        rows.add(List.of(rs.getString(1), rs.getString(2), rs.getInt(3)));
-                    }
-                }
-                return rows;
+                return people(on);
             } finally {
-                st.execute("DROP TABLE data_loads_people");
+                on.execute("DROP TABLE data_loads_people");
             }
         }
+    }
+
+    /** The loaded table's rows, the youngest first and a row of no age last: each name as it was loaded (a NULL a
+     *  null) and the age a whole number, a NULL age 0 -- as the pins below were first read, by a JDBC getter. */
+    private static List<List<Object>> people(com.legend.testbackend.Fixture on) {
+        List<List<Object>> rows = new ArrayList<>();
+        for (List<Object> read : on.read("SELECT FIRSTNAME, LASTNAME, AGE FROM data_loads_people"
+                + " ORDER BY CASE WHEN AGE IS NULL THEN 1 ELSE 0 END, AGE").rows()) {
+            List<Object> row = new ArrayList<>();
+            row.add(read.get(0));
+            row.add(read.get(1));
+            row.add(read.get(2) == null ? 0 : Math.toIntExact((Long) read.get(2)));
+            rows.add(row);
+        }
+        return rows;
     }
 
     /**
@@ -167,7 +170,12 @@ class DataLoadsTest {
     void aFileFolderIsAbsoluteAndEveryViewGivesItsOwners(@TempDir Path dir) throws Exception {
         assertThrows(IllegalArgumentException.class, () -> new Sessions.FileFolder(Path.of("relative", "folder")));
         assertEquals(dir.toAbsolutePath(), new Sessions.FileFolder(dir.toAbsolutePath().resolve("x").resolve("..")).path());
-        try (Connection c = TestBackends.platform().open()) {
+        // the JDBC sessions' own constructors, over an in-process database read by its driver (one read through its
+        // own library carries a folder the same way: aSessionsFileFolderIsWhereTheCopyIsStagedForAFencedDatabase;
+        // the serving path's phase 6, 2026-12-15)
+        TestBackend byDriver = TestBackends.inProcess().stream().filter(b -> b.ownSessions() == null).findFirst()
+                .orElseThrow();
+        try (Connection c = byDriver.open()) {
             Sessions.FileFolder folder = new Sessions.FileFolder(dir.toAbsolutePath());
             Sessions.Session owner = Sessions.owned(c, folder);
             assertEquals(folder, owner.fileFolder());
@@ -242,10 +250,10 @@ class DataLoadsTest {
             if (reads.after().isEmpty()) {
                 continue;   // a reader that sets nothing on the session has nothing to undo (H2's sets its path)
             }
-            try (Connection c = b.open(); Statement st = c.createStatement()) {
-                st.execute("CREATE TABLE data_loads_people (FIRSTNAME VARCHAR(200), LASTNAME VARCHAR(200), AGE INT)");
+            try (Sessions.Session session = b.openSession()) {
+                com.legend.testbackend.Fixture on = com.legend.testbackend.Fixture.on(session, b.type());
+                on.execute("CREATE TABLE data_loads_people (FIRSTNAME VARCHAR(200), LASTNAME VARCHAR(200), AGE INT)");
                 try {
-                    Sessions.Session session = TestSessions.over(c);
                     ExecutionPlan.Load failing = load(b, file.apply(wide));
                     assertThrows(RuntimeException.class, () -> {
                         try (var run = com.legend.base.RunScope.enter()) {
@@ -253,12 +261,11 @@ class DataLoadsTest {
                                     answered -> { });
                         }
                     });
-                    try (ResultSet rs = st.executeQuery("SELECT @legend_csv")) {
-                        assertTrue(rs.next());
-                        assertEquals(null, rs.getString(1), "the failed load left the copy's path on the session");
-                    }
+                    List<List<String>> path = on.texts("SELECT @legend_csv");
+                    assertEquals(1, path.size());
+                    assertEquals(null, path.get(0).get(0), "the failed load left the copy's path on the session");
                 } finally {
-                    st.execute("DROP TABLE data_loads_people");
+                    on.execute("DROP TABLE data_loads_people");
                 }
             }
         }
@@ -425,27 +432,16 @@ class DataLoadsTest {
     /** {@code load} run on a fresh table of {@code b}'s, its rows read back with their nulls. */
     private static List<List<Object>> loadedNullable(TestBackend b, DataStores stores, ExecutionPlan.Load load)
             throws Exception {
-        try (Connection c = b.open(); Statement st = c.createStatement()) {
-            st.execute("CREATE TABLE data_loads_people (FIRSTNAME VARCHAR(200), LASTNAME VARCHAR(200), AGE INT)");
+        try (Sessions.Session session = b.openSession()) {
+            com.legend.testbackend.Fixture on = com.legend.testbackend.Fixture.on(session, b.type());
+            on.execute("CREATE TABLE data_loads_people (FIRSTNAME VARCHAR(200), LASTNAME VARCHAR(200), AGE INT)");
             try {
-                Sessions.Session session = TestSessions.over(c);
                 try (var run = com.legend.base.RunScope.enter()) {
                     PlanRunner.seed(load, session, PlanRunner.opened(session, load.target()), stores, ran -> { });
                 }
-                List<List<Object>> rows = new ArrayList<>();
-                try (ResultSet rs = st.executeQuery(
-                        "SELECT FIRSTNAME, LASTNAME, AGE FROM data_loads_people ORDER BY CASE WHEN AGE IS NULL THEN 1 ELSE 0 END, AGE")) {
-                    while (rs.next()) {
-                        List<Object> row = new ArrayList<>();
-                        row.add(rs.getString(1));
-                        row.add(rs.getString(2));
-                        row.add(rs.getInt(3));
-                        rows.add(row);
-                    }
-                }
-                return rows;
+                return people(on);
             } finally {
-                st.execute("DROP TABLE data_loads_people");
+                on.execute("DROP TABLE data_loads_people");
             }
         }
     }

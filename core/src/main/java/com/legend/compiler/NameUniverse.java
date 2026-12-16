@@ -24,7 +24,9 @@ import com.legend.base.Nullable;
  * platform's names once per process, a model's elements once per resolution), and a universe made of several shares
  * its layers, so no per-statement scope builds anything. A set the caller holds (a model context's live view, a
  * test's set) joins as a PROBED layer, asked {@code contains(pkg + "::" + name)} as before: the same answer, by the
- * old cost. Every answer is exact: a member is found when, and only when, it equals {@code pkg + "::" + name}.
+ * old cost. Every answer is exact: a member is found when, and only when, it equals {@code pkg + "::" + name}. A
+ * QUALIFIED name ({@code a::b}) is answered from the index too, filed under its own last segment (see
+ * {@link #qualifiedCut}).
  *
  * <p>A universe is a value, not a collection: nothing adds to one after it is made, and what it holds is unmodifiable
  * (a static one, the platform's, is constant state, {@code SystemArchitectureTest.staticStateIsConstantOrRegistered}).
@@ -127,6 +129,10 @@ public final class NameUniverse {
             }
             return null;
         }
+        int cut = qualifiedCut(name);
+        if (cut >= 0) {
+            return spelledQualified(hits(name.substring(cut + 2)), pkg, name, cut);
+        }
         return probe(pkg, name);
     }
 
@@ -144,6 +150,20 @@ public final class NameUniverse {
                     if (e.pkg().equals(pkg) && !out.contains(e.fqn())) {
                         out.add(e.fqn());
                     }
+                }
+            }
+            return;
+        }
+        int cut = qualifiedCut(name);
+        if (cut >= 0) {
+            List<Entry> hits = hits(name.substring(cut + 2));
+            if (hits.isEmpty()) {
+                return;
+            }
+            for (String pkg : pkgs) {
+                String hit = spelledQualified(hits, pkg, name, cut);
+                if (hit != null && !out.contains(hit)) {
+                    out.add(hit);
                 }
             }
             return;
@@ -192,13 +212,7 @@ public final class NameUniverse {
     /** The member spelled {@code pkg::name} for the FIRST package of the core import group that has one, or null. */
     public @Nullable String firstCore(String name) {
         if (!indexedOnly(name)) {
-            for (String pkg : CoreImports.SEQUENCE) {
-                String hit = probe(pkg, name);
-                if (hit != null) {
-                    return hit;
-                }
-            }
-            return null;
+            return firstSpelled(CoreImports.SEQUENCE, name);
         }
         Entry first = null;
         List<Entry> hits = hits(name);
@@ -228,6 +242,20 @@ public final class NameUniverse {
             }
             return null;
         }
+        int cut = qualifiedCut(name);
+        if (cut >= 0) {
+            List<Entry> hits = hits(name.substring(cut + 2));
+            if (hits.isEmpty()) {
+                return null;
+            }
+            for (String pkg : pkgs) {
+                String hit = spelledQualified(hits, pkg, name, cut);
+                if (hit != null) {
+                    return hit;
+                }
+            }
+            return null;
+        }
         for (String pkg : pkgs) {
             String hit = probe(pkg, name);
             if (hit != null) {
@@ -239,9 +267,35 @@ public final class NameUniverse {
 
     /** Whether the index alone answers for {@code name}: every layer is indexed, and {@code name} holds no colon, so
      *  {@code pkg::name} is a member exactly when an entry filed under {@code name} has the package {@code pkg} (a
-     *  name with a colon joins it to the separator, and is asked the old way). */
+     *  qualified name is answered by {@link #qualifiedCut}; a name with a lone colon joins it to the separator, and
+     *  is asked the old way). */
     private boolean indexedOnly(String name) {
         return !probed && name.indexOf(':') < 0;
+    }
+
+    /** Where a QUALIFIED {@code name}'s last {@code ::} is, when every layer is indexed; else -1. Every {@code ::} of
+     *  {@code pkg::name} other than {@code name}'s own comes before {@code name}'s last one, so {@code pkg::name} is a
+     *  member exactly when an entry filed under the segment after that cut has the package {@code pkg + "::"} and the
+     *  text before it: answered with no candidate built (2026-12-15: the normalizer's synthesized bodies call lite's
+     *  own functions by their full names, a candidate for each tier's package each time, a million for a large
+     *  model, 10% of its compile in the browser's module, docs/records/pmcd-json-speed-2026-12-15/). */
+    private int qualifiedCut(String name) {
+        return probed ? -1 : name.lastIndexOf("::");
+    }
+
+    /** Among {@code hits} (the entries filed under the segment after {@code name}'s cut), the member spelled
+     *  {@code pkg::name}: the one whose package is {@code pkg + "::" + name.substring(0, cut)}, compared in place;
+     *  or null. */
+    private static @Nullable String spelledQualified(List<Entry> hits, String pkg, String name, int cut) {
+        for (int i = 0; i < hits.size(); i++) {
+            Entry e = hits.get(i);
+            String p = e.pkg();
+            if (p.length() == pkg.length() + 2 + cut && p.startsWith(pkg) && p.startsWith("::", pkg.length())
+                    && p.regionMatches(pkg.length() + 2, name, 0, cut)) {
+                return e.fqn();
+            }
+        }
+        return null;
     }
 
     /** The entries filed under {@code name}, every layer's (a layer's own list when one layer has any). Only called

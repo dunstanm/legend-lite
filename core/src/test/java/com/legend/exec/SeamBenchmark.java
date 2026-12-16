@@ -314,9 +314,10 @@ final class SeamBenchmark {
         long[] n = {0};
         com.legend.result.ResultSink counting = new com.legend.result.ResultSink() {
             @Override
-            public void columns(List<ExecutionPlan.Column> columns) throws java.io.IOException {
+            public void columns(List<ExecutionPlan.Column> columns,
+                    List<com.legend.result.Batch.Unit> units) throws java.io.IOException {
                 if (writer != null) {
-                    writer.columns(columns);
+                    writer.columns(columns, units);
                 }
             }
 

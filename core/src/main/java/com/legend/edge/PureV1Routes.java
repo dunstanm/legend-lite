@@ -407,7 +407,7 @@ public final class PureV1Routes {
      * (raw blocks, our own: {@code arrowipc/ZstdFrame}) under upstream's headers (Content-Type application/json,
      * x-legend-response-format FormatNotSet; measured 2026-10-08). A graph fetch under it is refused by name
      * (upstream's answer unprobed; D57 (7)); a value's answer is unprobed. The columns' Arrow types are the plan's
-     * slots', not upstream's JDBC-driven ones (register S125, pending the user's ruling). The frame is written to
+     * slots', not upstream's JDBC-driven ones (register S125, ruled with the serving path's design, 2026-12-15). The frame is written to
      * {@code response} as the run makes it, its header stating no size, as upstream's states none (the Arrow data
      * path's P0, the plan's decision 7, accepted by the owner 2026-12-09: "A streamed frame can't know its size up
      * front, and legend-engine's own frames carry none"; until then held whole and framed once).

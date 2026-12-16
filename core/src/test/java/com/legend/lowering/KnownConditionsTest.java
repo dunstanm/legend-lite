@@ -9,17 +9,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.legend.Compiler;
 import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.spec.SpecCompiler;
+import com.legend.exec.Sessions;
 import com.legend.model.ImportScope;
 import com.legend.protocol.spec.LambdaFunction;
 import com.legend.protocol.spec.ValueSpecification;
 import com.legend.sql.SqlQuery;
+import com.legend.testbackend.Fixture;
 import com.legend.testbackend.TestBackend;
 import com.legend.testbackend.TestBackends;
 import com.legend.testcases.SqlIslandCases;
 import com.legend.testing.Lean;
 import com.legend.testing.Own;
-import java.sql.Connection;
-import java.sql.Statement;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -67,7 +67,7 @@ class KnownConditionsTest {
             String type = backend.name();
             String model = SqlIslandCases.model(backend.connectionBody());
             ModelContext ctx = Compiler.compileModel(model);
-            try (Connection session = seeded(backend)) {
+            try (Sessions.Session session = seeded(backend)) {
                 for (String q : List.of(RAISING_BETWEEN, RAISING_AFTER)) {
                     assertEquals("[[1, 0], [2, 0], [3, 0], [4, 0], [5, 1], [6, 1]]",
                             String.valueOf(Lean.run(model, q, SqlIslandCases.RUNTIME, session).rows()), type + ": " + q);
@@ -88,15 +88,15 @@ class KnownConditionsTest {
             ModelContext ctx = Compiler.compileModel(model);
             String sql = render(ctx, backend, TWO_DRAWS);
             assertTrue(count(DRAW, sql) >= 2, type + ": two draws, each its own: " + sql);
-            try (Connection session = seeded(backend)) {
+            try (Sessions.Session session = seeded(backend)) {
                 assertEquals(6, Lean.run(model, TWO_DRAWS, SqlIslandCases.RUNTIME, session).rows().size(), type);
             }
         }
     }
 
-    private static Connection seeded(TestBackend backend) throws Exception {
-        Connection session = backend.open();
-        try (Statement s = session.createStatement()) {
+    private static Sessions.Session seeded(TestBackend backend) throws Exception {
+        Sessions.Session session = backend.openSession();
+        try (Fixture s = Fixture.on(session)) {
             s.execute(SqlIslandCases.table(backend));
             s.execute("INSERT INTO EMP VALUES " + ROWS);
         }

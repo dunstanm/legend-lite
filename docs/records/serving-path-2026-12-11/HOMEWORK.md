@@ -11,7 +11,8 @@ alone, in 117 lines, is as fast. The gain is DuckDB's export, about 10 times the
 
 The evidence for `docs/designs/2026-12-11-serving-path.md`; the plan of work is `PLAN.md` beside this. Two cloud
 sessions' measurements (sections 1 to 5 on 2026-12-11; sections 6 to 12, the clean-sheet review's spikes, section 13,
-the baseline, and section 14, the server choice revalidated, on 2026-12-12), each run listed; nothing here is a gate,
+the baseline, section 14, the server choice revalidated, and section 15, the knee, on 2026-12-12), each run listed;
+nothing here is a gate,
 and no test reads this folder. The programs are in `probes/`, as run (but `Hand.java`, reshaped since for section 13:
 section 3 says how).
 
@@ -41,6 +42,12 @@ the client that leaves while its route computes, which none of the four passes; 
 bytes (Tomcat is fewer jars). Undertow comes closest, on eleven jars. Tomcat has no wait that holds no thread and no
 limit on a body. Helidon never cuts a stalled reader, and its virtual threads are held by native calls, which is what
 a DuckDB query is.
+
+**What section 15 added: the knee.** How many queries at once are worth admitting, measured on step 2's server at the
+user's question: on 4 processors nothing is finished faster with more than 4 inside, 8 take twice the memory and
+time for the same bytes a second, and 16 exports at once ended the process. And a defect of today's server, the JDK's
+as Jetty's: where short queries on one DuckDB file overlap, about 1 to 5 in 100 are refused with a 500, and none
+with a connection to the file held open.
 
 ## Where and with what
 
@@ -693,3 +700,816 @@ the body's bound are ours), or HTTP/2 without three more jars (Undertow).
 Not run: TLS and HTTP/2 on any but Jetty (section 12); many connections at once (this is a check of behaviour, not a
 load test); each server's request log; Netty, HttpCore, Grizzly and Vert.x (read from their jars, above); how long
 each project has been run in production, which nothing here measures.
+
+## 15. The knee: how many queries at once (`probes/KneeProbeTest.java`, 2026-12-12)
+
+**Question** (the user, 2026-12-12, of step 2's limits): "what is the expert way to do this".
+
+**Why it was owed.** Step 2 was built admitting `max(8, 2 x processors)` queries at once: a number chosen, not
+measured. Section 13 (b) ran 1, 2, 4 and 8 exports at once on main, for their time; nothing had measured where what
+the server finishes a second stops rising, what a level costs in memory, or a short query.
+
+**What was run** (`knee/runs.txt` holds every line). One DuckDB file of 10M rows, through `query/run` on Jetty over a
+socket, on PR #270's branch, in the session's container (4 processors, 15 GB). Two requests: a group-by over every
+row (100 groups back, JSON, 73 ms alone: the database is the work) and the scorecard's export (every row, sorted,
+Arrow, 553 MB, 12 s alone: the answer is the work). Each client sends its request again as soon as it is answered,
+20 s a level. First with the transport's own limit out of the way, so the number of clients is the number inside;
+then 16 clients with the limit at the processors.
+
+### (a) The numbers
+
+No limit (as many inside as clients):
+
+| At once | Group-by: a second | a request | Export: MB a second | a request | resident, peak |
+|---|---|---|---|---|---|
+| 1 | 13.7 | 73 ms | 46 | 11.9 s | 1.7 GB |
+| 2 | 23.0 | 87 ms | 90 | 12.2 s | 2.6 GB |
+| 4 | 32.4 | 123 ms | 140 | 15.8 s | 4.4 GB |
+| 8 | 38.3 | 209 ms | 134 | 33.0 s | 8.5 GB |
+| 16 | 38.5 | 416 ms | not run in run 2; in run 1, the process killed for memory (the kernel's log: anon-rss 12,670,540 kB, about 12.1 GiB) | | |
+
+(Run 2, but the export at 16; run 1's exports read 42, 85, 149 and 143 MB a second and 1.5, 2.5, 4.1 and 7.7 GB. The
+group-by's resident memory stayed under 0.8 GB at every level.)
+
+Sixteen clients, at most 4 inside (the processors), the rest waiting outside the database:
+
+| Request | A second | a request, as its client saw it | resident, peak |
+|---|---|---|---|
+| Group-by | 39.8 and 39.2 (two runs) | 402 and 409 ms | 1.2 GB |
+| Export | 147 and 170 MB | 60 and 52 s | 4.5 GB |
+
+### (b) What it says
+
+- **Nothing is finished faster with more than the processors inside.** The export stops rising at 4 and is no faster
+  at 8. The group-by seemed to rise to 8 (38.3 a second against 32.4 at four clients), but with 16 clients and four
+  inside it finishes 39 to 40 a second: the rise was the four clients' own turnaround leaving a place empty, not the
+  database doing more.
+- **What more inside costs is memory, and time.** A running export holds about 1 GB outside the heap: twice its
+  answer's size, as section 13 (d) found of a smaller one (the driver builds the answer whole before its first row,
+  until step 4's cursors). Eight at once took twice the memory and twice the time of four for the same bytes a
+  second; sixteen ended the process. With four inside, sixteen clients were all answered, at the best rate measured,
+  inside 4.5 GB.
+- **So the limit's default is the processors**, not `max(8, 2 x processors)`: on this machine the built default (8)
+  is the row that doubles memory and time for nothing. This is for a database that computes in this process
+  (DuckDB). A query that waits on a database elsewhere (Postgres, Snowflake, BigQuery) uses none of this machine's
+  processors while it waits, and its right number is that database's; step 6's kept databases, one bound a
+  database, is where that is set. Until then the one limit is a setting, so a deployment in front of a warehouse can
+  raise it.
+- **What a waiting client sees** is its turn's wait: 52 to 60 s a request with sixteen exports and four inside. The
+  wait is not bounded until step 6's "busy".
+- **The limit is what bounds memory today**: the number inside times twice an answer's size, and an answer's size
+  is the client's to choose. Step 4's cursors take the answer's size out of it.
+
+### (c) A defect it found: a short query on a DuckDB file can fail when requests overlap
+
+- **What was seen.** At 4 at once the group-by was refused 29 times of about 650 (run 2), and 11, 11 and 8 times in
+  three more levels (run 5); with 16 clients and at most 4 inside, 6 and 41 times of about 790. Never at 1, 2, 8 or
+  16 inside. Each is a 500 from where the server opens the file (`exec/Sessions.open`, the driver's
+  `getConnection`): `Binder Error: Unique file handle conflict: Cannot attach "bench" - the database file "..." is
+  already attached by database "bench"`.
+- **It is not Jetty's.** The JDK's server, on step 0's branch with main merged, refused 7 of about 570 at 4 at once
+  and none at 1, 2, 8 or 16 (run 4).
+- **Its trigger is the file opened and closed once a request** (step 6's "today": "a file or server database is
+  opened anew for every request"). With one connection to the file held open in the process beside the requests,
+  three levels at 4 at once had no refusal, and finished 40 to 41 requests a second against 30 to 36 (run 5).
+- **Its cause was not found.** The driver alone, N threads each opening the same 10M-row file, running the query and
+  closing, refused nothing at 1 to 16 threads (`probes/AttachRace.java`), so what in the server's path makes the
+  difference is not known. That the database is closed while another request opens it fits every run (no refusal
+  while some connection always holds the file: one held on purpose, or 8 or 16 requests always inside) and is
+  unproven.
+- **What follows.** Step 6 as planned keeps in-memory databases and leaves a file's database as today. Today is wrong
+  where requests overlap: a file's database wants keeping too, at least across overlapping requests. It is a
+  decision for the user (D27).
+
+Not run: a database elsewhere (Postgres or a warehouse), where a query's wait uses none of this machine's
+processors; another machine (every number is this container's, one run or two a level); H2; lite's JSON for a large
+answer; requests of mixed kinds at once.
+
+## 16. The limits as flags and the provider by its service file, run on the shipped binary (2026-12-12)
+
+What section 15 recommended, as built on the user's answers of that day (`PLAN.md` section 3: "should it all be
+configurable based on server size and connection pool config"; "For logs your pick"), and section 11's two runs left
+"for the step's code": the request's line through the provider, and the provider found by a service file. Run on the
+machine of section 15 (4 processors), with `bazel-bin/core/server 18473 --max-queries 3 --max-body 8`.
+
+*Where the figures come from (2026-12-13):* the start, the refusal of `--stop-wait -3` and the held-limits runs below as
+printed, in `results/16-flags/`. Not kept: the other three refusals and their exit code 2, the run of `TransportLimitsTest` with the fix taken out ("3 of 8 waiting") and the
+one SIGTERM run on the binary ("exit after 65 ms"), read off the console at the time; the stop timings after the
+follow-up are the auditor's, as #273's description records them.
+
+- **The limits in force, said at the start** (standard output): `Limits: 3 queries at once (--max-queries), 4 other
+  requests (--max-control), a body of 8 MiB at most (--max-body), a stop that waits 10 s (--stop-wait); 4
+  processors`. With no flag the first number was 4, the processors, in that build; it is 8 since the first audit
+  (`max(8, 2 x cores)`, `main`'s number: `PLAN.md` section 3), and the line then reads `Limits: 8 queries at once
+  (--max-queries), 4 other requests (--max-control), ...`.
+- **The provider by its service file** (standard error, whole, the JVM's own two "Picked up" lines and the server's
+  note on `--sources` aside): slf4j prints nothing of its own, neither section 11's three warnings nor the one line
+  the property cost; Jetty's lines and each request's line arrive on the JDK's logger, one line each.
+
+  ```
+  2026-12-12T19:36:43.126+0000 INFO org.eclipse.jetty.server.Server: jetty-12.1.16; built: 2026-12-02T05:03:45.067Z; git: dce2fbc10abcc2da9f2bbbe3cebbc319102b21a8; jvm 25.0.4+7-LTS
+  2026-12-12T19:36:43.170+0000 INFO org.eclipse.jetty.server.AbstractConnector: Started oejs.ServerConnector@6b26e945{HTTP/1.1, (http/1.1)}{127.0.0.1:18473}
+  2026-12-12T19:36:43.171+0000 INFO org.eclipse.jetty.server.Server: Started oejs.Server@318ba8c8{STARTING}[12.1.16,sto=10000] @47ms
+  2026-12-12T19:36:43.769+0000 INFO com.legend.server.request: GET /health 200 0 15 32
+  2026-12-12T19:36:43.777+0000 INFO com.legend.server.request: POST /health 200 0 15 1
+  2026-12-12T19:36:43.807+0000 INFO com.legend.server.request: POST /api/lite/v1/model/check 413 0 474 13
+  ```
+
+  The last line is a body of 9 MB against `--max-body 8`: refused, a 413, by the transport.
+- **A value out of its range refuses the start by name**, exit code 2 each: `--max-queries 0` ("--max-queries must
+  be from 1 to 10000, not 0"), `--max-control lots` ("--max-control takes a whole number from 1 to 10000, not
+  lots"), `--max-body 4096` ("--max-body must be from 1 to 2047, not 4096"), `--stop-wait -3` ("--stop-wait takes a
+  whole number from 0 to 3600, not -3").
+- **Both limits full, `/health` answers:** `TransportLimitsTest`, at 2 and 2: two queries inside and six waiting, two
+  of another route inside and four waiting, and twenty health checks each answered at once; the queries then let go
+  all run while the other routes' line still stands.
+- **And at larger limits, since the first audit** (`PLAN.md` section 3; 2026-12-12). The audit held every slot of
+  both limits on the shipped binary with requests whose body never comes (its script, kept as
+  `probes/shipped_starve.py.txt`) and asked for `/health`: answered on 4 and 5 processors, and unanswered in 8 s from 6
+  processors up or with `--max-queries 8` or more, because Jetty by default parks `max(1, ceilPow2(min(processors,
+  threads / 8)))` of the pool's threads for itself and a parked thread serves no job of the pool's queue. With
+  `setReservedThreads(0)`, the same script on the rebuilt binary (`-XX:ActiveProcessorCount=N`, `--write-stall 29`):
+
+  | Processors | Flags | Held inside | `/health` with both limits full, three checks |
+  |---|---|---|---|
+  | 4 | none | 8 queries, 4 others | 200 in 3, 3, 1 ms |
+  | 6 | none | 12 queries, 6 others | 200 in 3, 2, 1 ms |
+  | 8 | none | 16 queries, 8 others | 200 in 3, 2, 1 ms |
+  | 4 | `--max-queries 16` | 16 queries, 4 others | 200 in 3, 2, 1 ms |
+  | 16 | none | 32 queries, 16 others | 200 in 3, 2, 2 ms |
+
+  `TransportLimitsTest.healthAnswersWithBothLimitsFullHoweverLargeTheLimits` holds 16 and 16 inside with 8 more of
+  each waiting, then asks 20 times in turn and 32 times at once; with the fix taken out it fails where the waiting
+  lines should form (3 of 8 waiting: new connections get no thread).
+- **A stop whose wait elapses** (`aStopWhoseWaitElapsesReturns`: a wait of 1 s, one route blocked): the stop returns
+  after the wait, the request is cut, the port is let go, and the log has the one line "stopped with requests still
+  inside after the wait of 1 s (--stop-wait): their connections were closed and their threads interrupted". Not run
+  on the binary under SIGTERM with a query computing (the one run made held a request reading its body, which Jetty
+  closes at once on a stop: exit after 65 ms, no stack trace). **The second audit ran it** (2026-12-12; its
+  harness on the shipped jar's classes, a handler computing, `stop()` in a shutdown hook as `serve` registers
+  it, then `kill -TERM`; its report is on #270): at waits of 2 s and 10 s the stop returned with no stack trace and
+  the handler was interrupted, and standard error held no WARNING line, nor Jetty's own "Stopped" lines: the JDK's
+  logging resets its handlers in a shutdown hook of its own, which runs at once, and the line comes after the
+  wait. The test sees the line only because it stops outside a JVM's shutdown. At `--stop-wait 0` Jetty waits for
+  no request and reports no elapsed wait, so there is no line at all, and its pool still gives the threads 2.5 s
+  before it interrupts them and 2.5 s after (its default). Both are fixed in the follow-up to #270.
+- **After the follow-up** (2026-12-12; the auditor's program, `probes/StopProbe.java`, on the jar built with the
+  fix, `kill -TERM` with one request inside): at a wait of 2 s the line "WARNING: stopped with requests still
+  inside after the wait of 2 s (--stop-wait): their connections were closed and their threads interrupted" is on
+  standard error and the JVM is gone 2.5 s after the signal (3.0 s with a handler that ignores its interrupt); at
+  10 s the same line and 10.5 s; at 0 no line, and the JVM is gone after 0.5 s (1.0 s with a handler that ignores
+  its interrupt), where it was 2.5 s and 5 s. The line is written to standard error, as the server's own WARNING
+  and NOTE lines are; the pool is given one second to stop in both cases (half before the interrupt, half after),
+  which is Jetty's own number after a wait that ran out. Since the follow-up's audit (2026-12-12, nit 3) the line
+  ends "an interrupt sent to their threads", not "their threads interrupted": the uninterruptible run shows a thread may not hear it.
+- **Section 15's probe** (`probes/KneeProbeTest.java`) names the limits as they were when it ran
+  (`JettyTransport.Limits`, `JettyTransport.maker`); they are core's `Transport.Limits` since, carried in
+  `Transport.Listen`. Its rows "limit of 4 inside" were the build's default on that machine when it ran; since
+  the first audit the default there is 8 (`max(8, 2 x processors)`), and those rows are `--max-queries 4`.
+
+## 17. A streamed DuckDB read whose query fails late (`probes/StreamLate*.java`, 2026-12-12)
+
+Step 4's first try: the driver's `jdbc_stream_results=true` on every DuckDB connection core opens (the URL's suffix
+`;jdbc_stream_results=true` works as the property does), with a test of the step's own through `PlanRunner.stream`:
+a statement that fails at its row 5,000,000, whose first rows must reach the writer before the typed failure does.
+The test failed: no failure came at all. Then, with the driver's jar alone (`duckdb_jdbc`, one JVM a run, JDK 25):
+
+*Where the figures come from (2026-12-13):* the probes' console was not kept; the figures in this section, the
+times, the memory, the chunked counts and the test counts, are as read off it and written down at the time.
+
+**The win, again** (`probes/StreamProbe.java`; 10,000,000 rows by 5 columns, `-Xmx512m`): the first row at 613 ms and
+681 MB resident at the peak by default; 7 to 8 ms and 216 to 218 MB streamed, by the property or by the URL; the read
+takes as long either way (5.3 to 6.1 s). Section 6's numbers, on another table.
+
+**The failure** (`probes/StreamLate.java`; `SELECT CASE WHEN i = 5000000 THEN error('met late') ELSE CAST(i AS
+VARCHAR) END FROM range(10000000) t(i)`, and the same with a cast that fails at that row):
+
+| Driver | Mode | What the read does |
+|---|---|---|
+| 1.5.6.0 (pinned) | default | `executeQuery` throws "Invalid Input Error: met late"; no row is read |
+| 1.5.6.0 (pinned) | streamed | `next()` returns false after 4,935,680 rows; nothing is thrown |
+| 2.0.1.0 | streamed | `next()` throws "Invalid Input Error: met late" (`DuckDBNative.duckdb_jdbc_fetch`) |
+
+- **Why, on 1.5.6.0** (read from its classes): `DuckDBResultSet.next()` takes an empty chunk from the native fetch as
+  the end and sets `finished`; the engine's fetch returns no chunk on a failure and keeps the error on the result,
+  which the driver never asks for.
+- **Nothing in JDBC says so afterwards** (`probes/StreamLateAfter.java`, on a plain and on a prepared statement): a
+  second `next()` is false; `Statement.getWarnings()` and `Connection.getWarnings()` are null; `getMoreResults()` is
+  false; `getUpdateCount()` is -1; `close()` succeeds; the next statement on the connection answers. `ResultSet`'s
+  own `getWarnings()` and `isAfterLast()` are not supported.
+- **The driver's chunked results** (`DuckDBPreparedStatement.query()`, `DuckDBChunkedResult`;
+  `probes/StreamLateChunked.java`) end the same way, short and silent, with or without the property, on 1.5.6.0
+  (4,937,728 rows) and on 2.0.1.0 (4,587,520 and 4,395,008): `nextChunk()` reads `duckdb_fetch_chunk`'s null as
+  the end, and `checkError()`, which asks `duckdb_result_error`, is private to the driver's package and called only
+  when the result is made.
+- **The C library reports it**: the two functions above are its own (`duckdb_fetch_chunk`, then
+  `duckdb_result_error` on a null chunk), and the warehouse's binding declares both
+  (`warehouse/.../duck/Duck.java`). Step 8's read asks after every null chunk.
+- **Versions** (Maven Central, 2026-12-12): `duckdb_jdbc` 1.5.6.0 is the last 1.5; then 2.0.0.0, 2.0.0.1, 2.0.1.0.
+  2.0.1.0 was run for these two probes only; no test of lite's has run on it.
+
+So the switch cannot be turned on with the pinned driver: a query that fails after its first chunk (a division, a
+cast, a `fail()` in a late row) would be answered as a whole, shorter result. The change is parked as
+`probes/step4-streamed.diff` (the connector's two openings, the test, `ConnectorsTest`'s pinned URL), for the day
+the driver under it raises the failure. `PLAN.md` D28.
+
+**2.0.1.0 under lite's own tests** (2026-12-12; the pin moved in `tools/deps/jars_table.bzl` in a checkout, the
+jar's sha256 `3f55cea5cac918c8b4f0519be019f2323fffbdc482dfcd5f73f54189ba9ad5ce`, never committed):
+
+- `//core:core`, `//core:drivers` and `//core:duckdb_cells` build.
+- `bazel test //core:core_tests_exec //tools/deps/... //tools/guards/...`: 33 of 34 targets pass;
+  `//core:core_tests_exec` fails 35 tests, every one with "Binder Error: Deprecated lambda arrow (->) detected.
+  Please transition to the new lambda syntax, i.e., lambda x, i: x + i".
+- So DuckDB 2 refuses the arrow that lite's DuckDB dialect writes for every lambda (`x -> ...`). A move to it
+  starts with the dialect (`lambda x: ...`, five characters longer a lambda, against SQL size pins that only go
+  down; not measured), and what else moves (PCT, the corpus) cannot be read before that is done.
+- The pinned version already has what the cursor needs in its C library (the bullet above). `PLAN.md` D28's
+  recommendation is therefore the read through the C library, on the pinned version.
+
+**2.0.1.0 under every test a PR runs** (2026-12-13; #272, a draft probe never to merge: the pin moved and the DuckDB
+dialect's lambda written `lambda x: ...`; CI run 49029466275, beside main's run 49018566761 at its parent
+`98570429ad`, where every one of the 34 targets below passes). 34 targets fail, 40 test cases, none red or flaky on
+main; the grouped list is the probe's comment on #272. In short:
+
+- **Answers move** (each the user's to bring, never a pin's edit): `ROUND(DOUBLE, 2)` of -31.415 is -31.41 on 2.0.1,
+  -31.42 on 1.5.6 (`testDecimalDivide`, 11 test cases); `substr` over a column no longer clamps a start before the
+  string (3 battery rows); Cypher patterns of more than one hop lose rows with no error (5 cases; cause not found).
+- **The judges disagree**: DuckDB 2 adds a `LINE n:` context quoting the statement to an error's text, and the host
+  and database judges send different statements (4 PCT date tests).
+- **The rest**: two more sites write the arrow (`DuckDb.java` `REPEAT_VALUE` and the Variant elements check); 7 tests
+  pin the arrow's text; size pins rise (the keyword is 5 characters longer); a failed prepare now aborts the
+  transaction; the driver types a bare `NULL` column `"NULL"` and PIVOT's metadata `unknown`; the catalog gains a
+  keyword and two types.
+
+So D28 (a) moves answers on ordinary inputs and splits the judges; (b) stands.
+
+## 18. The other drivers' cancel, from a second thread (`probes/DriverHomework.java`, 2026-12-12)
+
+Step 3's homework ("each pinned driver's `cancel` run once"). The pinned jars alone, one JVM a run, JDK 25: H2 2.5.252
+and sqlite-jdbc 3.53.1.0 in the process; PostgreSQL's driver 42.7.13 against a PostgreSQL 16 on this machine; MariaDB's
+3.5.10 against the MariaDB the tests use (`@embedded_mariadb`, 11.4.13), each server started by hand. A statement that
+computes for minutes (a sum over a cross product; SQLite: a recursive count); a second thread calls
+`Statement.cancel()` one second in.
+
+*Where the figures come from (2026-12-13):* MariaDB's runs, and each driver's cancel during a read, are in
+`results/18-19-drivers/` as printed. H2's, SQLite's and PostgreSQL's rows of the table below, and the drivers' own
+timeouts (1,023, 1,008 and 1,011 ms; SQLite's 120 s), are as read off the console at the time; that output was not
+kept.
+
+| Database | `cancel()` returned after | The run's thread ended after | What it saw | The connection afterwards |
+|---|---|---|---|---|
+| DuckDB (section 8) | | 2 ms | `SQLTimeoutException`, "INTERRUPT Error: Interrupted!" | |
+| H2 | 0 ms | 6 ms | `JdbcSQLTimeoutException`, SQLState 57014, "Statement was canceled or the session timed out" | answers |
+| SQLite | 0 ms | 5 ms | `SQLiteException`, code 9, `SQLITE_INTERRUPT` | answers |
+| PostgreSQL, computing | 3 ms | 7 ms | `PSQLException`, SQLState 57014, "canceling statement due to user request" | answers |
+| PostgreSQL, waiting (`pg_sleep`) | 3 ms | 9 ms | the same | answers |
+| MariaDB, computing | 2 ms | 9 ms | `SQLTimeoutException`, SQLState 70100, code 1317, "Query execution was interrupted" | answers |
+| MariaDB, waiting (`SLEEP`) | 2 ms | 9 ms | the same | answers |
+
+Every one of the five stops within 10 ms of a cancel from another thread and leaves its connection usable. Three
+more things the same program found:
+
+- **A driver's own timeout** (`setQueryTimeout(1)`, set on the run's thread): H2 ended the statement at 1,023 ms,
+  PostgreSQL at 1,008 ms, MariaDB at 1,011 ms. **SQLite did not:** the statement was still computing when the run
+  was ended from outside, 120 s later. H2's and PostgreSQL's failure is the one a cancel gives, word for word;
+  MariaDB's has a code of its own (1969, "max_statement_time exceeded"). So the driver's timeout cannot be the
+  deadline on every database, and where it works the failure does not say why the statement stopped: the reason comes
+  from the run's control, which knows who stopped it.
+- **A cancel while the answer is read** (20,000,000 rows; the cancel as row 100,000 is read; a cursor each, as
+  section 19 makes one):
+
+  | Database | The read after the cancel |
+  |---|---|
+  | SQLite | the next row fails, `SQLITE_INTERRUPT`; nothing past row 100,000 |
+  | H2, `LAZY_QUERY_EXECUTION=1` | the next row fails, 57014; nothing past row 100,000 |
+  | MariaDB, fetch size 1,000 | the rows already sent are read, then it fails at row 182,000, 1317 |
+  | PostgreSQL, fetch size 1,000, autocommit off | **nothing: the read went on to row 20,000,000 and ended as whole**, three runs of three |
+
+  PostgreSQL's cancel is a message to the server, which acts on it only while it is working on a statement; between
+  two fetches of a cursor it is waiting for the client, and the cancel finds nothing to stop (a reading of what was
+  seen; its server's sources were not read). **So a cancel alone does not end a read by cursor:** the run's own
+  thread must also see that it was told to stop, between batches, and stop reading. That fits the proposal of D21 as
+  written (the second thread only signals; the run's thread does every read and write), and adds to it: the signal is
+  two things, the driver's cancel and a mark the run's thread reads.
+- **By default there is no read to cancel on three of them:** H2, PostgreSQL and MariaDB build the answer whole
+  before its first row (section 19), so a cancel during the send, the first table's, is the only one there is until
+  step 4.
+
+Not run: Trino (its server is not unpacked in this container) and MongoDB (not JDBC: the connector's own session;
+its cancel is to be read from the connector first).
+
+## 19. How each driver reads an answer: whole, or as a cursor (`probes/DriverHomework.java`, 2026-12-12)
+
+Step 4's homework ("one row of a table a driver: how it is made a cursor, run"). The same jars and servers as section
+18. 5,000,000 rows of a whole number and a text of about 47 characters (233,888,896 characters in all), read to the
+last row, under a heap of 96 MiB and of 1 GiB. Core today sets no fetch size and no property on any of them. The
+runs as printed: `results/18-19-drivers/read.txt` and `maria.txt`.
+
+| Database | Opened and read | Heap of 96 MiB | Heap of 1 GiB | First row after |
+|---|---|---|---|---|
+| H2 | as today | fails at the send: "Out of memory" (90108), no row | whole; 845 MiB of heap in use, 1,002 MiB resident | 2,773 ms |
+| H2 | a fetch size of 1,000 | the same failure: a fetch size changes nothing | | |
+| H2 | `LAZY_QUERY_EXECUTION=1` in the URL | whole | | 12 ms |
+| SQLite | as today | whole | | 2 ms |
+| PostgreSQL | as today | fails at the send: `OutOfMemoryError` | whole; 780 MiB of heap in use, 929 MiB resident | 2,955 ms |
+| PostgreSQL | a fetch size of 1,000, in autocommit | the same failure: the fetch size is not used | | |
+| PostgreSQL | a fetch size of 1,000, autocommit off | whole | | 313 ms |
+| MariaDB | as today | fails at the send: `OutOfMemoryError` | whole; 473 MiB of heap in use, 595 MiB resident | 1,330 ms |
+| MariaDB | a fetch size of 1,000 | whole | | 4 ms |
+
+- **SQLite is a cursor as it is.** Nothing to change.
+- **MariaDB becomes one with a fetch size alone.** No transaction, no property.
+- **PostgreSQL needs both a fetch size and autocommit off:** the fetch size in autocommit was run and is not used.
+  That is D10's question as the plan put it (a read inside a transaction, against `docs/TENET_CHARTER.md` A3), now
+  with the run behind it. Its first row still waits for the server (313 ms here: `generate_series` is built whole
+  there before the first fetch).
+- **H2 has a setting for it, not a fetch size:** `LAZY_QUERY_EXECUTION=1`. Not read yet, and to be read before it is
+  used: what H2's documentation says the setting excludes, and what a second statement on the connection does to a
+  lazy result that is still open (the test runner and the kept database reuse a connection).
+- **The heap the whole answers take** is two to four times the answer's characters (234 million): 845 MiB for H2,
+  780 for PostgreSQL and 473 for MariaDB (sampled; 3.8, 3.5 and 2.1 times).
+  With step 2's eight queries at once that is the server's heap several times over, which is the case for step 4
+  apart from DuckDB's.
+- The "whole" runs under 96 MiB show only that the read fits; the heap in use there (63 to 66 MiB, sampled) is the
+  collector's slack, not the read's need.
+
+Not run: Trino. DuckDB: sections 6, 7 and 17.
+
+## 20. Step 8a's reading half: what stands between core's DuckDB and the C binding (`STEP8A_INVENTORY.md`, 2026-12-12)
+
+Section 10 counted; this reads. Core's every use of DuckDB through JDBC set against what the warehouse's binding
+(`warehouse/.../server/duck/`, 13 files, 2,223 lines) declares, and every test that holds DuckDB, sorted. Read at
+`98570429ad`, nothing run; the whole inventory, with file and line for each claim, is `STEP8A_INVENTORY.md` beside
+this file.
+
+**What the binding lacks for core:**
+
+- **A streamed read.** It runs `duckdb_execute_prepared`, which builds the answer whole; none of the streaming or
+  pending calls is declared. And where it reads chunks it takes a null chunk as the end without asking
+  `duckdb_result_error`, so a streamed read through it would end short and silent on a late failure, exactly as the
+  pinned JDBC driver does (section 17). Both are a handful of lines; the second needs section 17's test.
+- **A decode.** The binding reads no DuckDB vector: it exports each chunk to Arrow and copies it into a type of the
+  warehouse's own. Core decodes by the driver's Java classes (`JdbcDecode`, 684 lines, 14 kinds of slot). A decoder
+  from Arrow buffers to core's cells does not exist and is the largest piece; one behaviour it must keep or replace
+  on purpose is that a text slot today is Java's `toString()` of the driver's object for most types.
+- **Three binds:** a decimal, a date, and a list (for `= ANY(?)`), all through one call it does not declare
+  (`duckdb_bind_value`).
+- **An error's record:** core's is built on `SQLException` and its SQLSTATE; the binding's failure has a kind and a
+  message.
+- **Nothing** for the session's set-up (two `SET` statements), loads (statements, and `read_csv(?)` with a bound
+  path; no Appender anywhere), transactions (the driver itself sends `BEGIN`, `COMMIT`, `ROLLBACK` as SQL), cancel
+  (the binding has `duckdb_interrupt`; core has none today), JSON cells (text). Core hands DuckDB no callback.
+
+**The tests.** 456 call sites (335 of `TestBackends.platform`/`platformFile`, 121 of `TestSessions.over`):
+
+| What the site does | Sites |
+|---|---|
+| Opens no connection (the dialect, the type, a plan only) | 71 |
+| Runs SQL only, to set up or inspect | 36 |
+| Hands the connection to the product | 328 |
+| Needs JDBC itself | 21, in 12 files |
+
+The 328 are one root, not 328 places: a platform test's connection is the product's own (`TestBackend.open()` returns
+what `DuckDbConnector.openPrivate` returns). At least 33 of them put fixture SQL on that connection first: the
+two-copies trap's cases. Of the 21, six files use only JDBC's transaction calls and could be re-spelled as
+statements; six observe or test JDBC itself. Outside those three calls: 237 uses of the other `TestBackends` doors
+in 107 files, 25 test files that write `jdbc:duckdb` out, a test backend built on the driver's `duplicate()`, and
+fixtures seeded through typed JDBC binds.
+
+**Sizes** (the inventory's part C):
+
+| Step | Piece | Size |
+|---|---|---|
+| 8b | The batch seam, every database | medium |
+| 8c | The binding moved out; one DuckDB version; the missing binds | medium, small, small |
+| 8c | The streaming calls and the null-chunk check | small in lines, high in risk |
+| 8d | The Arrow-backed batch and the decode | **large** |
+| 8e | The connector and sessions (DuckDB is the platform's engine; loads are refused on the seam MongoDB uses) | **large** |
+| 8e | The tests | **large** |
+| 8e | Error records | medium |
+| 8f | The native library ships | medium |
+
+**Not established by reading,** so the spike's to run: what the export gives for `TIMESTAMP` and `TIMESTAMP_NS` on
+the pinned library (D20); which streaming entry point the pinned library supports; whether `duckdb_result_error`'s
+text is the driver's message; the width and scale of a bare decimal bind; which extensions the shipped library
+carries; whether exec ever sends a statement while a result is still being read.
+
+**What it says for D28.** The cursor that the C library would give DuckDB sits behind three large pieces. It is not
+a near way to bound DuckDB's memory.
+
+## 21. H2's lazy execution, read and run before it is used (`probes/H2Lazy.java`, 2026-12-13)
+
+Step 4's H2 part: section 19 found that H2 reads a cursor only with `LAZY_QUERY_EXECUTION=1`, "whose limits are to be
+read before it is used", and a record of 2026-11-01 (the gates log, "The product path's payoff measured") held it back
+for the same reason: "H2's lazy mode has its own limits on a connection's interleaved statements". Run on the pinned
+2.5.252, in memory, each case with the setting off and on. (The probe's console was not kept: the figures
+below, the rows read and the times, are as read off it at the time.)
+
+| Case | Off (H2's default) | On |
+|---|---|---|
+| A division by zero at row 50,000 of 100,000, plain read | fails at the send, no row read | 49,999 rows read, then the read fails, 22012, the same message but for its quote of the statement (below) |
+| A second query, a `CREATE TEMP TABLE` and an `INSERT` on the connection while an answer is open (two rows read) | all run | all run |
+| The open answer read on after them | 99,998 more rows, in order | 99,998 more rows, in order |
+| First row of `SELECT *` over 300,000 rows | 63 ms | 0 ms |
+| ... `ORDER BY` the primary key | 75 ms | 38 ms |
+| ... `ORDER BY` a column with no index | 165 ms | 84 ms |
+| ... `DISTINCT` | 410 ms | 464 ms |
+| ... a window (`ROW_NUMBER() OVER (ORDER BY ID)`) | 360 ms | 199 ms |
+| ... `GROUP BY` | 901 ms | 782 ms |
+
+- **What it leaves out, as run:** a plain read and one in an index's order stream (a first row in 0 and 38 ms); a
+  `DISTINCT` and a `GROUP BY` take as long to a first row as without it, built whole first as before; a sort with no
+  index and a window are faster to a first row but still wait on their whole input. Nothing is refused. (H2's own
+  documentation of the setting is not in the pinned jar and was not read, nor is its source.)
+- **A late failure raises on the read,** never a short answer (DuckDB 1.5.6.0's defect, section 17, is not H2's).
+  Its message no longer ends with H2's quote of the statement ("; SQL statement: ..."), which H2 adds only to a failure
+  at the send: found by #276's CI, one edge golden answer moving with it (the plan's D32), not by this probe.
+- **Interleaved statements work on 2.5.252:** the 2026-11-01 concern does not hold on this version for a query, a
+  table made, or a row written while an answer is open; the open answer reads on whole and in order.
+- **It is a setting of the session,** not of the database: the platform writes it on the URL of every in-memory H2
+  it opens (`H2Connector.CURSOR`), and a file or a server a connection declares is opened as declared.
+
+## 22. What a PostgreSQL read sends, and why not on the connection (`probes/PgWire.java`, 2026-12-13)
+
+The user asked on D10 (2026-12-13): "what do we send and how? Why not on the connection?" Run on a scratch PostgreSQL
+16.15 with every statement logged (`log_statement=all`), pgjdbc 42.7.13, a table of 3,500 rows, the cases as the probe
+marks them. The server's log, as run: (also kept whole, `results/22-pgwire-log.txt`)
+
+```
+LOG:  statement: SET application_name = 'PostgreSQL JDBC Driver'
+LOG:  execute <unnamed>: CREATE TABLE IF NOT EXISTS t AS SELECT g AS id FROM generate_series(1, 3500) g
+LOG:  statement: SET application_name = 'PostgreSQL JDBC Driver'
+LOG:  execute <unnamed>: SELECT '---- A as built: one read in its own transaction'
+LOG:  statement: BEGIN
+LOG:  execute <unnamed>/C_1: SELECT id FROM t ORDER BY id
+LOG:  execute fetch from <unnamed>/C_1: SELECT id FROM t ORDER BY id
+LOG:  execute fetch from <unnamed>/C_1: SELECT id FROM t ORDER BY id
+LOG:  execute fetch from <unnamed>/C_1: SELECT id FROM t ORDER BY id
+LOG:  execute S_2: COMMIT
+LOG:  execute <unnamed>: SELECT '---- A after: the session back in autocommit, rows=3500'
+LOG:  statement: SET application_name = 'PostgreSQL JDBC Driver'
+LOG:  execute <unnamed>: SELECT '---- B autocommit on, fetch size 1000'
+LOG:  execute <unnamed>: SELECT id FROM t ORDER BY id
+LOG:  statement: SET application_name = 'PostgreSQL JDBC Driver'
+LOG:  statement: BEGIN
+LOG:  execute <unnamed>/C_1: SELECT '---- C on the connection: request 1'
+LOG:  execute <unnamed>/C_2: SELECT id FROM t ORDER BY id
+LOG:  execute fetch from <unnamed>/C_2: SELECT id FROM t ORDER BY id
+LOG:  execute fetch from <unnamed>/C_2: SELECT id FROM t ORDER BY id
+LOG:  execute fetch from <unnamed>/C_2: SELECT id FROM t ORDER BY id
+LOG:  statement: SET application_name = 'PostgreSQL JDBC Driver'
+LOG:  execute <unnamed>: SELECT state FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND datname = 'postgres' AND state IS NOT NULL AND backend_type = 'client backend'
+LOG:  execute <unnamed>: SET lock_timeout = '1s'
+LOG:  execute <unnamed>: ALTER TABLE t ADD COLUMN x int
+```
+
+- **As built (A),** the probe makes the JDBC calls lite's read makes (`JdbcStatements.cursorRead`, copied; the probe
+  is not lite): five around the plan's statement: autocommit read (which sends nothing to the server), autocommit off,
+  the fetch size (1,000), commit (or rollback), autocommit back on. Lite writes no SQL text: the driver turns them into `BEGIN`, the plan's
+  `SELECT` opened as a portal (`C_1`) and read 1,000 rows at a time (the three `execute fetch from` lines after the
+  first), then `COMMIT`. The session is back in autocommit after it.
+- **Autocommit left on (B):** the driver ignores the fetch size and the whole answer comes in one `execute`, no
+  portal: the transaction is what makes PostgreSQL's cursor.
+- **On the connection (C):** the fetch size can be a setting of the connection (pgjdbc's `defaultRowFetchSize` on its
+  URL, which then applies to every statement, the probe's own marker included). Autocommit off for the connection's
+  life streams the same way, but between two requests the kept connection sits `idle in transaction`, and a schema
+  change on a table it read waits on it (`canceling statement due to lock timeout`, at a 1 s lock timeout), until
+  something ends that transaction. With step 6's pools every pooled connection would hold one; lite's loads and its
+  plans' own tables would each need a commit lite does not send today; and `idle_in_transaction_session_timeout`, if
+  set, would close idle pooled connections.
+
+## 23. A DuckDB file kept open: what each mode lets in (`probes/KeptFile.java`, 2026-12-13)
+
+For D27 as ruled ("a file kept open across requests, closed when idle, opened read-only where lite only reads"). Run on
+core's pinned driver (DuckDB JDBC 1.5.6.0), one process holding the file by a connection of its own (the HOLDER) while
+others open beside it, as the probe numbers them. The output, as run: (kept, `results/23-kept-file/`, the scratch
+paths shortened to `<scratch>`)
+
+```
+1 holder RO, session no props -> FAIL SQLException: Connection Error: Can't open a connection to same database file with a different configuration than existing connections
+2 holder RO, session RO -> 10
+3 holder RO, session READ_WRITE -> FAIL SQLException: Connection Error: Can't open a connection to same database file with a different configuration than existing connections
+4 RO session write -> FAIL SQLException: Invalid Input Error: Attempting to execute an unsuccessful or closed pending query result
+5 holder closed, a session still open reads -> 10
+6 all closed, RW opens -> 10
+7 holder RW, session no props -> FAIL SQLException: Connection Error: Can't open a connection to same database file with a different configuration than existing connections
+8 holder RW, session RO -> FAIL SQLException: Connection Error: Can't open a connection to same database file with a different configuration than existing connections
+9 RO on a missing file -> FAIL SQLException: IO Error: Cannot open database ".../missing.duckdb" in read-only mode: database does not exist
+10 RW (no props) on a missing file -> 1 created=true
+11 RO held: another process RO -> opened, count 10
+12 RO held: another process RW -> FAIL IO Error: Could not set lock on file ".../t.duckdb": Conflicting lock is held in .../java (PID 12734). However, you would be able to open this database in read-only mode, e.g. by using the -readonly parameter in the CLI. See also https://duckdb.org/docs/stable/connect/concurrency
+RO access_mode: read_only
+RO delete: Invalid Input Error: Attempting to execute an unsuccessful or closed pending query result
+RW access_mode: read_write
+temp in RO: 10
+transaction in RO: ok
+```
+
+- **One mode a file, in a process (1, 3, 7, 8):** the driver joins every connection to a file it holds to the same
+  database, and refuses one asked in another mode, its default (no `access_mode`, which is read-write) included. So
+  every session on a kept file opens in the holder's mode, and a session that writes waits until no session reads the
+  file read-only, then the holder is opened again read-write (`KeptFiles.lease`). While the holder is read-write a
+  session that reads joins it, read-write: nothing it sends writes.
+- **Another program (11, 12):** while the file is held read-only another process can open it read-only, never
+  read-write (DuckDB's lock on the file). Before D27 the file was free between two requests. The server's usage says
+  so (`LegendHttpServer.USAGE`).
+- **A session outlives the holder (5):** closing the holder does not close a session already open; the database is
+  let go when its last connection closes.
+- **A file that is not there (9, 10):** read-only refuses it ("database does not exist"), where the default made an
+  empty one. A read of a file that is not there is refused now; a write makes it, as before.
+- **A write on a read-only session (4):** refused, in an opaque text. Lite opens read-only only for a plan that writes
+  nothing (the server's project databases, `PlanSessions.projectDatabase`, with no load on acquisition; a load or a
+  plan that writes opens read-write), so the text should not be seen; a statement that writes on a read-only file
+  is a lite defect.
+- **What a read uses (the last lines):** a temporary table and a transaction both work read-only, and the mode is
+  readable as `current_setting('access_mode')`, which `KeptDuckDbFilesTest` asks.
+- **Section 15 (c)'s failure, run again on the kept file** (`probes/KneeKeptProbeTest.java`, the knee probe of
+  2026-12-12 with its `KNEE_HELD_ONLY` levels changed for D27; `knee/runs.txt`, its last block), the same machine and
+  file: at 4 clients at once, three levels of 20 s, 52.6, 60.2 and 60.2 requests a second, 66 to 76 ms a request, none
+  failed (before D27, the file opened a request at 4 clients: 28.5 to 36.4 a second, 7 to 29 failed a level, in runs
+  2, 4 and 5; with one connection held beside, 40.5 to 41.3, none failed); at 16 clients with at most 4 inside (the
+  default the processors now give this machine), 60.4 and 61.9 a second, none failed (before: 39.8 and 39.2 a second,
+  6 and 41 failed, runs 2 and 3). Resident memory 681 to 775 MB, as before.
+
+## 24. An Arrow answer cut short: do the readers notice? (`probes/ArrowCut.py`, `probes/ArrowCut.mjs`, 2026-12-13)
+
+For D15 (step 7), at the user's question of 2026-12-13, "what about arrow?": an Arrow stream already ends with its own
+end marker (eight bytes, `ffffffff00000000`), so does a reader take a stream that stops before it for a failure? One
+stream of 30,000 rows in three batches of 10,000, written by pyarrow, then read whole and cut: at each batch's end, in
+the middle of a batch, and four bytes into the end marker; then whole with a trailer after it. Read by pyarrow 26.0.1 (`ipc.open_stream(...).read_all()`)
+and by the JavaScript reader `engine-client` pins, apache-arrow 17.0.0 (`tableFromIPC` and `RecordBatchReader`), on
+Node 22. As run: (the lines copied from the console at the time; the console's own output and the cut streams were
+not committed)
+
+```
+pyarrow 26.0.1 | whole stream 240568 bytes, last 8: ffffffff00000000
+cut at after batch 1                ( 80272 bytes): read 10000 rows, no error
+cut at after batch 2                (160416 bytes): read 20000 rows, no error
+cut at after batch 3                (240560 bytes): read 30000 rows, no error
+cut at whole, with the end marker   (240568 bytes): read 30000 rows, no error
+cut in the middle of batch 2    (120344 bytes): OSError: Expected to be able to read 80000 bytes for message body, got 39928
+cut 4 bytes into the end marker (240564 bytes): ArrowInvalid: Corrupted metadata length, only 0 bytes available
+trailer after the end marker: pyarrow read 30000 rows, no error
+whole: tableFromIPC read 30000 rows, no error
+whole: RecordBatchReader read 30000 rows, no error
+cut1: tableFromIPC read 10000 rows, no error
+cut1: RecordBatchReader read 10000 rows, no error
+cutmid: tableFromIPC Error: Expected to read 80000 bytes for message body, but only read 39928.
+cutmid: RecordBatchReader Error: Expected to read 80000 bytes for message body, but only read 39928.
+trailer: tableFromIPC read 30000 rows, no error
+trailer: RecordBatchReader read 30000 rows, no error
+```
+
+The trailer is a line of JSON written after the whole stream's end marker (`{"status":"complete","rows":30000}`), as
+#171's would be; `cut1` is the stream cut after its first batch, `cutmid` in the middle of its second.
+
+- **A cut between two batches is read as a whole answer** by both readers: 10,000 rows of 30,000, no error. A missing
+  end marker is taken for the end; only a cut inside a message fails. So Arrow's own marker does not tell a reader an
+  answer is whole, and a server that stops between batches (a run stopped, a database's failure after the first
+  batches) hands these readers a short answer that looks complete.
+- **What does tell them today is HTTP's framing:** lite cuts such an answer with no terminal chunk, which a client of
+  HTTP/1.1 reports as a broken connection, where it checks. It does not hold for a body kept or forwarded whole
+  (a file, a cache, a proxy that buffers), nor for HTTP/1.0, whose end is the connection's close.
+- **So D15's recommendation stands for Arrow too:** an end-of-answer status the reader can check, written after
+  Arrow's end marker (#171's trailer), which both readers ignore, as run above, so a client that does not look for
+  it reads the answer as today; and the cut kept.
+
+## 25. Step 8a's first spike: DuckDB's C library on the pinned version, read, stopped and timed (`probes/CProbe.java`, `probes/JProbe.java`, 2026-12-13)
+
+For D16 and D20, on the user's word of 2026-12-13 ("5 I think at least some spikes are a go for sure"): what the
+inventory (`STEP8A_INVENTORY.md`, section 20) could not establish by reading, run. The library is the one core pins,
+`libduckdb_java.so_linux_amd64` unzipped from `duckdb_jdbc-1.5.6.0.jar` (the driver's own native library, which also
+exports DuckDB's C API); `CProbe` calls it through Java's FFM (JDK 25, the Bazel toolchain's), `JProbe` reads the
+same query through the same jar's JDBC driver. In the container: 4 processors, 15 GB. Nothing in the product changed.
+The runs as printed: `results/25-c-library/`.
+
+**Exported by the pinned library** (`nm -D`): `duckdb_execute_prepared_streaming`, `duckdb_pending_prepared_streaming`,
+`duckdb_stream_fetch_chunk`, `duckdb_result_is_streaming`, `duckdb_fetch_chunk`, `duckdb_to_arrow_schema`,
+`duckdb_data_chunk_to_arrow`, `duckdb_interrupt`, `duckdb_query_progress`, and the three binds the binding lacks,
+`duckdb_bind_decimal`, `duckdb_bind_date`, `duckdb_bind_value`. So the inventory's A6 ("which streaming entry point
+the pinned header still supports: not established") is answered: all of them, on 1.5.6.0.
+
+**1. What the Arrow export gives each type** (`duckdb_to_arrow_schema` over the result's logical types, the
+connection's own Arrow options, `SET TimeZone='UTC'`; "first" is the first cell's value in its data buffer):
+
+```
+  ts     format=tsu:       first=1704164645123456          TIMESTAMP: microseconds
+  ts_ns  format=tsn:       first=1704164645123456789       TIMESTAMP_NS: nanoseconds
+  ts_ms  format=tsm:       first=1704164645123
+  ts_s   format=tss:       first=1704164645
+  ts_tz  format=tsu:Etc/UTC first=1704164645123456         TIMESTAMPTZ: microseconds, UTC
+  d      format=tdD        first=19724                     DATE: days
+  t      format=ttu        first=11045123456               TIME: microseconds
+  dec4   format=d:4,2,128  first=125                       every DECIMAL as 128-bit
+  dec18  format=d:18,2,128 first=125
+  v      format=u                                          VARCHAR, JSON, UUID: utf8 (not a string view)
+  h      format=d:38,0     first=123                       HUGEINT: as decimal(38,0)
+  iv tin; b z; e C (a dictionary); st +s; m +m; ub L; f f; ti c; l +l
+  ttz    format=ttu        first=11045000000               TIMETZ '03:04:05+01': the offset is not in the export
+  HUGEINT 170141183460469231731687303715884105727 -> d:38,0 first=170141183460469231731687303715884105727
+  UHUGEINT 340282366920938463463374607431768211455 -> d:38,0 first=-1
+```
+
+- **D20 is answered for the export:** a `TIMESTAMP` column comes out in microseconds and a `TIMESTAMP_NS` column in
+  nanoseconds, each saying so in its format. Today's answer is `timestamp[ns, UTC]` for both, so either the writer
+  converts a microsecond column (a multiply a cell, in bulk) or the unit is answered as it is; that is S125's
+  question, not this spike's. The conversion's cost was not measured.
+- **Three types a decoder must read by DuckDB's logical type, not by the Arrow format:** HUGEINT is framed as
+  decimal(38,0) while its buffer holds every 128-bit value, 39 digits included (so the declared precision is not a
+  bound); UHUGEINT is framed the same way and its largest value reads as -1 (signed), so read by the format it is
+  wrong; TIMETZ loses its offset. Lite's dialect has UHUGEINT "not yet decided" and TIME_TZ unread (the inventory,
+  A2), so none moves an answer today; each is a test for step 8's decoder.
+
+**2. A streamed read whose query fails late** (`SELECT i, CASE WHEN i < 1500000 THEN i ELSE error(...) END FROM
+range(3000000)`, executed with `duckdb_execute_prepared_streaming`):
+
+```
+  is_streaming=true
+  streamed: rows=1435648 chunks=701 error_type=32 error=Invalid Input Error: failed late at 1500000
+  materialized: execute: Invalid Input Error: failed late at 1500000
+```
+
+`duckdb_fetch_chunk` ends with NULL after 1,435,648 rows, and `duckdb_result_error` then carries the failure and its
+type. **So D28's (b) holds:** the C library reports a failure that the pinned JDBC driver loses (section 17), on the
+condition that the read asks for the error after the last chunk, which the warehouse's `Result.chunks` does not do
+today (the inventory, A6). That check, and a test whose query fails late, are step 8's.
+
+**3. A stop from another thread** (`duckdb_interrupt` on the connection, 300 ms into a streamed cross join):
+
+```
+  interrupted: rows=34086912 chunks=16644 error_type=29 error=INTERRUPT Error: Interrupted!
+  stopped after 301 ms
+  the connection answers again after the interrupt
+```
+
+The read ends within a millisecond of the interrupt, as a failure of its own type (29), and the connection runs the
+next statement. Step 3's stop works on this path without a cancel of JDBC's.
+
+**4. The time to read 10,000,000 rows** of four columns (`i`, `i * 1.5`, `'row ' || i`, a timestamp), four rounds
+each, one process each side:
+
+```
+  C, streamed, each chunk exported to Arrow, one cell a column touched:   825  830  839  856 ms
+  C, streamed, every cell decoded (a long, a double, a String, a LocalDateTime):  1307 1151  982 1008 ms
+  JDBC 1.5.6.0, materialized (core's read today), every cell by its getter:  5206 4978 4972 4893 ms
+  JDBC 1.5.6.0, jdbc_stream_results=true, the same:                           4969 4843 5065 4997 ms
+```
+
+- **About five times faster with every cell decoded** (about 1.0 s against 4.9 s), and about six with the buffers
+  framed as they are, which is what an Arrow answer would do (8d). The JDBC driver's streamed mode costs the same as
+  its materialized one; only its memory differs.
+- What this does not measure: core's own decode (`JdbcDecode` into core's cells) and the writers, the same on both
+  sides; a JSON answer's text, which is most of a JSON answer's cost; DuckDB 2.0 (D28's follow-up).
+
+**The same probes on DuckDB 2.0.1** (`duckdb_jdbc-2.0.1.0.jar` from Maven Central, its own library, for D28's
+follow-up): every export format is as on 1.5.6.0, the late failure is reported the same way (after 993,280 rows,
+the same message), the interrupt the same (type 29, 301 ms, the connection usable). Timed the same way:
+
+```
+  C, buffers touched:      812  791  748  720 ms
+  C, every cell decoded:  1230 1176 1093 1080 ms
+  JDBC 2.0.1, materialized: 4990 4764 4856 4732 ms
+  JDBC 2.0.1, streamed:     4836 4759 4694 4801 ms
+```
+
+So a move to DuckDB 2 changes neither the C path's behaviour nor its lead: the JDBC driver's read costs about the
+same on both versions, and the C read about the same. The move's cost is the dialect's and the answers' (section
+17), not the read's.
+
+**What is still owed for D16:** the spike branch the plan names (the binding's sessions under the server's and exec's
+tests, every class that fails, listed, and the scorecard's rows). This spike removes the two risks reading could not:
+the streaming calls exist on the pinned library and report a late failure, and the read is fast enough to be worth
+it. The large pieces stand as sized (the decode, the sessions, the tests).
+
+## 26. What a connection costs to open, against reusing one (`probes/ConnectCost.java`, 2026-12-13)
+
+For the user's question of 2026-12-13, "Do we have a real plan on server connection pooling?": today every request
+to a server database opens a connection and closes it, so what does that cost, and what would a pool save? Run on
+the drivers core pins, PostgreSQL's 42.7.13 against a local PostgreSQL 16 (password login by SCRAM, as a managed
+database asks; with and without TLS, a self-signed certificate), H2 2.5.252 and DuckDB 1.5.6.0 in the process.
+Each number is the median of 30 after 5 warm-up. A proxy that holds each answer from the server for 10 ms counts
+the round trips: the cost at any network distance is the local cost plus that many round trips. As printed:
+`results/26-connect-cost.txt`.
+
+```
+PostgreSQL 16, local, SCRAM password login
+  plain open + SELECT 1 + close:   5.54 ms local;   56.2 ms at a 10 ms round trip (5.1 round trips)
+  plain SELECT 1 on an open connection:   0.09 ms local;   10.5 ms at 10 ms (1.0 round trips)
+  plain isValid (a pool's liveness check): 0.06 ms; DISCARD ALL (given back clean): 0.06 ms
+  TLS   open + SELECT 1 + close:  10.50 ms local;   80.9 ms at a 10 ms round trip (7.0 round trips)
+  TLS   SELECT 1 on an open connection:   0.08 ms local;   10.4 ms at 10 ms (1.0 round trips)
+  TLS   isValid (a pool's liveness check): 0.10 ms; DISCARD ALL (given back clean): 0.06 ms
+H2 2.5.252, in the process
+  in-memory, open + SELECT 1 + close: 0.80 ms; a file, the same: 4.19 ms
+DuckDB 1.5.6.0, in the process
+  in-memory, open + SELECT 1 + close: 6.73 ms; a file, the same: 7.04 ms; on an open file: 0.175 ms
+```
+
+- **A PostgreSQL connection costs about four round trips to open without TLS and six with it** (the query is the
+  last of the 5 and 7), plus 5 to 10 ms of work at the two ends (SCRAM's key stretching, TLS's handshake). At a
+  round trip of 1 ms (one data centre) a request pays about 16 ms to open a TLS connection, against about 1 ms for
+  its query on one already open; at 10 ms (one region), about 70 ms against 10; across regions, more in proportion.
+  Most of a short query's time today is the connect.
+- **What a pool adds per request is small:** a liveness check is a statement sent to the server (`isValid`, 0.06 to
+  0.10 ms timed locally; not timed through the 10 ms proxy, so its round trips were not counted, and one each is
+  the expectation, not a measurement), and handing a connection back clean (`DISCARD ALL`, which resets a session's
+  settings, temporary tables and prepared statements, 0.06 ms locally) is one more; #217's rules would do both. Checked only when idle long enough, the check
+  costs nothing on a busy connection.
+- **In the process the case is different:** H2 in memory opens in under a millisecond, DuckDB in about 7 ms, both
+  without a network. DuckDB's file is kept open since D27 (section 23): its query on an open file took 0.18 ms here.
+- Not measured: a cloud database's own login (IAM tokens, Snowflake's and BigQuery's sessions, which are slower
+  still); a server's limit on connections (#217: 13 databases with 8 idle each can pass PostgreSQL's default of
+  100); the time a connection lives before the database or a proxy drops it.
+
+## 27. D12's and D13's numbers, measured against the suites (`probes/D12Probe.java`, 2026-12-13)
+
+For the user's question of 2026-12-13 on D12's idle close and cap and D13's wait before "busy", "are we just
+guessing or have we tested core/pct/rcorpus/stress corpus and real world to know how to calibrate properly with
+data?": every kept in-memory database the suites make, timed and sized. Run on `099292d9c1` (a worktree of its own,
+a 4-core, 15 GB machine) with temporary lines in exec (`probes/d12-instrumentation.diff`, `probes/D12Probe.java`;
+never part of the build): at each of the six places `PlanSessions` fetches or builds a kept database, the open and
+its loads timed, then its rows counted (`COUNT(*)` of every table, outside the timing) and its memory read (DuckDB's
+`duckdb_memory()`; H2's heap after two collections, in separate runs so no collection falls inside a timing); each
+lock on a kept database timed from the request's view taken to its close; each run timed at its outermost entry
+(`PlanRunner.stream`, `ProductRun.run`, `ProgramRunner.run`). The suites run, every target passing (the corpus's by
+its roster, which lists the tests it knows fail: on DuckDB 2,206 of its 2,613 answered right): core's server,
+exec, integration (both databases), lowering, resolver, root, compiler and edge tests; compatibility's tests; PCT's
+relation suites on DuckDB and H2; the stress suites on both; and the whole corpus (2,613 tests) on both, by
+`corpus_one` (its CI pass is a build action no `--test_env` reaches). Not run: PCT's other suites, every server and
+cloud lane, `//gates:heavy`, so "none" below is of the suites run. An empty engine's cost was read apart (`probes/EmptyEngine.java`,
+`probes/ManyTables.java`: resident memory and threads from `/proc/self` around each open). The tables as the
+scripts made them, the scripts and the empty engine's runs: `results/27-d12-d13/` (the scripts stored as `.txt`; the
+probe's raw lines, 6.1 MB, and the suites' logs, 2.6 MB, were not committed).
+
+```
+Which suites keep a database at all
+  the corpus, the stress suites, PCT's relation suites: none (the harness holds its own session; PCT a fresh one a query)
+  core's server, exec, edge and lowering tests, compatibility's tests: 60 kept databases over 6 JVMs
+    at most 19 in one JVM, none closed before its JVM ended; 35 of the 60 used by one request only
+    34 distinct shapes among the 60 (a shape: the tables' names and row counts, not their data; 42 counted JVM by
+    JVM); the server's tests built one 2-row shape under 6 keys, 3 on DuckDB and 3 on H2
+    longest gap between two uses of one: 2.6 s (p50 7 ms; 11.5 s in the heap reruns); from its last use to its
+    JVM's end, up to 34 s; the JVMs that kept them lived at most 36 s (76 s in the heap reruns, compatibility's
+    tests)
+Build (open + loads), after an engine's first in its JVM          p50       p95      max
+  DuckDB (22)                                                    10.3 ms   26.9 ms   27.9 ms
+  H2     (19)                                                     1.2 ms    4.3 ms    6.5 ms
+  SQLite (6)                                                      0.59 ms   1.5 ms    1.6 ms
+  the first of its engine in a JVM: DuckDB up to 289 ms (its library loads), H2 from under 2 ms to 229 ms (p50 83 ms),
+    SQLite up to 96 ms
+  the largest: an H2 table of 100,000 rows, 229 ms; the rest at most 2,500 rows and 2 tables
+  the largest declared data in the repository (the stress corpus's, 399 tables, 5,031 rows), seeded by its harness:
+    858 ms on DuckDB, 312 ms on H2
+Memory once built                                                 p50       p95      max
+  DuckDB, duckdb_memory() (27; the empty ones 0)                  68 KiB   1.5 MiB  1.6 MiB
+  H2, heap                                                        26 KiB   925 KiB  9.9 MiB (the 100,000 rows)
+  not a kept database: the stress harness's own, seeded from the stress corpus's 399 tables, on DuckDB:
+    385 MiB by duckdb_memory(), what a kept database of that data would hold
+  DuckDB's grows with tables times columns, about 26 KiB a column of a small table, and with rows too
+    (one table: 5.3 MiB at 100,000 rows, 54 MiB at 1,000,000); resident memory against DuckDB's figure: 0.5 to 0.7
+    of it for many small tables (400 x 10 columns: 101.6 MiB by DuckDB, +52.6 MiB resident), 1.1 to 1.6 times it
+    for one table of many rows
+An empty engine
+  DuckDB: about 3 MB resident and (threads - 1) OS threads each, threads being the machine's cores by default;
+    memory_limit 80% of the machine's memory for each (10.6 GiB here)
+    64 at 4 threads: +182 MB, +191 threads; 64 at threads=16: +209 MB, +959 threads; the threads freed on close
+  H2: about 20 KB of heap
+A request's hold of a kept database (its lock, view taken to view closed; 373 holds)
+  p50 0.12 to 2.7 ms by suite and kind (SQLite's the shortest), p95 at most 21.2 ms, p99 at most 23.2 ms,
+  max 24.0 ms
+  waits for the lock: 73, all in compatibility's tests (DataDeliveryMatrixTest's four requests at once): p50 3.4 to
+  6.8 ms, max 18.0 ms
+  a wait for another request's build of the same database: up to 236 ms (7 requests waited 232 to 236 ms behind
+  the 100,000-row build; the 8th built it)
+```
+
+- **The suites cannot calibrate the idle close.** No kept database went unused more than 2.6 s between two uses
+  (11.5 s in the heap reruns), and none outlived its JVM, which lived at most 36 s (76 s): a close after an idle time
+  of seconds would fire on most of them at the end of their run, and one of 10 minutes never fires. They say nothing
+  for or against 10 minutes. What they do say is the price of a close: the next request rebuilds, once its engine
+  is loaded, in 0.6 ms (SQLite's p50) to 28 ms for every kept database they make but one, 229 ms for the one with
+  100,000 rows (H2), and in under a second for the largest declared data in the repository. (Corrected 2026-12-13
+  by #276's round 11 audit, should-fix 2, and again by the self-check before round 12: the idle times, the build
+  and memory ranges, the shapes, the resident memory and the first builds were misstated at first.)
+- **A count does not bound memory.** A kept database measured up to 1.6 MiB on DuckDB (`duckdb_memory()`) and 9.9 MiB of
+  heap on H2 (the 100,000 rows) in the suites, and the stress corpus's
+  data took 385 MiB in its harness's database; 64 of the stress corpus's size
+  would be about 24 GiB by DuckDB's own figure (arithmetic on the measured numbers). What a count does bound is
+  engines: every in-memory DuckDB is an engine of its own, with its own pool of threads and its own memory limit of
+  80% of the machine, so 64 of them on 16 cores hold about 960 threads and 64 limits of 80% each. One DuckDB
+  engine with the databases attached to it (`ATTACH ':memory:' AS ...`) would share one
+  pool and one limit: not tried.
+- **The holds are short in the suites and unknown in use.** The suites' queries are small (most kept databases hold
+  0 to 3 rows) and no client reads slowly, so a hold of 24 ms is the suites' answer, not a server's: a request holds
+  its database for its whole answer, to the last byte read.
+- **Two waits no deadline stopped, found by the measure.** The wait for another request's build of the same
+  database was in the keyed store (`cache/HandleStore.getOrOpenSlowly`, a `CompletableFuture.join()`), before the
+  lock, and the wait for the lock itself was a `lock()` (`Sessions.locked`): neither the run's deadline nor a cancel
+  stopped either, and a "busy" bound on the lock alone would not cover the first. Both are stopped with the
+  request's run since 2026-12-13 (#276: `RunScope.waitControl` read every 100 ms, as the kept file's lock wait is
+  since round 10; `HandleStoreTest`, `KeptSessionTurnTest`). The turn's first fix, a loop of timed `tryLock`s, lost
+  the requests' order, and the system catalog's turn was a third such wait: both found by round 11's audit, both
+  fixed by `exec/Turn` (in the order asked, stopped with the run; `KeptSessionTurnTest`, `SystemDatabaseTest`).
+  (Since the stacked landing, 2026-12-15: `HandleStoreTest` and `exec/Turn` are gone with what they tested, the
+  keyed store and the turn; the keeper and the one wait hold both, `KeeperTest` and `WaitTest`.)
+- The declared data of the 20 databases built empty runs on every acquisition, inside the lock: in the hold above.

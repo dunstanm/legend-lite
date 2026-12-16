@@ -1702,7 +1702,7 @@ public final class EqualityMeasure {
 
     private static SessionSource sessions(DatabaseType db, String runtime) {
         if (!REUSE || !runtime.equals(StorelessRuntime.RUNTIME)) {
-            return new SessionSource.Fresh(TestBackends.of(db)::open);
+            return new SessionSource.Fresh(TestBackends.of(db)::openSession);
         }
         // (each worker's own map, made at its first run; the sessions live as long as the measure's process)
         Map<DatabaseType, com.legend.exec.Sessions.Session> held = HELD.get();
@@ -1711,7 +1711,7 @@ public final class EqualityMeasure {
             HELD.set(held);
         }
         return SessionSource.given(held.computeIfAbsent(db,
-                d -> com.legend.exec.Sessions.open(TestBackends.of(d)::open)));
+                d -> TestBackends.of(d).openSession()));
     }
 
     /** How many runs go at once ({@code -Dmeasure.threads}; one unless said): with {@code -Dmeasure.backends=DuckDB}

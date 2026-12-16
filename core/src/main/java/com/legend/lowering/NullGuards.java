@@ -172,7 +172,7 @@ final class NullGuards {
         return switch (e) {
             case SqlExpr.Group grp -> nullWhereZero(grp.inner(), d);
             case SqlExpr.Cast cast -> SqlExpr.raisesNothing(cast) && nullWhereZero(cast.value(), d);
-            case SqlExpr.Call call when call.fn() == SqlFn.DIVIDE && safeDivisor(call) -> {
+            case SqlExpr.Call call when call.fn() == SqlFn.DIVIDE && nonZero(call.args().get(1)) -> {
                 SqlExpr div = call.args().get(1);
                 yield div instanceof SqlExpr.Call n && n.fn() == SqlFn.NULLIF && unwrapped(n.args().get(0)).equals(d)
                         || nullWhereZero(call.args().get(0), d) || nullWhereZero(div, d);
@@ -214,17 +214,9 @@ final class NullGuards {
         return from == com.legend.sql.SqlType.Scalar.DOUBLE && to == com.legend.sql.SqlType.Scalar.DOUBLE;
     }
 
-    /** A division that raises nothing and is NULL for a NULL operand on every database: its divisor a
-     *  {@code NULLIF(..., 0)}, a literal other than zero, or a {@code GREATEST} of a literal above zero (at least that
-     *  literal, or NULL: never zero -- timeseries::bounded's {@code c / max(1.0, abs(c))}); {@link #nonZero} accepts
-     *  more. */
-    private static boolean safeDivisor(SqlExpr.Call div) {
-        return nonZero(div.args().get(1));
-    }
-
     /** Whether {@code d} can never be 0, so a division by it needs no zero check (DecimalKindRules): a value above 0
      *  ({@link #positive}), a {@code NULLIF(..., 0)} or its CASE form, a literal other than zero, or a {@code GREATEST}
-     *  of a literal above zero. */
+     *  of a literal above zero (at least that literal, or NULL: timeseries::bounded's {@code c / max(1.0, abs(c))}). */
     static boolean nonZero(SqlExpr d) {
         return positive(d) || nullWhereZeroCase(unwrapped(d)) || d instanceof SqlExpr.Call n && n.fn() == SqlFn.NULLIF && n.args().size() == 2 && zero(n.args().get(1))
                 || (d instanceof SqlExpr.IntLit || d instanceof SqlExpr.FloatLit || d instanceof SqlExpr.DecimalLit)
@@ -358,9 +350,10 @@ final class NullGuards {
         };
     }
 
-    /** A safe division ({@link #safeDivisor}) or a {@code NULLIF(x, 0)}: NULL for a NULL operand, raising nothing. */
+    /** A division by a value that can never be 0 ({@link #nonZero}) or a {@code NULLIF(x, 0)}: NULL where its dividend
+     *  or its divisor is, and raising nothing of its own. */
     private static boolean nullPassing(SqlExpr.Call call) {
-        return call.fn() == SqlFn.DIVIDE && call.args().size() == 2 && safeDivisor(call)
+        return call.fn() == SqlFn.DIVIDE && call.args().size() == 2 && nonZero(call.args().get(1))
                 || call.fn() == SqlFn.NULLIF && call.args().size() == 2 && zero(call.args().get(1));
     }
 

@@ -823,6 +823,9 @@ class Engine:
             sink = pa.BufferOutputStream()
             with pyarrow.ipc.new_stream(sink, rows.schema) as writer:
                 writer.write_table(rows)
+            # the answer ends by saying it is whole, after Arrow's own end marker (the serving path's step 7,
+            # LiteV1Planning.ShapedArrow): built whole here, so never a failed one
+            sink.write(_json.dumps({"end": "whole", "rows": rows.num_rows}).encode("utf-8"))
             return Answer(200, "application/vnd.apache.arrow.stream", sink.getvalue().to_pybytes())
 
         try:
