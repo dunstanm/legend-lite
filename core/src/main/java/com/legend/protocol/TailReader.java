@@ -522,7 +522,15 @@ final class TailReader {
                     case "description" -> description = x.str();
                     case "minLength" -> minLength = x.lng();
                     case "maxLength" -> maxLength = x.lng();
-                    case "items" -> items = x.list(TailReader::bson);
+                    case "items" -> {
+                        // read here, not through Fields.list and a method reference: two stack frames fewer a level
+                        // of nesting (PR #322's second audit, S1)
+                        JsonCursor a = x.array();
+                        items = new ArrayList<>(4);
+                        while (a.nextItem()) {
+                            items.add(bson(a));
+                        }
+                    }
                     default -> throw x.unknown();
                 }
             }

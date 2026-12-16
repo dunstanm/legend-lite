@@ -114,14 +114,15 @@ final class OlderSpecReader {
      * an empty collection (with no position, as the engine makes it), one is the literal, more a collection of
      * position-free literals. Its {@code multiplicity}, which the engine never reads, must be the list's size. Before
      * all of it, a string's "Fix Empty Set Bug" ({@code CString.CStringDeserializer}): an empty list under an upper
-     * bound of one is the empty string, with no position. {@code values} are read as the literal reads its value
-     * ({@code ProtocolReader.literalValue}); {@code hasValue}, whether a {@code value} was written beside them.
+     * bound of one is the empty string, with no position; it reads the upper bound alone, the lower may be missing.
+     * {@code values} are read as the literal reads its value ({@code ProtocolReader.literalValue}); {@code hasValue},
+     * whether a {@code value} was written beside them; {@code written}, the multiplicity's bounds as written.
      */
     static ValueSpecification valuesList(ProtocolReader.Literal kind, List<Object> values, boolean hasValue,
-            @com.legend.base.Nullable Multiplicity m, @com.legend.base.Nullable SourceInfo pos,
+            ProtocolReader.@com.legend.base.Nullable Written written, @com.legend.base.Nullable SourceInfo pos,
             @com.legend.base.Nullable Boolean multiLine) {
-        if (kind == ProtocolReader.Literal.STRING && values.isEmpty() && m instanceof Multiplicity.Concrete c
-                && c.upperBound() != null && c.upperBound() == 1) {
+        if (kind == ProtocolReader.Literal.STRING && values.isEmpty() && written != null && written.upper() != null
+                && written.upper() == 1) {
             if (hasValue || multiLine != null) {
                 throw Fields.refuse("an empty string written as an empty values list, with a '"
                         + (hasValue ? "value" : "multiLine") + "' beside it: no record carries it");
@@ -131,6 +132,7 @@ final class OlderSpecReader {
         if (hasValue) {
             throw Fields.refuse("a " + kind.wire + " with both 'value' and 'values': the engine reads 'values' alone");
         }
+        Multiplicity m = written == null ? null : written.multiplicity();
         if (m != null && !m.equals(new Multiplicity.Concrete(values.size(), values.size()))) {
             throw Fields.refuse("a " + kind.wire + " list of " + values.size() + " with multiplicity " + m
                     + ": the engine ignores it, and the value is the list");
@@ -201,8 +203,10 @@ final class OlderSpecReader {
                     yield (fn, ignored, pos) -> call(AGG,
                             "agg_FunctionDefinition_1__FunctionDefinition_1__AggregateValue_1_", ps, pos);
                 }
-                throw new IllegalArgumentException(
-                        "Unexpected number of parameters values for AggregateValue, got " + ps.size());
+                // the engine's converter's words, placed at the new's class as every refusal is placed (PR #322's
+                // second audit, nit 1)
+                throw Fields.refuseAt("Unexpected number of parameters values for AggregateValue, got " + ps.size(),
+                        c, at0);
             }
             default -> {
                 // Pair: an argument left out is an empty collection

@@ -219,7 +219,12 @@ final class Fields {
     }
 
     int integer() {
-        return Math.toIntExact(lng());
+        int at = c.offset();
+        long v = lng();
+        if (v != (int) v) {
+            throw refuseAt(where() + "." + key + " is out of an int's range: " + v, c, at);
+        }
+        return (int) v;
     }
 
     /** A number's exact value, as written (a decimal keeps its digits). */
@@ -531,18 +536,13 @@ final class Fields {
     // Reading the object by a rule
     // ---------------------------------------------------------------------
 
-    /** This object read by {@code rule}, which reads its fields to its end; a refusal it raises naming no place given
-     *  this object's (a check over values already read, a record's own rule). */
+    /** This object read by {@code rule}, which reads its fields to its end; a refusal it raises naming no place
+     *  ({@link Refusal}: a check over values already read, a record's own rule) given this object's. */
     <V> V read(Function<Fields, ? extends V> rule) {
         try {
             return rule.apply(this);
         } catch (Refusal r) {
-            if (r.placed) {
-                throw r;
-            }
-            Refusal placed = new Refusal(r.getMessage() + at(start), true);
-            placed.initCause(r);
-            throw placed;
+            throw r.at(c, start);
         }
     }
 
@@ -554,7 +554,12 @@ final class Fields {
         if (rule == null) {
             throw refuseHere(noRule(family, type));
         }
-        return read(rule);
+        // read(rule), written out: a stack frame fewer a level of nesting (PR #322's second audit, S1)
+        try {
+            return rule.apply(this);
+        } catch (Refusal r) {
+            throw r.at(c, start);
+        }
     }
 
     static String noRule(String family, @com.legend.base.Nullable String type) {
@@ -566,7 +571,7 @@ final class Fields {
     // ---------------------------------------------------------------------
 
     /** The field being read, which no rule of this object reads: refused at its value. */
-    Refusal unknown() {
+    IllegalArgumentException unknown() {
         return refuseAt(where() + " has a field no reader rule takes: '" + key + "'", c, c.offset());
     }
 
@@ -578,29 +583,37 @@ final class Fields {
         return value;
     }
 
+    // Every refusal leaves the readers a plain IllegalArgumentException naming its place (the doors' name of a refusal
+    // of the JSON); one raised where no place is known is a Refusal until the rule reading its object places it (read).
+
     /** A refusal ending with the place of this object in the text. */
-    Refusal refuseHere(String why) {
-        return new Refusal("protocol JSON: " + why + at(start), true);
+    IllegalArgumentException refuseHere(String why) {
+        return new IllegalArgumentException("protocol JSON: " + why + at(start));
     }
 
     /** A refusal ending with the place of the value the cursor is at. */
-    Refusal refuseValue(String why) {
+    IllegalArgumentException refuseValue(String why) {
         return refuseAt(why, c, c.offset());
     }
 
     /** The refusal every reader raises: a named reason, never a guess; the place, of the innermost object a rule is
      *  reading, added by that rule ({@link #read}). */
     static Refusal refuse(String why) {
-        return new Refusal("protocol JSON: " + why, false);
+        return new Refusal("protocol JSON: " + why);
     }
 
     /** A refusal ending with the place {@code at} of the cursor's text. */
-    static Refusal refuseAt(String why, JsonCursor c, int at) {
+    static IllegalArgumentException refuseAt(String why, JsonCursor c, int at) {
         String p = c.place(at);
-        return new Refusal("protocol JSON: " + why + (p == null ? "" : ", at " + p), true);
+        return new IllegalArgumentException("protocol JSON: " + why + (p == null ? "" : ", at " + p));
     }
 
-    private Refusal notA(String what) {
+    /** A refusal of JSON a caller holds as a tree, which has no places ({@link ModelReader#elementNodes}). */
+    static IllegalArgumentException refuseTree(String why) {
+        return new IllegalArgumentException("protocol JSON: " + why);
+    }
+
+    private IllegalArgumentException notA(String what) {
         int at = c.offset();
         return refuseAt(where() + "." + key + " is not " + what + ": " + abbreviate(c), c, at);
     }

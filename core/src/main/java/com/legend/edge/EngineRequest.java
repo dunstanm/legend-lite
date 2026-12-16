@@ -119,9 +119,9 @@ final class EngineRequest {
         return key.equals(MODEL) ? Objects.requireNonNull(model, MODEL) : ModelInput.of(JsonCursor.at(text, at, DEPTH));
     }
 
-    /** The lambda the request holds under {@code key}, read from its place. */
+    /** The lambda the request holds under {@code key}, read from its place, at the request's depth limit. */
     LambdaFunction getLambda(String key) {
-        return ProtocolReader.lambda(text, object(key));
+        return ProtocolReader.lambda(text, object(key), DEPTH);
     }
 
     /**
@@ -177,7 +177,7 @@ final class EngineRequest {
             }
             String n = name;
             int v = value;
-            byName.put(n, () -> ProtocolReader.let(n, text, v));
+            byName.put(n, () -> ProtocolReader.let(n, text, v, DEPTH));
         }
         return byName;
     }

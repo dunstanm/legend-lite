@@ -71,17 +71,18 @@ public final class ModelReader {
      */
     public static List<Json.Node> elementNodes(Json.Node json) {
         if (!(json instanceof Json.Obj o)) {
-            throw Fields.refuse("PureModelContextData is not a JSON object");
+            throw Fields.refuseTree("PureModelContextData is not a JSON object");
         }
         List<Json.Node> out = new ArrayList<>(items(o, "elements"));
         Json.Node domain = o.fields().get("domain");
         if (domain != null) {
             if (!(domain instanceof Json.Obj d)) {
-                throw Fields.refuse("PureModelContextData.domain is not a JSON object");
+                throw Fields.refuseTree("PureModelContextData.domain is not a JSON object");
             }
             for (String key : d.fields().keySet()) {
                 if (!DOMAIN.contains(key)) {
-                    throw Fields.refuse("PureModelContextData.domain has a field no reader rule takes: '" + key + "'");
+                    throw Fields.refuseTree("PureModelContextData.domain has a field no reader rule takes: '" + key
+                            + "'");
                 }
             }
             for (String list : DOMAIN) {
@@ -101,7 +102,7 @@ public final class ModelReader {
             return List.of();
         }
         if (!(v instanceof Json.Arr a)) {
-            throw Fields.refuse("PureModelContextData." + key + " is not an array");
+            throw Fields.refuseTree("PureModelContextData." + key + " is not an array");
         }
         return a.items();
     }

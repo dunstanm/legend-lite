@@ -331,12 +331,12 @@ class EdgeOnlyMembersTest {
             // (jsonToGrammar's); the reader's own entries, as its entries over a tree, which the product reads
             Map.entry("com.legend.protocol.ModelReader#read(java.lang.String)",
                     "2026-12-16: lite's protocol reader's own entry: a model read from its JSON text"),
-            Map.entry("com.legend.protocol.ProtocolReader#lambda(java.lang.String, int)",
+            Map.entry("com.legend.protocol.ProtocolReader#lambda(java.lang.String, int, com.legend.json.Json$Config)",
                     "2026-12-16: lite's protocol reader's own entry: a lambda read from its place in a request's text"),
             // execute's parameter values bound on the records the reader reads (2026-12-16, PR #322's audit, M4: the
             // routes read the lambda from its place in the request's text, and each value becomes the let the reader
             // reads it as, from its place or from a tree the host answers' request holds)
-            Map.entry("com.legend.protocol.ProtocolReader#let(java.lang.String, java.lang.String, int)",
+            Map.entry("com.legend.protocol.ProtocolReader#let(java.lang.String, java.lang.String, int, com.legend.json.Json$Config)",
                     "2026-12-16: lite's protocol reader's own entry: a parameter's value read as its let, from its place"),
             Map.entry("com.legend.protocol.ProtocolReader#let(java.lang.String, com.legend.json.Json$Node)",
                     "2026-12-16: lite's protocol reader's own entry: a parameter's value read as its let, from a tree"),

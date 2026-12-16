@@ -7,6 +7,7 @@ import com.legend.json.Json;
 import com.legend.json.JsonCursor;
 import com.legend.protocol.Protocol.PRelOp;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -459,7 +460,15 @@ final class StoreReader {
         for (String k; (k = w.next()) != null; ) {
             switch (k) {
                 case "funcName" -> name = w.str();
-                case "parameters" -> params = w.list(StoreReader::relOp);
+                case "parameters" -> {
+                    // read here, not through Fields.list and a method reference: two stack frames fewer a level of
+                    // nesting (PR #322's second audit, S1)
+                    JsonCursor c = w.array();
+                    params = new ArrayList<>(4);
+                    while (c.nextItem()) {
+                        params.add(relOp(c));
+                    }
+                }
                 case "sourceInformation" -> pos = w.span();
                 default -> throw w.unknown();
             }

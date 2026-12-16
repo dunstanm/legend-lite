@@ -89,11 +89,12 @@ public final class ProtocolReader {
     }
 
     /**
-     * The {@code {"_type":"lambda",...}} object at {@code offset} of {@code text}, read at the lambda depth limit: a
-     * request's lambda read where the request's one pass found it (the edge's routes).
+     * The {@code {"_type":"lambda",...}} object at {@code offset} of {@code text}, read at the depth limit {@code limit}:
+     * a request's lambda read where the request's one pass found it, at the request's limit, as deep as it was read
+     * inside the request's tree (the edge's routes; the second audit of PR #322's must-fix 4, 2026-12-16).
      */
-    public static LambdaFunction lambda(String text, int offset) {
-        return lambda(JsonCursor.at(text, offset, DEPTH));
+    public static LambdaFunction lambda(String text, int offset, Json.Config limit) {
+        return lambda(JsonCursor.at(text, offset, limit));
     }
 
     /** The {@code {"_type":"lambda",...}} object the cursor is at, read; the cursor past it. */
@@ -118,14 +119,15 @@ public final class ProtocolReader {
     /**
      * The let a request binds a lambda's parameter with, {@code let name = value;}: what this reader reads of
      * {@code {"_type":"func","function":"letFunction","parameters":[{"_type":"string","value":name}, value]}}, the
-     * value at {@code offset} of {@code text} (legend-engine's execute binds each parameter so: the edge's
-     * {@code ExecuteInputs}; until 2026-12-16 it wrote that JSON into the lambda's, and read the lambda then).
+     * value at {@code offset} of {@code text}, read at the request's depth limit {@code limit} (legend-engine's execute
+     * binds each parameter so: the edge's {@code ExecuteInputs}; until 2026-12-16 it wrote that JSON into the lambda's,
+     * and read the lambda then).
      */
-    public static ValueSpecification let(String name, String text, int offset) {
-        return let(name, JsonCursor.at(text, offset, DEPTH));
+    public static ValueSpecification let(String name, String text, int offset, Json.Config limit) {
+        return let(name, JsonCursor.at(text, offset, limit));
     }
 
-    /** {@link #let(String, String, int)}, of a value a caller holds as a tree. */
+    /** {@link #let(String, String, int, Json.Config)}, of a value a caller holds as a tree. */
     public static ValueSpecification let(String name, Json.Node value) {
         return let(name, JsonCursor.of(value));
     }
@@ -133,8 +135,14 @@ public final class ProtocolReader {
     /** As {@link #func} reads a let with no {@code sourceInformation}: its name a string with no span, its value a
      *  let's value. */
     private static ValueSpecification let(String name, JsonCursor value) {
+        int at = value.offset();
         LetValue v = letValue(value);
-        v.check(null);
+        try {
+            v.check(null);
+        } catch (Refusal r) {
+            // checked once the value is read, outside its object's rule: placed at the value
+            throw r.at(value, at);
+        }
         return new AppliedFunction("letFunction", List.of(new CString(name, null, false), v.value()), List.of(), null,
                 false, false, false, false, null, null);
     }
@@ -147,7 +155,9 @@ public final class ProtocolReader {
             return new PackageableElementPtr("::");
         }
         Fields f = Fields.open(c, "value specification");
-        return valueSpec(f, f.type());
+        // its table read here, not through valueSpec(f, type): a stack frame fewer a level of nesting (PR #322's second
+        // audit, S1)
+        return f.read(SPECS, f.type(), "value specification");
     }
 
     /** The value specification {@code f}, of {@code _type} {@code type}, read by its type's rule. */
@@ -399,7 +409,14 @@ public final class ProtocolReader {
             }
             return new Plain(params, let);
         }
-        return plain(f.list(ProtocolReader::valueSpec));
+        // read here, not through Fields.list and a method reference: two stack frames fewer a level of nesting (PR
+        // #322's second audit, S1)
+        JsonCursor c = f.array();
+        List<ValueSpecification> params = new ArrayList<>(4);
+        while (c.nextItem()) {
+            params.add(valueSpec(c));
+        }
+        return plain(params);
     }
 
     /** A func's parameters, read: the call they make, once the func's span and fControl are read (written before
@@ -558,7 +575,7 @@ public final class ProtocolReader {
     private static ValueSpecification literal(Fields f, Literal kind) {
         Object value = null;
         List<Object> values = null;
-        Multiplicity m = null;
+        Written m = null;
         SourceInfo pos = null;
         Boolean multiLine = null;
         for (String k; (k = f.next()) != null; ) {
@@ -570,7 +587,7 @@ public final class ProtocolReader {
                     value = literalValue(f, kind);
                 }
                 case "values" -> values = f.list(c -> literalValue(f, kind));
-                case "multiplicity" -> m = multiplicity(f.value());
+                case "multiplicity" -> m = Fields.open(f.value(), "multiplicity").read(ProtocolReader::written);
                 case "sourceInformation" -> pos = f.span();
                 case "multiLine" -> {
                     if (kind != Literal.STRING) {
@@ -584,8 +601,8 @@ public final class ProtocolReader {
         if (values != null) {
             return OlderSpecReader.valuesList(kind, values, value != null, m, pos, multiLine);
         }
-        if (m != null && !m.equals(ONE)) {
-            throw Fields.refuse("a " + kind.wire + " with multiplicity " + m
+        if (m != null && !m.multiplicity().equals(ONE)) {
+            throw Fields.refuse("a " + kind.wire + " with multiplicity " + m.multiplicity()
                     + ": the engine ignores it, and the value is one");
         }
         if (kind == Literal.LATEST_DATE) {
@@ -884,6 +901,11 @@ public final class ProtocolReader {
     }
 
     private static Multiplicity multiplicity(Fields m) {
+        return written(m).multiplicity();
+    }
+
+    /** A multiplicity's bounds as written ({@link Written}). */
+    private static Written written(Fields m) {
         Integer lower = null;
         Integer upper = null;
         for (String k; (k = m.next()) != null; ) {
@@ -893,8 +915,20 @@ public final class ProtocolReader {
                 default -> throw m.unknown();
             }
         }
-        return new Multiplicity.Concrete(m.need(lower, "lowerBound"),
-                upper == null || upper == Integer.MAX_VALUE ? null : upper);
+        return new Written(m, lower, upper);
+    }
+
+    /**
+     * A multiplicity's bounds as written. Every multiplicity needs its lower bound but one: a literal's is read before
+     * it is known whether the literal is a string's empty values list, whose "Fix Empty Set Bug" reads the upper bound
+     * alone, as the engine does ({@link OlderSpecReader#valuesList}).
+     */
+    record Written(Fields object, @com.legend.base.Nullable Integer lower, @com.legend.base.Nullable Integer upper) {
+        /** The multiplicity: refused, naming the field, at the object's place when it has no lower bound. */
+        Multiplicity multiplicity() {
+            return new Multiplicity.Concrete(object.need(lower, "lowerBound"),
+                    upper == null || upper == Integer.MAX_VALUE ? null : upper);
+        }
     }
 
     /** A multiplicity argument, the object the cursor is at, as the grammar spells it ({@link #multiplicityText}). */

@@ -401,6 +401,53 @@ class PureV1ApiTest {
         assertEquals(brokenText.json(), com.legend.edge.PureV1Routes.compile(com.legend.edge.PureV1Routes.grammarToJsonModel(broken, true).json()).json());
     }
 
+    /**
+     * A refusal of the protocol JSON reaches both doors as main's did, an IllegalArgumentException naming where it is
+     * (PR #322's second audit, must-fix 3); a request's lambda is read at the request's depth limit, 4096, as it was
+     * inside the request's tree (its must-fix 4: a not 520 deep, its JSON deeper than 1,024, is read); and a request
+     * whose model or lambda is no JSON object is refused by name (its nit 4: main's module crashed on both).
+     */
+    @Test
+    void aProtocolJsonRefusal_isAnIllegalArgument_atBothDoors_andALambdaNestsAsDeepAsItsRequest() throws Exception {
+        String small = Json.toCompact(Map.of("_type", "text", "code", "Class a::B { x: Integer[1]; }"));
+        String ok = "{\"_type\":\"lambda\",\"body\":[{\"_type\":\"boolean\",\"value\":true}],\"parameters\":[]}";
+        assertEquals("{\"code\":-1,\"message\":\"IllegalArgumentException: protocol JSON: no reader rule for element "
+                + "_type 'nosuchElement' -- add the rule, do not drop it, at line 1, column 29\",\"status\":\"error\"}",
+                com.legend.edge.PureV1Routes.compile("{\"_type\":\"data\",\"elements\":[{\"_type\":\"nosuchElement\"}]}")
+                        .json());
+        assertEquals("{\"code\":-1,\"message\":\"IllegalArgumentException: protocol JSON: value specification has a field "
+                + "no reader rule takes: 'y', at line 1, column 137\",\"status\":\"error\"}",
+                com.legend.edge.PureV1Routes.lambdaReturnType("{\"model\":" + small + ",\"lambda\":{\"_type\":\"lambda\","
+                        + "\"body\":[{\"_type\":\"boolean\",\"value\":true,\"y\":1}]}}").json());
+        assertEquals("{\"kind\":\"internal\",\"message\":\"IllegalArgumentException: protocol JSON: no reader rule for "
+                + "value specification _type 'nosuchSpec' -- add the rule, do not drop it\"}",
+                lite("query/type", "{\"model\":\"Class a::B { x: Integer[1]; }\",\"query\":{\"_type\":\"lambda\","
+                        + "\"body\":[{\"_type\":\"nosuchSpec\"}]}}").json());
+        String not = "{\"_type\":\"boolean\",\"value\":true}";
+        for (int i = 0; i < 520; i++) {
+            not = "{\"_type\":\"func\",\"function\":\"not\",\"parameters\":[" + not + "]}";
+        }
+        // read at the request's limit, the lambda is answered as a shallow one is, by the model's refusal (the typer's
+        // own stack ends at about 500 nested calls on the JVM, on main too, so the model is one that does not compile)
+        String broken = Json.toCompact(Map.of("_type", "text", "code", "Class a::B { x: Strin[1]; }"));
+        LiteV1Api.Answer shallow = com.legend.edge.PureV1Routes.lambdaReturnType("{\"model\":" + broken
+                + ",\"lambda\":" + ok + "}");
+        assertEquals(400, shallow.status(), shallow.json());
+        // on a thread with a 64 MB stack: a deep read's stack is not what this is about
+        String deep = "{\"model\":" + broken + ",\"lambda\":{\"_type\":\"lambda\",\"body\":[" + not + "]}}";
+        java.util.concurrent.FutureTask<String> read = new java.util.concurrent.FutureTask<>(
+                () -> com.legend.edge.PureV1Routes.lambdaReturnType(deep).json());
+        Thread onABigStack = new Thread(null, read, "a big stack", 64L << 20);
+        onABigStack.start();
+        assertEquals(shallow.json(), read.get());
+        assertEquals("{\"code\":-1,\"message\":\"IllegalArgumentException: the request's 'model' is not a JSON object, at "
+                + "line 1, column 10\",\"status\":\"error\"}",
+                com.legend.edge.PureV1Routes.lambdaReturnType("{\"model\":null,\"lambda\":" + ok + "}").json());
+        assertEquals("{\"code\":-1,\"message\":\"IllegalArgumentException: the request's 'lambda' is not a JSON object, at "
+                + "line 1, column 75\",\"status\":\"error\"}",
+                com.legend.edge.PureV1Routes.lambdaReturnType("{\"model\":" + small + ",\"lambda\":\"x\"}").json());
+    }
+
     @Test
     void aModelContextOfAnotherKind_isRefusedByName() {
         LiteV1Api.Answer a = com.legend.edge.PureV1Routes.compile("{\"_type\":\"pointer\",\"sdlcInfo\":{}}");

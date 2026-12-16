@@ -113,8 +113,15 @@ final class RelationMappingReader {
     }
 
     private static Statement statement(JsonCursor c) {
-        if ("func".equals(Fields.peekType(c)) && noParameters(c)) {
-            return Fields.open(c, "relation source function").read(RelationMappingReader::parameterless);
+        if ("func".equals(Fields.peekType(c))) {
+            if (!Fields.has(c, "parameters")) {
+                // a source function writes its parameters, none for the function form, as main's reader required: read
+                // as an expression, it was emitted as that form and read back as it (PR #322's second audit, S2)
+                throw Fields.refuseAt("relation source function has no 'parameters'", c, c.offset());
+            }
+            if (noParameters(c)) {
+                return Fields.open(c, "relation source function").read(RelationMappingReader::parameterless);
+            }
         }
         return new Statement(null, null, ProtocolReader.valueSpec(c));
     }

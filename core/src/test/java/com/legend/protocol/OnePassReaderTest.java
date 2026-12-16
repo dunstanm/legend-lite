@@ -138,7 +138,9 @@ class OnePassReaderTest {
                         key("aggregateFn", FN)))));
         IllegalArgumentException one = assertThrows(IllegalArgumentException.class,
                 () -> read(lambda("", newOf("AggregateValue", key("mapFn", FN)))));
-        assertEquals("Unexpected number of parameters values for AggregateValue, got 1", one.getMessage());
+        assertTrue(one.getMessage().startsWith(
+                "protocol JSON: Unexpected number of parameters values for AggregateValue, got 1, at line 1, column "),
+                one.getMessage());
     }
 
     @Test
@@ -243,8 +245,97 @@ class OnePassReaderTest {
         ValueSpecification read = ProtocolReader.valueSpec(Json.parse("{\"_type\":\"func\",\"function\":\"letFunction\","
                 + "\"parameters\":[{\"_type\":\"string\",\"value\":\"x\"}," + value + "]}"));
         String request = "{\"parameterValues\": [{\"name\": \"x\", \"value\": " + value + "}]}";
-        assertEquals(read, ProtocolReader.let("x", request, request.indexOf(value)));
+        assertEquals(read, ProtocolReader.let("x", request, request.indexOf(value), new Json.Config(4096)));
         assertEquals(read, ProtocolReader.let("x", Json.parse(value)));
+    }
+
+    /**
+     * Every refusal leaves the readers a plain IllegalArgumentException, as main's did: the doors name a refusal of the
+     * JSON by its class (PR #322's second audit, must-fix 3). Each names its place: one raised where it is, one a rule
+     * raises once its object's values are read at that object, and a request's let refused once its value is read at
+     * the value; JSON held as a tree has none.
+     */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+        "an element no rule reads | model | `{\"_type\":\"data\",\"elements\":[{\"_type\":\"nosuchElement\"}]}`",
+        "a field no rule takes | lambda | `{\"_type\":\"lambda\",\"body\":[{\"_type\":\"var\",\"name\":\"x\","
+                + "\"y\":1}]}`",
+        "a rule's check once its values are read | lambda | `{\"_type\":\"lambda\",\"body\":[{\"_type\":"
+                + "\"string\",\"value\":\"a\",\"multiLine\":false}]}`",
+        "a let's value checked once it is read | let | `{\"_type\":\"classInstance\",\"type\":\"colSpec\","
+                + "\"value\":{\"name\":\"a\"},\"sourceInformation\":{\"sourceId\":\"\",\"startLine\":1,"
+                + "\"startColumn\":2,\"endLine\":1,\"endColumn\":3}}`",
+        "a model held as a tree | elements | `[]`",
+    })
+    void everyRefusalIsAnIllegalArgumentNamingItsPlace(String what, String entry, String json) {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> {
+            switch (entry) {
+                case "model" -> ModelReader.read(json);
+                case "lambda" -> ProtocolReader.lambda(json);
+                case "let" -> ProtocolReader.let("x", json, 0, new Json.Config(4096));
+                default -> ModelReader.elementNodes(Json.parse(json));
+            }
+        });
+        assertEquals(IllegalArgumentException.class, e.getClass(), e.getMessage());
+        assertTrue(e.getMessage().startsWith("protocol JSON: "), e.getMessage());
+        assertEquals(!entry.equals("elements"), e.getMessage().contains(", at line 1, column "), e.getMessage());
+    }
+
+    /** A request's lambda is read where the request holds it, at the limit its caller gives: legend-engine's routes
+     *  give the request's, 4096, as deep as main read it inside the request's tree (PR #322's second audit, must-fix 4:
+     *  read at 1,024, a not 520 deep was refused). */
+    @Test
+    void aRequestsLambdaIsReadAtTheLimitItsCallerGives() throws Exception {
+        String not = "{\"_type\":\"boolean\",\"value\":true}";
+        for (int i = 0; i < 520; i++) {
+            not = "{\"_type\":\"func\",\"function\":\"not\",\"parameters\":[" + not + "]}";
+        }
+        String lambda = "{\"_type\":\"lambda\",\"body\":[" + not + "]}";
+        String request = "{\"lambda\":" + lambda + "}";
+        int at = request.indexOf(lambda);
+        assertEquals(onABigStack(() -> ProtocolEmitter.emitLambda(
+                        ProtocolReader.lambda((Json.Obj) Json.parse(lambda, new Json.Config(4096))))),
+                onABigStack(() -> ProtocolEmitter.emitLambda(ProtocolReader.lambda(request, at, new Json.Config(4096)))));
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> onABigStack(() -> ProtocolReader.lambda(request, at, new Json.Config(1024))));
+        assertTrue(e.getMessage().startsWith("Nesting depth exceeds limit of 1024"), e.getMessage());
+    }
+
+    /** {@code read}'s answer, or what it throws, read on a thread with a 64 MB stack: a deep read's stack is not what a
+     *  test of a depth limit is about (520 levels are near the JVM's default stack's end in some JIT states). */
+    static <T> T onABigStack(java.util.concurrent.Callable<T> read) throws Exception {
+        java.util.concurrent.FutureTask<T> task = new java.util.concurrent.FutureTask<>(read);
+        Thread t = new Thread(null, task, "a big stack", 64L << 20);
+        t.start();
+        try {
+            return task.get();
+        } catch (java.util.concurrent.ExecutionException e) {
+            if (e.getCause() instanceof Exception x) {
+                throw x;
+            }
+            throw e;
+        }
+    }
+
+    /** A relation mapping's source function writes its parameters, none in the function form: one that leaves them out
+     *  is refused, as main's reader refused it (PR #322's second audit, S2: read as an expression, it was emitted as the
+     *  function form, and read back as that). */
+    @Test
+    void aRelationSourceFunctionWithNoParametersIsRefused() {
+        // ~src w::thingsFn() as lite writes it (written as JSON: a relation mapping's source span is a known difference
+        // of lite's emitter from the engine's, on one line, which the own corpus would harvest from its text)
+        String written = "{\"_type\":\"func\",\"function\":\"w::thingsFn\",\"parameters\":[]}";
+        String json = "{\"_type\":\"data\",\"elements\":[{\"_type\":\"mapping\",\"associationMappings\":[],"
+                + "\"classMappings\":[{\"_type\":\"relation\",\"class\":\"w::Thing\",\"primaryKey\":[],"
+                + "\"propertyMappings\":[{\"_type\":\"relationFunctionPropertyMapping\",\"column\":\"ID\","
+                + "\"property\":{\"class\":\"w::Thing\",\"property\":\"id\"}}],\"root\":true,"
+                + "\"sourceLambda\":{\"_type\":\"lambda\",\"body\":[" + written + "],\"parameters\":[]}}],"
+                + "\"enumerationMappings\":[],\"includedMappings\":[],\"name\":\"M\",\"package\":\"w\",\"tests\":[]}]}";
+        assertTrue(ProtocolEmitter.emit(ModelReader.read(json)).contains(written));
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> ModelReader.read(
+                json.replace(written, "{\"_type\":\"func\",\"function\":\"w::thingsFn\"}")));
+        assertTrue(e.getMessage().startsWith("protocol JSON: relation source function has no 'parameters', at line 1, "),
+                e.getMessage());
     }
 
     @Test

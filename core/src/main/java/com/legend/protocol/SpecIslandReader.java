@@ -277,14 +277,15 @@ final class SpecIslandReader {
         }
         long m2 = c.mark();
         List<NewInstance.KeyBinding> keys = null;
-        Refusal refused = null;
+        IllegalArgumentException refused = null;
         try {
             String where = "new " + newType;
             keys = older && "keyExpression".equals(Fields.peekType(c))
                     ? List.of(Fields.open(c, "keyExpression").read(SpecIslandReader::keyBinding))
                     : keyBindings(c, where);
-        } catch (Refusal r) {
-            // a new's keys, read before the parameters' number is known: kept for a new of three, else passed
+        } catch (IllegalArgumentException r) {
+            // a new's keys, read before the parameters' number is known: their refusal kept for a new of three, else
+            // passed, the keys then read as any value (a fault of the JSON itself is refused there again)
             refused = r;
             c.reset(m2);
             c.skip();
