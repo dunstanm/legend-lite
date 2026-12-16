@@ -619,6 +619,11 @@ class JavaEvalLedgerTest {
                     // session's product checked, a declared connection or a private
                     // in-memory database opened; reads names, computes nothing
                     "Sessions.java",
+                    // 2026-12-15, the serving path's phase 2.2: the one place a request waits for a thing it shares with
+                    // other requests (a kept session's turn, the system catalog's), in the order asked, each wait read
+                    // against its run's control and ended got, busy, stopped or with the server's stop. It orders
+                    // threads; it sends nothing, and no value is evaluated, produced or compared
+                    "Wait.java",
                     // the dialect program's Phase 5 (2026-10-16, docs/DIALECT_LEAK_CENSUS_AND_PLAN_2026_10_12.md):
                     // each database's sessions in a connector of its own -- its driver's product name, the URL a
                     // declared connection opens, its private in-memory instance -- and Connectors the one place

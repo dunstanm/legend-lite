@@ -28,7 +28,9 @@ package com.legend.base;
  *
  * <p>What undoes the run's own work on its session (a file load's reset, a script's abort, a savepoint's rollback, a
  * raise's read-back and reset) is sent inside {@link #undoing}: neither refused nor cancelled, so a stopped run still
- * leaves its session as it found it (the audit of PR #274, should-fix c).
+ * leaves its session as it found it (the audit of PR #274, should-fix c). So is the one thing a run makes for the whole
+ * process, the system catalog's first make (its ONCE loads), which a stop would leave half made for every later run:
+ * the run's stop is read once it is made (PR #276's round 12 audit, must-fix 1).
  *
  * <p><b>A bound</b> ({@link #bound}): a connection the run reaches may declare a {@code queryTimeOutInSeconds}, and the
  * run is then stopped at its deadline or at that time from the control's making, whichever comes first, for its
@@ -237,6 +239,18 @@ public final class RunControl {
                 throw stopped(null);
             }
         }
+    }
+
+    /** Whether {@link #check} would stop the run now, read without this control's lock: for the run's thread while it
+     *  holds a lock of its own ({@code exec.Wait}'s waiter, under the wait's guard), which leaves that lock and then
+     *  calls {@link #check}. The stop's exception reads this control's lock, which {@link #cancelOpen} holds across the
+     *  drivers' cancels (the audit of PR #305, should-fix 1, 2026-12-15). */
+    public boolean stopDue() {
+        if (undoing != 0) {
+            return false;
+        }
+        passed();
+        return reason.get() != null;
     }
 
     /** Where the control has no timer and its bound has passed, the run marked stopped for its deadline: read from
