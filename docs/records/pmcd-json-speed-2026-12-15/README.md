@@ -40,6 +40,9 @@ With them fixed, measured against `main` on 20 interleaved pairs:
 | `lambdaReturnType` | 1.09 times | 16 of 20 |
 | `jsonToGrammar` | about the same | |
 
+Since the complaint, before round 1 against after round 2 in the same way: the PMCD's compile 1.66 times faster,
+`lambdaReturnType` 2.00 times, `jsonToGrammar` 2.06 times and the text 1.26 times, each faster in all 20 pairs.
+
 Every answer is the same. The profile is now flat. What remains is the JSON tree, the mapping normalizer run on
 every request, and garbage collection; each needs a new mechanism. TeaVM's FULL optimization level was measured too: it
 breaks the module.
@@ -296,6 +299,25 @@ The other paired run, `570c4005` against `abf8ae59` ([results/round2-routes.txt]
 | `jsonToGrammar` | 1.00 times | 11 of 20 |
 
 The answers are the same, all fifteen, against both `main`s ([results/round2-answers.txt](results/round2-answers.txt)).
+
+**Since the complaint:** the module before round 1 (`main` `e8998ac9`, round 1's "before") against this PR's code
+(`a92a00ef`), by the same paired script, 20 pairs a route. The PR's code was faster in all 20 pairs of every route.
+
+| Route | before round 1 | after round 2 | faster |
+|---|---|---|---|
+| `compilation/compile`, the PMCD | 2,381 ms | 1,429 ms | 1.66 times |
+| `compilation/compile`, the same model as text | 1,709 ms | 1,350 ms | 1.26 times |
+| `compilation/lambdaReturnType`, the PMCD | 1,429 ms | 711 ms | 2.00 times |
+| `grammar/jsonToGrammar/model`, the PMCD | 953 ms | 430 ms | 2.06 times |
+
+```
+=== before round 1 (A: main e8998ac9) vs after round 2 (B: a92a00ef, this PR's code), every route, 20 pairs
+Wed Dec 16 03:08:49 UTC 2026
+compile JSON (PMCD)      A median  2381  B median  1429  median of A/B per pair 1.659  (B faster in 20/20)
+compile text             A median  1709  B median  1350  median of A/B per pair 1.259  (B faster in 20/20)
+jsonToGrammar/model      A median   953  B median   430  median of A/B per pair 2.057  (B faster in 20/20)
+lambdaReturnType JSON    A median  1429  B median   711  median of A/B per pair 2.000  (B faster in 20/20)
+```
 
 ### The fixes
 
