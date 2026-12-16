@@ -26,6 +26,27 @@ compiles it for each one, where a model given as text can be held compiled (`Hel
 mechanism, so it is proposed below and not built. DSL-JSON's byte[] reader was compared and not adopted: on the same
 bytes it is no faster than this parser, and reading bytes at all saves about 8 ms of a request (below).
 
+**Round 2** (2026-12-16, [below](#round-2-2026-12-16-the-compilers-lookups-and-walks)). Asked whether every profile
+optimization had been made before holding models, a second profile found a dozen small costs:
+- the compiler built a set, a stream or a cut string for each lookup and walk;
+- TeaVM's `String.equals` compared a character at a time.
+
+With them fixed, measured against `main` on 20 interleaved pairs:
+
+| Route | Faster | Pairs where the PR was faster |
+|---|---|---|
+| Compile the PMCD | 1.12 times | 17 of 20 |
+| Compile the same model as text | 1.12 times | 20 of 20 |
+| `lambdaReturnType` | 1.09 times | 16 of 20 |
+| `jsonToGrammar` | about the same | |
+
+Since the complaint, before round 1 against after round 2 in the same way: the PMCD's compile 1.66 times faster,
+`lambdaReturnType` 2.00 times, `jsonToGrammar` 2.06 times and the text 1.26 times, each faster in all 20 pairs.
+
+Every answer is the same. The profile is now flat. What remains is the JSON tree, the mapping normalizer run on
+every request, and garbage collection; each needs a new mechanism. TeaVM's FULL optimization level was measured too: it
+breaks the module.
+
 ## Method
 
 - **The model:** every project's Pure text in `projects/` but the timeseries project's (the engine door's
@@ -200,7 +221,10 @@ start. Found } at position: 8, following: ...` where ours says `Expected '"' at 
 phase is building no tree: the readers reading the JSON as they go, or the PMCD held (below). The bench and its
 sources were scratch, as the scratch targets above, and are not kept.
 
-## What remains
+## What remained after round 1
+
+As round 1 left it, 2026-12-15 ([results/profile-after.txt](results/profile-after.txt)). Round 2 (below) took up the
+class library's `String.equals` and the compile's small costs; what remains now is [after it](#what-remains).
 
 - **The compile:** type-checking every body (`SpecCompiler.checkBody`, 2,399 ms of the 7,117 profiled) and compiling
   the elements (`Compiler.compileModel`, 1,914). Neither has one hot spot left: the profile is flat across the typer,
@@ -211,14 +235,274 @@ sources were scratch, as the scratch targets above, and are not kept.
   3%, the readers' lookups by key). A corrected `TString` would be TeaVM's whole class, re-ported at each bump, for a
   few percent.
 
+## Round 2 (2026-12-16): the compiler's lookups and walks
+
+**Question** (the user, 2026-12-16): "Why not hold the compiled model content based by hash of the pmcd - is that a bad
+idea? Have we exhausted all other profile optimizations before we move to caching", and then "Did we get any speed up".
+
+**Answer.**
+- **They had not been exhausted.** Profiled again at `main` `abf8ae59` (round 1 merged), the compile and
+  `lambdaReturnType` had no single hot spot left, but a dozen small ones:
+  - the compiler built a set, a stream or a cut string for each lookup and each walk, where most of them find their
+    answer at once;
+  - TeaVM's `String.equals` compared a character at a time through `charAt`.
+- **The speed-up,** fixed and measured against `main` at the merge base (`5bddc1f0`), 20 pairs a route:
+
+  | Route | Faster | Pairs where the PR was faster |
+  |---|---|---|
+  | Compile the PMCD | 1.12 times | 17 of 20 |
+  | Compile the same model as text | 1.12 times | 20 of 20 |
+  | `lambdaReturnType` | 1.09 times | 16 of 20 |
+  | `jsonToGrammar` (which this round barely touches) | 1.05 times; 1.00 in a second run | 14 of 20 |
+
+- **Every answer is the same,** byte for byte, on the fifteen questions.
+- **After this round the profile is flat.** Past the garbage collector (15%), no function's own time is more than 7%
+  of a `lambdaReturnType` or 5% of a compile. What remains (below) is the JSON tree, the mapping normalizer run on
+  every request, and the collector: each needs a new mechanism, not a fix of this kind.
+- **TeaVM's FULL optimization level** was measured on the module too, and not adopted: the module it builds fails every
+  route that compiles a model.
+
+### Method
+
+- **The model:** as round 1's.
+- **The builds:** `//wasm:engine_planner`, TeaVM 0.15.0, run in Node 22.23.5:
+  - "before": `main` at this PR's merge base, `5bddc1f0`.
+  - "after": this PR's code, `a92a00ef`.
+  - Also measured: the round's first build, `570c4005`, against `main` `abf8ae59`, where the round was profiled.
+    `570c4005` differs from "after" only in what the round's audit changed: `NativeFn`'s name matcher put back (below);
+    two expressions reshaped; a missing column looked up once.
+- **Paired timing** ([scripts/paired.mjs](scripts/paired.mjs)):
+  - Both modules are loaded in one Node process.
+  - Each route is asked of the two in turn, the order swapped each pair: two warm-ups each, then 20 pairs.
+  - The figures are the median of each build and the median of the pairs' ratios.
+  - A pair's two runs are seconds apart, so the machine's drift cancels in the ratio. That drift moves one build's runs
+    by 20 to 40%: `main` compiled the PMCD in 1,539 ms here, 1,667 in the other paired run, and 1,328 in round 1's
+    after-build. Compare ratios, not milliseconds across runs.
+- **Round 1's runs:** [scripts/routes-bench.mjs](scripts/routes-bench.mjs), three rounds of five, alternating, repeated
+  on `570c4005`.
+- **The answers:** [scripts/answers.mjs](scripts/answers.mjs), the fifteen questions, "after" against "before" and
+  against `abf8ae59`.
+- **The profiles:**
+  - Builds with TeaVM's names kept (`abf8ae59` and `570c4005`).
+  - One route at a time under the inspector's CPU profiler ([scripts/profile.mjs](scripts/profile.mjs)): four PMCD
+    compiles, and six `lambdaReturnType`s.
+  - Compared by each function's inclusive time ([scripts/incl.mjs](scripts/incl.mjs)).
+- **Allocation sites:**
+  - The module's heap profiler gives every allocation to the module's entry, so allocation was sampled on the JVM, by
+    JDK Flight Recorder over [scripts/BenchJvm.java](scripts/BenchJvm.java)'s reads and compiles.
+  - Read by the first lite frame that is not a lambda ([scripts/jfr-allocations.mjs](scripts/jfr-allocations.mjs)).
+  - Taken between the round's two batches of fixes, it chose the second batch
+    ([results/round2-allocations.txt](results/round2-allocations.txt)).
+
+### Results
+
+| Route (`pure/v1`), 20 pairs | before | after | faster: the pairs' median ratio | after faster in |
+|---|---|---|---|---|
+| `compilation/compile`, the PMCD | 1,539 ms | 1,379 ms | 1.12 times | 17 of 20 |
+| `compilation/compile`, the same model as text | 1,363 ms | 1,219 ms | 1.12 times | 20 of 20 |
+| `compilation/lambdaReturnType`, the PMCD | 762 ms | 702 ms | 1.09 times | 16 of 20 |
+| `grammar/jsonToGrammar/model`, the PMCD | 449 ms | 431 ms | 1.05 times | 14 of 20 |
+
+The other paired run, `570c4005` against `abf8ae59` ([results/round2-routes.txt](results/round2-routes.txt)):
+
+| Route | Faster | Pairs where it was faster |
+|---|---|---|
+| Compile the PMCD | 1.17 times | 18 of 20 |
+| Compile the text | 1.15 times | 19 of 20 |
+| `lambdaReturnType` | 1.08 times | 14 of 20 |
+| `jsonToGrammar` | 1.00 times | 11 of 20 |
+
+The answers are the same, all fifteen, against both `main`s ([results/round2-answers.txt](results/round2-answers.txt)).
+
+**Since the complaint:** the module before round 1 (`main` `e8998ac9`, round 1's "before") against this PR's code
+(`a92a00ef`), by the same paired script, 20 pairs a route. The PR's code was faster in all 20 pairs of every route.
+
+| Route | before round 1 | after round 2 | faster |
+|---|---|---|---|
+| `compilation/compile`, the PMCD | 2,381 ms | 1,429 ms | 1.66 times |
+| `compilation/compile`, the same model as text | 1,709 ms | 1,350 ms | 1.26 times |
+| `compilation/lambdaReturnType`, the PMCD | 1,429 ms | 711 ms | 2.00 times |
+| `grammar/jsonToGrammar/model`, the PMCD | 953 ms | 430 ms | 2.06 times |
+
+```
+=== before round 1 (A: main e8998ac9) vs after round 2 (B: a92a00ef, this PR's code), every route, 20 pairs
+Wed Dec 16 03:08:49 UTC 2026
+compile JSON (PMCD)      A median  2381  B median  1429  median of A/B per pair 1.659  (B faster in 20/20)
+compile text             A median  1709  B median  1350  median of A/B per pair 1.259  (B faster in 20/20)
+jsonToGrammar/model      A median   953  B median   430  median of A/B per pair 2.057  (B faster in 20/20)
+lambdaReturnType JSON    A median  1429  B median   711  median of A/B per pair 2.000  (B faster in 20/20)
+```
+
+### The fixes
+
+Each is exact: it changes how a value is reached, never what it is, and every refusal keeps its words.
+
+The figures are inclusive milliseconds, before and after, in four profiled compiles of the PMCD; "in six
+`lambdaReturnType`s" marks the other profile ([results/round2-profile-compile.txt](results/round2-profile-compile.txt),
+[results/round2-profile-ltype.txt](results/round2-profile-ltype.txt)).
+
+1. **`String.equals` in the module** (`third_party/teavm_classlib/.../TString.java`: TeaVM's class, `equals` alone
+   changed).
+   - It compares the two strings' characters in one loop over their arrays. It called `charAt` on each side, each
+     checking its index, and `length()` on each pass.
+   - It answers false at once for two strings whose hashes are both computed and differ.
+   - In four compiles: `String.equals` 543 to 402 ms, and `String.length`, which `equals` called for each character,
+     224 to 54.
+   - In a probe ([scripts/Probe.java](scripts/Probe.java), [scripts/probe.mjs](scripts/probe.mjs),
+     [results/round2-string-equals.txt](results/round2-string-equals.txt)), an equals of two distinct equal strings
+     takes 35 ns where it took 65 at 40 characters, and 13 ns where it took 18 at 12 characters. A `LinkedHashMap`
+     lookup by a distinct equal key takes 16 ns where it took 28.
+   - Held to the JDK's `equals` by `//wasm:conformance_test`'s new `string.equals` family.
+2. **The upgrade's walk** (`ProtocolUpgrade.within`) goes down only into objects and arrays: a string, number, boolean
+   or null is its own upgrade, and most of a model's values are strings.
+   - The profiles show no gain: `ProtocolUpgrade.upgrade` 146 to 208 ms; 301 to 344 in six `lambdaReturnType`s.
+   - Measured alone, it is a little faster ([upgrade-probe.md](upgrade-probe.md)). A module that only parses the PMCD
+     and upgrades it was built with `main`'s class and with this one, everything else the same. Ten upgrades took 217
+     ms where they took 227 (each timing in its own process, the median of 20 a build), faster in 14 of 20 pairs, by
+     less than the timings varied (168 to 380 ms).
+   - So the probe does not reproduce the profiles' rise; their two builds differ by all ten fixes, the probe's by this
+     one.
+3. **A legacy TDS function's bare name** (`TdsLegacy`) is cut once, when its constant is made; it was cut again for
+   every call the typer checked against it. `TdsDesugars.tdsSchemaDesugars`: 264 to 68 ms.
+4. **A relation type's duplicate-name check** (`Type.RelationType`).
+   - Up to 16 columns, it compares the names pairwise; past that, it uses one set sized for them. It built two sets of
+     the default size for every relation type the typer made.
+   - The refusal names the same first repeated column.
+   - `RelationType`'s constructor: 234 to 208 ms.
+   - Round 1 dropped a first form of this (150 to 136 ms); this form is kept.
+5. **A relation's column by name** (`Typer.relationColumn`): two loops where there were two streams, first the exact
+   name, then the name with its quotes stripped. 152 to 61 ms.
+6. **The knowledge layer's walks** (`KnowledgeLayer`).
+   - A column's kind is answered from the table's column before the walk through views builds its set and its key.
+     `columnKind`: 88 to 9 ms; 140 to 15 in six `lambdaReturnType`s. A column the table does not have is looked up
+     once, the walk starting from its first step's view: the audit's change (`a92a00ef`), made after the profiles,
+     whose build (`570c4005`) looked such a column up twice.
+   - A property's walk up the superclasses builds its set of the classes visited only when it first climbs: most
+     properties are found on the class asked.
+   - A table's column is found by a loop.
+7. **The model builder's lookups** (`ModelBuilder`).
+   - A view's lookup answers at once for a name no database has a view of: one set holds every view's spelling.
+   - The walks through a database's includes build their set only on entering an include.
+   - `indexedView`: 150 to 6 ms; 198 to 9 in six `lambdaReturnType`s.
+8. **A relational expression's walk** (`RelationalOperation.descendants`) fills one list, where it concatenated a
+   stream at every node.
+   - `tables`: 26 to 11 ms; 46 to 19 in six `lambdaReturnType`s.
+   - `navigatesJoin`: 22 to 13 ms; 44 to 12 in six `lambdaReturnType`s.
+   - `descendants` itself, which now fills the list and has no other caller: 2 to 14 ms; 5 to 17 in six
+     `lambdaReturnType`s, counted in the two above.
+9. **A list of names resolved** (`NameResolver.resolveList`) is copied only when a name in it changes, which few do.
+   380 to 362 ms; 527 to 580 in six `lambdaReturnType`s (below).
+10. **A slot's alias** (`JoinChainEmission.mintNavSlotAlias`) asks the table for a column with a loop where it used a
+    stream. 28 to 17 ms.
+
+Together:
+- The mapping normalizer: 1,219 to 944 ms in four compiles, and 1,896 to 1,546 in six `lambdaReturnType`s.
+- Type-checking every body (`SpecCompiler.checkBody`): 4,057 to 3,273 ms.
+- The four compiles' profiles in all: 9,354 to 8,230 ms.
+
+`checkBody`'s figures are not in the committed profile's list; from the same two profiles by
+[scripts/incl.mjs](scripts/incl.mjs) (`node incl.mjs <before> <after> checkBody`):
+
+```
+total 9354 -> 8230 ms
+  4057 ->   3273 ms  checkBody
+```
+
+The six `lambdaReturnType`s were profiled while the machine was busier, and their total rose (6,147 to 6,400 ms):
+- most of the functions this round changed fell, and four rose:
+  - the upgrade's walk (fix 2: 301 to 344 ms);
+  - `NameResolver.resolveList` (fix 9: 527 to 580);
+  - `KnowledgeLayer.propertyDef` (fix 6: 38 to 45);
+  - `RelationalOperation.descendants` (fix 8: 5 to 17), which now fills the list its callers' streams built, while
+    they fell;
+- `ModelReader.read`, which it did not change, rose too (1,030 to 1,223 ms).
+
+Tried and not kept: **`NativeFn.Member.matches` reading a native's bare name in place,** where it cut the name out.
+- It showed in no profile.
+- It added a second name cut, which `IdentityGuardrailTest` counts.
+- It left `bareName` with no product caller, which `CoreContractLedgerTest` counts.
+
+### TeaVM's FULL optimization level (measured, not adopted)
+
+`tools/teavm/TeaVmCompile.java` builds at `ADVANCED`. The module was built at `FULL` from the same jars (`570c4005`),
+outside Bazel ([results/round2-full.txt](results/round2-full.txt)).
+
+| | `ADVANCED` (the build's) | `FULL` |
+|---|---|---|
+| `classes.wasm` | 9,658,620 bytes | 34,862,691 bytes (3.6 times) |
+| Brotli, quality 11 | 2,531,556 bytes | 5,008,373 bytes (2.0 times) |
+| gzip, level 9 | 3,611,025 bytes | 8,484,466 bytes (2.3 times) |
+| the compile | about 85 s, in Bazel's 2 GB heap | out of memory in Bazel's 2 GB heap (in TeaVM's inlining); outside Bazel, 5 min 7 s, the heap reaching 7.7 GB |
+| the answers | as above | every route that compiles a model fails, even on a one-class model: `RuntimeError: dereferencing a null pointer`. Only `jsonToGrammar` answers |
+| `jsonToGrammar`, 20 pairs | 519 ms | 532 ms (the pairs' median ratio 1.01: no faster) |
+
+So the level stays `ADVANCED`. `FULL` costs twice the download, about four times the compile's time and more memory
+than Bazel's heap allows; it buys nothing measurable on the one route it answers; and its output is wrong with TeaVM
+0.15.0.
+
+### The hold's numbers
+
+What holding a model would cost and save was measured in the tab's module, which holds models given as text
+([scripts/hold.mjs](scripts/hold.mjs), [results/round2-hold.txt](results/round2-hold.txt); the proposal is below).
+
+| | |
+|---|---|
+| The compiled model, held | 45.3 MB of the module's heap, all of it freed when released |
+| The first hold, its compile | 711 ms |
+| A query typed against it (`{\|1}`) | 3.6 ms the first time, then 0.1 ms or less |
+| A second hold of the 3.2 MB text: lite's SHA-256 of it, then the lookup | 83 to 102 ms |
+| The 9.5 MB PMCD hashed by lite's SHA-256 in the module | 311 to 427 ms |
+| The same PMCD hashed by Node's crypto (OpenSSL, as a browser's WebCrypto) | 10 to 15 ms |
+
+## What remains
+
+After round 2: shares of the six profiled `lambdaReturnType`s' 6,400 ms, as self time, but where marked inclusive
+([results/round2-profile-ltype.txt](results/round2-profile-ltype.txt)).
+
+- **Reading the JSON as a tree, about a fifth of a request (22%).**
+  - The parse: `parseString` 6.5%, `parseValue` 5.4%.
+  - The readers' lookups by key in the tree's maps: `LinkedHashMap.getOrDefault`, 4.8%.
+  - The upgrade's walk over every object: 5.3%.
+
+  Two ways past it, each a new mechanism:
+  - readers that read the JSON as they go and build no tree;
+  - the upgrade moved into the readers, where the objects it converts are read. This was put to the user on
+    2026-12-16 and is not done.
+- **The mapping normalizer, run whole on every request:** 24% inclusive (1,546 ms); 11% of the four compiles' (944 of
+  8,230). A lambda typed against the model reaches few of its mappings, so normalizing a mapping only when one is
+  reached could save most of it. That is a new mechanism.
+- **The compile route's own work:** type-checking every body, 40% of the four compiles inclusive (3,273 of 8,230 ms).
+  The route asks for every body's failures, so the typing itself is the work.
+- **Garbage collection:** 15% of the profiled time. It was 23% before round 1 and 17% after it.
+- **TeaVM's class library:**
+  - `String.equals` is now one loop. Its remaining 4 to 5% is how many strings the maps compare.
+  - `HashMap` takes a remainder (`%`) for each probe.
+
 ## A proposal: hold a PMCD compiled, as a text is held
 
 Studio sends the whole PMCD with each `pure/v1` request, and the engine module reads and compiles it for each one
-(`ModelInput.Data.with`: "records hold no text to name a held model by: compiled for this use"). A model given as text
-is compiled once while a host holds it (`HeldModels.withText`, keyed by the text's hash). Holding a PMCD the same way,
-keyed by its JSON's hash, would answer a second request on an unchanged model without reading or compiling it again: a
-`lambdaReturnType` would cost the lambda's typing, not 674 ms. It is a new mechanism (who holds a PMCD and when, and
-what a held one costs in memory), so it needs a design signed off by the user before it is built.
+(`ModelInput.Data.with`: "records hold no text to name a held model by: compiled for this use").
+
+A host that holds models, such as the tab's product module (`//wasm:planner`) or Python's library, compiles a model
+given as text once (`HeldModels.withText`, keyed by the SHA-256 of the text). The engine module holds none: it exports
+no hold, so even its text models are compiled for each request.
+
+Holding the PMCD keyed by a hash of its JSON would answer a second request on an unchanged model without reading or
+compiling it again. Round 2 measured what that costs and saves ([the hold's numbers](#the-holds-numbers)):
+
+- **Saved:** a `lambdaReturnType` on an unchanged model would cost the lambda's typing (3.6 ms against a held model of
+  this size) and the key, not 702 ms.
+- **Memory:** 45 MB of the module's heap for this 1,570-element model, kept until it is replaced or released.
+- **The key:** lite's SHA-256 in the module takes 311 to 427 ms on the 9.5 MB PMCD, half of what a hold would save. A
+  browser's WebCrypto takes about 10 to 15 ms (Node's crypto, OpenSSL, measured), but its digest is asynchronous and
+  the module's routes are called synchronously. So the key would be computed in JavaScript before the call and handed
+  in, or the module's own hash made several times faster.
+- **What it changes:**
+  - The engine module would keep a model between requests.
+  - Who holds it, how many it keeps (one, the last, fits Studio's many requests on one model) and when it goes are the
+    design's.
+
+It is a new mechanism, so it needs a design signed off by the user before it is built.
 
 ## The files
 
@@ -228,4 +512,16 @@ what a held one costs in memory), so it needs a design signed off by the user be
 - [results/parser-differential.txt](results/parser-differential.txt): the parsers compared.
 - [results/profile-before.txt](results/profile-before.txt), [results/profile-after.txt](results/profile-after.txt): the
   profiles' self and inclusive time by function (`prof.mjs`, the top 60 of each).
+- Round 2:
+  - [results/round2-routes.txt](results/round2-routes.txt): the paired and alternating route timings.
+  - [results/round2-answers.txt](results/round2-answers.txt): the fifteen answers.
+  - [results/round2-profile-compile.txt](results/round2-profile-compile.txt) and
+    [results/round2-profile-ltype.txt](results/round2-profile-ltype.txt): the profiles compared.
+  - [results/round2-allocations.txt](results/round2-allocations.txt): the allocation sites.
+  - [results/round2-string-equals.txt](results/round2-string-equals.txt): the `String.equals` probe.
+  - [results/round2-full.txt](results/round2-full.txt): TeaVM's FULL level.
+  - [results/round2-hold.txt](results/round2-hold.txt): the hold's numbers.
+  - [upgrade-probe.md](upgrade-probe.md): the upgrade's walk measured alone, its probe's sources and runs inline.
 - [scripts/](scripts/): the model, the timings, the answers and the profile readers, each with its command line.
+  - Round 2's: `paired.mjs`, `profile.mjs`, `incl.mjs`, `jfr-allocations.mjs`, `Probe.java` with `probe.mjs`, and
+    `hold.mjs`.
