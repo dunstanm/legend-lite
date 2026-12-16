@@ -9,6 +9,7 @@
 // The module's answers are the planner module's before the split, byte for byte (//wasm:engine_routes_test). It is
 // stateless: each request carries its own model, so it holds nothing the planner module holds.
 
+import { OUT_OF_STACK, outOfStack } from '../out-of-stack.ts';
 import { planning } from '../plan-guard.ts';
 
 /** The one engine whose routes have a module in the tab. */
@@ -37,14 +38,21 @@ export interface EnginePort {
   ask(request: EngineRequest): Promise<string>;
 }
 
-/** One request, answered by the engine module's export of the same name, with no logic of its own. */
+/** One request, answered by the engine module's export of the same name, with no logic of its own. A request deeper
+ *  than the tab's stack is answered as the server answers a StackOverflowError (EngineEnvelope): legend-engine's 500, in
+ *  the server's words for one (out-of-stack.ts). */
 export function answerEngine(m: EngineModule, r: EngineRequest): string {
   // a run plans nothing: legend-engine's routes are planning too (plan-guard.ts, as planner-answer.ts asks)
   planning(r.kind);
-  switch (r.kind) {
-    case 'pureV1': return m.exports.pureV1OrError(r.path, r.query, r.body);
-    case 'executePlan': return m.exports.executeJsonPlanOrError(r.body, r.models);
-    case 'executeAnswer': return m.exports.executeJsonAnswerOrError(r.plan, r.rows);
+  try {
+    switch (r.kind) {
+      case 'pureV1': return m.exports.pureV1OrError(r.path, r.query, r.body);
+      case 'executePlan': return m.exports.executeJsonPlanOrError(r.body, r.models);
+      case 'executeAnswer': return m.exports.executeJsonAnswerOrError(r.plan, r.rows);
+    }
+  } catch (e) {
+    if (outOfStack(e)) return 'OK\n500\napplication/json\n' + JSON.stringify({ code: -1, message: OUT_OF_STACK, status: 'error' });
+    throw e;
   }
 }
 

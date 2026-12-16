@@ -46,6 +46,9 @@ _RECORDS = [
     "src/legend/pmcd.ts",
     "src/legend/wire.ts",
     "src/locale.ts",
+    # a request deeper than the tab's stack, said as the server says a StackOverflowError: both modules' glue reads it
+    # (the one-pass reader's follow-ups, 2026-12-16)
+    "src/out-of-stack.ts",
     "src/plan-guard.ts",
     "src/plan-params.ts",
     "src/planned-sql.ts",
@@ -570,6 +573,21 @@ node_test(
     engine = True,
 )
 
+# A REQUEST DEEPER THAN THE TAB'S STACK (out-of-stack.ts; the one-pass reader's follow-ups, 2026-12-16): both modules'
+# glue answers the browser's overflow as the server answers a StackOverflowError, and asks the same module the next
+node_test(
+    name = "out_of_stack_test",
+    size = "small",
+    data = [
+        ":edge",
+        ":engine_client",
+        "test/planner.ts",
+    ],
+    entry_point = "test/out-of-stack.test.ts",
+    wasm = True,
+    engine = True,
+)
+
 # LITE API V1'S CONFORMANCE SUITE, THE SERVER BINDING (docs/records/lite-api-v1-2026-11-17.md §5, the user's go of
 # 2026-11-17): each case of the one cases file asked of legend-lite's server (//core:server, started for the file by
 # query-store's booter) over /api/lite/v1/<op>, its answer held to the case's
@@ -669,6 +687,7 @@ test_suite(
         ":lite_api_server_test",
         ":model_data_test",
         ":node_duckdb_test",
+        ":out_of_stack_test",
         ":plan_runner_test",
         ":planned_sql_test",
         ":run_frame_test",

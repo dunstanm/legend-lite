@@ -4,6 +4,7 @@
 // functions, each delegating to the same Boundary function as the export here (legend_lite/_planner.py).
 
 import type { RequestBody } from './planner-protocol.ts';
+import { OUT_OF_STACK, outOfStack } from '../out-of-stack.ts';
 import { planning } from '../plan-guard.ts';
 
 /** The module's exports the protocol's kinds name (planner.TabExports, lite's own entry: the user's K2 ruling, 2026-11-18;
@@ -45,10 +46,21 @@ export interface PlannerModule {
   };
 }
 
-/** One request, answered by the module's export of the same name: the export's own tagged answer, every kind folded. */
+/** One request, answered by the module's export of the same name: the export's own tagged answer, every kind folded. A
+ *  request deeper than the tab's stack is folded too, as lite's refusal of a StackOverflowError (out-of-stack.ts). */
 export function answer(m: PlannerModule, r: RequestBody): string {
   // every in-thread call of the planner comes here: refused inside a run of its flow (run-frame.ts, the witness)
   planning(r.kind);
+  try {
+    return asked(m, r);
+  } catch (e) {
+    if (outOfStack(e)) return 'ERR\n' + JSON.stringify({ kind: 'internal', message: OUT_OF_STACK });
+    throw e;
+  }
+}
+
+/** The export of the request's name, asked. */
+function asked(m: PlannerModule, r: RequestBody): string {
   switch (r.kind) {
     case 'hold': return r.library === undefined ? m.exports.holdModelOrError(r.model)
       : m.exports.holdModelOverOrError(r.model, r.library);
