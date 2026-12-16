@@ -73,7 +73,7 @@ final class EmbeddedDataReader {
 
     static Protocol.PEmbeddedDataValue value(Node node) {
         Wire w = Wire.of(node, "embedded data");
-        return w.done(Wire.rule(VALUES, w.type(), "embedded data").apply(w));
+        return w.read(VALUES, w.type(), "embedded data");
     }
 
     /** {@code ExternalFormat #{ contentType; data; }#} -- also an assertion's expected value. */

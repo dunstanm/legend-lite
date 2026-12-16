@@ -24,7 +24,9 @@ import java.util.function.Function;
  * <p>The object is read from the text's index ({@link JsonTape}), never from a tree: a field is found among the
  * object's fields there (the field after the last one taken first, for a reader that asks in the written order),
  * marked taken by a bit, and read from its slots; a refusal names the line and the column of what it refuses
- * (2026-12-16, {@code docs/designs/2026-12-16-pmcd-one-pass-reader.md}).
+ * (2026-12-16, {@code docs/designs/2026-12-16-pmcd-one-pass-reader.md}): of the value refused where the refusing
+ * reader holds it, else -- a check over values already read, a record's own rule -- of the innermost object a rule was
+ * reading ({@link #read}).
  *
  * <p>Absent optional fields read as {@code null}; the caller maps them to the record's own absent
  * value. The reader is pure: no I/O, no regex.
@@ -62,7 +64,7 @@ final class Wire {
         if (node.isObject()) {
             return new Wire(node.tape, node.at, where, null, null);
         }
-        throw refuse(where + " is not a JSON object: " + abbreviate(node) + node.place());
+        throw refuseAt(where + " is not a JSON object: " + abbreviate(node), node);
     }
 
     /** {@code v}, this object's field {@code key}, as an object, refused when it is anything else -- {@link #of}
@@ -71,17 +73,73 @@ final class Wire {
         if (t.kind(v) == JsonTape.OBJECT) {
             return new Wire(t, v, null, this, key);
         }
-        throw refuse(where() + "." + key + " is not a JSON object: " + abbreviate(new Node(t, v)) + at(v));
+        throw refuseAt(where() + "." + key + " is not a JSON object: " + abbreviate(new Node(t, v)), v);
     }
 
-    /** The refusal every reader raises: a named reason, never a guess. */
-    static IllegalArgumentException refuse(String why) {
-        return new IllegalArgumentException("protocol JSON: " + why);
+    /** A refusal of the JSON: a named reason, never a guess, and where in the text the refused value is. */
+    static final class Refusal extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+        /** Whether the message names its place, or the JSON is no text's and none can be named; when not, the rule
+         *  reading the innermost object names that object's ({@link #read}). */
+        final boolean placed;
+
+        Refusal(String message, boolean placed) {
+            super(message);
+            this.placed = placed;
+        }
+    }
+
+    /** The refusal every reader raises: a named reason, never a guess; the place, of the innermost object a rule is
+     *  reading, added by that rule ({@link #read}). */
+    static Refusal refuse(String why) {
+        return new Refusal("protocol JSON: " + why, false);
+    }
+
+    /** {@link #refuse}, ending with the place of {@code node} in the text. */
+    static Refusal refuseAt(String why, Node node) {
+        return new Refusal("protocol JSON: " + why + node.place(), true);
+    }
+
+    /** {@link #refuse}, ending with the place of {@code v} in the text. */
+    private Refusal refuseAt(String why, int v) {
+        return new Refusal("protocol JSON: " + why + at(v), true);
     }
 
     /** {@link #refuse}, ending with the place of this object in the text. */
-    IllegalArgumentException refuseHere(String why) {
-        return refuse(why + at(obj));
+    Refusal refuseHere(String why) {
+        return refuseAt(why, obj);
+    }
+
+    /** {@code read}'s answer; a refusal it raises that names no place given this object's: the object a check over
+     *  its values refused, when no reader within it held a value to name. */
+    <V> V placing(java.util.function.Supplier<V> read) {
+        try {
+            return read.get();
+        } catch (Refusal r) {
+            if (r.placed) {
+                throw r;
+            }
+            Refusal placed = new Refusal(r.getMessage() + at(obj), true);
+            placed.initCause(r);
+            throw placed;
+        }
+    }
+
+    /** This object read by {@code rule}, every field taken ({@link #done}); a refusal it raises naming no place given
+     *  this object's ({@link #placing}). */
+    <V> V read(Function<Wire, ? extends V> rule) {
+        return placing(() -> done(rule.apply(this)));
+    }
+
+    /** This object read by the rule its {@code _type}, {@code type}, names in {@code table} ({@link #read(Function)});
+     *  refused at this object's place when none does. */
+    <V> V read(Map<String, ? extends Function<Wire, ? extends V>> table, @com.legend.base.Nullable String type,
+            String family) {
+        Function<Wire, ? extends V> rule = type == null ? null : table.get(type);
+        if (rule == null) {
+            throw refuseHere(noRule(family, type));
+        }
+        return read(rule);
     }
 
     /** The object, as a tree of its own (a reader that keeps it as JSON). */
@@ -175,7 +233,7 @@ final class Wire {
     private int need(String key) {
         int f = find(key, true);
         if (f < 0) {
-            throw refuse(where() + " has no '" + key + "'" + at(obj));
+            throw refuseHere(where() + " has no '" + key + "'");
         }
         return f;
     }
@@ -281,7 +339,7 @@ final class Wire {
             // the token, not the BigDecimal: a decimal has no negative zero
             return n.token() != null ? Double.parseDouble(n.token()) : n.doubleValue();
         }
-        throw refuse(what + " is not a number: " + abbreviate(v) + v.place());
+        throw refuseAt(what + " is not a number: " + abbreviate(v), v);
     }
 
     List<Node> arr(String key) {
@@ -335,7 +393,7 @@ final class Wire {
 
     private <T> List<T> each(int a, String key, Function<Node, T> read) {
         if (t.kind(a) != JsonTape.ARRAY) {
-            throw refuse(where() + "." + key + " is not an array: " + abbreviate(new Node(t, a)) + at(a));
+            throw refuseAt(where() + "." + key + " is not an array: " + abbreviate(new Node(t, a)), a);
         }
         int end = t.end(a);
         int n = 0;
@@ -376,8 +434,8 @@ final class Wire {
         int f = need(key);
         String v = asStr(f, key);
         if (!v.equals(expected)) {
-            throw refuse(where() + "." + key + " is '" + v + "', the only readable value is '" + expected + "'"
-                    + at(f));
+            throw refuseAt(where() + "." + key + " is '" + v + "', the only readable value is '" + expected + "'",
+                    f);
         }
     }
 
@@ -385,8 +443,8 @@ final class Wire {
     void constant(String key, boolean expected) {
         int f = need(key);
         if (asBool(f, key) != expected) {
-            throw refuse(where() + "." + key + " is " + !expected + ", the only readable value is " + expected
-                    + at(f));
+            throw refuseAt(where() + "." + key + " is " + !expected + ", the only readable value is " + expected,
+                    f);
         }
     }
 
@@ -394,7 +452,7 @@ final class Wire {
     void emptyArray(String key) {
         int f = need(key);
         if (!asArr(f, key).isEmpty()) {
-            throw refuse(where() + "." + key + " is not empty: no record carries it" + at(f));
+            throw refuseAt(where() + "." + key + " is not empty: no record carries it", f);
         }
     }
 
@@ -403,7 +461,7 @@ final class Wire {
     void emptyOrAbsent(String key) {
         int f = find(key, true);
         if (f >= 0 && !asArr(f, key).isEmpty()) {
-            throw refuse(where() + "." + key + " is not empty: no record carries it" + at(f));
+            throw refuseAt(where() + "." + key + " is not empty: no record carries it", f);
         }
     }
 
@@ -412,7 +470,7 @@ final class Wire {
         int place = 0;
         for (int f = obj + 1, end = t.end(obj); f < end; f = t.end(f), place++) {
             if (!t.shadowed(f) && !isTaken(place)) {
-                throw refuse(where() + " has a field no reader rule takes: '" + t.key(f) + "'" + at(f));
+                throw refuseAt(where() + " has a field no reader rule takes: '" + t.key(f) + "'", f);
             }
         }
         return result;
@@ -426,14 +484,14 @@ final class Wire {
         if (n.isString()) {
             return n.string();
         }
-        throw refuse(where() + "." + key + " is not a string: " + abbreviate(n) + n.place());
+        throw refuseAt(where() + "." + key + " is not a string: " + abbreviate(n), n);
     }
 
     private String asStr(int v, String key) {
         if (t.kind(v) == JsonTape.STRING) {
             return t.string(v);
         }
-        throw refuse(where() + "." + key + " is not a string: " + abbreviate(new Node(t, v)) + at(v));
+        throw refuseAt(where() + "." + key + " is not a string: " + abbreviate(new Node(t, v)), v);
     }
 
     private boolean asBool(int v, String key) {
@@ -441,7 +499,7 @@ final class Wire {
         if (k == JsonTape.TRUE || k == JsonTape.FALSE) {
             return k == JsonTape.TRUE;
         }
-        throw refuse(where() + "." + key + " is not a boolean: " + abbreviate(new Node(t, v)) + at(v));
+        throw refuseAt(where() + "." + key + " is not a boolean: " + abbreviate(new Node(t, v)), v);
     }
 
     private long asLong(int v, String key) {
@@ -451,20 +509,20 @@ final class Wire {
                 return num.longValue();
             }
         }
-        throw refuse(where() + "." + key + " is not an integer: " + abbreviate(new Node(t, v)) + at(v));
+        throw refuseAt(where() + "." + key + " is not an integer: " + abbreviate(new Node(t, v)), v);
     }
 
     private List<Node> asArr(int v, String key) {
         if (t.kind(v) == JsonTape.ARRAY) {
             return new Node(t, v).items();
         }
-        throw refuse(where() + "." + key + " is not an array: " + abbreviate(new Node(t, v)) + at(v));
+        throw refuseAt(where() + "." + key + " is not an array: " + abbreviate(new Node(t, v)), v);
     }
 
     /** A number's exact value: the decimal token when the JSON parser kept one. */
     static BigDecimal exact(Node v, String what) {
         if (!v.isNumber()) {
-            throw refuse(what + " is not a number: " + abbreviate(v) + v.place());
+            throw refuseAt(what + " is not a number: " + abbreviate(v), v);
         }
         Json.Num n = v.number();
         if (n.decimalValue() != null) {
@@ -494,12 +552,17 @@ final class Wire {
         return s.length() > 160 ? s.substring(0, 160) + "..." : s;
     }
 
-    /** The entries of a {@code _type}-dispatch table, looked up or refused by name. */
-    static <V> V rule(Map<String, V> table, @com.legend.base.Nullable String type, String family) {
+    /** The entry of a {@code _type}-dispatch table that {@code type}, the {@code _type} of {@code node}, names; refused
+     *  by name, at the node's place, when none does. */
+    static <V> V rule(Map<String, V> table, @com.legend.base.Nullable String type, String family, Node node) {
         V r = type == null ? null : table.get(type);
         if (r == null) {
-            throw refuse("no reader rule for " + family + " _type '" + type + "' -- add the rule, do not drop it");
+            throw refuseAt(noRule(family, type), node);
         }
         return r;
+    }
+
+    private static String noRule(String family, @com.legend.base.Nullable String type) {
+        return "no reader rule for " + family + " _type '" + type + "' -- add the rule, do not drop it";
     }
 }

@@ -115,7 +115,7 @@ final class FunctionTestReader {
 
     static PTestPayload payload(Node node) {
         Wire w = Wire.of(node, "test data");
-        return w.done(Wire.rule(PAYLOADS, w.type(), "test data").apply(w));
+        return w.read(PAYLOADS, w.type(), "test data");
     }
 
     /**

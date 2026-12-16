@@ -37,7 +37,7 @@ final class ClassMappingReader {
 
     static Protocol.PClassMapping classMapping(Node node) {
         Wire w = Wire.of(node, "class mapping");
-        return w.done(Wire.rule(CLASS_MAPPINGS, w.type(), "class mapping").apply(w));
+        return w.read(CLASS_MAPPINGS, w.type(), "class mapping");
     }
 
     /** An aggregation-aware mapping's set implementations: relational, pure or function only. */

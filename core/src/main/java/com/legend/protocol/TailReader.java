@@ -84,8 +84,7 @@ final class TailReader {
             List<String> out = new ArrayList<>();
             for (Json.Node i : a.items()) {
                 if (!(i instanceof Json.Str s)) {
-                    throw Wire.refuse("a configuration list item that is not a string: " + Wire.abbreviate(i)
-                            + node.place());
+                    throw Wire.refuseAt("a configuration list item that is not a string: " + Wire.abbreviate(i), node);
                 }
                 out.add(s.value());
             }
@@ -95,8 +94,7 @@ final class TailReader {
             LinkedHashMap<String, String> out = new LinkedHashMap<>();
             for (Map.Entry<String, Json.Node> e : o.fields().entrySet()) {
                 if (!(e.getValue() instanceof Json.Str s)) {
-                    throw Wire.refuse("a configuration map value that is not a string: " + e.getKey()
-                            + node.place());
+                    throw Wire.refuseAt("a configuration map value that is not a string: " + e.getKey(), node);
                 }
                 out.put(e.getKey(), s.value());
             }

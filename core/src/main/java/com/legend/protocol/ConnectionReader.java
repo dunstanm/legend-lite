@@ -101,7 +101,7 @@ final class ConnectionReader {
 
     static Protocol.PConnectionValue connectionValue(Node node) {
         Wire w = Wire.of(node, "connection value");
-        return w.done(Wire.rule(VALUES, w.type(), "connection value").apply(w));
+        return w.read(VALUES, w.type(), "connection value");
     }
 
     private static String sourceSpecUrl(Wire w) {
@@ -210,7 +210,7 @@ final class ConnectionReader {
 
     static Protocol.PAuthStrategy authStrategy(Node node) {
         Wire w = Wire.of(node, "authentication strategy");
-        return w.done(Wire.rule(STRATEGIES, w.type(), "authentication strategy").apply(w));
+        return w.read(STRATEGIES, w.type(), "authentication strategy");
     }
 
     // ---------------------------------------------------------------------
@@ -230,7 +230,7 @@ final class ConnectionReader {
 
     static Protocol.PAuthSpecValue authSpec(Node node) {
         Wire w = Wire.of(node, "authentication specification");
-        return w.done(Wire.rule(AUTH_SPECS, w.type(), "authentication specification").apply(w));
+        return w.read(AUTH_SPECS, w.type(), "authentication specification");
     }
 
     private static Protocol.PAuthSpecValue gcpWif(Wire w) {

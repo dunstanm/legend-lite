@@ -200,7 +200,7 @@ public final class ModelReader {
     private static Element element(Node node) {
         Wire w = Wire.of(node, "element '" + node.type() + "'");
         String type = w.type();
-        return w.done(Wire.rule(ELEMENTS, type, "element").apply(w));
+        return w.read(ELEMENTS, type, "element");
     }
 
     /** {@code _type:"sectionIndex"}: each section lists its element paths (a literal {@code null} kept). */

@@ -69,7 +69,7 @@ final class MappingReader {
 
     private static Protocol.PAssociationMapping associationMapping(Node node) {
         Wire w = Wire.of(node, "association mapping");
-        return w.done(Wire.rule(ASSOCIATIONS, w.type(), "association mapping").apply(w));
+        return w.read(ASSOCIATIONS, w.type(), "association mapping");
     }
 
     private static Protocol.PAssociationMapping functionAssociation(Wire w) {

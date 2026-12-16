@@ -41,29 +41,45 @@ public final class JsonTape {
     private static final int SHIFT = 5;
     /** The most fields an object's repeated keys are found among one by one; past it, through a map. */
     private static final int FEW = 16;
+    /**
+     * The index's arrays in chunks of 2^BITS values (16,384): a chunk of ints is 64 kilobytes, of references 64 or 128,
+     * so the index of a model of megabytes is many small arrays, never four of megabytes. A JVM's collector allocates
+     * an array past half a region apart (G1's "humongous" objects: past a megabyte at a heap of a few gigabytes), and
+     * such an allocation can start a cycle of marking the whole heap: the index in four arrays of two megabytes started
+     * 54 in 40 runs of the Studio routes where the tree it replaced started one, the collector's pauses three times as
+     * long and every route in the process slower for them (measured 2026-12-16, a JVM in a process of its own).
+     */
+    private static final int BITS = 14;
+    private static final int CHUNK = 1 << BITS;
+    private static final int MASK = CHUNK - 1;
+    /** The most values the first chunk holds to begin with (it doubles, up to a chunk). */
+    private static final int FIRST = 1024;
 
     private final String text;
     private final boolean placed;
     /** each value's end, its kind, whether it is an object's field and whether a later field shadows it:
-     *  {@code end << SHIFT | FIELD | SHADOW | kind} */
-    private int[] meta;
+     *  {@code end << SHIFT | FIELD | SHADOW | kind}; value {@code v} at {@code [v >>> BITS][v & MASK]}, as in each array
+     *  here */
+    private int[][] meta;
     /** each value's first character's place in the text */
-    private int[] at;
+    private int[][] at;
     /** each object field's key (a value that is no field has none: {@link #FIELD}) */
-    private String[] keys;
+    private String[][] keys;
     /** each string's value */
-    private String[] strings;
+    private String[][] strings;
     private int size;
 
     private JsonTape(String text, Json.Config config, boolean placed) {
         this.text = text;
         this.placed = placed;
-        // a value for every 16 characters or so in a model's JSON (9.5 million characters, 493 thousand values)
-        int capacity = Math.max(16, text.length() / 16);
-        this.meta = new int[capacity];
-        this.at = new int[capacity];
-        this.keys = new String[capacity];
-        this.strings = new String[capacity];
+        // the first chunk's room: a value for every 16 characters or so (a model's JSON: 9.5 million characters, 493
+        // thousand values), never more than FIRST to begin with -- a text that is one long string, a compile request's
+        // Pure text, holds three values
+        int first = Integer.highestOneBit(Math.min(Math.max(16, text.length() / 16), FIRST));
+        this.meta = new int[][] {new int[first]};
+        this.at = new int[][] {new int[first]};
+        this.keys = new String[][] {new String[first]};
+        this.strings = new String[][] {new String[first]};
         Json.Parser p = new Json.Parser(text, config);
         p.skipWs();
         value(p, null);
@@ -92,12 +108,12 @@ public final class JsonTape {
     }
 
     public int kind(int v) {
-        return meta[v] & KIND;
+        return meta(v) & KIND;
     }
 
     /** The value after {@code v}'s last: its next sibling, or its container's end. */
     public int end(int v) {
-        return meta[v] >>> SHIFT;
+        return meta(v) >>> SHIFT;
     }
 
     /**
@@ -105,17 +121,17 @@ public final class JsonTape {
      * ({@link Json#parse} keeps the last value of a repeated key), so a field shadowed is no field.
      */
     public boolean shadowed(int v) {
-        return (meta[v] & SHADOW) != 0;
+        return (meta(v) & SHADOW) != 0;
     }
 
     /** {@code v}'s key, when an object's field; null otherwise. */
     public @com.legend.base.Nullable String key(int v) {
-        return (meta[v] & FIELD) != 0 ? keys[v] : null;
+        return (meta(v) & FIELD) != 0 ? keyOf(v) : null;
     }
 
     /** A string's value. */
     public String string(int v) {
-        String s = strings[v];
+        String s = strings[v >>> BITS][v & MASK];
         if (s == null) {
             throw new IllegalStateException("JSON value " + v + " is not a string");
         }
@@ -124,12 +140,12 @@ public final class JsonTape {
 
     /** A number's value, read from its characters now (the text passed the grammar). */
     public Json.Num number(int v) {
-        return Json.Parser.numberAt(text, at[v]);
+        return Json.Parser.numberAt(text, offset(v));
     }
 
     /** The place in the text of {@code v}'s first character. */
     public int offset(int v) {
-        return at[v];
+        return at[v >>> BITS][v & MASK];
     }
 
     public String text() {
@@ -146,7 +162,7 @@ public final class JsonTape {
         }
         int line = 1;
         int lineStart = 0;
-        int to = at[v];
+        int to = offset(v);
         for (int i = 0; i < to; i++) {
             if (text.charAt(i) == '\n') {
                 line++;
@@ -169,7 +185,7 @@ public final class JsonTape {
 
     /** Whether {@code f}, an object's field, is its field {@code key}: its key, and not {@link #shadowed}. */
     public boolean named(int f, String key) {
-        return (meta[f] & SHADOW) == 0 && sameKey(keys[f], key);
+        return (meta(f) & SHADOW) == 0 && sameKey(keyOf(f), key);
     }
 
     /** Whether {@code a}, an object's key, is {@code key}: the same string, or one with its characters. */
@@ -184,7 +200,7 @@ public final class JsonTape {
                 LinkedHashMap<String, Json.Node> fields = new LinkedHashMap<>();
                 for (int f = v + 1, end = end(v); f < end; f = end(f)) {
                     // put in the order written: a repeated key keeps its first place and its last value, as parse's
-                    fields.put(keys[f], node(f));
+                    fields.put(keyOf(f), node(f));
                 }
                 yield new Json.Obj(fields);
             }
@@ -208,21 +224,55 @@ public final class JsonTape {
     // Reading the text: Json.parse's grammar, a value's slots for its node
     // ---------------------------------------------------------------------
 
+    private int meta(int v) {
+        return meta[v >>> BITS][v & MASK];
+    }
+
+    /** An object field's key. */
+    private String keyOf(int f) {
+        return keys[f >>> BITS][f & MASK];
+    }
+
+    private void shadow(int f) {
+        meta[f >>> BITS][f & MASK] |= SHADOW;
+    }
+
     private int add(@com.legend.base.Nullable String key, int offset) {
         int v = size;
-        if (v == meta.length) {
-            int capacity = v * 2;
-            meta = java.util.Arrays.copyOf(meta, capacity);
-            at = java.util.Arrays.copyOf(at, capacity);
-            keys = java.util.Arrays.copyOf(keys, capacity);
-            strings = java.util.Arrays.copyOf(strings, capacity);
+        int c = v >>> BITS;
+        int i = v & MASK;
+        if (c == 0 ? i == meta[0].length : i == 0) {
+            room(c);
         }
         size = v + 1;
-        at[v] = offset;
+        at[c][i] = offset;
         if (key != null) {
-            keys[v] = key;
+            keys[c][i] = key;
         }
         return v;
+    }
+
+    /** Room for value {@code c << BITS} on: the first chunk doubled while it is smaller than a chunk, else chunk
+     *  {@code c} made (the chunks' list doubled when full; it holds one for every 16,384 values). */
+    private void room(int c) {
+        if (c == 0) {
+            int n = meta[0].length * 2;
+            meta[0] = java.util.Arrays.copyOf(meta[0], n);
+            at[0] = java.util.Arrays.copyOf(at[0], n);
+            keys[0] = java.util.Arrays.copyOf(keys[0], n);
+            strings[0] = java.util.Arrays.copyOf(strings[0], n);
+            return;
+        }
+        if (c == meta.length) {
+            meta = java.util.Arrays.copyOf(meta, c * 2);
+            at = java.util.Arrays.copyOf(at, c * 2);
+            keys = java.util.Arrays.copyOf(keys, c * 2);
+            strings = java.util.Arrays.copyOf(strings, c * 2);
+        }
+        meta[c] = new int[CHUNK];
+        at[c] = new int[CHUNK];
+        keys[c] = new String[CHUNK];
+        strings[c] = new String[CHUNK];
     }
 
     private void value(Json.Parser p, @com.legend.base.Nullable String key) {
@@ -242,7 +292,7 @@ public final class JsonTape {
                 kind = ARRAY;
             }
             case '"' -> {
-                strings[v] = p.parseString();
+                strings[v >>> BITS][v & MASK] = p.parseString();
                 kind = STRING;
             }
             case 't', 'f' -> kind = p.parseBool().value() ? TRUE : FALSE;
@@ -255,7 +305,7 @@ public final class JsonTape {
                 kind = NUMBER;
             }
         }
-        meta[v] = size << SHIFT | (key != null ? FIELD : 0) | kind;
+        meta[v >>> BITS][v & MASK] = size << SHIFT | (key != null ? FIELD : 0) | kind;
     }
 
     private void object(Json.Parser p) {
@@ -280,8 +330,8 @@ public final class JsonTape {
             // a key written again shadows its earlier field (parse keeps the last value)
             if (++fields <= FEW) {
                 for (int g = first; g < f; g = end(g)) {
-                    if (!shadowed(g) && sameKey(keys[g], key)) {
-                        meta[g] |= SHADOW;
+                    if (!shadowed(g) && sameKey(keyOf(g), key)) {
+                        shadow(g);
                         break;
                     }
                 }
@@ -290,13 +340,13 @@ public final class JsonTape {
                     many = new HashMap<>();
                     for (int g = first; g < f; g = end(g)) {
                         if (!shadowed(g)) {
-                            many.put(keys[g], g);
+                            many.put(keyOf(g), g);
                         }
                     }
                 }
                 Integer earlier = many.put(key, f);
                 if (earlier != null) {
-                    meta[earlier] |= SHADOW;
+                    shadow(earlier);
                 }
             }
             p.skipWs();

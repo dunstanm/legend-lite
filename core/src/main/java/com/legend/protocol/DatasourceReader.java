@@ -52,7 +52,7 @@ final class DatasourceReader {
 
     static Protocol.PDatasourceSpec datasourceSpec(Node node) {
         Wire w = Wire.of(node, "datasource specification");
-        return w.done(Wire.rule(SPECS, w.type(), "datasource specification").apply(w));
+        return w.read(SPECS, w.type(), "datasource specification");
     }
 
     private static Protocol.PDatasourceSpec snowflake(Wire w) {

@@ -46,7 +46,7 @@ final class GqlReader {
 
     private static Gql.Definition definition(Node node) {
         Wire w = Wire.of(node, "GraphQL definition");
-        return w.done(Wire.rule(DEFINITIONS, w.type(), "GraphQL definition").apply(w));
+        return w.read(DEFINITIONS, w.type(), "GraphQL definition");
     }
 
     private static Gql.Definition operation(Wire w) {
@@ -149,6 +149,6 @@ final class GqlReader {
 
     private static Gql.Value value(Node node) {
         Wire w = Wire.of(node, "GraphQL value");
-        return w.done(Wire.rule(VALUES, w.type(), "GraphQL value").apply(w));
+        return w.read(VALUES, w.type(), "GraphQL value");
     }
 }

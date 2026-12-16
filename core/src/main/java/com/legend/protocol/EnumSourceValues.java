@@ -95,15 +95,14 @@ final class EnumSourceValues {
                 try {
                     return new Protocol.PEnumSourceValue(null, Long.parseLong(v.string()));
                 } catch (NumberFormatException e) {
-                    throw Wire.refuse("an INTEGER enum source value '" + v.string() + "' that is not an integer"
-                            + v.place());
+                    throw Wire.refuseAt("an INTEGER enum source value '" + v.string() + "' that is not an integer", v);
                 }
             }
             return new Protocol.PEnumSourceValue(null, integer(v));
         }
         if (!v.isString()) {
-            throw Wire.refuse("an enum source value of enumeration " + sourceType + " that is not a value name: "
-                    + Wire.abbreviate(v) + v.place());
+            throw Wire.refuseAt("an enum source value of enumeration " + sourceType + " that is not a value name: "
+                    + Wire.abbreviate(v), v);
         }
         return new Protocol.PEnumSourceValue(sourceType, v.string());
     }
@@ -120,7 +119,6 @@ final class EnumSourceValues {
         if (v.isNumber() && v.number().isInteger()) {
             return v.number().longValue();
         }
-        throw Wire.refuse("an enum source value that is neither a string nor an integer: " + Wire.abbreviate(v)
-                + v.place());
+        throw Wire.refuseAt("an enum source value that is neither a string nor an integer: " + Wire.abbreviate(v), v);
     }
 }

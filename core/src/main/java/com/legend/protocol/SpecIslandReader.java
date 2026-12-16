@@ -96,7 +96,7 @@ final class SpecIslandReader {
     /** A {@code classInstance}'s value of the given kind, the instance's span {@code pos}. */
     static ValueSpecification classInstanceValue(@com.legend.base.Nullable String kind, Node value,
             @com.legend.base.Nullable SourceInfo pos) {
-        return Wire.rule(CLASS_INSTANCES, kind, "classInstance type").apply(value, pos);
+        return Wire.rule(CLASS_INSTANCES, kind, "classInstance type", value).apply(value, pos);
     }
 
     /**

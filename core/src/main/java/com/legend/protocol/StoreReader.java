@@ -115,7 +115,7 @@ final class StoreReader {
         // nullable left out, or written null, is false: the engine's Column holds a primitive boolean
         Node written = c.opt("nullable");
         if (written != null && !written.isNull() && !written.isBool()) {
-            throw Wire.refuse("column.nullable is not a boolean: " + Wire.abbreviate(written) + written.place());
+            throw Wire.refuseAt("column.nullable is not a boolean: " + Wire.abbreviate(written), written);
         }
         boolean nullable = written != null && written.isBool() && written.bool();
         return c.done(new Protocol.PDbColumn(c.str("name"), nullable, type,
@@ -203,7 +203,7 @@ final class StoreReader {
 
     static PRelOp relOp(Node node) {
         Wire w = Wire.of(node, "relational operation");
-        return w.done(Wire.rule(REL_OPS, w.type(), "relational operation").apply(w));
+        return w.read(REL_OPS, w.type(), "relational operation");
     }
 
     /**
@@ -219,7 +219,7 @@ final class StoreReader {
         String kind = v.has("funcName") ? "dynaFunc" : v.has("column") ? "column" : v.has("joins") ? "elemtWithJoins"
                 : v.has("values") ? "literalList" : v.has("body") ? "relationalLambda"
                 : v.has("name") ? "lambdaParameter" : v.has("value") ? "literal" : null;
-        return v.done(Wire.rule(REL_OPS, kind, "untyped literal list value").apply(v));
+        return v.read(REL_OPS, kind, "untyped literal list value");
     }
 
     /** A literal's value: a string, or a number kept as the parser holds it (a long, else a double). */
@@ -236,8 +236,7 @@ final class StoreReader {
             // Java spells it (1.5, 1000.0), as lite does
             return Wire.asDouble(v, "relational literal");
         }
-        throw Wire.refuse("a relational literal that is neither a string nor a number: " + Wire.abbreviate(v)
-                + v.place());
+        throw Wire.refuseAt("a relational literal that is neither a string nor a number: " + Wire.abbreviate(v), v);
     }
 
     /**

@@ -137,8 +137,7 @@ final class PersistenceReader {
         if (v.isArray()) {
             return list(wireKey, v.items(), gf, tgt, gfPartition);
         }
-        throw Wire.refuse("no reader rule for persistence entry '" + wireKey + "': " + Wire.abbreviate(v)
-                + v.place());
+        throw Wire.refuseAt("no reader rule for persistence entry '" + wireKey + "': " + Wire.abbreviate(v), v);
     }
 
     /** {@code database} wires a STORE pointer; {@code binding} a typeless one. */
@@ -159,7 +158,7 @@ final class PersistenceReader {
             List<String> values = new ArrayList<>();
             for (Node i : items) {
                 if (!i.isString()) {
-                    throw Wire.refuse("a mixed persistence list '" + wireKey + "'" + i.place());
+                    throw Wire.refuseAt("a mixed persistence list '" + wireKey + "'", i);
                 }
                 values.add(i.string());
             }
@@ -271,8 +270,8 @@ final class PersistenceReader {
         } else if (fromOutput.isBool()) {
             isFromOutput = fromOutput.bool();
         } else {
-            throw Wire.refuse("persistence test.isTestDataFromServiceOutput is not a boolean: "
-                    + Wire.abbreviate(fromOutput) + fromOutput.place());
+            throw Wire.refuseAt("persistence test.isTestDataFromServiceOutput is not a boolean: "
+                    + Wire.abbreviate(fromOutput), fromOutput);
         }
         return t.done(new Protocol.PPersistenceTest(t.str("id"), out, isFromOutput,
                 gfp == null ? null : SpecIslandReader.pathValue(gfp), t.span()));

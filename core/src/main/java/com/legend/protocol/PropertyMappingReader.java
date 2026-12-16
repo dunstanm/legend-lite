@@ -61,7 +61,7 @@ final class PropertyMappingReader {
 
     static Protocol.PPropertyMapping relational(Node node) {
         Wire w = Wire.of(node, "relational property mapping");
-        return w.done(Wire.rule(RELATIONAL, w.type(), "relational property mapping").apply(w));
+        return w.read(RELATIONAL, w.type(), "relational property mapping");
     }
 
     private static Protocol.PPropertyMapping relationalLine(Wire w) {

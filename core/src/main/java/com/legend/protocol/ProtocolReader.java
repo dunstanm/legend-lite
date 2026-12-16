@@ -116,7 +116,7 @@ public final class ProtocolReader {
             return w.done(OlderSpecReader.valuesList(w, type));
         }
         OlderSpecReader.singleValue(w, type);
-        return w.done(Wire.rule(SPECS, type, "value specification").apply(w));
+        return w.read(SPECS, type, "value specification");
     }
 
     /** The reader rule for each value-specification {@code _type} on the wire: today's, then the older ones. */

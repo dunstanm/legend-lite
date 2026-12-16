@@ -195,8 +195,8 @@ final class OlderSpecReader {
         }
         if (params.size() < 3 || !"collection".equals(params.get(2).type())) {
             // the engine's converter casts the third argument to a collection (CorePureProtocolExtension) and fails
-            throw Wire.refuse("a new of " + type + " whose keys are not a collection: the engine cannot read it"
-                    + params.get(0).place());
+            throw Wire.refuseAt("a new of " + type + " whose keys are not a collection: the engine cannot read it",
+                    params.get(0));
         }
         return switch (type) {
             case "meta::pure::tds::BasicColumnSpecification", "BasicColumnSpecification" -> {
@@ -376,8 +376,7 @@ final class OlderSpecReader {
         }
         Node value = w.take("unitValue");
         if (!value.isNumber()) {
-            throw Wire.refuse("a unitInstance whose unitValue is not a number: " + Wire.abbreviate(value)
-                    + value.place());
+            throw Wire.refuseAt("a unitInstance whose unitValue is not a number: " + Wire.abbreviate(value), value);
         }
         LinkedHashMap<String, Json.Node> number = new LinkedHashMap<>();
         number.put("_type", Json.str(value.number().isInteger() ? "integer" : "float"));
