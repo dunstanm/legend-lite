@@ -2040,31 +2040,41 @@ final class Typer {
      * fallback; the access adopts the column's own spelling (task #78). */
     private static Type.Column relationColumn(Type.RelationType rel,
             String name) {
-        return rel.columns().stream()
-                .filter(c -> c.name().equals(name)).findFirst()
-                .orElseGet(() -> rel.columns().stream()
-                        .filter(c -> stripColQuotes(c.name())
-                                .equals(stripColQuotes(name)))
-                        .findFirst()
-                        .orElseGet(() -> {
-                            if (rel.isErasedRow()) {
-                                // a bare $r.col on an ERASED row: refused -- the owner's
-                                // accessors (get, isNull, getString, ...) read its cells
-                                // (rowCellReadOnRow, TdsDesugars.erasedCell); real pure
-                                // has no bare column on a TDSRow either
-                                String owner = rel.dynamicColumns().get(0).type()
-                                        instanceof Type.ClassType oc ? oc.fqn() : "row";
-                                throw new TypeInferenceException("a " + owner
-                                        + " has no property '" + name
-                                        + "' (read a cell with its accessor, e.g. getString('"
-                                        + name + "'))");
-                            }
-                            if (rel.isLateBound()) {
-                                return Type.RelationType.trustedColumn(name);
-                            }
-                            throw new TypeInferenceException(
-                                    "relation has no column '" + name + "'");
-                        }));
+        // loops, not streams: asked of every column read the typer types, the streams were a measured share of a
+        // large model's compile in the browser's module (2026-12-16, docs/records/pmcd-json-speed-2026-12-15/)
+        List<Type.Column> columns = rel.columns();
+        for (Type.Column c : columns) {
+            if (c.name().equals(name)) {
+                return c;
+            }
+        }
+        String bareName = null;
+        for (Type.Column c : columns) {
+            String bareColumn = stripColQuotes(c.name());
+            if (bareName == null) {
+                bareName = stripColQuotes(name);
+            }
+            if (bareColumn.equals(bareName)) {
+                return c;
+            }
+        }
+        if (rel.isErasedRow()) {
+            // a bare $r.col on an ERASED row: refused -- the owner's
+            // accessors (get, isNull, getString, ...) read its cells
+            // (rowCellReadOnRow, TdsDesugars.erasedCell); real pure
+            // has no bare column on a TDSRow either
+            String owner = rel.dynamicColumns().get(0).type()
+                    instanceof Type.ClassType oc ? oc.fqn() : "row";
+            throw new TypeInferenceException("a " + owner
+                    + " has no property '" + name
+                    + "' (read a cell with its accessor, e.g. getString('"
+                    + name + "'))");
+        }
+        if (rel.isLateBound()) {
+            return Type.RelationType.trustedColumn(name);
+        }
+        throw new TypeInferenceException(
+                "relation has no column '" + name + "'");
     }
 
     /** A row's column: {@code $row.col}, and {@code read(row, ~col)} (S114, ReadChecker), which is the same read.

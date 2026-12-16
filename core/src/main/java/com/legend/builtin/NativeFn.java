@@ -82,10 +82,23 @@ public final class NativeFn {
 
         /** Whether an APPLIED name (pre-resolution: bare, or qualified) spells
          *  this member — the CoreFn parse-name rule, for the front-end forms
-         *  the Typer reads before names resolve. */
+         *  the Typer reads before names resolve: the FQN, the {@link #bareName},
+         *  or any name ending in {@code ::} and the bare name. */
         default boolean matches(String appliedName) {
-            return appliedName.equals(fqn()) || appliedName.equals(bareName())
-                    || appliedName.endsWith("::" + bareName());
+            String f = fqn();
+            if (appliedName.equals(f)) {
+                return true;
+            }
+            // the bare name read in place in the FQN, never cut out (asked of every call the typer types, the cut
+            // and the "::" joined to it were a measured share of a large model's compile in the browser's module,
+            // 2026-12-16, docs/records/pmcd-json-speed-2026-12-15/)
+            int bare = f.lastIndexOf(':') + 1;
+            int bareLength = f.length() - bare;
+            int at = appliedName.length() - bareLength;
+            if (at < 0 || !appliedName.regionMatches(at, f, bare, bareLength)) {
+                return false;
+            }
+            return at == 0 || at >= 2 && appliedName.charAt(at - 1) == ':' && appliedName.charAt(at - 2) == ':';
         }
     }
 

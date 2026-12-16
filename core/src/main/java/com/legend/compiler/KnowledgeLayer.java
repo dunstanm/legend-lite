@@ -250,12 +250,14 @@ public final class KnowledgeLayer {
      * it; null class, null answer. */
     public @com.legend.base.Nullable TypeExpression propertyType(
             @com.legend.base.Nullable ClassDefinition cd, String name) {
-        return propertyType(cd, name, new java.util.HashSet<>());
+        return propertyType(cd, name, null);
     }
 
+    /** {@code visited}: the classes this walk has been to, null until it first climbs ({@link #climbing}). */
     private @com.legend.base.Nullable TypeExpression propertyType(
-            @com.legend.base.Nullable ClassDefinition cd, String name, java.util.Set<String> visited) {
-        if (cd == null || !visited.add(cd.qualifiedName())) {
+            @com.legend.base.Nullable ClassDefinition cd, String name,
+            java.util.@com.legend.base.Nullable Set<String> visited) {
+        if (cd == null || visited != null && !visited.add(cd.qualifiedName())) {
             return null;
         }
         for (ClassDefinition.PropertyDefinition p : cd.properties()) {
@@ -267,8 +269,16 @@ public final class KnowledgeLayer {
         if (assoc != null) {
             return assoc;
         }
-        for (String sup : superClassFqns(cd)) {
-            TypeExpression inherited = propertyType(superClass(sup), name, visited);
+        if (cd.superClasses().isEmpty()) {
+            return null;
+        }
+        java.util.Set<String> climbed = climbing(cd, visited);
+        for (TypeExpression supType : cd.superClasses()) {
+            String sup = TypeExpression.rawClassName(supType);   // superClassFqns, read in place
+            if (sup == null) {
+                continue;
+            }
+            TypeExpression inherited = propertyType(superClass(sup), name, climbed);
             if (inherited != null) {
                 return inherited;
             }
@@ -276,16 +286,31 @@ public final class KnowledgeLayer {
         return null;
     }
 
+    /** The classes a walk up from {@code cd} has been to: {@code visited}, or, on the walk's first climb (null),
+     *  a set of {@code cd} alone. A walk that finds its answer on the class it starts on builds no set: asked once a
+     *  property of a mapping, a set each was a measured share of reading a large model in the browser's module
+     *  (2026-12-16, docs/records/pmcd-json-speed-2026-12-15/). */
+    private static java.util.Set<String> climbing(ClassDefinition cd,
+            java.util.@com.legend.base.Nullable Set<String> visited) {
+        if (visited != null) {
+            return visited;
+        }
+        java.util.Set<String> first = new java.util.HashSet<>();
+        first.add(cd.qualifiedName());
+        return first;
+    }
+
     /** The stored-property DEFINITION {@code name} on {@code cd} or the
      * nearest superclass declaring it (no association ends). */
     public ClassDefinition.@com.legend.base.Nullable PropertyDefinition propertyDef(
             @com.legend.base.Nullable ClassDefinition cd, String name) {
-        return propertyDef(cd, name, new java.util.HashSet<>());
+        return propertyDef(cd, name, null);
     }
 
     private ClassDefinition.@com.legend.base.Nullable PropertyDefinition propertyDef(
-            @com.legend.base.Nullable ClassDefinition cd, String name, java.util.Set<String> visited) {
-        if (cd == null || !visited.add(cd.qualifiedName())) {
+            @com.legend.base.Nullable ClassDefinition cd, String name,
+            java.util.@com.legend.base.Nullable Set<String> visited) {
+        if (cd == null || visited != null && !visited.add(cd.qualifiedName())) {
             return null;
         }
         for (ClassDefinition.PropertyDefinition p : cd.properties()) {
@@ -293,8 +318,16 @@ public final class KnowledgeLayer {
                 return p;
             }
         }
-        for (String sup : superClassFqns(cd)) {
-            ClassDefinition.PropertyDefinition inherited = propertyDef(superClass(sup), name, visited);
+        if (cd.superClasses().isEmpty()) {
+            return null;
+        }
+        java.util.Set<String> climbed = climbing(cd, visited);
+        for (TypeExpression supType : cd.superClasses()) {
+            String sup = TypeExpression.rawClassName(supType);   // superClassFqns, read in place
+            if (sup == null) {
+                continue;
+            }
+            ClassDefinition.PropertyDefinition inherited = propertyDef(superClass(sup), name, climbed);
             if (inherited != null) {
                 return inherited;
             }
@@ -315,12 +348,13 @@ public final class KnowledgeLayer {
      * &mdash; the only shape a join-condition inliner serves. */
     public com.legend.protocol.@com.legend.base.Nullable DerivedPropertyDefinition derivedInline(
             @com.legend.base.Nullable ClassDefinition cd, String name) {
-        return derivedInline(cd, name, new java.util.HashSet<>());
+        return derivedInline(cd, name, null);
     }
 
     private com.legend.protocol.@com.legend.base.Nullable DerivedPropertyDefinition derivedInline(
-            @com.legend.base.Nullable ClassDefinition cd, String name, java.util.Set<String> visited) {
-        if (cd == null || !visited.add(cd.qualifiedName())) {
+            @com.legend.base.Nullable ClassDefinition cd, String name,
+            java.util.@com.legend.base.Nullable Set<String> visited) {
+        if (cd == null || visited != null && !visited.add(cd.qualifiedName())) {
             return null;
         }
         for (DerivedPropertyDefinition dp : cd.derivedProperties()) {
@@ -330,8 +364,16 @@ public final class KnowledgeLayer {
                 return dp;
             }
         }
-        for (String sup : superClassFqns(cd)) {
-            DerivedPropertyDefinition r = derivedInline(superClass(sup), name, visited);
+        if (cd.superClasses().isEmpty()) {
+            return null;
+        }
+        java.util.Set<String> climbed = climbing(cd, visited);
+        for (TypeExpression supType : cd.superClasses()) {
+            String sup = TypeExpression.rawClassName(supType);   // superClassFqns, read in place
+            if (sup == null) {
+                continue;
+            }
+            DerivedPropertyDefinition r = derivedInline(superClass(sup), name, climbed);
             if (r != null) {
                 return r;
             }
@@ -367,8 +409,16 @@ public final class KnowledgeLayer {
     /** The physical COLUMN {@code column} of {@link #table}, by exact name. */
     public Optional<DatabaseDefinition.ColumnDefinition> column(
             @com.legend.base.Nullable String dbFqn, @com.legend.base.Nullable String table, String column) {
-        return table(dbFqn, table).flatMap(td -> td.columns().stream()
-                .filter(cd -> cd.name().equals(column)).findFirst());
+        DatabaseDefinition.TableDefinition td = table(dbFqn, table).orElse(null);
+        if (td == null) {
+            return Optional.empty();
+        }
+        for (DatabaseDefinition.ColumnDefinition cd : td.columns()) {
+            if (cd.name().equals(column)) {
+                return Optional.of(cd);
+            }
+        }
+        return Optional.empty();
     }
 
     /** The pure KIND ("String", "Integer", …; {@link RelationalKinds}) of a
@@ -376,6 +426,14 @@ public final class KnowledgeLayer {
      * physical column (a ColumnRef) has that column's kind, through views
      * of views; null when nothing physical is behind the name. */
     public @com.legend.base.Nullable String columnKind(String db, String table, String col) {
+        // a table's column, the common case, answered before the walk's set and key are built (asked of every
+        // column a mapping reads, they were a measured share of reading a large model in the browser's module,
+        // 2026-12-16, docs/records/pmcd-json-speed-2026-12-15/); the walk starts from an empty set, so its first
+        // step, past the column it then finds missing again, is the same
+        DatabaseDefinition.ColumnDefinition cd = column(db, table, col).orElse(null);
+        if (cd != null) {
+            return RelationalKinds.pureKindOf(cd.dataType());
+        }
         return columnKind(db, table, col, new java.util.HashSet<>());
     }
 
