@@ -80,6 +80,13 @@ record's: every project but timeseries, 3.2 MB of text, 9.6 MB of PMCD. The meth
    reads. It writes what it writes today, reads only the record, and raises no model error. A shape it cannot expand is
    refused as "lite cannot run this yet" when the query is planned.
 
+**Derived properties, constraints, defaults, conditions and service queries already have this shape.** Each is
+lifted as one function that holds the user's own body, with no scaffolding. It is typed once on the compile route, and
+elsewhere only when a query uses it. They keep that. Step 1 drops only E.6's second name resolution on them: their names
+were resolved with the model, and on the benchmark model it changes none of the 1,211 derived properties or 348
+constraints. What their checks cost on the compile route (in wasm, 100 ms for the derived properties and 19 ms for the
+constraints) is the typer's cost, the next step's.
+
 **Kept from drifting by:**
 - **One record.** The check and the expansion read the same record; neither looks anything up on its own.
 - **A guard.** The expansion constructs no model error. If the expansion meets something wrong with the model, the
@@ -108,6 +115,7 @@ record's: every project but timeseries, 3.2 MB of text, 9.6 MB of PMCD. The meth
 | The 1,348 mapping functions written, resolved (E.6), indexed (F) | every request | a query's mappings, when it is planned |
 | Typing the user's code in mappings and stores | once per class function that copies it | once, where written (step 2) |
 | A shape lite cannot expand yet | a model error on every route | a refusal when a query needs it |
+| E.6 on derived properties, constraints, defaults, conditions, service queries | every request (it changes none) | dropped |
 
 Answers move on broken models only:
 - a shape lite cannot expand yet no longer fails any compile;
