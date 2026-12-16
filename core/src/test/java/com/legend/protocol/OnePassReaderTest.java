@@ -213,9 +213,10 @@ class OnePassReaderTest {
         assertEquals("protocol JSON: a lambda is not a JSON object, at line 1, column 3", e.getMessage());
     }
 
-    /** A multiplicity with no lower bound, which a literal's needs but the empty-set fix's does not, is refused at its
-     *  object once the literal is read: its place written only then (PR #324's audit, M1: a refusal made as every such
-     *  multiplicity was read, and never raised by the empty-set fix, cost a scan of the text before it). */
+    /** A multiplicity with no lower bound, which a literal's needs but the empty-set fix's does not, is refused once the
+     *  literal is read, in its words and at its object, which is what this pins (PR #324's audit, M1: the refusal was
+     *  made as every such multiplicity was read, a scan of the text before it each, though the empty-set fix raises
+     *  none; it is now made when it is raised, which no assertion here can tell). */
     @Test
     void aMultiplicityWithNoLowerBoundIsRefusedAtItsObject() {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,

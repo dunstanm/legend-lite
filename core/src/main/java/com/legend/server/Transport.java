@@ -26,14 +26,17 @@ import java.util.List;
 public interface Transport {
 
     /**
-     * THE STACK OF A THREAD THAT RUNS A ROUTE, in bytes (2026-12-16; the user, the same day: "on the JVM, run the
-     * reader and the typer on a large-stack thread"). The readers, the typer and the planner each go one call deeper
-     * for every level of a request's nesting, which the readers bound: a request's JSON at 4096 levels, a lambda of
-     * about 2,000 calls nested in one another. Typed at that depth, and typed and planned, a lambda took 4 to 8 MiB of
-     * stack, measured; a thread of the JVM's own default, 1 MiB, ran out at about 600 nested calls. This is twice the
-     * most measured. On the usual settings the space is reserved, not taken: a thread's stack takes memory only as
-     * deep as it has run (an operating system that commits every reservation, Linux's strict overcommit, counts each
-     * thread's whole stack against its limit). Its modifiers are written out, as the code-shape guard reads them.
+     * THE STACK OF A THREAD THAT RUNS A ROUTE, in bytes (2026-12-16, the one-pass reader's follow-ups,
+     * docs/designs/2026-12-16-pmcd-one-pass-reader.md, signed off by the user the same day: "Nice work! Let's do the
+     * fixes now too"). The readers, the typer and the planner each go one call deeper for every level of a request's
+     * nesting, which the JSON readers bound: a request's JSON at 4096 levels, a lambda of about 2,000 calls nested in
+     * one another. Typed at that depth, and typed and planned, a lambda took 4 to 8 MiB of stack, measured; a thread of
+     * the JVM's own default, 1 MiB, ran out at about 600 nested calls. This is twice the most measured. A request in
+     * Pure's text has no such bound: it is read until the stack runs out, and is answered then, as a defect, after up
+     * to this much stack where it was the JVM's default (not measured). On the usual settings the space is reserved, not taken: a
+     * thread's stack takes memory only as deep as it has run, and keeps it until the thread ends (an operating system
+     * that commits every reservation, Linux's strict overcommit, counts each thread's whole stack against its limit).
+     * Its modifiers are written out, as the code-shape guard reads them.
      */
     static final long STACK = 16L << 20;
 

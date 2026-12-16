@@ -189,6 +189,16 @@ class LiteV1PlanningTest {
         refused(Held.route(LiteV1Planning.API + "query/parse", "[1]", (q, r, v, o) -> {
             throw new AssertionError();
         }, LiteV1Api.Models.COMPILED), "request", 400, "a query/parse request is not a JSON object");
+        // a number Json.parse refuses as it reads it is refused with the request, in its words, as when the body was
+        // read as a tree (PR #324's second audit, S1: the request's check passed it, and the query's reader refused it
+        // as a defect, a 500)
+        String body = Json.toCompact(request("model", MODEL, "query", request("_type", "lambda", "body",
+                List.of(request("_type", "float", "value", 0.125)), "parameters", List.of())))
+                .replace("0.125", "1e99999999999");
+        String why = assertThrows(IllegalArgumentException.class, () -> Json.parse(body)).getMessage();
+        refused(Held.route(LiteV1Planning.API + "query/type", body, (q, r, v, o) -> {
+            throw new AssertionError();
+        }, LiteV1Api.Models.COMPILED), "request", 400, "a query/type request is not a JSON object: " + why);
         // a model action's request lacking a key it needs (until 2026-11-17 the JSON reader's "Missing required field",
         // a defect's 500)
         refused(call("model/createClass", request()), "request", 400, "a createClass request names no project");

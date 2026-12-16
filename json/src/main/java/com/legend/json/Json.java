@@ -897,7 +897,7 @@ public final class Json {
         /** The most digits of an exponent that is read: the reader's exact decimal ({@code java.math.BigDecimal})
          *  refuses an exponent that takes its scale, the fraction's digits less the exponent, out of an
          *  {@code int}, and nine digits under a fraction of at most {@link #MOST_FRACTION_DIGITS} never do. */
-        private static final int MOST_EXPONENT_DIGITS = 9;
+        static final int MOST_EXPONENT_DIGITS = 9;
         /** The most digits of a fraction that is read beside an exponent ({@link #MOST_EXPONENT_DIGITS}). */
         public static final int MOST_FRACTION_DIGITS = 1_000_000_000;
 
@@ -1513,13 +1513,23 @@ public final class Json {
 
         /** {@link #scanNumber}'s answer: the number has a fraction or an exponent. */
         static final int FLOAT = 1;
-        /** {@link #scanNumber}'s answer: every digit of the number's whole part is ASCII. */
+        /** {@link #scanNumber}'s answer: every digit of the number is ASCII. */
         static final int ASCII = 2;
+        /**
+         * {@link #scanNumber}'s answer: {@link #numberOf} may refuse the number, which the grammar passed. It may
+         * refuse a digit that is not ASCII ({@code Double.parseDouble} reads none), and an exponent of more than
+         * {@link CompactCheck#MOST_EXPONENT_DIGITS} digits, or one beside a fraction of more than
+         * {@link CompactCheck#MOST_FRACTION_DIGITS}: the exact decimal refuses an exponent or a scale out of an
+         * {@code int} ({@code 1e99999999999}). It refuses no other number.
+         */
+        static final int UNSURE = 4;
 
         /**
          * The number at {@code pos}, checked against the grammar (each refusal its message at its place) and passed:
-         * {@link #FLOAT} and {@link #ASCII} as they hold of it. Its value is {@link #numberOf}'s, read when it is
-         * asked for (a number {@link JsonCursor} passes is checked, never read).
+         * {@link #FLOAT}, {@link #ASCII} and {@link #UNSURE} as they hold of it. Its value is {@link #numberOf}'s, read
+         * when it is asked for; a number {@link JsonCursor} passes is read only when it is {@link #UNSURE}, so that it
+         * is refused as {@link Json#parse} refuses it (the second audit of PR #324, 2026-12-16: a skip passed
+         * {@code 1e99999999999}, and lite's request check with it).
          */
         int scanNumber() {
             // RFC 8259 §6 grammar:
@@ -1533,7 +1543,7 @@ public final class Json {
             if (pos >= end) throw error("Invalid number: expected digit");
             char first = src.charAt(pos);
             // whether every digit is ASCII (Character.isDigit takes other scripts' digits too, which Long.parseLong
-            // reads): only then is a whole number's value summed here
+            // reads): only then is a whole number's value summed here, and only then is a float sure to be read
             boolean ascii = true;
             if (first == '0') {
                 pos++;
@@ -1552,6 +1562,8 @@ public final class Json {
             }
 
             boolean isFloat = false;
+            boolean wide = false;
+            int fraction = 0;
 
             // Optional fraction.
             if (pos < end && src.charAt(pos) == '.') {
@@ -1560,7 +1572,12 @@ public final class Json {
                 if (pos >= end || !digit(src.charAt(pos))) {
                     throw error("Number fraction requires at least one digit after '.'");
                 }
-                while (pos < end && digit(src.charAt(pos))) pos++;
+                int from = pos;
+                while (pos < end && digit(src.charAt(pos))) {
+                    ascii &= src.charAt(pos) <= '9';
+                    pos++;
+                }
+                fraction = pos - from;
             }
 
             // Optional exponent.
@@ -1571,9 +1588,14 @@ public final class Json {
                 if (pos >= end || !digit(src.charAt(pos))) {
                     throw error("Number exponent requires at least one digit");
                 }
-                while (pos < end && digit(src.charAt(pos))) pos++;
+                int from = pos;
+                while (pos < end && digit(src.charAt(pos))) {
+                    ascii &= src.charAt(pos) <= '9';
+                    pos++;
+                }
+                wide = pos - from > CompactCheck.MOST_EXPONENT_DIGITS || fraction > CompactCheck.MOST_FRACTION_DIGITS;
             }
-            return (isFloat ? FLOAT : 0) | (ascii ? ASCII : 0);
+            return (isFloat ? FLOAT : 0) | (ascii ? ASCII : 0) | (wide || !ascii ? UNSURE : 0);
         }
 
         /** The value of the number at {@code start} to {@code end}, which the grammar passed. */

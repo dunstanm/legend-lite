@@ -237,7 +237,15 @@ public final class JsonCursor {
             case '"' -> p.skipString();
             case 't', 'f' -> p.parseBool();
             case 'n' -> p.parseNull();
-            default -> p.scanNumber();
+            default -> {
+                int start = p.pos;
+                int kind = p.scanNumber();
+                if ((kind & Json.Parser.UNSURE) != 0) {
+                    // read, so that it is refused as Json.parse refuses it (or passed as it passes it)
+                    Json.Parser.numberOf(p.src, start, p.pos, (kind & Json.Parser.FLOAT) != 0,
+                            (kind & Json.Parser.ASCII) != 0);
+                }
+            }
         }
         first = false;
     }
