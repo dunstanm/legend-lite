@@ -71,6 +71,16 @@ final class ModelIntegrity {
         // normalizer on demand)
         model.functionsSoFar().filter(fresh).forEach(f -> withElement(com.legend.model.FunctionId.of(f).qualified(),
                 () -> checkFunction(f, classifier, model), wallSink));
+        // a mapping waiting for its expansion: each class it maps is a type, as the signature of the function its
+        // expansion lifts for the class (`(): <class>[*]`) names it -- checkFunction's own refusal, where the lifted
+        // function's check stood before the expansion waited
+        for (String waiting : model.waitingMappings()) {
+            model.findLegacyMapping(waiting).ifPresent(md -> withElement(md.qualifiedName(), () -> {
+                for (com.legend.model.ClassMapping cm : md.classMappings()) {
+                    classifier.classify(com.legend.protocol.TypeExpression.nameRef(cm.className()), List.of());
+                }
+            }, wallSink));
+        }
         checkDuplicateSignatures(model, wallSink, fresh,
                 prior == null ? java.util.Set.of() : prior.signatureKeys());
         model.associations().filter(fresh).forEach(a -> withElement(a.qualifiedName(), () -> {
@@ -104,7 +114,7 @@ final class ModelIntegrity {
         model.mappingsSoFar().filter(fresh).forEach(md -> withElement(md.qualifiedName(),
                 () -> checkMapping(md, model, classifier, functions), wallSink));
         // a mapping waiting for its expansion: what checkMapping asks of a compiled one that is not tautological for
-        // the functions its expansion lifts -- its includes' stores, and that every class it maps is a class
+        // the functions its expansion lifts -- its includes' stores, and that every type it maps is a class
         for (String waiting : model.waitingMappings()) {
             model.findLegacyMapping(waiting).ifPresent(md -> withElement(md.qualifiedName(),
                     () -> checkWaitingMapping(md, model, classifier), wallSink));
@@ -426,8 +436,9 @@ final class ModelIntegrity {
     }
 
     /** {@link #checkMapping} for a mapping waiting for its expansion (the normalizer on demand): its includes'
-     *  substitutions name stores, and each class it maps is a class, by checkMapping's own words. The binding table's
-     *  functions, which checkMapping also asks for, are its expansion's, whose shapes are fixed by construction. */
+     *  substitutions name stores, and each type it maps is a class (a name that is no type at all was refused with
+     *  the functions above), by checkMapping's own words. The binding table's functions, which checkMapping also asks
+     *  for, are its expansion's, whose shapes are fixed by construction. */
     private static void checkWaitingMapping(com.legend.model.LegacyMappingDefinition md, ModelBuilder model,
             TypeClassifier classifier) {
         for (com.legend.model.MappingInclude inc : md.includes()) {

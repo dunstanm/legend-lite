@@ -1534,6 +1534,118 @@ final class ArchitectureTest {
             .check(CORE_AND_EDGE_CLASSES);
     }
 
+    /** The classes of a legacy mapping's expansion (the normalizer on demand, 2026-12-16; the census's list,
+     *  docs/records/normalizer-on-demand-2026-12-16/ERRORS.md): MappingNormalizer's synthesis and what it calls. A
+     *  nested class is its outer class's. */
+    static final java.util.Set<String> EXPANSION_CLASSES = java.util.Set.of(
+            "com.legend.normalizer.MappingNormalizer", "com.legend.normalizer.AssociationSynthesis",
+            "com.legend.normalizer.JoinChainEmission", "com.legend.normalizer.RelOpTranslator",
+            "com.legend.normalizer.UnionSynthesis", "com.legend.normalizer.XStorePureEnds",
+            "com.legend.normalizer.ViewRelation", "com.legend.normalizer.GroupBySynthesis",
+            "com.legend.normalizer.ModelJoinNesting", "com.legend.normalizer.RelationReads",
+            "com.legend.normalizer.AggregateViewLift", "com.legend.normalizer.M2mRouteGuards",
+            "com.legend.normalizer.DeclaredCoercions", "com.legend.normalizer.MilestoningFacts",
+            "com.legend.normalizer.Pipeline");
+
+    /** The methods of the expansion's classes that may raise a model error, by class (a nested class by its binary
+     *  name), each with why. Moves only with a dated justification naming the task (AGENTS.md, guard files). */
+    static final java.util.Map<String, java.util.Set<String>> EXPANSION_MODEL_ERRORS = java.util.Map.ofEntries(
+            // 2026-12-16, the normalizer on demand, step 1: the census's residues and the paths the expansion shares
+            // (docs/records/normalizer-on-demand-2026-12-16/ERRORS.md)
+            java.util.Map.entry("com.legend.normalizer.MappingNormalizer", java.util.Set.of(
+                    // the driver's: a tolerant build walls an element whose normalization failed
+                    "withElement",
+                    // the clean-sheet door's bindings (cleanSheetToCanonical), translated in phase E on every route
+                    "inlineRootSource", "refBody", "liftAssocInline",
+                    // shared with the record, which calls it first on the same set; the expansion's caller raises an
+                    // IllegalStateException
+                    "inferMainTable",
+                    // residues the record cannot reach without the expansion's own walk: a self-join with no
+                    // {target} through a view, on a routed chain or in an association's predicate; an XStore or
+                    // ModelJoin end whose relational set has no main table
+                    "determineTargetTable", "mainTableDefOf")),
+            java.util.Map.entry("com.legend.normalizer.MappingNormalizer$LegacyExpansion", java.util.Set.of(
+                    // places a residue's model error at its mapping, as a strict build places it
+                    "expand")),
+            java.util.Map.entry("com.legend.normalizer.JoinChainEmission", java.util.Set.of(
+                    // the view lift's (E.5) hop, with no mapping; a mapping's raises an IllegalStateException
+                    "emitJoinChain")),
+            java.util.Map.entry("com.legend.normalizer.RelOpTranslator", java.util.Set.of(
+                    // the view lift's pipeline; a mapping's (PipelineView.expandsMapping) raises a gap or an
+                    // IllegalStateException there
+                    "columnRead", "translate")),
+            java.util.Map.entry("com.legend.normalizer.ViewRelation", java.util.Set.of(
+                    // the view lift's
+                    "viewRelationExpr")),
+            java.util.Map.entry("com.legend.normalizer.M2mRouteGuards", java.util.Set.of(
+                    // shared with the record (MappingValidation), which refuses first
+                    "requireBenignRoute")),
+            java.util.Map.entry("com.legend.normalizer.UnionSynthesis", java.util.Set.of(
+                    // shared with the record (MappingReferences), which calls it first; the expansion's caller
+                    // raises an IllegalStateException
+                    "collectRoutedJoins")));
+
+    /**
+     * <strong>The expansion raises no model error</strong> (2026-12-16, the normalizer on demand, step 1:
+     * docs/designs/2026-12-16-normalizer-on-demand.md, its drift guard). A legacy mapping's expansion runs when a
+     * query first needs the mapping, so an error in the user's model raised there would surface at plan time, and on
+     * one route but not another. Every reference and structure check is the mapping's record's
+     * ({@code MappingReferences}, in the pre-pass, on every route); the expansion meets a gap of lite's
+     * ({@code NotImplementedException}, refused when the mapping is used) or a bug ({@code IllegalStateException}).
+     * So no code of {@link #EXPANSION_CLASSES} constructs a {@code ModelException}, or asks {@code ModelException}
+     * for one, outside the methods {@link #EXPANSION_MODEL_ERRORS} names.
+     */
+    @Test
+    void theExpansionRaisesNoModelError() {
+        for (String k : EXPANSION_CLASSES) {
+            org.junit.jupiter.api.Assertions.assertTrue(CORE_PROD_CLASSES.contain(k), k + " is not a product class");
+        }
+        EXPANSION_MODEL_ERRORS.forEach((k, methods) -> {
+            java.util.Set<String> declared = new java.util.HashSet<>();
+            CORE_PROD_CLASSES.get(k).getCodeUnits().forEach(u -> declared.add(u.getName()));
+            for (String m : methods) {
+                org.junit.jupiter.api.Assertions.assertTrue(declared.contains(m), k + " declares no " + m);
+            }
+        });
+        classes().that(com.tngtech.archunit.base.DescribedPredicate.describe("are the expansion's",
+                        (com.tngtech.archunit.core.domain.JavaClass c) ->
+                                EXPANSION_CLASSES.contains(c.getName().split("\\$")[0])))
+            .should(new com.tngtech.archunit.lang.ArchCondition<com.tngtech.archunit.core.domain.JavaClass>(
+                    "construct no ModelException outside the methods EXPANSION_MODEL_ERRORS names") {
+                @Override
+                public void check(com.tngtech.archunit.core.domain.JavaClass c,
+                        com.tngtech.archunit.lang.ConditionEvents events) {
+                    java.util.Set<String> allowed = EXPANSION_MODEL_ERRORS.getOrDefault(c.getName(), java.util.Set.of());
+                    java.util.List<com.tngtech.archunit.core.domain.JavaAccess<?>> raising = new java.util.ArrayList<>();
+                    c.getConstructorCallsFromSelf().stream()
+                            .filter(call -> call.getTargetOwner().getFullName().equals("com.legend.error.ModelException"))
+                            .forEach(raising::add);
+                    c.getMethodCallsFromSelf().stream()
+                            .filter(call -> call.getTargetOwner().getFullName().equals("com.legend.error.ModelException")
+                                    && call.getTarget().getRawReturnType().getFullName()
+                                            .equals("com.legend.error.ModelException"))
+                            .forEach(raising::add);
+                    for (com.tngtech.archunit.core.domain.JavaAccess<?> call : raising) {
+                        if (!allowed.contains(enclosingMethod(call.getOrigin().getName()))) {
+                            events.add(com.tngtech.archunit.lang.SimpleConditionEvent.violated(call,
+                                    call.getDescription()));
+                        }
+                    }
+                }
+            })
+            .check(CORE_PROD_CLASSES);
+    }
+
+    /** The method a code unit is written in: a lambda's body ({@code lambda$name$n}) is its enclosing method's. */
+    private static String enclosingMethod(String codeUnit) {
+        if (codeUnit.startsWith("lambda$")) {
+            String rest = codeUnit.substring("lambda$".length());
+            int end = rest.lastIndexOf('$');
+            return end > 0 ? rest.substring(0, end) : rest;
+        }
+        return codeUnit;
+    }
+
     /**
      * <strong>No JDBC type in a public signature outside the seam</strong> (2026-10-30, the java.sql revamp's step 3,
      * D69): a public class outside {@code com.legend.exec} declares no public or protected method, constructor or
