@@ -424,11 +424,15 @@ public final class MappingNormalizer {
                 // above): one XStore/ModelJoin association on roadmap
                 // machinery must not sink the whole mapping — the class
                 // bindings stay queryable; navigating THIS association
-                // raises the recorded reason via the poison channel.
-                // TOLERANT (module) builds only — a STRICT build must
-                // reject what the engine's compiler rejects (audit 17): the
-                // driver throws the recorded error
-                ledger.strictErrors.add(e);
+                // raises the recorded reason via the poison channel. A
+                // STRICT build rejects what the engine's compiler rejects
+                // (audit 17), a model error; a gap of lite's is no model
+                // error and fails no compile, as a class's gap fails none
+                // (the normalizer on demand, 2026-12-16: legend-engine
+                // compiles such a model)
+                if (e instanceof ModelException) {
+                    ledger.strictErrors.add(e);
+                }
                 ledger.poison(new PoisonKey.ForAssociation(
                         AssociationSynthesis.resolveAssociation(model, md, am)
                                 .map(a -> a.qualifiedName())
@@ -1146,8 +1150,10 @@ public final class MappingNormalizer {
             // pipeline is "every instance of the source, mapped" — with
             // no source there is no extent to iterate, so there is
             // nothing this could execute. Refuse where the meaning runs
-            // out, not where the syntax does.
-            throw new ModelException(LegendCompileException.Phase.NORMALIZE,
+            // out, not where the syntax does: when a query needs it (the
+            // normalizer on demand, 2026-12-16: legend-engine compiles the
+            // model, so lite's compile does too)
+            throw new NotImplementedException(
                     "Pure class mapping for '" + pcm.className()
                     + "' in mapping '" + md.qualifiedName()
                     + "' declares no ~src, so it has no source extent to"
@@ -1182,7 +1188,8 @@ public final class MappingNormalizer {
                 continue;
             }
             if (pb.explode()) {
-                throw new ModelException(LegendCompileException.Phase.NORMALIZE,
+                // a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16)
+                throw new NotImplementedException(
                         "M2M explosion '" + pb.propertyName() + "*' is a"
                       + " roadmap feature (index-aligned zip fan-out — one"
                       + " target instance per source element); mapping="
@@ -1191,8 +1198,9 @@ public final class MappingNormalizer {
             if (pb.enumMappingId() != null) {
                 // parsed and RECORDED (the mft/testExplosion corpus
                 // families) — dropping the transformer would read raw
-                // source values as enum names, silently wrong
-                throw new ModelException(LegendCompileException.Phase.NORMALIZE,
+                // source values as enum names, silently wrong; a gap of lite's,
+                // refused when a query needs it (the normalizer on demand, 2026-12-16)
+                throw new NotImplementedException(
                         "M2M enum transformer 'EnumerationMapping "
                       + pb.enumMappingId() + "' on '" + pb.propertyName()
                       + "' is a roadmap feature (source-value decode on"
@@ -2491,7 +2499,8 @@ public final class MappingNormalizer {
                 } else if (sv instanceof EnumerationMapping.SourceValue.EnumRef er) {
                     srcLit = new EnumValue(er.enumPath(), er.enumValueName());
                 } else {
-                    throw new ModelException(LegendCompileException.Phase.NORMALIZE, "Unhandled SourceValue: " + sv);
+                    // a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16)
+                    throw new NotImplementedException("Unhandled SourceValue: " + sv);
                 }
                 ValueSpecification eq = Calls.platform("equal",
                         List.of(sourceRead, srcLit));
@@ -2728,7 +2737,8 @@ public final class MappingNormalizer {
                     a.elements().stream().anyMatch(MappingNormalizer::containsTargetColumnRef);
             case RelationalOperation.Lambda lam              -> containsTargetColumnRef(lam.body());
             case RelationalOperation.LambdaParam ignored     -> false;
-            case RelationalOperation.JoinNavigation ignored -> throw new ModelException(LegendCompileException.Phase.NORMALIZE,
+            // a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16)
+            case RelationalOperation.JoinNavigation ignored -> throw new NotImplementedException(
                     "JoinNavigation inside join condition");
         };
     }

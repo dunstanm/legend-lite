@@ -92,7 +92,8 @@ final class RelOpTranslator {
 
     static void collectTablesIn(RelationalOperation op, Set<String> sink) {
         if (op.navigatesJoin()) {
-            throw new ModelException(LegendCompileException.Phase.NORMALIZE,
+            // a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16)
+            throw new NotImplementedException(
                     "JoinNavigation inside expression");
         }
         sink.addAll(op.tables());
@@ -188,9 +189,8 @@ final class RelOpTranslator {
             case "TIMESTAMP", "DATETIME" -> "DateTime";
             // SEMISTRUCTURED (a sub-document, not a scalar) and the engine's
             // trailing [] array suffix have no scalar pure type here: LOUD,
-            // never guessed.
-            default -> throw new ModelException(
-                    LegendCompileException.Phase.NORMALIZE,
+            // never guessed (a gap of lite's, refused when a query needs it: the normalizer on demand, 2026-12-16)
+            default -> throw new NotImplementedException(
                     "Unsupported SQL type '" + sqlType
                             + "' in extractFromSemiStructured (the engine's scalar list is"
                             + " BOOLEAN, CHAR, VARCHAR, STRING, INTEGER, DECIMAL, FLOAT,"
@@ -205,8 +205,9 @@ final class RelOpTranslator {
      * table name, which cannot pick between two sub-rows of the same table.
      * Fail loudly with guidance rather than resolve to an arbitrary sub-row.
      */
-    private static ModelException ambiguousTableRef(String table, String column) {
-        return new ModelException(LegendCompileException.Phase.NORMALIZE, 
+    private static NotImplementedException ambiguousTableRef(String table, String column) {
+        // a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16)
+        return new NotImplementedException(
                 "Ambiguous column reference '" + table + "." + column + "': the join "
               + "chain reaches table '" + table + "' through more than one path, so a "
               + "bare column reference cannot identify which sub-row is meant. Pin the "
@@ -627,7 +628,8 @@ final class RelOpTranslator {
             @com.legend.base.Nullable Variable rowBindOrNull,
             PipelineView pipeline) {
         if (rowBindOrNull == null || !pipeline.hasSlots()) {
-            throw new ModelException(LegendCompileException.Phase.NORMALIZE,
+            // a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16)
+            throw new NotImplementedException(
                     "Nested JoinNavigation in scope without pipeline; "
                   + "JoinNav inside association predicates or join "
                   + "conditions is not supported.");
@@ -687,7 +689,8 @@ final class RelOpTranslator {
         if (value instanceof Integer i) return new CInteger((long) i);
         if (value instanceof Double d)  return new CFloat(d);
         if (value instanceof Boolean b) return new CBoolean(b);
-        throw new ModelException(LegendCompileException.Phase.NORMALIZE, "Unsupported literal type: "
+        // a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16)
+        throw new NotImplementedException("Unsupported literal type: "
                 + (value == null ? "null" : value.getClass().getName()));
     }
 

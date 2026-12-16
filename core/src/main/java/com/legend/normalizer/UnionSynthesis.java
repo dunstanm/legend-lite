@@ -264,7 +264,8 @@ final class UnionSynthesis {
         if (prior == null) {
             ownerByProp.put(prop, ownerCls);
         } else if (!prior.equals(ownerCls)) {
-            throw new ModelException(LegendCompileException.Phase.NORMALIZE,
+            // a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16)
+            throw new NotImplementedException(
                     "property '" + prop + "' is routed under two owners, '" + prior
                     + "' and '" + ownerCls + "', in one class mapping; routes are keyed"
                     + " by property name, so the mapping cannot be normalized; mapping="

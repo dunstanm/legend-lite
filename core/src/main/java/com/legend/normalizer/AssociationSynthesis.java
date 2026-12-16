@@ -686,8 +686,9 @@ final class AssociationSynthesis {
         // navigation injected into the class realizing functions (Option A;
         // see docs/MAPPING_LEGACY_TO_FUNCTION.md §5.6.1b). A (A,B)->Boolean
         // predicate cannot bind the intermediate row(s). This guard fires only
-        // if that interception is bypassed — a compiler invariant violation.
-        throw new ModelException(LegendCompileException.Phase.NORMALIZE, 
+        // if that interception is bypassed — a compiler invariant violation:
+        // a bug, never a model error (the normalizer on demand, 2026-12-16)
+        throw new IllegalStateException(
                 "Multi-hop AssociationMapping for '" + associationName + "' ("
               + join.joins().size() + " join hops) reached the predicate "
               + "builder; it should have been handled by per-end injection. "
