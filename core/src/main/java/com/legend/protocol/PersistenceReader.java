@@ -119,9 +119,9 @@ final class PersistenceReader {
             return new PPersistenceEntry.Scalar(scalarKey(wireKey, tgt, gfPartition), v.bool() ? "true" : "false",
                     false);
         }
-        if (v.isNumber() && v.number().isInteger() && v.number().longValue() >= 0) {
-            return new PPersistenceEntry.Scalar(scalarKey(wireKey, tgt, gfPartition),
-                    Long.toString(v.number().longValue()), false);
+        Long n = v.integer();
+        if (n != null && n >= 0) {
+            return new PPersistenceEntry.Scalar(scalarKey(wireKey, tgt, gfPartition), Long.toString(n), false);
         }
         if (v.isObject()) {
             if (v.field("_type") != null) {
@@ -317,7 +317,7 @@ final class PersistenceReader {
             } else if (v.isObject()) {
                 entries.add(new PPersistenceEntry.Node(key, node(v, "connectionData", false, false)));
             } else {
-                throw Wire.refuse("no reader rule for persistence assertion entry '" + key + "'");
+                throw Wire.refuseAt("no reader rule for persistence assertion entry '" + key + "'", v);
             }
         }
         return a.done(new Protocol.PPersistenceAssert(a.str("id"), new PPersistenceNode(kind, entries, null),
@@ -378,7 +378,7 @@ final class PersistenceReader {
                     ? new Protocol.PCtxParamValue.ConnectionPtr(cp.connection(), cp.sourceInformation())
                     : new Protocol.PCtxParamValue.ConnectionVal(c);
         } else {
-            throw Wire.refuse("no reader rule for a context service parameter value _type '" + type + "'");
+            throw v.refuseHere("no reader rule for a context service parameter value _type '" + type + "'");
         }
         v.done(value);
         return p.done(new Protocol.PCtxParam(p.str("name"), value, p.span()));

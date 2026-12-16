@@ -137,8 +137,8 @@ final class OlderSpecReader {
         List<Node> values = w.arr("values");
         Node m = w.opt("multiplicity");
         Node upper = m == null ? null : m.field("upperBound");
-        if ("string".equals(type) && values.isEmpty() && upper != null && upper.isNumber()
-                && upper.number().isInteger() && upper.number().longValue() == 1) {
+        if ("string".equals(type) && values.isEmpty() && upper != null && upper.integer() instanceof Long u
+                && u == 1) {
             w.span();
             return new CString("");
         }

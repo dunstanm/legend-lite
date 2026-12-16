@@ -43,7 +43,7 @@ final class DataQualityReader {
             second = ctx.str("context");
             secondSpan = null;
         } else {
-            throw Wire.refuse("no reader rule for DataQuality context _type '" + ctxType + "'");
+            throw ctx.refuseHere("no reader rule for DataQuality context _type '" + ctxType + "'");
         }
         ctx.done(kind);
         Node filter = w.opt("filter");

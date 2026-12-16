@@ -54,7 +54,7 @@ final class ServiceTestReader {
         } else if ("referenceDataResolver".equals(type)) {
             data = null;
         } else {
-            throw Wire.refuse("no reader rule for service test data _type '" + type + "'");
+            throw r.refuseHere("no reader rule for service test data _type '" + type + "'");
         }
         Protocol.PElementRef ptr = EmbeddedDataReader.elementRef(r.take("elementPointer"));
         return r.done(new PServiceTestSuite.PResolverData(data, ptr.path(), ptr.sourceInformation(), r.span()));

@@ -99,7 +99,7 @@ final class ActivatorReader {
                 List<String> written = own.optStrings("users");
                 users = written == null ? List.of() : written;
             } else {
-                throw Wire.refuse("no reader rule for activator ownership _type '" + type + "'");
+                throw own.refuseHere("no reader rule for activator ownership _type '" + type + "'");
             }
             own.done(type);
         }

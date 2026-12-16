@@ -103,7 +103,7 @@ final class GqlReader {
         if ("fragmentSpread".equals(type)) {
             return w.done(new Gql.FragmentSpread(w.str("name"), directives(w)));
         }
-        throw Wire.refuse("no reader rule for GraphQL selection _type '" + type + "'");
+        throw w.refuseHere("no reader rule for GraphQL selection _type '" + type + "'");
     }
 
     private static List<Gql.Argument> arguments(Wire w, String key) {
@@ -133,7 +133,7 @@ final class GqlReader {
         if ("listTypeReference".equals(type)) {
             return w.done(new Gql.ListType(typeRef(w.take("itemType")), w.bool("nullable")));
         }
-        throw Wire.refuse("no reader rule for GraphQL type reference _type '" + type + "'");
+        throw w.refuseHere("no reader rule for GraphQL type reference _type '" + type + "'");
     }
 
     private static final Map<String, Function<Wire, Gql.Value>> VALUES = Map.of(

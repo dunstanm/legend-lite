@@ -47,7 +47,7 @@ final class EmbeddedDataReader {
         } else if ("referenceDataResolver".equals(type)) {
             data = null;
         } else {
-            throw Wire.refuse("no reader rule for data resolver _type '" + type + "'");
+            throw r.refuseHere("no reader rule for data resolver _type '" + type + "'");
         }
         return r.done(new Protocol.PDataResolver(elementRef(r.take("elementPointer")), data, r.span()));
     }
@@ -97,7 +97,7 @@ final class EmbeddedDataReader {
         if ("modelInstanceData".equals(type)) {
             return m.done(new Protocol.PModelInstanceData(m.str("model"), instances(m.take("instances")), m.span()));
         }
-        throw Wire.refuse("no reader rule for model data _type '" + type + "'");
+        throw m.refuseHere("no reader rule for model data _type '" + type + "'");
     }
 
     private static Protocol.PRelationalCsvTable csvTable(Node node) {
@@ -128,7 +128,7 @@ final class EmbeddedDataReader {
         } else if ("equalTo".equals(type)) {
             value = new Protocol.PEqualToValue(ProtocolReader.valueSpec(expected));
         } else {
-            throw Wire.refuse("no reader rule for test assertion _type '" + type + "'");
+            throw a.refuseHere("no reader rule for test assertion _type '" + type + "'");
         }
         return a.done(new Protocol.PTestAssertion(a.str("id"), value, a.span()));
     }

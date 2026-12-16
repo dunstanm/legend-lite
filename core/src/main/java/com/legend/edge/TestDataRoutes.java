@@ -5,7 +5,6 @@ package com.legend.edge;
 
 import com.legend.compiler.element.ModelContext;
 import com.legend.json.Json;
-import com.legend.protocol.ProtocolReader;
 import com.legend.protocol.spec.LambdaFunction;
 import com.legend.server.LiteV1Api;
 import com.legend.sql.SqlQuery;
@@ -272,7 +271,7 @@ public final class TestDataRoutes {
     static LiteV1Api.Answer seedData(String body, LiteV1Api.Runner runner, LiteV1Api.Models models) {
         return answer(500, "COMPILATION", () -> {
             EngineRequest indexed = EngineRequest.of(body);
-            Request r = Request.of(indexed.json());
+            Request r = Request.of(indexed);
             // doored first, before the seed scans the query's relations (the final audit of 9af16fbe58's J8)
             return indexed.getModel("model").with(models, ctx -> run(doored(ctx, r),
                     seedJson(TestDataPlanner.seedFacts(ctx, seed(ctx, r, true)), TestDataRoutes::upstreamKeyText), r.runtime(), runner));
@@ -331,7 +330,7 @@ public final class TestDataRoutes {
             boolean defaultSeed) {
         LiteV1Api.Answer a = answer(500, "COMPILATION", () -> {
             EngineRequest indexed = EngineRequest.of(body);
-            Request r = Request.of(indexed.json());
+            Request r = Request.of(indexed);
             return indexed.getModel("model").with(models, ctx -> {
                 // every route doored first, before its query's relations are scanned (ScanRelations.relTree: a raw
                 // read's query with no root, or several, was answered by the scan's words until the final audit of
@@ -409,8 +408,8 @@ public final class TestDataRoutes {
     static LiteV1Api.Answer census(String body, LiteV1Api.Models models) {
         return answer(400, "COMPILATION", () -> {
             EngineRequest indexed = EngineRequest.of(body);
-            Json.Obj request = indexed.json();
-            LambdaFunction query = resolved(request.getObj("query"));
+            Json.Obj request = indexed.json("query");
+            LambdaFunction query = resolved(indexed.getLambda("query"));
             String mapping = request.getString("mapping");
             return indexed.getModel("model").with(models, ctx -> {
                 // through the product's door before its scan, as the generator's other routes (the last list of
@@ -438,9 +437,10 @@ public final class TestDataRoutes {
      *  parameter ignored; the seed route's own {@code parameters} field read by nothing, as upstream's), its mapping and
      *  its runtime (a runtime named; one given inline refused by name). */
     record Request(Json.Obj json, LambdaFunction query, String mapping, String runtime) {
-        static Request of(Json.Obj json) {
-            LambdaFunction query = resolved(ExecuteInputs.boundParameters(json.getObj("function"),
-                    json.getArrOr("parameterValues", null)));
+        static Request of(EngineRequest indexed) {
+            Json.Obj json = indexed.json("function", "parameterValues");
+            LambdaFunction query = resolved(ExecuteInputs.boundParameters(indexed.getLambda("function"),
+                    indexed.getParameterValues("parameterValues")));
             Json.Obj rt = json.getObj("runtime");
             if (!rt.has("runtime")) {
                 throw refused("a runtime given inline (" + rt.getStringOr("_type", "?") + "); name one (runtimePointer)");
@@ -459,8 +459,8 @@ public final class TestDataRoutes {
     }
 
     /** A request's lambda, its names resolved (step D), as every planning entry takes a query. */
-    private static LambdaFunction resolved(Json.Obj lambda) {
-        return (LambdaFunction) com.legend.compiler.NameResolver.resolveQuery(ProtocolReader.lambda(lambda));
+    private static LambdaFunction resolved(LambdaFunction lambda) {
+        return (LambdaFunction) com.legend.compiler.NameResolver.resolveQuery(lambda);
     }
 
     private static com.legend.error.NotImplementedException refused(String what) {

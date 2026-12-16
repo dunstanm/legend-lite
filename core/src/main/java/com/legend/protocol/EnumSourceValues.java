@@ -116,8 +116,9 @@ final class EnumSourceValues {
     }
 
     private static long integer(Node v) {
-        if (v.isNumber() && v.number().isInteger()) {
-            return v.number().longValue();
+        Long n = v.integer();
+        if (n != null) {
+            return n;
         }
         throw Wire.refuseAt("an enum source value that is neither a string nor an integer: " + Wire.abbreviate(v), v);
     }

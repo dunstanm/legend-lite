@@ -30,7 +30,7 @@ final class ConnectionReader {
         String kind = v.type();
         boolean single = "localEngineRuntime".equals(kind);
         if (!single && !"engineRuntime".equals(kind)) {
-            throw Wire.refuse("no reader rule for runtime value _type '" + kind + "'");
+            throw v.refuseHere("no reader rule for runtime value _type '" + kind + "'");
         }
         Arrays arrays = arrays(v);
         SourceInfo inner = v.done(v.span());
@@ -160,7 +160,7 @@ final class ConnectionReader {
         } else if ("ExtractSubQueriesAsCTEsPostProcessor".equals(type)) {
             out = new Protocol.PExtractSubQueriesAsCtesPostProcessor();
         } else {
-            throw Wire.refuse("no reader rule for post-processor _type '" + type + "'");
+            throw p.refuseHere("no reader rule for post-processor _type '" + type + "'");
         }
         return p.done(out);
     }
@@ -173,7 +173,7 @@ final class ConnectionReader {
             return m.done(new Protocol.PSchemaMapper(m.str("from"), m.str("to")));
         }
         if (!"table".equals(type)) {
-            throw Wire.refuse("no reader rule for mapper _type '" + type + "'");
+            throw m.refuseHere("no reader rule for mapper _type '" + type + "'");
         }
         Wire s = m.obj("schema");
         s.constant("_type", "schema");
@@ -261,7 +261,7 @@ final class ConnectionReader {
             out = new Protocol.PAwsStsRole(c.str("roleArn"), c.str("roleSessionName"),
                     awsCredentials(c.take("awsCredentials")), c.span());
         } else {
-            throw Wire.refuse("no reader rule for AWS credentials _type '" + type + "'");
+            throw c.refuseHere("no reader rule for AWS credentials _type '" + type + "'");
         }
         return c.done(out);
     }
@@ -292,16 +292,16 @@ final class ConnectionReader {
         }
         SourceInfo span = s.span();
         String fieldKey = null;
-        for (String k : s.json().fields().keySet()) {
+        for (String k : s.keys()) {
             if (!k.equals("_type") && !k.equals("sourceInformation")) {
                 if (fieldKey != null) {
-                    throw Wire.refuse("a '" + kind + "' secret with two value fields: " + fieldKey + ", " + k);
+                    throw s.refuseHere("a '" + kind + "' secret with two value fields: " + fieldKey + ", " + k);
                 }
                 fieldKey = k;
             }
         }
         if (fieldKey == null) {
-            throw Wire.refuse("a '" + kind + "' secret without its value field");
+            throw s.refuseHere("a '" + kind + "' secret without its value field");
         }
         return s.done(new Protocol.PMongoSecret(kind, fieldKey, s.str(fieldKey), span));
     }

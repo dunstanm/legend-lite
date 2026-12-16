@@ -137,7 +137,7 @@ final class MappingReader {
                     w.span()));
         }
         if (type != null && !"mappingIncludeMapping".equals(type)) {
-            throw Wire.refuse("no reader rule for mapping include _type '" + type + "'");
+            throw w.refuseHere("no reader rule for mapping include _type '" + type + "'");
         }
         String src = w.optStr("sourceDatabasePath");
         String tgt = w.optStr("targetDatabasePath");
@@ -202,7 +202,7 @@ final class MappingReader {
         } else if ("enumSourceValue".equals(type)) {
             out = new Protocol.PEnumSourceValue(w.str("enumeration"), w.str("value"));
         } else {
-            throw Wire.refuse("no reader rule for enum source value _type '" + type + "'");
+            throw w.refuseHere("no reader rule for enum source value _type '" + type + "'");
         }
         return w.done(out);
     }

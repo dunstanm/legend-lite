@@ -97,7 +97,7 @@ final class FunctionTestReader {
         } else if ("equalToRelation".equals(type)) {
             out = new Protocol.PAssertion.EqualToRelation(relationElement(expected), span);
         } else {
-            throw Wire.refuse("no reader rule for function test assertion _type '" + type + "'");
+            throw a.refuseHere("no reader rule for function test assertion _type '" + type + "'");
         }
         return a.done(out);
     }

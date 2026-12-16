@@ -90,9 +90,9 @@ public final class ProtocolReader {
         Wire w = Wire.of(node, "lambda");
         String type = w.type();
         if (!"lambda".equals(type)) {
-            throw Wire.refuse("expected a lambda, got _type '" + type + "'");
+            throw w.refuseHere("expected a lambda, got _type '" + type + "'");
         }
-        return readLambda(w);
+        return w.placing(() -> readLambda(w));
     }
 
     /**
@@ -104,6 +104,28 @@ public final class ProtocolReader {
         return valueSpec(Node.of(json));
     }
 
+    /**
+     * The let a request binds a lambda's parameter with, {@code let name = value;}: what this reader reads of
+     * {@code {"_type":"func","function":"letFunction","parameters":[{"_type":"string","value":name}, value]}}, the
+     * value at {@code at} in a text's index (legend-engine's execute binds each parameter so: the edge's
+     * {@code ExecuteInputs}; until 2026-12-16 it wrote that JSON into the lambda's, and read the lambda then).
+     */
+    public static ValueSpecification let(String name, com.legend.json.JsonTape tape, int at) {
+        return let(name, new Node(tape, at));
+    }
+
+    /** {@link #let(String, com.legend.json.JsonTape, int)}, of a value a caller holds as a tree. */
+    public static ValueSpecification let(String name, Json.Node value) {
+        return let(name, Node.of(value));
+    }
+
+    /** As {@link #func} reads a let with no {@code sourceInformation}: its name a string with no span, its value a
+     *  let's value. */
+    private static ValueSpecification let(String name, Node value) {
+        return new AppliedFunction("letFunction", List.of(new CString(name, null, false),
+                SpecIslandReader.letValue(value, null)), List.of(), null, false, false, false, false, null, null);
+    }
+
     /** {@link #valueSpec(Json.Node)}, of a value in a text's index. */
     static ValueSpecification valueSpec(Node node) {
         if (node.isNull()) {
@@ -113,10 +135,12 @@ public final class ProtocolReader {
         Wire w = Wire.of(node, "value specification");
         String type = w.type();
         if (type != null && OlderSpecReader.isValuesList(w, type)) {
-            return w.done(OlderSpecReader.valuesList(w, type));
+            return w.read(v -> OlderSpecReader.valuesList(v, type));
         }
-        OlderSpecReader.singleValue(w, type);
-        return w.read(SPECS, type, "value specification");
+        return w.placing(() -> {
+            OlderSpecReader.singleValue(w, type);
+            return w.read(SPECS, type, "value specification");
+        });
     }
 
     /** The reader rule for each value-specification {@code _type} on the wire: today's, then the older ones. */

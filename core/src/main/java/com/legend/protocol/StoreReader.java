@@ -138,7 +138,7 @@ final class StoreReader {
         } else if ("processingSnapshotMilestoning".equals(type)) {
             out = new Protocol.PProcessingSnapshotMilestoning(m.str("snapshotDate"), m.span());
         } else {
-            throw Wire.refuse("no reader rule for milestoning _type '" + type + "'");
+            throw m.refuseHere("no reader rule for milestoning _type '" + type + "'");
         }
         return m.done(out);
     }

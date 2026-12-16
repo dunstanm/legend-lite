@@ -325,6 +325,13 @@ class EdgeOnlyMembersTest {
                     "2026-12-16: lite's protocol reader's own entry: a model read from a text's index"),
             Map.entry("com.legend.protocol.ProtocolReader#lambda(com.legend.json.JsonTape, int)",
                     "2026-12-16: lite's protocol reader's own entry: a lambda read from a text's index"),
+            // execute's parameter values bound on the records the reader reads (2026-12-16, PR #322's audit, M4: the
+            // routes read the lambda from the request's index, and each value becomes the let the reader reads it as,
+            // from the index or from a tree the host answers' request holds)
+            Map.entry("com.legend.protocol.ProtocolReader#let(java.lang.String, com.legend.json.JsonTape, int)",
+                    "2026-12-16: lite's protocol reader's own entry: a parameter's value read as its let, from an index"),
+            Map.entry("com.legend.protocol.ProtocolReader#let(java.lang.String, com.legend.json.Json$Node)",
+                    "2026-12-16: lite's protocol reader's own entry: a parameter's value read as its let, from a tree"),
             // (SavedQueries$Refusal#kind: the product reads it again, train 19's host train -- SavedQueries' answer)
             Map.entry("com.legend.queries.SavedQueries$Refusal#operands()",
                     "2026-11-18: lite's saved-query refusal's own facts"),

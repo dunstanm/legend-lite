@@ -8,7 +8,6 @@ import com.legend.parser.PmcdParser;
 import com.legend.parser.SpecParser;
 import com.legend.plan.QueryPlan;
 import com.legend.protocol.ModelComposer;
-import com.legend.protocol.ProtocolReader;
 import com.legend.protocol.PureComposer;
 import com.legend.protocol.spec.LambdaFunction;
 import com.legend.server.LiteV1Api;
@@ -273,7 +272,7 @@ public final class PureV1Routes {
         // the engine answers generatePlan's and execute's compile errors 500 (measured)
         return answer(500, "COMPILATION", () -> {
             EngineRequest indexed = EngineRequest.of(body);
-            Json.Obj request = indexed.json();
+            Json.Obj request = indexed.json("function");
             ModelInput model = indexed.getModel("model");
             LambdaFunction lambda = indexed.getLambda("function");
             // compiled and typed once: the target it names and its plan come off the one typed query
@@ -322,9 +321,9 @@ public final class PureV1Routes {
     public static Answer execute(String body, Runner runner, Models models) {
         return answer(500, "COMPILATION", () -> {
             EngineRequest indexed = EngineRequest.of(body);
-            Json.Obj request = indexed.json();
-            LambdaFunction lambda = ProtocolReader.lambda(
-                    boundParameters(request.getObj("function"), request.getArrOr("parameterValues", null)));
+            Json.Obj request = indexed.json("function", "parameterValues");
+            LambdaFunction lambda = boundParameters(indexed.getLambda("function"),
+                    indexed.getParameterValues("parameterValues"));
             // the model compiled ONCE (leg 8 step 3; a host that holds models answers over the one it holds for the
             // text), and the query typed once, here: the runner plans and runs it
             return indexed.getModel("model").with(models, model -> {
@@ -416,9 +415,9 @@ public final class PureV1Routes {
     public static Answer executeArrow(String body, Runner runner, Models models, LiteV1Api.Response response) {
         Answer run = answer(500, "COMPILATION", () -> {
             EngineRequest indexed = EngineRequest.of(body);
-            Json.Obj request = indexed.json();
-            LambdaFunction lambda = ProtocolReader.lambda(
-                    boundParameters(request.getObj("function"), request.getArrOr("parameterValues", null)));
+            Json.Obj request = indexed.json("function", "parameterValues");
+            LambdaFunction lambda = boundParameters(indexed.getLambda("function"),
+                    indexed.getParameterValues("parameterValues"));
             return indexed.getModel("model").with(models, model -> {
                 com.legend.TypedQuery query = EngineComparisons.query(model, lambda);
                 String runtime = runtimeOf(request, query);

@@ -5,6 +5,7 @@ package com.legend.protocol;
 
 import com.legend.json.Json;
 import com.legend.parser.PmcdParser;
+import com.legend.protocol.spec.ValueSpecification;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -200,6 +201,49 @@ class OnePassReaderTest {
                         + "\"what\":1}],\"parameters\":[]}"));
         // the place of the refused field's value, 1, on the second line
         assertTrue(e.getMessage().endsWith(", at line 2, column 43"), e.getMessage());
+    }
+
+    @Test
+    void aTypeNoRuleReadsIsRefusedAtItsObject() {
+        // the body's second value, of a _type no rule reads: its object, on the third line at column 2
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> ProtocolReader.lambda("{\"_type\":\"lambda\",\"parameters\":[],\n\"body\":[{\"_type\":\"integer\","
+                        + "\"value\":1},\n {\"_type\":\"aNewValue\"}]}"));
+        assertTrue(e.getMessage().contains("no reader rule for value specification _type 'aNewValue'"), e.getMessage());
+        assertTrue(e.getMessage().endsWith(", at line 3, column 2"), e.getMessage());
+    }
+
+    @Test
+    void aRuleCheckingWhatItReadIsRefusedAtItsObject() {
+        // a string the wire never spells (multiLine:false), refused by its rule's own check, which holds no value to
+        // name: the place of the object the rule reads, on the second line at column 9 -- named once
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> ProtocolReader.lambda("{\"_type\":\"lambda\",\"parameters\":[],\n\"body\":[{\"_type\":\"string\","
+                        + "\"value\":\"a\",\"multiLine\":false}]}"));
+        assertTrue(e.getMessage().contains("multiLine:false"), e.getMessage());
+        assertTrue(e.getMessage().endsWith(", at line 2, column 9"), e.getMessage());
+        assertEquals(1, e.getMessage().split(", at line ", -1).length - 1, e.getMessage());
+    }
+
+    /** A request's parameter value is bound as the let the reader reads of
+     *  {@code {"_type":"func","function":"letFunction","parameters":[{"_type":"string","value":name}, value]}} (the
+     *  JSON the edge wrote into the lambda's until 2026-12-16), from a text's index and from a tree alike. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "{\"_type\":\"string\",\"value\":\"EMEA\"}",
+            "{\"_type\":\"integer\",\"value\":5}",
+            "{\"_type\":\"collection\",\"multiplicity\":{\"lowerBound\":1,\"upperBound\":1},\"values\":"
+                    + "[{\"_type\":\"string\",\"value\":\"Alpha\"}]}",
+            "{\"_type\":\"strictDate\",\"value\":\"2026-12-16\"}",
+            "{\"_type\":\"classInstance\",\"type\":\"colSpec\",\"value\":{\"name\":\"a\"}}",
+            "{\"_type\":\"property\",\"property\":\"EMEA\",\"parameters\":[{\"_type\":\"packageableElementPtr\","
+                    + "\"fullPath\":\"my::Region\"}]}"})
+    void aParameterValueIsBoundAsTheLetTheReaderReads(String value) {
+        ValueSpecification read = ProtocolReader.valueSpec(Json.parse("{\"_type\":\"func\",\"function\":\"letFunction\","
+                + "\"parameters\":[{\"_type\":\"string\",\"value\":\"x\"}," + value + "]}"));
+        com.legend.json.JsonTape tape = com.legend.json.JsonTape.of(value, Json.Config.DEFAULT);
+        assertEquals(read, ProtocolReader.let("x", tape, tape.root()));
+        assertEquals(read, ProtocolReader.let("x", Json.parse(value)));
     }
 
     @Test

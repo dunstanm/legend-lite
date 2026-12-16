@@ -155,10 +155,11 @@ final class TailReader {
      */
     private static Protocol.PElasticsearch7Cluster.PEsProperty esProperty(String name, Node node) {
         Wire holder = Wire.of(node, "Elasticsearch property " + name);
-        if (holder.json().fields().size() != 1) {
-            throw Wire.refuse("an Elasticsearch property holder with " + holder.json().fields().size() + " keys");
+        List<String> keys = holder.keys();
+        if (keys.size() != 1) {
+            throw holder.refuseHere("an Elasticsearch property holder with " + keys.size() + " keys");
         }
-        String wireKey = holder.json().fields().keySet().iterator().next();
+        String wireKey = keys.get(0);
         Wire body = holder.obj(wireKey);
         holder.done(body);
         String protocolType = body.str("_pure_protocol_type");
@@ -175,7 +176,7 @@ final class TailReader {
             return null;
         }
         List<Protocol.PElasticsearch7Cluster.PEsProperty> out = new ArrayList<>();
-        for (String child : m.json().fields().keySet()) {
+        for (String child : m.keys()) {
             out.add(esProperty(child, m.take(child)));
         }
         return m.done(out);
@@ -266,7 +267,7 @@ final class TailReader {
                     e.list("elements", TailReader::serviceStoreElement), e.span()));
         }
         if (!"service".equals(type)) {
-            throw Wire.refuse("no reader rule for service store element _type '" + type + "'");
+            throw e.refuseHere("no reader rule for service store element _type '" + type + "'");
         }
         e.emptyArray("security");
         Node body = e.opt("requestBody");

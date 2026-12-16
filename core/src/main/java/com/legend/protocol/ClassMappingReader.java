@@ -52,7 +52,7 @@ final class ClassMappingReader {
         } else if ("functionInstance".equals(type)) {
             out = function(w);
         } else {
-            throw Wire.refuse("no reader rule for a nested class mapping of _type '" + type + "'");
+            throw w.refuseHere("no reader rule for a nested class mapping of _type '" + type + "'");
         }
         return w.done(out);
     }

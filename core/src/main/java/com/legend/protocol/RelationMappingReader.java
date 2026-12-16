@@ -66,7 +66,7 @@ final class RelationMappingReader {
             return w.done(plain(w));
         }
         if (!"relationFunctionEmbeddedPropertyMapping".equals(type)) {
-            throw Wire.refuse("no reader rule for relation property mapping _type '" + type + "'");
+            throw w.refuseHere("no reader rule for relation property mapping _type '" + type + "'");
         }
         Wire p = w.obj("property");
         String owner = p.str("class");

@@ -242,15 +242,14 @@ final class Wire {
         return find(key, false) >= 0;
     }
 
-    /** The object's keys, in the order written (a key written twice, once: at its last place). */
+    /** The object's keys, in the order written; a key written twice, once, at its first place (where a tree's map
+     *  keeps it: its value is still the last written, as {@link #take} reads it). */
     List<String> keys() {
-        List<String> out = new ArrayList<>();
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
         for (int f = obj + 1, end = t.end(obj); f < end; f = t.end(f)) {
-            if (!t.shadowed(f)) {
-                out.add(java.util.Objects.requireNonNull(t.key(f)));
-            }
+            out.add(java.util.Objects.requireNonNull(t.key(f)));
         }
-        return out;
+        return new ArrayList<>(out);
     }
 
     /**

@@ -73,6 +73,10 @@ public final class ModelReader {
 
     private static PureModelContextData read(Node json) {
         Wire w = Wire.of(json, "PureModelContextData");
+        return w.placing(() -> document(w));
+    }
+
+    private static PureModelContextData document(Wire w) {
         w.constant("_type", "data");
         Node serializer = w.opt("serializer");
         Node origin = w.opt("origin");
@@ -130,7 +134,7 @@ public final class ModelReader {
         Wire s = Wire.of(node, "sdlcInfo");
         String kind = s.type();
         if (kind == null || !"pure".equals(kind) && !"alloy".equals(kind) && !"workspace".equals(kind)) {
-            throw Wire.refuse("no reader rule for sdlcInfo _type '" + kind + "'");
+            throw s.refuseHere("no reader rule for sdlcInfo _type '" + kind + "'");
         }
         String version = s.optStr("version");
         Boolean group = "workspace".equals(kind) ? s.optBool("isGroupWorkspace") : null;
@@ -213,7 +217,7 @@ public final class ModelReader {
         String type = s.type();
         boolean importAware = "importAware".equals(type);
         if (!importAware && !"default".equals(type)) {
-            throw Wire.refuse("no reader rule for section _type '" + type + "'");
+            throw s.refuseHere("no reader rule for section _type '" + type + "'");
         }
         List<String> elements = new ArrayList<>();
         for (Node e : s.arrOrEmpty("elements")) {   // the engine's Section starts it empty

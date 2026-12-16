@@ -43,7 +43,7 @@ final class ServiceReader {
                 ownershipKind = "DID";
                 ownershipId = own.str("identifier");
             } else {
-                throw Wire.refuse("no reader rule for service ownership _type '" + type + "'");
+                throw own.refuseHere("no reader rule for service ownership _type '" + type + "'");
             }
             own.done(own);
         }
@@ -85,7 +85,7 @@ final class ServiceReader {
                     e.optStr("executionKey"), e.optList("executionParameters", ServiceReader::multiParameter),
                     e.span()));
         }
-        throw Wire.refuse("no reader rule for service execution _type '" + type + "'");
+        throw e.refuseHere("no reader rule for service execution _type '" + type + "'");
     }
 
     private static Protocol.PKeyedExecution multiParameter(Node node) {
@@ -131,7 +131,7 @@ final class ServiceReader {
             // no _type: the engine's default Runtime subtype is the legacy one (CorePureProtocolExtension)
             return legacyRuntime(r);
         }
-        throw Wire.refuse("no reader rule for an execution runtime _type '" + type + "'");
+        throw r.refuseHere("no reader rule for an execution runtime _type '" + type + "'");
     }
 
     /**
@@ -197,7 +197,7 @@ final class ServiceReader {
                         return s.done(singleParameters(s));
                     })));
         }
-        throw Wire.refuse("no reader rule for execution parameters _type '" + type + "'");
+        throw p.refuseHere("no reader rule for execution parameters _type '" + type + "'");
     }
 
     private static Protocol.PKeyedExecution singleParameters(Wire p) {
@@ -236,7 +236,7 @@ final class ServiceReader {
             return t.done(new Protocol.PLegacyServiceTest("Multi", null, List.of(),
                     t.list("tests", ServiceReader::keyedTest), t.span()));
         }
-        throw Wire.refuse("no reader rule for legacy service test _type '" + type + "'");
+        throw t.refuseHere("no reader rule for legacy service test _type '" + type + "'");
     }
 
     private static Protocol.PLegacyServiceTest.PKeyedLegacyTest keyedTest(Node node) {

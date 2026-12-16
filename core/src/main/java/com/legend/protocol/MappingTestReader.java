@@ -91,7 +91,7 @@ final class MappingTestReader {
             relational = false;
             target = w.str("sourceClass");
         } else {
-            throw Wire.refuse("no reader rule for legacy input data _type '" + type + "'");
+            throw w.refuseHere("no reader rule for legacy input data _type '" + type + "'");
         }
         // an object input older JSON gives no inputType is JSON, as the engine's ObjectInputData starts it
         String inputType = relational ? w.str("inputType") : w.optStr("inputType");

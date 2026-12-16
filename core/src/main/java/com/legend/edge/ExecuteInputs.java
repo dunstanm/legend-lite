@@ -4,11 +4,18 @@
 package com.legend.edge;
 
 import com.legend.json.Json;
+import com.legend.protocol.Multiplicity;
+import com.legend.protocol.ProtocolReader;
+import com.legend.protocol.TypeExpression;
+import com.legend.protocol.spec.LambdaFunction;
+import com.legend.protocol.spec.ValueSpecification;
+import com.legend.protocol.spec.Variable;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * LEGEND-ENGINE'S EXECUTE INPUT, READ AT THE EDGE (B7 of the separation census, 2026-11-17, D's split by content: a
@@ -28,57 +35,77 @@ public final class ExecuteInputs {
      * body, in the lambda's declared order, and the lambda takes no parameters. The database
      * still computes every value; this only rearranges the query's shape. As legend-engine
      * 4.145.0 answers (measured 2026-09-30): a parameter with no value is refused, named with
-     * its type and multiplicity; a value for no parameter of the lambda is ignored.
+     * its type and multiplicity; a value for no parameter of the lambda is ignored, and never
+     * read. {@code values}: each name's let ({@link #parameterValues}, or a request's index's,
+     * {@code EngineRequest.getParameterValues}), read when a parameter takes it. (Until
+     * 2026-12-16 this wrote the lets into the lambda's JSON, which was read then: the request's
+     * lambda went through a tree; now it is read from the request's index, and bound here.)
      */
-    public static Json.Obj boundParameters(Json.Obj function, @com.legend.base.Nullable Json.Arr values) {
-        List<Json.Node> declared = function.has("parameters") ? function.getArr("parameters").items() : List.of();
-        Map<String, Json.Node> byName = new LinkedHashMap<>();
-        if (values != null) {
-            for (Json.Node n : values.items()) {
-                Json.Obj pv = (Json.Obj) n;
-                byName.put(pv.getString("name"), pv.get("value"));
-            }
-        }
-        if (declared.isEmpty() && byName.isEmpty()) {
+    public static LambdaFunction boundParameters(LambdaFunction function,
+            Map<String, Supplier<ValueSpecification>> values) {
+        if (function.parameters().isEmpty() && values.isEmpty()) {
             return function;
         }
-        List<Json.Node> body = new ArrayList<>();
         List<String> missing = new ArrayList<>();
-        for (Json.Node p : declared) {
-            String name = ((Json.Obj) p).getString("name");
-            Json.Node value = byName.remove(name);
-            if (value == null) {
-                missing.add(name + ":" + signature((Json.Obj) p));
-                continue;
+        List<Supplier<ValueSpecification>> lets = new ArrayList<>();
+        for (Variable p : function.parameters()) {
+            Supplier<ValueSpecification> let = values.get(p.name());
+            if (let == null) {
+                missing.add(p.name() + ":" + signature(p));
+            } else {
+                lets.add(let);
             }
-            LinkedHashMap<String, Json.Node> let = new LinkedHashMap<>();
-            let.put("_type", Json.str("func"));
-            let.put("function", Json.str("letFunction"));
-            LinkedHashMap<String, Json.Node> letName = new LinkedHashMap<>();
-            letName.put("_type", Json.str("string"));
-            letName.put("value", Json.str(name));
-            let.put("parameters", new Json.Arr(List.of(new Json.Obj(letName), value)));
-            body.add(new Json.Obj(let));
         }
         if (!missing.isEmpty()) {
             throw new com.legend.error.MissingParameters(missing, null);
         }
-        body.addAll(function.getArr("body").items());
-        LinkedHashMap<String, Json.Node> out = new LinkedHashMap<>(function.fields());
-        out.put("parameters", new Json.Arr(List.of()));
-        out.put("body", new Json.Arr(body));
-        return new Json.Obj(out);
+        List<ValueSpecification> body = new ArrayList<>(lets.size() + function.body().size());
+        for (Supplier<ValueSpecification> let : lets) {
+            body.add(let.get());
+        }
+        body.addAll(function.body());
+        return new LambdaFunction(List.of(), body, function.pos());
     }
 
-    /** A lambda parameter's {@code Type[m]}, as the engine's refusal spells it. */
-    private static String signature(Json.Obj parameter) {
-        Json.Obj raw = parameter.getObj("genericType").getObj("rawType");
-        Json.Obj m = parameter.getObj("multiplicity");
-        long lower = m.getLong("lowerBound");
-        String mult = !m.has("upperBound") || m.get("upperBound") instanceof Json.Null
-                ? (lower == 0 ? "*" : lower + "..*")
-                : lower == m.getLong("upperBound") ? String.valueOf(lower) : lower + ".." + m.getLong("upperBound");
-        return raw.getString("fullPath") + "[" + mult + "]";
+    /** A request's {@code parameterValues} held as a tree ({@code [{name, value}]}; absent or null, none): each name's
+     *  let ({@link ProtocolReader#let(String, Json.Node)}), read when a parameter takes it; a name given twice, its
+     *  last. */
+    public static Map<String, Supplier<ValueSpecification>> parameterValues(@com.legend.base.Nullable Json.Arr values) {
+        Map<String, Supplier<ValueSpecification>> byName = new LinkedHashMap<>();
+        if (values != null) {
+            for (Json.Node n : values.items()) {
+                Json.Obj pv = (Json.Obj) n;
+                String name = pv.getString("name");
+                Json.Node value = pv.get("value");
+                byName.put(name, () -> ProtocolReader.let(name, value));
+            }
+        }
+        return byName;
+    }
+
+    /** A lambda parameter's {@code Type[m]}, as the engine's refusal spells it: its type's path, its multiplicity. */
+    private static String signature(Variable parameter) {
+        TypeExpression type = parameter.type();
+        String path = type instanceof TypeExpression.NameRef n ? n.name()
+                : type instanceof TypeExpression.Generic g ? g.name() : null;
+        if (path == null) {
+            // a type no path names (a relation's, a function's) or none: the engine's refusal names its rawType's path
+            throw new IllegalArgumentException("no value for the parameter " + parameter.name()
+                    + ", whose type has no path to name it by");
+        }
+        String mult;
+        if (parameter.multiplicity() instanceof Multiplicity.Concrete m) {
+            int lower = m.lowerBound();
+            Integer upper = m.upperBound();
+            mult = upper == null ? (lower == 0 ? "*" : lower + "..*")
+                    : lower == upper ? String.valueOf(lower) : lower + ".." + upper;
+        } else if (parameter.multiplicity() instanceof Multiplicity.Parameter m) {
+            mult = m.name();
+        } else {
+            throw new IllegalArgumentException("no value for the parameter " + parameter.name()
+                    + ", which has no multiplicity");
+        }
+        return path + "[" + mult + "]";
     }
 
     /** The runtime of an upstream ExecuteInput (moved from server.LiteV1Api, J40 of the edge audit, 2026-11-18: its

@@ -452,7 +452,7 @@ final class SpecIslandReader {
         if ("string".equals(type) || "integer".equals(type) || "boolean".equals(type) || "float".equals(type)) {
             return ProtocolReader.valueSpec(w.node());
         }
-        throw Wire.refuse("no reader rule for graph-fetch argument _type '" + type + "'");
+        throw w.refuseHere("no reader rule for graph-fetch argument _type '" + type + "'");
     }
 
     // ---------------------------------------------------------------------
@@ -550,7 +550,7 @@ final class SpecIslandReader {
         } else if ("string".equals(type)) {
             out = new PathLiteral.PathArg.StrArg(a.str("value"), start, end);
         } else {
-            throw Wire.refuse("no reader rule for a path argument of _type '" + type + "'");
+            throw a.refuseHere("no reader rule for a path argument of _type '" + type + "'");
         }
         return a.done(out);
     }

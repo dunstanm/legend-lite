@@ -68,7 +68,7 @@ final class DataSpaceReader {
             } else if ("DATASPACE".equals(de.type())) {
                 kind = "DataspaceTestData";
             } else {
-                throw Wire.refuse("no reader rule for a data space test data pointer typed '" + de.type() + "'");
+                throw t.refuseHere("no reader rule for a data space test data pointer typed '" + de.type() + "'");
             }
             SourceInfo span = t.span();
             StoreReader.sameSpan(de.sourceInformation(), span, "data space test data");
@@ -111,7 +111,7 @@ final class DataSpaceReader {
             }
             x.done(path);
         } else {
-            throw Wire.refuse("no reader rule for data space executable _type '" + type + "'");
+            throw e.refuseHere("no reader rule for data space executable _type '" + type + "'");
         }
         Node sample = e.opt("sampleValues");
         return e.done(new Protocol.PDataSpaceExecutable(e.optStr("id"), e.str("title"), e.optStr("description"),
@@ -173,7 +173,7 @@ final class DataSpaceReader {
                     link(s, "faqUrl"), link(s, "supportUrl"), s.optList("emails", DataSpaceReader::email),
                     s.optList("expertise", DataSpaceReader::expertise), s.span());
         } else {
-            throw Wire.refuse("no reader rule for data space support _type '" + type + "'");
+            throw s.refuseHere("no reader rule for data space support _type '" + type + "'");
         }
         return s.done(out);
     }

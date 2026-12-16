@@ -73,12 +73,21 @@ final class Node {
         return tape.kind(at) == JsonTape.TRUE;
     }
 
-    /** A number's value ({@link #isNumber}). */
+    /** A number's value ({@link #isNumber}), read from the text at each call: a caller that asks twice holds it. */
     Json.Num number() {
         return tape.number(at);
     }
 
-    /** An array's items, in order; none for any other value. */
+    /** A whole number's value; null for any other value (read once). */
+    @com.legend.base.Nullable Long integer() {
+        if (!isNumber()) {
+            return null;
+        }
+        Json.Num n = tape.number(at);
+        return n.isInteger() ? n.longValue() : null;
+    }
+
+    /** An array's items, in order, each peeked as {@link #field} peeks (none taken); none for any other value. */
     List<Node> items() {
         List<Node> out = new ArrayList<>();
         if (isArray()) {

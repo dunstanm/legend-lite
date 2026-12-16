@@ -9,10 +9,13 @@ import com.legend.protocol.ModelReader;
 import com.legend.protocol.Protocol;
 import com.legend.protocol.ProtocolReader;
 import com.legend.protocol.spec.LambdaFunction;
+import com.legend.protocol.spec.ValueSpecification;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 /**
  * A LEGEND-ENGINE REQUEST'S BODY, INDEXED ONCE (docs/designs/2026-12-16-pmcd-one-pass-reader.md): the text read in one
@@ -68,12 +71,14 @@ final class EngineRequest {
         return ModelReader.read(tape, tape.root());
     }
 
-    /** The request's fields but its {@code model}, as a tree (built when asked: a route asks once). */
-    Json.Obj json() {
+    /** The request's fields but its {@code model} and those a route reads from the index ({@code read}: its lambda,
+     *  its parameters' values), as a tree of the few small values left (built when asked: a route asks once). */
+    Json.Obj json(String... read) {
         int model = fields.getOrDefault("model", -1);
+        List<String> left = List.of(read);
         LinkedHashMap<String, Json.Node> out = new LinkedHashMap<>();
         fields.forEach((key, f) -> {
-            if (f != model) {
+            if (f != model && !left.contains(key)) {
                 out.put(key, tape.node(f));
             }
         });
@@ -91,6 +96,51 @@ final class EngineRequest {
         return ProtocolReader.lambda(tape, object(key));
     }
 
+    /**
+     * The request's {@code parameterValues} under {@code key} ({@code [{name, value}]}; absent or null, none): each
+     * name's let, read from the index when a parameter of the lambda takes it ({@code ExecuteInputs.boundParameters});
+     * a name given twice, its last. Refused as a tree of them is ({@code ExecuteInputs.parameterValues}): a field
+     * missing in its getter's words.
+     */
+    Map<String, Supplier<ValueSpecification>> getParameterValues(String key) {
+        Map<String, Supplier<ValueSpecification>> byName = new LinkedHashMap<>();
+        Integer f = fields.get(key);
+        if (f == null || tape.kind(f) == JsonTape.NULL) {
+            return byName;
+        }
+        if (tape.kind(f) != JsonTape.ARRAY) {
+            throw new IllegalArgumentException("the request's '" + key + "' is not a JSON array" + at(f));
+        }
+        for (int v = f + 1, end = tape.end(f); v < end; v = tape.end(v)) {
+            if (tape.kind(v) != JsonTape.OBJECT) {
+                throw new IllegalArgumentException("a value of the request's '" + key + "' is not a JSON object" + at(v));
+            }
+            String name = tape.string(need(v, "name", JsonTape.STRING));
+            int value = need(v, "value", -1);
+            byName.put(name, () -> ProtocolReader.let(name, tape, value));
+        }
+        return byName;
+    }
+
+    /** The field {@code key} of the object {@code obj}, of {@code kind} (any, when -1); missing, refused in
+     *  {@code Json.Obj.get}'s words. */
+    private int need(int obj, String key, int kind) {
+        int f = tape.field(obj, key);
+        if (f < 0) {
+            throw new IllegalArgumentException("Missing required field: " + key);
+        }
+        if (kind >= 0 && tape.kind(f) != kind) {
+            throw new IllegalArgumentException("a parameter value's '" + key + "' is not a JSON string" + at(f));
+        }
+        return f;
+    }
+
+    /** {@code ", at line L, column C"}: where {@code v} is in the request's text. */
+    private String at(int v) {
+        String place = tape.place(v);
+        return place == null ? "" : ", at " + place;
+    }
+
     /** The request's field {@code key}, a JSON object; refused, naming it, when missing or another value. */
     private int object(String key) {
         Integer f = fields.get(key);
@@ -99,9 +149,7 @@ final class EngineRequest {
             throw new IllegalArgumentException("Missing required field: " + key);
         }
         if (tape.kind(f) != JsonTape.OBJECT) {
-            String place = tape.place(f);
-            throw new IllegalArgumentException("the request's '" + key + "' is not a JSON object"
-                    + (place == null ? "" : ", at " + place));
+            throw new IllegalArgumentException("the request's '" + key + "' is not a JSON object" + at(f));
         }
         return f;
     }
