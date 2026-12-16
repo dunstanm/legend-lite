@@ -20,6 +20,15 @@ final class PostgresConnector implements DatabaseConnector {
         return DatabaseType.Postgres;
     }
 
+    /** {@inheritDoc} No: pgjdbc answers a column's type name by reading {@code pg_catalog} for a table's column
+     *  (42.7.13: {@code getColumnTypeName} asks {@code isAutoIncrement}, to call an int8 a bigserial; read from
+     *  the driver's classes by the audit of the serving path's phase 5, 2026-12-15, not measured on a server). What
+     *  it reports {@code BIGINT} is an {@code int8} or an {@code oid}, each a signed 64-bit integer's value. */
+    @Override
+    public boolean namesResultTypes() {
+        return false;
+    }
+
     @Override
     public String jdbcProduct() {
         return "PostgreSQL";

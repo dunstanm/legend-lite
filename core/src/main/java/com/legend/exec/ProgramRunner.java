@@ -204,8 +204,9 @@ public final class ProgramRunner {
         }
 
         @Override
-        public void columns(List<ExecutionPlan.Column> columns) throws IOException {
-            sink.columns(columns);
+        public void columns(List<ExecutionPlan.Column> columns,
+                List<com.legend.result.Batch.Unit> units) throws IOException {
+            sink.columns(columns, units);
         }
 
         @Override
@@ -233,7 +234,7 @@ public final class ProgramRunner {
         Map<String, PlanParameters.Checked> checked = PlanRunner.admitSources(
                 PlanParameters.check(program.parameters(), values), nodes, sessions.admitted());
         Shape shape = shapeOf(program, checked);
-        PlanRunner.Held held = new PlanRunner.Held();
+        PlanRunner.Held held = new PlanRunner.Held(capacity);
         ExecutionPlan.Target on = shape.target();
         // the statements the callbacks declared: the one thing the open program reads (P1.2, 2026-11-07, G4: exec runs
         // only the plan's statements -- a statement no callback declared is refused, never read)
@@ -312,7 +313,7 @@ public final class ProgramRunner {
         }
         if (shape.answers()) {
             // every step ran, the result step among them: its rows, held, streamed now its changes have committed
-            PlanRunner.streamHeld(held, sink, capacity);
+            PlanRunner.streamHeld(held, sink);
         }
     }
 
@@ -357,15 +358,15 @@ public final class ProgramRunner {
                 values.putAll(bindings);
             }
             StatementOrigin mark = origin == null ? stepMark : StatementOrigin.under(stepMark, origin);
-            PlanRunner.Held h = new PlanRunner.Held();
+            PlanRunner.Held h = new PlanRunner.Held(com.legend.result.Batcher.DEFAULT_CAPACITY);
             switch (read) {
                 case ExecutionPlan.TdsResult t -> PlanRunner.result(t, values,
                         Statements.marked(rt.on(t.sql()), mark), h);
                 case ExecutionPlan.Keyed k -> PlanRunner.keyedOn(k, values, Statements.marked(rt.on(k.keys()), mark),
-                        PlanRunner.heldSink(h));
+                        h.capacity, PlanRunner.heldSink(h));
                 default -> throw new IllegalStateException("a program's read is a typed or keyed result");
             }
-            PlanRunner.streamHeld(h, sink, com.legend.result.Batcher.DEFAULT_CAPACITY);
+            PlanRunner.streamHeld(h, sink);
         }
 
         @Override
@@ -641,7 +642,8 @@ public final class ProgramRunner {
             case ExecutionPlan.Constant c -> PlanRunner.constant(c, held);
             case ExecutionPlan.Keyed k -> {
                 PlanRunner.keyedOn(k, live, Statements.marked(rt.on(k.keys()),
-                        StatementOrigin.under(mark, StatementOrigin.STATEMENT)), PlanRunner.heldSink(held));
+                        StatementOrigin.under(mark, StatementOrigin.STATEMENT)), held.capacity,
+                        PlanRunner.heldSink(held));
             }
             case ExecutionPlan.Sequence s -> throw new IllegalStateException("a sequence inside a program");
         }

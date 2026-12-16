@@ -204,7 +204,7 @@ class DataSourceServersTest {
         int[] reached = {0};
         com.legend.result.ResultSink counting = new com.legend.result.ResultSink() {
             @Override
-            public void columns(List<ExecutionPlan.Column> columns) {
+            public void columns(List<ExecutionPlan.Column> columns, List<com.legend.result.Batch.Unit> units) {
             }
 
             @Override
@@ -254,7 +254,7 @@ class DataSourceServersTest {
         int[] reached = {0};
         com.legend.result.ResultSink counting = new com.legend.result.ResultSink() {
             @Override
-            public void columns(List<ExecutionPlan.Column> columns) {
+            public void columns(List<ExecutionPlan.Column> columns, List<com.legend.result.Batch.Unit> units) {
             }
 
             @Override

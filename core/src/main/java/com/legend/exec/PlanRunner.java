@@ -188,20 +188,19 @@ public final class PlanRunner {
             case ExecutionPlan.TdsResult tds -> {
                 if (reported(tds)) {
                     // a relation of no declared column: the columns its result reports, read from the real run
-                    Streamed[] streamed = {null};
+                    KeyedStream streamed = new KeyedStream(sink);
                     send(tds.sql(), checked, sessions, (st, statement, bound) ->
-                            st.reportedRows(statement, tds.sql().slots(), bound,
-                                    columns -> streamed[0] = new Streamed(columns, sink, capacity),
-                                    cells -> streamed[0].row(cells)));
-                    Objects.requireNonNull(streamed[0], "the session handed no reported columns").end();
+                            st.reportedBatches(statement, tds.sql().slots(), bound, streamed::columns, capacity,
+                                    streamed));
+                    streamed.end();
                     return;
                 }
-                Streamed streamed = new Streamed(tds.columns(), sink, capacity);
+                Streamed streamed = new Streamed(tds.columns(), sink);
                 send(tds.sql(), checked, sessions, (st, statement, bound) ->
-                        st.rows(statement, tds.sql().slots(), bound, tds.columns(), streamed::row));
+                        st.batches(statement, tds.sql().slots(), bound, tds.columns(), capacity, streamed));
                 streamed.end();
             }
-            case ExecutionPlan.Keyed keyed -> keyed(keyed, checked, sessions, new KeyedStream(sink, capacity));
+            case ExecutionPlan.Keyed keyed -> keyed(keyed, checked, sessions, capacity, new KeyedStream(sink));
             case ExecutionPlan.Sequence sequence -> {
                 // a plan of several steps: exec's one walker (step 9's S8, 2026-11-30), after the product door's own
                 // rules for one
@@ -210,9 +209,9 @@ public final class PlanRunner {
             }
             case ExecutionPlan.Constant constant -> {
                 // a value the program wrote: answered with nothing sent, no session opened
-                Streamed streamed = new Streamed(constant.columns(), sink, capacity);
-                for (List<Object> row : constantRows(constant)) {
-                    streamed.row(row);
+                Streamed streamed = new Streamed(constant.columns(), sink);
+                for (com.legend.result.Batch batch : constantBatches(constant)) {
+                    streamed.batch(batch);
                 }
                 streamed.end();
             }
@@ -240,10 +239,10 @@ public final class PlanRunner {
     }
 
     /** The program's held answer streamed to {@code sink}, once its steps have run (and its changes committed). */
-    static void streamHeld(Held held, ResultSink sink, int capacity) throws IOException {
-        Streamed streamed = new Streamed(held.columns, sink, capacity);
-        for (List<Object> row : held.rows) {
-            streamed.row(row);
+    static void streamHeld(Held held, ResultSink sink) throws IOException {
+        Streamed streamed = new Streamed(held.columns, sink);
+        for (com.legend.result.Batch batch : held.batches) {
+            streamed.batch(batch);
         }
         streamed.end();
     }
@@ -256,8 +255,8 @@ public final class PlanRunner {
             }
 
             @Override
-            public void row(List<Object> cells) {
-                held.rows.add(cells);
+            public void batch(com.legend.result.Batch batch) {
+                held.batches.add(batch);
             }
 
             @Override
@@ -366,77 +365,73 @@ public final class PlanRunner {
                 com.legend.executionplan.DataStores.none(), answered -> { });
     }
 
-    /** A typed answer on its way to a sink: the columns once the statement has answered (its first row, or its
-     *  end), so a statement the database refuses has written nothing to the sink. */
-    private static final class Streamed {
+    /** A typed answer on its way to a sink: the batches are the session's own, handed on as it filled them, the
+     *  columns before the first of them or the end ({@link Batcher}, the sink's one caller: a statement the database
+     *  refuses has written nothing to the sink). */
+    private static final class Streamed implements Statements.Batches {
         private final Batcher batcher;
-        private boolean started;
 
-        Streamed(List<ExecutionPlan.Column> columns, ResultSink sink, int capacity) {
-            this.batcher = new Batcher(columns, sink, capacity);
+        Streamed(List<ExecutionPlan.Column> columns, ResultSink sink) {
+            this.batcher = new Batcher(columns, sink);
         }
 
-        void row(List<Object> cells) throws IOException {
-            if (!started) {
-                started = true;
-                batcher.start();
-            }
-            batcher.row(cells);
+        @Override
+        public void batch(com.legend.result.Batch batch) throws IOException {
+            batcher.batch(batch);
         }
 
         void end() throws IOException {
-            if (!started) {
-                started = true;
-                batcher.start();
-            }
             batcher.end();
         }
     }
 
-    /** A keyed plan's typed rows, streamed: its answered columns (the per-key ones named by the keys) once the keys
-     *  are read, then the body's rows. */
+    /** A typed answer whose columns are known once its statement has answered, streamed: a keyed plan's (the per-key
+     *  ones named by the keys, once the keys are read) and a reported relation's (the columns its result reports),
+     *  then its batches. */
     private static final class KeyedStream implements KeyedSink {
         private final ResultSink sink;
-        private final int capacity;
         private @Nullable Streamed streamed;
 
-        KeyedStream(ResultSink sink, int capacity) {
+        KeyedStream(ResultSink sink) {
             this.sink = sink;
-            this.capacity = capacity;
         }
 
         @Override
         public void columns(List<ExecutionPlan.Column> columns) {
-            streamed = new Streamed(columns, sink, capacity);
+            streamed = new Streamed(columns, sink);
         }
 
         @Override
-        public void row(List<Object> cells) throws IOException {
-            Objects.requireNonNull(streamed, "a keyed row before its columns").row(cells);
+        public void batch(com.legend.result.Batch batch) throws IOException {
+            Objects.requireNonNull(streamed, "a result's batch before its columns").batch(batch);
         }
 
         @Override
         public void end() throws IOException {
-            Objects.requireNonNull(streamed, "a keyed end before its columns").end();
+            Objects.requireNonNull(streamed, "a result's end before its columns").end();
         }
     }
 
     // (collected(Held): a read step's held rows collected whole for the walker's callback -- gone with the collector,
     // step 9's S11, 2026-11-30: the walker streams them to the callback's writer, streamHeld, as it streams the answer)
 
-    /** A plan of several steps' answer, held until its changes have committed: its typed rows. */
+    /** A plan of several steps' answer, held until its changes have committed: its typed rows, as the batches its
+     *  session filled. */
     static final class Held {
+        /** The rows a batch of the answer holds at most. */
+        final int capacity;
         List<ExecutionPlan.Column> columns = List.of();
-        final List<List<Object>> rows = new ArrayList<>();
+        final List<com.legend.result.Batch> batches = new ArrayList<>();
+
+        Held(int capacity) {
+            this.capacity = capacity;
+        }
     }
 
-    // ---- a keyed plan (a dynamic pivot's probe plan, 2026-10-20; docs/PLAN_PATH_PROGRAM_2026_10_17.md §9) ----------
-
-    /** Where a keyed plan's answer goes, once its keys are known: its columns, then each row's cells. */
-    interface KeyedSink {
+    /** Where a keyed plan's answer goes: its columns once the keys are read, then what a session hands of its body's
+     *  rows ({@link Statements.Batches}), then the end. */
+    interface KeyedSink extends Statements.Batches {
         void columns(List<ExecutionPlan.Column> columns) throws IOException;
-
-        void row(List<Object> cells) throws IOException;
 
         void end() throws IOException;
     }
@@ -711,7 +706,12 @@ public final class PlanRunner {
     /** A constant answer's rows into {@code held}. */
     static void constant(ExecutionPlan.Constant c, Held held) {
         held.columns = c.columns();
-        held.rows.addAll(constantRows(c));
+        held.batches.addAll(constantBatches(c));
+    }
+
+    /** A constant answer's rows as the one batch they are; no batch where it has none. */
+    private static List<com.legend.result.Batch> constantBatches(ExecutionPlan.Constant c) {
+        return com.legend.result.Batch.of(c.columns(), constantRows(c), Batcher.DEFAULT_CAPACITY);
     }
 
     /** A constant answer's TEXT cells read back by its column's declared type: a String the text, a Boolean
@@ -752,13 +752,14 @@ public final class PlanRunner {
             Held held) throws IOException {
         PlannedSql statement = t.sql().planned();
         StatementOrigin.sent(st.mark(), statement.text());
+        KeyedSink into = heldSink(held);
         if (reported(t)) {
-            st.reportedRows(statement, t.sql().slots(), valuesOf(t.sql(), values), columns -> held.columns = columns,
-                    held.rows::add);
+            st.reportedBatches(statement, t.sql().slots(), valuesOf(t.sql(), values), into::columns,
+                    held.capacity, into);
             return;
         }
-        held.columns = t.columns();
-        st.rows(statement, t.sql().slots(), valuesOf(t.sql(), values), t.columns(), held.rows::add);
+        into.columns(t.columns());
+        st.batches(statement, t.sql().slots(), valuesOf(t.sql(), values), t.columns(), held.capacity, into);
     }
 
     /** A relation of no declared column: the columns its result reports (a raw grid's, the seam program's S3c). */
@@ -836,12 +837,12 @@ public final class PlanRunner {
      * and every name is the database's.
      */
     private static void keyed(ExecutionPlan.Keyed keyed, Map<String, PlanParameters.Checked> checked,
-            PlanSessions.Source sessions, KeyedSink sink) throws IOException {
+            PlanSessions.Source sessions, int capacity, KeyedSink sink) throws IOException {
         nullTypes(keyed.keys());
         nullTypes(keyed.body());
         try (Sessions.Session session = sessions.open(keyed.keys().target())) {
             Statements st = opened(session, keyed.keys().target(), sessions.mark());
-            st.inSnapshot(keyed.snapshot(), () -> keyedOn(keyed, checked, st, sink));
+            st.inSnapshot(keyed.snapshot(), () -> keyedOn(keyed, checked, st, capacity, sink));
         }
     }
 
@@ -851,7 +852,7 @@ public final class PlanRunner {
      * read as typed rows, the body written for those keys and its rows handed to {@code sink}.
      */
     static void keyedOn(ExecutionPlan.Keyed keyed, Map<String, PlanParameters.Checked> checked,
-            Statements st, KeyedSink sink) throws IOException {
+            Statements st, int capacity, KeyedSink sink) throws IOException {
         int perKey = (int) keyed.outputs().stream().filter(o -> o instanceof ExecutionPlan.Keyed.PerKey).count();
         // each statement's cells read by the names it writes them under (a session reading by name, MongoDB's, needs
         // them; JDBC reads by place): the probe's keyFields, a fixed output's field, a per-key output's
@@ -884,7 +885,11 @@ public final class PlanRunner {
             for (int i = 0; i < probe.slots().size(); i++) {
                 probeValues.add(value(checked, probe, probe.slots().get(i), i + 1));
             }
-            st.rows(probe.planned(), probe.slots(), probeValues, keyColumns, keys::add);
+            st.batches(probe.planned(), probe.slots(), probeValues, keyColumns, Batcher.DEFAULT_CAPACITY, batch -> {
+                for (int r = 0; r < batch.size(); r++) {
+                    keys.add(batch.row(r));
+                }
+            });
         }
         int fixed = keyed.outputs().size() - perKey;
         int columns = fixed + keys.size() * perKey;
@@ -928,13 +933,9 @@ public final class PlanRunner {
         Expanded body = expand(keyed.body(), keys, checked);
         sink.columns(inOrder);
         StatementOrigin.sent(st.mark(), body.statement().text());
-        st.rows(body.statement(), body.slots(), body.values(), read, cells -> {
-            List<Object> placed = new ArrayList<>(Collections.nCopies(columns, null));
-            for (int i = 0; i < columns; i++) {
-                placed.set(place[i], cells.get(i));
-            }
-            sink.row(placed);
-        });
+        // each batch's columns placed, its buffers as the session filled them (no cell copied)
+        st.batches(body.statement(), body.slots(), body.values(), read, capacity,
+                batch -> sink.batch(batch.placed(inOrder, place)));
         sink.end();
     }
 

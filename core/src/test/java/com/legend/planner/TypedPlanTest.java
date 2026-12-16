@@ -142,7 +142,7 @@ class TypedPlanTest {
         try (Connection c = TestBackends.of(type).open()) {
             PlanRunner.stream(plan, Map.of(), PlanSessions.acquired(com.legend.testbackend.TestSessions.over(c), target(plan)), new ResultSink() {
                 @Override
-                public void columns(List<ExecutionPlan.Column> columns) {
+                public void columns(List<ExecutionPlan.Column> columns, List<Batch.Unit> units) {
                     events.add("columns " + columns.stream().map(ExecutionPlan.Column::name).toList());
                 }
 

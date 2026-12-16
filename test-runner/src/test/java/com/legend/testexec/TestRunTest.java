@@ -177,7 +177,7 @@ final class TestRunTest {
         }
 
         @Override
-        public void columns(List<ExecutionPlan.Column> columns) {
+        public void columns(List<ExecutionPlan.Column> columns, List<com.legend.result.Batch.Unit> units) {
             events.add("columns");
             answerColumns = columns;
         }

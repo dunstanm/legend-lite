@@ -2663,7 +2663,7 @@ class BodyRouterParityTest {
         }
 
         @Override
-        public void columns(List<ExecutionPlan.Column> columns) {
+        public void columns(List<ExecutionPlan.Column> columns, List<Batch.Unit> units) {
             for (ExecutionPlan.Column c : columns) {
                 seen.append(c.name()).append(':').append(c.type()).append(c.multiplicity()).append(' ');
             }

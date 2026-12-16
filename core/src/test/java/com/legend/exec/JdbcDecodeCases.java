@@ -54,7 +54,20 @@ final class JdbcDecodeCases {
         try (var run = com.legend.base.RunScope.enter()) {
             st.check(new ExecutionPlan.Target(new ExecutionPlan.Database.Platform(com.legend.planner.ConnectionPlans.type(type), null),
                     List.of(), List.of(), null, com.legend.testbackend.TestBackends.settings(type), null));
-            st.rows(com.legend.testbackend.Unplanned.sql(sql), List.of(), List.of(), columns, out::add);
+            // batches of three rows, so a read of more crosses a batch's end
+            st.batches(com.legend.testbackend.Unplanned.sql(sql), List.of(), List.of(), columns, 3, batch -> {
+                for (int r = 0; r < batch.size(); r++) {
+                    List<Object> cells = new ArrayList<>(batch.row(r));
+                    for (int i = 0; i < cells.size(); i++) {
+                        // a tagged column's cell with its tag: the batch keeps the two apart (TaggedCell)
+                        if (cells.get(i) != null && com.legend.result.RowDecode.slotWord(columns.get(i).slot())
+                                .equals("TAGGED")) {
+                            cells.set(i, new com.legend.result.TaggedCell(batch.tag(r, i), cells.get(i)));
+                        }
+                    }
+                    out.add(cells);
+                }
+            });
         }
         return out;
     }

@@ -55,7 +55,7 @@ final class BigQueryConnector implements DatabaseConnector {
      *  declared scale is the value's own, so the reader pads the digits back, never rounding. */
     @Override
     public DatabaseConnector.Decoding decoding() {
-        return new DatabaseConnector.Decoding(true, true, false, false, true);
+        return new DatabaseConnector.Decoding(true, true, false, false, false, true);
     }
 
     /** {@inheritDoc} 0: not run (the serving path's step 4 ran SQLite's, H2's, PostgreSQL's and MariaDB's drivers:

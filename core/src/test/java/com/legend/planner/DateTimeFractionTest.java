@@ -313,7 +313,8 @@ class DateTimeFractionTest {
                     com.legend.testbackend.TestSessions.over(c), plan.answerSql().target()),
                     new com.legend.result.ResultSink() {
                         @Override
-                        public void columns(List<com.legend.executionplan.ExecutionPlan.Column> columns) {
+                        public void columns(List<com.legend.executionplan.ExecutionPlan.Column> columns,
+                                List<com.legend.result.Batch.Unit> units) {
                         }
 
                         @Override

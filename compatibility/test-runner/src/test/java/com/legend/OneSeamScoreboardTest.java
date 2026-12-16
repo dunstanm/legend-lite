@@ -1662,7 +1662,11 @@ class OneSeamScoreboardTest {
             Map.entry("com.legend.error.ErrorRecord$Words", c(15, 15, 15, 0, 15, 0, 0)),
             // 44 -> 42 (2026-12-06, PlanStyle deleted, the user's "agree on b - lets delete the code"; a shrink): the
             // styled overloads of Execution#run and #runOnProjectDatabases, each a caller of the writer, deleted
-            Map.entry("com.legend.result.ResultSink", c(42, 42, 42, 0, 42, 0, 0)),
+            // 42 -> 38 (2026-12-15, the serving path's phase 5, the one batch; a shrink): the reader a row at a
+            // time is deleted (Statements.Cells, Batcher#row: the plan's 5.4), so exec's readers and the test
+            // runner's host side hand whole batches to Batcher#batch, and a batcher starts itself at its first
+            // batch or its end -- the callers of Batcher#row and of Batcher#start outside HostRows are gone
+            Map.entry("com.legend.result.ResultSink", c(38, 38, 38, 0, 38, 0, 0)),
             // ways in 2 -> 1, both rows (2026-12-12, the serving path's step 2): the edge's own main is deleted, and
             // with it its call of LegendHttpServer.serve; a server is started by the transport's module, whose call
             // of LegendHttpServer.launch is one of the door's named entries (DOOR_ENTRIES; the user, 2026-12-12,
@@ -1692,11 +1696,14 @@ class OneSeamScoreboardTest {
     // at the measured value is no raise; from here each pin moves up only on the user's word
     // 2026-12-06, PlanStyle deleted (the user's "agree on b - lets delete the code"; a shrink): ruled 166 -> 164, raw
     // 320 -> 318, method level 317 -> 315, layer 257 -> 255 -- ResultSink's two callers, the styled Execution overloads
-    static final int RULED_TOTAL = 164;
-    static final int RAW_TOTAL = 318;
-    static final int METHOD_TOTAL = 315;
+    // 2026-12-15, the serving path's phase 5, the one batch (a shrink): ruled 164 -> 160, raw 318 -> 314, method
+    // level 315 -> 311, layer 255 -> 251 -- ResultSink's four callers through Batcher#row and Batcher#start, gone
+    // with the reader a row at a time (the plan's 5.4)
+    static final int RULED_TOTAL = 160;
+    static final int RAW_TOTAL = 314;
+    static final int METHOD_TOTAL = 311;
     static final int COUNTED_TOTAL = 23;
-    static final int LAYER_TOTAL = 255;
+    static final int LAYER_TOTAL = 251;
 
     /** M2's chain ends: every method where a wrapper's chain ends (the raw view), a label in effect. */
     static final Set<String> CHAIN_ENDS = Set.of(
@@ -1732,8 +1739,13 @@ class OneSeamScoreboardTest {
             "com.legend.exec.ProgramRunner$Through#batch",
             "com.legend.exec.ProgramRunner$Through#columns",
             "com.legend.exec.ProgramRunner$Through#end",
+            // Batcher#row -> Batcher#batch (2026-12-15, the serving path's phase 5): the same end under the name
+            // the signed plan gives it -- 5.4 deletes "Batcher's row", and the batcher's one void method that
+            // hands ResultSink.batch is now batch(Batch). One end out, one in, no end added; put to the user
+            // with the phase's PR, as a new end is theirs to rule, and ruled: the user, 2026-12-15, "Everything
+            // else is fine" (the serving path's plan, section 4b, "The batch's guard")
+            "com.legend.result.Batcher#batch",
             "com.legend.result.Batcher#end",
-            "com.legend.result.Batcher#row",
             "com.legend.result.Batcher#start",
             "com.legend.server.LiteV1Api#operate",
             "com.legend.server.LiteV1Api#route",
