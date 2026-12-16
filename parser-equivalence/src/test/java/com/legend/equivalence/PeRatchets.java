@@ -69,7 +69,15 @@ public final class PeRatchets {
             "own_corpus.rejected:src/test/java/com/legend/exec/TimestampUnitDuckDbTest.java 0 -> 1 (2026-12-15, PR #315,"
                     + " the serving path's phase 5, a new test file): its model template, whose connection is a %s the"
                     + " test fills from its backend, which the reference parser cannot read, as TsEwmaFormsTest's; it has"
-                    + " no other element");
+                    + " no other element",
+            "own_corpus.rejected:src/test/java/com/legend/compiler/ExpansionOnDemandTest.java 0 -> 1 (2026-12-16, PR #323,"
+                    + " the normalizer on demand, a new test file): its model template, whose connection's type is a %s"
+                    + " the test fills with the platform's database, which the reference parser cannot read, as"
+                    + " TsEwmaFormsTest's; it has no other element",
+            "own_corpus.rejected:src/test/java/com/legend/normalizer/MappingRecordTest.java 0 -> 1 (2026-12-16, PR #323,"
+                    + " the normalizer on demand, a new test file): its model template, whose property mapping and"
+                    + " association join are %s the test fills per case, which the reference parser cannot read; its"
+                    + " other 6 models match (own_corpus.matched 6)");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

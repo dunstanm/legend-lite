@@ -199,3 +199,47 @@ mode. The legend-engine column comes from 4.145.0's compile through the engine r
    A compiled model is shared only through `HeldModels`, one thread at a time per model, and through the platform and
    library layers. The platform layer holds one mapping (`meta::lite::metamodel::MetamodelMapping`), so those layers
    are expanded whole when built.
+
+## Step 1: the results (2026-12-16, PR #323)
+
+Step 1 is the record (every reference and structure check of the census, in phase E's pre-pass, on every route) and
+the expansion on demand (a legacy mapping's binding table and functions written at the first lookup that needs them).
+The compile route still expands every mapping and types every body; step 2 checks the mappings' code in place instead.
+
+**Same answers.** The five routes answer the benchmark model byte for byte as `main` (`381bd615`, PMCD reader #322
+included) does. Counted with a temporary print in the index (never committed): `lambdaReturnType` and
+`lambdaRelationType` expand no mapping; compile and compile text expand all 55.
+
+**wasm,** the engine module, 10 pairs in one Node process ([scripts/paired.mjs](scripts/paired.mjs)), `main` against
+the branch's final commit:
+
+| Route | `main` | step 1 | ratio | step 1 faster |
+|---|---|---|---|---|
+| lambdaReturnType | 559 ms | 359 ms | 1.58 | 10/10 |
+| lambdaRelationType | 590 ms | 377 ms | 1.52 | 10/10 |
+| compile | 1,414 ms | 1,433 ms | 0.99 | 5/10 |
+| compile text | 1,412 ms | 1,416 ms | 1.00 | 5/10 |
+| jsonToGrammar | 279 ms | 284 ms | 0.98 | 3/10 |
+
+**JVM,** warm medians of two processes each, alternating A B B A (the fastest run of each process in brackets):
+
+| Route | `main` | step 1 |
+|---|---|---|
+| lambdaReturnType | 187, 171 ms (146, 149) | 136, 159 ms (100, 138) |
+| lambdaRelationType | 153, 155 ms (140, 142) | 130, 165 ms (102, 107) |
+| compile | 306, 324 ms (276, 267) | 356, 340 ms (269, 278) |
+| compile text | 373, 375 ms (325, 332) | 385, 380 ms (331, 347) |
+
+The JVM's compile medians swing by 10% between runs here: six more processes gave `main` 304, 301, 292 ms and step 1
+331, 319, 331 ms, with the fastest runs equal (272 to 281 ms against 277 to 278 ms), and a further pair 315 against
+309 ms. On the compile route, step 1 adds the record (about 5% of the route under JFR: the set walks, the association
+ends' injection and the column check) and removes nothing yet, so it stands about level with `main`; the expansion
+reads the record's injected view rather than computing it again (the record's second-largest cost). Phase E alone
+(NormBench's `phases`, 30 rounds): 68 and 90 ms on `main`, 43 and 30 ms with step 1.
+
+**What moved** (the census's predictions, `ERRORS.md`): a model with one of lite's gaps compiles and its class, set or
+association is refused when a query needs it (register S1 amended, S21); an unknown column, and a mapping's table in a
+database the model lacks ("Can't find database"), are refused on every route; an XStore or ModelJoin mapping of an
+undeclared association is refused as "Can't find association" rather than as a gap. In legend-engine's corpus, 12
+source files that lite dropped load now (the reference lane's re-bless,
+`docs/gates/log/2026-12-16-the-reference-lane-re-blessed-the-normalizer-on-demand-step-1.md`).
