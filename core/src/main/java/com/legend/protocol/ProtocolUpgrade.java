@@ -37,7 +37,8 @@ public final class ProtocolUpgrade {
      * it is, shared with {@code node} (the readers only read a tree; a caller that changed the answer's maps would
      * change {@code node}'s), and only the objects and arrays on the way to a converted node are new. (Until 2026-12-15
      * every object and array was built again, a converted node or not: a second copy of a whole model's JSON on each
-     * read, a measured share of reading it in the browser's module.)
+     * read, a measured share of reading it in the browser's module.) A string, number, boolean or null is its own
+     * upgrade, so the walk goes down only into objects and arrays ({@link #within}).
      */
     public static Json.Node upgrade(Json.Node node) {
         if (node instanceof Json.Arr a) {
@@ -45,7 +46,7 @@ public final class ProtocolUpgrade {
             List<Json.Node> changed = null;
             for (int i = 0; i < items.size(); i++) {
                 Json.Node item = items.get(i);
-                Json.Node up = upgrade(item);
+                Json.Node up = within(item);
                 if (changed == null && up != item) {
                     changed = new ArrayList<>(items.size());
                     changed.addAll(items.subList(0, i));
@@ -62,7 +63,7 @@ public final class ProtocolUpgrade {
         LinkedHashMap<String, Json.Node> fields = null;
         for (Map.Entry<String, Json.Node> e : o.fields().entrySet()) {
             Json.Node value = e.getValue();
-            Json.Node up = upgrade(value);
+            Json.Node up = within(value);
             if (up != value) {
                 if (fields == null) {
                     fields = new LinkedHashMap<>(o.fields());
@@ -80,6 +81,12 @@ public final class ProtocolUpgrade {
             return newToFunction(up);
         }
         return up;
+    }
+
+    /** {@link #upgrade} of a value inside an object or an array: a container's upgrade, any other value as it is (no
+     *  converter changes a leaf; the walk was a call for each, most of a model's values being strings). */
+    private static Json.Node within(Json.Node value) {
+        return value instanceof Json.Obj || value instanceof Json.Arr ? upgrade(value) : value;
     }
 
     /** An object: {@link #upgrade} of an object is an object. */
