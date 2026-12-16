@@ -30,7 +30,8 @@ class NameResolutionContractTest {
      * silently and emit SQL against the unimported store. Since the
      * mapping's record checks every column it reads (the normalizer on
      * demand, 2026-12-16), lite rejects it too, naming the unbound
-     * store: a global scan would have bound it, and the column with it. */
+     * store in legend-engine's words ("Can't find database"): a global
+     * scan would have bound it, and the column with it. */
     @Test
     @DisplayName("unimported cross-package store is UNRESOLVABLE (the FqnBug repro): the model is refused, as in Pure")
     void unimportedStoreDoesNotBind() {
@@ -43,7 +44,7 @@ class NameResolutionContractTest {
                 com.legend.error.ModelException.class, () -> Compiler.compileModel(List.of(
                         new Compiler.ModelSource("f1.pure", f1),
                         new Compiler.ModelSource("f2.pure", f2))));
-        assertTrue(refused.getMessage().contains("of database 'myDB', which the model does not declare"),
+        assertTrue(refused.getMessage().contains("Can't find database 'myDB'"),
                 "bare unimported name must not bind via any global scan: " + refused.getMessage());
         // the exact FQN still binds
         String f2Qualified = f2.replace("[myDB]", "[pkg::B::myDB]");

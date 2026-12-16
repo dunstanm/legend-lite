@@ -332,10 +332,8 @@ final class MappingReferences {
                 continue;
             }
             if (c.isEmbedded()) {
-                ClassDefinition oc = model.knowledge().hierarchyClass(owner).orElse(null);
-                if (oc == null) {
-                    throw refused(relationEmbeddedUnknownOwner(c.property(), owner));
-                }
+                ClassDefinition oc = model.knowledge().hierarchyClass(owner)
+                        .orElseThrow(() -> refused(relationEmbeddedUnknownOwner(c.property(), owner)));
                 if (!(model.knowledge().propertyType(oc, c.property()) instanceof TypeExpression.NameRef nr)) {
                     throw refused(relationEmbeddedNonClass(c.property(), owner));
                 }
@@ -430,7 +428,8 @@ final class MappingReferences {
                     case FilterPointer.Cross c -> c.db();
                     case FilterPointer.Local l -> mainDb;
                 };
-                direct = directDb == null ? null : model.findFilter(directDb, d.filter().name()).orElse(null);
+                // a filter the database lacks is refused below, by its name (the miss is the answer here)
+                direct = directDb == null ? null : MissProbe.knownMiss(model.findFilter(directDb, d.filter().name()));
                 if (direct != null) {
                     JoinChainEmission.collectJoinNavigations(direct.condition(), nested);
                 }
@@ -522,10 +521,9 @@ final class MappingReferences {
                 if (hopDb == null) {
                     return;     // no database to look in: the set has no main table, a gap the expansion meets first
                 }
-                DatabaseDefinition.JoinDefinition jd = model.findJoin(hopDb, hop.joinName()).orElse(null);
-                if (jd == null) {
-                    throw refused(joinNotFound(hop.joinName(), hopDb, property, md.qualifiedName()));
-                }
+                String db = hopDb;
+                DatabaseDefinition.JoinDefinition jd = model.findJoin(db, hop.joinName())
+                        .orElseThrow(() -> refused(joinNotFound(hop.joinName(), db, property, md.qualifiedName())));
                 if (exact) {
                     prev = landing(jd.operation(), java.util.Objects.requireNonNull(prev), hopDb, hop.joinName(),
                             property, i);
@@ -609,10 +607,8 @@ final class MappingReferences {
             if (!(oe.fallback() instanceof PropertyMapping.Join fallback)) {
                 return;     // a fallback other than a join: a gap of lite's, where the expansion stops this set
             }
-            ClassDefinition oc = model.knowledge().hierarchyClass(owner).orElse(null);
-            if (oc == null) {
-                throw refused(otherwiseUnknownOwner(oe.propertyName(), owner, md.qualifiedName()));
-            }
+            ClassDefinition oc = model.knowledge().hierarchyClass(owner)
+                    .orElseThrow(() -> refused(otherwiseUnknownOwner(oe.propertyName(), owner, md.qualifiedName())));
             if (!(model.knowledge().propertyType(oc, oe.propertyName()) instanceof TypeExpression.NameRef nr)) {
                 throw refused(otherwiseNonClass(oe.propertyName(), md.qualifiedName()));
             }
@@ -657,10 +653,8 @@ final class MappingReferences {
         /** MappingNormalizer.materializeEmbedded. */
         private void embedded(String property, List<PropertyMapping> subs, String owner,
                 @com.legend.base.Nullable String innerOverride, Set<String> inlineStack) {
-            ClassDefinition oc = MissProbe.knownMiss(model.knowledge().hierarchyClass(owner));
-            if (oc == null) {
-                throw refused(embeddedUnknownOwner(property, owner, md.qualifiedName()));
-            }
+            ClassDefinition oc = model.knowledge().hierarchyClass(owner)
+                    .orElseThrow(() -> refused(embeddedUnknownOwner(property, owner, md.qualifiedName())));
             String inner = innerOverride != null ? innerOverride
                     : model.knowledge().propertyType(oc, property) instanceof TypeExpression.NameRef nr
                             ? nr.name() : null;
@@ -741,11 +735,9 @@ final class MappingReferences {
      * legend-engine's words); then the kind's own steps.
      */
     static void checkAssociation(AssociationMapping am, ResolvedMapping md, ModelBuilder model) {
-        AssociationDefinition ad = AssociationSynthesis.resolveAssociation(model, md, am).orElse(null);
-        if (ad == null) {
-            throw new ModelException(LegendCompileException.Phase.MAPPING, CompileKind.MISSING,
-                    List.of("association", am.associationName()));
-        }
+        AssociationDefinition ad = AssociationSynthesis.resolveAssociation(model, md, am)
+                .orElseThrow(() -> new ModelException(LegendCompileException.Phase.MAPPING, CompileKind.MISSING,
+                        List.of("association", am.associationName())));
         switch (am) {
             case AssociationMapping.Relational rel -> predicate(rel, ad, md, model);
             case AssociationMapping.Cross xs -> {
@@ -894,10 +886,10 @@ final class MappingReferences {
      *  view's row), else the table's, through the database's includes. */
     private static void column(String property, String db, String table, String column, ModelBuilder model,
             String mapping) {
-        DatabaseDefinition.ViewDefinition view = model.findView(db, MappingNormalizer.canonicalTable(table))
-                .orElseGet(MissProbe::miss);
-        if (view != null) {
-            for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
+        java.util.Optional<DatabaseDefinition.ViewDefinition> view =
+                model.findView(db, MappingNormalizer.canonicalTable(table));
+        if (view.isPresent()) {
+            for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc : view.get().columnMappings()) {
                 if (vc.name().equalsIgnoreCase(column)) {
                     return;
                 }
@@ -905,14 +897,15 @@ final class MappingReferences {
             throw unknownColumn("PropertyMapping '" + property + "' reads column '" + column + "', which view '"
                     + table + "' of database '" + db + "' does not declare; mapping=" + mapping);
         }
-        DatabaseDefinition.TableDefinition td = model.knowledge().table(db, table).orElseGet(MissProbe::miss);
-        if (td == null) {
-            throw unknownColumn(model.findDatabase(db).isEmpty()
-                    ? "PropertyMapping '" + property + "' reads table '" + table + "' of database '" + db
-                            + "', which the model does not declare; mapping=" + mapping
-                    : "PropertyMapping '" + property + "' reads column '" + column + "' of table '" + table
-                            + "', which database '" + db + "' does not declare; mapping=" + mapping);
+        if (model.findDatabase(db).isEmpty()) {
+            // the database itself is missing: said so, in legend-engine's words for a mapping's table reference
+            // (HelperRelationalBuilder.getDatabase), as the typer's TableReferenceChecker says it of a body's
+            throw new ModelException(LegendCompileException.Phase.MODEL, CompileKind.MISSING, List.of("database", db));
         }
+        DatabaseDefinition.TableDefinition td = model.knowledge().table(db, table)
+                .orElseThrow(() -> unknownColumn("PropertyMapping '" + property + "' reads column '" + column
+                        + "' of table '" + table + "', which database '" + db + "' does not declare; mapping="
+                        + mapping));
         for (DatabaseDefinition.ColumnDefinition cd : td.columns()) {
             if (cd.name().equals(column)) {
                 return;

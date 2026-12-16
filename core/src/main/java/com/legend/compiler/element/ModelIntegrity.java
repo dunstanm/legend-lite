@@ -74,12 +74,12 @@ final class ModelIntegrity {
         // a mapping waiting for its expansion: each class it maps is a type, as the signature of the function its
         // expansion lifts for the class (`(): <class>[*]`) names it -- checkFunction's own refusal, where the lifted
         // function's check stood before the expansion waited
-        for (String waiting : model.waitingMappings()) {
-            model.findLegacyMapping(waiting).ifPresent(md -> withElement(md.qualifiedName(), () -> {
-                for (com.legend.model.ClassMapping cm : md.classMappings()) {
-                    classifier.classify(com.legend.protocol.TypeExpression.nameRef(cm.className()), List.of());
+        for (com.legend.model.MappingExpansion waiting : model.waitingExpansions()) {
+            withElement(waiting.mappingFqn(), () -> {
+                for (String mapped : waiting.mappedClasses()) {
+                    classifier.classify(com.legend.protocol.TypeExpression.nameRef(mapped), List.of());
                 }
-            }, wallSink));
+            }, wallSink);
         }
         checkDuplicateSignatures(model, wallSink, fresh,
                 prior == null ? java.util.Set.of() : prior.signatureKeys());
@@ -115,9 +115,8 @@ final class ModelIntegrity {
                 () -> checkMapping(md, model, classifier, functions), wallSink));
         // a mapping waiting for its expansion: what checkMapping asks of a compiled one that is not tautological for
         // the functions its expansion lifts -- its includes' stores, and that every type it maps is a class
-        for (String waiting : model.waitingMappings()) {
-            model.findLegacyMapping(waiting).ifPresent(md -> withElement(md.qualifiedName(),
-                    () -> checkWaitingMapping(md, model, classifier), wallSink));
+        for (com.legend.model.MappingExpansion waiting : model.waitingExpansions()) {
+            withElement(waiting.mappingFqn(), () -> checkWaitingMapping(waiting, model, classifier), wallSink);
         }
         // the elements that only NAME others (2026-10-21, ReferenceIntegrityTest): each name is an element of its
         // kind, as legend-engine's compiler resolves them (PureModel.getMapping / getRuntime / getConnection /
@@ -439,18 +438,15 @@ final class ModelIntegrity {
      *  substitutions name stores, and each type it maps is a class (a name that is no type at all was refused with
      *  the functions above), by checkMapping's own words. The binding table's functions, which checkMapping also asks
      *  for, are its expansion's, whose shapes are fixed by construction. */
-    private static void checkWaitingMapping(com.legend.model.LegacyMappingDefinition md, ModelBuilder model,
+    private static void checkWaitingMapping(com.legend.model.MappingExpansion waiting, ModelBuilder model,
             TypeClassifier classifier) {
-        for (com.legend.model.MappingInclude inc : md.includes()) {
-            for (com.legend.model.MappingInclude.StoreSubstitution sub : inc.substitutions()) {
-                requireStore(sub.originalStore(), model);
-                requireStore(sub.replacementStore(), model);
-            }
+        for (String store : waiting.substitutedStores()) {
+            requireStore(store, model);
         }
-        for (com.legend.model.ClassMapping cm : md.classMappings()) {
-            if (!classifier.isClassFqn(cm.className())) {
+        for (String mapped : waiting.mappedClasses()) {
+            if (!classifier.isClassFqn(mapped)) {
                 throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
-                        "mapping '" + md.qualifiedName() + "' binds unknown class '" + cm.className() + "'");
+                        "mapping '" + waiting.mappingFqn() + "' binds unknown class '" + mapped + "'");
             }
         }
     }

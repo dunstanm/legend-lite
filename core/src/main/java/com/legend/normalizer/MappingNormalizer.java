@@ -255,6 +255,8 @@ public final class MappingNormalizer {
         private final java.util.Map<String, ResolvedMapping> resolved;
         private final boolean strict;
         private final @com.legend.base.Nullable SynthesizedNames names;
+        private final List<String> mappedClasses;
+        private final List<String> substitutedStores;
 
         LegacyExpansion(ResolvedMapping pp, ModelBuilder model, java.util.Map<String, String> stores,
                 java.util.Map<String, ResolvedMapping> resolved, boolean strict,
@@ -265,6 +267,19 @@ public final class MappingNormalizer {
             this.resolved = resolved;
             this.strict = strict;
             this.names = names;
+            List<String> classes = new ArrayList<>();
+            for (ClassMapping cm : pp.surface().classMappings()) {
+                classes.add(cm.className());
+            }
+            this.mappedClasses = List.copyOf(classes);
+            List<String> substituted = new ArrayList<>();
+            for (com.legend.model.MappingInclude inc : pp.surface().includes()) {
+                for (com.legend.model.MappingInclude.StoreSubstitution sub : inc.substitutions()) {
+                    substituted.add(sub.originalStore());
+                    substituted.add(sub.replacementStore());
+                }
+            }
+            this.substitutedStores = List.copyOf(substituted);
         }
 
         /** The compiled binding table and the realizing functions, as written. */
@@ -274,6 +289,16 @@ public final class MappingNormalizer {
         @Override
         public String mappingFqn() {
             return pp.qualifiedName();
+        }
+
+        @Override
+        public List<String> mappedClasses() {
+            return mappedClasses;
+        }
+
+        @Override
+        public List<String> substitutedStores() {
+            return substitutedStores;
         }
 
         @Override

@@ -960,6 +960,11 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         return Collections.unmodifiableSet(waiting.keySet());
     }
 
+    /** The expansions still waiting, in element order: the records phase F checks while they wait. */
+    public java.util.Collection<com.legend.model.MappingExpansion> waitingExpansions() {
+        return Collections.unmodifiableCollection(waiting.values());
+    }
+
     /** Run {@code mappingFqn}'s waiting expansion, if it has one; a mapping whose expansion failed raises the
      *  failure again. */
     private void expandIfWaiting(String mappingFqn) {
@@ -976,11 +981,19 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         }
         expandedMappings.add(mappingFqn);
         com.legend.model.MappingExpansion.Expanded e;
+        boolean written = false;
         try {
             e = x.expand();
-        } catch (RuntimeException failure) {
+            written = true;
+        } catch (com.legend.error.NotImplementedException | com.legend.error.LegendCompileException failure) {
+            // a gap of lite's, or a residue's model error: recorded, raised again at every use of the mapping
             failedExpansions.put(mappingFqn, failure);
             throw failure;
+        } finally {
+            if (!written && !failedExpansions.containsKey(mappingFqn)) {
+                // a bug: the mapping waits again, so its next use raises the bug again rather than finding no mapping
+                waiting.put(mappingFqn, x);
+            }
         }
         // registered as the gate registers a compiled mapping and lifted functions: by name, in order; nothing
         // the class knowledge holds changes, so its indexes stay

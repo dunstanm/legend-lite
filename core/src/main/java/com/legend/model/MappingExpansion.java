@@ -26,6 +26,15 @@ public interface MappingExpansion {
     /** The mapping's path. */
     String mappingFqn();
 
+    /** The classes the mapping's sets map, in declaration order: names its record carries, which phase F checks are
+     *  types and classes while the expansion waits (the compiled binding table, which phase F checks of an expanded
+     *  mapping, is not written yet). */
+    List<String> mappedClasses();
+
+    /** The stores its includes substitute, each original and replacement in declaration order, which phase F checks
+     *  are stores while the expansion waits. */
+    List<String> substitutedStores();
+
     /** The mapping expanded: its compiled binding table, and the functions realizing it with their names resolved
      *  (E.6), in the order phase E lifted them. */
     Expanded expand();
