@@ -47,6 +47,7 @@ final class MappingPrePass {
     static Map<String, ResolvedMapping> run(ParsedModel parsed, ModelBuilder model,
             java.util.@com.legend.base.Nullable Map<String, String> wallSink, LiftedViews views) {
         Map<String, ResolvedMapping> pre = new LinkedHashMap<>();
+        Map<String, MappingValidation.Findings> validated = new HashMap<>();
         for (PackageableElement el : parsed.elements()) {
             if (!(el instanceof LegacyMappingDefinition md)) {
                 continue;
@@ -55,36 +56,59 @@ final class MappingPrePass {
                 pre.put(md.qualifiedName(), MappingNormalizer.withElement(
                         md.qualifiedName(), () -> {
                             ResolvedMapping r = prePass(md, model, views);
-                            // VALIDATION before synthesis (step 5), and the
-                            // record's reference and structure checks (the
-                            // normalizer on demand, step 1): the translator
-                            // records every invalid set and association
-                            // mapping; THE DRIVER'S policy (B4) — a strict
-                            // build rejects the first IN ITS ORDER, a module
-                            // build poisons them (a set by id: the record
-                            // survives the construction steps that rebuild the
-                            // sets; an association mapping by position)
-                            MappingValidation.Findings found =
-                                    MappingValidation.run(r, model, pre);
+                            // VALIDATION before synthesis (step 5): the
+                            // translator records every invalid set; THE
+                            // DRIVER'S policy (B4) — a strict build rejects
+                            // the first, a module build poisons them (by set
+                            // id: the record survives the construction steps
+                            // that rebuild the sets)
+                            MappingValidation.Findings found = MappingValidation.run(r, model);
                             if (wallSink == null && found.first() != null) {
                                 throw found.first();
                             }
-                            Map<String, String> reasons = new LinkedHashMap<>();
-                            found.sets().forEach((setId, e) -> reasons.put(setId, String.valueOf(e.getMessage())));
-                            Map<Integer, String> associationReasons = new LinkedHashMap<>();
-                            found.associations().forEach((i, e) ->
-                                    associationReasons.put(i, String.valueOf(e.getMessage())));
-                            return r.withInvalid(reasons, associationReasons);
+                            validated.put(md.qualifiedName(), found);
+                            return r;
                         }));
             } catch (ModelException e) {
-                if (wallSink == null || e.element() == null) {
-                    throw e;
-                }
-                wallSink.putIfAbsent(e.element(),
-                        String.valueOf(e.getMessage()).split("\n")[0]);
+                wall(e, wallSink);
             }
         }
-        return pre;
+        // the record's reference and structure checks (the normalizer on demand, step 1), once EVERY mapping is
+        // pre-passed: they read the closure's mapped classes from the complete pre-passed map, as the expansion's
+        // ledger does, and come after every mapping's own pre-pass error, as the expansion's errors did. A strict
+        // build rejects the first in the record's order; a module build poisons a set by id, an association
+        // mapping by position.
+        Map<String, ResolvedMapping> out = new LinkedHashMap<>();
+        for (Map.Entry<String, ResolvedMapping> entry : pre.entrySet()) {
+            String name = entry.getKey();
+            ResolvedMapping r = entry.getValue();
+            try {
+                out.put(name, MappingNormalizer.withElement(name, () -> {
+                    MappingValidation.Findings found = MappingValidation.record(r, model, pre,
+                            java.util.Objects.requireNonNull(validated.get(name)));
+                    if (wallSink == null && found.first() != null) {
+                        throw found.first();
+                    }
+                    Map<String, String> reasons = new LinkedHashMap<>();
+                    found.sets().forEach((setId, e) -> reasons.put(setId, String.valueOf(e.getMessage())));
+                    Map<Integer, String> associationReasons = new LinkedHashMap<>();
+                    found.associations().forEach((i, e) ->
+                            associationReasons.put(i, String.valueOf(e.getMessage())));
+                    return r.withInvalid(reasons, associationReasons);
+                }));
+            } catch (ModelException e) {
+                wall(e, wallSink);
+            }
+        }
+        return out;
+    }
+
+    /** A mapping's own error: walled under a tolerant build, thrown under a strict one. */
+    private static void wall(ModelException e, java.util.@com.legend.base.Nullable Map<String, String> wallSink) {
+        if (wallSink == null || e.element() == null) {
+            throw e;
+        }
+        wallSink.putIfAbsent(e.element(), String.valueOf(e.getMessage()).split("\n")[0]);
     }
 
     private static ResolvedMapping prePass(LegacyMappingDefinition authored, ModelBuilder model,

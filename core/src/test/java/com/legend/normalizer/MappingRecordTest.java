@@ -88,6 +88,29 @@ class MappingRecordTest {
     }
 
     @Test
+    @DisplayName("the record runs once every mapping is pre-passed: an include's own error is rejected first")
+    void includedMappingsOwnErrorFirst() {
+        // the including mapping first: its record reads the include closure, whose association mapping names an
+        // association the model lacks; the include's pre-pass refuses that, before any mapping's record
+        String text = """
+                Class w::C { x: Integer[1]; }
+                Class w::D { y: Integer[1]; }
+                ###Relational
+                Database w::DB ( Table T (X INTEGER) Table U (Y INTEGER) Join J (T.X = U.Y) )
+                ###Mapping
+                Mapping w::M ( include w::I  w::C : Relational { ~mainTable [w::DB] T x: [w::DB] T.X } )
+                Mapping w::I (
+                  w::D : Relational { ~mainTable [w::DB] U y: [w::DB] U.Y }
+                  w::NoAssoc : Relational { AssociationMapping ( c: [w::DB]@J, d: [w::DB]@J ) }
+                )
+                """;
+        ModelException strict = assertThrows(ModelException.class, () -> Compiler.compileModel(text));
+        assertEquals(LegendCompileException.Phase.MAPPING, strict.phase());
+        assertEquals("w::I", strict.element());
+        assertTrue(strict.getMessage().contains("Can't find association 'w::NoAssoc'"), strict.getMessage());
+    }
+
+    @Test
     @DisplayName("an XStore association mapping of an undeclared association is the model's error, not a gap")
     void undeclaredXStoreAssociation() {
         String text = """

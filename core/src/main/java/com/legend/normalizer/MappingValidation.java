@@ -31,11 +31,11 @@ import java.util.Set;
  * roadmap gaps ({@code NotImplementedException}) are not validation:
  * they stay per-set poisons in both builds.
  *
- * <p>The record (the normalizer on demand, step 1, 2026-12-16): after these, the reference and structure checks the
- * expansion raised from inside ({@link MappingReferences}), over the sets the expansion synthesizes in its order,
- * then over the association mappings, then every column the sets' property mappings read. A set's first reason
- * wins; a strict build rejects the first in that order (these checks, the record's, the associations', the
- * columns').
+ * <p>The record (the normalizer on demand, step 1, 2026-12-16; {@link #record}): once every mapping is pre-passed
+ * and validated, the reference and structure checks the expansion raised from inside ({@link MappingReferences}),
+ * over the sets the expansion synthesizes in its order, then over the association mappings, then every column the
+ * sets' property mappings read. A set's first reason wins (these checks' before the record's); a strict build
+ * rejects the first in that order (the sets', the associations', the columns').
  */
 final class MappingValidation {
 
@@ -56,10 +56,8 @@ final class MappingValidation {
      * verdict there (audit 2026-09-15 P0-1, proven by probe); declaration
      * order makes "a strict build rejects the first" a stable statement
      * (P0-2). Mapping-level errors (duplicate ids) still throw: they are the
-     * mapping's, not a set's. {@code prePassed}: the mappings pre-passed so
-     * far, whose records say which classes the closure maps (the ledger's
-     * fact, {@link MappingLedger#mappedInClosure}). */
-    static Findings run(ResolvedMapping r, ModelBuilder model, Map<String, ResolvedMapping> prePassed) {
+     * mapping's, not a set's. */
+    static Findings run(ResolvedMapping r, ModelBuilder model) {
         LegacyMappingDefinition md = r.raw();
         // MAPPING-level errors the engine's compiler raises (R5): a class
         // mapping id taken by two distinct sets across the include closure,
@@ -87,11 +85,25 @@ final class MappingValidation {
                     default -> { }
                 }
             } catch (ModelException e) {
-                record(invalid, ResolvedMapping.idOf(cm), e, inOrder);
+                keepFirst(invalid, ResolvedMapping.idOf(cm), e, inOrder);
             }
         }
-        // the record: the sets the expansion synthesizes (the association ends injected, included sets hoisted
-        // with them), each as the expansion would meet it; a set already invalid keeps its first reason
+        return new Findings(invalid, Map.of(), inOrder.isEmpty() ? null : inOrder.get(0));
+    }
+
+    /**
+     * The record of {@code r} (the normalizer on demand, step 1), once EVERY mapping is pre-passed and validated
+     * ({@code validated}: {@link #run}'s findings for {@code r}): the sets the expansion synthesizes (the association
+     * ends injected, included sets hoisted with them), each as the expansion would meet it, a set already invalid
+     * keeping its first reason; then the association mappings by position; then the columns. {@code prePassed}:
+     * every mapping's pre-passed record, which say which classes the closure maps as the expansion's ledger reads
+     * them ({@link MappingLedger#mappedInClosure}). The findings carry {@code validated}'s sets; their first is the
+     * record's own.
+     */
+    static Findings record(ResolvedMapping r, ModelBuilder model, Map<String, ResolvedMapping> prePassed,
+            Findings validated) {
+        Map<String, ModelException> invalid = new LinkedHashMap<>(validated.sets());
+        List<ModelException> inOrder = new ArrayList<>();
         ResolvedMapping view = MappingReferences.expansionView(r, model);
         Set<String> mapped = MappingLedger.mappedInClosure(r, prePassed);
         Map<String, Integer> setsPerClass = new HashMap<>();
@@ -105,7 +117,7 @@ final class MappingValidation {
             try {
                 MappingReferences.checkSet(cm, view, model, mapped, aggregateViews(cm, setsPerClass));
             } catch (ModelException e) {
-                record(invalid, ResolvedMapping.idOf(cm), e, inOrder);
+                keepFirst(invalid, ResolvedMapping.idOf(cm), e, inOrder);
             }
         }
         // the association mappings, by position (MappingNormalizer.normalizeMapping's association loop)
@@ -127,14 +139,14 @@ final class MappingValidation {
             try {
                 MappingReferences.checkColumns(cm, model, view.qualifiedName(), aggregateViews(cm, setsPerClass));
             } catch (ModelException e) {
-                record(invalid, ResolvedMapping.idOf(cm), e, inOrder);
+                keepFirst(invalid, ResolvedMapping.idOf(cm), e, inOrder);
             }
         }
         return new Findings(invalid, invalidAssociations, inOrder.isEmpty() ? null : inOrder.get(0));
     }
 
     /** A set's first reason, kept; the order a strict build rejects in. */
-    private static void record(Map<String, ModelException> invalid, String setId, ModelException e,
+    private static void keepFirst(Map<String, ModelException> invalid, String setId, ModelException e,
             List<ModelException> inOrder) {
         if (invalid.putIfAbsent(setId, e) == null) {
             inOrder.add(e);
