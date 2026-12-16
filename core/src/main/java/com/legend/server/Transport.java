@@ -11,7 +11,8 @@ import java.util.List;
 /**
  * WHAT CARRIES THE SERVER'S REQUESTS (the serving path's step 0, docs/designs/2026-12-11-serving-path.md, signed off
  * by the user 2026-12-12): it listens on a port, hands each request to the server's routes as an {@link Exchange} on a
- * thread of its own, and sends what the routes write. The routes name no transport, and neither does the core: the
+ * thread of its own, whose stack is {@link #STACK} at least, and sends what the routes write. The routes name no
+ * transport, and neither does the core: the
  * server is made with a {@link Binder} and calls only this. The one transport is Jetty's core, in a module of its own
  * ({@code com.legend.server.jetty}, the design's step 2, 2026-12-12), which holds the shipped server's {@code main}
  * and hands the server its {@link Maker}; until step 2 it was the JDK's own HTTP server, inside the core.
@@ -23,6 +24,16 @@ import java.util.List;
  * limit) are its own answers; no route sees those requests.
  */
 public interface Transport {
+
+    /**
+     * THE STACK OF A THREAD THAT RUNS A ROUTE, in bytes (2026-12-16; the user, the same day: "on the JVM, run the
+     * reader and the typer on a large-stack thread"). The readers, the typer and the planner each go one call deeper
+     * for every level of a request's nesting, which the readers bound: a request's JSON at 4096 levels, a lambda of
+     * about 2,000 calls nested in one another. Typed at that depth, and typed and planned, a lambda took 4 to 8 MiB of
+     * stack, measured; a thread of the JVM's own default, 1 MiB, ran out at about 600 nested calls. This is twice the
+     * most measured. The space is reserved, not taken: a thread's stack takes memory only as deep as it has run.
+     */
+    static final long STACK = 16L << 20;
 
     /** Requests are taken from now on. */
     void start();

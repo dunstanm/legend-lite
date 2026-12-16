@@ -154,10 +154,25 @@ public final class ProtocolReader {
             c.nul();
             return new PackageableElementPtr("::");
         }
+        int start = c.offset();
         Fields f = Fields.open(c, "value specification");
-        // its table read here, not through valueSpec(f, type): a stack frame fewer a level of nesting (PR #322's second
-        // audit, S1)
-        return f.read(SPECS, f.type(), "value specification");
+        String type = f.type();
+        if (!"func".equals(type)) {
+            // its table read here, not through valueSpec(f, type): a stack frame fewer a level of nesting (PR #322's
+            // second audit, S1)
+            return f.read(SPECS, type, "value specification");
+        }
+        // A FUNC, READ BY ITS RULE DIRECTLY: every chain of calls nests through funcs, so each level of a deep query
+        // takes this method's frame and func's alone, where the table's read, the rule's one-value wrapper and their
+        // two lambdas took six more frames, and a module in a browser, whose stack is the browser's, read half as deep
+        // as main's reader did (2026-12-16). What the table's read does, done here: one value's multiplicity
+        // (Fields.oneValue), and a refusal raised with no place given this object's (Fields.read).
+        f.oneValue("func");
+        try {
+            return func(f);
+        } catch (Refusal r) {
+            throw r.at(c, start);
+        }
     }
 
     /** The value specification {@code f}, of {@code _type} {@code type}, read by its type's rule. */
@@ -368,12 +383,22 @@ public final class ProtocolReader {
                 case "fControl" -> fControl = f.str();
                 case "function" -> function = f.str();
                 case "parameters" -> {
-                    if (function != null) {
+                    if (function == null) {
+                        held = f.hold();
+                        args = null;
+                    } else if (AppliedFunction.NEW.equals(function) || "letFunction".equals(function)) {
                         args = args(f, function);
                         held = Fields.NONE;
                     } else {
-                        held = f.hold();
-                        args = null;
+                        // a plain call's parameters read here, not through args: a stack frame fewer a level of
+                        // nesting (valueSpec's func)
+                        JsonCursor a = f.array();
+                        List<ValueSpecification> params = new ArrayList<>(4);
+                        while (a.nextItem()) {
+                            params.add(valueSpec(a));
+                        }
+                        args = plain(params);
+                        held = Fields.NONE;
                     }
                 }
                 case "sourceInformation" -> pos = f.span();
