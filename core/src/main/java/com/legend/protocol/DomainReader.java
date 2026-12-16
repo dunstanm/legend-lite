@@ -3,7 +3,6 @@
 
 package com.legend.protocol;
 
-import com.legend.json.Json;
 import com.legend.protocol.Protocol.PStereotype;
 import com.legend.protocol.Protocol.PTaggedValue;
 import com.legend.protocol.spec.ValueSpecification;
@@ -57,9 +56,9 @@ final class DomainReader {
     }
 
     /** {@code {"value":..}}, or the older bare name ({@code ProfileStereotype}/{@code ProfileTag}'s string creator). */
-    private static Protocol.PProfileEntry profileEntry(Json.Node node) {
-        if (node instanceof Json.Str name) {
-            return new Protocol.PProfileEntry(name.value(), null);
+    private static Protocol.PProfileEntry profileEntry(Node node) {
+        if (node.isString()) {
+            return new Protocol.PProfileEntry(node.string(), null);
         }
         Wire e = Wire.of(node, "profile entry");
         return e.done(new Protocol.PProfileEntry(e.str("value"), e.span()));
@@ -71,7 +70,7 @@ final class DomainReader {
                 stereotypes(w), taggedValues(w), w.span());
     }
 
-    private static Protocol.PEnumValue enumValue(Json.Node node) {
+    private static Protocol.PEnumValue enumValue(Node node) {
         Wire v = Wire.of(node, "enum value");
         return v.done(new Protocol.PEnumValue(v.str("value"), stereotypes(v), taggedValues(v), v.span()));
     }
@@ -92,7 +91,7 @@ final class DomainReader {
      */
     private static TypeExpression typeOrName(Wire w, String key, String older,
             @com.legend.base.Nullable String olderSpan) {
-        Json.Node gt = w.opt(key);
+        Node gt = w.opt(key);
         String name = w.optStr(older);
         if (name == null) {
             if (gt == null) {
@@ -113,18 +112,14 @@ final class DomainReader {
      * kept. Where the engine ignores the whole declaration ({@code typeIgnored}) any type and multiplicity pass; an
      * untyped {@code $this} must say {@code [1]} if it says anything (a typed one the engine would declare: refused).
      */
-    static void engineBound(Json.Node node, String where, String bound, boolean typeIgnored) {
+    static void engineBound(Node node, String where, String bound, boolean typeIgnored) {
         Wire v = Wire.of(node, where + " parameter");
         v.constant("_type", "var");
         v.constant("name", bound);
-        Json.Node type = v.opt("genericType");
-        if (type != null) {
-            if (!typeIgnored) {
-                throw Wire.refuse(where + "'s $" + bound + " declared with a type: the engine would use it");
-            }
-            ProtocolReader.genericType(type);
+        if (ProtocolReader.varType(v) != null && !typeIgnored) {
+            throw Wire.refuse(where + "'s $" + bound + " declared with a type: the engine would use it");
         }
-        Json.Node m = v.opt("multiplicity");
+        Node m = v.opt("multiplicity");
         if (m != null) {
             Multiplicity read = ProtocolReader.multiplicity(m);
             if (!typeIgnored && !read.equals(new Multiplicity.Concrete(1, 1))) {
@@ -173,12 +168,12 @@ final class DomainReader {
 
     /** {@code _type:"measure"}: units with a span-less arrow-lambda conversion. */
     static Protocol.Element measure(Wire w) {
-        Json.Node canonical = w.opt("canonicalUnit");
+        Node canonical = w.opt("canonicalUnit");
         return new Protocol.PMeasure(w.str("package"), w.str("name"), canonical == null ? null : unit(canonical),
                 w.list("nonCanonicalUnits", DomainReader::unit), w.span());
     }
 
-    private static Protocol.PUnit unit(Json.Node node) {
+    private static Protocol.PUnit unit(Node node) {
         Wire u = Wire.of(node, "unit");
         String param = null;
         ValueSpecification body = null;
@@ -186,7 +181,7 @@ final class DomainReader {
         if (fn != null) {
             fn.constant("_type", "lambda");
             List<ValueSpecification> statements = fn.list("body", ProtocolReader::valueSpec);
-            List<Json.Node> params = fn.arr("parameters");
+            List<Node> params = fn.arr("parameters");
             fn.done(params);
             if (statements.size() != 1 || params.size() != 1) {
                 throw Wire.refuse("a unit conversion is one parameter and one statement");
@@ -208,11 +203,11 @@ final class DomainReader {
      * {@code type} with its span in {@code propertyTypeSourceInformation}, and may write the default value as a JSON
      * {@code null}: none ({@code Property.PropertyDeserializer}).
      */
-    static Protocol.PProperty property(Json.Node node) {
+    static Protocol.PProperty property(Node node) {
         Wire p = Wire.of(node, "property");
         Protocol.PDefaultValue dv = null;
-        Json.Node dvNode = p.opt("defaultValue");
-        if (dvNode != null && !(dvNode instanceof Json.Null)) {
+        Node dvNode = p.opt("defaultValue");
+        if (dvNode != null && !dvNode.isNull()) {
             Wire d = Wire.of(dvNode, "property.defaultValue");
             dv = d.done(new Protocol.PDefaultValue(ProtocolReader.valueSpec(d.take("value")), d.span()));
         }
@@ -227,15 +222,14 @@ final class DomainReader {
      * declares the receiver as a leading {@code this} parameter, which the engine's compiler removes before it reads
      * the rest ({@code HelperModelBuilder}: "this" first is dropped): read without it.
      */
-    static DerivedPropertyDefinition qualifiedProperty(Json.Node node) {
+    static DerivedPropertyDefinition qualifiedProperty(Node node) {
         Wire q = Wire.of(node, "qualified property");
-        List<Json.Node> params = new java.util.ArrayList<>(q.arrOrEmpty("parameters"));
-        if (!params.isEmpty() && params.get(0) instanceof Json.Obj first && "var".equals(first.getStringOr("_type", null))
-                && "this".equals(first.getStringOr("name", null))) {
+        List<Node> params = new java.util.ArrayList<>(q.arrOrEmpty("parameters"));
+        if (!params.isEmpty() && "var".equals(params.get(0).type()) && "this".equals(params.get(0).string("name"))) {
             engineBound(params.remove(0), "qualified property", "this", true);
         }
         List<ParameterDefinition> declared = new java.util.ArrayList<>(params.size());
-        for (Json.Node p : params) {
+        for (Node p : params) {
             declared.add(parameter(p));
         }
         return q.done(new DerivedPropertyDefinition(q.str("name"), declared,
@@ -246,10 +240,10 @@ final class DomainReader {
     }
 
     /** A typed parameter: {@code {"_type":"var","genericType":..,"multiplicity":..,"name":..,"sourceInformation":..}}. */
-    static ParameterDefinition parameter(Json.Node node) {
+    static ParameterDefinition parameter(Node node) {
         Wire v = Wire.of(node, "parameter");
         v.constant("_type", "var");
-        return v.done(new ParameterDefinition(v.str("name"), ProtocolReader.genericType(v.take("genericType")),
+        return v.done(new ParameterDefinition(v.str("name"), ProtocolReader.varTypeOf(v),
                 ProtocolReader.multiplicity(v.take("multiplicity")), v.span()));
     }
 
@@ -257,10 +251,10 @@ final class DomainReader {
      * A class constraint: the predicate (and the {@code ~message}) wrapped in the engine's lambda whose
      * synthesised {@code $this} parameter carries {@code [1]} and no span.
      */
-    static ConstraintDefinition constraint(Json.Node node) {
+    static ConstraintDefinition constraint(Node node) {
         Wire c = Wire.of(node, "constraint");
         List<ValueSpecification> body = thisLambda(c.take("functionDefinition"));
-        Json.Node msg = c.opt("messageFunction");
+        Node msg = c.opt("messageFunction");
         ValueSpecification message = null;
         if (msg != null) {
             List<ValueSpecification> m = thisLambda(msg);
@@ -276,10 +270,10 @@ final class DomainReader {
     /** A function's condition: its predicate's lambda over {@code parameters} (by name, in order) or over none, its
      *  message's over none (legend-pure's transfer removes them) -- never over a {@code $this} (2026-10-21, the
      *  independent audit: a class constraint's lambda was read here, and legend-pure's own refused). */
-    private static ConstraintDefinition condition(Json.Node node, List<String> parameters) {
+    private static ConstraintDefinition condition(Node node, List<String> parameters) {
         Wire c = Wire.of(node, "function constraint");
         List<ValueSpecification> body = conditionLambda(c.take("functionDefinition"), parameters);
-        Json.Node msg = c.opt("messageFunction");
+        Node msg = c.opt("messageFunction");
         ValueSpecification message = null;
         if (msg != null) {
             List<ValueSpecification> m = conditionLambda(msg, List.of());
@@ -292,11 +286,11 @@ final class DomainReader {
                 c.optStr("enforcementLevel"), c.optStr("externalId"), c.optStr("owner"), c.span()));
     }
 
-    private static List<ValueSpecification> conditionLambda(Json.Node node, List<String> parameters) {
+    private static List<ValueSpecification> conditionLambda(Node node, List<String> parameters) {
         Wire l = Wire.of(node, "function constraint lambda");
         l.constant("_type", "lambda");
         List<ValueSpecification> body = l.list("body", ProtocolReader::valueSpec);
-        List<Json.Node> written = l.arrOrEmpty("parameters");
+        List<Node> written = l.arrOrEmpty("parameters");
         if (written.isEmpty()) {
             return l.done(body);
         }
@@ -308,19 +302,19 @@ final class DomainReader {
             Wire p = Wire.of(written.get(i), "function constraint parameter");
             p.constant("_type", "var");
             p.constant("name", parameters.get(i));
-            // the types are the function's own: the lambda's are read as written, never trusted over them
-            p.take("genericType");
+            // the types are the function's own: the lambda's are taken as written, never trusted over them
+            ProtocolReader.varTypeUnread(p);
             p.take("multiplicity");
             p.done(parameters.get(i));
         }
         return l.done(body);
     }
 
-    private static List<ValueSpecification> thisLambda(Json.Node node) {
+    private static List<ValueSpecification> thisLambda(Node node) {
         Wire l = Wire.of(node, "constraint lambda");
         l.constant("_type", "lambda");
         List<ValueSpecification> body = l.list("body", ProtocolReader::valueSpec);
-        List<Json.Node> params = l.arrOrEmpty("parameters");
+        List<Node> params = l.arrOrEmpty("parameters");
         if (params.isEmpty()) {
             // older JSON declares no $this: the engine binds it from the class either way
             // (HelperModelBuilder.processConstraints compiles the lambda in the class's context)
@@ -334,7 +328,7 @@ final class DomainReader {
         p.constant("name", "this");
         // older JSON (the engine's Pure-side serializer) leaves the multiplicity out: the engine compiles the
         // class's own $this, [1], either way (ValueSpecificationBuilder.visit(Variable) declares only a typed one)
-        Json.Node written = p.opt("multiplicity");
+        Node written = p.opt("multiplicity");
         Multiplicity m = written == null ? new Multiplicity.Concrete(1, 1) : ProtocolReader.multiplicity(written);
         if (!m.equals(new Multiplicity.Concrete(1, 1))) {
             throw Wire.refuse("a constraint $this of multiplicity " + m);
@@ -348,9 +342,9 @@ final class DomainReader {
      * writes the bare path ({@code PackageableElementPointer}'s string creator), or the object without its type: the
      * same super type, written back with its type.
      */
-    private static Protocol.PSuperType superType(Json.Node node) {
-        if (node instanceof Json.Str path) {
-            return new Protocol.PSuperType(new TypeExpression.NameRef(path.value(), null), null);
+    private static Protocol.PSuperType superType(Node node) {
+        if (node.isString()) {
+            return new Protocol.PSuperType(new TypeExpression.NameRef(node.string(), null), null);
         }
         Wire s = Wire.of(node, "super type");
         String type = s.optStr("type");
@@ -365,20 +359,20 @@ final class DomainReader {
     // Annotations and pointers (every family)
     // ---------------------------------------------------------------------
 
-    static PStereotype stereotype(Json.Node node) {
+    static PStereotype stereotype(Node node) {
         Wire s = Wire.of(node, "stereotype");
         return s.done(new PStereotype(s.str("profile"), s.str("value"), s.span("profileSourceInformation"),
                 s.span()));
     }
 
     /** A tagged value: a bare string, or the {@code multiLine} string object a {@code '''} block writes. */
-    static PTaggedValue taggedValue(Json.Node node) {
+    static PTaggedValue taggedValue(Node node) {
         Wire t = Wire.of(node, "tagged value");
         Wire tag = t.obj("tag");
         Protocol.PTag ptag = tag.done(new Protocol.PTag(tag.str("profile"), tag.str("value"),
                 tag.span("profileSourceInformation"), tag.span()));
-        Json.Node v = t.take("value");
-        if (v instanceof Json.Obj) {
+        Node v = t.take("value");
+        if (v.isObject()) {
             Wire s = Wire.of(v, "tagged value string");
             s.constant("_type", "string");
             s.constant("multiLine", true);
@@ -388,7 +382,7 @@ final class DomainReader {
     }
 
     /** A typed packageable-element pointer {@code {"path":..,"sourceInformation":..,"type":..}}. */
-    static Protocol.PPointer pointer(Json.Node node) {
+    static Protocol.PPointer pointer(Node node) {
         Wire p = Wire.of(node, "pointer");
         return p.done(new Protocol.PPointer(p.str("type"), p.str("path"), p.span()));
     }
@@ -398,9 +392,9 @@ final class DomainReader {
      * bare path there ({@code PackageableElementPointer}'s string creator), or the object without its type -- the
      * same pointer, written back with the slot's type.
      */
-    static Protocol.PPointer pointer(Json.Node node, String slotType) {
-        if (node instanceof Json.Str path) {
-            return new Protocol.PPointer(slotType, path.value(), null);
+    static Protocol.PPointer pointer(Node node, String slotType) {
+        if (node.isString()) {
+            return new Protocol.PPointer(slotType, node.string(), null);
         }
         Wire p = Wire.of(node, "pointer");
         String type = p.optStr("type");

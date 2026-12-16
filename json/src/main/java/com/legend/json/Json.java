@@ -1172,7 +1172,7 @@ public final class Json {
      * 9.5 MB model's JSON parsed in about half the time in the browser's module; the measurements in
      * {@code docs/records/pmcd-json-speed-2026-12-15/}).
      */
-    private static final class Parser {
+    static final class Parser {
         /** The most distinct strings a document's table holds; past it a string is read new (the table bounded for a
          *  document whose strings are its data). */
         private static final int MAX_STRINGS = 4096;
@@ -1480,12 +1480,27 @@ public final class Json {
         }
 
         Num parseNumber() {
+            int start = pos;
+            int kind = scanNumber();
+            return numberOf(src, start, pos, (kind & FLOAT) != 0, (kind & ASCII) != 0);
+        }
+
+        /** {@link #scanNumber}'s answer: the number has a fraction or an exponent. */
+        static final int FLOAT = 1;
+        /** {@link #scanNumber}'s answer: every digit of the number's whole part is ASCII. */
+        static final int ASCII = 2;
+
+        /**
+         * The number at {@code pos}, checked against the grammar (each refusal its message at its place) and passed:
+         * {@link #FLOAT} and {@link #ASCII} as they hold of it. Its value is {@link #numberOf}'s, read when it is
+         * asked for ({@link JsonTape} reads a document's numbers only when a reader asks).
+         */
+        int scanNumber() {
             // RFC 8259 §6 grammar:
             //   number = [ "-" ] int [ frac ] [ exp ]
             //   int    = "0" / ( digit1-9 *DIGIT )             -- no leading zeros
             //   frac   = "." 1*DIGIT                            -- requires digits after "."
             //   exp    = ("e"|"E") [ "+"|"-" ] 1*DIGIT          -- requires digits after "e"
-            int start = pos;
             if (peek() == '-') pos++;
 
             // Integer part: "0" or digit1-9 followed by any digits.
@@ -1532,7 +1547,40 @@ public final class Json {
                 }
                 while (pos < end && digit(src.charAt(pos))) pos++;
             }
+            return (isFloat ? FLOAT : 0) | (ascii ? ASCII : 0);
+        }
 
+        /**
+         * The number {@link #scanNumber} passed at {@code start}, its end {@code end}: its value read again from its
+         * characters, which the scan checked ({@link JsonTape}'s number, read when a reader asks for it).
+         */
+        static Num numberAt(String src, int start) {
+            int i = start;
+            if (src.charAt(i) == '-') i++;
+            boolean isFloat = false;
+            boolean ascii = true;
+            int n = src.length();
+            boolean whole = true;
+            while (i < n) {
+                char c = src.charAt(i);
+                if (c == '.' || c == 'e' || c == 'E') {
+                    isFloat = true;
+                    whole = false;
+                } else if (c == '+' || c == '-') {
+                    // an exponent's sign: the scan passed it only there
+                } else if (digit(c)) {
+                    // the whole part's digits decide ASCII, as the scan's sum reads only them
+                    ascii &= !whole || c <= '9';
+                } else {
+                    break;
+                }
+                i++;
+            }
+            return numberOf(src, start, i, isFloat, ascii);
+        }
+
+        /** The value of the number at {@code start} to {@code end}, which the grammar passed. */
+        static Num numberOf(String src, int start, int pos, boolean isFloat, boolean ascii) {
             if (!isFloat && ascii && pos - start < 19) {
                 // a whole number of at most 18 digits, summed as Long.parseLong reads it (no overflow, no substring)
                 int i = start;

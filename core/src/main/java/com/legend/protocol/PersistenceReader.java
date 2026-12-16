@@ -3,7 +3,6 @@
 
 package com.legend.protocol;
 
-import com.legend.json.Json;
 import com.legend.protocol.Protocol.PPersistenceEntry;
 import com.legend.protocol.Protocol.PPersistenceNode;
 
@@ -36,10 +35,10 @@ final class PersistenceReader {
         SourceInfo nfSpan = nf.done(nf.span());
         Protocol.PPersistenceNotifier notifier = notifyees.isEmpty() && nfSpan == null ? null
                 : new Protocol.PPersistenceNotifier(notifyees, nfSpan);
-        Json.Node persister = w.opt("persister");
+        Node persister = w.opt("persister");
         String service = null;
         SourceInfo serviceSpan = null;
-        Json.Node sv = w.opt("service");
+        Node sv = w.opt("service");
         if (sv != null) {
             Protocol.PPointer p = typedPointer(sv, "SERVICE");
             service = p.path();
@@ -56,7 +55,7 @@ final class PersistenceReader {
                 targets.isEmpty() ? null : targets, w.optList("tests", PersistenceReader::test), w.span());
     }
 
-    private static Protocol.PPointer typedPointer(Json.Node node, String type) {
+    private static Protocol.PPointer typedPointer(Node node, String type) {
         Protocol.PPointer p = DomainReader.pointer(node);
         if (!type.equals(p.type())) {
             throw Wire.refuse("a persistence pointer typed '" + p.type() + "' where the wire writes " + type);
@@ -65,9 +64,9 @@ final class PersistenceReader {
     }
 
     /** {@code ServiceOutput -> Target}: an unspelled ({@code { }}) target omits its slot. */
-    private static Protocol.PServiceOutputTarget outputTarget(Json.Node node) {
+    private static Protocol.PServiceOutputTarget outputTarget(Node node) {
         Wire t = Wire.of(node, "service output target");
-        Json.Node target = t.opt("persistenceTarget");
+        Node target = t.opt("persistenceTarget");
         return t.done(new Protocol.PServiceOutputTarget(node(t.take("serviceOutput"), "serviceOutput", false, false),
                 target == null ? new PPersistenceNode("__empty__", List.of(), null)
                         : node(target, "persistenceTarget", false, true), t.span()));
@@ -81,7 +80,7 @@ final class PersistenceReader {
      * One sub-DSL node in {@code slot}: {@code gf} inside a graphFetch service output, {@code tgt} inside a
      * persistence target -- both decide the {@code _type}s and key spellings, as on the way out.
      */
-    static PPersistenceNode node(Json.Node json, String slot, boolean gfIn, boolean tgt) {
+    static PPersistenceNode node(Node json, String slot, boolean gfIn, boolean tgt) {
         Wire w = Wire.of(json, "persistence node '" + slot + "'");
         String wireType = w.type();
         boolean gf = gfIn;
@@ -90,7 +89,7 @@ final class PersistenceReader {
         if (wireType == null) {
             kind = "__part__";
         } else if ("serviceOutput".equals(slot) && "graphFetchServiceOutput".equals(wireType)
-                && w.json().fields().get("path") instanceof Json.Obj) {
+                && w.node().field("path") != null && w.node().field("path").isObject()) {
             // a PATH-HEADED node (#/Class/prop# {...}): its head rides the "path" slot
             kind = "#path";
             gf = true;
@@ -101,8 +100,7 @@ final class PersistenceReader {
         boolean gfPartition = gf && "fieldBasedForGraphFetch".equals(wireType);
         SourceInfo span = w.span();
         List<PPersistenceEntry> entries = new ArrayList<>();
-        for (Map.Entry<String, Json.Node> f : w.json().fields().entrySet()) {
-            String key = f.getKey();
+        for (String key : w.keys()) {
             if (key.equals("_type") || key.equals("sourceInformation") || (headPath != null && key.equals("path"))) {
                 continue;
             }
@@ -112,37 +110,39 @@ final class PersistenceReader {
     }
 
     /** One entry, its kind told by its JSON shape, its key spelled back as the grammar spells it. */
-    private static PPersistenceEntry entry(String wireKey, Json.Node v, boolean gf, boolean tgt,
+    private static PPersistenceEntry entry(String wireKey, Node v, boolean gf, boolean tgt,
             boolean gfPartition) {
-        if (v instanceof Json.Str s) {
-            return new PPersistenceEntry.Scalar(scalarKey(wireKey, tgt, gfPartition), s.value(), true);
+        if (v.isString()) {
+            return new PPersistenceEntry.Scalar(scalarKey(wireKey, tgt, gfPartition), v.string(), true);
         }
-        if (v instanceof Json.Bool b) {
-            return new PPersistenceEntry.Scalar(scalarKey(wireKey, tgt, gfPartition), b.value() ? "true" : "false",
+        if (v.isBool()) {
+            return new PPersistenceEntry.Scalar(scalarKey(wireKey, tgt, gfPartition), v.bool() ? "true" : "false",
                     false);
         }
-        if (v instanceof Json.Num n && n.isInteger() && n.longValue() >= 0) {
-            return new PPersistenceEntry.Scalar(scalarKey(wireKey, tgt, gfPartition), Long.toString(n.longValue()),
-                    false);
+        if (v.isNumber() && v.number().isInteger() && v.number().longValue() >= 0) {
+            return new PPersistenceEntry.Scalar(scalarKey(wireKey, tgt, gfPartition),
+                    Long.toString(v.number().longValue()), false);
         }
-        if (v instanceof Json.Obj o) {
-            if (o.has("_type")) {
+        if (v.isObject()) {
+            if (v.field("_type") != null) {
                 String key = nodeKey(wireKey, tgt);
                 return new PPersistenceEntry.Node(key, node(v, key, gf, tgt));
             }
-            if (o.fields().get("path") instanceof Json.Arr) {
+            Node path = v.field("path");
+            if (path != null && path.isArray()) {
                 return new PPersistenceEntry.PathValue(pathKey(wireKey), SpecIslandReader.pathValue(v));
             }
             return pointer(wireKey, v);
         }
-        if (v instanceof Json.Arr a) {
-            return list(wireKey, a.items(), gf, tgt, gfPartition);
+        if (v.isArray()) {
+            return list(wireKey, v.items(), gf, tgt, gfPartition);
         }
-        throw Wire.refuse("no reader rule for persistence entry '" + wireKey + "': " + Wire.abbreviate(v));
+        throw Wire.refuse("no reader rule for persistence entry '" + wireKey + "': " + Wire.abbreviate(v)
+                + v.place());
     }
 
     /** {@code database} wires a STORE pointer; {@code binding} a typeless one. */
-    private static PPersistenceEntry pointer(String key, Json.Node v) {
+    private static PPersistenceEntry pointer(String key, Node v) {
         Wire p = Wire.of(v, "persistence pointer '" + key + "'");
         String path = p.str("path");
         SourceInfo span = p.span();
@@ -153,19 +153,20 @@ final class PersistenceReader {
         return p.done(new PPersistenceEntry.Pointer(key, path, span));
     }
 
-    private static PPersistenceEntry list(String wireKey, List<Json.Node> items, boolean gf, boolean tgt,
+    private static PPersistenceEntry list(String wireKey, List<Node> items, boolean gf, boolean tgt,
             boolean gfPartition) {
-        if (items.isEmpty() || items.get(0) instanceof Json.Str) {
+        if (items.isEmpty() || items.get(0).isString()) {
             List<String> values = new ArrayList<>();
-            for (Json.Node i : items) {
-                if (!(i instanceof Json.Str s)) {
-                    throw Wire.refuse("a mixed persistence list '" + wireKey + "'");
+            for (Node i : items) {
+                if (!i.isString()) {
+                    throw Wire.refuse("a mixed persistence list '" + wireKey + "'" + i.place());
                 }
-                values.add(s.value());
+                values.add(i.string());
             }
             return new PPersistenceEntry.Strings(scalarKey(wireKey, tgt, gfPartition), values);
         }
-        if (items.get(0) instanceof Json.Obj o && o.fields().get("path") instanceof Json.Arr) {
+        Node firstPath = items.get(0).field("path");
+        if (firstPath != null && firstPath.isArray()) {
             // the graphFetch partition's paths: partitionFieldPaths, the grammar's partitionFields
             return new PPersistenceEntry.PathList(gfPartition && "partitionFieldPaths".equals(wireKey)
                     ? "partitionFields" : wireKey, StoreReader.each(items, SpecIslandReader::pathValue));
@@ -247,12 +248,12 @@ final class PersistenceReader {
     // Tests
     // ---------------------------------------------------------------------
 
-    private static Protocol.PPersistenceTest test(Json.Node node) {
+    private static Protocol.PPersistenceTest test(Node node) {
         Wire t = Wire.of(node, "persistence test");
         t.constant("_type", "test");
-        Json.Node gfp = t.opt("graphFetchPath");
+        Node gfp = t.opt("graphFetchPath");
         // left out: no batches (the engine's printer prints no block for its null)
-        List<Json.Node> batches = t.optArr("testBatches");
+        List<Node> batches = t.optArr("testBatches");
         List<Protocol.PPersistenceTestBatch> out = null;
         if (batches != null) {
             out = new ArrayList<>();
@@ -261,17 +262,17 @@ final class PersistenceReader {
             }
         }
         // left out it is true, the engine's Boolean field's start; written null it is none (not printed)
-        Json.Node fromOutput = t.opt("isTestDataFromServiceOutput");
+        Node fromOutput = t.opt("isTestDataFromServiceOutput");
         Boolean isFromOutput;
         if (fromOutput == null) {
             isFromOutput = Boolean.TRUE;
-        } else if (fromOutput instanceof Json.Null) {
+        } else if (fromOutput.isNull()) {
             isFromOutput = null;
-        } else if (fromOutput instanceof Json.Bool written) {
-            isFromOutput = written.value();
+        } else if (fromOutput.isBool()) {
+            isFromOutput = fromOutput.bool();
         } else {
             throw Wire.refuse("persistence test.isTestDataFromServiceOutput is not a boolean: "
-                    + Wire.abbreviate(fromOutput));
+                    + Wire.abbreviate(fromOutput) + fromOutput.place());
         }
         return t.done(new Protocol.PPersistenceTest(t.str("id"), out, isFromOutput,
                 gfp == null ? null : SpecIslandReader.pathValue(gfp), t.span()));
@@ -281,7 +282,7 @@ final class PersistenceReader {
      * One batch: its {@code batchId} is its index, written by the emitter. Its test data, the data's connection and
      * its assertions may each be left out, as the engine's printer reads each null.
      */
-    private static Protocol.PPersistenceTestBatch batch(Json.Node node, int index) {
+    private static Protocol.PPersistenceTestBatch batch(Node node, int index) {
         Wire b = Wire.of(node, "persistence test batch");
         if (b.lng("batchId") != index) {
             throw Wire.refuse("a persistence test batch numbered " + b.lng("batchId") + " at position " + index);
@@ -303,19 +304,18 @@ final class PersistenceReader {
     }
 
     /** {@code id: Kind #{...}#}: the entries ride in record order between {@code _type} and {@code id}. */
-    private static Protocol.PPersistenceAssert assertion(Json.Node node) {
+    private static Protocol.PPersistenceAssert assertion(Node node) {
         Wire a = Wire.of(node, "persistence assertion");
         String kind = kindOf("assertion", a.type(), false, false);
         List<PPersistenceEntry> entries = new ArrayList<>();
-        for (Map.Entry<String, Json.Node> f : a.json().fields().entrySet()) {
-            String key = f.getKey();
+        for (String key : a.keys()) {
             if (key.equals("_type") || key.equals("id") || key.equals("sourceInformation")) {
                 continue;
             }
-            Json.Node v = a.take(key);
-            if (v instanceof Json.Str s) {
-                entries.add(new PPersistenceEntry.Scalar(key, s.value(), true));
-            } else if (v instanceof Json.Obj) {
+            Node v = a.take(key);
+            if (v.isString()) {
+                entries.add(new PPersistenceEntry.Scalar(key, v.string(), true));
+            } else if (v.isObject()) {
                 entries.add(new PPersistenceEntry.Node(key, node(v, "connectionData", false, false)));
             } else {
                 throw Wire.refuse("no reader rule for persistence assertion entry '" + key + "'");
@@ -331,7 +331,7 @@ final class PersistenceReader {
 
     static Protocol.Element persistenceContext(Wire w) {
         Protocol.PPointer persistence = typedPointer(w.take("persistence"), "PERSISTENCE");
-        Json.Node sink = w.opt("sinkConnection");
+        Node sink = w.opt("sinkConnection");
         return new Protocol.PPersistenceContext(w.str("package"), w.str("name"), List.of(), List.of(),
                 persistence.path(), persistence.sourceInformation(), platform(w.take("platform")),
                 w.list("serviceParameters", PersistenceReader::serviceParameter),
@@ -342,10 +342,9 @@ final class PersistenceReader {
      * The platform, always on the wire: {@code {_type:"default"}} unspelled; a bare kind its lower-first
      * {@code _type} with the statement's span; a node with entries the generic walk.
      */
-    private static @com.legend.base.Nullable PPersistenceNode platform(Json.Node node) {
-        Json.Obj o = Wire.of(node, "platform").json();
+    private static @com.legend.base.Nullable PPersistenceNode platform(Node node) {
         boolean bare = true;
-        for (String k : o.fields().keySet()) {
+        for (String k : Wire.of(node, "platform").keys()) {
             if (!k.equals("_type") && !k.equals("sourceInformation")) {
                 bare = false;
             }
@@ -367,7 +366,7 @@ final class PersistenceReader {
                 span));
     }
 
-    private static Protocol.PCtxParam serviceParameter(Json.Node node) {
+    private static Protocol.PCtxParam serviceParameter(Node node) {
         Wire p = Wire.of(node, "persistence context service parameter");
         Wire v = p.obj("value");
         String type = v.type();

@@ -4,13 +4,13 @@
 package com.legend.protocol;
 
 import com.legend.json.Json;
+import com.legend.json.JsonTape;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -21,58 +21,57 @@ import java.util.function.Function;
  * taken through {@link #constant}, which refuses any other value, because the record could not carry
  * it back to the wire.
  *
+ * <p>The object is read from the text's index ({@link JsonTape}), never from a tree: a field is found among the
+ * object's fields there (the field after the last one taken first, for a reader that asks in the written order),
+ * marked taken by a bit, and read from its slots; a refusal names the line and the column of what it refuses
+ * (2026-12-16, {@code docs/designs/2026-12-16-pmcd-one-pass-reader.md}).
+ *
  * <p>Absent optional fields read as {@code null}; the caller maps them to the record's own absent
  * value. The reader is pure: no I/O, no regex.
  */
 final class Wire {
 
-    private final Json.Obj obj;
+    private final JsonTape t;
+    /** the object's value in the index */
+    private final int obj;
     /** Where the object is, as a refusal names it: given for an object read on its own; for a nested object, its
      *  parent's place and its key, written only when a refusal asks for it ({@link #where()}). */
     private final @com.legend.base.Nullable String where;
     private final @com.legend.base.Nullable Wire parent;
     private final @com.legend.base.Nullable String key;
-    /** The keys taken, in the order taken, up to the first empty slot: a slot for each of the object's fields, as
-     *  only a field is ever taken, and each once, so it never fills past them; an object of more than {@link #FEW}
-     *  fields keeps a set instead. (Reading a model built a hash set per object, a measured share of reading a
-     *  model's JSON in the browser's module, 2026-12-15.) */
-    private final String[] taken;
-    private final @com.legend.base.Nullable Set<String> takenSet;
+    /** The fields taken, a bit for each by its place among the object's fields: the first 64 here, any after them
+     *  in {@link #more}. */
+    private long taken;
+    private long @com.legend.base.Nullable [] more;
+    /** The field after the last one taken, and its place: where the next look starts. */
+    private int next;
+    private int nextPlace;
 
-    private static final String[] NONE = new String[0];
-    private static final int FEW = 16;
-
-    private Wire(Json.Obj obj, @com.legend.base.Nullable String where, @com.legend.base.Nullable Wire parent,
+    private Wire(JsonTape t, int obj, @com.legend.base.Nullable String where, @com.legend.base.Nullable Wire parent,
             @com.legend.base.Nullable String key) {
+        this.t = t;
         this.obj = obj;
         this.where = where;
         this.parent = parent;
         this.key = key;
-        int fields = obj.fields().size();
-        if (fields > FEW) {
-            this.taken = NONE;
-            this.takenSet = new HashSet<>(fields * 4 / 3 + 1);
-        } else {
-            this.taken = fields == 0 ? NONE : new String[fields];
-            this.takenSet = null;
-        }
+        this.next = obj + 1;
     }
 
     /** {@code node} as an object, refused when it is anything else. */
-    static Wire of(Json.Node node, String where) {
-        if (node instanceof Json.Obj o) {
-            return new Wire(o, where, null, null);
+    static Wire of(Node node, String where) {
+        if (node.isObject()) {
+            return new Wire(node.tape, node.at, where, null, null);
         }
-        throw refuse(where + " is not a JSON object: " + abbreviate(node));
+        throw refuse(where + " is not a JSON object: " + abbreviate(node) + node.place());
     }
 
-    /** {@code node}, this object's field {@code key}, as an object, refused when it is anything else -- {@link #of}
+    /** {@code v}, this object's field {@code key}, as an object, refused when it is anything else -- {@link #of}
      *  at {@code where() + "." + key}, the place written only for a refusal. */
-    private Wire child(Json.Node node, String key) {
-        if (node instanceof Json.Obj o) {
-            return new Wire(o, null, this, key);
+    private Wire child(int v, String key) {
+        if (t.kind(v) == JsonTape.OBJECT) {
+            return new Wire(t, v, null, this, key);
         }
-        throw refuse(where() + "." + key + " is not a JSON object: " + abbreviate(node));
+        throw refuse(where() + "." + key + " is not a JSON object: " + abbreviate(new Node(t, v)) + at(v));
     }
 
     /** The refusal every reader raises: a named reason, never a guess. */
@@ -80,8 +79,19 @@ final class Wire {
         return new IllegalArgumentException("protocol JSON: " + why);
     }
 
+    /** {@link #refuse}, ending with the place of this object in the text. */
+    IllegalArgumentException refuseHere(String why) {
+        return refuse(why + at(obj));
+    }
+
+    /** The object, as a tree of its own (a reader that keeps it as JSON). */
     Json.Obj json() {
-        return obj;
+        return (Json.Obj) t.node(obj);
+    }
+
+    /** The object, as a node: its fields peeked, none taken. */
+    Node node() {
+        return new Node(t, obj);
     }
 
     String where() {
@@ -89,57 +99,100 @@ final class Wire {
         return w != null ? w : java.util.Objects.requireNonNull(parent).where() + "." + key;
     }
 
-    /** Marks {@code key}, one of the object's fields, taken; whether it was not taken before. */
-    private boolean mark(String key) {
-        Set<String> set = takenSet;
-        if (set != null) {
-            return set.add(key);
-        }
-        String[] t = taken;
-        for (int i = 0; i < t.length; i++) {
-            String k = t[i];
-            if (k == null) {
-                t[i] = key;
-                return true;
-            }
-            if (k.equals(key)) {
-                return false;
-            }
-        }
-        // a slot for each field, each field marked once: full, every field is in a slot, and this key matched one
-        throw new IllegalStateException("protocol JSON: " + where() + " marked '" + key + "', which it does not hold");
+    /** {@code ", at line L, column C"}: where {@code v} is in the text; empty for JSON a reader made. */
+    private String at(int v) {
+        String p = t.place(v);
+        return p == null ? "" : ", at " + p;
     }
 
-    private boolean isTaken(String key) {
-        Set<String> set = takenSet;
-        if (set != null) {
-            return set.contains(key);
-        }
-        for (String k : taken) {
-            if (k == null) {
-                return false;
+    // ---------------------------------------------------------------------
+    // Finding and taking a field
+    // ---------------------------------------------------------------------
+
+    /**
+     * The field {@code key} (its value in the index), taken when {@code take}; -1 when the object has none. The look
+     * starts at the field after the last one taken and comes round to it: a reader asking in the written order finds
+     * each field first.
+     */
+    private int find(String key, boolean take) {
+        int end = t.end(obj);
+        int f = next;
+        int place = nextPlace;
+        for (; f < end; f = t.end(f), place++) {
+            if (t.named(f, key)) {
+                return found(f, place, take);
             }
-            if (k.equals(key)) {
-                return true;
+        }
+        f = obj + 1;
+        place = 0;
+        for (int stop = next; f < stop; f = t.end(f), place++) {
+            if (t.named(f, key)) {
+                return found(f, place, take);
             }
         }
-        return false;
+        return -1;
     }
 
-    private int takenSize() {
-        Set<String> set = takenSet;
-        if (set != null) {
-            return set.size();
+    private int found(int f, int place, boolean take) {
+        if (take) {
+            mark(place);
+            next = t.end(f);
+            nextPlace = place + 1;
         }
-        int n = 0;
-        while (n < taken.length && taken[n] != null) {
-            n++;
+        return f;
+    }
+
+    /** Marks the field at {@code place} taken; whether it was not taken before. */
+    private boolean mark(int place) {
+        if (place < 64) {
+            long bit = 1L << place;
+            boolean fresh = (taken & bit) == 0;
+            taken |= bit;
+            return fresh;
         }
-        return n;
+        int word = (place - 64) >>> 6;
+        long[] m = more;
+        if (m == null || m.length <= word) {
+            m = m == null ? new long[word + 1] : java.util.Arrays.copyOf(m, word + 1);
+            more = m;
+        }
+        long bit = 1L << (place & 63);
+        boolean fresh = (m[word] & bit) == 0;
+        m[word] |= bit;
+        return fresh;
+    }
+
+    private boolean isTaken(int place) {
+        if (place < 64) {
+            return (taken & (1L << place)) != 0;
+        }
+        int word = (place - 64) >>> 6;
+        long[] m = more;
+        return m != null && word < m.length && (m[word] & (1L << (place & 63))) != 0;
+    }
+
+    /** A required field, taken: its value in the index. */
+    private int need(String key) {
+        int f = find(key, true);
+        if (f < 0) {
+            throw refuse(where() + " has no '" + key + "'" + at(obj));
+        }
+        return f;
     }
 
     boolean has(String key) {
-        return obj.fields().containsKey(key);
+        return find(key, false) >= 0;
+    }
+
+    /** The object's keys, in the order written (a key written twice, once: at its last place). */
+    List<String> keys() {
+        List<String> out = new ArrayList<>();
+        for (int f = obj + 1, end = t.end(obj); f < end; f = t.end(f)) {
+            if (!t.shadowed(f)) {
+                out.add(java.util.Objects.requireNonNull(t.key(f)));
+            }
+        }
+        return out;
     }
 
     /**
@@ -148,12 +201,13 @@ final class Wire {
      * does not take).
      */
     Json.Obj rest() {
-        java.util.LinkedHashMap<String, Json.Node> out = new java.util.LinkedHashMap<>();
-        obj.fields().forEach((k, v) -> {
-            if (mark(k)) {
-                out.put(k, v);
+        LinkedHashMap<String, Json.Node> out = new LinkedHashMap<>();
+        int place = 0;
+        for (int f = obj + 1, end = t.end(obj); f < end; f = t.end(f), place++) {
+            if (!t.shadowed(f) && mark(place)) {
+                out.put(java.util.Objects.requireNonNull(t.key(f)), t.node(f));
             }
-        });
+        }
         return new Json.Obj(out);
     }
 
@@ -163,49 +217,41 @@ final class Wire {
     }
 
     /** A required field, taken. */
-    Json.Node take(String key) {
-        Json.Node n = obj.fields().get(key);
-        if (n == null) {
-            throw refuse(where() + " has no '" + key + "'");
-        }
-        mark(key);
-        return n;
+    Node take(String key) {
+        return new Node(t, need(key));
     }
 
     /** An optional field, taken; {@code null} when absent (a JSON {@code null} is returned as itself). */
-    @com.legend.base.Nullable Json.Node opt(String key) {
-        Json.Node n = obj.fields().get(key);
-        if (n != null) {
-            mark(key);
-        }
-        return n;
+    @com.legend.base.Nullable Node opt(String key) {
+        int f = find(key, true);
+        return f < 0 ? null : new Node(t, f);
     }
 
     String str(String key) {
-        return asStr(take(key), key);
+        return asStr(need(key), key);
     }
 
     @com.legend.base.Nullable String optStr(String key) {
-        Json.Node n = opt(key);
-        return n == null ? null : asStr(n, key);
+        int f = find(key, true);
+        return f < 0 ? null : asStr(f, key);
     }
 
     boolean bool(String key) {
-        return asBool(take(key), key);
+        return asBool(need(key), key);
     }
 
     @com.legend.base.Nullable Boolean optBool(String key) {
-        Json.Node n = opt(key);
-        return n == null ? null : asBool(n, key);
+        int f = find(key, true);
+        return f < 0 ? null : asBool(f, key);
     }
 
     long lng(String key) {
-        return asLong(take(key), key);
+        return asLong(need(key), key);
     }
 
     @com.legend.base.Nullable Long optLong(String key) {
-        Json.Node n = opt(key);
-        return n == null ? null : asLong(n, key);
+        int f = find(key, true);
+        return f < 0 ? null : asLong(f, key);
     }
 
     int integer(String key) {
@@ -219,36 +265,37 @@ final class Wire {
 
     /** A number's exact value, as written (a decimal keeps its digits). */
     BigDecimal decimal(String key) {
-        Json.Node v = take(key);
-        return v instanceof Json.Num ? exact(v, "") : exact(v, where() + "." + key);
+        Node v = take(key);
+        return v.isNumber() ? exact(v, "") : exact(v, where() + "." + key);
     }
 
     /** A number a record holds as a {@code double} (its sign kept, {@code -0.0} included). */
     double dbl(String key) {
-        Json.Node v = take(key);
-        return v instanceof Json.Num ? asDouble(v, "") : asDouble(v, where() + "." + key);
+        Node v = take(key);
+        return v.isNumber() ? asDouble(v, "") : asDouble(v, where() + "." + key);
     }
 
-    static double asDouble(Json.Node v, String what) {
-        if (v instanceof Json.Num n) {
+    static double asDouble(Node v, String what) {
+        if (v.isNumber()) {
+            Json.Num n = v.number();
             // the token, not the BigDecimal: a decimal has no negative zero
             return n.token() != null ? Double.parseDouble(n.token()) : n.doubleValue();
         }
-        throw refuse(what + " is not a number: " + abbreviate(v));
+        throw refuse(what + " is not a number: " + abbreviate(v) + v.place());
     }
 
-    List<Json.Node> arr(String key) {
-        return asArr(take(key), key);
+    List<Node> arr(String key) {
+        return asArr(need(key), key);
     }
 
-    @com.legend.base.Nullable List<Json.Node> optArr(String key) {
-        Json.Node n = opt(key);
-        return n == null ? null : asArr(n, key);
+    @com.legend.base.Nullable List<Node> optArr(String key) {
+        int f = find(key, true);
+        return f < 0 ? null : asArr(f, key);
     }
 
     /** An optional array, read as empty when absent. */
-    List<Json.Node> arrOrEmpty(String key) {
-        List<Json.Node> a = optArr(key);
+    List<Node> arrOrEmpty(String key) {
+        List<Node> a = optArr(key);
         return a == null ? List.of() : a;
     }
 
@@ -257,55 +304,59 @@ final class Wire {
     }
 
     @com.legend.base.Nullable List<String> optStrings(String key) {
-        List<Json.Node> a = optArr(key);
+        List<Node> a = optArr(key);
         return a == null ? null : strings(a, key);
     }
 
-    private List<String> strings(List<Json.Node> a, String key) {
+    private List<String> strings(List<Node> a, String key) {
         List<String> out = new ArrayList<>(a.size());
-        for (Json.Node n : a) {
+        for (Node n : a) {
             out.add(asStr(n, key + "[]"));
         }
         return out;
     }
 
     /** Each item of a required array, read by {@code read}. */
-    <T> List<T> list(String key, Function<Json.Node, T> read) {
-        List<Json.Node> a = arr(key);
-        List<T> out = new ArrayList<>(a.size());
-        for (Json.Node n : a) {
-            out.add(read.apply(n));
-        }
-        return out;
+    <T> List<T> list(String key, Function<Node, T> read) {
+        return each(need(key), key, read);
     }
 
     /** Each item of an optional array; {@code null} when absent. */
-    <T> @com.legend.base.Nullable List<T> optList(String key, Function<Json.Node, T> read) {
-        List<Json.Node> a = optArr(key);
-        if (a == null) {
-            return null;
-        }
-        List<T> out = new ArrayList<>(a.size());
-        for (Json.Node n : a) {
-            out.add(read.apply(n));
-        }
-        return out;
+    <T> @com.legend.base.Nullable List<T> optList(String key, Function<Node, T> read) {
+        int f = find(key, true);
+        return f < 0 ? null : each(f, key, read);
     }
 
     /** Each item of an optional array, empty when absent. */
-    <T> List<T> listOrEmpty(String key, Function<Json.Node, T> read) {
+    <T> List<T> listOrEmpty(String key, Function<Node, T> read) {
         List<T> l = optList(key, read);
         return l == null ? List.of() : l;
     }
 
+    private <T> List<T> each(int a, String key, Function<Node, T> read) {
+        if (t.kind(a) != JsonTape.ARRAY) {
+            throw refuse(where() + "." + key + " is not an array: " + abbreviate(new Node(t, a)) + at(a));
+        }
+        int end = t.end(a);
+        int n = 0;
+        for (int i = a + 1; i < end; i = t.end(i)) {
+            n++;
+        }
+        List<T> out = new ArrayList<>(n);
+        for (int i = a + 1; i < end; i = t.end(i)) {
+            out.add(read.apply(new Node(t, i)));
+        }
+        return out;
+    }
+
     /** A nested object (the caller reads it and calls {@link #done}). */
     Wire obj(String key) {
-        return child(take(key), key);
+        return child(need(key), key);
     }
 
     @com.legend.base.Nullable Wire optObj(String key) {
-        Json.Node n = opt(key);
-        return n == null ? null : child(n, key);
+        int f = find(key, true);
+        return f < 0 ? null : child(f, key);
     }
 
     /** {@code sourceInformation}, or {@code null} when the JSON carries none. */
@@ -316,47 +367,52 @@ final class Wire {
     /** A span-valued field, or {@code null} when absent -- or written as a JSON {@code null}, which the engine reads
      *  as none (older JSON writes it so). */
     @com.legend.base.Nullable SourceInfo span(String key) {
-        Json.Node n = opt(key);
-        return n == null || n instanceof Json.Null ? null : sourceInfo(child(n, key));
+        int f = find(key, true);
+        return f < 0 || t.kind(f) == JsonTape.NULL ? null : sourceInfo(child(f, key));
     }
 
     /** A field the emitter writes as a constant: taken, and refused when it holds anything else. */
     void constant(String key, String expected) {
-        String v = str(key);
+        int f = need(key);
+        String v = asStr(f, key);
         if (!v.equals(expected)) {
-            throw refuse(where() + "." + key + " is '" + v + "', the only readable value is '" + expected + "'");
+            throw refuse(where() + "." + key + " is '" + v + "', the only readable value is '" + expected + "'"
+                    + at(f));
         }
     }
 
     /** A boolean field the emitter writes as a constant. */
     void constant(String key, boolean expected) {
-        if (bool(key) != expected) {
-            throw refuse(where() + "." + key + " is " + !expected + ", the only readable value is " + expected);
+        int f = need(key);
+        if (asBool(f, key) != expected) {
+            throw refuse(where() + "." + key + " is " + !expected + ", the only readable value is " + expected
+                    + at(f));
         }
     }
 
     /** An array field the emitter always writes empty. */
     void emptyArray(String key) {
-        if (!arr(key).isEmpty()) {
-            throw refuse(where() + "." + key + " is not empty: no record carries it");
+        int f = need(key);
+        if (!asArr(f, key).isEmpty()) {
+            throw refuse(where() + "." + key + " is not empty: no record carries it" + at(f));
         }
     }
 
     /** An array field the emitter always writes empty, which older JSON may leave out (where the engine's class
      *  starts it empty). */
     void emptyOrAbsent(String key) {
-        if (!arrOrEmpty(key).isEmpty()) {
-            throw refuse(where() + "." + key + " is not empty: no record carries it");
+        int f = find(key, true);
+        if (f >= 0 && !asArr(f, key).isEmpty()) {
+            throw refuse(where() + "." + key + " is not empty: no record carries it" + at(f));
         }
     }
 
-    /** Every field taken, or the read is refused naming the first one left. */
+    /** Every field taken, or the read is refused naming the first one left, in the order written. */
     <T extends @com.legend.base.Nullable Object> T done(T result) {
-        if (takenSize() != obj.fields().size()) {
-            for (String k : obj.fields().keySet()) {
-                if (!isTaken(k)) {
-                    throw refuse(where() + " has a field no reader rule takes: '" + k + "'");
-                }
+        int place = 0;
+        for (int f = obj + 1, end = t.end(obj); f < end; f = t.end(f), place++) {
+            if (!t.shadowed(f) && !isTaken(place)) {
+                throw refuse(where() + " has a field no reader rule takes: '" + t.key(f) + "'" + at(f));
             }
         }
         return result;
@@ -366,39 +422,51 @@ final class Wire {
     // Scalars
     // ---------------------------------------------------------------------
 
-    String asStr(Json.Node n, String key) {
-        if (n instanceof Json.Str s) {
-            return s.value();
+    String asStr(Node n, String key) {
+        if (n.isString()) {
+            return n.string();
         }
-        throw refuse(where() + "." + key + " is not a string: " + abbreviate(n));
+        throw refuse(where() + "." + key + " is not a string: " + abbreviate(n) + n.place());
     }
 
-    private boolean asBool(Json.Node n, String key) {
-        if (n instanceof Json.Bool b) {
-            return b.value();
+    private String asStr(int v, String key) {
+        if (t.kind(v) == JsonTape.STRING) {
+            return t.string(v);
         }
-        throw refuse(where() + "." + key + " is not a boolean: " + abbreviate(n));
+        throw refuse(where() + "." + key + " is not a string: " + abbreviate(new Node(t, v)) + at(v));
     }
 
-    private long asLong(Json.Node n, String key) {
-        if (n instanceof Json.Num num && num.isInteger()) {
-            return num.longValue();
+    private boolean asBool(int v, String key) {
+        int k = t.kind(v);
+        if (k == JsonTape.TRUE || k == JsonTape.FALSE) {
+            return k == JsonTape.TRUE;
         }
-        throw refuse(where() + "." + key + " is not an integer: " + abbreviate(n));
+        throw refuse(where() + "." + key + " is not a boolean: " + abbreviate(new Node(t, v)) + at(v));
     }
 
-    private List<Json.Node> asArr(Json.Node n, String key) {
-        if (n instanceof Json.Arr a) {
-            return a.items();
+    private long asLong(int v, String key) {
+        if (t.kind(v) == JsonTape.NUMBER) {
+            Json.Num num = t.number(v);
+            if (num.isInteger()) {
+                return num.longValue();
+            }
         }
-        throw refuse(where() + "." + key + " is not an array: " + abbreviate(n));
+        throw refuse(where() + "." + key + " is not an integer: " + abbreviate(new Node(t, v)) + at(v));
+    }
+
+    private List<Node> asArr(int v, String key) {
+        if (t.kind(v) == JsonTape.ARRAY) {
+            return new Node(t, v).items();
+        }
+        throw refuse(where() + "." + key + " is not an array: " + abbreviate(new Node(t, v)) + at(v));
     }
 
     /** A number's exact value: the decimal token when the JSON parser kept one. */
-    static BigDecimal exact(Json.Node v, String what) {
-        if (!(v instanceof Json.Num n)) {
-            throw refuse(what + " is not a number: " + abbreviate(v));
+    static BigDecimal exact(Node v, String what) {
+        if (!v.isNumber()) {
+            throw refuse(what + " is not a number: " + abbreviate(v) + v.place());
         }
+        Json.Num n = v.number();
         if (n.decimalValue() != null) {
             return n.decimalValue();
         }
@@ -410,7 +478,7 @@ final class Wire {
     }
 
     /** {@code {endColumn, endLine, sourceId, startColumn, startLine}}, every field required. */
-    static SourceInfo sourceInfo(Json.Node node, String where) {
+    static SourceInfo sourceInfo(Node node, String where) {
         return sourceInfo(of(node, where));
     }
 
@@ -421,7 +489,8 @@ final class Wire {
     }
 
     static String abbreviate(@com.legend.base.Nullable Object n) {
-        String s = n instanceof Json.Node node ? Json.toCompact(node) : String.valueOf(n);
+        String s = n instanceof Node node ? Json.toCompact(node.json())
+                : n instanceof Json.Node json ? Json.toCompact(json) : String.valueOf(n);
         return s.length() > 160 ? s.substring(0, 160) + "..." : s;
     }
 

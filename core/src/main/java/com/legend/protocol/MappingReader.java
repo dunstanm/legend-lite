@@ -3,7 +3,6 @@
 
 package com.legend.protocol;
 
-import com.legend.json.Json;
 import com.legend.protocol.spec.LambdaFunction;
 import com.legend.protocol.spec.PackageableElementPtr;
 
@@ -68,14 +67,14 @@ final class MappingReader {
                         w.optStr("id"), ProtocolReader.valueSpec(w.take("joinCondition")), w.span());
             });
 
-    private static Protocol.PAssociationMapping associationMapping(Json.Node node) {
+    private static Protocol.PAssociationMapping associationMapping(Node node) {
         Wire w = Wire.of(node, "association mapping");
         return w.done(Wire.rule(ASSOCIATIONS, w.type(), "association mapping").apply(w));
     }
 
     private static Protocol.PAssociationMapping functionAssociation(Wire w) {
-        Json.Node body = w.opt("bodyLambda");
-        Json.Node fn = w.opt("function");
+        Node body = w.opt("bodyLambda");
+        Node fn = w.opt("function");
         LambdaFunction lambda = body == null ? null : ProtocolReader.lambdaNode(body);
         PackageableElementPtr ptr = null;
         if (fn != null) {
@@ -95,7 +94,7 @@ final class MappingReader {
      * A relational association side: the property carries no class on the grammar's wire; older JSON writes the
      * property's owner class, which the engine's compiler resolves the property on -- kept.
      */
-    private static Protocol.PRelAssocPropertyMapping relAssocProperty(Json.Node node) {
+    private static Protocol.PRelAssocPropertyMapping relAssocProperty(Node node) {
         Wire w = Wire.of(node, "relational association property mapping");
         w.constant("_type", "relationalPropertyMapping");
         Wire p = w.obj("property");
@@ -108,7 +107,7 @@ final class MappingReader {
     }
 
     /** An xStore side: its cross expression is a span-less parameterless lambda. */
-    private static Protocol.PXStorePropertyMapping xStoreProperty(Json.Node node) {
+    private static Protocol.PXStorePropertyMapping xStoreProperty(Node node) {
         Wire w = Wire.of(node, "xStore property mapping");
         w.constant("_type", "xStorePropertyMapping");
         Wire p = w.obj("property");
@@ -130,7 +129,7 @@ final class MappingReader {
      * deprecated {@code includedMappingPackage}/{@code includedMappingName}, joined by its getter); the engine
      * discards a {@code createdFromExplicitType}, so it is refused.
      */
-    private static Protocol.PMappingInclude include(Json.Node node) {
+    private static Protocol.PMappingInclude include(Node node) {
         Wire w = Wire.of(node, "mapping include");
         String type = w.type();
         if ("mappingIncludeDataSpace".equals(type)) {
@@ -166,16 +165,17 @@ final class MappingReader {
      * {@code sourceType} that says how to read the source values ({@code EnumerationMapping}'s deprecated,
      * read-only field).
      */
-    private static Protocol.PEnumerationMapping enumerationMapping(Json.Node node) {
+    private static Protocol.PEnumerationMapping enumerationMapping(Node node) {
         Wire w = Wire.of(node, "enumeration mapping");
         String id = w.optStr("id");
         Protocol.PPointer enumeration = DomainReader.pointer(w.take("enumeration"), "ENUMERATION");
         String sourceType = w.optStr("sourceType");
         List<Protocol.PEnumValueMapping> values = w.list("enumValueMappings", n -> enumValueMapping(n, sourceType));
-        if (sourceType != null && w.json().getOr("enumValueMappings", null) instanceof Json.Arr evms
-                && evms.items().stream().noneMatch(e -> e instanceof Json.Obj o
-                        && o.getOr("sourceValues", null) instanceof Json.Arr sv
-                        && EnumSourceValues.readsSourceType(sv.items()))) {
+        Node evms = w.node().field("enumValueMappings");
+        if (sourceType != null && evms != null && evms.isArray() && evms.items().stream().noneMatch(e -> {
+            Node sv = e.field("sourceValues");
+            return sv != null && sv.isArray() && EnumSourceValues.readsSourceType(sv.items());
+        })) {
             // no value mapping reads it: the engine drops it (decision C refuses that)
             throw Wire.refuse("an enumeration mapping's sourceType '" + sourceType + "' that none of its values"
                     + " reads: the engine drops it");
@@ -183,7 +183,7 @@ final class MappingReader {
         return w.done(new Protocol.PEnumerationMapping(id, enumeration, values, w.span()));
     }
 
-    private static Protocol.PEnumValueMapping enumValueMapping(Json.Node node,
+    private static Protocol.PEnumValueMapping enumValueMapping(Node node,
             @com.legend.base.Nullable String sourceType) {
         Wire w = Wire.of(node, "enum value mapping");
         return w.done(new Protocol.PEnumValueMapping(w.str("enumValue"),
@@ -191,7 +191,7 @@ final class MappingReader {
     }
 
     /** A source value: a string, an integer (a long, as the parser holds it), or an enum value reference. */
-    static Protocol.PEnumSourceValue sourceValue(Json.Node node) {
+    static Protocol.PEnumSourceValue sourceValue(Node node) {
         Wire w = Wire.of(node, "enum source value");
         String type = w.type();
         Protocol.PEnumSourceValue out;

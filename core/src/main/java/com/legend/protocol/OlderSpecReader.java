@@ -104,7 +104,7 @@ final class OlderSpecReader {
         if (type == null || OWN_MULTIPLICITY.contains(type) || WRAPPED.contains(type)) {
             return;
         }
-        Json.Node m = w.opt("multiplicity");
+        Node m = w.opt("multiplicity");
         if (m != null) {
             Multiplicity read = ProtocolReader.multiplicity(m);
             if (!read.equals(ONE)) {
@@ -134,10 +134,11 @@ final class OlderSpecReader {
      * bound of one is the empty string, with no position.
      */
     static ValueSpecification valuesList(Wire w, String type) {
-        List<Json.Node> values = w.arr("values");
-        Json.Node m = w.opt("multiplicity");
-        if ("string".equals(type) && values.isEmpty() && m instanceof Json.Obj mo
-                && mo.fields().get("upperBound") instanceof Json.Num ub && ub.isInteger() && ub.longValue() == 1) {
+        List<Node> values = w.arr("values");
+        Node m = w.opt("multiplicity");
+        Node upper = m == null ? null : m.field("upperBound");
+        if ("string".equals(type) && values.isEmpty() && upper != null && upper.isNumber()
+                && upper.number().isInteger() && upper.number().longValue() == 1) {
             w.span();
             return new CString("");
         }
@@ -155,19 +156,178 @@ final class OlderSpecReader {
             // the one literal, with the rest of the object (its position; a string's multiLine) as written
             LinkedHashMap<String, Json.Node> one = new LinkedHashMap<>();
             one.put("_type", Json.str(type));
-            one.put("value", values.get(0));
+            one.put("value", values.get(0).json());
             one.putAll(w.rest().fields());
             return ProtocolReader.valueSpec(new Json.Obj(one));
         }
         SourceInfo span = w.span();
         List<ValueSpecification> literals = new ArrayList<>(values.size());
-        for (Json.Node v : values) {
+        for (Node v : values) {
             LinkedHashMap<String, Json.Node> one = new LinkedHashMap<>();
             one.put("_type", Json.str(type));
-            one.put("value", v);
+            one.put("value", v.json());
             literals.add(ProtocolReader.valueSpec(new Json.Obj(one)));
         }
         return new PureCollection(literals, values.isEmpty() ? null : span);
+    }
+
+    // ---------------------------------------------------------------------
+    // A new of a class the engine's converter makes a call of
+    // ---------------------------------------------------------------------
+
+    /**
+     * {@code ^BasicColumnSpecification(...)} as {@code col(...)}, {@code ^TdsOlapRank(...)} as {@code func(...)},
+     * {@code ^AggregateValue(...)} as {@code agg(...)} and {@code ^Pair(...)} as {@code pair(...)}: the engine's
+     * protocol converters ({@code CorePureProtocolExtension.getProtocolConverters}, ported, the reference checkout as
+     * spec; backwards compatibility only, the user, 2026-09-27: old TDS is accepted, lite's own clients build with
+     * the Relation API). {@code params} are a {@code new}'s; the call keeps the {@code new}'s span. {@code null} for
+     * a {@code new} of any other class, read as written. (Until 2026-12-16 a walk of the whole JSON,
+     * {@code ProtocolUpgrade}, wrote the call into the JSON before it was read.)
+     */
+    static @com.legend.base.Nullable AppliedFunction converted(List<Node> params,
+            @com.legend.base.Nullable SourceInfo pos) {
+        if (params.isEmpty()) {
+            return null;
+        }
+        String type = newType(params.get(0));
+        if (type == null || !CONVERTED.contains(type)) {
+            return null;
+        }
+        if (params.size() < 3 || !"collection".equals(params.get(2).type())) {
+            // the engine's converter casts the third argument to a collection (CorePureProtocolExtension) and fails
+            throw Wire.refuse("a new of " + type + " whose keys are not a collection: the engine cannot read it"
+                    + params.get(0).place());
+        }
+        return switch (type) {
+            case "meta::pure::tds::BasicColumnSpecification", "BasicColumnSpecification" -> {
+                List<Node> ps = present(keyed(params, "func", "lambda"), keyed(params, "name", "string"),
+                        keyed(params, "documentation", "string"));
+                yield call(TDS_COL, ps.size() == 3 ? "col_Function_1__String_1__String_1__BasicColumnSpecification_1_"
+                        : "col_Function_1__String_1__BasicColumnSpecification_1_", ps, pos);
+            }
+            case "meta::pure::tds::TdsOlapRank", "TdsOlapRank" -> call(TDS_FUNC,
+                    "func_FunctionDefinition_1__TdsOlapRank_1_", present(keyed(params, "func", "lambda")), pos);
+            case "meta::pure::functions::collection::AggregateValue", "AggregateValue" -> {
+                List<Node> ps = present(keyed(params, "name", "string"), keyed(params, "mapFn", "lambda"),
+                        keyed(params, "aggregateFn", "lambda"));
+                if (ps.size() == 3) {
+                    yield call(TDS_AGG, "agg_String_1__FunctionDefinition_1__FunctionDefinition_1__AggregateValue_1_",
+                            ps, pos);
+                } else if (ps.size() == 2) {
+                    yield call(AGG, "agg_FunctionDefinition_1__FunctionDefinition_1__AggregateValue_1_", ps, pos);
+                }
+                throw new IllegalArgumentException(
+                        "Unexpected number of parameters values for AggregateValue, got " + ps.size());
+            }
+            default -> {
+                // Pair: an argument left out is an empty collection
+                Node first = keyedAny(params, "first");
+                Node second = keyedAny(params, "second");
+                yield new AppliedFunction(PAIR, List.of(first == null ? emptyCollection() : ProtocolReader.valueSpec(first),
+                        second == null ? emptyCollection() : ProtocolReader.valueSpec(second)), List.of(), pos, false,
+                        false, false, false, "pair_U_1__V_1__Pair_1_", null);
+            }
+        };
+    }
+
+    /** Whether {@code func}, a {@code new}, is of a class the engine's converter makes a call of ({@link #converted}). */
+    static boolean isConverted(Node func) {
+        Node params = func.field("parameters");
+        List<Node> items = params == null ? List.of() : params.items();
+        String type = items.isEmpty() ? null : newType(items.get(0));
+        return type != null && CONVERTED.contains(type);
+    }
+
+    /** The classes the engine's converter turns a {@code new} of into a call. */
+    private static final Set<String> CONVERTED = Set.of("meta::pure::tds::BasicColumnSpecification",
+            "BasicColumnSpecification", "meta::pure::tds::TdsOlapRank", "TdsOlapRank",
+            "meta::pure::functions::collection::AggregateValue", "AggregateValue",
+            "meta::pure::functions::collection::Pair", "Pair");
+
+    /** The older pointers the engine reads as a {@code PackageableElementPtr} before its converter runs. */
+    private static final Set<String> CONVERTER_POINTERS = Set.of("class", "enum", "mappingInstance",
+            "databaseInstance");
+
+    /**
+     * {@code new}'s type: a generic type's first argument, or a packageable element -- today's pointer or an older one
+     * ({@code class}, {@code enum}, ...; {@code primitiveType}'s {@code name} first), as the engine's readers make each
+     * a pointer before the converter sees it.
+     */
+    private static @com.legend.base.Nullable String newType(Node p) {
+        String t = p.type();
+        if (t == null) {
+            return null;
+        }
+        if (CONVERTER_POINTERS.contains(t) || "packageableElementPtr".equals(t)) {
+            return p.string("fullPath");
+        }
+        if ("primitiveType".equals(t)) {
+            String name = p.string("name");
+            return name != null ? name : p.string("fullPath");
+        }
+        if ("genericTypeInstance".equals(t)) {
+            Node gt = p.field("genericType");
+            Node args = gt == null ? null : gt.field("typeArguments");
+            List<Node> items = args == null ? List.of() : args.items();
+            Node raw = items.isEmpty() ? null : items.get(0).field("rawType");
+            return raw != null && "packageableType".equals(raw.type()) ? raw.string("fullPath") : null;
+        }
+        return null;
+    }
+
+    /** The expression under key {@code key} of {@code new}'s third (collection) argument, when of {@code type}. */
+    private static @com.legend.base.Nullable Node keyed(List<Node> params, String key, String type) {
+        Node e = keyedAny(params, key);
+        return e != null && type.equals(e.type()) ? e : null;
+    }
+
+    private static @com.legend.base.Nullable Node keyedAny(List<Node> params, String key) {
+        Node values = params.get(2).field("values");
+        for (Node v : values == null ? List.<Node>of() : values.items()) {
+            Node k = v.field("key");
+            if (k != null && k.isObject() && key.equals(keyName(k))) {
+                Node expression = v.field("expression");
+                return expression == null || expression.isNull() ? null : expression;
+            }
+        }
+        return null;
+    }
+
+    /** A key's name: a string literal's value, or the older literal's one-item {@code values}. */
+    private static @com.legend.base.Nullable String keyName(Node k) {
+        String value = k.string("value");
+        if (value != null) {
+            return value;
+        }
+        Node values = k.field("values");
+        List<Node> items = values == null ? List.of() : values.items();
+        return items.size() == 1 && items.get(0).isString() ? items.get(0).string() : null;
+    }
+
+    @SafeVarargs
+    private static List<Node> present(@com.legend.base.Nullable Node... nodes) {
+        List<Node> out = new ArrayList<>();
+        for (Node n : nodes) {
+            if (n != null) {
+                out.add(n);
+            }
+        }
+        return out;
+    }
+
+    /** The converter's call of {@code function}, its arguments read as any value. */
+    private static AppliedFunction call(String function, String fControl, List<Node> params,
+            @com.legend.base.Nullable SourceInfo pos) {
+        List<ValueSpecification> read = new ArrayList<>(params.size());
+        for (Node p : params) {
+            read.add(ProtocolReader.valueSpec(p));
+        }
+        return new AppliedFunction(function, read, List.of(), pos, false, false, false, false, fControl, null);
+    }
+
+    /** {@code {"_type":"collection","values":[]}}, the converter's empty argument, as the reader reads it. */
+    private static ValueSpecification emptyCollection() {
+        return new PureCollection(new ArrayList<>(), null);
     }
 
     // ---------------------------------------------------------------------
@@ -214,13 +374,14 @@ final class OlderSpecReader {
         if (unit.indexOf('~') < 0) {
             throw Wire.refuse("a unitInstance whose unitType '" + unit + "' names no unit (no '~')");
         }
-        Json.Node value = w.take("unitValue");
-        if (!(value instanceof Json.Num n)) {
-            throw Wire.refuse("a unitInstance whose unitValue is not a number: " + Wire.abbreviate(value));
+        Node value = w.take("unitValue");
+        if (!value.isNumber()) {
+            throw Wire.refuse("a unitInstance whose unitValue is not a number: " + Wire.abbreviate(value)
+                    + value.place());
         }
         LinkedHashMap<String, Json.Node> number = new LinkedHashMap<>();
-        number.put("_type", Json.str(n.isInteger() ? "integer" : "float"));
-        number.put("value", value);
+        number.put("_type", Json.str(value.number().isInteger() ? "integer" : "float"));
+        number.put("value", value.json());
         return new AppliedFunction(NEW_UNIT, List.of(new PackageableElementPtr(unit),
                 ProtocolReader.valueSpec(new Json.Obj(number))), List.of(), w.span());
     }
@@ -238,13 +399,13 @@ final class OlderSpecReader {
         Json.Obj value = w.rest();
         String kind = kindOf(value);
         Json.Node at = value.fields().get("sourceInformation");
-        SourceInfo pos = at == null ? null : Wire.sourceInfo(at, kind);
+        SourceInfo pos = at == null ? null : Wire.sourceInfo(Node.of(at), kind);
         if ("rootGraphFetchTree".equals(kind)) {
             LinkedHashMap<String, Json.Node> typed = new LinkedHashMap<>(value.fields());
             typed.put("_type", Json.str("rootGraphFetchTree"));
             value = new Json.Obj(typed);
         }
-        return SpecIslandReader.classInstanceValue(kind, value, pos);
+        return SpecIslandReader.classInstanceValue(kind, Node.of(value), pos);
     }
 
     /** {@code ClassInstanceWrapper.ClassInstanceWrapperDeserializer}'s field tests, first match wins. */
@@ -288,7 +449,7 @@ final class OlderSpecReader {
     }
 
     /** The value of each older {@code classInstance} kind, read as the call that builds the same object. */
-    static final Map<String, java.util.function.BiFunction<Json.Node, SourceInfo, ValueSpecification>> KINDS =
+    static final Map<String, java.util.function.BiFunction<Node, SourceInfo, ValueSpecification>> KINDS =
             Map.ofEntries(
                     Map.entry("listInstance", OlderSpecReader::listInstance),
                     Map.entry("pair", OlderSpecReader::pair),
@@ -309,7 +470,7 @@ final class OlderSpecReader {
                     }));
 
     /** {@code PureList}: {@code list([...])}, the {@code List} the library's {@code list} builds. */
-    private static ValueSpecification listInstance(Json.Node value, @com.legend.base.Nullable SourceInfo pos) {
+    private static ValueSpecification listInstance(Node value, @com.legend.base.Nullable SourceInfo pos) {
         Wire v = Wire.of(value, "listInstance");
         List<ValueSpecification> values = v.listOrEmpty("values", ProtocolReader::valueSpec);
         StoreReader.sameSpan(pos, v.span(), "listInstance");
@@ -317,7 +478,7 @@ final class OlderSpecReader {
     }
 
     /** {@code Pair}: {@code pair(first, second)} (the engine's own {@code ^Pair(...)} converter's call). */
-    private static ValueSpecification pair(Json.Node value, @com.legend.base.Nullable SourceInfo pos) {
+    private static ValueSpecification pair(Node value, @com.legend.base.Nullable SourceInfo pos) {
         Wire v = Wire.of(value, "pair");
         ValueSpecification first = ProtocolReader.valueSpec(v.take("first"));
         ValueSpecification second = ProtocolReader.valueSpec(v.take("second"));
@@ -326,7 +487,7 @@ final class OlderSpecReader {
     }
 
     /** {@code AggregateValue}: {@code agg(mapFn, aggregateFn)}; {@code TDSAggregateValue}: {@code tds::agg(name, ...)}. */
-    private static ValueSpecification aggregate(Json.Node value, @com.legend.base.Nullable SourceInfo pos,
+    private static ValueSpecification aggregate(Node value, @com.legend.base.Nullable SourceInfo pos,
             boolean tds) {
         Wire v = Wire.of(value, tds ? "tdsAggregateValue" : "aggregateValue");
         String name = tds ? v.str("name") : null;
@@ -337,7 +498,7 @@ final class OlderSpecReader {
     }
 
     /** {@code TDSColumnInformation}: {@code tds::col(columnFn, name)}, the {@code BasicColumnSpecification} it builds. */
-    private static ValueSpecification columnInformation(Json.Node value, @com.legend.base.Nullable SourceInfo pos) {
+    private static ValueSpecification columnInformation(Node value, @com.legend.base.Nullable SourceInfo pos) {
         Wire v = Wire.of(value, "tdsColumnInformation");
         String name = v.str("name");
         LambdaFunction fn = ProtocolReader.lambdaNode(v.take("columnFn"));
@@ -346,7 +507,7 @@ final class OlderSpecReader {
     }
 
     /** {@code TDSSortInformation}: {@code tds::asc(column)} or {@code tds::desc(column)}, by its direction. */
-    private static ValueSpecification sortInformation(Json.Node value, @com.legend.base.Nullable SourceInfo pos) {
+    private static ValueSpecification sortInformation(Node value, @com.legend.base.Nullable SourceInfo pos) {
         Wire v = Wire.of(value, "tdsSortInformation");
         String column = v.str("column");
         String direction = v.str("direction");
@@ -361,7 +522,7 @@ final class OlderSpecReader {
     }
 
     /** {@code TdsOlapRank}: {@code tds::func(function)}; {@code TdsOlapAggregation}: {@code tds::func(columnName, function)}. */
-    private static ValueSpecification olap(Json.Node value, @com.legend.base.Nullable SourceInfo pos,
+    private static ValueSpecification olap(Node value, @com.legend.base.Nullable SourceInfo pos,
             boolean aggregation) {
         Wire v = Wire.of(value, aggregation ? "tdsOlapAggregation" : "tdsOlapRank");
         String column = aggregation ? v.str("columnName") : null;

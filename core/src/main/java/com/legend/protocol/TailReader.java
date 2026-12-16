@@ -50,7 +50,7 @@ final class TailReader {
                 w.list("configurationProperties", TailReader::configProperty), w.span());
     }
 
-    private static Protocol.PConfigProperty configProperty(Json.Node node) {
+    private static Protocol.PConfigProperty configProperty(Node node) {
         Wire p = Wire.of(node, "configuration property");
         return p.done(new Protocol.PConfigProperty(p.str("name"), configValue(p.take("value")), p.span()));
     }
@@ -61,7 +61,9 @@ final class TailReader {
      * (its token as written). A {@code null} never reaches that deserializer: the value is Java null. A list or map
      * holding anything but strings the engine refuses.
      */
-    private static Protocol.PConfigValue configValue(Json.Node v) {
+    private static Protocol.PConfigValue configValue(Node node) {
+        // a value kept as JSON: read as a tree of its own
+        Json.Node v = node.json();
         if (v instanceof Json.Str s) {
             return new Protocol.PConfigValue.PCString(s.value());
         }
@@ -82,7 +84,8 @@ final class TailReader {
             List<String> out = new ArrayList<>();
             for (Json.Node i : a.items()) {
                 if (!(i instanceof Json.Str s)) {
-                    throw Wire.refuse("a configuration list item that is not a string: " + Wire.abbreviate(i));
+                    throw Wire.refuse("a configuration list item that is not a string: " + Wire.abbreviate(i)
+                            + node.place());
                 }
                 out.add(s.value());
             }
@@ -92,7 +95,8 @@ final class TailReader {
             LinkedHashMap<String, String> out = new LinkedHashMap<>();
             for (Map.Entry<String, Json.Node> e : o.fields().entrySet()) {
                 if (!(e.getValue() instanceof Json.Str s)) {
-                    throw Wire.refuse("a configuration map value that is not a string: " + e.getKey());
+                    throw Wire.refuse("a configuration map value that is not a string: " + e.getKey()
+                            + node.place());
                 }
                 out.put(e.getKey(), s.value());
             }
@@ -115,7 +119,7 @@ final class TailReader {
     }
 
     /** A column's type: its {@code _type} (written twice) is the kind; precision and scale come together. */
-    private static Protocol.PDeephavenColumn deephavenColumn(Json.Node node) {
+    private static Protocol.PDeephavenColumn deephavenColumn(Node node) {
         Wire c = Wire.of(node, "Deephaven column");
         c.constant("_type", "column");
         Wire t = c.obj("type");
@@ -141,7 +145,7 @@ final class TailReader {
         }), w.span());
     }
 
-    private static Protocol.PElasticsearch7Cluster.PEsProperty esIndexProperty(Json.Node node) {
+    private static Protocol.PElasticsearch7Cluster.PEsProperty esIndexProperty(Node node) {
         Wire p = Wire.of(node, "Elasticsearch index property");
         String name = p.str("propertyName");
         return p.done(esProperty(name, p.take("property")));
@@ -151,7 +155,7 @@ final class TailReader {
      * {@code {"<wireKey>":{"_pure_protocol_type":..,"fields"?:{..},"properties"?:{..},"type":..}}}: the one key
      * is the property's wire key; the child maps are keyed by property name (written sorted).
      */
-    private static Protocol.PElasticsearch7Cluster.PEsProperty esProperty(String name, Json.Node node) {
+    private static Protocol.PElasticsearch7Cluster.PEsProperty esProperty(String name, Node node) {
         Wire holder = Wire.of(node, "Elasticsearch property " + name);
         if (holder.json().fields().size() != 1) {
             throw Wire.refuse("an Elasticsearch property holder with " + holder.json().fields().size() + " keys");
@@ -196,7 +200,7 @@ final class TailReader {
     }
 
     /** A BSON schema node: object kinds carry properties/required/title; arrays carry their defaults. */
-    private static Protocol.PBsonSchema bson(Json.Node node) {
+    private static Protocol.PBsonSchema bson(Node node) {
         Wire s = Wire.of(node, "BSON schema");
         String type = s.type();
         if (type == null) {
@@ -218,7 +222,7 @@ final class TailReader {
         String title = null;
         if (object) {
             additional = s.bool("additionalPropertiesAllowed");
-            for (Json.Node p : s.arr("properties")) {
+            for (Node p : s.arr("properties")) {
                 Wire e = Wire.of(p, "BSON property");
                 properties.add(e.done(Map.entry(e.str("key"), bson(e.take("value")))));
             }
@@ -256,7 +260,7 @@ final class TailReader {
                 w.list("elements", TailReader::serviceStoreElement), w.span());
     }
 
-    private static Protocol.PServiceStoreElement serviceStoreElement(Json.Node node) {
+    private static Protocol.PServiceStoreElement serviceStoreElement(Node node) {
         Wire e = Wire.of(node, "service store element");
         String type = e.type();
         if ("serviceGroup".equals(type)) {
@@ -267,13 +271,13 @@ final class TailReader {
             throw Wire.refuse("no reader rule for service store element _type '" + type + "'");
         }
         e.emptyArray("security");
-        Json.Node body = e.opt("requestBody");
+        Node body = e.opt("requestBody");
         return e.done(new Protocol.PSsService(e.str("id"), e.str("path"), body == null ? null : typeRef(body),
                 e.str("method"), e.optList("parameters", TailReader::ssParam), typeRef(e.take("response")), List.of(),
                 e.span()));
     }
 
-    private static Protocol.PSsParam ssParam(Json.Node node) {
+    private static Protocol.PSsParam ssParam(Node node) {
         Wire p = Wire.of(node, "service store parameter");
         Wire f = p.obj("serializationFormat");
         Boolean explode = f.optBool("explode");
@@ -289,7 +293,7 @@ final class TailReader {
      * A type reference: {@code complex} (a class through a binding), or a primitive whose wire
      * {@code _type} is its name in lower case (read back with the grammar's initial capital).
      */
-    private static Protocol.PSsTypeRef typeRef(Json.Node node) {
+    private static Protocol.PSsTypeRef typeRef(Node node) {
         Wire t = Wire.of(node, "service store type");
         String type = t.type();
         if (type == null || type.isEmpty()) {
@@ -312,7 +316,7 @@ final class TailReader {
                 w.list("generalizationViews", TailReader::generalizationView), w.span());
     }
 
-    private static Protocol.PClassView classView(Json.Node node) {
+    private static Protocol.PClassView classView(Node node) {
         Wire v = Wire.of(node, "class view");
         Wire pos = v.obj("position");
         double x = pos.dbl("x");
@@ -325,7 +329,7 @@ final class TailReader {
                 height, v.span()));
     }
 
-    private static Protocol.PPropertyView propertyView(Json.Node node) {
+    private static Protocol.PPropertyView propertyView(Node node) {
         Wire v = Wire.of(node, "property view");
         Wire p = v.obj("property");
         String cls = p.str("class");
@@ -336,7 +340,7 @@ final class TailReader {
                 points(v), v.span()));
     }
 
-    private static Protocol.PGeneralizationView generalizationView(Json.Node node) {
+    private static Protocol.PGeneralizationView generalizationView(Node node) {
         Wire v = Wire.of(node, "generalization view");
         return v.done(new Protocol.PGeneralizationView(v.str("sourceView"), v.span("sourceViewSourceInformation"),
                 v.str("targetView"), v.span("targetViewSourceInformation"), points(v), v.span()));

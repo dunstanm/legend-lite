@@ -2787,8 +2787,8 @@ public final class ProtocolEmitter {
         // ^TdsOlapRank -> meta::pure::tds::func() — canonical key order, no envelope
         // span, values keeping their own spans: CaretSpecials, the one rule the printer shares.
         String spelled = ni.className();
-        // older JSON's fControl on a new: the special classes never arrive with one (the reader's
-        // ProtocolUpgrade turns their new into the call first, as the engine's converter does)
+        // older JSON's fControl on a new: the special classes never arrive with one (the reader
+        // turns their new into the call first, OlderSpecReader.converted, as the engine's converter does)
         com.legend.protocol.spec.AppliedFunction special = CaretSpecials.call(ni);
         if (special != null) {
             require(fControl == null, "a special class's new with an fControl", spelled);

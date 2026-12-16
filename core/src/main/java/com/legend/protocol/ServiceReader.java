@@ -3,7 +3,6 @@
 
 package com.legend.protocol;
 
-import com.legend.json.Json;
 import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.PureCollection;
 import com.legend.protocol.spec.ValueSpecification;
@@ -58,7 +57,7 @@ final class ServiceReader {
                 post.isEmpty() ? null : post, w.span());
     }
 
-    private static Protocol.PPostValidation postValidation(Json.Node node) {
+    private static Protocol.PPostValidation postValidation(Node node) {
         Wire p = Wire.of(node, "post validation");
         return p.done(new Protocol.PPostValidation(p.str("description"),
                 p.list("parameters", ProtocolReader::valueSpec), p.list("assertions", n -> {
@@ -72,7 +71,7 @@ final class ServiceReader {
     // Executions
     // ---------------------------------------------------------------------
 
-    private static Protocol.PServiceExecution execution(Json.Node node) {
+    private static Protocol.PServiceExecution execution(Node node) {
         Wire e = Wire.of(node, "service execution");
         String type = e.type();
         if ("pureSingleExecution".equals(type)) {
@@ -89,7 +88,7 @@ final class ServiceReader {
         throw Wire.refuse("no reader rule for service execution _type '" + type + "'");
     }
 
-    private static Protocol.PKeyedExecution multiParameter(Json.Node node) {
+    private static Protocol.PKeyedExecution multiParameter(Node node) {
         Wire p = Wire.of(node, "multi execution parameter");
         Keyed k = keyed(p);
         return p.done(new Protocol.PKeyedExecution(p.str("key"), k.mapping, k.mappingSpan, k.runtime, k.runtimeSpan,
@@ -144,7 +143,7 @@ final class ServiceReader {
         List<Protocol.PPointer> mappings = r.listOrEmpty("mappings", n -> DomainReader.pointer(n, "MAPPING"));
         java.util.LinkedHashMap<String, List<Protocol.PIdentifiedConnection>> byStore = new java.util.LinkedHashMap<>();
         int n = 1;
-        for (Json.Node c : r.arrOrEmpty("connections")) {
+        for (Node c : r.arrOrEmpty("connections")) {
             Protocol.PConnectionValue value = ConnectionReader.connectionValue(c);
             String store = element(value);
             byStore.computeIfAbsent(store, k -> new java.util.ArrayList<>())
@@ -184,7 +183,7 @@ final class ServiceReader {
                 w.list("executionParameters", ServiceReader::executionParameters), w.span());
     }
 
-    private static Protocol.PExecutionParameters executionParameters(Json.Node node) {
+    private static Protocol.PExecutionParameters executionParameters(Node node) {
         Wire p = Wire.of(node, "execution parameters");
         String type = p.type();
         if ("singleExecutionParameters".equals(type)) {
@@ -223,7 +222,7 @@ final class ServiceReader {
     // ---------------------------------------------------------------------
 
     private static Protocol.@com.legend.base.Nullable PLegacyServiceTest legacyTest(
-            @com.legend.base.Nullable Json.Node node) {
+            @com.legend.base.Nullable Node node) {
         if (node == null) {
             return null;
         }
@@ -240,7 +239,7 @@ final class ServiceReader {
         throw Wire.refuse("no reader rule for legacy service test _type '" + type + "'");
     }
 
-    private static Protocol.PLegacyServiceTest.PKeyedLegacyTest keyedTest(Json.Node node) {
+    private static Protocol.PLegacyServiceTest.PKeyedLegacyTest keyedTest(Node node) {
         Wire k = Wire.of(node, "keyed legacy test");
         return k.done(new Protocol.PLegacyServiceTest.PKeyedLegacyTest(k.str("key"), k.str("data"),
                 k.list("asserts", ServiceReader::legacyAssert), k.span()));
@@ -248,16 +247,15 @@ final class ServiceReader {
 
     /** {@code {assert: lambda, parametersValues: [...]}}: a {@code list([...])} parameter rides a
      *  {@code listInstance} class instance whose outer and inner spans are the call's. */
-    private static Protocol.PLegacyServiceTest.PLegacyAssert legacyAssert(Json.Node node) {
+    private static Protocol.PLegacyServiceTest.PLegacyAssert legacyAssert(Node node) {
         Wire a = Wire.of(node, "legacy assert");
         return a.done(new Protocol.PLegacyServiceTest.PLegacyAssert(
                 a.listOrEmpty("parametersValues", ServiceReader::legacyParameter), ProtocolReader.lambdaNode(a.take("assert")),
                 a.span()));
     }
 
-    private static ValueSpecification legacyParameter(Json.Node node) {
-        if (node instanceof Json.Obj o && "classInstance".equals(o.getStringOr("_type", null))
-                && "listInstance".equals(o.getStringOr("type", null))) {
+    private static ValueSpecification legacyParameter(Node node) {
+        if ("classInstance".equals(node.type()) && "listInstance".equals(node.string("type"))) {
             Wire c = Wire.of(node, "list instance");
             c.type();
             c.str("type");

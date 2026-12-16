@@ -3,7 +3,6 @@
 
 package com.legend.protocol;
 
-import com.legend.json.Json;
 import com.legend.protocol.spec.ValueSpecification;
 
 import java.util.ArrayList;
@@ -29,7 +28,7 @@ final class ServiceStoreMappingReader {
                 w.optStr("extendsClassMappingId"));
     }
 
-    private static Protocol.PServiceStoreLocalProp localProp(Json.Node node) {
+    private static Protocol.PServiceStoreLocalProp localProp(Node node) {
         Wire p = Wire.of(node, "service store local property");
         Wire m = p.obj("multiplicity");
         int lower = m.integer("lowerBound");
@@ -37,7 +36,7 @@ final class ServiceStoreMappingReader {
         return p.done(new Protocol.PServiceStoreLocalProp(p.str("name"), p.str("type"), lower, upper, p.span()));
     }
 
-    private static Protocol.PServiceMapping serviceMapping(Json.Node node) {
+    private static Protocol.PServiceMapping serviceMapping(Node node) {
         Wire s = Wire.of(node, "service mapping");
         Protocol.PPathOffset offset = null;
         Wire po = s.optObj("pathOffset");
@@ -45,7 +44,7 @@ final class ServiceStoreMappingReader {
             // each segment: its property, and the arguments the engine's PropertyPathElement carries
             List<String> path = new ArrayList<>();
             List<List<ValueSpecification>> arguments = new ArrayList<>();
-            for (Json.Node n : po.arr("path")) {
+            for (Node n : po.arr("path")) {
                 Wire seg = Wire.of(n, "path offset segment");
                 seg.constant("_type", "propertyPath");
                 arguments.add(seg.listOrEmpty("parameters", ProtocolReader::valueSpec));
@@ -53,12 +52,12 @@ final class ServiceStoreMappingReader {
             }
             offset = po.done(new Protocol.PPathOffset(po.str("startType"), path, arguments));
         }
-        Json.Node req = s.opt("requestBuildInfo");
+        Node req = s.opt("requestBuildInfo");
         return s.done(new Protocol.PServiceMapping(servicePtr(s.take("service")), offset,
                 req == null ? null : request(req), s.span()));
     }
 
-    private static Protocol.PRequestBuildInfo request(Json.Node node) {
+    private static Protocol.PRequestBuildInfo request(Node node) {
         Wire r = Wire.of(node, "request build info");
         Protocol.PBodyBuildInfo body = null;
         Wire b = r.optObj("requestBodyBuildInfo");
@@ -87,7 +86,7 @@ final class ServiceStoreMappingReader {
     private record Transform(ValueSpecification expr, @com.legend.base.Nullable SourceInfo span) {
     }
 
-    private static Transform transform(Json.Node node) {
+    private static Transform transform(Node node) {
         Wire l = Wire.of(node, "transform lambda");
         l.constant("_type", "lambda");
         l.emptyArray("parameters");
@@ -99,12 +98,12 @@ final class ServiceStoreMappingReader {
     }
 
     /** The dotted service pointer: groups nest as {@code parent}s, the service store named at every level. */
-    private static Protocol.PServicePtr servicePtr(Json.Node node) {
+    private static Protocol.PServicePtr servicePtr(Node node) {
         Wire s = Wire.of(node, "service pointer");
         String store = s.str("serviceStore");
         List<Protocol.PServiceSegment> segments = new ArrayList<>();
         segments.add(new Protocol.PServiceSegment(s.str("service"), s.span()));
-        Json.Node parent = s.opt("parent");
+        Node parent = s.opt("parent");
         s.done(store);
         while (parent != null) {
             Wire g = Wire.of(parent, "service group pointer");

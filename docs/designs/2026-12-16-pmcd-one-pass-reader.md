@@ -1,0 +1,68 @@
+# A model's protocol JSON read in one pass, from its text to the protocol records (2026-12-16)
+
+**Signed off:** the user, 2026-12-16: "Yes let's do it, let's not go too crazy on docs and audits of the docs, let's
+write a simple doc so we don't lose our goal and then spend most of our time building", to the reader described to
+them: the model's JSON read once, straight into the protocol records, with no tree of JSON nodes, no separate walk
+for the protocol upgrade, and no second reader left behind. On errors: "We don't need the exact error order if that
+makes it simplier and faster - if it's kinda free then we should have great error messages".
+
+## The problem
+Reading a Studio model's JSON (a PMCD) is slow, in the browser's module and on the JVM. On the JVM, for a 9.5 MB
+model of 1,570 elements (`lambdaReturnType` takes about 210 ms, `compile` about 350 ms), reading the JSON takes
+about 96 ms:
+
+| step | median | allocated |
+|---|---|---|
+| `Json.parse`: a tree of 130 thousand maps | 46.5 ms | 42.5 MB |
+| `ProtocolUpgrade`: a walk of the whole tree for three older shapes | 17.9 ms | 3 MB |
+| `ModelReader`: the records, by map lookups | about 25 ms | 15.1 MB |
+| the records to the compiler's model | 6.6 ms | 6.0 MB |
+
+In Chromium, `Json.parse` and `ModelReader.read` are 25% of `lambdaReturnType`'s 515 ms, and the collector, which
+collects mostly these trees, is another 23%. The tree is built only to be read once.
+
+## The approach
+1. **One pass over the text, into a flat index** (`com.legend.json.JsonTape`). Each value is a number with four
+   slots: its kind and where its subtree ends, its place in the text, its key and its string. There is no object
+   for each value and no map for each object. It uses `Json.parse`'s grammar, its parser, its messages and the
+   places it names. Measured on the same model: 36.4 ms and 15.3 MB, against 86.8 ms and 42.5 MB for `Json.parse`
+   in the same run. Converted back to a tree, it equals `Json.parse`'s.
+2. **The readers build the records from the index.** `Wire` finds a field among its object's fields in the index,
+   marks it taken with a bit, and at `done` refuses any field not taken, naming it, as it does now. The readers'
+   rules do not change; the type of the node they read changes.
+3. **The protocol upgrade's three conversions move into the readers that meet those shapes.**
+   - A `var` with a `class` is read as having that type.
+   - A `var` of type `Result` with no type argument is read as `Result<Any|1..*>`.
+   - A `new` of `BasicColumnSpecification`, `TdsOlapRank`, `AggregateValue` or `Pair` is read as its call.
+
+   `ProtocolUpgrade` and its walk are deleted.
+4. **The edge indexes the request's text once**, and the model and the lambda are read from that index.
+5. **A field kept as JSON** (persistence, connection extensions, a section kept whole) builds a `Json` tree of that
+   field alone.
+6. **Errors** name the line and the column, which the index holds for every value. The first problem in the text's
+   order is the one reported.
+
+Why an index, not a reader that streams each record from the text:
+- Studio writes each object's keys alphabetically after `_type`. The readers ask for them in the record's order, and
+  often decide from one field how to read another (`function` before `parameters`, `rawType` before
+  `typeArguments`). A streaming reader must buffer or rescan each field read out of order.
+- A switch on a key costs what finding it among the four or so fields of an object costs: a hash and a compare.
+- So streaming would save only the index's arrays, about 4 ms over a scan of the bare tokens. It would also rewrite
+  the readers' 2,000 field reads.
+
+## What it will not do
+- The normalizer and the checks of its synthesized functions: step 2, next.
+- Holding a compiled model between requests: it needs the user's word.
+- `wasm-opt`.
+- The text door.
+- `Json.parse` stays as it is for its other callers.
+
+## The proof
+- The readers' tests and the round trips are unchanged; `emit(read(json))` still gives the same bytes.
+- On the 9.5 MB Studio model, the new reader gives the same records as main's reader, checked once before the old
+  reader is deleted.
+- Timings on the JVM and in the module, in Chromium and Node.
+- A test whose expected answer moves (an error message with its new place) is listed for the user before merging.
+
+## Tier and landing
+`core/` and `json/`: an xhigh audit. One PR.

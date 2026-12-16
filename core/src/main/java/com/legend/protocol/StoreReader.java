@@ -38,7 +38,7 @@ final class StoreReader {
     }
 
     /** A list the emitter writes only when non-empty: absent is empty, present-and-empty is refused. */
-    static <T> List<T> nonEmpty(Wire w, String key, Function<Json.Node, T> read) {
+    static <T> List<T> nonEmpty(Wire w, String key, Function<Node, T> read) {
         List<T> out = w.listOrEmpty(key, read);
         if (w.has(key) && out.isEmpty()) {
             throw Wire.refuse(w.where() + "." + key + " is written empty (the wire omits an empty one)");
@@ -46,7 +46,7 @@ final class StoreReader {
         return out;
     }
 
-    private static Protocol.PDbFilter filter(Json.Node node) {
+    private static Protocol.PDbFilter filter(Node node) {
         Wire f = Wire.of(node, "filter");
         String type = f.type();
         if (type == null) {
@@ -56,7 +56,7 @@ final class StoreReader {
     }
 
     /** {@code include <storeType> <path>}: the pointer and the entry share one span. */
-    private static Protocol.PIncludedStoreSpec includedStoreSpec(Json.Node node) {
+    private static Protocol.PIncludedStoreSpec includedStoreSpec(Node node) {
         Wire s = Wire.of(node, "included store specification");
         Wire p = s.obj("packageableElementPointer");
         String path = p.str("path");
@@ -73,13 +73,13 @@ final class StoreReader {
         }
     }
 
-    private static Protocol.PDbJoin join(Json.Node node) {
+    private static Protocol.PDbJoin join(Node node) {
         Wire j = Wire.of(node, "join");
         return j.done(new Protocol.PDbJoin(j.str("name"), relOp(j.take("operation")), j.span()));
     }
 
     /** A list older JSON leaves out is empty where the engine's {@code Schema} and {@code Table} start it empty. */
-    private static Protocol.PDbSchema schema(Json.Node node) {
+    private static Protocol.PDbSchema schema(Node node) {
         Wire s = Wire.of(node, "schema");
         return s.done(new Protocol.PDbSchema(s.str("name"), s.listOrEmpty("tables", StoreReader::table),
                 s.listOrEmpty("views", StoreReader::view), s.listOrEmpty("tabularFunctions", StoreReader::tabularFunction),
@@ -87,7 +87,7 @@ final class StoreReader {
                 nonEmpty(s, "taggedValues", DomainReader::taggedValue), s.span()));
     }
 
-    private static Protocol.PDbTable table(Json.Node node) {
+    private static Protocol.PDbTable table(Node node) {
         Wire t = Wire.of(node, "table");
         List<String> primaryKey = t.optStrings("primaryKey");
         return t.done(new Protocol.PDbTable(t.str("name"), t.listOrEmpty("columns", StoreReader::column),
@@ -97,13 +97,13 @@ final class StoreReader {
     }
 
     /** A tabular function's slim wire: columns, name and span only. */
-    private static Protocol.PDbTable tabularFunction(Json.Node node) {
+    private static Protocol.PDbTable tabularFunction(Node node) {
         Wire t = Wire.of(node, "tabular function");
         return t.done(new Protocol.PDbTable(t.str("name"), t.list("columns", StoreReader::column), List.of(),
                 List.of(), List.of(), List.of(), t.span()));
     }
 
-    private static Protocol.PDbColumn column(Json.Node node) {
+    private static Protocol.PDbColumn column(Node node) {
         Wire c = Wire.of(node, "column");
         Wire t = c.obj("type");
         String kind = t.type();
@@ -113,17 +113,17 @@ final class StoreReader {
         Protocol.PDbType type = t.done(new Protocol.PDbType(kind, t.optLong("size"), t.optLong("precision"),
                 t.optLong("scale")));
         // nullable left out, or written null, is false: the engine's Column holds a primitive boolean
-        Json.Node written = c.opt("nullable");
-        if (written != null && !(written instanceof Json.Null) && !(written instanceof Json.Bool)) {
-            throw Wire.refuse("column.nullable is not a boolean: " + Wire.abbreviate(written));
+        Node written = c.opt("nullable");
+        if (written != null && !written.isNull() && !written.isBool()) {
+            throw Wire.refuse("column.nullable is not a boolean: " + Wire.abbreviate(written) + written.place());
         }
-        boolean nullable = written instanceof Json.Bool b && b.value();
+        boolean nullable = written != null && written.isBool() && written.bool();
         return c.done(new Protocol.PDbColumn(c.str("name"), nullable, type,
                 nonEmpty(c, "stereotypes", DomainReader::stereotype),
                 nonEmpty(c, "taggedValues", DomainReader::taggedValue), c.span()));
     }
 
-    private static Protocol.PMilestoning milestoning(Json.Node node) {
+    private static Protocol.PMilestoning milestoning(Node node) {
         Wire m = Wire.of(node, "milestoning");
         String type = m.type();
         Protocol.PMilestoning out;
@@ -157,7 +157,7 @@ final class StoreReader {
         return d.done(lit);
     }
 
-    private static Protocol.PDbView view(Json.Node node) {
+    private static Protocol.PDbView view(Node node) {
         Wire v = Wire.of(node, "view");
         Protocol.PViewFilter filter = null;
         Wire f = v.optObj("filter");
@@ -175,7 +175,7 @@ final class StoreReader {
                 v.listOrEmpty("groupBy", StoreReader::relOp), primaryKey == null ? List.of() : primaryKey, v.span()));
     }
 
-    private static Protocol.PViewColumnMapping viewColumn(Json.Node node) {
+    private static Protocol.PViewColumnMapping viewColumn(Node node) {
         Wire c = Wire.of(node, "view column mapping");
         return c.done(new Protocol.PViewColumnMapping(c.str("name"), relOp(c.take("operation")), c.span()));
     }
@@ -194,14 +194,14 @@ final class StoreReader {
             "column", w -> new Protocol.PColumnRef(w.str("column"), tablePtr(w.take("table")), w.str("tableAlias"),
                     w.span()),
             "elemtWithJoins", w -> {
-                Json.Node e = w.opt("relationalElement");
+                Node e = w.opt("relationalElement");
                 return new Protocol.PElemtWithJoins(w.list("joins", StoreReader::joinPtr),
                         e == null ? null : relOp(e), w.span());
             },
             "literalList", w -> new Protocol.PRelLiteralList(w.list("values", StoreReader::listItem), w.span()),
             "literal", w -> new Protocol.PRelLiteral(literalValue(w.take("value")), w.span()));
 
-    static PRelOp relOp(Json.Node node) {
+    static PRelOp relOp(Node node) {
         Wire w = Wire.of(node, "relational operation");
         return w.done(Wire.rule(REL_OPS, w.type(), "relational operation").apply(w));
     }
@@ -211,7 +211,7 @@ final class StoreReader {
      * itself, written WITHOUT a {@code _type} (the engine's {@code Object}-typed field): its kind is told
      * by the field only that kind has.
      */
-    private static PRelOp listItem(Json.Node node) {
+    private static PRelOp listItem(Node node) {
         Wire wrapper = Wire.of(node, "literal list item");
         wrapper.constant("_type", "literal");
         Wire v = Wire.of(wrapper.take("value"), "literal list value");
@@ -223,19 +223,21 @@ final class StoreReader {
     }
 
     /** A literal's value: a string, or a number kept as the parser holds it (a long, else a double). */
-    private static Object literalValue(Json.Node v) {
-        if (v instanceof Json.Str s) {
-            return s.value();
+    private static Object literalValue(Node v) {
+        if (v.isString()) {
+            return v.string();
         }
-        if (v instanceof Json.Num n) {
+        if (v.isNumber()) {
+            Json.Num n = v.number();
             if (n.isInteger()) {
                 return n.longValue();
             }
             // any spelling of the number (1.50, 1e3): the engine reads the Double and writes and prints it back as
             // Java spells it (1.5, 1000.0), as lite does
-            return Wire.asDouble(n, "relational literal");
+            return Wire.asDouble(v, "relational literal");
         }
-        throw Wire.refuse("a relational literal that is neither a string nor a number: " + Wire.abbreviate(v));
+        throw Wire.refuse("a relational literal that is neither a string nor a number: " + Wire.abbreviate(v)
+                + v.place());
     }
 
     /**
@@ -244,7 +246,7 @@ final class StoreReader {
      * mapping compile reads neither the spelling nor a missing {@code mainTableDb}. A {@code mainTableDb} alone does
      * not compile there ("Can't resolve from 'null' path"): refused.
      */
-    static Protocol.PTablePtr tablePtr(Json.Node node) {
+    static Protocol.PTablePtr tablePtr(Node node) {
         Wire t = Wire.of(node, "table pointer");
         String type = t.str("_type");
         if (!type.equals("Table") && !type.equals("table")) {
@@ -259,7 +261,7 @@ final class StoreReader {
                 type.equals("Table") ? null : type));
     }
 
-    static Protocol.PJoinPtr joinPtr(Json.Node node) {
+    static Protocol.PJoinPtr joinPtr(Node node) {
         Wire j = Wire.of(node, "join pointer");
         return j.done(new Protocol.PJoinPtr(j.optStr("db"), j.optStr("joinType"), j.str("name"), j.span()));
     }
@@ -275,18 +277,18 @@ final class StoreReader {
                 w.span());
     }
 
-    private static Protocol.PDatabaseMapper databaseMapper(Json.Node node) {
+    private static Protocol.PDatabaseMapper databaseMapper(Node node) {
         Wire d = Wire.of(node, "database mapper");
         return d.done(new Protocol.PDatabaseMapper(d.str("databaseName"),
                 d.list("schemas", StoreReader::schemaPointer)));
     }
 
-    private static Protocol.PSchemaMapper2 schemaMapper(Json.Node node) {
+    private static Protocol.PSchemaMapper2 schemaMapper(Node node) {
         Wire s = Wire.of(node, "schema mapper");
         return s.done(new Protocol.PSchemaMapper2(schemaPointer(s.take("from")), s.str("to")));
     }
 
-    private static Protocol.PTableMapper2 tableMapper(Json.Node node) {
+    private static Protocol.PTableMapper2 tableMapper(Node node) {
         Wire t = Wire.of(node, "table mapper");
         Wire from = t.obj("from");
         from.constant("_type", "Table");
@@ -295,16 +297,16 @@ final class StoreReader {
         return t.done(new Protocol.PTableMapper2(ptr, t.str("to")));
     }
 
-    private static Protocol.PSchemaPointer schemaPointer(Json.Node node) {
+    private static Protocol.PSchemaPointer schemaPointer(Node node) {
         Wire s = Wire.of(node, "schema pointer");
         s.constant("_type", "Schema");
         return s.done(new Protocol.PSchemaPointer(s.str("database"), s.str("schema"), s.span()));
     }
 
     /** A list of nodes read by {@code read}, for callers outside a {@link Wire}. */
-    static <T> List<T> each(List<Json.Node> nodes, Function<Json.Node, T> read) {
+    static <T> List<T> each(List<Node> nodes, Function<Node, T> read) {
         List<T> out = new ArrayList<>(nodes.size());
-        for (Json.Node n : nodes) {
+        for (Node n : nodes) {
             out.add(read.apply(n));
         }
         return out;

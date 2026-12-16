@@ -3,7 +3,6 @@
 
 package com.legend.protocol;
 
-import com.legend.json.Json;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -31,55 +30,52 @@ final class EnumSourceValues {
     }
 
     /** Whether an enumeration mapping's {@code sourceType} reads these values: only plain values (format 3). */
-    static boolean readsSourceType(List<Json.Node> values) {
+    static boolean readsSourceType(List<Node> values) {
         return !values.stream().allMatch(EnumSourceValues::typed)
-                && !(values.size() == 1 && values.get(0) instanceof Json.Obj);
+                && !(values.size() == 1 && values.get(0).isObject());
     }
 
-    static List<Protocol.PEnumSourceValue> read(List<Json.Node> values, @com.legend.base.Nullable String sourceType) {
+    static List<Protocol.PEnumSourceValue> read(List<Node> values, @com.legend.base.Nullable String sourceType) {
         List<Protocol.PEnumSourceValue> out = new ArrayList<>(values.size());
         if (values.stream().allMatch(EnumSourceValues::typed)) {
-            for (Json.Node v : values) {
+            for (Node v : values) {
                 out.add(MappingReader.sourceValue(v));
             }
             return out;
         }
-        if (values.size() == 1 && values.get(0) instanceof Json.Obj flagged) {
-            flagged(flagged, out);
+        if (values.size() == 1 && values.get(0).isObject()) {
+            flagged(values.get(0), out);
             return out;
         }
-        for (Json.Node v : values) {
+        for (Node v : values) {
             out.add(sourceType != null ? withSourceType(v, sourceType) : plain(v));
         }
         return out;
     }
 
     /** Today's typed source value: an object whose {@code _type} is one of the three. */
-    private static boolean typed(Json.Node v) {
-        if (!(v instanceof Json.Obj o)) {
-            return false;
-        }
-        String type = o.getStringOr("_type", null);
+    private static boolean typed(Node v) {
+        String type = v.type();
         return "stringSourceValue".equals(type) || "integerSourceValue".equals(type) || "enumSourceValue".equals(type);
     }
 
     /** {@code processSourceValuesWithTypeFlagOnEnumValueMapping}: a collection's members flattened, as Pure does. */
-    private static void flagged(Json.Obj node, List<Protocol.PEnumSourceValue> out) {
+    private static void flagged(Node node, List<Protocol.PEnumSourceValue> out) {
         Wire w = Wire.of(node, "enum source value (protocol 1.5)");
         String type = w.type();
         if ("string".equals(type)) {
-            for (Json.Node v : w.arr("values")) {
+            for (Node v : w.arr("values")) {
                 out.add(new Protocol.PEnumSourceValue(null, w.asStr(v, "values[]")));
             }
         } else if ("integer".equals(type)) {
-            for (Json.Node v : w.arr("values")) {
+            for (Node v : w.arr("values")) {
                 out.add(new Protocol.PEnumSourceValue(null, integer(v)));
             }
         } else if ("enumValue".equals(type)) {
             out.add(new Protocol.PEnumSourceValue(w.str("fullPath"), w.str("value")));
         } else if ("collection".equals(type)) {
-            for (Json.Node v : w.arr("values")) {
-                flagged((Json.Obj) Wire.of(v, "enum source value (protocol 1.5)").json(), out);
+            for (Node v : w.arr("values")) {
+                flagged(Wire.of(v, "enum source value (protocol 1.5)").node(), out);
             }
         } else {
             throw Wire.refuse("an enum source value (protocol 1.5) of _type '" + type
@@ -89,40 +85,42 @@ final class EnumSourceValues {
     }
 
     /** {@code processSourceValuesWithSourceType}. */
-    private static Protocol.PEnumSourceValue withSourceType(Json.Node v, String sourceType) {
+    private static Protocol.PEnumSourceValue withSourceType(Node v, String sourceType) {
         String kind = sourceType.toUpperCase(Locale.ROOT);
         if (kind.equals("STRING")) {
             return plain(v);
         }
         if (kind.equals("INTEGER")) {
-            if (v instanceof Json.Str s) {
+            if (v.isString()) {
                 try {
-                    return new Protocol.PEnumSourceValue(null, Long.parseLong(s.value()));
+                    return new Protocol.PEnumSourceValue(null, Long.parseLong(v.string()));
                 } catch (NumberFormatException e) {
-                    throw Wire.refuse("an INTEGER enum source value '" + s.value() + "' that is not an integer");
+                    throw Wire.refuse("an INTEGER enum source value '" + v.string() + "' that is not an integer"
+                            + v.place());
                 }
             }
             return new Protocol.PEnumSourceValue(null, integer(v));
         }
-        if (!(v instanceof Json.Str s)) {
+        if (!v.isString()) {
             throw Wire.refuse("an enum source value of enumeration " + sourceType + " that is not a value name: "
-                    + Wire.abbreviate(v));
+                    + Wire.abbreviate(v) + v.place());
         }
-        return new Protocol.PEnumSourceValue(sourceType, s.value());
+        return new Protocol.PEnumSourceValue(sourceType, v.string());
     }
 
     /** {@code processSimpleSourceValue}: a string stays a string, an integer is a long. */
-    private static Protocol.PEnumSourceValue plain(Json.Node v) {
-        if (v instanceof Json.Str s) {
-            return new Protocol.PEnumSourceValue(null, s.value());
+    private static Protocol.PEnumSourceValue plain(Node v) {
+        if (v.isString()) {
+            return new Protocol.PEnumSourceValue(null, v.string());
         }
         return new Protocol.PEnumSourceValue(null, integer(v));
     }
 
-    private static long integer(Json.Node v) {
-        if (v instanceof Json.Num n && n.isInteger()) {
-            return n.longValue();
+    private static long integer(Node v) {
+        if (v.isNumber() && v.number().isInteger()) {
+            return v.number().longValue();
         }
-        throw Wire.refuse("an enum source value that is neither a string nor an integer: " + Wire.abbreviate(v));
+        throw Wire.refuse("an enum source value that is neither a string nor an integer: " + Wire.abbreviate(v)
+                + v.place());
     }
 }

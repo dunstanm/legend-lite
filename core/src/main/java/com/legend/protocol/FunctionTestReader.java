@@ -3,7 +3,6 @@
 
 package com.legend.protocol;
 
-import com.legend.json.Json;
 import com.legend.protocol.Protocol.PTestPayload;
 
 import java.util.ArrayList;
@@ -22,7 +21,7 @@ final class FunctionTestReader {
     private FunctionTestReader() {
     }
 
-    static Protocol.PTestSuite testSuite(Json.Node node) {
+    static Protocol.PTestSuite testSuite(Node node) {
         Wire s = Wire.of(node, "function test suite");
         s.constant("_type", "functionTestSuite");
         String id = s.str("id");
@@ -36,20 +35,20 @@ final class FunctionTestReader {
      * {@code packageableElementPointer} ({@code Function.FunctionDeserializer}); it reads the newer key first, so
      * both at once is refused.
      */
-    private static Protocol.PTestData testData(Json.Node node) {
+    private static Protocol.PTestData testData(Node node) {
         Wire d = Wire.of(node, "function test data");
-        Json.Node older = d.opt("store");
-        Json.Node current = d.opt("packageableElementPointer");
+        Node older = d.opt("store");
+        Node current = d.opt("packageableElementPointer");
         if (older != null && current != null) {
             throw Wire.refuse("function test data with both 'packageableElementPointer' and the older 'store': the"
                     + " engine reads the first and drops the other");
         }
         // neither: refused, naming the current key
-        Json.Node pointer = current != null ? current : older != null ? older : d.take("packageableElementPointer");
-        if (pointer instanceof Json.Str path) {
+        Node pointer = current != null ? current : older != null ? older : d.take("packageableElementPointer");
+        if (pointer.isString()) {
             // a bare path: under `store` a STORE (StoreProviderPointer's string creator), under
             // packageableElementPointer untyped (PackageableElementPointer's)
-            return d.done(new Protocol.PTestData(path.value(), null, payload(d.take("data")),
+            return d.done(new Protocol.PTestData(pointer.string(), null, payload(d.take("data")),
                     current == null ? "STORE" : null, d.span()));
         }
         Wire ptr = Wire.of(pointer, "store pointer");
@@ -59,11 +58,11 @@ final class FunctionTestReader {
         return d.done(new Protocol.PTestData(path, storeSpan, payload(d.take("data")), type, d.span()));
     }
 
-    private static Protocol.PFunctionTest test(Json.Node node) {
+    private static Protocol.PFunctionTest test(Node node) {
         Wire t = Wire.of(node, "function test");
         t.constant("_type", "functionTest");
         // none is read (the engine prints 'id | f() => ;'); more than one the engine's printer refuses
-        List<Json.Node> assertions = t.arr("assertions");
+        List<Node> assertions = t.arr("assertions");
         if (assertions.size() > 1) {
             throw Wire.refuse("a function test with " + assertions.size() + " assertions (the grammar has one)");
         }
@@ -75,18 +74,18 @@ final class FunctionTestReader {
                 assertions.isEmpty() ? null : assertion(assertions.get(0)), t.optStr("doc")));
     }
 
-    private static Protocol.PTestParam param(Json.Node node) {
+    private static Protocol.PTestParam param(Node node) {
         Wire p = Wire.of(node, "function test parameter");
         return p.done(new Protocol.PTestParam(p.optStr("name"), ProtocolReader.valueSpec(p.take("value")),
                 p.span()));
     }
 
-    private static Protocol.PAssertion assertion(Json.Node node) {
+    private static Protocol.PAssertion assertion(Node node) {
         Wire a = Wire.of(node, "function test assertion");
         String type = a.type();
         a.constant("id", "default");
         SourceInfo span = a.span();
-        Json.Node expected = a.take("expected");
+        Node expected = a.take("expected");
         Protocol.PAssertion out;
         if ("equalTo".equals(type)) {
             out = new Protocol.PAssertion.EqualTo(ProtocolReader.valueSpec(expected), span);
@@ -114,7 +113,7 @@ final class FunctionTestReader {
             "relationalCSVData", w -> new PTestPayload.RelationalCsv(w.list("tables", FunctionTestReader::csvTable),
                     w.span()));
 
-    static PTestPayload payload(Json.Node node) {
+    static PTestPayload payload(Node node) {
         Wire w = Wire.of(node, "test data");
         return w.done(Wire.rule(PAYLOADS, w.type(), "test data").apply(w));
     }
@@ -124,12 +123,12 @@ final class FunctionTestReader {
      * JSON writes the bare path ({@code PackageableElementPointer}'s string creator): that DATA pointer, no span.
      */
     private static PTestPayload reference(Wire w) {
-        Json.Node written = w.take("dataElement");
-        if (written instanceof Json.Str bare) {
+        Node written = w.take("dataElement");
+        if (written.isString()) {
             if (w.span() != null) {
-                throw Wire.refuse("a reference to " + bare.value() + " with a span and a bare path");
+                throw Wire.refuse("a reference to " + written.string() + " with a span and a bare path");
             }
-            return new PTestPayload.Reference(bare.value(), null, null);
+            return new PTestPayload.Reference(written.string(), null, null);
         }
         Wire de = Wire.of(written, "test data.dataElement");
         String path = de.str("path");
@@ -142,7 +141,7 @@ final class FunctionTestReader {
         return new PTestPayload.Reference(path, "DATA".equals(type) ? null : type, outer);
     }
 
-    private static PTestPayload.ModelEmbedded modelEmbedded(Json.Node node) {
+    private static PTestPayload.ModelEmbedded modelEmbedded(Node node) {
         Wire m = Wire.of(node, "model embedded data");
         m.constant("_type", "modelEmbeddedData");
         if (!(payload(m.take("data")) instanceof PTestPayload.ExternalFormat ef)) {
@@ -151,16 +150,16 @@ final class FunctionTestReader {
         return m.done(new PTestPayload.ModelEmbedded(m.str("model"), ef, m.span()));
     }
 
-    private static PTestPayload.CsvTable csvTable(Json.Node node) {
+    private static PTestPayload.CsvTable csvTable(Node node) {
         Wire t = Wire.of(node, "csv table");
         return t.done(new PTestPayload.CsvTable(t.str("schema"), t.str("table"), t.optStr("values"), t.span()));
     }
 
     /** The bare columns/paths/rows shape -- every cell a string. */
-    static PTestPayload.RelationElement relationElement(Json.Node node) {
+    static PTestPayload.RelationElement relationElement(Node node) {
         Wire r = Wire.of(node, "relation element");
         List<List<String>> rows = new ArrayList<>();
-        for (Json.Node row : r.arr("rows")) {
+        for (Node row : r.arr("rows")) {
             Wire rw = Wire.of(row, "relation row");
             rows.add(rw.done(rw.strings("values")));
         }

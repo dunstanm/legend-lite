@@ -3,7 +3,6 @@
 
 package com.legend.protocol;
 
-import com.legend.json.Json;
 
 import java.util.List;
 
@@ -21,14 +20,14 @@ final class MappingTestReader {
     private MappingTestReader() {
     }
 
-    static Protocol.PMappingTestSuite suite(Json.Node node) {
+    static Protocol.PMappingTestSuite suite(Node node) {
         Wire w = Wire.of(node, "mapping test suite");
         w.constant("_type", "mappingTestSuite");
         return w.done(new Protocol.PMappingTestSuite(w.str("id"), w.optStr("doc"),
                 ProtocolReader.valueSpec(w.take("func")), w.list("tests", MappingTestReader::test), w.span()));
     }
 
-    private static Protocol.PMappingTest test(Json.Node node) {
+    private static Protocol.PMappingTest test(Node node) {
         Wire w = Wire.of(node, "mapping test");
         w.constant("_type", "mappingTest");
         return w.done(new Protocol.PMappingTest(w.str("id"), w.optStr("doc"),
@@ -36,12 +35,12 @@ final class MappingTestReader {
                 w.list("assertions", EmbeddedDataReader::assertion), w.span()));
     }
 
-    private static Protocol.PStoreTestData storeTestData(Json.Node node) {
+    private static Protocol.PStoreTestData storeTestData(Node node) {
         Wire w = Wire.of(node, "store test data");
         Protocol.PPointer store = DomainReader.pointer(w.take("store"));
         SourceInfo span = w.span();
-        Json.Node data = w.take("data");
-        String type = data instanceof Json.Obj o ? o.getStringOr("_type", null) : null;
+        Node data = w.take("data");
+        String type = data.type();
         Protocol.PStoreTestData out;
         if ("relationAccessor".equals(type)) {
             Wire d = Wire.of(data, "relation accessor");
@@ -69,7 +68,7 @@ final class MappingTestReader {
     // Legacy tests
     // ---------------------------------------------------------------------
 
-    static Protocol.PLegacyMappingTest legacyTest(Json.Node node) {
+    static Protocol.PLegacyMappingTest legacyTest(Node node) {
         Wire w = Wire.of(node, "legacy mapping test");
         Wire a = w.obj("assert");
         a.constant("_type", "expectedOutputMappingTestAssert");
@@ -80,7 +79,7 @@ final class MappingTestReader {
     }
 
     /** {@code <Object, JSON, cls, 'data'>} or {@code <Relational, CSV, db, 'data'>}. */
-    private static Protocol.PLegacyInputData inputData(Json.Node node) {
+    private static Protocol.PLegacyInputData inputData(Node node) {
         Wire w = Wire.of(node, "legacy input data");
         String type = w.type();
         boolean relational;

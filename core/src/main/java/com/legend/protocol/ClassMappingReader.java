@@ -3,7 +3,6 @@
 
 package com.legend.protocol;
 
-import com.legend.json.Json;
 import com.legend.protocol.spec.LambdaFunction;
 import com.legend.protocol.spec.PackageableElementPtr;
 import com.legend.protocol.spec.ValueSpecification;
@@ -36,13 +35,13 @@ final class ClassMappingReader {
             "serviceStore", ServiceStoreMappingReader::serviceStore,
             "MongoDB", ClassMappingReader::mongo);
 
-    static Protocol.PClassMapping classMapping(Json.Node node) {
+    static Protocol.PClassMapping classMapping(Node node) {
         Wire w = Wire.of(node, "class mapping");
         return w.done(Wire.rule(CLASS_MAPPINGS, w.type(), "class mapping").apply(w));
     }
 
     /** An aggregation-aware mapping's set implementations: relational, pure or function only. */
-    private static Protocol.PClassMapping nested(Json.Node node) {
+    private static Protocol.PClassMapping nested(Node node) {
         Wire w = Wire.of(node, "nested class mapping");
         String type = w.type();
         Protocol.PClassMapping out;
@@ -68,7 +67,7 @@ final class ClassMappingReader {
             // joins left out: none, as the engine's FilterMapping starts them
             filter = f.done(new Protocol.PFilterMapping(db, name, f.listOrEmpty("joins", StoreReader::joinPtr), f.span()));
         }
-        Json.Node main = w.opt("mainTable");
+        Node main = w.opt("mainTable");
         return new Protocol.PClassMappingRel(w.str("class"), w.span("classSourceInformation"), w.optStr("id"),
                 w.bool("root"), w.bool("distinct"), w.optStr("extendsClassMappingId"), filter,
                 // each empty when older JSON leaves it out, as the engine's relational class mappings start it
@@ -79,7 +78,7 @@ final class ClassMappingReader {
 
     private static Protocol.PClassMapping pure(Wire w) {
         List<ValueSpecification> filter = null;
-        Json.Node f = w.opt("filter");
+        Node f = w.opt("filter");
         if (f != null) {
             filter = bareLambda(f, "pure filter");
         }
@@ -94,7 +93,7 @@ final class ClassMappingReader {
     }
 
     /** {@code {"_type":"lambda","body":[..],"parameters":[]}} with NO span: its body. */
-    static List<ValueSpecification> bareLambda(Json.Node node, String what) {
+    static List<ValueSpecification> bareLambda(Node node, String what) {
         Wire l = Wire.of(node, what + " lambda");
         l.constant("_type", "lambda");
         l.emptyArray("parameters");
@@ -108,26 +107,26 @@ final class ClassMappingReader {
      * .processPurePropertyMappingTransform} reads the body alone) or would use it (an untyped {@code this} only:
      * {@code ValueSpecificationBuilder.visit(Variable)} declares a typed one).
      */
-    static List<ValueSpecification> bareLambda(Json.Node node, String what, String bound, boolean typeIgnored) {
+    static List<ValueSpecification> bareLambda(Node node, String what, String bound, boolean typeIgnored) {
         Wire l = Wire.of(node, what + " lambda");
         l.constant("_type", "lambda");
-        List<Json.Node> params = l.arrOrEmpty("parameters");
+        List<Node> params = l.arrOrEmpty("parameters");
         if (params.size() > 1) {
             throw Wire.refuse(what + " lambda with " + params.size() + " parameters");
         }
-        for (Json.Node p : params) {
+        for (Node p : params) {
             DomainReader.engineBound(p, what + " lambda", bound, typeIgnored);
         }
         return l.done(l.list("body", ProtocolReader::valueSpec));
     }
 
     /** A span-less lambda wrapping exactly one statement. */
-    static ValueSpecification bareLambdaOne(Json.Node node, String what) {
+    static ValueSpecification bareLambdaOne(Node node, String what) {
         return one(bareLambda(node, what), what);
     }
 
     /** {@link #bareLambdaOne}, older JSON's untyped {@code $this} declared (the engine binds it from the class). */
-    private static ValueSpecification bareLambdaOneOverThis(Json.Node node, String what) {
+    private static ValueSpecification bareLambdaOneOverThis(Node node, String what) {
         return one(bareLambda(node, what, "this", false), what);
     }
 
@@ -154,8 +153,8 @@ final class ClassMappingReader {
     }
 
     private static Protocol.PClassMapping function(Wire w) {
-        Json.Node body = w.opt("bodyLambda");
-        Json.Node fn = w.opt("function");
+        Node body = w.opt("bodyLambda");
+        Node fn = w.opt("function");
         LambdaFunction lambda = body == null ? null : ProtocolReader.lambdaNode(body);
         PackageableElementPtr ptr = null;
         if (fn != null) {
@@ -190,7 +189,7 @@ final class ClassMappingReader {
                 w.optStr("extendsClassMappingId"));
     }
 
-    private static Protocol.PAggregateSetImplementation aggregateSet(Json.Node node) {
+    private static Protocol.PAggregateSetImplementation aggregateSet(Node node) {
         Wire a = Wire.of(node, "aggregate set implementation");
         Wire spec = a.obj("aggregateSpecification");
         List<Protocol.PAggregateValue> values = spec.list("aggregateValues", n -> {

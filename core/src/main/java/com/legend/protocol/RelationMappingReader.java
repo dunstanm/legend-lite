@@ -3,7 +3,6 @@
 
 package com.legend.protocol;
 
-import com.legend.json.Json;
 import com.legend.protocol.spec.ValueSpecification;
 
 import java.util.List;
@@ -27,7 +26,7 @@ final class RelationMappingReader {
             fn = rf.str("path");
             fnSpan = rf.done(rf.span());
         }
-        Json.Node src = w.opt("sourceLambda");
+        Node src = w.opt("sourceLambda");
         return new Protocol.PClassMappingRelation(w.str("class"), w.optStr("id"), w.optStr("extendsClassMappingId"),
                 w.strings("primaryKey"), w.list("propertyMappings", RelationMappingReader::propertyMapping), fn, fnSpan,
                 src == null ? null : sourceLambda(src), w.bool("root"), w.span());
@@ -37,18 +36,18 @@ final class RelationMappingReader {
      * {@code ~src}: a parameterless lambda over one statement -- the bare {@code fn()} spelled as a
      * parameterless {@code func} (the function form), or any other expression.
      */
-    private static Protocol.PRelationSrcLambda sourceLambda(Json.Node node) {
+    private static Protocol.PRelationSrcLambda sourceLambda(Node node) {
         Wire l = Wire.of(node, "relation source lambda");
         l.constant("_type", "lambda");
         l.emptyArray("parameters");
-        List<Json.Node> body = l.arr("body");
+        List<Node> body = l.arr("body");
         SourceInfo span = l.span();
         l.done(body);
         if (body.size() != 1) {
             throw Wire.refuse("a relation source lambda with " + body.size() + " statements");
         }
-        Json.Node stmt = body.get(0);
-        if (stmt instanceof Json.Obj o && "func".equals(o.getStringOr("_type", null))) {
+        Node stmt = body.get(0);
+        if ("func".equals(stmt.type())) {
             Wire f = Wire.of(stmt, "relation source function");
             f.type();
             String name = f.str("function");
@@ -60,7 +59,7 @@ final class RelationMappingReader {
     }
 
     /** A binding: inline-embedded ({@code prop () Inline[set]}, an {@code id}), nested-embedded, or plain. */
-    private static Protocol.PRelationFnPropertyMapping propertyMapping(Json.Node node) {
+    private static Protocol.PRelationFnPropertyMapping propertyMapping(Node node) {
         Wire w = Wire.of(node, "relation property mapping");
         String type = w.type();
         if ("relationFunctionPropertyMapping".equals(type)) {

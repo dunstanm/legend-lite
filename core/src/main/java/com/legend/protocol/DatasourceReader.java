@@ -3,7 +3,6 @@
 
 package com.legend.protocol;
 
-import com.legend.json.Json;
 
 import java.util.Map;
 import java.util.function.Function;
@@ -51,7 +50,7 @@ final class DatasourceReader {
             Map.entry("bigQuery", w -> new Protocol.PBigQuerySpec(w.str("defaultDataset"), w.str("projectId"),
                     w.optStr("proxyHost"), w.optStr("proxyPort"), w.span())));
 
-    static Protocol.PDatasourceSpec datasourceSpec(Json.Node node) {
+    static Protocol.PDatasourceSpec datasourceSpec(Node node) {
         Wire w = Wire.of(node, "datasource specification");
         return w.done(Wire.rule(SPECS, w.type(), "datasource specification").apply(w));
     }

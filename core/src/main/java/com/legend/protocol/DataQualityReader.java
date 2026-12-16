@@ -3,7 +3,6 @@
 
 package com.legend.protocol;
 
-import com.legend.json.Json;
 
 import java.util.List;
 
@@ -47,14 +46,14 @@ final class DataQualityReader {
             throw Wire.refuse("no reader rule for DataQuality context _type '" + ctxType + "'");
         }
         ctx.done(kind);
-        Json.Node filter = w.opt("filter");
+        Node filter = w.opt("filter");
         return new Protocol.PDataQualityValidation(w.str("package"), w.str("name"),
                 w.list("stereotypes", DomainReader::stereotype), w.list("taggedValues", DomainReader::taggedValue), kind,
                 path, pathSpan, second, secondSpan, tree(w.take("dataQualityRootGraphFetchTree"), true),
                 filter == null ? null : ProtocolReader.valueSpec(filter), w.span());
     }
 
-    private static Protocol.PPointer typedPointer(Json.Node node, String type) {
+    private static Protocol.PPointer typedPointer(Node node, String type) {
         Protocol.PPointer p = DomainReader.pointer(node);
         if (!type.equals(p.type())) {
             throw Wire.refuse("a DataQuality context pointer typed " + p.type() + ", expected " + type);
@@ -66,7 +65,7 @@ final class DataQualityReader {
      * A validation-tree node: the root names its class, a property node its property, with the alias and arguments
      * the engine's {@code PropertyGraphFetchTree} carries.
      */
-    private static Protocol.PDqTreeNode tree(Json.Node node, boolean root) {
+    private static Protocol.PDqTreeNode tree(Node node, boolean root) {
         Wire n = Wire.of(node, "DataQuality tree");
         n.constant("_type", root ? "dataQualityRootGraphFetchTree" : "dataQualityPropertyGraphFetchTree");
         n.emptyArray("subTypeTrees");
@@ -99,7 +98,7 @@ final class DataQualityReader {
         s.constant("_type", "md5Hash");
         Protocol.PReconStrategy strategy = s.done(new Protocol.PReconStrategy("MD5Hash", s.optStr("sourceHashColumn"),
                 s.optStr("targetHashColumn"), s.optBool("aggregatedHash")));
-        Json.Node expected = w.opt("expectedMatch");
+        Node expected = w.opt("expectedMatch");
         return new Protocol.PDataQualityRelationComparison(w.str("package"), w.str("name"),
                 ProtocolReader.valueSpec(w.take("source")), ProtocolReader.valueSpec(w.take("target")),
                 w.strings("keys"), w.strings("columnsToCompare"),
@@ -127,7 +126,7 @@ final class DataQualityReader {
     }
 
     /** One {@code store: EmbeddedData} entry: a STORE pointer and the data. */
-    private static Protocol.PDqStoreData storeData(Json.Node node) {
+    private static Protocol.PDqStoreData storeData(Node node) {
         Wire d = Wire.of(node, "DataQuality test data");
         Protocol.PPointer store = typedPointer(d.take("packageableElementPointer"), "STORE");
         return d.done(new Protocol.PDqStoreData(store.path(), store.sourceInformation(),

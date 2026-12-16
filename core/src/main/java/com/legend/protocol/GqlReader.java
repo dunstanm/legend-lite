@@ -3,7 +3,6 @@
 
 package com.legend.protocol;
 
-import com.legend.json.Json;
 import com.legend.protocol.spec.Gql;
 
 import java.util.List;
@@ -20,7 +19,7 @@ final class GqlReader {
     private GqlReader() {
     }
 
-    static Gql.Document document(Json.Node node) {
+    static Gql.Document document(Node node) {
         Wire w = Wire.of(node, "GraphQL document");
         w.constant("_type", "executableDocument");
         return w.done(new Gql.Document(w.list("definitions", GqlReader::definition)));
@@ -45,7 +44,7 @@ final class GqlReader {
             "inputObjectTypeDefinition", w -> new Gql.InputObjectType(w.str("name"), directives(w),
                     w.list("fields", GqlReader::inputValue)));
 
-    private static Gql.Definition definition(Json.Node node) {
+    private static Gql.Definition definition(Node node) {
         Wire w = Wire.of(node, "GraphQL definition");
         return w.done(Wire.rule(DEFINITIONS, w.type(), "GraphQL definition").apply(w));
     }
@@ -60,32 +59,32 @@ final class GqlReader {
         return new Gql.ObjectType(w.str("name"), w.list("fields", GqlReader::fieldDef), w.strings("_implements"));
     }
 
-    private static Gql.RootOp rootOp(Json.Node node) {
+    private static Gql.RootOp rootOp(Node node) {
         Wire w = Wire.of(node, "GraphQL root operation");
         return w.done(new Gql.RootOp(w.str("operationType"), w.str("type")));
     }
 
-    private static Gql.EnumValueDef enumValueDef(Json.Node node) {
+    private static Gql.EnumValueDef enumValueDef(Node node) {
         Wire w = Wire.of(node, "GraphQL enum value");
         return w.done(new Gql.EnumValueDef(w.str("value"), directives(w)));
     }
 
-    private static Gql.FieldDef fieldDef(Json.Node node) {
+    private static Gql.FieldDef fieldDef(Node node) {
         Wire w = Wire.of(node, "GraphQL field definition");
         return w.done(new Gql.FieldDef(w.str("name"), typeRef(w.take("type")),
                 w.list("argumentDefinitions", GqlReader::inputValue), directives(w)));
     }
 
-    private static Gql.InputValueDef inputValue(Json.Node node) {
+    private static Gql.InputValueDef inputValue(Node node) {
         Wire w = Wire.of(node, "GraphQL input value");
-        Json.Node dv = w.opt("defaultValue");
+        Node dv = w.opt("defaultValue");
         return w.done(new Gql.InputValueDef(w.str("name"), typeRef(w.take("type")),
                 dv == null ? null : value(dv), directives(w)));
     }
 
-    private static Gql.VariableDef variableDef(Json.Node node) {
+    private static Gql.VariableDef variableDef(Node node) {
         Wire w = Wire.of(node, "GraphQL variable definition");
-        Json.Node dv = w.opt("defaultValue");
+        Node dv = w.opt("defaultValue");
         w.emptyArray("directives");
         return w.done(new Gql.VariableDef(w.str("name"), typeRef(w.take("type")), dv == null ? null : value(dv)));
     }
@@ -94,7 +93,7 @@ final class GqlReader {
         return w.list(key, GqlReader::selection);
     }
 
-    private static Gql.Selection selection(Json.Node node) {
+    private static Gql.Selection selection(Node node) {
         Wire w = Wire.of(node, "GraphQL selection");
         String type = w.type();
         if ("field".equals(type)) {
@@ -111,7 +110,7 @@ final class GqlReader {
         return w.list(key, GqlReader::argument);
     }
 
-    private static Gql.Argument argument(Json.Node node) {
+    private static Gql.Argument argument(Node node) {
         Wire w = Wire.of(node, "GraphQL argument");
         return w.done(new Gql.Argument(w.str("name"), value(w.take("value"))));
     }
@@ -120,12 +119,12 @@ final class GqlReader {
         return w.list("directives", GqlReader::directive);
     }
 
-    private static Gql.Directive directive(Json.Node node) {
+    private static Gql.Directive directive(Node node) {
         Wire w = Wire.of(node, "GraphQL directive");
         return w.done(new Gql.Directive(w.str("name"), arguments(w, "arguments")));
     }
 
-    private static Gql.TypeRef typeRef(Json.Node node) {
+    private static Gql.TypeRef typeRef(Node node) {
         Wire w = Wire.of(node, "GraphQL type reference");
         String type = w.type();
         if ("namedTypeReference".equals(type)) {
@@ -148,7 +147,7 @@ final class GqlReader {
             "listValue", w -> new Gql.ListValue(w.list("values", GqlReader::value)),
             "objectValue", w -> new Gql.ObjectValue(arguments(w, "fields")));
 
-    private static Gql.Value value(Json.Node node) {
+    private static Gql.Value value(Node node) {
         Wire w = Wire.of(node, "GraphQL value");
         return w.done(Wire.rule(VALUES, w.type(), "GraphQL value").apply(w));
     }

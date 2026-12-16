@@ -3,7 +3,6 @@
 
 package com.legend.protocol;
 
-import com.legend.json.Json;
 import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.EnumValue;
 import com.legend.protocol.spec.NewInstance;
@@ -29,7 +28,7 @@ final class EmbeddedDataReader {
 
     /** {@code _type:"dataElement"}: an optional value and optional resolvers (written only when non-empty). */
     static Protocol.Element dataElement(Wire w) {
-        Json.Node data = w.opt("data");
+        Node data = w.opt("data");
         List<Protocol.PDataResolver> resolvers = StoreReader.nonEmpty(w, "dataResolvers",
                 EmbeddedDataReader::resolver);
         return new Protocol.PDataElement(w.str("package"), w.str("name"),
@@ -39,7 +38,7 @@ final class EmbeddedDataReader {
     }
 
     /** {@code store::S: <value>;} is a {@code baseDataResolver}; a bare {@code fqn;} a {@code referenceDataResolver}. */
-    private static Protocol.PDataResolver resolver(Json.Node node) {
+    private static Protocol.PDataResolver resolver(Node node) {
         Wire r = Wire.of(node, "data resolver");
         String type = r.type();
         Protocol.PEmbeddedDataValue data;
@@ -54,7 +53,7 @@ final class EmbeddedDataReader {
     }
 
     /** A typeless element pointer: path and span only. */
-    static Protocol.PElementRef elementRef(Json.Node node) {
+    static Protocol.PElementRef elementRef(Node node) {
         Wire p = Wire.of(node, "element pointer");
         return p.done(new Protocol.PElementRef(p.str("path"), p.span()));
     }
@@ -72,13 +71,13 @@ final class EmbeddedDataReader {
             "serviceStore", w -> new Protocol.PServiceStoreData(
                     w.list("serviceStubMappings", EmbeddedDataReader::stub), w.span()));
 
-    static Protocol.PEmbeddedDataValue value(Json.Node node) {
+    static Protocol.PEmbeddedDataValue value(Node node) {
         Wire w = Wire.of(node, "embedded data");
         return w.done(Wire.rule(VALUES, w.type(), "embedded data").apply(w));
     }
 
     /** {@code ExternalFormat #{ contentType; data; }#} -- also an assertion's expected value. */
-    static Protocol.PExternalFormatData externalFormat(Json.Node node) {
+    static Protocol.PExternalFormatData externalFormat(Node node) {
         Wire w = Wire.of(node, "external format data");
         w.constant("_type", "externalFormat");
         return w.done(externalFormatBody(w));
@@ -89,7 +88,7 @@ final class EmbeddedDataReader {
     }
 
     /** One ModelStore entry: an embedded value, or a {@code [ ^X(...) ]} instance collection. */
-    private static Protocol.PModelData modelData(Json.Node node) {
+    private static Protocol.PModelData modelData(Node node) {
         Wire m = Wire.of(node, "model data");
         String type = m.type();
         if ("modelEmbeddedData".equals(type)) {
@@ -101,14 +100,14 @@ final class EmbeddedDataReader {
         throw Wire.refuse("no reader rule for model data _type '" + type + "'");
     }
 
-    private static Protocol.PRelationalCsvTable csvTable(Json.Node node) {
+    private static Protocol.PRelationalCsvTable csvTable(Node node) {
         Wire t = Wire.of(node, "relational CSV table");
         // values left out: none (the engine prints the table's line alone)
         return t.done(new Protocol.PRelationalCsvTable(t.str("schema"), t.str("table"), t.optStr("values"), t.span()));
     }
 
     /** The bare columns/paths/rows shape -- every cell a string. */
-    static Protocol.PRelationElement relationElement(Json.Node node) {
+    static Protocol.PRelationElement relationElement(Node node) {
         Protocol.PTestPayload.RelationElement r = FunctionTestReader.relationElement(node);
         return new Protocol.PRelationElement(r.columns(), r.paths(), r.rows(), r.sourceInformation());
     }
@@ -117,10 +116,10 @@ final class EmbeddedDataReader {
      * One named test assertion (mapping, service and data-quality tests alike): {@code equalToJson} over
      * external format, {@code equalToRelation} over a relation element, {@code equalTo} over a value.
      */
-    static Protocol.PTestAssertion assertion(Json.Node node) {
+    static Protocol.PTestAssertion assertion(Node node) {
         Wire a = Wire.of(node, "test assertion");
         String type = a.type();
-        Json.Node expected = a.take("expected");
+        Node expected = a.take("expected");
         Protocol.PAssertionValue value;
         if ("equalToJson".equals(type)) {
             value = externalFormat(expected);
@@ -138,7 +137,7 @@ final class EmbeddedDataReader {
     // Service-store stubs
     // ---------------------------------------------------------------------
 
-    private static Protocol.PServiceStub stub(Json.Node node) {
+    private static Protocol.PServiceStub stub(Node node) {
         Wire s = Wire.of(node, "service stub");
         Wire req = s.obj("requestPattern");
         List<Protocol.PStringValuePattern> body = req.optList("bodyPatterns", EmbeddedDataReader::pattern);
@@ -162,13 +161,13 @@ final class EmbeddedDataReader {
             return null;
         }
         List<Protocol.PStubParam> out = new ArrayList<>();
-        for (Map.Entry<String, Json.Node> e : m.json().fields().entrySet()) {
-            out.add(new Protocol.PStubParam(e.getKey(), pattern(m.take(e.getKey()))));
+        for (String name : m.keys()) {
+            out.add(new Protocol.PStubParam(name, pattern(m.take(name))));
         }
         return m.done(out);
     }
 
-    private static Protocol.PStringValuePattern pattern(Json.Node node) {
+    private static Protocol.PStringValuePattern pattern(Node node) {
         Wire p = Wire.of(node, "string value pattern");
         String type = p.type();
         if (type == null) {
@@ -185,9 +184,8 @@ final class EmbeddedDataReader {
      * A ModelStore {@code instances} value: the data walker's span-less collection of instances, or one
      * value. A spanned collection is the ###Pure collection, read as any value.
      */
-    static ValueSpecification instances(Json.Node node) {
-        if (node instanceof Json.Obj o && "collection".equals(o.getStringOr("_type", null))
-                && !o.has("sourceInformation")) {
+    static ValueSpecification instances(Node node) {
+        if ("collection".equals(node.type()) && node.field("sourceInformation") == null) {
             Wire c = Wire.of(node, "instances collection");
             c.type();
             List<ValueSpecification> values = c.list("values", EmbeddedDataReader::instance);
@@ -202,15 +200,18 @@ final class EmbeddedDataReader {
      * span-less collection of {@code keyExpression}s each wrapping its value in a span-less collection],
      * read back to the parser's {@code new(X, NewInstance)}; anything else is a data leaf.
      */
-    private static ValueSpecification instance(Json.Node node) {
-        if (!(node instanceof Json.Obj o) || !"func".equals(o.getStringOr("_type", null))
-                || !AppliedFunction.NEW.equals(o.getStringOr("function", null))) {
+    private static ValueSpecification instance(Node node) {
+        if (!"func".equals(node.type()) || !AppliedFunction.NEW.equals(node.string("function"))) {
             return leaf(node);
+        }
+        if (OlderSpecReader.isConverted(node)) {
+            // a new of a class the engine's converter makes a call of: that call, read as any value
+            return ProtocolReader.valueSpec(node);
         }
         Wire f = Wire.of(node, "data instance");
         f.type();
         f.str("function");
-        List<Json.Node> params = f.arr("parameters");
+        List<Node> params = f.arr("parameters");
         f.done(params);
         if (params.size() != 3) {
             throw Wire.refuse("a data instance with " + params.size() + " parameters");
@@ -229,7 +230,7 @@ final class EmbeddedDataReader {
     }
 
     /** A key's value rides a span-less collection: one element is the value itself. */
-    private static NewInstance.KeyBinding keyBinding(Json.Node node) {
+    private static NewInstance.KeyBinding keyBinding(Node node) {
         Wire k = Wire.of(node, "data instance key");
         k.constant("_type", "keyExpression");
         k.constant("add", false);
@@ -248,8 +249,8 @@ final class EmbeddedDataReader {
      * value (split back into the two spans the record holds); every other leaf is an ordinary value (a
      * negative number arrives folded, as the walker writes it).
      */
-    private static ValueSpecification leaf(Json.Node node) {
-        if (node instanceof Json.Obj o && "enumValue".equals(o.getStringOr("_type", null))) {
+    private static ValueSpecification leaf(Node node) {
+        if ("enumValue".equals(node.type())) {
             Wire w = Wire.of(node, "data enum value");
             w.type();
             String fullPath = w.str("fullPath");

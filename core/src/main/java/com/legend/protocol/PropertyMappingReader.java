@@ -3,7 +3,6 @@
 
 package com.legend.protocol;
 
-import com.legend.json.Json;
 
 import java.util.List;
 import java.util.Map;
@@ -26,7 +25,7 @@ final class PropertyMappingReader {
             @com.legend.base.Nullable SourceInfo span) {
     }
 
-    private static PropertyRef property(Json.Node node) {
+    private static PropertyRef property(Node node) {
         Wire p = Wire.of(node, "mapped property");
         return p.done(new PropertyRef(p.optStr("class"), p.str("property"), p.span()));
     }
@@ -60,7 +59,7 @@ final class PropertyMappingReader {
             "inlineEmbeddedPropertyMapping", PropertyMappingReader::inlineEmbedded,
             "otherwiseEmbeddedPropertyMapping", PropertyMappingReader::otherwiseEmbedded);
 
-    static Protocol.PPropertyMapping relational(Json.Node node) {
+    static Protocol.PPropertyMapping relational(Node node) {
         Wire w = Wire.of(node, "relational property mapping");
         return w.done(Wire.rule(RELATIONAL, w.type(), "relational property mapping").apply(w));
     }
@@ -79,7 +78,7 @@ final class PropertyMappingReader {
     }
 
     /** Older JSON writes the embedded set's {@code class} (the engine's compiler maps the set to it): kept. */
-    private static Embedded embeddedClassMapping(Json.Node node) {
+    private static Embedded embeddedClassMapping(Node node) {
         Wire c = Wire.of(node, "embedded class mapping");
         c.constant("_type", "embedded");
         c.constant("root", false);
@@ -139,7 +138,7 @@ final class PropertyMappingReader {
      * {@code explodeProperty} (the engine's null, read as false) and declares the transform's {@code $src}, which
      * the engine binds itself whatever is declared.
      */
-    static Protocol.PPurePropertyMapping pure(Json.Node node) {
+    static Protocol.PPurePropertyMapping pure(Node node) {
         Wire w = Wire.of(node, "pure property mapping");
         w.constant("_type", "purePropertyMapping");
         PropertyRef p = property(w.take("property"));
@@ -154,7 +153,7 @@ final class PropertyMappingReader {
      * An aggregation-aware mapping's copy of its pure main mapping's lines: class, property, source and
      * target only (the transform is not on this wire).
      */
-    static Protocol.PPurePropertyMapping aggregationAware(Json.Node node) {
+    static Protocol.PPurePropertyMapping aggregationAware(Node node) {
         Wire w = Wire.of(node, "aggregation-aware property mapping");
         w.constant("_type", "AggregationAwarePropertyMapping");
         PropertyRef p = property(w.take("property"));

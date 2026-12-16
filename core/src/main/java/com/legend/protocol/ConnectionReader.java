@@ -3,7 +3,6 @@
 
 package com.legend.protocol;
 
-import com.legend.json.Json;
 
 import java.util.List;
 import java.util.Map;
@@ -53,24 +52,24 @@ final class ConnectionReader {
                 v.listOrEmpty("mappings", DomainReader::pointer));
     }
 
-    private static Protocol.PConnectionStores connectionStores(Json.Node node) {
+    private static Protocol.PConnectionStores connectionStores(Node node) {
         Wire c = Wire.of(node, "connection stores");
         return c.done(new Protocol.PConnectionStores(connectionValue(c.take("connectionPointer")),
                 c.list("storePointers", ConnectionReader::storePointer), c.span()));
     }
 
-    private static Protocol.PStorePointer storePointer(Json.Node node) {
+    private static Protocol.PStorePointer storePointer(Node node) {
         Wire p = Wire.of(node, "store pointer");
         return p.done(new Protocol.PStorePointer(p.str("path"), p.span(), p.optStr("type")));
     }
 
-    private static Protocol.PStoreConnections storeConnections(Json.Node node) {
+    private static Protocol.PStoreConnections storeConnections(Node node) {
         Wire s = Wire.of(node, "store connections");
         return s.done(new Protocol.PStoreConnections(DomainReader.pointer(s.take("store")),
                 s.list("storeConnections", ConnectionReader::identifiedConnection), s.span()));
     }
 
-    private static Protocol.PIdentifiedConnection identifiedConnection(Json.Node node) {
+    private static Protocol.PIdentifiedConnection identifiedConnection(Node node) {
         Wire i = Wire.of(node, "identified connection");
         return i.done(new Protocol.PIdentifiedConnection(i.str("id"), connectionValue(i.take("connection")),
                 i.span()));
@@ -100,7 +99,7 @@ final class ConnectionReader {
             "MongoDBConnection", ConnectionReader::mongo,
             "RelationalDatabaseConnection", ConnectionReader::relational);
 
-    static Protocol.PConnectionValue connectionValue(Json.Node node) {
+    static Protocol.PConnectionValue connectionValue(Node node) {
         Wire w = Wire.of(node, "connection value");
         return w.done(Wire.rule(VALUES, w.type(), "connection value").apply(w));
     }
@@ -144,13 +143,13 @@ final class ConnectionReader {
                 w.optBool("quoteIdentifiers"), w.optStr("timeZone"), w.span());
     }
 
-    private static Protocol.PGenerationFeaturesConfig generationConfig(Json.Node node) {
+    private static Protocol.PGenerationFeaturesConfig generationConfig(Node node) {
         Wire g = Wire.of(node, "generation features config");
         g.constant("_type", "generationFeaturesConfig");
         return g.done(new Protocol.PGenerationFeaturesConfig(g.strings("enabled"), g.strings("disabled"), g.span()));
     }
 
-    private static Protocol.PPostProcessor postProcessor(Json.Node node) {
+    private static Protocol.PPostProcessor postProcessor(Node node) {
         Wire p = Wire.of(node, "post-processor");
         String type = p.type();
         Protocol.PPostProcessor out;
@@ -167,7 +166,7 @@ final class ConnectionReader {
     }
 
     /** A table mapper's schema pair rides a NESTED {@code schema} object on the wire. */
-    private static Protocol.PMapper mapper(Json.Node node) {
+    private static Protocol.PMapper mapper(Node node) {
         Wire m = Wire.of(node, "mapper");
         String type = m.type();
         if ("schema".equals(type)) {
@@ -209,7 +208,7 @@ final class ConnectionReader {
             Map.entry("gcpWorkloadIdentityFederation", w -> new Protocol.PGcpWifAuth(
                     w.optStrings("additionalGcpScopes"), w.str("serviceAccountEmail"), w.span())));
 
-    static Protocol.PAuthStrategy authStrategy(Json.Node node) {
+    static Protocol.PAuthStrategy authStrategy(Node node) {
         Wire w = Wire.of(node, "authentication strategy");
         return w.done(Wire.rule(STRATEGIES, w.type(), "authentication strategy").apply(w));
     }
@@ -229,7 +228,7 @@ final class ConnectionReader {
             "encryptedPrivateKey", w -> new Protocol.PEpkAuth(w.str("userName"), vaultSecret(w.take("privateKey")),
                     vaultSecret(w.take("passphrase")), w.span()));
 
-    static Protocol.PAuthSpecValue authSpec(Json.Node node) {
+    static Protocol.PAuthSpecValue authSpec(Node node) {
         Wire w = Wire.of(node, "authentication specification");
         return w.done(Wire.rule(AUTH_SPECS, w.type(), "authentication specification").apply(w));
     }
@@ -249,7 +248,7 @@ final class ConnectionReader {
                 projectNumber, providerId, poolId, w.span());
     }
 
-    private static Protocol.PAwsCredentials awsCredentials(Json.Node node) {
+    private static Protocol.PAwsCredentials awsCredentials(Node node) {
         Wire c = Wire.of(node, "AWS credentials");
         String type = c.type();
         Protocol.PAwsCredentials out;
@@ -272,7 +271,7 @@ final class ConnectionReader {
      * an optional span), or a single-field secret whose one field (its kind's key) sits alphabetically
      * around {@code sourceInformation}.
      */
-    static Protocol.PVaultSecret vaultSecret(Json.Node node) {
+    static Protocol.PVaultSecret vaultSecret(Node node) {
         Wire s = Wire.of(node, "vault secret");
         String kind = s.type();
         if (kind == null) {
@@ -284,8 +283,8 @@ final class ConnectionReader {
             if (credsKind == null) {
                 throw Wire.refuse("AWS secret credentials without their _type");
             }
-            Json.Node ak = c.opt("accessKeyId");
-            Json.Node sk = c.opt("secretAccessKey");
+            Node ak = c.opt("accessKeyId");
+            Node sk = c.opt("secretAccessKey");
             Protocol.PAwsSecret aws = c.done(new Protocol.PAwsSecret(s.str("secretId"), s.optStr("versionId"),
                     s.optStr("versionStage"), credsKind, ak == null ? null : mongoSecret(ak),
                     sk == null ? null : mongoSecret(sk), c.span()));
@@ -307,7 +306,7 @@ final class ConnectionReader {
         return s.done(new Protocol.PMongoSecret(kind, fieldKey, s.str(fieldKey), span));
     }
 
-    private static Protocol.PMongoSecret mongoSecret(Json.Node node) {
+    private static Protocol.PMongoSecret mongoSecret(Node node) {
         if (vaultSecret(node) instanceof Protocol.PMongoSecret m) {
             return m;
         }

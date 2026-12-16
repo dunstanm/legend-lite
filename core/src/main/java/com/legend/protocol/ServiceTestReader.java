@@ -3,7 +3,6 @@
 
 package com.legend.protocol;
 
-import com.legend.json.Json;
 import com.legend.protocol.Protocol.PServiceTestSuite;
 import com.legend.protocol.spec.EnumValue;
 import com.legend.protocol.spec.PureCollection;
@@ -22,7 +21,7 @@ final class ServiceTestReader {
     private ServiceTestReader() {
     }
 
-    static PServiceTestSuite testSuite(Json.Node node) {
+    static PServiceTestSuite testSuite(Node node) {
         Wire s = Wire.of(node, "service test suite");
         s.constant("_type", "serviceTestSuite");
         PServiceTestSuite.PSuiteData data = null;
@@ -39,14 +38,14 @@ final class ServiceTestReader {
                 s.list("tests", ServiceTestReader::test), s.span()));
     }
 
-    private static PServiceTestSuite.PSuiteConnData connectionData(Json.Node node) {
+    private static PServiceTestSuite.PSuiteConnData connectionData(Node node) {
         Wire c = Wire.of(node, "connection test data");
         return c.done(new PServiceTestSuite.PSuiteConnData(c.str("id"), EmbeddedDataReader.value(c.take("data")),
                 c.span()));
     }
 
     /** A compact-form entry: {@code path;} is a reference resolver, {@code path: Kind #{...}#;} a base one. */
-    private static PServiceTestSuite.PResolverData resolver(Json.Node node) {
+    private static PServiceTestSuite.PResolverData resolver(Node node) {
         Wire r = Wire.of(node, "service test data resolver");
         String type = r.type();
         Protocol.PEmbeddedDataValue data;
@@ -61,7 +60,7 @@ final class ServiceTestReader {
         return r.done(new PServiceTestSuite.PResolverData(data, ptr.path(), ptr.sourceInformation(), r.span()));
     }
 
-    private static PServiceTestSuite.PSuiteTest test(Json.Node node) {
+    private static PServiceTestSuite.PSuiteTest test(Node node) {
         Wire t = Wire.of(node, "service test");
         t.constant("_type", "serviceTest");
         return t.done(new PServiceTestSuite.PSuiteTest(t.str("id"), t.optStr("doc"), t.optStr("serializationFormat"),
@@ -75,7 +74,7 @@ final class ServiceTestReader {
         return keys == null ? List.of() : keys;
     }
 
-    private static PServiceTestSuite.PSuiteParam parameter(Json.Node node) {
+    private static PServiceTestSuite.PSuiteParam parameter(Node node) {
         Wire p = Wire.of(node, "service test parameter");
         return p.done(new PServiceTestSuite.PSuiteParam(p.str("name"), paramValue(p.take("value"))));
     }
@@ -85,13 +84,13 @@ final class ServiceTestReader {
      * the whole dotted text (split back into the enumeration's and the value's spans), and a collection
      * holding one keeps its own span with its elements rewritten the same way; anything else is a value.
      */
-    private static ValueSpecification paramValue(Json.Node node) {
-        if (node instanceof Json.Obj o) {
-            String type = o.getStringOr("_type", null);
+    private static ValueSpecification paramValue(Node node) {
+        if (node.isObject()) {
+            String type = node.type();
             if ("enumValue".equals(type)) {
                 return enumNode(node);
             }
-            if ("collection".equals(type) && hasEnumNode(o)) {
+            if ("collection".equals(type) && hasEnumNode(node)) {
                 Wire c = Wire.of(node, "service test parameter collection");
                 c.type();
                 List<ValueSpecification> values = c.list("values", ServiceTestReader::paramValue);
@@ -102,20 +101,20 @@ final class ServiceTestReader {
         return ProtocolReader.valueSpec(node);
     }
 
-    private static boolean hasEnumNode(Json.Obj collection) {
-        Json.Arr values = collection.getArrOr("values", null);
-        if (values == null) {
+    private static boolean hasEnumNode(Node collection) {
+        Node values = collection.field("values");
+        if (values == null || values.isNull()) {
             return false;
         }
-        for (Json.Node v : values.items()) {
-            if (v instanceof Json.Obj e && "enumValue".equals(e.getStringOr("_type", null))) {
+        for (Node v : values.items()) {
+            if ("enumValue".equals(v.type())) {
                 return true;
             }
         }
         return false;
     }
 
-    private static ValueSpecification enumNode(Json.Node node) {
+    private static ValueSpecification enumNode(Node node) {
         Wire w = Wire.of(node, "service test enum parameter");
         w.type();
         String fullPath = w.str("fullPath");

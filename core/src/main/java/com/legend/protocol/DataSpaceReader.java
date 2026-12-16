@@ -3,7 +3,6 @@
 
 package com.legend.protocol;
 
-import com.legend.json.Json;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,7 +26,7 @@ final class DataSpaceReader {
                     StoreReader.nonEmpty(o, "coverageRegions", n -> o.asStr(n, "coverageRegions[]")),
                     o.optStr("updateFrequency"), o.span()));
         }
-        Json.Node support = w.opt("supportInfo");
+        Node support = w.opt("supportInfo");
         return new Protocol.PDataSpace(w.str("package"), w.str("name"),
                 DomainReader.stereotypes(w), DomainReader.taggedValues(w),
                 w.optList("executionContexts", DataSpaceReader::context), w.optStr("defaultExecutionContext"),
@@ -37,7 +36,7 @@ final class DataSpaceReader {
     }
 
     /** A typed pointer whose {@code type} the emitter writes as a constant for its slot. */
-    private static Protocol.PPointer typedPointer(Json.Node node, String type) {
+    private static Protocol.PPointer typedPointer(Node node, String type) {
         Protocol.PPointer p = DomainReader.pointer(node);
         if (!type.equals(p.type())) {
             throw Wire.refuse("a data space pointer typed '" + p.type() + "' where the wire writes " + type);
@@ -45,11 +44,11 @@ final class DataSpaceReader {
         return p;
     }
 
-    private static Protocol.PDataSpaceContext context(Json.Node node) {
+    private static Protocol.PDataSpaceContext context(Node node) {
         Wire c = Wire.of(node, "data space execution context");
-        Json.Node rt = c.opt("defaultRuntime");
+        Node rt = c.opt("defaultRuntime");
         Protocol.PPointer runtime = rt == null ? null : typedPointer(rt, "RUNTIME");
-        Json.Node mp = c.opt("mapping");
+        Node mp = c.opt("mapping");
         Protocol.PPointer mapping = mp == null ? null : typedPointer(mp, "MAPPING");
         Protocol.PDataSpaceMappingProvider provider = null;
         Wire p = c.optObj("mappingProvider");
@@ -85,18 +84,19 @@ final class DataSpaceReader {
      * An executable: the template form carries its query, the element form its pointer -- typed
      * {@code FUNCTION} exactly when the path is a signature.
      */
-    private static Protocol.PDataSpaceExecutable executable(Json.Node node) {
+    private static Protocol.PDataSpaceExecutable executable(Node node) {
         Wire e = Wire.of(node, "data space executable");
         String type = e.type();
         String path = null;
         SourceInfo pathSpan = null;
         com.legend.protocol.spec.ValueSpecification query = null;
+        Node bare = type == null ? e.opt("executable") : null;
         if ("dataSpaceTemplateExecutable".equals(type)) {
             query = ProtocolReader.valueSpec(e.take("query"));
-        } else if (type == null && e.opt("executable") instanceof Json.Str bare) {
+        } else if (bare != null && bare.isString()) {
             // older JSON: no _type (the engine's default is this kind) and the executable a bare path
             // (PackageableElementPointer's string creator)
-            path = bare.value();
+            path = bare.string();
             if (path.indexOf('(') >= 0) {
                 throw Wire.refuse("an untyped bare executable path with a signature: " + path);
             }
@@ -113,7 +113,7 @@ final class DataSpaceReader {
         } else {
             throw Wire.refuse("no reader rule for data space executable _type '" + type + "'");
         }
-        Json.Node sample = e.opt("sampleValues");
+        Node sample = e.opt("sampleValues");
         return e.done(new Protocol.PDataSpaceExecutable(e.optStr("id"), e.str("title"), e.optStr("description"),
                 path, pathSpan, query, e.optStr("executionContextKey"),
                 sample == null ? null : EmbeddedDataReader.relationElement(sample), e.span()));
@@ -137,7 +137,7 @@ final class DataSpaceReader {
         return all;
     }
 
-    private static Protocol.PDataSpaceDiagram diagram(Json.Node node) {
+    private static Protocol.PDataSpaceDiagram diagram(Node node) {
         Wire d = Wire.of(node, "data space diagram");
         Protocol.PElementRef ref = EmbeddedDataReader.elementRef(d.take("diagram"));
         return d.done(new Protocol.PDataSpaceDiagram(d.str("title"), d.optStr("description"), ref.path(),
@@ -145,7 +145,7 @@ final class DataSpaceReader {
     }
 
     /** An element reference: {@code exclude} is written only when true. */
-    private static Protocol.PDataSpaceElementRef elementRef(Json.Node node) {
+    private static Protocol.PDataSpaceElementRef elementRef(Node node) {
         Wire r = Wire.of(node, "data space element");
         Boolean exclude = r.optBool("exclude");
         if (Boolean.FALSE.equals(exclude)) {
@@ -158,7 +158,7 @@ final class DataSpaceReader {
     // Support information
     // ---------------------------------------------------------------------
 
-    private static Protocol.PDataSpaceSupport support(Json.Node node) {
+    private static Protocol.PDataSpaceSupport support(Node node) {
         Wire s = Wire.of(node, "data space support");
         String type = s.type();
         Protocol.PDataSpaceSupport out;
@@ -186,12 +186,12 @@ final class DataSpaceReader {
         return l.done(new Protocol.PDataSpaceLink(l.optStr("label"), l.str("url"), l.span()));
     }
 
-    private static Protocol.PDataSpaceEmail email(Json.Node node) {
+    private static Protocol.PDataSpaceEmail email(Node node) {
         Wire e = Wire.of(node, "data space support email");
         return e.done(new Protocol.PDataSpaceEmail(e.str("title"), e.str("address"), e.span()));
     }
 
-    private static Protocol.PDataSpaceExpertise expertise(Json.Node node) {
+    private static Protocol.PDataSpaceExpertise expertise(Node node) {
         Wire e = Wire.of(node, "data space expertise");
         return e.done(new Protocol.PDataSpaceExpertise(e.optStr("description"), e.optStrings("expertIds"),
                 e.span()));

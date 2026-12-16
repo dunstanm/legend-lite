@@ -1,7 +1,7 @@
 // Copyright 2026 Legend Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package com.legend.protocol;
+package com.legend.equivalence;
 
 import com.legend.json.Json;
 
@@ -11,8 +11,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Older protocol JSON brought to the current shape, as upstream brings it on every read -- its
- * {@code CorePureProtocolExtension.getProtocolConverters}, ported (the reference checkout as spec).
+ * THE REFEREE OF THE READERS' CONVERSIONS ({@link ModelReaderParityTest}): older protocol JSON brought to the current
+ * shape, as upstream brings it on every read -- its {@code CorePureProtocolExtension.getProtocolConverters}, ported
+ * (the reference checkout as spec). Until 2026-12-16 this walk was the product's ({@code protocol.ProtocolUpgrade}),
+ * run over the whole JSON tree before the readers read it; the readers now make these conversions themselves where
+ * they meet a variable or a {@code new} (the one-pass reader, docs/designs/2026-12-16-pmcd-one-pass-reader.md), and
+ * this copy, a JSON-to-JSON walk written apart from them, is what the parity test holds their answer to.
  * Applied bottom-up, as Jackson applies a converter to each object after its children:
  *
  * <ul>
@@ -27,9 +31,9 @@ import java.util.Map;
  * Backwards compatibility only (the user, 2026-09-27: old TDS is accepted; lite's own clients
  * build with the Relation API). Everything else passes through unchanged.
  */
-public final class ProtocolUpgrade {
+final class UpgradeWalk {
 
-    private ProtocolUpgrade() {
+    private UpgradeWalk() {
     }
 
     /**
@@ -40,7 +44,7 @@ public final class ProtocolUpgrade {
      * read, a measured share of reading it in the browser's module.) A string, number, boolean or null is its own
      * upgrade, so the walk goes down only into objects and arrays ({@link #within}).
      */
-    public static Json.Node upgrade(Json.Node node) {
+    static Json.Node upgrade(Json.Node node) {
         if (node instanceof Json.Arr a) {
             List<Json.Node> items = a.items();
             List<Json.Node> changed = null;
@@ -90,7 +94,7 @@ public final class ProtocolUpgrade {
     }
 
     /** An object: {@link #upgrade} of an object is an object. */
-    public static Json.Obj upgrade(Json.Obj node) {
+    static Json.Obj upgrade(Json.Obj node) {
         return (Json.Obj) upgrade((Json.Node) node);
     }
 
@@ -162,7 +166,8 @@ public final class ProtocolUpgrade {
         if (SPECIAL.contains(type) && (params.size() < 3 || !(params.get(2) instanceof Json.Obj keys)
                 || !"collection".equals(keys.getStringOr("_type", "")))) {
             // the engine's converter casts the third argument to a collection (CorePureProtocolExtension) and fails
-            throw Wire.refuse("a new of " + type + " whose keys are not a collection: the engine cannot read it");
+            throw new IllegalArgumentException(
+                    "a new of " + type + " whose keys are not a collection: the engine cannot read it");
         }
         return switch (type) {
             case "meta::pure::tds::BasicColumnSpecification", "BasicColumnSpecification" -> {

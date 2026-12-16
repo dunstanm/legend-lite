@@ -3,7 +3,6 @@
 
 package com.legend.protocol;
 
-import com.legend.json.Json;
 import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.CDate;
 import com.legend.protocol.spec.CInteger;
@@ -48,7 +47,7 @@ final class SpecIslandReader {
 
     /** The reader rule for each {@code classInstance} {@code type} on the wire: today's islands, then the older kinds
      *  ({@link OlderSpecReader#KINDS}). */
-    private static final Map<String, BiFunction<Json.Node, SourceInfo, ValueSpecification>> CLASS_INSTANCES =
+    private static final Map<String, BiFunction<Node, SourceInfo, ValueSpecification>> CLASS_INSTANCES =
             withOlderKinds(Map.of(
                     ">", SpecIslandReader::tableReference,
                     "rootGraphFetchTree", SpecIslandReader::graphFetchTree,
@@ -61,9 +60,9 @@ final class SpecIslandReader {
                         return w.done(TdsLiteral.of(w.str("tdsString"), pos));
                     }));
 
-    private static Map<String, BiFunction<Json.Node, SourceInfo, ValueSpecification>> withOlderKinds(
-            Map<String, BiFunction<Json.Node, SourceInfo, ValueSpecification>> islands) {
-        Map<String, BiFunction<Json.Node, SourceInfo, ValueSpecification>> all = new java.util.LinkedHashMap<>(islands);
+    private static Map<String, BiFunction<Node, SourceInfo, ValueSpecification>> withOlderKinds(
+            Map<String, BiFunction<Node, SourceInfo, ValueSpecification>> islands) {
+        Map<String, BiFunction<Node, SourceInfo, ValueSpecification>> all = new java.util.LinkedHashMap<>(islands);
         for (IslandLanguage language : IslandLanguage.values()) {
             all.put(language.opener(), (value, pos) -> queryIsland(language, value, pos));
         }
@@ -73,7 +72,7 @@ final class SpecIslandReader {
 
     /** A query-text island of {@code language} ({@link IslandLanguage}): {@code {"<text key>": ...}}, and for a
      *  language that takes one, {@code "profile": ...} when the island names one, one of the language's closed set. */
-    private static ValueSpecification queryIsland(IslandLanguage language, Json.Node value,
+    private static ValueSpecification queryIsland(IslandLanguage language, Node value,
             @com.legend.base.Nullable SourceInfo pos) {
         Wire w = Wire.of(value, language.opener() + " island");
         String text = w.str(language.textKey());
@@ -90,12 +89,12 @@ final class SpecIslandReader {
     static ValueSpecification classInstance(Wire w) {
         String type = w.str("type");
         SourceInfo pos = w.span();
-        Json.Node value = w.take("value");
+        Node value = w.take("value");
         return classInstanceValue(type, value, pos);
     }
 
     /** A {@code classInstance}'s value of the given kind, the instance's span {@code pos}. */
-    static ValueSpecification classInstanceValue(@com.legend.base.Nullable String kind, Json.Node value,
+    static ValueSpecification classInstanceValue(@com.legend.base.Nullable String kind, Node value,
             @com.legend.base.Nullable SourceInfo pos) {
         return Wire.rule(CLASS_INSTANCES, kind, "classInstance type").apply(value, pos);
     }
@@ -105,7 +104,7 @@ final class SpecIslandReader {
      * string the island parse synthesises (the emitter's discriminator); the store-only form has one
      * path element. Outer and inner spans are one span.
      */
-    private static ValueSpecification tableReference(Json.Node value, @com.legend.base.Nullable SourceInfo pos) {
+    private static ValueSpecification tableReference(Node value, @com.legend.base.Nullable SourceInfo pos) {
         Wire w = Wire.of(value, "table reference");
         List<String> path = w.strings("path");
         sameSpan(pos, w.span(), "table reference");
@@ -135,16 +134,16 @@ final class SpecIslandReader {
      * engine's Pure-side serializer) names the class with a pointer, writes the name as a literal of any form, and a
      * single key expression without its collection: the same {@code ^X(...)}, which the engine compiles alike.
      */
-    static @com.legend.base.Nullable ValueSpecification newInstance(List<Json.Node> params,
+    static @com.legend.base.Nullable ValueSpecification newInstance(List<Node> params,
             @com.legend.base.Nullable SourceInfo pos) {
-        if (params.size() == 3 && params.get(0) instanceof Json.Obj p0
-                && OLDER_CLASS_POINTERS.contains(p0.getStringOr("_type", ""))) {
+        String classKind = params.isEmpty() ? null : params.get(0).type();
+        if (params.size() == 3 && classKind != null && OLDER_CLASS_POINTERS.contains(classKind)) {
             return olderNewInstance(params, pos);
         }
-        if (params.size() != 3 || !(params.get(0) instanceof Json.Obj p0)
-                || !"genericTypeInstance".equals(p0.getStringOr("_type", null))) {
+        if (params.size() != 3 || !"genericTypeInstance".equals(classKind)) {
             return null;
         }
+        Node p0 = params.get(0);
         Wire ti = Wire.of(p0, "new's class");
         ti.type();
         Wire gt = ti.obj("genericType");
@@ -155,21 +154,21 @@ final class SpecIslandReader {
         classRaw.constant("_type", "packageableType");
         classRaw.constant("fullPath", CLASS);
         classRaw.done(gt);
-        List<Json.Node> classArgs = gt.arr("typeArguments");
+        List<Node> classArgs = gt.arr("typeArguments");
         gt.done(classArgs);
         if (classArgs.size() != 1) {
             throw Wire.refuse("new's Class<X> has " + classArgs.size() + " type arguments");
         }
         Wire inner = Wire.of(classArgs.get(0), "new's X");
         List<String> mults = new ArrayList<>();
-        for (Json.Node m : inner.arr("multiplicityArguments")) {
+        for (Node m : inner.arr("multiplicityArguments")) {
             mults.add(ProtocolReader.multiplicityText(ProtocolReader.multiplicity(m)));
         }
         Wire raw = inner.obj("rawType");
         raw.constant("_type", "packageableType");
         String className = raw.done(raw.str("fullPath"));
         List<com.legend.protocol.TypeExpression> typeArgs = new ArrayList<>();
-        for (Json.Node a : inner.arr("typeArguments")) {
+        for (Node a : inner.arr("typeArguments")) {
             typeArgs.add(ProtocolReader.genericType(a));
         }
         inner.emptyArray("typeVariableValues");
@@ -183,7 +182,7 @@ final class SpecIslandReader {
     /** The pointers an older {@code new} names its class with. */
     private static final java.util.Set<String> OLDER_CLASS_POINTERS = java.util.Set.of("packageableElementPtr", "class");
 
-    private static ValueSpecification olderNewInstance(List<Json.Node> params, @com.legend.base.Nullable SourceInfo pos) {
+    private static ValueSpecification olderNewInstance(List<Node> params, @com.legend.base.Nullable SourceInfo pos) {
         if (!(ProtocolReader.valueSpec(params.get(0)) instanceof PackageableElementPtr cls) || cls.pos() != null
                 || cls.fullPath().indexOf('~') >= 0) {
             throw Wire.refuse("an older new whose class is not a span-less class pointer");
@@ -193,15 +192,14 @@ final class SpecIslandReader {
             throw Wire.refuse("an older new of " + cls.fullPath() + " whose name is not a span-less empty string");
         }
         String className = cls.fullPath();
-        List<NewInstance.KeyBinding> keys = params.get(2) instanceof Json.Obj k
-                && "keyExpression".equals(k.getStringOr("_type", null))
-                ? List.of(keyBinding(k)) : keyBindings(params.get(2), "new " + className);
+        List<NewInstance.KeyBinding> keys = "keyExpression".equals(params.get(2).type())
+                ? List.of(keyBinding(params.get(2))) : keyBindings(params.get(2), "new " + className);
         return new AppliedFunction(AppliedFunction.NEW, List.of(new PackageableElementPtr(className),
                 new NewInstance(className, List.of(), List.of(), keys)), List.of(), pos);
     }
 
     /** {@code new}'s span-less name argument: {@code ""} in ###Pure, {@code "dummy"} in model data. */
-    static void emptyName(Json.Node node, String expected) {
+    static void emptyName(Node node, String expected) {
         Wire s = Wire.of(node, "new's name");
         s.constant("_type", "string");
         s.constant("value", expected);
@@ -209,7 +207,7 @@ final class SpecIslandReader {
     }
 
     /** {@code new}'s span-less collection of {@code keyExpression}s. */
-    static List<NewInstance.KeyBinding> keyBindings(Json.Node node, String where) {
+    static List<NewInstance.KeyBinding> keyBindings(Node node, String where) {
         Wire c = Wire.of(node, where + " key collection");
         c.constant("_type", "collection");
         List<NewInstance.KeyBinding> out = c.list("values", SpecIslandReader::keyBinding);
@@ -223,16 +221,16 @@ final class SpecIslandReader {
      * at lite's dialect (S89), which the engine's compiler reads; an absent expression is {@code package=::}
      * (the root package, which the engine drops whole).
      */
-    private static NewInstance.KeyBinding keyBinding(Json.Node node) {
+    private static NewInstance.KeyBinding keyBinding(Node node) {
         Wire k = Wire.of(node, "keyExpression");
         k.constant("_type", "keyExpression");
         boolean add = k.bool("add");
         // older JSON: a [1] multiplicity the engine ignores, and the key written as a literal of any form
-        Json.Node m = k.opt("multiplicity");
+        Node m = k.opt("multiplicity");
         if (m != null && !ProtocolReader.multiplicity(m).equals(new Multiplicity.Concrete(1, 1))) {
             throw Wire.refuse("a keyExpression with multiplicity " + ProtocolReader.multiplicity(m));
         }
-        Json.Node expr = k.opt("expression");
+        Node expr = k.opt("expression");
         if (!(ProtocolReader.valueSpec(k.take("key")) instanceof CString key) || key.pos() != null || key.multiLine()) {
             throw Wire.refuse("a keyExpression whose key is not a span-less string");
         }
@@ -310,7 +308,7 @@ final class SpecIslandReader {
     // ---------------------------------------------------------------------
 
     /** {@code ~name}: the outer and value spans are one span -- except as a let's value ({@link #letValue}). */
-    private static ValueSpecification colSpec(Json.Node value, @com.legend.base.Nullable SourceInfo pos) {
+    private static ValueSpecification colSpec(Node value, @com.legend.base.Nullable SourceInfo pos) {
         ColSpec cs = colSpecValue(value);
         sameSpan(pos, cs.pos(), "colSpec " + cs.name());
         return cs;
@@ -321,9 +319,8 @@ final class SpecIslandReader {
      * and its value keeps its own (the let-value form, as the engine writes it and the emitter writes it back from the
      * let), so here the outer span must be the let's exactly.
      */
-    static ValueSpecification letValue(Json.Node node, @com.legend.base.Nullable SourceInfo letSpan) {
-        if (!(node instanceof Json.Obj o) || !"classInstance".equals(o.getStringOr("_type", null))
-                || !"colSpec".equals(o.getStringOr("type", null))) {
+    static ValueSpecification letValue(Node node, @com.legend.base.Nullable SourceInfo letSpan) {
+        if (!"classInstance".equals(node.type()) || !"colSpec".equals(node.string("type"))) {
             return ProtocolReader.valueSpec(node);
         }
         Wire w = Wire.of(node, "value specification");
@@ -336,18 +333,18 @@ final class SpecIslandReader {
         return w.done(cs);
     }
 
-    private static ValueSpecification colSpecArray(Json.Node value, @com.legend.base.Nullable SourceInfo pos) {
+    private static ValueSpecification colSpecArray(Node value, @com.legend.base.Nullable SourceInfo pos) {
         Wire w = Wire.of(value, "colSpecArray");
         return w.done(new ColSpecArray(w.list("colSpecs", SpecIslandReader::colSpecValue), pos));
     }
 
     /** A column spec's value: its lambdas or its declared type, name, span, annotations. */
-    private static ColSpec colSpecValue(Json.Node node) {
+    private static ColSpec colSpecValue(Node node) {
         Wire v = Wire.of(node, "colSpec");
-        Json.Node f1 = v.opt("function1");
-        Json.Node f2 = v.opt("function2");
-        Json.Node gt = v.opt("genericType");
-        Json.Node m = v.opt("multiplicity");
+        Node f1 = v.opt("function1");
+        Node f2 = v.opt("function2");
+        Node gt = v.opt("genericType");
+        Node m = v.opt("multiplicity");
         if (m != null && gt == null) {
             throw Wire.refuse("a column spec with a multiplicity and no type");
         }
@@ -371,16 +368,16 @@ final class SpecIslandReader {
      * the JSON leaves out is empty, as the engine's classes default it ({@code GraphFetchTree},
      * {@code PropertyGraphFetchTree}): older JSON writes only what is there.
      */
-    private static ValueSpecification graphFetchTree(Json.Node value, @com.legend.base.Nullable SourceInfo pos) {
+    private static ValueSpecification graphFetchTree(Node value, @com.legend.base.Nullable SourceInfo pos) {
         Wire root = Wire.of(value, "graph fetch tree");
         root.constant("_type", "rootGraphFetchTree");
         return root.done(new GraphFetchLiteral(root.str("class"), graphNodes(root.arrOrEmpty("subTrees")),
                 graphSubTypes(root.arrOrEmpty("subTypeTrees")), root.span()));
     }
 
-    private static List<GraphFetchLiteral.Node> graphNodes(List<Json.Node> trees) {
+    private static List<GraphFetchLiteral.Node> graphNodes(List<Node> trees) {
         List<GraphFetchLiteral.Node> out = new ArrayList<>();
-        for (Json.Node t : trees) {
+        for (Node t : trees) {
             Wire n = Wire.of(t, "graph fetch subtree");
             n.constant("_type", "propertyGraphFetchTree");
             // the engine's grammar refuses ->subType below the root; so does lite's
@@ -393,9 +390,9 @@ final class SpecIslandReader {
     }
 
     /** A level's {@code ->subType(@X){...}} entries. */
-    private static List<GraphFetchLiteral.SubTypeNode> graphSubTypes(List<Json.Node> trees) {
+    private static List<GraphFetchLiteral.SubTypeNode> graphSubTypes(List<Node> trees) {
         List<GraphFetchLiteral.SubTypeNode> out = new ArrayList<>();
-        for (Json.Node t : trees) {
+        for (Node t : trees) {
             Wire n = Wire.of(t, "graph fetch subtype tree");
             n.constant("_type", "subTypeGraphFetchTree");
             noSubTypes(n);
@@ -416,7 +413,7 @@ final class SpecIslandReader {
      * a real {@code enumValue} spanning the whole dotted path; a collection carries no span; a variable
      * spans its name without the dollar.
      */
-    private static ValueSpecification graphArg(Json.Node node) {
+    private static ValueSpecification graphArg(Node node) {
         Wire w = Wire.of(node, "graph-fetch argument");
         String type = w.type();
         if ("dateTime".equals(type)) {
@@ -453,7 +450,7 @@ final class SpecIslandReader {
                             at.endColumn())));
         }
         if ("string".equals(type) || "integer".equals(type) || "boolean".equals(type) || "float".equals(type)) {
-            return ProtocolReader.valueSpec(w.json());
+            return ProtocolReader.valueSpec(w.node());
         }
         throw Wire.refuse("no reader rule for graph-fetch argument _type '" + type + "'");
     }
@@ -463,7 +460,7 @@ final class SpecIslandReader {
     // ---------------------------------------------------------------------
 
     /** A path VALUE object alone (no classInstance wrapper), as persistence's graphFetch slots embed it. */
-    static ValueSpecification pathValue(Json.Node node) {
+    static ValueSpecification pathValue(Node node) {
         return pathLiteral(Wire.of(node, "path"));
     }
 
@@ -519,7 +516,7 @@ final class SpecIslandReader {
         return v.done(new PathLiteral(startType, segments, fn, alias, dated, pos, len, List.of()));
     }
 
-    private static PathLiteral.Segment segment(Json.Node node, int base, boolean spanned) {
+    private static PathLiteral.Segment segment(Node node, int base, boolean spanned) {
         Wire p = Wire.of(node, "path segment");
         p.constant("_type", "propertyPath");
         List<PathLiteral.PathArg> args = p.listOrEmpty("parameters", a -> pathArg(a, base, spanned));
@@ -529,7 +526,7 @@ final class SpecIslandReader {
         return p.done(new PathLiteral.Segment(p.str("property"), innerStart, innerEnd, args, false));
     }
 
-    private static PathLiteral.PathArg pathArg(Json.Node node, int base, boolean spanned) {
+    private static PathLiteral.PathArg pathArg(Node node, int base, boolean spanned) {
         Wire a = Wire.of(node, "path argument");
         String type = a.type();
         if ("enumValue".equals(type)) {

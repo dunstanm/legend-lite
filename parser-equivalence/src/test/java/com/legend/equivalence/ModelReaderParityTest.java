@@ -9,7 +9,6 @@ import com.legend.parser.PmcdParser;
 import com.legend.protocol.ModelReader;
 import com.legend.protocol.ProtocolEmitter;
 import com.legend.protocol.ProtocolReader;
-import com.legend.protocol.ProtocolUpgrade;
 import com.legend.protocol.SourceInformation;
 import com.legend.testing.TestOutputs;
 import org.finos.legend.engine.language.pure.grammar.from.domain.DomainParser;
@@ -213,14 +212,14 @@ class ModelReaderParityTest {
     }
 
     /**
-     * The reader brings older wire forms current on read, as upstream's converters do
-     * ({@code ProtocolUpgrade}): where the upgrade changes J, the reader's contract is the UPGRADED model, so
-     * {@code emit(read(J))} is compared with {@code upgrade(J)} as a JSON tree (the upgrade builds its nodes in
-     * its own key order). Counted apart, as "upgraded".
+     * The reader brings older wire forms current on read, as upstream's converters do: where the upgrade changes J,
+     * the reader's contract is the UPGRADED model, so {@code emit(read(J))} is compared with {@code upgrade(J)} as a
+     * JSON tree (the upgrade builds its nodes in its own key order), the upgrade being {@link UpgradeWalk}, the walk
+     * that made these conversions before the readers did (2026-12-16). Counted apart, as "upgraded".
      */
     private static boolean upgradedTo(String json, String actual) {
         Json.Node original = Json.parse(json, DEEP);
-        Json.Node upgraded = ProtocolUpgrade.upgrade(original);
+        Json.Node upgraded = UpgradeWalk.upgrade(original);
         return !upgraded.equals(original) && upgraded.equals(Json.parse(actual, DEEP));
     }
 

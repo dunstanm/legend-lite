@@ -21,11 +21,13 @@ import java.util.function.Function;
  * ({@link DomainReader} for the domain rules, {@link ProtocolReader} for every value specification,
  * and so on through the families registered in {@link #ELEMENTS}).
  *
- * <p>Older wire forms are brought current first, as upstream's converters do on every read
- * ({@link ProtocolUpgrade}). An element {@code _type} with no rule, a field no rule takes, and a value
- * no record can carry are REFUSED by name ({@link IllegalArgumentException}); nothing is dropped or
- * defaulted. Positions are read from {@code sourceInformation} when present and are absent
- * ({@code null}) otherwise. Numbers stay exact. The reader is pure: no I/O, no regex.
+ * <p>The JSON is read in one pass over its text, into an index the readers read the records from ({@link Wire});
+ * older wire forms are read as upstream's converters bring them current, by the rules that meet them
+ * ({@link ProtocolReader#varType}, {@link OlderSpecReader#converted}). An element {@code _type} with no rule, a
+ * field no rule takes, and a value no record can carry are REFUSED by name ({@link IllegalArgumentException}), with
+ * the line and column of what is refused when the JSON is a text; nothing is dropped or defaulted. Positions are read
+ * from {@code sourceInformation} when present and are absent ({@code null}) otherwise. Numbers stay exact. The reader
+ * is pure: no I/O, no regex.
  */
 public final class ModelReader {
 
@@ -39,26 +41,47 @@ public final class ModelReader {
      * merged after {@code elements} in the engine's order ({@code PureModelContextData.newPureModelContextData}). The
      * engine drops any other field of the model context; lite refuses it, naming it.
      */
+    public static PureModelContextData read(String json) {
+        return read(Node.read(json, DEEP));
+    }
+
+    /**
+     * {@link #read(String)} of the model at {@code at} in a text's index: a request's model read where the request's
+     * text was indexed, once (the edge's routes).
+     */
+    public static PureModelContextData read(com.legend.json.JsonTape tape, int at) {
+        return read(new Node(tape, at));
+    }
+
+    /** {@link #read(String)} of JSON a caller holds as a tree: written and read again (its places are no text's). */
     public static PureModelContextData read(Json.Node json) {
-        Wire w = Wire.of(ProtocolUpgrade.upgrade(json), "PureModelContextData");
-        w.constant("_type", "data");
-        Json.Node serializer = w.opt("serializer");
-        Json.Node origin = w.opt("origin");
-        List<Element> elements = new ArrayList<>();
-        for (Json.Node e : elementNodes(w)) {
-            elements.add(element(e));
-        }
-        return w.done(new PureModelContextData(elements, serializer == null ? null : serializer(serializer),
-                origin == null ? null : origin(origin)));
+        return read(Node.of(json));
     }
 
     /**
      * The element objects of a {@code PureModelContextData}, as the engine gathers them -- {@code elements}, then the
-     * older sections, in its order -- each still JSON (one read at a time: the parity harness's granularity).
+     * older sections, in its order -- each still JSON, as written (one read at a time: the parity harness's
+     * granularity; {@link #readElement(Json.Node)} reads one).
      */
     public static List<Json.Node> elementNodes(Json.Node json) {
-        Wire w = Wire.of(ProtocolUpgrade.upgrade(json), "PureModelContextData");
-        return elementNodes(w);
+        List<Json.Node> out = new ArrayList<>();
+        for (Node e : elementNodes(Wire.of(Node.of(json), "PureModelContextData"))) {
+            out.add(e.json());
+        }
+        return out;
+    }
+
+    private static PureModelContextData read(Node json) {
+        Wire w = Wire.of(json, "PureModelContextData");
+        w.constant("_type", "data");
+        Node serializer = w.opt("serializer");
+        Node origin = w.opt("origin");
+        List<Element> elements = new ArrayList<>();
+        for (Node e : elementNodes(w)) {
+            elements.add(element(e));
+        }
+        return w.done(new PureModelContextData(elements, serializer == null ? null : serializer(serializer),
+                origin == null ? null : origin(origin)));
     }
 
     /** The engine's order: elements, the domain's six lists, then each section. */
@@ -69,8 +92,8 @@ public final class ModelReader {
             "runtimes", "connections", "fileGenerations", "generationSpecifications", "relationalMapper",
             "serializableModelSpecifications");
 
-    private static List<Json.Node> elementNodes(Wire w) {
-        List<Json.Node> out = new ArrayList<>(w.arrOrEmpty("elements"));
+    private static List<Node> elementNodes(Wire w) {
+        List<Node> out = new ArrayList<>(w.arrOrEmpty("elements"));
         Wire domain = w.optObj("domain");
         if (domain != null) {
             for (String list : DOMAIN) {
@@ -84,26 +107,26 @@ public final class ModelReader {
         return out;
     }
 
-    private static Protocol.PSerializer serializer(Json.Node node) {
+    private static Protocol.PSerializer serializer(Node node) {
         Wire s = Wire.of(node, "serializer");
         return s.done(new Protocol.PSerializer(s.optStr("name"), s.optStr("version")));
     }
 
     /** {@code PureModelContextPointer}: the SDLC coordinates the engine starts as a pure one when left out. */
-    private static Protocol.POrigin origin(Json.Node node) {
+    private static Protocol.POrigin origin(Node node) {
         Wire o = Wire.of(node, "origin");
         String kind = o.type();
         if (kind != null && !kind.equals("pointer")) {
             throw Wire.refuse("an origin of _type '" + kind + "': a model's origin is a pointer");
         }
-        Json.Node serializer = o.opt("serializer");
-        Json.Node sdlc = o.opt("sdlcInfo");
+        Node serializer = o.opt("serializer");
+        Node sdlc = o.opt("sdlcInfo");
         return o.done(new Protocol.POrigin(serializer == null ? null : serializer(serializer),
                 sdlc == null ? new Protocol.PSdlc("pure", null, "none", List.of(), null, null, null, null, false)
                         : sdlc(sdlc)));
     }
 
-    private static Protocol.PSdlc sdlc(Json.Node node) {
+    private static Protocol.PSdlc sdlc(Node node) {
         Wire s = Wire.of(node, "sdlcInfo");
         String kind = s.type();
         if (kind == null || !"pure".equals(kind) && !"alloy".equals(kind) && !"workspace".equals(kind)) {
@@ -122,12 +145,12 @@ public final class ModelReader {
 
     /** One element, as text. */
     public static Element readElement(String json) {
-        return readElement(Json.parse(json, DEEP));
+        return element(Node.read(json, DEEP));
     }
 
-    /** One element. */
+    /** One element a caller holds as a tree: written and read again (its places are no text's). */
     public static Element readElement(Json.Node json) {
-        return element(ProtocolUpgrade.upgrade(json));
+        return element(Node.of(json));
     }
 
     /** A whole model nests far deeper than one request's default limit. */
@@ -174,9 +197,8 @@ public final class ModelReader {
             Map.entry("DeephavenApp", ActivatorReader.reader("DeephavenApp")),
             Map.entry("sectionIndex", ModelReader::sectionIndex));
 
-    private static Element element(Json.Node node) {
-        String peek = node instanceof Json.Obj o ? o.getStringOr("_type", null) : null;
-        Wire w = Wire.of(node, "element '" + peek + "'");
+    private static Element element(Node node) {
+        Wire w = Wire.of(node, "element '" + node.type() + "'");
         String type = w.type();
         return w.done(Wire.rule(ELEMENTS, type, "element").apply(w));
     }
@@ -186,7 +208,7 @@ public final class ModelReader {
         return new Protocol.PSectionIndex(w.str("package"), w.str("name"), w.list("sections", ModelReader::section));
     }
 
-    private static Protocol.PSection section(Json.Node node) {
+    private static Protocol.PSection section(Node node) {
         Wire s = Wire.of(node, "section");
         String type = s.type();
         boolean importAware = "importAware".equals(type);
@@ -194,8 +216,8 @@ public final class ModelReader {
             throw Wire.refuse("no reader rule for section _type '" + type + "'");
         }
         List<String> elements = new ArrayList<>();
-        for (Json.Node e : s.arrOrEmpty("elements")) {   // the engine's Section starts it empty
-            elements.add(e instanceof Json.Null ? null : s.asStr(e, "elements[]"));
+        for (Node e : s.arrOrEmpty("elements")) {   // the engine's Section starts it empty
+            elements.add(e.isNull() ? null : s.asStr(e, "elements[]"));
         }
         List<String> imports = List.of();
         if (importAware) {

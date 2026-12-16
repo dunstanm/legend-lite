@@ -61,22 +61,32 @@ public final class ProtocolReader {
 
     /** A {@code {"_type":"lambda",...}} object, as text, read at the lambda depth limit. */
     public static LambdaFunction lambda(String json) {
-        if (!(Json.parse(json, DEPTH) instanceof Json.Obj o)) {
+        Node lambda = Node.read(json, DEPTH);
+        if (!lambda.isObject()) {
             throw new IllegalArgumentException("protocol JSON: a lambda is not a JSON object");
         }
-        return lambda(o);
+        return lambdaNode(lambda);
     }
 
     /**
-     * A {@code {"_type":"lambda",...}} object. Older protocol shapes are brought current first,
-     * as upstream reads them ({@link ProtocolUpgrade}).
+     * A {@code {"_type":"lambda",...}} object a caller already holds as a tree: written and read again (its places
+     * are no text's, so a refusal names none). Older protocol shapes are read as upstream reads them, by the rules
+     * that meet them ({@link #varType}, {@link OlderSpecReader#converted}).
      */
     public static LambdaFunction lambda(Json.Obj o) {
-        return lambdaNode(ProtocolUpgrade.upgrade(o));
+        return lambdaNode(Node.of(o));
     }
 
-    /** A lambda node, already upgraded. */
-    static LambdaFunction lambdaNode(Json.Node node) {
+    /**
+     * The {@code {"_type":"lambda",...}} object at {@code at} in a text's index: a request's lambda read where the
+     * request's text was indexed (the edge's routes, one pass over the text).
+     */
+    public static LambdaFunction lambda(com.legend.json.JsonTape tape, int at) {
+        return lambdaNode(new Node(tape, at));
+    }
+
+    /** A lambda node. */
+    static LambdaFunction lambdaNode(Node node) {
         Wire w = Wire.of(node, "lambda");
         String type = w.type();
         if (!"lambda".equals(type)) {
@@ -86,12 +96,17 @@ public final class ProtocolReader {
     }
 
     /**
-     * One value specification node (already upgraded). An older shape legend-engine still reads is brought to
-     * today's record first ({@link OlderSpecReader}): a literal written as a {@code values} list, a single value's
-     * {@code multiplicity}, and the older {@code _type}s.
+     * One value specification node. An older shape legend-engine still reads is brought to today's record first
+     * ({@link OlderSpecReader}): a literal written as a {@code values} list, a single value's {@code multiplicity},
+     * and the older {@code _type}s.
      */
-    public static ValueSpecification valueSpec(Json.Node node) {
-        if (node instanceof Json.Null) {
+    public static ValueSpecification valueSpec(Json.Node json) {
+        return valueSpec(Node.of(json));
+    }
+
+    /** {@link #valueSpec(Json.Node)}, of a value in a text's index. */
+    static ValueSpecification valueSpec(Node node) {
+        if (node.isNull()) {
             // the ROOT PACKAGE spelled '::' is a literal null on the wire
             return new PackageableElementPtr("::");
         }
@@ -143,19 +158,81 @@ public final class ProtocolReader {
      * A lambda parameter: an UNTYPED one is the bare {@code {"_type":"var","name":...}} (no span, no
      * multiplicity); a TYPED one carries its type, multiplicity and the span of its declaration.
      */
-    private static Variable lambdaParameter(Json.Node node) {
+    private static Variable lambdaParameter(Node node) {
         Wire w = Wire.of(node, "lambda parameter");
         expectVar(w);
-        Json.Node gt = w.opt("genericType");
-        if (gt == null) {
+        TypeExpression type = varType(w);
+        if (type == null) {
             // a class constraint's $this: the engine's grammar writes its multiplicity and no type
-            Json.Node m = w.opt("multiplicity");
+            Node m = w.opt("multiplicity");
             return w.done(m == null ? new Variable(w.str("name"))
                     : new Variable(w.str("name"), null, multiplicity(m), null));
         }
-        return w.done(new Variable(w.str("name"), genericType(gt), multiplicity(w.take("multiplicity")),
-                w.span()));
+        return w.done(new Variable(w.str("name"), type, multiplicity(w.take("multiplicity")), w.span()));
     }
+
+    /**
+     * A variable's type, as legend-engine reads a {@code var}: its {@code genericType}; or, in the older protocol
+     * ({@code Variable.VariableDeserializer}, "backward compatibility - old protocol"), the type its {@code class}
+     * names when it has no {@code genericType}; and a {@code Result} with no type argument is {@code Result<Any|1..*>}
+     * (the engine's protocol converter, {@code CorePureProtocolExtension}). {@code null} when the variable has
+     * neither; a {@code class} that is not a name is left, for {@link Wire#done} to refuse. (Until 2026-12-16 a walk
+     * of the whole JSON, {@code ProtocolUpgrade}, wrote both into the JSON before it was read.)
+     */
+    static @com.legend.base.Nullable TypeExpression varType(Wire v) {
+        Node gt = v.opt("genericType");
+        if (gt != null) {
+            return genericType(gt, true);
+        }
+        Node named = v.node().field("class");
+        if (named == null || !named.isString()) {
+            return null;
+        }
+        v.take("class");
+        String path = named.string();
+        return isResult(path) ? resultOfAny(path, List.of(), null) : new TypeExpression.NameRef(path, null);
+    }
+
+    /** {@link #varType}, which a variable must have: refused, as a field it lacks, when it has none. */
+    static TypeExpression varTypeOf(Wire v) {
+        TypeExpression type = varType(v);
+        if (type == null) {
+            throw v.refuseHere(v.where() + " has no 'genericType'");
+        }
+        return type;
+    }
+
+    /**
+     * A variable's type taken and not read (a declaration whose type the reader does not trust): its
+     * {@code genericType}, or the older {@code class} naming it ({@link #varType}); refused when it has neither.
+     */
+    static void varTypeUnread(Wire v) {
+        if (v.opt("genericType") != null) {
+            return;
+        }
+        Node named = v.node().field("class");
+        if (named == null || !named.isString()) {
+            throw v.refuseHere(v.where() + " has no 'genericType'");
+        }
+        v.take("class");
+    }
+
+    private static boolean isResult(String path) {
+        return "meta::pure::mapping::Result".equals(path) || "Result".equals(path);
+    }
+
+    /**
+     * {@code Result<Any|1..*>} as the reader reads it: the grammar's bare {@code Result} when so named and with no
+     * type-variable values, the generic type otherwise.
+     */
+    private static TypeExpression resultOfAny(String path, List<ValueSpecification> tvv,
+            @com.legend.base.Nullable SourceInfo pos) {
+        return "Result".equals(path) && tvv.isEmpty() ? new TypeExpression.NameRef(path, pos)
+                : new TypeExpression.Generic(path, List.of(new TypeExpression.NameRef(ANY, null)), List.of("1..*"),
+                        tvv, pos);
+    }
+
+    private static final String ANY = "meta::pure::metamodel::type::Any";
 
     private static void expectVar(Wire w) {
         String type = w.type();
@@ -172,14 +249,14 @@ public final class ProtocolReader {
      */
     private static ValueSpecification variableRef(Wire w) {
         String name = w.str("name");
-        Json.Node gt = w.opt("genericType");
-        Json.Node m = w.opt("multiplicity");
-        if ((gt == null) != (m == null)) {
-            throw Wire.refuse("variable reference $" + name + " has a " + (gt == null ? "multiplicity" : "type")
-                    + " and no " + (gt == null ? "type" : "multiplicity") + ": the engine ignores it alone");
+        TypeExpression type = varType(w);
+        Node m = w.opt("multiplicity");
+        if ((type == null) != (m == null)) {
+            throw w.refuseHere("variable reference $" + name + " has a " + (type == null ? "multiplicity" : "type")
+                    + " and no " + (type == null ? "type" : "multiplicity") + ": the engine ignores it alone");
         }
-        return gt == null ? new Variable(name, null, null, w.span())
-                : new Variable(name, genericType(gt), multiplicity(m), w.span());
+        return type == null ? new Variable(name, null, null, w.span())
+                : new Variable(name, type, multiplicity(m), w.span());
     }
 
     // ---------------------------------------------------------------------
@@ -197,9 +274,14 @@ public final class ProtocolReader {
     private static ValueSpecification func(Wire w) {
         String fControl = w.optStr("fControl");
         String function = w.str("function");
-        List<Json.Node> raw = w.arrOrEmpty("parameters");   // left out: none, as the engine's AppliedFunction starts
+        List<Node> raw = w.arrOrEmpty("parameters");   // left out: none, as the engine's AppliedFunction starts
         SourceInfo pos = w.span();
         if (AppliedFunction.NEW.equals(function)) {
+            // a new of the four classes the engine's converter makes a call of: that call
+            AppliedFunction call = OlderSpecReader.converted(raw, pos);
+            if (call != null) {
+                return call;
+            }
             ValueSpecification ni = SpecIslandReader.newInstance(raw, pos);
             if (ni instanceof AppliedFunction af) {
                 return af.withWrittenDetails(fControl, null);
@@ -251,7 +333,7 @@ public final class ProtocolReader {
      */
     private static @com.legend.base.Nullable SourceInfo collectionSpan(Wire w) {
         int size = w.arrOrEmpty("values").size();
-        Json.Node m = w.opt("multiplicity");
+        Node m = w.opt("multiplicity");
         if (m != null || size != 0) {
             multiplicityOfSize(w.take("multiplicity"), size, "collection");
         }
@@ -259,7 +341,7 @@ public final class ProtocolReader {
     }
 
     /** {@code {"lowerBound":n,"upperBound":n}} where {@code n} is a collection's size. */
-    static void multiplicityOfSize(Json.Node m, int size, String what) {
+    static void multiplicityOfSize(Node m, int size, String what) {
         Multiplicity read = multiplicity(m);
         if (!(read instanceof Multiplicity.Concrete c) || c.lowerBound() != size || c.upperBound() == null
                 || c.upperBound() != size) {
@@ -279,7 +361,7 @@ public final class ProtocolReader {
         return new CString(w.str("value"), w.span(), multiLine != null);
     }
 
-    static CInteger integer(Json.Node v, @com.legend.base.Nullable SourceInfo pos) {
+    static CInteger integer(Node v, @com.legend.base.Nullable SourceInfo pos) {
         BigDecimal d = Wire.exact(v, "integer literal");
         BigInteger i;
         if (d.scale() > 0 && d.stripTrailingZeros().scale() > 0) {
@@ -353,14 +435,25 @@ public final class ProtocolReader {
      * {@code Result} -- written {@code Result<Any|1..*>} with a span-less {@code Any} -- is the bare
      * {@code Result} the grammar parsed.
      */
-    static TypeExpression genericType(Json.Node node) {
+    static TypeExpression genericType(Node node) {
+        return genericType(node, false);
+    }
+
+    /** A generic type; a variable's ({@code variable}) with the engine's {@code Result} rule ({@link #varType}). */
+    private static TypeExpression genericType(Node node, boolean variable) {
         Wire gt = Wire.of(node, "genericType");
+        if (variable) {
+            TypeExpression result = resultWithNoArgument(gt);
+            if (result != null) {
+                return result;
+            }
+        }
         // a list older JSON leaves out is empty, as the engine's GenericType starts it
-        List<Json.Node> multArgs = gt.arrOrEmpty("multiplicityArguments");
+        List<Node> multArgs = gt.arrOrEmpty("multiplicityArguments");
         Wire raw = gt.obj("rawType");
-        List<Json.Node> typeArgs = gt.arrOrEmpty("typeArguments");
+        List<Node> typeArgs = gt.arrOrEmpty("typeArguments");
         List<ValueSpecification> tvv = new ArrayList<>();
-        for (Json.Node v : gt.arrOrEmpty("typeVariableValues")) {
+        for (Node v : gt.arrOrEmpty("typeVariableValues")) {
             tvv.add(valueSpec(v));
         }
         String rawType = raw.type();
@@ -383,11 +476,11 @@ public final class ProtocolReader {
             return gt.done(new TypeExpression.NameRef(path, pos));
         }
         List<TypeExpression> args = new ArrayList<>(typeArgs.size());
-        for (Json.Node a : typeArgs) {
+        for (Node a : typeArgs) {
             args.add(genericType(a));
         }
         List<String> mults = new ArrayList<>(multArgs.size());
-        for (Json.Node m : multArgs) {
+        for (Node m : multArgs) {
             mults.add(multiplicityText(multiplicity(m)));
         }
         return gt.done(args.isEmpty() && mults.isEmpty() && tvv.isEmpty()
@@ -395,8 +488,36 @@ public final class ProtocolReader {
                 : new TypeExpression.Generic(path, args, mults, tvv, pos));
     }
 
+    /**
+     * A variable's {@code Result} with no type argument (none written, a JSON {@code null}, or none listed): the
+     * engine's converter makes it {@code Result<Any|1..*>}, writing its type and multiplicity arguments over whatever
+     * was written ({@code CorePureProtocolExtension}). {@code null} for any other type, read as written.
+     */
+    private static @com.legend.base.Nullable TypeExpression resultWithNoArgument(Wire gt) {
+        Node peek = gt.node();
+        Node raw = peek.field("rawType");
+        if (raw == null || !"packageableType".equals(raw.type())) {
+            return null;
+        }
+        Node named = raw.field("fullPath");
+        Node args = peek.field("typeArguments");
+        if (named == null || !named.isString() || !isResult(named.string())
+                || args != null && !args.isNull() && !(args.isArray() && args.items().isEmpty())) {
+            return null;
+        }
+        gt.opt("typeArguments");
+        gt.opt("multiplicityArguments");
+        List<ValueSpecification> tvv = gt.listOrEmpty("typeVariableValues", ProtocolReader::valueSpec);
+        Wire r = gt.obj("rawType");
+        r.type();
+        String path = r.str("fullPath");
+        SourceInfo pos = r.span();
+        r.done(path);
+        return gt.done(resultOfAny(path, tvv, pos));
+    }
+
     /** {@code Result} with exactly the engine's synthesized {@code <Any|1..*>} (a span-less Any). */
-    private static boolean isBareResult(String path, List<Json.Node> multArgs, List<Json.Node> typeArgs,
+    private static boolean isBareResult(String path, List<Node> multArgs, List<Node> typeArgs,
             List<ValueSpecification> tvv) {
         if (!"Result".equals(path) || multArgs.size() != 1 || typeArgs.size() != 1 || !tvv.isEmpty()) {
             return false;
@@ -408,7 +529,7 @@ public final class ProtocolReader {
     }
 
     /** A relation-type column: always spelled with its multiplicity on the wire. */
-    private static TypeExpression.Column column(Json.Node node) {
+    private static TypeExpression.Column column(Node node) {
         Wire c = Wire.of(node, "relation column");
         return c.done(new TypeExpression.Column(c.str("name"), genericType(c.take("genericType")),
                 multiplicity(c.take("multiplicity")), c.span()));
@@ -418,10 +539,10 @@ public final class ProtocolReader {
      * {@code {"lowerBound":n,"upperBound":m}}; an absent upper bound is {@code *}, and so are the older spellings
      * of it, {@code null} and {@code 2147483647} ({@code Multiplicity.setUpperBound}).
      */
-    static Multiplicity multiplicity(Json.Node node) {
+    static Multiplicity multiplicity(Node node) {
         Wire m = Wire.of(node, "multiplicity");
-        Json.Node upper = m.opt("upperBound");
-        Integer bound = upper == null || upper instanceof Json.Null ? null : m.optInt("upperBound");
+        Node upper = m.opt("upperBound");
+        Integer bound = upper == null || upper.isNull() ? null : m.optInt("upperBound");
         return m.done(new Multiplicity.Concrete(m.integer("lowerBound"),
                 bound == null || bound == Integer.MAX_VALUE ? null : bound));
     }
