@@ -229,38 +229,52 @@ final class OlderSpecReader {
             "databaseInstance");
 
     /**
-     * {@code new}'s type, its first parameter {@code p} peeked: a generic type's first argument, or a packageable
-     * element -- today's pointer or an older one ({@code class}, {@code enum}, ...; {@code primitiveType}'s
-     * {@code name} first), as the engine's readers make each a pointer before the converter sees it.
+     * {@code new}'s type, its first parameter, the value the cursor is at, peeked (the cursor back where it was): a
+     * generic type's first argument, or a packageable element -- today's pointer or an older one ({@code class},
+     * {@code enum}, ...; {@code primitiveType}'s {@code name} first), as the engine's readers make each a pointer
+     * before the converter sees it.
      */
-    static @com.legend.base.Nullable String newType(Json.Node p) {
-        if (!(p instanceof Json.Obj o)) {
-            return null;
-        }
-        String t = string(o, "_type");
+    static @com.legend.base.Nullable String newType(JsonCursor c) {
+        String t = Fields.peekType(c);
         if (t == null) {
             return null;
         }
         if (CONVERTER_POINTERS.contains(t) || "packageableElementPtr".equals(t)) {
-            return string(o, "fullPath");
+            return Fields.peek(c, "fullPath");
         }
         if ("primitiveType".equals(t)) {
-            String name = string(o, "name");
-            return name != null ? name : string(o, "fullPath");
+            String name = Fields.peek(c, "name");
+            return name != null ? name : Fields.peek(c, "fullPath");
         }
-        if ("genericTypeInstance".equals(t)) {
-            Json.Node args = o.fields().get("genericType") instanceof Json.Obj gt ? gt.fields().get("typeArguments")
-                    : null;
-            Json.Node first = args instanceof Json.Arr a && !a.items().isEmpty() ? a.items().get(0) : null;
-            Json.Node raw = first instanceof Json.Obj fo ? fo.fields().get("rawType") : null;
-            return raw instanceof Json.Obj r && "packageableType".equals(string(r, "_type")) ? string(r, "fullPath")
-                    : null;
+        if (!"genericTypeInstance".equals(t)) {
+            return null;
         }
-        return null;
+        // genericType.typeArguments[0].rawType, a packageableType: its fullPath
+        long here = c.mark();
+        String out = null;
+        if (field(c, "genericType") && field(c, "typeArguments") && c.kind() == JsonCursor.ARRAY) {
+            c.enterArray();
+            if (c.nextItem() && field(c, "rawType") && "packageableType".equals(Fields.peekType(c))) {
+                out = Fields.peek(c, "fullPath");
+            }
+        }
+        c.reset(here);
+        return out;
     }
 
-    private static @com.legend.base.Nullable String string(Json.Obj o, String key) {
-        return o.fields().get(key) instanceof Json.Str s ? s.value() : null;
+    /** The cursor, at an object, moved to its field {@code key}'s value: false when it is no object or has no such
+     *  field (the cursor then inside it, for the caller to reset). */
+    private static boolean field(JsonCursor c, String key) {
+        if (c.kind() != JsonCursor.OBJECT) {
+            return false;
+        }
+        c.enterObject();
+        for (String k; (k = c.nextKey()) != null; c.skip()) {
+            if (k.equals(key)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -374,12 +388,18 @@ final class OlderSpecReader {
         return new PureCollection(new ArrayList<>(), null);
     }
 
-    /** (Until the model data reader reads the cursor.) Whether {@code func}, a {@code new}, is of a class the engine's
-     *  converter makes a call of ({@link #converted}). */
-    static boolean isConverted(Node func) {
-        Node params = func.field("parameters");
-        List<Node> items = params == null ? List.of() : params.items();
-        String type = items.isEmpty() ? null : newType(items.get(0).json());
+    /** Whether the {@code func} the cursor is at is a {@code new} of a type the engine's converter makes a call of
+     *  ({@link #CONVERTED}), its first parameter peeked; the cursor back where it was. */
+    static boolean isConverted(JsonCursor c) {
+        long here = c.mark();
+        String type = null;
+        if (field(c, "parameters") && c.kind() == JsonCursor.ARRAY) {
+            c.enterArray();
+            if (c.nextItem()) {
+                type = newType(c);
+            }
+        }
+        c.reset(here);
         return type != null && CONVERTED.contains(type);
     }
 

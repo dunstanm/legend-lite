@@ -103,10 +103,15 @@ closure for what they read.
    written when the field it depends on comes first. Otherwise its place is kept, and it is read when its object
    ends.
 5. **A field kept as JSON is read as a tree of that field alone.** The edge reads a request's top level the same way:
-   each field is read as it comes, with the model's own reader or the lambda's.
+   its model is read as the cursor meets it; each other field's place is kept, and the field is read from there when a
+   route asks for it (a lambda by the lambda's reader).
 6. **Errors** name the line and the column where the cursor stopped, computed only when one is raised.
 
 **Proof**, besides the tests above:
 - The 9.5 MB model reads to the same records as the index's reader gave.
 - `JsonTape`, `Wire` and `Node` are deleted with the index.
 - Timings are taken as before.
+
+**Guards.** The readers' switches on the wire's field keys are not counted as bare-name arms
+(`PlatformNamesGuardrailTest.JSON_READERS`), as the parser's switches on its keywords are not; the pin moves down, 188
+to 185.

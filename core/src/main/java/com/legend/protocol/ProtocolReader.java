@@ -5,7 +5,6 @@ package com.legend.protocol;
 
 import com.legend.json.Json;
 import com.legend.json.JsonCursor;
-import com.legend.json.JsonTape;
 import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.AppliedProperty;
 import com.legend.protocol.spec.CBoolean;
@@ -90,11 +89,11 @@ public final class ProtocolReader {
     }
 
     /**
-     * The {@code {"_type":"lambda",...}} object at {@code at} in a text's index: a request's lambda read where the
-     * request's text was indexed (the edge's routes, one pass over the text).
+     * The {@code {"_type":"lambda",...}} object at {@code offset} of {@code text}, read at the lambda depth limit: a
+     * request's lambda read where the request's one pass found it (the edge's routes).
      */
-    public static LambdaFunction lambda(JsonTape tape, int at) {
-        return lambda(JsonCursor.at(tape.text(), tape.offset(at), DEPTH));
+    public static LambdaFunction lambda(String text, int offset) {
+        return lambda(JsonCursor.at(text, offset, DEPTH));
     }
 
     /** The {@code {"_type":"lambda",...}} object the cursor is at, read; the cursor past it. */
@@ -119,14 +118,14 @@ public final class ProtocolReader {
     /**
      * The let a request binds a lambda's parameter with, {@code let name = value;}: what this reader reads of
      * {@code {"_type":"func","function":"letFunction","parameters":[{"_type":"string","value":name}, value]}}, the
-     * value at {@code at} in a text's index (legend-engine's execute binds each parameter so: the edge's
+     * value at {@code offset} of {@code text} (legend-engine's execute binds each parameter so: the edge's
      * {@code ExecuteInputs}; until 2026-12-16 it wrote that JSON into the lambda's, and read the lambda then).
      */
-    public static ValueSpecification let(String name, JsonTape tape, int at) {
-        return let(name, JsonCursor.at(tape.text(), tape.offset(at), DEPTH));
+    public static ValueSpecification let(String name, String text, int offset) {
+        return let(name, JsonCursor.at(text, offset, DEPTH));
     }
 
-    /** {@link #let(String, JsonTape, int)}, of a value a caller holds as a tree. */
+    /** {@link #let(String, String, int)}, of a value a caller holds as a tree. */
     public static ValueSpecification let(String name, Json.Node value) {
         return let(name, JsonCursor.of(value));
     }
@@ -916,72 +915,5 @@ public final class ProtocolReader {
     /** A {@code @Type} annotation's record: a unit type keeps its name span on the annotation. */
     static TypeAnnotation.Named named(TypeExpression type, @com.legend.base.Nullable SourceInfo pos) {
         return new TypeAnnotation.Named(type, pos);
-    }
-
-    // ---------------------------------------------------------------------
-    // Until every reader reads the cursor: the index's values read through it (2026-12-16, the one-pass reader's
-    // amendment; deleted with the index)
-    // ---------------------------------------------------------------------
-
-    private static final Json.Config DEEP = new Json.Config(4096);
-
-    /** A value of the index, read through a cursor at its place in the text; a tree's, through its own text. */
-    static JsonCursor cursor(Node node) {
-        JsonTape t = node.tape;
-        return t.place(t.root()) == null ? JsonCursor.of(node.json()) : JsonCursor.at(t.text(), t.offset(node.at), DEEP);
-    }
-
-    static ValueSpecification valueSpec(Node node) {
-        return valueSpec(cursor(node));
-    }
-
-    static LambdaFunction lambdaNode(Node node) {
-        return lambda(cursor(node));
-    }
-
-    static TypeExpression genericType(Node node) {
-        return genericType(cursor(node));
-    }
-
-    static Multiplicity multiplicity(Node node) {
-        return multiplicity(cursor(node));
-    }
-
-    static void multiplicityOfSize(Node m, int size, String what) {
-        multiplicityOfSize(multiplicity(m), size, what);
-    }
-
-    /** {@link #varType(Fields, TypeExpression, String)} of an object of the index. */
-    static @com.legend.base.Nullable TypeExpression varType(Wire v) {
-        Node gt = v.opt("genericType");
-        if (gt != null) {
-            return Fields.open(cursor(gt), "genericType").read(g -> genericType(g, true));
-        }
-        Node named = v.node().field("class");
-        if (named == null || !named.isString()) {
-            return null;
-        }
-        v.take("class");
-        String path = named.string();
-        return isResult(path) ? resultOfAny(path, List.of(), null) : new TypeExpression.NameRef(path, null);
-    }
-
-    static TypeExpression varTypeOf(Wire v) {
-        TypeExpression type = varType(v);
-        if (type == null) {
-            throw v.refuseHere(v.where() + " has no 'genericType'");
-        }
-        return type;
-    }
-
-    static void varTypeUnread(Wire v) {
-        if (v.opt("genericType") != null) {
-            return;
-        }
-        Node named = v.node().field("class");
-        if (named == null || !named.isString()) {
-            throw v.refuseHere(v.where() + " has no 'genericType'");
-        }
-        v.take("class");
     }
 }

@@ -36,10 +36,11 @@ public final class ExecuteInputs {
      * still computes every value; this only rearranges the query's shape. As legend-engine
      * 4.145.0 answers (measured 2026-09-30): a parameter with no value is refused, named with
      * its type and multiplicity; a value for no parameter of the lambda is ignored, and never
-     * read. {@code values}: each name's let ({@link #parameterValues}, or a request's index's,
-     * {@code EngineRequest.getParameterValues}), read when a parameter takes it. (Until
+     * read. {@code values}: each name's let ({@link #parameterValues}, or a request's read in
+     * one pass, {@code EngineRequest.getParameterValues}), read when a parameter takes it. (Until
      * 2026-12-16 this wrote the lets into the lambda's JSON, which was read then: the request's
-     * lambda went through a tree; now it is read from the request's index, and bound here.)
+     * lambda went through a tree; now it is read from its place in the request's text, and bound
+     * here.)
      */
     public static LambdaFunction boundParameters(LambdaFunction function,
             Map<String, Supplier<ValueSpecification>> values) {

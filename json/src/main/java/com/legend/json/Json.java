@@ -1519,7 +1519,7 @@ public final class Json {
         /**
          * The number at {@code pos}, checked against the grammar (each refusal its message at its place) and passed:
          * {@link #FLOAT} and {@link #ASCII} as they hold of it. Its value is {@link #numberOf}'s, read when it is
-         * asked for ({@link JsonTape} reads a document's numbers only when a reader asks).
+         * asked for (a number {@link JsonCursor} passes is checked, never read).
          */
         int scanNumber() {
             // RFC 8259 §6 grammar:
@@ -1574,35 +1574,6 @@ public final class Json {
                 while (pos < end && digit(src.charAt(pos))) pos++;
             }
             return (isFloat ? FLOAT : 0) | (ascii ? ASCII : 0);
-        }
-
-        /**
-         * The number {@link #scanNumber} passed at {@code start}, its end {@code end}: its value read again from its
-         * characters, which the scan checked ({@link JsonTape}'s number, read when a reader asks for it).
-         */
-        static Num numberAt(String src, int start) {
-            int i = start;
-            if (src.charAt(i) == '-') i++;
-            boolean isFloat = false;
-            boolean ascii = true;
-            int n = src.length();
-            boolean whole = true;
-            while (i < n) {
-                char c = src.charAt(i);
-                if (c == '.' || c == 'e' || c == 'E') {
-                    isFloat = true;
-                    whole = false;
-                } else if (c == '+' || c == '-') {
-                    // an exponent's sign: the scan passed it only there
-                } else if (digit(c)) {
-                    // the whole part's digits decide ASCII, as the scan's sum reads only them
-                    ascii &= !whole || c <= '9';
-                } else {
-                    break;
-                }
-                i++;
-            }
-            return numberOf(src, start, i, isFloat, ascii);
         }
 
         /** The value of the number at {@code start} to {@code end}, which the grammar passed. */

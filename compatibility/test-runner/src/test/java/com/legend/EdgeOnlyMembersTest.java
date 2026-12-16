@@ -251,6 +251,12 @@ class EdgeOnlyMembersTest {
             // statement's raise sites as the plan codec writes them, read by the edge's host answers
             Map.entry("com.legend.executionplan.PlanJson#sitesOf(com.legend.executionplan.ExecutionPlan, java.lang.String)",
                     "2026-11-18: a half of lite's own plan codec: a statement's raise sites (PlanJson's ruling, train 19)"),
+            // the JSON library's cursor placed in a text (2026-12-16, the one-pass reader's amendment,
+            // docs/designs/2026-12-16-pmcd-one-pass-reader.md, the user's "build our expert one now": the text's index
+            // deleted): legend-engine's routes read a request's lambda and parameters from their places in its text
+            // (edge.EngineRequest, through the protocol reader's entries over a text, below)
+            Map.entry("com.legend.json.JsonCursor#at(java.lang.String, int, com.legend.json.Json$Config)",
+                    "2026-12-16: the JSON library's own entry: a cursor at a value's place in a text"),
             // (ReprParts#cat, #dateLiteralText and #pureToString left 2026-12-03, L4 of the one-edition plan of record,
             // census C08: legend-pure's texts are the core's functions, lowering.PureTexts, which compose them; a shrink)
             Map.entry("com.legend.plan.EnumMappings#of(com.legend.compiler.element.ModelContext, java.lang.String, java.lang.String)",
@@ -317,19 +323,21 @@ class EdgeOnlyMembersTest {
             // printer half taking the lambda's JSON text
             Map.entry("com.legend.protocol.PureComposer#lambda(java.lang.String, com.legend.protocol.PureComposer$Style)",
                     "2026-11-18: a half of lite's protocol printer: a lambda's JSON as Pure text"),
-            // the protocol reader's entries over a text's index (2026-12-16, the one-pass reader,
-            // docs/designs/2026-12-16-pmcd-one-pass-reader.md, the user's "Yes let's do it"): legend-engine's routes
-            // index a request's body once and read its model and its lambdas from that index (edge.EngineRequest); the
-            // reader's own entries, as its entries over a text and over a tree, which the product reads
-            Map.entry("com.legend.protocol.ModelReader#read(com.legend.json.JsonTape, int)",
-                    "2026-12-16: lite's protocol reader's own entry: a model read from a text's index"),
-            Map.entry("com.legend.protocol.ProtocolReader#lambda(com.legend.json.JsonTape, int)",
-                    "2026-12-16: lite's protocol reader's own entry: a lambda read from a text's index"),
+            // the protocol reader's entries over a request's text (2026-12-16, the one-pass reader,
+            // docs/designs/2026-12-16-pmcd-one-pass-reader.md, the user's "Yes let's do it"; re-keyed the same day,
+            // its amendment, the user's "build our expert one now": the text's index deleted, the request read by one
+            // cursor): legend-engine's routes read a request's body once, its model as the cursor meets it and its
+            // lambdas from their places (edge.EngineRequest), and a body that is a model's data from its text
+            // (jsonToGrammar's); the reader's own entries, as its entries over a tree, which the product reads
+            Map.entry("com.legend.protocol.ModelReader#read(java.lang.String)",
+                    "2026-12-16: lite's protocol reader's own entry: a model read from its JSON text"),
+            Map.entry("com.legend.protocol.ProtocolReader#lambda(java.lang.String, int)",
+                    "2026-12-16: lite's protocol reader's own entry: a lambda read from its place in a request's text"),
             // execute's parameter values bound on the records the reader reads (2026-12-16, PR #322's audit, M4: the
-            // routes read the lambda from the request's index, and each value becomes the let the reader reads it as,
-            // from the index or from a tree the host answers' request holds)
-            Map.entry("com.legend.protocol.ProtocolReader#let(java.lang.String, com.legend.json.JsonTape, int)",
-                    "2026-12-16: lite's protocol reader's own entry: a parameter's value read as its let, from an index"),
+            // routes read the lambda from its place in the request's text, and each value becomes the let the reader
+            // reads it as, from its place or from a tree the host answers' request holds)
+            Map.entry("com.legend.protocol.ProtocolReader#let(java.lang.String, java.lang.String, int)",
+                    "2026-12-16: lite's protocol reader's own entry: a parameter's value read as its let, from its place"),
             Map.entry("com.legend.protocol.ProtocolReader#let(java.lang.String, com.legend.json.Json$Node)",
                     "2026-12-16: lite's protocol reader's own entry: a parameter's value read as its let, from a tree"),
             // (SavedQueries$Refusal#kind: the product reads it again, train 19's host train -- SavedQueries' answer)

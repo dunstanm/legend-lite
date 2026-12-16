@@ -164,7 +164,7 @@ public final class PureV1Routes {
      * is refused by name, never printed approximately.
      */
     public static Answer jsonToGrammarModel(String body, @com.legend.base.Nullable String renderStyle) {
-        // the model's JSON read at the protocol's depth limit, from its text's index, then printed (legend-engine's
+        // the model's JSON read at the protocol's depth limit, in one pass over its text, then printed (legend-engine's
         // jsonToGrammar/model; the text-input overload left the product, the edge audit's J40 delete, 2026-11-18)
         Answer a = answer(500, null, () -> ModelComposer.model(EngineRequest.modelData(body), style(renderStyle)));
         return a.status() == 200 ? new Answer(200, a.json(), "text/plain") : a;
@@ -271,10 +271,10 @@ public final class PureV1Routes {
     public static Answer generatePlan(String body, Models models) {
         // the engine answers generatePlan's and execute's compile errors 500 (measured)
         return answer(500, "COMPILATION", () -> {
-            EngineRequest indexed = EngineRequest.of(body);
-            Json.Obj request = indexed.json("function");
-            ModelInput model = indexed.getModel("model");
-            LambdaFunction lambda = indexed.getLambda("function");
+            EngineRequest req = EngineRequest.of(body);
+            Json.Obj request = req.json("function");
+            ModelInput model = req.getModel("model");
+            LambdaFunction lambda = req.getLambda("function");
             // compiled and typed once: the target it names and its plan come off the one typed query
             return model.with(models, ctx -> {
                 com.legend.TypedQuery typed = EngineComparisons.query(ctx, lambda);
@@ -320,13 +320,13 @@ public final class PureV1Routes {
     /** {@link #execute(String, Runner)}, a model given as text compiled by {@code models}. */
     public static Answer execute(String body, Runner runner, Models models) {
         return answer(500, "COMPILATION", () -> {
-            EngineRequest indexed = EngineRequest.of(body);
-            Json.Obj request = indexed.json("function", "parameterValues");
-            LambdaFunction lambda = boundParameters(indexed.getLambda("function"),
-                    indexed.getParameterValues("parameterValues"));
+            EngineRequest req = EngineRequest.of(body);
+            Json.Obj request = req.json("function", "parameterValues");
+            LambdaFunction lambda = boundParameters(req.getLambda("function"),
+                    req.getParameterValues("parameterValues"));
             // the model compiled ONCE (leg 8 step 3; a host that holds models answers over the one it holds for the
             // text), and the query typed once, here: the runner plans and runs it
-            return indexed.getModel("model").with(models, model -> {
+            return req.getModel("model").with(models, model -> {
                 com.legend.TypedQuery query = EngineComparisons.query(model, lambda);
                 String runtime = runtimeOf(request, query);
                 java.io.StringWriter out = new java.io.StringWriter();
@@ -414,11 +414,11 @@ public final class PureV1Routes {
      */
     public static Answer executeArrow(String body, Runner runner, Models models, LiteV1Api.Response response) {
         Answer run = answer(500, "COMPILATION", () -> {
-            EngineRequest indexed = EngineRequest.of(body);
-            Json.Obj request = indexed.json("function", "parameterValues");
-            LambdaFunction lambda = boundParameters(indexed.getLambda("function"),
-                    indexed.getParameterValues("parameterValues"));
-            return indexed.getModel("model").with(models, model -> {
+            EngineRequest req = EngineRequest.of(body);
+            Json.Obj request = req.json("function", "parameterValues");
+            LambdaFunction lambda = boundParameters(req.getLambda("function"),
+                    req.getParameterValues("parameterValues"));
+            return req.getModel("model").with(models, model -> {
                 com.legend.TypedQuery query = EngineComparisons.query(model, lambda);
                 String runtime = runtimeOf(request, query);
                 try {

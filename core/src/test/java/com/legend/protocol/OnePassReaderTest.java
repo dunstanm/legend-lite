@@ -227,7 +227,8 @@ class OnePassReaderTest {
 
     /** A request's parameter value is bound as the let the reader reads of
      *  {@code {"_type":"func","function":"letFunction","parameters":[{"_type":"string","value":name}, value]}} (the
-     *  JSON the edge wrote into the lambda's until 2026-12-16), from a text's index and from a tree alike. */
+     *  JSON the edge wrote into the lambda's until 2026-12-16), from its place in a request's text and from a tree
+     *  alike. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "{\"_type\":\"string\",\"value\":\"EMEA\"}",
@@ -241,8 +242,8 @@ class OnePassReaderTest {
     void aParameterValueIsBoundAsTheLetTheReaderReads(String value) {
         ValueSpecification read = ProtocolReader.valueSpec(Json.parse("{\"_type\":\"func\",\"function\":\"letFunction\","
                 + "\"parameters\":[{\"_type\":\"string\",\"value\":\"x\"}," + value + "]}"));
-        com.legend.json.JsonTape tape = com.legend.json.JsonTape.of(value, Json.Config.DEFAULT);
-        assertEquals(read, ProtocolReader.let("x", tape, tape.root()));
+        String request = "{\"parameterValues\": [{\"name\": \"x\", \"value\": " + value + "}]}";
+        assertEquals(read, ProtocolReader.let("x", request, request.indexOf(value)));
         assertEquals(read, ProtocolReader.let("x", Json.parse(value)));
     }
 

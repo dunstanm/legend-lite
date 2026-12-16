@@ -314,11 +314,6 @@ final class Fields {
         return obj().read(rule);
     }
 
-    /** The value as a tree: a field kept as JSON. */
-    Json.Node tree() {
-        return c.tree();
-    }
-
     /** Past the value (a field read as nothing, by design). */
     void skip() {
         c.skip();
@@ -328,6 +323,49 @@ final class Fields {
     JsonCursor array() {
         enterArray();
         return c;
+    }
+
+    /** The value is a JSON {@code null}: read, and true; anything else is left to read, and false. */
+    boolean nullValue() {
+        if (c.kind() == JsonCursor.NULL) {
+            c.nul();
+            return true;
+        }
+        return false;
+    }
+
+    /** A list the emitter writes only when it has items, {@code read} from this field: written empty, refused (left
+     *  out, it reads as empty). */
+    <T> List<T> nonEmpty(List<T> read) {
+        if (read.isEmpty()) {
+            throw refuse(where() + "." + key + " is written empty (the wire omits an empty one)");
+        }
+        return read;
+    }
+
+    /** The items of the value, an array: counted, the cursor back where it was. */
+    int count() {
+        if (c.kind() != JsonCursor.ARRAY) {
+            throw notA("an array");
+        }
+        long here = c.mark();
+        c.enterArray();
+        int n = 0;
+        while (c.nextItem()) {
+            c.skip();
+            n++;
+        }
+        c.reset(here);
+        return n;
+    }
+
+    /** A {@code long}, or a JSON {@code null} read as {@code null}. */
+    @com.legend.base.Nullable Long lngOrNull() {
+        if (c.kind() == JsonCursor.NULL) {
+            c.nul();
+            return null;
+        }
+        return lng();
     }
 
     /** An {@code int}, or a JSON {@code null} read as {@code null}. */
@@ -575,6 +613,12 @@ final class Fields {
     /** The {@code _type} of the value the cursor is at, the cursor back where it was: null when the value is no
      *  object or has no string {@code _type} (a shape told by its kind before it is read). */
     static @com.legend.base.Nullable String peekType(JsonCursor c) {
+        return peek(c, "_type");
+    }
+
+    /** The string field {@code key} of the value the cursor is at, the cursor back where it was: null when the value is
+     *  no object, or has no such field or another kind of value there. */
+    static @com.legend.base.Nullable String peek(JsonCursor c, String key) {
         if (c.kind() != JsonCursor.OBJECT) {
             return null;
         }
@@ -582,8 +626,33 @@ final class Fields {
         String out = null;
         c.enterObject();
         for (String k; (k = c.nextKey()) != null; c.skip()) {
-            if (k.equals("_type") && c.kind() == JsonCursor.STRING) {
+            if (k.equals(key) && c.kind() == JsonCursor.STRING) {
                 out = c.string();
+                break;
+            }
+        }
+        c.reset(here);
+        return out;
+    }
+
+    /** Whether the value the cursor is at is an object with a field {@code key} (of any value, a JSON {@code null}
+     *  included), the cursor back where it was. */
+    static boolean has(JsonCursor c, String key) {
+        return fieldKind(c, key) >= 0;
+    }
+
+    /** The kind ({@link JsonCursor#kind}) of the field {@code key} of the value the cursor is at, the cursor back
+     *  where it was: -1 when the value is no object or has no such field. */
+    static int fieldKind(JsonCursor c, String key) {
+        if (c.kind() != JsonCursor.OBJECT) {
+            return -1;
+        }
+        long here = c.mark();
+        int out = -1;
+        c.enterObject();
+        for (String k; (k = c.nextKey()) != null; c.skip()) {
+            if (k.equals(key)) {
+                out = c.kind();
                 break;
             }
         }

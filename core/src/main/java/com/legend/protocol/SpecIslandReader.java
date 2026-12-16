@@ -3,7 +3,6 @@
 
 package com.legend.protocol;
 
-import com.legend.json.Json;
 import com.legend.json.JsonCursor;
 import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.CDate;
@@ -257,13 +256,12 @@ final class SpecIslandReader {
         }
         int at0 = c.offset();
         long m0 = c.mark();
-        Json.Node first = c.tree();
-        String newType = OlderSpecReader.newType(first);
+        String newType = OlderSpecReader.newType(c);
+        String classKind = Fields.peekType(c);
+        c.skip();
         if (newType != null && OlderSpecReader.CONVERTED.contains(newType)) {
             return OlderSpecReader.converted(f, newType, at0);
         }
-        String classKind = first instanceof Json.Obj o && o.fields().get("_type") instanceof Json.Str s ? s.value()
-                : null;
         boolean ours = "genericTypeInstance".equals(classKind);
         boolean older = classKind != null && OLDER_CLASS_POINTERS.contains(classKind);
         if (!ours && !older) {
@@ -845,16 +843,6 @@ final class SpecIslandReader {
      *  it. */
     static ValueSpecification pathValue(JsonCursor c) {
         return Fields.open(c, "path").read(SpecIslandReader::pathLiteral);
-    }
-
-    /** (Until persistence's reader reads the cursor.) {@link #pathValue(JsonCursor)} of a value of the index. */
-    static ValueSpecification pathValue(Node node) {
-        return pathValue(ProtocolReader.cursor(node));
-    }
-
-    /** (Until model data's reader reads the cursor.) {@link #emptyName(JsonCursor, String)} of a value of the index. */
-    static void emptyName(Node node, String expected) {
-        emptyName(ProtocolReader.cursor(node), expected);
     }
 
     /**

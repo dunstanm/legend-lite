@@ -270,10 +270,10 @@ public final class TestDataRoutes {
     /** {@code pure/v1/execution/testDataGeneration/generateSeedData}: the seed's keys as upstream's JSON. */
     static LiteV1Api.Answer seedData(String body, LiteV1Api.Runner runner, LiteV1Api.Models models) {
         return answer(500, "COMPILATION", () -> {
-            EngineRequest indexed = EngineRequest.of(body);
-            Request r = Request.of(indexed);
+            EngineRequest req = EngineRequest.of(body);
+            Request r = Request.of(req);
             // doored first, before the seed scans the query's relations (the final audit of 9af16fbe58's J8)
-            return indexed.getModel("model").with(models, ctx -> run(doored(ctx, r),
+            return req.getModel("model").with(models, ctx -> run(doored(ctx, r),
                     seedJson(TestDataPlanner.seedFacts(ctx, seed(ctx, r, true)), TestDataRoutes::upstreamKeyText), r.runtime(), runner));
         });
     }
@@ -329,9 +329,9 @@ public final class TestDataRoutes {
     private static LiteV1Api.Answer testData(String body, LiteV1Api.Runner runner, LiteV1Api.Models models,
             boolean defaultSeed) {
         LiteV1Api.Answer a = answer(500, "COMPILATION", () -> {
-            EngineRequest indexed = EngineRequest.of(body);
-            Request r = Request.of(indexed);
-            return indexed.getModel("model").with(models, ctx -> {
+            EngineRequest req = EngineRequest.of(body);
+            Request r = Request.of(req);
+            return req.getModel("model").with(models, ctx -> {
                 // every route doored first, before its query's relations are scanned (ScanRelations.relTree: a raw
                 // read's query with no root, or several, was answered by the scan's words until the final audit of
                 // 9af16fbe58's J8, 2026-11-14); the seed's entry refuses raw SQL inside itself too
@@ -407,11 +407,11 @@ public final class TestDataRoutes {
      *  "tables":[{"schema":..,"table":..,"values":..},...]}]}}, a model fact: nothing runs. */
     static LiteV1Api.Answer census(String body, LiteV1Api.Models models) {
         return answer(400, "COMPILATION", () -> {
-            EngineRequest indexed = EngineRequest.of(body);
-            Json.Obj request = indexed.json("query");
-            LambdaFunction query = resolved(indexed.getLambda("query"));
+            EngineRequest req = EngineRequest.of(body);
+            Json.Obj request = req.json("query");
+            LambdaFunction query = resolved(req.getLambda("query"));
             String mapping = request.getString("mapping");
-            return indexed.getModel("model").with(models, ctx -> {
+            return req.getModel("model").with(models, ctx -> {
                 // through the product's door before its scan, as the generator's other routes (the last list of
                 // 2026-11-14's observation: the census scanned first; it plans and runs nothing either way)
                 com.legend.planner.QueryDoor.refuseRawSql(EngineComparisons.query(ctx, query));
@@ -437,10 +437,10 @@ public final class TestDataRoutes {
      *  parameter ignored; the seed route's own {@code parameters} field read by nothing, as upstream's), its mapping and
      *  its runtime (a runtime named; one given inline refused by name). */
     record Request(Json.Obj json, LambdaFunction query, String mapping, String runtime) {
-        static Request of(EngineRequest indexed) {
-            Json.Obj json = indexed.json("function", "parameterValues");
-            LambdaFunction query = resolved(ExecuteInputs.boundParameters(indexed.getLambda("function"),
-                    indexed.getParameterValues("parameterValues")));
+        static Request of(EngineRequest req) {
+            Json.Obj json = req.json("function", "parameterValues");
+            LambdaFunction query = resolved(ExecuteInputs.boundParameters(req.getLambda("function"),
+                    req.getParameterValues("parameterValues")));
             Json.Obj rt = json.getObj("runtime");
             if (!rt.has("runtime")) {
                 throw refused("a runtime given inline (" + rt.getStringOr("_type", "?") + "); name one (runtimePointer)");
