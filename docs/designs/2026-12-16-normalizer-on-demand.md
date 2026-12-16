@@ -1,6 +1,6 @@
 # The normalizer: mappings checked in place, expanded on demand (2026-12-16)
 
-Not yet signed off.
+**Signed off:** the user, 2026-12-16: "Yes approved"
 
 ## The problem
 
