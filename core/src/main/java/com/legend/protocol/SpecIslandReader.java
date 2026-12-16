@@ -285,7 +285,9 @@ final class SpecIslandReader {
                     : keyBindings(c, where);
         } catch (IllegalArgumentException r) {
             // a new's keys, read before the parameters' number is known: their refusal kept for a new of three, else
-            // passed, the keys then read as any value (a fault of the JSON itself is refused there again)
+            // passed, the keys then read as any value. Every refusal is caught, a fault of the JSON's own grammar too,
+            // and that one is thrown again at once: the skip below reads the keys' value again from its start, checked
+            // as Json.parse checks it (the third audit of PR #322, its nit 4, 2026-12-16)
             refused = r;
             c.reset(m2);
             c.skip();

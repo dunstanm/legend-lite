@@ -578,9 +578,15 @@ final class Fields {
     /** A field the record needs: refused, naming it, at this object's place when the object lacked it. */
     <T> T need(@com.legend.base.Nullable T value, String field) {
         if (value == null) {
-            throw refuseHere(where() + " has no '" + field + "'");
+            throw missing(field);
         }
         return value;
+    }
+
+    /** The refusal of this object for lacking {@code field} ({@link #need}'s), at its place: made while the object is
+     *  read, for a record that learns only later whether it needs the field. */
+    IllegalArgumentException missing(String field) {
+        return refuseHere(where() + " has no '" + field + "'");
     }
 
     // Every refusal leaves the readers a plain IllegalArgumentException naming its place (the doors' name of a refusal

@@ -4,7 +4,6 @@
 package com.legend.server;
 
 import com.legend.json.Json;
-import com.legend.protocol.ProtocolReader;
 import com.legend.protocol.PureComposer;
 import com.legend.server.LiteV1Api.Answer;
 import com.legend.server.LiteV1Api.Models;
@@ -78,7 +77,7 @@ public final class LiteV1Planning {
 
     /** {@code query/print}: {@code {text}}, in the style {@code pretty} or {@code standard}; any other refused by
      *  name. */
-    public static String queryPrint(Json.Obj query, String style) {
+    public static String queryPrint(com.legend.protocol.spec.LambdaFunction query, String style) {
         PureComposer.Style s = spelled(PureComposer.Style.class, style, "a query prints in the style pretty or standard");
         return Json.toCompact(Map.of("text", PureComposer.lambda(query, s)));
     }
@@ -145,12 +144,11 @@ public final class LiteV1Planning {
         java.util.UUID[] ran = {null};
         var streamed = new java.util.concurrent.atomic.AtomicReference<ShapedArrow>();
         Answer answered = LiteV1Api.answer(() -> {
-            Json.Obj request = LiteV1Api.read(body, "a query/run request", Set.of("params"),
+            LiteV1Api.Request request = LiteV1Api.read(body, "a query/run request", Set.of("params"),
                     "model", "query", "runtime", "format");
-            Json.Obj queryJson = LiteV1Api.object(request, "query");
-            com.legend.protocol.spec.LambdaFunction query = ProtocolReader.lambda(queryJson);
+            com.legend.protocol.spec.LambdaFunction query = LiteV1Api.lambda(request, "query");
             String runtime = LiteV1Api.text(request, "runtime");
-            Map<String, Object> values = values(queryJson,
+            Map<String, Object> values = values(query,
                     request.has("params") ? LiteV1Api.object(request, "params") : new Json.Obj(new java.util.LinkedHashMap<>()));
             asArrow[0] = spelled(Format.class, LiteV1Api.text(request, "format"), "a query runs in the format json or arrow")
                     == Format.ARROW;
@@ -198,23 +196,30 @@ public final class LiteV1Planning {
      * (its ISO 8601 text in UTC, {@code YYYY-MM-DD[T ]HH:MM[:SS[.fffffffff]][Z]}), a Date either, an enumeration's value
      * its name; a list its values; JSON null none. A value of a JSON kind its type is not is refused by name, kind
      * {@code parameters}; whether a value is one its parameter takes (an enumeration's names, a list's size) is the run's
-     * ({@code PlanParameters.check}). A value for no declared parameter is ignored, as the run ignores one.
+     * ({@code PlanParameters.check}). A value for no declared parameter is ignored, as the run ignores one. Each
+     * declaration is the query's as its reader read it (2026-12-16, the one-pass reader's follow-ups: until then its
+     * JSON, read a second time here): a type its older JSON names by its {@code class} is that type.
      */
-    static Map<String, Object> values(Json.Obj query, Json.Obj params) {
+    static Map<String, Object> values(com.legend.protocol.spec.LambdaFunction query, Json.Obj params) {
         Map<String, Object> out = new java.util.LinkedHashMap<>();
-        List<Json.Node> declared = query.has("parameters") ? query.getArr("parameters").items() : List.of();
-        for (Json.Node n : declared) {
-            Json.Obj p = (Json.Obj) n;
-            String name = p.getString("name");
+        for (com.legend.protocol.spec.Variable p : query.parameters()) {
+            String name = p.name();
             Json.Node value = params.fields().get(name);
             if (value == null) {
                 continue;
             }
-            if (!p.has("genericType")) {
+            com.legend.protocol.TypeExpression declared = p.type();
+            if (declared == null) {
                 throw new com.legend.error.InvalidParameters(List.of("parameter '" + name + "' declares no type: a query's"
                         + " parameters are typed ({" + name + ": String[1]|...})"));
             }
-            String type = p.getObj("genericType").getObj("rawType").getString("fullPath");
+            String type = declared instanceof com.legend.protocol.TypeExpression.NameRef n ? n.name()
+                    : declared instanceof com.legend.protocol.TypeExpression.Generic g ? g.name() : null;
+            if (type == null) {
+                // a relation's type, or a function's: no value of a run's params is one
+                throw new com.legend.error.InvalidParameters(List.of("parameter '" + name + "' is of a type no path"
+                        + " names, and a run's params give values of named types"));
+            }
             out.put(name, value instanceof Json.Arr list
                     ? list.items().stream().map(v -> value(name, type, v)).toList()
                     : value(name, type, value));

@@ -68,11 +68,13 @@ public final class ProtocolReader {
     /** {@code [1]}: what a single value is. */
     static final Multiplicity ONE = Multiplicity.Concrete.PURE_ONE;
 
-    /** A {@code {"_type":"lambda",...}} object, as text, read at the lambda depth limit. */
+    /** A {@code {"_type":"lambda",...}} object, as text, read at the lambda depth limit; another value refused at its
+     *  place, as every refusal of a text names one (the third audit of PR #322, its nit 3, 2026-12-16). */
     public static LambdaFunction lambda(String json) {
         JsonCursor c = JsonCursor.of(json, DEPTH);
         if (c.kind() != JsonCursor.OBJECT) {
-            throw new IllegalArgumentException("protocol JSON: a lambda is not a JSON object");
+            throw new IllegalArgumentException("protocol JSON: a lambda is not a JSON object, at "
+                    + c.place(c.offset()));
         }
         LambdaFunction out = lambda(c);
         c.end();
@@ -929,7 +931,9 @@ public final class ProtocolReader {
         return written(m).multiplicity();
     }
 
-    /** A multiplicity's bounds as written ({@link Written}). */
+    /** A multiplicity's bounds as written ({@link Written}); a missing lower bound's refusal made here, at the
+     *  object's place, so that nothing holds the object's fields once it is read (the third audit of PR #322, its
+     *  nit 5, 2026-12-16). */
     private static Written written(Fields m) {
         Integer lower = null;
         Integer upper = null;
@@ -940,19 +944,23 @@ public final class ProtocolReader {
                 default -> throw m.unknown();
             }
         }
-        return new Written(m, lower, upper);
+        return new Written(lower, upper, lower == null ? m.missing("lowerBound") : null);
     }
 
     /**
      * A multiplicity's bounds as written. Every multiplicity needs its lower bound but one: a literal's is read before
      * it is known whether the literal is a string's empty values list, whose "Fix Empty Set Bug" reads the upper bound
-     * alone, as the engine does ({@link OlderSpecReader#valuesList}).
+     * alone, as the engine does ({@link OlderSpecReader#valuesList}). {@code noLower} is the refusal of an object with
+     * no lower bound, made as it was read; null when it has one.
      */
-    record Written(Fields object, @com.legend.base.Nullable Integer lower, @com.legend.base.Nullable Integer upper) {
+    record Written(@com.legend.base.Nullable Integer lower, @com.legend.base.Nullable Integer upper,
+            @com.legend.base.Nullable IllegalArgumentException noLower) {
         /** The multiplicity: refused, naming the field, at the object's place when it has no lower bound. */
         Multiplicity multiplicity() {
-            return new Multiplicity.Concrete(object.need(lower, "lowerBound"),
-                    upper == null || upper == Integer.MAX_VALUE ? null : upper);
+            if (lower == null) {
+                throw java.util.Objects.requireNonNull(noLower, "lowerBound");
+            }
+            return new Multiplicity.Concrete(lower, upper == null || upper == Integer.MAX_VALUE ? null : upper);
         }
     }
 

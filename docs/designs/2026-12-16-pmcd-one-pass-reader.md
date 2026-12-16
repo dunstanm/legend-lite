@@ -115,3 +115,30 @@ closure for what they read.
 **Guards.** The readers' switches on the wire's field keys are not counted as bare-name arms
 (`PlatformNamesGuardrailTest.JSON_READERS`), as the parser's switches on its keywords are not; the pin moves down, 188
 to 185.
+
+## Amended 2026-12-16: the follow-ups
+
+**Signed off:** the user, 2026-12-16, on the follow-ups as described to them (on the JVM, the reader and the typer on a
+large-stack thread, and the module's ceiling measured; lite's own routes on the new reader; the third audit's nits):
+"Nice work! Let's do the fixes now too".
+
+1. **A request as deep as it may be, on the JVM.** A request nests to 4,096 JSON levels: a lambda of 2,046 nested
+   calls. On the JVM's default 1 MiB stack the reader read about 1,000 of them and the typer about 500, and a deeper
+   one was answered 500 with a stack overflow. Now:
+   - the reader reads a call's parameters directly: two frames a level where it took eight, about 2,000 nested calls
+     on the default stack;
+   - the server runs each route on a thread whose stack is `Transport.STACK`, 16 MiB. Planning 2,040 nested calls
+     needed 8 MiB, the most any route was measured to need; 16 MiB is twice that. The space is reserved, not taken.
+
+   `EdgeServerWireTest` posts a lambda of 2,046 nested calls through the socket and it is answered; one of 2,047 is
+   refused by the depth limit.
+2. **In the browser** the stack cannot be raised. The reader now reads to the request's limit there too; the typer
+   ends at about 428 nested calls (seven functions a level). Raising that needs the typer to read a chain of calls in a
+   loop, or smaller frames: not done here.
+3. **Lite's own routes read a request in one pass**, as legend-engine's do (point 5 above). `LiteV1Api.read` keeps
+   each field's place, and a query is read by the lambda's reader from its place in the body, never as a tree; a
+   refusal of a query names its place.
+4. **A caller that holds a tree keeps the tree entries** (`ProtocolReader.lambda(Json.Obj)`, `ProtocolReader.let(String,
+   Json.Node)`, `PureComposer.lambda(Json.Obj, Style)`). A model action edits a tree; legend-engine's batch route and
+   the host's execute hold their request as one. Each entry writes the tree and reads it with the one reader; nothing
+   reads a tree another way.

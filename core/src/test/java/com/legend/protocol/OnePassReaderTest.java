@@ -302,7 +302,9 @@ class OnePassReaderTest {
     }
 
     /** {@code read}'s answer, or what it throws, read on a thread with a 64 MB stack: a deep read's stack is not what a
-     *  test of a depth limit is about (520 levels are near the JVM's default stack's end in some JIT states). */
+     *  test of a depth limit is about (on the JVM's default 1 MiB stack the reader reads 2,000 nested calls in a warm
+     *  JVM and 2,400 in a fresh one, measured 2026-12-16 after the one-pass reader's follow-ups halved its frames a
+     *  call; 800 and 1,000 before them). */
     static <T> T onABigStack(java.util.concurrent.Callable<T> read) throws Exception {
         java.util.concurrent.FutureTask<T> task = new java.util.concurrent.FutureTask<>(read);
         Thread t = new Thread(null, task, "a big stack", 64L << 20);

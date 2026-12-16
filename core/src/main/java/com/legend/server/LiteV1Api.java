@@ -5,6 +5,7 @@ package com.legend.server;
 
 
 import com.legend.json.Json;
+import com.legend.json.JsonCursor;
 import com.legend.protocol.ProtocolReader;
 import com.legend.protocol.spec.LambdaFunction;
 
@@ -233,29 +234,29 @@ public final class LiteV1Api {
         String body = request;
         return switch (path) {
             case "/api/lite/v1/model/check" -> {
-                Json.Obj in = read(body, "a model/check request", java.util.Set.of(), "model");
+                Request in = read(body, "a model/check request", java.util.Set.of(), "model");
                 yield LiteV1Planning.modelCheck(text(in, "model"));
             }
             case "/api/lite/v1/model/elements" -> {
-                Json.Obj in = read(body, "a model/elements request", java.util.Set.of(), "model");
+                Request in = read(body, "a model/elements request", java.util.Set.of(), "model");
                 yield LiteV1Planning.modelElements(text(in, "model"));
             }
             case "/api/lite/v1/query/parse" -> {
-                Json.Obj in = read(body, "a query/parse request", java.util.Set.of(), "text");
+                Request in = read(body, "a query/parse request", java.util.Set.of(), "text");
                 yield LiteV1Planning.queryParse(text(in, "text"));
             }
             case "/api/lite/v1/query/print" -> {
-                Json.Obj in = read(body, "a query/print request", java.util.Set.of("style"), "query");
-                yield LiteV1Planning.queryPrint(object(in, "query"), in.has("style") ? text(in, "style") : "pretty");
+                Request in = read(body, "a query/print request", java.util.Set.of("style"), "query");
+                yield LiteV1Planning.queryPrint(lambda(in, "query"), in.has("style") ? text(in, "style") : "pretty");
             }
             case "/api/lite/v1/query/type" -> {
-                Json.Obj in = read(body, "a query/type request", java.util.Set.of(), "model", "query");
-                LambdaFunction query = ProtocolReader.lambda(object(in, "query"));
+                Request in = read(body, "a query/type request", java.util.Set.of(), "model", "query");
+                LambdaFunction query = lambda(in, "query");
                 yield models.with(text(in, "model"), ctx -> LiteV1Planning.queryType(ctx, query));
             }
             case "/api/lite/v1/query/plan" -> {
-                Json.Obj in = read(body, "a query/plan request", java.util.Set.of(), "model", "query", "runtime");
-                LambdaFunction query = ProtocolReader.lambda(object(in, "query"));
+                Request in = read(body, "a query/plan request", java.util.Set.of(), "model", "query", "runtime");
+                LambdaFunction query = lambda(in, "query");
                 String runtime = text(in, "runtime");
                 yield models.with(text(in, "model"), ctx -> LiteV1Planning.queryPlan(ctx, query, runtime, plans));
             }
@@ -266,12 +267,12 @@ public final class LiteV1Api {
             case "/api/lite/v1/model/createDataSpace" ->
                     Json.toCompact(ModelChanges.createDataSpace(requestObject(body, "a model action's request")));
             case "/api/lite/v1/ts/item" -> {
-                Json.Obj in = read(body, "a ts/item request", java.util.Set.of(), "text");
+                Request in = read(body, "a ts/item request", java.util.Set.of(), "text");
                 yield tsItemOf(text(in, "text"));
             }
             case "/api/lite/v1/ts/statement" -> {
-                Json.Obj in = read(body, "a ts/statement request", java.util.Set.of(), "model", "query");
-                LambdaFunction query = ProtocolReader.lambda(object(in, "query"));
+                Request in = read(body, "a ts/statement request", java.util.Set.of(), "model", "query");
+                LambdaFunction query = lambda(in, "query");
                 yield models.with(text(in, "model"), ctx -> tsStatement(ctx, query));
             }
             // every other path, in lite's own words (B7, the orchestrator's ruling (3) of 2026-11-17: the product names
@@ -580,40 +581,99 @@ public final class LiteV1Api {
     }
 
     /**
+     * LITE'S REQUEST, READ ONCE (2026-12-16, the one-pass reader's follow-ups; the user: "Let's do the fixes now too";
+     * docs/designs/2026-12-16-pmcd-one-pass-reader.md, amended): the body's fields, each its value's place in the text,
+     * read front to back by one cursor and checked as {@code Json.parse} checks a body; each field read from its place
+     * when a route asks for it ({@link LiteV1Api#text}, {@link LiteV1Api#object}, {@link LiteV1Api#lambda}). A query
+     * is read once, by the lambda's reader, and is never a tree of JSON nodes, as legend-engine's routes read theirs
+     * ({@code com.legend.edge.EngineRequest}).
+     */
+    public static final class Request {
+
+        private final String body;
+        /** The fields in the order written, each its value's place: a key written twice at its first place with its
+         *  last value, as {@code Json.parse} keeps it. */
+        private final Map<String, Integer> fields;
+
+        private Request(String body, Map<String, Integer> fields) {
+            this.body = body;
+            this.fields = fields;
+        }
+
+        /** Whether the request holds the field {@code key}. */
+        public boolean has(String key) {
+            return fields.containsKey(key);
+        }
+
+        /** The field {@code key}'s value: a cursor at its place; null when the request holds none. */
+        private @com.legend.base.Nullable JsonCursor at(String key) {
+            Integer at = fields.get(key);
+            return at == null ? null : JsonCursor.at(body, at, REQUEST);
+        }
+    }
+
+    /**
      * {@code body} as lite's CLOSED request: a JSON object holding every one of {@code keys} and, where given,
      * {@code optional}'s, and no other key -- anything else refused by name ({@link MalformedRequest}).
      */
-    public static Json.Obj read(String body, String what, java.util.Set<String> optional, String... keys) {
-        Json.Obj request = requestObject(body, what);
+    public static Request read(String body, String what, java.util.Set<String> optional, String... keys) {
+        Map<String, Integer> fields = new LinkedHashMap<>();
+        try {
+            JsonCursor c = JsonCursor.of(body, REQUEST);
+            if (c.kind() != JsonCursor.OBJECT) {
+                throw new IllegalArgumentException("the request body is not a JSON object");
+            }
+            c.enterObject();
+            for (String k; (k = c.nextKey()) != null; c.skip()) {
+                fields.put(k, c.offset());
+            }
+            c.end();
+        } catch (IllegalArgumentException e) {
+            // requestObject's words
+            throw new MalformedRequest(what + " is not a JSON object: " + e.getMessage(), e);
+        }
         java.util.Set<String> wanted = java.util.Set.of(keys);
         String holds = keys.length == 0 && optional.isEmpty() ? "none" : String.join(", ", keys) + (optional.isEmpty()
                 ? "" : "; optional " + String.join(", ", new java.util.TreeSet<>(optional)));
-        for (String key : request.fields().keySet()) {
+        for (String key : fields.keySet()) {
             if (!wanted.contains(key) && !optional.contains(key)) {
                 throw new MalformedRequest(what + " has no key " + key + " (it holds " + holds + ")");
             }
         }
         for (String key : keys) {
-            if (!request.fields().containsKey(key)) {
+            if (!fields.containsKey(key)) {
                 throw new MalformedRequest(what + " names no " + key + " (it holds " + holds + ")");
             }
         }
-        return request;
+        return new Request(body, fields);
     }
 
     /** {@code request}'s {@code key}, a string, else refused by name. */
-    public static String text(Json.Obj request, String key) {
-        if (request.fields().get(key) instanceof Json.Str s) {
-            return s.value();
+    public static String text(Request request, String key) {
+        JsonCursor c = request.at(key);
+        if (c != null && c.kind() == JsonCursor.STRING) {
+            return c.string();
         }
         throw new MalformedRequest("the request's " + key + " is not a string");
     }
 
-    /** {@code request}'s {@code key}, a JSON object, else refused by name. */
-    public static Json.Obj object(Json.Obj request, String key) {
-        if (request.fields().get(key) instanceof Json.Obj o) {
-            return o;
+    /** {@code request}'s {@code key}, a JSON object, made a tree of that field alone; else refused by name. */
+    public static Json.Obj object(Request request, String key) {
+        JsonCursor c = request.at(key);
+        if (c != null && c.kind() == JsonCursor.OBJECT) {
+            return (Json.Obj) c.tree();
         }
         throw new MalformedRequest("the request's " + key + " is not a JSON object");
+    }
+
+    /** {@code request}'s {@code key}, a query: its lambda read from its place, at the request's depth limit
+     *  ({@link ProtocolReader#lambda(String, int, Json.Config)}); refused by name, as {@link #object} refuses it, when
+     *  it is no JSON object. */
+    public static LambdaFunction lambda(Request request, String key) {
+        Integer at = request.fields.get(key);
+        if (at == null || request.body.charAt(at) != '{') {
+            throw new MalformedRequest("the request's " + key + " is not a JSON object");
+        }
+        return ProtocolReader.lambda(request.body, at, REQUEST);
     }
 }
