@@ -354,20 +354,26 @@ final class StreamedResponseTest {
 
     @Test
     @DisplayName("a text body the route never flushed is flushed by the server before it ends: whole, its length stated"
-            + " while held, chunked past the held bytes")
+            + " while held, chunked past the held bytes; an HTTP/1.0 client's held whole as its text, with its length")
     void aTextBodyIsFlushedBeforeItEnds() throws IOException {
-        for (int size : List.of(10, 3 * LegendHttpServer.Streamed.HELD + 7)) {
-            Http.Response r = Http.post(server.getPort(), "/test/text?size=" + size, "", null);
-            assertEquals(200, r.status());
-            assertTrue(r.complete(), size + ": whole");
-            assertEquals(size, r.length(), size + ": every character written");
-            java.util.zip.CRC32 c = new java.util.zip.CRC32();
-            for (int at = 0; at < size; at++) {
-                c.update('a' + at % 26);
+        // HTTP/1.0 (2026-12-16, the merge of main's layers into the serving path's step 5): the server holds that
+        // client's answer in a response of its own (HeldWhole), which hands out the held text's writer, so a text body
+        // the route left unflushed is whole there too
+        for (String version : List.of("HTTP/1.1", "HTTP/1.0")) {
+            for (int size : List.of(10, 3 * LegendHttpServer.Streamed.HELD + 7)) {
+                String asked = version + ", " + size;
+                Http.Response r = Http.post(server.getPort(), "/test/text?size=" + size, "", null, version, 60_000);
+                assertEquals(200, r.status(), asked);
+                assertTrue(r.complete(), asked + ": whole");
+                assertEquals(size, r.length(), asked + ": every character written");
+                java.util.zip.CRC32 c = new java.util.zip.CRC32();
+                for (int at = 0; at < size; at++) {
+                    c.update('a' + at % 26);
+                }
+                assertEquals(c.getValue(), r.crc(), asked);
+                assertEquals(size < LegendHttpServer.Streamed.HELD || version.equals("HTTP/1.0")
+                        ? String.valueOf(size) : null, r.headers().get("content-length"), asked);
             }
-            assertEquals(c.getValue(), r.crc(), String.valueOf(size));
-            assertEquals(size < LegendHttpServer.Streamed.HELD ? String.valueOf(size) : null,
-                    r.headers().get("content-length"), String.valueOf(size));
         }
     }
 

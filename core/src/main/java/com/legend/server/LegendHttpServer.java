@@ -540,6 +540,14 @@ public class LegendHttpServer {
             return whole.open(contentType, headers);
         }
 
+        /** {@inheritDoc} The held text's own writer ({@link LiteV1Api.Buffered#openText}): the text kept as the route
+         *  writes it, whole however the route left the writer (the serving path's step 5; until it was handed on here,
+         *  2026-12-16, a text body the route never flushed was lost in the default's encoder). */
+        @Override
+        public java.io.Writer openText(String contentType, java.util.Map<String, String> headers) {
+            return whole.openText(contentType, headers);
+        }
+
         /** {@code routed} with the body held here, as {@link LiteV1Api.Buffered#answer} answers it. */
         LiteV1Api.Answer answer(LiteV1Api.Answer routed) {
             return whole.answer(routed);

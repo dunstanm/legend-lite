@@ -1,9 +1,10 @@
 # 2026-12-14 — The serving path's step 5: every JSON answer of a query written as the run produces it
 
-**The one-seam goal (the old measure, as `OneSeamLedgerTest` pins it): hooks 22 -> target 4; call sites 93 -> target
-4; both unchanged. The equality ledger (`OneEqualityLedgerTest`): 13,857 lines, unchanged.** `OneSeamScoreboardTest`
-is unchanged too: the ruled seams 164, raw 318, method level 315; the calls into `LegendHttpServer$Routes` 3 and into
-`ResultSink` 42.
+**The one-seam goal (the old measure, as `OneSeamLedgerTest` pins it): hooks 21 -> target 4; call sites 90 -> target
+4; both unchanged by this change (main's since its serving-path layers; 22 and 93 where this change was first cut, at
+db3e5b69c7). The equality ledger (`OneEqualityLedgerTest`): 13,857 lines, unchanged.** `OneSeamScoreboardTest` is
+unchanged too, at main's numbers: the ruled seams 160, raw 314, method level 311; the calls into
+`LegendHttpServer$Routes` 3 and into `ResultSink` 38.
 
 **Two behaviour changes, both for JSON, each by a ruling it applies (under "Known" below):** a JSON answer that fails
 after its first 64 KiB is cut short with no terminal chunk, where it was answered as its refusal (decision 4); and a
@@ -11,12 +12,14 @@ JSON answer from a kept (in-memory) database holds that database while its clien
 P0. No test's expected answer moved.
 
 The serving path's design (`docs/designs/2026-12-11-serving-path.md`, signed off by the owner 2026-12-12; its plan
-`docs/records/serving-path-2026-12-11/PLAN.md`), step 5, built by the contributor on step 0 as the owner landed it
-(#266), from main db3e5b69c7. **PROPOSED, awaiting the owner's ruling.** It reworks #259 (#171's step 1, built on #171's
-order of work and today's server, closed as superseded), with the findings of an independent audit and a review that
-read the work as the owner would, and of the audit's second round (2026-12-15). A first cut of this pull request carried
-its own step 0 too (an offer of both steps in one); the owner's step 0 landed first, so that commit is gone and step 5
-stands on the owner's contract (`Exchange`, `Transport`) alone.
+`docs/records/serving-path-2026-12-11/PLAN.md`, whose status board is now
+`docs/records/serving-path-2026-12-14/PLAN.md`, row 9), step 5, built by the contributor on step 0 as the owner landed
+it (#266), from main db3e5b69c7, and moved onto main 719158d702 (2026-12-16: the owner's layers 1 to 4 and phases 5 to
+7, #298 to #317; "The merge of main" below). **PROPOSED, awaiting the owner's ruling.** It reworks #259 (#171's step 1,
+built on #171's order of work and today's server, closed as superseded), with the findings of an independent audit and a
+review that read the work as the owner would, and of the audit's second round (2026-12-15). A first cut of this pull
+request carried its own step 0 too (an offer of both steps in one); the owner's step 0 landed first, so that commit is
+gone and step 5 stands on the owner's contract (`Exchange`, `Transport`) alone.
 
 ## What changed
 
@@ -103,20 +106,48 @@ stands on the owner's contract (`Exchange`, `Transport`) alone.
   edge. One target keeps the PR's shard maps as they are; a second target, tagged `edge_test`, keeps the wall whole and
   needs the four shard maps repacked. Put to the owner below.
 
+## The merge of main (2026-12-16)
+
+Main 719158d702 merged into this branch (the contributor's choice, 2026-12-16: one audit, its third round, over the
+fixes and the merge together). What it took, beyond the conflicts' text:
+
+- **The response's new contract** (`LiteV1Api.Response#control` and `#sent`, the run's control and step 7's "has any of
+  the body gone"): `Buffered` keeps step 5's text body and takes main's control; the server's `Streamed` keeps step 5's
+  text writer and takes main's `sent`.
+- **legend-engine's request read by `EngineRequest`** (main's), inside step 5's streamed `execute`.
+- **The one batch** (phase 5): `ResultSink#columns` takes the batch's units, so `TypedRowsWriter` and `TypedRows` take
+  them (and ignore them: JSON spells a cell by its column's Pure type); the tests that told rows one at a time hand
+  batches (`Batch.of`), as main's do.
+- **Step 7's Arrow ending** kept whole in `query/run` beside the JSON receiver: the route answers `written` for either
+  format once the run ends, and an Arrow run that failed after its stream began says so at its end, as on main.
+- **A server built by `Served`** in the tests (main's: the core names no transport).
+- **HTTP/1.0's held answer** (`LegendHttpServer.HeldWhole`, main's since layer 1) now hands out the held text's own
+  writer. Without it, a text body the route never flushed reached an HTTP/1.0 client empty: shown by
+  `StreamedResponseTest.aTextBodyIsFlushedBeforeItEnds`, widened to HTTP/1.0, failing before the fix (0 of 10
+  characters) and passing after it. lite's and legend-engine's JSON routes flush their writer, so neither answer was
+  wrong; the gap was the contract's.
+- **The JSON allocation pins moved down** (phase 6, DuckDB through its C library, cut the read's allocation under JSON
+  as under Arrow): macOS arm64 read 1,054 and 1,506, from 1,525 and 2,179. Left at the old pins, a planted eight copies
+  of the answer (2,308) no longer passed the limit, so the card failed. Linux x86_64's reading comes from this pull
+  request's CI on the merged head, and the pins move to it, as the first pins were set.
+- **The guard rows:** main renamed P0's `LiteV1Planning.writer` (Arrow's) to `LiteV1Planning.opened` (step 7), so
+  `TypedRows.writer`, which rode that key, has a row of its own again.
+
 ## The guard files (PROPOSED, awaiting the owner's word, each with its dated note)
 
 - `JavaEvalLedgerTest`: `result/TypedRowsWriter.java` listed.
 - `CodeShapeGuardrailTest`'s mutable fields: `TypedRowsWriter.columns`; `LiteV1Api.opened` in for P0's
-  `LiteV1Api.contentType` and `LiteV1Api.headers`; `LiteV1Planning.ended` and `LegendHttpServer.text`. And one that
-  rides an entry already there: `TypedRows.writer` is keyed `LiteV1Planning.writer`, P0's entry for
-  `ShapedArrow.writer`, so it needs no row of its own (the guard keys a field by its file).
+  `LiteV1Api.contentType` and `LiteV1Api.headers`; `LiteV1Planning.writer` (`TypedRows.writer`: it rode P0's entry
+  for `ShapedArrow.writer` until main renamed that one `LiteV1Planning.opened`), `LiteV1Planning.ended` and
+  `LegendHttpServer.text`.
 - `ArrowScorecardTest.PINS`: the two JSON rows, with their tolerances; and, since the audit's second round,
   `json.first_byte_x100` in `PINS`, `TOLERANCE_PERCENT`, `PLATFORM_BOUND` and `TIMED`, pinned at the plan's target
   before any Linux reading, as Arrow's was.
 - `core/BUILD.bazel`: the heap target's tag and library (above).
-- `OneSeamScoreboardTest`: unchanged. It stays at 42 calls into `ResultSink` because `TypedRows` holds its writer as the
-  concrete `TypedRowsWriter`, as `ShapedArrow` holds `ArrowWriter` on main (a first cut of #259 with one receiver for
-  both formats read 45). The scoreboard counts `ResultSink` as a layer, so the pattern changes no ruled seam.
+- `OneSeamScoreboardTest`: unchanged. It stays at main's 38 calls into `ResultSink` (42 at db3e5b69c7) because
+  `TypedRows` holds its writer as the concrete `TypedRowsWriter`, as `ShapedArrow` holds `ArrowWriter` on main (a first
+  cut of #259 with one receiver for both formats read 3 more). The scoreboard counts `ResultSink` as a layer, so the
+  pattern changes no ruled seam.
 
 ## Departures from the design and plan, for the owner
 
@@ -138,9 +169,10 @@ stands on the owner's contract (`Exchange`, `Transport`) alone.
   failure was answered as its refusal. The end-of-answer status is the design's step 7.
 - **A kept (in-memory) database is held while a JSON answer's client reads,** as for Arrow since P0. The owner's word
   of 2026-12-11 on #165: the 30 s wait stays dropped, and a connection per read for in-memory databases "isn't planned
-  for now". A client that stops reading is cut by `WriteStall` (20 s by default); a reader that is slow but never stops
-  holds its database for as long as it reads, unbounded until step 3's deadline (the plan, section 7: "A reader that is
-  slow but never stops | unbounded").
+  for now". The server asks a request's run control whatever its format (`LegendHttpServer.LiteHandler`), so a JSON
+  answer is bounded as an Arrow answer is: a client that stops reading is cut by the transport's stall (20 s by
+  default, V6), and a reader that is slow but never stops by the run's deadline, which runs to the answer's last byte
+  (D6). Not measured for JSON here.
 
 ## Known, not from this change
 
@@ -182,4 +214,14 @@ stands on the owner's contract (`Exchange`, `Transport`) alone.
   `StreamedJsonTest` 3 of 3, the new case among them; `//core:arrow_scorecard_test` (JSON 1,525 and 2,179, Arrow 1,397
   and 2,570); the timing card three times on the branch (JSON's first byte 2, 2 and 1) and three on main (Arrow's 2, 2
   and 3); the probe as above; `tools/guards/shrink_only.py --worktree` passed (51 pins in 24 files).
+- **The merge of main** (2026-12-16, on main 719158d702), macOS arm64: `//core:core_tests` (every package),
+  `//core:core_edge_tests`, `//compatibility/test-runner:tests` (the ledgers among them), `//core:guardrails`,
+  `//compatibility/test-runner:guardrails`, `//core:census` and `//tools/deps`'s closures, 49 passed; then
+  `//tools/ci/...`, `//tools/guards/...`, `//test-runner:guardrails`, `//wasm:engine_routes_test`,
+  `//engine-client:lite_api_server_test`, `//wasm:planner` and `//wasm:engine_planner`: 20 passed, 2 skipped as
+  incompatible with macOS (`//tools/guards:classpath_test`, `//tools/guards:markdown_inputs_test`);
+  `StreamedResponseTest` with HTTP/1.0's text case (failing before `HeldWhole`'s fix, passing after); the PR card (JSON
+  1,054 and 1,506, Arrow 76 and 139 against main's Linux pins 81 and 150); the capped heap (Arrow 553,656,159 bytes,
+  lite's JSON 730,010,216, legend-engine's JSON 870,010,701, each whole in 256 MB); the timing card (JSON's first byte
+  3, Arrow's 12); `tools/guards/shrink_only.py --worktree` passed (57 pins in 26 files).
 - **Not measured here:** the database lanes, the other platforms (the nightly's); the timing card on Linux x86_64.
