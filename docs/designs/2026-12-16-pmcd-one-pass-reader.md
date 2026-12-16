@@ -144,3 +144,20 @@ large-stack thread, and the module's ceiling measured; lite's own routes on the 
    `ProtocolReader.let(String, Json.Node)` and `PureComposer.lambda(Json.Obj, Style)`. A model action edits a tree;
    legend-engine's batch route and the host's execute hold their request as one. Each entry writes the tree and reads
    it with the one reader; nothing reads a tree another way.
+
+## Amended 2026-12-16: the browser's refusal; no limit for Pure text
+
+**Signed off:** the user, 2026-12-16, on the follow-ups described to them after #324 merged: "Great let's do it"; on
+the limit for Pure text, once its cost was known: "Should we just not do this", and to dropping it, "Okay".
+
+1. **The browser refuses a request deeper than its stack.** The page's glue catches the overflow where it calls a
+   module (`engine-client/src/out-of-stack.ts`: V8's and JavaScriptCore's `RangeError`, SpiderMonkey's
+   `InternalError`) and answers as the server answers a `StackOverflowError`: legend-engine's 500 envelope on the
+   engine module's routes, a refusal of kind `internal` from lite's planner. Before, the error escaped, and the
+   planner's worker called it "the planner could not load". The module is kept: measured in Node, after 23 overflows
+   in a row it answered each later request as a fresh module did.
+2. **No nesting limit for Pure text: looked at and dropped.** A text nesting deeper than the stack is refused as a
+   defect, 500, after up to `Transport.STACK` of stack. A limit would need a count in 18 recursive rules in 11 files,
+   and, since a chain of arrows is flat text that reads to a deep tree, a check of each parsed tree too: measured at
+   2.5% of every text parse (1.1 ms of 44.6 ms on a 3 MB model, whose deepest body is 11 levels). The SQL and Cypher
+   parsers have no nesting limit either.
