@@ -15,11 +15,12 @@ import { loadPlannerModule, openInNode } from './planner.ts';
 
 const MODEL = 'Class a::B { x: String[1]; }';
 
-/** A lambda of `n` calls nested in one another: not(not(...(true))). */
-function nested(n: number): unknown {
-  let v: unknown = { _type: 'boolean', value: true };
-  for (let i = 0; i < n; i++) v = { _type: 'func', function: 'not', parameters: [v] };
-  return { _type: 'lambda', body: [v], parameters: [] };
+/** A lambda of `n` calls nested in one another, not(not(...(true))), as JSON text: written as text, never by
+ *  JSON.stringify, which overflows Node's stack on a value this deep on Windows, before the request reaches a module
+ *  (the nightly's Windows trial on d98bc68e91, 2026-12-16). */
+function nested(n: number): string {
+  return '{"_type":"lambda","body":[' + '{"_type":"func","function":"not","parameters":['.repeat(n)
+    + '{"_type":"boolean","value":true}' + ']}'.repeat(n) + '],"parameters":[]}';
 }
 
 // past the typer's depth on Node's stack (about 428 nested calls, measured 2026-12-16), and within the request's limit
@@ -41,9 +42,9 @@ describe("a request deeper than the tab's stack", () => {
   it("is answered on legend-engine's routes by the engine module's glue as the server answers it, the module kept",
     async () => {
       const m = await loadEngineModule(ENGINE, runfileDirUrl('WASM_ENGINE_PLANNER'), openInNode);
-      const ask = (lambda: unknown) => answerEngine(m, { kind: 'pureV1',
+      const ask = (lambda: string) => answerEngine(m, { kind: 'pureV1',
         path: '/api/pure/v1/compilation/lambdaReturnType', query: '',
-        body: JSON.stringify({ model: { _type: 'text', code: MODEL }, lambda }) });
+        body: `{"model":{"_type":"text","code":${JSON.stringify(MODEL)}},"lambda":${lambda}}` });
       const shallow = ask(nested(3));
       assert.equal(shallow, 'OK\n200\napplication/json\n{"returnType":"Boolean"}');
       assert.equal(ask(nested(DEEP)), `OK\n500\napplication/json\n${ENGINE_500}`);
@@ -53,8 +54,8 @@ describe("a request deeper than the tab's stack", () => {
   it("is answered on lite's own routes by the engine module's glue as lite's server answers it: lite's refusal",
     async () => {
       const m = await loadEngineModule(ENGINE, runfileDirUrl('WASM_ENGINE_PLANNER'), openInNode);
-      const ask = (query: unknown) => answerEngine(m, { kind: 'pureV1', path: '/api/lite/v1/query/type', query: '',
-        body: JSON.stringify({ model: MODEL, query }) });
+      const ask = (query: string) => answerEngine(m, { kind: 'pureV1', path: '/api/lite/v1/query/type', query: '',
+        body: `{"model":${JSON.stringify(MODEL)},"query":${query}}` });
       const shallow = ask(nested(3));
       assert.ok(shallow.startsWith('OK\n200\napplication/json\n'), shallow);
       assert.equal(ask(nested(DEEP)), `OK\n500\napplication/json\n${REFUSAL}`);
@@ -63,7 +64,8 @@ describe("a request deeper than the tab's stack", () => {
 
   it("is answered by the planner module's glue as the module folds a StackOverflowError, the module kept", async () => {
     const m = await loadPlannerModule();
-    const ask = (query: unknown) => answer(m, { kind: 'queryType', request: JSON.stringify({ model: MODEL, query }) });
+    const ask = (query: string) => answer(m, { kind: 'queryType',
+      request: `{"model":${JSON.stringify(MODEL)},"query":${query}}` });
     const shallow = ask(nested(3));
     ok(shallow);
     const deep = ask(nested(DEEP));
@@ -76,7 +78,7 @@ describe("a request deeper than the tab's stack", () => {
   it('leaves a held model held: after overflows in a row, its requests are answered as before them', async () => {
     const m = await loadPlannerModule();
     const handle = Number(ok(answer(m, { kind: 'hold', model: MODEL })));
-    const ask = (query: unknown) => answer(m, { kind: 'queryTypeHeld', handle, request: JSON.stringify({ query }) });
+    const ask = (query: string) => answer(m, { kind: 'queryTypeHeld', handle, request: `{"query":${query}}` });
     const shallow = ask(nested(3));
     ok(shallow);
     for (let i = 0; i < 3; i++) assert.equal(ask(nested(DEEP)), `ERR\n${REFUSAL}`);
