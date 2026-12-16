@@ -68,11 +68,13 @@ public final class ProtocolReader {
     /** {@code [1]}: what a single value is. */
     static final Multiplicity ONE = Multiplicity.Concrete.PURE_ONE;
 
-    /** A {@code {"_type":"lambda",...}} object, as text, read at the lambda depth limit. */
+    /** A {@code {"_type":"lambda",...}} object, as text, read at the lambda depth limit; another value refused at its
+     *  place, as every refusal of a text names one (the third audit of PR #322, its nit 3, 2026-12-16). */
     public static LambdaFunction lambda(String json) {
         JsonCursor c = JsonCursor.of(json, DEPTH);
         if (c.kind() != JsonCursor.OBJECT) {
-            throw new IllegalArgumentException("protocol JSON: a lambda is not a JSON object");
+            throw new IllegalArgumentException("protocol JSON: a lambda is not a JSON object, at "
+                    + c.place(c.offset()));
         }
         LambdaFunction out = lambda(c);
         c.end();
@@ -154,10 +156,25 @@ public final class ProtocolReader {
             c.nul();
             return new PackageableElementPtr("::");
         }
+        int start = c.offset();
         Fields f = Fields.open(c, "value specification");
-        // its table read here, not through valueSpec(f, type): a stack frame fewer a level of nesting (PR #322's second
-        // audit, S1)
-        return f.read(SPECS, f.type(), "value specification");
+        String type = f.type();
+        if (!"func".equals(type)) {
+            // its table read here, not through valueSpec(f, type): a stack frame fewer a level of nesting (PR #322's
+            // second audit, S1)
+            return f.read(SPECS, type, "value specification");
+        }
+        // A FUNC, READ BY ITS RULE DIRECTLY: every chain of calls nests through funcs, so each level of a deep query
+        // takes this method's frame and func's alone, where the table's read, the rule's one-value wrapper and their
+        // two lambdas took six more frames, and a module in a browser, whose stack is the browser's, read half as deep
+        // as main's reader did (2026-12-16). What the table's read does, done here: one value's multiplicity
+        // (Fields.oneValue), and a refusal raised with no place given this object's (Fields.read).
+        f.oneValue("func");
+        try {
+            return func(f);
+        } catch (Refusal r) {
+            throw r.at(c, start);
+        }
     }
 
     /** The value specification {@code f}, of {@code _type} {@code type}, read by its type's rule. */
@@ -368,12 +385,22 @@ public final class ProtocolReader {
                 case "fControl" -> fControl = f.str();
                 case "function" -> function = f.str();
                 case "parameters" -> {
-                    if (function != null) {
+                    if (function == null) {
+                        held = f.hold();
+                        args = null;
+                    } else if (AppliedFunction.NEW.equals(function) || "letFunction".equals(function)) {
                         args = args(f, function);
                         held = Fields.NONE;
                     } else {
-                        held = f.hold();
-                        args = null;
+                        // a plain call's parameters read here, not through args: a stack frame fewer a level of
+                        // nesting (valueSpec's func)
+                        JsonCursor a = f.array();
+                        List<ValueSpecification> params = new ArrayList<>(4);
+                        while (a.nextItem()) {
+                            params.add(valueSpec(a));
+                        }
+                        args = plain(params);
+                        held = Fields.NONE;
                     }
                 }
                 case "sourceInformation" -> pos = f.span();
@@ -388,7 +415,9 @@ public final class ProtocolReader {
         return (args == null ? plain(new ArrayList<>(0)) : args).call(fn, fControl, pos);
     }
 
-    /** A func's parameters, the field's value, read for {@code function}. */
+    /** A func's parameters, the field's value, read for {@code function}: a new's and a let's, and a plain call's when
+     *  they were written before its function and held ({@link #func} reads a plain call's written after it itself, the
+     *  same loop as the last below, a stack frame fewer a level of nesting). */
     private static Args args(Fields f, String function) {
         if (AppliedFunction.NEW.equals(function)) {
             return SpecIslandReader.newArgs(f);
@@ -904,7 +933,8 @@ public final class ProtocolReader {
         return written(m).multiplicity();
     }
 
-    /** A multiplicity's bounds as written ({@link Written}). */
+    /** A multiplicity's bounds as written ({@link Written}); an object with no lower bound kept as a refusal names it,
+     *  so that nothing holds its fields once it is read (the third audit of PR #322, its nit 5, 2026-12-16). */
     private static Written written(Fields m) {
         Integer lower = null;
         Integer upper = null;
@@ -915,19 +945,23 @@ public final class ProtocolReader {
                 default -> throw m.unknown();
             }
         }
-        return new Written(m, lower, upper);
+        return new Written(lower, upper, lower == null ? m.named() : null);
     }
 
     /**
      * A multiplicity's bounds as written. Every multiplicity needs its lower bound but one: a literal's is read before
      * it is known whether the literal is a string's empty values list, whose "Fix Empty Set Bug" reads the upper bound
-     * alone, as the engine does ({@link OlderSpecReader#valuesList}).
+     * alone, as the engine does ({@link OlderSpecReader#valuesList}). {@code noLower} is the object as a refusal names
+     * it when it has no lower bound; null when it has one.
      */
-    record Written(Fields object, @com.legend.base.Nullable Integer lower, @com.legend.base.Nullable Integer upper) {
+    record Written(@com.legend.base.Nullable Integer lower, @com.legend.base.Nullable Integer upper,
+            Fields.@com.legend.base.Nullable Named noLower) {
         /** The multiplicity: refused, naming the field, at the object's place when it has no lower bound. */
         Multiplicity multiplicity() {
-            return new Multiplicity.Concrete(object.need(lower, "lowerBound"),
-                    upper == null || upper == Integer.MAX_VALUE ? null : upper);
+            if (lower == null) {
+                throw java.util.Objects.requireNonNull(noLower, "lowerBound").lacking("lowerBound");
+            }
+            return new Multiplicity.Concrete(lower, upper == null || upper == Integer.MAX_VALUE ? null : upper);
         }
     }
 
