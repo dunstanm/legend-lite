@@ -3,16 +3,13 @@
 
 package com.legend.exec;
 
+import com.legend.duckdb.DuckDatabase;
+import com.legend.model.ConnectionDefinition.DatabaseType;
+import com.legend.testbackend.Fixture;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
-import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -27,23 +24,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class DuckDbEngineBudgetTest {
 
-    private static String setting(Connection c, String name) throws SQLException {
-        try (Statement s = c.createStatement();
-                ResultSet r = s.executeQuery("SELECT current_setting('" + name + "')")) {
-            r.next();
-            return r.getString(1);
-        }
+    private static String setting(Sessions.Session s, String name) {
+        return Fixture.on(s, DatabaseType.DuckDB).texts("SELECT current_setting('" + name + "')").get(0).get(0);
     }
 
     /** The memory DuckDB says it takes where it is opened with {@code limit} (null: its own default). */
-    private static String memoryOf(@com.legend.base.Nullable String limit) throws SQLException {
-        Properties p = new Properties();
-        if (limit != null) {
-            p.setProperty("memory_limit", limit);
+    private static String memoryOf(@com.legend.base.Nullable String limit) throws Exception {
+        DuckDbSessions.library();
+        try (DuckDatabase d = DuckDatabase.memory(limit == null ? java.util.Map.of()
+                : java.util.Map.of("memory_limit", limit));
+                Sessions.Session s = DuckDbSessions.owned(d.connect())) {
+            return setting(s, "memory_limit");
         }
-        try (Connection c = DriverManager.getConnection("jdbc:duckdb:", p)) {
-            return setting(c, "memory_limit");
-        }
+    }
+
+    /** A private instance, as the connector opens one. */
+    private static Sessions.Session opened() throws Exception {
+        return DuckDbConnector.INSTANCE.privateSession(null);
     }
 
     @Test
@@ -52,8 +49,7 @@ class DuckDbEngineBudgetTest {
         Path spills = Path.of(System.getProperty("java.io.tmpdir"), "legend-lite-duckdb");
         try {
             com.legend.base.EngineShare.set(0);
-            try (Connection alone = DuckDbConnector.INSTANCE.openPrivate(null);
-                    Connection other = DuckDbConnector.INSTANCE.openPrivate(null)) {
+            try (Sessions.Session alone = opened(); Sessions.Session other = opened()) {
                 assertEquals(memoryOf(null), setting(alone, "memory_limit"), "nothing shared: the database's own");
                 assertTrue(Path.of(setting(alone, "temp_directory")).startsWith(spills), setting(alone, "temp_directory"));
                 assertNotEquals(setting(alone, "temp_directory"), setting(other, "temp_directory"),
@@ -62,7 +58,7 @@ class DuckDbEngineBudgetTest {
             com.legend.base.EngineShare.set(4);
             long share = Keeper.engineMemory();
             assertTrue(share > 0);
-            try (Connection shared = DuckDbConnector.INSTANCE.openPrivate(null)) {
+            try (Sessions.Session shared = opened()) {
                 assertEquals(memoryOf(share + "B"), setting(shared, "memory_limit"), "a quarter of the budget");
                 assertNotEquals(memoryOf(null), setting(shared, "memory_limit"));
             }
@@ -81,14 +77,13 @@ class DuckDbEngineBudgetTest {
                     java.lang.management.ManagementFactory.getOperatingSystemMXBean()).getTotalMemorySize();
             com.legend.base.EngineShare.set((int) (machine / 5 * 4 / (64L << 20)));
             String folder;
-            try (Connection c = DuckDbConnector.INSTANCE.openPrivate(null); Statement s = c.createStatement()) {
+            try (Sessions.Session c = opened()) {
+                Fixture s = Fixture.on(c, DatabaseType.DuckDB);
                 folder = setting(c, "temp_directory");
                 // some 400 MB of text: six times the share
                 s.execute("CREATE TABLE big AS SELECT i, md5(CAST(i AS VARCHAR)) AS n FROM range(12000000) t(i)");
-                try (ResultSet r = s.executeQuery("SELECT count(*) FROM big")) {
-                    r.next();
-                    assertEquals(12_000_000L, r.getLong(1), "the load spilled, and is whole");
-                }
+                assertEquals("12000000", s.texts("SELECT count(*) FROM big").get(0).get(0),
+                        "the load spilled, and is whole");
                 assertTrue(Files.isDirectory(Path.of(folder)), "it spilled to its folder");
             }
             assertFalse(Files.exists(Path.of(folder)), "the folder goes with its engine");

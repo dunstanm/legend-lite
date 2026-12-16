@@ -56,6 +56,9 @@ EDGE_TEST_SRCS = [
     "src/test/java/com/legend/edge/PlantedEdgeOnlyCaller.java",
     # K2's shipped-artifact roots (2026-11-18): it reads the genqueries guardrails_edge declares
     "src/test/java/com/legend/ShippedArtifactRootsTest.java",
+    # the shipped folder started as a user starts it (the audit of PR #316, 2026-12-15): the jar it starts holds the
+    # edge, so its target's closure does; it names no edge class itself
+    "src/test/java/com/legend/server/ServerFolderDuckDbTest.java",
     # the build answers ShippedArtifactRootsTest reads (step 9's S6, count 8, 2026-11-30: EdgeSeparationTest's helper
     # until that guard went to compatibility's system guards)
     "src/test/java/com/legend/BuildAnswers.java",

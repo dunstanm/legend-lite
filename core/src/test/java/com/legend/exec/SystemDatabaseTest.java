@@ -9,7 +9,6 @@ import com.legend.testbackend.TestBackends;
 import com.legend.testbackend.TestSessions;
 import org.junit.jupiter.api.Test;
 
-import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -123,11 +122,11 @@ class SystemDatabaseTest {
      */
     @Test
     void everyTurnEndsWhateverItsEndThrows() throws Exception {
-        try (Connection a = TestBackends.platform().open(); Connection b = TestBackends.platform().open();
-             Connection c = TestBackends.platform().open()) {
-            SystemDatabase.Held first = new SystemDatabase.Held("a", TestSessions.over(a));
-            SystemDatabase.Held second = new SystemDatabase.Held("b", TestSessions.over(b));
-            SystemDatabase.Held third = new SystemDatabase.Held("c", TestSessions.over(c));
+        try (Sessions.Session a = TestBackends.platform().openSession(); Sessions.Session b = TestBackends.platform().openSession();
+             Sessions.Session c = TestBackends.platform().openSession()) {
+            SystemDatabase.Held first = new SystemDatabase.Held("a", a);
+            SystemDatabase.Held second = new SystemDatabase.Held("b", b);
+            SystemDatabase.Held third = new SystemDatabase.Held("c", c);
             List<SystemDatabase.Held> turns = new ArrayList<>(List.of(first, second, third));
             turns.forEach(h -> h.turn.take(null));
             IllegalStateException notData = new IllegalStateException("not a DataError");

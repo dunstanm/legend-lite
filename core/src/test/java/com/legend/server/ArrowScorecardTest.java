@@ -13,8 +13,6 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Connection;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -92,9 +90,22 @@ final class ArrowScorecardTest {
             // Moved 2026-12-15 by the serving path's phase 5.1 spike (the batch in Arrow's layout, filled by the
             // driver's typed getters and written as its own buffers), Linux x86_64, 1,000,000 rows: 414 and 763, of
             // which DuckDB's JDBC driver alone allocates about 349 a row for the same reads (225 to step a row).
-            "arrow.alloc_bytes_per_row", 414,
-            "arrow.alloc_x100_per_answer_byte", 763,
-            "arrow.first_byte_x100", 10,
+            // Moved 2026-12-15 by the serving path's phase 6 (DuckDB read through its C library, a chunk's vectors
+            // copied whole into the batch's buffers, no JDBC driver and no object a cell), Linux x86_64, 1,000,000
+            // rows: 414 -> 81 and 763 -> 150 (the card said each was more than 15% better than its pin).
+            "arrow.alloc_bytes_per_row", 81,
+            "arrow.alloc_x100_per_answer_byte", 150,
+            // 10 -> 25, 2026-12-15, the serving path's phase 6, measured on Linux x86_64 at 1,000,000 rows (the
+            // median of five, three runs: 25, 25, 25). The first byte comes no later than it did: about 45 ms, of
+            // which 18 is the request before any row (a one-row answer's whole time) and the rest DuckDB's sort of
+            // the million rows, the query's ORDER BY; the same read unsorted hands its first byte at 20 ms. What
+            // fell is the whole request, about 700 ms to about 175 (arrow.speed_x100 133 -> 26 to 38), so the same
+            // first byte is a larger share of it. The answer streams as before; the row no longer says so by a
+            // share of 10, and a measure that does (the first byte against a one-row answer's time) was brought to
+            // the user with this phase. Ruled, the user, 2026-12-15: "Everything else is fine", to the pin at 25
+            // now and an absolute time for this row later (the serving path's plan, section 4b, "The first-byte
+            // gate").
+            "arrow.first_byte_x100", 25,
             "arrow.run_ahead_x100", 25
             // The timed rows (speed and concurrency: neither is pinned now, below), pinned 2026-12-07 at the worst of
             // four Linux x86_64 runs ("Worst of four", proposed by
@@ -136,7 +147,7 @@ final class ArrowScorecardTest {
     static final Map<String, String> TARGETS = Map.of(
             "arrow.alloc_bytes_per_row", "P2: near 0 (no Java object per cell)",
             "arrow.alloc_x100_per_answer_byte", "P0: 100 or less (one copy); P6: near 0",
-            "arrow.first_byte_x100", "P0: 10 or less (the answer streams)",
+            "arrow.first_byte_x100", "25 or less, since the serving path's phase 6 (the answer streams)",
             "arrow.run_ahead_x100", "P0: 25 or less (the server waits on its client)",
             "arrow.speed_x100", "P2: lite's ADBC pull as the reference, 130 or less",
             "arrow.concurrent_x100", "none: it reads the machine's cores (the serving path's baseline)",
@@ -352,9 +363,8 @@ final class ArrowScorecardTest {
 
     /** The bench relation of {@code rows} rows, in a DuckDB file (the seam benchmark's shape, GATES 2026-11-01). */
     static void generate(Path database, long rows) throws Exception {
-        try (Connection c = com.legend.testbackend.TestBackends.platformFile(database);
-                Statement s = c.createStatement()) {
-            s.execute("CREATE TABLE BENCH AS SELECT CAST(i AS BIGINT) AS ID, 'name' || CAST(i AS VARCHAR) AS NAME,"
+        try (com.legend.exec.Sessions.Session c = com.legend.testbackend.TestBackends.platformFileSession(database)) {
+            com.legend.testbackend.Fixture.on(c).execute("CREATE TABLE BENCH AS SELECT CAST(i AS BIGINT) AS ID, 'name' || CAST(i AS VARCHAR) AS NAME,"
                     + " CAST(CAST(i AS DECIMAL(18,2)) / 7 AS DECIMAL(18,2)) AS AMOUNT,"
                     + " TIMESTAMP '2024-01-01 00:00:00' + INTERVAL (i % 86400) SECOND AS TS,"
                     + " CASE WHEN i % 10 = 0 THEN NULL ELSE CAST(i % 1000 AS INTEGER) END AS BUCKET"

@@ -841,7 +841,7 @@ public class LegendHttpServer {
             legend-lite server: [PORT] [--query-store DIR] [--sources DIR]... [--engine NAME] [--query-log FILE]
                                 [--write-stall SECONDS] [--keep-alive SECONDS] [--max-queries N] [--max-control N]
                                 [--max-body MIB] [--stop-wait SECONDS] [--run-deadline SECONDS]
-                                [--busy-wait SECONDS] [--help]
+                                [--busy-wait SECONDS] [--duckdb-library FILE] [--help]
               PORT                the port to listen on (or $PORT; 8080 by default)
               --query-store DIR   the saved queries' directory (DataCube's saved pages in DIR/dataCube)
               --sources DIR       a folder a model's file: sources may read, repeatable (or $LEGEND_LITE_SOURCE_DIRS,
@@ -885,6 +885,12 @@ public class LegendHttpServer {
                                   before it is refused: a 503, kind busy, with Retry-After (1 by default; 0 to
                                   3600, 0 refusing at once). A request at legend-engine's door is never refused so:
                                   it waits its turn, until its run is stopped
+              --duckdb-library FILE
+                                  DuckDB's C library, through which the server reads every DuckDB database: the
+                                  native library DuckDB's JDBC jar carries for this platform
+                                  (libduckdb_java.so_linux_amd64 and its kin; `bazel run //core:server` names it).
+                                  None given, the file of that name beside the server's jar; with neither, a query on
+                                  DuckDB is refused by name
             A DuckDB database file a connection names is kept open between requests, read-only while the server only
             reads it, until no request has used it for 10 minutes, more than 64 databases are kept (the one unused
             longest is let go first) or the process ends: while it is kept no other program can write it (one may
@@ -1017,6 +1023,7 @@ public class LegendHttpServer {
         String stopWait = null;
         String runDeadline = null;
         String busyWait = null;
+        String library = null;
         for (int i = 0; i < args.length; i++) {
             if ("--help".equals(args[i]) || "-h".equals(args[i])) {
                 System.out.println(USAGE);
@@ -1054,6 +1061,10 @@ public class LegendHttpServer {
                 // how long a request at lite's own door waits for a kept database in use before it is answered busy
                 // (the serving path's D13; a setting since the user's ruling of 2026-12-15), read as the limits are
                 busyWait = args[++i];
+            } else if ("--duckdb-library".equals(args[i]) && i + 1 < args.length) {
+                // the in-process database's C library (the serving path's step 8f, 2026-12-14): its connector loads it
+                // on the first session that needs it, from the file the property names
+                library = args[++i];
             } else if ("--query-log".equals(args[i]) && i + 1 < args.length) {
                 // the query log (step 9's S11, 2026-11-30): the planner's typed observer heard by the server, which
                 // owns the file; off unless named
@@ -1071,6 +1082,13 @@ public class LegendHttpServer {
             }
         }
 
+        if (library != null) {
+            java.nio.file.Path file = java.nio.file.Path.of(library).toAbsolutePath();
+            if (!java.nio.file.Files.isRegularFile(file)) {
+                throw new IllegalArgumentException("--duckdb-library " + library + ": no such file");
+            }
+            System.setProperty("legend.duckdb.library", file.toString());
+        }
         String bind = System.getenv("LEGEND_LITE_BIND");
         java.net.InetAddress address = bind == null || bind.strip().isEmpty()
                 ? java.net.InetAddress.getLoopbackAddress()

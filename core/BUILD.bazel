@@ -20,6 +20,7 @@ load("//tools/platforms:defs.bzl", "compatible_with")
 load(":layers.bzl", "core_layer_queries")
 load(":stress.bzl", "LINKED_PROJECTS", "STRESS_GENERATED", "stress_index", "stress_layout")
 load(":edge_tests.bzl", "EDGE_TEST_SRCS", "edge_test_classes", "product_tests_closure")
+load(":server_folder.bzl", "server_folder")
 
 # PRIVATE BY DEFAULT (Bazel workplan P1-20): a target is visible outside core only where it says to whom.
 package(default_visibility = ["//visibility:private"])
@@ -244,7 +245,10 @@ legend_java_library(
     # setup or database facts. A plan and a session in, typed rows out: the plan records (:execution_plan) carry every
     # type and spelling fact the runtime reads, the connector every driver fact. ArchitectureTest.execReachesNoPlanning
     # says it at the class level; tools/deps/core-layers.txt pins this list.
-    deps = ["//base", "//json", ":cache", ":diagnostics", ":error", ":execution_plan", ":result", ":sql", ":values"],
+    # //duckdb: DuckDB read through its C library, the binding's sessions (the serving path's step 8, D16, 2026-12-14):
+    # a runtime library of the product's own, reaching //base alone, never a planning one
+    deps = ["//base", "//duckdb", "//json", ":cache", ":diagnostics", ":error", ":execution_plan", ":result", ":sql",
+            ":values"],
 )
 # (THE PROGRAM RUNNER, :exec_program, its own target since 2026-11-08: folded into :exec, step 9's S8, 2026-11-30 -- it
 # is exec's one walker, the product's plans of several steps run by it too)
@@ -407,14 +411,15 @@ genquery(
 # does not, and then carries no external jar at all.
 legend_java_library(
     name = "drivers",
+    # (no DuckDB: the product reads it through its C library, //duckdb, a dependency of exec's; its JDBC driver and its
+    # cells, :duckdb_cells, are the tests' alone since the serving path's step 8, 2026-12-14 -- the parity test reads
+    # beside it)
     runtime_deps = [
-        ":duckdb_cells",
         # MongoDB's connector rides with the drivers (2026-10-17, docs/MONGODB_PLAN_2026_10_16.md D12): a running core
         # is given its connectors as it is given its drivers, by ServiceLoader
         ":mongodb_connector",
-        # Postgres's JSON cells (jsonb as JSON text) behind the DriverCells seam, as DuckDB's (step 9, 2026-10-19)
+        # Postgres's JSON cells (jsonb as JSON text) behind the DriverCells seam (step 9, 2026-10-19)
         ":postgres_cells",
-        "@duckdb_jdbc//jar",
         "@h2//jar",
         "@postgresql//jar",
         "@sqlite_jdbc//jar",
@@ -542,10 +547,11 @@ legend_java_library(
     visibility = ["//compatibility/test-runner:__pkg__"],
 )
 
-# DuckDB's own cell types behind core's DriverCells seam, found by ServiceLoader: it rides with the drivers, so core
-# still compiles against none. Until A2 (2026-11-10, docs/DATA_DELIVERY_DESIGN_2026_11_10.md) it was :duckdb_load and
-# held DuckDB's bulk load too (its Appender behind a BulkLoad seam), deleted with the plan's rows step: the model's
-# data is statements in the plan.
+# DuckDB's JDBC driver's own cell types behind core's DriverCells seam, found by ServiceLoader: the tests' alone since the
+# serving path's step 8 (2026-12-14), the product reading DuckDB through its C library -- JdbcDecodeDuckDbTest reads the
+# driver's cells beside the C library's, and holds the two equal. Until A2 (2026-11-10,
+# docs/DATA_DELIVERY_DESIGN_2026_11_10.md) it was :duckdb_load and held DuckDB's bulk load too (its Appender behind a
+# BulkLoad seam), deleted with the plan's rows step: the model's data is statements in the plan.
 legend_java_library(
     name = "duckdb_cells",
     srcs = glob(["src/main/duckdb/**/*.java"]),
@@ -560,7 +566,9 @@ legend_java_library(
 
 # THE PRODUCT, runnable: the HTTP server (LSP, query execution, SQL, diagrams) with
 # the JDBC drivers. `bazel run //core:server` (port 8080, or $PORT);
-# `bazel build //core:server_deploy.jar` is the one self-contained jar to ship. Its root is the PRODUCT's (K2's server
+# `bazel build //core:server_folder` is what ships: the deploy jar and DuckDB's C library beside it (:server_folder,
+# below; the jar alone carries every class and no native library, so alone it reads DuckDB only where
+# --duckdb-library names the file: the audit of PR #316, 2026-12-15). Its root is the PRODUCT's (K2's server
 # half, the user's ruling of 2026-11-18: "Product root, edge opt-in"): lite's own server, legend-engine's API
 # (edge/EdgeServer.java, edge/EngineMount.java) carried in the same jar and mounted only with --engine legend-engine.
 legend_java_binary(
@@ -572,6 +580,18 @@ legend_java_binary(
     # module that holds Jetty holds main and hands core its transport; com.legend.server.LegendHttpServer#launch is
     # the product's entry it calls)
     main_class = "com.legend.server.jetty.Main",
+    # DuckDB's C library (the serving path's step 8f, 2026-12-14): `bazel run` names it as a path relative to the
+    # runfiles folder it starts in, as //warehouse:server does; a server started another way is told with
+    # --duckdb-library (the tests' starters: query-store/test/lite-server.ts, query/demo/verify.mjs)
+    args = [
+        "--duckdb-library",
+        "$(rootpath //duckdb:library)",
+    ],
+    data = ["//duckdb:library"],
+    # DuckDB's library is called through FFM: allowed, so the JDK prints no warning -- on `bazel run` and in the
+    # deploy jar run with java -jar
+    deploy_manifest_lines = ["Enable-Native-Access: ALL-UNNAMED"],
+    jvm_flags = ["--enable-native-access=ALL-UNNAMED"],
     runtime_deps = [
         ":core",
         ":drivers",
@@ -584,6 +604,24 @@ legend_java_binary(
         "//query:__pkg__",
         "//query-store:__pkg__",
     ],
+)
+
+# THE SERVER AS IT SHIPS (the serving path's D18; the audit of PR #316, 2026-12-15, found the library put beside the
+# jar by no rule): one folder, bazel-bin/core/server_folder, holding server_deploy.jar and DuckDB's C library under its
+# platform's name. `java -jar server_folder/server_deploy.jar` reads DuckDB with no flag, the server finding the
+# library beside its jar (DuckDbConnector.besideTheJar); ServerFolderDuckDbTest starts it that way and asks it a query.
+server_folder(
+    name = "server_folder",
+    jar = ":server_deploy.jar",
+    library = "//duckdb:library",
+    visibility = ["//visibility:public"],
+)
+
+# the folder's jar alone, for the test that starts it (its runfiles path is the test's -Dcore.server.folder.jar)
+filegroup(
+    name = "server_folder_jar",
+    srcs = [":server_folder"],
+    output_group = "jar",
 )
 
 # every file a core test reads by path, declared, so it exists in runfiles and
@@ -727,8 +765,10 @@ legend_java_library(
             "src/test/java/com/legend/testing/LaneFloor.java",
             "src/test/java/com/legend/testing/Collector.java",
             "src/test/java/com/legend/testing/PlanRows.java",
-            # the tests' databases are :test_backends's
+            # the tests' databases are :test_backends's, and their acts on a DuckDB session (exec's package: the
+            # binding's connection beneath a session is the package's own)
             "src/test/java/com/legend/testbackend/*.java",
+            "src/test/java/com/legend/exec/DuckDbTestSessions.java",
             # the toy section grammar and its test are :toy_grammar's and :section_grammar_registry_test's (P3-04)
             "src/test/java/com/legend/parser/SectionGrammarRegistryTest.java",
             "src/test/java/com/legend/parser/ToySectionGrammar.java",
@@ -780,6 +820,9 @@ legend_java_library(
         ":test_cases",
         # the Arrow writer's gate frames the stream it checks (ZstdFrame; track A, 2026-10-29)
         "//arrow_ipc",
+        # DuckDB's connection beneath a session (the serving path's step 8): exec's tests read a session's database
+        # through it, and the decode's parity test reads beside the JDBC driver
+        "//duckdb",
         "//testing",
         # (no //wasm:boundary: the boundary answers legend-engine's routes, so it reaches the edge; the tests that call it
         # as a host does are core_edge_tests_lib's, Phase 7's build half, 2026-11-17)
@@ -829,6 +872,8 @@ legend_java_library(
         ":test_backends",
         ":test_cases",
         "//arrow_ipc",
+        # ServerFolderDuckDbTest names the library's file as the binding does (DuckLibrary.resourceName)
+        "//duckdb",
         "//testing",
         "//wasm:boundary",
         "@maven_test//:com_tngtech_archunit_archunit",
@@ -1083,6 +1128,14 @@ junit_test(
     select = edge_test_classes() + ["--exclude-classname=.*CorpusDifferentialTest"] +
              ["--exclude-classname=" + c for p in _CORE_MANUAL_PROBES for c in _CORE_MANUAL_PROBES[p]],
     exclude_tags = _CORE_TEST_EXCLUDED_TAGS,
+    # the server's shipped folder, which ServerFolderDuckDbTest starts as a user does (the audit of PR #316,
+    # 2026-12-15). The shipped jar holds the edge, so the test that carries it is the edge's: a product test's closure
+    # names no edge target (//tools/deps:edge_separation_closure_test)
+    data = [
+        ":server_folder",
+        ":server_folder_jar",
+    ],
+    jvm_flags = ["-Dcore.server.folder.jar=$(rlocationpath :server_folder_jar)"],
     tags = ["edge_test"],
     runtime_deps = [
         ":core_edge_tests_lib",
@@ -2359,6 +2412,7 @@ junit_test(
     target_compatible_with = EMBEDDED_POSTGRES_COMPATIBLE,
     deps = [
         ":core",
+        ":test_backends",
         ":test_cases",
         "//testing",
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",
@@ -2443,6 +2497,7 @@ junit_test(
     target_compatible_with = EMBEDDED_POSTGRES_COMPATIBLE,
     deps = [
         ":core",
+        ":test_backends",
         ":test_cases",
         "//testing",
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",
@@ -2625,6 +2680,7 @@ junit_test(
     target_compatible_with = EMBEDDED_POSTGRES_COMPATIBLE,
     deps = [
         ":core",
+        ":test_backends",
         ":test_cases",
         "//testing",
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",
@@ -2856,13 +2912,24 @@ legend_java_library(
     # not yet written to the null discipline (Bazel workplan P1-20), as core_tests_lib
     nullaway = False,
     testonly = True,
-    srcs = glob(["src/test/java/com/legend/testbackend/*.java"]),
+    srcs = glob(["src/test/java/com/legend/testbackend/*.java"]) + [
+        # what the tests' helpers do on a DuckDB session (record, count, a case's transaction), on the binding's
+        # connection: in exec's package, where a session's connection is reached
+        "src/test/java/com/legend/exec/DuckDbTestSessions.java",
+    ],
     visibility = [":test_machinery", "//pct:__pkg__", "//spec:__pkg__", "//tools/census:__pkg__"],
+    # DuckDB's JDBC driver and its cell types: the tests' alone (the serving path's phase 6), for the JDBC
+    # implementation's own tests and the referees, which read a database by its driver (TestBackend.open); the
+    # product, and every session a test holds, reads DuckDB through its C library
+    runtime_deps = [
+        ":duckdb_cells",
+        "@duckdb_jdbc//jar",
+    ],
     deps = [
         ":core",
+        # DuckDB through its C library, as the product reads it: the sessions the tests hold on it
+        "//duckdb",
         "//testing",
-        # DuckDB's corpus workspaces duplicate a connection (DuckDbWorkspaces)
-        "@duckdb_jdbc//jar",
     ],
 )
 
@@ -3900,11 +3967,13 @@ legend_java_library(
         "//spec:gen_imports",
         "//spec:gen_natives",
     ],
-    # core's sources import the three modules below core (null annotations, the JSON codec, the Arrow IPC
-    # framer -- track A, 2026-10-29: the result package's ArrowWriter)
+    # core's sources import the four modules below core (null annotations, the JSON codec, the Arrow IPC
+    # framer -- track A, 2026-10-29: the result package's ArrowWriter -- and DuckDB's binding, the serving path's
+    # step 8, 2026-12-14: exec's DuckDB sessions)
     deps = [
         "//arrow_ipc",
         "//base",
+        "//duckdb",
         "//json",
     ],
     resources = glob(

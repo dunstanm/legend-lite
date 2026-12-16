@@ -1,15 +1,13 @@
 package com.legend.server;
 
+import com.legend.exec.Sessions;
 import com.legend.json.Json;
+import com.legend.testbackend.Fixture;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.sql.Connection;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -1294,19 +1292,19 @@ class PureV1ApiTest {
     /** {@code sql}'s rows on the referee's database over {@code setup}, as a host hands them back to the plan half
      *  ({@code LiteV1Api.jsonAnswer}): a JSON array of objects, each cell as the driver read it -- an integer's
      *  digits, a double's shortest digits, a decimal and a date as their text, a text, a boolean, null. */
-    private static String hostRows(List<String> setup, String sql) throws SQLException {
-        try (Connection c = com.legend.testbackend.RefereeBackend.instance().open();
-                Statement st = c.createStatement()) {
+    private static String hostRows(List<String> setup, String sql) {
+        try (Sessions.Session c = com.legend.testbackend.RefereeBackend.instance().openSession();
+                Fixture st = Fixture.on(c)) {
             for (String s : setup) {
                 st.execute(s);
             }
             StringBuilder out = new StringBuilder("[");
-            try (ResultSet rs = st.executeQuery(sql)) {
-                var md = rs.getMetaData();
+            try (Fixture.Read rs = st.read(sql)) {
+                List<String> labels = rs.columns();
                 while (rs.next()) {
                     out.append(out.length() == 1 ? "{" : ",{");
-                    for (int i = 1; i <= md.getColumnCount(); i++) {
-                        Object v = rs.getObject(i);
+                    for (int i = 1; i <= labels.size(); i++) {
+                        Object v = rs.value(i);
                         String token = switch (v) {
                             case null -> "null";
                             case java.math.BigDecimal d -> Json.toCompact(d.toPlainString());
@@ -1316,7 +1314,7 @@ class PureV1ApiTest {
                             case Boolean b -> b.toString();
                             default -> Json.toCompact(v.toString());
                         };
-                        out.append(i == 1 ? "" : ",").append(Json.toCompact(md.getColumnLabel(i))).append(':')
+                        out.append(i == 1 ? "" : ",").append(Json.toCompact(labels.get(i - 1))).append(':')
                                 .append(token);
                     }
                     out.append('}');
@@ -1326,21 +1324,21 @@ class PureV1ApiTest {
         }
     }
 
-    private static List<List<Object>> rows(List<String> setup, String sql) throws SQLException {
+    private static List<List<Object>> rows(List<String> setup, String sql) {
         // legend-engine's text, replayed on the referee's database with its session settings (the engine's own: its
         // NON_KEYWORDS list, MODE=LEGACY): the setup data names a `year` column, reserved in a bare session
-        try (Connection c = com.legend.testbackend.RefereeBackend.instance().open();
-                Statement st = c.createStatement()) {
+        try (Sessions.Session c = com.legend.testbackend.RefereeBackend.instance().openSession();
+                Fixture st = Fixture.on(c)) {
             for (String s : setup) {
                 st.execute(s);
             }
             List<List<Object>> out = new ArrayList<>();
-            try (ResultSet rs = st.executeQuery(sql)) {
-                int n = rs.getMetaData().getColumnCount();
+            try (Fixture.Read rs = st.read(sql)) {
+                int n = rs.columns().size();
                 while (rs.next()) {
                     List<Object> row = new ArrayList<>();
                     for (int i = 1; i <= n; i++) {
-                        Object v = rs.getObject(i);
+                        Object v = rs.value(i);
                         row.add(v instanceof Number num ? num.doubleValue() : v);
                     }
                     out.add(row);

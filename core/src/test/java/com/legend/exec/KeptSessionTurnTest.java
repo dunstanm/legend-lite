@@ -8,7 +8,6 @@ import com.legend.base.RunScope;
 import com.legend.testbackend.TestBackends;
 import org.junit.jupiter.api.Test;
 
-import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -42,8 +41,7 @@ class KeptSessionTurnTest {
      *  order they asked. None names a wait before busy (D13: its door's to say), so each waits its turn. */
     @Test
     void requestsAreServedInTheOrderTheyAsked() throws Exception {
-        try (Connection c = TestBackends.platform().open()) {
-            Sessions.Session owner = Sessions.owned(c);
+        try (Sessions.Session owner = TestBackends.platform().openSession()) {
             List<Integer> served = Collections.synchronizedList(new ArrayList<>());
             List<Thread> requests = new ArrayList<>();
             try (Sessions.Session first = Sessions.locked(owner)) {
@@ -76,8 +74,7 @@ class KeptSessionTurnTest {
     @Test
     void aRequestWaitingPastTheBusyWaitIsAnsweredBusy_andTheNextKeepsItsPlace() throws Exception {
         java.time.Duration busy = java.time.Duration.ofMillis(300);
-        try (Connection c = TestBackends.platform().open()) {
-            Sessions.Session owner = Sessions.owned(c);
+        try (Sessions.Session owner = TestBackends.platform().openSession()) {
             CompletableFuture<Throwable> refused;
             CompletableFuture<Throwable> next;
             try (Sessions.Session first = Sessions.locked(owner)) {
@@ -160,8 +157,7 @@ class KeptSessionTurnTest {
 
     @Test
     void aRequestWaitingForItsTurnIsStoppedWithItsRun_andTheTurnIsTheNextRequestsOnceLetGo() throws Exception {
-        try (Connection c = TestBackends.platform().open()) {
-            Sessions.Session owner = Sessions.owned(c);
+        try (Sessions.Session owner = TestBackends.platform().openSession()) {
             RunControl control = new RunControl();
             CompletableFuture<Throwable> waiting;
             try (Sessions.Session turn = Sessions.locked(owner)) {

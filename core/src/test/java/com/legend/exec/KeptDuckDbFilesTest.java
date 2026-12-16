@@ -3,17 +3,16 @@
 
 package com.legend.exec;
 
+import com.legend.duckdb.DuckDatabase;
+import com.legend.duckdb.DuckException;
+import com.legend.model.ConnectionDefinition.DatabaseType;
+import com.legend.testbackend.Fixture;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -46,16 +45,22 @@ class KeptDuckDbFilesTest {
     }
 
     /** A DuckDB file of {@code T(N)}, 1,000 rows, made and closed before any session opens it. */
-    private Path file(String name) throws SQLException {
+    private Path file(String name) {
         Path f = dir.resolve(name);
-        try (Connection c = DriverManager.getConnection("jdbc:duckdb:" + f); Statement s = c.createStatement()) {
-            s.execute("CREATE TABLE T AS SELECT range AS N FROM range(1000)");
+        try (Sessions.Session c = com.legend.testbackend.TestBackends.platformFileSession(f)) {
+            Fixture.on(c).execute("CREATE TABLE T AS SELECT range AS N FROM range(1000)");
         }
         return f;
     }
 
+    /** The file by its path: DuckDB is read through its C library, by no JDBC URL (the serving path's phase 6). */
     private static Sessions.Opening.Url url(Path f) {
-        return new Sessions.Opening.Url("jdbc:duckdb:" + f);
+        return new Sessions.Opening.Url(f.toString());
+    }
+
+    /** The test's own statements on {@code s}, sent through the session's statements. */
+    private static Fixture on(Sessions.Session s) {
+        return Fixture.on(s, DatabaseType.DuckDB);
     }
 
     private static Sessions.Session reading(Path f) {
@@ -66,27 +71,21 @@ class KeptDuckDbFilesTest {
         return Sessions.open(url(f), DuckDbConnector.INSTANCE, null, true, java.util.List.of());
     }
 
-    private static long count(Sessions.Session s) throws SQLException {
-        try (Statement st = s.connection().createStatement(); ResultSet r = st.executeQuery("SELECT count(*) FROM T")) {
-            r.next();
-            return r.getLong(1);
-        }
+    private static long count(Sessions.Session s) {
+        return Long.parseLong(on(s).texts("SELECT count(*) FROM T").get(0).get(0));
     }
 
     /** The mode the session's database was opened in, as DuckDB says it: {@code read_only} or {@code read_write}. */
-    private static String mode(Sessions.Session s) throws SQLException {
-        try (Statement st = s.connection().createStatement();
-                ResultSet r = st.executeQuery("SELECT current_setting('access_mode')")) {
-            r.next();
-            return r.getString(1);
-        }
+    private static String mode(Sessions.Session s) {
+        return on(s).texts("SELECT current_setting('access_mode')").get(0).get(0);
     }
 
-    /** Whether a connection in no mode of the kept file's (the driver's default) is refused: the file is held. */
+    /** Whether an opening in no mode of the kept file's (DuckDB's default) is refused: the file is held. */
     private static boolean held(Path f) {
-        try (Connection c = DriverManager.getConnection("jdbc:duckdb:" + f)) {
+        DuckDbSessions.library();
+        try (DuckDatabase d = DuckDatabase.file(f.toString(), java.util.Map.of())) {
             return false;
-        } catch (SQLException refused) {
+        } catch (DuckException refused) {
             assertTrue(String.valueOf(refused.getMessage()).contains("different configuration"), refused.getMessage());
             return true;
         }
@@ -115,10 +114,9 @@ class KeptDuckDbFilesTest {
             assertThrows(TimeoutException.class, () -> write.get(300, TimeUnit.MILLISECONDS),
                     "a write waits while a session reads the file read-only");
             read.close();
-            try (Sessions.Session w = write.get(10, TimeUnit.SECONDS);
-                    Statement st = w.connection().createStatement()) {
+            try (Sessions.Session w = write.get(10, TimeUnit.SECONDS)) {
                 assertEquals("read_write", mode(w));
-                st.execute("INSERT INTO T VALUES (1000)");
+                on(w).execute("INSERT INTO T VALUES (1000)");
                 // a read while the holder is read-write joins it
                 try (Sessions.Session r = reading(f)) {
                     assertEquals("read_write", mode(r));
