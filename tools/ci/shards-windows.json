@@ -688,7 +688,7 @@
   },
   {
    "key": "shard-10",
-   "title": "shard-10: datacube 16, checks 4, ui 4",
+   "title": "shard-10: datacube 16, ui 5, checks 4",
    "stage": "late",
    "noc": false,
    "est_s": 417,
@@ -702,8 +702,8 @@
    ],
    "lanes": {
     "datacube": 16,
-    "checks": 4,
-    "ui": 4
+    "ui": 5,
+    "checks": 4
    },
    "targets": [
     "//datacube:column_editor_test",
@@ -723,6 +723,7 @@
     "//docs:update_dialect_capability_test",
     "//docs:update_generated_1_test",
     "//engine-client:engine_module_test",
+    "//engine-client:out_of_stack_test",
     "//engine-client:snap_test",
     "//studio:demo_test",
     "//studio:workspace_test",
@@ -1712,6 +1713,7 @@
    "//engine-client:lite_api_server_test",
    "//engine-client:model_data_test",
    "//engine-client:node_duckdb_test",
+   "//engine-client:out_of_stack_test",
    "//engine-client:plan_runner_test",
    "//engine-client:planned_sql_test",
    "//engine-client:run_frame_test",
