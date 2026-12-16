@@ -94,7 +94,8 @@ final class MappingPrePass {
                     Map<Integer, String> associationReasons = new LinkedHashMap<>();
                     found.associations().forEach((i, e) ->
                             associationReasons.put(i, String.valueOf(e.getMessage())));
-                    return r.withInvalid(reasons, associationReasons);
+                    return r.withInvalid(reasons, associationReasons,
+                            java.util.Objects.requireNonNull(found.expansionMapping()));
                 }));
             } catch (ModelException e) {
                 wall(e, wallSink);

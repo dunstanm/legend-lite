@@ -45,7 +45,8 @@ final class MappingValidation {
      *  the mapping's list (no construction step rebuilds or reorders that list), each with its reason, and the
      *  error a strict build rejects. */
     record Findings(Map<String, ModelException> sets, Map<Integer, ModelException> associations,
-            @com.legend.base.Nullable ModelException first) {
+            @com.legend.base.Nullable ModelException first,
+            com.legend.model.@com.legend.base.Nullable LegacyMappingDefinition expansionMapping) {
     }
 
     /** The invalid sets of {@code md} BY SET ID, in declaration order, with
@@ -88,7 +89,7 @@ final class MappingValidation {
                 keepFirst(invalid, ResolvedMapping.idOf(cm), e, inOrder);
             }
         }
-        return new Findings(invalid, Map.of(), inOrder.isEmpty() ? null : inOrder.get(0));
+        return new Findings(invalid, Map.of(), inOrder.isEmpty() ? null : inOrder.get(0), null);
     }
 
     /**
@@ -142,7 +143,9 @@ final class MappingValidation {
                 keepFirst(invalid, ResolvedMapping.idOf(cm), e, inOrder);
             }
         }
-        return new Findings(invalid, invalidAssociations, inOrder.isEmpty() ? null : inOrder.get(0));
+        // the view these checks read is the one the expansion synthesizes: it rides the record (one view, computed
+        // once)
+        return new Findings(invalid, invalidAssociations, inOrder.isEmpty() ? null : inOrder.get(0), view.raw());
     }
 
     /** A set's first reason, kept; the order a strict build rejects in. */

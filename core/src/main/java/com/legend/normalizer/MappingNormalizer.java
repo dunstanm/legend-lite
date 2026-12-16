@@ -339,9 +339,10 @@ public final class MappingNormalizer {
                                                      MappingLedger ledger) {
         // the pre-pass (MappingPrePass) already ran for every mapping
         Map<String, MappingDefinition.ClassBinding.DeclaredKeys> declaredKeys = pp.declaredKeys();
-        // Pre-pass: inject MULTI-HOP association ends as class-typed Join
-        // PMs (Option A, docs/MAPPING_LEGACY_TO_FUNCTION.md §5.6.1b).
-        ResolvedMapping md = pp.withMapping(AssociationSynthesis.injectMultiHopAssociationPMs(pp, model));
+        // MULTI-HOP association ends injected as class-typed Join PMs (Option
+        // A, docs/MAPPING_LEGACY_TO_FUNCTION.md §5.6.1b): the record's view,
+        // the sets it checked (the normalizer on demand: computed once)
+        ResolvedMapping md = pp.expansionView();
 
         // A class mapped through MULTIPLE set IDs synthesizes its ROOT set
         // only — .all() dispatches to the root; non-root sets await the H5

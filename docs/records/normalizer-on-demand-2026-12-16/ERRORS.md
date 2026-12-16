@@ -86,6 +86,11 @@ by per-end injection", which is a bug, not a model error.
     every kind, before the dispatch, in the pre-pass's words for a Relational one: "Can't find association".
 - To plan time: an M2M local property (`+p`) colliding with a declared one (`M2mRouteGuards.localField`).
   legend-engine 4.145.0 compiles it (the engine runner, 2026-12-16).
+- Kept a model error, though legend-engine compiles one of its shapes: "targets unmapped class" (`MappingNormalizer`
+  1224, now the record's). legend-engine compiles a passthrough of the property's own class (`firm: $src.firm`, probe
+  `m2m-passthrough.pure`) and refuses a value of another type (`inner: $src`, "Can't find class mapping", probe
+  `m2m-unmapped-target.pure`). Telling the two apart needs the value's type, which step 2 checks in place; until then
+  the record refuses both, as `main` did. No register row records the passthrough's difference: brought to the user.
 - Still model errors raised inside the expansion: the record cannot compute their input without copying the
   expansion's own walk.
   - `MappingNormalizer.determineTargetTable`: a join with no table but its source and no `{target}`. The record checks
