@@ -1172,7 +1172,7 @@ public final class Json {
      * 9.5 MB model's JSON parsed in about half the time in the browser's module; the measurements in
      * {@code docs/records/pmcd-json-speed-2026-12-15/}).
      */
-    private static final class Parser {
+    static final class Parser {
         /** The most distinct strings a document's table holds; past it a string is read new (the table bounded for a
          *  document whose strings are its data). */
         private static final int MAX_STRINGS = 4096;
@@ -1463,6 +1463,32 @@ public final class Json {
             throw error("Unterminated string");
         }
 
+        /** Past a string, checked as {@link #parseString} checks it (each refusal its message at its place), nothing
+         *  kept ({@link JsonCursor#skip}). */
+        void skipString() {
+            expect('"');
+            while (pos < end) {
+                char c = src.charAt(pos++);
+                if (c == '"') return;
+                if (c == '\\') {
+                    if (pos >= end) throw error("Bad escape at end of string");
+                    char e = src.charAt(pos++);
+                    switch (e) {
+                        case '"', '\\', '/', 'n', 'r', 't', 'b', 'f' -> { }
+                        case 'u' -> {
+                            if (pos + 4 > end) throw error("Bad unicode escape");
+                            Integer.parseInt(src.substring(pos, pos + 4), 16);
+                            pos += 4;
+                        }
+                        default -> throw error("Invalid escape: \\" + e);
+                    }
+                } else if (c < 0x20) {
+                    throw error("Unescaped control character in string: 0x" + Integer.toHexString(c));
+                }
+            }
+            throw error("Unterminated string");
+        }
+
         Bool parseBool() {
             if (src.startsWith("true", pos)) { pos += 4; return TRUE; }
             if (src.startsWith("false", pos)) { pos += 5; return FALSE; }
@@ -1480,12 +1506,27 @@ public final class Json {
         }
 
         Num parseNumber() {
+            int start = pos;
+            int kind = scanNumber();
+            return numberOf(src, start, pos, (kind & FLOAT) != 0, (kind & ASCII) != 0);
+        }
+
+        /** {@link #scanNumber}'s answer: the number has a fraction or an exponent. */
+        static final int FLOAT = 1;
+        /** {@link #scanNumber}'s answer: every digit of the number's whole part is ASCII. */
+        static final int ASCII = 2;
+
+        /**
+         * The number at {@code pos}, checked against the grammar (each refusal its message at its place) and passed:
+         * {@link #FLOAT} and {@link #ASCII} as they hold of it. Its value is {@link #numberOf}'s, read when it is
+         * asked for (a number {@link JsonCursor} passes is checked, never read).
+         */
+        int scanNumber() {
             // RFC 8259 §6 grammar:
             //   number = [ "-" ] int [ frac ] [ exp ]
             //   int    = "0" / ( digit1-9 *DIGIT )             -- no leading zeros
             //   frac   = "." 1*DIGIT                            -- requires digits after "."
             //   exp    = ("e"|"E") [ "+"|"-" ] 1*DIGIT          -- requires digits after "e"
-            int start = pos;
             if (peek() == '-') pos++;
 
             // Integer part: "0" or digit1-9 followed by any digits.
@@ -1532,7 +1573,11 @@ public final class Json {
                 }
                 while (pos < end && digit(src.charAt(pos))) pos++;
             }
+            return (isFloat ? FLOAT : 0) | (ascii ? ASCII : 0);
+        }
 
+        /** The value of the number at {@code start} to {@code end}, which the grammar passed. */
+        static Num numberOf(String src, int start, int pos, boolean isFloat, boolean ascii) {
             if (!isFloat && ascii && pos - start < 19) {
                 // a whole number of at most 18 digits, summed as Long.parseLong reads it (no overflow, no substring)
                 int i = start;

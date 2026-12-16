@@ -170,7 +170,7 @@ public final class PureComposer {
     }
 
     private static ValueSpecification read(Json.Node node) {
-        return ProtocolReader.valueSpec(ProtocolUpgrade.upgrade(node));
+        return ProtocolReader.valueSpec(node);
     }
 
     // ---------------------------------------------------------------------
