@@ -428,13 +428,15 @@ public final class KnowledgeLayer {
     public @com.legend.base.Nullable String columnKind(String db, String table, String col) {
         // a table's column, the common case, answered before the walk's set and key are built (asked of every
         // column a mapping reads, they were a measured share of reading a large model in the browser's module,
-        // 2026-12-16, docs/records/pmcd-json-speed-2026-12-15/); the walk starts from an empty set, so its first
-        // step, past the column it then finds missing again, is the same
+        // 2026-12-16, docs/records/pmcd-json-speed-2026-12-15/); else the walk, from its first step's view: that
+        // step's key is the first in its set, and its column is the one just found missing
         DatabaseDefinition.ColumnDefinition cd = column(db, table, col).orElse(null);
         if (cd != null) {
             return RelationalKinds.pureKindOf(cd.dataType());
         }
-        return columnKind(db, table, col, new java.util.HashSet<>());
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        seen.add(db + "@" + table + "." + col);
+        return viewColumnKind(db, table, col, seen);
     }
 
     private @com.legend.base.Nullable String columnKind(String db, String table, String col,
@@ -446,6 +448,13 @@ public final class KnowledgeLayer {
         if (cd != null) {
             return RelationalKinds.pureKindOf(cd.dataType());
         }
+        return viewColumnKind(db, table, col, seen);
+    }
+
+    /** The walk's step past a column {@code table} does not have: {@code col} of the view {@code table}, if it is
+     *  one. */
+    private @com.legend.base.Nullable String viewColumnKind(String db, String table, String col,
+            java.util.Set<String> seen) {
         DatabaseDefinition.ViewDefinition view = model.findView(db, table).orElse(null);
         if (view == null) {
             return null;

@@ -88,13 +88,13 @@ final class Text {
         return out.toString();
     }
 
-    // ---- String.format, as lite calls it (always Locale.ROOT; Error Prone refuses it without one)
-
     // ---- String.equals (TeaVM's own corrected in third_party/teavm_classlib, 2026-12-16: one loop over the two
     //      strings' characters, and two computed hashes that differ answer false at once)
 
-    /** Strings whose hashes are equal, three of them unequal ({@code "Aa"} and {@code "BB"}), and three whose hash is
-     *  0 (a hash of 0 reads as one not computed yet). */
+    /** The pairs the hash short-cut could decide wrongly: three unequal pairs whose hashes are equal ({@code "Aa"} and
+     *  {@code "BB"}); three equal pairs whose hash is 0, which reads as a hash not computed yet; and one unequal pair
+     *  whose hashes differ, the first's 0 ({@code "f5a5a608"}'s is 0, {@code "f5a5a609"}'s 1), where the short-cut
+     *  does not apply and the characters decide. */
     private static final String[][] SAME_HASH = {{"Aa", "BB"}, {"AaAa", "BBBB"}, {"AaBB", "BBAa"}, {"", ""},
         {"\u0000", "\u0000"}, {"f5a5a608", "f5a5a608"}, {"f5a5a608", "f5a5a609"}};
 
@@ -102,8 +102,9 @@ final class Text {
      * Two strings compared both ways: equal and unequal, at every place two strings of one length can differ, of every
      * length to 40, the same string and two strings of the same characters, one character shorter and one longer, each
      * with neither hash computed, the first's, the second's or both (a string keeps its hash once computed); then the
-     * pairs whose hashes are equal. Each length's answers are one line, a {@code T} or {@code F} for each comparison,
-     * ending with the hashes it computed (combined), which are the JDK's by specification.
+     * pairs the hash short-cut could decide wrongly ({@link #SAME_HASH}). Each length's answers are one line, a
+     * {@code T} or {@code F} for each comparison, ending with the hashes it computed (combined), which are the JDK's by
+     * specification.
      */
     static String stringEquals() {
         Out out = new Out();
@@ -152,6 +153,8 @@ final class Text {
         answers.append(a.equals(b) ? 'T' : 'F').append(b.equals(a) ? 'T' : 'F');
         return hashes;
     }
+
+    // ---- String.format, as lite calls it (always Locale.ROOT; Error Prone refuses it without one)
 
     static String format() {
         Out out = new Out();

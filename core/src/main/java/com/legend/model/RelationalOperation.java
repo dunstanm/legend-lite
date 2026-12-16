@@ -113,7 +113,8 @@ public sealed interface RelationalOperation
     /** This operation and every operation beneath it, pre-order — THE one
      *  walk every reader of a relational expression shares (a
      *  {@link JoinNavigation}'s hop chain is metadata, not a subtree:
-     *  only its terminal is beneath it). */
+     *  only its terminal is beneath it). A new list each call, the
+     *  caller's own. */
     default List<RelationalOperation> descendants() {
         // a list filled by one loop, where it was a stream concatenated at every node: asked of every join and
         // property mapping a model's mappings read, the streams were a measured share of reading a large model in the

@@ -622,8 +622,9 @@ final class JoinChainEmission {
         // `rows`) would read as the accessor on the row var — mint clear.
         // The column test ignores case: the slot and the column share one
         // SQL row, where an unquoted `mid` and `MID` are the same name.
-        boolean collides = hasColumnIgnoringCase(
-                        model.knowledge().table(mainDb, tableName).orElse(null), propName)
+        boolean collides = model.knowledge().table(mainDb, tableName)
+                        .map(td -> hasColumnIgnoringCase(td, propName))
+                        .orElse(false)
                 || propName.equals("columns")
                 || propName.equals(com.legend.compiler.element.type.PlatformTypes.ROWS_MARKER);
         String alias = collides ? propName + "_nav" : propName;
@@ -639,13 +640,9 @@ final class JoinChainEmission {
         return alias;
     }
 
-    /** Whether {@code table} (none: false) has a column named {@code name}, case ignored: a loop where a stream was,
-     *  asked once a class-typed property (2026-12-16, docs/records/pmcd-json-speed-2026-12-15/). */
-    private static boolean hasColumnIgnoringCase(
-            DatabaseDefinition.@com.legend.base.Nullable TableDefinition table, String name) {
-        if (table == null) {
-            return false;
-        }
+    /** Whether {@code table} has a column named {@code name}, case ignored: a loop where a stream was, asked once a
+     *  class-typed property (2026-12-16, docs/records/pmcd-json-speed-2026-12-15/). */
+    private static boolean hasColumnIgnoringCase(DatabaseDefinition.TableDefinition table, String name) {
         for (DatabaseDefinition.ColumnDefinition column : table.columns()) {
             if (column.name().equalsIgnoreCase(name)) {
                 return true;
