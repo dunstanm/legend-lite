@@ -1,6 +1,6 @@
 // A REQUEST DEEPER THAN THE TAB'S STACK (out-of-stack.ts; the one-pass reader's follow-ups, 2026-12-16): both modules'
-// glue answers the browser's overflow as the server answers a StackOverflowError, where it escaped every export, and
-// asks the same module the next request, answered as before the overflow.
+// glue answers the browser's overflow as the server answers a StackOverflowError, byte for byte, where it escaped every
+// export, and asks the same module the next request, answered as before the overflow -- a held model's too.
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +9,7 @@ import { ENGINE, answerEngine, loadEngineModule } from '../src/legend/engine-mod
 import { answer } from '../src/legend/planner-answer.ts';
 import { unfold } from '../src/legend/wasm-grammar.ts';
 import { LiteRefusal } from '../src/lite-error.ts';
-import { OUT_OF_STACK, outOfStack } from '../src/out-of-stack.ts';
+import { OUT_OF_STACK, STACK_OVERFLOW } from '../src/out-of-stack.ts';
 import { runfileDirUrl } from '../../tools/js/runfiles.mts';
 import { loadPlannerModule, openInNode } from './planner.ts';
 
@@ -26,38 +26,73 @@ function nested(n: number): unknown {
 // (4096 JSON levels, 2,046 nested calls), which the server types
 const DEEP = 2000;
 
-describe("a request deeper than the tab's stack", () => {
-  it("is answered by the engine module's glue as the server answers a StackOverflowError, the module kept", async () => {
-    const m = await loadEngineModule(ENGINE, runfileDirUrl('WASM_ENGINE_PLANNER'), openInNode);
-    const ask = (lambda: unknown) => answerEngine(m, { kind: 'pureV1', path: '/api/pure/v1/compilation/lambdaReturnType',
-      query: '', body: JSON.stringify({ model: { _type: 'text', code: MODEL }, lambda }) });
-    const shallow = ask(nested(3));
-    assert.equal(shallow, 'OK\n200\napplication/json\n{"returnType":"Boolean"}');
-    assert.equal(ask(nested(DEEP)),
-      `OK\n500\napplication/json\n{"code":-1,"message":${JSON.stringify(OUT_OF_STACK)},"status":"error"}`);
-    assert.equal(ask(nested(3)), shallow);
-  });
+// the server's answers to a StackOverflowError, the JVM's message null: lite's refusal (LiteV1Api.refusal, folded by
+// planner.Folded.failure), and legend-engine's defect (EngineEnvelope.answer)
+const REFUSAL = '{"kind":"internal","message":"StackOverflowError: null"}';
+const ENGINE_500 = '{"code":-1,"message":"StackOverflowError: null","status":"error"}';
 
-  it("is answered by the planner module's glue as lite's refusal of a StackOverflowError, the module kept", async () => {
+/** The answer of a planner request that the module answered, the `OK\n` taken off. */
+function ok(a: string): string {
+  assert.ok(a.startsWith('OK\n'), a);
+  return a.slice(3);
+}
+
+describe("a request deeper than the tab's stack", () => {
+  it("is answered on legend-engine's routes by the engine module's glue as the server answers it, the module kept",
+    async () => {
+      const m = await loadEngineModule(ENGINE, runfileDirUrl('WASM_ENGINE_PLANNER'), openInNode);
+      const ask = (lambda: unknown) => answerEngine(m, { kind: 'pureV1',
+        path: '/api/pure/v1/compilation/lambdaReturnType', query: '',
+        body: JSON.stringify({ model: { _type: 'text', code: MODEL }, lambda }) });
+      const shallow = ask(nested(3));
+      assert.equal(shallow, 'OK\n200\napplication/json\n{"returnType":"Boolean"}');
+      assert.equal(ask(nested(DEEP)), `OK\n500\napplication/json\n${ENGINE_500}`);
+      assert.equal(ask(nested(3)), shallow);
+    });
+
+  it("is answered on lite's own routes by the engine module's glue as lite's server answers it: lite's refusal",
+    async () => {
+      const m = await loadEngineModule(ENGINE, runfileDirUrl('WASM_ENGINE_PLANNER'), openInNode);
+      const ask = (query: unknown) => answerEngine(m, { kind: 'pureV1', path: '/api/lite/v1/query/type', query: '',
+        body: JSON.stringify({ model: MODEL, query }) });
+      const shallow = ask(nested(3));
+      assert.ok(shallow.startsWith('OK\n200\napplication/json\n'), shallow);
+      assert.equal(ask(nested(DEEP)), `OK\n500\napplication/json\n${REFUSAL}`);
+      assert.equal(ask(nested(3)), shallow);
+    });
+
+  it("is answered by the planner module's glue as the module folds a StackOverflowError, the module kept", async () => {
     const m = await loadPlannerModule();
     const ask = (query: unknown) => answer(m, { kind: 'queryType', request: JSON.stringify({ model: MODEL, query }) });
     const shallow = ask(nested(3));
-    assert.ok(shallow.startsWith('OK\n'), shallow);
+    ok(shallow);
     const deep = ask(nested(DEEP));
-    assert.equal(deep, `ERR\n{"kind":"internal","message":${JSON.stringify(OUT_OF_STACK)}}`);
+    assert.equal(deep, `ERR\n${REFUSAL}`);
     assert.throws(() => unfold(deep), (e: unknown) => e instanceof LiteRefusal && e.kind === 'internal'
-      && e.message === OUT_OF_STACK);
+      && e.message === STACK_OVERFLOW);
     assert.equal(ask(nested(3)), shallow);
   });
 
-  it("is told from the browser's overflow alone, never another error", () => {
-    assert.ok(outOfStack(new RangeError('Maximum call stack size exceeded')));
-    assert.ok(outOfStack(new RangeError('Maximum call stack size exceeded.')));
-    const spiderMonkey = new Error('too much recursion');
-    spiderMonkey.name = 'InternalError';
-    assert.ok(outOfStack(spiderMonkey));
-    assert.ok(!outOfStack(new RangeError('Invalid array length')));
-    assert.ok(!outOfStack(new Error('Maximum call stack size exceeded')));
-    assert.ok(!outOfStack('Maximum call stack size exceeded'));
+  it('leaves a held model held: after overflows in a row, its requests are answered as before them', async () => {
+    const m = await loadPlannerModule();
+    const handle = Number(ok(answer(m, { kind: 'hold', model: MODEL })));
+    const ask = (query: unknown) => answer(m, { kind: 'queryTypeHeld', handle, request: JSON.stringify({ query }) });
+    const shallow = ask(nested(3));
+    ok(shallow);
+    for (let i = 0; i < 3; i++) assert.equal(ask(nested(DEEP)), `ERR\n${REFUSAL}`);
+    assert.equal(ask(nested(3)), shallow);
+    ok(answer(m, { kind: 'release', handle }));
+  });
+
+  it("is told by the overflow's words in each engine, never another error's", () => {
+    const told = (e: unknown) => OUT_OF_STACK.test((e as Error)?.message);
+    assert.ok(told(new RangeError('Maximum call stack size exceeded')), 'V8');
+    assert.ok(told(new RangeError('Maximum call stack size exceeded.')), 'JavaScriptCore');
+    assert.ok(told(Object.assign(new Error('too much recursion'), { name: 'InternalError' })), 'SpiderMonkey');
+    for (const other of [new RangeError('Invalid array length'), new RangeError('Invalid string length'),
+      new WebAssembly.RuntimeError('unreachable'), new TypeError('x is not a function'),
+      'Maximum call stack size exceeded', undefined, null]) {
+      assert.ok(!told(other), String(other));
+    }
   });
 });

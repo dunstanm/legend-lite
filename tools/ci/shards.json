@@ -1046,7 +1046,7 @@
   },
   {
    "key": "shard-26",
-   "title": "shard-26: datacube 30, ui 11, checks 5, browser 3, corpora 1",
+   "title": "shard-26: datacube 30, ui 12, checks 5, browser 3, corpora 1",
    "stage": "late",
    "noc": false,
    "est_s": 472,
@@ -1061,7 +1061,7 @@
    ],
    "lanes": {
     "datacube": 30,
-    "ui": 11,
+    "ui": 12,
     "checks": 5,
     "browser": 3,
     "corpora": 1
@@ -1100,6 +1100,7 @@
     "//datacube:window_columns_test",
     "//docs:update_generated_1_test",
     "//engine-client:engine_module_test",
+    "//engine-client:out_of_stack_test",
     "//engine-client:snap_test",
     "//engine-client:warehouse_corpus_test",
     "//query:build_test",
@@ -2208,6 +2209,7 @@
    "//engine-client:lite_api_server_test",
    "//engine-client:model_data_test",
    "//engine-client:node_duckdb_test",
+   "//engine-client:out_of_stack_test",
    "//engine-client:plan_runner_test",
    "//engine-client:planned_sql_test",
    "//engine-client:run_frame_test",

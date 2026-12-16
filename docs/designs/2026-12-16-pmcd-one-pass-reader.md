@@ -152,12 +152,17 @@ the limit for Pure text, once its cost was known: "Should we just not do this", 
 
 1. **The browser refuses a request deeper than its stack.** The page's glue catches the overflow where it calls a
    module (`engine-client/src/out-of-stack.ts`: V8's and JavaScriptCore's `RangeError`, SpiderMonkey's
-   `InternalError`) and answers as the server answers a `StackOverflowError`: legend-engine's 500 envelope on the
-   engine module's routes, a refusal of kind `internal` from lite's planner. Before, the error escaped, and the
-   planner's worker called it "the planner could not load". The module is kept: measured in Node, after 23 overflows
-   in a row it answered each later request as a fresh module did.
+   `InternalError`, told by their words) and answers byte for byte as the server answers a `StackOverflowError`, in
+   its words, `StackOverflowError: null`: legend-engine's 500 envelope on legend-engine's routes (the execute's halves
+   among them), lite's refusal of kind `internal` on lite's own (the planner's `ERR`; a 500 on the engine module's
+   `/api/lite/v1/` routes). Before, the error escaped: the planner's worker called it "the planner could not load",
+   and the engine module's port rejected its promise with it. The module is kept, as the server serves the next
+   request after one: what a Java `finally` would restore, which the browser's error skips, is the request's own state
+   but for `RunScope`'s planning name, which only a session's statements read, and the modules send none. The test
+   asks again after overflows in a row, a held model's among them, and is answered as before them.
 2. **No nesting limit for Pure text: looked at and dropped.** A text nesting deeper than the stack is refused as a
    defect, 500, after up to `Transport.STACK` of stack. A limit would need a count in 18 recursive rules in 11 files,
    and, since a chain of arrows is flat text that reads to a deep tree, a check of each parsed tree too: measured at
    2.5% of every text parse (1.1 ms of 44.6 ms on a 3 MB model, whose deepest body is 11 levels). The SQL and Cypher
-   parsers have no nesting limit either.
+   parsers have no nesting limit either. (Measured 2026-12-16 by probes not kept: the rules, the cycles of the parsers'
+   call graph read from their bytecode; the cost, a walk of every parsed body's tree, timed on the JVM.)
