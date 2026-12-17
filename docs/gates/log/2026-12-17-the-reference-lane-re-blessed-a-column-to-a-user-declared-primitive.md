@@ -1,0 +1,20 @@
+# 2026-12-17 — the reference lane re-blessed: a column mapped to a user-declared primitive types
+
+PR #333, the normalizer on demand's step 2 fidelity (`docs/designs/2026-12-16-normalizer-on-demand.md`, step 2,
+amended 2026-12-17; `docs/records/normalizer-on-demand-2026-12-16/STEP2.md`, step 3). `//spec:update_reference_lane_test`
+moved by one body, which now types.
+
+legend-pure's core_relational test model maps an INT column to a property of a user-declared primitive
+(`Interaction_ExtendedPrimitives.id : ExtendedString[1]`, `Primitive ExtendedString extends String`,
+`relationalSetUp.pure:885`). Lite converted a column to a platform primitive property's type and not to a declared
+one's, so the class function read the column as an Integer where the property is a String and failed ("expected String,
+got Integer"). `DeclaredCoercions.declaredPlatformKind` now reads a declared primitive as the platform primitive it is
+based on, as the type-checker reads it, and the column is cast to its base's text, as a plain String property's column
+is.
+
+| line | was | now | cause |
+|---|---|---|---|
+| our bodies FAILED | 969 | 968 | `simpleRelationalMapping$class$...Interaction_ExtendedPrimitives` types |
+
+No other line moved. The manifest census of the same world agrees: that class function is no longer among its
+failing bodies.

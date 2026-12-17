@@ -75,13 +75,16 @@ final class MappingValidation {
                     List.of(dupIds.get(0).substring(0, dupIds.get(0).indexOf(" (")), md.qualifiedName()),
                     md.qualifiedName());
         }
-        // an enumeration mapping names an enumeration the model or the platform declares, the typer's two places for
-        // an enumeration (the model's, then the native catalog's): legend-engine refuses one that does not when it
-        // compiles the mapping, used or not ("Can't find enumeration 'w::NoSuchEnum'"); lite let it through until
-        // step 2's fidelity, 2026-12-17 (research R2's reference probe enum-type). The mapping's own error, so thrown
-        // in both builds, as the duplicate ids above
+        // an enumeration mapping names an enumeration that is declared: by the model (or a library it is compiled
+        // over, indexed before phase E), by the boot layer's prelude (its enumerations join the index only at the E-to-F
+        // gate, Compiler.boot(), so they are read from the prelude itself, the source the name resolver's boot universe
+        // reads: DayOfWeek, Month, DurationUnit, ...), or by the native catalog. legend-engine refuses one that is not
+        // when it compiles the mapping, used or not ("Can't find enumeration 'w::NoSuchEnum'", the engine runner,
+        // 2026-12-17, PR #333); lite let it through until then. The mapping's own error, so thrown in both builds, as
+        // the duplicate ids above
         for (com.legend.model.EnumerationMapping em : md.enumerationMappings()) {
             if (model.findEnum(em.enumName()).isEmpty()
+                    && !com.legend.builtin.Prelude.enumFqns().contains(em.enumName())
                     && com.legend.builtin.Pure.findNativeEnum(em.enumName()).isEmpty()) {
                 throw new ModelException(LegendCompileException.Phase.MODEL, com.legend.error.CompileKind.MISSING,
                         List.of("enumeration", em.enumName()), md.qualifiedName());

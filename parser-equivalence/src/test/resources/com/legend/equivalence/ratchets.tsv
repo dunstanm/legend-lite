@@ -11,7 +11,7 @@
 # own_corpus.rejected:src/test/java/com/legend/normalizer/MappingRecordTest.java 0 -> 1 (2026-12-16, PR #323, the normalizer on demand, a new test file): its model template, whose property mapping and association join are %s the test fills per case, which the reference parser cannot read; its other 6 models match (own_corpus.matched 6)
 # own_corpus.rejected:src/test/java/com/legend/compiler/element/JoinShapeTest.java 0 -> 1 (2026-12-17, PR #323, the audit's M1, a new test file): its database template, whose join is a %s the test fills per case, which the reference parser cannot read; it has no other element
 # own_corpus.rejected:src/test/java/com/legend/normalizer/MappingRecordTest.java 1 -> 2 (2026-12-17, PR #323, the second audit's M1(b)): a second model template, whose set's body is a %s the test fills per case, which the reference parser cannot read; the file's new view model matches (own_corpus.matched 6 -> 9)
-# own_corpus.rejected:src/test/java/com/legend/normalizer/Step2FidelityTest.java 0 -> 1 (2026-12-17, the normalizer on demand's step 2 fidelity, a new test file): its model declaring a user primitive (`Primitive w::ExtendedString extends String`), legend-pure's grammar, which legend-engine's model grammar refuses ("Unexpected token 'Primitive'", the engine runner, 2026-12-17); its other models match (own_corpus.matched 4)
+# own_corpus.rejected:src/test/java/com/legend/integration/MappingFidelityIntegrationTest.java 0 -> 1 (2026-12-17, PR #333, the normalizer on demand's step 2 fidelity, a new test file): its model of user-declared primitives (`Primitive w::ExtInt extends Integer`), legend-pure's grammar, which legend-engine's model grammar lacks (OwnCorpusConformanceTest's PURE-DIALECT-primitive, the host declared in OwnDialectCensusTest); its other elements match (own_corpus.matched 5)
 mutation.deck	950
 
 own_corpus.matched:src/test/java/com/legend/AssertVerdictSpliceTest.java	17
@@ -261,6 +261,8 @@ own_corpus.matched:src/test/java/com/legend/integration/M2M2RTabularTest.java	15
 own_corpus.matched:src/test/java/com/legend/integration/M2MChainIntegrationTest.java	34
 
 own_corpus.matched:src/test/java/com/legend/integration/M2MIntegrationTest.java	24
+
+own_corpus.matched:src/test/java/com/legend/integration/MappingFidelityIntegrationTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/integration/MetamodelMappingStoreTest.java	21
 
@@ -748,6 +750,8 @@ own_corpus.rejected:src/test/java/com/legend/integration/LegendLiteGapTest.java	
 
 own_corpus.rejected:src/test/java/com/legend/integration/LetSharingTest.java	1
 
+own_corpus.rejected:src/test/java/com/legend/integration/MappingFidelityIntegrationTest.java	1
+
 own_corpus.rejected:src/test/java/com/legend/integration/PlanHandleAtACompatibilityDoorTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/integration/PostgresRegressCorpusTest.java	3
@@ -815,8 +819,6 @@ own_corpus.rejected:src/test/java/com/legend/normalizer/MappingNormalizerTest.ja
 own_corpus.rejected:src/test/java/com/legend/normalizer/MappingRecordTest.java	2
 
 own_corpus.rejected:src/test/java/com/legend/normalizer/ModelNormalizerTest.java	1
-
-own_corpus.rejected:src/test/java/com/legend/normalizer/Step2FidelityTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/parser/CleanSheetProtocolShapeTest.java	6
 

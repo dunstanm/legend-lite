@@ -70,7 +70,13 @@ final class DeclaredCoercions {
      * The declared property type's PLATFORM primitive simple name, or null
      * for class/enum-typed and shadowed names. Identified exactly: the bare
      * spelling (not shadowed by a user class — {@code m::Number} must never
-     * coerce) or the full platform FQN. Suffix-matching is the banned idiom.
+     * coerce), the full platform FQN, or a user-declared primitive's base
+     * ({@code Primitive w::ExtInt extends Integer} reads as {@code Integer},
+     * an extension of an extension chased): a declared primitive's property
+     * converts exactly as its base's does, whatever the base (a String's
+     * text cast, an Integer's or a Float's numeric handling, a DateTime over
+     * a DATE cast, an expression's castAsDeclared to the base). Suffix-matching
+     * is the banned idiom.
      */
     private static @com.legend.base.Nullable String declaredPlatformKind(String propName,
             @com.legend.base.Nullable String ownerClassFqn, ModelBuilder model) {

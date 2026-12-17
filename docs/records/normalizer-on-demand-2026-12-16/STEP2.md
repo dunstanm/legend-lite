@@ -21,15 +21,25 @@
    that is not), and the relational shapes below: the five lite knows are wrong stay compile errors; a function lite
    does not know is refused at use; a refusal at use lands on its property. Typed in place, an M2M passthrough compiles
    (register: m2m-passthrough-refused-at-build).
-3. **Fidelity:** the differences the one-name probes and PR #332's audits found against legend-engine (an enumeration
-   mapping of an undeclared enumeration, which legend-engine refuses and lite lets through; a union naming a member set
-   no mapping has, which legend-engine refuses with "Can't find class mapping 'p1' in mapping 'w::M'" and lite drops; an
-   `Inline` set id no set has, which legend-engine compiles and lite refuses), and two PR #332's audits found (a bare
-   `~mainTable` name found only in a schema other than the default: lite looks in every schema, legend-engine only in
-   the default one; a column mapped to a property whose type is a user-declared primitive, such as `ExtendedString`,
-   which lite refuses and legend-engine compiles: lite converts a column to a platform primitive property's type, and is
-   to convert it to the platform primitive a declared one is based on), each settled with upstream's answer read, any
-   answer that moves brought to the user.
+3. **Fidelity:** the five differences the one-name probes and PR #332's audits found against legend-engine, each run
+   through legend-engine 4.145.0's runner (2026-12-17, PR #333):
+   - **Settled by PR #333:** a column mapped to a property of a user-declared primitive (`ExtendedString`) converts as
+     the platform primitive it is based on does (legend-pure's own core_relational test model maps one; the reference
+     lane's body and the census's now type); an enumeration mapping of an enumeration nothing declares is refused, as
+     legend-engine refuses it ("Can't find enumeration 'w::NoSuchEnum'"), the prelude's and the native catalog's found.
+   - **A union naming a member set no mapping has** (legend-engine refuses it: "Can't find class mapping 'nope' in
+     mapping 'w::M'"): lite's strict build and compile route refuse it in those words already; a module build refuses
+     the union and then answers the class from its other, non-root set. Goes to binding once (step 4): the refused root
+     a verdict the class-level lookup reads, where a class's poison cannot say it (a poison is also a note: legend-engine's
+     `XStore::inMemoryAndRelational::crossMapping2` keeps a class with one).
+   - **An `Inline` set id no set has** (legend-engine compiles it, a query not using the property answers, one using it
+     fails as it is planned: "Found too many or not enough matches [] for inline implementation Set Id [nope]"): lite
+     refuses the model. Goes to step 2b's second part, the refusal at use landing on its property, which lets lite answer
+     as legend-engine does.
+   - **A bare `~mainTable` name found only in a schema other than the default** (legend-engine refuses it: "Can't find
+     table 'PERSON' in schema 'default' and database 'DB'"): stays open until legend-engine's lookup rule is read from
+     the pinned sources, since lite's one table lookup is relied on across its suites (an instrumented run: lite's own
+     platform tables in every JVM, 49 names in the stress corpus, 50 in legend-engine's core_relational world).
 4. **Binding once:** each name resolved once, for the check and the expansion to read, with a refused set's refusal
    landing on the property that uses it, at use.
 
@@ -52,7 +62,7 @@ absence, which changes what lookups and queries resolve to, and its two audits f
   mechanism. On 47 probe models against legend-engine 4.145.0: M2M answers as today with M2M sets still typed; lost
   and refused by legend-engine, a non-Boolean store filter and the unknown main table; lost and compiled by
   legend-engine, the six relational shapes below. 25 one-name probes against legend-engine: the record missed the four
-  names of step 1 above; the three differences of step 3; every other name, both refuse.
+  names of step 1 above; three of the differences of step 3; every other name, both refuse.
 - **R3, binding once, prototyped** (a set by id with its record's verdict): 11 call sites, flagged by the compiler;
   valid models unchanged. A refusal thrown when a set's class function is written refuses every query on the class, so
   it must land on the property that uses the set, at use.
@@ -63,7 +73,7 @@ absence, which changes what lookups and queries resolve to, and its two audits f
   `transpose` (a function lite lacks), 2 in a union lite writes, 1 Integer column (`ID INT`) mapped to a property of
   type `ExtendedString`, a user-declared primitive based on String (`simpleRelationalMapping`'s
   `Interaction_ExtendedPrimitives.id`): lite's edition refuses it too ("expected String, got Integer"), since lite
-  converts a column to a platform primitive's type and not yet to a declared one's (step 3 above); 3 M2M. None is one of
+  converted a column to a platform primitive's type and not to a declared one's until PR #333 (step 3 above); 3 M2M. None is one of
   the six.
 
 ## The relational question

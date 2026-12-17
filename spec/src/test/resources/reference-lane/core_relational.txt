@@ -5,7 +5,7 @@
 reference functions	12380
 our functions	16426
 our bodies typed	17544
-our bodies FAILED	969
+our bodies FAILED	968
 our sources DROPPED	10
 functions in both	11938
 reference only	442
@@ -924,7 +924,6 @@ meta::relational::tests::query::routing::getColumns__ColumnSpecification_MANY_
 meta::relational::tests::query::routing::getJoin_TabularDataSet_1__TabularDataSet_1__TabularDataSet_1_
 meta::relational::tests::query::simple::getPersonNames_String_MANY__TabularDataSet_1_
 meta::relational::tests::query::simple::getTrades_String_MANY__TabularDataSet_1_
-meta::relational::tests::simpleRelationalMapping$class$meta::relational::tests::model::simple::Interaction_ExtendedPrimitives__Interaction_ExtendedPrimitives_MANY_
 meta::relational::tests::tds::groupBy::simpleGroupByAggFuncAsLambda__Boolean_1_
 meta::relational::tests::tds::groupBy::simpleGroupByAggFuncAsVariable__Boolean_1_
 meta::relational::tests::tds::groupBy::simpleGroupByAggFuncNotStopFunc__Boolean_1_

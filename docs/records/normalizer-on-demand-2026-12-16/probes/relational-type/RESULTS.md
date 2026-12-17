@@ -24,8 +24,8 @@ projects `firm.legal`; `S_ageonly` and `S_nameonly` project a property the broke
 
 r01 is not one of the six: lite reads a column as its property's type (a cast) where that type is a platform
 primitive, and legend-engine hands back the column's own. A user-declared primitive (`ExtendedString`, based on
-String) is not converted yet, so lite refuses the column ("expected String, got Integer"), where legend-engine compiles
-it (PR #332's second audit; STEP2.md's fidelity step). Not among the six and not probed here, the same audit found two
+String) was not converted until PR #333, so lite refused the column ("expected String, got Integer"), where legend-pure's
+own test model maps one (PR #332's second audit; STEP2.md's fidelity step). Not among the six and not probed here, the same audit found two
 more that lite compiles: a String formula for a Boolean property (lite casts it to the declared type,
 `DeclaredCoercions.coerceToDeclaredNumeric`, as legend-engine converts it; they differ only on a string other than
 'true' or 'false': audit 19 F6, lite's cast errors where legend-engine reads false) and an Integer column for a
