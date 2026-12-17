@@ -210,18 +210,26 @@ The compile route still expands every mapping and types every body; step 2 check
 included) does. Counted with a temporary print in the index (never committed): `lambdaReturnType` and
 `lambdaRelationType` expand no mapping; compile and compile text expand all 55.
 
-**wasm,** the engine module, 10 pairs in one Node process ([scripts/paired.mjs](scripts/paired.mjs)), `main` against
-the branch's final commit:
+**wasm,** the engine module, `main` against step 1's final commit (`9eae5fb0`, after both audits' fixes; the answers
+byte for byte the same), 10 pairs: in one Node process ([scripts/paired.mjs](scripts/paired.mjs)), and in one Chromium
+158 tab ([scripts/chrome-paired.mjs](scripts/chrome-paired.mjs)), each module its own instance, as in Node:
 
-| Route | `main` | step 1 | ratio | step 1 faster |
-|---|---|---|---|---|
-| lambdaReturnType | 559 ms | 359 ms | 1.58 | 10/10 |
-| lambdaRelationType | 590 ms | 377 ms | 1.52 | 10/10 |
-| compile | 1,414 ms | 1,433 ms | 0.99 | 5/10 |
-| compile text | 1,412 ms | 1,416 ms | 1.00 | 5/10 |
-| jsonToGrammar | 279 ms | 284 ms | 0.98 | 3/10 |
+| Route | Node: `main` | step 1 | ratio | faster | Chrome: `main` | step 1 | ratio | faster |
+|---|---|---|---|---|---|---|---|---|
+| lambdaReturnType | 479 ms | 369 ms | 1.41 | 10/10 | 291 ms | 201 ms | 1.48 | 10/10 |
+| lambdaRelationType | 498 ms | 333 ms | 1.41 | 10/10 | 346 ms | 235 ms | 1.47 | 10/10 |
+| compile | 1,229 ms | 1,209 ms | 1.03 | 7/10 | 733 ms | 738 ms | 1.00 | 5/10 |
+| compile text | 1,181 ms | 1,249 ms | 0.93 | 3/10 | 918 ms | 967 ms | 1.04 | 6/10 |
+| jsonToGrammar | 231 ms | 238 ms | 0.96 | 3/10 | 183 ms | 199 ms | 0.96 | 3/10 |
 
-**JVM,** warm medians of two processes each, alternating A B B A (the fastest run of each process in brackets):
+A module's place costs a few percent: jsonToGrammar, which no change of step 1 reaches, reads 0.99 in Chrome with the
+two modules swapped (163 against 162 ms), so the second module's place, step 1's here, reads a little slow. The audits'
+fixes (the database's join check in phase F, the record's further checks) cost the type routes about 2% (Node, step 1
+before them against after, 10 pairs: 309 against 310 ms, 306 against 323 ms). Before them, at `4f8338ab`, Node gave
+559 against 359 ms and 590 against 377 ms on a slower container.
+
+**JVM,** at `4f8338ab`, before the audits' fixes, warm medians of two processes each, alternating A B B A (the fastest
+run of each process in brackets):
 
 | Route | `main` | step 1 |
 |---|---|---|
