@@ -159,7 +159,8 @@ class MappingRecordTest {
         // legend-engine (RelationalCompilerExtension) refuse it when they compile the mapping; main compiled it and
         // refused the set when a query used it
         String text = """
-                Class w::Person { name: String[1]; }
+                Enum w::Kind { A, B }
+                Class w::Person { name: String[1]; kind: w::Kind[0..1]; }
                 Class w::Firm { legal: String[1]; }
                 Association w::Emp { firm: w::Firm[0..1]; staff: w::Person[*]; }
                 ###Relational
@@ -170,6 +171,7 @@ class MappingRecordTest {
                 )
                 ###Mapping
                 Mapping w::M (
+                  w::Kind : EnumerationMapping KM { A: 'a', B: 'b' }
                   *w::Person : Relational { %s }
                   *w::Firm : Relational { ~mainTable [w::DB] FIRM legal: [w::DB] FIRM.LEGAL }
                 )
@@ -183,6 +185,11 @@ class MappingRecordTest {
         }
         Compiler.compileModel(text.formatted("~mainTable [w::DB] PERSON firm: [w::DB] @PersonFirm"));
         Compiler.compileModel(text.formatted("name: [w::DB] PERSON.NAME, firm: [w::DB] @PersonFirm"));
+        // a column an enumerated expression reads directly: legend-engine counts it and compiles the model (the third
+        // audit of PR #323, M1, run on the engine), where legend-pure's reading clears it at the navigation; lite's
+        // inference does not read it, so the set is a gap of lite's, as on main, and nothing is refused
+        Compiler.compileModel(text.formatted("kind: EnumerationMapping KM: concat([w::DB] PERSON.NAME, [w::DB]"
+                + " @PersonFirm | FIRM.LEGAL)"));
     }
 
     @Test

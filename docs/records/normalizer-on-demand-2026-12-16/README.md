@@ -212,9 +212,11 @@ included) does. Counted with a temporary print in the index (never committed): `
 
 **wasm,** the engine module, `main` against step 1's final commit (`9eae5fb0`, after both audits' fixes; the answers
 byte for byte the same), 10 pairs: in one Node process ([scripts/paired.mjs](scripts/paired.mjs)), and in one Chromium
-158 tab ([scripts/chrome-paired.mjs](scripts/chrome-paired.mjs)), each module its own instance, as in Node:
+158 tab ([scripts/chrome-paired.mjs](scripts/chrome-paired.mjs)), each module its own instance, as in Node. The
+times are each module's median; "pairs" is the median of the ten pairs' ratios, `main`'s time over step 1's (above 1,
+step 1 is faster), and "faster" the pairs step 1 won, so it can differ from the medians' own ratio:
 
-| Route | Node: `main` | step 1 | ratio | faster | Chrome: `main` | step 1 | ratio | faster |
+| Route | Node: `main` | step 1 | pairs | faster | Chrome: `main` | step 1 | pairs | faster |
 |---|---|---|---|---|---|---|---|---|
 | lambdaReturnType | 479 ms | 369 ms | 1.41 | 10/10 | 291 ms | 201 ms | 1.48 | 10/10 |
 | lambdaRelationType | 498 ms | 333 ms | 1.41 | 10/10 | 346 ms | 235 ms | 1.47 | 10/10 |
@@ -224,9 +226,10 @@ byte for byte the same), 10 pairs: in one Node process ([scripts/paired.mjs](scr
 
 A module's place costs a few percent: jsonToGrammar, which no change of step 1 reaches, reads 0.99 in Chrome with the
 two modules swapped (163 against 162 ms), so the second module's place, step 1's here, reads a little slow. The audits'
-fixes (the database's join check in phase F, the record's further checks) cost the type routes about 2% (Node, step 1
-before them against after, 10 pairs: 309 against 310 ms, 306 against 323 ms). Before them, at `4f8338ab`, Node gave
-559 against 359 ms and 590 against 377 ms on a slower container.
+fixes (the database's join check in phase F, the record's further checks) cost the type routes 2 to 2.5% by the
+pairs' median ratio, 0.98 each (Node, step 1 before them against after, 10 pairs; the medians 309 against 310 ms and
+306 against 323 ms). Before them, at `4f8338ab`, Node gave 559 against 359 ms and 590 against 377 ms on a slower
+container.
 
 **JVM,** at `4f8338ab`, before the audits' fixes, warm medians of two processes each, alternating A B B A (the fastest
 run of each process in brackets):
@@ -254,9 +257,10 @@ of its lines; a join that names one table and no `{target}`, none, or more than 
 checked, used or not, in legend-engine's words, its tables counted as both upstreams count them, a join navigation's
 terminal not among them (the user, 2026-12-17: "yeah that is a user error so should be compile error right?"); a
 relational set with no main table to name or infer and no set to extend (one mapping only joins, say) is refused at
-compile in legend-pure's words, as legend-engine refuses it, where `main` refused it when a query used it, or at
-compile in its own words where an XStore end needed it; a join between a view and the table the view reads, which
-legend-engine compiles and `main` refused at compile, compiles and is refused when a query needs it, a gap of lite's
-(the second audit of PR #323, 2026-12-17). In legend-engine's corpus, 12
+compile in legend-pure's words where neither legend-engine nor legend-pure finds a table (no column read directly,
+outside a join navigation), as both refuse it, where `main` refused it when a query used it, or at compile in its own
+words where an XStore end needed it; a join between a view and the table the view reads, which legend-engine compiles
+and `main` refused at compile, compiles, and its set is refused when a query reads the class, a gap of lite's (the
+second and third audits of PR #323, 2026-12-17). In legend-engine's corpus, 12
 source files that lite dropped load now (the reference lane's re-bless,
 `docs/gates/log/2026-12-16-the-reference-lane-re-blessed-the-normalizer-on-demand-step-1.md`).

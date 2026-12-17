@@ -1614,94 +1614,76 @@ public final class MappingNormalizer {
     }
 
     /**
-     * Whether legend-pure finds no table to take {@code rcm}'s main table from, where it names none: its
-     * RelationalInstanceSetImplementationProcessor refuses such a set unless it extends another ("Can't find the main
-     * table for class ... Please specify a main table using the ~mainTable directive"), and legend-engine's
-     * RelationalCompilerExtension refuses it too. The tables as legend-pure collects them, each property mapping's own
-     * (RelationalPropertyMappingProcessor.processRelationalPropertyMapping, RelationalOperationElementProcessor
-     * .processColumnExpr): a column's table; a function's arguments' in order; a join navigation clears what its
-     * property mapping collected so far, its terminal's tables with it; an embedded block's own property mappings'; an
-     * otherwise-embedded block's, cleared by its join; an inline block's, none. False on a shape this reading is not
-     * certain of (an array, a lambda, a {@code {target}}): the record refuses only where legend-pure surely does
-     * (the second audit of PR #323, M1(b), 2026-12-17).
+     * Whether both upstreams find no table to take {@code rcm}'s main table from, where it names none, so both refuse
+     * the set when they compile the mapping ("Can't find the main table for class ... Please specify a main table using
+     * the ~mainTable directive"), unless it extends another. legend-engine's RelationalCompilerExtension takes the tables
+     * of the class mapping's alias map: every column a property mapping reads directly, in an expression's arguments,
+     * an enumerated one's, a local property's and an embedded block's own property mappings among them; a join
+     * navigation's terminal is read with an alias map of its own, as are the primary key and {@code ~groupBy}
+     * (HelperRelationalBuilder.processRelationalClassMapping, processRelationalOperationElement). legend-pure's
+     * RelationalInstanceSetImplementationProcessor finds a part of those (a join navigation clears what its property
+     * mapping collected before it), so where legend-engine finds none, legend-pure finds none either. False on a shape
+     * this reading is not certain of (an array, a lambda, a {@code {target}}): the record refuses only where both surely
+     * do (the third audit of PR #323, M1, 2026-12-17: legend-pure's reading alone refused a set legend-engine compiles,
+     * one whose only direct column an enumerated expression reads).
      */
-    static boolean upstreamFindsNoTable(ClassMapping.Relational rcm) {
+    static boolean upstreamsFindNoTable(ClassMapping.Relational rcm) {
         for (PropertyMapping pm : rcm.propertyMappings()) {
-            Set<String> own = new HashSet<>();
-            if (!upstreamTables(pm, own) || !own.isEmpty()) {
+            if (!readsNoColumnDirectly(pm)) {
                 return false;
             }
         }
         return true;
     }
 
-    /** {@code pm}'s tables as legend-pure collects them, into {@code acc}; false where the reading is not certain. */
-    private static boolean upstreamTables(PropertyMapping pm, Set<String> acc) {
+    /** Whether {@code pm} reads no column directly, as legend-engine's alias map collects them; false where the reading
+     *  is not certain. */
+    private static boolean readsNoColumnDirectly(PropertyMapping pm) {
         return switch (pm) {
-            case PropertyMapping.Column c -> {
-                acc.add(c.table());
-                yield true;
-            }
-            case PropertyMapping.EnumeratedColumn ec -> {
-                acc.add(ec.table());
-                yield true;
-            }
-            case PropertyMapping.Embedded emb -> upstreamTablesEach(emb.propertyMappings(), acc);
-            case PropertyMapping.InlineEmbedded ignored -> true;
-            // the embedded block's tables, then its join's, which clears them
+            case PropertyMapping.Column ignored -> false;
+            case PropertyMapping.EnumeratedColumn ignored -> false;
+            case PropertyMapping.Embedded emb -> readNoColumnDirectly(emb.propertyMappings());
+            // the embedded block's own property mappings, and its join, which reads none directly
             case PropertyMapping.OtherwiseEmbedded oe ->
-                    upstreamTablesEach(oe.embedded(), acc) && upstreamTables(oe.fallback(), acc);
-            case PropertyMapping.Join ignored -> {
-                acc.clear();
-                yield true;
-            }
-            case PropertyMapping.JoinTerminalColumn ignored -> {
-                acc.clear();
-                yield true;
-            }
-            case PropertyMapping.Expression ex -> upstreamTables(ex.expression(), acc);
-            case PropertyMapping.EnumeratedExpression ee -> upstreamTables(ee.expression(), acc);
-            case PropertyMapping.LocalProperty lp -> upstreamTables(lp.body(), acc);
+                    readNoColumnDirectly(oe.embedded()) && readsNoColumnDirectly(oe.fallback());
+            case PropertyMapping.InlineEmbedded ignored -> true;
+            case PropertyMapping.Join ignored -> true;
+            case PropertyMapping.JoinTerminalColumn ignored -> true;
+            case PropertyMapping.Expression ex -> readsNoColumnDirectly(ex.expression());
+            case PropertyMapping.EnumeratedExpression ee -> readsNoColumnDirectly(ee.expression());
+            case PropertyMapping.LocalProperty lp -> readsNoColumnDirectly(lp.body());
         };
     }
 
-    /** Each of {@code pms}' own tables, into {@code acc} (processRelationalPropertyMappings). */
-    private static boolean upstreamTablesEach(List<PropertyMapping> pms, Set<String> acc) {
+    private static boolean readNoColumnDirectly(List<PropertyMapping> pms) {
         for (PropertyMapping inner : pms) {
-            Set<String> own = new HashSet<>();
-            if (!upstreamTables(inner, own)) {
+            if (!readsNoColumnDirectly(inner)) {
                 return false;
             }
-            acc.addAll(own);
         }
         return true;
     }
 
-    /** {@code op}'s tables as processColumnExpr collects them, into {@code acc}; false where it is not certain. */
-    private static boolean upstreamTables(RelationalOperation op, Set<String> acc) {
+    /** Whether {@code op} reads no column outside its join navigations; false where the reading is not certain. */
+    private static boolean readsNoColumnDirectly(RelationalOperation op) {
         return switch (op) {
-            case RelationalOperation.ColumnRef cr -> {
-                acc.add(cr.table());
-                yield true;
-            }
+            case RelationalOperation.ColumnRef ignored -> false;
             case RelationalOperation.Literal ignored -> true;
+            // its terminal is read with an alias map of its own
+            case RelationalOperation.JoinNavigation ignored -> true;
             case RelationalOperation.FunctionCall fc -> {
                 for (RelationalOperation a : fc.args()) {
-                    if (!upstreamTables(a, acc)) {
+                    if (!readsNoColumnDirectly(a)) {
                         yield false;
                     }
                 }
                 yield true;
             }
-            case RelationalOperation.Comparison c -> upstreamTables(c.left(), acc) && upstreamTables(c.right(), acc);
-            case RelationalOperation.BooleanOp b -> upstreamTables(b.left(), acc) && upstreamTables(b.right(), acc);
-            case RelationalOperation.IsNull n -> upstreamTables(n.operand(), acc);
-            case RelationalOperation.IsNotNull n -> upstreamTables(n.operand(), acc);
-            case RelationalOperation.Group g -> upstreamTables(g.inner(), acc);
-            case RelationalOperation.JoinNavigation ignored -> {
-                acc.clear();
-                yield true;
-            }
+            case RelationalOperation.Comparison c -> readsNoColumnDirectly(c.left()) && readsNoColumnDirectly(c.right());
+            case RelationalOperation.BooleanOp b -> readsNoColumnDirectly(b.left()) && readsNoColumnDirectly(b.right());
+            case RelationalOperation.IsNull n -> readsNoColumnDirectly(n.operand());
+            case RelationalOperation.IsNotNull n -> readsNoColumnDirectly(n.operand());
+            case RelationalOperation.Group g -> readsNoColumnDirectly(g.inner());
             case RelationalOperation.ArrayLiteral ignored -> false;
             case RelationalOperation.Lambda ignored -> false;
             case RelationalOperation.LambdaParam ignored -> false;
@@ -1727,8 +1709,11 @@ public final class MappingNormalizer {
             case PropertyMapping.Expression ex -> collectExprTables(ex.expression(), sink);
             // DELIBERATE non-contributors (audit 15: exhaustive, no default —
             // a new PM kind must state its main-table stance here): joins
-            // and join terminals reference OTHER tables; enum expressions
-            // and inline/otherwise embeddeds carry no direct column.
+            // and join terminals reference OTHER tables; an inline embedded
+            // carries no direct column; an enum expression's direct columns
+            // legend-engine counts and lite's inference does not read yet, a
+            // gap (the third audit of PR #323, 2026-12-17), where the record
+            // refuses nothing (upstreamsFindNoTable)
             case PropertyMapping.Join ignored -> { }
             case PropertyMapping.JoinTerminalColumn ignored -> { }
             case PropertyMapping.EnumeratedExpression ignored -> { }
@@ -2585,10 +2570,11 @@ public final class MappingNormalizer {
         return first;
     }
 
-    /** {@code classFqn}'s ~mainTable declaration in {@code md} (loud if absent). A gap of lite's where there is none:
-     *  the record refuses every relational set legend-pure finds no main table for ({@link #upstreamFindsNoTable}),
-     *  so one met here is a set whose table lite's inference does not find (the second audit of PR #323, M1(b),
-     *  2026-12-17: until then a model error, met at plan time). */
+    /** {@code classFqn}'s ~mainTable declaration in {@code md} (loud if absent). A gap of lite's where there is none
+     *  (the second audit of PR #323, M1(b), 2026-12-17: until then a model error, met at plan time): the record refuses
+     *  a relational set where both upstreams find no main table ({@link #upstreamsFindNoTable}), so one met here is a
+     *  set whose table lite's inference does not find where an upstream's does (an enumerated expression's column,
+     *  say), a set that extends another, or a class with no relational set of lite's own to name. */
     static LegacyMappingDefinition.TableReference mainTableDefOf(
             ResolvedMapping md, @com.legend.base.Nullable String classFqn, ModelBuilder model) {
         LegacyMappingDefinition.TableReference mt = mainTableOrNull(md, classFqn);

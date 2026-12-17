@@ -158,7 +158,7 @@ amendment.
   the check in place and the expansion to read.
 - **Step 1's answers that move,** beyond the gaps: a join a database declares with one table and no `{target}`, none, or
   more than two is refused in phase F, used or not, in legend-engine's words (the user: "yeah that is a user error so
-  should be compile error right?"); a relational set with no main table to name or infer, where legend-pure finds none,
-  is refused by the record in legend-pure's words; a join landing that only lite's view resolution leaves empty is a
-  gap.
+  should be compile error right?"); a relational set with no main table to name or infer, where neither legend-engine
+  nor legend-pure finds one, is refused by the record in legend-pure's words, as both refuse it; a join landing that
+  only lite's view resolution leaves empty is a gap.
 - **An error placed at the join it names,** not at its database, is the typer's error frames' work (PR #325).

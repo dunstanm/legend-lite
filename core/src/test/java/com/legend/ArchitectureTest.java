@@ -1563,7 +1563,8 @@ final class ArchitectureTest {
                     // (2026-12-17, the second audit of PR #323, M1: determineTargetTable and mainTableDefOf left this
                     // list. A landing with no table but the source is a gap of lite's view resolution in a mapping
                     // (RelOpTranslator.gap), the declared join's shape refused in phase F; a set with no main table
-                    // lite can name or infer is a gap, the sets legend-pure finds none for refused by the record)
+                    // lite can name or infer is a gap, the sets neither upstream finds a table for refused by the
+                    // record)
             java.util.Map.entry("com.legend.normalizer.MappingNormalizer$LegacyExpansion", java.util.Set.of(
                     // places a residue's model error at its mapping, as a strict build places it
                     "expand")),

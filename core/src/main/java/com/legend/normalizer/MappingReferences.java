@@ -53,7 +53,8 @@ import java.util.Set;
  * {@code ModelIntegrity}, in legend-engine's words); in a mapping, {@link MappingNormalizer#determineTargetTable}'s
  * landing with no table but the source is a gap of lite's view resolution, so the record's landing stops there and
  * the database's check answers (the second audit of PR #323, M1(a) and M3, 2026-12-17). A relational set with no main
- * table to name or infer, where legend-pure finds none either, is refused here in legend-pure's words.
+ * table to name or infer, where neither legend-engine nor legend-pure finds one, is refused here in legend-pure's
+ * words.
  */
 final class MappingReferences {
 
@@ -241,12 +242,13 @@ final class MappingReferences {
         }
         // the main table as written, or as the expansion infers it: the inference's own refusals (CompileKind
         // MAIN_TABLE_UNNAMED, MAIN_TABLE_DATABASES_INCONSISTENT); none to name or infer and no set to extend, where
-        // legend-pure finds no table either, is legend-pure's and legend-engine's refusal at compile (the second
-        // audit of PR #323, M1(b), 2026-12-17: until then the expansion's, at plan time where an XStore end needed
-        // it); otherwise a null is a gap of lite's inference the expansion stops at -- the names are checked still
+        // neither upstream finds a table, is legend-pure's and legend-engine's refusal at compile, in legend-pure's
+        // words (the second audit of PR #323, M1(b), and the third's M1, 2026-12-17: until then the expansion's, at
+        // plan time where an XStore end needed it); otherwise a null is a gap of lite's inference the expansion stops
+        // at -- the names are checked still
         LegacyMappingDefinition.TableReference main = rcm.mainTable() != null ? rcm.mainTable()
                 : MappingNormalizer.inferMainTable(rcm, model);
-        if (main == null && rcm.extendsSetId() == null && MappingNormalizer.upstreamFindsNoTable(rcm)) {
+        if (main == null && rcm.extendsSetId() == null && MappingNormalizer.upstreamsFindNoTable(rcm)) {
             throw new ModelException(LegendCompileException.Phase.NORMALIZE, CompileKind.MAIN_TABLE_UNNAMED,
                     List.of(com.legend.protocol.Protocol.splitFqn(rcm.className())[1], "[]"));
         }
