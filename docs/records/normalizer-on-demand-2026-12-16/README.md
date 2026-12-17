@@ -156,6 +156,36 @@ Each experiment is a one-line change to a build, never committed: answers checke
    | wasm compile text, 8 pairs | 1,410 ms | 771 ms (1.81 times; faster in 8 of 8) |
    | JVM compile, warm median | 348, 351 ms | 257, 248 ms |
 
+## The two new compile rules, against legend-engine (2026-12-17)
+
+Step 1 refuses two kinds of model `main` compiled: a join a database declares with one table and no `{target}`, none,
+or more than two; and a relational set with no main table to name or infer. After the third audit, each rule's shapes
+were run through legend-engine 4.145.0's compiler (`//tools/engine-runner:testable`) and lite's `Compiler.compileModel`,
+one model each ([probes/engine-check/](probes/engine-check/)): **18 of 18 verdicts match.** The join refusals are in the
+same words; the main-table refusals name the class (`'Person'`, legend-pure's words) where legend-engine names the set
+id (`'p'`), CompileKind's choice before this PR.
+
+| Probe | The shape (the rest of the model valid) | legend-engine | lite |
+|---|---|---|---|
+| `j01_no_table` | `Join Nothing(1 = 1)` | refused | refused |
+| `j02_three_tables` | a join over PERSON, FIRM and CITY | refused | refused |
+| `j03_default_schema` | `PERSON.ID = default.PERSON.FIRM_ID` | refused | refused |
+| `j04_function` | `equal(PERSON.FIRM_ID, FIRM.ID)` | compiles | compiles |
+| `j05_one_table` | `PERSON.ID = PERSON.FIRM_ID` | refused | refused |
+| `j06_target` | `PERSON.ID = {target}.FIRM_ID` | compiles | compiles |
+| `mt01_empty` | a set with no property mapping | refused | refused |
+| `mt02_inline_only` | only `firm() Inline[f]` | refused | refused |
+| `mt03_embedded_cols` | only an embedded block reading PERSON | compiles | compiles |
+| `mt04_literal_only` | only `name: 'x'` | refused | refused |
+| `mt05_pk_and_join` | `~primaryKey` on PERSON, and a join | refused | refused |
+| `mt06_groupby_join` | `~groupBy` on PERSON, and a join | refused | refused |
+| `mt07_extends` | extends a set with a main table; its own, a join | compiles | compiles |
+| `mt08_otherwise` | an embedded block reading PERSON, otherwise a join | compiles | compiles |
+| `mt09_local_only` | only a local property reading PERSON | compiles | compiles |
+| `mt10_enum_column` | only an enumerated column | compiles | compiles |
+| `mt11_join_terminal` | only `name: @PersonFirm \| FIRM.LEGAL` | refused | refused |
+| `mt12_only_joins` | only a join | refused | refused |
+
 ## Where each mapping error is raised: the probes
 
 The [probes](probes/) are a two-class model, one error planted in each. The lite columns come from NormBench's `probe`
