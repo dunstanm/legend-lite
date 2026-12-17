@@ -84,6 +84,15 @@ final class DeclaredCoercions {
         if (name == null) {
             return null;
         }
+        // a user-declared primitive (Primitive w::ExtendedString extends String) converts as the platform primitive
+        // it is based on, the type-checker's reading of it (ModelBuilder.findPrimitiveExtension, which chases an
+        // extension of an extension): legend-pure's core_relational test model maps an INT column to one
+        // (Interaction_ExtendedPrimitives.id), and until 2026-12-17 lite refused it, the column uncast (PR #332's
+        // second audit, S1)
+        java.util.Optional<com.legend.compiler.element.type.Type.Primitive> base = model.findPrimitiveExtension(name);
+        if (base.isPresent()) {
+            return base.get().typeName();
+        }
         if (!name.contains("::") && model.knowledge().hierarchyClass(name).isEmpty()) {
             return name;
         }

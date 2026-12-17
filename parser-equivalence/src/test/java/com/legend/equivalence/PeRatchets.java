@@ -84,7 +84,12 @@ public final class PeRatchets {
             "own_corpus.rejected:src/test/java/com/legend/normalizer/MappingRecordTest.java 1 -> 2 (2026-12-17, PR #323,"
                     + " the second audit's M1(b)): a second model template, whose set's body is a %s the test fills per"
                     + " case, which the reference parser cannot read; the file's new view model matches"
-                    + " (own_corpus.matched 6 -> 9)");
+                    + " (own_corpus.matched 6 -> 9)",
+            "own_corpus.rejected:src/test/java/com/legend/normalizer/Step2FidelityTest.java 0 -> 1 (2026-12-17, the"
+                    + " normalizer on demand's step 2 fidelity, a new test file): its model declaring a user primitive"
+                    + " (`Primitive w::ExtendedString extends String`), legend-pure's grammar, which legend-engine's model"
+                    + " grammar refuses (\"Unexpected token 'Primitive'\", the engine runner, 2026-12-17); its other"
+                    + " models match (own_corpus.matched 4)");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

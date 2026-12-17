@@ -75,6 +75,18 @@ final class MappingValidation {
                     List.of(dupIds.get(0).substring(0, dupIds.get(0).indexOf(" (")), md.qualifiedName()),
                     md.qualifiedName());
         }
+        // an enumeration mapping names an enumeration the model or the platform declares, the typer's two places for
+        // an enumeration (the model's, then the native catalog's): legend-engine refuses one that does not when it
+        // compiles the mapping, used or not ("Can't find enumeration 'w::NoSuchEnum'"); lite let it through until
+        // step 2's fidelity, 2026-12-17 (research R2's reference probe enum-type). The mapping's own error, so thrown
+        // in both builds, as the duplicate ids above
+        for (com.legend.model.EnumerationMapping em : md.enumerationMappings()) {
+            if (model.findEnum(em.enumName()).isEmpty()
+                    && com.legend.builtin.Pure.findNativeEnum(em.enumName()).isEmpty()) {
+                throw new ModelException(LegendCompileException.Phase.MODEL, com.legend.error.CompileKind.MISSING,
+                        List.of("enumeration", em.enumName()), md.qualifiedName());
+            }
+        }
         Map<String, ModelException> invalid = new LinkedHashMap<>();
         List<ModelException> inOrder = new ArrayList<>();
         for (ClassMapping cm : md.classMappings()) {
