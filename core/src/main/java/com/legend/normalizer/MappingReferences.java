@@ -45,11 +45,12 @@ import java.util.Set;
  * <p>Two kinds of check. A NAME is checked where the census found the expansion looking it up (a join, every join of
  * an association mapping's lines, a filter, an enumeration mapping, a class, a set id, a table, a column, the columns
  * of {@code ~groupBy} and {@code ~primaryKey} and a navigation's terminal among them), and where only typing the
- * class function found it (a written {@code ~mainTable}'s database and relation, an M2M set's {@code ~src} class:
- * step 2b, 2026-12-17, which stops that typing on the compile route): legend-engine's compiler binds every one. The
- * names are checked, not bound: the expansion looks each up again, with the same lookup, and meets nothing the record
- * let through (the design's "bound once, read by both" is not step 1's: brought to the user by the audit of PR #323,
- * 2026-12-17). A SHAPE is checked where the expansion would meet it, stopping where the expansion stops at a gap of
+ * class function found it (a written {@code ~mainTable}'s database and relation: step 2b, 2026-12-17, which stops that
+ * typing on the compile route): legend-engine's compiler binds every one. An M2M set's {@code ~src} is a type in the
+ * user's code, resolved by the typer as {@code $src}'s type, platform types included (the first audit of PR #332,
+ * M1): step 2b types that code in place. The names are checked, not bound: the expansion looks each up again, with
+ * the same lookup, and meets nothing the record let through (the design's "bound once, read by both" is not step 1's:
+ * brought to the user by the audit of PR #323, 2026-12-17). A SHAPE is checked where the expansion would meet it, stopping where the expansion stops at a gap of
  * lite's ({@code NotImplementedException}) first. A join that names one table and no {@code {target}}, none, or more
  * than two is the database's error, refused when the database is checked (phase F, {@code ModelIntegrity}, in
  * legend-engine's words); in a mapping, {@link MappingNormalizer#determineTargetTable}'s landing with no table but
@@ -315,13 +316,6 @@ final class MappingReferences {
     private static void m2m(ClassMapping.Pure pcm, ResolvedMapping md, ModelBuilder model, Set<String> mapped) {
         if (pcm.sourceClass() == null) {
             return;
-        }
-        // the ~src class, $src's type in every binding: legend-engine refuses a name nothing declares when it compiles
-        // the mapping ("Can't find type"), where until step 2b only typing the class function found it, on the compile
-        // route alone (research R2, 2026-12-17: the reference probe m2m-src-class). A name the model declares as
-        // something else is not this check's: the typer answers it, as before.
-        if (model.knowledge().classDef(pcm.sourceClass()).isEmpty() && !model.hasElement(pcm.sourceClass())) {
-            throw unknown("type", pcm.sourceClass());
         }
         ClassDefinition tgt = MissProbe.knownMiss(model.knowledge().hierarchyClass(pcm.className()));
         for (ClassMapping.Pure.PropertyBinding pb : pcm.propertyBindings()) {

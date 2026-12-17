@@ -5,19 +5,24 @@
 
 ## The order
 
-1. **The record refuses four more names** legend-engine refuses when it compiles a mapping, which only typing the
-   generated class functions found, on the compile route alone: a `~mainTable`'s database, its table or view, and an
-   M2M set's `~src` class (PR #332).
-2. **The check in place (2b).** The compile route stops expanding mappings and typing their class functions. It still
-   types an M2M set's class function (its code is the user's, and every M2M probe answers as today) and checks that a
-   store filter's condition is Boolean (legend-engine refuses one that is not). Of the six relational shapes below, the
-   five lite knows are wrong stay compile errors, checked in place; a function lite does not know is refused at use.
-   Typed in place, an M2M passthrough compiles (register: m2m-passthrough-refused-at-build).
+1. **The record refuses three more names** legend-engine refuses when it compiles a mapping, which only typing the
+   generated class functions found, on the compile route alone: a `~mainTable`'s database, and its table or view
+   (PR #332). The research's fourth, an M2M set's unknown `~src` class, stays the typer's: `~src` is `$src`'s type in
+   the user's code, and the typer resolves it as legend-engine does, platform types included (`Any`, `Pair`), where a
+   check by class and element did not (the first audit of PR #332, M1).
+2. **The check in place (2b).** The compile route stops expanding mappings and typing their class functions, and
+   writes none. It types the user's code where it is written: an M2M set's code against its `~src` type (the prototype
+   the research measured typed the M2M sets' class functions, expanding them, as a stand-in; every M2M probe must
+   answer as it did, an unknown `~src` included), a store filter's condition (Boolean, as legend-engine refuses one
+   that is not), and the relational shapes below: the five lite knows are wrong stay compile errors; a function lite
+   does not know is refused at use; a refusal at use lands on its property. Typed in place, an M2M passthrough compiles
+   (register: m2m-passthrough-refused-at-build).
 3. **Fidelity:** the three differences the one-name probes found against legend-engine (an enumeration mapping of an
    undeclared enumeration, which legend-engine refuses and lite lets through; a union naming a member set no mapping
    has, which legend-engine refuses with "Can't find class mapping 'p1' in mapping 'w::M'" and lite drops; an `Inline`
-   set id no set has, which legend-engine compiles and lite refuses), each settled with upstream's answer read, any
-   answer that moves brought to the user.
+   set id no set has, which legend-engine compiles and lite refuses), and one the first audit of PR #332 found (a bare
+   `~mainTable` name found only in a schema other than the default: lite looks in every schema, legend-engine only in
+   the default one), each settled with upstream's answer read, any answer that moves brought to the user.
 4. **Binding once:** each name resolved once, for the check and the expansion to read, with a refused set's refusal
    landing on the property that uses it, at use.
 
@@ -47,8 +52,10 @@ absence, which changes what lookups and queries resolve to, and its two audits f
 - **R4, tolerant builds in practice:** legend-engine's core_relational world (771 mappings) builds in 4.5 s with no
   crash; 72 mappings carry refusals, all lite's own gaps; the walled include PR #331 handled never occurs.
 - **R5:** no test in lite's suites expects a relational type error at compile. In legend-engine's corpus, typing the
-  class functions finds 15 failing bodies: 8 lite's own synthesis, `transpose` (a function lite lacks), 2 in a union
-  lite writes, 1 Integer column mapped to a String property, 3 M2M; none is one of the six.
+  class functions finds 15 failing bodies (typed in the pure edition, as the census types): 8 lite's own synthesis,
+  `transpose` (a function lite lacks), 2 in a union lite writes, 1 Integer column mapped to a String property
+  (`simpleRelationalMapping`'s `Interaction_ExtendedPrimitives.id`; a column, not a formula: the plain column of
+  RESULTS.md's r01 compiles in lite's edition, with a cast), 3 M2M; none is one of the six.
 
 ## The relational question
 

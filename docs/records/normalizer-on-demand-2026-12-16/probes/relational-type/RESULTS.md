@@ -1,7 +1,7 @@
 # The six relational shapes: legend-engine and lite, run 2026-12-17
 
-Each probe is a whole model (the class `w::Person`, with `name: String[1]` and `age: Integer[0..1]`, a `Firm` through
-an association) with services whose test suites run a query over two rows (`PERSON`: `1,x,1,10` and `2,y,30,10`).
+Each probe is a whole model (the class `w::Person`, with `name: String[1]`, `age: Integer[0..1]` and `kind: w::Kind[0..1]`,
+a `Firm` through an association, an enumeration mapping of `w::Kind`) with services whose test suites run a query over two rows (`PERSON`: `1,x,1,10` and `2,y,30,10`).
 
 - legend-engine 4.145.0: `bazel-bin/tools/engine-runner/testable <probe> --testable=<service> --dump=<dir>`.
 - lite, `main` at `1fa8e0fb`: the compile route (`Compiler.compileFailures`, edition lite), and each query planned to

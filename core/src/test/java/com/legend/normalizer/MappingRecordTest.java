@@ -229,32 +229,34 @@ class MappingRecordTest {
     }
 
     @Test
-    @DisplayName("an M2M set's ~src naming a class nothing declares: strict rejects, module poisons the set")
-    void unknownM2mSourceClass() {
-        // research R2's reference probe m2m-src-class (2026-12-17): legend-engine 4.145.0 refuses it when it compiles
-        // the mapping ("Can't find type 'w::NoSuchClass'"); until step 2b only typing the class function found it
+    @DisplayName("an M2M set's ~src is the typer's: an unknown class is refused on the compile route, platform types compile")
+    void m2mSourceClassIsTheTypers() {
+        // ~src is $src's type in the user's code, resolved as the typer resolves any type, platform types included:
+        // legend-engine's ClassMappingFirstPassBuilder resolves it with context.resolveType, which falls back to the
+        // Pure system graph (the first audit of PR #332, M1: a record check by class and element missed Any and Pair,
+        // which main and legend-engine compile). Today typing the class function refuses an unknown one on the compile
+        // route; step 2b types the set's code in place (docs/records/normalizer-on-demand-2026-12-16/STEP2.md)
         String text = """
                 Class w::Src { name: String[1]; }
                 Class w::Tgt { name: String[1]; }
-                Class w::Other { name: String[1]; }
-                Enum w::Kind { A }
                 ###Mapping
                 Mapping w::M (
                   *w::Tgt : Pure { ~src w::NoSuchClass name: 'x' }
-                  *w::Other : Pure { ~src w::Src name: $src.name }
                 )
                 """;
-        ModelException strict = assertThrows(ModelException.class, () -> Compiler.compileModel(text));
-        assertEquals(LegendCompileException.Phase.MODEL, strict.phase());
-        assertTrue(strict.getMessage().contains("Can't find type 'w::NoSuchClass'"), strict.getMessage());
-        assertEquals("w::M", strict.element());
-        Compiler.BuiltModule module = module(text);
-        String poison = module.context().mappingPoison("w::M", "w::Tgt").orElseThrow();
-        assertTrue(poison.contains("Can't find type 'w::NoSuchClass'"), poison);
-        assertTrue(module.context().mappingPoison("w::M", "w::Other").isEmpty());
-        // a declared class compiles; a name the model declares as something else is the typer's, as on main
-        Compiler.compileModel(text.replace("~src w::NoSuchClass", "~src w::Src"));
-        Compiler.compileModel(text.replace("~src w::NoSuchClass", "~src w::Kind"));
+        Compiler.compileModel(text);
+        List<RuntimeException> failures = Compiler.compileFailures(text,
+                com.legend.compiler.spec.edition.Edition.LITE);
+        assertEquals(1, failures.size(), failures.toString());
+        assertTrue(String.valueOf(failures.get(0).getMessage()).contains("w::NoSuchClass"),
+                failures.get(0).getMessage());
+        for (String platform : List.of("meta::pure::metamodel::type::Any", "Any",
+                "meta::pure::functions::collection::Pair", "w::Src")) {
+            String model = text.replace("~src w::NoSuchClass", "~src " + platform);
+            Compiler.compileModel(model);
+            assertEquals(List.of(), Compiler.compileFailures(model, com.legend.compiler.spec.edition.Edition.LITE),
+                    platform);
+        }
     }
 
     @Test

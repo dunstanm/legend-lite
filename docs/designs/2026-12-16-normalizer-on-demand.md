@@ -167,18 +167,23 @@ amendment.
 [STEP2.md](../records/normalizer-on-demand-2026-12-16/STEP2.md)). It replaces "binding once is step 2's first part":
 PR #331, which built binding's first half, refused a broken include by leaving it out, a refusal became an absence,
 and was closed unmerged. Step 2, in order:
-1. **The record refuses four more names** legend-engine refuses when it compiles a mapping, which only typing the
-   class functions found: a `~mainTable`'s database, its table or view, and an M2M set's `~src` class (PR #332).
-2. **The check in place.** The compile route stops expanding mappings and typing their class functions; it still types
-   an M2M set's class function, and checks that a store filter's condition is Boolean, as legend-engine does.
+1. **The record refuses three more names** legend-engine refuses when it compiles a mapping, which only typing the
+   class functions found: a `~mainTable`'s database, and its table or view (PR #332).
+2. **The check in place.** The compile route stops expanding mappings and typing their class functions, and writes
+   none; it types the user's code where it is written: an M2M set's code against its `~src` type (an unknown `~src` is
+   the typer's to refuse, as it resolves `$src`'s type, platform types included), a store filter's condition (it must
+   be Boolean, as legend-engine refuses one that is not), and the relational shapes below. The prototype the research
+   measured typed the M2M sets' class functions (expanding them) as a stand-in; the check in place answers its M2M
+   probes as it did.
 3. **Fidelity:** the three differences the one-name probes found against legend-engine, each settled with upstream's
    answer read, any answer that moves brought to the user.
 4. **Binding once,** with a refused set's refusal landing on the property that uses it, at use: thrown when the set's
-   class function is written, it refuses every query on the class.
+   class function is written, it refuses every query on the class. (A type refusal at use lands on its property in
+   step 2: the ruling below.)
 
 **The stricter relational type checks** ("What it will not do"), the user, 2026-12-17: "Agree with six as recommended".
 Of the six shapes the probes found, which legend-engine compiles and then answers a query on with a wrong-typed value
 or a failure: the five lite knows are wrong (an Integer, Boolean or mixed-type formula for a String property, a
 class-typed property mapped to a column, a primitive property mapped to a join) stay compile errors, checked in place;
-a function lite does not know is refused at use, as not supported, since it may be one lite lacks (register:
-relational-mapping-type-at-compile).
+a function lite does not know is refused at use, as not supported, since it may be one lite lacks; a refusal at use
+lands on its property, so a query not using it answers (register: relational-mapping-type-at-compile).
