@@ -236,7 +236,8 @@ mode. The legend-engine column comes from 4.145.0's compile through the engine r
 
 Step 1 is the record (every reference and structure check of the census, in phase E's pre-pass, on every route) and
 the expansion on demand (a legacy mapping's binding table and functions written at the first lookup that needs them).
-The compile route still expands every mapping and types every body; step 2 checks the mappings' code in place instead.
+The compile route still expands every mapping and types every body; step 2 checks the mappings' code in place instead
+(its plan and the research behind it: [STEP2.md](STEP2.md)).
 
 **Same answers.** The five routes answer the benchmark model byte for byte as `main` (`381bd615`, PMCD reader #322
 included) does. Counted with a temporary print in the index (never committed): `lambdaReturnType` and

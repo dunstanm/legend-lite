@@ -162,3 +162,23 @@ amendment.
   nor legend-pure finds one, is refused by the record in legend-pure's words, as both refuse it; a join landing that
   only lite's view resolution leaves empty is a gap.
 - **An error placed at the join it names,** not at its database, is the typer's error frames' work (PR #325).
+
+**2026-12-17, the user: "Yes to everything except the relation one"** (after the research phase, measured:
+[STEP2.md](../records/normalizer-on-demand-2026-12-16/STEP2.md)). It replaces "binding once is step 2's first part":
+PR #331, which built binding's first half, refused a broken include by leaving it out, a refusal became an absence,
+and was closed unmerged. Step 2, in order:
+1. **The record refuses four more names** legend-engine refuses when it compiles a mapping, which only typing the
+   class functions found: a `~mainTable`'s database, its table or view, and an M2M set's `~src` class (PR #332).
+2. **The check in place.** The compile route stops expanding mappings and typing their class functions; it still types
+   an M2M set's class function, and checks that a store filter's condition is Boolean, as legend-engine does.
+3. **Fidelity:** the three differences the one-name probes found against legend-engine, each settled with upstream's
+   answer read, any answer that moves brought to the user.
+4. **Binding once,** with a refused set's refusal landing on the property that uses it, at use: thrown when the set's
+   class function is written, it refuses every query on the class.
+
+**The stricter relational type checks** ("What it will not do"), the user, 2026-12-17: "Agree with six as recommended".
+Of the six shapes the probes found, which legend-engine compiles and then answers a query on with a wrong-typed value
+or a failure: the five lite knows are wrong (an Integer, Boolean or mixed-type formula for a String property, a
+class-typed property mapped to a column, a primitive property mapped to a join) stay compile errors, checked in place;
+a function lite does not know is refused at use, as not supported, since it may be one lite lacks (register:
+relational-mapping-type-at-compile).
