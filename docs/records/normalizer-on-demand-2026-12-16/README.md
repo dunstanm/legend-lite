@@ -158,8 +158,10 @@ Each experiment is a one-line change to a build, never committed: answers checke
 
 ## The two new compile rules, against legend-engine (2026-12-17)
 
-Step 1 refuses two kinds of model `main` compiled: a join a database declares with one table and no `{target}`, none,
-or more than two; and a relational set with no main table to name or infer. After the third audit, each rule's shapes
+Step 1 refuses two kinds of model `main` mostly compiled: a join a database declares with one table and no `{target}`,
+none, or more than two (`main` refused one a mapping used, at compile); and a relational set with no main table to name
+or infer where neither upstream finds one (`main` refused it at compile where an XStore end needed it). After the third
+audit, each rule's shapes
 were run through legend-engine 4.145.0's compiler (`//tools/engine-runner:testable`) and lite's `Compiler.compileModel`,
 one model each ([probes/engine-check/](probes/engine-check/)): **18 of 18 verdicts match.** The join refusals are in the
 same words; the main-table refusals name the class (`'Person'`, legend-pure's words) where legend-engine names the set
@@ -256,9 +258,11 @@ step 1 is faster), and "faster" the pairs step 1 won, so it can differ from the 
 
 A module's place costs a few percent: jsonToGrammar, which no change of step 1 reaches, reads 0.99 in Chrome with the
 two modules swapped (163 against 162 ms), so the second module's place, step 1's here, reads a little slow. The audits'
-fixes (the database's join check in phase F, the record's further checks) cost the type routes 2 to 2.5% by the
-pairs' median ratio, 0.98 each (Node, step 1 before them against after, 10 pairs; the medians 309 against 310 ms and
-306 against 323 ms). Before them, at `4f8338ab`, Node gave 559 against 359 ms and 590 against 377 ms on a slower
+fixes (the database's join check in phase F, the record's further checks) cost the type routes 1.9% and 2.4% by the
+pairs' median ratio (Node, step 1 before them against after, 10 pairs, `paired.mjs` over the modules of `4f8338ab` and
+`9eae5fb0`: lambdaReturnType 309 against 310 ms, the pairs 0.981, after faster in 4 of 10; lambdaRelationType 306
+against 323 ms, the pairs 0.976, after faster in 3 of 10; each run's summary line:
+[results/step1-final-timings.txt](results/step1-final-timings.txt)). Before them, at `4f8338ab`, Node gave 559 against 359 ms and 590 against 377 ms on a slower
 container.
 
 **JVM,** at `4f8338ab`, before the audits' fixes, warm medians of two processes each, alternating A B B A (the fastest

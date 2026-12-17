@@ -153,7 +153,7 @@ class MappingRecordTest {
     }
 
     @Test
-    @DisplayName("a set with no main table to name or infer is legend-pure's refusal at compile")
+    @DisplayName("a set with no main table to name or infer: refused at compile where both upstreams refuse it, else a gap")
     void aSetWithNoMainTable() {
         // the second audit of PR #323, M1(b): legend-pure (RelationalInstanceSetImplementationProcessor) and
         // legend-engine (RelationalCompilerExtension) refuse it when they compile the mapping; main compiled it and
@@ -188,8 +188,13 @@ class MappingRecordTest {
         // a column an enumerated expression reads directly: legend-engine counts it and compiles the model (the third
         // audit of PR #323, M1, run on the engine), where legend-pure's reading clears it at the navigation; lite's
         // inference does not read it, so the set is a gap of lite's, as on main, and nothing is refused
-        Compiler.compileModel(text.formatted("kind: EnumerationMapping KM: concat([w::DB] PERSON.NAME, [w::DB]"
-                + " @PersonFirm | FIRM.LEGAL)"));
+        String gap = text.formatted("kind: EnumerationMapping KM: concat([w::DB] PERSON.NAME, [w::DB]"
+                + " @PersonFirm | FIRM.LEGAL)");
+        Compiler.compileModel(gap);
+        // and the set is refused when a query reads the class (the fourth audit of PR #323, nit 3)
+        String poison = module(gap).context().mappingPoison("w::M", "w::Person").orElseThrow();
+        assertTrue(poison.contains("Relational mapping without ~mainTable, sourceUrl, or an inferable column binding"),
+                poison);
     }
 
     @Test
