@@ -80,7 +80,11 @@ public final class PeRatchets {
                     + " other 6 models match (own_corpus.matched 6)",
             "own_corpus.rejected:src/test/java/com/legend/compiler/element/JoinShapeTest.java 0 -> 1 (2026-12-17, PR"
                     + " #323, the audit's M1, a new test file): its database template, whose join is a %s the test fills"
-                    + " per case, which the reference parser cannot read; it has no other element");
+                    + " per case, which the reference parser cannot read; it has no other element",
+            "own_corpus.rejected:src/test/java/com/legend/normalizer/MappingRecordTest.java 1 -> 2 (2026-12-17, PR #323,"
+                    + " the second audit's M1(b)): a second model template, whose set's body is a %s the test fills per"
+                    + " case, which the reference parser cannot read; the file's new view model matches"
+                    + " (own_corpus.matched 6 -> 9)");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {
