@@ -80,6 +80,9 @@ by per-end injection", which is a bug, not a model error.
 ## Found in step 1, beyond the census
 
 - Into the record:
+  - every join of an association mapping's every line (legend-engine binds each one; the predicate reads the first
+    line's alone), and the columns of `~groupBy`, `~primaryKey` and a navigation's terminal (the audit of PR #323, M2
+    and M3: they were checked only by typing the class function, or, a primary key's, never);
   - an M2M binding naming no property of its class (`M2mRouteGuards.m2mBindingKey`), a name check;
   - an undeclared association on an XStore or ModelJoin association mapping. It fell through the kind dispatch to
     "Association mapping kind Cross/ModelJoin not supported" (`AssociationSynthesis` 404-412). The record refuses it for
@@ -92,14 +95,17 @@ by per-end injection", which is a bug, not a model error.
   `m2m-unmapped-target.pure`). Telling the two apart needs the value's type, which step 2 checks in place; until then
   the record refuses both, as `main` did. Register row `m2m-passthrough-refused-at-build` records the difference (the
   user, 2026-12-16).
-- Still model errors raised inside the expansion: the record cannot compute their input without copying the
-  expansion's own walk.
-  - `MappingNormalizer.determineTargetTable`: a join with no table but its source and no `{target}`. The record checks
-    a set's unrouted chains through tables only, with the same helper on the same inputs. The expansion alone lands a
-    hop through a view, a routed property's chains (`JoinChainEmission.routeList`, `UnionSynthesis.inboundArmSteps`)
-    and an association's predicate (`AssociationSynthesis.buildAssocPredicateBody`).
-  - `MappingNormalizer.mainTableDefOf`, "No ~mainTable for class": an XStore or ModelJoin end whose Relational set has
-    no main table to name or infer (`XStorePureEnds.xstoreEndOf` through `ViewRelation.mainSourceRef`).
+- Still model errors raised inside the expansion, none of them met by a strict build (the audit of PR #323's M1,
+  2026-12-17, closed what a strict build could meet):
+  - `MappingNormalizer.determineTargetTable`: a join with no table but its source and no `{target}`. Such a join is the
+    database's error, as legend-engine has it (`HelperRelationalBuilder.processDatabaseJoinSecondPass`): every join
+    that names one table and no `{target}`, none, or more than two is refused when the database is checked
+    (`ModelIntegrity.checkJoinTables`, phase F), used or not, before a strict build expands anything. Only a tolerant
+    build's eager expansion meets the site, as before.
+  - `MappingNormalizer.mainTableDefOf`, "No ~mainTable for class": `JoinChainEmission.plainClassViewCond` catches it as
+    control flow (an unmapped target ends a view's route). An XStore or ModelJoin end never meets it in a strict build:
+    the record names or infers the main table of every relational set (`inferMainTable`), and an end's sets are the
+    include closure's (`ResolvedMapping.relationalSets`).
   - `ModelBuilder.viewMainTable`: a join condition naming a malformed view, in a tolerant build. A strict build stops at
     the view's lift first.
   - A walled view's error, rethrown by `LiftedViews.body` when a set reads the view, in a tolerant build.

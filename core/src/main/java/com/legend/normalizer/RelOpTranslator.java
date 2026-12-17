@@ -105,11 +105,19 @@ final class RelOpTranslator {
         }
     }
 
-    static void collectTablesIn(RelationalOperation op, Set<String> sink) {
+    /** A shape lite cannot translate: in a mapping's expansion a gap of lite's, refused when a query needs the
+     *  mapping (the normalizer on demand, 2026-12-16; register S1); in the view lift (E.5), which runs on every route,
+     *  the model error it was before. */
+    static RuntimeException gap(boolean inMapping, String reason) {
+        return inMapping ? new NotImplementedException(reason)
+                : new ModelException(LegendCompileException.Phase.NORMALIZE, reason);
+    }
+
+    static void collectTablesIn(RelationalOperation op, Set<String> sink, boolean inMapping) {
         if (op.navigatesJoin()) {
-            // a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16)
-            throw new NotImplementedException(
-                    "JoinNavigation inside expression");
+            // in a mapping, a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16); the
+            // view lift (E.5), which runs on every route, keeps its model error
+            throw gap(inMapping, "JoinNavigation inside expression");
         }
         sink.addAll(op.tables());
     }
@@ -119,7 +127,7 @@ final class RelOpTranslator {
                                                 String defaultTable, PipelineView pipeline) {
         ValueSpecification base = tableScope.get(table);
         if (base == null && pipeline.ambiguousTables().contains(table)) {
-            throw ambiguousTableRef(table, column);
+            throw ambiguousTableRef(table, column, pipeline);
         }
         if (base == null) base = tableScope.get(defaultTable);
         if (base == null) {
@@ -189,7 +197,7 @@ final class RelOpTranslator {
     /** The SQL type name in {@code extractFromSemiStructured}'s third
      *  argument, as the pure primitive it extracts to (the engine's own
      *  tests spell 'VARCHAR'/'INTEGER'/...). */
-    private static String pureTypeFor(String sqlType) {
+    private static String pureTypeFor(String sqlType, PipelineView pipeline) {
         return switch (sqlType.toUpperCase(java.util.Locale.ROOT)) {
             // the engine's own list (dbExtension.pure,
             // processExtractFromSemiStructured: BOOLEAN, CHAR, VARCHAR,
@@ -207,8 +215,9 @@ final class RelOpTranslator {
             case "TIMESTAMP", "DATETIME" -> "DateTime";
             // SEMISTRUCTURED (a sub-document, not a scalar) and the engine's
             // trailing [] array suffix have no scalar pure type here: LOUD,
-            // never guessed (a gap of lite's, refused when a query needs it: the normalizer on demand, 2026-12-16)
-            default -> throw new NotImplementedException(
+            // never guessed (in a mapping, a gap of lite's, refused when a query needs it: the normalizer on demand,
+            // 2026-12-16; the view lift keeps its model error)
+            default -> throw gap(pipeline.expandsMapping(),
                     "Unsupported SQL type '" + sqlType
                             + "' in extractFromSemiStructured (the engine's scalar list is"
                             + " BOOLEAN, CHAR, VARCHAR, STRING, INTEGER, DECIMAL, FLOAT,"
@@ -223,9 +232,10 @@ final class RelOpTranslator {
      * table name, which cannot pick between two sub-rows of the same table.
      * Fail loudly with guidance rather than resolve to an arbitrary sub-row.
      */
-    private static NotImplementedException ambiguousTableRef(String table, String column) {
-        // a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16)
-        return new NotImplementedException(
+    private static RuntimeException ambiguousTableRef(String table, String column, PipelineView pipeline) {
+        // in a mapping, a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16); the view
+        // lift keeps its model error
+        return gap(pipeline.expandsMapping(),
                 "Ambiguous column reference '" + table + "." + column + "': the join "
               + "chain reaches table '" + table + "' through more than one path, so a "
               + "bare column reference cannot identify which sub-row is meant. Pin the "
@@ -245,7 +255,7 @@ final class RelOpTranslator {
                 String refTable = MappingNormalizer.canonicalTable(ref.table());
                 ValueSpecification path = tableScope.get(refTable);
                 if (path == null && pipeline.ambiguousTables().contains(refTable)) {
-                    throw ambiguousTableRef(refTable, ref.column());
+                    throw ambiguousTableRef(refTable, ref.column(), pipeline);
                 }
                 if (path == null) {
                     // an expression reading a table it never joins: legend-engine compiles such a mapping, so in a
@@ -268,7 +278,7 @@ final class RelOpTranslator {
                 }
                 yield new AppliedProperty(targetVarOrNull, tref.column());
             }
-            case RelationalOperation.Literal lit -> literalToValueSpec(lit.value());
+            case RelationalOperation.Literal lit -> literalToValueSpec(lit.value(), pipeline);
             case RelationalOperation.FunctionCall call
                     when dyna(call) instanceof DynaFn hashed && DYNA_HASH_TYPES.containsKey(hashed) ->
                     // SQL-lane operand: optional column reads null-
@@ -463,7 +473,7 @@ final class RelOpTranslator {
                                     translate(call.args().get(1), tableScope, targetVarOrNull,
                                             rowBindOrNull, pipeline))),
                             new TypeAnnotation.Named(
-                                    new TypeExpression.NameRef(pureTypeFor(sqlType)))));
+                                    new TypeExpression.NameRef(pureTypeFor(sqlType, pipeline)))));
             // Dynafunction spellings with no same-named pure native:
             // isNull/isNotNull ARE isEmpty/isNotEmpty on [0..1] values;
             // group(x) is parenthesization; if's branches must be THUNKS
@@ -652,8 +662,9 @@ final class RelOpTranslator {
             @com.legend.base.Nullable Variable rowBindOrNull,
             PipelineView pipeline) {
         if (rowBindOrNull == null || !pipeline.hasSlots()) {
-            // a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16)
-            throw new NotImplementedException(
+            // in a mapping, a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16); the
+            // view lift keeps its model error
+            throw gap(pipeline.expandsMapping(),
                     "Nested JoinNavigation in scope without pipeline; "
                   + "JoinNav inside association predicates or join "
                   + "conditions is not supported.");
@@ -707,14 +718,15 @@ final class RelOpTranslator {
         };
     }
 
-    static ValueSpecification literalToValueSpec(Object value) {
+    static ValueSpecification literalToValueSpec(Object value, PipelineView pipeline) {
         if (value instanceof String s)  return new CString(s);
         if (value instanceof Long l)    return new CInteger(l);
         if (value instanceof Integer i) return new CInteger((long) i);
         if (value instanceof Double d)  return new CFloat(d);
         if (value instanceof Boolean b) return new CBoolean(b);
-        // a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16)
-        throw new NotImplementedException("Unsupported literal type: "
+        // in a mapping, a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16); the view
+        // lift keeps its model error
+        throw gap(pipeline.expandsMapping(), "Unsupported literal type: "
                 + (value == null ? "null" : value.getClass().getName()));
     }
 

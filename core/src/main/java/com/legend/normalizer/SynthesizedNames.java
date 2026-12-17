@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -34,11 +35,16 @@ import java.util.Set;
  */
 final class SynthesizedNames {
 
-    private final ParsedModel parsed;
+    /** The parts of the parsed model it reads: each element's import scope, and the elements, whose names make the
+     *  universe. Not the parsed model itself, whose source text a held model would keep alive for as long as a
+     *  mapping's expansion waits (the audit of PR #323, its nit). */
+    private final Map<String, ImportScope> elementImports;
+    private final List<PackageableElement> elements;
     private @com.legend.base.Nullable NameUniverse universe;
 
     SynthesizedNames(ParsedModel parsed) {
-        this.parsed = parsed;
+        this.elementImports = parsed.elementImports();
+        this.elements = parsed.elements();
     }
 
     /** {@code functions} with every body resolved under its owner's imports, as the owner's own text was. */
@@ -57,7 +63,7 @@ final class SynthesizedNames {
     FunctionDefinition resolve(FunctionDefinition fd) {
         FunctionDefinition.Synthesized from = java.util.Objects.requireNonNull(fd.synthesizedFrom(),
                 "E.6 resolves what phase E synthesized");
-        ImportScope scope = parsed.elementImports().getOrDefault(from.ownerFqn(), NONE);
+        ImportScope scope = elementImports.getOrDefault(from.ownerFqn(), NONE);
         NameUniverse names = universe();
         List<ValueSpecification> body = new ArrayList<>(fd.body().size());
         boolean changed = false;
@@ -76,7 +82,7 @@ final class SynthesizedNames {
         NameUniverse u = universe;
         if (u == null) {
             Set<String> names = new HashSet<>();
-            for (PackageableElement e : parsed.elements()) {
+            for (PackageableElement e : elements) {
                 names.add(e.qualifiedName());
             }
             u = NameUniverse.union(NameResolver.platformUniverse(),

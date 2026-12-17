@@ -554,6 +554,7 @@ final class ModelIntegrity {
         }
         for (var j : db.joins()) {
             checkStoreRefs(db, model, j.operation(), "join '" + j.name() + "'");
+            checkJoinTables(db, j);
         }
         for (var f : db.filters()) {
             checkStoreRefs(db, model, f.condition(), "filter '" + f.name() + "'");
@@ -564,6 +565,29 @@ final class ModelIntegrity {
         }
         for (var td : db.tables()) {
             checkMilestoningColumnTypes(db, td);
+        }
+    }
+
+    /**
+     * A join's condition names one table or two (legend-engine's rule when it compiles a database:
+     * HelperRelationalBuilder.processDatabaseJoinSecondPass, at the pin): none is refused, more than two is refused, and
+     * one only as a directed self join, its other side written {@code {target}}. Every join a database declares, whether
+     * a mapping uses it or not (the normalizer on demand, 2026-12-16, the user: "that is a user error so should be
+     * compile error"): a mapping's expansion, which runs when a query first needs the mapping, never meets one.
+     */
+    private static void checkJoinTables(com.legend.model.DatabaseDefinition db,
+            com.legend.model.DatabaseDefinition.JoinDefinition j) {
+        // the tables as the expansion counts them (RelationalOperation.tables(), MappingNormalizer.determineTargetTable)
+        java.util.Set<String> tables = j.operation().tables();
+        boolean target = j.operation().descendants().stream()
+                .anyMatch(o -> o instanceof com.legend.model.RelationalOperation.TargetColumnRef);
+        com.legend.error.CompileKind kind = tables.isEmpty() ? com.legend.error.CompileKind.JOIN_NO_TABLE
+                : tables.size() > 2 ? com.legend.error.CompileKind.JOIN_MANY_TABLES
+                : tables.size() == 1 && !target ? com.legend.error.CompileKind.JOIN_UNDIRECTED_SELF
+                : null;
+        if (kind != null) {
+            throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL, kind,
+                    List.of(j.name(), db.qualifiedName()));
         }
     }
 

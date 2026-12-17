@@ -1560,9 +1560,12 @@ final class ArchitectureTest {
                     // shared with the record, which calls it first on the same set; the expansion's caller raises an
                     // IllegalStateException
                     "inferMainTable",
-                    // residues the record cannot reach without the expansion's own walk: a self-join with no
-                    // {target} through a view, on a routed chain or in an association's predicate; an XStore or
-                    // ModelJoin end whose relational set has no main table
+                    // determineTargetTable: a join naming one table and no {target}, or none -- the database's error,
+                    // refused when the database is checked (ModelIntegrity, phase F) before a strict build expands
+                    // anything, so only a tolerant build's eager expansion meets it (2026-12-17, the audit of PR #323,
+                    // M1); mainTableDefOf: JoinChainEmission.plainClassViewCond catches it as control flow (an
+                    // unmapped target ends a view's route), and an XStore or ModelJoin end never meets it in a strict
+                    // build (the record names or infers every relational set's main table, over the include closure)
                     "determineTargetTable", "mainTableDefOf")),
             java.util.Map.entry("com.legend.normalizer.MappingNormalizer$LegacyExpansion", java.util.Set.of(
                     // places a residue's model error at its mapping, as a strict build places it
@@ -1572,8 +1575,9 @@ final class ArchitectureTest {
                     "emitJoinChain")),
             java.util.Map.entry("com.legend.normalizer.RelOpTranslator", java.util.Set.of(
                     // the view lift's pipeline; a mapping's (PipelineView.expandsMapping) raises a gap or an
-                    // IllegalStateException there
-                    "columnRead", "translate")),
+                    // IllegalStateException there; gap: the same choice for a shape lite cannot translate, by the
+                    // caller's context (2026-12-17, the audit of PR #323, S1: the view lift keeps main's model error)
+                    "columnRead", "translate", "gap")),
             java.util.Map.entry("com.legend.normalizer.ViewRelation", java.util.Set.of(
                     // the view lift's
                     "viewRelationExpr")),

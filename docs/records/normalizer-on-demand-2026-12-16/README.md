@@ -238,8 +238,12 @@ reads the record's injected view rather than computing it again (the record's se
 (NormBench's `phases`, 30 rounds): 68 and 90 ms on `main`, 43 and 30 ms with step 1.
 
 **What moved** (the census's predictions, `ERRORS.md`): a model with one of lite's gaps compiles and its class, set or
-association is refused when a query needs it (register S1 amended, S21); an unknown column, and a mapping's table in a
-database the model lacks ("Can't find database"), are refused on every route; an XStore or ModelJoin mapping of an
-undeclared association is refused as "Can't find association" rather than as a gap. In legend-engine's corpus, 12
+association is refused when a query needs it (register S1 amended, S21); an unknown column ("Can't find column", read
+by a property mapping, behind a join, in `~groupBy` or in `~primaryKey`), and a mapping's table in a database the model
+lacks ("Can't find database"), are refused on every route; an XStore or ModelJoin mapping of an undeclared association
+is refused as "Can't find association" rather than as a gap; an association mapping's unknown join is refused on any
+of its lines; a join that names one table and no `{target}`, none, or more than two is refused when the database is
+checked, used or not, in legend-engine's words (the user, 2026-12-17: "that is a user error so should be compile
+error"). In legend-engine's corpus, 12
 source files that lite dropped load now (the reference lane's re-bless,
 `docs/gates/log/2026-12-16-the-reference-lane-re-blessed-the-normalizer-on-demand-step-1.md`).

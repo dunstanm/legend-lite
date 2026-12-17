@@ -979,15 +979,16 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         if (x == null) {
             return;
         }
-        expandedMappings.add(mappingFqn);
         com.legend.model.MappingExpansion.Expanded e;
         boolean written = false;
         try {
             e = x.expand();
             written = true;
+            expandedMappings.add(mappingFqn);
         } catch (com.legend.error.NotImplementedException | com.legend.error.LegendCompileException failure) {
             // a gap of lite's, or a residue's model error: recorded, raised again at every use of the mapping
             failedExpansions.put(mappingFqn, failure);
+            expandedMappings.add(mappingFqn);
             throw failure;
         } finally {
             if (!written && !failedExpansions.containsKey(mappingFqn)) {

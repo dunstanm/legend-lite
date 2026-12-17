@@ -77,7 +77,10 @@ public final class PeRatchets {
             "own_corpus.rejected:src/test/java/com/legend/normalizer/MappingRecordTest.java 0 -> 1 (2026-12-16, PR #323,"
                     + " the normalizer on demand, a new test file): its model template, whose property mapping and"
                     + " association join are %s the test fills per case, which the reference parser cannot read; its"
-                    + " other 6 models match (own_corpus.matched 6)");
+                    + " other 6 models match (own_corpus.matched 6)",
+            "own_corpus.rejected:src/test/java/com/legend/compiler/element/JoinShapeTest.java 0 -> 1 (2026-12-17, PR"
+                    + " #323, the audit's M1, a new test file): its database template, whose join is a %s the test fills"
+                    + " per case, which the reference parser cannot read; it has no other element");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

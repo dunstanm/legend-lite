@@ -42,13 +42,15 @@ import java.util.Set;
  * the words the expansion's site used. The site then meets nothing the record let through: it is an
  * {@link IllegalStateException} ({@link #missedByRecord}), a bug, never a model error.
  *
- * <p>Two kinds of check. A NAME is checked wherever the mapping writes it (a join, a filter, an enumeration mapping,
- * a class, a set id): legend-engine's compiler binds every one. A SHAPE is checked where the expansion would meet it,
- * stopping where the expansion stops at a gap of lite's ({@code NotImplementedException}) first. Where a site's input
- * comes out of the expansion's own walk and cannot be computed here without copying it, the site keeps its model
- * error and the record checks what it can: {@link MappingNormalizer#determineTargetTable}'s self-join with no
- * {@code {target}} is checked here on a set's unrouted chains through tables only (a hop through a view, a routed
- * property's chains and an association's predicate are landed in the expansion alone).
+ * <p>Two kinds of check. A NAME is checked where the census found the expansion looking it up (a join, every join of
+ * an association mapping's lines, a filter, an enumeration mapping, a class, a set id, a table, a column, the columns
+ * of {@code ~groupBy} and {@code ~primaryKey} and a navigation's terminal among them): legend-engine's compiler binds
+ * every one. The names are checked, not bound: the expansion looks each up again, with the same lookup, and meets
+ * nothing the record let through (the design's "bound once, read by both" is not step 1's: brought to the user by the
+ * audit of PR #323, 2026-12-17). A SHAPE is checked where the expansion would meet it, stopping where the expansion stops at a gap
+ * of lite's ({@code NotImplementedException}) first. A join that names one table and no {@code {target}}, none, or
+ * more than two is the database's error, refused when the database is checked (phase F, {@code ModelIntegrity}), so
+ * {@link MappingNormalizer#determineTargetTable} never meets one in a strict build.
  */
 final class MappingReferences {
 
@@ -542,9 +544,9 @@ final class MappingReferences {
             }
             try {
                 // emitJoinChain collects the condition's tables first
-                RelOpTranslator.collectTablesIn(condition, new LinkedHashSet<>());
+                RelOpTranslator.collectTablesIn(condition, new LinkedHashSet<>(), true);
                 return MappingNormalizer.determineTargetTable(condition, prev, join,
-                        property == null ? "<nested>" : property, i + 1, ViewRelation.owner(md, hopDb));
+                        property == null ? "<nested>" : property, i + 1, ViewRelation.owner(md, hopDb), true);
             } catch (NotImplementedException gap) {
                 return null;
             }
@@ -766,6 +768,24 @@ final class MappingReferences {
         if (rel.propertyMappings().isEmpty()) {
             throw refused(associationNoPropertyMappings(name, md.qualifiedName()));
         }
+        firstLine(rel, ad, md, model, name);
+        // every line's joins are names the mapping writes, each bound to its join as legend-engine binds them ("Can't
+        // find join"), though the predicate reads the first line's alone (the audit of PR #323, M2)
+        for (AssociationPropertyMapping line : rel.propertyMappings()) {
+            if (line.body() instanceof PropertyMapping.Join lineJoin) {
+                for (JoinChainElement hop : lineJoin.joins()) {
+                    String db = hop.databaseName() != null ? hop.databaseName() : lineJoin.database();
+                    if (model.findJoin(db, hop.joinName()).isEmpty()) {
+                        throw refused(associationJoinNotFound(hop.joinName(), db, name, md.qualifiedName()));
+                    }
+                }
+            }
+        }
+    }
+
+    /** The predicate's own steps over the first line. */
+    private static void firstLine(AssociationMapping.Relational rel, AssociationDefinition ad, ResolvedMapping md,
+            ModelBuilder model, String name) {
         AssociationPropertyMapping first = rel.propertyMappings().get(0);
         if (!(first.body() instanceof PropertyMapping.Join join) || join.joins().size() >= 2) {
             return;
@@ -830,6 +850,13 @@ final class MappingReferences {
         for (PropertyMapping pm : rcm.propertyMappings()) {
             columns(pm, mainDb, model, mapping);
         }
+        // the clauses' columns too, which legend-engine resolves as a property mapping's (the audit of PR #323, M3)
+        for (RelationalOperation key : rcm.groupBy()) {
+            columnRefs("~groupBy", key, mainDb, model, mapping);
+        }
+        for (RelationalOperation key : rcm.primaryKey()) {
+            columnRefs("~primaryKey", key, mainDb, model, mapping);
+        }
     }
 
     private static void columns(PropertyMapping pm, @com.legend.base.Nullable String mainDb, ModelBuilder model,
@@ -874,7 +901,13 @@ final class MappingReferences {
             }
             return;
         }
-        if (op instanceof RelationalOperation.JoinNavigation) {
+        if (op instanceof RelationalOperation.JoinNavigation nav) {
+            // its terminal is read in the joined relation, whose table it writes: checked there (the audit of PR #323,
+            // M3: an unknown column behind a join was found only by typing the class function, on the compile route)
+            if (nav.terminal() != null) {
+                String navDb = nav.databaseName() != null && !nav.databaseName().isEmpty() ? nav.databaseName() : db;
+                columnRefs(property, nav.terminal(), navDb, model, mapping);
+            }
             return;
         }
         for (RelationalOperation child : op.children()) {
@@ -894,8 +927,7 @@ final class MappingReferences {
                     return;
                 }
             }
-            throw unknownColumn("PropertyMapping '" + property + "' reads column '" + column + "', which view '"
-                    + table + "' of database '" + db + "' does not declare; mapping=" + mapping);
+            throw unknown("column", column);
         }
         if (model.findDatabase(db).isEmpty()) {
             // the database itself is missing: said so, in legend-engine's words for a mapping's table reference
@@ -903,20 +935,19 @@ final class MappingReferences {
             throw new ModelException(LegendCompileException.Phase.MODEL, CompileKind.MISSING, List.of("database", db));
         }
         DatabaseDefinition.TableDefinition td = model.knowledge().table(db, table)
-                .orElseThrow(() -> unknownColumn("PropertyMapping '" + property + "' reads column '" + column
-                        + "' of table '" + table + "', which database '" + db + "' does not declare; mapping="
-                        + mapping));
+                .orElseThrow(() -> unknown("table", table));
         for (DatabaseDefinition.ColumnDefinition cd : td.columns()) {
             if (cd.name().equals(column)) {
                 return;
             }
         }
-        throw unknownColumn("PropertyMapping '" + property + "' reads column '" + column + "', which table '" + table
-                + "' of database '" + db + "' does not declare; mapping=" + mapping);
+        throw unknown("column", column);
     }
 
-    /** An unknown column is the model's reference error, as an unknown property is ({@link MappingValidation}). */
-    private static ModelException unknownColumn(String message) {
-        return new ModelException(LegendCompileException.Phase.MODEL, message);
+    /** A table or column the mapping reads that its store does not declare: the model's reference error, as an
+     *  unknown property is ({@link MappingValidation}), a typed record in legend-engine's words ("Can't find column
+     *  'X'", the record's probe unknown-column.pure), which the record's position places at the mapping. */
+    private static ModelException unknown(String noun, String name) {
+        return new ModelException(LegendCompileException.Phase.MODEL, CompileKind.MISSING, List.of(noun, name));
     }
 }

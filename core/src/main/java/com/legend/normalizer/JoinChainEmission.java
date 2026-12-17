@@ -370,7 +370,7 @@ final class JoinChainEmission {
                 joinCond = ViewRelation.declaredSpelling(joinCond, hopDb, model);
             }
             Set<String> condTables = new LinkedHashSet<>();
-            RelOpTranslator.collectTablesIn(joinCond, condTables);
+            RelOpTranslator.collectTablesIn(joinCond, condTables, md != null);
             condTables.remove(prevTable);
             String viewTarget = condTables.size() == 1
                     && model.findView(hopDb, condTables.iterator().next()).isPresent()
@@ -560,12 +560,12 @@ final class JoinChainEmission {
             } else {
                 String rPrev = java.util.Objects.requireNonNull(prevTable);
                 Set<String> tables = new LinkedHashSet<>();
-                RelOpTranslator.collectTablesIn(jd.operation(), tables);
+                RelOpTranslator.collectTablesIn(jd.operation(), tables, true);
                 tables.remove(rPrev);
                 String tgt = tables.size() == 1 && model.findView(db, tables.iterator().next()).isPresent()
                         ? tables.iterator().next()
                         : MappingNormalizer.determineTargetTable(jd.operation(), rPrev,
-                                hop.joinName(), propName, chain.size(), md.qualifiedName());
+                                hop.joinName(), propName, chain.size(), md.qualifiedName(), true);
                 rows = rfMember != null
                         ? MappingNormalizer.relationFunctionPipeline(rfMember, model)
                         : model.findView(db, tgt).isPresent()
@@ -846,7 +846,7 @@ final class JoinChainEmission {
         String targetTable = MappingNormalizer.determineTargetTable(
                 joinCond, prevTable, joinName,
                 propName == null ? "<nested>" : propName,
-                i + 1, ViewRelation.owner(md, hopDb));
+                i + 1, ViewRelation.owner(md, hopDb), md != null);
         String view = model.findView(hopDb, targetTable).isPresent()
                 ? targetTable : null;
         return new HopTarget(joinCond, targetTable, view);

@@ -55,11 +55,12 @@ class MappingRecordTest {
         String text = model("[w::DB] PERSON.NAMEX", "PersonFirm");
         ModelException strict = assertThrows(ModelException.class, () -> Compiler.compileModel(text));
         assertEquals(LegendCompileException.Phase.MODEL, strict.phase());
-        assertTrue(strict.getMessage().contains("PropertyMapping 'name' reads column 'NAMEX', which table 'PERSON'"
-                + " of database 'w::DB' does not declare; mapping=w::M"), strict.getMessage());
+        // legend-engine's words, a typed record (CompileKind.MISSING), placed at the mapping
+        assertTrue(strict.getMessage().contains("Can't find column 'NAMEX'"), strict.getMessage());
+        assertEquals("w::M", strict.element());
         Compiler.BuiltModule module = module(text);
         String poison = module.context().mappingPoison("w::M", "w::Person").orElseThrow();
-        assertTrue(poison.contains("reads column 'NAMEX'"), poison);
+        assertTrue(poison.contains("Can't find column 'NAMEX'"), poison);
         assertTrue(module.context().mappingPoison("w::M", "w::Firm").isEmpty());
         assertTrue(module.context().mappingAssociationPoison("w::M", "w::Emp").isEmpty());
     }
@@ -122,6 +123,33 @@ class MappingRecordTest {
         assertTrue(strict.getMessage().contains("Can't find association 'w::A_B'"), strict.getMessage());
         String poison = module(text).context().mappingAssociationPoison("w::M", "w::A_B").orElseThrow();
         assertTrue(poison.contains("Can't find association 'w::A_B'"), poison);
+    }
+
+    @Test
+    @DisplayName("every line of an association mapping binds its joins: an unknown join on the second line is refused")
+    void unknownJoinOnAnAssociationsSecondLine() {
+        // the audit of PR #323, M2: the predicate reads the first line alone; legend-engine binds every line's join
+        String text = MODEL.formatted("[w::DB] PERSON.NAME", "PersonFirm").replace(
+                "staff: [w::DB]@PersonFirm", "staff: [w::DB]@NoSuchJoin");
+        ModelException strict = assertThrows(ModelException.class, () -> Compiler.compileModel(text));
+        assertTrue(strict.getMessage().contains("AssociationMapping join 'NoSuchJoin' not found in db 'w::DB'"),
+                strict.getMessage());
+    }
+
+    @Test
+    @DisplayName("a column read by ~primaryKey, ~groupBy or behind a join is checked, as a property mapping's")
+    void unknownColumnsInTheClausesAndBehindAJoin() {
+        // the audit of PR #323, M3: these were found only by typing the class function on the compile route, or (a
+        // primary key's) never; legend-engine resolves each one ("Can't find column")
+        String primaryKey = model("[w::DB] PERSON.NAME", "PersonFirm").replace(
+                "~mainTable [w::DB] PERSON name:", "~primaryKey ([w::DB] PERSON.NOPE) ~mainTable [w::DB] PERSON name:");
+        String groupBy = model("[w::DB] PERSON.NAME", "PersonFirm").replace(
+                "~mainTable [w::DB] PERSON name:", "~groupBy ([w::DB] PERSON.NOPE) ~mainTable [w::DB] PERSON name:");
+        String behindAJoin = model("concat([w::DB] PERSON.NAME, [w::DB] @PersonFirm | FIRM.NOPE)", "PersonFirm");
+        for (String text : List.of(primaryKey, groupBy, behindAJoin)) {
+            ModelException strict = assertThrows(ModelException.class, () -> Compiler.compileModel(text), text);
+            assertTrue(strict.getMessage().contains("Can't find column 'NOPE'"), strict.getMessage());
+        }
     }
 
     @Test

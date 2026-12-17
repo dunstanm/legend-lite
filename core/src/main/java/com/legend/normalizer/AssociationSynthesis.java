@@ -611,11 +611,11 @@ final class AssociationSynthesis {
         LegacyMappingDefinition.TableReference known =
                 java.util.Objects.requireNonNull(a != null ? a : b);
         String other;
-        if (MappingNormalizer.containsTargetColumnRef(jd.operation())) {
+        if (MappingNormalizer.containsTargetColumnRef(jd.operation(), true)) {
             other = known.table();   // a self-join: {target} is the same table
         } else {
             Set<String> tables = new java.util.LinkedHashSet<>();
-            RelOpTranslator.collectTablesIn(jd.operation(), tables);
+            RelOpTranslator.collectTablesIn(jd.operation(), tables, true);
             tables.remove(known.table());
             if (tables.size() != 1) {
                 return null;
@@ -660,7 +660,7 @@ final class AssociationSynthesis {
                     model.findView(hopDb, classBTable).isPresent() ? classBTable : null,
                     /*anySide*/ true);
             String targetTable = MappingNormalizer.determineTargetTable(cond2, sourceTable,
-                    hop.joinName(), associationName, 1, md.qualifiedName());
+                    hop.joinName(), associationName, 1, md.qualifiedName(), true);
             if (!targetTable.equals(classBTable)) {
                 // a join landing on classB's OWN main source is fine even
                 // when that source is a VIEW — the class-source override
@@ -679,7 +679,7 @@ final class AssociationSynthesis {
                       + "supported. Association='" + associationName + "', mapping="
                       + md.qualifiedName());
             }
-            boolean swap = targetIsA && MappingNormalizer.containsTargetColumnRef(cond2);
+            boolean swap = targetIsA && MappingNormalizer.containsTargetColumnRef(cond2, true);
             Variable tableSide = swap ? tgtRow : srcRow;
             Variable targetSide = swap ? srcRow : tgtRow;
             Map<String, ValueSpecification> condScope = new LinkedHashMap<>();

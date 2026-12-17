@@ -2827,13 +2827,13 @@ public final class MappingNormalizer {
 
     static String determineTargetTable(RelationalOperation cond, @com.legend.base.Nullable String sourceTable,
                                               String joinName, @com.legend.base.Nullable String ownerLabel,
-                                              int hopIndex, String mappingFqn) {
-        if (containsTargetColumnRef(cond)) {
+                                              int hopIndex, String mappingFqn, boolean inMapping) {
+        if (containsTargetColumnRef(cond, inMapping)) {
             return java.util.Objects.requireNonNull(sourceTable,
                     "target-column-ref join condition with unknown source table");
         }
         Set<String> tables = new LinkedHashSet<>();
-        RelOpTranslator.collectTablesIn(cond, tables);
+        RelOpTranslator.collectTablesIn(cond, tables, inMapping);
         tables.remove(sourceTable);
         if (tables.size() == 1) return tables.iterator().next();
         if (tables.isEmpty()) {
@@ -2848,26 +2848,29 @@ public final class MappingNormalizer {
               + ", hop " + hopIndex + ", mapping=" + mappingFqn);
     }
 
-    static boolean containsTargetColumnRef(RelationalOperation op) {
+    /** Whether {@code op} writes {@code {target}}; {@code inMapping}: a mapping's expansion, where a join navigation
+     *  here is a gap of lite's, else the view lift, where it is the model error it was. */
+    static boolean containsTargetColumnRef(RelationalOperation op, boolean inMapping) {
         return switch (op) {
             case RelationalOperation.TargetColumnRef ignored -> true;
             case RelationalOperation.ColumnRef ignored       -> false;
             case RelationalOperation.Literal ignored         -> false;
             case RelationalOperation.FunctionCall fc         ->
-                    fc.args().stream().anyMatch(MappingNormalizer::containsTargetColumnRef);
+                    fc.args().stream().anyMatch(x -> containsTargetColumnRef(x, inMapping));
             case RelationalOperation.Comparison c            ->
-                    containsTargetColumnRef(c.left()) || containsTargetColumnRef(c.right());
+                    containsTargetColumnRef(c.left(), inMapping) || containsTargetColumnRef(c.right(), inMapping);
             case RelationalOperation.BooleanOp b             ->
-                    containsTargetColumnRef(b.left()) || containsTargetColumnRef(b.right());
-            case RelationalOperation.IsNull n                -> containsTargetColumnRef(n.operand());
-            case RelationalOperation.IsNotNull n             -> containsTargetColumnRef(n.operand());
-            case RelationalOperation.Group g                 -> containsTargetColumnRef(g.inner());
+                    containsTargetColumnRef(b.left(), inMapping) || containsTargetColumnRef(b.right(), inMapping);
+            case RelationalOperation.IsNull n                -> containsTargetColumnRef(n.operand(), inMapping);
+            case RelationalOperation.IsNotNull n             -> containsTargetColumnRef(n.operand(), inMapping);
+            case RelationalOperation.Group g                 -> containsTargetColumnRef(g.inner(), inMapping);
             case RelationalOperation.ArrayLiteral a          ->
-                    a.elements().stream().anyMatch(MappingNormalizer::containsTargetColumnRef);
-            case RelationalOperation.Lambda lam              -> containsTargetColumnRef(lam.body());
+                    a.elements().stream().anyMatch(x -> containsTargetColumnRef(x, inMapping));
+            case RelationalOperation.Lambda lam              -> containsTargetColumnRef(lam.body(), inMapping);
             case RelationalOperation.LambdaParam ignored     -> false;
-            // a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16)
-            case RelationalOperation.JoinNavigation ignored -> throw new NotImplementedException(
+            // in a mapping, a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16); the
+            // view lift keeps its model error
+            case RelationalOperation.JoinNavigation ignored -> throw RelOpTranslator.gap(inMapping,
                     "JoinNavigation inside join condition");
         };
     }

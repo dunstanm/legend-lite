@@ -861,7 +861,7 @@ final class UnionSynthesis {
                                     midDb, prop, md.qualifiedName())));
             String midTgt = MappingNormalizer.determineTargetTable(mjd.operation(),
                     prevTable, midHop.joinName(), prop, h,
-                    md.qualifiedName());
+                    md.qualifiedName(), true);
             Variable ms = new Variable("s");
             Variable mt = new Variable("t");
             Map<String, ValueSpecification> midScope = new LinkedHashMap<>();

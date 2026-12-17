@@ -195,7 +195,7 @@ entry point (`ArchitectureTest.PLANNER_ENTRIES_ONLY`, default-deny).
 | **Lexer** | text → tokens | anything else; it is JDK-only and stays that way |
 | **PmcdParser (ElementParser) / SpecParser** | tokens → `Protocol` records (the door makes them `model.PackageableElement`s), `protocol.spec.ValueSpecification` | type info, semantic decisions |
 | **NameResolver** | simple name → FQN over the parsed model | consulting the compiled model; type checking |
-| **ModelNormalizer** | legacy mapping DSL → synthesized `FunctionDefinition`s | mutating the model; running after the typer |
+| **ModelNormalizer** | legacy mapping DSL → synthesized `FunctionDefinition`s: each mapping's record checked in E, its expansion written into the index when a lookup first needs it ([design](docs/designs/2026-12-16-normalizer-on-demand.md)) | mutating the model but by writing an expansion's own products; a model error after E (the record raises it) |
 | **PureModelContext** (phase F) | definitions → `TypedElement` in a `ModelContext` | type-checking bodies (that is G, on demand) |
 | **SpecCompiler / Typer** | `ValueSpecification` + model → `TypedSpec`; resolves overloads; computes types and multiplicities | mutating `ModelContext`; emitting MIR |
 | **StoreResolver** | logical `TypedSpec` → physical | re-running type checks |
