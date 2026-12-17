@@ -149,3 +149,16 @@ Each test that moves comes to you, with its register row.
 
 Core, so the audit's tier is xhigh. Each step is a PR of its own, with its audit. Step 1 carries the register row S1
 amendment.
+
+## Amended
+
+**2026-12-17, the user: "Okay"** (PR #323, after its second audit, on the author's recommendations):
+- **Binding once is step 2's first part.** Step 1's record checks every name with the expansion's own lookup, and the
+  expansion looks each name up again (a miss is an internal error, never a silent one). Step 2 binds each name once, for
+  the check in place and the expansion to read.
+- **Step 1's answers that move,** beyond the gaps: a join a database declares with one table and no `{target}`, none, or
+  more than two is refused in phase F, used or not, in legend-engine's words (the user: "yeah that is a user error so
+  should be compile error right?"); a relational set with no main table to name or infer, where legend-pure finds none,
+  is refused by the record in legend-pure's words; a join landing that only lite's view resolution leaves empty is a
+  gap.
+- **An error placed at the join it names,** not at its database, is the typer's error frames' work (PR #325).
