@@ -107,8 +107,9 @@ by per-end injection", which is a bug, not a model error.
     relational set with no main table to name or infer and no set to extend where neither legend-engine nor
     legend-pure finds a table (`MappingNormalizer.upstreamsFindNoTable`: no column read directly, outside a join
     navigation); `main` refused it at compile only where an XStore end needed it, and otherwise when a query used the
-    set. A set left with none is one whose table lite's inference does not find where an upstream's does (an
-    enumerated expression's column, say), a gap. `JoinChainEmission.plainClassViewCond` asks `mainTableOrNull`
+    set. A set left with none is one the record does not refuse whose table lite's inference does not find (an
+    enumerated expression's column, a column written with no database, a shape the record's reading is not certain
+    of), a gap. `JoinChainEmission.plainClassViewCond` asks `mainTableOrNull`
     instead of catching the error.
 - Still model errors raised inside the expansion, none of them met by a strict build:
   - `ModelBuilder.viewMainTable`: a join condition naming a malformed view, in a tolerant build. A strict build stops at

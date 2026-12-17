@@ -2572,9 +2572,10 @@ public final class MappingNormalizer {
 
     /** {@code classFqn}'s ~mainTable declaration in {@code md} (loud if absent). A gap of lite's where there is none
      *  (the second audit of PR #323, M1(b), 2026-12-17: until then a model error, met at plan time): the record refuses
-     *  a relational set where both upstreams find no main table ({@link #upstreamsFindNoTable}), so one met here is a
-     *  set whose table lite's inference does not find where an upstream's does (an enumerated expression's column,
-     *  say), a set that extends another, or a class with no relational set of lite's own to name. */
+     *  a relational set where both upstreams surely find no main table ({@link #upstreamsFindNoTable}), so one met here
+     *  is a set it does not refuse, whose table lite's inference does not find (an enumerated expression's column, a
+     *  column written with no database, a shape the record's reading is not certain of), a set that extends another, or
+     *  a class with no relational set of lite's own to name. */
     static LegacyMappingDefinition.TableReference mainTableDefOf(
             ResolvedMapping md, @com.legend.base.Nullable String classFqn, ModelBuilder model) {
         LegacyMappingDefinition.TableReference mt = mainTableOrNull(md, classFqn);
