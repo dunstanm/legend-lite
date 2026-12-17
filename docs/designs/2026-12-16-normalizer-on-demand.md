@@ -171,8 +171,10 @@ and was closed unmerged. Step 2, in order:
    class functions found: a `~mainTable`'s database, and its table or view (PR #332). The plan the user approved
    listed a fourth, an M2M set's `~src` class. It is a type in the set's code: the typer resolves it once the model is
    built (`$src`'s type, platform types such as `Any` and `Pair` included), and the record runs before, so it could
-   only copy that lookup (the first audit of PR #332, M1). Proposed: refused where that code is typed, by the check in
-   place. **Pending the user's word** (brought to them 2026-12-17, after PR #332's second audit).
+   only copy that lookup (the first audit of PR #332, M1). It is refused where that code is typed, by the check in
+   place. (The user, 2026-12-17, asked "OK for the mapping check to refuse three names, with an unknown source class
+   caught by 2b's check?": "Stop asking me questions about ordering - we need to do all of it anyway, just do the work -
+   all of it".)
 2. **The check in place.** The compile route stops expanding mappings and typing their class functions, and writes
    none; it types the user's code where it is written: an M2M set's code against its `~src` type, a store filter's
    condition (it must be Boolean, as legend-engine refuses one that is not), and the relational shapes below. The

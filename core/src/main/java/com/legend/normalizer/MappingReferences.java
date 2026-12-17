@@ -51,9 +51,9 @@ import java.util.Set;
  * M1): the check in place (step 2b) types that code. The names are checked, not bound: the expansion looks each up
  * again, with the same lookup, and meets nothing the record let through (the design's "bound once, read by both" is
  * not step 1's: brought to the user by the audit of PR #323, 2026-12-17). A SHAPE is checked where the expansion
- * would meet it,
- * stopping where the expansion stops at a gap of lite's ({@code NotImplementedException}) first. A join that names one
- * table and no {@code {target}}, none, or more than two is the database's error, refused when the database is checked
+ * would meet it, stopping where the expansion stops at a gap of lite's ({@code NotImplementedException}) first. A
+ * join that names one table and no {@code {target}}, none, or more than two is the database's error, refused when the
+ * database is checked
  * (phase F, {@code ModelIntegrity}, in legend-engine's words); in a mapping,
  * {@link MappingNormalizer#determineTargetTable}'s landing with no table but the source is a gap of lite's view
  * resolution, so the record's landing stops there and the database's check answers (the second audit of PR #323,

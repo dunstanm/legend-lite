@@ -27,6 +27,7 @@ primitive, and legend-engine hands back the column's own. A user-declared primit
 String) is not converted yet, so lite refuses the column ("expected String, got Integer"), where legend-engine compiles
 it (PR #332's second audit; STEP2.md's fidelity step). Not among the six and not probed here, the same audit found two
 more that lite compiles: a String formula for a Boolean property (lite casts it to the declared type,
-`DeclaredCoercions.coerceToDeclaredNumeric`, a deliberate difference of audit 19 F6) and an Integer column for a
+`DeclaredCoercions.coerceToDeclaredNumeric`, as legend-engine converts it; they differ only on a string other than
+'true' or 'false': audit 19 F6, lite's cast errors where legend-engine reads false) and an Integer column for a
 Boolean property. The ruling on the six (the user, 2026-12-17, "Agree with six as recommended"): register row
 `relational-mapping-type-at-compile`.
