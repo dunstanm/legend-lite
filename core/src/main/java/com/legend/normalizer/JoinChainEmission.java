@@ -187,16 +187,14 @@ final class JoinChainEmission {
                   + oe.fallback().getClass().getSimpleName()
                   + " not supported (Join only). Mapping=" + md.qualifiedName());
         }
+        // the record refuses an unknown owner and a non-class property first (MappingReferences)
         ClassDefinition owner = model.knowledge().hierarchyClass(ownerClassFqn).orElseThrow(() ->
-                new ModelException(LegendCompileException.Phase.NORMALIZE,
-                        "OtherwiseEmbedded PM '" + oe.propertyName()
-                        + "': unknown owner class '" + ownerClassFqn
-                        + "'; mapping=" + md.qualifiedName()));
+                MappingReferences.missedByRecord(MappingReferences.otherwiseUnknownOwner(oe.propertyName(),
+                        ownerClassFqn, md.qualifiedName())));
         TypeExpression propType = model.knowledge().propertyType(owner, oe.propertyName());
         if (!(propType instanceof TypeExpression.NameRef nr)) {
-            throw new ModelException(LegendCompileException.Phase.NORMALIZE, 
-                    "OtherwiseEmbedded PM '" + oe.propertyName()
-                  + "' has non-class property type; mapping=" + md.qualifiedName());
+            throw MappingReferences.missedByRecord(
+                    MappingReferences.otherwiseNonClass(oe.propertyName(), md.qualifiedName()));
         }
         String targetClassFqn = nr.name();
         if (!p.ledger().isMapped(targetClassFqn)) {
@@ -352,11 +350,16 @@ final class JoinChainEmission {
 
             String hopDb = hop.databaseName() != null ? hop.databaseName()
                     : (chainDb != null ? chainDb : mainDb);
+            // a mapping's chain: the record refuses an unknown join first (MappingReferences); the view lift's
+            // (E.5, no mapping) is the store's own error
             DatabaseDefinition.JoinDefinition jd = model.findJoin(hopDb, hop.joinName())
-                    .orElseThrow(() -> new ModelException(LegendCompileException.Phase.NORMALIZE, 
-                            "Join '" + hop.joinName() + "' not found in db '"
-                          + hopDb + "'; PM='" + propName + "', "
-                          + ViewRelation.owner(md, hopDb)));
+                    .orElseThrow(() -> md == null
+                            ? new ModelException(LegendCompileException.Phase.NORMALIZE,
+                                    "Join '" + hop.joinName() + "' not found in db '"
+                                  + hopDb + "'; PM='" + propName + "', "
+                                  + ViewRelation.owner(md, hopDb))
+                            : MappingReferences.missedByRecord(MappingReferences.joinNotFound(hop.joinName(), hopDb,
+                                    propName, md.qualifiedName())));
             // a SOLE non-source view candidate in the condition is the
             // join's TARGET — expanded as a relation, never substituted
             RelationalOperation joinCond = jd.operation();
@@ -367,7 +370,7 @@ final class JoinChainEmission {
                 joinCond = ViewRelation.declaredSpelling(joinCond, hopDb, model);
             }
             Set<String> condTables = new LinkedHashSet<>();
-            RelOpTranslator.collectTablesIn(joinCond, condTables);
+            RelOpTranslator.collectTablesIn(joinCond, condTables, md != null);
             condTables.remove(prevTable);
             String viewTarget = condTables.size() == 1
                     && model.findView(hopDb, condTables.iterator().next()).isPresent()
@@ -390,7 +393,8 @@ final class JoinChainEmission {
                     ? s : new AppliedProperty(s, prevAlias));
             if (!targetTable.equals(prevTable)) condScope.put(targetTable, t);
             ValueSpecification cond = RelOpTranslator.translate(joinCond, condScope, t,
-                    /*rowBind*/ null, RelOpTranslator.PipelineView.NONE);
+                    /*rowBind*/ null, md == null ? RelOpTranslator.PipelineView.LIFT
+                            : RelOpTranslator.PipelineView.NONE);
             LambdaFunction condLambda = new LambdaFunction(List.of(s, t), List.of(cond));
 
             if (emitNavigate) {
@@ -529,10 +533,10 @@ final class JoinChainEmission {
             }
             JoinChainElement hop = inArm ? chain.get(0) : chain.get(chain.size() - 1);
             String db = hop.databaseName() != null ? hop.databaseName() : j.database();
+            // the record refuses an unknown join first (MappingReferences)
             DatabaseDefinition.JoinDefinition jd = model.findJoin(db, hop.joinName()).orElseThrow(() ->
-                    new ModelException(LegendCompileException.Phase.NORMALIZE,
-                            "Join '" + hop.joinName() + "' not found in db '" + db
-                            + "'; PM='" + propName + "', mapping=" + md.qualifiedName()));
+                    MappingReferences.missedByRecord(MappingReferences.joinNotFound(hop.joinName(), db, propName,
+                            md.qualifiedName())));
             ValueSpecification rows;
             ValueSpecification cond;
             if (inArm) {
@@ -556,12 +560,12 @@ final class JoinChainEmission {
             } else {
                 String rPrev = java.util.Objects.requireNonNull(prevTable);
                 Set<String> tables = new LinkedHashSet<>();
-                RelOpTranslator.collectTablesIn(jd.operation(), tables);
+                RelOpTranslator.collectTablesIn(jd.operation(), tables, true);
                 tables.remove(rPrev);
                 String tgt = tables.size() == 1 && model.findView(db, tables.iterator().next()).isPresent()
                         ? tables.iterator().next()
                         : MappingNormalizer.determineTargetTable(jd.operation(), rPrev,
-                                hop.joinName(), propName, chain.size(), md.qualifiedName());
+                                hop.joinName(), propName, chain.size(), md.qualifiedName(), true);
                 rows = rfMember != null
                         ? MappingNormalizer.relationFunctionPipeline(rfMember, model)
                         : model.findView(db, tgt).isPresent()
@@ -842,7 +846,7 @@ final class JoinChainEmission {
         String targetTable = MappingNormalizer.determineTargetTable(
                 joinCond, prevTable, joinName,
                 propName == null ? "<nested>" : propName,
-                i + 1, ViewRelation.owner(md, hopDb));
+                i + 1, ViewRelation.owner(md, hopDb), md != null);
         String view = model.findView(hopDb, targetTable).isPresent()
                 ? targetTable : null;
         return new HopTarget(joinCond, targetTable, view);
@@ -880,12 +884,13 @@ final class JoinChainEmission {
             }
         }
         String vPhys = model.viewMainTable(hopDb, vd);
-        String tgtMain;
-        try {
-            tgtMain = MappingNormalizer.mainTableOf(md, targetClassFqn, model);
-        } catch (ModelException unmappedTarget) {
+        // an unmapped target (no main table to name) ends the view's route: asked, not caught (the second audit of
+        // PR #323, 2026-12-17: until then a model error caught as control flow)
+        LegacyMappingDefinition.TableReference tgtRef = MappingNormalizer.mainTableOrNull(md, targetClassFqn);
+        if (tgtRef == null) {
             return null;
         }
+        String tgtMain = tgtRef.table();
         // the condition speaks the TARGET CLASS's row: a class over the
         // view's PHYSICAL table reads physical columns (substitute); a class
         // over the VIEW itself is its frame — its row is the view's declared
@@ -943,12 +948,11 @@ final class JoinChainEmission {
             case FilterPointer.Cross c -> c.db();
             case FilterPointer.Local l -> jm.sourceDb();
         };
+        // the record refuses an unknown filter first (MappingReferences)
         DatabaseDefinition.FilterDefinition fd = model.findFilter(
-                dbFqn, jm.filter().name()).orElseThrow(() -> new ModelException(
-                LegendCompileException.Phase.NORMALIZE,
-                "~filter '" + jm.filter().name() + "' not found in db '"
-              + dbFqn + "'; class=" + rcm.className() + ", mapping="
-              + md.qualifiedName()));
+                dbFqn, jm.filter().name()).orElseThrow(() -> MappingReferences.missedByRecord(
+                        MappingReferences.filterNotFound(jm.filter().name(), dbFqn, rcm.className(),
+                                md.qualifiedName())));
         // LEFT JOIN + WHERE ≡ INNER JOIN + WHERE only when the condition is
         // NULL-REJECTING on the joined side — a null-TOLERANT condition
         // (is-null arms) keeps null-extended parents the engine's INNER
@@ -991,11 +995,10 @@ final class JoinChainEmission {
                 baseNames.add(vc.name());
             }
         } else {
+            // the record refuses an unknown main table first (MappingReferences)
             DatabaseDefinition.TableDefinition td = model.knowledge().table(mainDb, mainTable)
-                    .orElseThrow(() -> new ModelException(LegendCompileException.Phase.NORMALIZE,
-                            "main table '" + mainTable + "' not found in db '" + mainDb
-                          + "' for the (INNER) mapping ~filter of class '"
-                          + rcm.className() + "', mapping=" + md.qualifiedName()));
+                    .orElseThrow(() -> MappingReferences.missedByRecord(MappingReferences.innerMainTableNotFound(
+                            mainTable, mainDb, rcm.className(), md.qualifiedName())));
             for (DatabaseDefinition.ColumnDefinition cd : td.columns()) {
                 baseNames.add(cd.name());
             }

@@ -39,7 +39,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class LegacyCleanSheetConvergenceTest {
 
     private static NormalizedModel norm(String src) {
-        return com.legend.testing.Phases.normalize(NameResolver.resolve(com.legend.testing.Own.model(src)));
+        // the compiled mappings, every one expanded (the expansion is what this test compares)
+        return com.legend.testing.Phases.normalize(NameResolver.resolve(com.legend.testing.Own.model(src))).expanded();
     }
 
     private static MappingDefinition mapping(NormalizedModel m, String fqn) {

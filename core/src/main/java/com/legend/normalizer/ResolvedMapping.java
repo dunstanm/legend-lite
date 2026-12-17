@@ -38,6 +38,14 @@ final class ResolvedMapping {
     /** The sets the validation walled, BY SET ID (never by object: the
      * construction steps rebuild the records) with the recorded reason. */
     private final Map<String, String> invalid;
+    /** The association mappings the record refused (MappingReferences), BY
+     * POSITION in {@link #associationMappings()} (no construction step
+     * rebuilds or reorders that list), with the recorded reason. */
+    private final Map<Integer, String> invalidAssociations;
+    /** The mapping the expansion synthesizes, as the record checked it (the normalizer on demand): the multi-hop and
+     *  routed association ends injected as class-typed join property mappings, included sets hoisted with them
+     *  ({@link MappingReferences#expansionView}). Null until the record is written. */
+    private final @com.legend.base.Nullable LegacyMappingDefinition expansionMapping;
     /** The lifted view bodies (E.5, LiftedViews) every view-expansion site of
      * this mapping reads — an input of the phase, never recomputed here. */
     private final LiftedViews views;
@@ -53,11 +61,21 @@ final class ResolvedMapping {
     ResolvedMapping(LegacyMappingDefinition md, LegacyMappingDefinition surface,
             Map<String, MappingDefinition.ClassBinding.DeclaredKeys> declaredKeys,
             Map<String, String> invalid, MappingClosures.Closure closure, LiftedViews views) {
+        this(md, surface, declaredKeys, invalid, Map.of(), null, closure, views);
+    }
+
+    private ResolvedMapping(LegacyMappingDefinition md, LegacyMappingDefinition surface,
+            Map<String, MappingDefinition.ClassBinding.DeclaredKeys> declaredKeys,
+            Map<String, String> invalid, Map<Integer, String> invalidAssociations,
+            @com.legend.base.Nullable LegacyMappingDefinition expansionMapping,
+            MappingClosures.Closure closure, LiftedViews views) {
         this.md = md;
         this.closure = closure;
         this.surface = surface;
         this.declaredKeys = declaredKeys;
         this.invalid = invalid;
+        this.invalidAssociations = invalidAssociations;
+        this.expansionMapping = expansionMapping;
         this.views = views;
         Map<String, List<ClassMapping>> byClass = new HashMap<>();
         Map<String, ClassMapping> byId = new HashMap<>();
@@ -77,12 +95,24 @@ final class ResolvedMapping {
     /** The same record over a rewritten mapping (a construction step, the
      * multi-hop injection). */
     ResolvedMapping withMapping(LegacyMappingDefinition rewritten) {
-        return new ResolvedMapping(rewritten, surface, declaredKeys, invalid, closure, views);
+        return new ResolvedMapping(rewritten, surface, declaredKeys, invalid, invalidAssociations, expansionMapping,
+                closure, views);
     }
 
-    /** The same record with the sets the validation walled (by set id). */
-    ResolvedMapping withInvalid(Map<String, String> walled) {
-        return new ResolvedMapping(md, surface, declaredKeys, walled, closure, views);
+    /** The same record with the sets the validation walled (by set id), the
+     * association mappings the record refused (by position), and the mapping
+     * the expansion synthesizes, as the record checked it. */
+    ResolvedMapping withInvalid(Map<String, String> walled, Map<Integer, String> walledAssociations,
+            LegacyMappingDefinition expansionMapping) {
+        return new ResolvedMapping(md, surface, declaredKeys, walled, walledAssociations, expansionMapping, closure,
+                views);
+    }
+
+    /** The record the expansion reads: the mapping the record checked, its association ends injected and included
+     *  sets hoisted with them -- one view, computed once, by the record ({@link MappingReferences#expansionView}). */
+    ResolvedMapping expansionView() {
+        return withMapping(java.util.Objects.requireNonNull(expansionMapping,
+                "the mapping's record is written before its expansion"));
     }
 
     LegacyMappingDefinition surface() { return surface; }
@@ -90,6 +120,12 @@ final class ResolvedMapping {
 
     /** The validation's recorded reason for {@code cm}'s set, else null. */
     @com.legend.base.Nullable String invalidReason(ClassMapping cm) { return invalid.get(idOf(cm)); }
+
+    /** The record's reason for the association mapping at {@code position}
+     * in {@link #associationMappings()}, else null. */
+    @com.legend.base.Nullable String invalidAssociationReason(int position) {
+        return invalidAssociations.get(position);
+    }
 
 
 

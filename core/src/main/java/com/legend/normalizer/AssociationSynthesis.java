@@ -6,8 +6,6 @@ import com.legend.compiler.spec.Calls;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
 import com.legend.compiler.SynthFqn;
-import com.legend.error.LegendCompileException;
-import com.legend.error.ModelException;
 import com.legend.error.NotImplementedException;
 import com.legend.protocol.Multiplicity;
 import com.legend.protocol.TypeExpression;
@@ -411,17 +409,17 @@ final class AssociationSynthesis {
                     "Association mapping kind " + am.getClass().getSimpleName()
                   + " not supported; mapping=" + md.qualifiedName());
         }
+        // the record refuses an unknown association (every kind, before this dispatch) and a mapping with no
+        // property mappings first (MappingReferences)
         AssociationDefinition ad = resolveAssociation(model, md, am)
-                .orElseThrow(() -> new ModelException(LegendCompileException.Phase.NORMALIZE, 
-                        "AssociationMapping references unknown association '"
-                      + am.associationName() + "'; mapping=" + md.qualifiedName()));
+                .orElseThrow(() -> MappingReferences.missedByRecord(
+                        MappingReferences.associationUnknown(am.associationName(), md.qualifiedName())));
         String classA = ad.property1().targetClassFqn();
         String classB = ad.property2().targetClassFqn();
 
         if (rel.propertyMappings().isEmpty()) {
-            throw new ModelException(LegendCompileException.Phase.NORMALIZE, 
-                    "AssociationMapping for '" + am.associationName()
-                  + "' has no property mappings; mapping=" + md.qualifiedName());
+            throw MappingReferences.missedByRecord(
+                    MappingReferences.associationNoPropertyMappings(am.associationName(), md.qualifiedName()));
         }
         // Pick the FIRST property mapping as the primary; multi-PM
         // disambiguation by [srcSetId, tgtSetId] could differentiate
@@ -460,12 +458,7 @@ final class AssociationSynthesis {
         // ENGINE RULE: an end written with a set id (prop[sourceId, targetId])
         // anchors on THAT set (RelationalValidator.validateAssociationId); an
         // end without one keeps the class rule below
-        String srcId = firstAm.sourceSetId();
-        String tgtId = firstJoin.targetSetId() != null
-                ? firstJoin.targetSetId() : firstAm.targetSetId();
-        boolean onProperty1 = ad.property1().propertyName().equals(firstAm.propertyName());
-        EndAnchors anchors = endAnchors(md, classA, classB,
-                onProperty1 ? tgtId : srcId, onProperty1 ? srcId : tgtId, firstJoin, model);
+        EndAnchors anchors = endAnchors(md, lineAnchors(md, ad, firstAm, firstJoin, model), firstJoin, model);
         if (anchors == null) {
             // WITHHELD, with the reason recorded: navigating this association
             // is loud at resolve time, and before audit 2026-09-15 P3-3 the
@@ -580,12 +573,29 @@ final class AssociationSynthesis {
             LegacyMappingDefinition.TableReference b) {
     }
 
-    private static @com.legend.base.Nullable EndAnchors endAnchors(
-            ResolvedMapping md, String classA, String classB,
-            @com.legend.base.Nullable String idA, @com.legend.base.Nullable String idB,
+    /** The two ends' OWN anchors for an association mapping's line, {@code a} for classA and {@code b} for
+     *  classB, either null when that end has no table this mapping sees. */
+    record OwnAnchors(LegacyMappingDefinition.@com.legend.base.Nullable TableReference a,
+            LegacyMappingDefinition.@com.legend.base.Nullable TableReference b) {
+    }
+
+    /** {@code line}'s own anchors (the engine's rule, {@link #endAnchor}): ONE answer, read by the predicate's
+     *  synthesis ({@link #endAnchors}) and by the record (MappingReferences, which looks the line's join up
+     *  exactly where the synthesis does). */
+    static OwnAnchors lineAnchors(ResolvedMapping md, AssociationDefinition ad, AssociationPropertyMapping line,
             PropertyMapping.Join join, ModelBuilder model) {
-        LegacyMappingDefinition.TableReference a = endAnchor(md, classA, idA, model);
-        LegacyMappingDefinition.TableReference b = endAnchor(md, classB, idB, model);
+        String srcId = line.sourceSetId();
+        String tgtId = join.targetSetId() != null ? join.targetSetId() : line.targetSetId();
+        boolean onProperty1 = ad.property1().propertyName().equals(line.propertyName());
+        return new OwnAnchors(
+                endAnchor(md, ad.property1().targetClassFqn(), onProperty1 ? tgtId : srcId, model),
+                endAnchor(md, ad.property2().targetClassFqn(), onProperty1 ? srcId : tgtId, model));
+    }
+
+    private static @com.legend.base.Nullable EndAnchors endAnchors(
+            ResolvedMapping md, OwnAnchors own, PropertyMapping.Join join, ModelBuilder model) {
+        LegacyMappingDefinition.TableReference a = own.a();
+        LegacyMappingDefinition.TableReference b = own.b();
         if (a != null && b != null) {
             return new EndAnchors(a, b);
         }
@@ -594,18 +604,18 @@ final class AssociationSynthesis {
         }
         JoinChainElement hop = join.joins().get(0);
         String db = hop.databaseName() != null ? hop.databaseName() : join.database();
+        // the record refuses an unknown join first (MappingReferences)
         DatabaseDefinition.JoinDefinition jd = model.findJoin(db, hop.joinName())
-                .orElseThrow(() -> new ModelException(LegendCompileException.Phase.NORMALIZE,
-                        "AssociationMapping join '" + hop.joinName() + "' not found in db '" + db
-                        + "'; mapping=" + md.qualifiedName()));
+                .orElseThrow(() -> MappingReferences.missedByRecord(
+                        MappingReferences.associationAnchorJoinNotFound(hop.joinName(), db, md.qualifiedName())));
         LegacyMappingDefinition.TableReference known =
                 java.util.Objects.requireNonNull(a != null ? a : b);
         String other;
-        if (MappingNormalizer.containsTargetColumnRef(jd.operation())) {
+        if (MappingNormalizer.containsTargetColumnRef(jd.operation(), true)) {
             other = known.table();   // a self-join: {target} is the same table
         } else {
             Set<String> tables = new java.util.LinkedHashSet<>();
-            RelOpTranslator.collectTablesIn(jd.operation(), tables);
+            RelOpTranslator.collectTablesIn(jd.operation(), tables, true);
             tables.remove(known.table());
             if (tables.size() != 1) {
                 return null;
@@ -629,19 +639,17 @@ final class AssociationSynthesis {
                                                              boolean targetIsA,
                                                              String sourceTable,
                                                              String classBTable) {
+        // the record refuses an empty chain and an unknown join first (MappingReferences)
         if (join.joins().isEmpty()) {
-            throw new ModelException(LegendCompileException.Phase.NORMALIZE, 
-                    "AssociationMapping for '" + associationName
-                  + "' has empty join chain; mapping=" + md.qualifiedName());
+            throw MappingReferences.missedByRecord(
+                    MappingReferences.associationEmptyJoinChain(associationName, md.qualifiedName()));
         }
         if (join.joins().size() == 1) {
             JoinChainElement hop = join.joins().get(0);
             String hopDb = hop.databaseName() != null ? hop.databaseName() : join.database();
             DatabaseDefinition.JoinDefinition jd = model.findJoin(hopDb, hop.joinName())
-                    .orElseThrow(() -> new ModelException(LegendCompileException.Phase.NORMALIZE, 
-                            "AssociationMapping join '" + hop.joinName()
-                          + "' not found in db '" + hopDb + "'; association='"
-                          + associationName + "', mapping=" + md.qualifiedName()));
+                    .orElseThrow(() -> MappingReferences.missedByRecord(MappingReferences.associationJoinNotFound(
+                            hop.joinName(), hopDb, associationName, md.qualifiedName())));
             // The synthesized legacyAssocPredicate call declares tgtRow's row
             // type as classB's ~mainTable; the join must actually land there,
             // or the lambda's column reads would silently mistype.
@@ -652,7 +660,7 @@ final class AssociationSynthesis {
                     model.findView(hopDb, classBTable).isPresent() ? classBTable : null,
                     /*anySide*/ true);
             String targetTable = MappingNormalizer.determineTargetTable(cond2, sourceTable,
-                    hop.joinName(), associationName, 1, md.qualifiedName());
+                    hop.joinName(), associationName, 1, md.qualifiedName(), true);
             if (!targetTable.equals(classBTable)) {
                 // a join landing on classB's OWN main source is fine even
                 // when that source is a VIEW — the class-source override
@@ -671,7 +679,7 @@ final class AssociationSynthesis {
                       + "supported. Association='" + associationName + "', mapping="
                       + md.qualifiedName());
             }
-            boolean swap = targetIsA && MappingNormalizer.containsTargetColumnRef(cond2);
+            boolean swap = targetIsA && MappingNormalizer.containsTargetColumnRef(cond2, true);
             Variable tableSide = swap ? tgtRow : srcRow;
             Variable targetSide = swap ? srcRow : tgtRow;
             Map<String, ValueSpecification> condScope = new LinkedHashMap<>();
@@ -686,8 +694,9 @@ final class AssociationSynthesis {
         // navigation injected into the class realizing functions (Option A;
         // see docs/MAPPING_LEGACY_TO_FUNCTION.md §5.6.1b). A (A,B)->Boolean
         // predicate cannot bind the intermediate row(s). This guard fires only
-        // if that interception is bypassed — a compiler invariant violation.
-        throw new ModelException(LegendCompileException.Phase.NORMALIZE, 
+        // if that interception is bypassed — a compiler invariant violation:
+        // a bug, never a model error (the normalizer on demand, 2026-12-16)
+        throw new IllegalStateException(
                 "Multi-hop AssociationMapping for '" + associationName + "' ("
               + join.joins().size() + " join hops) reached the predicate "
               + "builder; it should have been handled by per-end injection. "

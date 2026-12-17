@@ -66,8 +66,21 @@ final class ModelIntegrity {
         checkInheritanceAcyclic(model, classifier, wallSink, fresh);
         // a function's wall is under its KEY, its id (ParsedModel.keyOf): the
         // overload the signature belongs to, with its own file and position
-        model.functions().filter(fresh).forEach(f -> withElement(com.legend.model.FunctionId.of(f).qualified(),
+        // the functions indexed so far, expanding nothing: a mapping waiting for its expansion lifts functions whose
+        // signatures are the mapping's own classes and associations, which its record checked in phase E (the
+        // normalizer on demand)
+        model.functionsSoFar().filter(fresh).forEach(f -> withElement(com.legend.model.FunctionId.of(f).qualified(),
                 () -> checkFunction(f, classifier, model), wallSink));
+        // a mapping waiting for its expansion: each class it maps is a type, as the signature of the function its
+        // expansion lifts for the class (`(): <class>[*]`) names it -- checkFunction's own refusal, where the lifted
+        // function's check stood before the expansion waited
+        for (com.legend.model.MappingExpansion waiting : model.waitingExpansions()) {
+            withElement(waiting.mappingFqn(), () -> {
+                for (String mapped : waiting.mappedClasses()) {
+                    classifier.classify(com.legend.protocol.TypeExpression.nameRef(mapped), List.of());
+                }
+            }, wallSink);
+        }
         checkDuplicateSignatures(model, wallSink, fresh,
                 prior == null ? java.util.Set.of() : prior.signatureKeys());
         model.associations().filter(fresh).forEach(a -> withElement(a.qualifiedName(), () -> {
@@ -98,8 +111,13 @@ final class ModelIntegrity {
         }, wallSink));
         model.databases().filter(fresh).forEach(db -> withElement(db.qualifiedName(),
                 () -> checkDatabase(db, model), wallSink));
-        model.mappings().filter(fresh).forEach(md -> withElement(md.qualifiedName(),
+        model.mappingsSoFar().filter(fresh).forEach(md -> withElement(md.qualifiedName(),
                 () -> checkMapping(md, model, classifier, functions), wallSink));
+        // a mapping waiting for its expansion: what checkMapping asks of a compiled one that is not tautological for
+        // the functions its expansion lifts -- its includes' stores, and that every type it maps is a class
+        for (com.legend.model.MappingExpansion waiting : model.waitingExpansions()) {
+            withElement(waiting.mappingFqn(), () -> checkWaitingMapping(waiting, model, classifier), wallSink);
+        }
         // the elements that only NAME others (2026-10-21, ReferenceIntegrityTest): each name is an element of its
         // kind, as legend-engine's compiler resolves them (PureModel.getMapping / getRuntime / getConnection /
         // getStore, its own words). Not a connection's store: the engine gives a relational connection naming a
@@ -186,7 +204,7 @@ final class ModelIntegrity {
 
     /** A named mapping exists; {@code null} is a reference not written (an optional one). */
     private static void requireMapping(@com.legend.base.Nullable String mapping, ModelBuilder model) {
-        if (mapping != null && model.findMapping(mapping).isEmpty()) {
+        if (mapping != null && !model.hasMapping(mapping)) {
             throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
                     com.legend.error.CompileKind.MISSING, List.of("mapping", mapping));
         }
@@ -341,7 +359,7 @@ final class ModelIntegrity {
             java.util.@com.legend.base.Nullable Map<String, String> wallSink,
             java.util.function.Predicate<Object> fresh, java.util.Set<com.legend.model.FunctionId> priorKeys) {
         java.util.Set<com.legend.model.FunctionId> seen = new java.util.HashSet<>();
-        for (Function f : model.functions().filter(fresh).toList()) {
+        for (Function f : model.functionsSoFar().filter(fresh).toList()) {
             com.legend.model.FunctionId key = com.legend.model.FunctionId.of(f);
             if (priorKeys.contains(key) || !seen.add(key)) {
                 withElement(key.qualified(), () -> {
@@ -413,6 +431,23 @@ final class ModelIntegrity {
             functions.requireShape(ab.predicateFunctionFqn(),
                     f -> f.parameters().size() == 2 && FunctionCompiler.returnsBooleanOne(f),
                     site, "of the form (source, target): Boolean[1]");
+        }
+    }
+
+    /** {@link #checkMapping} for a mapping waiting for its expansion (the normalizer on demand): its includes'
+     *  substitutions name stores, and each type it maps is a class (a name that is no type at all was refused with
+     *  the functions above), by checkMapping's own words. The binding table's functions, which checkMapping also asks
+     *  for, are its expansion's, whose shapes are fixed by construction. */
+    private static void checkWaitingMapping(com.legend.model.MappingExpansion waiting, ModelBuilder model,
+            TypeClassifier classifier) {
+        for (String store : waiting.substitutedStores()) {
+            requireStore(store, model);
+        }
+        for (String mapped : waiting.mappedClasses()) {
+            if (!classifier.isClassFqn(mapped)) {
+                throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                        "mapping '" + waiting.mappingFqn() + "' binds unknown class '" + mapped + "'");
+            }
         }
     }
 
@@ -519,6 +554,7 @@ final class ModelIntegrity {
         }
         for (var j : db.joins()) {
             checkStoreRefs(db, model, j.operation(), "join '" + j.name() + "'");
+            checkJoinTables(db, j);
         }
         for (var f : db.filters()) {
             checkStoreRefs(db, model, f.condition(), "filter '" + f.name() + "'");
@@ -529,6 +565,45 @@ final class ModelIntegrity {
         }
         for (var td : db.tables()) {
             checkMilestoningColumnTypes(db, td);
+        }
+    }
+
+    /**
+     * A join's condition names one table or two (legend-engine's rule when it compiles a database:
+     * HelperRelationalBuilder.processDatabaseJoinSecondPass, at the pin): none is refused, more than two is refused, and
+     * one only as a directed self join, its other side written {@code {target}}. Every join a database declares, whether
+     * a mapping uses it or not (the normalizer on demand, 2026-12-16, the user: "yeah that is a user error so should
+     * be compile error right?"). The tables are counted as both upstreams count them: a join navigation inside the
+     * condition is not the join's own (legend-engine reads its terminal with an alias map of its own; legend-pure's
+     * DatabaseProcessor.scanOperation does not enter it: the second audit of PR #323, M2, 2026-12-17). A
+     * {@code {target}} counts anywhere in the condition, as legend-engine collects it (a navigation's terminal
+     * shares its self join targets); legend-pure's scan would not see one written inside a navigation, a spelling
+     * nothing writes, where lite keeps main's and legend-engine's answer.
+     */
+    private static void checkJoinTables(com.legend.model.DatabaseDefinition db,
+            com.legend.model.DatabaseDefinition.JoinDefinition j) {
+        java.util.Set<String> tables = new java.util.LinkedHashSet<>();
+        ownTables(j.operation(), tables);
+        boolean target = j.operation().descendants().stream()
+                .anyMatch(o -> o instanceof com.legend.model.RelationalOperation.TargetColumnRef);
+        com.legend.error.CompileKind kind = tables.isEmpty() ? com.legend.error.CompileKind.JOIN_NO_TABLE
+                : tables.size() > 2 ? com.legend.error.CompileKind.JOIN_MANY_TABLES
+                : tables.size() == 1 && !target ? com.legend.error.CompileKind.JOIN_UNDIRECTED_SELF
+                : null;
+        if (kind != null) {
+            throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL, kind,
+                    List.of(j.name(), db.qualifiedName()));
+        }
+    }
+
+    /** The tables {@code op}'s column references read, as spelled, outside any join navigation in it. */
+    private static void ownTables(com.legend.model.RelationalOperation op, java.util.Set<String> sink) {
+        if (op instanceof com.legend.model.RelationalOperation.ColumnRef cr) {
+            sink.add(cr.table());
+        } else if (!(op instanceof com.legend.model.RelationalOperation.JoinNavigation)) {
+            for (com.legend.model.RelationalOperation child : op.children()) {
+                ownTables(child, sink);
+            }
         }
     }
 

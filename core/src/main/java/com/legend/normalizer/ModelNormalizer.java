@@ -126,71 +126,25 @@ public final class ModelNormalizer {
         // the accessor's checker alike (LiftedViews)
         LiftedViews views = new LiftedViews(parsed, model);
         views.liftAll(wallSink);
-        NormalizedModel normalized = MappingNormalizer.normalize(parsed, model, wallSink, views);
+        // E.6, once a normalization: the mapping functions resolve through it where they are written (now, or when a
+        // waiting mapping is expanded), the views below
+        SynthesizedNames names = new SynthesizedNames(parsed);
+        NormalizedModel normalized = MappingNormalizer.normalize(parsed, model, wallSink, views, names);
         List<FunctionDefinition> lifted = new ArrayList<>();
         liftDerivedProperties(parsed, lifted);  // E.2
         liftConstraints(parsed, lifted);        // E.3
         liftDefaults(parsed, lifted);           // E.3b
         liftFunctionConstraints(parsed, lifted); // E.3c
         liftServiceQueries(parsed, lifted);     // E.4
-        lifted.addAll(views.functions());       // E.5
+        // E.5: a view's relation is a body this phase WRITES, resolved like text (E.6); the bodies lifted above are
+        // the user's parsed text, which phase D resolved with the model (SynthesizedNames)
+        lifted.addAll(names.resolve(views.functions()));
         List<PackageableElement> elements =
                 new ArrayList<>(normalized.elements().size() + lifted.size());
         elements.addAll(normalized.elements());
         elements.addAll(lifted);
-        return new NormalizedModel(resolveSynthesized(parsed, elements), normalized.imports(),
-                normalized.legacySurfaces());
-    }
-
-    /** E.6 — SYNTHESIZED PROGRAMS ARE RESOLVED LIKE TEXT (untangle 4b.1): a
-     *  realizer, a lifted property or constraint, a view body is a Pure program
-     *  this phase wrote, naming platform functions as a query does; it goes
-     *  through the resolver — the one place a call's candidates are decided —
-     *  before it joins the model, so no bare name reaches the typer that user
-     *  text would not. Parsed text inside a body is already resolved and
-     *  passes through unchanged (resolution is idempotent). */
-    private static List<PackageableElement> resolveSynthesized(ParsedModel parsed,
-            List<PackageableElement> elements) {
-        // THE UNIVERSE ONCE per normalization, not once per statement: the
-        // JFR profile of //spec:corpus_duckdb (2026-09-26, step 3 homework,
-        // receipts plan-audit-2026-09-26/step3/) put 13-15% of the whole lane
-        // in NameResolver.resolveQuery rebuilding platform ∪ model as a fresh
-        // set for EVERY statement of every synthesized body (Set.copyOf and
-        // addAll were the resolver's top callees). Same set, built here once, on the first synthesized body: the
-        // model's names indexed, the platform's layer shared (2026-12-11).
-        com.legend.compiler.NameUniverse universe = null;
-        com.legend.model.ImportScope none = new com.legend.model.ImportScope.Builder().build();
-        List<PackageableElement> out = new ArrayList<>(elements.size());
-        for (PackageableElement el : elements) {
-            if (el instanceof FunctionDefinition fd && fd.synthesizedFrom() != null) {
-                // the body was written in its OWNER's section: it resolves under
-                // the owner's imports, as the owner's own text did
-                com.legend.model.ImportScope scope = parsed.elementImports()
-                        .getOrDefault(fd.synthesizedFrom().ownerFqn(), none);
-                List<com.legend.protocol.spec.ValueSpecification> body = new ArrayList<>(fd.body().size());
-                boolean changed = false;
-                if (universe == null) {
-                    java.util.Set<String> names = new java.util.HashSet<>();
-                    for (PackageableElement e : elements) {
-                        names.add(e.qualifiedName());
-                    }
-                    universe = com.legend.compiler.NameUniverse.union(com.legend.compiler.NameResolver.platformUniverse(),
-                            com.legend.compiler.NameUniverse.indexed(java.util.Collections.unmodifiableSet(names)));
-                }
-                for (var stmt : fd.body()) {
-                    var resolved = com.legend.compiler.NameResolver.resolveQueryIn(stmt, scope, universe);
-                    changed |= resolved != stmt;
-                    body.add(resolved);
-                }
-                out.add(changed ? new FunctionDefinition(fd.qualifiedName(), fd.typeParameters(),
-                        fd.multiplicityParameters(), fd.parameters(), fd.returnType(),
-                        fd.returnMultiplicity(), body, fd.stereotypes(), fd.taggedValues(),
-                        fd.synthesizedFrom()) : fd);
-            } else {
-                out.add(el);
-            }
-        }
-        return out;
+        return new NormalizedModel(elements, normalized.imports(), normalized.legacySurfaces(),
+                normalized.expansions());
     }
 
     /**

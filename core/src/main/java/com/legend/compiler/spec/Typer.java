@@ -1371,7 +1371,7 @@ final class Typer {
         // meta::pure::mapping::Mapping) — corpus helpers dispatch on it
         // (getModelChainRuntime(m:Mapping[1]); the Database precedent
         // above). Mapping <: Any keeps from/execute's Any[1] params fine.
-        if (ctx.findMapping(ref.fullPath()).isPresent()) {
+        if (ctx.hasMapping(ref.fullPath())) {
             return new TypedPackageableRef(ref.fullPath(), ExprType.one(
                     new Type.ClassType("meta::pure::mapping::Mapping")));
         }

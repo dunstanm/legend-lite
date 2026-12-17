@@ -50,6 +50,14 @@ class CodeShapeGuardrailTest {
      * memo cache. Everything else must be final or become part of an
      * explicit frame object. */
     private static final Set<String> MUTABLE_FIELD_ALLOWLIST = Set.of(
+            // 2026-12-16 (PR #323, the normalizer on demand): the mapping record's walk of one set (MappingReferences'
+            // RelationalWalk, one instance a set) keeps the properties a routed join reaches, set once by its run()
+            // where it collects the routed joins (a gap of lite's there ends the walk) and read by its later passes
+            "MappingReferences.routedProps",
+            // 2026-12-16 (PR #323, the normalizer on demand): E.6's name universe, built at the first synthesized body
+            // it resolves (a view's, or a mapping's when the mapping expands), so a route that resolves none -- a
+            // type route over a model with no view -- never builds it; one instance a normalization
+            "SynthesizedNames.universe",
             // 2026-11-25 (B3 step 5, the one equality), renamed 2026-11-26 with the edition program's step 2b (until
             // then the boolean Typer.marking): whose code the typer is typing, as the door's comparison setting reads
             // it -- the query a door receives (SpecCompiler.typeQueryBodyMarked), a body the query reaches, or code the

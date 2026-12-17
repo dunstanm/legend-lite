@@ -57,7 +57,7 @@ text                                                            [FRONTEND]
 | B | parse elements | `parser/`, then `door/` | `PmcdParser` (each `###Pure` element through `ElementParser`, every other section through its grammar), then `door.ModelFromText` | `Protocol.PureModelContextData` records; the door (`model.ModelFromProtocol`, the same one a JSON model goes through) makes them `model.PackageableElement`s (`ClassDefinition`, `MappingDefinition`, …) wrapped in `ParsedModel` |
 | C | parse specs | `parser/` | `SpecParser` | `protocol.spec.ValueSpecification` (`LambdaFunction`, `AppliedFunction`, `Variable`, `CString`, …) |
 | D | resolve names | `compiler/` | `NameResolver.resolve` (`:157`) | (same shapes, FQN-rewritten) |
-| E | normalize model | `normalizer/` | `ModelNormalizer.normalize` (`:98`) — `MappingNormalizer` is sub-slice E.1, not the entry | `PackageableElement` (mappings desugared into `FunctionDefinition`s) |
+| E | normalize model | `normalizer/` | `ModelNormalizer.normalize` (`:98`) — `MappingNormalizer` is sub-slice E.1, not the entry | `PackageableElement`; each legacy mapping's record checked here on every route, its expansion (the `FunctionDefinition`s that realize it) waiting in the index for the first lookup that needs it ([the normalizer on demand](../docs/designs/2026-12-16-normalizer-on-demand.md)) |
 | F | compile elements | `compiler/` | `PureModelContext.from` (`:84`) — there is no `ElementCompiler` class | `compiler.element.TypedElement` (`TypedClass`, `TypedMapping`, …) + `ModelContext` |
 | G | compile specs | `compiler/` | `SpecCompiler` | `compiler.spec.TypedSpec` (`TypedFilter`, `TypedProject`, …) + `Dependencies` |
 | G½ | inline user calls | `compiler/spec/` | `UserCallInliner` | `TypedSpec` (β-inlined) |

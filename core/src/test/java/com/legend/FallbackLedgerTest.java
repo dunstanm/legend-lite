@@ -59,6 +59,12 @@ class FallbackLedgerTest {
             Map.entry("JoinChainEmission.java", 4),
             Map.entry("M2mRouteGuards.java", 1),
             Map.entry("MappingNormalizer.java", 9),
+            // 2026-12-16, PR #323, the normalizer on demand: the mapping's record walks the sets as the expansion does
+            // (MappingReferences), and where the expansion's walk takes a miss as its answer -- a class the target or
+            // owner is not, so nothing to walk beneath it; a direct ~filter the database lacks, refused by name just
+            // after -- the record's does too (MappingNormalizer's own censused sites, mirrored); every other empty
+            // answer in it is loud
+            Map.entry("MappingReferences.java", 5),
             Map.entry("MappingValidation.java", 2),
             Map.entry("MissProbe.java", 1),
             Map.entry("RelOpTranslator.java", 1),

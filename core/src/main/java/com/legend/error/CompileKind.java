@@ -95,6 +95,18 @@ public enum CompileKind implements ErrorCode {
      *  lite gave no schema, the database's path and the condition). */
     MISSING_STORE_TABLE("The table '%1$s' can't be found in the schema '%2$s' in the database '%3$s'",
             Raised.COMPILING),
+    /** A database's join whose condition names no table: the join's name and its database are facts of the record
+     *  (legend-engine's HelperRelationalBuilder.processDatabaseJoinSecondPass at the pin, 4.145.0, when it compiles
+     *  the database, whether a mapping uses the join or not; the normalizer on demand, 2026-12-17, the user: "yeah that
+     *  is a user error so should be compile error right?"). */
+    JOIN_NO_TABLE("A join must refer to at least one table", Raised.COMPILING),
+    /** A database's join whose condition names more than two tables (legend-engine's, as {@link #JOIN_NO_TABLE}). */
+    JOIN_MANY_TABLES("A join can only contain 2 tables. Please use Join chains (using '>') in your mapping in order to "
+            + "compose many of them.", Raised.COMPILING),
+    /** A database's join whose condition names one table and no {@code {target}}: a self join with no direction
+     *  (legend-engine's, as {@link #JOIN_NO_TABLE}). */
+    JOIN_UNDIRECTED_SELF("The system can only find one table in the join. Please use the '{target}' notation in order "
+            + "to define a directed self join.", Raised.COMPILING),
     /** A database condition's schema the database and its includes do not declare: the schema, the database's name
      *  (legend-pure's DatabaseProcessor.findTableForAlias, checked before the table; the BE audit 3's S1, 2026-11-21:
      *  until then the table's sentence). */

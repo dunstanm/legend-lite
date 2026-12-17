@@ -27,22 +27,31 @@ class NameResolutionContractTest {
     /** §2 repro: the only myDB lives in pkg::B; the referring file
      * imports pkg::A::* (which defines nothing). Real Pure rejects
      * this model; the deleted global-scan fallback used to bind it
-     * silently and emit SQL against the unimported store. */
+     * silently and emit SQL against the unimported store. Since the
+     * mapping's record checks every column it reads (the normalizer on
+     * demand, 2026-12-16), lite rejects it too, naming the unbound
+     * store in legend-engine's words ("Can't find database"): a global
+     * scan would have bound it, and the column with it. */
     @Test
-    @DisplayName("unimported cross-package store is UNRESOLVABLE (the FqnBug repro)")
+    @DisplayName("unimported cross-package store is UNRESOLVABLE (the FqnBug repro): the model is refused, as in Pure")
     void unimportedStoreDoesNotBind() {
         String f1 = "\n###Relational\nDatabase pkg::B::myDB ( Table T (ID INTEGER, NAME VARCHAR(50)) )";
         String f2 = "import pkg::A::*;\n"
                 + "Class model::Person { name: String[1]; }\n"
                 + "\n###Mapping\nimport pkg::A::*;\nMapping my::M ( *model::Person: Relational "
                 + "{ ~mainTable [myDB] T name: T.NAME } )";
+        com.legend.error.ModelException refused = org.junit.jupiter.api.Assertions.assertThrows(
+                com.legend.error.ModelException.class, () -> Compiler.compileModel(List.of(
+                        new Compiler.ModelSource("f1.pure", f1),
+                        new Compiler.ModelSource("f2.pure", f2))));
+        assertTrue(refused.getMessage().contains("Can't find database 'myDB'"),
+                "bare unimported name must not bind via any global scan: " + refused.getMessage());
+        // the exact FQN still binds
+        String f2Qualified = f2.replace("[myDB]", "[pkg::B::myDB]");
         var ctx = Compiler.compileModel(List.of(
                 new Compiler.ModelSource("f1.pure", f1),
-                new Compiler.ModelSource("f2.pure", f2)));
-        assertTrue(ctx.findDatabase("myDB").isEmpty(),
-                "bare unimported name must not bind via any global scan");
-        assertTrue(ctx.findDatabase("pkg::B::myDB").isPresent(),
-                "exact FQN still binds");
+                new Compiler.ModelSource("f2.pure", f2Qualified)));
+        assertTrue(ctx.findDatabase("pkg::B::myDB").isPresent(), "exact FQN still binds");
     }
 
     @Test

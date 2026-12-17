@@ -26,7 +26,7 @@ class MainTableInferenceTest {
 
     private static String sourceTableOf(String modelText, String classFqn) {
         ParsedModel parsed = com.legend.testing.Own.model(modelText);
-        NormalizedModel normalized = com.legend.testing.Phases.normalize(parsed);
+        NormalizedModel normalized = com.legend.testing.Phases.normalize(parsed).expanded();
         for (var el : normalized.elements()) {
             if (el instanceof MappingDefinition md) {
                 assertTrue(md.facts().poisons().isEmpty(),

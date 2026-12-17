@@ -101,6 +101,13 @@ public interface ModelContext extends StoreLookups {
      */
     Optional<com.legend.model.MappingDefinition> findMapping(String fqn);
 
+    /** Whether {@code fqn} names a mapping, expanding nothing: the check that a name is a mapping (a query's
+     *  {@code from}, a runtime's), which needs no binding table (the normalizer on demand: {@link #findMapping}
+     *  expands a mapping waiting for its expansion). */
+    default boolean hasMapping(String fqn) {
+        return findMapping(fqn).isPresent();
+    }
+
     /** The Measure element at {@code fqn}, if the model declares one (a
      * measure named as a value is an instance of the Measure metaclass; its
      * units {@code M~u} are Unit values). */
@@ -284,6 +291,14 @@ public interface ModelContext extends StoreLookups {
     /** Every USER function FQN in the model (natives excluded) — the
      * eager-G compileAll mode enumerates over this. */
     default java.util.Set<String> functionFqns() {
+        return java.util.Set.of();
+    }
+
+    /** The function FQNs a program can name: every user function but those phase E lifts, whose names carry the
+     *  reserved {@code $} sigil (a mapping's realizing functions, a lifted body site's) -- what a package lists to a
+     *  TypeScript island's words ({@code TsIslands}). Expands no mapping (the normalizer on demand,
+     *  docs/designs/2026-12-16-normalizer-on-demand.md), and so answers the same whatever has expanded. */
+    default java.util.Set<String> nameableFunctionFqns() {
         return java.util.Set.of();
     }
 
