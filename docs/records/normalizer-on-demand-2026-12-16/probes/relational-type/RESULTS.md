@@ -1,7 +1,8 @@
 # The six relational shapes: legend-engine and lite, run 2026-12-17
 
-Each probe is a whole model (the class `w::Person`, with `name: String[1]`, `age: Integer[0..1]` and `kind: w::Kind[0..1]`,
-a `Firm` through an association, an enumeration mapping of `w::Kind`) with services whose test suites run a query over two rows (`PERSON`: `1,x,1,10` and `2,y,30,10`).
+Each probe is a whole model (the class `w::Person`, with `name: String[1]`, `age: Integer[0..1]` and
+`kind: w::Kind[0..1]`, a `Firm` through an association, an enumeration mapping of `w::Kind`) with services whose test
+suites run a query over two rows (`PERSON`: `1,x,1,10` and `2,y,30,10`).
 
 - legend-engine 4.145.0: `bazel-bin/tools/engine-runner/testable <probe> --testable=<service> --dump=<dir>`.
 - lite, `main` at `1fa8e0fb`: the compile route (`Compiler.compileFailures`, edition lite), and each query planned to
@@ -21,6 +22,11 @@ projects `firm.legal`; `S_ageonly` and `S_nameonly` project a property the broke
 | r01 | `name: PERSON.ID` (an INTEGER column) | compiles | `S_proj`: `"name": 1`, `"name": 2`; `S_graph`: "... from SQL column of type 'INTEGER'" | answers | compiles | `CAST(t0.ID AS VARCHAR)`: the text the property's type names |
 | r00 | `name: PERSON.NAME` | compiles | `"name": "x"`, `"name": "y"` | answers | compiles | plans |
 
-r01 is not one of the six: lite reads a column as its property's type (a cast), where legend-engine hands back the
-column's own. The ruling on the six (the user, 2026-12-17, "Agree with six as recommended"): register row
+r01 is not one of the six: lite reads a column as its property's type (a cast) where that type is a platform
+primitive, and legend-engine hands back the column's own. A user-declared primitive (`ExtendedString`, based on
+String) is not converted yet, so lite refuses the column ("expected String, got Integer"), where legend-engine compiles
+it (PR #332's second audit; STEP2.md's fidelity step). Not among the six and not probed here, the same audit found two
+more that lite compiles: a String formula for a Boolean property (lite casts it to the declared type,
+`DeclaredCoercions.coerceToDeclaredNumeric`, a deliberate difference of audit 19 F6) and an Integer column for a
+Boolean property. The ruling on the six (the user, 2026-12-17, "Agree with six as recommended"): register row
 `relational-mapping-type-at-compile`.

@@ -168,15 +168,18 @@ amendment.
 PR #331, which built binding's first half, refused a broken include by leaving it out, a refusal became an absence,
 and was closed unmerged. Step 2, in order:
 1. **The record refuses three more names** legend-engine refuses when it compiles a mapping, which only typing the
-   class functions found: a `~mainTable`'s database, and its table or view (PR #332).
+   class functions found: a `~mainTable`'s database, and its table or view (PR #332). The plan the user approved
+   listed a fourth, an M2M set's `~src` class. It is a type in the set's code: the typer resolves it once the model is
+   built (`$src`'s type, platform types such as `Any` and `Pair` included), and the record runs before, so it could
+   only copy that lookup (the first audit of PR #332, M1). Proposed: refused where that code is typed, by the check in
+   place. **Pending the user's word** (brought to them 2026-12-17, after PR #332's second audit).
 2. **The check in place.** The compile route stops expanding mappings and typing their class functions, and writes
-   none; it types the user's code where it is written: an M2M set's code against its `~src` type (an unknown `~src` is
-   the typer's to refuse, as it resolves `$src`'s type, platform types included), a store filter's condition (it must
-   be Boolean, as legend-engine refuses one that is not), and the relational shapes below. The prototype the research
-   measured typed the M2M sets' class functions (expanding them) as a stand-in; the check in place answers its M2M
-   probes as it did.
-3. **Fidelity:** the three differences the one-name probes found against legend-engine, each settled with upstream's
-   answer read, any answer that moves brought to the user.
+   none; it types the user's code where it is written: an M2M set's code against its `~src` type, a store filter's
+   condition (it must be Boolean, as legend-engine refuses one that is not), and the relational shapes below. The
+   prototype the research measured typed the M2M sets' class functions (expanding them) as a stand-in; the check in
+   place answers its M2M probes as it did.
+3. **Fidelity:** the differences the one-name probes and PR #332's audits found against legend-engine (STEP2.md lists
+   them), each settled with upstream's answer read, any answer that moves brought to the user.
 4. **Binding once,** with a refused set's refusal landing on the property that uses it, at use: thrown when the set's
    class function is written, it refuses every query on the class. (A type refusal at use lands on its property in
    step 2: the ruling below.)
