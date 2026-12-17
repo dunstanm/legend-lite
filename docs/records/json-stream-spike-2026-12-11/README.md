@@ -10,9 +10,9 @@
 > this record calls "step 1 of #171" is the serving path's step 5, built on step 0's contract. A kept database held
 > while the client reads is not left to "#171's steps 2 and 3": the owner's word of 2026-12-11 on #165 is that a
 > connection per read for in-memory databases "isn't planned for now", so a client that stops reading is cut by the
-> transport (`WriteStall`), and a reader slow but never stopping holds its database unbounded until the serving path's
-> step 3 (its plan, section 7). And R4's "memory" is the Java heap alone: the native memory a driver holds is the
-> serving path's step 4.
+> transport's stall, and a reader slow but never stopping is stopped by the run's deadline, which runs to the answer's
+> last byte (the serving path's step 3, D6, on main since 2026-12-16; until then it held its database unbounded). And
+> R4's "memory" is the Java heap alone: the native memory a driver holds is the serving path's step 4.
 
 **What this is.** A measure-only spike for step 1 of neems2/legend-lite#171: "Stream JSON and CSV on both doors". It
 implements the owner's ruling of 2026-12-09 on #165, "one streaming mode for every answer": every answer, on every door

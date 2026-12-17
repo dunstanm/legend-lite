@@ -178,7 +178,7 @@ final class StreamedJsonTest {
             + " short")
     void legendEnginesFailedRunIsItsRefusalWhileHeldAndCutAfter() throws IOException {
         String body = engineBody(ONE_COLUMN);
-        // 300 rows: one batch of 256 written into the held bytes before the run fails, well within them
+        // 300 rows: two batches, of 256 rows and 44, written into the held bytes before the run fails, well within them
         LiteV1Api.Answer refused = com.legend.edge.PureV1Routes.execute(body, failingAfter(300),
                 LiteV1Api.Models.COMPILED);
         assertNotEquals(200, refused.status(), refused.json());

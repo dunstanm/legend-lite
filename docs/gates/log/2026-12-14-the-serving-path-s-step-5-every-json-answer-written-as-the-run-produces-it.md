@@ -11,15 +11,19 @@ after its first 64 KiB is cut short with no terminal chunk, where it was answere
 JSON answer from a kept (in-memory) database holds that database while its client reads, as an Arrow answer has since
 P0. No test's expected answer moved.
 
-The serving path's design (`docs/designs/2026-12-11-serving-path.md`, signed off by the owner 2026-12-12; its plan
-`docs/records/serving-path-2026-12-11/PLAN.md`, whose status board is now
-`docs/records/serving-path-2026-12-14/PLAN.md`, row 9), step 5, built by the contributor on step 0 as the owner landed
-it (#266), from main db3e5b69c7, and moved onto main 719158d702 (2026-12-16: the owner's layers 1 to 4 and phases 5 to
-7, #298 to #317; "The merge of main" below). **PROPOSED, awaiting the owner's ruling.** It reworks #259 (#171's step 1,
-built on #171's order of work and today's server, closed as superseded), with the findings of an independent audit and a
-review that read the work as the owner would, and of the audit's second round (2026-12-15). A first cut of this pull
-request carried its own step 0 too (an offer of both steps in one); the owner's step 0 landed first, so that commit is
-gone and step 5 stands on the owner's contract (`Exchange`, `Transport`) alone.
+The serving path's design of record, `docs/designs/2026-12-14-serving-path-end-to-end.md` (signed off by the owner
+2026-12-15), which keeps every ruling of the first design, `docs/designs/2026-12-11-serving-path.md` (signed off
+2026-12-12), and puts "JSON, TDS JSON and CSV streamed, and their endings" beside its phases; its plan and status board
+`docs/records/serving-path-2026-12-14/PLAN.md`, row 9 (the first plan, `docs/records/serving-path-2026-12-11/PLAN.md`,
+holds step 5's brief and the rulings). Step 5, built by the contributor on step 0 as the owner landed it (#266), from
+main db3e5b69c7, and moved onto main 719158d702 (2026-12-16: the owner's layers 1 to 4 and phases 5 to 7, #298 to #317;
+"The merge of main" below). Step 7's JSON half, JSON's ending, is not built here: the plan's "Beside the phases" names
+the endings with the streaming, after PR #259 (now this one), and this pull request leaves the ending to one after it
+(PROPOSED). **PROPOSED, awaiting the owner's ruling.** It reworks #259 (#171's step 1, built on #171's order of work and
+today's server, closed as superseded), with the findings of an independent audit and a review that read the work as the
+owner would, and of the audit's second and third rounds (2026-12-15, 2026-12-16). A first cut of this pull request
+carried its own step 0 too (an offer of both steps in one); the owner's step 0 landed first, so that commit is gone and
+step 5 stands on the owner's contract (`Exchange`, `Transport`) alone.
 
 ## What changed
 
@@ -53,31 +57,37 @@ gone and step 5 stands on the owner's contract (`Exchange`, `Transport`) alone.
   old tree's for every cell kind, shape and batch size). Step 0's `ServerWireTest` pins lite's JSON answers under
   64 KiB as before: held, they still go with their length. Since the audit's second round (its should-fix 2),
   `StreamedJsonTest` also asks legend-engine's `execute` whose run fails, through the route's own function with its
-  run scripted on the query's plan: failing while its answer is held (one batch of 256 rows written), it is answered
-  over HTTP/1.1 as the route's refusal in process, whole with its length; failing past the held bytes, it is cut
-  short.
+  run scripted on the query's plan: failing while its answer is held (two batches written, of 256 rows and 44), it is
+  answered over HTTP/1.1 as the route's refusal in process, whole with its length; failing past the held bytes, it is
+  cut short.
 - **The scorecard's JSON rows** (`//core:arrow_scorecard_test`, every PR; PROPOSED, awaiting the owner's word): lite's
   `query/run` in JSON over the card's 1,000,000 rows, measured as the Arrow rows are, an allocation count's 10%
-  tolerance, pinned at the values GitHub's Linux x86_64 runner read (the first cut's CI, run 48988056574):
+  tolerance, pinned at the values GitHub's Linux x86_64 runner read. First pinned on main db3e5b69c7 (the first cut's
+  CI, run 48988056574); moved down with the merge of main (2026-12-16; the head's CI, run 49922419227, shard-08),
+  since phase 6's read through DuckDB's C library allocates less under JSON as under Arrow:
 
-  | Row | Linux x86_64 (CI) | macOS arm64 (three runs) | Pin | Gate |
+  | Row | Before the merge: Linux (CI), macOS (three runs) | Merged: Linux (CI), macOS | Pin | Gate |
   |---|---|---|---|---|
-  | `json.alloc_bytes_per_row` | 1,549 | 1,525 each time | 1,549 | <= 1,703 |
-  | `json.alloc_x100_per_answer_byte` | 2,213 | 2,179 each time | 2,213 | <= 2,434 |
+  | `json.alloc_bytes_per_row` | 1,549; 1,525 each time | 1,078; 1,054 | 1,078 | <= 1,185 |
+  | `json.alloc_x100_per_answer_byte` | 2,213; 2,179 each time | 1,541; 1,506 | 1,541 | <= 1,695 |
 
-  The Arrow rows read the same on both (1,397 and 2,570 against their pins 1,398 and 2,573), so the JSON rows' 1.6% is
-  the platform's, and the pin follows the runner that judges. The answer built whole before the change measured about
-  21% more a byte (the spike's R3). **What the row catches:** a planted eight more copies of the answer reads 2,981 on
-  macOS and 3,015 on Linux, past the limit (`theJsonRowBitesAPlantedCopy`). A copy costs about 100 a hundred answer
+  Before the merge the Arrow rows read the same on both platforms (1,397 and 2,570), so the JSON rows' 1.6% was the
+  platform's; merged, Arrow reads 76 and 139 on both, and JSON 2.3% more on Linux. The pin follows the runner that
+  judges. The answer built whole before the change measured about 21% more a byte (the spike's R3). **What the row
+  catches:** a planted eight more copies of the answer read 2,981 on macOS and 3,015 on Linux before the merge, and
+  2,308 and 2,342 merged, each past its limit (`theJsonRowBitesAPlantedCopy`). A copy costs about 100 a hundred answer
   bytes, so one or two transient copies pass this row, as they pass Arrow's; a copy held whole is the capped heap's to
   catch.
 - **JSON's first byte, a timing row** (`//core:arrow_scorecard_timing_test`, the nightly's, gated on Linux x86_64
   alone; must-fix 1 of the audit's second round; PROPOSED): `json.first_byte_x100`, the first byte's share of the same
-  query's request in JSON, pinned at the plan's target of 10 as Arrow's is (platform-bound, 15%: gated at 12). macOS
-  arm64 read 2, 2 and 1 in three runs, Arrow's row 2 each time. **Linux x86_64 is unproven:** the card runs in the
-  nightly and on the `run-heavy` label, which a contributor cannot put on the owner's repository, so the nightly's
-  first run after a merge reads it. Arrow's row read 6 to 8 on Linux in the baseline (the plan, section 6); a JSON
-  request is longer than Arrow's, so its first byte's share is expected no larger.
+  query's request in JSON, pinned at the plan's target for step 5, 10 (platform-bound, 15%: gated at 12). macOS
+  arm64 read 2, 2 and 1 in three runs before the merge (Arrow's row 2 each time), and 3 on the merged tree (Arrow's 11
+  and 12). **Linux x86_64 is unproven:** the card runs in the nightly and on the `run-heavy` label, which a contributor
+  cannot put on the owner's repository, so the nightly's first run after a merge reads it. Arrow's row is no longer
+  pinned at 10: since the serving path's phase 6 it is at 25, by the owner's ruling of 2026-12-15 (Linux read 25, 25
+  and 25), so JSON's 10 is the plan's target for step 5, not Arrow's pin. Scaled by Arrow's 25 on Linux, JSON's row
+  should read about 6 to 9 there (an estimate, unproven). Read over 12 by the nightly, the row is red there, and its pin
+  goes to the owner: a pin rises only on the owner's word.
 - **The baseline's rows, before and after** (the plan, section 6's last table; the probe
   `docs/records/serving-path-2026-12-11/probes/ServingBaselineProbeTest.java`, its section E with the Arrow request it
   divides by, section A's first row, run alone; three runs on each commit on the same macOS arm64 machine, one after
@@ -128,8 +138,9 @@ fixes and the merge together). What it took, beyond the conflicts' text:
   wrong; the gap was the contract's.
 - **The JSON allocation pins moved down** (phase 6, DuckDB through its C library, cut the read's allocation under JSON
   as under Arrow): macOS arm64 read 1,054 and 1,506, from 1,525 and 2,179. Left at the old pins, a planted eight copies
-  of the answer (2,308) no longer passed the limit, so the card failed. Linux x86_64's reading comes from this pull
-  request's CI on the merged head, and the pins move to it, as the first pins were set.
+  of the answer (2,308) no longer passed the limit, so the card failed. Linux x86_64 then read 1,078 and 1,541 on the
+  merged head's CI (run 49922419227, shard-08), and the pins moved to them, as the first pins were set (after the
+  audit's third round, its should-fix 2).
 - **The guard rows:** main renamed P0's `LiteV1Planning.writer` (Arrow's) to `LiteV1Planning.opened` (step 7), so
   `TypedRows.writer`, which rode that key, has a row of its own again.
 
@@ -150,6 +161,8 @@ fixes and the merge together). What it took, beyond the conflicts' text:
   pattern changes no ruled seam.
 
 ## Departures from the design and plan, for the owner
+
+Checked against the design of record (2026-12-14), which keeps the first design's step 5, so the list is the same.
 
 1. **`TypedRowsWriter`, not "the writers that exist" (`JsonRowsWriter`, the plan's step 5 brief).** `JsonRowsWriter`
    writes an array of row objects; lite's API answers `{shape, columns, rows}`, a Decimal as its text and a graph
@@ -172,7 +185,10 @@ fixes and the merge together). What it took, beyond the conflicts' text:
   for now". The server asks a request's run control whatever its format (`LegendHttpServer.LiteHandler`), so a JSON
   answer is bounded as an Arrow answer is: a client that stops reading is cut by the transport's stall (20 s by
   default, V6), and a reader that is slow but never stops by the run's deadline, which runs to the answer's last byte
-  (D6). Not measured for JSON here.
+  (D6, 600 s by default). Not measured for JSON here. **What another client sees meanwhile:** at lite's door a request
+  for the same database waits `--busy-wait` (1 s by default) and is then refused, a 503 of kind `busy` (D13, main's);
+  so is one for a server database whose pool is wholly lent. At legend-engine's door it waits its turn instead. Before
+  this change a JSON answer held its database only for the run, its text built whole before any of it was sent.
 
 ## Known, not from this change
 
@@ -224,4 +240,16 @@ fixes and the merge together). What it took, beyond the conflicts' text:
   1,054 and 1,506, Arrow 76 and 139 against main's Linux pins 81 and 150); the capped heap (Arrow 553,656,159 bytes,
   lite's JSON 730,010,216, legend-engine's JSON 870,010,701, each whole in 256 MB); the timing card (JSON's first byte
   3, Arrow's 12); `tools/guards/shrink_only.py --worktree` passed (57 pins in 26 files).
+- **CI on the merged head** (9ab80a2fa1, run 49922419227): red. `generators_corpus_h2` ran out of memory in TeaVM
+  (`-Xmx2g`) building `//wasm:engine_planner`, so shards 25 to 27 and 32 never ran; every other job passed, the perf
+  shards among them (the JSON rows 1,078 and 1,541 on Linux, the planted copies 2,342, the capped heap 3 of 3). The
+  audit's third round measured the program TeaVM compiles at main's size (10,582 classes against main's 10,581; a
+  sibling pull request's larger one passed that day) and main's compile at the edge of its heap (1,866 MB live of
+  2,048 after a full GC on macOS): not from this change, as far as shown. A rerun of the failed jobs needs admin rights
+  on the owner's repository; the next push runs CI afresh.
+- **The audit's third round** (xhigh, on 9ab80a2fa1, the whole diff against main): pass, no must-fix; five should-fix
+  and five nits, posted on the pull request. Its fixes: the JSON pins at Linux's reading; the first-byte row's premise
+  (Arrow's pin is 25 since phase 6); the proof table; what another client sees while a kept database is held; the
+  design of record named; the "two batches" wording; the plan's row 9; the spike's README. Should-fix 5, the PROPOSED
+  markers, waits on the owner's rulings.
 - **Not measured here:** the database lanes, the other platforms (the nightly's); the timing card on Linux x86_64.

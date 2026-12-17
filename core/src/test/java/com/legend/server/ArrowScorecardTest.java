@@ -148,7 +148,8 @@ final class ArrowScorecardTest {
             // test's own. A query path run one at a time behind a lock of its own shows only in this row's reported
             // number, until the serving path's step 8 measures four at once beside a floor. The log: docs/gates/log/,
             // 2026-12-12-the-arrow-scorecard-s-concurrency-row-reported-not-gated.md.
-            // + 2026-12-14 (the serving path's step 5, docs/designs/2026-12-11-serving-path.md: query/run's JSON answer
+            // + 2026-12-14 (the serving path's step 5, docs/designs/2026-12-11-serving-path.md, kept by the design of
+            // record since 2026-12-15, docs/designs/2026-12-14-serving-path-end-to-end.md: query/run's JSON answer
             // written as the run makes it, result.TypedRowsWriter): the JSON answer's two allocation rows, pinned at
             // the value GitHub's Linux x86_64 runner read on this pull request's first CI run (#262, run 48988056574):
             // 1549 and 2213. macOS arm64 read 1525 and 2179 in three runs (and so did two of #259's three); the Arrow
@@ -159,18 +160,23 @@ final class ArrowScorecardTest {
             // two transient copies pass this row, as for Arrow's, and a held copy is the capped heap's to catch.
             // PROPOSED, awaiting the owner's word
             // Moved 2026-12-16 with the merge of main into this pull request: the serving path's phase 6 (#316, DuckDB
-            // read through its C library) cut the read's allocation under the JSON answer as under Arrow's. macOS
-            // arm64 read 1054 and 1506 (and a planted eight copies 2308: past the new limit, inside the old one's
-            // 2434); pinned at macOS's reading until this pull request's next CI run reads Linux x86_64's.
-            "json.alloc_bytes_per_row", 1054,
-            "json.alloc_x100_per_answer_byte", 1506,
+            // read through its C library) cut the read's allocation under the JSON answer as under Arrow's. GitHub's
+            // Linux x86_64 runner read 1078 and 1541 (#262, run 49922419227, shard-08), macOS arm64 1054 and 1506; a
+            // planted eight copies 2342 and 2308, past the new limit and inside the old one's 2434. Pinned at Linux's,
+            // the runner that judges, as the first pins were.
+            "json.alloc_bytes_per_row", 1078,
+            "json.alloc_x100_per_answer_byte", 1541,
             // + 2026-12-15 (the serving path's step 5; must-fix 1 of the second round of its audit, on #262): the first
-            // byte's share of a JSON request, a timing row beside Arrow's (TIMED), pinned at the plan's target, 10, as
-            // Arrow's is (PLATFORM_BOUND), not at a measurement. The owner's table of targets, 2026-12-12 ("Agree with
+            // byte's share of a JSON request, a timing row beside Arrow's (TIMED, PLATFORM_BOUND), pinned at the plan's
+            // target for step 5, 10, not at a measurement. The owner's table of targets, 2026-12-12 ("Agree with
             // table", D24; docs/records/serving-path-2026-12-11/PLAN.md, section 6), gives step 5 "a JSON row beside
             // Arrow's" at "10% or less". The serving path's baseline, the answer built whole: 98 and 99; after the
             // change, macOS arm64 read 2, 2 and 1 in three runs (the gates log of 2026-12-14 on the serving path's
-            // step 5).
+            // step 5), and 3 on the tree merged with main (2026-12-16), beside Arrow's 11 and 12. Arrow's row is no
+            // longer at 10: it is at 25 since the serving path's phase 6, by the owner's ruling of 2026-12-15 (above).
+            // Scaled by Arrow's 25 on Linux x86_64, this row should read about 6 to 9 there, under its limit of 12
+            // (unproven: its first Linux reading is the nightly's). Read over 12 there, the row is red on the nightly,
+            // and its pin goes to the owner: a pin rises only on the owner's word.
             "json.first_byte_x100", 10);
 
     /** The plan's targets, printed beside each row (not gated: a target becomes the pin once a phase meets it). */

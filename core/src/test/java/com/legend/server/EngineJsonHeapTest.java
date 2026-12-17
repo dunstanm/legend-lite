@@ -17,8 +17,9 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * LEGEND-ENGINE'S JSON ANSWER IN THE CAPPED HEAP (the serving path's step 5, docs/designs/2026-12-11-serving-path.md:
- * "the capped-heap test passes for JSON", each door; PROPOSED, awaiting the owner's word): {@code execute} in JSON over
+ * LEGEND-ENGINE'S JSON ANSWER IN THE CAPPED HEAP (the serving path's step 5, docs/designs/2026-12-11-serving-path.md,
+ * kept by the design of record since 2026-12-15, docs/designs/2026-12-14-serving-path-end-to-end.md: "the capped-heap
+ * test passes for JSON", each door; PROPOSED, awaiting the owner's word): {@code execute} in JSON over
  * the bench relation's 10,000,000 rows (about 870 MB of answer), asked of the server over a socket in the 256 MB Java
  * heap of {@code //core:arrow_scorecard_heap_test}, the client keeping nothing, as {@link ArrowScorecardHeapTest} asks
  * lite's answers. Added after the owner's-eye review of #259 (2026-12-12) found this door unguarded: nothing failed if

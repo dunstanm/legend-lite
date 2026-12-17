@@ -473,7 +473,8 @@ class CodeShapeGuardrailTest {
             // Arrow receiver's rows written and how far its stream went, the status written after the stream from
             // them once the run ends or fails; one answer each, as the writer is
             "LiteV1Planning.rows", "LiteV1Planning.stage",
-            // + 2026-12-14 (the serving path's step 5, docs/designs/2026-12-11-serving-path.md; the owner's-eye review
+            // + 2026-12-14 (the serving path's step 5, docs/designs/2026-12-11-serving-path.md, kept by the design of
+            // record since 2026-12-15, docs/designs/2026-12-14-serving-path-end-to-end.md; the owner's-eye review
             // of #259, 2026-12-12): query/run's JSON receiver's writer, made when the run tells the answer and the
             // response is opened (LiteV1Planning.TypedRows; until step 7 renamed P0's entry to LiteV1Planning.opened,
             // 2026-12-13, it rode that entry, which keyed ShapedArrow's writer); its record that the run told its
