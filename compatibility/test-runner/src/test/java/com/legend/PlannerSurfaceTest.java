@@ -833,12 +833,15 @@ class PlannerSurfaceTest {
             // by upstream's ExecuteInput binding, which moved to the edge with B7's split -- edge.ExecuteInputs, read as
             // part of this surface by routeFiles(), 2026-11-17; body, lowerBound, multiplicity and upperBound no longer
             // read here, 2026-12-16, PR #322's audit, M4: the binding takes the lambda the reader read, its parameters'
-            // types and multiplicities from the records, and writes no JSON)
+            // types and multiplicities from the records, and writes no JSON; fullPath, genericType, parameters and
+            // rawType, which query/run read of its query's JSON to check its params, no longer read here, 2026-12-16,
+            // the one-pass reader's follow-ups: it checks them against the parameters the reader read, the query read
+            // once, from its place)
             "LiteV1Api.java", new TreeMap<>(fields("_type", OPTION, "planned.activities", PLAN_DATA,
                     "planned.builder", PLAN_DATA, "code", MODEL_TEXT, "planned.columns", PLAN_DATA, "connectionValue",
-                    OBJECT, "planned.execution", PLAN_DATA, "fullPath", NAME, "function", LAMBDA, "genericType", OBJECT,
+                    OBJECT, "planned.execution", PLAN_DATA, "function", LAMBDA,
                     "lambda", LAMBDA, "model", MODEL_TEXT, "name", NAME,
-                    "parameterValues", VALUE, "parameters", LAMBDA, "rawType", NAME, "renderStyle", OPTION,
+                    "parameterValues", VALUE, "renderStyle", OPTION,
                     "planned.resultColumns", PLAN_DATA, "runtime", NAME, "serializationFormat", OPTION,
                     "planned.shape", PLAN_DATA, "planned.sql", PLAN_DATA, "value", VALUE,
                     // merged main 3a217086a (#81), 2026-11-14: tsItem's one #TS item, a query's text core's parser reads

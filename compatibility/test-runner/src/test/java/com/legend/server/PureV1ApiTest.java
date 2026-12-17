@@ -419,16 +419,20 @@ class PureV1ApiTest {
                 + "no reader rule takes: 'y', at line 1, column 137\",\"status\":\"error\"}",
                 com.legend.edge.PureV1Routes.lambdaReturnType("{\"model\":" + small + ",\"lambda\":{\"_type\":\"lambda\","
                         + "\"body\":[{\"_type\":\"boolean\",\"value\":true,\"y\":1}]}}").json());
+        // lite's routes read a query from its place in the request too, so its refusal names that place: the refused
+        // object's, in the body (2026-12-16, the one-pass reader's follow-ups; until then read from a tree, none)
         assertEquals("{\"kind\":\"internal\",\"message\":\"IllegalArgumentException: protocol JSON: no reader rule for "
-                + "value specification _type 'nosuchSpec' -- add the rule, do not drop it\"}",
+                + "value specification _type 'nosuchSpec' -- add the rule, do not drop it, at line 1, column 76\"}",
                 lite("query/type", "{\"model\":\"Class a::B { x: Integer[1]; }\",\"query\":{\"_type\":\"lambda\","
                         + "\"body\":[{\"_type\":\"nosuchSpec\"}]}}").json());
         String not = "{\"_type\":\"boolean\",\"value\":true}";
         for (int i = 0; i < 520; i++) {
             not = "{\"_type\":\"func\",\"function\":\"not\",\"parameters\":[" + not + "]}";
         }
-        // read at the request's limit, the lambda is answered as a shallow one is, by the model's refusal (the typer's
-        // own stack ends at about 500 nested calls on the JVM, on main too, so the model is one that does not compile)
+        // read at the request's limit, the lambda is answered as a shallow one is, by the model's refusal: the model is
+        // one that does not compile, so the answer is the reader's alone, whatever the typer's stack (on the JVM's
+        // default 1 MiB stack the typer types 500 nested calls and overflows from 600 in a warm JVM, from 700 in a
+        // fresh one, measured 2026-12-16; the server's threads have Transport.STACK, EdgeServerWireTest)
         String broken = Json.toCompact(Map.of("_type", "text", "code", "Class a::B { x: Strin[1]; }"));
         LiteV1Api.Answer shallow = com.legend.edge.PureV1Routes.lambdaReturnType("{\"model\":" + broken
                 + ",\"lambda\":" + ok + "}");

@@ -4,6 +4,7 @@
 // functions, each delegating to the same Boundary function as the export here (legend_lite/_planner.py).
 
 import type { RequestBody } from './planner-protocol.ts';
+import { OUT_OF_STACK, STACK_OVERFLOW } from '../out-of-stack.ts';
 import { planning } from '../plan-guard.ts';
 
 /** The module's exports the protocol's kinds name (planner.TabExports, lite's own entry: the user's K2 ruling, 2026-11-18;
@@ -45,39 +46,48 @@ export interface PlannerModule {
   };
 }
 
-/** One request, answered by the module's export of the same name: the export's own tagged answer, every kind folded. */
+/** One request, answered by the module's export of the same name: the export's own tagged answer, every kind folded. A
+ *  request deeper than the tab's stack is folded too, as the module folds a StackOverflowError (out-of-stack.ts). */
 export function answer(m: PlannerModule, r: RequestBody): string {
   // every in-thread call of the planner comes here: refused inside a run of its flow (run-frame.ts, the witness)
   planning(r.kind);
-  switch (r.kind) {
-    case 'hold': return r.library === undefined ? m.exports.holdModelOrError(r.model)
-      : m.exports.holdModelOverOrError(r.model, r.library);
-    case 'release': return m.exports.releaseModelOrError(r.handle);
-    case 'queryPlanHeld': return m.exports.queryPlanHeldOrError(r.handle, r.request);
-    case 'queryTypeHeld': return m.exports.queryTypeHeldOrError(r.handle, r.request);
-    case 'tableModel': return m.exports.tableModelOrError(r.table);
-    case 'catalogColumnsSql': return m.exports.catalogColumnsSqlOrError(r.schema, r.table);
-    case 'modelCheck': return m.exports.modelCheckOrError(r.request);
-    case 'modelElements': return m.exports.modelElementsOrError(r.request);
-    case 'queryParse': return m.exports.queryParseOrError(r.request);
-    case 'queryPrint': return m.exports.queryPrintOrError(r.request);
-    case 'queryType': return m.exports.queryTypeOrError(r.request);
-    case 'queryPlan': return m.exports.queryPlanOrError(r.request);
-    case 'modelCreateClass': return m.exports.modelCreateClassOrError(r.request);
-    case 'modelCreateAssociation': return m.exports.modelCreateAssociationOrError(r.request);
-    case 'modelCreateDataSpace': return m.exports.modelCreateDataSpaceOrError(r.request);
-    case 'tsItem': return m.exports.tsItemOrError(r.request);
-    case 'tsStatement': return m.exports.tsStatementOrError(r.request);
-    case 'fileLoad': return m.exports.fileLoadOrError(r.request);
-    case 'remoteMount': return m.exports.remoteMountOrError(r.request);
-    case 'snapStream': return m.exports.snapStreamOrError(r.request);
-    case 'snapCopy': return m.exports.snapCopyOrError(r.request);
-    case 'outputPlan': return m.exports.outputPlanOrError(r.request);
-    case 'synthesize': return m.exports.synthesizeOrError(r.request);
-    case 'authored': return m.exports.authoredOrError(r.request);
-    case 'sessionSetup': return m.exports.sessionSetupOrError(r.databaseType);
-    case 'projectData': return m.exports.projectDataOrError(r.model, r.databaseType);
-    case 'hostOperations': return m.exports.hostOperationsOrError(r.databaseType, r.operations);
-    case 'warm': return m.exports.warmModelOrError(r.model);
+  try {
+    switch (r.kind) {
+      case 'hold': return r.library === undefined ? m.exports.holdModelOrError(r.model)
+        : m.exports.holdModelOverOrError(r.model, r.library);
+      case 'release': return m.exports.releaseModelOrError(r.handle);
+      case 'queryPlanHeld': return m.exports.queryPlanHeldOrError(r.handle, r.request);
+      case 'queryTypeHeld': return m.exports.queryTypeHeldOrError(r.handle, r.request);
+      case 'tableModel': return m.exports.tableModelOrError(r.table);
+      case 'catalogColumnsSql': return m.exports.catalogColumnsSqlOrError(r.schema, r.table);
+      case 'modelCheck': return m.exports.modelCheckOrError(r.request);
+      case 'modelElements': return m.exports.modelElementsOrError(r.request);
+      case 'queryParse': return m.exports.queryParseOrError(r.request);
+      case 'queryPrint': return m.exports.queryPrintOrError(r.request);
+      case 'queryType': return m.exports.queryTypeOrError(r.request);
+      case 'queryPlan': return m.exports.queryPlanOrError(r.request);
+      case 'modelCreateClass': return m.exports.modelCreateClassOrError(r.request);
+      case 'modelCreateAssociation': return m.exports.modelCreateAssociationOrError(r.request);
+      case 'modelCreateDataSpace': return m.exports.modelCreateDataSpaceOrError(r.request);
+      case 'tsItem': return m.exports.tsItemOrError(r.request);
+      case 'tsStatement': return m.exports.tsStatementOrError(r.request);
+      case 'fileLoad': return m.exports.fileLoadOrError(r.request);
+      case 'remoteMount': return m.exports.remoteMountOrError(r.request);
+      case 'snapStream': return m.exports.snapStreamOrError(r.request);
+      case 'snapCopy': return m.exports.snapCopyOrError(r.request);
+      case 'outputPlan': return m.exports.outputPlanOrError(r.request);
+      case 'synthesize': return m.exports.synthesizeOrError(r.request);
+      case 'authored': return m.exports.authoredOrError(r.request);
+      case 'sessionSetup': return m.exports.sessionSetupOrError(r.databaseType);
+      case 'projectData': return m.exports.projectDataOrError(r.model, r.databaseType);
+      case 'hostOperations': return m.exports.hostOperationsOrError(r.databaseType, r.operations);
+      case 'warm': return m.exports.warmModelOrError(r.model);
+    }
+  } catch (e) {
+    // planner.Folded.failure's answer, which the module cannot write (out-of-stack.ts)
+    if (OUT_OF_STACK.test((e as Error)?.message)) {
+      return 'ERR\n' + JSON.stringify({ kind: 'internal', message: STACK_OVERFLOW });
+    }
+    throw e;
   }
 }

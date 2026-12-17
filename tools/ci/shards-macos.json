@@ -1014,7 +1014,7 @@
   },
   {
    "key": "shard-24",
-   "title": "shard-24: datacube 25, ui 7, checks 2",
+   "title": "shard-24: datacube 25, ui 8, checks 2",
    "stage": "late",
    "noc": false,
    "est_s": 345,
@@ -1024,7 +1024,7 @@
    ],
    "lanes": {
     "datacube": 25,
-    "ui": 7,
+    "ui": 8,
     "checks": 2
    },
    "targets": [
@@ -1053,6 +1053,7 @@
     "//datacube:wasm_differential_test",
     "//datacube:window_columns_test",
     "//engine-client:engine_module_test",
+    "//engine-client:out_of_stack_test",
     "//engine-client:plan_runner_test",
     "//engine-client:snap_test",
     "//query-store:wasm_test",
@@ -1841,6 +1842,7 @@
    "//engine-client:lite_api_server_test",
    "//engine-client:model_data_test",
    "//engine-client:node_duckdb_test",
+   "//engine-client:out_of_stack_test",
    "//engine-client:plan_runner_test",
    "//engine-client:planned_sql_test",
    "//engine-client:run_frame_test",

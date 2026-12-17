@@ -205,6 +205,26 @@ class OnePassReaderTest {
         assertTrue(e.getMessage().endsWith(", at line 2, column 43"), e.getMessage());
     }
 
+    /** A lambda's text that is no JSON object is refused at its place, as every refusal of a text is (the third audit
+     *  of PR #322, its nit 3). */
+    @Test
+    void aLambdaThatIsNoObjectIsRefusedAtItsPlace() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> ProtocolReader.lambda("  [1]"));
+        assertEquals("protocol JSON: a lambda is not a JSON object, at line 1, column 3", e.getMessage());
+    }
+
+    /** A multiplicity with no lower bound, which a literal's needs but the empty-set fix's does not, is refused once the
+     *  literal is read, in its words and at its object, which is what this pins (PR #324's audit, M1: the refusal was
+     *  made as every such multiplicity was read, a scan of the text before it each, though the empty-set fix raises
+     *  none; it is now made when it is raised, which no assertion here can tell). */
+    @Test
+    void aMultiplicityWithNoLowerBoundIsRefusedAtItsObject() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> ProtocolReader.lambda("{\"_type\":\"lambda\",\"parameters\":[],\n\"body\":[{\"_type\":\"integer\","
+                        + "\"value\":1,\"multiplicity\":{\"upperBound\":1}}]}"));
+        assertEquals("protocol JSON: multiplicity has no 'lowerBound', at line 2, column 53", e.getMessage());
+    }
+
     @Test
     void aTypeNoRuleReadsIsRefusedAtItsObject() {
         // the body's second value, of a _type no rule reads: its object, on the third line at column 2
@@ -302,7 +322,9 @@ class OnePassReaderTest {
     }
 
     /** {@code read}'s answer, or what it throws, read on a thread with a 64 MB stack: a deep read's stack is not what a
-     *  test of a depth limit is about (520 levels are near the JVM's default stack's end in some JIT states). */
+     *  test of a depth limit is about (on the JVM's default 1 MiB stack the reader reads 2,000 nested calls in a warm
+     *  JVM and 2,400 in a fresh one, measured 2026-12-16 after the one-pass reader's follow-ups halved its frames a
+     *  call; 800 and 1,000 before them). */
     static <T> T onABigStack(java.util.concurrent.Callable<T> read) throws Exception {
         java.util.concurrent.FutureTask<T> task = new java.util.concurrent.FutureTask<>(read);
         Thread t = new Thread(null, task, "a big stack", 64L << 20);

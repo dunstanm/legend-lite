@@ -115,3 +115,54 @@ closure for what they read.
 **Guards.** The readers' switches on the wire's field keys are not counted as bare-name arms
 (`PlatformNamesGuardrailTest.JSON_READERS`), as the parser's switches on its keywords are not; the pin moves down, 188
 to 185.
+
+## Amended 2026-12-16: the follow-ups
+
+**Signed off:** the user, 2026-12-16, on the follow-ups as described to them (on the JVM, the reader and the typer on a
+large-stack thread, and the module's ceiling measured; lite's own routes on the new reader; the third audit's nits):
+"Nice work! Let's do the fixes now too".
+
+1. **A request as deep as it may be, on the JVM.** A request nests to 4,096 JSON levels: a lambda of 2,046 nested
+   calls. On the JVM's default 1 MiB stack the reader read about 1,000 of them and the typer about 500, and a deeper
+   one was answered 500 with a stack overflow. Now:
+   - the reader reads a call's parameters directly: two frames a level where it took eight, about 2,000 nested calls
+     on the default stack;
+   - the server runs each route on a thread whose stack is `Transport.STACK`, 16 MiB. Planning 2,040 nested calls
+     needed 8 MiB, the most any route was measured to need; 16 MiB is twice that. On the usual settings the space is
+     reserved, not taken (Linux's strict overcommit counts it all).
+
+   `EdgeServerWireTest` posts a lambda of 2,046 nested calls through the socket and it is answered; one of 2,047 is
+   refused by the depth limit.
+2. **In the browser** the stack cannot be raised. The reader now reads to the request's limit there too; the typer
+   ends at about 428 nested calls (seven functions a level). Raising that needs the typer to read a chain of calls in a
+   loop, or smaller frames: not done here.
+3. **Lite's own routes read a request in one pass**, as legend-engine's do (point 5 above). `LiteV1Api.read` keeps
+   each field's place, and a query is read by the lambda's reader from its place in the body, never as a tree; a
+   refusal of a query names its place. `query/run` checks its params against the parameters the reader read, so a
+   parameter its older JSON types by `class` is typed there as everywhere else.
+4. **A caller that holds a tree keeps the tree entries**, among them `ProtocolReader.lambda(Json.Obj)`,
+   `ProtocolReader.let(String, Json.Node)` and `PureComposer.lambda(Json.Obj, Style)`. A model action edits a tree;
+   legend-engine's batch route and the host's execute hold their request as one. Each entry writes the tree and reads
+   it with the one reader; nothing reads a tree another way.
+
+## Amended 2026-12-16: the browser's refusal; no limit for Pure text
+
+**Signed off:** the user, 2026-12-16, on the follow-ups described to them after #324 merged: "Great let's do it"; on
+the limit for Pure text, once its cost was known: "Should we just not do this", and to dropping it, "Okay".
+
+1. **The browser refuses a request deeper than its stack.** The page's glue catches the overflow where it calls a
+   module (`engine-client/src/out-of-stack.ts`: V8's and JavaScriptCore's `RangeError`, SpiderMonkey's
+   `InternalError`, told by their words) and answers byte for byte as the server answers a `StackOverflowError`, in
+   its words, `StackOverflowError: null`: legend-engine's 500 envelope on legend-engine's routes (the execute's halves
+   among them), lite's refusal of kind `internal` on lite's own (the planner's `ERR`; a 500 on the engine module's
+   `/api/lite/v1/` routes). Before, the error escaped: the planner's worker called it "the planner could not load",
+   and the engine module's port rejected its promise with it. The module is kept, as the server serves the next
+   request after one: what a Java `finally` would restore, which the browser's error skips, is the request's own state
+   but for `RunScope`'s planning name, which only a session's statements read, and the modules send none. The test
+   asks again after overflows in a row, a held model's among them, and is answered as before them.
+2. **No nesting limit for Pure text: looked at and dropped.** A text nesting deeper than the stack is refused as a
+   defect, 500, after up to `Transport.STACK` of stack. A limit would need a count in 18 recursive rules in 11 files,
+   and, since a chain of arrows is flat text that reads to a deep tree, a check of each parsed tree too: measured at
+   2.5% of every text parse (1.1 ms of 44.6 ms on a 3 MB model, whose deepest body is 11 levels). The SQL and Cypher
+   parsers have no nesting limit either. (Measured 2026-12-16 by probes not kept: the rules, the cycles of the parsers'
+   call graph read from their bytecode; the cost, a walk of every parsed body's tree, timed on the JVM.)

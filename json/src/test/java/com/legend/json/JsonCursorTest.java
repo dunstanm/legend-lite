@@ -84,6 +84,24 @@ class JsonCursorTest {
         assertEquals(parse.getMessage(), skipped.getMessage());
     }
 
+    /** A number in the grammar that {@link Json#parse} refuses as it reads it: an exponent its exact decimal does not
+     *  hold, a digit not ASCII in a float. A skip passed them unread, and lite's request check with it (the second
+     *  audit of PR #324, 2026-12-16, S1). */
+    @ParameterizedTest
+    @ValueSource(strings = {"1e99999999999", "[1e2147483649]", "{\"a\":1.5e-2147483647}", "[0.1e-2147483647]",
+            "1.\u0663", "[1e\u0663]"})
+    void refusesTheNumbersParseRefusesAsItReadsThem(String text) {
+        refusesWhatParseRefuses(text);
+    }
+
+    /** ...and passes the ones it reads: an exponent of nine digits, or of ten with a zero first, and a whole number with
+     *  another script's digit. */
+    @ParameterizedTest
+    @ValueSource(strings = {"1e999999999", "[1E-0000000001]", "{\"a\":1.5e-999999999}", "1\u0663"})
+    void readsTheNumbersParseReads(String text) {
+        readsWhatParseReads(text);
+    }
+
     @Test
     void refusesNestingPastTheLimitAsParseDoes() {
         String deep = "[".repeat(40) + "]".repeat(40);

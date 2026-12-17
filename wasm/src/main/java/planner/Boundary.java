@@ -70,10 +70,9 @@ public final class Boundary {
     /** {@code query/plan} over a model held ({@code {query, runtime}}; §7a: a held model is the binding's cache): what
      *  {@link #queryPlan} answers, the model compiled no more. */
     public static String queryPlanHeld(int handle, String request) {
-        com.legend.json.Json.Obj in = com.legend.server.LiteV1Api.read(request, "a query/plan request",
+        com.legend.server.LiteV1Api.Request in = com.legend.server.LiteV1Api.read(request, "a query/plan request",
                 java.util.Set.of(), "query", "runtime");
-        com.legend.protocol.spec.LambdaFunction query = com.legend.protocol.ProtocolReader.lambda(
-                com.legend.server.LiteV1Api.object(in, "query"));
+        com.legend.protocol.spec.LambdaFunction query = com.legend.server.LiteV1Api.lambda(in, "query");
         String runtime = com.legend.server.LiteV1Api.text(in, "runtime");
         return MODELS.with(handle, ctx -> com.legend.server.LiteV1Planning.queryPlan(ctx, query, runtime,
                 com.legend.TypedQuery::executionPlan));
@@ -82,10 +81,9 @@ public final class Boundary {
     /** {@code query/type} over a model held ({@code {query}}): what {@link #queryType} answers, the model compiled no
      *  more. */
     public static String queryTypeHeld(int handle, String request) {
-        com.legend.json.Json.Obj in = com.legend.server.LiteV1Api.read(request, "a query/type request",
+        com.legend.server.LiteV1Api.Request in = com.legend.server.LiteV1Api.read(request, "a query/type request",
                 java.util.Set.of(), "query");
-        com.legend.protocol.spec.LambdaFunction query = com.legend.protocol.ProtocolReader.lambda(
-                com.legend.server.LiteV1Api.object(in, "query"));
+        com.legend.protocol.spec.LambdaFunction query = com.legend.server.LiteV1Api.lambda(in, "query");
         return MODELS.with(handle, ctx -> com.legend.server.LiteV1Planning.queryType(ctx, query));
     }
 
