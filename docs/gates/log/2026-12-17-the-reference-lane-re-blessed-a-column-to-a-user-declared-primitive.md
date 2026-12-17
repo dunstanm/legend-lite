@@ -16,5 +16,6 @@ is.
 |---|---|---|---|
 | our bodies FAILED | 969 | 968 | `simpleRelationalMapping$class$...Interaction_ExtendedPrimitives` types |
 
-No other line moved. The manifest census of the same world agrees: that class function is no longer among its
-failing bodies.
+No other line moved. The manifest census of the same world (`//spec:manifest_world_census`, its core_relational
+report, run at the PR's head) counts 934 failing bodies, under its ceiling of 935 (PR #323's count), and that class
+function is not among them.

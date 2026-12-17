@@ -4,7 +4,6 @@
 package com.legend.integration;
 
 import com.legend.exec.Sessions;
-import com.legend.testbackend.Fixture;
 import com.legend.testing.LaneFloor;
 import com.legend.testing.Lean;
 import org.junit.jupiter.api.AfterEach;
@@ -18,7 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The normalizer on demand, step 2's fidelity (docs/records/normalizer-on-demand-2026-12-16/STEP2.md, step 3), on the
- * integration path: each model mapped, queried and answered.
+ * integration path: each model mapped, queried and answered. Its one row is the connection's declared test data, which
+ * the plan loads when it acquires the session ({@link Lean#established}); the test writes nothing itself.
  *
  * <p>An extension-test host (OwnDialectCensusTest): its user-primitive model declares {@code Primitive}, legend-pure's
  * grammar, which legend-engine's model grammar refuses. legend-pure's own core_relational test model maps an INT column
@@ -41,21 +41,31 @@ class MappingFidelityIntegrationTest {
         }
     }
 
+    /** The runtime, its connection's declared test data the one row of the table {@code T} both models declare. The
+     *  text spells the platform's database, so the reference parser reads it whole; {@link #run} names the lane's. */
     private static final String RUNTIME = """
 
             ###Connection
-            RelationalDatabaseConnection w::C { type: DuckDB; specification: DuckDB { }; auth: Test; }
+            RelationalDatabaseConnection w::C
+            {
+              store: w::DB;
+              type: DuckDB;
+              specification: LocalH2 { testDataSetupCSV: 'default\\nT\\nID,S,D,U\\n1,12,2024-03-05,d\\n'; };
+              auth: DefaultH2;
+            }
             ###Runtime
             Runtime w::RT { mappings: [ w::M ]; connections: [ w::DB: [ environment: w::C ] ]; }
             """;
 
+    /** {@code query} over {@code model} on the lane's database, the connection's test data loaded by the plan. */
+    private Lean.Result run(String model, String query) {
+        return Lean.established(model.replace("type: DuckDB;", "type: " + LaneFloor.backend().type() + ";"), query,
+                "w::RT", connection);
+    }
+
     @Test
     @DisplayName("a property of a user-declared primitive reads its column as the primitive's base does")
     void aUserDeclaredPrimitivesPropertyReadsAsItsBase() {
-        try (Fixture f = Fixture.on(connection)) {
-            f.execute("CREATE TABLE T (ID INTEGER PRIMARY KEY, S VARCHAR(10), D DATE)");
-            f.execute("INSERT INTO T VALUES (1, '12', '2024-03-05')");
-        }
         // each declared primitive's property beside its base's, over the same column: the answers are the base's
         String model = """
                 Primitive w::ExtendedString extends String
@@ -75,7 +85,7 @@ class MappingFidelityIntegrationTest {
                   nextBase: Integer[1];
                 }
                 ###Relational
-                Database w::DB ( Table T (ID INTEGER PRIMARY KEY, S VARCHAR(10), D DATE) )
+                Database w::DB ( Table T (ID INTEGER PRIMARY KEY, S VARCHAR(10), D DATE, U VARCHAR(10)) )
                 ###Mapping
                 Mapping w::M (
                   *w::I[i] : Relational
@@ -93,50 +103,56 @@ class MappingFidelityIntegrationTest {
                   }
                 )
                 """ + RUNTIME;
-        var r = Lean.run(model, """
-                w::I.all()->project(~[id: x|$x.id, wide: x|$x.wide, idText: x|$x.idText, n: x|$x.n, nBase: x|$x.nBase,
+        var r = run(model, """
+                |w::I.all()->project(~[id: x|$x.id, wide: x|$x.wide, idText: x|$x.idText, n: x|$x.n, nBase: x|$x.nBase,
                     at: x|$x.at, atBase: x|$x.atBase, next: x|$x.next, nextBase: x|$x.nextBase])
-                """, "w::RT", connection);
+                """);
+        assertEquals(1, r.rows().size(), r.text());
         List<Object> row = r.rows().get(0);
         // a String's: the INT column's text
         assertEquals("1", String.valueOf(row.get(0)));
         assertEquals("1", String.valueOf(row.get(1)));
-        assertEquals(String.valueOf(row.get(2)), String.valueOf(row.get(0)));
+        assertEquals("1", String.valueOf(row.get(2)));
         // an Integer's: the VARCHAR '12' read as the number 12, as the base's property reads it
         assertEquals(12L, ((Number) row.get(3)).longValue());
-        assertEquals(String.valueOf(row.get(4)), String.valueOf(row.get(3)));
-        // a DateTime's over a DATE: as the base's
-        assertEquals(String.valueOf(row.get(6)), String.valueOf(row.get(5)));
+        assertEquals(12L, ((Number) row.get(4)).longValue());
+        // a DateTime's over a DATE column: the day's midnight, as the base's property reads it
+        assertEquals("2024-03-05T00:00:00.000000000", String.valueOf(row.get(5)));
+        assertEquals("2024-03-05T00:00:00.000000000", String.valueOf(row.get(6)));
         // an expression's: the base's, 1 + 1
         assertEquals(2L, ((Number) row.get(7)).longValue());
-        assertEquals(String.valueOf(row.get(8)), String.valueOf(row.get(7)));
+        assertEquals(2L, ((Number) row.get(8)).longValue());
     }
 
     @Test
-    @DisplayName("a platform enumeration of the prelude, mapped and queried")
+    @DisplayName("a platform enumeration of the prelude, mapped and queried, by its full name and by its bare one")
     void aPreludeEnumerationMappedAndQueried() {
-        try (Fixture f = Fixture.on(connection)) {
-            f.execute("CREATE TABLE T (ID INTEGER PRIMARY KEY, S VARCHAR(10))");
-            f.execute("INSERT INTO T VALUES (1, '12')");
-        }
         // the prelude's enumerations join the index only at phase F's gate; the record reads them from the prelude
-        // (PR #333's first audit, M3: they were refused, where main and legend-engine compile them)
+        // (PR #333's first audit, M3: they were refused, where main and legend-engine compile them); the bare name
+        // resolves through the platform's imports
         String model = """
-                Class w::P { name: String[1]; day: meta::pure::functions::date::DayOfWeek[0..1]; }
+                Class w::P
+                {
+                  name: String[1];
+                  day: meta::pure::functions::date::DayOfWeek[0..1];
+                  unit: meta::pure::functions::date::DurationUnit[0..1];
+                }
                 ###Relational
-                Database w::DB ( Table T (ID INTEGER PRIMARY KEY, S VARCHAR(10)) )
+                Database w::DB ( Table T (ID INTEGER PRIMARY KEY, S VARCHAR(10), D DATE, U VARCHAR(10)) )
                 ###Mapping
                 Mapping w::M (
                   meta::pure::functions::date::DayOfWeek : EnumerationMapping DW { Monday: '12' }
-                  *w::P[p] : Relational { ~mainTable [w::DB] T name: [w::DB] T.S, day: EnumerationMapping DW: [w::DB] T.S }
+                  DurationUnit : EnumerationMapping DU { DAYS: 'd' }
+                  *w::P[p] : Relational
+                  {
+                    ~mainTable [w::DB] T
+                    name: [w::DB] T.S,
+                    day: EnumerationMapping DW: [w::DB] T.S,
+                    unit: EnumerationMapping DU: [w::DB] T.U
+                  }
                 )
                 """ + RUNTIME;
-        var r = Lean.run(model, "w::P.all()->project(~[d: x|$x.day])", "w::RT", connection);
-        assertEquals("Monday", String.valueOf(r.rows().get(0).get(0)));
-        // the bare name, resolved through the platform's imports, compiles too
-        com.legend.Compiler.compileModel(model.replace(
-                "  meta::pure::functions::date::DayOfWeek : EnumerationMapping DW { Monday: '12' }",
-                "  meta::pure::functions::date::DayOfWeek : EnumerationMapping DW { Monday: '12' }\n"
-                        + "  DurationUnit : EnumerationMapping DU { DAYS: 'd' }"));
+        var r = run(model, "|w::P.all()->project(~[d: x|$x.day, u: x|$x.unit])");
+        assertEquals(List.of(List.of("Monday", "DAYS")), r.rows());
     }
 }

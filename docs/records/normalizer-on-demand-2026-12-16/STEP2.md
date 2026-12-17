@@ -37,9 +37,23 @@
      refuses the model. Goes to step 2b's second part, the refusal at use landing on its property, which lets lite answer
      as legend-engine does.
    - **A bare `~mainTable` name found only in a schema other than the default** (legend-engine refuses it: "Can't find
-     table 'PERSON' in schema 'default' and database 'DB'"): stays open until legend-engine's lookup rule is read from
-     the pinned sources, since lite's one table lookup is relied on across its suites (an instrumented run: lite's own
-     platform tables in every JVM, 49 names in the stress corpus, 50 in legend-engine's core_relational world).
+     table 'PERSON' in schema 'default' and database 'DB'"). legend-engine's rule, read from the pinned 4.145.0
+     sources: a table written without its schema is the `default` schema's, set by the parser
+     (`RelationalParseTreeWalker.java:1017-1018`, "a minor inference for the schema name"), unless a scope names one:
+     a view declared inside a schema reads its bare names in that schema (`:217`), and a mapping's
+     `scope([DB] S.T)` block names its schema (`:1146-1175`, `:1193-1206`). The compiler then looks only in the
+     schemas of that name, in the database and its includes (`HelperRelationalBuilder.java:1599-1602`, `:284-293`,
+     `:295-335`): none found is "Can't find table 'T' in schema 'default' and database 'DB'" (`:290`), more than one
+     "The relation 'T' has been found N times in the schema 'default' of the database ..." (`:330-332`). Lite's one
+     lookup (`TableIndex.find`) reads a bare name as the default schema's table, then as any schema's: wider. Not
+     settled here, since the fix is more than narrowing that lookup: lite's own readers ask it for tables by their
+     bare names too (the platform's text names every system table with its schema, `metamodel.plans`,
+     `SystemMetamodel.java:242` onward, yet an instrumented run found those names asked for bare in every JVM), so
+     narrowed alone it would miss lite's own tables, and the same run's 49 names in the stress corpus and 50 in
+     legend-engine's core_relational world cannot tell a user's bare spelling from lite's own. A bare name is a
+     column's table and a join's too, not only a `~mainTable`. Goes to binding once (step 4): each table reference
+     bound once by legend-engine's rule, the readers reading the bound table, never a name; a model that compiles
+     today and is refused then is a moved answer, brought to the user with the list.
 4. **Binding once:** each name resolved once, for the check and the expansion to read, with a refused set's refusal
    landing on the property that uses it, at use.
 
