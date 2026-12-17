@@ -1613,6 +1613,102 @@ public final class MappingNormalizer {
         }
     }
 
+    /**
+     * Whether legend-pure finds no table to take {@code rcm}'s main table from, where it names none: its
+     * RelationalInstanceSetImplementationProcessor refuses such a set unless it extends another ("Can't find the main
+     * table for class ... Please specify a main table using the ~mainTable directive"), and legend-engine's
+     * RelationalCompilerExtension refuses it too. The tables as legend-pure collects them, each property mapping's own
+     * (RelationalPropertyMappingProcessor.processRelationalPropertyMapping, RelationalOperationElementProcessor
+     * .processColumnExpr): a column's table; a function's arguments' in order; a join navigation clears what its
+     * property mapping collected so far, its terminal's tables with it; an embedded block's own property mappings'; an
+     * otherwise-embedded block's, cleared by its join; an inline block's, none. False on a shape this reading is not
+     * certain of (an array, a lambda, a {@code {target}}): the record refuses only where legend-pure surely does
+     * (the second audit of PR #323, M1(b), 2026-12-17).
+     */
+    static boolean upstreamFindsNoTable(ClassMapping.Relational rcm) {
+        for (PropertyMapping pm : rcm.propertyMappings()) {
+            Set<String> own = new HashSet<>();
+            if (!upstreamTables(pm, own) || !own.isEmpty()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** {@code pm}'s tables as legend-pure collects them, into {@code acc}; false where the reading is not certain. */
+    private static boolean upstreamTables(PropertyMapping pm, Set<String> acc) {
+        return switch (pm) {
+            case PropertyMapping.Column c -> {
+                acc.add(c.table());
+                yield true;
+            }
+            case PropertyMapping.EnumeratedColumn ec -> {
+                acc.add(ec.table());
+                yield true;
+            }
+            case PropertyMapping.Embedded emb -> upstreamTablesEach(emb.propertyMappings(), acc);
+            case PropertyMapping.InlineEmbedded ignored -> true;
+            // the embedded block's tables, then its join's, which clears them
+            case PropertyMapping.OtherwiseEmbedded oe ->
+                    upstreamTablesEach(oe.embedded(), acc) && upstreamTables(oe.fallback(), acc);
+            case PropertyMapping.Join ignored -> {
+                acc.clear();
+                yield true;
+            }
+            case PropertyMapping.JoinTerminalColumn ignored -> {
+                acc.clear();
+                yield true;
+            }
+            case PropertyMapping.Expression ex -> upstreamTables(ex.expression(), acc);
+            case PropertyMapping.EnumeratedExpression ee -> upstreamTables(ee.expression(), acc);
+            case PropertyMapping.LocalProperty lp -> upstreamTables(lp.body(), acc);
+        };
+    }
+
+    /** Each of {@code pms}' own tables, into {@code acc} (processRelationalPropertyMappings). */
+    private static boolean upstreamTablesEach(List<PropertyMapping> pms, Set<String> acc) {
+        for (PropertyMapping inner : pms) {
+            Set<String> own = new HashSet<>();
+            if (!upstreamTables(inner, own)) {
+                return false;
+            }
+            acc.addAll(own);
+        }
+        return true;
+    }
+
+    /** {@code op}'s tables as processColumnExpr collects them, into {@code acc}; false where it is not certain. */
+    private static boolean upstreamTables(RelationalOperation op, Set<String> acc) {
+        return switch (op) {
+            case RelationalOperation.ColumnRef cr -> {
+                acc.add(cr.table());
+                yield true;
+            }
+            case RelationalOperation.Literal ignored -> true;
+            case RelationalOperation.FunctionCall fc -> {
+                for (RelationalOperation a : fc.args()) {
+                    if (!upstreamTables(a, acc)) {
+                        yield false;
+                    }
+                }
+                yield true;
+            }
+            case RelationalOperation.Comparison c -> upstreamTables(c.left(), acc) && upstreamTables(c.right(), acc);
+            case RelationalOperation.BooleanOp b -> upstreamTables(b.left(), acc) && upstreamTables(b.right(), acc);
+            case RelationalOperation.IsNull n -> upstreamTables(n.operand(), acc);
+            case RelationalOperation.IsNotNull n -> upstreamTables(n.operand(), acc);
+            case RelationalOperation.Group g -> upstreamTables(g.inner(), acc);
+            case RelationalOperation.JoinNavigation ignored -> {
+                acc.clear();
+                yield true;
+            }
+            case RelationalOperation.ArrayLiteral ignored -> false;
+            case RelationalOperation.Lambda ignored -> false;
+            case RelationalOperation.LambdaParam ignored -> false;
+            case RelationalOperation.TargetColumnRef ignored -> false;
+        };
+    }
+
     private static void collectMainTables(PropertyMapping pm,
             List<LegacyMappingDefinition.TableReference> sink) {
         switch (pm) {
@@ -2489,23 +2585,19 @@ public final class MappingNormalizer {
         return first;
     }
 
-    /** {@code classFqn}'s ~mainTable declaration in {@code md} (loud if absent). */
+    /** {@code classFqn}'s ~mainTable declaration in {@code md} (loud if absent). A gap of lite's where there is none:
+     *  the record refuses every relational set legend-pure finds no main table for ({@link #upstreamFindsNoTable}),
+     *  so one met here is a set whose table lite's inference does not find (the second audit of PR #323, M1(b),
+     *  2026-12-17: until then a model error, met at plan time). */
     static LegacyMappingDefinition.TableReference mainTableDefOf(
             ResolvedMapping md, @com.legend.base.Nullable String classFqn, ModelBuilder model) {
         LegacyMappingDefinition.TableReference mt = mainTableOrNull(md, classFqn);
         if (mt != null) {
             return mt;
         }
-        throw new ModelException(LegendCompileException.Phase.NORMALIZE,
-                "No ~mainTable for class '" + classFqn + "' in mapping="
+        throw new NotImplementedException(
+                "No ~mainTable lite can name or infer for class '" + classFqn + "' in mapping="
               + md.qualifiedName() + " (required to synthesize AssociationMapping)");
-    }
-
-    /** The {@code #>{db.T}#}-shaped source of {@code classFqn}'s ~mainTable row. */
-    static String mainTableOf(ResolvedMapping md,
-            @com.legend.base.Nullable String classFqn,
-            ModelBuilder model) {
-        return mainTableDefOf(md, classFqn, model).table();
     }
 
     // ====================================================================
@@ -2837,9 +2929,13 @@ public final class MappingNormalizer {
         tables.remove(sourceTable);
         if (tables.size() == 1) return tables.iterator().next();
         if (tables.isEmpty()) {
-            throw new ModelException(LegendCompileException.Phase.NORMALIZE, 
-                    "Join '" + joinName + "' references no table other than source '"
-                  + sourceTable + "' and has no {target} marker; owner=" + ownerLabel
+            // in a mapping, lite's own rewriting's: a declared join naming one table and no {target}, or none, is
+            // refused when the database is checked (ModelIntegrity, phase F), so only the view resolution leaves a
+            // condition reading its source table alone (a join between a view and the table the view reads:
+            // JoinChainEmission.plainClassViewCond) -- a gap, refused when a query needs it (the second audit of
+            // PR #323, M1(a), 2026-12-17); the view lift keeps the model error it was
+            throw RelOpTranslator.gap(inMapping, "Join '" + joinName + "' reads no table other than its source '"
+                  + sourceTable + "' once its views are resolved, and has no {target} marker; owner=" + ownerLabel
                   + ", hop " + hopIndex + ", mapping=" + mappingFqn);
         }
         throw new NotImplementedException(

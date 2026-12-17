@@ -153,6 +153,63 @@ class MappingRecordTest {
     }
 
     @Test
+    @DisplayName("a set with no main table to name or infer is legend-pure's refusal at compile")
+    void aSetWithNoMainTable() {
+        // the second audit of PR #323, M1(b): legend-pure (RelationalInstanceSetImplementationProcessor) and
+        // legend-engine (RelationalCompilerExtension) refuse it when they compile the mapping; main compiled it and
+        // refused the set when a query used it
+        String text = """
+                Class w::Person { name: String[1]; }
+                Class w::Firm { legal: String[1]; }
+                Association w::Emp { firm: w::Firm[0..1]; staff: w::Person[*]; }
+                ###Relational
+                Database w::DB (
+                  Table PERSON (ID INTEGER PRIMARY KEY, NAME VARCHAR(100), FIRM_ID INTEGER)
+                  Table FIRM (ID INTEGER PRIMARY KEY, LEGAL VARCHAR(100))
+                  Join PersonFirm(PERSON.FIRM_ID = FIRM.ID)
+                )
+                ###Mapping
+                Mapping w::M (
+                  *w::Person : Relational { %s }
+                  *w::Firm : Relational { ~mainTable [w::DB] FIRM legal: [w::DB] FIRM.LEGAL }
+                )
+                """;
+        for (String set : List.of("firm: [w::DB] @PersonFirm", "")) {
+            ModelException strict = assertThrows(ModelException.class, () -> Compiler.compileModel(text.formatted(set)),
+                    set);
+            assertTrue(strict.getMessage().contains("Can't find the main table for class 'Person'. Please specify a"
+                    + " main table using the ~mainTable directive."), strict.getMessage());
+            assertEquals("w::M", strict.element());
+        }
+        Compiler.compileModel(text.formatted("~mainTable [w::DB] PERSON firm: [w::DB] @PersonFirm"));
+        Compiler.compileModel(text.formatted("name: [w::DB] PERSON.NAME, firm: [w::DB] @PersonFirm"));
+    }
+
+    @Test
+    @DisplayName("a join between a view and the table it reads is a gap of lite's: the model compiles, the set is refused")
+    void aJoinToAViewOfItsOwnTable() {
+        // the second audit of PR #323, M1(a): legend-engine compiles the model; lite's view resolution leaves the
+        // join's condition reading PERSON alone, which main refused at compile as the model's error
+        String text = """
+                Class w::Person { name: String[1]; manager: w::Person[0..1]; }
+                ###Relational
+                Database w::DB (
+                  Table PERSON (ID INTEGER PRIMARY KEY, NAME VARCHAR(100), MGR_ID INTEGER)
+                  View PersonView (id: PERSON.ID PRIMARY KEY, name: PERSON.NAME)
+                  Join PersonToView(PERSON.MGR_ID = PersonView.id)
+                )
+                ###Mapping
+                Mapping w::M (
+                  *w::Person : Relational { ~mainTable [w::DB] PERSON name: [w::DB] PERSON.NAME,
+                                            manager: [w::DB] @PersonToView }
+                )
+                """;
+        Compiler.compileModel(text);
+        String poison = module(text).context().mappingPoison("w::M", "w::Person").orElseThrow();
+        assertTrue(poison.contains("Join 'PersonToView' reads no table other than its source 'PERSON'"), poison);
+    }
+
+    @Test
     @DisplayName("an expression reading a table it never joins is a gap of lite's: the model compiles, the set is refused")
     void expressionReadingAnUnjoinedTable() {
         // legend-engine 4.145.0 compiles such a model (the record's probe expression-unjoined-table.pure)

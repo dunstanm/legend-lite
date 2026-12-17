@@ -884,12 +884,13 @@ final class JoinChainEmission {
             }
         }
         String vPhys = model.viewMainTable(hopDb, vd);
-        String tgtMain;
-        try {
-            tgtMain = MappingNormalizer.mainTableOf(md, targetClassFqn, model);
-        } catch (ModelException unmappedTarget) {
+        // an unmapped target (no main table to name) ends the view's route: asked, not caught (the second audit of
+        // PR #323, 2026-12-17: until then a model error caught as control flow)
+        LegacyMappingDefinition.TableReference tgtRef = MappingNormalizer.mainTableOrNull(md, targetClassFqn);
+        if (tgtRef == null) {
             return null;
         }
+        String tgtMain = tgtRef.table();
         // the condition speaks the TARGET CLASS's row: a class over the
         // view's PHYSICAL table reads physical columns (substitute); a class
         // over the VIEW itself is its frame — its row is the view's declared

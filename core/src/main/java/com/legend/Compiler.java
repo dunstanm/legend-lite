@@ -1022,16 +1022,20 @@ public final class Compiler {
         // graph's other version at a boot name is the graph's, typed here;
         // Phase 3b item 1b — by name, every version at those names was skipped)
         java.util.Set<com.legend.model.FunctionId> bootIds = boot().functionsById().keySet();
-        // every mapping expands first (the normalizer on demand): an expansion that raises the model's error is its
-        // mapping's wall, and the others still expand -- this check never throws (docs/decisions/
-        // pipeline-and-entry-points.md); the record refuses every model error it can before, so a strict build meets
-        // none here
+        // every mapping expands first (the normalizer on demand): a gap of lite's is recorded and refused when the
+        // mapping is used; an expansion that raises the model's error anyway is its mapping's wall, and the others
+        // still expand -- this check never throws (docs/decisions/pipeline-and-entry-points.md). The record and the
+        // database's check (phase F) refuse the model's errors first, so a strict build meets none here (the second
+        // audit of PR #323, 2026-12-17, M1)
         java.util.Set<String> fqns = null;
         while (fqns == null) {
             try {
                 fqns = ctx.functionFqns();
             } catch (com.legend.error.LegendCompileException expansion) {
-                walls.put(expansion.element() != null ? expansion.element() : "<a mapping's expansion>", expansion);
+                // by its mapping, where the expansion placed it; one with none under a key of its own, so a second
+                // never replaces the first
+                walls.put(expansion.element() != null ? expansion.element()
+                        : "<a mapping's expansion " + (walls.size() + 1) + ">", expansion);
             }
         }
         for (String fqn : new java.util.TreeSet<>(fqns)) {

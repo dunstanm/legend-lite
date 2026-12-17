@@ -572,13 +572,18 @@ final class ModelIntegrity {
      * A join's condition names one table or two (legend-engine's rule when it compiles a database:
      * HelperRelationalBuilder.processDatabaseJoinSecondPass, at the pin): none is refused, more than two is refused, and
      * one only as a directed self join, its other side written {@code {target}}. Every join a database declares, whether
-     * a mapping uses it or not (the normalizer on demand, 2026-12-16, the user: "that is a user error so should be
-     * compile error"): a mapping's expansion, which runs when a query first needs the mapping, never meets one.
+     * a mapping uses it or not (the normalizer on demand, 2026-12-16, the user: "yeah that is a user error so should
+     * be compile error right?"). The tables are counted as both upstreams count them: a join navigation inside the
+     * condition is not the join's own (legend-engine reads its terminal with an alias map of its own; legend-pure's
+     * DatabaseProcessor.scanOperation does not enter it: the second audit of PR #323, M2, 2026-12-17). A
+     * {@code {target}} counts anywhere in the condition, as legend-engine collects it (a navigation's terminal
+     * shares its self join targets); legend-pure's scan would not see one written inside a navigation, a spelling
+     * nothing writes, where lite keeps main's and legend-engine's answer.
      */
     private static void checkJoinTables(com.legend.model.DatabaseDefinition db,
             com.legend.model.DatabaseDefinition.JoinDefinition j) {
-        // the tables as the expansion counts them (RelationalOperation.tables(), MappingNormalizer.determineTargetTable)
-        java.util.Set<String> tables = j.operation().tables();
+        java.util.Set<String> tables = new java.util.LinkedHashSet<>();
+        ownTables(j.operation(), tables);
         boolean target = j.operation().descendants().stream()
                 .anyMatch(o -> o instanceof com.legend.model.RelationalOperation.TargetColumnRef);
         com.legend.error.CompileKind kind = tables.isEmpty() ? com.legend.error.CompileKind.JOIN_NO_TABLE
@@ -588,6 +593,17 @@ final class ModelIntegrity {
         if (kind != null) {
             throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL, kind,
                     List.of(j.name(), db.qualifiedName()));
+        }
+    }
+
+    /** The tables {@code op}'s column references read, as spelled, outside any join navigation in it. */
+    private static void ownTables(com.legend.model.RelationalOperation op, java.util.Set<String> sink) {
+        if (op instanceof com.legend.model.RelationalOperation.ColumnRef cr) {
+            sink.add(cr.table());
+        } else if (!(op instanceof com.legend.model.RelationalOperation.JoinNavigation)) {
+            for (com.legend.model.RelationalOperation child : op.children()) {
+                ownTables(child, sink);
+            }
         }
     }
 

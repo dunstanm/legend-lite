@@ -1559,14 +1559,11 @@ final class ArchitectureTest {
                     "inlineRootSource", "refBody", "liftAssocInline",
                     // shared with the record, which calls it first on the same set; the expansion's caller raises an
                     // IllegalStateException
-                    "inferMainTable",
-                    // determineTargetTable: a join naming one table and no {target}, or none -- the database's error,
-                    // refused when the database is checked (ModelIntegrity, phase F) before a strict build expands
-                    // anything, so only a tolerant build's eager expansion meets it (2026-12-17, the audit of PR #323,
-                    // M1); mainTableDefOf: JoinChainEmission.plainClassViewCond catches it as control flow (an
-                    // unmapped target ends a view's route), and an XStore or ModelJoin end never meets it in a strict
-                    // build (the record names or infers every relational set's main table, over the include closure)
-                    "determineTargetTable", "mainTableDefOf")),
+                    "inferMainTable")),
+                    // (2026-12-17, the second audit of PR #323, M1: determineTargetTable and mainTableDefOf left this
+                    // list. A landing with no table but the source is a gap of lite's view resolution in a mapping
+                    // (RelOpTranslator.gap), the declared join's shape refused in phase F; a set with no main table
+                    // lite can name or infer is a gap, the sets legend-pure finds none for refused by the record)
             java.util.Map.entry("com.legend.normalizer.MappingNormalizer$LegacyExpansion", java.util.Set.of(
                     // places a residue's model error at its mapping, as a strict build places it
                     "expand")),

@@ -95,17 +95,20 @@ by per-end injection", which is a bug, not a model error.
   `m2m-unmapped-target.pure`). Telling the two apart needs the value's type, which step 2 checks in place; until then
   the record refuses both, as `main` did. Register row `m2m-passthrough-refused-at-build` records the difference (the
   user, 2026-12-16).
-- Still model errors raised inside the expansion, none of them met by a strict build (the audit of PR #323's M1,
-  2026-12-17, closed what a strict build could meet):
-  - `MappingNormalizer.determineTargetTable`: a join with no table but its source and no `{target}`. Such a join is the
-    database's error, as legend-engine has it (`HelperRelationalBuilder.processDatabaseJoinSecondPass`): every join
-    that names one table and no `{target}`, none, or more than two is refused when the database is checked
-    (`ModelIntegrity.checkJoinTables`, phase F), used or not, before a strict build expands anything. Only a tolerant
-    build's eager expansion meets the site, as before.
-  - `MappingNormalizer.mainTableDefOf`, "No ~mainTable for class": `JoinChainEmission.plainClassViewCond` catches it as
-    control flow (an unmapped target ends a view's route). An XStore or ModelJoin end never meets it in a strict build:
-    the record names or infers the main table of every relational set (`inferMainTable`), and an end's sets are the
-    include closure's (`ResolvedMapping.relationalSets`).
+- Gaps now, no longer model errors (the audits of PR #323, M1, 2026-12-17):
+  - `MappingNormalizer.determineTargetTable`, a join landing on no table but its source. A declared join that names
+    one table and no `{target}`, none, or more than two is the database's error, as legend-engine has it
+    (`HelperRelationalBuilder.processDatabaseJoinSecondPass`), refused when the database is checked
+    (`ModelIntegrity.checkJoinTables`, phase F), used or not. So in a mapping only lite's view resolution leaves such a
+    landing (a join between a view and the table the view reads: `JoinChainEmission.plainClassViewCond`), a gap,
+    refused when a query needs it; legend-engine compiles the model. `main` refused it at compile, lite's mistake. The
+    view lift keeps its model error.
+  - `MappingNormalizer.mainTableDefOf`, "No ~mainTable for class": the record refuses, in legend-pure's words, a
+    relational set with no main table to name or infer and no set to extend where legend-pure finds no table either
+    (`MappingNormalizer.upstreamFindsNoTable`); `main` refused it at compile only where an XStore end needed it, and
+    otherwise when a query used the set. A set left with none is one whose table lite's inference does not find, a
+    gap. `JoinChainEmission.plainClassViewCond` asks `mainTableOrNull` instead of catching the error.
+- Still model errors raised inside the expansion, none of them met by a strict build:
   - `ModelBuilder.viewMainTable`: a join condition naming a malformed view, in a tolerant build. A strict build stops at
     the view's lift first.
   - A walled view's error, rethrown by `LiftedViews.body` when a set reads the view, in a tolerant build.

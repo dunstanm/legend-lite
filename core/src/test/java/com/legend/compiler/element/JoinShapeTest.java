@@ -17,8 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * A join names one table or two, as legend-engine checks it when it compiles a database
  * (HelperRelationalBuilder.processDatabaseJoinSecondPass, 4.145.0), whether a mapping uses the join or not: none is
  * refused, more than two is refused, and one only as a directed self join written with {@code {target}} (the audit of
- * PR #323, M1, 2026-12-17; the user: "that is a user error so should be compile error"). A mapping's expansion, which
- * runs when a query first needs the mapping, then never meets one.
+ * PR #323, M1, 2026-12-17; the user: "yeah that is a user error so should be compile error right?"). A join
+ * navigation's terminal is not among the join's tables, as both upstreams count them (the second audit, M2).
  */
 class JoinShapeTest {
 
@@ -53,6 +53,26 @@ class JoinShapeTest {
     void aJoinOfThreeTables() {
         assertTrue(refusal("Join Three(PERSON.FIRM_ID = FIRM.ID and FIRM.CITY_ID = CITY.ID)").contains(
                 "A join can only contain 2 tables."));
+    }
+
+    @Test
+    @DisplayName("a join that names no table is refused")
+    void aJoinOfNoTable() {
+        assertTrue(refusal("Join Nothing(1 = 1)").contains("A join must refer to at least one table"));
+    }
+
+    @Test
+    @DisplayName("a join navigation's terminal is not among the join's tables (the second audit of PR #323, M2)")
+    void aNavigationsTerminalIsNotTheJoins() {
+        // two tables of its own and a navigation to a third: legend-engine and legend-pure count two
+        assertDoesNotThrow(() -> Compiler.compileModel(database("""
+                Join FirmCity(FIRM.CITY_ID = CITY.ID)
+                  Join PersonFirm(PERSON.FIRM_ID = FIRM.ID and PERSON.ID = @FirmCity | CITY.ID)""")));
+        // one table of its own and no {target}: both upstreams count one
+        assertTrue(refusal("""
+                Join FirmCity(FIRM.CITY_ID = CITY.ID)
+                  Join PersonCity(PERSON.ID = @FirmCity | CITY.ID)""").contains(
+                "The system can only find one table in the join."));
     }
 
     @Test

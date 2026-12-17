@@ -97,8 +97,8 @@ public enum CompileKind implements ErrorCode {
             Raised.COMPILING),
     /** A database's join whose condition names no table: the join's name and its database are facts of the record
      *  (legend-engine's HelperRelationalBuilder.processDatabaseJoinSecondPass at the pin, 4.145.0, when it compiles
-     *  the database, whether a mapping uses the join or not; the normalizer on demand, 2026-12-16, the user: "that is a
-     *  user error so should be compile error"). */
+     *  the database, whether a mapping uses the join or not; the normalizer on demand, 2026-12-17, the user: "yeah that
+     *  is a user error so should be compile error right?"). */
     JOIN_NO_TABLE("A join must refer to at least one table", Raised.COMPILING),
     /** A database's join whose condition names more than two tables (legend-engine's, as {@link #JOIN_NO_TABLE}). */
     JOIN_MANY_TABLES("A join can only contain 2 tables. Please use Join chains (using '>') in your mapping in order to "

@@ -243,7 +243,12 @@ by a property mapping, behind a join, in `~groupBy` or in `~primaryKey`), and a 
 lacks ("Can't find database"), are refused on every route; an XStore or ModelJoin mapping of an undeclared association
 is refused as "Can't find association" rather than as a gap; an association mapping's unknown join is refused on any
 of its lines; a join that names one table and no `{target}`, none, or more than two is refused when the database is
-checked, used or not, in legend-engine's words (the user, 2026-12-17: "that is a user error so should be compile
-error"). In legend-engine's corpus, 12
+checked, used or not, in legend-engine's words, its tables counted as both upstreams count them, a join navigation's
+terminal not among them (the user, 2026-12-17: "yeah that is a user error so should be compile error right?"); a
+relational set with no main table to name or infer and no set to extend (one mapping only joins, say) is refused at
+compile in legend-pure's words, as legend-engine refuses it, where `main` refused it when a query used it, or at
+compile in its own words where an XStore end needed it; a join between a view and the table the view reads, which
+legend-engine compiles and `main` refused at compile, compiles and is refused when a query needs it, a gap of lite's
+(the second audit of PR #323, 2026-12-17). In legend-engine's corpus, 12
 source files that lite dropped load now (the reference lane's re-bless,
 `docs/gates/log/2026-12-16-the-reference-lane-re-blessed-the-normalizer-on-demand-step-1.md`).
