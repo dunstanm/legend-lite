@@ -165,9 +165,9 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
 - **What phase 1 found.** The corpus lands before the market demo, whose model reads the corpus's trading model:
   ruling 3's "alone and last" would become "alone, last but one" (before the user). The compiler's fix was inside the
   tab's package on the branch and is its own package: without it 1,046 of the corpus's services are refused, and it
-  changes no answer of `main`'s corpus (5,696 pass and 379 fail either way). The corpus answers on `main`'s product as on the branch,
-  service for service (5,809 pass, 381 fail); its two new failures (`TF_TradeScalars`, `TF_PrintScalars`) join
-  `main`'s own substring bucket (`docs/records/deephaven-corpus-2026-12-17/README.md`).
+  changes no answer of `main`'s corpus (5,696 pass and 379 fail either way). The corpus answers on `main`'s product as
+  on the branch, service for service (5,809 pass, 381 fail); its two new failures (`TF_TradeScalars`,
+  `TF_PrintScalars`) join `main`'s own substring bucket (`docs/records/deephaven-corpus-2026-12-17/README.md`).
 - **The user, 2026-12-18:** "Land the slow ema yes", "Accept the page growth yes" (the grid page 440,700 to 451,700,
   the engine page 426,250 to 435,250, a notebook's cube 454,600 to 464,300), "Branches and draft PRs yes". Phase 1
   lands as six units, a pull request each, in the order of `docs/designs/2026-12-17-deephaven-landing-phase-1.md`.
@@ -184,8 +184,8 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   five existing grid and chart tests whose expected texts move with the tab's machinery, a seventh document of the
   branch with the standing-documents note that names it, the `ingest-column-types` row, which cites no ruling, a
   `Snapshot` read into an appended table emptying it first (the ruling's table is a keyed dataset's; the branch
-  appended), and a third review round for what these answers change; and phase 2's two questions above. The two CodeQL alerts at `query/src/ui/dom.ts` are closed (PR #340, merged
-  2026-12-18: the builder appends by `ParentNode.append`).
+  appended), and a third review round for what these answers change; and phase 2's two questions above. The two CodeQL
+  alerts at `query/src/ui/dom.ts` are closed (PR #340, merged 2026-12-18: the builder appends by `ParentNode.append`).
 - **Not started:** phase 2's packages on `main` (the statement's request is built on the branch), phases 3 to 5.
 
 ## 7. Where the work comes back to the user
