@@ -167,7 +167,24 @@ class DeploymentPlannerTest {
                 "LH(|#>{t::DB.TRADES}#)", "LH(|#>{t::Ref.SECURITY}#)") + deploysTheProduct()), "t::InTabDeployment");
         assertTrue(found.stream().anyMatch(p -> p.contains("data product t::Product reads the table SECURITY of t::Ref,"
                 + " which no ingest makes")), found.toString());
+        // wherever the read is written: in a column's lambda, and in a function of the model the access point calls
+        for (String func : List.of("LH(|#>{t::DB.TRADES}#->extend(~n: r|#>{t::Ref.SECURITY}#->size()))",
+                "LH(|t::securities())")) {
+            List<String> named = DeploymentPlanner.validate(Compiler.compileModel(STORES + SECURITIES + PRODUCT.replace(
+                    "LH(|#>{t::DB.TRADES}#)", func) + deploysTheProduct()), "t::InTabDeployment");
+            assertTrue(named.stream().anyMatch(p -> p.contains("data product t::Product reads the table SECURITY of"
+                    + " t::Ref, which no ingest makes")), func + " -> " + named);
+        }
     }
+
+    /** A function of the model that reads a table no ingest makes: an access point that calls it reads that table. */
+    private static final String SECURITIES = """
+            ###Pure
+            function t::securities(): meta::pure::metamodel::relation::Relation<Any>[1]
+            {
+              #>{t::Ref.SECURITY}#
+            }
+            """;
 
     private static List<String> problems(String deployment) {
         return DeploymentPlanner.validate(Compiler.compileModel(STORES + deployment), "t::InTabDeployment");
@@ -181,6 +198,21 @@ class DeploymentPlannerTest {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> DeploymentPlanner.keptRows(ctx,
                 "t::InTabDeployment", ctx.findIngest("t::Feed").orElseThrow(), "TRADES"));
         assertTrue(e.getMessage().contains(message), e.getMessage());
+    }
+
+    /** A source is read by its specification and a target by its type: a connection written with one kind's type and
+     *  another's specification is named, as a runtime's is (database.Databases). */
+    @Test
+    void aSourceOrATargetOfTwoKindsIsNamed() {
+        List<String> source = DeploymentPlanner.validate(Compiler.compileModel(
+                STORES.replace("type: Simulated;", "type: DuckDB;") + DEPLOYMENT), "t::InTabDeployment");
+        assertTrue(source.stream().anyMatch(p -> p.contains("'s source: ") && p.contains("connection 't::World' is"
+                + " declared 'type: DuckDB' with a Simulated specification")), source.toString());
+        List<String> target = DeploymentPlanner.validate(Compiler.compileModel(
+                STORES.replace("specification: DuckDB { };", "specification: Simulated { world: 'market'; };")
+                        + DEPLOYMENT), "t::InTabDeployment");
+        assertTrue(target.stream().anyMatch(p -> p.contains("'s live target: ") && p.contains("connection 't::InTab' is"
+                + " declared 'type: DuckDB' with a Simulated specification")), target.toString());
     }
 
     @Test

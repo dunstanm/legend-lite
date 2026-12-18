@@ -213,8 +213,11 @@ public final class DeploymentPlanner {
         /** Each source a connection, each store it feeds a Database or an Ingest. */
         private void sources() {
             for (Protocol.PDeploymentSource s : d.sources()) {
-                if (ctx.findConnection(s.connection()).isEmpty()) {
+                Optional<ConnectionDefinition> source = ctx.findConnection(s.connection());
+                if (source.isEmpty()) {
                     problems.add(where + "'s source " + s.connection() + " is no connection the model declares");
+                } else {
+                    paired(source.get(), "source");
                 }
                 for (String store : s.stores()) {
                     if (ctx.findDatabase(store).isEmpty() && ctx.findIngest(store).isEmpty()) {
@@ -225,12 +228,28 @@ public final class DeploymentPlanner {
             }
         }
 
+        /** A connection's type and its specification together, as a runtime's are read ({@code database.Databases}): a
+         *  deployment reads a source by its specification and a target by its type, so one written with the other's is
+         *  a problem named here. */
+        private boolean paired(ConnectionDefinition c, String as) {
+            try {
+                com.legend.database.Databases.requireItsSpecification(c);
+                return true;
+            } catch (com.legend.error.ModelException e) {
+                problems.add(where + "'s " + as + ": " + e.getMessage());
+                return false;
+            }
+        }
+
         /** Whether the live target is one a deployment lands on -- a tab's own DuckDB -- a problem named when it is
          *  anything else. */
         private boolean liveTarget(Protocol.PDeploymentTarget live) {
             Optional<ConnectionDefinition> c = ctx.findConnection(live.connection());
             if (c.isEmpty()) {
                 problems.add(where + "'s live target " + live.connection() + " is no connection the model declares");
+                return false;
+            }
+            if (!paired(c.get(), "live target")) {
                 return false;
             }
             if (!landsHostLoads(c.get())) {

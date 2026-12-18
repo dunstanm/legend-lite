@@ -111,6 +111,9 @@ interface Entry {
 // the keeper was asked is kept and made again, never dropped.
 // 2026-10-24 (the middle version, docs/DATACUBE_LIVE_EDITING_REDESIGN_2026_10_24.md): L1_ROUTES 6 -> 5 -- the converge's
 // put-back and its replay of the other editor's steps are one route: each grid set to its cube on the keeper's page.
+// The four notes below are the Deephaven branch's (claude/deephaven-3-browser), with its dates; they reached main on
+// 2026-12-18 with the lakehouse and the tab's machinery (PR #341, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md):
+// on main L1_ROUTES and L1_GRID each go 5 -> 6 that day, and L1_REACH stays 6.
 // 2026-10-25 (docs/DEEPHAVEN_TRADER_DEMOS_2026_10_24.md K14, the stock chart): L1_ROUTES 5 -> 6 -- a row picked in a
 // linked grid (page-document.ts GridLink) refilters each grid it links to, by the grid's own refilter command, told as
 // any: the route a chart's click takes (#select), for the grids a watchlist picks a name for.

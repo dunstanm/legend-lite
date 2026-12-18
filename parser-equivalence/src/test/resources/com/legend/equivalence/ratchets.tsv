@@ -218,7 +218,7 @@ own_corpus.matched:src/test/java/com/legend/ide/ModelOrchestratorTest.java	4
 
 own_corpus.matched:src/test/java/com/legend/integration/AbstractDatabaseTest.java	25
 
-own_corpus.matched:src/test/java/com/legend/integration/AssociationIntegrationTest.java	92
+own_corpus.matched:src/test/java/com/legend/integration/AssociationIntegrationTest.java	100
 
 own_corpus.matched:src/test/java/com/legend/integration/ComputedProjectIntegrationTest.java	14
 
@@ -397,6 +397,8 @@ own_corpus.matched:src/test/java/com/legend/planner/CrossStoreGuardTest.java	9
 own_corpus.matched:src/test/java/com/legend/planner/DataSourcesDeliveryTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/planner/DateTimeFractionTest.java	4
+
+own_corpus.matched:src/test/java/com/legend/planner/DeploymentPlannerTest.java	1
 
 own_corpus.matched:src/test/java/com/legend/planner/DuckDbHostFileLoadTest.java	1
 

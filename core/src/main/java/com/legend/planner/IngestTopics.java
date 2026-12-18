@@ -51,7 +51,10 @@ public final class IngestTopics {
         }
     }
 
-    /** The topics {@code database}'s streams read, in its includes' order, each dataset's in its ingest's. */
+    /** The topics {@code database}'s streams read, in its includes' order, each dataset's in its ingest's. On
+     *  {@code main} its tests alone call it (2026-12-18): a server's loader, which subscribes to a database's topics,
+     *  is a later phase's (docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md); a deployment reads each ingest's
+     *  ({@link #ofIngest}). */
     public static List<Topic> of(ModelContext ctx, String database) {
         if (ctx.findDatabase(database).isEmpty()) {
             throw new IllegalArgumentException("the topics of " + database + ": the model declares no such Database");

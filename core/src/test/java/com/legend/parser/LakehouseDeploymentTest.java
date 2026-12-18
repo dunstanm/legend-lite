@@ -81,4 +81,25 @@ class LakehouseDeploymentTest {
         grammarRefused("deploys: [ t::Feed ]; live: t::Server keep [ appended: Forever ];", "Forever");
         grammarRefused("deploys: [ t::Feed ]; elsewhere: t::Server;", "elsewhere");
     }
+
+    /** What the text refuses the JSON refuses too: a deployment that deploys nothing, or names no target. */
+    @Test
+    void theReaderRefusesWhatTheGrammarRefuses() {
+        String json = SourceInformation.stripAll(ProtocolEmitter.emitElement(parse("""
+                ###Lakehouse
+                Deployment t::Least
+                {
+                  deploys: [ t::Feed ];
+                  history: t::Lake;
+                }
+                """).get(0)));
+        assertTrue(json.contains("\"deploys\":[\"t::Feed\"]"), json);
+        IllegalArgumentException nothing = assertThrows(IllegalArgumentException.class,
+                () -> ModelReader.readElement(json.replace("\"deploys\":[\"t::Feed\"]", "\"deploys\":[]")));
+        assertTrue(nothing.getMessage().contains("deploys nothing"), nothing.getMessage());
+        IllegalArgumentException none = assertThrows(IllegalArgumentException.class, () -> ModelReader.readElement(
+                "{\"_type\":\"lakehouseDeployment\",\"deploys\":[\"t::Feed\"],\"name\":\"D\",\"package\":\"t\","
+                        + "\"sources\":[]}"));
+        assertTrue(none.getMessage().contains("names no target"), none.getMessage());
+    }
 }

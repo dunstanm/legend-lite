@@ -417,9 +417,21 @@ final class TailReader {
                 default -> throw w.unknown();
             }
         }
+        // what the text refuses, the JSON refuses too (parser.section.LakehouseSectionGrammar): a schedule is a pull's,
+        // a Snapshot; a dataset is declared once
+        if (schedule != null && (readMode == null || !readMode.kind().equals("Snapshot"))) {
+            throw Fields.refuse("an ingest's schedule on " + (readMode == null ? "no read mode" : "a " + readMode.kind()
+                    + " read mode") + ": a pull's schedule runs a query for the whole set each time (Snapshot)");
+        }
+        List<Protocol.PIngestDataset> all = w.need(datasets, "datasets");
+        java.util.Set<String> names = new java.util.HashSet<>();
+        for (Protocol.PIngestDataset d : all) {
+            if (!names.add(d.name())) {
+                throw Fields.refuse("an ingest's dataset '" + d.name() + "' declared twice");
+            }
+        }
         return new Protocol.PIngest(w.need(pkg, "package"), w.need(name, "name"), DomainReader.orEmpty(stereotypes),
-                DomainReader.orEmpty(taggedValues), readMode, schedule, owner, group, writeMode,
-                w.need(datasets, "datasets"), pos);
+                DomainReader.orEmpty(taggedValues), readMode, schedule, owner, group, writeMode, all, pos);
     }
 
     private static Protocol.PIngestOwner ingestOwner(Fields o) {
@@ -461,8 +473,16 @@ final class TailReader {
                 default -> throw w.unknown();
             }
         }
+        // what the text refuses, the JSON refuses too: a deployment deploys something, on a target
+        List<String> deployed = w.need(deploys, "deploys");
+        if (deployed.isEmpty()) {
+            throw Fields.refuse("a deployment that deploys nothing ('deploys' is empty)");
+        }
+        if (live == null && history == null) {
+            throw Fields.refuse("a deployment that names no target ('live', 'history')");
+        }
         return new Protocol.PDeployment(w.need(pkg, "package"), w.need(name, "name"),
-                DomainReader.orEmpty(stereotypes), DomainReader.orEmpty(taggedValues), w.need(deploys, "deploys"),
+                DomainReader.orEmpty(stereotypes), DomainReader.orEmpty(taggedValues), deployed,
                 w.need(sources, "sources"), live, history, pos);
     }
 

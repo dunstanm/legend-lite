@@ -155,17 +155,24 @@ public sealed interface HostOperation {
         }
     }
 
+    /** Every row of a table removed: a snapshot's landing in an appended table, before its rows are put in (an ingest's
+     *  {@code Snapshot} is the whole set each time, the table replaced: docs/DEPLOYMENT_DESIGN_2026_11_14.md §5). */
+    record Clear(Name target) implements HostOperation {
+    }
+
     /**
      * Rows put into a batch milestoned table kept current, from a table of the database (an ingest's landing on a
      * live target, {@code planner.IngestPlanner}; docs/DEPLOYMENT_DESIGN_2026_11_14.md §5): of the source's rows of one
      * {@code key} -- the target's primary key -- its last is the key's version, replacing the one the table holds, with
      * upstream's three columns after its own: {@code LAKE_DIGEST} a hash of its own values, {@code LAKE_IN_ID} the
      * table's next batch (its largest plus one: one batch a landing), {@code LAKE_OUT_ID} the open batch id. A last row
-     * the {@code delete} indicator marks removes its key instead. The database computes every value; the operation
-     * holds none. Each target column from the source's column {@link Column#from}, the key's columns among them.
+     * the {@code delete} indicator marks removes its key instead. {@code whole}: the source is the whole set (an
+     * ingest's {@code Snapshot}), so a key it does not hold is removed too -- the table is what the source holds, every
+     * row of this batch. The database computes every value; the operation holds none. Each target column from the
+     * source's column {@link Column#from}, the key's columns among them.
      */
     record Upsert(Name target, List<Column> columns, List<String> key, Source.Relation from, Milestones milestones,
-            @com.legend.base.Nullable DeleteWhen delete) implements HostOperation {
+            @com.legend.base.Nullable DeleteWhen delete, boolean whole) implements HostOperation {
         public Upsert {
             columns = List.copyOf(columns);
             key = List.copyOf(key);

@@ -141,7 +141,8 @@ public final class IngestWords {
                 return false;
             }
             String number = s.substring(i, j);
-            if (number.indexOf('.') >= 0 && (!unit.equals("S") || number.startsWith(".") || number.endsWith("."))) {
+            if (number.indexOf('.') >= 0 && (!unit.equals("S") || number.startsWith(".") || number.endsWith(".")
+                    || number.indexOf('.') != number.lastIndexOf('.'))) {
                 return false;
             }
             u++;
