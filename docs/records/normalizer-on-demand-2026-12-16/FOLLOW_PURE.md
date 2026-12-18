@@ -206,6 +206,54 @@ lambdaReturnType JSON    A median   237  B median   241  median of A/B per pair 
 lambdaRelationType JSON  A median   254  B median   254  median of A/B per pair 1.000  (B faster in 8/16)
 ```
 
+### After the two audits' fixes, and the per-line pass trimmed: `5c6f2c5e`
+
+The user, 2026-12-18: "If we are making changes we have to compare timings of lite jvm and wasm again to make sure
+we don't lose the speed". Measured again on the PR's head, against `main` (`8bc16670`). All five routes answer byte
+for byte as `main`.
+
+- **JVM** (two passes, warm medians): compile (PMCD) 302 and 281 ms to 135 and 133 ms, 2.2x; compile (text) 358 and
+  374 ms to 197 and 185 ms, 1.9x; lambdaReturnType 107 and 105 ms to 99 and 108 ms; lambdaRelationType 103 and 103 ms
+  to 102 and 101 ms. The M2M model: compile 174 ms to 156 ms, text 167 ms to 159 ms (unchanged; one pass).
+- **Node** (wasm, 40 pairs, the five routes in turn, A = `main`, B = the build):
+
+```
+compile JSON (PMCD)      A median  1274  B median   507  median of A/B per pair 2.497  (B faster in 40/40)
+compile text             A median  1355  B median   596  median of A/B per pair 2.299  (B faster in 40/40)
+jsonToGrammar/model      A median   285  B median   285  median of A/B per pair 0.989  (B faster in 16/40)
+lambdaReturnType JSON    A median   385  B median   387  median of A/B per pair 1.005  (B faster in 21/40)
+lambdaRelationType JSON  A median   357  B median   363  median of A/B per pair 0.984  (B faster in 19/40)
+```
+
+- **Chromium** (wasm, 16 pairs):
+
+```
+Chromium 158.0.8127.88
+compile JSON (PMCD)      A median   937  B median   369  median of A/B per pair 2.539  (B faster in 16/16)
+compile text             A median  1036  B median   436  median of A/B per pair 2.296  (B faster in 16/16)
+jsonToGrammar/model      A median   290  B median   263  median of A/B per pair 1.094  (B faster in 13/16)
+lambdaReturnType JSON    A median   288  B median   287  median of A/B per pair 1.029  (B faster in 10/16)
+lambdaRelationType JSON  A median   263  B median   273  median of A/B per pair 0.962  (B faster in 5/16)
+```
+
+**What the structure rules cost the other routes.** They run for every property mapping (about 12,000 in the
+benchmark model) on every route. A module built with them switched off (never committed) ran the two type routes
+about 1% faster than `09699794` in Node (lambdaReturnType 0.989 and 0.980, lambdaRelationType 0.989 and 1.019, 40
+pairs a run); a JFR profile of lambdaReturnType on the JVM put them at 0.3% of the route. Two commits trimmed the
+pass (`010696948d`: one lookup for a primitive's type, one map for a mapping's sets, a set's id built only where a
+property has two lines; `5c6f2c5e`: a primitive's line settled by plain type tests, before the pattern switches).
+Against the rules switched off, `5c6f2c5e` reads 0.993 (lambdaReturnType) and 0.983 (lambdaRelationType). A run's
+noise is of that size: jsonToGrammar, whose code no commit here touches, reads 0.989 in Node and 1.094 in Chromium
+above. So the type routes show no loss this harness can measure, and at most about 1%. Which of the two commits
+mattered is not shown: paired directly, they read within 1% of each other.
+
+**The join fix** (`claude/normalizer-join-refusal`, `6d7d0e41`, in no PR), paired directly against `09699794`:
+compile 1.00 in Chromium and 1.02 in Node, the type routes 0.99 and 1.00 (three runs of 20 pairs). It costs nothing
+measured.
+
+**Next, found by the same profile:** the record's lookup of a property's type by a scan of its class's properties
+(`KnowledgeLayer.propertyType`) is 1.6% of lambdaReturnType on the JVM, on `main` as here.
+
 ## 4. M2M, and legend-engine on both models
 
 A generated M2M model (the generator below: 30 mappings of 30 `Pure` sets, 900 sets, 11,700 property mappings, 863 KB
