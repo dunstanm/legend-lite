@@ -43,9 +43,12 @@ reader of an answer) are built to designs of their own.
    dialect's and the wire's own tests, no server.
 2. **The plan's statement request** (the statement design; plan JSON version 63): a Deephaven statement keeps the
    dialect's text and gains its request, the bytes the server reads with the places a session fills; its target
-   declares the session's requests. Proof: the plan's round trip and the planner's tests. It also settles the wire
-   library's functions no code of the branch has called since this was built there (`DeephavenWire.batch`, `keys`,
-   `send`, `stored`, `created`, `made`, and `ArrowSchema`): each lands with a reader or is removed.
+   declares the session's requests. Java and Python refuse, by name, to send a statement that has a request; the tab
+   carries a plan's request unread until unit 4's session reads it. Proof: the plan's round trip and the planner's
+   tests. It also settles the wire library's functions no code of the branch has called since this was built there
+   (`DeephavenWire.batch`, `keys`, `send`, `stored`, `created`, `made`, and `ArrowSchema`): each lands with a reader
+   or is removed. As built (2026-12-18): the unit gave none of them a reader, and removes them in a commit of its own
+   (question 3 below).
 3. **Lite's own reader** (the reader's design): an ordinary answer read from Arrow Flight by lite's code, Deephaven
    43's run-end and dictionary encoded columns included, its rows named and typed by the plan by position. Proof: its
    tests over answers a 42.7 and a 43.1 server sent, no server here. It is stacked on unit 1 alone and reads nothing of
@@ -84,11 +87,13 @@ table; an `ema` over any frame but the running one; a server-side session (`Conn
 2. **The 21 pieces of a request (unit 2).** A Deephaven plan says how each statement is sent in 21 small pieces of
    data. Only the browser tab reads them, and one guard (`EdgeOnlyDataTest`) refuses plan data that no Java code
    reads. Yes means the guard lists them as plan data a host reads; no means the request is designed again. Asked
-   2026-12-18; unit 2 is not opened for landing until it is answered. Recommended: yes.
+   2026-12-18; unit 2 is not opened for landing until it is answered (it is built as a draft pull request, the 21
+   listed in the guard as pending this answer). Recommended: yes.
 3. **The wire library's unread half (unit 1).** Six functions that build and check a whole send, and the reader of an
    Arrow schema they use, have had no caller but their tests since the plan began carrying a request's bytes. Unit 1
    lands them as the branch has them. Keep them for a later sender, or remove them? Recommended: remove them in unit 2
-   unless that unit gives each a reader.
+   unless that unit gives each a reader. Unit 2 gave none a reader, and its second commit removes them, so that
+   commit alone is reverted if the answer is to keep them.
 4. **The register's rows that land with unit 1.** Two new rows (an instant after 2262 is written as Deephaven's
    latest; a column's null is a value there) and Deephaven's sentences in two others (S48, `ema`'s last digits) carry
    the user's rulings of 2026-12-11 from the branch, trimmed to what `main` holds. Do they stand on `main` as written?

@@ -373,7 +373,7 @@ class HookRulingTest {
         var target = new com.legend.executionplan.ExecutionPlan.Target(
                 new com.legend.executionplan.ExecutionPlan.Database.Platform(
                         com.legend.planner.ConnectionPlans.type(com.legend.database.Databases.PLATFORM), null),
-                List.of(), List.of(), null, null, null);
+                List.of(), List.of(), null, null, null, null);
         var verdict = new com.legend.testexecutionplan.TestPlan.Verdict(1, "assert", "assert", List.of(), null, null,
                 false);
         var step = new com.legend.testexecutionplan.TestPlan.Verdicts(List.of(verdict), null, null);

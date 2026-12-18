@@ -195,7 +195,7 @@ class PlanRunnerTest {
         ExecutionPlan.Slot key = new ExecutionPlan.Slot("", new ExecutionPlan.Binding.Key(0));
         ExecutionPlan.Target target = new ExecutionPlan.Target(new ExecutionPlan.Database.Platform(
                 com.legend.planner.ConnectionPlans.type(Databases.PLATFORM), null), List.of(), List.of(), null,
-                TestBackends.settings(Databases.PLATFORM), null);
+                TestBackends.settings(Databases.PLATFORM), null, null);
         ExecutionPlan.Sql sql = new ExecutionPlan.Sql(text, List.of(key), target, null, List.of(
                 new ExecutionPlan.Region(at, at + 1, "", ", ", null, 0, 1, List.of())));
         PlanRunner.Expanded expanded = PlanRunner.expand(sql, List.of(List.of("a"), List.of("b")), Map.of());
@@ -208,7 +208,7 @@ class PlanRunnerTest {
     @Test
     void aSlotWhoseNullTypeIsNoJdbcTypeIsRefusedBeforeASessionIsOpened() {
         ExecutionPlan.Target target = new ExecutionPlan.Target(new ExecutionPlan.Database.Platform(com.legend.planner.ConnectionPlans.type(Databases.PLATFORM), null),
-                List.of(), List.of(), null, null, null);
+                List.of(), List.of(), null, null, null, null);
         ExecutionPlan bad = ExecutionPlan.reading(List.of(declared("n", "Integer", 0, 1)), cell(
                 new ExecutionPlan.Sql("SELECT CAST(? AS VARCHAR)", List.of(new ExecutionPlan.Slot("n",
                         new ExecutionPlan.Binding.One("NOT_A_TYPE", null))), target, null)));
@@ -284,7 +284,7 @@ class PlanRunnerTest {
 
     static ExecutionPlan.Target target(ExecutionPlan.Database database, ExecutionPlan.LoadStep... setup) {
         return com.legend.planner.LoadPlanner.withLoads(new ExecutionPlan.Target(database, List.of(), List.of(), null,
-                TestBackends.settings(database.type()), null),
+                TestBackends.settings(database.type()), null, null),
                 List.of(setup));
     }
 
@@ -315,7 +315,7 @@ class PlanRunnerTest {
         for (var connection : inMemoryConnections()) {
             ExecutionPlan.Target target = com.legend.planner.LoadPlanner.withLoads(new ExecutionPlan.Target(
                     new ExecutionPlan.Database.Declared(com.legend.planner.ConnectionPlans.of(connection), null),
-                    List.of(), List.of(), null, TestBackends.settings(connection.databaseType()), null), com.legend.setup.LoadSteps.of(List.of(statement(
+                    List.of(), List.of(), null, TestBackends.settings(connection.databaseType()), null, null), com.legend.setup.LoadSteps.of(List.of(statement(
                             "CREATE TABLE K (A VARCHAR(10), B VARCHAR(10))"))).then(com.legend.setup.LoadSteps.blob(
                             List.of("INSERT INTO K VALUES ('a', 'b')", "INSERT INTO K VALUES ('c', 'd'), ('e', 'f')"), "K")));
             long before = setupStatements();
@@ -336,7 +336,7 @@ class PlanRunnerTest {
             try (Sessions.Session c = b.openSession(); Fixture st = Fixture.on(c)) {
                 st.execute("CREATE TABLE WHOLE_K (A VARCHAR(10))");
                 ExecutionPlan.Target target = new ExecutionPlan.Target(new ExecutionPlan.Database.Platform(b.planType(),
-                        null), List.of(), List.of(), null, TestBackends.settings(b.type()), null);
+                        null), List.of(), List.of(), null, TestBackends.settings(b.type()), null, null);
                 com.legend.setup.LoadSteps steps = com.legend.setup.LoadSteps.blob(List.of(
                         "INSERT INTO WHOLE_K VALUES ('a')", "INSERT INTO NO_SUCH_TABLE VALUES ('b')"),
                         "WHOLE_K");
@@ -389,7 +389,7 @@ class PlanRunnerTest {
     @Test
     void aRunReadingNoStampBindsNothing_itsValuesNotCopied() {
         ExecutionPlan.Target target = new ExecutionPlan.Target(new ExecutionPlan.Database.Platform(
-                com.legend.planner.ConnectionPlans.type(Databases.PLATFORM), null), List.of(), List.of(), null, null, null);
+                com.legend.planner.ConnectionPlans.type(Databases.PLATFORM), null), List.of(), List.of(), null, null, null, null);
         Map<String, PlanParameters.Checked> values = new HashMap<>();
         assertTrue(PlanRunner.executionsBound(values, List.of(cell(ExecutionPlan.Sql.of("SELECT 1", target))))
                 == values, "the same map");

@@ -54,6 +54,9 @@ _RECORDS = [
     "src/out-of-stack.ts",
     "src/plan-guard.ts",
     "src/plan-params.ts",
+    # a statement's request, as a plan carries it (2026-12-18, PlanJson v63: a Deephaven statement is sent as its
+    # request, docs/designs/2026-12-17-deephaven-statement-request.md): the record, carried unread -- no send, no plan
+    "src/plan-request.ts",
     "src/planned-sql.ts",
     "src/receipt.ts",
     "src/relation-type.ts",

@@ -76,7 +76,7 @@ final class JdbcDecodeCases {
         try (var run = com.legend.base.RunScope.enter()) {
             Statements st = statements.get();
             st.check(new ExecutionPlan.Target(new ExecutionPlan.Database.Platform(com.legend.planner.ConnectionPlans.type(type), null),
-                    List.of(), List.of(), null, com.legend.testbackend.TestBackends.settings(type), null));
+                    List.of(), List.of(), null, com.legend.testbackend.TestBackends.settings(type), null, null));
             // batches of three rows where no capacity is asked, so a read of more crosses a batch's end
             st.batches(com.legend.testbackend.Unplanned.sql(sql), List.of(), List.of(), columns, capacity, batch -> {
                 for (int r = 0; r < batch.size(); r++) {

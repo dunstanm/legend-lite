@@ -17,6 +17,7 @@ import type {
 } from '../requests.ts';
 import { allFromPlan, fromPlan, planFromAnswer, plannedProjectData, type PlannedSql, type PlanText } from '../planned-sql.ts';
 import { declareSites } from '../declared-raises.ts';
+import { carriedRequest, type CarriedRequest } from '../plan-request.ts';
 import { planning } from '../plan-guard.ts';
 
 /** Where a request goes: a worker, or (in tests) the module called directly. */
@@ -162,13 +163,18 @@ export class WasmGrammar {
    *  reads them: the tenets audit's M3). */
   async plan(model: PureModelContext, lambda: Lambda, runtime: string): Promise<{
     sql: PlannedSql; columns: readonly { readonly name: string; readonly type: string }[]; plan?: unknown;
+    request?: CarriedRequest;
   }> {
     // lite API v1's query/plan (2026-11-17): lite's plan, its answering statement and its columns read from it
     const { plan } = JSON.parse(unfold(await this.#port.ask({ kind: 'queryPlan',
       request: `{"model":${JSON.stringify(model.code)},"query":${toJson(lambda)},"runtime":${JSON.stringify(runtime)}}` }))) as {
-      plan: { root: { columns: { name: string; type: string }[]; sql: { statement: string } } } };
+      plan: { root: { columns: { name: string; type: string }[];
+        sql: { statement: string; request?: unknown; target?: { requests?: unknown } } } } };
     declareSites(plan, 'a plan');
-    return { sql: fromPlan(plan.root.sql.statement), columns: plan.root.columns, plan };
+    // the statement as its database reads it, where that is a binary protocol (plan-request.ts, PlanJson v63): carried
+    // beside the text, unread, for the session that sends it
+    const request = carriedRequest(plan.root.sql.request, plan.root.sql.target?.requests);
+    return { sql: fromPlan(plan.root.sql.statement), columns: plan.root.columns, plan, ...(request !== undefined ? { request } : {}) };
   }
 
   /** The SQL a query compiles to on its runtime -- legend-lite's plan, shown to a person ("Show SQL"). */

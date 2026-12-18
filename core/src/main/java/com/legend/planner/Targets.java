@@ -12,8 +12,10 @@ import java.util.List;
  * connection to it runs first ({@code SqlDialect.sessionSetup}), its loads, and the two statements exec sends after a
  * failure to read back a raise the database keeps in the session ({@code SqlDialect.raiseReadBack}: MariaDB's and
  * MySQL's), the settings its database must have ({@code SqlDialect.databaseSettings}: H2's), and the statements a host
- * opens, commits and rolls back a transaction with ({@code HostOperations.transaction}: DuckDB's; the re-audit's S8) --
- * every fact the dialect decides, written into the plan, so exec sends nothing the plan does not carry.
+ * opens, commits and rolls back a transaction with ({@code HostOperations.transaction}: DuckDB's; the re-audit's S8), and
+ * the requests a session of a database that reads a binary protocol sends around a plan's statements
+ * ({@link BinaryRequests#session}: Deephaven's) -- every fact the dialect decides, written into the plan, so a session
+ * sends nothing the plan does not carry.
  */
 public final class Targets {
 
@@ -24,7 +26,7 @@ public final class Targets {
     public static ExecutionPlan.Target of(ExecutionPlan.Database database, com.legend.sql.dialect.SqlDialect dialect,
             List<ExecutionPlan.Load> loads) {
         return new ExecutionPlan.Target(database, dialect.sessionSetup(), loads, readBack(dialect),
-                settings(database, dialect), transaction(dialect));
+                settings(database, dialect), transaction(dialect), BinaryRequests.session(dialect));
     }
 
     /** The settings {@code database}'s target declares: the dialect's, where the platform MAKES the database (its own
@@ -70,7 +72,7 @@ public final class Targets {
             session.addAll(dialect.repeatableSessionSetup());
         }
         return new ExecutionPlan.Target(database, session, List.of(), readBack(dialect), settings(database, dialect),
-                transaction(dialect));
+                transaction(dialect), BinaryRequests.session(dialect));
     }
 
     /** {@code database}'s target as {@code dialect} writes it, with no load. */
