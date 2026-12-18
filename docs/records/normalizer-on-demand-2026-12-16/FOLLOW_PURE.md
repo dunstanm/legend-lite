@@ -248,8 +248,8 @@ above. So the type routes show no loss this harness can measure, and at most abo
 mattered is not shown: paired directly, they read within 1% of each other.
 
 **The join fix** (a join's refusal on the properties that read it; `6d7d0e41` when measured, on a branch of its
-own, and in the PR since the user's word of 2026-12-18), paired directly against `09699794`: compile 1.00 in Chromium
-and 1.02 in Node, the type routes 0.99 and 1.00 (three runs of 20 pairs). It costs nothing measured.
+own), paired directly against `09699794`: compile 1.00 in Chromium and 1.02 in Node, the type routes 0.99 and 1.00
+(three runs of 20 pairs). It cost nothing measured. It is not in the PR: section 9.
 
 **Next, found by the same profile:** the record's lookup of a property's type by a scan of its class's properties
 (`KnowledgeLayer.propertyType`) is 1.6% of lambdaReturnType on the JVM, on `main` as here.
@@ -371,7 +371,7 @@ relational set) and every place lite was already looser. The same clean model, t
   Boolean column as a filter.
 - **Compiles now, and is refused when a query first reads the property or the set** (legend-pure and legend-engine
   compile each; lite's typing refused it at compile): `t1`, `t3`, `t6`, `r4`, `r10` on the property, in the typer's
-  words; `t7` on the property, `t9` on the properties that read the join, `t10b` on the set, as not supported.
+  words; `t7` on the property, `t9` and `t10b` on the set, as not supported.
 - **Unchanged:** the names, M2M, and the rest.
 - **Still looser than legend-pure, as on `main`** (twelve here and two more in section 8, for fidelity, the plan's
   step 3; legend-engine refuses
@@ -459,3 +459,24 @@ each "unproven by run". Run, 2026-12-18:
 - `k1` and `d11` are two more places lite is looser than legend-pure, on `main` as after this: named in
   `MappingCheckedAsPureTest` with the twelve, for fidelity (step 3). No answer moves.
 - `d12`: legend-pure compiles a local property mapped twice, and so does lite. The audit read it as refused.
+
+## 9. After the third audit of PR #336: the join fix out again, and a union
+
+The third audit (xhigh, on `3e356afb`) failed on the join fix, in the PR for that one commit on the user's word
+("Yes do audit", asked "Shall I run the third audit on PR #336 with the join fix included?"):
+
+- **A union read a refused join as no join.** The fix left a join whose condition the typer refused off the row its
+  set's function builds. Where the class is mapped by a union and one member's join is refused, the union's build
+  read the missing join as a member that does not map the property, and answered: `$p.firm.legal` planned
+  `CAST(NULL ...)` for that member's rows, `$p.firm->isEmpty()` counted them, a graph fetch wrote `firm` as null. A
+  missing value where a refusal belonged. Before the fix every query on the class was refused; on `main` the model
+  does not compile.
+- **It also tripped a guard:** three `catch` blocks that return a value (`SystemErrorShapeGuardrailTest`, 30 to 33
+  against a pin of 32), which CI caught on that commit.
+- **Reverted** (`37c4563c`): the PR's code is `5c6f2c5e`'s again, byte for byte (`git diff 5c6f2c5e HEAD --
+  core/src/main` is empty), so section 3's timings of `5c6f2c5e`, on the JVM, in Node and in Chromium, are the
+  head's. The fix is step 4's, with the refusal kept on the pipeline for every reader to raise.
+- **A union today** (`MappingCheckedAsPureTest.aUnionMembersRefusalRefusesEveryQueryOnTheClass`): a member's refused
+  property, or its refused join, refuses every query on the class, the ones that read none of it included. That is
+  louder than the design's "a query not reading that property answers", which holds for a set queried on its own:
+  posted to the user.

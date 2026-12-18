@@ -21,9 +21,7 @@ import java.util.List;
  * does not know ({@link #unsupported}) is refused as not supported, since it may be a function lite lacks.
  *
  * <p>Only the typer writes one, for a relational set function's constructor ({@code compiler.spec.NewChecker} under
- * {@code Env#setFunction}); a body the user wrote as Pure, an M2M set's included, is refused whole, as before. A join
- * whose condition the typer refuses is refused the same way, on each property whose value reads the join: its slot is
- * left off the row ({@code Env#refuseSlot}), and the read of it raises the join's refusal.
+ * {@code Env#setFunction}); a body the user wrote as Pure, an M2M set's included, is refused whole, as before.
  *
  * @param property the property
  * @param owner    the class the constructor builds

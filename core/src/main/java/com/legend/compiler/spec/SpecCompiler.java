@@ -139,9 +139,8 @@ public final class SpecCompiler {
             TypeInferenceException framed = new TypeInferenceException(frameOf(fn), e);
             // a relational set's or association's function is typed when a query first reads it, never on the
             // compile route (the normalizer on demand, the design's amendment of 2026-12-18): a call to a function
-            // nothing defines in a filter's condition, or an association's join's, is refused there as not
-            // supported, since it may be a function lite lacks; one in a property's formula, or in the condition of
-            // a join a set's properties read, is refused on those properties (typed.TypedRefusal, Env#refuseSlot)
+            // nothing defines in a join's or a filter's condition is refused there as not supported, since it may
+            // be a function lite lacks, as one in a property's formula is on its property (typed.TypedRefusal)
             if (com.legend.error.UnknownFunctionException.in(e)
                     && fn.definition() instanceof com.legend.model.FunctionDefinition written
                     && written.synthesizedFrom() != null && written.synthesizedFrom().relationalLanguage()

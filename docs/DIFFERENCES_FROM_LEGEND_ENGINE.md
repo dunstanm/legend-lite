@@ -917,8 +917,9 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   its type is refused, naming the property, where legend-engine answers with a value of another type or fails
   without naming the mapping. A query that does not read the property answers.
 - **A function lite does not know** is refused as not supported: in a property's formula, when a query reads the
-  property; in a join's condition, when a query navigates the join; in a filter's condition, on every query on the
-  class. legend-engine fails the same queries, in its own words.
+  property; in a filter's or a join's condition, on every query on the class. legend-engine answers a query that
+  does not navigate the join (posted, not yet ruled). Where the class is mapped by a union, a member's refusal
+  refuses every query on the class.
 - **A property of a class read through a Binding** (`profile: Binding b: [DB] T.JSON`) compiles, and a query that
   reads it is refused: lite reads through no Binding yet. It compiles too where legend-engine refuses the mapping:
   a class the Binding does not include (posted, not yet ruled), and a primitive property, whose Binding lite ignores

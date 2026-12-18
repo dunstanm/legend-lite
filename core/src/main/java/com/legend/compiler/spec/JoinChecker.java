@@ -435,12 +435,7 @@ final class JoinChecker {
         b.bindType(zVar, new Type.RelationType(List.of(
                 new Type.Column(cs.name(), targetSchema,
                         Multiplicity.Bounded.ONE))));
-        TypedLambda cond;
-        try {
-            cond = (TypedLambda) t.typeLambda(condLam, sig.parameters().get(2).type(), b, env);
-        } catch (TypeInferenceException | com.legend.error.NotImplementedException refused) {
-            return NavigateChecker.offTheRow(cs.name(), source, refused, env);
-        }
+        TypedLambda cond = (TypedLambda) t.typeLambda(condLam, sig.parameters().get(2).type(), b, env);
 
         ExprType out = t.kernel().resolveOutput(sig.returnType(), sig.returnMultiplicity(), b);
         return new TypedJoinSlot(source, cs.name(), thunk.body().get(0), cond,

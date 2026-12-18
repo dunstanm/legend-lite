@@ -233,12 +233,18 @@ number and the three compilers' answers: [FOLLOW_PURE.md](../records/normalizer-
      query route types it today. What the typer refuses there lands on the property that holds it, in the typer's
      words, and a query not reading that property answers (the ruling of 2026-12-17; `typed.TypedRefusal`); a function
      lite does not know is refused there as not supported, in a formula, a join or a filter. In a formula the
-     refusal is its property's. In a join's condition it is the properties' that read the join: the join's slot is
-     left off the row its set's function builds, and each read of it is refused, so a query not navigating the join
-     answers, as the ruling says and as legend-engine does. (The first two builds of PR #336 failed the set's
-     function whole, every query on the class; the fix is in it on the user's word, 2026-12-18: asked "Shall I run
-     the third audit on PR #336 with the join fix included?", "Yes do audit".) In a filter's condition it is the
-     set's, every query on the class, as with legend-engine.
+     refusal is its property's. In a filter's or a join's condition it is the set's, every query on the class: a
+     set's function attaches its joins before it builds its properties. For a join written as a property of the
+     class mapping that is stricter than legend-engine, which answers a query not navigating the join, and than
+     the ruling's "a query not using it answers" (**posted to the user 2026-12-18, not yet ruled**; step 4 lands a
+     join's refusal on its property). A first build of that was in PR #336 for one commit (`3e356afb`, on the
+     user's "Yes do audit" to "Shall I run the third audit on PR #336 with the join fix included?") and is out again
+     (`37c4563c`): it left the refused join off the row, and a union then read a member's refused join as a join the
+     member does not have, a missing value where a refusal belonged (the third audit's M1; PR #331's failure, "a
+     refusal became an absence"). Step 4 keeps the refusal on the pipeline, for every reader to raise. **In a
+     union** a member's refusal is the class's: a union reads each member's every property, so every query on the
+     class is refused, the ones that read none of it included (the third audit's M3; louder than a set's own, and
+     never an answer without the member's value; posted to the user with the rest).
 - **What moves** (each a register row; each lite test that moves listed on the PR):
   - to the first query reading the property, from the compile route: a column its property's type cannot be read from
     (a VARCHAR column for a StrictDate property); a property's multiplicity its value cannot fill (`String[1..*]` on
