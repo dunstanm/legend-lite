@@ -211,10 +211,12 @@ number and the three compilers' answers: [FOLLOW_PURE.md](../records/normalizer-
   misses two they find.
 - **The rule: at compile, a mapping is checked as legend-pure checks it.**
   1. **Names and structure: the record, on every route** (step 1), with the structure legend-pure checks that lite
-     found only by typing or not at all: a class-typed property mapped to a column, and a primitive property mapped to
-     a bare join (legend-pure refuses both by the mapping's shape); a join chain whose first hop does not touch the
-     set's table, or a later hop the table before it (both upstreams refuse; lite compiled it); a property mapped twice
-     in one set (legend-pure refuses; lite compiled it); a store filter that is not a condition (all three refuse).
+     found only by typing or not at all: a class-typed property mapped to a column, or to a join and a column; a
+     primitive property mapped to a bare join; an enumeration property with no enumeration mapping; an embedded
+     mapping on a property of no class (legend-pure refuses each by the mapping's shape; found by 27 more probes,
+     written from its validator once this was decided); a join chain whose first hop does not touch the set's table,
+     or a later hop the table before it (both upstreams refuse; lite compiled it); a property mapped twice in one set
+     (legend-pure refuses; lite compiled it); a store filter that is not a condition (all three refuse).
   2. **The user's Pure is typed** on the compile route, as legend-pure types it: an M2M set's function, a
      relation-function set's, whole, as today. The compile route chooses by the set's kind alone, a closed switch: it
      predicts nothing about what the typer would say.
@@ -236,9 +238,12 @@ number and the three compilers' answers: [FOLLOW_PURE.md](../records/normalizer-
   and 2.5 in Chromium (952 to 385 ms) from PMCD, 2.3 from text; the other routes unchanged; every route's answer byte
   for byte the same. An M2M model is unchanged (158 ms before and after for 900 sets; legend-engine compiles it in
   156 ms after 1,657 ms of parsing).
-- **Kept from drifting by:** the 32 probes as tests, each compile verdict legend-pure's, each moved error refused at
-  first use on its property; a guard that the compile route types no function written in the relational language.
-- **What it does not do:** settle the rest of legend-pure's mapping rules the two source reads list and no probe has
-  run yet (inline and otherwise targets, `extends`, association set ids, enumeration mappings' source types, views):
-  fidelity (step 3), each probed on the three compilers, any answer that moves brought to the user. Make typing an M2M
-  set cheaper (about 70 ms of the M2M model's 158 ms). Hold compiled models.
+- **Kept from drifting by:** the 59 probes as tests (`MappingCheckedAsPureTest`), each compile verdict legend-pure's
+  but for twelve named, each moved error refused at first use; a guard that the compile route expands no mapping and
+  types no relational set's function (`ExpansionOnDemandTest`).
+- **What it does not do:** close the twelve places the probes found lite looser than legend-pure, on `main` as after
+  this (association mappings' set ids, properties and joins; a join chain's landing table; an enumeration mapping's
+  source types and ids; a target set's class; a class with sets and no root; a main table on a set that extends), or
+  probe a view's rules: fidelity (step 3), any answer that moves brought to the user. Type a lifted view's function
+  later than the compile route, which types it as before. Make typing an M2M set cheaper (about 70 ms of the M2M
+  model's 158 ms). Hold compiled models.

@@ -83,3 +83,12 @@ under the compatibility rules in `compatibility/`); each door mints its run's on
 `JavaEvalLedgerTest.theDoorsHoldNoLogic`); only the test door sees both halves of a test (`onlyTheDoorSeesBothHalves`),
 and a class above the doors reaches each side through its public types alone (`onlyTheDoorsCompose`). The planner depends
 on no execution class (`plannerIsExecutionFree`).
+
+## Amended 2026-12-18: what `compileFailures` types of a mapping
+
+`Compiler.compileFailures`'s "eager G over all bodies" is every body the model declares or lifts, and each mapping's
+functions written in the user's Pure (an M2M set's, a relation-function set's, an association's joined over Pure),
+typed as functions no index holds. A relational set's function is typed when a query first reads its set: the compile
+route checks a relational mapping as legend-pure checks it, its names and structure, in the mapping's record. The
+user, 2026-12-18: "Let's measure with m2m first please in engine and lite before we start but yes let's do it"
+(`docs/designs/2026-12-16-normalizer-on-demand.md`, amended that day).

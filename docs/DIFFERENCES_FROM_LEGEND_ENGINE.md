@@ -901,3 +901,17 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   stop's words at legend-engine's door. Where no connection declares one, lite makes up no default (Pure's is
   3600): the server's deadline bounds the run (register `query-timeout-default-and-outside-a-server`).
 - **What to do:** size the timeout for the whole run, not for one statement.
+
+### 42. A relational mapping is checked as legend-pure checks it, and typed at the first query (the normalizer on demand, 2026-12-18; ruled by the user, register `relational-mapping-type-at-compile`, `relational-shape-refused-at-compile`, `relational-property-mapped-twice`)
+- **You compile** a model whose relational mapping has a mistake of shape or type.
+- **legend-engine** checks a relational mapping's names, and compiles the rest: a class-typed property mapped to a
+  column, a primitive property mapped to a bare join, an enumeration property with no enumeration mapping (each a
+  warning), a property mapped twice, a column its property's type cannot be read from, a formula of another type
+  than its property, a function nothing defines.
+- **lite refuses at compile what legend-pure's compiler refuses:** the first four of those, by the mapping's shape,
+  naming the property. It compiles the rest, as legend-pure and legend-engine do.
+- **lite refuses at the first query what neither checks:** a query reading a property whose mapped value cannot be
+  its type is refused, naming the property and both types, where legend-engine answers with a value of another
+  type or fails without naming the mapping. A query that does not read the property answers.
+- **What to do:** fix the mapping the error names. A model legend-engine compiled with one of the four shapes does
+  not compile in lite.

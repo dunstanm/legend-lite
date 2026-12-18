@@ -178,18 +178,25 @@ final class MappingValidation {
     }
 
     /** Every property mapping names a property its class declares or
-     * inherits (engine parity: property lookup walks generalizations). */
+     * inherits (engine parity: property lookup walks generalizations), and has a shape that can hold it, as
+     * legend-pure's validator checks one ({@link MappingReferences#shape}: the property's type is in hand here, so
+     * the set as written is checked in this one pass; a JSON-source set reads its class's properties, nothing else). */
     private static void validatePmNames(ClassMapping.Relational rcm,
             ModelBuilder model, LegacyMappingDefinition md) {
         ClassDefinition cd = MissProbe.knownMiss(model.knowledge().hierarchyClass(rcm.className()));
         if (cd == null) return;
+        Map<String, PropertyMapping> seen = new HashMap<>();
         for (PropertyMapping pm : rcm.propertyMappings()) {
             if (pm instanceof PropertyMapping.LocalProperty) continue;
-            if (model.knowledge().propertyType(cd, pm.propertyName()) == null) {
+            com.legend.protocol.TypeExpression type = model.knowledge().propertyType(cd, pm.propertyName());
+            if (type == null) {
                 throw new ModelException(LegendCompileException.Phase.MODEL,
                         "PropertyMapping '" + pm.propertyName() + "' references property "
                       + "not declared on class '" + rcm.className() + "'; mapping="
                       + md.qualifiedName());
+            }
+            if (rcm.sourceUrl() == null && type instanceof com.legend.protocol.TypeExpression.NameRef named) {
+                MappingReferences.shape(pm, named, rcm.className(), null, md.qualifiedName(), model, seen);
             }
         }
     }

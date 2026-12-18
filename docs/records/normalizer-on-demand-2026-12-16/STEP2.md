@@ -32,7 +32,13 @@
    the default one; a column mapped to a property whose type is a user-declared primitive, such as `ExtendedString`,
    which lite refuses and legend-engine compiles: lite converts a column to a platform primitive property's type, and is
    to convert it to the platform primitive a declared one is based on), each settled with upstream's answer read, any
-   answer that moves brought to the user.
+   answer that moves brought to the user. And the twelve structure rules of legend-pure's the three-compiler probes
+   found lite looser on, on `main` as after step 2 ([FOLLOW_PURE.md](FOLLOW_PURE.md), section 6): a join chain landing
+   on a table other than its target set's, in a class mapping and in an association's; an association's join not
+   touching its source set's table; an association mapping naming a set or a property that is not there, mapping a
+   property to a column, or mapping one its class mapping maps too; an enumeration mapping's mixed source types; two
+   enumeration mappings with one id; a target set of another class than the property's; two sets and no root; a main
+   table written on a set that extends another.
 4. **Binding once:** each name resolved once, for the check and the expansion to read, with a refused set's refusal
    landing on the property that uses it, at use.
 

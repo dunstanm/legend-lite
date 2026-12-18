@@ -243,3 +243,61 @@ for k in range(K):
 open(out, 'w').write('\n'.join(w) + '\n')
 print(out, K * E, 'sets,', K * E * 13, 'property mappings,', sum(len(l) + 1 for l in w), 'chars')
 ```
+
+## 5. The rest of legend-pure's structure rules: 27 more mistakes
+
+Written after the decision, from legend-pure's validator read rule by rule, to find every error typing a relational
+set's function found that legend-pure also finds (those must stay compile errors once the compile route types no
+relational set) and every place lite was already looser. The same clean model, the same three compilers, lite on
+`main` at `8bc16670`; the files are beside the first set's.
+
+| probe | the mistake | legend-pure | legend-engine | lite, `main` |
+|---|---|---|---|---|
+| `r1_class_to_join_column` | a class-typed property mapped to a join and a column | refused: Mapping error: The property 'firm' doesn't return a data type. However it's mapped to a column or a function. | compiles | refused: property 'firm' of 'w::Person': expected w::Firm, got String |
+| `r2_chain_wrong_target` | a join chain landing on a table other than the target set's | refused: Mapping error: the join [DB]@PersonOther does not connect from the source table [DB]PERSON to the target table… | compiles | compiles |
+| `r3_enum_property_no_enum_mapping` | an enumeration property mapped to a column with no enumeration mapping | refused: Missing an EnumerationMapping for the enum property 'kind'. Enum properties require an EnumerationMapping in or… | compiles | refused: property 'kind' of 'w::Person': expected w::Kind, got String |
+| `r4_enum_mapping_other_enumeration` | an enumeration mapping of another enumeration than the property's | compiles | compiles | refused: property 'kind' of 'w::Person': expected w::Kind, got w::Other |
+| `r5_enum_mapping_mixed_sources` | an enumeration mapping with text and integer source values | refused: Enumeration Mapping 'Kind' has Source Types: 'String', 'Integer'. Only one source Type is allowed for an Enumer… | refused: Only one type of source value (integer, string or an enum) is allowed for enumeration mapping | compiles |
+| `r7_target_set_wrong_class` | a property's target set of another class than the property's | refused: Mapping Error! The setImplementationId 'w_Person' is implementing the class 'Person' which is not a subType of… | compiles | compiles |
+| `r8_second_hop_not_connected` | a second hop that does not touch the table the first lands on | refused: Mapping error: the join [DB]@Other does not contain the source table [DB]FIRM | refused: Mapping error: the join Other does not contain the source table FIRM | compiles |
+| `r9_terminal_column_other_table` | a join's terminal column on a table the chain does not end at | compiles | compiles | compiles |
+| `r10_column_of_other_table` | a column of a table that is not the set's, with no join | compiles | compiles | refused: relation has no column 'LEGAL' |
+| `a1_association_clean` | the clean model with an association mapping (a control) | compiles | compiles | compiles |
+| `a2_association_not_connected` | an association mapped through a join that does not touch its source set's table | refused: Mapping error: the join [DB]@Other does not contain the source table [DB]PERSON | compiles | compiles |
+| `a3_association_unknown_set` | an association mapping naming a set the mapping does not have | refused: Unable to find source class mapping (id:nope) for property 'firm' in Association mapping 'PersonFirm'. Make sur… | compiles | compiles |
+| `a4_association_unknown_property` | an association mapping of a property the association does not have | refused: The property 'nome' is unknown in the Element 'w::PersonFirm' | refused: Can't find property 'nome' in association 'w::PersonFirm' | compiles |
+| `a5_association_and_class_both` | a property mapped in its association mapping and in its class mapping | refused: Property 'firm' is mapped twice, once in Association mapping 'PersonFirm' and once in Class mapping 'Firm'. Onl… | compiles | compiles |
+| `a6_association_to_column` | an association property mapped to a column | refused: Mapping Error: expected a join | compiles | compiles |
+| `a7_association_wrong_target_table` | an association mapped through a join landing on a table other than its target set's | refused: Mapping error: the join [DB]@PersonOther does not connect from the source table [DB]PERSON to the target table… | compiles | compiles |
+| `s4_no_root_two_sets` | two sets for one class and no root | refused: The class 'Firm' is mapped by 2 set implementations and has 0 roots. There should be exactly one root set imple… | refused: Class 'w::Firm' is mapped by 2 set implementations and has 0 roots. There should be exactly one root set implem… | compiles |
+| `s5_extends_unknown` | a set extending a set the mapping does not have | refused: Invalid superMapping for mapping [f1] | refused: Can't find extends class mapping 'nope' in mapping 'w::M' | refused: Class mapping for 'w::Firm' extends [nope] but no class mapping with set id 'nope' exists in mapping=w::M |
+| `s6_main_table_with_extends` | a set that extends another and writes a main table | refused: Cannot specify main table explicitly for extended mapping [f1] | compiles | compiles |
+| `s7_embedded_on_primitive` | an embedded mapping on a primitive property | refused: class org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.PrimitiveTypeInstance cannot be cast to cl… | refused: only complex classes can be the target of an embedded property mapping | refused: class 'meta::pure::metamodel::type::String' has no property 'legal' |
+| `s8_duplicate_enum_mapping_id` | two enumeration mappings with one id | refused: Invalid ID index for property 'enumerationMappings' on M(14936950) instanceOf Mapping (probe25.pure:22c1-41c1):… | refused: Duplicated enumeration mappings found with ID 'KM' in mapping 'w::M' | compiles |
+| `s9_m2m_property_twice` | M2M: one property mapped twice in a set | compiles | compiles | compiles |
+| `f1_filter_function_alone` | a store filter that is one function call | compiles | compiles | compiles |
+| `f2_filter_literal` | a store filter that is a literal | refused: expected: one of {'is null', 'is not null', '<>', '=', '!=', '<', '<=', '>', '>='} found: ')' | refused: Error in 'w::DB': class org.finos.legend.pure.generated.Root_meta_relational_metamodel_Literal_Impl cannot be c… | refused: expected Boolean, got Integer |
+| `f3_join_bare_column` | a join whose condition is a bare column | refused: expected: one of {'is null', 'is not null', '<>', '=', '!=', '<', '<=', '>', '>='} found: ')' | refused: Error in 'w::DB': class org.finos.legend.pure.generated.Root_meta_relational_metamodel_TableAliasColumn_Impl ca… | refused: The system can only find one table in the join. Please use the '{target}' notation in order to define a directe… |
+| `f4_join_function_alone` | a join whose condition is one function call over two tables | compiles | compiles | compiles |
+| `f5_join_self_no_target` | a join of one table with no {target} | refused: The system can only find one table in the join. Please use the '{target}' notation in order to define a directe… | refused: The system can only find one table in the join. Please use the '{target}' notation in order to define a directe… | refused: The system can only find one table in the join. Please use the '{target}' notation in order to define a directe… |
+
+## 6. What the build does with the 59
+
+`MappingCheckedAsPureTest` holds each as a test: the model, the compile route's verdict, legend-pure's.
+
+- **Refused at compile, as before, now by the mapping's or the store's shape and not by typing** (legend-pure refuses
+  each): `t4`, `t5`, `r1`, `r3` (a property mapping whose shape cannot hold its property), `s7` (an embedded mapping
+  on a primitive property), `t10`, `f2` (a filter that is not a condition; one no set reads is refused now too).
+- **Refused at compile, new** (legend-pure refuses each; lite compiled it): `t11`, `r8` (a join that does not join the
+  table its chain has reached), `s2` (a property mapped twice).
+- **Compiles now, and is refused when a query first reads the property or the set** (legend-pure and legend-engine
+  compile each; lite's typing refused it at compile): `t1`, `t3`, `t6`, `r4`, `r10` on the property, in the typer's
+  words; `t7` on the property, `t9` and `t10b` on the set, as not supported.
+- **Unchanged:** the names, M2M, and the rest.
+- **Still looser than legend-pure, as on `main`** (twelve, for fidelity, the plan's step 3; legend-engine refuses
+  `r5`, `a4`, `s4` and `s8` too): `r2` and `a7` (a join chain landing on a table other than the target set's), `r5`
+  (an enumeration mapping's mixed source types), `r7` (a target set of another class), `a2` (an association's join not
+  touching its source set's table), `a3` (an association mapping naming a set the mapping lacks), `a4` (an association
+  mapping of a property the association lacks), `a5` (a property mapped in its association mapping and its class
+  mapping), `a6` (an association property mapped to a column), `s4` (two sets and no root), `s6` (a main table written
+  on a set that extends another), `s8` (two enumeration mappings with one id).
