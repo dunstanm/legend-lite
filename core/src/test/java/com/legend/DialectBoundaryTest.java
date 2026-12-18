@@ -134,7 +134,14 @@ class DialectBoundaryTest {
             // 12 -> 14 (2026-10-16, the dialect program's Phase 6): which types the platform executes on
             // (Databases.implemented, which tests and tools iterate instead of listing databases), one arm each way
             // 14 -> 15 (2026-10-22, main's merge): MongoDB executes (the branch's MongoDB line, 2026-10-17), one arm
-            "Databases.java", 15,           // the owner: a declared type's dialect
+            // 15 -> 17 (2026-11-14 on claude/deephaven-3-browser, the desk roadmap's B2; on main 2026-12-18, phase 1 of
+            // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the lakehouse's connections): Kafka, a topic store's brokers --
+            // its arm in who executes (no query ever runs there) and its dialect's refusal, by name
+            // 17 -> 18 (2026-11-15, docs/DEPLOYMENT_DESIGN_2026_11_14.md step 4; on main the same day as Kafka's): Files,
+            // a drop location -- its dialect's refusal, by name (who executes shares Kafka's arm)
+            // 18 -> 19 (2026-11-15, the design's step 5; on main the same day): Simulated, a tab's world -- its dialect's
+            // refusal, by name
+            "Databases.java", 19,           // the owner: a declared type's dialect
             // Sessions.java 24 -> 0, row deleted, and StorelessRuntime.java 5 -> 0, row deleted (2026-10-16, the
             // dialect program's Phase 5): each type's product name, URL, opening and storeless declaration are its
             // connector's; Connectors is the registry, one arm per type, as Databases is the dialects'
@@ -191,7 +198,13 @@ class DialectBoundaryTest {
             // 2 -> 12 (2026-10-13, the dialect program's Phase 0): not new lines -- the census names every database now,
             // and the grammar parses ten more specification keywords by name (DuckDB, SQLite, Snowflake, Redshift, Trino,
             // Athena, Aurora, Oracle, Spanner, Databricks, BigQuery), as upstream's grammar does
-            "ConnectionSectionGrammar.java", 12,
+            // 12 -> 13 (2026-11-14 on claude/deephaven-3-browser, the desk roadmap's B2; on main 2026-12-18, phase 1 of
+            // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md): the Kafka specification's keyword, parsed by name as the other
+            // specification keywords are
+            // 13 -> 14 (2026-11-15, docs/DEPLOYMENT_DESIGN_2026_11_14.md step 4; on main the same day): the Files
+            // specification's keyword, read as Kafka's is
+            // 14 -> 15 (2026-11-15, the design's step 5; on main the same day): the Simulated specification's keyword
+            "ConnectionSectionGrammar.java", 15,
             // 0 -> 1 (2026-10-13, Phase 0, the same widening): the PMCD reader's connection kinds by their protocol names
             "PmcdParser.java", 1,
             // 0 -> 1 (2026-10-17, docs/MONGODB_PLAN_2026_10_16.md D4): not a new line -- the class mapping's wire

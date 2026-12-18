@@ -792,6 +792,9 @@ public final class FromProtocol {
                     .StaticDatasource(s.athenaEndpoint() == null ? s.region()
                             : s.athenaEndpoint(), 0,
                             s.database() == null ? "" : s.database());
+            case Protocol.PFilesSpec s -> new ConnectionSpecification.Files(s.location());
+            case Protocol.PSimulatedSpec s -> new ConnectionSpecification.Simulated(s.world());
+            case Protocol.PKafkaSpec s -> new ConnectionSpecification.Kafka(s.bootstrapServers(), s.schemaRegistry());
         };
         AuthenticationSpec auth = switch (r.authenticationStrategy()) {
             case Protocol.PH2Default d -> new AuthenticationSpec.DefaultH2();
