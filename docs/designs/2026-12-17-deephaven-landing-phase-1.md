@@ -6,8 +6,8 @@
 
 ## The problem
 
-The Deephaven line lives on one branch (`claude/deephaven-3-browser`, draft PR #204): 481 files off `main`, never
-landed. A large part of it needs no Deephaven server: the lakehouse's connections, ingests, deployments and data
+The Deephaven line lives on one branch (`claude/deephaven-3-browser`, draft PR #204): 481 files off `main` when the
+ledger assigned them (2026-12-17), never landed. A large part of it needs no Deephaven server: the lakehouse's connections, ingests, deployments and data
 products; live tables in a browser tab's DuckDB; a data space's "Run on"; a project's released versions; the trading
 desk's corpus and the desk itself, simulated in the tab. Built as one stack on `main` (draft PR #335, 2026-12-18) it is
 346 files, too large to review as one change, and the branch's files carry later phases' lines beside phase 1's.
@@ -17,10 +17,11 @@ desk's corpus and the desk itself, simulated in the tab. Built as one stack on `
 - The landing plan (the user, 2026-12-17): every feature of the branch becomes a real feature of `main`, in phases;
   phase 1 is everything that needs no Deephaven; ported code is cut from the branch, built code gets its own design.
 - The plan's ruling 3 as amended (the user, 2026-12-17, "5 okay"): the stress corpus lands as the branch has it,
-  alone and test-only, with the proof that the branch's generator writes `main`'s files byte for byte.
+  alone and last, in one pull request that changes no product file, with the proof that the branch's generator writes
+  `main`'s files byte for byte.
 - The register's rows the user ruled on the branch (2026-11-15 and after): each lands with the code it records.
 - `AGENTS.md`: a guard's pin moves only with a dated note; no PR adds a known red; a test's answer that moves goes to
-  the user first; invariant 4 and tenet 6 of the six (a connection no query runs on is refused by name, not defaulted).
+  the user first; invariant 4 (a connection no query runs on is refused by name, not defaulted).
 
 ## The approach
 
@@ -32,18 +33,25 @@ unit that cites them). Each unit is cut from the branch with every Deephaven par
 sign-in, dialect, wire, loader, door, engine and vault), and is its own pull request off `main` with its own CI run and
 independent audit. The units, in landing order:
 
-1. **`ema`**: its own design, `docs/designs/2026-12-11-ema.md`.
+1. **`ema`**: its own design, `docs/designs/2026-12-11-ema.md` (it lands with that unit).
 2. **The compiler's key through a join:** a fix with its own test (`StackBuilder.demandForKeys`): two sibling hops
    off a navigation pinned to a set. Independent of the others; the corpus needs it.
 3. **The lakehouse's connections:** Kafka, Files and Simulated, three connection types no query runs on, lite's own,
-   each refused by name on legend-engine's surface and wherever a plan or a dialect is asked of one.
+   each refused by name on legend-engine's surface and wherever a plan or a dialect is asked of one. A runtime may
+   bind one beside a database; a query that reads a store bound to one is refused by name.
 4. **The lakehouse and the tab's machinery, one unit** (the ingest plans' door lands whole: Java, WebAssembly, the
    native library, Python and the browser's client): `###Lakehouse` ingests and deployments, `###DataProduct`; an
    ingest's plans; a deployment's checks for a tab; live tables in the tab's DuckDB with the grids, charts and feeds
    that follow them; "Run on"; released versions; windowed reads as an optional capability no engine has yet.
-5. **The stress corpus,** alone and test-only: the desk's tables, joins, day and 26 trader services.
+5. **The stress corpus,** alone, changing no product file: the desk's tables, joins, day and 26 trader services.
 6. **The market demo:** the trading desk as an example of DataCube's, its market simulated in the tab and landed in
    the tab's DuckDB by the model's own ingests and deployment.
+
+**The order of units 5 and 6 is not ruled yet.** The plan's ruling 3 says the corpus lands alone and last. The market
+demo's model reads the corpus's trading model, so this page proposes the corpus fifth and the demo sixth, and the
+corpus's two new failing services (`TF_TradeScalars`, `TF_PrintScalars`) landing as they are. Both are before the user
+(asked 2026-12-18); neither unit is opened for landing until the user answers, and the sign-off above does not cover
+them.
 
 A pull's `schedule=` stays as the declaration that makes an ingest a pull; nothing runs a schedule, and a deployment
 that would have to land one refuses it by name (the plan's section 6, first item).
@@ -69,5 +77,5 @@ that would have to land one refuses it by name (the plan's section 6, first item
 ## Tier and landing
 
 Tier 2 (`core/`, the build, the guards). Six pull requests off `main`, one a unit, each audited at xhigh at most and
-merged by the merge flow. Units 1 to 3 are independent; 4 follows 3; 5 follows 1 and 2; 6 is last. No label is a
-condition; the other platforms are the nightly's.
+merged by the merge flow. Units 1 to 3 are independent; 4 follows 3; 5 and 6 follow 1, 2 and 4, in the order the
+user rules. No label is a condition; the other platforms are the nightly's.

@@ -324,7 +324,10 @@ class OwnCorpusConformanceTest {
                 // function is an #IQ{...}# island (IqIslandRoundTripTest)
                 Map.entry("LITE-DESIGN-iq-island", 1),
                 // 0 -> 1 (2026-12-18, the lakehouse's connections: PureV1ApiTest's
-                // Kafka connection, lite's own), then 1 -> 7 (2026-12-18, phase 1
+                // Kafka connection, lite's own), 1 -> 2 (2026-12-18, PR #339's
+                // audit: the model of planner/SourceConnectionsInARuntimeTest, a
+                // runtime that binds a Kafka connection beside a database), then
+                // 2 -> 8 (2026-12-18, phase 1
                 // of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the lakehouse;
                 // each REVIEWED on claude/deephaven-3-browser, 2026-10-29 to
                 // 2026-12-10, where the count was 9 with the Deephaven
@@ -333,7 +336,7 @@ class OwnCorpusConformanceTest {
                 // DeploymentPlannerTest's two, the in-tab deployment's and the
                 // data product's; IngestTopicsTest's and DuckDbIngestPlansTest's
                 // stores (OWN_CORPUS_DECISIONS §16)
-                Map.entry("LITE-DESIGN-lakehouse", 7),
+                Map.entry("LITE-DESIGN-lakehouse", 8),
                 // 20 -> 21 (2026-09-13, REVIEWED, composition step 1): the
                 // routed-navigate witness is a function-form mapping by design
                 Map.entry("LITE-DESIGN-mapping-as-function", 21),

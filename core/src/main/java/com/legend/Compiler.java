@@ -859,6 +859,8 @@ public final class Compiler {
             }
         }
         for (var c : connections.entrySet()) {
+            // a source's type and its specification go together: the mismatch a model can write is refused by name
+            com.legend.database.Databases.requireItsSpecification(c.getValue());
             if (!c.getValue().rowMappers().isEmpty()) {
                 // upstream maps the tables a query on it reads (postprocessor.pure: tableMapperPostProcessor,
                 // relationalMapperPostProcessor); lite applies a connection element's mappers not yet, and reading
@@ -870,8 +872,10 @@ public final class Compiler {
                         + " tables as written, not as they map them");
             }
         }
-        // the connections a query runs on: a topic store's brokers are where a stream's rows come from, never a query's
-        // target (the desk roadmap's B2: the desk's Deephaven runtime binds its topic stores' Kafka beside the server)
+        // the connections a query runs on: a topic store's brokers, a drop location and a simulated source are where
+        // an ingest's rows come from, never a query's target (Databases.answersQueries), so a runtime that binds one
+        // beside a database still has one target; a query that reads a store bound to one is refused by name
+        // (CrossStoreGuard)
         var queried = new java.util.LinkedHashMap<String, com.legend.model.ConnectionDefinition>();
         connections.forEach((f, c) -> {
             if (com.legend.database.Databases.answersQueries(c.databaseType())) {
@@ -891,6 +895,12 @@ public final class Compiler {
         }
         if (modelData) {
             return new com.legend.database.Target.Platform();
+        }
+        if (!connections.isEmpty()) {
+            var sources = new java.util.TreeMap<String, com.legend.model.ConnectionDefinition.DatabaseType>();
+            connections.forEach((f, c) -> sources.put(f, c.databaseType()));
+            throw new com.legend.error.NotImplementedException("runtime '" + runtimeFqn + "' binds no connection a"
+                    + " query runs on: " + sources + " are where an ingest's rows come from, never a query's target");
         }
         throw new com.legend.error.NotImplementedException("runtime '" + runtimeFqn
                 + "' binds no connection: a query executes on a runtime's declared connection");

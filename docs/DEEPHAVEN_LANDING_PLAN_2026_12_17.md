@@ -97,9 +97,16 @@ The user agreed to these on 2026-12-17. Each is settled in its own package, and 
 evidence there goes against the default.
 
 - **`schedule=` on an ingest** is parsed and nothing runs it. Default: refused by name until a scheduler exists.
+  - **As built in the stack, 2026-12-18:** the word stays as the declaration that makes an ingest a pull, and a
+    deployment that would have to run one on a live target refuses it by name (phase 1's design; told to the user
+    2026-12-18). It reaches `main` with the lakehouse's unit.
 - **Parameters on Deephaven** are half-built: the dialect has the code and the planner refuses every parameterised
   plan. Default: finished in phase 2 if the desk's screens need them; otherwise the unused half is removed. No dead
   half lands.
+  - **Settled 2026-12-18: removed on the branch.** No screen of the desk and no service of the corpus on a real
+    server needed one (each parameterised plan was refused and the lanes passed). The dialect now refuses a plan
+    parameter by name where it meets it (`DeephavenDialectTest.aPlanParameterIsRefusedByName`); the parameters
+    table, its join and the wire's refusal of that table are gone. The branch's real-server lanes are the proof.
 - **The old risk demo's server script** calls Deephaven's internal classes. Default: dropped if the market demo
   replaced it.
 - **DuckDB's shared-subtrees pass** conflicts with the lean SQL design `main` signed since
@@ -150,20 +157,25 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   from the branch onto `main`, nothing of Deephaven's in it. Oldest first: `ema` (with its measurements,
   `docs/records/ema-forms-2026-12-17/`); the designs its code cites; the lakehouse's connections; the lakehouse; the
   tab's machinery; the compiler's key widened through a join, with its own test; the stress corpus; the market demo.
-  Every package's commit is `gates green` but the lakehouse's alone (half of the ingest plans' door: the door lands
-  whole, with its browser client). The trading desk runs in the tab on it (`//datacube:verify_live_desk_test`: ten
-  tabs drawn and ticking, nothing asked of the network).
+  The stack is `gates green` at its head; its packages were not each judged alone, and the lakehouse's is half of the
+  ingest plans' door (the door lands whole, with its browser client). Cut alone for landing, the connections' unit
+  was red on its first run for want of its share of the parser-equivalence declarations, added since (PR #339). The
+  trading desk runs in the tab on the stack (`//datacube:verify_live_desk_test`: ten tabs drawn and ticking, nothing
+  asked of the network).
 - **What phase 1 found.** The corpus lands before the market demo, whose model reads the corpus's trading model:
-  ruling 5's "alone and last" becomes "alone, last but one". The compiler's fix was inside the tab's package on the
-  branch and is its own package: without it 1,046 of the corpus's services are refused, and it changes no answer of
+  ruling 3's "alone and last" would become "alone, last but one" (before the user). The compiler's fix was inside the
+  tab's package on the branch and is its own package: without it 1,046 of the corpus's services are refused, and it
+  changes no answer of
   `main`'s corpus (5,696 pass and 379 fail either way). The corpus answers on `main`'s product as on the branch,
   service for service (5,809 pass, 381 fail); its two new failures (`TF_TradeScalars`, `TF_PrintScalars`) join
   `main`'s own substring bucket (`docs/records/deephaven-corpus-2026-12-17/README.md`).
 - **The user, 2026-12-18:** "Land the slow ema yes", "Accept the page growth yes" (the grid page 440,700 to 451,700,
   the engine page 426,250 to 435,250, a notebook's cube 454,600 to 464,300), "Branches and draft PRs yes". Phase 1
   lands as six units, a pull request each, in the order of `docs/designs/2026-12-17-deephaven-landing-phase-1.md`.
-- **Still before the user:** the corpus before the market demo, with its two new failing services; the two CodeQL
-  alerts at `query/src/ui/dom.ts`; and phase 2's two questions above.
+- **Still before the user:** the corpus before the market demo, with its two new failing services; the Kafka
+  connection's register row (kafka-connection: the type never had one on the branch); and phase 2's two questions
+  above. The two CodeQL alerts at `query/src/ui/dom.ts` are closed (PR #340, merged 2026-12-18: the builder appends by
+  `ParentNode.append`).
 - **Not started:** phase 2's packages on `main` (the statement's request is built on the branch), phases 3 to 5.
 
 ## 7. Where the work comes back to the user

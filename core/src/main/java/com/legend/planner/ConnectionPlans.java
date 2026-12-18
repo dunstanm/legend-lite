@@ -21,16 +21,19 @@ public final class ConnectionPlans {
 
     /** The plan's description of {@code d}. */
     public static Connection of(ConnectionDefinition d) {
+        // a source's specification on a database's type is the model's mistake, refused by name before the copy
+        com.legend.database.Databases.requireItsSpecification(d);
         return new Connection(d.qualifiedName(), d.storeName(), type(d.databaseType()), specification(d.specification()),
                 authentication(d.authentication()), d.queryTimeOutInSeconds());
     }
 
-    /** The plan's name of the model's database type (the same constant). A topic store's brokers (Kafka) are no
-     *  database a plan runs on ({@code Databases.answersQueries}): refused by name. */
+    /** The plan's name of the model's database type (the same constant). A topic store's brokers (Kafka), a drop
+     *  location (Files) and a simulated source (Simulated) are no database a plan runs on
+     *  ({@code Databases.answersQueries}): refused by name. */
     public static DatabaseType type(ConnectionDefinition.DatabaseType t) {
         if (!com.legend.database.Databases.answersQueries(t)) {
-            throw new IllegalArgumentException("a " + t + " connection is no database a plan runs on: a stream's"
-                    + " brokers, where an ingest's rows come from (docs/DEPLOYMENT_DESIGN_2026_11_14.md §8)");
+            throw new IllegalArgumentException("a " + t + " connection is no database a plan runs on: it is where"
+                    + " an ingest's rows come from (docs/DEPLOYMENT_DESIGN_2026_11_14.md §8)");
         }
         return DatabaseType.valueOf(t.name());
     }

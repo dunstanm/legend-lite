@@ -20,6 +20,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * and the {@code Kafka} specification -- a topic store's brokers, its records' format, an Avro topic's schema registry
  * -- a DECLARED lite extension, as SQLite's is. lite's dialect reads it; legend-engine's refuses each word by name;
  * its JSON is lite's own; no query runs on it, so no dialect exists for it, said by name.
+ *
+ * <p>Its two siblings likewise (docs/DEPLOYMENT_DESIGN_2026_11_14.md §9, §11): a drop location ({@code Files}) and a
+ * simulated source ({@code Simulated}). That a source's type and its specification go together is the database
+ * registry's to say, where a runtime's connections are read (the planner's {@code SourceConnectionsInARuntimeTest}):
+ * the model language carries both and decides nothing by either. SQLite's JSON is lite's own too
+ * (docs/ONE_CONNECTION_DESK_2026_10_28.md D1).
  */
 class KafkaConnectionTest {
 
@@ -81,6 +87,58 @@ class KafkaConnectionTest {
         assertEquals(json, ProtocolEmitter.emit(ModelReader.read(
                 com.legend.json.Json.parse(json, new com.legend.json.Json.Config(4096)))));
         // legend-engine's jsonToGrammar refusing it by name is the edge's (main's K2, 2026-11-18): PureV1ApiTest
+    }
+
+    private static final String FILES = "Files { location: 'file:///drop/positions/'; }";
+    private static final String SIMULATED = "Simulated { world: 'market'; }";
+
+    @Test
+    void aDropLocationAndASimulatedSource_litesDialectReadsEach() {
+        ConnectionDefinition files = (ConnectionDefinition) ModelFromText.parse(connection("Files", FILES),
+                GrammarLevel.LEGEND_LITE).elements().get(0);
+        assertEquals(ConnectionDefinition.DatabaseType.Files, files.databaseType());
+        assertEquals(new ConnectionSpecification.Files("file:///drop/positions/"), files.specification());
+        ConnectionDefinition simulated = (ConnectionDefinition) ModelFromText.parse(connection("Simulated", SIMULATED),
+                GrammarLevel.LEGEND_LITE).elements().get(0);
+        assertEquals(ConnectionDefinition.DatabaseType.Simulated, simulated.databaseType());
+        assertEquals(new ConnectionSpecification.Simulated("market"), simulated.specification());
+    }
+
+    @Test
+    void aDropLocationAndASimulatedSource_theEnginesDialectRefusesEachWord() {
+        refusedNaming(connection("Files", FILES), GrammarLevel.LEGEND_ENGINE, "Unknown database type 'Files'");
+        refusedNaming(connection("Postgres", FILES), GrammarLevel.LEGEND_ENGINE,
+                "unsupported datasource specification: Files");
+        refusedNaming(connection("Simulated", SIMULATED), GrammarLevel.LEGEND_ENGINE,
+                "Unknown database type 'Simulated'");
+        refusedNaming(connection("Postgres", SIMULATED), GrammarLevel.LEGEND_ENGINE,
+                "unsupported datasource specification: Simulated");
+    }
+
+    @Test
+    void aDropLocationAndASimulatedSource_theirJsonIsLitesOwn_readBackTheSame() {
+        String files = PmcdParser.parseDocument(connection("Files", FILES), false, GrammarLevel.LEGEND_LITE);
+        assertTrue(files.contains("{\"_type\":\"files\",\"location\":\"file:///drop/positions/\"}"), files);
+        String simulated = PmcdParser.parseDocument(connection("Simulated", SIMULATED), false,
+                GrammarLevel.LEGEND_LITE);
+        assertTrue(simulated.contains("{\"_type\":\"simulated\",\"world\":\"market\"}"), simulated);
+        for (String text : new String[] {connection("Files", FILES), connection("Simulated", SIMULATED)}) {
+            String json = PmcdParser.parseDocument(text, true, GrammarLevel.LEGEND_LITE);
+            assertEquals(json, ProtocolEmitter.emit(ModelReader.read(
+                    com.legend.json.Json.parse(json, new com.legend.json.Json.Config(4096)))));
+        }
+    }
+
+    /** SQLite's datasource likewise (docs/ONE_CONNECTION_DESK_2026_10_28.md D1). */
+    @Test
+    void sqlitesJsonIsLitesOwnToo() {
+        String text = connection("SQLite", "SQLite { path: 'books.db'; }");
+        String json = PmcdParser.parseDocument(text, false, GrammarLevel.LEGEND_LITE);
+        assertTrue(json.contains("{\"_type\":\"sqlite\",\"path\":\"books.db\"}"), json);
+        assertEquals(PmcdParser.parseDocument(text, true, GrammarLevel.LEGEND_LITE),
+                ProtocolEmitter.emit(ModelReader.read(com.legend.json.Json.parse(
+                        PmcdParser.parseDocument(text, true, GrammarLevel.LEGEND_LITE),
+                        new com.legend.json.Json.Config(4096)))));
     }
 
     @Test

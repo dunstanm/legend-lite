@@ -47,8 +47,10 @@ public final class ConnectionSectionGrammar implements LexableSectionGrammar {
                     "Spanner", "Athena", "DuckDB", "Oracle", "ClickHouse",
                     "Aurora");
 
-    /** The database types legend-lite adds to the referee's (docs/CLOUD_BACKENDS_PCT_2026_10_11.md §12-13): declared
-     *  lite extensions, refused on the drop-in surface. */
+    /** The database types legend-lite adds to the referee's: three databases (docs/CLOUD_BACKENDS_PCT_2026_10_11.md
+     *  §12-13; the register's S48) and three connections no query runs on, where an ingest's rows come from (Kafka,
+     *  Files, Simulated; the register's kafka-connection, drop-location-connection, simulated-source-connection).
+     *  Declared lite extensions, refused on the drop-in surface. */
     private static final java.util.Set<String> LITE_DATABASE_TYPES = java.util.Set.of("SQLite", "MariaDB", "MySQL",
             "Kafka", "Files", "Simulated");
 
@@ -524,10 +526,10 @@ public final class ConnectionSectionGrammar implements LexableSectionGrammar {
                     int tTok = c.pos();
                     dbType = c.parseIdentifier();
                     // DatabaseType.valueOf in the walker — enum javap'd
-                    // from the 4.138.2 referee jar (21 values); SQLite,
-                    // MariaDB and MySQL are DECLARED lite extensions (same
-                    // gate as BOOLEAN/BOOL columns), so they refuse only on
-                    // the drop-in surface
+                    // from the 4.138.2 referee jar (21 values); lite's own
+                    // (LITE_DATABASE_TYPES) are DECLARED lite extensions
+                    // (same gate as BOOLEAN/BOOL columns), so they refuse
+                    // only on the drop-in surface
                     if (!DATABASE_TYPES.contains(dbType)
                             && !(!c.dialect().refusesLiteExtensions()
                                     && LITE_DATABASE_TYPES.contains(dbType))) {

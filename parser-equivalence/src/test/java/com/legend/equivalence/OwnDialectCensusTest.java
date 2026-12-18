@@ -86,6 +86,10 @@ class OwnDialectCensusTest {
                     // on main 2026-12-18, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md), the declared extension
                     // LITE-DESIGN-lakehouse (OWN_CORPUS_DECISIONS §16)
                     "PureV1ApiTest.java",
+                    // a runtime that binds lite's own Kafka connection beside a database (2026-12-18, PR #339's audit:
+                    // which connection a query runs on), the declared extension LITE-DESIGN-lakehouse
+                    // (OWN_CORPUS_DECISIONS §16)
+                    "SourceConnectionsInARuntimeTest.java",
                     // the desk's data products, 2026-10-29 (REVIEWED): Legend's ###Lakehouse Ingest read by lite's own
                     // grammar, the declared extension LITE-DESIGN-lakehouse (OWN_CORPUS_DECISIONS §16)
                     "LakehouseIngestTest.java",
@@ -218,6 +222,9 @@ class OwnDialectCensusTest {
                     // connections; REVIEWED on claude/deephaven-3-browser 2026-12-10): its Kafka connection's model,
                     // lite's own (OWN_CORPUS_DECISIONS §16)
                     java.util.Map.entry("PureV1ApiTest.java", 1),
+                    // 0 -> 1 (2026-12-18, PR #339's audit): its one model, a runtime binding a Kafka connection beside
+                    // a database (OWN_CORPUS_DECISIONS §16)
+                    java.util.Map.entry("SourceConnectionsInARuntimeTest.java", 1),
                     // the desk's data products, 2026-10-29 (REVIEWED): its two models, Legend's ###Lakehouse form and
                     // the desk's shapes
                     java.util.Map.entry("LakehouseIngestTest.java", 2),
