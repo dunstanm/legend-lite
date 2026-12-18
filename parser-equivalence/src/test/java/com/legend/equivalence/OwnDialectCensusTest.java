@@ -82,6 +82,10 @@ class OwnDialectCensusTest {
                     // the reference checks, 2026-10-21 (REVIEWED): the wrong-arity cases' generic class, the
                     // declared extension LITE-DESIGN-function-types-generics (§11) by purpose
                     "ReferenceIntegrityTest.java",
+                    // lite's own Kafka connection read as lite's own JSON (docs/ONE_CONNECTION_DESK_2026_10_28.md D1;
+                    // on main 2026-12-18, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md), the declared extension
+                    // LITE-DESIGN-lakehouse (OWN_CORPUS_DECISIONS §16)
+                    "PureV1ApiTest.java",
                     // overloads by a relation's column type, 2026-11-03 (REVIEWED, register S146, the user's 2a): a
                     // user function's id spelling its relation's columns, its fixture two such overloads
                     "SignatureMangleTest.java",
@@ -201,6 +205,10 @@ class OwnDialectCensusTest {
                     // the reference checks, 2026-10-21 (REVIEWED): one generic class, the arity cases' subject; 1 -> 2
                     // the same day (the independent audit): a class extending its own type parameter, a crash's guard
                     java.util.Map.entry("ReferenceIntegrityTest.java", 2),
+                    // 0 -> 1 (2026-12-18, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the lakehouse's
+                    // connections; REVIEWED on claude/deephaven-3-browser 2026-12-10): its Kafka connection's model,
+                    // lite's own (OWN_CORPUS_DECISIONS §16)
+                    java.util.Map.entry("PureV1ApiTest.java", 1),
                     // 0 -> 1 (2026-11-03, REVIEWED, S146): the id-spelling fixture, two overloads by a column's type
                     java.util.Map.entry("SignatureMangleTest.java", 1));
 
