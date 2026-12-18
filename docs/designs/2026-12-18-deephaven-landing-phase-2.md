@@ -1,11 +1,10 @@
 # Deephaven's landing, phase 2: Deephaven as a database, cut from the branch onto `main` in units (2026-12-18)
 
-**Signed off:** the user, 2026-12-17: "Agree on everything let's do it" (the landing plan,
-`docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`, whose phase 2 this page is); the same day, of the two designs it builds:
-"1 okay" (lite's own reader) and "2 okay" (a statement's request beside its text). Of the pages' download growth in
-unit 4, 2026-12-18: "If the right thing to do is raise by 150 bytes I'm okay". **Waiting on the user** (asked
-2026-12-18, not covered by the words above): whether the 21 pieces of a request that the tab's session alone reads
-count as used plan data (`EdgeOnlyDataTest`, unit 2).
+**Signed off:** not yet. What the user has said that this page rests on: of the landing plan
+(`docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`, whose phase 2 this page is), 2026-12-17: "Agree on everything let's do
+it"; the same day, of the two designs it builds: "1 okay" (lite's own reader) and "2 okay" (a statement's request
+beside its text); of the pages' download growth in unit 4, 2026-12-18: "If the right thing to do is raise by 150 bytes
+I'm okay". The decisions it still needs are listed under "Before the user".
 
 ## The problem
 
@@ -52,7 +51,7 @@ reader of an answer) are built to designs of their own.
    tests over answers a pinned 43.1 server sent.
 4. **The browser driver:** the tab's session, which signs in, fills a request's places, sends it, checks each made
    table against its store's declaration and reads the rows; and the browser's SQL engines' refusal by name of a plan
-   that carries a request, at about 150 bytes of each of the three pages' download budgets (accepted above). Until
+   that carries a request, at about 150 bytes of each of the three pages' download budgets (accepted, above). Until
    this unit a tab asked for a grid on a Deephaven runtime refuses its plan by name, as it does any plan of a database
    other than its own ("a plan of a Deephaven database is not run on this DuckDB one", `plan-runner.ts`).
 5. **The real-server lanes:** the pinned 43.1 server as a test fixture, the `deephaven` lane, and the stress corpus on
@@ -76,9 +75,28 @@ table; an `ema` over any frame but the running one; a server-side session (`Conn
   DataCube's `window-columns` test (every window DataCube writes plans on a Deephaven runtime, the median refused).
 - Unit 5: the stress corpus's services on a real 43.1 server, as the branch's lanes pass them.
 
+## Before the user
+
+1. **This page.** Is cutting phase 2 into these five units, in this order, the way to land it?
+2. **The 21 pieces of a request (unit 2).** A Deephaven plan says how each statement is sent in 21 small pieces of
+   data. Only the browser tab reads them, and one guard (`EdgeOnlyDataTest`) refuses plan data that no Java code
+   reads. Yes means the guard lists them as plan data a host reads; no means the request is designed again. Asked
+   2026-12-18; unit 2 is not opened for landing until it is answered. Recommended: yes.
+3. **The wire library's unread half (unit 1).** Six functions that build and check a whole send, and the reader of an
+   Arrow schema they use, have had no caller but their tests since the plan began carrying a request's bytes. Unit 1
+   lands them as the branch has them. Keep them for a later sender, or remove them? Recommended: remove them in unit 2
+   unless that unit gives each a reader.
+4. **The register's rows that land with unit 1.** Two new rows (an instant after 2262 is written as Deephaven's
+   latest; a column's null is a value there) and Deephaven's sentences in two others (S48, `ema`'s last digits) carry
+   the user's rulings of 2026-12-11 from the branch, trimmed to what `main` holds. Do they stand on `main` as written?
+   Recommended: yes.
+5. **Data handed to a Deephaven query (unit 1).** A query whose plan carries its own rows (a test's data, a payload)
+   is refused by name on Deephaven; every other database has a way to take them. The branch left this "to rule".
+   Recommended: keep the refusal until phase 4 loads data into a server.
+
 ## Tier and landing
 
 Tier 2 (`core/`, the build, the guards, CI in unit 5). Five pull requests off `main`, one a unit, each audited at
 xhigh at most and merged by the merge flow. Unit 1 follows phase 1's `ema` and lakehouse units (its dialect writes
 `ema`, and its connection joins theirs); units 2 to 5 follow in order. Unit 2 is not opened for landing until the user
-answers the question above. Unit 5 needs trial nights before its lane gates a pull request.
+answers question 2. Unit 5 needs trial nights before its lane gates a pull request.
