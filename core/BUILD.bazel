@@ -6,6 +6,7 @@
 
 load("@rules_java//java:defs.bzl", "java_test")
 load("//tools/java:defs.bzl", "legend_java_binary", "legend_java_library")
+load("@bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("//tools/junit:defs.bzl", "junit_test")
 load("//tools/clickhouse:defs.bzl", "EMBEDDED_CLICKHOUSE_COMPATIBLE")
@@ -24,6 +25,16 @@ load(":server_folder.bzl", "server_folder")
 
 # PRIVATE BY DEFAULT (Bazel workplan P1-20): a target is visible outside core only where it says to whom.
 package(default_visibility = ["//visibility:private"])
+
+# lite's fixed, versioned Deephaven loader: what a server runs at start to make a deployment's tables from its plan
+# (docs/DEPLOYMENT_DESIGN_2026_11_14.md §9; com.legend.sql.dialect.DeephavenLoad's VERSION). On main since 2026-12-18
+# (phase 4 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its third unit): lite's own Groovy, which the user's server
+# runs and which calls that server's API; nothing of Deephaven's is in it
+copy_to_bin(
+    name = "deephaven_loader",
+    srcs = ["src/main/deephaven/legend-loader.groovy"],
+    visibility = ["//datacube:__pkg__"],
+)
 
 # THE TEST RUNNER AND COMPATIBILITY (step 9's S5, 2026-11-30): the packages that build on the core and that the core never
 # names -- the test runner (test-runner/), a legend-engine project's own tests and the tests' harness under the

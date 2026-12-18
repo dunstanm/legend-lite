@@ -10,15 +10,15 @@
 //
 // On `main` since 2026-12-18 (the landing's phase 3, its second unit:
 // docs/designs/2026-12-18-deephaven-landing-phase-3.md), as the Deephaven line (claude/deephaven-3-browser) has it but
-// for two things of later phases. EVERY QUERY READS ITS BASE AS WRITTEN: the line runs a grid's queries through its
+// for one thing of a later phase. EVERY QUERY READS ITS BASE AS WRITTEN: the line runs a grid's queries through its
 // bases' runner (server-base.ts), which today keeps no base on the server and hands each query to the grid's own
 // planner and reader as written; here the grid's runner is that planner and reader, and the bases' bookkeeping (a
 // base held and let go, a sheet not shown made ahead, the counts of each) comes with the base kept once on the
-// server, the landing's phase 5. NO CHECK ON CONNECT: what a server must hold when a runtime connects is asked with
-// the deployments that land it there, phase 4.
+// server, the landing's phase 5. The check on connect -- what a server must hold when a runtime connects, asked of the
+// deployments that land it there -- came with phase 4's third unit (docs/designs/2026-12-18-deephaven-landing-phase-4.md).
 
 import type { PlannedSql } from '../../engine-client/src/planned-sql.ts';
-import { openDeephaven } from '../../engine-client/src/doors/deephaven.ts';
+import { checkOnConnect, openDeephaven } from '../../engine-client/src/doors/deephaven.ts';
 import type { QueryEngine, RawTable, ResultWindow, WindowedResult } from '../../engine-client/src/query-engine.ts';
 import type { Plan } from '../../engine-client/src/relation-type.ts';
 import type { ResultTable } from '../../engine-client/src/result.ts';
@@ -73,11 +73,11 @@ export class DeephavenGrids {
   }
 }
 
-/** A project's model held on a server: the planner holding it, and the engine once the server is signed in to and
- *  the model held (`ready`). */
+/** A project's model held on a server: the planner holding it, and the engine once the server is signed in to, the
+ *  model held and the server found to hold what the runtime's deployments land there (`checked`). */
 interface Held {
   readonly planner: LitePlanner;
-  readonly ready: Promise<DeephavenEngine>;
+  readonly checked: Promise<DeephavenEngine>;
 }
 
 /** One server: its engine, signed in to once; the models held for it; its reconnection. */
@@ -126,10 +126,10 @@ class Server {
   /** A source's rows on the server: typed by the model's planner; each grid made over them (a copy too) its own. */
   rows(model: string, runtime: string): GridRows {
     const held = this.#hold(model, runtime);
-    return { runner: new PlanThenRun(held.planner, new OnReader(() => held.ready)), live: () => this.#grid(held) };
+    return { runner: new PlanThenRun(held.planner, new OnReader(() => held.checked)), live: () => this.#grid(held) };
   }
 
-  /** `model` held for `runtime`'s grids: a planner of the module's over it, and the server signed in to. */
+  /** `model` held for `runtime`'s grids: a planner of the module's over it; the server signed in to, checked. */
   #hold(model: string, runtime: string): Held {
     let models = this.#held.get(runtime);
     if (models === undefined) {
@@ -143,12 +143,17 @@ class Server {
       // answers from a model held and compiles one it does not hold for each call: 2.3 MB, the trading desk's), a query
       // planned -- asks of it compiled once (as the market's host held it at the page's start, before step 5)
       const warmed = planner.warmUp().catch(() => { /* said by the first question of it */ });
-      // the server signed in to and the model held (the check of what the server holds when a runtime connects comes
-      // with the deployments that land it there: the landing's phase 4)
-      const ready = Promise.all([this.engine(), warmed]).then(([engine]) => engine);
-      // a sign-in refused is said by the grid that reads; tried again for the next model held
-      ready.catch(() => { if (models!.get(model) === held) models!.delete(model); });
-      held = { planner, ready };
+      // ON CONNECT (docs/DEPLOYMENT_DESIGN_2026_11_14.md §9, step 3): the server holds every table the deployments
+      // whose live target the runtime connects to land there, each read once as its store declares it -- or every
+      // grid of the model is refused, naming each table missing or held otherwise (DeephavenNotHeld)
+      // -- asked once the model is held, so the question finds it compiled
+      const checked = Promise.all([this.engine(), warmed]).then(async ([engine]) => {
+        await checkOnConnect(engine, () => planner.deephaven('holds', { model, runtime }));
+        return engine;
+      });
+      // a sign-in or a check refused is said by each grid that reads; the model is held afresh for the next
+      checked.catch(() => { if (models!.get(model) === held) models!.delete(model); });
+      held = { planner, checked };
       models.set(model, held);
     }
     return held;
@@ -171,7 +176,7 @@ class Server {
 
   /** One grid's rows on the server: its own reader, each query read as written, its views followed. */
   #grid(held: Held): LiveGrid {
-    const reader = held.ready.then((engine) => engine.reader());
+    const reader = held.checked.then((engine) => engine.reader());
     // its queries planned by the model's planner and run by its own reader, each reading its base as written
     const runner = reader.then((r) => new PlanThenRun(held.planner, r));
     // a sign-in refused is said by the grid's first run

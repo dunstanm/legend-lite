@@ -14,13 +14,15 @@
 //
 // On `main` since 2026-12-18 (the landing's phase 3, its first unit:
 // docs/designs/2026-12-18-deephaven-landing-phase-3.md), as the Deephaven line (claude/deephaven-3-browser) has it but
-// for two things of later phases: the check of what a server holds when a runtime connects (`holds`,
-// deephaven-held.ts: phase 4) and the tables a server shares between its sessions (the shared base: phase 5).
+// for the tables a server shares between its sessions (the shared base: phase 5). The check of what a server holds
+// when a runtime connects (`holds`, deephaven-held.ts) came with phase 4's third unit
+// (docs/designs/2026-12-18-deephaven-landing-phase-4.md).
 
 import type {
   DeephavenServer, DeephavenSessionOptions, KeptResult,
 } from './deephaven.ts';
 import { DeephavenSession } from './deephaven.ts';
+import { checkHeld, type HeldTable } from './deephaven-held.ts';
 import { LiveClient, type DhModule, type Followed } from './deephaven-live.ts';
 import { byPosition, deephavenRows, followedTable } from './deephaven-rows.ts';
 import { QueryError, type QueryEngine, type RawTable, type ResultWindow, type WindowedResult } from './engine.ts';
@@ -291,6 +293,16 @@ export class DeephavenEngine implements QueryEngine {
     if (f.readers.size > 0) return;
     this.#whole.delete(sql);
     stopFollowing(f);
+  }
+
+  /**
+   * Each of `tables` read on the server once (deephaven-held.ts: what a runtime's server must hold when it connects,
+   * docs/DEPLOYMENT_DESIGN_2026_11_14.md §9): each made and let go, its columns checked against its store (DH16); any
+   * missing or held otherwise refuses the whole, naming each (`DeephavenNotHeld`).
+   */
+  async holds(tables: readonly HeldTable[]): Promise<void> {
+    const session = this.#session;
+    await checkHeld(tables, (table) => session.keepAlive(table));
   }
 
   #liveClient(): Promise<LiveClient> {
