@@ -92,3 +92,36 @@ path's clock starts (only the query is timed; the peak heap leaves out the garba
 both databases' live objects), and it is closed if its setting up throws (`SeamBenchmark.TextDatabase.apart(connect,
 setUp)`). A setting up or closing that fails now fails the test, as the harness's error, where before it was
 printed as path 5's outcome; neither happens on H2 2.5.252.
+
+## 7. Path 5's bare OutOfMemoryError (2026-12-18)
+
+Section 6 ends "neither happens on H2 2.5.252". The closing does fail, where path 5's error comes through as a bare
+`OutOfMemoryError` and not as H2's own "Out of memory". Seen on `//core:seam_benchmark_small_heap`
+(`SeamBenchmarkH2Test.h2Lazy`), two ways:
+
+- **In CI**, the heavy run of pull request 349 (run 50299766563, job `extra-02: nightly_reports 3`, first attempt):
+  the first try ended with the launcher's exit 4; its retry printed path 5's `OutOfMemoryError | peakHeap=369MB` and
+  then failed in `SeamBenchmark$TextDatabase$Opened.close` with "The database has been closed [90098-252]". The
+  job's one re-run passed with nothing changed.
+- **On a cloud session's machine**, 2 runs of 2, on that pull request's tree and on plain `main` (`8b137f6e6a`): after
+  `h2 lazy | 4 ... drained`, a bare `java.lang.OutOfMemoryError: Java heap space` with no line for path 5, and exit 4
+  (an error escaped the JUnit launcher).
+
+`main`'s nights pass the same job (runs 50297810979 and 50195715681), so which way the error arrives depends on the
+machine and the run.
+
+**The reading** (not proven line by line: the second error prints no stack): after a bare error the path's own
+database still holds the heap until it is closed, so the harness's next allocation can run out as well, outside every
+catch; and H2 may have begun shutting the database down, so the closing that follows can meet a closed database.
+
+**The fix** (`SeamBenchmark.TextDatabase.Opened.letGo`, test code only): where path 5 ends in a bare
+`OutOfMemoryError`, a database of its own is closed at once, before the harness allocates; a closing that itself
+runs out is tried again after a collection (3 tries); the closing of a database H2 has already shut down (90098) is
+path 5's outcome, already recorded as `OutOfMemoryError`, and not the harness's error. Any other error of a setting
+up or a closing still fails the test. DuckDB's path 5 stays on the measured connection and is left alone.
+
+**The proof**: on the same machine, `main` with the fix passes 2 runs of 2. In the first the error came through
+bare, the case that failed before: it prints `h2 lazy | 5 csv whole text in one value | OutOfMemoryError |
+wall=24341ms | peakHeap=361MB`, and every later path of H2 lazy drains at about 78 MB. In the second H2 turned the
+error into its own (`JdbcSQLNonTransientConnectionException: Out of memory.`, 364 MB), the case that passed before
+the fix too. No product answer, baseline, ledger or register row moves.
