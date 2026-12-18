@@ -1,0 +1,201 @@
+# Deephaven on `main`: the landing plan (2026-12-17)
+
+**Status: the plan of record for landing the Deephaven line.**
+**Signed off:** the user, 2026-12-17: "Agree on everything let's do it".
+
+It replaces §4 ("The PRs, in order") of `docs/DEEPHAVEN_END_TO_END_PLAN_2026_12_10.md` and the unsigned design of
+PR #209. That plan's decisions D1 to D16 stand where this page does not restate them, and so does every ruling in
+`docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md` §13. Progress is not kept here: it is the ledger (§3) and the open pull
+requests.
+
+On `main` since phase 1's first ported unit (2026-12-18). A document this page names that `main` does not hold yet
+(the ledger, the end-to-end and run-side plans, the reader's, the statement's and the base's designs, the corpus's
+record) is on `claude/deephaven-3-browser` and lands with its phase.
+
+## 1. The goal
+
+Every feature built on `claude/deephaven-3-browser` becomes a real feature of the product on `main`, in phases that each
+end with something working and a CI lane proving it. The user, 2026-12-17: "we want all the 'features' we built on the
+branch to be real features on main in the product. It's okay to scope phases but we cant just ignore features like
+shared datasets and loading data". A feature is removed only after it is discussed with the user (§6).
+
+## 2. The method
+
+- **The branch stays the working whole.** `main` is merged into it now and after each landing, so its difference from
+  `main` only shrinks. A mechanism that is rebuilt is proven there, against the desk, before it is cut for `main`.
+- **A ledger of the whole branch** (§3). Every file the branch changes is assigned to a package of a phase. The work is
+  done when the branch's difference from `main` is empty.
+- **Real-server lanes in CI from the start:** on the branch's pull request first, then on every pull request to `main`
+  once the dialect lands, after a few trial nights.
+- **Port or build, said per package.** Ported code is cut from the branch. Built code gets a one-page design in
+  `docs/designs/`, signed by the user before the work starts.
+- **Nothing ruled out lands.** Deephaven's steps packed into one statement's text (the run-side document's "drift"), and
+  the parked work of PR #214, stay off `main`.
+
+## 3. The phases
+
+| Phase | What becomes real on `main` | Port or build | Proof in CI |
+|---|---|---|---|
+| 0. Ground | The branch merged with `main`; the real-server lanes wired; the ledger; three spikes | n/a | The branch's pull request green, the real-server lanes included |
+| 1. Everything that needs no Deephaven | Connections, data products, ingest and milestoning, deployment to the tab, live DuckDB and live grids, the market simulator, the trading desk in the tab, the data space and its Run on switch, charts, intraday grains, menus, depot, releases and vault, the trader corpus, `ema` | Port | The live desk test, the stress suites, DataCube's tests |
+| 2. Deephaven as a database | The wire, the dialect, the browser driver, lite's own reader of rows, Deephaven 43 | Port; build the plan's own statement node and the reader | The stress corpus on a real server |
+| 3. DataCube on Deephaven | The engine chosen by the connection, grids, windows, live; the data space's Deephaven context runs | Port | The desk's 23 screens equal DuckDB's; Run on pressed in a real page |
+| 4. Loading data into Deephaven | Deployment to Deephaven, the loader, topics, check on connect, input tables, the market demo from models | Port; build D8's setting | The market, feed and door lanes |
+| 5. Shared datasets | A grid's base kept once on the server and read by every grid over it; a grid runs the whole plan | Build, as ruled 2026-11-16 | Cube 22/22, board 23/23, the gesture budgets |
+
+Phases 1 and 2 run in parallel, then 3, then 4 and 5 in parallel. Between phases 3 and 5 a grid reads its base inline,
+which the branch's lanes already pass.
+
+**The ledger** is `docs/records/deephaven-landing-ledger/` (phase 0): one row a file of the branch's difference from
+`main`, its phase and package, checked by a script that fails on a file with no row.
+
+**The three spikes of phase 0**, each ending in a design for the user's signature: reading Deephaven 43's rows with
+lite's own reader; the plan's statement node for Deephaven's steps; and the base's identity (every grid over one base
+must plan the identical step).
+
+## 4. The rulings of 2026-12-17
+
+1. **The shape above.** The user: "Yes on 1-2-3", then "Agree on everything let's do it".
+2. **Real-server lanes run in CI** (the end-to-end plan's D11): the same words.
+3. **The corpus keeps `main`'s generated files.** The trader services and the desk's sources are added as new files,
+   so no existing answer moves. Whether that builds is the first thing phase 1 proves; if it does not, it comes back
+   to the user before any answer moves.
+   - **Amended 2026-12-17, the measurement in:** it does not build that way. The desk's three tables and nine joins
+     change how the generator deals its rows, and 1,546 of `main`'s 5,522 expected answers differ
+     (`docs/records/deephaven-corpus-2026-12-17/`). Offered three ways, the user: "5 okay", to the first: **the corpus
+     lands as the branch has it, alone and last**, in one pull request that changes no product file and carries the
+     proof that the branch's generator, run over `main`'s sources with the desk's own additions switched off, writes
+     `main`'s files byte for byte (run 2026-12-17: 23 of 23 files, with three switches, the record's last section).
+     Until then every package lands green against `main`'s corpus unchanged.
+4. **The reader.**
+   - **Ordinary reads are lite's own**, over Deephaven's Apache 2.0 protocol only, in every runtime.
+   - **Live reads use Deephaven's own JS library for now**, loaded at run time from the server the user brings, never
+     bundled. The user: "For the live, I'm okay to start with 2 for now" (read as two readers in the browser: lite's
+     own and Deephaven's).
+   - **Lite's own code may call Deephaven's API on the server the user brought, with nothing of Deephaven shipped.**
+     This covers the JS library and the loader script (`core/src/main/deephaven/legend-loader.groovy`, which calls
+     Deephaven's Kafka and CSV classes inside the user's server). No Deephaven jar or script joins a product artifact.
+   - One shared piece turns raw values into lite's values on both paths, with a test that both return the same rows.
+
+## 5. The follow-up at the end (the user, 2026-12-17)
+
+"let's put a follow-up at the end to revist if we can build our own live JS push mechanism clean-room from apache 2
+protocol or we just keep deephaven one forever for JS/Python/Java and make users download from DeepHaven directly for
+python and java - I wonder for python if it can also be dynamic from server". And: "DeepHaven was also thinking to
+make their client libs also apache 2 in future releases so this might all be mute point".
+
+After phase 5, one page for the user answering:
+- Can a live client be written from the Apache 2.0 material alone (the protocol definitions and the Barrage format),
+  without reading Deephaven's own client code, and what would it cost?
+- Or do the three runtimes keep Deephaven's own clients, which a user downloads from Deephaven for Python and Java?
+- Can Python load Deephaven's client from the server at run time, as the browser does?
+- What licence do Deephaven's client libraries carry by then?
+
+## 6. Four things questioned, and their defaults
+
+The user agreed to these on 2026-12-17. Each is settled in its own package, and comes back to the user only if the
+evidence there goes against the default.
+
+- **`schedule=` on an ingest** is parsed and nothing runs it. Default: refused by name until a scheduler exists.
+  - **As built in the stack, 2026-12-18:** the word stays as the declaration that makes an ingest a pull, and a
+    deployment that would have to land one refuses it by name (phase 1's signed design, which says so). It reaches
+    `main` with the lakehouse's unit.
+- **Parameters on Deephaven** are half-built: the dialect has the code and the planner refuses every parameterised
+  plan. Default: finished in phase 2 if the desk's screens need them; otherwise the unused half is removed. No dead
+  half lands.
+  - **Settled 2026-12-18: removed on the branch.** No screen of the desk and no service of the corpus on a real
+    server needed one (each parameterised plan was refused and the lanes passed). The dialect now refuses a plan
+    parameter by name where it meets it (`DeephavenDialectTest.aPlanParameterIsRefusedByName`); the parameters
+    table, its join and the wire's refusal of that table are gone. The branch's real-server lanes are the proof.
+- **The old risk demo's server script** calls Deephaven's internal classes. Default: dropped if the market demo
+  replaced it.
+- **DuckDB's shared-subtrees pass** conflicts with the lean SQL design `main` signed since
+  (`docs/designs/2026-12-15-ts-lean-sql-three-homes.md`). Default: re-measured; it lands only if the desk still needs
+  it, in a form that design allows.
+
+## 6a. What the ledger found (2026-12-17)
+
+The ledger assigned all 481 files. Six things it found change how the phases are cut; none changes what lands. Each
+is settled where it says, and the ones marked "to the user" are not decided here.
+
+1. **Phases 1 and 2 to 4 share files.** 45 of phase 1's files carry a later phase's lines: `DeploymentPlanner` plans
+   for the tab and for Deephaven; the desk's one `environments.pure` declares both contexts; the planner's doors
+   `ingestPlans` and `deephaven` sit side by side in eleven files; the tab's live runtimes are routed through the
+   files that choose an engine by its connection. So phase 1 cuts those files by their lines, the engine-by-connection
+   files move to phase 1, and the desk's data space lands with the tab's context and gains Deephaven's in phase 3.
+2. **The old risk demo is not replaced** (§6's third item). The cube, board, flat, walkthrough and record lanes and
+   three benches start it, and phase 5's proof runs on it. Recommended: those lanes move onto the market demo's tables
+   in phase 4, and the risk demo is dropped then. To the user if a lane cannot move.
+3. **Three lanes prove a later phase than the table gives them.** The Deephaven desk lane starts its server through
+   the Kafka door and the loader, so it is phase 4's proof. Phase 3's proof is the corpus lane's second half (the
+   desk's screens equal DuckDB's). `//datacube:deephaven_test` reads with the live reader, so it runs from phase 3.
+4. **The corpus is edited in place** (ruling 3). Seventeen hand-written stress sources change (`30-store.pure` moves
+   the desk's tables into ingests; thirteen files gain `_Latest` filters) and ten generated files are regenerated.
+   Phase 1's first package measures whether `main`'s corpus can stay as it is with the desk's sources beside it. To
+   the user, with the evidence, before any answer moves.
+5. **PR #214's parked work is wider than one file**: the whole difference of `StoreResolver.java` and its test. One
+   independent fix rode in with it (`ClassSorts.java`, `sortBy` then `reverse`). To the user: whether that fix lands
+   alone.
+6. **The shared base is one file with no test of its own** (`datacube/src/server-base.ts`); only the risk demo's
+   pages exercise it. Phase 5 is a build, as planned, and its proof moves with item 2.
+
+The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger/UNSURE.md`.
+
+## 6b. Progress (2026-12-18)
+
+- **Phase 0 is done.** The branch is merged with `main`, its real-server lanes run in CI, the ledger assigns every
+  file, and the three designs are written. The user, 2026-12-17: the reader's and the statement's signed ("1 okay",
+  "2 okay"); the base's stays unsigned until phase 5 ("3 okay").
+- **The test server is Deephaven 43.1** on the branch (the reader's design), and CI's seven real-server lanes pass on
+  it.
+- **The statement's request is built on the branch** (phase 2's first package, `p2-plan-node`): plan JSON version 63,
+  as `docs/designs/2026-12-17-deephaven-statement-request.md` says, its last section what was built and what two
+  guards found. Before the user: whether a piece of the plan that the tab alone reads counts as used
+  (`EdgeOnlyDataTest`), and whether the tab's text engines should refuse a plan with a request at 136 bytes of every
+  page's download.
+- **Phase 1 is built** (2026-12-18), on `claude/beautiful-dirac-kiz6it` (draft PR 335): a stack of eight packages cut
+  from the branch onto `main`, nothing of Deephaven's in it. Oldest first: `ema` (with its measurements,
+  `docs/records/ema-forms-2026-12-17/`); the designs its code cites; the lakehouse's connections; the lakehouse; the
+  tab's machinery; the compiler's key widened through a join, with its own test; the stress corpus; the market demo.
+  The stack was `gates green` at 021065ff55 (2026-12-18; what lands is judged by each unit's own pull request); its
+  packages were not each judged alone, and the lakehouse's is half of the ingest plans' door (the door lands whole,
+  with its browser client). Cut alone for landing, the connections' unit was red on its first run for want of its
+  share of the parser-equivalence declarations, added since (PR #339). The trading desk runs in the tab on the stack
+  (`//datacube:verify_live_desk_test`: ten tabs drawn and ticking, nothing asked of the network).
+- **What phase 1 found.** The corpus lands before the market demo, whose model reads the corpus's trading model:
+  ruling 3's "alone and last" would become "alone, last but one" (before the user). The compiler's fix was inside the
+  tab's package on the branch and is its own package: without it 1,046 of the corpus's services are refused, and it
+  changes no answer of `main`'s corpus (5,696 pass and 379 fail either way). The corpus answers on `main`'s product as
+  on the branch, service for service (5,809 pass, 381 fail); its two new failures (`TF_TradeScalars`,
+  `TF_PrintScalars`) join `main`'s own substring bucket (`docs/records/deephaven-corpus-2026-12-17/README.md`).
+- **The user, 2026-12-18:** "Land the slow ema yes", "Accept the page growth yes" (the grid page 440,700 to 451,700,
+  the engine page 426,250 to 435,250, a notebook's cube 454,600 to 464,300), "Branches and draft PRs yes". Phase 1
+  lands as six units, a pull request each, in the order of `docs/designs/2026-12-17-deephaven-landing-phase-1.md`.
+- **What the units' reviews found, 2026-12-18.** The WebAssembly compile of the planner runs at the edge of its 2 GB
+  heap on `main` (1,988 MB of 2,048 live after a full collection), and ran out on the connections' pull request: its
+  own fix, PR #342, 2 GB to 3 GB. A `Snapshot`'s landing never replaced the whole set, on the branch or in the cut
+  (the deployment design's §5, ruled 2026-11-15): fixed in the lakehouse's unit, with a test that lands two snapshots.
+  One of the corpus's trader services calls `ema`, so ema lands before the corpus; the corpus before the market demo
+  is still before the user.
+- **The user, 2026-12-18, of the Kafka connection's register row** (kafka-connection: the type never had one on the
+  branch): "1 yes". The connections' unit lands on it.
+- **Still before the user:** the corpus before the market demo, with its two new failing services; a user's own
+  function named as one of lite's invented names (`ema` among them, ten more on `main` already) can be taken by
+  lite's (PR #337's review; the fix is small, in the name resolver, and needs its own design); from the lakehouse's
+  review (PR #341),
+  five existing grid and chart tests whose expected texts move with the tab's machinery, a seventh document of the
+  branch with the standing-documents note that names it, the `ingest-column-types` row, which cites no ruling, a
+  `Snapshot` read into an appended table emptying it first (the ruling's table is a keyed dataset's; the branch
+  appended), and a third review round for what these answers change; and phase 2's two questions above. The two CodeQL
+  alerts at `query/src/ui/dom.ts` are closed (PR #340, merged 2026-12-18: the builder appends by `ParentNode.append`).
+- **Not started:** phase 2's packages on `main` (the statement's request is built on the branch), phases 3 to 5.
+
+## 7. Where the work comes back to the user
+
+The list of `AGENTS.md` ("Escalate to the user, unmerged") and, for this plan:
+
+- each design of a built package, before it is built: the plan's statement node, the reader, D8's setting, the shared
+  base;
+- a test's answer that would move, or a new difference from legend-engine, with its register row;
+- a feature this plan would drop or change;
+- the follow-up of §5.

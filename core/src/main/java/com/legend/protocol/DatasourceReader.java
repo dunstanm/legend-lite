@@ -24,6 +24,11 @@ final class DatasourceReader {
     private static final Map<String, Function<Fields, Protocol.PDatasourceSpec>> SPECS = Map.ofEntries(
             Map.entry("h2Local", DatasourceReader::h2Local),
             Map.entry("duckDB", DatasourceReader::duckDb),
+            // lite's own backends (docs/ONE_CONNECTION_DESK_2026_10_28.md D1): what lite's emitter writes for them
+            Map.entry("sqlite", DatasourceReader::sqlite),
+            Map.entry("kafka", DatasourceReader::kafka),
+            Map.entry("files", DatasourceReader::files),
+            Map.entry("simulated", DatasourceReader::simulated),
             Map.entry("h2Embedded", DatasourceReader::h2Embedded),
             Map.entry("static", DatasourceReader::staticSpec),
             Map.entry("snowflake", DatasourceReader::snowflake),
@@ -70,6 +75,60 @@ final class DatasourceReader {
             }
         }
         return new Protocol.PDuckDBSpec(path, pos);
+    }
+
+    private static Protocol.PDatasourceSpec sqlite(Fields w) {
+        String path = null;
+        SourceInfo pos = null;
+        for (String k; (k = w.next()) != null; ) {
+            switch (k) {
+                case "path" -> path = w.str();
+                case "sourceInformation" -> pos = w.span();
+                default -> throw w.unknown();
+            }
+        }
+        return new Protocol.PSQLiteSpec(path, pos);
+    }
+
+    private static Protocol.PDatasourceSpec kafka(Fields w) {
+        String bootstrapServers = null;
+        String schemaRegistry = null;
+        SourceInfo pos = null;
+        for (String k; (k = w.next()) != null; ) {
+            switch (k) {
+                case "bootstrapServers" -> bootstrapServers = w.str();
+                case "schemaRegistry" -> schemaRegistry = w.str();
+                case "sourceInformation" -> pos = w.span();
+                default -> throw w.unknown();
+            }
+        }
+        return new Protocol.PKafkaSpec(w.need(bootstrapServers, "bootstrapServers"), schemaRegistry, pos);
+    }
+
+    private static Protocol.PDatasourceSpec files(Fields w) {
+        String location = null;
+        SourceInfo pos = null;
+        for (String k; (k = w.next()) != null; ) {
+            switch (k) {
+                case "location" -> location = w.str();
+                case "sourceInformation" -> pos = w.span();
+                default -> throw w.unknown();
+            }
+        }
+        return new Protocol.PFilesSpec(w.need(location, "location"), pos);
+    }
+
+    private static Protocol.PDatasourceSpec simulated(Fields w) {
+        String world = null;
+        SourceInfo pos = null;
+        for (String k; (k = w.next()) != null; ) {
+            switch (k) {
+                case "world" -> world = w.str();
+                case "sourceInformation" -> pos = w.span();
+                default -> throw w.unknown();
+            }
+        }
+        return new Protocol.PSimulatedSpec(w.need(world, "world"), pos);
     }
 
     private static Protocol.PDatasourceSpec h2Embedded(Fields w) {
