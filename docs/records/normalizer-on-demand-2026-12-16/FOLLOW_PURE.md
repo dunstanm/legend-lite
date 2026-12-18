@@ -247,9 +247,9 @@ noise is of that size: jsonToGrammar, whose code no commit here touches, reads 0
 above. So the type routes show no loss this harness can measure, and at most about 1%. Which of the two commits
 mattered is not shown: paired directly, they read within 1% of each other.
 
-**The join fix** (`claude/normalizer-join-refusal`, `6d7d0e41`, in no PR), paired directly against `09699794`:
-compile 1.00 in Chromium and 1.02 in Node, the type routes 0.99 and 1.00 (three runs of 20 pairs). It costs nothing
-measured.
+**The join fix** (a join's refusal on the properties that read it; `6d7d0e41` when measured, on a branch of its
+own, and in the PR since the user's word of 2026-12-18), paired directly against `09699794`: compile 1.00 in Chromium
+and 1.02 in Node, the type routes 0.99 and 1.00 (three runs of 20 pairs). It costs nothing measured.
 
 **Next, found by the same profile:** the record's lookup of a property's type by a scan of its class's properties
 (`KnowledgeLayer.propertyType`) is 1.6% of lambdaReturnType on the JVM, on `main` as here.
@@ -371,7 +371,7 @@ relational set) and every place lite was already looser. The same clean model, t
   Boolean column as a filter.
 - **Compiles now, and is refused when a query first reads the property or the set** (legend-pure and legend-engine
   compile each; lite's typing refused it at compile): `t1`, `t3`, `t6`, `r4`, `r10` on the property, in the typer's
-  words; `t7` on the property, `t9` and `t10b` on the set, as not supported.
+  words; `t7` on the property, `t9` on the properties that read the join, `t10b` on the set, as not supported.
 - **Unchanged:** the names, M2M, and the rest.
 - **Still looser than legend-pure, as on `main`** (twelve here and two more in section 8, for fidelity, the plan's
   step 3; legend-engine refuses

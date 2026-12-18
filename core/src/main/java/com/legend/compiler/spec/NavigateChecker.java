@@ -86,21 +86,41 @@ final class NavigateChecker {
         // Z = (alias : TargetClass[1]) — the class-typed sub-row column.
         b.bindType(schemaVar(sig), new Type.RelationType(List.of(
                 new Type.Column(cs.name(), target, Multiplicity.Bounded.ONE))));
-        TypedLambda pred = (TypedLambda) t.typeLambda(condLam,
-                sig.parameters().get(3).type(), b, env);
-        // the STRICT member-paired variant of a MERGED union condition
-        // (TypedNavigate.pairedPredicate — graph children consult it)
-        Optional<TypedLambda> paired = arity == 5
-                ? Optional.of((TypedLambda) t.typeLambda(
-                        (LambdaFunction) af.parameters().get(4),
-                        sig.parameters().get(4).type(), b, env))
-                : Optional.empty();
+        TypedLambda pred;
+        Optional<TypedLambda> paired;
+        try {
+            pred = (TypedLambda) t.typeLambda(condLam, sig.parameters().get(3).type(), b, env);
+            // the STRICT member-paired variant of a MERGED union condition
+            // (TypedNavigate.pairedPredicate — graph children consult it)
+            paired = arity == 5
+                    ? Optional.of((TypedLambda) t.typeLambda(
+                            (LambdaFunction) af.parameters().get(4),
+                            sig.parameters().get(4).type(), b, env))
+                    : Optional.empty();
+        } catch (TypeInferenceException | com.legend.error.NotImplementedException refused) {
+            return offTheRow(cs.name(), source, refused, env);
+        }
 
         ExprType out = t.kernel().resolveOutput(sig.returnType(), sig.returnMultiplicity(), b);
         // the ColSpec ALIAS metadata is the FRAME channel (a VIEW-backed
         // navigate names its derived table — the TypedJoinSlot precedent)
         return new TypedNavigate(source, Optional.of(cs.name()), thunk.body().get(0),
                 pred, paired, cs.alias(), TypedNavigate.Form.PRE_MAP, out);
+    }
+
+    /**
+     * A JOIN'S CONDITION THE TYPER REFUSED, in a relational set's function ({@code Env#setFunction}): the slot is
+     * left off the row and its refusal recorded, so each property of the set that reads the slot is refused where
+     * a query reads it ({@code typed.TypedRefusal}) and a query that does not navigate the join answers, as
+     * legend-engine answers it (the normalizer on demand; the user's ruling of 2026-12-17). In any other body the
+     * refusal is the body's.
+     */
+    static TypedSpec offTheRow(String slot, TypedSpec source, RuntimeException refused, Env env) {
+        if (!env.setFunction()) {
+            throw refused;
+        }
+        env.refuseSlot(slot, refused);
+        return source;
     }
 
     /**
@@ -171,8 +191,12 @@ final class NavigateChecker {
             }
             TypedSpec rRows = t.synth(r.parameters().get(1), env);
             t.kernel().unify(routeSig.parameters().get(1).type(), rRows.info().type(), rb);
-            TypedLambda cond = (TypedLambda) t.typeLambda(condLam,
-                    routeSig.parameters().get(2).type(), rb, env);
+            TypedLambda cond;
+            try {
+                cond = (TypedLambda) t.typeLambda(condLam, routeSig.parameters().get(2).type(), rb, env);
+            } catch (TypeInferenceException | com.legend.error.NotImplementedException refused) {
+                return offTheRow(cs.name(), source, refused, env);
+            }
             Type.RelationType row = Type.requireRelationSchema(rRows.info().type());
             List<String> reads = new java.util.ArrayList<>();
             collectReads(cond.body().get(cond.body().size() - 1),

@@ -43,9 +43,9 @@
    property's mappings. And a Binding's own rules, which legend-engine checks at compile and lite does not
    (FOLLOW_PURE.md, section 7): a Binding on a primitive property, and a class its Binding does not include.
 4. **Binding once:** each name resolved once, for the check and the expansion to read, with a refused set's refusal
-   landing on the property that uses it, at use. A join written as a property of its class mapping is the case step 2
-   leaves: an unknown function in its condition refuses every query on the class, where legend-engine answers one
-   that does not navigate it (register relational-mapping-type-at-compile; posted to the user 2026-12-18).
+   landing on the property that uses it, at use. Its first part landed with step 2 (PR #336): a join whose
+   condition the typer refuses is refused on the properties that read it, so a query that does not navigate it
+   answers, as legend-engine answers it.
 
 Then the next costs R1 measured: the PMCD reader, phase F's integrity checks, the record itself.
 

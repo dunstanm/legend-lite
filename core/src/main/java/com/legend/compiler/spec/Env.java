@@ -20,19 +20,23 @@ public final class Env {
     private final Map<String, ExprType> vars;
     private final Map<String, com.legend.protocol.spec.ValueSpecification> exprAliases;
     private final boolean lenientNew;
-    private final boolean setFunction;
+    /** A relational set's function ({@link #withSetFunction}): the join slots whose condition the typer refused, by
+     *  slot, each with its refusal -- or null in any other body. The one thing the scopes of a body SHARE and write:
+     *  the checker that types a slot's condition records it, and the read of that slot on a row, in whatever scope,
+     *  raises it. */
+    private final @com.legend.base.Nullable Map<String, RuntimeException> refusedSlots;
 
     private Env(Map<String, ExprType> vars,
             Map<String, com.legend.protocol.spec.ValueSpecification> exprAliases,
-            boolean lenientNew, boolean setFunction) {
+            boolean lenientNew, @com.legend.base.Nullable Map<String, RuntimeException> refusedSlots) {
         this.vars = vars;
         this.exprAliases = exprAliases;
         this.lenientNew = lenientNew;
-        this.setFunction = setFunction;
+        this.refusedSlots = refusedSlots;
     }
 
     public static Env empty() {
-        return new Env(Map.of(), Map.of(), false, false);
+        return new Env(Map.of(), Map.of(), false, null);
     }
 
     /** The names of the variables in scope (IQ island, 2026-10-14, review 5's m1: an #IQ{...}# island matches a host
@@ -57,9 +61,9 @@ public final class Env {
             Map<String, com.legend.protocol.spec.ValueSpecification> nextAliases =
                     new LinkedHashMap<>(exprAliases);
             nextAliases.remove(name);
-            return new Env(next, nextAliases, lenientNew, setFunction);
+            return new Env(next, nextAliases, lenientNew, refusedSlots);
         }
-        return new Env(next, exprAliases, lenientNew, setFunction);
+        return new Env(next, exprAliases, lenientNew, refusedSlots);
     }
 
     /** A {@code let} binding with its SYNTACTIC value alongside the type —
@@ -75,7 +79,7 @@ public final class Env {
         Map<String, com.legend.protocol.spec.ValueSpecification> nextAliases =
                 new LinkedHashMap<>(exprAliases);
         nextAliases.put(name, expr);
-        return new Env(next, nextAliases, lenientNew, setFunction);
+        return new Env(next, nextAliases, lenientNew, refusedSlots);
     }
 
     /** The let-bound SYNTAX for {@code name}, empty when the name is not a
@@ -103,7 +107,7 @@ public final class Env {
         Map<String, com.legend.protocol.spec.ValueSpecification> nextAliases =
                 new LinkedHashMap<>(exprAliases);
         nextAliases.put(name, expr);
-        return new Env(next, nextAliases, lenientNew, setFunction);
+        return new Env(next, nextAliases, lenientNew, refusedSlots);
     }
 
     /** Resolve {@code v} through the let-alias channel TRANSITIVELY: while
@@ -158,7 +162,7 @@ public final class Env {
      * {@code $class$}-marked synth functions; user-written ^new is
      * always validated. */
     public Env withLenientNew() {
-        return new Env(vars, exprAliases, true, setFunction);
+        return new Env(vars, exprAliases, true, refusedSlots);
     }
 
     public boolean lenientNew() {
@@ -172,10 +176,24 @@ public final class Env {
      *  relational-mapping-type-at-compile). Set by SpecCompiler; an M2M set's function, the user's Pure, has the
      *  escape alone, and a property's default value, the escape's other case, is refused whole. */
     public Env withSetFunction() {
-        return new Env(vars, exprAliases, true, true);
+        return new Env(vars, exprAliases, true, new LinkedHashMap<>());
     }
 
     public boolean setFunction() {
-        return setFunction;
+        return refusedSlots != null;
+    }
+
+    /** In a relational set's function: the join slot {@code slot}'s condition was refused with {@code refusal}, and
+     *  the slot is left off the row. A join's refusal lands on the properties that read its slot, at use, as a
+     *  property's own does (the normalizer on demand; the ruling of 2026-12-17: a query not using it answers). */
+    public void refuseSlot(String slot, RuntimeException refusal) {
+        java.util.Objects.requireNonNull(refusedSlots, "a join slot is refused in a set function alone")
+                .putIfAbsent(slot, refusal);
+    }
+
+    /** The refusal of the join slot {@code slot}'s condition, or null: the slot is on the row, or this is no set
+     *  function. */
+    public @com.legend.base.Nullable RuntimeException refusedSlot(String slot) {
+        return refusedSlots == null ? null : refusedSlots.get(slot);
     }
 }

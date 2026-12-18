@@ -1871,7 +1871,17 @@ final class Typer {
         }
         // A ROW receiver (Row-vs-Relation): a bare struct IS one row, so the read is that row's column.
         if (source.info().type() instanceof Type.RelationType rowT) {
-            return rowColumn(source, rowT, ap.property());
+            RuntimeException refusedSlot = env.refusedSlot(ap.property());
+            if (refusedSlot == null) {
+                return rowColumn(source, rowT, ap.property());
+            }
+            // a join slot whose condition was refused is off the row (a relational set's function): the read of it
+            // is refused as its join was
+            try {
+                return rowColumn(source, rowT, ap.property());
+            } catch (TypeInferenceException offTheRow) {
+                throw refusedSlot;
+            }
         }
         // The member is either a class property ($obj.prop) or a table's column collection ($rel.col).
         String relColName = null;

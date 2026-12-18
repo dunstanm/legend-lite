@@ -947,16 +947,34 @@ class MappingCheckedAsPureTest {
         String refusal = refusal(ctx, "name: p|$p.name");
         assertTrue(refusal.contains("property 'name' of 'w::Person' is not supported") && refusal.contains("noSuchFn"),
                 refusal);
-        // in a join's condition or a filter's: where a query reads the set, whose function writes its joins and
-        // its filter when it is built -- every query on the set, the one that does not navigate the join included
-        for (String id : List.of("t9_join_unknown_fn", "t10b_filter_unknown_fn")) {
-            String model = probe(id).model();
-            assertEquals(List.of(), compileRoute(model), id);
-            PureModelContext built = (PureModelContext) Compiler.compileModel(model);
-            refusal = refusal(built, "age: p|$p.age");
-            assertTrue(refusal.contains("the class mapping 'w::Person' of w::M is not supported")
-                    && refusal.contains("unknown function 'noSuchFn'"), id + " -> " + refusal);
+        // in a join's condition: on the properties that read the join, a class's or a column's after it -- a query
+        // that does not navigate the join answers, as legend-engine answers it
+        String join = probe("t9_join_unknown_fn").model().replace("age: [w::DB] PERSON.AGE,",
+                "age: [w::DB] PERSON.AGE,\n    nicks: [w::DB] @PersonFirm | FIRM.LEGAL,");
+        assertEquals(List.of(), compileRoute(join));
+        PureModelContext joined = (PureModelContext) Compiler.compileModel(join);
+        plan(joined, "age: p|$p.age, name: p|$p.name");
+        for (String[] c : new String[][] {{"legal: p|$p.firm.legal", "firm"}, {"nicks: p|$p.nicks", "nicks"}}) {
+            refusal = refusal(joined, c[0]);
+            assertTrue(refusal.contains("property '" + c[1] + "' of 'w::Person' is not supported")
+                    && refusal.contains("unknown function 'noSuchFn'"), c[0] + " -> " + refusal);
         }
+        // and so where the join is navigated in a filter, alone or under an exists
+        for (String query : List.of(
+                "|w::Person.all()->filter(p|$p.firm.legal == 'x')->project(~[age: p|$p.age])->from(w::M, w::RT)",
+                "|w::Person.all()->filter(p|$p.firm->exists(f|$f.legal == 'x'))->project(~[age: p|$p.age])"
+                    + "->from(w::M, w::RT)")) {
+            refusal = String.valueOf(assertThrows(RuntimeException.class,
+                    () -> Compiler.query(joined, query).plan("w::RT"), query).getMessage());
+            assertTrue(refusal.contains("property 'firm' of 'w::Person' is not supported"), query + " -> " + refusal);
+        }
+        // in a filter's condition: where a query reads the set, whose function filters its rows -- every query on
+        // the set, as with legend-engine
+        String filter = probe("t10b_filter_unknown_fn").model();
+        assertEquals(List.of(), compileRoute(filter));
+        refusal = refusal((PureModelContext) Compiler.compileModel(filter), "age: p|$p.age");
+        assertTrue(refusal.contains("the class mapping 'w::Person' of w::M is not supported")
+                && refusal.contains("unknown function 'noSuchFn'"), refusal);
     }
 
     @Test
