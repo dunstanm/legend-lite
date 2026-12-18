@@ -1,12 +1,13 @@
-// WHAT A DEEPHAVEN SESSION SENDS IS THE PLAN'S (docs/designs/2026-12-17-deephaven-statement-request.md; the user's
-// ruling of 2026-11-16, docs/DEEPHAVEN_PLAN_2026_10_22.md): every request the session sends is one the plan declares --
-// its statement's request, its target's session requests -- byte for byte, only the places it lists filled with the
-// session's export ids; a table the session holds is not made again, and one let go past its keep is; a table held
-// otherwise than its store declares is refused by name (DH16); a result's rows are read by the plan's declared ticket
-// and by lite's own reader; a plan whose statement carries no request is refused by name, its text never sent -- and an
-// engine that sends text refuses, by name, a plan that carries one. A capturing stand-in for the server (no Deephaven
-// here: the real-server lanes read one), under Node's run frame (frameKept): a send outside a run would be refused by
-// the session's own send.
+// WHAT A DEEPHAVEN SESSION SENDS IS THE PLAN'S STATEMENT, AND ITS OWN MESSAGES
+// (docs/designs/2026-12-17-deephaven-statement-request.md, amended 2026-12-18; docs/TENET_CHARTER.md A3, as amended): a
+// statement is sent as the request the plan carries, byte for byte, only the places it lists filled with the session's
+// export ids; the session's own messages -- a table let go, a result's rows read -- are the bytes Deephaven's
+// definitions give, written by its driver; a table the session holds is not made again, and one let go past its keep
+// is; a table held otherwise than its store declares is refused by name (DH16); a result's rows are read by lite's own
+// reader; a plan whose statement carries no request is refused by name, its text never sent -- and an engine that sends
+// text refuses, by name, a plan that carries one. A capturing stand-in for the server (no Deephaven here: the
+// real-server lanes read one), under Node's run frame (frameKept): a send outside a run would be refused by the
+// session's own send.
 
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
@@ -16,11 +17,10 @@ import { readFileSync } from 'node:fs';
 import { Field, Int32, Schema, Table, Utf8, tableToIPC } from 'apache-arrow';
 
 import { DeephavenMismatch, DeephavenSession } from '../src/deephaven.ts';
-import { filled, planRequest } from '../src/deephaven-requests.ts';
+import { filled, statementRequest, type StatementRequest } from '../src/deephaven-requests.ts';
 import { deephavenRows } from '../src/deephaven-rows.ts';
 import { DuckDbEngine, type ArrowishConnection } from '../src/duckdb.ts';
 import { QueryError } from '../src/engine.ts';
-import { carriedRequest, type CarriedRequest, type PlanRequest, type StatementRequest } from '../src/plan-request.ts';
 import type { Plan } from '../src/relation-type.ts';
 import { frameKept, inRun } from '../src/run-frame.ts';
 import { WarehouseBinding, WarehouseEngine } from '../src/warehouse.ts';
@@ -56,6 +56,24 @@ const DO_GET = 'arrow.flight.protocol.FlightService/DoGet';
  *  message a line), which the stand-in answers a read of rows with. */
 const ROWS = readFileSync(runfileFromEnv('DOGET_ANSWER'), 'utf8').trim().split('\n')
   .map((hex) => Uint8Array.from(hex.match(/../g) ?? [], (b) => parseInt(b, 16)));
+
+/** An export's ticket, as Deephaven names a session's export: `e`, then its id (32 bits, little-endian). */
+function exportTicket(id: number): Uint8Array {
+  const ticket = new Uint8Array(5);
+  ticket[0] = 0x65;
+  new DataView(ticket.buffer).setInt32(1, id, true);
+  return ticket;
+}
+
+/** The session's own messages, built here from Deephaven's definitions (field numbers as core's DeephavenMessagesTest
+ *  holds them: a `Ticket`'s `ticket` is 1, a `ReleaseRequest`'s `id` is 1), not from the driver's code: the ticket
+ *  Arrow Flight's DoGet reads, and the release of an export. */
+function ticketOf(id: number): Uint8Array {
+  return lengthDelimited(1, exportTicket(id));
+}
+function releaseOf(id: number): Uint8Array {
+  return lengthDelimited(1, lengthDelimited(1, exportTicket(id)));
+}
 
 /** A protobuf length-delimited field. */
 function lengthDelimited(number: number, bytes: Uint8Array): Uint8Array {
@@ -139,8 +157,7 @@ function server(step: () => StatementRequest, held: (name: string, type: string)
 describe('what a Deephaven session sends is the plan\'s', () => {
   let text: string;
   /** The request as the plan carries it, unread; and read, as the session reads it. */
-  let carried: CarriedRequest;
-  let request: PlanRequest;
+  let carried: unknown;
   let step: StatementRequest;
   before(async () => {
     // the query planned as lite's API v1 plans one (query/parse, then query/plan), its answer's one statement
@@ -153,14 +170,15 @@ describe('what a Deephaven session sends is the plan\'s', () => {
     const a = m.exports.queryPlanOrError(JSON.stringify({ model: MODEL, query, runtime: 'risk::RT' }));
     assert.ok(a.startsWith('OK\n'), a);
     const root = (JSON.parse(a.slice(3)) as { plan: { root: { _type: string; sql: { statement: string; request?: unknown;
-      sites?: unknown; target: { requests?: unknown } } } } }).plan.root;
+      sites?: unknown; target: object } } } }).plan.root;
     assert.equal(root._type, 'tdsResult');
     text = root.sql.statement;
     // the statement's text is the dialect's operations, the readable form: no document of steps, no bytes in it
     assert.deepEqual(Object.keys(JSON.parse(text) as object), ['ops', 'declared']);
-    carried = carriedRequest(root.sql.request, root.sql.target.requests)!;
-    request = planRequest(carried, "the plan's statement")!;
-    step = request.statement;
+    // the plan carries the statement's request and nothing of the session's own (the design's amendment)
+    assert.equal('requests' in root.sql.target, false);
+    carried = root.sql.request;
+    step = statementRequest(carried, "the plan's statement")!;
   });
 
   it('runs under the run frame here, where a send outside a run is refused', () => {
@@ -182,11 +200,9 @@ describe('what a Deephaven session sends is the plan\'s', () => {
     for (let i = 0; i < planned.length; i++) {
       if (!places.has(i)) assert.equal(batches[0]!.message[i], planned[i], `byte ${i}`);
     }
-    // the store's read, exported for its check alone, is let go by the plan's declared release
-    const requests = request.session;
+    // the store's read, exported for its check alone, is let go by the driver's own release
     const releases = sent.filter((r) => r.method === RELEASE).map((r) => r.message);
-    assert.deepEqual(releases, ids.slice(0, -1).map((id) => filled(requests.release.bytes,
-      [{ at: requests.release.export, id }])));
+    assert.deepEqual(releases, ids.slice(0, -1).map(releaseOf));
     assert.equal(kept.exportId, ids[ids.length - 1]);
     assert.equal(kept.sent, step.answers);
     kept.release();
@@ -220,7 +236,7 @@ describe('what a Deephaven session sends is the plan\'s', () => {
     await session.close();
   });
 
-  it('lets an idle table go past its keep, by the plan\'s declared release, and makes it again when it is asked', async () => {
+  it('lets an idle table go past its keep, by the driver\'s own release, and makes it again when it is asked', async () => {
     const { sent, fetcher } = server(() => step);
     const session = await DeephavenSession.open({ url: 'https://dh', signIn: { type: 'psk', token: 'k' } },
       { fetch: fetcher, refreshMs: 1e9, keep: 0 });
@@ -235,11 +251,9 @@ describe('what a Deephaven session sends is the plan\'s', () => {
     kept.release();
     kept.release();
     assert.equal(releases().length, before, 'its other reader still pins it');
-    // no reader, and a keep of none: let go by the plan's release, its export's id in the place the plan lists
+    // no reader, and a keep of none: let go by the driver's release of its export
     second.release();
-    const requests = request.session;
-    assert.deepEqual(releases().slice(before), [filled(requests.release.bytes,
-      [{ at: requests.release.export, id: kept.exportId }])]);
+    assert.deepEqual(releases().slice(before), [releaseOf(kept.exportId)]);
     const remade = await session.keepAlive({ request: carried });
     assert.equal(sent.filter((r) => r.method === BATCH).length, 2);
     assert.equal(remade.sent, step.answers);
@@ -248,17 +262,17 @@ describe('what a Deephaven session sends is the plan\'s', () => {
     await session.close();
   });
 
-  it('reads a result\'s rows by the plan\'s declared ticket, its export\'s id in the place listed, with lite\'s own reader', async () => {
+  it('reads a result\'s rows by its export\'s ticket, which the driver writes, with lite\'s own reader', async () => {
     const { sent, fetcher } = server(() => step);
     const session = await DeephavenSession.open({ url: 'https://dh', signIn: { type: 'psk', token: 'k' } },
       { fetch: fetcher, refreshMs: 1e9 });
-    // no plan run: no declared ticket to read by
-    await assert.rejects(session.rows(1), /has run no plan whose rows it could read/);
+    // a table the session does not hold: refused by name, nothing sent
+    const before = sent.length;
+    await assert.rejects(session.rows(1), /the Deephaven session holds no table exported as 1/);
+    assert.equal(sent.length, before);
     const kept = await session.keepAlive({ request: carried });
     const rows = deephavenRows(await session.rows(kept.exportId), 4, 0);
-    const requests = request.session;
-    assert.deepEqual(sent.filter((r) => r.method === DO_GET).map((r) => r.message),
-      [filled(requests.fetch.bytes, [{ at: requests.fetch.export, id: kept.exportId }])]);
+    assert.deepEqual(sent.filter((r) => r.method === DO_GET).map((r) => r.message), [ticketOf(kept.exportId)]);
     // the recorded answer's rows, read by deephaven-ipc.ts and deephaven-rows.ts (their own tests hold every value)
     assert.equal(rows.rowCount, 3);
     assert.equal(rows.epoch, 4);
@@ -291,17 +305,24 @@ describe('what a Deephaven session sends is the plan\'s', () => {
     assert.equal(sent, 1);
   });
 
-  it('is read whole or not at all: a request without its session\'s requests is refused by name, and so is the other', () => {
-    const sql = { request: step, requests: request.session };
-    assert.deepEqual(planRequest(sql, 'a statement'), request);
-    // a statement that carries neither carries no request: a database sent its text
-    assert.equal(carriedRequest(undefined, undefined), undefined);
-    assert.equal(carriedRequest(null, null), undefined);
-    assert.equal(planRequest(undefined, 'a statement'), undefined);
-    const refused = /a statement carries its request and its target's session requests, both as the planner writes them, or neither/;
-    assert.throws(() => planRequest(carriedRequest(sql.request, undefined), 'a statement'), refused);
-    assert.throws(() => planRequest(carriedRequest(undefined, sql.requests), 'a statement'), refused);
-    assert.throws(() => planRequest(carriedRequest(sql.request, null), 'a statement'), refused);
-    assert.throws(() => planRequest({ request: { ...step, exports: [] }, requests: sql.requests }, 'a statement'), refused);
+  it('reads a request of the planner\'s shape, and refuses another by name', () => {
+    assert.deepEqual(statementRequest(carried, 'a statement'), step);
+    // a statement that carries none: a database sent its text
+    assert.equal(statementRequest(undefined, 'a statement'), undefined);
+    assert.equal(statementRequest(null, 'a statement'), undefined);
+    const refused = /a statement carries a request that is not the planner's: its bytes, exports, answers and identity/;
+    assert.throws(() => statementRequest({ ...step, exports: [] }, 'a statement'), refused);
+    assert.throws(() => statementRequest({ ...step, bytes: undefined }, 'a statement'), refused);
+    assert.throws(() => statementRequest({ ...step, answers: '3' }, 'a statement'), refused);
+    assert.throws(() => statementRequest({ ...step, identity: undefined }, 'a statement'), refused);
+    assert.throws(() => statementRequest('bytes', 'a statement'), refused);
+  });
+
+  it('writes its own messages as Deephaven\'s definitions give them', () => {
+    // a release of export 7 and the ticket that reads it: the bytes core's encoder wrote from its table of the
+    // definitions until the amendment moved these messages to the driver (on the Deephaven branch, its real-server
+    // lanes sent both to a 43.1 server, and read rows by the ticket)
+    assert.equal(Buffer.from(releaseOf(7)).toString('hex'), '0a070a056507000000');
+    assert.equal(Buffer.from(ticketOf(7)).toString('hex'), '0a056507000000');
   });
 });

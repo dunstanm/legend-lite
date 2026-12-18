@@ -1,29 +1,53 @@
 // A DEEPHAVEN STATEMENT'S REQUEST, AS A SESSION FILLS AND READS IT
-// (docs/designs/2026-12-17-deephaven-statement-request.md; the planner's side is core's
-// com.legend.deephaven.DeephavenRequests). The planner wrote every byte a session sends -- a statement's request, and
-// the session's own requests (plan-request.ts: the plan's records) -- each with the places listed where the session's
-// numbers go: an export's id, four bytes at a fixed place, so filling one moves nothing. This fills those places and
-// reads the server's answers; it encodes nothing, plans nothing, and never reads a statement's text. On `main` since
-// 2026-12-18 (phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the browser's session): the publish request is
-// filled by the live reader's unit (phase 3), which brings its filler.
+// (docs/designs/2026-12-17-deephaven-statement-request.md, amended 2026-12-18; the planner's side is core's
+// com.legend.deephaven.DeephavenRequests). The planner wrote every byte of a statement's request, with the places
+// listed where a session writes its own numbers: an export's id, four bytes at a fixed place, so filling one moves
+// nothing. This reads the request a plan carries, fills those places and reads the server's answers; it encodes no
+// statement, plans nothing, and never reads a statement's text. What a session sends around its statements (a result's
+// rows read, a table let go) is its protocol's own, written by its driver (deephaven.ts), in no plan. On `main` since
+// 2026-12-18 (phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the browser's session).
 
 import { deephavenFields } from './deephaven-ipc.ts';
-import type { CarriedRequest, DeclaredTable, PlanRequest, SessionRequests, StatementRequest } from './plan-request.ts';
+
+/** A store's table as its store declares it, read by one of a request's operations: each column's name in the made
+ *  table, its name on the server, the type the server must hold it as, and the type its store declares. */
+export interface DeclaredTable {
+  readonly table: string;
+  readonly columns: readonly { readonly name: string; readonly column: string; readonly type: string; readonly declared: string }[];
+}
+
+/** A table a request exports: the place the session's number for it is written (four bytes, little-endian), the
+ *  operation it is, and the store's table it reads, if one. */
+export interface RequestExport {
+  readonly at: number;
+  readonly op: number;
+  readonly declared?: DeclaredTable;
+}
+
+/** A statement as its database reads it (core's ExecutionPlan.Request, plan JSON v63): its bytes (base64), the tables
+ *  it exports (the last its result), how many answers the server gives for it, and the name a session holds its result
+ *  by (SHA-256 of the bytes, places zeroed). */
+export interface StatementRequest {
+  readonly bytes: string;
+  readonly exports: readonly RequestExport[];
+  readonly answers: number;
+  readonly identity: string;
+}
 
 /**
- * `carried`, read: a statement's request and its target's session requests, or undefined where the statement carries
- * neither. One without the other, or one that is not the planner's shape, is refused by name -- `what` names the
- * statement. The planner's own records hold every place inside its bytes (core's ExecutionPlan.Request), and a session
- * checks each place it writes (`filled`): this reads the shape, not the bytes.
+ * The request a plan's statement carries (`sql.request`, carried unread until here: relation-type.ts `Plan.request`),
+ * read: undefined where it carries none (a database sent its text). One that is not the planner's shape is refused by
+ * name -- `what` names the statement. The planner's own record holds every place inside its bytes (core's
+ * ExecutionPlan.Request), and a session checks each place it writes (`filled`): this reads the shape, not the bytes.
  */
-export function planRequest(carried: CarriedRequest | undefined, what: string): PlanRequest | undefined {
-  const r = (carried?.request ?? undefined) as Partial<StatementRequest> | undefined;
-  const s = (carried?.requests ?? undefined) as Partial<SessionRequests> | undefined;
-  if (r === undefined && s === undefined) return undefined;
-  if (typeof r?.bytes !== 'string' || !Array.isArray(r.exports) || r.exports.length === 0 || !s?.release || !s.fetch || !s.publish) {
-    throw new Error(`${what} carries its request and its target's session requests, both as the planner writes them, or neither`);
+export function statementRequest(request: unknown, what: string): StatementRequest | undefined {
+  if (request === undefined || request === null) return undefined;
+  const r = request as Partial<StatementRequest>;
+  if (typeof r.bytes !== 'string' || !Array.isArray(r.exports) || r.exports.length === 0
+    || typeof r.answers !== 'number' || typeof r.identity !== 'string') {
+    throw new Error(`${what} carries a request that is not the planner's: its bytes, exports, answers and identity`);
   }
-  return { statement: r as StatementRequest, session: s as SessionRequests };
+  return r as StatementRequest;
 }
 
 /** `bytes` (base64) with each `at` place holding its id: a little-endian 32-bit number, as the planner placed it. */
@@ -53,7 +77,8 @@ export interface Created {
 }
 
 /** One message of a batch's answer (`ExportedTableCreationResponse`: result_id 1, success 2, error_info 3,
- *  schema_header 4; the rest skipped by protobuf's own rule). */
+ *  schema_header 4, held to Deephaven's definitions by core's DeephavenMessagesTest through the tests' ProtoRead.SESSION;
+ *  the rest skipped by protobuf's own rule). */
 export function created(message: Uint8Array): Created {
   let exportId = 0;
   let success = false;
