@@ -20,11 +20,14 @@ public final class Env {
     private final Map<String, ExprType> vars;
     private final Map<String, com.legend.protocol.spec.ValueSpecification> exprAliases;
     private final boolean lenientNew;
-    private final boolean setFunction;
+    /** The refusals of a relational set's function, as the typer writes each ({@link #withSetFunction}); null in
+     *  any other body. */
+    private final java.util.@com.legend.base.Nullable List<com.legend.compiler.spec.typed.TypedRefusal> setFunction;
 
     private Env(Map<String, ExprType> vars,
             Map<String, com.legend.protocol.spec.ValueSpecification> exprAliases,
-            boolean lenientNew, boolean setFunction) {
+            boolean lenientNew,
+            java.util.@com.legend.base.Nullable List<com.legend.compiler.spec.typed.TypedRefusal> setFunction) {
         this.vars = vars;
         this.exprAliases = exprAliases;
         this.lenientNew = lenientNew;
@@ -32,7 +35,7 @@ public final class Env {
     }
 
     public static Env empty() {
-        return new Env(Map.of(), Map.of(), false, false);
+        return new Env(Map.of(), Map.of(), false, null);
     }
 
     /** The names of the variables in scope (IQ island, 2026-10-14, review 5's m1: an #IQ{...}# island matches a host
@@ -170,12 +173,19 @@ public final class Env {
      *  the typer refuses is left in its place as a refusal ({@code typed.TypedRefusal}), so the refusal lands on its
      *  property, at use (the normalizer on demand; the user's ruling of 2026-12-17, register
      *  relational-mapping-type-at-compile). Set by SpecCompiler; an M2M set's function, the user's Pure, has the
-     *  escape alone, and a property's default value, the escape's other case, is refused whole. */
-    public Env withSetFunction() {
-        return new Env(vars, exprAliases, true, true);
+     *  escape alone, and a property's default value, the escape's other case, is refused whole. {@code refusals}:
+     *  this function's, each added as the typer writes it ({@link #refused}), so its compile knows whether its body
+     *  holds any without walking it. */
+    public Env withSetFunction(java.util.List<com.legend.compiler.spec.typed.TypedRefusal> refusals) {
+        return new Env(vars, exprAliases, true, java.util.Objects.requireNonNull(refusals, "refusals"));
     }
 
     public boolean setFunction() {
-        return setFunction;
+        return setFunction != null;
+    }
+
+    /** A property the typer refused in this set function's constructor. */
+    void refused(com.legend.compiler.spec.typed.TypedRefusal refusal) {
+        java.util.Objects.requireNonNull(setFunction, "a refusal outside a set function").add(refusal);
     }
 }

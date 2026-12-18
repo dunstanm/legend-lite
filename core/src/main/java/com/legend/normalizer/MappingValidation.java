@@ -77,19 +77,10 @@ final class MappingValidation {
         }
         Map<String, ModelException> invalid = new LinkedHashMap<>();
         List<ModelException> inOrder = new ArrayList<>();
-        // this pass runs on every route, over every property mapping: one map counts each set's lines in turn, and
-        // the sets as written are looked up once, for the first set that extends another (measured 2026-12-18)
-        Map<String, PropertyMapping> lines = new HashMap<>();
-        Map<String, ClassMapping.Relational> written = null;
         for (ClassMapping cm : md.classMappings()) {
             try {
                 switch (cm) {
-                    case ClassMapping.Relational rcm -> {
-                        if (rcm.extendsSetId() != null && written == null) {
-                            written = writtenSets(r);
-                        }
-                        validatePmNames(rcm, written, lines, model, md, Set.of());
-                    }
+                    case ClassMapping.Relational rcm -> validatePmNames(rcm, model, md);
                     case ClassMapping.Pure pcm -> validateM2mRoutes(pcm, model, r);
                     case ClassMapping.Union u -> validateUnionMembers(u, r);
                     default -> { }
@@ -198,24 +189,25 @@ final class MappingValidation {
         return out;
     }
 
-    /** Every property mapping names a property its class declares or
-     * inherits (engine parity: property lookup walks generalizations), and has a shape that can hold it, as
-     * legend-pure's validator checks one ({@link MappingReferences#shape}: the property's type is in hand here, so
-     * the set is checked in this one pass; a JSON-source set reads its class's properties, nothing else). A set that
-     * extends another holds its parent's property mappings beside its own: its own lines, as written
-     * ({@code written}, by id: non-null for such a set), are the ones a property is counted in. {@code lines}: the
-     * caller's map, cleared here, that counts a set's lines by property. */
     /**
-     * AN EDITION'S STRUCTURE CHECKS of one mapping (the compile check by edition, the design's amendment of
-     * 2026-12-18): {@code checks}' rules over each relational set, its first refusal, or null. The compile check
-     * asks it ({@code MappingExpansion.check}); the model's build holds the names and the structure both upstream
-     * compilers refuse ({@link #run}, with no edition's checks).
+     * LEGEND-PURE'S STRUCTURE RULES over one mapping as it is written: the first refusal, with the class whose
+     * mapping it is of, or null. Each relational set's lines ({@link MappingReferences#shape}: a property mapped
+     * once, an enumeration property enum-mapped, a data type on no bare join, a class by a join), its filter's join
+     * from its table, and the sets of its AggregationAware views. A set that extends another holds its parent's
+     * property mappings beside its own: its own lines, as written, are the ones a property is counted in.
+     *
+     * <p>No part of the model's build ({@link #run} holds what both upstream compilers refuse) and nothing of an
+     * edition: the record answers when it is asked ({@code MappingExpansion.structure}), and who asks is the
+     * type-checker's to say (the compile check by edition, the design's amendment of 2026-12-18).
      */
-    static @com.legend.base.Nullable ModelException structure(ResolvedMapping r, ModelBuilder model,
-            Set<com.legend.model.MappingCheck> checks) {
+    static com.legend.model.MappingExpansion.@com.legend.base.Nullable Refusal structure(ResolvedMapping r,
+            ModelBuilder model) {
         LegacyMappingDefinition md = r.raw();
+        // one map counts each set's lines in turn, and the sets as written are looked up once, for the first set
+        // that extends another
         Map<String, PropertyMapping> lines = new HashMap<>();
         Map<String, ClassMapping.Relational> written = null;
+        Map<String, Integer> setsPerClass = null;
         for (ClassMapping cm : md.classMappings()) {
             if (!(cm instanceof ClassMapping.Relational rcm)) {
                 continue;
@@ -224,40 +216,77 @@ final class MappingValidation {
                 if (rcm.extendsSetId() != null && written == null) {
                     written = writtenSets(r);
                 }
-                validatePmNames(rcm, written, lines, model, md, checks);
-                if (checks.contains(com.legend.model.MappingCheck.FILTER_JOIN_FROM_ITS_TABLE)) {
-                    MappingReferences.filterJoinFromItsTable(rcm, r, model);
+                structureOf(rcm, written, lines, model, r);
+                if (rcm.aggregation() != null) {
+                    if (setsPerClass == null) {
+                        setsPerClass = new HashMap<>();
+                        for (ClassMapping each : md.classMappings()) {
+                            setsPerClass.merge(each.className(), 1, Integer::sum);
+                        }
+                    }
+                    // the views whose sets the expansion synthesizes after their main set's (MappingReferences.checkSet)
+                    if (aggregateViews(rcm, setsPerClass)) {
+                        for (ClassMapping.AggregateView view : rcm.aggregation().views()) {
+                            MappingReferences.shapes(view.set().propertyMappings(), view.set().className(),
+                                    new MappingReferences.Within(view.set(), ""), null, md.qualifiedName(), model);
+                        }
+                    }
                 }
             } catch (ModelException e) {
-                return e;
+                // the record's refusal, placed at its mapping as a strict build places one
+                return new com.legend.model.MappingExpansion.Refusal(rcm.className(),
+                        e.element() != null ? e : ModelException.attributed(e, md.qualifiedName()));
             }
         }
         return null;
     }
 
-    private static void validatePmNames(ClassMapping.Relational rcm,
+    /** {@link #structure} of one set. */
+    private static void structureOf(ClassMapping.Relational rcm,
             @com.legend.base.Nullable Map<String, ClassMapping.Relational> written,
-            Map<String, PropertyMapping> lines, ModelBuilder model, LegacyMappingDefinition md,
-            Set<com.legend.model.MappingCheck> checks) {
-        ClassDefinition cd = MissProbe.knownMiss(model.knowledge().hierarchyClass(rcm.className()));
-        if (cd == null) return;
-        boolean shaped = rcm.sourceUrl() == null;
+            Map<String, PropertyMapping> lines, ModelBuilder model, ResolvedMapping r) {
+        ClassDefinition cd = mappedClass(rcm, model);
+        // a JSON-source set reads its class's properties, nothing else
+        if (cd == null || rcm.sourceUrl() != null) {
+            return;
+        }
+        String mapping = r.raw().qualifiedName();
         MappingReferences.Within within = new MappingReferences.Within(rcm, "");
-        boolean once = checks.contains(com.legend.model.MappingCheck.PROPERTY_MAPPED_ONCE);
         Map<String, PropertyMapping> seen = null;
-        if (!once) {
-            // an edition that does not count a property's lines
-        } else if (rcm.extendsSetId() == null) {
+        if (rcm.extendsSetId() == null) {
             lines.clear();
             seen = lines;
-        } else if (shaped) {
+        } else {
             ClassMapping.Relational own = java.util.Objects.requireNonNull(written, "the sets as written")
                     .get(ResolvedMapping.idOf(rcm));
             if (own != null) {
-                MappingReferences.onceEach(own.propertyMappings(), cd, rcm.className(), within, md.qualifiedName(),
-                        model);
+                MappingReferences.onceEach(own.propertyMappings(), cd, rcm.className(), within, mapping, model);
             }
         }
+        for (PropertyMapping pm : rcm.propertyMappings()) {
+            if (!(pm instanceof PropertyMapping.LocalProperty) && model.knowledge().propertyType(cd, pm.propertyName())
+                    instanceof com.legend.protocol.TypeExpression.NameRef named) {
+                MappingReferences.shape(pm, named, rcm.className(), within, null, mapping, model, seen);
+            }
+        }
+        MappingReferences.filterJoinFromItsTable(rcm, r, model);
+    }
+
+    /** The class a set maps, or null where the model has none of the name (refused by that name, elsewhere). */
+    private static @com.legend.base.Nullable ClassDefinition mappedClass(ClassMapping.Relational rcm,
+            ModelBuilder model) {
+        return MissProbe.knownMiss(model.knowledge().hierarchyClass(rcm.className()));
+    }
+
+    /** THE BUILD'S RULES of a set's lines: every property mapping names a property its class declares or inherits
+     * (engine parity: property lookup walks generalizations), and an embedded mapping is on a property of a class
+     * ({@link MappingReferences#embedded}: both upstream compilers refuse one that is not; a JSON-source set reads
+     * its class's properties, nothing else). Legend-pure's other shape rules are {@link #structure}'s. */
+    private static void validatePmNames(ClassMapping.Relational rcm, ModelBuilder model,
+            LegacyMappingDefinition md) {
+        ClassDefinition cd = mappedClass(rcm, model);
+        if (cd == null) return;
+        boolean shaped = rcm.sourceUrl() == null;
         for (PropertyMapping pm : rcm.propertyMappings()) {
             if (pm instanceof PropertyMapping.LocalProperty) continue;
             com.legend.protocol.TypeExpression type = model.knowledge().propertyType(cd, pm.propertyName());
@@ -267,10 +296,8 @@ final class MappingValidation {
                       + "not declared on class '" + rcm.className() + "'; mapping="
                       + md.qualifiedName());
             }
-            if (shaped && MappingReferences.checked(pm, checks)
-                    && type instanceof com.legend.protocol.TypeExpression.NameRef named) {
-                MappingReferences.shape(pm, named, rcm.className(), within, null, md.qualifiedName(), model, seen,
-                        checks);
+            if (shaped && type instanceof com.legend.protocol.TypeExpression.NameRef named) {
+                MappingReferences.embedded(pm, named, rcm.className(), md.qualifiedName(), model);
             }
         }
     }

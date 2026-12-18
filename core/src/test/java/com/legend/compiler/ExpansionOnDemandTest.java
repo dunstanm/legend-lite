@@ -85,24 +85,20 @@ class ExpansionOnDemandTest {
         assertEquals(List.of("w::PersonMapping"), List.copyOf(ctx.expandedMappings()));
     }
 
-    /** legend-engine's compile check of a relational mapping makes none of an edition's checks, legend-pure's its
-     *  structure rules ({@code EditionRules.mappingChecks}): neither types a relational set. */
-    private static final List<Set<com.legend.model.MappingCheck>> UPSTREAMS = List.of(Set.of(),
-            java.util.EnumSet.complementOf(java.util.EnumSet.of(com.legend.model.MappingCheck.RELATIONAL_TYPES)));
-
     @Test
-    @DisplayName("an upstream edition's check is handed no relational set's function; lite's own expands every mapping")
+    @DisplayName("what the record is asked for a compile check expands nothing; lite's own check expands every mapping")
     void theCompileCheckExpandsAMappingInLitesEditionAlone() {
-        // the normalizer on demand (the design's amendment of 2026-12-18, the compile check by edition): in
-        // legend-pure's and legend-engine's edition the check types the model's own bodies and its mappings'
-        // functions written in the user's Pure, as functions no index holds, so it expands none, and a relational
-        // set's function is typed when a query first reads it. Lite's own check types every function, as before
-        // the amendment: every mapping expands
+        // the normalizer on demand (the design's amendment of 2026-12-18, the compile check by edition): the
+        // record's two answers to a compile check, its functions written in the user's Pure and its refusal under
+        // legend-pure's structure rules, expand no mapping and hand out no relational set's function. That is all
+        // legend-pure's and legend-engine's edition ask of it (MappingCheckedByEditionTest runs their checks: the
+        // edge's test, whose rows those editions are). Lite's own check types every function, as before the
+        // amendment: every mapping expands
         PureModelContext ctx = compiled();
-        for (Set<com.legend.model.MappingCheck> checks : UPSTREAMS) {
-            ctx.index().orElseThrow().records().forEach(record ->
-                    assertEquals(List.of(), record.check(checks).functions(), record.mappingFqn()));
-        }
+        ctx.index().orElseThrow().records().forEach(record -> {
+            assertEquals(List.of(), record.check().functions(), record.mappingFqn());
+            assertEquals(null, record.structure(), record.mappingFqn());
+        });
         assertEquals(Set.of(), ctx.expandedMappings());
         assertEquals(java.util.Map.of(), Compiler.compileAllBodies(ctx));
         assertEquals(Set.of("w::PersonMapping", "w::FirmMapping"), ctx.expandedMappings());
@@ -118,7 +114,7 @@ class ExpansionOnDemandTest {
                 "legalName: FIRM.LEGAL_NAME } *w::Person[m2m]: Pure { ~src w::Firm name: $src.legalName } )"));
         List<String> typed = new java.util.ArrayList<>();
         ctx.index().orElseThrow().records().forEach(record ->
-                record.check(Set.of()).functions().forEach(f -> typed.add(f.qualifiedName())));
+                record.check().functions().forEach(f -> typed.add(f.qualifiedName())));
         assertEquals(List.of("w::FirmMapping$class$w::Person"), typed);
         assertEquals(Set.of(), ctx.expandedMappings());
     }

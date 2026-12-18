@@ -105,6 +105,97 @@ class MappingCheckedByEditionTest {
         assertEquals(new TreeSet<>(STRICTER_THAN_ENGINE), stricter);
     }
 
+    /** An AggregationAware mapping: the main set, and one view with a set of its own. {@code <VIEW>}: the view's
+     *  line for {@code bookId}. */
+    private static final String VIEWS = """
+            ###Pure
+            Class a::Trade { bookId: Integer[0..1]; notional: Float[0..1]; }
+
+            ###Relational
+            Database a::Db
+            (
+              Table TRADE (ID INTEGER PRIMARY KEY, BOOK_ID INTEGER, NOTIONAL FLOAT)
+              Table TRADE_BY_BOOK (BOOK_ID INTEGER PRIMARY KEY, NOTIONAL FLOAT)
+            )
+
+            ###Mapping
+            Mapping a::M
+            (
+              *a::Trade: AggregationAware
+              {
+                Views:
+                [
+                  (
+                    ~modelOperation:
+                    {
+                      ~canAggregate true,
+                      ~groupByFunctions
+                      (
+                        $this.bookId
+                      ),
+                      ~aggregateValues
+                      (
+                        ( ~mapFn: $this.notional, ~aggregateFn: $mapped->sum() )
+                      )
+                    },
+                    ~aggregateMapping: Relational
+                    {
+                      ~mainTable [a::Db] TRADE_BY_BOOK
+                      <VIEW>,
+                      notional: [a::Db] TRADE_BY_BOOK.NOTIONAL
+                    }
+                  )
+                ],
+                ~mainMapping: Relational
+                {
+                  ~mainTable [a::Db] TRADE
+                  bookId: [a::Db] TRADE.BOOK_ID,
+                  notional: [a::Db] TRADE.NOTIONAL
+                }
+              }
+            )
+            """;
+
+    @Test
+    @DisplayName("legend-pure's structure rules reach the set of an AggregationAware view")
+    void theStructureRulesReachAViewsSet() {
+        // the fourth audit of PR #336, S2: with the rules out of the model's build, a view's set was checked by no
+        // edition (lite's told it in the typer's words). The view's set as its main set: legend-pure's and lite's
+        // editions refuse a property mapped twice there, in the rule's words; legend-engine's compiles it
+        String line = "bookId: [a::Db] TRADE_BY_BOOK.BOOK_ID";
+        String clean = VIEWS.replace("<VIEW>", line);
+        String twice = VIEWS.replace("<VIEW>", line + ",\n          " + line);
+        for (Edition edition : List.of(Edition.ENGINE, Edition.PURE, Edition.LITE)) {
+            assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(clean, edition), edition + ", clean");
+        }
+        assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(twice, Edition.ENGINE));
+        for (Edition edition : List.of(Edition.PURE, Edition.LITE)) {
+            List<String> failures = MappingCheckedAsPureTest.compileRoute(twice, edition);
+            assertEquals(1, failures.size(), edition + ": " + failures);
+            assertTrue(failures.get(0).contains("Duplicate mappings found for the property 'bookId'"),
+                    edition + ": " + failures);
+        }
+    }
+
+    @Test
+    @DisplayName("an upstream edition's compile check expands no mapping; lite's own expands every one")
+    void anUpstreamEditionsCompileCheckExpandsNoMapping() {
+        // the branch that is the compile route's speed at legend-engine's door: the type-checker's check, run in
+        // each edition over one model built once for each (SpecCompiler.checkEveryBody; no layer of the boot's is
+        // left out here, which only types more)
+        for (Edition edition : List.of(Edition.ENGINE, Edition.PURE)) {
+            PureModelContext ctx = (PureModelContext) Compiler.compileModel(MappingCheckedAsPureTest.MODEL);
+            new com.legend.compiler.spec.SpecCompiler(ctx, edition).checkEveryBody(java.util.Set.of(),
+                    com.legend.compiler.NameUniverse.indexed(java.util.Set.of()));
+            assertEquals(java.util.Set.of(), ctx.expandedMappings(), edition + " expanded a mapping");
+        }
+        PureModelContext ctx = (PureModelContext) Compiler.compileModel(MappingCheckedAsPureTest.MODEL);
+        new com.legend.compiler.spec.SpecCompiler(ctx, Edition.LITE).checkEveryBody(java.util.Set.of(),
+                com.legend.compiler.NameUniverse.indexed(java.util.Set.of()));
+        assertTrue(ctx.expandedMappings().containsAll(java.util.Set.of("w::M", "w::M2")),
+                "lite's check expanded " + ctx.expandedMappings());
+    }
+
     @Test
     @DisplayName("neither upstream edition types a relational set: what lite's own check refuses there compiles")
     void neitherUpstreamEditionTypesARelationalSet() {

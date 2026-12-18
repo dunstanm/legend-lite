@@ -321,19 +321,12 @@ public final class MappingNormalizer {
         }
 
         @Override
-        public Checked check(java.util.Set<com.legend.model.MappingCheck> checks) {
-            if (!checks.isEmpty()) {
-                ModelException structure = MappingValidation.structure(pp, model, checks);
-                if (structure != null) {
-                    return new Checked(List.of(), structure.element() != null ? structure
-                            : ModelException.attributed(structure, pp.qualifiedName()));
-                }
-            }
-            // an edition that types every relational set expands every mapping and types its every function, the
-            // user's Pure among them: the check answers the mapping's structure alone, and writes no function twice
-            if (checks.contains(com.legend.model.MappingCheck.RELATIONAL_TYPES)) {
-                return new Checked(List.of(), null);
-            }
+        public com.legend.model.MappingExpansion.@com.legend.base.Nullable Refusal structure() {
+            return MappingValidation.structure(pp, model);
+        }
+
+        @Override
+        public Checked check() {
             MappingLedger ledger = new MappingLedger(MappingLedger.mappedInClosure(pp, resolved));
             List<FunctionDefinition> functions;
             try {

@@ -1028,10 +1028,10 @@ public final class Compiler {
     private static java.util.Map<String, RuntimeException> bodyFailures(ModelContext ctx,
             com.legend.compiler.spec.edition.Edition edition) {
         // a compile check is the door's: each body typed in the edition the door admits it in (lite's refuses a
-        // comparison across types in a body; a compatibility edition accepts it)
-        SpecCompiler specs = new SpecCompiler(ctx, edition);
-        java.util.Map<String, RuntimeException> walls = new java.util.LinkedHashMap<>();
-        // the MODULE's own bodies: the boot layer's (the system metamodel's
+        // comparison across types in a body; a compatibility edition accepts it). What the check covers of a
+        // mapping follows the edition too, and is the type-checker's alone to say (SpecCompiler.checkEveryBody,
+        // the compile check by edition, the design's amendment of 2026-12-18): this asks for the failures.
+        // The MODULE's own bodies: the boot layer's (the system metamodel's
         // functions, the prelude's lifted derived properties and constraints)
         // are compiled once per process and typed by the spec census
         // (SpecBodyCensusTest) — its failures are the census's rows, never a
@@ -1039,106 +1039,7 @@ public final class Compiler {
         // the boot layer's bodies are checked once at boot: skipped by ID (a
         // graph's other version at a boot name is the graph's, typed here;
         // Phase 3b item 1b — by name, every version at those names was skipped)
-        java.util.Set<com.legend.model.FunctionId> bootIds = boot().functionsById().keySet();
-        // the model's own bodies, and its mappings checked as the edition of the check checks them (the normalizer
-        // on demand, the design's amendment of 2026-12-18, the compile check by edition): the type-checker's
-        // mappingChecks. In legend-pure's and legend-engine's edition no mapping is expanded: the functions of the
-        // sets and associations written in the user's Pure (MappingExpansion.check: an M2M set, a relation-function
-        // set, an association joined over Pure) are typed as functions no index holds, and no function written in
-        // the relational language, whose names and structure are the record's and whose types are checked when a
-        // query first reads its set. In lite's own edition every mapping expands and every function is typed, a
-        // relational set's among them, as before the amendment. Every failure in name order, a mapping's functions
-        // among the model's; a mapping's own failure at its mapping's name
-        java.util.Set<com.legend.model.MappingCheck> checks = specs.mappingChecks();
-        boolean typesRelationalSets = checks.contains(com.legend.model.MappingCheck.RELATIONAL_TYPES);
-        java.util.Set<String> expanded = null;
-        while (typesRelationalSets && expanded == null) {
-            try {
-                expanded = ctx.functionFqns();
-            } catch (com.legend.error.LegendCompileException expansion) {
-                // by its mapping, where the expansion placed it; one with none under a key of its own, so a second
-                // never replaces the first
-                walls.put(expansion.element() != null ? expansion.element()
-                        : "<a mapping's expansion " + (walls.size() + 1) + ">", expansion);
-            }
-        }
-        java.util.Set<String> fqns = expanded != null ? expanded : ctx.declaredFunctionFqns();
-        java.util.Map<String, com.legend.model.FunctionDefinition> written = new java.util.HashMap<>();
-        java.util.Map<String, RuntimeException> mappingFailures = new java.util.HashMap<>();
-        ctx.index().ifPresent(index -> {
-            for (com.legend.model.MappingExpansion record : index.records()) {
-                // the boot layer's mappings are the platform's, never the module's
-                if (bootFqns().contains(record.mappingFqn())) {
-                    continue;
-                }
-                com.legend.model.MappingExpansion.Checked checked = record.check(checks);
-                // where every mapping is expanded its functions are the index's, typed as the model's, and the
-                // check hands out none
-                checked.functions().forEach(f -> written.putIfAbsent(f.qualifiedName(), f));
-                if (checked.failure() != null) {
-                    mappingFailures.put(record.mappingFqn(), checked.failure());
-                }
-            }
-        });
-        // a mapping whose structure the check refused is refused once, at its name: its functions are not typed
-        // besides (the same line would be refused again, in the typer's words)
-        java.util.Set<String> ofRefusedMappings = new java.util.HashSet<>();
-        if (typesRelationalSets && !mappingFailures.isEmpty()) {
-            ctx.index().ifPresent(index -> index.functions().forEach(f -> {
-                if (f instanceof com.legend.model.FunctionDefinition fd && fd.synthesizedFrom() != null
-                        && mappingFailures.containsKey(fd.synthesizedFrom().ownerFqn())) {
-                    ofRefusedMappings.add(fd.qualifiedName());
-                }
-            }));
-        }
-        java.util.TreeSet<String> ordered = new java.util.TreeSet<>(fqns);
-        ordered.addAll(written.keySet());
-        ordered.addAll(mappingFailures.keySet());
-        for (String fqn : ordered) {
-            RuntimeException mappingFailure = mappingFailures.get(fqn);
-            if (mappingFailure != null) {
-                walls.put(fqn, mappingFailure);
-            }
-            if (ofRefusedMappings.contains(fqn)) {
-                continue;
-            }
-            // a mapping's function: its signature typed here (never indexed); else the model's overloads
-            com.legend.model.FunctionDefinition mappingFunction = written.get(fqn);
-            if (mappingFunction == null && !fqns.contains(fqn)) {
-                continue;
-            }
-            java.util.List<com.legend.compiler.element.TypedFunction> overloads;
-            try {
-                overloads = mappingFunction != null
-                        ? java.util.List.of(ctx.signatureOf(mappingFunction)) : ctx.findFunction(fqn);
-            } catch (RuntimeException e) {
-                walls.put(fqn, e);
-                continue;
-            }
-            for (com.legend.compiler.element.TypedFunction tf : overloads) {
-                // a function generic over relations is typed at each call, over that call's tables
-                // (RelationGenerics, docs/SEMANTICS_REGISTER.md S112): its body has no check of its own
-                if (mappingFunction == null && (tf.body().isEmpty() || bootIds.contains(tf.id())
-                        || com.legend.compiler.spec.RelationGenerics.of(tf))) {
-                    continue;
-                }
-                try {
-                    com.legend.compiler.spec.CompiledFunction compiled = specs.compile(tf);
-                    // a relational set's function holds what the typer refuses of a property where a query would
-                    // read it (TypedRefusal): the check that types the set reports the first, as the typer raised it
-                    if (typesRelationalSets) {
-                        java.util.List<com.legend.compiler.spec.typed.TypedRefusal> refused =
-                                specs.refusals(compiled);
-                        if (!refused.isEmpty()) {
-                            walls.put(tf.id().qualified(), refused.get(0).error());
-                        }
-                    }
-                } catch (RuntimeException e) {
-                    walls.put(tf.id().qualified(), e);
-                }
-            }
-        }
-        return walls;
+        return new SpecCompiler(ctx, edition).checkEveryBody(boot().functionsById().keySet(), bootFqns());
     }
 
     /**

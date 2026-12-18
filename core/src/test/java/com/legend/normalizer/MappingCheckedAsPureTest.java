@@ -950,6 +950,24 @@ class MappingCheckedAsPureTest {
     }
 
     @Test
+    @DisplayName("lite's check tells a mapping's structure refusal and its other class mappings' types")
+    void aStructureRefusalHidesNoOtherClassMappingsError() {
+        // two mistakes in one mapping: a property mapped twice on the firm (a structure rule), a formula of the
+        // wrong type on the person (lite's typing, which main reports). The refused class mapping's functions are
+        // not typed besides; every other class mapping's are (the fourth audit of PR #336, S1: the whole mapping's
+        // were skipped)
+        String person = "name: [w::DB] PERSON.NAME,";
+        String model = probe("s2_property_twice").model();
+        assertTrue(model.contains(person), "the probe's line for name");
+        List<String> failures = compileRoute(model.replace(person, "name: plus([w::DB] PERSON.AGE, 1),"));
+        assertEquals(2, failures.size(), String.valueOf(failures));
+        assertTrue(failures.stream().anyMatch(f -> f.contains("Duplicate mappings found for the property 'legal'")),
+                String.valueOf(failures));
+        assertTrue(failures.stream().anyMatch(f -> f.contains(
+                "property 'name' of 'w::Person': expected String, got Integer")), String.valueOf(failures));
+    }
+
+    @Test
     @DisplayName("what the typer refuses in a relational set lands on its property, when a query first reads it")
     void aRelationalRefusalLandsOnItsPropertyAtFirstUse() {
         // each: the mistake (legend-pure compiles every one), a query reading the property, and its refusal, the
