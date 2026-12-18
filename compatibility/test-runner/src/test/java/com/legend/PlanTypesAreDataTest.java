@@ -261,6 +261,10 @@ class PlanTypesAreDataTest {
                     "AuthenticationSpec$GcpWorkloadIdentityFederation.serviceAccountEmail",
                     "AuthenticationSpec$MiddleTierUserNamePassword.vaultReference",
                     "AuthenticationSpec$OAuth.oauthKey", "AuthenticationSpec$OAuth.scopeName",
+                    // a Deephaven server's pre-shared key, a vault reference like the others here, and its host
+                    // (2026-12-18, the Deephaven landing's phase 2, its first unit: the connection type and its
+                    // sign-in land, their strings a connection's settings as every other database's are)
+                    "AuthenticationSpec$PreSharedKey.keyVaultReference", "ConnectionSpecification$Deephaven.host",
                     "AuthenticationSpec$SnowflakePublic.passPhraseVaultReference",
                     "AuthenticationSpec$SnowflakePublic.privateKeyVaultReference",
                     "AuthenticationSpec$SnowflakePublic.publicUserName",

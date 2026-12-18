@@ -404,7 +404,8 @@ class PureV1ApiTest {
     /**
      * lite's own model route reads lite's own Pure where E2 refuses it (docs/ONE_CONNECTION_DESK_2026_10_28.md D1,
      * 2026-10-28; since main's lite API v1, 2026-11-17, lite's route is {@code model/elements}): a model holding a
-     * Kafka connection read whole, the engine's text read as E2 reads it, element for element (spans aside).
+     * Kafka connection, and one holding a Deephaven connection, read whole, the engine's text read as E2 reads it,
+     * element for element (spans aside).
      */
     @Test
     void liteModelRoute_readsLitesOwnPure_andTheEnginesAsE2Does() {
@@ -430,6 +431,29 @@ class PureV1ApiTest {
                 com.legend.door.Parse.documentJson(kafka, true), null);
         assertEquals(500, printed.status(), printed.json());
         assertTrue(printed.json().contains("no composer rule for the Kafka datasource"), printed.json());
+        // a Deephaven server's connection and its pre-shared key, lite's own words alike: refused on legend-engine's
+        // routes, read by lite's, and no rule to print them
+        String deephaven = model + """
+
+                ###Connection
+                RelationalDatabaseConnection trades::h2::Live
+                {
+                  store: trades::h2::DB;
+                  type: Deephaven;
+                  specification: Deephaven { host: 'localhost'; port: 10000; useTls: true; };
+                  auth: PreSharedKey { keyVaultReference: 'deephaven.psk'; };
+                }
+                """;
+        LiteV1Api.Answer deephavenRefused = com.legend.edge.PureV1Routes.grammarToJsonModel(deephaven, false);
+        assertEquals(400, deephavenRefused.status(), deephavenRefused.json());
+        assertTrue(deephavenRefused.json().contains("Deephaven"), deephavenRefused.json());
+        LiteV1Api.Answer deephavenRead = lite("model/elements", Json.toCompact(Map.of("model", deephaven)));
+        assertEquals(200, deephavenRead.status(), deephavenRead.json());
+        assertTrue(deephavenRead.json().contains("\"_type\":\"deephaven\""), deephavenRead.json());
+        LiteV1Api.Answer deephavenPrinted = com.legend.edge.PureV1Routes.jsonToGrammarModel(
+                com.legend.door.Parse.documentJson(deephaven, true), null);
+        assertEquals(500, deephavenPrinted.status(), deephavenPrinted.json());
+        assertTrue(deephavenPrinted.json().contains("no composer rule for"), deephavenPrinted.json());
         // E2 keeps legend-engine's five spans without source information (edge.EngineSpans, J35); lite keeps none
         assertEquals(Json.parseObject(com.legend.protocol.SourceInformation.stripAll(
                         com.legend.edge.PureV1Routes.grammarToJsonModel(model, false).json())).get("elements"),

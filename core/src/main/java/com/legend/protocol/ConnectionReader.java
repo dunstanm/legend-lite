@@ -552,7 +552,9 @@ final class ConnectionReader {
             Map.entry("apiToken", ConnectionReader::apiToken),
             Map.entry("middleTierUserNamePassword", ConnectionReader::middleTier),
             Map.entry("TrinoDelegatedKerberosAuth", ConnectionReader::trinoKerberos),
-            Map.entry("gcpWorkloadIdentityFederation", ConnectionReader::gcpWorkloadIdentity));
+            Map.entry("gcpWorkloadIdentityFederation", ConnectionReader::gcpWorkloadIdentity),
+            // lite's own (docs/ONE_CONNECTION_DESK_2026_10_28.md D1): a key's vault reference, never the key
+            Map.entry("preSharedKey", ConnectionReader::preSharedKey));
 
     /** An authentication strategy, the cursor at it. */
     static Protocol.PAuthStrategy authStrategy(JsonCursor c) {
@@ -648,6 +650,19 @@ final class ConnectionReader {
             }
         }
         return new Protocol.PApiToken(w.need(token, "apiToken"), pos);
+    }
+
+    private static Protocol.PAuthStrategy preSharedKey(Fields w) {
+        String reference = null;
+        SourceInfo pos = null;
+        for (String k; (k = w.next()) != null; ) {
+            switch (k) {
+                case "keyVaultReference" -> reference = w.str();
+                case "sourceInformation" -> pos = w.span();
+                default -> throw w.unknown();
+            }
+        }
+        return new Protocol.PPreSharedKey(w.need(reference, "keyVaultReference"), pos);
     }
 
     private static Protocol.PAuthStrategy middleTier(Fields w) {
