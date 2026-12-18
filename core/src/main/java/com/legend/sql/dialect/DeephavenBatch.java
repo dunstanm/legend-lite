@@ -50,8 +50,9 @@ final class DeephavenBatch {
     private int ops;
     /** The helper columns a select's windows read and make ({@code __x<n>}, {@code __w<n>}): numbered across the batch. */
     private int windowColumns;
-    /** Each store table the batch reads, as its store declares it (DH16): written after the operations, for the sender
-     *  to check the server's table against ({@code DeephavenWire.made}). */
+    /** Each store table the batch reads, as its store declares it (DH16): written after the operations, for the
+     *  session that sends the request to check the server's table against (the plan's request carries it:
+     *  {@code DeephavenRequests}). */
     private final List<String> declared = new ArrayList<>();
     /** The WITH's expressions in scope, by name: each one's operation, made once, every read of it a view of that
      *  operation under the read's alias (a relation the statement reads more than once: the lowering's SharedRelations,
