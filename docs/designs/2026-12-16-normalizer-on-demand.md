@@ -239,12 +239,18 @@ number and the three compilers' answers: [FOLLOW_PURE.md](../records/normalizer-
      the ruling's "a query not using it answers" (**posted to the user 2026-12-18, not yet ruled**; step 4 lands a
      join's refusal on its property). A first build of that was in PR #336 for one commit (`3e356afb`, on the
      user's "Yes do audit" to "Shall I run the third audit on PR #336 with the join fix included?") and is out again
-     (`37c4563c`): it left the refused join off the row, and a union then read a member's refused join as a join the
+     (`3bfe00c2`): it left the refused join off the row, and a union then read a member's refused join as a join the
      member does not have, a missing value where a refusal belonged (the third audit's M1; PR #331's failure, "a
      refusal became an absence"). Step 4 keeps the refusal on the pipeline, for every reader to raise. **In a
      union** a member's refusal is the class's: a union reads each member's every property, so every query on the
      class is refused, the ones that read none of it included (the third audit's M3; louder than a set's own, and
      never an answer without the member's value; posted to the user with the rest).
+     **The refusal invariant** (`RefusalInvariantTest`, 2026-12-18): of a clean model and the same model with one
+     thing broken, a query that reads it is refused and any other plans the clean model's SQL, or is refused in the
+     same words, never other SQL; over twelve kinds of class mapping, twelve breaks and 49 queries. It names where
+     a refusal is louder than its property's: the two above, an association mapping's other direction, a set a
+     property is routed to (read whole), and a `~distinct` set's column of another table (the record's section 10;
+     posted to the user).
 - **What moves** (each a register row; each lite test that moves listed on the PR):
   - to the first query reading the property, from the compile route: a column its property's type cannot be read from
     (a VARCHAR column for a StrictDate property); a property's multiplicity its value cannot fill (`String[1..*]` on

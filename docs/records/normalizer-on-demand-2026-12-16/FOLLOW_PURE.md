@@ -473,10 +473,50 @@ The third audit (xhigh, on `3e356afb`) failed on the join fix, in the PR for tha
   does not compile.
 - **It also tripped a guard:** three `catch` blocks that return a value (`SystemErrorShapeGuardrailTest`, 30 to 33
   against a pin of 32), which CI caught on that commit.
-- **Reverted** (`37c4563c`): the PR's code is `5c6f2c5e`'s again, byte for byte (`git diff 5c6f2c5e HEAD --
+- **Reverted** (`3bfe00c2`): the PR's code is `5c6f2c5e`'s again, byte for byte (`git diff 5c6f2c5e HEAD --
   core/src/main` is empty), so section 3's timings of `5c6f2c5e`, on the JVM, in Node and in Chromium, are the
   head's. The fix is step 4's, with the refusal kept on the pipeline for every reader to raise.
 - **A union today** (`MappingCheckedAsPureTest.aUnionMembersRefusalRefusesEveryQueryOnTheClass`): a member's refused
   property, or its refused join, refuses every query on the class, the ones that read none of it included. That is
   louder than the design's "a query not reading that property answers", which holds for a set queried on its own:
   posted to the user.
+
+## 10. The refusal invariant: one thing broken, every query
+
+Three audits each found a query shape nobody had tried (a Binding, a union, a routed join). So the shapes are a grid
+now, not a list of what came to mind: `RefusalInvariantTest` (2026-12-18).
+
+- **The rule.** Of one clean model and the same model with one thing broken: a query that reads the broken thing is
+  refused, in the typer's words; any other plans exactly the clean model's SQL, or is refused in those words. SQL
+  that differs is an answer computed without the broken thing, and fails. Each cell is planned alone on a model just
+  built, and among all the queries on one model in both orders: the three agree.
+- **The grid**, about 6,000 cells:
+  - twelve kinds of class mapping: plain; read through an include; `~distinct`; a union, the break in either member;
+    extends, the break in the parent or in the child; embedded; embedded otherwise a join; an association mapping;
+    a property routed to a second set, the break in the root set or in the set routed to;
+  - twelve breaks: a formula of the wrong type, an unknown function, a column of another table, a text column for a
+    date, another enumeration's mapping, one column for one-or-more (on the person's lines, the firm's, an embedded
+    line), and an unknown function in a join and in a filter;
+  - 49 queries: a projection (and the old `project`), a derived property, a filter, a sort, a group, a navigation,
+    an `exists`, the association read backwards, a graph, the values themselves, a count, and a class mapped model
+    to model from the person's.
+- **It finds the third audit's fault.** With the join fix of `3e356afb` applied to the head, 28 cells fail, each
+  "answered though it reads the broken thing", all in the two union shapes with the join broken. With it out, none.
+- **On the head: no wrong answer, and the order of queries changes nothing.**
+- **Where the refusal is louder than a property's own** (`LOUDER_THAN_NEEDED`, each by name: a query that reads none
+  of the broken thing is refused all the same, in the break's words):
+  1. a join a class mapping's line names, its condition refused: every query on the set (section 9; posted);
+  2. a union: a member's break refuses every query on the class (section 9; posted);
+  3. an association mapping: one direction's refused join refuses the other direction's queries too, its mapping
+     being one function of both. Found here;
+  4. a property routed to a second set (`firm[f2]`): a break in that set refuses every query through the
+     navigation, whatever it reads of the firm (the root set's break is its property's). Found here;
+  5. a `~distinct` set: a column of another table is refused where any query reads the set, in the words of the
+     set's own list of columns (`unknown column 'LEGAL'`, naming the set's function). Found here.
+- **A `~distinct` set's SQL moves with a break,** as the mapping writes it: `born: PERSON.BORN_TEXT` puts
+  `BORN_TEXT` in the set's `SELECT DISTINCT` for every query, the mapping's own list of columns. The grid compares
+  such a set's SQL but for that list.
+- **Found on the way, on `main` too (`8bc16670`), and no part of this change:** where a firm is embedded *otherwise
+  a join*, `$p.firm.legal` in a projection reads the embedded line's column (`PERSON.FIRM_NAME`) and in a graph
+  reads the firm's own set through the join (`FIRM.LEGAL`): two columns for one property. Which is legend-engine's
+  has not been run.
