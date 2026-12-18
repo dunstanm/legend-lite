@@ -131,11 +131,16 @@ class FixtureWriteCensusTest {
      *  (1), each a typed fixture load on the test's session (testbackend.Fixture.load, the product's own row load);
      *  SqliteIsoCheckTest's one bound row, exec's own bind on the test's session (testbackend.Fixture.write); and
      *  FrameQuotedColumnTest's two statements, sent through its session's fixture (testbackend.Fixture.executeAll)).
-     *  949 -> 950 (2026-12-18, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the lakehouse: an ingest's plans,
+     *  949 -> 953 (2026-12-17, lite's ema, its design signed by the user 2026-12-18,
+     *  docs/designs/2026-12-11-ema.md): EmaTest's four, two DuckDB sessions' own tables of prints the
+     *  EMA's window folds (each a CREATE and an INSERT): the second's 3,000 rows generated in DuckDB from range(), a
+     *  NaN, an infinity and 1e30 among them, which no model's data can say; the first's six rows written beside the
+     *  query that reads them.
+     *  953 -> 954 (2026-12-18, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the lakehouse: an ingest's plans,
      *  the desk roadmap's C0, the user's go of 2026-11-14; on claude/deephaven-3-browser since 2026-11-14):
      *  DuckDbIngestPlansTest's one write is the host's part -- the batch it holds, made the relation the land plan
      *  attaches by name; the plans' own statements are the plan's. */
-    private static final int CEILING = 950;
+    private static final int CEILING = 954;
 
     /** Each file's literal write sends (2026-11-11, B2c: the baseline as measured). */
     private static final Map<String, Integer> PINNED = Map.ofEntries(
@@ -289,6 +294,8 @@ class FixtureWriteCensusTest {
             Map.entry("core/src/test/java/com/legend/sql/dialect/H2FirstInGroupTest.java", 2),
             // 2026-12-18, the lakehouse's ingest plans: the batch the host holds, attached by name (the ceiling's note)
             Map.entry("core/src/test/java/com/legend/planner/DuckDbIngestPlansTest.java", 1),
+            // 2026-12-17, lite's ema (register: ema-moving-average) on a DuckDB session's own table (the ceiling's note)
+            Map.entry("core/src/test/java/com/legend/sql/dialect/EmaTest.java", 4),
             // 2026-11-12, the third re-audit's MUST-FIX 2(c): H2's keywords as columns on a bare session (the ceiling's
             // note)
             Map.entry("core/src/test/java/com/legend/sql/dialect/H2KeywordsTest.java", 4),
