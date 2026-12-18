@@ -85,12 +85,13 @@ grid's base kept once on the server (phase 5: a grid reads its base inline).
 - The `deephaven` lane of every pull request, on Linux x86-64: the corpus (phase 2), `//datacube:deephaven_test`
   (unit 1, with its three checks of the engine; unit 2, with its one check of a grid routed by its connection), the
   desk's 23 screens against DuckDB (unit 2).
-- The pages' download budgets, measured in unit 2 (2026-12-18, Linux x86-64): the Deephaven grids' code and the
-  engine under it are a chunk of their own, 12,512 bytes gzipped, fetched only when a model names a server
-  (`datacube/test/bundle-budget.test.ts` holds that); the routing's chunk, fetched with a page's first model, goes
-  from 1,569 to 2,125. The grid page's first download still grows, 451,628 to 452,060 bytes gzipped (+432), which is
-  360 over its budget of 451,700; the engine page's (435,096) and the notebook's module (464,154) do not move. No
-  budget is moved by the unit: question 5.
+- The pages' download budgets, measured in unit 2 (2026-12-18, Linux x86-64; again the same day once the statement
+  design's amendment was carried up under it): the Deephaven grids' code and the engine under it are a chunk of their
+  own, 12,465 bytes gzipped, fetched only when a model names a server (`datacube/test/bundle-budget.test.ts` holds
+  that); the routing's chunk, fetched with a page's first model, goes from 1,569 to 2,125. The grid page's first
+  download still grows, 451,609 to 452,039 bytes gzipped (+430), which is 339 over its budget of 451,700; the engine
+  page's (435,078) does not move, nor did the notebook's module (464,154, measured before the carry-up, which changed
+  none of its code). No budget is moved by the unit: question 5.
 
 ## Before the user
 
@@ -111,15 +112,16 @@ grid's base kept once on the server (phase 5: a grid reads its base inline).
    host routed by its connection, its view followed), written new, so the routing is not on `main` unproven until
    phase 4. Unit 2 has it (2026-12-18): a grid whose runtime names the server, routed by `RuntimeEngines`, read once,
    then followed, a window of it read, and told its table's changes.
-5. **The grid page's download budget would have to rise by 360 bytes** (451,700, set 72 bytes above what `main`'s
-   page measures; with unit 2 the page measures 452,060). The Deephaven code itself is not in the first page. Of the
-   432 bytes: about 280 are the bundler's (one small module the first page already loads, the warehouse session's
-   end, is now written as a file of its own, because the new chunk shares its neighbours and not it: no new code);
-   about 80 are the page's own new lines (the key vault read from the page's configuration, the planner's module
-   handed to the routing, the fetch of the grids' chunk); about 70 are helpers of two shared modules that only the
-   Deephaven chunk calls, kept in the files the first page already loads. Nothing honest takes 360 off: the line's
-   own saving at its tip, removing the by-name refusal of a statement sent as text that phase 2 keeps, is 136.
-   Recommended: raise the grid page's budget to 452,100 with a dated note (the line's own figure for the same page).
+5. **The grid page's download budget would have to rise by 339 bytes** (451,700, 91 bytes above what the page measures
+   without unit 2; with it the page measures 452,039). The Deephaven code itself is not in the first page. Of the 430
+   bytes: about 280 are the bundler's (one small module the first page already loads, the warehouse session's end, is
+   now written as a file of its own, because the new chunk shares its neighbours and not it: no new code); about 80 are
+   the page's own new lines (the key vault read from the page's configuration, the planner's module handed to the
+   routing, the fetch of the grids' chunk); about 70 are helpers of two shared modules that only the Deephaven chunk
+   calls, kept in the files the first page already loads. Nothing honest takes 339 off: the line's own saving at its
+   tip, removing the by-name refusal of a statement sent as text that phase 2 keeps, is about 60 (58 measured on phase
+   2's page). Recommended: raise the grid page's budget to 452,100 with a dated note (the line's own figure for the same
+   page).
    The unit's pull request waits for this.
 6. **Until phase 4 the desk's Deephaven context reads only a server that already holds the desk's tables.** Run on
    offers "Deephaven (localhost:10000)" beside the tab's context from unit 2 on, and nothing of lite's loads that
