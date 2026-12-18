@@ -433,7 +433,7 @@
   },
   {
    "key": "shard-06",
-   "title": "shard-06: checks 98, datacube 78, ui 6",
+   "title": "shard-06: checks 98, datacube 78, ui 8",
    "stage": "early",
    "noc": false,
    "est_s": 312,
@@ -441,7 +441,7 @@
    "lanes": {
     "checks": 98,
     "datacube": 78,
-    "ui": 6
+    "ui": 8
    },
    "targets": [
     "//compatibility/test-runner:door_parity_canary_test",
@@ -551,6 +551,8 @@
     "//datacube:window_dom_test",
     "//docs:update_generated_0_test",
     "//engine-client:arrow_ipc_test",
+    "//engine-client:deephaven_ipc_test",
+    "//engine-client:deephaven_rows_test",
     "//engine-client:run_frame_test",
     "//engine-client:update_generated_0_test",
     "//fixtures/saved-queries:update_generated_0_test",
@@ -1704,6 +1706,8 @@
   ],
   "ui": [
    "//engine-client:arrow_ipc_test",
+   "//engine-client:deephaven_ipc_test",
+   "//engine-client:deephaven_rows_test",
    "//engine-client:duckdb_live_test",
    "//engine-client:engine_module_test",
    "//engine-client:lite_api_server_test",
@@ -1773,6 +1777,8 @@
   "//datacube:chart_feed_test",
   "//datacube:run_on_test",
   "//datacube:runtime_connections_test",
+  "//engine-client:deephaven_ipc_test",
+  "//engine-client:deephaven_rows_test",
   "//engine-client:duckdb_live_test",
   "//python:ruff_test",
   "//python:ty_test",
