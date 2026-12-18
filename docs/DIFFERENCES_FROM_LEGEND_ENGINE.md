@@ -902,27 +902,35 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   3600): the server's deadline bounds the run (register `query-timeout-default-and-outside-a-server`).
 - **What to do:** size the timeout for the whole run, not for one statement.
 
-### 42. A relational mapping is checked as legend-pure checks it, and typed at the first query (the normalizer on demand, 2026-12-18; ruled by the user, register `relational-mapping-type-at-compile`, `relational-shape-refused-at-compile`, `relational-property-mapped-twice`; posted and not yet ruled, `relational-filter-join-not-from-table`)
+### 42. A relational mapping is checked by its code's edition, and a mis-mapped property is refused at the first query (the normalizer on demand, 2026-12-18; ruled by the user, register `relational-mapping-type-at-compile`, `relational-shape-refused-at-compile`, `relational-property-mapped-twice`, `relational-filter-join-not-from-table`)
 - **You compile** a model whose relational mapping has a mistake of shape or type.
-- **legend-engine** checks a relational mapping's names, and compiles the rest: a class-typed property mapped to a
-  column, a primitive property mapped to a bare join, an enumeration property with no enumeration mapping (each a
-  warning), a property mapped twice, a class mapping's filter through a join that does not start at its table, a
-  column its property's type cannot be read from, a formula of another type than its property, a function nothing
-  defines.
-- **lite refuses at compile what legend-pure's compiler refuses:** the first five of those, by the mapping's shape,
-  naming the property or the join. A property is "mapped twice" by legend-pure's count: two lines of a primitive
-  property, or two that join one set; a property embedded and joined, or joined to two sets, compiles. It compiles
-  the rest, as legend-pure and legend-engine do.
-- **lite refuses at the first query what neither checks:** a query reading a property whose mapped value cannot be
-  its type is refused, naming the property, where legend-engine answers with a value of another type or fails
-  without naming the mapping. A query that does not read the property answers.
+- **legend-engine** checks a relational mapping's names and some of its structure, and compiles the rest: a
+  class-typed property mapped to a column, a primitive property mapped to a bare join, an enumeration property with
+  no enumeration mapping (each a warning), a property mapped twice, a class mapping's filter through a join that
+  does not start at its table, a column its property's type cannot be read from, a formula of another type than its
+  property, a function nothing defines.
+- **At legend-engine's routes (`pure/v1`, Studio's) lite compiles what legend-engine compiles:** each of those.
+  It differs in what it has not built yet: it compiles six shapes legend-engine refuses (an enumeration mapping of
+  mixed source types, an association mapping's unknown property, a class with sets and no root, an enumeration
+  mapping's id twice, a routed property's join that leaves its table, an embedded mapping's id used twice), and it
+  refuses one legend-engine compiles, an M2M set's filter that is not Boolean.
+- **At lite's own API (`model/check`) lite checks more:** legend-pure's structure rules (the first five of the list
+  above, by the mapping's shape, naming the property or the join) and every relational set's types (the last
+  three). A property is "mapped twice" by legend-pure's count: two lines of a primitive property, or two that join
+  one set; a property embedded and joined, or joined to two sets, compiles.
+- **At the first query, on every door, lite refuses what it cannot answer rightly:** a query reading a property
+  whose mapped value cannot be its type is refused, naming the property, where legend-engine answers with a value
+  of another type or fails without naming the mapping. A query that does not read the property answers. A primitive
+  property mapped by two lines is refused so too, as legend-engine refuses it. A property routed to one set by two
+  lines is refused as not supported, where legend-engine reads one join of either condition (posted, not yet
+  ruled).
 - **A function lite does not know** is refused as not supported: in a property's formula, when a query reads the
   property; in a filter's or a join's condition, on every query on the class. legend-engine answers a query that
   does not navigate the join (posted, not yet ruled). Where the class is mapped by a union, a member's refusal
   refuses every query on the class.
-- **A property of a class read through a Binding** (`profile: Binding b: [DB] T.JSON`) compiles, and a query that
-  reads it is refused: lite reads through no Binding yet. It compiles too where legend-engine refuses the mapping:
-  a class the Binding does not include (posted, not yet ruled), and a primitive property, whose Binding lite ignores
-  (the column is read as it is).
-- **What to do:** fix the mapping the error names. A model legend-engine compiled with one of the five shapes does
-  not compile in lite.
+- **A property of a class read through a Binding** (`profile: Binding b: [DB] T.JSON`) compiles at legend-engine's
+  routes, and a query that reads it is refused: lite reads through no Binding yet. It compiles too where
+  legend-engine refuses the mapping: a class the Binding does not include (posted, not yet ruled), and a primitive
+  property, whose Binding lite ignores (the column is read as it is).
+- **What to do:** fix the mapping the error names. A model legend-engine compiles compiles at its routes in lite;
+  the same model checked at lite's API is told its mistakes of shape and type.

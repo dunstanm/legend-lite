@@ -247,7 +247,8 @@ number and the three compilers' answers: [FOLLOW_PURE.md](../records/normalizer-
      never an answer without the member's value; posted to the user with the rest).
      **The refusal invariant** (`RefusalInvariantTest`, 2026-12-18): of a clean model and the same model with one
      thing broken, a query that reads it is refused and any other plans the clean model's SQL, or is refused in the
-     same words, never other SQL; over twelve kinds of class mapping, twelve breaks and 49 queries. It names where
+     same words, never other SQL; over twelve kinds of class mapping, fifteen breaks (three of them the compile
+     check by edition's, below) and 49 queries. It names where
      a refusal is louder than its property's: the two above, an association mapping's other direction, a set a
      property is routed to (read whole), and a `~distinct` set's column of another table (the record's section 10;
      posted to the user).
@@ -268,7 +269,7 @@ number and the three compilers' answers: [FOLLOW_PURE.md](../records/normalizer-
     after the same audit (**posted to the user 2026-12-18**): a store filter that is a bare Boolean column, which
     both upstreams refuse and lite compiled, its type being Boolean; and the join rule in a class mapping's
     `~filter`, where legend-pure refuses and legend-engine compiles (register
-    relational-filter-join-not-from-table, not yet ruled).
+    relational-filter-join-not-from-table, not yet ruled then: ruled by the compile check by edition, below).
 - **Speed, measured** (the record, section 3; the benchmark model, relational type-checks off, the new structural
   rules not yet built): the compile route 2.3 times faster on the JVM (299 to 131 ms), 2.5 in Node (1,237 to 488 ms)
   and 2.5 in Chromium (952 to 385 ms) from PMCD, 2.3 from text; the other routes unchanged; every route's answer byte
@@ -286,3 +287,80 @@ number and the three compilers' answers: [FOLLOW_PURE.md](../records/normalizer-
   probe a view's rules: fidelity (step 3), any answer that moves brought to the user. Type a lifted view's function
   later than the compile route, which types it as before. Make typing an M2M set cheaper (about 70 ms of the M2M
   model's 158 ms). Hold compiled models.
+
+**2026-12-18, later that day, the user: "Agreed on all, including lite query time refusal in engine mode"** (asked:
+"Do you want this as the decision: engine mode checks what legend-engine checks, pure mode what legend-pure checks,
+and lite mode adds full type checking, with first-query refusal kept in every mode?"; the user's own proposal, that
+day: "I wonder if in engine mode we should follow engine structure only, but it lite mode do the real type
+checking"). It replaces "the rule: at compile, a mapping is checked as legend-pure checks it" of the amendment above,
+and that amendment's "what moves". The evidence, every number:
+[FOLLOW_PURE.md](../records/normalizer-on-demand-2026-12-16/FOLLOW_PURE.md), section 11.
+
+- **Why one rule could not stand.** The two upstream compilers do not check the same things: of 87 broken mappings,
+  legend-engine compiles 19 that legend-pure refuses, and neither types a relational mapping. Following legend-pure
+  at legend-engine's door refuses models Studio's users compile today; following either at lite's door drops the
+  type errors lite's authors get from `main`.
+- **The rule: the compile check follows the code's edition.** One closed list an edition
+  (`EditionRules.mappingChecks`, of `model.MappingCheck`), asked by the type-checker where the compile route is
+  driven (`Compiler.bodyFailures`):
+
+  | edition | admitted by | names, and the structure both upstreams refuse | legend-pure's five rules | a relational set is typed |
+  |---|---|---|---|---|
+  | `engine` | legend-engine's routes (`pure/v1`: Studio's) | yes | no | at the first query |
+  | `pure` | legend-pure's own tests (no door compiles a model in it yet) | yes | yes | at the first query |
+  | `lite` | lite's API (`model/check`) | yes | yes | at compile, as `main` types it, and at the first query |
+
+  legend-pure's five, which legend-engine compiles: a property mapped once; an enumeration property mapped through an
+  enumeration mapping; a data type's property not mapped to a bare join; a class's property mapped by a join; a
+  class mapping's filter's join starting at its table. They leave the model's build, where PR #336's first builds
+  ran them on every route, for the compile check (`MappingExpansion.check(checks)`). The build holds what every
+  edition refuses, so a model builds alike in the three, and a query route asks no edition.
+- **The first query, in every edition** (the user: "including lite query time refusal in engine mode"): a query
+  that reads a property its mapping cannot give is refused, on that property, in the typer's words, and any other
+  query answers. lite copies no wrong-typed answer of legend-engine's. In lite's edition the compile check has said
+  so already. What each of the five does there, in legend-engine's edition, run against legend-engine 4.145.0:
+  a class's property on a column, a data type's on a join and an enumeration property with no enumeration mapping
+  are refused by their types; a filter's join that leaves its table refuses every query on the class, as
+  legend-engine fails each; **a data type's property mapped by two lines is refused where read, as legend-engine
+  refuses it** ("Found 2 property mappings", its router's rule that a data type's property has one mapping a set).
+  `main` answered that one with the last line. The set's constructor now gives the property both lines' values,
+  and the typer refuses a property that takes one; a property of many values would hold both, which neither
+  upstream reads, so its set is refused as not supported.
+- **In lite's edition against `main`:** every error `main` reports, and eleven more of the 88 probes, each a rule an
+  upstream holds: a property mapped twice (five shapes), a join chain that leaves the table it reached (five), a
+  store filter that is not a condition (one). None lost.
+- **Where an upstream's edition is not its upstream,** each probe pinned by name (`MappingCheckedByEditionTest`),
+  leaving its list when it closes (fidelity, step 3): legend-pure's, the fourteen of "what it does not do" above;
+  legend-engine's, looser on six structure rules (an enumeration mapping's mixed source types, an association
+  mapping's unknown property, a class with sets and no root, an enumeration mapping's id twice, the join rule on a
+  routed property, an embedded mapping's id) and a Binding's two (a class it does not include, a primitive
+  property), and stricter on one: an M2M set's filter that is not Boolean, the user's Pure, typed in every edition.
+- **One shape lite does not read:** a property routed to one set by two lines (`firm[f2]: @A, firm[f2]: @B`).
+  legend-pure refuses it; legend-engine compiles it and reads one join, either condition matching (probes `d14`,
+  `d15`). lite's and legend-pure's editions refuse it at compile; legend-engine's compiles it and refuses the
+  property where a query reads it, as not supported. `main` planned a route for each line, a `UNION ALL`: each row
+  twice.
+- **Speed, measured on the build** (the record, section 11; the benchmark model, `main` at `882b7d5a` against the
+  branch with it merged, paired runs): legend-engine's compile route runs 2.4 times faster in Chromium
+  (766 to 311 ms from PMCD, 821 to 350 ms from text) and in Node (1,000 to 422 ms, 1,125 to 480 ms), and 2.0 times
+  on the JVM (248 to 121 ms), its answers the same bytes. lite's own check costs `main`'s time (802 and 812 ms in
+  Chromium, 1,108 and 1,133 ms in Node: the pairs' ratio 1.00 and 0.98, inside the run's noise) and finds eleven
+  more errors; the five rules' second pass over each mapping is 1.8% of it on the JVM's profile. Of the type routes
+  lambdaRelationType is unchanged and lambdaReturnType reads 2 to 3% slower in the browser's module (the record's
+  rules at the model's build).
+- **The ledgers.** One new read of the edition, the spec compiler asking `EditionRules.mappingChecks`: one row of
+  `EditionReadsLedgerTest`, **posted to the user 2026-12-18, awaiting their word** (the go-ahead was asked on one
+  pin of `OneSeamLedgerTest`, 26 to 27, which this build does not move): until then the row is not in the ledger
+  and `SystemEditionReadsLedgerTest` fails on it. No hook is added and no call into one: `OneSeamLedgerTest` and the
+  scoreboard do not move (a first build that had the edge supply the lists cost two call sites and two scoreboard
+  pins, and was dropped for this one).
+- **Kept from drifting by:** `MappingCheckedByEditionTest` (each upstream edition against its upstream's verdict on
+  the 87 probes; the first query on a property mapped twice); `MappingCheckedAsPureTest` in lite's edition
+  (legend-pure's verdict and lite's types besides); `RefusalInvariantTest`, three breaks more (two lines for one
+  property: on the set, on the set navigated to, in an embedded mapping), fifteen in all: no wrong answer, and
+  three cells in the grid's two louder families (a union, a set routed to); `ExpansionOnDemandTest` (only lite's
+  edition expands a mapping at compile).
+- **Found on the way, on `main` too, and no part of this change** (each run against legend-engine 4.145.0 on H2;
+  the record lists them): a property embedded and then joined reads the join where legend-engine reads the
+  embedded column (`d1`: other rows); a join chain whose mapping names another table answers where legend-engine
+  fails in the database (`r2`); a graph fetch of a property no line maps answers null where legend-engine fails.

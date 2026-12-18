@@ -88,7 +88,18 @@ on no execution class (`plannerIsExecutionFree`).
 
 `Compiler.compileFailures`'s "eager G over all bodies" is every body the model declares or lifts (a clean-sheet
 mapping's functions among them: the user's own Pure), and each legacy mapping's functions written in the user's Pure
-(an M2M set's, a relation-function set's, an association's joined over Pure), typed as functions no index holds. A relational set's function is typed when a query first reads its set: the compile
-route checks a relational mapping as legend-pure checks it, its names and structure, in the mapping's record. The
-user, 2026-12-18: "Let's measure with m2m first please in engine and lite before we start but yes let's do it"
-(`docs/designs/2026-12-16-normalizer-on-demand.md`, amended that day).
+(an M2M set's, a relation-function set's, an association's joined over Pure), typed as functions no index holds, in
+every edition. What it checks of a relational mapping follows the code's edition (`EditionRules.mappingChecks`):
+
+| edition | names, and the structure both upstreams refuse (the model's build) | legend-pure's five structure rules (`MappingExpansion.check`) | every relational set's function typed |
+|---|---|---|---|
+| `engine` (legend-engine's routes) | yes | no | no |
+| `pure` | yes | yes | no |
+| `lite` (lite's API) | yes | yes | yes, as `main` types it |
+
+In every edition a relational set's function is typed when a query first reads its set, and what the typer refuses
+there is refused on its property. The user, 2026-12-18: "Agreed on all, including lite query time refusal in engine
+mode", asked "Do you want this as the decision: engine mode checks what legend-engine checks, pure mode what
+legend-pure checks, and lite mode adds full type checking, with first-query refusal kept in every mode?"
+(`docs/designs/2026-12-16-normalizer-on-demand.md`, amended that day; it replaces that day's earlier rule, one check
+for every edition, legend-pure's).

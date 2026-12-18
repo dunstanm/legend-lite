@@ -425,7 +425,8 @@ What the probes settled:
 - **A join that does not start at the table its chain has reached (`j`, `g`).** legend-pure refuses it in a property
   mapping, inside a function and in a class mapping's `~filter`, and compiles it in a `~groupBy` key. The first build
   refused `g1`; this one compiles it. legend-engine compiles the `~filter` (`j1`): the one place lite, following
-  legend-pure, differs from it (register relational-filter-join-not-from-table, posted, not yet ruled).
+  legend-pure, differs from it (register relational-filter-join-not-from-table, posted, not yet ruled then:
+  section 11).
 - **A bare Boolean column as a filter (`b1`).** Both upstreams refuse it; `main` typed it and compiled it, its type
   being Boolean. This build refuses it with every other filter that is not a condition. An answer that moves, not
   in the list the user approved: posted.
@@ -520,3 +521,119 @@ now, not a list of what came to mind: `RefusalInvariantTest` (2026-12-18).
   a join*, `$p.firm.legal` in a projection reads the embedded line's column (`PERSON.FIRM_NAME`) and in a graph
   reads the firm's own set through the join (`FIRM.LEGAL`): two columns for one property. Which is legend-engine's
   has not been run.
+
+## 11. The compile check by edition
+
+The user, 2026-12-18: "Agreed on all, including lite query time refusal in engine mode", asked "Do you want this as
+the decision: engine mode checks what legend-engine checks, pure mode what legend-pure checks, and lite mode adds
+full type checking, with first-query refusal kept in every mode?" (their proposal, that day: "I wonder if in engine
+mode we should follow engine structure only, but it lite mode do the real type checking"). Before building it they
+asked: "Do you think it's implementable? Do we need to do and spikes to actually prove to ourselves instead of
+guessing?" So it was spiked, then built, and both were run against the two upstream compilers and against
+legend-engine's answers to queries.
+
+### What it was decided on
+
+- **The two upstream compilers disagree.** Of the 87 broken mappings of sections 1, 5, 7 and 8, legend-engine
+  4.145.0 compiles 19 that legend-pure 5.99.0 refuses (`t4`, `t5`, `m5`, `s2`, `r1`, `r2`, `r3`, `r7`, `a2`, `a3`,
+  `a5`, `a6`, `a7`, `s6`, `d4`, `d5`, `d7`, `d9`, `j1`), and refuses 36 of the 87: 11 names nothing declares, 12
+  structure rules, 5 mistakes in an M2M mapping, 2 of a Binding's, and 6 by a `ClassCastException` of its own.
+  Neither types a relational mapping: the 14 mistakes of type compile on both.
+- **What legend-engine does with a query on each** was not known. So each model was given a runtime and rows, and
+  sixteen queries were asked of legend-engine itself: `probes/engine-queries/RESULTS.md`.
+
+### The spike (a prototype over PR #336's head, not committed)
+
+The compile route given a mode by a switch. Its compile verdicts met the two compilers but for the gaps already
+named, with one loss: moving every shape rule out of the model's build let "an embedded mapping on a primitive"
+compile in legend-engine's mode, which legend-engine refuses. That rule is both upstreams', and stays in the build.
+Eight of lite's own tests moved, each checking in lite's edition what became an upstream edition's behaviour. Its
+timings said the engine mode would keep section 3's speed and the lite mode would cost `main`'s time; the build's
+are below.
+
+### The build
+
+- **`model.MappingCheck`** names what an edition's compile check may hold of a relational mapping: legend-pure's
+  five structure rules that legend-engine compiles, and lite's typing of a relational set.
+  `EditionRules.mappingChecks` lists each edition's: `engine` none, `pure` the five, `lite` the five and the typing.
+- **The five left the model's build** for `MappingExpansion.check(checks)`, which the compile route calls with its
+  edition's list. The build holds what every edition refuses, so a model builds alike in the three.
+- **Compile verdicts, the 87 probes, each edition against its upstream** (`MappingCheckedByEditionTest`,
+  `MappingCheckedAsPureTest`): legend-pure's edition differs from legend-pure in the fourteen probes section 6 to 8
+  name, and nothing else; legend-engine's edition differs from legend-engine in nine: looser in six structure rules
+  (`r5`, `a4`, `s4`, `s8`, `k1`, `d11`) and a Binding's two (`c6`, `c7`), stricter in one (`m5`, an M2M set's filter
+  that is not Boolean: the user's Pure, typed in every edition, which legend-pure refuses too). lite's edition
+  refuses everything `main` refuses and eleven probes more, each a rule an upstream holds (`s2`, `d4`, `d5`, `d7`,
+  `d9`: a property mapped twice; `j1`, `j2`, `j5`, `r8`, `t11`: a join chain that leaves the table it reached; `b1`:
+  a store filter that is not a condition); one failure a mistake.
+- **Queries, legend-engine's edition against legend-engine's own answers:** 1,440 cells (90 models, 16 queries);
+  513 the same rows, 638 failing on both, 2 with other rows (`d1`, on `main` too). The rest, each cell accounted
+  for, in `probes/engine-queries/RESULTS.md`.
+- **Two wrong answers the comparison found, both on `main` too, both refused now:**
+  1. *A property routed to one set by two lines* (`d4`). `main` plans a route for each line and a `UNION ALL` of
+     them: each row twice. legend-engine reads one join, either condition matching (`d14`, `d15`: `on (root.FIRM_ID
+     = firm_0.ID or root.AGE = firm_0.ID)`), which lite's expansion does not write. The property is left out of the
+     set's function with its reason, and a query that reads it is refused. Three ways of refusing it were tried: an
+     error thrown by the expansion (the expansion raises no model error: step 1's guard); a gap raised where the
+     routes are collected (the model's build collects them too, so every edition refused the model at compile); and
+     the one kept, where the routes are classified, which already leaves a property out with a reason.
+  2. *A data type's property mapped by two lines* (`s2`). PR #336's earlier builds refused it when the model was
+     built. With the rule the compile check's, legend-engine's edition compiled it again, and the last line
+     answered, as on `main`. legend-engine refuses a query that reads such a property and answers one that does
+     not. So the set's constructor gives the property both lines' values, each one value: the typer refuses a
+     property that takes one, on that property, wherever a query reads it (a graph fetch too, which leaving the
+     property out would have answered null). A property of many values would hold both, which neither upstream
+     reads: its set is refused as not supported. A set that extends another keeps its parent's two lines, and its
+     own, through the merge (the grid found the parent's read through a child answering).
+- **The refusal grid** (section 10) with three breaks more, two lines for one property (on the set, on the set
+  navigated to, in an embedded mapping), fifteen breaks in all: no wrong answer; three cells join its two louder
+  families (a union reads a member's every line; a set a property is routed to is read whole).
+- **Speed, measured** (the benchmark model; `main` at `882b7d5a` against the branch with it merged; the JVM's warm
+  medians of three passes; Node 22 and Chromium, the two modules paired in one process):
+
+  | | `main` | this build | |
+  |---|---|---|---|
+  | legend-engine's compile, from PMCD: Chromium | 766 ms | 311 ms | 2.4 times faster (every pair of 20) |
+  | from text: Chromium | 821 ms | 350 ms | 2.4 times faster |
+  | from PMCD: Node | 1,000 ms | 422 ms | 2.4 times faster |
+  | from text: Node | 1,125 ms | 480 ms | 2.4 times faster |
+  | from PMCD: the JVM | 248 ms | 121 ms | 2.0 times faster |
+  | from text: the JVM | 309 ms | 165 ms | 1.9 times faster |
+  | lite's own check (`model/check`): Chromium | 802 ms | 812 ms | the same: pairs' ratio 1.00, 16 of 30 faster |
+  | Node | 1,108 ms | 1,133 ms | the same: 0.98, 13 of 30 |
+  | the JVM | 283 ms | 297 ms | medians 5% apart, the fastest runs the same (248 and 252 ms), a 250-run profile the same (327.5 and 328.5 ms) |
+  | lambdaReturnType: Chromium, Node, the JVM | 281, 274, 93 ms | 291, 298, 93 ms | 2 to 3% slower in the browser's module (pairs 0.98 and 0.97) |
+  | lambdaRelationType: Chromium, Node, the JVM | 225, 323, 91 ms | 220, 324, 88 ms | the same (pairs 1.01 and 1.01) |
+  | jsonToGrammar, which this does not touch: Chromium, Node | 171, 244 ms | 171, 240 ms | the same (1.01 and 1.00): the run's noise |
+  | the compile check from text, by edition, the JVM | 285 (engine), 288 (pure), 278 ms (lite) | 142, 143, 302 ms | the upstream editions 2.0 times faster; lite's as its own check above |
+
+  A pairs' ratio is good to about 4%: jsonToGrammar, which no build here touches, read 0.96 to 1.04 over seven
+  runs. What the timing found and removed: the spec compiler walked every typed function for the typer's
+  per-property refusals, on every route, and lite's check walked each again (3 to 6% of lite's check in the
+  browser's module; the typer now counts the refusals it writes, and a body is walked only where one was written);
+  and lite's check wrote the functions of the user's Pure that the full expansion writes again. What remains of
+  lite's own cost is the five rules' second pass over each mapping's lines, 1.8% of the check on the JVM's profile,
+  nearly all of it one look-up: a property's type, found by reading down its class's properties
+  (`KnowledgeLayer.propertyType`, 2.7% of `main`'s check and 3.8% of this one's). An index of a class's properties,
+  or binding once (step 4), takes it out for every route.
+
+  legend-engine's routes answer the benchmark model byte for byte as `main` answers it (the five routes, compared).
+- **The ledgers.** `OneSeamLedgerTest` and `OneSeamScoreboardTest` do not move: the lists are the core's
+  (`EditionRules`), no hook supplies them. A first build that had the edge's `EditionRows` supply each list cost
+  two call sites (`EditionRows` 26 to 28) and two scoreboard pins, and was dropped. `EditionReadsLedgerTest` counts
+  one new read, the spec compiler asking `EditionRules.mappingChecks`: **posted to the user 2026-12-18, awaiting their word** (the go-ahead was asked on one pin
+  of `OneSeamLedgerTest`, 26 to 27, which this build does not move). Until then the row is not in the ledger, and
+  `SystemEditionReadsLedgerTest` fails on it.
+
+### Found on the way, on `main` too, and no part of this change
+
+Each run against legend-engine 4.145.0 on H2 (`probes/engine-queries/RESULTS.md`):
+- `d1`, a property embedded and then joined (both upstreams compile it): legend-engine reads the embedded column,
+  lite the join. Other rows.
+- `r2`, a join chain whose mapping names another table than the class is mapped on: lite joins the class's table
+  and answers; legend-engine's SQL fails in the database.
+- A graph fetch of a property no line maps: lite answers null; legend-engine fails (43 cells).
+- `t2b`, a text column for an Integer property: lite's SQL reads an Integer and the database refuses a text that
+  is no number, when the query runs; legend-engine answers the text.
+- An embedded mapping *otherwise* a join: a projection reads the embedded column and a graph fetch the join
+  (section 10).
