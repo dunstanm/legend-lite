@@ -15,13 +15,13 @@
  "shards": [
   {
    "key": "shard-01",
-   "title": "shard-01: checks 103, datacube 77, ui 8, pct_duckdb 1",
+   "title": "shard-01: checks 104, datacube 77, ui 8, pct_duckdb 1",
    "stage": "early",
    "noc": false,
    "est_s": 666,
    "waits_for": [],
    "lanes": {
-    "checks": 103,
+    "checks": 104,
     "datacube": 77,
     "ui": 8,
     "pct_duckdb": 1
@@ -46,6 +46,7 @@
     "//core:update_stress_corpus_1_test",
     "//core:update_stress_corpus_21_test",
     "//core:update_stress_corpus_22_test",
+    "//core:update_stress_corpus_23_test",
     "//core:update_stress_corpus_3_test",
     "//core:update_stress_corpus_4_test",
     "//core:update_stress_corpus_7_test",
@@ -1090,6 +1091,7 @@
    "//core:update_stress_corpus_20_test",
    "//core:update_stress_corpus_21_test",
    "//core:update_stress_corpus_22_test",
+   "//core:update_stress_corpus_23_test",
    "//core:update_stress_corpus_2_test",
    "//core:update_stress_corpus_3_test",
    "//core:update_stress_corpus_4_test",
@@ -1796,6 +1798,7 @@
   "//core:deephaven_messages_test",
   "//core:ts_ewma_forms_postgres_test",
   "//core:ts_ewma_forms_test",
+  "//core:update_stress_corpus_23_test",
   "//datacube:chart_feed_test",
   "//datacube:run_on_test",
   "//datacube:runtime_connections_test",
