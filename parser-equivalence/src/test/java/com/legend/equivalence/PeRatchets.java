@@ -114,7 +114,16 @@ public final class PeRatchets {
                     + " on a real Deephaven server; on claude/deephaven-3-browser since 2026-10-25): the runtime it"
                     + " plans the corpus's services on, lite's own Deephaven connection with its PreSharedKey, which"
                     + " legend-engine refuses (\"Unknown database type 'Deephaven'\"), kept on the user's word"
-                    + " (docs/OWN_CORPUS_DECISIONS.md §15 LITE-DESIGN-deephaven-backend); it has no other element");
+                    + " (docs/OWN_CORPUS_DECISIONS.md §15 LITE-DESIGN-deephaven-backend); it has no other element",
+            "the Deephaven server's deployment tests' rejections (2026-12-18, phase 4 of"
+                    + " docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit, PR #356: a deployment's plan for a"
+                    + " Deephaven server; on claude/deephaven-3-browser since 2026-11-15), each lite's own declared"
+                    + " grammar that legend-engine refuses, kept on the user's word (docs/OWN_CORPUS_DECISIONS.md §15"
+                    + " LITE-DESIGN-deephaven-backend, §16 LITE-DESIGN-lakehouse):"
+                    + " src/test/java/com/legend/planner/DeploymentPlannerTest.java 2 -> 3 (its server's models: a"
+                    + " Deephaven connection, §15, a Deployment to it and lite's own Files connection, §16);"
+                    + " BoundaryRequestsAreClosedTest.java 0 -> 1 (the deephaven door's model: a Deployment, lite's own"
+                    + " Kafka connection, §16, and a Deephaven connection, §15)");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {
