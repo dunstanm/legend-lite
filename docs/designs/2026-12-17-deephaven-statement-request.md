@@ -173,23 +173,30 @@ record; this one says what `main` holds after the unit, and what waits.
 **`main` never held the steps document.** "What goes away" above is the branch's: `DeephavenSteps`, its format name
 and the tab's reader of it were never on `main`, and do not land.
 
-**What waits for unit 4, the tab's session:**
+**What unit 4 brings, the tab's session** (built 2026-12-18, a pull request of its own):
 
-- The typed shape of a request in TypeScript, its one reader, and the session that fills, sends and checks a request
-  (on the branch: `deephaven-requests.ts`, `deephaven.ts`), with the witness that what a session sends is the plan's
-  bytes. Until then nothing on `main` reads the request's 21 pieces: `EdgeOnlyDataTest` lists them as pending the
-  user's word (the phase 2 design's question 2).
-- The refusal by name, in the tab's engines that send text, of a plan that carries a request, with about 150 bytes
-  on each of the three pages' download budgets (the user, 2026-12-18: "If the right thing to do is raise by 150 bytes
-  I'm okay"). No budget moves in this unit. Until unit 4 the tab has no engine of a Deephaven connection, and its
-  plan runner refuses, by name, a plan of another database's type than its session's.
+- The typed shape of a request in TypeScript (`plan-request.ts`), its one reader (`deephaven-requests.ts`), and the
+  session that fills, sends and checks a request, reads a result's rows and lets a table go (`deephaven.ts`), with
+  the witness that what a session sends is the plan's bytes (`engine-client/test/deephaven-session.test.ts`). It
+  reads 16 of the request's 21 pieces; the publish request's five are the live reader's (phase 3). All 21 stay
+  listed in `EdgeOnlyDataTest` as pending the user's word (the phase 2 design's question 2): that guard measures
+  Java's readers.
+- The refusal by name, in the tab's engines that send text, of a plan that carries a request
+  (`query-engine.ts` `sentAsText`, read by the tab's DuckDB and the warehouse engine where each sends a plan's
+  statement). The design's proof line "no other statement has one ... where the tab reads it" now holds in the tab.
+  Measured gzipped, with and without it: 57 bytes of the grid page, nothing of the other two. No budget moved; the
+  150 bytes the user accepted (2026-12-18: "If the right thing to do is raise by 150 bytes I'm okay") were not
+  needed.
 - The one-sentence rule for a runtime whose requests are not SQL text (the branch's paragraph of
-  `docs/TENET_CHARTER.md` A3 and its amendment of the invariants, the user's ruling of 2026-11-16): it lands with the
-  runtime it rules.
+  `docs/TENET_CHARTER.md` A3 and its amendment of the invariants, the user's ruling of 2026-11-16), with the runtime
+  it rules.
+- No page opens a session yet. The tab has no engine of a Deephaven connection until phase 3, and its plan runner
+  refuses, by name, a plan of another database's type than its session's.
 
-**What waits for later phases:** the held tables' export of the WebAssembly planner (a held table's read handed as
-its request: the deployment's Deephaven half, phase 4), so `PlanJson`'s two writers of a request are private until
-then; the base (phase 5).
+**What waits for later phases:** the engine a connection chooses, the live reader and its publish request, the
+session's counts and its signing in again (phase 3: cut from the session unit 4 lands, each with its caller); the
+held tables' export of the WebAssembly planner (a held table's read handed as its request: the deployment's Deephaven
+half, phase 4), so `PlanJson`'s two writers of a request are private until then; the base (phase 5).
 
 **The wire library's unread half** (the phase 2 design's question 3: `DeephavenWire.batch`, `keys`, `send`,
 `stored`, `created`, `made`, and `ArrowSchema`): this unit gave none of them a reader. They are removed in a commit

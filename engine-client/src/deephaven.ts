@@ -1,0 +1,332 @@
+// THE TAB'S DEEPHAVEN SESSION (docs/DEEPHAVEN_PLAN_2026_10_22.md DH21, DH23, as ruled 2026-11-16;
+// docs/designs/2026-12-17-deephaven-statement-request.md): a plan the planner wrote, sent straight to a Deephaven server
+// -- no server of legend-lite's in between -- the table its statement makes kept by the session for the next plan to
+// read, and its rows read back as Arrow. Every request is one the plan declares (plan-request.ts: a statement's request,
+// and its target's session requests): this writes its session's export ids into the places the plan lists, sends, reads
+// the answers and checks them against the declared tables (DH16). It never reads a statement's text, and it has no loop:
+// one statement, one request. It is given no planner, so it can ask none; it encodes nothing. It chooses only when: a
+// table let go when nothing reads it (the keep, a cache bound). Over Deephaven's browser protocol -- gRPC-web: each
+// message a 5-byte frame, the status in a trailer frame, over HTTP/2, which a browser speaks only over HTTPS. Every send
+// is a run's (run-frame.ts inRun).
+//
+// On `main` since 2026-12-18 (phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the browser's session), as the
+// Deephaven line (claude/deephaven-3-browser) has it but for what only a later phase calls: publishing a result for the
+// live reader, a read begun while its table is made, the engine's counts and its signing in again when the server
+// forgets a session are phase 3's (the engine a connection chooses, live). No page opens a session yet: its callers
+// here are its witness (test/deephaven-session.test.ts) and, with the real-server lanes, their pages.
+
+import { made as readAnswer, filled, planRequest } from './deephaven-requests.ts';
+import { ipcStream } from './deephaven-ipc.ts';
+import type { CarriedRequest, PlanRequest, SessionRequests, StatementRequest } from './plan-request.ts';
+import { inRun, sending } from './run-frame.ts';
+import { measured, timed } from './timeline.ts';
+
+/** How the tab signs in: the person's own credential, never a server's secret (DH21) -- an authentication handler's
+ *  name and its token (a test server's pre-shared key: `io.deephaven.authentication.psk.PskAuthenticationHandler`). */
+export interface DeephavenSignIn {
+  readonly type: string;
+  readonly token: string;
+}
+
+/** A Deephaven server: its HTTPS origin, and how the tab signs in to it. */
+export interface DeephavenServer {
+  readonly url: string;
+  readonly signIn: DeephavenSignIn;
+}
+
+/** What a Deephaven server refused: the call, gRPC's status and the server's own words. */
+export class DeephavenRefused extends Error {
+  readonly call: string;
+  readonly status: number;
+  constructor(call: string, status: number, message: string) {
+    super(`Deephaven refused ${call} (status ${status}): ${message}`);
+    this.name = 'DeephavenRefused';
+    this.call = call;
+    this.status = status;
+  }
+}
+
+/**
+ * A plan's result, KEPT ALIVE for its reader (DH23): the export the session reads its rows by, pinned until `release`.
+ * Released, it goes IDLE, not away: the session keeps a statement's table, to be read again by the next plan that
+ * names it -- a grid's base by every query over it, a result by the same query asked again -- and lets idle tables go,
+ * the least recently used first, past its `keep`.
+ */
+export interface KeptResult {
+  readonly exportId: number;
+  /** The operations sent to make it: none when the session kept it alive already. */
+  readonly sent: number;
+  release(): void;
+}
+
+/** A table the server made otherwise than its store declares (DH16, decided strict): refused by name, never read as if
+ *  it held what the store says. */
+export class DeephavenMismatch extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DeephavenMismatch';
+  }
+}
+
+/** What a session needs of its page: how it fetches (the page's own `fetch`), how often it keeps the session's token
+ *  fresh (Deephaven ends a session left unrefreshed; a minute is well inside its five), and how many idle tables it
+ *  keeps alive to be read again (128: a grid's last several views; an idle table still ticks on the server, so they
+ *  are not free). */
+export interface DeephavenSessionOptions {
+  readonly fetch?: typeof fetch;
+  readonly refreshMs?: number;
+  readonly keep?: number;
+}
+
+const CONFIG = 'io.deephaven.proto.backplane.grpc.ConfigService/GetConfigurationConstants';
+const BATCH = 'io.deephaven.proto.backplane.grpc.TableService/Batch';
+const RELEASE = 'io.deephaven.proto.backplane.grpc.SessionService/Release';
+const CLOSE = 'io.deephaven.proto.backplane.grpc.SessionService/CloseSession';
+const DO_GET = 'arrow.flight.protocol.FlightService/DoGet';
+
+/** A table the session keeps alive: its export, how many readers pin it now, and when it was last read (a count). */
+interface Kept {
+  readonly exportId: number;
+  pins: number;
+  used: number;
+}
+
+/** One session of the tab's on a Deephaven server: the plans it sends, and the tables it keeps alive. */
+export class DeephavenSession {
+  private readonly server: DeephavenServer;
+  private readonly fetcher: typeof fetch;
+  private auth: string;
+  private nextExport = 1;
+  private readonly timer: ReturnType<typeof setInterval>;
+  private closed = false;
+  private readonly keep: number;
+  /** The statements' tables the session keeps, by the identity the planner named each by. */
+  private readonly tables = new Map<string, Kept>();
+  /** The tables a send of the session's is making now, by identity: another send that reads one waits for it. */
+  private readonly making = new Map<string, Promise<void>>();
+  private clock = 0;
+  /** The session's own requests, as the plans declare them (every plan the same): its releases and row reads. None
+   *  before its first plan, when it has nothing to release or read. */
+  private requests: SessionRequests | null = null;
+
+  private constructor(server: DeephavenServer, fetcher: typeof fetch, auth: string, options: DeephavenSessionOptions) {
+    this.server = server;
+    this.fetcher = fetcher;
+    this.auth = auth;
+    this.keep = options.keep ?? 128;
+    this.timer = setInterval(() => {
+      inRun("a Deephaven session's refresh", () => this.call(CONFIG, new Uint8Array()))
+        .catch(() => { /* the next call reports a session that ended */ });
+    }, options.refreshMs ?? 60_000);
+  }
+
+  /** Signs in to `server`: its first call carries the credential, and the server answers with the session's token. */
+  static async open(server: DeephavenServer, options: DeephavenSessionOptions = {}): Promise<DeephavenSession> {
+    // the page's own fetch, called as a function: a method call would bind it to the session ("Illegal invocation")
+    const fetcher = options.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init));
+    const session = new DeephavenSession(server, fetcher, `${server.signIn.type} ${server.signIn.token}`, options);
+    try {
+      await inRun('a Deephaven sign-in', () => session.call(CONFIG, new Uint8Array()));
+      if (!session.auth.startsWith('Bearer ')) {
+        throw new DeephavenRefused('sign-in', 16, 'the server answered no session token');
+      }
+    } catch (e) {
+      clearInterval(session.timer);
+      throw e;
+    }
+    return session;
+  }
+
+  /**
+   * `plan`'s result, kept alive (DH23): its statement's table, the one the session holds made already under the
+   * request's identity, or made now -- the request sent as the planner wrote it, the session's ids in the places it
+   * lists -- and checked against the store tables it declares (DH16); a table another send is making now is waited
+   * for, not made twice. A plan whose statement carries no request (one planned for a database sent its text) is
+   * refused by name: this session never sends a statement's text.
+   */
+  keepAlive(plan: { readonly request?: CarriedRequest | undefined }): Promise<KeptResult> {
+    this.open();
+    return inRun('a Deephaven plan', async () => {
+      // the request read here, where it is sent (deephaven-requests.ts): its shape, and its session's requests beside it
+      const request = planRequest(plan.request, "the plan's statement");
+      if (request === undefined) throw new Error("a Deephaven session sends a statement's request, and this plan's statement carries none");
+      return this.run(request);
+    });
+  }
+
+  private async run(request: PlanRequest): Promise<KeptResult> {
+    this.requests ??= request.session;
+    const statement = request.statement;
+    const made = await this.make(statement);
+    // pinned until its reader lets it go
+    const result = made.table;
+    result.pins++;
+    let released = false;
+    this.letGo();
+    return {
+      exportId: result.exportId,
+      sent: made.sent ? statement.answers : 0,
+      release: () => {
+        if (released) return;
+        released = true;
+        result.pins--;
+        result.used = ++this.clock;
+        this.letGo();
+      },
+    };
+  }
+
+  /** A statement's table: the one the session keeps under its identity, or made now. */
+  private async make(statement: StatementRequest): Promise<{
+    readonly table: Kept;
+    readonly sent: boolean;
+  }> {
+    for (;;) {
+      const making = this.making.get(statement.identity);
+      if (making === undefined) break;
+      await making.catch(() => undefined);
+    }
+    const held = this.tables.get(statement.identity);
+    if (held !== undefined) return { table: held, sent: false };
+    let done!: () => void;
+    const making = new Promise<void>((resolve) => { done = resolve; });
+    this.making.set(statement.identity, making);
+    try {
+      const ids = statement.exports.map(() => this.nextExport++);
+      const request = filled(statement.bytes, statement.exports.map((e, i) => ({ at: e.at, id: ids[i]! })));
+      const result = ids[ids.length - 1]!;
+      let answer: Uint8Array[];
+      try {
+        answer = await timed('batch', () => this.call(BATCH, request));
+      } catch (e) {
+        // no answer: what the server made of it, if anything, is let go -- never an export the session does not keep
+        for (const id of ids) this.releaseExport(id);
+        throw e;
+      }
+      const reading = performance.now();
+      const read = readAnswer(answer, statement, ids);
+      measured('created', reading);
+      // the store tables' reads exported for their check alone: let go now
+      for (const id of ids.slice(0, -1)) this.releaseExport(id);
+      if (read.refused !== null || read.mismatch !== null) {
+        this.releaseExport(result);
+        if (read.refused !== null) throw new DeephavenRefused('Batch', 3, read.refused);
+        throw new DeephavenMismatch(read.mismatch!);
+      }
+      const table: Kept = { exportId: result, pins: 0, used: ++this.clock };
+      this.tables.set(statement.identity, table);
+      return { table, sent: true };
+    } finally {
+      if (this.making.get(statement.identity) === making) this.making.delete(statement.identity);
+      done();
+    }
+  }
+
+  /** Lets the least recently read idle tables go, past `keep`. */
+  private letGo(): void {
+    const idle = [...this.tables].filter(([, t]) => t.pins === 0).sort(([, a], [, b]) => a.used - b.used);
+    for (const [identity, t] of idle.slice(0, Math.max(0, idle.length - this.keep))) {
+      this.tables.delete(identity);
+      this.releaseExport(t.exportId);
+    }
+  }
+
+  /** The export let go, by the plan's declared release (its id in the request's place). */
+  private releaseExport(exportId: number): void {
+    const requests = this.requests;
+    if (this.closed || requests === null) return;
+    const request = filled(requests.release.bytes, [{ at: requests.release.export, id: exportId }]);
+    inRun('a Deephaven release', () => this.call(RELEASE, request))
+      .catch(() => { /* a session that ended released it */ });
+  }
+
+  /** The rows of the export `exportId` as they are now, an Arrow IPC stream: Arrow Flight's DoGet by the plan's
+   *  declared ticket, its answer's messages (Flight's `FlightData`, each an Arrow message's header and body) laid end
+   *  to end as the stream format lays them. */
+  async rows(exportId: number): Promise<Uint8Array> {
+    this.open();
+    const requests = this.requests;
+    if (requests === null) throw new Error('the Deephaven session has run no plan whose rows it could read');
+    const ticket = filled(requests.fetch.bytes, [{ at: requests.fetch.export, id: exportId }]);
+    return ipcStream(await inRun("a Deephaven result's read", () => timed('doGet', () => this.call(DO_GET, ticket))));
+  }
+
+  /** Ends the session: the server releases every table it keeps alive. The request outlives the page (`keepalive`): a
+   *  tab closed or reloaded ends its session as it goes, never leaving its tables kept current on the server until
+   *  Deephaven expires the session (A1: measured, a reloaded page's old session still cost the server its tables). */
+  async close(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    clearInterval(this.timer);
+    await inRun("a Deephaven session's close", () => this.call(CLOSE, new Uint8Array(), true));
+  }
+
+  private open(): void {
+    if (this.closed) throw new Error('the Deephaven session is closed');
+  }
+
+  private headers(): Record<string, string> {
+    return { 'content-type': 'application/grpc-web+proto', 'x-grpc-web': '1', authorization: this.auth };
+  }
+
+  /** One gRPC-web call: its request message framed, its answer's messages unframed, and its status read. */
+  private async call(method: string, message: Uint8Array, keepalive = false): Promise<Uint8Array[]> {
+    const name = method.slice(method.lastIndexOf('/') + 1);
+    // the session's one send: refused outside a run where the host keeps a flow's frame (run-frame.ts, Node)
+    sending(`a Deephaven session's ${name}`);
+    const response = await this.fetcher(`${this.server.url}/${method}`, {
+      method: 'POST',
+      body: frame(message),
+      headers: this.headers(),
+      ...(keepalive ? { keepalive: true } : {}),
+    });
+    if (!response.ok) throw new DeephavenRefused(name, 14, `HTTP ${response.status} ${await response.text()}`);
+    const token = response.headers.get('authorization');
+    if (token) this.auth = token;
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const messages: Uint8Array[] = [];
+    let status = response.headers.get('grpc-status');
+    let why = response.headers.get('grpc-message') ?? '';
+    for (let at = 0; at < bytes.length;) {
+      const flag = bytes[at];
+      if (flag === undefined || at + 5 > bytes.length) {
+        throw new DeephavenRefused(name, 13, 'the answer ended inside a frame');
+      }
+      const length = new DataView(bytes.buffer, bytes.byteOffset + at + 1, 4).getUint32(0);
+      const frame = bytes.slice(at + 5, at + 5 + length);
+      at += 5 + length;
+      if (flag & 0x80) {
+        const said = trailer(frame);
+        status = said.status ?? status;
+        why = said.message ?? why;
+      } else {
+        messages.push(frame);
+      }
+    }
+    if (status === null) throw new DeephavenRefused(name, 13, 'the answer carried no status');
+    if (status !== '0') throw new DeephavenRefused(name, Number(status), decodeURIComponent(why));
+    return messages;
+  }
+}
+
+/** A trailer frame's status and message (gRPC-web's trailers: `key: value` lines), each null when it has none. */
+function trailer(frame: Uint8Array): { readonly status: string | null; readonly message: string | null } {
+  let status: string | null = null;
+  let message: string | null = null;
+  for (const line of new TextDecoder().decode(frame).split('\r\n')) {
+    const colon = line.indexOf(':');
+    if (colon < 0) continue;
+    const key = line.slice(0, colon).trim().toLowerCase();
+    if (key === 'grpc-status') status = line.slice(colon + 1).trim();
+    if (key === 'grpc-message') message = line.slice(colon + 1).trim();
+  }
+  return { status, message };
+}
+
+/** One gRPC-web frame: a flag byte, the message's length (32 bits, big-endian), the message. */
+function frame(message: Uint8Array): Uint8Array<ArrayBuffer> {
+  const body = new Uint8Array(5 + message.length);
+  new DataView(body.buffer).setUint32(1, message.length);
+  body.set(message, 5);
+  return body;
+}

@@ -127,13 +127,14 @@ class EdgeOnlyDataTest {
             // docs/designs/2026-12-17-deephaven-statement-request.md, signed by the user 2026-12-17: "2 okay"; phase
             // 2's unit 2, docs/designs/2026-12-18-deephaven-landing-phase-2.md): the bytes a session of Deephaven
             // sends and the places it writes its ids in. Their one reader is a session of that database. The first is
-            // the tab's, TypeScript, the phase's unit 4 (built on the Deephaven branch: its session fills, sends and
-            // checks them, held by its session test and seven real-server lanes); until it lands the tab carries them
-            // unread (engine-client/src/plan-request.ts). This measure of Java readers sees neither: Java has no
-            // Deephaven session (exec.Connectors: Unbuilt; ExecutionPlan.Sql.planned() refuses such a statement by
-            // name). Each row leaves when a Java session reads its piece. Whether a piece the tab alone reads is ruled
-            // so, or the guard learns to measure the tab's readers, is before the user (the phase 2 design's question
-            // 2): pending, not ruled.
+            // the tab's, TypeScript (2026-12-18, the phase's unit 4: engine-client/src/deephaven.ts fills, sends and
+            // checks them through deephaven-requests.ts, held by //engine-client:deephaven_session_test; it reads all
+            // but the publish request's five pieces, SessionRequests$Published's, which wait for the live reader, the
+            // landing's phase 3). This measure of Java readers sees none of it: Java has no Deephaven session
+            // (exec.Connectors: Unbuilt; ExecutionPlan.Sql.planned() refuses such a statement by name). Each row
+            // leaves when a Java session reads its piece. Whether a piece the tab alone reads is ruled so, or the
+            // guard learns to measure the tab's readers, is before the user (the phase 2 design's question 2):
+            // pending, not ruled.
             Map.entry("component com.legend.executionplan.ExecutionPlan$Request#answers: by none",
                     "RULED_PENDING (2026-12-18): a Deephaven request, read by the tab's session; no Java session yet"),
             Map.entry("component com.legend.executionplan.ExecutionPlan$Request#bytes: by none",

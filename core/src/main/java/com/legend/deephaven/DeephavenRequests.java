@@ -36,8 +36,10 @@ import java.util.Map;
  * (On the Deephaven branch until 2026-12-18 this was {@code DeephavenSteps}: it wrote both, and the dialect's JSON
  * beside them, as one JSON document that was the statement's text -- a second plan inside the plan, which did not
  * land.)
- * No session of a Deephaven server is on {@code main} yet: the browser tab's is a later unit of the landing
- * (docs/designs/2026-12-18-deephaven-landing-phase-2.md, unit 4).
+ * Their first reader is the browser tab's session (engine-client/src/deephaven.ts, deephaven-requests.ts: the
+ * landing's phase 2, docs/designs/2026-12-18-deephaven-landing-phase-2.md, unit 4), which fills, sends and checks a
+ * statement's request, reads a result's rows and lets a table go; nothing publishes until the live reader lands
+ * (phase 3).
  */
 public final class DeephavenRequests {
 

@@ -17,7 +17,7 @@
 import type { ConnectionSettings } from './connection-settings.ts';
 import type { Receipt } from './receipt.ts';
 import type { QueryEngine, RawColumn, RawTable } from './engine.ts';
-import { type QueryError, typedByPlan } from './engine.ts';
+import { type QueryError, sentAsText, typedByPlan } from './engine.ts';
 import type { Plan } from './relation-type.ts';
 import type { ResultTable, Scalar } from './result.ts';
 import { dayText, decimalText, exactInteger, timeText, timestampText } from './values.ts';
@@ -489,7 +489,7 @@ export class DuckDbEngine implements QueryEngine {
 
   async execute(plan: Plan, epoch: number, signal?: AbortSignal): Promise<ResultTable> {
     // the plan's own values its statement binds (a data: payload: plan-params.ts, M3), bound to its `?`s
-    return { ...typedByPlan(await this.run(plan.sql, epoch, signal, plan.params ?? []), plan), receipt: this.receipt() };
+    return { ...typedByPlan(await this.run(sentAsText(plan), epoch, signal, plan.params ?? []), plan), receipt: this.receipt() };
   }
 
   async run(
@@ -550,16 +550,17 @@ export class DuckDbEngine implements QueryEngine {
     signal?: AbortSignal,
   ): Promise<void> {
     if (signal?.aborted) throw signal.reason ?? new Error('aborted');
+    const sql = sentAsText(plan);
     return this.#serialised(async () => {
       if (signal?.aborted) throw signal.reason ?? new Error('aborted');
       const started = performance.now();
       const params = plan.params ?? [];
       if (this.#streams()) {
-        await this.#batches(plan.sql, signal, (batch) =>
+        await this.#batches(sql, signal, (batch) =>
           onChunk(typedByPlan(toRawTable(batch, epoch, performance.now() - started), plan)), params);
         return;
       }
-      onChunk(typedByPlan(await this.#whole(plan.sql, epoch, signal, started, params), plan));
+      onChunk(typedByPlan(await this.#whole(sql, epoch, signal, started, params), plan));
     });
   }
 

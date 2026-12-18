@@ -1075,7 +1075,7 @@
   },
   {
    "key": "shard-25",
-   "title": "shard-25: datacube 19, ui 5, checks 3",
+   "title": "shard-25: datacube 19, ui 6, checks 3",
    "stage": "late",
    "noc": false,
    "est_s": 345,
@@ -1084,7 +1084,7 @@
    ],
    "lanes": {
     "datacube": 19,
-    "ui": 5,
+    "ui": 6,
     "checks": 3
    },
    "targets": [
@@ -1104,6 +1104,7 @@
     "//datacube:value_filter_test",
     "//datacube:verify_smoke_test",
     "//datacube:warehouse_session_http_test",
+    "//engine-client:deephaven_session_test",
     "//engine-client:duckdb_live_test",
     "//engine-client:warehouse_corpus_test",
     "//query:build_test",
@@ -1855,6 +1856,7 @@
    "//engine-client:arrow_ipc_test",
    "//engine-client:deephaven_ipc_test",
    "//engine-client:deephaven_rows_test",
+   "//engine-client:deephaven_session_test",
    "//engine-client:duckdb_live_test",
    "//engine-client:engine_module_test",
    "//engine-client:lite_api_server_test",
@@ -1928,6 +1930,7 @@
   "//datacube:runtime_connections_test",
   "//engine-client:deephaven_ipc_test",
   "//engine-client:deephaven_rows_test",
+  "//engine-client:deephaven_session_test",
   "//engine-client:duckdb_live_test",
   "//python:ruff_test",
   "//python:ty_test",
