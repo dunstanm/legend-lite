@@ -902,16 +902,24 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   3600): the server's deadline bounds the run (register `query-timeout-default-and-outside-a-server`).
 - **What to do:** size the timeout for the whole run, not for one statement.
 
-### 42. A relational mapping is checked as legend-pure checks it, and typed at the first query (the normalizer on demand, 2026-12-18; ruled by the user, register `relational-mapping-type-at-compile`, `relational-shape-refused-at-compile`, `relational-property-mapped-twice`)
+### 42. A relational mapping is checked as legend-pure checks it, and typed at the first query (the normalizer on demand, 2026-12-18; ruled by the user, register `relational-mapping-type-at-compile`, `relational-shape-refused-at-compile`, `relational-property-mapped-twice`; posted and not yet ruled, `relational-filter-join-not-from-table`)
 - **You compile** a model whose relational mapping has a mistake of shape or type.
 - **legend-engine** checks a relational mapping's names, and compiles the rest: a class-typed property mapped to a
   column, a primitive property mapped to a bare join, an enumeration property with no enumeration mapping (each a
-  warning), a property mapped twice, a column its property's type cannot be read from, a formula of another type
-  than its property, a function nothing defines.
-- **lite refuses at compile what legend-pure's compiler refuses:** the first four of those, by the mapping's shape,
-  naming the property. It compiles the rest, as legend-pure and legend-engine do.
+  warning), a property mapped twice, a class mapping's filter through a join that does not start at its table, a
+  column its property's type cannot be read from, a formula of another type than its property, a function nothing
+  defines.
+- **lite refuses at compile what legend-pure's compiler refuses:** the first five of those, by the mapping's shape,
+  naming the property or the join. A property is "mapped twice" by legend-pure's count: two lines of a primitive
+  property, or two that join one set; a property embedded and joined, or joined to two sets, compiles. It compiles
+  the rest, as legend-pure and legend-engine do.
 - **lite refuses at the first query what neither checks:** a query reading a property whose mapped value cannot be
-  its type is refused, naming the property and both types, where legend-engine answers with a value of another
-  type or fails without naming the mapping. A query that does not read the property answers.
-- **What to do:** fix the mapping the error names. A model legend-engine compiled with one of the four shapes does
+  its type is refused, naming the property, where legend-engine answers with a value of another type or fails
+  without naming the mapping. A query that does not read the property answers.
+- **A function lite does not know** is refused as not supported: in a property's formula, when a query reads the
+  property; in a filter's or a join's condition, on every query on the class. legend-engine answers a query that
+  does not navigate the join (posted, not yet ruled).
+- **A property read through a Binding** (`profile: Binding b: [DB] T.JSON`) compiles, and a query that reads it is
+  refused: lite reads through no Binding yet.
+- **What to do:** fix the mapping the error names. A model legend-engine compiled with one of the five shapes does
   not compile in lite.

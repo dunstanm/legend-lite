@@ -203,7 +203,7 @@ class MappingCheckedAsPureTest {
                     "Filter Adults(PERSON.AGE >= 18)",
                     "Filter Adults(noSuchFn(PERSON.AGE) >= 18)"),
             new Probe("t11_join_not_connected", "a join that does not touch the set's table",
-                    true, "Mapping error: the join 'Other' does not join the table 'PERSON', which its chain has reached",
+                    true, "the join 'Other' does not join the table 'PERSON', which its chain has reached",
                     "firm: [w::DB] @PersonFirm",
                     "firm: [w::DB] @Other"),
             new Probe("t12_enum_on_int_column", "an enumeration mapping of text values read from an INTEGER column",
@@ -310,7 +310,7 @@ class MappingCheckedAsPureTest {
                     "firm: [w::DB] @PersonFirm",
                     "firm[w_Person]: [w::DB] @PersonFirm"),
             new Probe("r8_second_hop_not_connected", "a second hop that does not touch the table the first lands on",
-                    true, "Mapping error: the join 'Other' does not join the table 'FIRM', which its chain has reached",
+                    true, "the join 'Other' does not join the table 'FIRM', which its chain has reached",
                     "firm: [w::DB] @PersonFirm",
                     "firm: [w::DB] @PersonFirm > [w::DB] @Other"),
             new Probe("r9_terminal_column_other_table",
@@ -515,7 +515,7 @@ class MappingCheckedAsPureTest {
                         + "    legal: [w::DB] FIRM.LEGAL\n"
                         + "  }"),
             new Probe("s5_extends_unknown", "a set extending a set the mapping does not have",
-                    true, "Class mapping for 'w::Firm' extends [nope] but no class mapping with set id 'nope'",
+                    true, "extends [nope] but no class mapping with set id 'nope' exists",
                     "  *w::Firm: Relational\n"
                         + "  {\n"
                         + "    ~mainTable [w::DB] FIRM\n"
@@ -575,7 +575,194 @@ class MappingCheckedAsPureTest {
             new Probe("f5_join_self_no_target", "a join of one table with no {target}",
                     true, "The system can only find one table in the join. Please use the '{target}' notation in",
                     "Join Other(OTHER.X = OTHER2.ID)",
-                    "Join Other(OTHER.X = OTHER.ID)"));
+                    "Join Other(OTHER.X = OTHER.ID)"),
+            // the audit of PR #336 (2026-12-18): how legend-pure counts a property's mappings (d), and where it
+            // walks a join's chain (j)
+            new Probe("d1_embedded_then_join", "a property embedded, then joined",
+                    false, null,
+                    "firm: [w::DB] @PersonFirm",
+                    "firm ( legal: [w::DB] PERSON.NAME ),\n"
+                        + "    firm: [w::DB] @PersonFirm"),
+            new Probe("d2_join_then_embedded", "a property joined, then embedded",
+                    false, null,
+                    "firm: [w::DB] @PersonFirm",
+                    "firm: [w::DB] @PersonFirm,\n"
+                        + "    firm ( legal: [w::DB] PERSON.NAME )"),
+            new Probe("d3_unrouted_then_routed", "a property joined to no named set, then to a named one",
+                    false, null,
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }\n"
+                        + "  w::Firm[f2]: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "firm: [w::DB] @PersonFirm",
+                    "firm: [w::DB] @PersonFirm,\n"
+                        + "    firm[f2]: [w::DB] @PersonFirm"),
+            new Probe("d4_routed_twice_one_set", "a property joined twice to one named set",
+                    true, "Duplicate mappings found for the property 'firm' in the mapping for class w::Person: the",
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }\n"
+                        + "  w::Firm[f2]: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "firm: [w::DB] @PersonFirm",
+                    "firm[f2]: [w::DB] @PersonFirm,\n"
+                        + "    firm[f2]: [w::DB] @PersonFirm"),
+            new Probe("d5_unrouted_then_default_id",
+                    "a property joined to no named set, then to its class's default set by name",
+                    true, "Duplicate mappings found for the property 'firm' in the mapping for class w::Person: the",
+                    "firm: [w::DB] @PersonFirm",
+                    "firm: [w::DB] @PersonFirm,\n"
+                        + "    firm[w_Firm]: [w::DB] @PersonFirm"),
+            new Probe("d6_routed_then_unrouted", "a property joined to a named set, then to no named one",
+                    false, null,
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }\n"
+                        + "  w::Firm[f2]: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "firm: [w::DB] @PersonFirm",
+                    "firm[f2]: [w::DB] @PersonFirm,\n"
+                        + "    firm: [w::DB] @PersonFirm"),
+            new Probe("d7_embedded_twice", "a property embedded twice",
+                    true, "Duplicate mappings found for the property 'firm' in the mapping for class w::Person: the",
+                    "firm: [w::DB] @PersonFirm",
+                    "firm ( legal: [w::DB] PERSON.NAME ),\n"
+                        + "    firm ( legal: [w::DB] PERSON.NAME )"),
+            new Probe("d8_extends_routes_parents_property",
+                    "a set that extends another and routes a property its parent joins",
+                    false, null,
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }\n"
+                        + "  w::Firm[f2]: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "  *w::Person: Relational",
+                    "  *w::Person[p0]: Relational",
+                    "  *w::Firm: Relational",
+                    "  w::Person[p1] extends [p0]: Relational\n"
+                        + "  {\n"
+                        + "    firm[f2]: [w::DB] @PersonFirm\n"
+                        + "  }\n"
+                        + "  *w::Firm: Relational"),
+            new Probe("d9_extends_own_line_twice",
+                    "a set that extends another and maps one of its own properties twice",
+                    true, "Duplicate mappings found for the property 'age' in the mapping for class w::Person: the",
+                    "  *w::Person: Relational",
+                    "  *w::Person[p0]: Relational",
+                    "  *w::Firm: Relational",
+                    "  w::Person[p1] extends [p0]: Relational\n"
+                        + "  {\n"
+                        + "    age: [w::DB] PERSON.AGE,\n"
+                        + "    age: [w::DB] PERSON.AGE\n"
+                        + "  }\n"
+                        + "  *w::Firm: Relational"),
+            new Probe("d10_extends_remaps_parents_property",
+                    "a set that extends another and maps a property its parent maps",
+                    false, null,
+                    "  *w::Person: Relational",
+                    "  *w::Person[p0]: Relational",
+                    "  *w::Firm: Relational",
+                    "  w::Person[p1] extends [p0]: Relational\n"
+                        + "  {\n"
+                        + "    age: [w::DB] PERSON.FIRM_ID\n"
+                        + "  }\n"
+                        + "  *w::Firm: Relational"),
+            new Probe("j1_filter_chain_not_from_table",
+                    "a class mapping's filter through a join that does not touch the set's table",
+                    true, "the join 'Other' does not join the table 'PERSON', which its chain has reached",
+                    "Filter Adults(PERSON.AGE >= 18)",
+                    "Filter Adults(PERSON.AGE >= 18)\n"
+                        + "  Filter Ys(OTHER2.Y > 0)",
+                    "~filter [w::DB] Adults",
+                    "~filter [w::DB] @Other | [w::DB] Ys"),
+            new Probe("j2_function_nav_not_from_table", "a join inside a function that does not touch the set's table",
+                    true, "the join 'Other' does not join the table 'PERSON', which its chain has reached",
+                    "name: [w::DB] PERSON.NAME,",
+                    "name: concat([w::DB] PERSON.NAME, [w::DB] @Other | OTHER2.Y),"),
+            new Probe("j3_filter_chain_connected",
+                    "a class mapping's filter through a join from the set's table (a control)",
+                    false, null,
+                    "Filter Adults(PERSON.AGE >= 18)",
+                    "Filter Adults(PERSON.AGE >= 18)\n"
+                        + "  Filter FirmF(FIRM.LEGAL = 'x')",
+                    "~filter [w::DB] Adults",
+                    "~filter [w::DB] @PersonFirm | [w::DB] FirmF"),
+            new Probe("j4_function_nav_connected", "a join inside a function from the set's table (a control)",
+                    false, null,
+                    "name: [w::DB] PERSON.NAME,",
+                    "name: concat([w::DB] PERSON.NAME, [w::DB] @PersonFirm | FIRM.LEGAL),"),
+            new Probe("j5_function_nav_second_hop_not_connected",
+                    "a chain inside a function whose second hop does not touch the table the first lands on",
+                    true, "the join 'Other' does not join the table 'FIRM', which its chain has reached",
+                    "name: [w::DB] PERSON.NAME,",
+                    "name: concat([w::DB] PERSON.NAME, [w::DB] @PersonFirm > [w::DB] @Other | OTHER2.Y),"),
+            // a ~groupBy key's chain is one legend-pure's validator does not walk: both upstreams compile it
+            new Probe("g1_groupby_nav_not_from_table",
+                    "a ~groupBy key through a join that does not touch the set's table",
+                    false, null,
+                    "    ~mainTable [w::DB] PERSON\n",
+                    "    ~groupBy([w::DB] @Other | OTHER2.Y)\n"
+                        + "    ~mainTable [w::DB] PERSON\n"),
+            new Probe("g2_groupby_nav_connected", "a ~groupBy key through a join from the set's table (a control)",
+                    false, null,
+                    "    ~mainTable [w::DB] PERSON\n",
+                    "    ~groupBy([w::DB] @PersonFirm | FIRM.LEGAL)\n"
+                        + "    ~mainTable [w::DB] PERSON\n"),
+            // a bare Boolean column is no condition either: legend-pure's grammar and legend-engine's compiler both
+            // refuse it (until 2026-12-18 lite typed the filter and compiled this one, the column being a Boolean)
+            new Probe("b1_filter_boolean_column", "a store filter that is a bare Boolean column",
+                    true, "The filter 'Adults' of the database 'w::DB' is not a condition: a filter compares,",
+                    "FIRM_ID INTEGER)",
+                    "FIRM_ID INTEGER, ACTIVE BIT)",
+                    "Filter Adults(PERSON.AGE >= 18)",
+                    "Filter Adults(PERSON.ACTIVE)"),
+            new Probe("b2_join_boolean_column", "a join whose condition is a bare Boolean column",
+                    true, "The system can only find one table in the join. Please use the '{target}' notation in",
+                    "FIRM_ID INTEGER)",
+                    "FIRM_ID INTEGER, ACTIVE BIT)",
+                    "Join PersonFirm(PERSON.FIRM_ID = FIRM.ID)",
+                    "Join PersonFirm(PERSON.ACTIVE)"));
 
     /** Where lite compiles what legend-pure refuses, as it did before the amendment: the rest of legend-pure's
      *  structure rules, to be settled as fidelity (the plan's step 3), each answer that moves brought to the user. A
@@ -672,25 +859,93 @@ class MappingCheckedAsPureTest {
     }
 
     @Test
-    @DisplayName("a function lite does not know, in the relational language, is refused as not supported at first use")
-    void anUnknownFunctionIsRefusedAsNotSupportedAtFirstUse() {
-        // in a formula: on its property
-        String formula = probe("t7_formula_unknown_fn").model();
-        assertEquals(List.of(), compileRoute(formula));
-        PureModelContext ctx = (PureModelContext) Compiler.compileModel(formula);
-        plan(ctx, "age: p|$p.age");
-        String refusal = refusal(ctx, "name: p|$p.name");
-        assertTrue(refusal.contains("property 'name' of 'w::Person' is not supported") && refusal.contains("noSuchFn"),
-                refusal);
-        // in a join's condition or a filter's: where a query reads the set, whose function writes its joins and
-        // its filter when it is built -- every query on the set, the one that does not navigate the join included
-        for (String id : List.of("t9_join_unknown_fn", "t10b_filter_unknown_fn")) {
-            String model = probe(id).model();
-            assertEquals(List.of(), compileRoute(model), id);
-            PureModelContext built = (PureModelContext) Compiler.compileModel(model);
-            refusal = refusal(built, "age: p|$p.age");
-            assertTrue(refusal.contains("the class mapping 'w::Person' of w::M is not supported")
-                    && refusal.contains("unknown function 'noSuchFn'"), id + " -> " + refusal);
+    @DisplayName("a refused property read in a filter, or through a navigation in one, is refused in the same words")
+    void aRefusedPropertyIsRefusedWhereverAQueryReadsIt() {
+        // the audit of PR #336 (2026-12-18): read inside an exists over a navigation, the refusal was the
+        // resolver's own gap message, printing the marker. Each: the firm's formula, and its refusal
+        String[][] cases = {
+            {"legal: plus([w::DB] FIRM.ID, 1)", "property 'legal' of 'w::Firm': expected String, got Integer"},
+            {"legal: noSuchFn([w::DB] FIRM.LEGAL)", "property 'legal' of 'w::Firm' is not supported"},
+        };
+        for (String[] c : cases) {
+            String model = MODEL.replace("legal: [w::DB] FIRM.LEGAL", c[0]);
+            assertEquals(List.of(), compileRoute(model), c[0]);
+            PureModelContext ctx = (PureModelContext) Compiler.compileModel(model);
+            plan(ctx, "age: p|$p.age");
+            for (String query : List.of(
+                    "|w::Firm.all()->filter(f|$f.legal == 'x')->project(~[legal: f|$f.legal])->from(w::M, w::RT)",
+                    "|w::Person.all()->filter(p|$p.firm.legal == 'x')->project(~[age: p|$p.age])->from(w::M, w::RT)",
+                    "|w::Person.all()->filter(p|$p.firm->exists(f|$f.legal == 'x'))->project(~[age: p|$p.age])"
+                        + "->from(w::M, w::RT)")) {
+                String refusal = String.valueOf(assertThrows(RuntimeException.class,
+                        () -> Compiler.query(ctx, query).plan("w::RT"), query).getMessage());
+                assertTrue(refusal.contains(c[1]), c[0] + ": " + query + " -> " + refusal);
+            }
         }
+    }
+
+    /** A property of a class read out of one value through a Binding (legend-engine's transformer; legend-pure's
+     *  grammar has no such line, so there is no verdict of its to follow). */
+    private static final String BINDING_MODEL = """
+            ###Pure
+            Class b::Person { name: String[1]; profile: b::Profile[0..1]; }
+            Class b::Profile { sector: String[0..1]; }
+            Class b::Firm { legal: String[0..1]; }
+
+            ###Relational
+            Database b::DB
+            (
+              Table PERSON (ID INTEGER PRIMARY KEY, NAME VARCHAR(200), PROFILE_JSON VARCHAR(1000), FIRM_ID INTEGER)
+              Table FIRM (ID INTEGER PRIMARY KEY, LEGAL VARCHAR(200), PROFILE_JSON VARCHAR(1000))
+              Join PersonFirm(PERSON.FIRM_ID = FIRM.ID)
+            )
+
+            ###ExternalFormat
+            Binding b::ProfileBinding
+            {
+              contentType: 'application/json';
+              modelIncludes: [ b::Profile ];
+            }
+
+            ###Mapping
+            Mapping b::M
+            (
+              *b::Person: Relational
+              {
+                ~mainTable [b::DB] PERSON
+                name: [b::DB] PERSON.NAME,
+                profile: Binding b::ProfileBinding : [b::DB] PERSON.PROFILE_JSON
+              }
+            )
+
+            ###Connection
+            RelationalDatabaseConnection b::Conn { store: b::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+
+            ###Runtime
+            Runtime b::RT { mappings: [b::M]; connections: [ b::DB: [ c0: b::Conn ] ]; }
+            """;
+
+    @Test
+    @DisplayName("a property of a class read through a Binding is no shape error: refused where a query reads it")
+    void aPropertyReadThroughABindingIsNoShapeError() {
+        // legend-engine compiles both (the probes c4 and c5 of the record); the rule that a class is mapped by a
+        // join says nothing of a value a Binding reads. lite reads through none yet (register S1): the model
+        // builds, a query that does not read the property answers, and one that reads it is refused
+        for (String value : List.of("[b::DB] PERSON.PROFILE_JSON", "[b::DB] @PersonFirm | FIRM.PROFILE_JSON")) {
+            String model = BINDING_MODEL.replace("[b::DB] PERSON.PROFILE_JSON\n", value + "\n");
+            assertEquals(List.of(), compileRoute(model), value);
+            PureModelContext ctx = (PureModelContext) Compiler.compileModel(model);
+            Compiler.query(ctx, "|b::Person.all()->project(~[name: p|$p.name])->from(b::M, b::RT)").plan("b::RT");
+            String refusal = String.valueOf(assertThrows(RuntimeException.class, () -> Compiler.query(ctx,
+                    "|b::Person.all()->project(~[sector: p|$p.profile.sector])->from(b::M, b::RT)").plan("b::RT"),
+                    value).getMessage());
+            assertTrue(refusal.contains("property 'profile' of 'b::Person': expected b::Profile, got String"),
+                    value + " -> " + refusal);
+        }
+        // the same line with no Binding is the shape error it was
+        List<String> plain = compileRoute(BINDING_MODEL.replace("Binding b::ProfileBinding : ", ""));
+        assertEquals(1, plain.size());
+        assertTrue(plain.get(0).contains("property 'profile' of 'b::Person' is of the class 'b::Profile', not a data"
+                + " type, but its mapping is not a join"), plain.get(0));
     }
 }

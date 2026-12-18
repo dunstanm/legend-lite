@@ -1367,7 +1367,7 @@ public final class NameResolver {
             case PropertyMapping.Column c -> {
                 String db = resolveName(c.database(), scope);
                 yield db.equals(c.database()) ? c
-                        : new PropertyMapping.Column(c.propertyName(), db, c.table(), c.column());
+                        : new PropertyMapping.Column(c.propertyName(), db, c.table(), c.column(), c.binding());
             }
             case PropertyMapping.EnumeratedExpression ee -> ee;
             case PropertyMapping.EnumeratedColumn ec -> {
@@ -1390,12 +1390,12 @@ public final class NameResolver {
                 yield (db.equals(jtc.database()) && joins == jtc.joins()
                         && term == jtc.terminalColumn()) ? jtc
                         : new PropertyMapping.JoinTerminalColumn(jtc.propertyName(),
-                                db, joins, nn(term), jtc.enumMappingId(), jtc.enumMapped());
+                                db, joins, nn(term), jtc.enumMappingId(), jtc.enumMapped(), jtc.binding());
             }
             case PropertyMapping.Expression e -> {
                 RelationalOperation expr = resolveRelOp(e.expression(), scope);
                 yield expr == e.expression() ? e
-                        : new PropertyMapping.Expression(e.propertyName(), nn(expr));
+                        : new PropertyMapping.Expression(e.propertyName(), nn(expr), e.binding());
             }
             case PropertyMapping.Embedded e -> {
                 List<PropertyMapping> subs = resolvePropertyMappingList(

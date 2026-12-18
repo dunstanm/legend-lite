@@ -103,13 +103,45 @@ class ExpansionOnDemandTest {
     @Test
     @DisplayName("the compile check types an M2M set's function and no relational set's, by the set's kind alone")
     void theCompileCheckTypesTheUsersPureAlone() {
+        // (the swap's texts start no element, so the reference parser reads the model above and nothing else:
+        // parser equivalence's own corpus)
         PureModelContext ctx = (PureModelContext) Compiler.compileModel(MODEL.replace(
-                "Mapping w::FirmMapping (",
-                "Mapping w::FirmMapping ( *w::Person[m2m]: Pure { ~src w::Firm name: $src.legalName }"));
+                "legalName: FIRM.LEGAL_NAME } )",
+                "legalName: FIRM.LEGAL_NAME } *w::Person[m2m]: Pure { ~src w::Firm name: $src.legalName } )"));
         List<String> typed = new java.util.ArrayList<>();
         ctx.index().orElseThrow().records().forEach(record ->
                 record.check().functions().forEach(f -> typed.add(f.qualifiedName())));
         assertEquals(List.of("w::FirmMapping$class$w::Person"), typed);
         assertEquals(Set.of(), ctx.expandedMappings());
+    }
+
+    private static List<String> compileRoute(String model) {
+        return Compiler.compileFailures(model, com.legend.compiler.spec.edition.Edition.LITE).stream()
+                .map(e -> String.valueOf(e.getMessage())).toList();
+    }
+
+    @Test
+    @DisplayName("the compile check types a clean-sheet mapping's code: the user's Pure, lifted into the model")
+    void theCompileCheckTypesACleanSheetMappingsCode() {
+        // a clean-sheet mapping has no record and no expansion: its inline functions are the user's own Pure, in
+        // the model since it was normalized, and the compile check types them as it types any function (the
+        // audit of PR #336, 2026-12-18: leaving out every mapping's functions left these typed nowhere)
+        String legacy = "( w::Person: Relational { ~mainTable [w::DB] PERSON name: PERSON.NAME } )";
+        String cleanSheet = "( *w::Person: Relational { #>{w::DB.PERSON}#->map(r | ^w::Person(name = %s)) }"
+                + " *w::Firm: Relational { #>{w::DB.FIRM}#->map(r | ^w::Firm(legalName ="
+                + " $r.LEGAL_NAME->meta::legend::lite::trustOne())) }"
+                + " w::PersonFirm: AssociationMapping { {f, p | $f.%s == $p.name} } )";
+        String model = MODEL.replace("legalName: String[1]; }",
+                "legalName: String[1]; } Association w::PersonFirm { firm: w::Firm[0..1]; staff: w::Person[*]; }");
+        String name = "$r.NAME->meta::legend::lite::trustOne()";
+        assertEquals(List.of(), compileRoute(model.replace(legacy, cleanSheet.formatted(name, "legalName"))));
+        // a column the table lacks, a value of another type than the property's, a function nobody declares; and
+        // in the association's condition a property the class lacks
+        for (String value : List.of("$r.NOPE->meta::legend::lite::trustOne()",
+                "$r.ID->meta::legend::lite::trustOne()", "$r.NAME->w::noSuchFunction()")) {
+            assertEquals(1, compileRoute(model.replace(legacy, cleanSheet.formatted(value, "legalName"))).size(),
+                    value);
+        }
+        assertEquals(1, compileRoute(model.replace(legacy, cleanSheet.formatted(name, "nope"))).size());
     }
 }

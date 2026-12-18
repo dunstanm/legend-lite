@@ -38,9 +38,13 @@
    touching its source set's table; an association mapping naming a set or a property that is not there, mapping a
    property to a column, or mapping one its class mapping maps too; an enumeration mapping's mixed source types; two
    enumeration mappings with one id; a target set of another class than the property's; two sets and no root; a main
-   table written on a set that extends another.
+   table written on a set that extends another. And a Binding's own rules, which legend-engine checks at compile and
+   lite does not (FOLLOW_PURE.md, section 7): a Binding on a primitive property, and a class its Binding does not
+   include.
 4. **Binding once:** each name resolved once, for the check and the expansion to read, with a refused set's refusal
-   landing on the property that uses it, at use.
+   landing on the property that uses it, at use. A join written as a property of its class mapping is the case step 2
+   leaves: an unknown function in its condition refuses every query on the class, where legend-engine answers one
+   that does not navigate it (register relational-mapping-type-at-compile; posted to the user 2026-12-18).
 
 Then the next costs R1 measured: the PMCD reader, phase F's integrity checks, the record itself.
 

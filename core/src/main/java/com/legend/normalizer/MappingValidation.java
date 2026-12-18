@@ -80,7 +80,7 @@ final class MappingValidation {
         for (ClassMapping cm : md.classMappings()) {
             try {
                 switch (cm) {
-                    case ClassMapping.Relational rcm -> validatePmNames(rcm, model, md);
+                    case ClassMapping.Relational rcm -> validatePmNames(rcm, model, r);
                     case ClassMapping.Pure pcm -> validateM2mRoutes(pcm, model, r);
                     case ClassMapping.Union u -> validateUnionMembers(u, r);
                     default -> { }
@@ -180,12 +180,26 @@ final class MappingValidation {
     /** Every property mapping names a property its class declares or
      * inherits (engine parity: property lookup walks generalizations), and has a shape that can hold it, as
      * legend-pure's validator checks one ({@link MappingReferences#shape}: the property's type is in hand here, so
-     * the set as written is checked in this one pass; a JSON-source set reads its class's properties, nothing else). */
+     * the set is checked in this one pass; a JSON-source set reads its class's properties, nothing else). A set that
+     * extends another holds its parent's property mappings beside its own: its own lines, as written
+     * ({@link ResolvedMapping#surface}), are the ones a property is counted in. */
     private static void validatePmNames(ClassMapping.Relational rcm,
-            ModelBuilder model, LegacyMappingDefinition md) {
+            ModelBuilder model, ResolvedMapping r) {
+        LegacyMappingDefinition md = r.raw();
         ClassDefinition cd = MissProbe.knownMiss(model.knowledge().hierarchyClass(rcm.className()));
         if (cd == null) return;
-        Map<String, PropertyMapping> seen = new HashMap<>();
+        String id = ResolvedMapping.idOf(rcm);
+        boolean shaped = rcm.sourceUrl() == null;
+        Map<String, PropertyMapping> seen = rcm.extendsSetId() == null ? new HashMap<>() : null;
+        if (shaped && seen == null) {
+            for (ClassMapping written : r.surface().classMappings()) {
+                if (written instanceof ClassMapping.Relational w && ResolvedMapping.idOf(w).equals(id)) {
+                    MappingReferences.onceEach(w.propertyMappings(), cd, rcm.className(), id, md.qualifiedName(),
+                            model);
+                    break;
+                }
+            }
+        }
         for (PropertyMapping pm : rcm.propertyMappings()) {
             if (pm instanceof PropertyMapping.LocalProperty) continue;
             com.legend.protocol.TypeExpression type = model.knowledge().propertyType(cd, pm.propertyName());
@@ -195,8 +209,8 @@ final class MappingValidation {
                       + "not declared on class '" + rcm.className() + "'; mapping="
                       + md.qualifiedName());
             }
-            if (rcm.sourceUrl() == null && type instanceof com.legend.protocol.TypeExpression.NameRef named) {
-                MappingReferences.shape(pm, named, rcm.className(), null, md.qualifiedName(), model, seen);
+            if (shaped && type instanceof com.legend.protocol.TypeExpression.NameRef named) {
+                MappingReferences.shape(pm, named, rcm.className(), id, null, md.qualifiedName(), model, seen);
             }
         }
     }

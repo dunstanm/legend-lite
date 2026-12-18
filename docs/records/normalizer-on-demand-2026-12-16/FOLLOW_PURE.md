@@ -289,7 +289,8 @@ relational set) and every place lite was already looser. The same clean model, t
   each): `t4`, `t5`, `r1`, `r3` (a property mapping whose shape cannot hold its property), `s7` (an embedded mapping
   on a primitive property), `t10`, `f2` (a filter that is not a condition; one no set reads is refused now too).
 - **Refused at compile, new** (legend-pure refuses each; lite compiled it): `t11`, `r8` (a join that does not join the
-  table its chain has reached), `s2` (a property mapped twice).
+  table its chain has reached), `s2` (a property mapped twice). Section 7 has the rest of both rules, and a bare
+  Boolean column as a filter.
 - **Compiles now, and is refused when a query first reads the property or the set** (legend-pure and legend-engine
   compile each; lite's typing refused it at compile): `t1`, `t3`, `t6`, `r4`, `r10` on the property, in the typer's
   words; `t7` on the property, `t9` and `t10b` on the set, as not supported.
@@ -301,3 +302,61 @@ relational set) and every place lite was already looser. The same clean model, t
   mapping of a property the association lacks), `a5` (a property mapped in its association mapping and its class
   mapping), `a6` (an association property mapped to a column), `s4` (two sets and no root), `s6` (a main table written
   on a set that extends another), `s8` (two enumeration mappings with one id).
+
+## 7. After the first audit of PR #336: 23 more shapes
+
+The audit (xhigh, on `89fe66d9`) failed the first build: its new rules refused mappings legend-pure compiles, and
+the compile route had stopped typing a clean-sheet mapping's code. Each rule it questioned was probed through the
+three compilers before it was changed; the files are beside the others. "lite, first build" is `89fe66d9`.
+
+| probe | the shape | legend-pure | legend-engine | lite, `main` | lite, first build | lite, this build |
+|---|---|---|---|---|---|---|
+| `d1_embedded_then_join` | a property embedded, then joined | compiles | compiles | compiles | refused | compiles |
+| `d2_join_then_embedded` | a property joined, then embedded | compiles | compiles | compiles | refused | compiles |
+| `d3_unrouted_then_routed` | a property joined to no named set, then to a named one | compiles | compiles | compiles | refused | compiles |
+| `d4_routed_twice_one_set` | a property joined twice to one named set | refused: Duplicate mappings found for the property 'firm' (targetId: f2) in the mapping for class Person… | compiles | compiles | refused | refused: Duplicate mappings found for the property 'firm' in the mapping for class w::Pe… |
+| `d5_unrouted_then_default_id` | a property joined to no named set, then to its class's default set by name | refused: Duplicate mappings found for the property 'firm' (targetId: w_Firm) in the mapping for class Pe… | compiles | compiles | refused | refused: Duplicate mappings found for the property 'firm' in the mapping for class w::Pe… |
+| `d6_routed_then_unrouted` | a property joined to a named set, then to no named one | compiles | compiles | compiles | compiles | compiles |
+| `d7_embedded_twice` | a property embedded twice | refused: Duplicate mappings found for the property 'firm' (targetId: w_Person_firm) in the mapping for c… | compiles | compiles | refused | refused: Duplicate mappings found for the property 'firm' in the mapping for class w::Pe… |
+| `d8_extends_routes_parents_property` | a set that extends another and routes a property its parent joins | compiles | compiles | compiles | refused | compiles |
+| `d9_extends_own_line_twice` | a set that extends another and maps one of its own properties twice | refused: Duplicate mappings found for the property 'age' (targetId: ?) in the mapping for class Person,… | compiles | compiles | compiles | refused: Duplicate mappings found for the property 'age' in the mapping for class w::Per… |
+| `d10_extends_remaps_parents_property` | a set that extends another and maps a property its parent maps | compiles | compiles | compiles | compiles | compiles |
+| `j1_filter_chain_not_from_table` | a class mapping's filter through a join that does not touch the set's table | refused: Mapping error: the join [DB]@Other does not contain the source table [DB]PERSON | compiles | compiles | refused | refused: Mapping error: the join 'Other' does not join the table 'PERSON', which its cha… |
+| `j2_function_nav_not_from_table` | a join inside a function that does not touch the set's table | refused: Mapping error: the join [DB]@Other does not contain the source table [DB]PERSON | refused: Mapping error: the join Other does not contain the source table PERSON | compiles | refused | refused: Mapping error: the join 'Other' does not join the table 'PERSON', which its cha… |
+| `j3_filter_chain_connected` | a class mapping's filter through a join from the set's table (a control) | compiles | compiles | compiles | compiles | compiles |
+| `j4_function_nav_connected` | a join inside a function from the set's table (a control) | compiles | compiles | compiles | compiles | compiles |
+| `j5_function_nav_second_hop_not_connected` | a chain inside a function whose second hop does not touch the table the first lands on | refused: Mapping error: the join [DB]@Other does not contain the source table [DB]FIRM | refused: Mapping error: the join Other does not contain the source table FIRM | compiles | refused | refused: Mapping error: the join 'Other' does not join the table 'FIRM', which its chain… |
+| `g1_groupby_nav_not_from_table` | a ~groupBy key through a join that does not touch the set's table | compiles | compiles | compiles | refused | compiles |
+| `g2_groupby_nav_connected` | a ~groupBy key through a join from the set's table (a control) | compiles | compiles | compiles | compiles | compiles |
+| `b1_filter_boolean_column` | a store filter that is a bare Boolean column | refused: expected: one of {'is null', 'is not null', '<>', '=', '!=', '<', '<=', '>', '>='} found: ')' | refused: Error in 'w::DB': class org.finos.legend.pure.generated.Root_meta_relational_me… | compiles | refused | refused: The filter 'Adults' of the database 'w::DB' is not a condition: a filter compar… |
+| `b2_join_boolean_column` | a join whose condition is a bare Boolean column | refused: expected: one of {'is null', 'is not null', '<>', '=', '!=', '<', '<=', '>', '>='} found: ')' | refused: Error in 'w::DB': class org.finos.legend.pure.generated.Root_meta_relational_me… | refused | refused | refused: The system can only find one table in the join. Please use the '{target}' notat… |
+| `c4_binding_column` | a property of a class read from a column through a Binding | no such grammar | compiles | refused | refused | compiles |
+| `c5_binding_join_column` | a property of a class read from a column after a join through a Binding | no such grammar | compiles | refused | refused | compiles |
+| `c6_binding_on_primitive` | a primitive property read through a Binding | no such grammar | refused: Binding transformer can be used with complex properties only. Property 'name' r… | compiles | compiles | compiles |
+| `c7_binding_class_not_in_binding` | a property of a class read through a Binding that does not include the class | no such grammar | refused: Class: w::Profile should be included in modelUnit for binding: w::PB | refused | refused | compiles |
+
+What the probes settled:
+
+- **A property mapped twice (`d`).** legend-pure counts a property's lines in one set or embedded mapping, each
+  routed to a set: the one written, else its class's default, and an embedded mapping to its own. A second line is
+  refused when the line before it routes to no set (a data type's) or to the same one. The first build compared only
+  written routes, over a set already holding its parent's lines, so it refused `d1`, `d2`, `d3` and `d8` (and
+  legend-engine's own `milestoningMapWithEmbeddedDuplicateProperty` and `testSubtypeMapping`: twelve new load walls in
+  the manifest-world census) and compiled `d9`. This build answers all ten as legend-pure does.
+- **A join that does not start at the table its chain has reached (`j`, `g`).** legend-pure refuses it in a property
+  mapping, inside a function and in a class mapping's `~filter`, and compiles it in a `~groupBy` key. The first build
+  refused `g1`; this one compiles it. legend-engine compiles the `~filter` (`j1`): the one place lite, following
+  legend-pure, differs from it (register relational-filter-join-not-from-table, posted, not yet ruled).
+- **A bare Boolean column as a filter (`b1`).** Both upstreams refuse it; `main` typed it and compiled it, its type
+  being Boolean. This build refuses it with every other filter that is not a condition. An answer that moves, not
+  in the list the user approved: posted.
+- **A value read through a Binding (`c`).** legend-engine's alone. lite's model dropped the Binding, so the first
+  build's rule that a class is mapped by a join refused legend-engine's own shape, and with it the whole stress
+  model (six CI targets). The property mapping now carries its Binding and has no such rule. lite reads through no
+  Binding: `main` refused the property when the model was compiled, by typing; this build refuses it where a query
+  reads it, in the same words. legend-engine also checks the Binding against its property at compile (`c6`, `c7`);
+  lite does not, as on `main`: fidelity (step 3).
+- **A clean-sheet mapping's code** has no record and no expansion: its functions are the user's Pure, in the model.
+  The first build left every mapping's functions out of the compile route and so typed these nowhere (seven broken
+  clean-sheet mappings compiled). This build leaves out only the functions an expansion writes
+  (`ExpansionOnDemandTest.theCompileCheckTypesACleanSheetMappingsCode`).

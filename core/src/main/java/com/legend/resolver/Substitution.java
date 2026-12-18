@@ -2172,6 +2172,8 @@ final class Substitution {
                                 + " not β-reduce and cannot lower to"
                                 + " SQL (H2 vocabulary)");
             }
+            // a property its mapping's typing refused, read here: the refusal, in its own words
+            case com.legend.compiler.spec.typed.TypedRefusal refused -> throw refused.atUse();
             default -> {
                 String shape = String.valueOf(n);
                 throw new NotImplementedException(

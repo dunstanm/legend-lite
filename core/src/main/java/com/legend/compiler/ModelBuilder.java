@@ -951,6 +951,13 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         return Collections.unmodifiableCollection(records.values());
     }
 
+    /** Whether {@code mappingFqn}'s functions are an expansion's: a legacy mapping's, written at the first lookup
+     *  that needs them. A clean-sheet mapping has no expansion: its functions are the user's own code, lifted into
+     *  the model where it is normalized. */
+    public boolean expandsOnDemand(String mappingFqn) {
+        return records.containsKey(mappingFqn);
+    }
+
     /** Run every waiting expansion now, in element order (a listing of every mapping or function, the compile
      *  route's check of every body). A gap of lite's that keeps a whole mapping from expanding is recorded, raised
      *  again when the mapping is used, and fails nothing here; any other failure is thrown, the first in element
