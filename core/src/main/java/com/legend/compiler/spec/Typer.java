@@ -223,18 +223,18 @@ final class Typer {
      *  for its body (P4, 2026-12-02). */
     private final com.legend.compiler.spec.edition.Editions editions;
 
-    /** How many properties this typer has refused in relational set functions' constructors
-     *  ({@code typed.TypedRefusal}, written by {@code NewChecker}). A function's compile reads it before and after
-     *  its body is typed, so a body that holds none is never walked for them (the timings of 2026-12-18: two walks
-     *  of every set's function cost lite's own check 3 to 6% in the browser's module). */
-    private int refusedProperties;
+    /** The properties this typer has refused in relational set functions' constructors, as it wrote each
+     *  ({@code typed.TypedRefusal}, by {@code NewChecker}). A function's compile counts them before and after its
+     *  body is typed, so a body that holds none is never walked for them (the timings of 2026-12-18: two walks of
+     *  every set's function cost lite's own check 3 to 6% in the browser's module). */
+    private final List<com.legend.compiler.spec.typed.TypedRefusal> refusedProperties = new ArrayList<>();
 
-    void propertyRefused() {
-        refusedProperties++;
+    void propertyRefused(com.legend.compiler.spec.typed.TypedRefusal refusal) {
+        refusedProperties.add(refusal);
     }
 
     int refusedProperties() {
-        return refusedProperties;
+        return refusedProperties.size();
     }
 
     /** The edition of the code being typed now: whose meaning it is written for, read only through

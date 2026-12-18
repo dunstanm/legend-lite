@@ -2193,9 +2193,10 @@ public final class MappingNormalizer {
         if (first == null || !MappingReferences.valueLine(pm) || !valuedBefore(lines, pm)) {
             return;
         }
-        ClassDefinition owner = MissProbe.knownMiss(model.knowledge().hierarchyClass(ownerClassFqn));
-        ClassDefinition.PropertyDefinition prop = owner == null ? null
-                : model.knowledge().propertyDef(owner, cf.name());
+        // the constructor's class and the property are the record's: it refused a line of either that is not there
+        ClassDefinition owner = model.knowledge().hierarchyClass(ownerClassFqn).orElseThrow(
+                () -> MappingReferences.missedByRecord("no class '" + ownerClassFqn + "' for its set's constructor"));
+        ClassDefinition.PropertyDefinition prop = model.knowledge().propertyDef(owner, cf.name());
         Integer upper = prop != null && prop.multiplicity() instanceof Multiplicity.Concrete c
                 ? c.upperBound() : null;
         if (upper == null || upper > 1) {
