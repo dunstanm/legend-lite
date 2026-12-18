@@ -179,15 +179,28 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   is still before the user.
 - **The user, 2026-12-18, of the Kafka connection's register row** (kafka-connection: the type never had one on the
   branch): "1 yes". The connections' unit lands on it.
-- **Still before the user:** the corpus before the market demo, with its two new failing services; a user's own
-  function named as one of lite's invented names (`ema` among them, ten more on `main` already) can be taken by
-  lite's (PR #337's review; the fix is small, in the name resolver, and needs its own design); from the lakehouse's
-  review (PR #341),
-  five existing grid and chart tests whose expected texts move with the tab's machinery, a seventh document of the
-  branch with the standing-documents note that names it, the `ingest-column-types` row, which cites no ruling, a
-  `Snapshot` read into an appended table emptying it first (the ruling's table is a keyed dataset's; the branch
-  appended), and a third review round for what these answers change; and phase 2's two questions above. The two CodeQL
-  alerts at `query/src/ui/dom.ts` are closed (PR #340, merged 2026-12-18: the builder appends by `ParentNode.append`).
+- **The user, 2026-12-18, of the lakehouse's review** (PR #341; each answer to a numbered question, the question in
+  brackets): "2 yes" (five existing grid and chart tests whose expected refusal texts, and one fixture, move with
+  the tab's machinery; no query's answer changes); "3 yes" (a seventh document of the branch lands,
+  `docs/DEEPHAVEN_TRADER_DEMOS_2026_10_24.md`, which the chart and grid code cites); "4 yes" (the
+  `ingest-column-types` row, which cited no ruling: confirmed, and recorded in the row).
+- **The user, 2026-12-18, of a snapshot read into a table** (asked of an appended table, which the branch appended
+  to and the cut empties first): "snapshot should update all the open rows to closed and then insert new to keep
+  history similar to type 2 dimensions, if thats not easy we can do as follow up". It is the history tier's landing,
+  which the deployment design's §5 has for a keyed dataset ("every open row closed, the whole snapshot inserted as a
+  new batch"), and the user's words now give it to an appended table too. It is not built: a dataset that keeps
+  versions is refused by name on a live target, an appended table has no version columns to close, and every reader
+  of such a table needs the open-version filter. So it is a follow-up, built with the history tier
+  (`docs/DEPLOYMENT_DESIGN_2026_11_14.md` §5's history column; §15: the lake and history last, a phase of their
+  own). Until then a snapshot on a live target replaces the table (the ruling of 2026-11-15), an appended one
+  emptied first, as this unit lands it.
+- **The user, 2026-12-18, of the order and of ema's name:** "7 - yes" (the corpus lands before the market demo, with
+  its two failing services, `TF_TradeScalars` and `TF_PrintScalars`, which land failing and are fixed with `main`'s
+  four of the same `substring` cause); "6 - fix" (a user's own function named as one of lite's invented names, `ema`
+  among them and ten more on `main` already, can be taken by lite's: fixed first, in its own small pull request with
+  its design, then ema lands).
+- **Still before the user:** phase 2's and phase 3's questions (their designs). The two CodeQL alerts at
+  `query/src/ui/dom.ts` are closed (PR #340, merged 2026-12-18: the builder appends by `ParentNode.append`).
 - **Not started:** phase 2's packages on `main` (the statement's request is built on the branch), phases 3 to 5.
 
 ## 7. Where the work comes back to the user
