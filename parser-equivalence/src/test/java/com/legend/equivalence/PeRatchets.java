@@ -53,6 +53,15 @@ public final class PeRatchets {
                     + " src/test/java/com/legend/server/PureV1ApiTest.java 0 -> 1 (OwnDialectCensusTest's extension host);"
                     + " src/test/java/com/legend/planner/SourceConnectionsInARuntimeTest.java 0 -> 1 (PR #339's audit:"
                     + " a runtime binding a Kafka connection beside a database; an extension host too)",
+            "the lakehouse's test files' rejections, new on main (2026-12-18, phase 1 of"
+                    + " docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md; on claude/deephaven-3-browser since 2026-10-29), each"
+                    + " lite's own declared grammar that legend-engine refuses, kept on the user's word"
+                    + " (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse):"
+                    + " DataProductTest.java 0 -> 1 (###DataProduct, register data-product-shape);"
+                    + " LakehouseIngestTest.java 0 -> 2,"
+                    + " src/test/java/com/legend/planner/DeploymentPlannerTest.java 0 -> 2, DuckDbIngestPlansTest.java"
+                    + " 0 -> 1 and IngestTopicsTest.java 0 -> 1 (###Lakehouse ingests, a Deployment, lite's own Kafka,"
+                    + " Files and Simulated connections; OwnDialectCensusTest's extension hosts)",
             "own_corpus.rejected:src/test/java/com/legend/integration/TsEwmaFormsTest.java 0 -> 1 (2026-12-11, PR #247, a"
                     + " new test file): its model template, whose connection is a %s the test fills per database, which"
                     + " the reference parser cannot read, as TsDocumentsTest's; its store matches (own_corpus.matched 1)",

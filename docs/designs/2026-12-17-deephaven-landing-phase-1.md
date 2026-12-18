@@ -47,11 +47,11 @@ independent audit. The units, in landing order:
 6. **The market demo:** the trading desk as an example of DataCube's, its market simulated in the tab and landed in
    the tab's DuckDB by the model's own ingests and deployment.
 
-**The order of units 5 and 6 is not ruled yet.** The plan's ruling 3 says the corpus lands alone and last. The market
-demo's model reads the corpus's trading model, so this page proposes the corpus fifth and the demo sixth, and the
-corpus's two new failing services (`TF_TradeScalars`, `TF_PrintScalars`) landing as they are. Both are before the user
-(asked 2026-12-18); neither unit is opened for landing until the user answers, and the sign-off above does not cover
-them.
+**The order of units 5 and 6** (ruled by the user, 2026-12-18: "7 - yes", asked: "Corpus before the demo, with two
+failing services", its order and its failures as this paragraph has them, "Recommended: yes to both."). The plan's
+ruling 3 said the corpus lands alone and last. The market demo's model reads the corpus's trading model, so the corpus
+is fifth and the demo sixth, and the corpus's two new failing services (`TF_TradeScalars`, `TF_PrintScalars`) land as
+they are, to be fixed with `main`'s four of the same `substring` cause.
 
 A pull's `schedule=` stays as the declaration that makes an ingest a pull; nothing runs a schedule, and a deployment
 that would have to land one refuses it by name (the plan's section 6, first item).

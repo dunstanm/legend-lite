@@ -2,6 +2,7 @@
 # own_corpus.matched split by test file (2026-12-09, the contribution-friction fixes; the user, of a loose floor in its place: "I really don't like the loosening of the guard"): own_corpus.matched:<file> and own_corpus.rejected:<file>, each exact, one line a file with a blank line between, so two changes to different test files rarely meet; a bad move needs a dated line here naming the file
 # own_corpus.rejected:src/test/java/com/legend/platform/ComparisonProvenanceTest.java 0 -> 1 (2026-12-10, heavy failures A1's follow-up): its model of functions generic over relations, lite's own grammar (legend-engine refuses a function's type parameters; S112), declared an extension host (OwnDialectCensusTest); the file's other 7 elements still match
 # the lakehouse's connections' test files' rejections, new on main (2026-12-18, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md; on claude/deephaven-3-browser since 2026-12-10), each lite's own Kafka connection, which legend-engine refuses ("Unknown database type 'Kafka'"), kept on the user's word (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse): KafkaConnectionTest.java 0 -> 1; src/test/java/com/legend/server/PureV1ApiTest.java 0 -> 1 (OwnDialectCensusTest's extension host); src/test/java/com/legend/planner/SourceConnectionsInARuntimeTest.java 0 -> 1 (PR #339's audit: a runtime binding a Kafka connection beside a database; an extension host too)
+# the lakehouse's test files' rejections, new on main (2026-12-18, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md; on claude/deephaven-3-browser since 2026-10-29), each lite's own declared grammar that legend-engine refuses, kept on the user's word (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse): DataProductTest.java 0 -> 1 (###DataProduct, register data-product-shape); LakehouseIngestTest.java 0 -> 2, src/test/java/com/legend/planner/DeploymentPlannerTest.java 0 -> 2, DuckDbIngestPlansTest.java 0 -> 1 and IngestTopicsTest.java 0 -> 1 (###Lakehouse ingests, a Deployment, lite's own Kafka, Files and Simulated connections; OwnDialectCensusTest's extension hosts)
 # own_corpus.rejected:src/test/java/com/legend/integration/TsEwmaFormsTest.java 0 -> 1 (2026-12-11, PR #247, a new test file): its model template, whose connection is a %s the test fills per database, which the reference parser cannot read, as TsDocumentsTest's; its store matches (own_corpus.matched 1)
 # own_corpus.rejected:src/test/java/com/legend/sql/dialect/NarrowedStarReadsTest.java 0 -> 3 (2026-12-12, PR #249, a new test file): its model is joined from pieces around each case's column names and connection, so the reference parser reads three fragments, never the model; it has no other element
 # own_corpus.rejected:src/test/java/com/legend/integration/LetSharingTest.java 0 -> 1 (2026-12-12, PR #250, a new test file): its function generic over relations, lite's own grammar (legend-engine refuses a function's type parameters; S112), as ComparisonProvenanceTest's; its other models match
@@ -393,6 +394,8 @@ own_corpus.matched:src/test/java/com/legend/planner/CrossStoreGuardTest.java	9
 own_corpus.matched:src/test/java/com/legend/planner/DataSourcesDeliveryTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/planner/DateTimeFractionTest.java	4
+
+own_corpus.matched:src/test/java/com/legend/planner/DeploymentPlannerTest.java	1
 
 own_corpus.matched:src/test/java/com/legend/planner/DuckDbHostFileLoadTest.java	1
 
@@ -818,11 +821,15 @@ own_corpus.rejected:src/test/java/com/legend/normalizer/ModelNormalizerTest.java
 
 own_corpus.rejected:src/test/java/com/legend/parser/CleanSheetProtocolShapeTest.java	6
 
+own_corpus.rejected:src/test/java/com/legend/parser/DataProductTest.java	1
+
 own_corpus.rejected:src/test/java/com/legend/parser/DocumentationTest.java	3
 
 own_corpus.rejected:src/test/java/com/legend/parser/ElementParserTest.java	61
 
 own_corpus.rejected:src/test/java/com/legend/parser/KafkaConnectionTest.java	1
+
+own_corpus.rejected:src/test/java/com/legend/parser/LakehouseIngestTest.java	2
 
 own_corpus.rejected:src/test/java/com/legend/parser/SectionGrammarRegistryTest.java	2
 
@@ -831,6 +838,12 @@ own_corpus.rejected:src/test/java/com/legend/parser/SpecParserTest.java	1
 own_corpus.rejected:src/test/java/com/legend/planner/DataSourcesDeliveryTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/planner/DateTimeFractionTest.java	1
+
+own_corpus.rejected:src/test/java/com/legend/planner/DeploymentPlannerTest.java	2
+
+own_corpus.rejected:src/test/java/com/legend/planner/DuckDbIngestPlansTest.java	1
+
+own_corpus.rejected:src/test/java/com/legend/planner/IngestTopicsTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/planner/IsNumericProbeTest.java	1
 
