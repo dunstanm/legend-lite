@@ -1394,6 +1394,20 @@ describe('the page loads ECharts only when a chart draws', () => {
     assert.equal(chunksOf().filter((f) => holds(f, 'src/ui/layout-picker.ts')).length, 1, 'one chunk holds the layout picker');
   });
 
+  // (2026-12-18, Deephaven's landing, phase 3, unit 2, docs/designs/2026-12-18-deephaven-landing-phase-3.md: "fetched
+  // as a chunk of its own when a model names a server", held here; the routing that fetches it, src/runtime-engines.ts,
+  // is itself a chunk fetched with a page's first model)
+  it('the Deephaven grids\' code and the engine under it are fetched when a model names a Deephaven server, not at startup', () => {
+    const deephaven = (m: string): boolean => m.endsWith('/datacube/src/deephaven-grids.ts')
+      || /\/engine-client\/src\/(doors\/)?deephaven[^/]*\.ts$/.test(m);
+    const held = chunksOf().filter((f) => PAGE.get(f)!.modules.some(deephaven));
+    assert.ok(held.length > 0, 'a chunk of the page holds the Deephaven grids\' code');
+    assert.ok([...PAGE.get(join(DEMO, 'bundle.js'))!.modules].every((m) => !deephaven(m)), 'the bundle holds no Deephaven code');
+    const first = new Set(startup());
+    assert.deepEqual(held.filter((f) => first.has(f)), [], 'no file the page loads at startup holds Deephaven code');
+    for (const f of startup()) assert.ok(!holds(f, 'src/runtime-engines.ts'), `${f} carries the routing`);
+  });
+
   it(`the first chart fetches at most ${CHART_BUDGET.toLocaleString()} bytes more, gzipped: ECharts and the drawing`, () => {
     // what a chart adds to the page, beside the grid's own budget (docs/DATACUBE_CHARTS_DESIGN_2026_10_09.md §5)
     // ECharts' chunks and the drawing's that a first chart fetches (firstChart): a chunk only batch 3's kinds and the

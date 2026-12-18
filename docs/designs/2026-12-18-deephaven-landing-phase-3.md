@@ -52,12 +52,19 @@ its own is routed here when that server lands"), and live grids and charts run o
 2. **DataCube on it** (`datacube`): a runtime whose connection is a Deephaven server runs its grids there
    (`runtime-connections.ts`, `runtime-engines.ts`, `deephaven-grids.ts`, fetched as a chunk of its own when a model
    names a server), its grids' windows and live results; and the trading desk's data space gains its Deephaven
-   context beside the tab's, so Run on offers it. Proof: DataCube's own tests of the routing, no server; and on the
+   context beside the tab's, so Run on offers it: the server's two connections, a runtime and the context, and
+   nothing that loads (the desk's Kafka connection, its drop of positions and its deployment to the server are
+   phase 4's). Each grid's queries read their base as written. That is a trim, not a redesign (found while porting,
+   2026-12-18): on the line the base kept on the server is itself interim (`server-base.ts` makes none there: "every
+   query reads its base as written -- no base on the server"), so a grid without it answers as the line's does, for
+   one grid, for several over one base (each its own reader of the one session) and for a followed result; what is
+   left for phase 5 with it is the bases' bookkeeping (the counts a test reads, the warming of a base ahead of a
+   grid). Proof: DataCube's own tests of the routing, no server; and on the
    real server, the corpus test's second half: the desk's 23 screens each answering what DuckDB answers to the same
    call, their tables put on the server by the test's own start script (loading data by the product is phase 4). That
    half sends each screen's plan with the session, as the corpus does: it does not go through `deephaven-grids.ts` or
-   the engine (question 4 below). It is stacked on the market demo's unit (phase 1), whose model the desk's screens
-   read.
+   the engine; one check of `//datacube:deephaven_test`, written for this unit, does (question 4 below). It is
+   stacked on the market demo's unit (phase 1), whose model the desk's screens read.
 
 **Refused by name until its phase:** a deployment to a Deephaven server and everything that loads one (phase 4); a
 grid's base kept once on the server (phase 5: a grid reads its base inline).
@@ -74,9 +81,14 @@ grid's base kept once on the server (phase 5: a grid reads its base inline).
 
 - Each unit's pull request: `gates green`, and the checks its commit message names.
 - The night's `deephaven` lane, on Linux x86-64: the corpus (phase 2), `//datacube:deephaven_test` (unit 1, with its
-  three checks of the engine), the desk's 23 screens against DuckDB (unit 2).
-- The pages' download budgets, measured in unit 2: the Deephaven grids' code is a chunk fetched only when a model
-  names a server; what the first page grows by is reported before any budget moves.
+  three checks of the engine; unit 2, with its one check of a grid routed by its connection), the desk's 23 screens
+  against DuckDB (unit 2).
+- The pages' download budgets, measured in unit 2 (2026-12-18, Linux x86-64): the Deephaven grids' code and the
+  engine under it are a chunk of their own, 12,512 bytes gzipped, fetched only when a model names a server
+  (`datacube/test/bundle-budget.test.ts` holds that); the routing's chunk, fetched with a page's first model, goes
+  from 1,569 to 2,125. The grid page's first download still grows, 451,628 to 452,060 bytes gzipped (+432), which is
+  360 over its budget of 451,700; the engine page's (435,096) and the notebook's module (464,154) do not move. No
+  budget is moved by the unit: question 5.
 
 ## Before the user
 
@@ -95,7 +107,29 @@ grid's base kept once on the server (phase 5: a grid reads its base inline).
    test's two halves send plans with the session. Unit 1 closes the engine's part of the gap with three checks of its
    own. Recommended: unit 2 adds one real-server check of a grid on a Deephaven runtime to the same test (a grid's
    host routed by its connection, its view followed), written new, so the routing is not on `main` unproven until
-   phase 4.
+   phase 4. Unit 2 has it (2026-12-18): a grid whose runtime names the server, routed by `RuntimeEngines`, read once,
+   then followed, a window of it read, and told its table's changes.
+5. **The grid page's download budget would have to rise by 360 bytes** (451,700, set 72 bytes above what `main`'s
+   page measures; with unit 2 the page measures 452,060). The Deephaven code itself is not in the first page. Of the
+   432 bytes: about 280 are the bundler's (one small module the first page already loads, the warehouse session's
+   end, is now written as a file of its own, because the new chunk shares its neighbours and not it: no new code);
+   about 80 are the page's own new lines (the key vault read from the page's configuration, the planner's module
+   handed to the routing, the fetch of the grids' chunk); about 70 are helpers of two shared modules that only the
+   Deephaven chunk calls, kept in the files the first page already loads. Nothing honest takes 360 off: the line's
+   own saving at its tip, removing the by-name refusal of a statement sent as text that phase 2 keeps, is 136.
+   Recommended: raise the grid page's budget to 452,100 with a dated note (the line's own figure for the same page).
+   The unit's pull request waits for this.
+6. **Until phase 4 the desk's Deephaven context reads only a server that already holds the desk's tables.** Run on
+   offers "Deephaven (localhost:10000)" beside the tab's context from unit 2 on, and nothing of lite's loads that
+   server before phase 4 (the test's own start script does, for the proof). A page whose configuration names no key
+   for it is refused by name; a server without the tables answers with the server's own refusal. Recommended: land it
+   so, as the plan's phase 3 has it; the alternative is to hold the context back until phase 4 and prove the routing
+   with the test's own model alone.
+7. **The desk's screens bring one tolerance to `main`.** The second half of the corpus test holds each of the 23
+   screens to DuckDB's answer as the corpus's judge compares it, but one column of one (`stock(0.1)`'s `ema`, a
+   float's moving average), held to its last digits (within 1e-13 of the value) and counted as known (1 on the real
+   server, 2026-12-18): the user's ruling of 2026-12-11 on the line ("Register row is good if small deviation"; the
+   register's row for ema). Recommended: it stands on `main` as ruled.
 
 ## Tier and landing
 

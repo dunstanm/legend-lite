@@ -6,9 +6,11 @@
 // against the test's expectation, as the stress suites judge DuckDB's and H2's. The count of passes is held to its
 // floor.
 //
-// The trading desk's screens over the same tables, each against DuckDB's answer to the same call, are the second half
-// of this lane on the Deephaven branch (claude/deephaven-3-browser): they need the desk's data space on a Deephaven
-// context, which is phase 3 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md.
+// THEN THE TRADING DESK'S SCREENS (2026-10-27; on `main` since 2026-12-18, phase 3's unit 2 of
+// docs/designs/2026-12-18-deephaven-landing-phase-3.md): a server of their own holding the corpus's tables with the
+// desk's rows added (desk-tables.json; test/deephaven/desk-rows.csv), each screen's plan on Deephaven sent as the
+// corpus's are, its expectation what DuckDB answers to the same call over the same rows (desk-cases.json) -- every one
+// held to passing.
 
 // first: points Playwright at the Chromium Bazel fetched
 import '../../../tools/browser/pinned-chromium.mjs';
@@ -139,5 +141,16 @@ if (corpus === null) {
 } else {
   console.log(`ok   ${corpus.pass} of ${corpus.tests} corpus tests answer on Deephaven as the oracle does (the floor ${FLOOR}); `
     + `${corpus.fail} do not, ${corpus.without} have no plan on it`);
+}
+const deskOut = join(outputs, 'desk');
+const desk = await pass('the desk', runfileNamed('CASES', 'desk-cases.json'), runfileNamed('CASES', 'desk-tables.json'), deskOut);
+if (desk === null) {
+  failed = true;
+} else if (desk.pass !== desk.tests) {
+  console.log(`FAIL ${desk.tests - desk.pass} of the desk's ${desk.tests} screens answer otherwise on Deephaven than on DuckDB:`);
+  for (const line of readFileSync(join(deskOut, 'deephaven-fail.txt'), 'utf8').split('\n').filter(Boolean)) console.log(`     ${line.slice(0, 400)}`);
+  failed = true;
+} else {
+  console.log(`ok   every one of the desk's ${desk.tests} screens answers on Deephaven what DuckDB answers to the same call${desk.known ? ` (${desk.known} an EMA's last digits apart: plan D16)` : ''}`);
 }
 process.exit(failed ? 1 : 0);

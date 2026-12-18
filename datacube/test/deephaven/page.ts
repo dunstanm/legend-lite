@@ -10,6 +10,9 @@
 // library the seeding uses is loaded by its door (doors/deephaven-api.ts: the one place lite loads it), where the line
 // loaded it here a second time; and three checks at the end drive the engine a page is handed (deephaven-engine.ts,
 // through doors/deephaven.ts), whose real-server proof on the line was the risk demo's pages, which land later.
+// Since phase 3's unit 2, the same day, one more, written new: a grid on a Deephaven runtime as DataCube routes it
+// (src/runtime-engines.ts, src/deephaven-grids.ts) -- on the line every real-server test of that code starts the
+// risk demo or the desk's loader, which are the landing's phase 4.
 
 import { DeephavenSession, type DeephavenServer } from '../../../engine-client/src/deephaven.ts';
 import { LiveClient, type Followed, type FollowedRows } from '../../../engine-client/src/deephaven-live.ts';
@@ -23,6 +26,9 @@ import { openServerLog } from '../../demo/deephaven/server-log.ts';
 // @ts-ignore the module's runtime, served beside the page from //wasm:planner
 import { load } from './wasm-gc-module-runtime.js';
 import { unplanned } from '../../../engine-client/test/unplanned.ts';
+import { LitePlanner } from '../../src/lite-planner.ts';
+import { RuntimeEngines } from '../../src/runtime-engines.ts';
+import type { CubeSnapshot } from '../../src/snapshot.ts';
 
 /** The part of Deephaven's JS library the seeding uses: a console session of the test server's. */
 interface SeedingClient {
@@ -471,7 +477,6 @@ try {
   const exports = teavm.exports as {
     queryParseOrError(request: string): string;
     queryPlanOrError(request: string): string;
-    deephavenOrError(op: string, args: string): string;
   };
   /** A query's text planned by the module, as lite's API v1 plans one (query/parse, then query/plan): its answer's
    *  statement and columns, as DataCube's planner reads a grid's plan (lite-planner.ts readPlan); a refusal thrown. */
@@ -712,6 +717,67 @@ try {
     return JSON.stringify(got) === JSON.stringify([6, 0, [1, 2], 4, [5, 6]]) ? null : `answered ${JSON.stringify(got)}`;
   });
   await engine.close();
+  // A GRID ON A DEEPHAVEN RUNTIME, AS DATACUBE ROUTES IT (written new for `main`, 2026-12-18, the landing's phase 3,
+  // unit 2): the model's elements read as the page reads them, its runtime found to run on the server its connection
+  // names (runtime-connections.ts `engineOf`), the grids' code fetched (runtime-engines.ts), the server signed in to
+  // with the vault's key when the grid first reads (deephaven-grids.ts) -- then the grid's own runner and rows, as the
+  // app holds them (services.ts LiveGrid): a view read, followed, read again from its live rows, and told its changes
+  await check('a grid whose runtime names the server runs there: routed by its connection, read, followed, told its changes', async () => {
+    // DataCube's planner over the test's model, its module in this thread (the page's own, a worker's in the app)
+    const lite = new LitePlanner({ model, runtime: 'risk::RT', assetBaseUrl: './', cache: false });
+    const engines = new RuntimeEngines({
+      module: lite, vault: { 'deephaven.psk': config.psk }, served: new Map(),
+      deephaven: () => import('../../src/deephaven-grids.ts'),
+    });
+    const routed = (await engines.read(await lite.modelElements(model)))(model, 'risk::RT');
+    // the grids' code hangs its harness's counts where this page hangs its verdict (deephaven-grids.ts, for the
+    // app's harness): taken, and the verdict put back before anything awaits
+    const harness = (window as unknown as { __deephaven: { counts(): Promise<{ fetched: number; live: number; following: number }> } }).__deephaven;
+    (window as unknown as { __deephaven: typeof verdict }).__deephaven = verdict;
+    if (routed?.runner === undefined || routed.live === undefined) return 'the runtime was not routed to its server';
+    const at = (epoch: number): CubeSnapshot => ({ epoch }) as CubeSnapshot;
+    const grid = routed.live();
+    try {
+      // told each change of what it follows, as the app's grid is (the app runs the grid again at each: CubeApp.tick)
+      let ticks = 0;
+      let refreshed = 0;
+      grid.rows.onChange({ tick: () => { ticks++; return undefined; }, refresh: () => { refreshed++; } });
+      const k = KNOWN[0]!;
+      const query = await lite.parse(`|${k.query}`);
+      const fetched = rowsOf((await grid.runner.run(query, at(1))).rows);
+      if (JSON.stringify(fetched) !== JSON.stringify(k.rows)) return `fetched ${JSON.stringify(fetched)}`;
+      const first = await harness.counts();
+      if (first.fetched !== 1 || first.live !== 0) return `counts after the first read ${JSON.stringify(first)}`;
+      // its view landed: what it read is followed from now (asked of the reader, never awaited by the app). The grid
+      // is told when the followed rows are in the page, as it is told every change after: a read from then on is
+      // answered from them, nothing fetched
+      grid.rows.viewed(1);
+      for (const until = Date.now() + 10_000; ticks === 0;) {
+        if (Date.now() > until) return `not told its followed rows in 10 s: counts ${JSON.stringify(await harness.counts())}`;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      const followed = rowsOf((await grid.runner.run(query, at(2))).rows);
+      if (JSON.stringify(followed) !== JSON.stringify(k.rows)) return `followed ${JSON.stringify(followed)}`;
+      const second = await harness.counts();
+      if (second.fetched !== 1 || second.live !== 1 || second.following !== 1) return `counts after the followed read ${JSON.stringify(second)}`;
+      // a window of the same grid's rows, by its runner (a flat grid's viewport)
+      const flat = await lite.parse(`|${T}->select(~[id, region])->sort(~id->ascending())`);
+      const window = await grid.runner.window?.(flat, at(2), { offset: 4, count: 2 });
+      const windowed = window === undefined ? 'no window' : [window.total, window.offset, rowsOf(window.rows).map((r) => r[0])];
+      if (JSON.stringify(windowed) !== JSON.stringify([6, 4, [5, 6]])) return `a window answered ${JSON.stringify(windowed)}`;
+      // a ticking result: the grid is told each change
+      const ticking = await lite.parse(
+        "|#>{risk::Ref.ticks}#->groupBy(~[sym], ~[total:x|$x.px:y|$y->sum()])->sort(~sym->ascending())");
+      await grid.runner.run(ticking, at(3));
+      const before = ticks;
+      grid.rows.viewed(3);
+      await new Promise((r) => setTimeout(r, 3000));
+      return ticks - before >= 5 && refreshed === 0 ? null : `${ticks - before} ticks told and ${refreshed} refreshes in 3 s`;
+    } finally {
+      grid.rows.close();
+      lite.dispose();
+    }
+  });
   live.close();
   await session.close();
   seeder.disconnect();
