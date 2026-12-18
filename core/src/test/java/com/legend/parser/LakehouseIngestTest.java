@@ -265,6 +265,13 @@ class LakehouseIngestTest {
         IllegalArgumentException twice = assertThrows(IllegalArgumentException.class, () -> ModelReader.readElement(
                 json.replace("\"name\":\"" + second + "\"", "\"name\":\"" + first + "\"")));
         assertTrue(twice.getMessage().contains("dataset '" + first + "' declared twice"), twice.getMessage());
+        String empty = SourceInformation.stripAll(ProtocolEmitter.emitElement(new Protocol.PIngest(feed.pkg(),
+                feed.name(), feed.stereotypes(), feed.taggedValues(), feed.readMode(), feed.schedule(), feed.owner(),
+                feed.datasetGroup(), feed.writeMode(), List.of(), null)));
+        assertTrue(empty.contains("\"datasets\":[]"), empty);
+        IllegalArgumentException none = assertThrows(IllegalArgumentException.class,
+                () -> ModelReader.readElement(empty));
+        assertTrue(none.getMessage().contains("an ingest that declares no dataset"), none.getMessage());
     }
 
     @Test
