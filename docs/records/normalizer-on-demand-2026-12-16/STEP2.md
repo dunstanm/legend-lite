@@ -14,13 +14,16 @@
    2026-12-17, asked "OK for the mapping check to refuse three names, with an unknown source class caught by 2b's
    check?": "Stop asking me questions about ordering - we need to do all of it anyway, just do the work - all of
    it".)
-2. **The check in place (2b).** The compile route stops expanding mappings and typing their class functions, and
-   writes none. It types the user's code where it is written: an M2M set's code against its `~src` type (the prototype
-   the research measured typed the M2M sets' class functions, expanding them, as a stand-in; every M2M probe must
-   answer as it did, an unknown `~src` included), a store filter's condition (Boolean, as legend-engine refuses one
-   that is not), and the relational shapes below: the five lite knows are wrong stay compile errors; a function lite
-   does not know is refused at use; a refusal at use lands on its property. Typed in place, an M2M passthrough compiles
-   (register: m2m-passthrough-refused-at-build).
+2. **The compile route checks what legend-pure checks** (the user, 2026-12-18: "Let's measure with m2m first please
+   in engine and lite before we start but yes let's do it"; the design's amendment of that day). It replaces "the check
+   in place (2b)", which had to find every error typing every set's function finds while typing less: PR #334's two
+   builds lost errors or kept only 1.2 times of the speed, failed two audits, and was closed unmerged. Measured before
+   it was decided ([FOLLOW_PURE.md](FOLLOW_PURE.md)): 32 broken mappings through legend-pure's, legend-engine's and
+   lite's compilers, the ladder of what each kind of check costs, the compile route with no relational set typed (2.3
+   to 2.5 times faster on the JVM, in Node and in Chromium), and an M2M model in lite and legend-engine. The record
+   gains the structure legend-pure checks; the compile route types the user's Pure (M2M and relation-function sets)
+   and no function written in the relational language; a relational set is typed when a query first reads it, a
+   refusal landing on its property; an M2M passthrough compiles (register: m2m-passthrough-refused-at-build).
 3. **Fidelity:** the differences the one-name probes and PR #332's audits found against legend-engine (an enumeration
    mapping of an undeclared enumeration, which legend-engine refuses and lite lets through; a union naming a member set
    no mapping has, which legend-engine refuses with "Can't find class mapping 'p1' in mapping 'w::M'" and lite drops; an

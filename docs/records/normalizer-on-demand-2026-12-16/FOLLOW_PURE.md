@@ -1,0 +1,245 @@
+# What each compiler checks in a mapping, and what the checks cost (2026-12-18)
+
+The evidence for the design's amendment of 2026-12-18 ("the compile route checks what legend-pure checks"). Measured in
+a 4-core cloud container; the scratch harnesses are quoted here, never committed as targets.
+
+## 1. Thirty-two broken mappings, three compilers
+
+One clean model (a relational mapping of two classes with a join, a filter and an enumeration mapping; an M2M mapping)
+and 32 copies with one mistake each: `probes/three-compilers/` (`00_clean.pure` compiles on all three). Each file is a
+whole model all three parse.
+
+- **legend-pure 5.99.0**: its own compiler (`PureRuntime`, the pinned `@maven_upstream` jars `//tools/reference`
+  links), each file an in-memory source compiled, then deleted (the program below, a scratch `legend_java_binary`
+  beside `compile_all_bench` with the same jars).
+- **legend-engine 4.145.0**: `bazel-bin/tools/engine-runner/testable <file>` (parse and compile).
+- **lite**, `main` at `8bc16670`: the pure/v1 compile route (`compilation/compile`, the model as text).
+
+| probe | the mistake | legend-pure | legend-engine | lite |
+|---|---|---|---|---|
+| `n1_unknown_column` | a column the table does not have | refused: The column 'NAMEX' can't be found in the table 'PERSON' | refused: Can't find column 'NAMEX' | refused: Can't find column 'NAMEX' |
+| `n2_unknown_table` | a main table the database does not have | refused: The table 'PERSONX' can't be found in the schema 'default' in the database 'DB' | refused: Error in 'w::M': Can't find table 'PERSONX' in schema 'default' and database 'DB' | refused: Can't find table 'PERSONX' |
+| `n3_unknown_join` | a join the database does not have | refused: The join 'NoJoin' has not been found in the database 'DB' | refused: Can't find join 'NoJoin' in database 'DB' | refused: Join 'NoJoin' not found in db 'w::DB'; PM='firm', mapping=w::M |
+| `n4_unknown_property` | a property the class does not have | refused: The property 'nome' is unknown in the Element 'w::Person' | refused: Can't find property 'nome' in [Person, Any] | refused: PropertyMapping 'nome' references property not declared on class 'w::Person'; mapping=w::M |
+| `n5_unknown_enum_mapping` | an enumeration mapping the mapping does not have | refused: The transformer 'KX' is unknown or is not of type EnumerationMapping in the Mapping 'w::M' for property kind | refused: Error in 'w::M': Can't find enumeration mapping 'KX' | refused: enum-mapped property 'kind' references unknown enum mapping 'KX'; mapping=w::M |
+| `n6_unknown_class` | a mapped class the model does not have | refused: w::Nobody has not been defined! | refused: Can't find class 'w::Nobody' | refused: Unknown type: 'w::Nobody' is not a known primitive, class, or enum |
+| `n7_unknown_filter` | a filter the database does not have | refused: The filter 'NoFilter' has not been found. | refused: Can't find filter 'NoFilter' in database 'DB' | refused: ~filter 'NoFilter' not found in db 'w::DB'; class=w::Person, mapping=w::M |
+| `n8_unknown_enum_value` | an enumeration mapping of a value the enumeration does not have | refused: The enum value 'Z' can't be found in the enumeration w::Kind | refused: Error in 'w::M': Can't find enum value 'Z' in enumeration 'w::Kind' | refused: EnumerationMapping 'KM' maps value 'Z' which enumeration 'w::Kind' does not declare |
+| `t1_varchar_to_date` | a VARCHAR column for a StrictDate property | compiles | compiles | refused: property 'born' of 'w::Person': expected StrictDate, got String |
+| `t2_int_to_string` | an INTEGER column for a String property | compiles | compiles | compiles |
+| `t2b_varchar_to_int` | a VARCHAR column for an Integer property | compiles | compiles | compiles |
+| `t3_multiplicity` | a String[1..*] property mapped to one column | compiles | compiles | refused: property 'nicks' of 'w::Person' declares multiplicity Bounded[lower=1, upper=null] but the value has Bounded[lower=0,… |
+| `t4_class_to_column` | a class-typed property mapped to a column | refused: Mapping Error! The target type:'Firm(14937341) instanceOf Class' is not a data type but the relationalOperation is no… | compiles | refused: property 'firm' of 'w::Person': expected w::Firm, got Integer |
+| `t5_primitive_to_join` | a primitive property mapped to a bare join | refused: Mapping error: The property 'name' returns a data type. However it's mapped to a Join. | compiles | refused: property 'name' of 'w::Person': expected String, got (ID:Integer[1], LEGAL:String[0..1]) |
+| `t6_formula_wrong_type` | an Integer formula for a String property | compiles | compiles | refused: property 'name' of 'w::Person': expected String, got Integer |
+| `t7_formula_unknown_fn` | a formula calling a function nothing defines | compiles | compiles | refused: unknown function 'noSuchFn' ? no function of this name in the native or user catalog (unported platform function, or… |
+| `t8_join_mixed_types` | a join comparing a VARCHAR column with an INTEGER column | compiles | compiles | compiles |
+| `t9_join_unknown_fn` | a join calling a function nothing defines | compiles | compiles | refused: unknown function 'noSuchFn' ? no function of this name in the native or user catalog (unported platform function, or… |
+| `t9b_join_unknown_column` | a join naming a column its table does not have | refused: The column 'FIRM_IDX' can't be found in the table 'PERSON' | refused: Can't find column 'FIRM_IDX' | refused: The column 'FIRM_IDX' can't be found in the table 'PERSON' |
+| `t10_filter_not_boolean` | a store filter whose condition is not Boolean | refused: expected: one of {'is null', 'is not null', '<>', '=', '!=', '<', '<=', '>', '>='} found: ')' | refused: Error in 'w::DB': class org.finos.legend.pure.generated.Root_meta_relational_metamodel_TableAliasColumn_Impl cannot b… | refused: expected Boolean, got Integer |
+| `t10b_filter_unknown_fn` | a store filter calling a function nothing defines | compiles | compiles | refused: unknown function 'noSuchFn' ? no function of this name in the native or user catalog (unported platform function, or… |
+| `t11_join_not_connected` | a join that does not touch the set's table | refused: Mapping error: the join [DB]@Other does not contain the source table [DB]PERSON | refused: Mapping error: the join Other does not contain the source table PERSON | compiles |
+| `t12_enum_on_int_column` | an enumeration mapping of text values read from an INTEGER column | compiles | compiles | compiles |
+| `m2_m2m_wrong_type` | M2M: an Integer value for a String property | refused: Type Error: 'Integer' not a subtype of 'String' | refused: Error in class mapping 'w::M2' for property 'name' - Type error: 'Integer' is not in the class hierarchy of 'String' | refused: property 'name' of 'w::Tgt': expected String, got Integer |
+| `m3_m2m_multiplicity` | M2M: a [0..1] value for a [1] property | refused: Multiplicity Error: The property 'name' has a multiplicity range of [1] when the given expression has a multiplicity… | refused: Error in class mapping 'w::M2' for property 'name' - Multiplicity error: [1] doesn't subsume [0..1] | refused: property 'name' of 'w::Tgt' declares multiplicity Bounded[lower=1, upper=1] but the value has Bounded[lower=0, upper=… |
+| `m4_m2m_unknown_fn` | M2M: a transform calling a function nothing defines | refused: The system can't find a match for the function: noSuchFn(_:String[1]) | refused: Function does not exist 'noSuchFn(String[1])' | refused: unknown function 'noSuchFn' ? no function of this name in the native or user catalog (unported platform function, or… |
+| `m5_m2m_filter_not_boolean` | M2M: a filter that is not Boolean | refused: A filter should be a Boolean expression | compiles | refused: expected Boolean, got String |
+| `m6_m2m_unknown_src` | M2M: a source class the model does not have | refused: w::Nope has not been defined! | refused: Can't find type 'w::Nope' | refused: 'w::Nope' is not a known class, mapping, runtime, connection, or database |
+| `m7_m2m_unknown_src_property` | M2M: a source property the class does not have | refused: Can't find the property 'nome' in the class w::Src | refused: Can't find property 'nome' in class 'w::Src' | refused: class w::Src has no property 'nome' |
+| `s1_two_roots` | two root sets for one class | refused: The class 'Firm' is mapped by 2 set implementations and has 2 roots. There should be exactly one root set implementat… | refused: Class 'w::Firm' is mapped by 2 set implementations and has 2 roots. There should be exactly one root set implementati… | refused: MappingDefinition 'w::M' contains multiple ClassMappings for class 'w::Firm'. Each MappingDefinition may map a given… |
+| `s2_property_twice` | one property mapped twice in a set | refused: Duplicate mappings found for the property 'legal' (targetId: ?) in the mapping for class Firm, the property should ha… | compiles | compiles |
+| `s3_duplicate_set_id` | two sets with one id | refused: Duplicate mapping found with id: 'x' in mapping w::M | refused: Duplicated class mappings found with ID 'x' in mapping 'w::M' | refused: MappingDefinition 'w::M' contains multiple ClassMappings for class 'w::Firm'. Each MappingDefinition may map a given… |
+
+Read together:
+
+- **Names and structure: all three refuse** an unknown table, column, join, filter, class, property, enumeration
+  mapping or enumeration value, two roots, and a set id used twice.
+- **M2M: all three type-check it** (a wrong type, a wrong multiplicity, an unknown function, an unknown source class or
+  property). legend-engine alone lets a non-Boolean M2M filter through.
+- **Relational: neither upstream type-checks it.** Both compile a VARCHAR column for a StrictDate property, a
+  `String[1..*]` property on one column, an Integer formula for a String property, and an unknown function in a
+  formula, a join or a filter. lite refuses all four: they are found only by typing the set's function.
+- **Two shapes legend-pure refuses without typing**, and lite finds by typing: a class-typed property on a column, a
+  primitive property on a bare join. legend-engine compiles both (its source raises a warning).
+- **lite is looser twice:** a join that does not touch the set's table (both upstreams refuse), and a property mapped
+  twice in a set (legend-pure refuses).
+- **A store filter that is not a condition:** all three refuse, each its own way: legend-pure's parser, a cast failure
+  in legend-engine, lite's typer.
+- **Nobody refuses** an INTEGER column for a String property or a VARCHAR column for an Integer property, a join
+  comparing a VARCHAR column with an INTEGER one, or a text enumeration mapping read from an INTEGER column.
+
+What the sources say (read by two research agents over the pinned trees, 2026-12-18; their reports agree with every
+run above, and their line numbers were not each re-read):
+
+- **legend-pure**: the mapping grammar's validators (`MappingValidator`, `PureInstanceSetImplementationValidator`) and
+  the relational grammar's (`RelationalInstanceSetImplementationValidator`,
+  `RelationalAssociationImplementationValidator`, `JoinTreeNodeValidation`), with `DatabaseProcessor` for a store. No
+  code compares a column's data type or a relational value's multiplicity with a property; a dyna function's name is
+  stored as written. An M2M transform goes through the M3 type inference, then "Type Error: ... not a subtype of ...",
+  "Multiplicity Error: ...", "A filter should be a Boolean expression". Structure: the join chain from the set's table
+  ("Mapping error: the join ... does not contain the source table ..."), a class-typed property on a column, a
+  primitive property on a join, a property mapped twice, the root count, set ids.
+- **legend-engine**: `HelperRelationalBuilder` resolves names and builds the operations; every check of
+  `RelationalValidator` is a warning (`useWarning = true`); the one hard structural error on joins is the first hop
+  touching the main table (`HelperRelationalBuilder.java:1946`). M2M: `ClassMappingThirdPassBuilder` (type, lenient)
+  and `HelperModelBuilder.checkMultiplicityCompatibility` (multiplicity), both errors.
+
+```java
+import org.finos.legend.pure.m3.serialization.filesystem.repository.CodeRepositoryProviderHelper;
+import org.finos.legend.pure.m3.serialization.filesystem.usercodestorage.classpath.ClassLoaderCodeStorage;
+import org.finos.legend.pure.m3.serialization.filesystem.usercodestorage.composite.CompositeCodeStorage;
+import org.finos.legend.pure.m3.serialization.runtime.PureRuntime;
+import org.finos.legend.pure.m3.serialization.runtime.PureRuntimeBuilder;
+import org.finos.legend.pure.m4.exception.PureException;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+/** SCRATCH (never committed): legend-pure's own compiler over each probe file, one at a time. */
+public final class PureProbe {
+    public static void main(String[] args) throws Exception {
+        PureRuntime runtime = new PureRuntimeBuilder(new CompositeCodeStorage(
+                new ClassLoaderCodeStorage(CodeRepositoryProviderHelper.findCodeRepositories()))).build();
+        runtime.loadAndCompileCore();
+        runtime.loadAndCompileSystem();
+        int n = 0;
+        for (String a : args) {
+            Path p = Path.of(a);
+            String id = "probe" + (n++) + ".pure";
+            String verdict;
+            try {
+                runtime.createInMemorySource(id, Files.readString(p));
+                runtime.compile();
+                verdict = "COMPILES";
+            } catch (PureException e) {
+                verdict = "REFUSED " + e.getClass().getSimpleName() + ": " + String.valueOf(e.getInfo()).replace('\n', ' ');
+            } catch (RuntimeException e) {
+                verdict = "REFUSED " + e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage()).replace('\n', ' ');
+            }
+            System.out.println("PURE\t" + p.getFileName() + "\t" + verdict);
+            try {
+                runtime.delete(id);
+                runtime.compile();
+            } catch (RuntimeException e) {
+                System.out.println("PURE\t" + p.getFileName() + "\tCLEANUP FAILED " + e.getMessage());
+                return;
+            }
+        }
+    }
+}
+```
+
+## 2. The ladder: what each kind of check costs lite
+
+PR #334's head (`3dbc31a1`), with a scratch switch turning each kind of piece its check typed on in turn. The compile
+route (PMCD), the benchmark model (55 mappings, 892 relational sets, 1,114 joins, no M2M set, no formula), the JVM, one
+process a rung, 60 runs, the warm median, two passes.
+
+| Mapping type-checks on the compile route | pass 1 | pass 2 | against `main` |
+|---|---|---|---|
+| none: names and structure, as the record checks them | 132 ms | 130 ms | 2.3x |
+| + store filters (187 pieces) | 141 ms | 137 ms | 2.2x |
+| + association functions (455) | 149 ms | 150 ms | 2.0x |
+| + each set's join chains (863 pieces) | 191 ms | 187 ms | 1.6x |
+| + the 102 sets PR #334 typed whole (its head) | 233 ms | 252 ms | 1.2x |
+| every set's function typed (what `main` does, without the index) | 295 ms | 304 ms | 1.0x |
+| `main` at `8bc16670` | 289 ms | 309 ms | |
+
+Under a profiler (JFR, 1 ms samples), the mapping work at "every set's function" is 70 ms of CPU a run: 27 ms writing
+the functions, 41 ms typing them. No rung is cheap for what it checks: a piece is written as Pure, its names resolved,
+typed by the general typer and thrown away, tens of microseconds each. Garbage collection is about 5% of a run.
+
+## 3. The compile route with no relational set typed
+
+The same switch at "none" on `3dbc31a1`, against `main` (`8bc16670`). All five routes answer byte for byte the same on
+the benchmark model. The four structural rules the design adds to the record are not in these numbers.
+
+- **JVM** (above): compile (PMCD) 299 to 131 ms, 2.3x; compile (text) about 365 to 190 ms.
+- **Node** (wasm, `paired.mjs`, 10 pairs, A = `main`, B = the build):
+
+```
+compile JSON (PMCD)      A median  1237  B median   488  median of A/B per pair 2.503  (B faster in 10/10)
+compile text             A median  1291  B median   560  median of A/B per pair 2.289  (B faster in 10/10)
+jsonToGrammar/model      A median   274  B median   279  median of A/B per pair 0.988  (B faster in 4/10)
+lambdaReturnType JSON    A median   336  B median   335  median of A/B per pair 1.019  (B faster in 7/10)
+lambdaRelationType JSON  A median   343  B median   336  median of A/B per pair 1.022  (B faster in 6/10)
+```
+
+- **Chromium** (wasm, `chrome-paired.mjs`, 10 pairs):
+
+```
+Chromium 158.0.8127.88
+compile JSON (PMCD)      A median   952  B median   385  median of A/B per pair 2.491  (B faster in 10/10)
+compile text             A median   961  B median   421  median of A/B per pair 2.283  (B faster in 10/10)
+jsonToGrammar/model      A median   213  B median   215  median of A/B per pair 0.996  (B faster in 4/10)
+lambdaReturnType JSON    A median   255  B median   248  median of A/B per pair 1.008  (B faster in 5/10)
+lambdaRelationType JSON  A median   259  B median   256  median of A/B per pair 1.019  (B faster in 6/10)
+```
+
+## 4. M2M, and legend-engine on both models
+
+A generated M2M model (the generator below: 30 mappings of 30 `Pure` sets, 900 sets, 11,700 property mappings, 863 KB
+of text, 9.9 MB of PMCD; it compiles clean on lite and on legend-engine). The JVM, warm medians.
+
+| | legend-engine 4.145.0 | lite, `main` | lite, M2M sets typed and no relational set | lite, no set typed |
+|---|---|---|---|---|
+| M2M model: parse the text | 1,657 ms | | | |
+| M2M model: compile | 156 ms | | | |
+| M2M model: text to verdict | 1,813 ms | 154, 168 ms | 155, 148 ms | 82, 85 ms |
+| M2M model: PMCD to verdict | | 162, 153 ms | 164, 155 ms | 91, 88 ms |
+| benchmark model: parse the text | 1,584 ms | | | |
+| benchmark model: compile | 182 ms | | | |
+| benchmark model: PMCD to verdict | | 299 ms | 131 ms | 131 ms |
+
+- legend-engine: `bazel-bin/tools/engine-runner/compile_all_bench engine --model <file> --runs 15` (20 for the
+  benchmark model), the median of the runs after the seventh. Its compile starts from protocol objects in memory;
+  lite's routes include reading the text or the PMCD.
+- lite: the pure/v1 compile route in one process a variant, 40 runs, two passes (both shown).
+- Typing the 900 M2M sets is about 70 ms of lite's 158 ms. It is unchanged by the amendment: M2M stays typed.
+
+```python
+# SCRATCH (never committed): an M2M benchmark model. K mappings, each E target classes mapped from E source classes
+# by Pure (model-to-model) sets with 13 property mappings of mixed shapes; every third set has a ~filter.
+import sys
+K, E, out = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
+w = ['###Pure']
+for k in range(K):
+    p = 'm%d' % k
+    for i in range(E):
+        n1, n2 = (i + 1) % E, (i + 2) % E
+        w.append('Class %s::S%d { id: Integer[1]; first: String[1]; last: String[1]; nick: String[0..1]; age: Integer[1]; '
+                 'score: Float[1]; active: Boolean[1]; born: StrictDate[1]; tags: String[*]; next: %s::S%d[0..1]; items: %s::S%d[*]; }'
+                 % (p, i, p, n1, p, n2))
+        w.append('Class %s::T%d { id: Integer[1]; fullName: String[1]; nick: String[0..1]; ageNext: Integer[1]; adult: Boolean[1]; '
+                 'grade: String[1]; scoreText: String[1]; born: StrictDate[1]; tagCount: Integer[1]; tags: String[*]; '
+                 'next: %s::T%d[0..1]; items: %s::T%d[*]; itemAges: Integer[*]; }' % (p, i, p, n1, p, n2))
+for k in range(K):
+    p = 'm%d' % k
+    w.append('')
+    w.append('###Mapping')
+    w.append('Mapping %s::M' % p)
+    w.append('(')
+    for i in range(E):
+        w.append('  *%s::T%d: Pure' % (p, i))
+        w.append('  {')
+        w.append('    ~src %s::S%d' % (p, i))
+        if i % 3 == 0:
+            w.append('    ~filter $src.age >= 0')
+        w.append("    id: $src.id,")
+        w.append("    fullName: $src.first + ' ' + $src.last,")
+        w.append("    nick: $src.nick,")
+        w.append("    ageNext: $src.age + 1,")
+        w.append("    adult: $src.age >= 18,")
+        w.append("    grade: if($src.score > 50.0, |'high', |'low'),")
+        w.append("    scoreText: $src.score->toString(),")
+        w.append("    born: $src.born,")
+        w.append("    tagCount: $src.tags->size(),")
+        w.append("    tags: $src.tags->map(t|$t->toUpper()),")
+        w.append("    next: $src.next,")
+        w.append("    items: $src.items,")
+        w.append("    itemAges: $src.items->map(x|$x.age)")
+        w.append('  }')
+    w.append(')')
+open(out, 'w').write('\n'.join(w) + '\n')
+print(out, K * E, 'sets,', K * E * 13, 'property mappings,', sum(len(l) + 1 for l in w), 'chars')
+```

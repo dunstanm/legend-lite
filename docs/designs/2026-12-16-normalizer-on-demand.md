@@ -192,3 +192,53 @@ or a failure: the five lite knows are wrong (an Integer, Boolean or mixed-type f
 class-typed property mapped to a column, a primitive property mapped to a join) stay compile errors, checked in place;
 a function lite does not know is refused at use, as not supported, since it may be one lite lacks; a refusal at use
 lands on its property, so a query not using it answers (register: relational-mapping-type-at-compile).
+
+**2026-12-18, the user: "Let's measure with m2m first please in engine and lite before we start but yes let's do it"**
+(asked: "Do you want me to go ahead and make lite's compile check exactly what legend-pure checks?", after "with
+lite's three extra type errors moved to first use"; the M2M measurement asked for is in the record). It replaces step
+2's "check in place", and answers "What it will not do"'s open question on lite's stricter checks. The evidence, every
+number and the three compilers' answers: [FOLLOW_PURE.md](../records/normalizer-on-demand-2026-12-16/FOLLOW_PURE.md).
+
+- **Why the check in place is withdrawn.** It had to find every error typing every set's function finds while typing
+  less, and only typing finds what typing finds. PR #334's first build typed a subset and lost errors; its second
+  typed more, ran 1.2 times faster, and still lost errors (two failed audits). Closed unmerged. The ladder in the
+  record prices it: with no mapping type-checked the compile route runs 2.3 times faster, and each kind of check added
+  back (association functions, join chains, set functions) costs speed until every set typed is `main`'s time.
+- **What legend-pure and legend-engine check** (32 broken mappings through the three compilers, and both sources
+  read). In a relational mapping: names and structure, and no types. Neither compares a column's type or multiplicity
+  with its property, checks a formula's type, or looks a formula's function up. In an M2M mapping: the transform's
+  type and multiplicity, as lite. lite's typing of every relational set finds four more errors than they do, and
+  misses two they find.
+- **The rule: at compile, a mapping is checked as legend-pure checks it.**
+  1. **Names and structure: the record, on every route** (step 1), with the structure legend-pure checks that lite
+     found only by typing or not at all: a class-typed property mapped to a column, and a primitive property mapped to
+     a bare join (legend-pure refuses both by the mapping's shape); a join chain whose first hop does not touch the
+     set's table, or a later hop the table before it (both upstreams refuse; lite compiled it); a property mapped twice
+     in one set (legend-pure refuses; lite compiled it); a store filter that is not a condition (all three refuse).
+  2. **The user's Pure is typed** on the compile route, as legend-pure types it: an M2M set's function, a
+     relation-function set's, whole, as today. The compile route chooses by the set's kind alone, a closed switch: it
+     predicts nothing about what the typer would say.
+  3. **The relational language is not typed on the compile route**: no relational set's function, no relational
+     association's, no join's or filter's condition. A relational set is typed when a query first reads it, as every
+     query route types it today. What the typer refuses there lands on the property that holds it, in the typer's
+     words, and a query not reading that property answers (the ruling of 2026-12-17; `typed.TypedRefusal`); a function
+     lite does not know is refused there as not supported, in a formula, a join or a filter.
+- **What moves** (each a register row; each lite test that moves listed on the PR):
+  - to the first query reading the property, from the compile route: a column its property's type cannot be read from
+    (a VARCHAR column for a StrictDate property); a property's multiplicity its value cannot fill (`String[1..*]` on
+    one column); a formula of another type than its property; an unknown function in a formula, a join or a filter.
+    For a formula's type this supersedes "the five lite knows are wrong stay compile errors" (the ruling of
+    2026-12-17): two of the five stay compile errors, as legend-pure refuses them (the class-typed property on a
+    column, the primitive property on a join), and the three formula shapes move.
+  - new compile errors: the join that does not touch its set's table; the property mapped twice.
+- **Speed, measured** (the record, section 3; the benchmark model, relational type-checks off, the new structural
+  rules not yet built): the compile route 2.3 times faster on the JVM (299 to 131 ms), 2.5 in Node (1,237 to 488 ms)
+  and 2.5 in Chromium (952 to 385 ms) from PMCD, 2.3 from text; the other routes unchanged; every route's answer byte
+  for byte the same. An M2M model is unchanged (158 ms before and after for 900 sets; legend-engine compiles it in
+  156 ms after 1,657 ms of parsing).
+- **Kept from drifting by:** the 32 probes as tests, each compile verdict legend-pure's, each moved error refused at
+  first use on its property; a guard that the compile route types no function written in the relational language.
+- **What it does not do:** settle the rest of legend-pure's mapping rules the two source reads list and no probe has
+  run yet (inline and otherwise targets, `extends`, association set ids, enumeration mappings' source types, views):
+  fidelity (step 3), each probed on the three compilers, any answer that moves brought to the user. Make typing an M2M
+  set cheaper (about 70 ms of the M2M model's 158 ms). Hold compiled models.
