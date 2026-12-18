@@ -177,10 +177,12 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   (the deployment design's §5, ruled 2026-11-15): fixed in the lakehouse's unit, with a test that lands two snapshots.
   One of the corpus's trader services calls `ema`, so ema lands before the corpus; the corpus before the market demo
   is still before the user.
-- **Still before the user:** the corpus before the market demo, with its two new failing services; the Kafka
-  connection's register row (kafka-connection: the type never had one on the branch); a user's own function named as
-  one of lite's invented names (`ema` among them, ten more on `main` already) can be taken by lite's (PR #337's
-  review; the fix is small, in the name resolver, and needs its own design); from the lakehouse's review (PR #341),
+- **The user, 2026-12-18, of the Kafka connection's register row** (kafka-connection: the type never had one on the
+  branch): "1 yes". The connections' unit lands on it.
+- **Still before the user:** the corpus before the market demo, with its two new failing services; a user's own
+  function named as one of lite's invented names (`ema` among them, ten more on `main` already) can be taken by
+  lite's (PR #337's review; the fix is small, in the name resolver, and needs its own design); from the lakehouse's
+  review (PR #341),
   five existing grid and chart tests whose expected texts move with the tab's machinery, a seventh document of the
   branch with the standing-documents note that names it, the `ingest-column-types` row, which cites no ruling, a
   `Snapshot` read into an appended table emptying it first (the ruling's table is a keyed dataset's; the branch
