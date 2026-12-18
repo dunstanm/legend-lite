@@ -367,6 +367,8 @@ own_corpus.matched:src/test/java/com/legend/normalizer/MappedInClosureTest.java	
 
 own_corpus.matched:src/test/java/com/legend/normalizer/MappingCheckedAsPureTest.java	22
 
+own_corpus.matched:src/test/java/com/legend/normalizer/MappingCheckedByEditionTest.java	3
+
 own_corpus.matched:src/test/java/com/legend/normalizer/MappingClosuresTest.java	11
 
 own_corpus.matched:src/test/java/com/legend/normalizer/MappingNormalizerTest.java	392

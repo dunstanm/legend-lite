@@ -105,8 +105,8 @@ class MappingCheckedByEditionTest {
         assertEquals(new TreeSet<>(STRICTER_THAN_ENGINE), stricter);
     }
 
-    /** An AggregationAware mapping: the main set, and one view with a set of its own. {@code <VIEW>}: the view's
-     *  line for {@code bookId}. */
+    /** An AggregationAware mapping: the main set, and one view with a set of its own ({@link #VIEW_LINE}: the
+     *  view's line for {@code bookId}). */
     private static final String VIEWS = """
             ###Pure
             Class a::Trade { bookId: Integer[0..1]; notional: Float[0..1]; }
@@ -141,7 +141,7 @@ class MappingCheckedByEditionTest {
                     ~aggregateMapping: Relational
                     {
                       ~mainTable [a::Db] TRADE_BY_BOOK
-                      <VIEW>,
+                      bookId: [a::Db] TRADE_BY_BOOK.BOOK_ID,
                       notional: [a::Db] TRADE_BY_BOOK.NOTIONAL
                     }
                   )
@@ -156,15 +156,17 @@ class MappingCheckedByEditionTest {
             )
             """;
 
+    private static final String VIEW_LINE = "bookId: [a::Db] TRADE_BY_BOOK.BOOK_ID";
+
     @Test
     @DisplayName("legend-pure's structure rules reach the set of an AggregationAware view")
     void theStructureRulesReachAViewsSet() {
         // the fourth audit of PR #336, S2: with the rules out of the model's build, a view's set was checked by no
         // edition (lite's told it in the typer's words). The view's set as its main set: legend-pure's and lite's
         // editions refuse a property mapped twice there, in the rule's words; legend-engine's compiles it
-        String line = "bookId: [a::Db] TRADE_BY_BOOK.BOOK_ID";
-        String clean = VIEWS.replace("<VIEW>", line);
-        String twice = VIEWS.replace("<VIEW>", line + ",\n          " + line);
+        String clean = VIEWS;
+        String twice = VIEWS.replace(VIEW_LINE, VIEW_LINE + ",\n          " + VIEW_LINE);
+        assertTrue(!twice.equals(clean), "the view's line is in the model");
         for (Edition edition : List.of(Edition.ENGINE, Edition.PURE, Edition.LITE)) {
             assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(clean, edition), edition + ", clean");
         }
