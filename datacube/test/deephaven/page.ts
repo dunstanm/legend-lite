@@ -474,7 +474,7 @@ try {
   };
   /** A query's text planned by the module, as lite's API v1 plans one (query/parse, then query/plan): its answer's
    *  statement and columns, as DataCube's planner reads a grid's plan (lite-planner.ts readPlan); a refusal thrown. */
-  const planText = (model: string, text: string, runtime: string): { sql: string; columns: Plan['columns']; request: Plan['request'] } => {
+  const planText = (model: string, text: string, runtime: string): { sql: string; columns: Plan['columns']; request?: Plan['request'] } => {
     const ok = (answer: string): string => {
       if (!answer.startsWith('OK\n')) throw new Error(`the planner refused it: ${answer.replace(/\n/g, ' | ')}`);
       return answer.slice(3);
