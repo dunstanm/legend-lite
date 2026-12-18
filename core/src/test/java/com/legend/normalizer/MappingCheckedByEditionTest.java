@@ -138,4 +138,50 @@ class MappingCheckedByEditionTest {
         assertTrue(String.valueOf(refusal.getMessage()).contains("routes to the set 'f2' by two lines"),
                 String.valueOf(refusal.getMessage()));
     }
+
+    @Test
+    @DisplayName("a data type's property mapped by two lines: compiled as legend-engine compiles it, refused where a query reads it, as legend-engine refuses it")
+    void aPropertyMappedByTwoLinesIsRefusedWhereAQueryReadsIt() {
+        // legend-engine 4.145.0 compiles the mapping, answers a query that does not read the property, and refuses
+        // one that reads it ("Found 2 property mappings found for: \"legal\"": a data type's property has one
+        // mapping a set, core/pure/router/store/builder.pure; run 2026-12-18, the record's section 11). lite
+        // answered such a query with the last line until that day. The property is given both lines' values, so
+        // the typer refuses it where a query reads it, in a projection as in a graph
+        String model = MappingCheckedAsPureTest.probe("s2_property_twice").model();
+        assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, Edition.ENGINE));
+        assertEquals(1, MappingCheckedAsPureTest.compileRoute(model, Edition.PURE).size());
+        PureModelContext ctx = (PureModelContext) Compiler.compileModel(model);
+        Compiler.query(ctx, "|w::Person.all()->project(~[age: p|$p.age])->from(w::M, w::RT)").plan("w::RT");
+        for (String reading : List.of("|w::Person.all()->project(~[legal: p|$p.firm.legal])->from(w::M, w::RT)",
+                "|w::Firm.all()->project(~[legal: f|$f.legal])->from(w::M, w::RT)",
+                "|w::Firm.all()->graphFetch(#{w::Firm{legal}}#)->serialize(#{w::Firm{legal}}#)->from(w::M, w::RT)")) {
+            RuntimeException refusal = assertThrows(RuntimeException.class,
+                    () -> Compiler.query(ctx, reading).plan("w::RT"), reading);
+            assertTrue(String.valueOf(refusal.getMessage()).contains("property 'legal' of 'w::Firm' declares"
+                    + " multiplicity"), reading + ": " + refusal.getMessage());
+        }
+    }
+
+    @Test
+    @DisplayName("a property of many values mapped by two lines: its set is refused as not supported, where any query reads it")
+    void aPropertyOfManyValuesMappedByTwoLinesRefusesItsSet() {
+        // both lines' values would be the property's, which neither upstream reads (legend-pure refuses the
+        // mapping, legend-engine a query that reads the property): louder than the property's own refusal, and
+        // never the two values
+        String line = "name: [w::DB] PERSON.NAME,\n";
+        String model = MappingCheckedAsPureTest.MODEL.replace(line,
+                line + "    nicks: [w::DB] PERSON.NAME,\n    nicks: [w::DB] PERSON.NAME,\n");
+        assertTrue(model.contains("nicks: [w::DB] PERSON.NAME"), "the model holds the two lines");
+        assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, Edition.ENGINE));
+        assertEquals(1, MappingCheckedAsPureTest.compileRoute(model, Edition.PURE).size());
+        PureModelContext ctx = (PureModelContext) Compiler.compileModel(model);
+        Compiler.query(ctx, "|w::Firm.all()->project(~[legal: f|$f.legal])->from(w::M, w::RT)").plan("w::RT");
+        for (String reading : List.of("|w::Person.all()->project(~[nicks: p|$p.nicks])->from(w::M, w::RT)",
+                "|w::Person.all()->project(~[age: p|$p.age])->from(w::M, w::RT)")) {
+            RuntimeException refusal = assertThrows(RuntimeException.class,
+                    () -> Compiler.query(ctx, reading).plan("w::RT"), reading);
+            assertTrue(String.valueOf(refusal.getMessage()).contains("property 'nicks' of 'w::Person' has two"
+                    + " mappings in its set and takes many values"), reading + ": " + refusal.getMessage());
+        }
+    }
 }

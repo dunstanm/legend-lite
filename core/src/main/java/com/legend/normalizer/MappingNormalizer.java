@@ -2160,15 +2160,68 @@ public final class MappingNormalizer {
         seedAliasScope(tableScope, p, rowBind, mainTable);
 
         Map<String, KeyExpression> fields = new LinkedHashMap<>();
+        Set<String> valued = new HashSet<>();
         for (PropertyMapping pm : rcm.propertyMappings()) {
             if (p.droppedRoutedProps.contains(pm.propertyName())) {
                 continue;   // dropped route: no binding (loud at demand)
             }
             CtorField cf = translatePmToField(pm, rowBind, tableScope, mainTable, p,
                     rcm.className(), md, model, !rcm.groupBy().isEmpty());
-            fields.put(cf.name(), new KeyExpression(cf.value(), false, cf.isLocal()));
+            putField(fields, valued, pm, cf, rcm.className(), md, model);
         }
         return new RelationalParts(p.expr, rowBind, fields);
+    }
+
+    /**
+     * One line's field into a set's or an embedded mapping's constructor. A SECOND VALUE LINE of a property
+     * ({@link MappingReferences#valueLine}) gives the property both lines' values ({@link #bothValues}), so the typer
+     * refuses a property that takes one value where a query reads it, as it refuses any value its property cannot
+     * hold ("declares multiplicity ... but the value has ..."): legend-engine 4.145.0 refuses such a query
+     * ("DataType properties must have exactly one mapping per set", {@code core/pure/router/store/builder.pure}),
+     * and legend-pure the mapping ({@code MappingCheck.PROPERTY_MAPPED_ONCE}, where an edition's compile check holds
+     * it). Until 2026-12-18 the last line answered. A property that takes many values would hold both, which
+     * neither upstream reads: its set is refused as not supported. {@code valued}: the properties a value line has
+     * given a field, in this constructor.
+     */
+    private static void putField(Map<String, KeyExpression> fields, Set<String> valued, PropertyMapping pm,
+            CtorField cf, String ownerClassFqn, ResolvedMapping md, ModelBuilder model) {
+        KeyExpression key = new KeyExpression(cf.value(), false, cf.isLocal());
+        KeyExpression first = fields.get(cf.name());
+        if (MappingReferences.valueLine(pm) && !valued.add(cf.name()) && first != null) {
+            ClassDefinition owner = MissProbe.knownMiss(model.knowledge().hierarchyClass(ownerClassFqn));
+            ClassDefinition.PropertyDefinition prop = owner == null ? null
+                    : model.knowledge().propertyDef(owner, cf.name());
+            Integer upper = prop != null && prop.multiplicity() instanceof Multiplicity.Concrete c
+                    ? c.upperBound() : null;
+            if (upper == null || upper > 1) {
+                throw new NotImplementedException("property '" + cf.name() + "' of '" + ownerClassFqn
+                        + "' has two mappings in its set and takes many values: two mappings of such a property"
+                        + " are not supported; mapping=" + md.qualifiedName());
+            }
+            key = new KeyExpression(bothValues(first.value(), cf.value()), false, false);
+        }
+        fields.put(cf.name(), key);
+    }
+
+    /** The values of a property's two value lines, each one value: two values, which a property that takes one
+     *  cannot hold. A third line's joins them. */
+    private static ValueSpecification bothValues(ValueSpecification first, ValueSpecification second) {
+        List<ValueSpecification> values = new ArrayList<>();
+        if (isBothValues(first)) {
+            values.addAll(((PureCollection) first).values());
+        } else {
+            values.add(Calls.exact(com.legend.builtin.Pure.Lite.TRUST_ONE, List.of(first)));
+        }
+        values.add(Calls.exact(com.legend.builtin.Pure.Lite.TRUST_ONE, List.of(second)));
+        return new PureCollection(values);
+    }
+
+    /** Whether {@code v} is {@link #bothValues}' collection: no mapping line writes one (a line's own array holds
+     *  no value trusted as one). */
+    private static boolean isBothValues(ValueSpecification v) {
+        return v instanceof PureCollection both && both.values().size() > 1
+                && both.values().stream().allMatch(e -> e instanceof AppliedFunction af
+                        && af.function().equals(com.legend.builtin.Pure.Lite.TRUST_ONE));
     }
 
     /** The MAIN-TABLE columns a property mapping reads into {@code sink};
@@ -2422,6 +2475,7 @@ public final class MappingNormalizer {
                     MappingReferences.embeddedNonClass(propName, ownerClassFqn, md.qualifiedName()));
         }
         Map<String, KeyExpression> fields = new LinkedHashMap<>();
+        Set<String> valued = new HashSet<>();
         for (PropertyMapping sub : subPms) {
             // Join sub-PMs read the slot Pass 1 hoisted into the TOP
             // pipeline (the embedded instance shares the owner's row) —
@@ -2438,8 +2492,7 @@ public final class MappingNormalizer {
             }
             CtorField cf = translatePmToField(sub, rowBind, tableScope,
                     defaultTable, pipeline, innerFqn, md, model, false);
-            fields.put(cf.name(),
-                    new KeyExpression(cf.value(), false, cf.isLocal()));
+            putField(fields, valued, sub, cf, innerFqn, md, model);
         }
         return buildNewInstanceToOne(innerFqn, fields, model);
     }
@@ -3130,7 +3183,8 @@ public final class MappingNormalizer {
             if ("Boolean".equals(primitiveName)) {
                 v = booleanizeCaseLiterals(v);
             }
-            boolean exempt = v instanceof AppliedFunction af
+            // a property's two value lines' values are two, and the typer says so: never trusted as one
+            boolean exempt = isBothValues(v) || v instanceof AppliedFunction af
                     && (com.legend.compiler.ResolvedNames.form(af).orElseGet(MissProbe::miss) == com.legend.platform.CoreFn.NAVIGATE
                         || af.function().equals(Pure.Lite.LEGACY_NAVIGATE)
                         || af.function().equals(Pure.Lite.OTHERWISE)

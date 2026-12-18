@@ -432,6 +432,23 @@ final class MappingReferences {
         }
     }
 
+    /** Whether {@code pm} gives its property a value: a column, a formula, either through an enumeration mapping, or
+     *  a column after a join. A join, an embedded mapping and a local property do not. */
+    static boolean valueLine(PropertyMapping pm) {
+        return switch (pm) {
+            case PropertyMapping.Column c -> true;
+            case PropertyMapping.Expression e -> true;
+            case PropertyMapping.EnumeratedColumn ec -> true;
+            case PropertyMapping.EnumeratedExpression ee -> true;
+            case PropertyMapping.JoinTerminalColumn jtc -> true;
+            case PropertyMapping.Join j -> false;
+            case PropertyMapping.Embedded e -> false;
+            case PropertyMapping.OtherwiseEmbedded oe -> false;
+            case PropertyMapping.InlineEmbedded ie -> false;
+            case PropertyMapping.LocalProperty lp -> false;
+        };
+    }
+
     /** The id of the set a property mapping routes its property to, as legend-pure holds it when its validator
      *  counts a property's mappings ({@code PropertyMappingProcessor.processPropertyMapping},
      *  {@code RelationalPropertyMappingProcessor}): an embedded mapping's own (the id of what it is a line of, and

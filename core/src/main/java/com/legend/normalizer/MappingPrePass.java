@@ -16,6 +16,7 @@ import com.legend.model.PropertyMapping;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -220,12 +221,22 @@ final class MappingPrePass {
         // mappings — merging by name alone silently dropped all but the
         // last route (audit 11: the extends-of-union-Firm corpus family
         // then navigated one member only).
-        LinkedHashMap<String, PropertyMapping> merged = new LinkedHashMap<>();
+        // A SECOND VALUE LINE of one property overrides nothing, the parent's own or the child's own: both lines
+        // reach the set's function, as the two lines of a set that extends none do, and the property is given both
+        // values there (MappingNormalizer.putField: refused where a query reads it). Until 2026-12-18 the last
+        // line stood alone. The child's first line of a property still overrides every line the parent has for it.
+        LinkedHashMap<String, List<PropertyMapping>> merged = new LinkedHashMap<>();
         for (PropertyMapping pm : flatParent.propertyMappings()) {
-            merged.put(UnionSynthesis.pmIdentity(pm), pm);
+            mergeLine(merged.computeIfAbsent(UnionSynthesis.pmIdentity(pm), k -> new ArrayList<>()), pm);
         }
+        Set<String> own = new HashSet<>();
         for (PropertyMapping pm : child.propertyMappings()) {
-            merged.put(UnionSynthesis.pmIdentity(pm), pm);
+            String identity = UnionSynthesis.pmIdentity(pm);
+            List<PropertyMapping> lines = merged.computeIfAbsent(identity, k -> new ArrayList<>());
+            if (own.add(identity)) {
+                lines.clear();
+            }
+            mergeLine(lines, pm);
         }
         // prop[setId] routes do NOT inherit: the parent's set ids name the
         // PARENT mapping's sets — a child that re-unions its own members
@@ -249,8 +260,19 @@ final class MappingPrePass {
                         : flatParent.groupBy(),
                 !child.primaryKey().isEmpty()
                         ? child.primaryKey() : flatParent.primaryKey(),
-                new ArrayList<>(merged.values()), child.sourceUrl(),
+                merged.values().stream().flatMap(List::stream).toList(), child.sourceUrl(),
                 child.propertyTargetSets(), child.aggregation());
+    }
+
+    /** {@code pm} among the lines of its identity: beside a value line before it, when it is one too; else in the
+     *  place of the line before it. */
+    private static void mergeLine(List<PropertyMapping> lines, PropertyMapping pm) {
+        if (lines.isEmpty() || MappingReferences.valueLine(pm)
+                && MappingReferences.valueLine(lines.get(lines.size() - 1))) {
+            lines.add(pm);
+        } else {
+            lines.set(lines.size() - 1, pm);
+        }
     }
 
     // ====================================================================

@@ -263,6 +263,14 @@ class RefusalInvariantTest {
                     "embedded legal", "expected String, got Integer"),
             new Break("embedded legal: an unknown function", "<EMBEDDED_LEGAL>", "noSuchFn([w::DB] PERSON.FIRM_NAME)",
                     "embedded legal", "noSuchFn"),
+            // two lines for one property: the property is given both values, which one that takes one cannot hold
+            new Break("name: two lines", "<NAME>", "[w::DB] PERSON.NAME,\n    name: [w::DB] PERSON.NAME",
+                    "name", "declares multiplicity"),
+            new Break("legal: two lines", "<LEGAL>", "[w::DB] FIRM.LEGAL,\n    legal: [w::DB] FIRM.LEGAL",
+                    "legal", "declares multiplicity"),
+            new Break("embedded legal: two lines", "<EMBEDDED_LEGAL>",
+                    "[w::DB] PERSON.FIRM_NAME, legal: [w::DB] PERSON.FIRM_NAME",
+                    "embedded legal", "declares multiplicity"),
             new Break("the join: an unknown function", "<JOIN>", "@PersonFirmBroken",
                     "join", "noSuchFn"),
             new Break("the filter: an unknown function", "<FILTER>", "AdultsBroken",
@@ -429,7 +437,7 @@ class RefusalInvariantTest {
         for (String member : List.of("union, first member", "union, second member")) {
             for (String broken : List.of("name: a formula of the wrong type", "name: an unknown function",
                     "name: a column of another table", "born: a text column", "kind: another enumeration's mapping",
-                    "nicks: one column for one or more")) {
+                    "nicks: one column for one or more", "name: two lines")) {
                 louder.put(member + " / " + broken, EVERY_OTHER);
             }
         }
@@ -437,7 +445,8 @@ class RefusalInvariantTest {
         louder.put("association mapping / the join: an unknown function", "firms' id where staff of that age exist;"
                 + " firms' id where staff of that name exist; firms' staff's ages; firms' staff's names");
         // a set a property is routed to is read whole: every query through the navigation, whatever it reads there
-        for (String broken : List.of("legal: a formula of the wrong type", "legal: an unknown function")) {
+        for (String broken : List.of("legal: a formula of the wrong type", "legal: an unknown function",
+                "legal: two lines")) {
             louder.put("routed, break in the set routed to / " + broken, "age where a firm of that id exists;"
                     + " age where the firm's id; age where there is a firm; graph: age and the firm's id;"
                     + " name and the firm's id; the firm's id; the firms' ids");
