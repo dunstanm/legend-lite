@@ -255,11 +255,11 @@ final class MappingReferences {
      * the embedded one. A local property declares its own type and has no rule; a property the class lacks is
      * refused by its name, elsewhere; a property declared {@code Any} or of the enumeration metaclass is no class a
      * mapping maps; a value read through a Binding ({@link PropertyMapping#binding()}, legend-engine's alone) is its
-     * property's instance, so a class needs no join there. {@code within}: the id of the set or embedded mapping
-     * {@code pms} are the lines of; {@code embeddedIn}: the property whose embedded mapping they are, or null for
-     * the set's own.
+     * property's instance, so a class needs no join there. {@code within}: the set or embedded mapping {@code pms}
+     * are the lines of; {@code embeddedIn}: the property whose embedded mapping they are, or null for the set's
+     * own.
      */
-    static void shapes(List<PropertyMapping> pms, String owner, String within,
+    static void shapes(List<PropertyMapping> pms, String owner, Within within,
             @com.legend.base.Nullable String embeddedIn, String mapping, ModelBuilder model) {
         ClassDefinition oc = MissProbe.knownMiss(model.knowledge().hierarchyClass(owner));
         if (oc == null) {
@@ -278,12 +278,15 @@ final class MappingReferences {
      *  set's or the embedded block's lines before it, by property, or null where {@code pm} is not a line of the
      *  set as written and {@link #once} is asked of the written lines apart (a set that extends another holds its
      *  parent's property mappings beside its own). */
-    static void shape(PropertyMapping pm, TypeExpression.NameRef type, String owner, String within,
+    static void shape(PropertyMapping pm, TypeExpression.NameRef type, String owner, Within within,
             @com.legend.base.Nullable String embeddedIn, String mapping, ModelBuilder model,
             @com.legend.base.Nullable Map<String, PropertyMapping> seen) {
         String name = pm.propertyName();
-        boolean enumeration = model.findEnum(type.name()).isPresent();
-        boolean ofClass = !enumeration && mappableClass(type.name(), model);
+        // most properties are of a primitive, neither an enumeration nor a class, and one lookup says so: this
+        // runs for every property mapping on every route (measured 2026-12-18)
+        boolean primitive = com.legend.compiler.element.type.Type.Primitive.byFqn().containsKey(type.name());
+        boolean enumeration = !primitive && model.findEnum(type.name()).isPresent();
+        boolean ofClass = !primitive && !enumeration && mappableClass(type.name(), model);
         if (seen != null) {
             once(pm, type.name(), ofClass, owner, within, embeddedIn, mapping, seen);
         }
@@ -303,13 +306,13 @@ final class MappingReferences {
                 if (!ofClass) {
                     throw refused(embeddedNonClass(name, owner, mapping));
                 }
-                shapes(emb.propertyMappings(), type.name(), within + "_" + name, name, mapping, model);
+                shapes(emb.propertyMappings(), type.name(), within.in(name), name, mapping, model);
             }
             case PropertyMapping.OtherwiseEmbedded oe -> {
                 if (!ofClass) {
                     throw refused(otherwiseNonClass(name, mapping));
                 }
-                shapes(oe.embedded(), type.name(), within + "_" + name, name, mapping, model);
+                shapes(oe.embedded(), type.name(), within.in(name), name, mapping, model);
             }
             case PropertyMapping.InlineEmbedded ignored -> {
             }
@@ -348,6 +351,21 @@ final class MappingReferences {
         }
     }
 
+    /** What a run of property mappings are the lines of: a set, or an embedded mapping in it ({@code path}: each
+     *  embedding property from the set down, {@code _}-led; empty for the set's own). Its id, as legend-pure gives an
+     *  embedded mapping one, is asked only where a property has two lines: this is made for every set on every
+     *  route, and a default id is a string to build. */
+    record Within(ClassMapping set, String path) {
+        String id() {
+            return ResolvedMapping.idOf(set) + path;
+        }
+
+        /** The embedded mapping of {@code property} among these lines. */
+        Within in(String property) {
+            return new Within(set, path + "_" + property);
+        }
+    }
+
     /**
      * legend-pure's count of a property's mappings among the lines of one set or embedded mapping (its validator's
      * {@code properties} map): a second line of a property is refused when the line before it routes to no set (a
@@ -356,7 +374,7 @@ final class MappingReferences {
      * class's default set and to another ({@code firm: @J, firm[f2]: @J}); two joins to one set, and any two lines
      * of a data type's property, are refused. {@code seen}: the lines before {@code pm}, by property.
      */
-    private static void once(PropertyMapping pm, String type, boolean ofClass, String owner, String within,
+    private static void once(PropertyMapping pm, String type, boolean ofClass, String owner, Within within,
             @com.legend.base.Nullable String embeddedIn, String mapping, Map<String, PropertyMapping> seen) {
         PropertyMapping before = seen.put(pm.propertyName(), pm);
         if (before == null) {
@@ -369,13 +387,15 @@ final class MappingReferences {
     }
 
     /** {@link #once} of each of a set's own lines ({@code written}: the set as written, before the record holds its
-     *  parents' property mappings beside them). */
-    static void onceEach(List<PropertyMapping> written, ClassDefinition oc, String owner, String within,
+     *  parents' property mappings beside them). A property's type is asked only for its second line. */
+    static void onceEach(List<PropertyMapping> written, ClassDefinition oc, String owner, Within within,
             String mapping, ModelBuilder model) {
         Map<String, PropertyMapping> seen = new java.util.HashMap<>();
         for (PropertyMapping pm : written) {
-            if (!(pm instanceof PropertyMapping.LocalProperty)
-                    && model.knowledge().propertyType(oc, pm.propertyName()) instanceof TypeExpression.NameRef type) {
+            if (pm instanceof PropertyMapping.LocalProperty || seen.putIfAbsent(pm.propertyName(), pm) == null) {
+                continue;
+            }
+            if (model.knowledge().propertyType(oc, pm.propertyName()) instanceof TypeExpression.NameRef type) {
                 once(pm, type.name(), model.findEnum(type.name()).isEmpty() && mappableClass(type.name(), model),
                         owner, within, null, mapping, seen);
             }
@@ -387,11 +407,11 @@ final class MappingReferences {
      *  {@code RelationalPropertyMappingProcessor}): an embedded mapping's own (the id of what it is a line of, and
      *  its property); the one written ({@code firm[s1]: @J}); else the default id of the property's class, and none
      *  for a data type's. */
-    private static String targetSet(PropertyMapping pm, String type, boolean ofClass, String within) {
+    private static String targetSet(PropertyMapping pm, String type, boolean ofClass, Within within) {
         return switch (pm) {
-            case PropertyMapping.Embedded e -> within + "_" + e.propertyName();
-            case PropertyMapping.OtherwiseEmbedded e -> within + "_" + e.propertyName();
-            case PropertyMapping.InlineEmbedded e -> within + "_" + e.propertyName();
+            case PropertyMapping.Embedded e -> within.in(e.propertyName()).id();
+            case PropertyMapping.OtherwiseEmbedded e -> within.in(e.propertyName()).id();
+            case PropertyMapping.InlineEmbedded e -> within.in(e.propertyName()).id();
             case PropertyMapping.Join j when j.targetSetId() != null -> j.targetSetId();
             default -> ofClass ? com.legend.model.SetId.defaultFor(type) : "";
         };
@@ -410,7 +430,7 @@ final class MappingReferences {
                 if (aggregateViews && rcm.aggregation() != null) {
                     // AggregateViewLift: each view's set synthesizes after the main set's
                     for (ClassMapping.AggregateView view : rcm.aggregation().views()) {
-                        shapes(view.set().propertyMappings(), view.set().className(), ResolvedMapping.idOf(view.set()),
+                        shapes(view.set().propertyMappings(), view.set().className(), new Within(view.set(), ""),
                                 null, md.qualifiedName(), model);
                         relational(view.set(), md, model, mapped);
                     }

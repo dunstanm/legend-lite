@@ -77,10 +77,19 @@ final class MappingValidation {
         }
         Map<String, ModelException> invalid = new LinkedHashMap<>();
         List<ModelException> inOrder = new ArrayList<>();
+        // this pass runs on every route, over every property mapping: one map counts each set's lines in turn, and
+        // the sets as written are looked up once, for the first set that extends another (measured 2026-12-18)
+        Map<String, PropertyMapping> lines = new HashMap<>();
+        Map<String, ClassMapping.Relational> written = null;
         for (ClassMapping cm : md.classMappings()) {
             try {
                 switch (cm) {
-                    case ClassMapping.Relational rcm -> validatePmNames(rcm, model, r);
+                    case ClassMapping.Relational rcm -> {
+                        if (rcm.extendsSetId() != null && written == null) {
+                            written = writtenSets(r);
+                        }
+                        validatePmNames(rcm, written, lines, model, md);
+                    }
                     case ClassMapping.Pure pcm -> validateM2mRoutes(pcm, model, r);
                     case ClassMapping.Union u -> validateUnionMembers(u, r);
                     default -> { }
@@ -177,27 +186,42 @@ final class MappingValidation {
         }
     }
 
+    /** The mapping's relational sets as written ({@link ResolvedMapping#surface}: before a set that extends another
+     *  holds its parent's property mappings beside its own), by id; the first of an id. */
+    private static Map<String, ClassMapping.Relational> writtenSets(ResolvedMapping r) {
+        Map<String, ClassMapping.Relational> out = new HashMap<>();
+        for (ClassMapping cm : r.surface().classMappings()) {
+            if (cm instanceof ClassMapping.Relational w) {
+                out.putIfAbsent(ResolvedMapping.idOf(w), w);
+            }
+        }
+        return out;
+    }
+
     /** Every property mapping names a property its class declares or
      * inherits (engine parity: property lookup walks generalizations), and has a shape that can hold it, as
      * legend-pure's validator checks one ({@link MappingReferences#shape}: the property's type is in hand here, so
      * the set is checked in this one pass; a JSON-source set reads its class's properties, nothing else). A set that
      * extends another holds its parent's property mappings beside its own: its own lines, as written
-     * ({@link ResolvedMapping#surface}), are the ones a property is counted in. */
+     * ({@code written}, by id: non-null for such a set), are the ones a property is counted in. {@code lines}: the
+     * caller's map, cleared here, that counts a set's lines by property. */
     private static void validatePmNames(ClassMapping.Relational rcm,
-            ModelBuilder model, ResolvedMapping r) {
-        LegacyMappingDefinition md = r.raw();
+            @com.legend.base.Nullable Map<String, ClassMapping.Relational> written,
+            Map<String, PropertyMapping> lines, ModelBuilder model, LegacyMappingDefinition md) {
         ClassDefinition cd = MissProbe.knownMiss(model.knowledge().hierarchyClass(rcm.className()));
         if (cd == null) return;
-        String id = ResolvedMapping.idOf(rcm);
         boolean shaped = rcm.sourceUrl() == null;
-        Map<String, PropertyMapping> seen = rcm.extendsSetId() == null ? new HashMap<>() : null;
-        if (shaped && seen == null) {
-            for (ClassMapping written : r.surface().classMappings()) {
-                if (written instanceof ClassMapping.Relational w && ResolvedMapping.idOf(w).equals(id)) {
-                    MappingReferences.onceEach(w.propertyMappings(), cd, rcm.className(), id, md.qualifiedName(),
-                            model);
-                    break;
-                }
+        MappingReferences.Within within = new MappingReferences.Within(rcm, "");
+        Map<String, PropertyMapping> seen = null;
+        if (rcm.extendsSetId() == null) {
+            lines.clear();
+            seen = lines;
+        } else if (shaped) {
+            ClassMapping.Relational own = java.util.Objects.requireNonNull(written, "the sets as written")
+                    .get(ResolvedMapping.idOf(rcm));
+            if (own != null) {
+                MappingReferences.onceEach(own.propertyMappings(), cd, rcm.className(), within, md.qualifiedName(),
+                        model);
             }
         }
         for (PropertyMapping pm : rcm.propertyMappings()) {
@@ -210,7 +234,7 @@ final class MappingValidation {
                       + md.qualifiedName());
             }
             if (shaped && type instanceof com.legend.protocol.TypeExpression.NameRef named) {
-                MappingReferences.shape(pm, named, rcm.className(), id, null, md.qualifiedName(), model, seen);
+                MappingReferences.shape(pm, named, rcm.className(), within, null, md.qualifiedName(), model, seen);
             }
         }
     }
