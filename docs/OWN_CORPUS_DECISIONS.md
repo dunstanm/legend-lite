@@ -226,7 +226,7 @@ fn-ref service query (`query: my::funcs::peopleQuery;`).
   the spec island is now `specification: SQLite { };` — spelled EXACTLY
   like the engine's DuckDB extension pattern (`SQLite { (path:'...')* }`,
   `PSQLiteSpec`), so a future engine SQLite extension finds our text
-  conformant. Its JSON is lite's own since 2026-10-28 (the user, docs/ONE_CONNECTION_DESK_2026_10_28.md D1; the emitter
+  conformant. Its JSON is lite's own since 2026-10-28 on the Deephaven branch, on `main` since 2026-12-18 (the user, docs/ONE_CONNECTION_DESK_2026_10_28.md D1; the emitter
   refused it until then): `{"_type": "sqlite", "path"}`, on lite's surfaces; legend-engine's routes still refuse it.
 
 ## 10. PURE-DIALECT-diagram — 1 row
