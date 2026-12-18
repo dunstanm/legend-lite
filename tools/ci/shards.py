@@ -64,7 +64,11 @@ C_LANES = {"browser", "checks", "corpora", "datacube", "ui"}
 # Its tests packed into the late shards
 # instead measured 9.5 min against 9.7, within a run's noise, for two more jobs at the peak: the user, 2026-12-08,
 # "revert the warehouse split"
-WHOLE_LANES = {"warehouse": False}
+WHOLE_LANES = {"warehouse": False, "deephaven": False}
+# (deephaven, 2026-12-18, phase 2's unit 5 of docs/designs/2026-12-18-deephaven-landing-phase-2.md: the real-server
+# tests in a job of their own, so the pinned server, a 270 MB download, is started by one job; with the C toolchain, as
+# the product is built, so the job reads the product's WebAssembly planner from the cache: with --config=no-c it compiled
+# the planner again, two of its five minutes, measured 2026-12-18)
 # A WHOLE LANE'S PARTS (CI where Bazel judges, PR 6, 2026-12-11; the user, 2026-12-11: "Let's do the PR to bring PR
 # under 10 min"): lane -> {a job's key: the packages whose tests it runs}, each a job of its own beside the lane's,
 # which keeps the rest and its extra steps (gates-run.yml: its images where no build stage built them, its launch check,

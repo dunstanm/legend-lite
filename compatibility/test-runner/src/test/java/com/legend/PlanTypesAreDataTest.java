@@ -221,12 +221,12 @@ class PlanTypesAreDataTest {
                     "ExecutionPlan$LoadStep$Stream.sql", "ExecutionPlan$RaiseReadBack.read",
                     "ExecutionPlan$RaiseReadBack.reset", "ExecutionPlan$Region.empty", "ExecutionPlan$Region.lead",
                     "ExecutionPlan$Region.separator", "ExecutionPlan$Sql.statement",
-                    // a statement as a database that reads a binary protocol is sent it, and what its session sends
-                    // around it: the planner's bytes, in base64 (2026-12-18, plan JSON v63 -- new components, the design
-                    // docs/designs/2026-12-17-deephaven-statement-request.md signed by the user 2026-12-17, "2 okay":
-                    // Deephaven's request beside the statement's text, which stays the readable form)
-                    "ExecutionPlan$Request.bytes", "ExecutionPlan$SessionRequests$Filled.bytes",
-                    "ExecutionPlan$SessionRequests$Published.bytes",
+                    // a statement as a database that reads a binary protocol is sent it: the planner's bytes, in base64
+                    // (2026-12-18, plan JSON v63 -- a new component, the design
+                    // docs/designs/2026-12-17-deephaven-statement-request.md signed by the user 2026-12-17, "2 okay",
+                    // amended the same day: Deephaven's request beside the statement's text, which stays the readable
+                    // form)
+                    "ExecutionPlan$Request.bytes",
                     "ExecutionPlan$Transaction.begin", "ExecutionPlan$Transaction.commit",
                     "ExecutionPlan$Transaction.rollback", "SqlSource$Catalog.columnPattern",
                     "SqlSource$Catalog.schemaPattern", "SqlSource$Catalog.tablePattern", "SqlSource$RawSql.sql",
@@ -359,10 +359,9 @@ class PlanTypesAreDataTest {
                     "ExecutionPlan$LoadStep$Stream.table", "ExecutionPlan$LoadStep$Statements.table",
                     "ExecutionPlan$Parameter.name",
                     // a store's table a request's operation reads, as its store declares it -- its name on the server,
-                    // each column's name there and in the made table -- and the prefix of the name a session publishes a
-                    // table under (2026-12-18, v63, the statement-request design)
+                    // each column's name there and in the made table (2026-12-18, v63, the statement-request design)
                     "ExecutionPlan$Request$Declared.table", "ExecutionPlan$Request$DeclaredColumn.column",
-                    "ExecutionPlan$Request$DeclaredColumn.name", "ExecutionPlan$SessionRequests$Published.namePrefix",
+                    "ExecutionPlan$Request$DeclaredColumn.name",
                     "ExecutionPlan$Project.key", "ExecutionPlan$Slot.parameter", "Failure.element",
                     "HostJudgment$AllRows.name", "HostJudgment$Condition.name", "HostJudgment$Equals.name",
                     "HostJudgment$GridPair.name", "HostJudgment$InstanceOf.acceptedTypes",

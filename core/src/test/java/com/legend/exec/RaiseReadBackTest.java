@@ -105,7 +105,7 @@ class RaiseReadBackTest {
         try (Connection c = RecordingConnection.wrap(TestBackends.of(DatabaseType.H2).open(), sent)) {
             ExecutionPlan.Target target = new ExecutionPlan.Target(new ExecutionPlan.Database.Platform(
                     com.legend.planner.ConnectionPlans.type(DatabaseType.H2), null), List.of(), List.of(), readBack,
-                    com.legend.testbackend.TestBackends.settings(DatabaseType.H2), null, null);
+                    com.legend.testbackend.TestBackends.settings(DatabaseType.H2), null);
             com.legend.error.DataError failed = assertThrows(com.legend.error.DataError.class, () -> PlanRunnerTest.run(
                     ExecutionPlan.reading(List.of(), PlanRunnerTest.cell(ExecutionPlan.Sql.of(RAISING, target))),
                     PlanSessions.of(Sessions.borrowed(c))));
@@ -218,7 +218,7 @@ class RaiseReadBackTest {
         try (Connection c = TestBackends.of(DatabaseType.H2).open()) {
             ExecutionPlan.Target target = new ExecutionPlan.Target(new ExecutionPlan.Database.Platform(
                     com.legend.planner.ConnectionPlans.type(DatabaseType.H2), null), List.of(), List.of(), unresettable,
-                    com.legend.testbackend.TestBackends.settings(DatabaseType.H2), null, null);
+                    com.legend.testbackend.TestBackends.settings(DatabaseType.H2), null);
             PlanSessions.Source borrowed = PlanSessions.of(Sessions.borrowed(c));
             com.legend.error.DataError failed = assertThrows(com.legend.error.DataError.class, () -> PlanRunnerTest.run(
                     ExecutionPlan.reading(List.of(), PlanRunnerTest.cell(ExecutionPlan.Sql.of(RAISING, target))),
@@ -260,15 +260,10 @@ class RaiseReadBackTest {
         // moved 2026-11-12 (the C checkpoint's SHOULD-FIX 3): the target says its database's settings too, as it says
         // its read-back, never defaulted; and again the same day (the re-audit's S8): its transaction's statements,
         // which a host's runner opens one with, never asking the planner at run
-        // moved 2026-12-18 (docs/designs/2026-12-17-deephaven-statement-request.md, plan JSON v63): the target says its
-        // session requests too -- what a session of a database that reads a binary protocol sends around a statement
-        // (Deephaven's), none for a database sent text -- never defaulted: a constructor without them was written and
-        // refused here the same day
         assertEquals(List.of(ExecutionPlan.Database.class, List.class, List.class, ExecutionPlan.RaiseReadBack.class,
-                ExecutionPlan.DatabaseSettings.class, ExecutionPlan.Transaction.class,
-                ExecutionPlan.SessionRequests.class),
+                ExecutionPlan.DatabaseSettings.class, ExecutionPlan.Transaction.class),
                 List.of(made[0].getParameterTypes()),
-                "the read-back, the settings, the transaction and the session requests are said, never defaulted");
+                "the read-back, the settings and the transaction are said, never defaulted");
     }
 
     @Test

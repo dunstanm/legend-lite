@@ -205,14 +205,15 @@ class DeephavenDialectTest {
                 request.exports().stream().map(e -> e.at() + ":" + e.op()).toList());
         // the store's table the first operation reads, as its store declares it: what a session checks the answer by
         assertEquals("trades", request.exports().get(0).declared().table());
-        // its target declares what a session sends around it: the wire's own, each with its place
-        com.legend.executionplan.ExecutionPlan.SessionRequests session = planned.target().requests();
-        assertEquals(Base64.getEncoder().encodeToString(com.legend.deephaven.DeephavenRequests.session().release().bytes()),
-                session.release().bytes());
-        assertEquals(com.legend.deephaven.DeephavenRequests.NAME_LENGTH, session.publish().nameLength());
-        assertEquals(com.legend.deephaven.DeephavenRequests.NAME_PREFIX, session.publish().namePrefix());
+        // its target is any database's: what a session sends around it (letting a table go, reading its rows) is the
+        // driver's own, in no plan (the design's amendment, 2026-12-18); its database is one sent requests
+        assertTrue(planned.target().database().type().sentRequests(), planned.target().database().toString());
         // a session that sends text has none for it: refused by name, never the text in the request's place
         assertThrows(com.legend.error.NotImplementedException.class, planned::planned);
+        // and the plan's record holds the pairing: the same statement without its request is refused
+        assertThrows(IllegalArgumentException.class, () -> new com.legend.executionplan.ExecutionPlan.Sql(
+                planned.statement(), List.of(), planned.target(), null, List.of(), null, java.util.Map.of(),
+                planned.sites()));
     }
 
     /** A plan parameter is refused by name where the dialect meets it: a plan's values are not sent to a Deephaven
@@ -231,20 +232,39 @@ class DeephavenDialectTest {
                 refused.getMessage());
     }
 
-    /** No statement of a database that is sent text carries a request, and its target no session requests: the same
-     *  query on DuckDB (the statement-request design's proof: one rule, both ways). */
+    /** No statement of a database that is sent text carries a request: the same query on DuckDB (the
+     *  statement-request design's proof: one rule, both ways). */
     @Test
     void aQueryOnADatabaseSentTextCarriesNoRequest() {
         String query = "#>{risk::Ref.trades}#->groupBy(~[desk], ~[total:x|$x.notional:y|$y->sum()])->sort(~desk->ascending())";
         com.legend.executionplan.ExecutionPlan.Sql planned = Compiler.query(Compiler.compileModel(MODEL), query)
                 .plan("risk::RT").statement();
         assertNull(planned.request());
-        assertNull(planned.target().requests());
-        // and the plan's records hold the pairing: a request on a target that declares no session requests is refused
+        assertFalse(planned.target().database().type().sentRequests(), planned.target().database().toString());
+        // and the plan's record holds the pairing: a request on a database sent text is refused by name
         com.legend.executionplan.ExecutionPlan.Request other = new com.legend.executionplan.ExecutionPlan.Request(
                 "AAAAAAAA", List.of(new com.legend.executionplan.ExecutionPlan.Request.Export(0, 0, null)), 1,
                 "0".repeat(64));
-        assertThrows(IllegalArgumentException.class, () -> planned.requesting(other));
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                () -> new com.legend.executionplan.ExecutionPlan.Sql(planned.statement(), planned.slots(),
+                        planned.target(), planned.tree(), planned.regions(), planned.stamp(), planned.content(),
+                        planned.sites(), other));
+        assertTrue(refused.getMessage().contains("is sent text"), refused.getMessage());
+    }
+
+    /** The dialect and the plan's database type say the same of every database: its statements are sent as requests
+     *  exactly where its dialect writes table operations (Deephaven's alone), so the planner, which asks the dialect,
+     *  and the plan's record, which asks the type, never disagree. */
+    @Test
+    void theDialectAndThePlansDatabaseTypeAgreeOnWhoIsSentRequests() {
+        List<com.legend.model.ConnectionDefinition.DatabaseType> types = new java.util.ArrayList<>(
+                com.legend.database.Databases.implemented());
+        types.addAll(com.legend.database.Databases.hostExecuted());
+        for (com.legend.model.ConnectionDefinition.DatabaseType type : types) {
+            assertEquals(com.legend.database.Databases.dialect(type).writesTableOperations(),
+                    com.legend.planner.ConnectionPlans.type(type).sentRequests(), type.name());
+        }
+        assertTrue(com.legend.executionplan.DatabaseType.Deephaven.sentRequests());
     }
 
     /** A Deephaven statement declares the raise sites its dialect wrote, as every database's statement does: its

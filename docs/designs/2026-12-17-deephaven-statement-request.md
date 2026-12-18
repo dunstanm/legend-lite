@@ -4,6 +4,10 @@
 what is really run be similar to SQL?", and been offered the text alone, the bytes alone, or both as designed here:
 both).
 
+**Amended 2026-12-18** (the section at the end, signed off by the user that day): a target does not carry the
+session's requests. Release, fetch and publish are the session's own protocol messages, written by the driver; the
+statement keeps its request as designed here.
+
 Spike 2 of the Deephaven landing plan's phase 0 (`docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`).
 
 ## The problem
@@ -49,7 +53,7 @@ operations can raise (a division by zero does, as on every database).
 2. `ExecutionPlan.Target` gains `requests`, empty for every database but that one: the bytes and places of letting a
    table go, reading a table's rows, and publishing a table under a shared name. It sits beside `session`,
    `raiseReadBack` and `settings`, which are the same kind of thing: what a session of this database sends around a
-   plan's statements.
+   plan's statements. *(Amended 2026-12-18: this second addition does not land. See the end.)*
 
 The statement's **text stays what the dialect rendered**: the operations as JSON, with their raise sites. That is what
 `main` already does for its other database that speaks no SQL: a MongoDB statement is its dialect's JSON command. The
@@ -160,41 +164,46 @@ record; this one says what `main` holds after the unit, and what waits.
 
 **In this unit:**
 
-- The plan's two records (`ExecutionPlan.Request`, `ExecutionPlan.SessionRequests`), a statement's `request` and a
-  target's `requests`, and plan JSON version 63, with every reader of a plan's version moved (the tab's plan runner,
-  Python's, the WebAssembly planner, which writes a plan with the core's own writer).
-- The planner's half: `planner.BinaryRequests`, the wire's `DeephavenRequests`, and the dialect's one question
-  (`SqlDialect.writesTableOperations`).
+- The plan's record `ExecutionPlan.Request`, a statement's `request`, and plan JSON version 63, with every reader of a
+  plan's version moved (the tab's plan runner, Python's, the WebAssembly planner, which writes a plan with the core's
+  own writer). Since the amendment (2026-12-18), no `ExecutionPlan.SessionRequests` and no target's `requests`: a
+  statement carries a request exactly when its database is sent requests (`DatabaseType.sentRequests`), which the
+  plan's record checks.
+- The planner's half: `planner.BinaryRequests`, the wire's `DeephavenRequests` (a statement's request alone), and the
+  dialect's one question (`SqlDialect.writesTableOperations`).
 - The refusals by name: Java's (`ExecutionPlan.Sql.planned()`), Python's (`statement_params`), and a text plan's
   (`QueryPlan.beyondItsText`).
-- The tab carries a plan's request unread (`engine-client/src/plan-request.ts`: the carried record alone, with no
-  typed shape and no reader).
+- The tab carries a plan's request unread (`Plan.request` in `engine-client/src/relation-type.ts`: the plan's own
+  value, with no typed shape and no reader; until the amendment a carried record of two, `plan-request.ts`).
 
 **`main` never held the steps document.** "What goes away" above is the branch's: `DeephavenSteps`, its format name
 and the tab's reader of it were never on `main`, and do not land.
 
 **What unit 4 brings, the tab's session** (built 2026-12-18, a pull request of its own):
 
-- The typed shape of a request in TypeScript (`plan-request.ts`), its one reader (`deephaven-requests.ts`), and the
-  session that fills, sends and checks a request, reads a result's rows and lets a table go (`deephaven.ts`), with
-  the witness that what a session sends is the plan's bytes (`engine-client/test/deephaven-session.test.ts`). It
-  reads 16 of the request's 21 pieces; the publish request's five are the live reader's (phase 3). All 21 stay
-  listed in `EdgeOnlyDataTest` as pending the user's word (the phase 2 design's question 2): that guard measures
-  Java's readers.
+- The typed shape of a statement's request in TypeScript and its one reader (`deephaven-requests.ts`), and the
+  session that fills, sends and checks a request (`deephaven.ts`), with the witness that what a session sends is the
+  plan's bytes (`engine-client/test/deephaven-session.test.ts`). It reads every one of the request's 11 pieces;
+  `EdgeOnlyDataTest` lists them as ruled by the user, plan data the tab's session reads (the amendment; until then 21
+  pieces, pending the user's word): that guard measures Java's readers.
+- The session's own messages, written by the tab's driver (the amendment): its release request and the ticket a read
+  of rows names, held by the witness to the bytes Deephaven's definitions give (the release's fields held to them by
+  `DeephavenMessagesTest`, through the tests' `ProtoRead.SESSION`).
 - The refusal by name, in the tab's engines that send text, of a plan that carries a request
   (`query-engine.ts` `sentAsText`, read by the tab's DuckDB and the warehouse engine where each sends a plan's
   statement). The design's proof line "no other statement has one ... where the tab reads it" now holds in the tab.
-  Measured gzipped, with and without it: 57 bytes of the grid page, nothing of the other two. No budget moved; the
-  150 bytes the user accepted (2026-12-18: "If the right thing to do is raise by 150 bytes I'm okay") were not
-  needed.
-- The one-sentence rule for a runtime whose requests are not SQL text (the branch's paragraph of
-  `docs/TENET_CHARTER.md` A3 and its amendment of the invariants, the user's ruling of 2026-11-16), with the runtime
-  it rules.
+  Measured gzipped, with and without it, on the amended unit (2026-12-18): 58 bytes of the grid page, 2 of the
+  engine page, nothing of the notebook's module. No budget moved; the 150 bytes the user accepted (2026-12-18: "If
+  the right thing to do is raise by 150 bytes I'm okay") were not needed.
+- The one-sentence rule for a runtime whose statements are not SQL text (the branch's paragraph of
+  `docs/TENET_CHARTER.md` A3 and its amendment of the invariants, the user's ruling of 2026-11-16, worded as the
+  amendment below has it), with the runtime it rules.
 - No page opens a session yet. The tab has no engine of a Deephaven connection until phase 3, and its plan runner
   refuses, by name, a plan of another database's type than its session's.
 
-**What waits for later phases:** the engine a connection chooses, the live reader and its publish request, the
-session's counts and its signing in again (phase 3: cut from the session unit 4 lands, each with its caller); the
+**What waits for later phases:** the engine a connection chooses, the live reader (its driver writes the publish
+request), the session's counts and its signing in again (phase 3: cut from the session unit 4 lands, each with its
+caller); the
 held tables' export of the WebAssembly planner (a held table's read handed as its request: the deployment's Deephaven
 half, phase 4), so `PlanJson`'s two writers of a request are private until then; the base (phase 5).
 
@@ -206,3 +215,39 @@ of their own, pending the user's answer.
 equal; its raise sites declared; a database sent text has no request, and the plan's records refuse the other
 pairing); `PlanJsonTest`'s round trip of a request and its refusals; `PlanVersionsAgreeTest`; Python's refusal. The
 seven real-server lanes are unit 5's.
+
+## Amended (2026-12-18): the session's requests leave the plan for the driver
+
+**Signed off:** the user, 2026-12-18: "Yes write the amendment and then implement it" (having asked how a database's
+session, its tables, its setup and the other pieces that are not a query should be organized, especially Deephaven's,
+and been shown four homes by lifetime: the query's plan, the session's profile, the database's own tables, and the
+driver; and that one piece of this design sits in the wrong home).
+
+**What changes.** A target does not carry the session's requests (the approach's second addition). Releasing an
+export, the ticket that reads one, and publishing one under a shared name are Deephaven's protocol messages, the same
+bytes for every query with one number written in. They are the driver's, as a JDBC driver's fetch and close and
+MongoDB's `getMore` and `killCursors` are: written and sent by the driver, in no plan. A setting that changes what a
+query means stays in the plan (MySQL's `ANSI_QUOTES`, for one); a message that decides no answer does not.
+
+**What stays.** A statement's request, as designed: its bytes, its exports (each place, the operation exported, a
+store's table as declared), how many answers it has, and its identity. These are per statement, as a SQL statement's
+text is. The plan's new data is 11 pieces, where it was 21.
+
+**What follows:**
+
+- `ExecutionPlan.Target` is as on `main`; `ExecutionPlan.SessionRequests` is not added. A statement carries a request
+  exactly when its target's database is one sent requests (`DatabaseType.sentRequests`, Deephaven alone), which the
+  plan's record checks.
+- The tab's driver writes the release request and the fetch ticket itself, as it already writes the session's sign-in,
+  keep-alive and close. A test holds them to the bytes the real-server lanes proved, which a later Java or Python
+  driver writes the same.
+- Publishing is written by phase 3's live reader, in its driver; no unit before it sends one. Making tables on a
+  Deephaven server (a deployment, the base) stays phase 4's and phase 5's, in plans of their own.
+- The one-sentence rule (`docs/TENET_CHARTER.md` A3, and the invariants' ruling) reads: **a runtime sends only the
+  plan's statements; its driver sends its protocol's own messages (sign in, keep alive, read, release, close), which
+  decide no answer.**
+
+**What it amends.** The user's rulings of 2026-11-16 (`docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md` §2, §4.2 and §13 on the
+branch): "no runtime encodes" now holds for every statement and no longer for the driver's own messages, and "the
+session's requests declared once a plan" is withdrawn. Goal G4 holds: plan only plans, exec only execs; a release no
+more makes the driver a planner than a `getMore` does.

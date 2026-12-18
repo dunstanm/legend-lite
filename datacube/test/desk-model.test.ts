@@ -3,8 +3,8 @@
 // contexts (environments.pure: docs/ONE_CONNECTION_DESK_2026_10_28.md D2) by the product's planner -- no server: the
 // model compiles, each function's body types against the columns it declares, and each plan is Deephaven's table
 // operations on the one context and DuckDB's SQL on the other. Running the plans is the desk's own lanes' (on a server,
-// each screen against DuckDB's answer to the same call: //datacube:deephaven_corpus_test, the night's; in the tab,
-// //datacube:verify_live_desk_test).
+// each screen against DuckDB's answer to the same call: //datacube:deephaven_corpus_test, in every pull request's
+// lane, //gates:deephaven; in the tab, //datacube:verify_live_desk_test).
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -14,8 +14,7 @@ import { DESK_MODEL, IN_TAB, ON_DEEPHAVEN } from '../demo/deephaven/market/model
 import * as screens from '../demo/deephaven/market/screens.ts';
 import { engineOf, runtimeConnections } from '../src/runtime-connections.ts';
 import { plannerFor } from './catalog-builder.ts';
-import { planRequest } from '../../engine-client/src/deephaven-requests.ts';
-import type { PlanRequest } from '../../engine-client/src/plan-request.ts';
+import { statementRequest, type StatementRequest } from '../../engine-client/src/deephaven-requests.ts';
 
 const corpus = readFileSync(runfileFromEnv('TRADING_MODEL'), 'utf8');
 const desk = readFileSync(runfileFromEnv('MARKET_PURE'), 'utf8');
@@ -38,12 +37,12 @@ const sources = texts.filter(([, text]) => text.startsWith('market::screens::'))
 async function opsOf(text: string): Promise<{
   readonly ops: readonly Record<string, Record<string, unknown>>[];
   readonly columns: number;
-  readonly request: PlanRequest | undefined;
+  readonly request: StatementRequest | undefined;
 }> {
   const plan = await planner.plan(await planner.parse(`|${text}`));
   const ops = (JSON.parse(plan.sql) as { ops: Record<string, Record<string, unknown>>[] }).ops;
-  // the request read as the session reads it (plan-request.ts)
-  return { ops, columns: plan.columns.length, request: planRequest(plan.request, text) };
+  // the statement's request read as the session reads it (deephaven-requests.ts)
+  return { ops, columns: plan.columns.length, request: statementRequest(plan.request, text) };
 }
 
 describe('the trading desk\'s model', () => {
@@ -72,9 +71,9 @@ describe('the trading desk\'s model', () => {
       // its statement's request, an answer an operation, its result the last export: the table the session keeps on
       // the server while it is read, by the request's identity
       assert.ok(request !== undefined, `${text}: its plan carries no request`);
-      assert.equal(request.statement.answers, ops.length, `${text}: an answer an operation`);
-      assert.equal(request.statement.exports.at(-1)!.op, ops.length - 1, `${text}: its result is its last operation`);
-      assert.match(request.statement.identity, /^[0-9a-f]{64}$/);
+      assert.equal(request.answers, ops.length, `${text}: an answer an operation`);
+      assert.equal(request.exports.at(-1)!.op, ops.length - 1, `${text}: its result is its last operation`);
+      assert.match(request.identity, /^[0-9a-f]{64}$/);
     });
 
     it(`${name} plans in the tab too: the same query, DuckDB's SQL, the same columns`, async () => {

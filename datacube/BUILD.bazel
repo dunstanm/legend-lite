@@ -3023,8 +3023,8 @@ esbuild_bundle(
 browser_test(
     name = "deephaven_corpus_test",
     size = "enormous",
-    # manual, as every test of //gates:heavy is: the night runs it (//gates:deephaven, a group of
-    # //gates:nightly_extra for its trial nights: the landing plan's section 2), and a pull request under run-heavy
+    # manual, so a desk's `bazel test //...` starts no server: every pull request runs it in its lane's own job
+    # (//gates:deephaven)
     tags = ["manual"],
     data = [
         "demo/deephaven/site.mjs",
@@ -3110,8 +3110,8 @@ executable_of(
 browser_test(
     name = "deephaven_test",
     size = "medium",
-    # manual, as every test of //gates:heavy is: the night runs it (//gates:deephaven, beside the corpus), and a pull
-    # request under run-heavy; and so that //... does not fetch its server, a 270 MB download
+    # manual, so a desk's `bazel test //...` starts no server: every pull request runs it in its lane's own job
+    # (//gates:deephaven), beside the corpus
     tags = ["manual"],
     data = [
         "test/deephaven/deephaven.mjs",

@@ -738,7 +738,8 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
      * the plan's declared raises ({@code PlanJson.raises}) are theirs.
      * {@code request}: the statement as its database reads it, where that is a binary protocol and not the text
      * ({@link Request}: Deephaven's; docs/designs/2026-12-17-deephaven-statement-request.md, plan JSON v63); null for
-     * every other database. Such a statement's text is still what its dialect rendered -- the readable form, with its
+     * every other database, as the target's database type says ({@link DatabaseType#sentRequests}, checked here). Such
+     * a statement's text is still what its dialect rendered -- the readable form, with its
      * raise sites -- and no session sends it: the database's own session sends the request, and a session that sends
      * text refuses the statement by name ({@link #planned}). It binds no parameter and holds no region (a place of a
      * request is a session's number, never a typed value).
@@ -757,12 +758,13 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                 throw new IllegalArgumentException("a statement sent as its request binds no parameter, holds no region"
                         + " and mints no stamp");
             }
-            if ((request == null) != (target.requests() == null)) {
-                // one rule, both ways: a database that reads a binary protocol is sent requests alone, its statements'
-                // and its session's; no other database's plan carries either
+            if ((request != null) != target.database().type().sentRequests()) {
+                // one rule, both ways: a database that reads a binary protocol is sent each statement as its request,
+                // and no other database's statement carries one
                 throw new IllegalArgumentException(request == null
                         ? "a statement of a database that is sent requests carries its own request, and this one has none"
-                        : "a statement carries a request, and its target declares no session requests");
+                        : "a statement carries a request, and its database (" + target.database().type()
+                                + ") is sent text");
             }
             Region.check(statement.length(), slots, regions, s -> s.binding() instanceof Binding.Key);
             content = java.util.Collections.unmodifiableMap(new java.util.TreeMap<>(content));
@@ -826,12 +828,6 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
             return new Sql(statement, slots, target, tree, regions, stamp, content, planned, request);
         }
 
-        /** This statement, sent as {@code asItsDatabaseReadsIt} (the planner's, where its dialect writes one). */
-        public Sql requesting(Request asItsDatabaseReadsIt) {
-            return new Sql(statement, slots, target, tree, regions, stamp, content, sites,
-                    Objects.requireNonNull(asItsDatabaseReadsIt, "request"));
-        }
-
         /** A statement binding no payload. */
         public Sql(String statement, List<Slot> slots, Target target,
                 com.legend.sql.@com.legend.base.Nullable SqlQuery tree, List<Region> regions,
@@ -873,7 +869,8 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
      * (docs/designs/2026-12-17-deephaven-statement-request.md, signed 2026-12-17; the user, 2026-11-16: "the planner
      * writes the exact bytes and no runtime encodes"): Deephaven's, one {@code BatchTableRequest}. A session of the
      * database writes its own numbers into the places listed, sends the bytes as they are, and reads the answers; it
-     * encodes nothing and plans nothing. FACTS, no words.
+     * encodes no statement and plans nothing (its driver writes only its protocol's own messages, which decide no
+     * answer: the design's amendment, 2026-12-18). FACTS, no words.
      *
      * @param bytes    the request, in base64, as the planner's encoder wrote it
      * @param exports  each table the request exports, in order, the last the statement's result: the place the session
@@ -932,53 +929,6 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                 Objects.requireNonNull(column, "column");
                 Objects.requireNonNull(type, "type");
                 Objects.requireNonNull(declared, "declared");
-            }
-        }
-    }
-
-    /**
-     * WHAT A SESSION OF A DATABASE THAT READS A BINARY PROTOCOL SENDS AROUND A PLAN'S STATEMENTS (the same design; the
-     * user, 2026-11-16: the session's requests declared once a plan): a target's, beside its session statements, its
-     * error read-back and its settings, which are the same kind of thing. Each is its bytes in base64 and the place
-     * the session writes the number of the table it means ({@code export}).
-     *
-     * @param release letting a held table go
-     * @param fetch   the ticket a read of a table's rows names
-     * @param publish publishing a held table under a shared name for another session to open; {@code name} is where
-     *                the session writes that name's own characters, after the prefix the bytes already hold
-     */
-    public record SessionRequests(Filled release, Filled fetch, Published publish) {
-        public SessionRequests {
-            Objects.requireNonNull(release, "release");
-            Objects.requireNonNull(fetch, "fetch");
-            Objects.requireNonNull(publish, "publish");
-        }
-
-        /** A request and the place of the one number a session writes in it. */
-        public record Filled(String bytes, int export) {
-            public Filled {
-                placed(bytes, export, 4);
-            }
-        }
-
-        /** The publish request: the place of the table's number, and of the name's own characters -- {@code nameLength}
-         *  of {@code [0-9a-z]}, which a session writes at {@code name}; the name published is {@code namePrefix}, which
-         *  the bytes hold already, and those characters. */
-        public record Published(String bytes, int export, int name, int nameLength, String namePrefix) {
-            public Published {
-                placed(bytes, export, 4);
-                if (nameLength < 1) {
-                    throw new IllegalArgumentException("a published name has characters: " + nameLength);
-                }
-                placed(bytes, name, nameLength);
-                Objects.requireNonNull(namePrefix, "namePrefix");
-            }
-        }
-
-        private static void placed(String bytes, int at, int width) {
-            int length = java.util.Base64.getDecoder().decode(Objects.requireNonNull(bytes, "bytes")).length;
-            if (at < 0 || at + width > length) {
-                throw new IllegalArgumentException("a session request's place is inside its " + length + " bytes: " + at);
             }
         }
     }
@@ -1193,13 +1143,10 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
      * S8, 2026-11-12: until then a host's session asked the planner for them at run, and a run never plans, G4; null
      * where no host spells them: a host's runner refuses such a plan's transaction by name; Java's exec opens its own on
      * the connection, as JDBC does).
-     * {@code requests}: what a session of a database that reads a binary protocol sends around a plan's statements
-     * ({@link SessionRequests}: Deephaven's; plan JSON v63); null for every other database -- declared by the dialect,
-     * as the three above are.
      */
     public record Target(Database database, List<String> session, List<Load> loads,
             @com.legend.base.Nullable RaiseReadBack raiseReadBack, @com.legend.base.Nullable DatabaseSettings settings,
-            @com.legend.base.Nullable Transaction transaction, @com.legend.base.Nullable SessionRequests requests) {
+            @com.legend.base.Nullable Transaction transaction) {
         public Target {
             Objects.requireNonNull(database, "database");
             session = List.copyOf(session);
@@ -1219,8 +1166,7 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                         || !load.target().session().equals(session)
                         || !Objects.equals(load.target().raiseReadBack(), raiseReadBack)
                         || !Objects.equals(load.target().settings(), settings)
-                        || !Objects.equals(load.target().transaction(), transaction)
-                        || !Objects.equals(load.target().requests(), requests)) {
+                        || !Objects.equals(load.target().transaction(), transaction)) {
                     throw new IllegalArgumentException("a target's load loads into the target's own database and"
                             + " session, and names no load of its own: " + load.identity());
                 }
@@ -1232,13 +1178,7 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
 
         /** This target with no load: where its loads load. */
         public Target bare() {
-            return loads.isEmpty() ? this
-                    : new Target(database, session, List.of(), raiseReadBack, settings, transaction, requests);
-        }
-
-        /** This target establishing {@code established} in place of its own loads. */
-        public Target withLoads(List<Load> established) {
-            return new Target(database, session, established, raiseReadBack, settings, transaction, requests);
+            return loads.isEmpty() ? this : new Target(database, session, List.of(), raiseReadBack, settings, transaction);
         }
 
         /** The session statements, as the plan holds them: what a session sends ({@link PlannedSql}). */

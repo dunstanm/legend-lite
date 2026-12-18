@@ -1374,6 +1374,18 @@
  ],
  "whole_lanes": [
   {
+   "key": "deephaven",
+   "lane": "deephaven",
+   "noc": false,
+   "targets": [
+    "//gates:deephaven"
+   ],
+   "est_s": null,
+   "waits_for": [
+    "product"
+   ]
+  },
+  {
    "key": "warehouse",
    "lane": "warehouse",
    "noc": false,
@@ -2023,6 +2035,10 @@
    "//wasm:product_module_test",
    "//wasm:tools_build_test",
    "//wasm:zone_test"
+  ],
+  "deephaven": [
+   "//datacube:deephaven_corpus_test",
+   "//datacube:deephaven_test"
   ],
   "edge_net": [
    "//compatibility/test-runner:update_edge_cases_test",

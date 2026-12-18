@@ -20,7 +20,6 @@ import { deephavenApi } from '../../../engine-client/src/doors/deephaven-api.ts'
 import { openDeephaven } from '../../../engine-client/src/doors/deephaven.ts';
 import { followedTable } from '../../../engine-client/src/deephaven-rows.ts';
 import { pureType, type Plan } from '../../../engine-client/src/relation-type.ts';
-import { carriedRequest } from '../../../engine-client/src/plan-request.ts';
 import type { ResultTable } from '../../../engine-client/src/result.ts';
 import { openServerLog } from '../../demo/deephaven/server-log.ts';
 // @ts-ignore the module's runtime, served beside the page from //wasm:planner
@@ -480,21 +479,22 @@ try {
   };
   /** A query's text planned by the module, as lite's API v1 plans one (query/parse, then query/plan): its answer's
    *  statement and columns, as DataCube's planner reads a grid's plan (lite-planner.ts readPlan); a refusal thrown. */
-  const planText = (model: string, text: string, runtime: string): { sql: string; columns: Plan['columns']; request: Plan['request'] } => {
+  const planText = (model: string, text: string, runtime: string): { sql: string; columns: Plan['columns']; request?: Plan['request'] } => {
     const ok = (answer: string): string => {
       if (!answer.startsWith('OK\n')) throw new Error(`the planner refused it: ${answer.replace(/\n/g, ' | ')}`);
       return answer.slice(3);
     };
     const query = (JSON.parse(ok(exports.queryParseOrError(JSON.stringify({ text })))) as { query: unknown }).query;
     const root = (JSON.parse(ok(exports.queryPlanOrError(JSON.stringify({ model, query, runtime })))) as {
-      plan: { root?: { _type?: string; sql?: { statement: string; request?: unknown; target?: { requests?: unknown } };
+      plan: { root?: { _type?: string; sql?: { statement: string; request?: unknown };
         columns?: { name: string; type: string }[] } } }).plan.root;
     if (root?._type !== 'tdsResult' || root.sql === undefined || root.columns === undefined) {
       throw new Error(`the plan is not one statement: ${String(root?._type)}`);
     }
-    // the statement's request and its target's session requests, as a plan's reader reads them (plan-request.ts)
+    // the statement's request, carried as the plan's reader carries it (relation-type.ts Plan.request): the session
+    // reads it (deephaven-requests.ts), and writes its own messages itself
     return { sql: root.sql.statement, columns: root.columns.map((c) => ({ name: c.name, type: pureType(c.type) })),
-      request: carriedRequest(root.sql.request, root.sql.target?.requests) };
+      ...(root.sql.request != null ? { request: root.sql.request } : {}) };
   };
 
   // the data, through the console of the test's server, as a person would seed it (never a deployment's)

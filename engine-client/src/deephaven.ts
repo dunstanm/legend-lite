@@ -1,14 +1,17 @@
 // THE TAB'S DEEPHAVEN SESSION (docs/DEEPHAVEN_PLAN_2026_10_22.md DH21, DH23, as ruled 2026-11-16;
-// docs/designs/2026-12-17-deephaven-statement-request.md): a plan the planner wrote, sent straight to a Deephaven server
-// -- no server of legend-lite's in between -- the table its statement makes kept by the session for the next plan to
-// read, its rows read back as Arrow, and a result published for the live reader to follow (deephaven-live.ts). Every
-// request is one the plan declares (plan-request.ts: a statement's request, and its target's session requests): this
-// writes its session's export ids into the places the plan lists, sends, reads the answers and checks them against the
-// declared tables (DH16). It never reads a statement's text, and it has no loop: one statement, one request. It is given
-// no planner, so it can ask none; it encodes nothing. It chooses only when: a table let go when nothing reads it (the
-// keep, a cache bound), and how the caller takes the rows (fetch once, or follow live). Over Deephaven's browser
-// protocol -- gRPC-web: each message a 5-byte frame, the status in a trailer frame, over HTTP/2, which a browser speaks
-// only over HTTPS. Every send is a run's (run-frame.ts inRun).
+// docs/designs/2026-12-17-deephaven-statement-request.md, amended 2026-12-18): a plan the planner wrote, sent straight
+// to a Deephaven server -- no server of legend-lite's in between -- the table its statement makes kept by the session
+// for the next plan to read, its rows read back as Arrow, and a result published for the live reader to follow
+// (deephaven-live.ts). A runtime sends only the plan's statements; its driver sends its protocol's own messages, which
+// decide no answer (docs/TENET_CHARTER.md A3, as amended). A statement is sent as its request (deephaven-requests.ts):
+// this writes its session's export ids into the places the plan lists, sends, reads the answers and checks them against
+// the declared tables (DH16). Its own messages are written here: it signs in and keeps the session alive, reads a
+// result's rows by its export's ticket, publishes a result under a shared name, lets a table go and closes. It never
+// reads a statement's text, and it has no loop: one statement, one request. It is given no planner, so it can ask none,
+// and it encodes no statement. It chooses only when: a table let go when nothing reads it (the keep, a cache bound), and
+// how the caller takes the rows (fetch once, or follow live). Over Deephaven's browser protocol -- gRPC-web: each
+// message a 5-byte frame, the status in a trailer frame, over HTTP/2, which a browser speaks only over HTTPS. Every send
+// is a run's (run-frame.ts inRun).
 //
 // On `main` since 2026-12-18 (phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the browser's session); publishing
 // a result for the live reader, a read begun while its table is made, the engine's counts and its signing in again when
@@ -16,9 +19,8 @@
 // deephaven-engine.ts, docs/designs/2026-12-18-deephaven-landing-phase-3.md). As the Deephaven line
 // (claude/deephaven-3-browser) has it but for what nothing there reads (a kept result's columns, a refresh on demand).
 
-import { made as readAnswer, filled, planRequest, publishRequest } from './deephaven-requests.ts';
+import { made as readAnswer, filled, statementRequest, type StatementRequest } from './deephaven-requests.ts';
 import { ipcStream } from './deephaven-ipc.ts';
-import type { CarriedRequest, PlanRequest, SessionRequests, StatementRequest } from './plan-request.ts';
 import { inRun, sending } from './run-frame.ts';
 import { measured, timed } from './timeline.ts';
 
@@ -117,9 +119,9 @@ export class DeephavenSession {
   /** The name each export is published under (`publishKept`), as it is asked: one name an export, for as long as it
    *  lives. */
   private readonly published = new Map<number, Promise<string>>();
-  /** The session's own requests, as the plans declare them (every plan the same): its releases, row reads and
-   *  publishes. None before its first plan, when it has nothing to release, read or publish. */
-  private requests: SessionRequests | null = null;
+  /** The results the session has exported and not let go, made or still being made: the exports it reads and
+   *  publishes. */
+  private readonly exported = new Set<number>();
   private readonly options: DeephavenSessionOptions;
   /** Signed in (the server answered a token), and the server since answered that it no longer knows the session. */
   private signedIn = false;
@@ -164,19 +166,17 @@ export class DeephavenSession {
    * request is written, before the server has made it: a read of it then waits for it on the server, so a reader asks
    * while it is made (G1).
    */
-  keepAlive(plan: { readonly request?: CarriedRequest | undefined }, onSent?: (exportId: number) => void): Promise<KeptResult> {
+  keepAlive(plan: { readonly request?: unknown }, onSent?: (exportId: number) => void): Promise<KeptResult> {
     this.open();
     return inRun('a Deephaven plan', async () => {
-      // the request read here, where it is sent (deephaven-requests.ts): its shape, and its session's requests beside it
-      const request = planRequest(plan.request, "the plan's statement");
-      if (request === undefined) throw new Error("a Deephaven session sends a statement's request, and this plan's statement carries none");
-      return this.run(request, onSent);
+      // the request read here, where it is sent (deephaven-requests.ts): the planner's shape, or refused by name
+      const statement = statementRequest(plan.request, "the plan's statement");
+      if (statement === undefined) throw new Error("a Deephaven session sends a statement's request, and this plan's statement carries none");
+      return this.run(statement, onSent);
     });
   }
 
-  private async run(request: PlanRequest, onSent?: (exportId: number) => void): Promise<KeptResult> {
-    this.requests ??= request.session;
-    const statement = request.statement;
+  private async run(statement: StatementRequest, onSent?: (exportId: number) => void): Promise<KeptResult> {
     const made = await this.make(statement, onSent);
     // pinned until its reader lets it go
     const result = made.table;
@@ -219,6 +219,7 @@ export class DeephavenSession {
       const ids = statement.exports.map(() => this.nextExport++);
       const request = filled(statement.bytes, statement.exports.map((e, i) => ({ at: e.at, id: ids[i]! })));
       const result = ids[ids.length - 1]!;
+      this.exported.add(result);
       onSent?.(result);
       let answer: Uint8Array[];
       try {
@@ -268,41 +269,41 @@ export class DeephavenSession {
     }
   }
 
-  /** The export let go, by the plan's declared release (its id in the request's place). */
+  /** The export let go: Deephaven's `Release` of its ticket, a message of the session's own. */
   private releaseExport(exportId: number): void {
+    this.exported.delete(exportId);
     this.published.delete(exportId);
-    const requests = this.requests;
-    if (this.closed || requests === null) return;
-    const request = filled(requests.release.bytes, [{ at: requests.release.export, id: exportId }]);
-    inRun('a Deephaven release', () => this.call(RELEASE, request))
+    if (this.closed) return;
+    inRun('a Deephaven release', () => this.call(RELEASE, releaseOf(exportId)))
       .catch(() => { /* a session that ended released it */ });
   }
 
-  /** The rows of the export `exportId` as they are now, an Arrow IPC stream: Arrow Flight's DoGet by the plan's
-   *  declared ticket, its answer's messages (Flight's `FlightData`, each an Arrow message's header and body) laid end
-   *  to end as the stream format lays them. */
+  /** The rows of the export `exportId` as they are now, an Arrow IPC stream: Arrow Flight's DoGet by its export's
+   *  ticket, its answer's messages (Flight's `FlightData`, each an Arrow message's header and body) laid end to end as
+   *  the stream format lays them. Only a result the session holds, or is making (`keepAlive`'s `onSent`: the server
+   *  answers once it has made it), is read: another export is refused by name, and nothing is sent. */
   async rows(exportId: number): Promise<Uint8Array> {
     this.open();
-    const requests = this.requests;
-    if (requests === null) throw new Error('the Deephaven session has run no plan whose rows it could read');
-    const ticket = filled(requests.fetch.bytes, [{ at: requests.fetch.export, id: exportId }]);
-    return ipcStream(await inRun("a Deephaven result's read", () => timed('doGet', () => this.call(DO_GET, ticket))));
+    if (!this.exported.has(exportId)) throw new Error(`the Deephaven session holds no table exported as ${exportId}`);
+    return ipcStream(await inRun("a Deephaven result's read",
+      () => timed('doGet', () => this.call(DO_GET, ticketOf(exportId)))));
   }
 
   /** Publishes the session's export `exportId` -- a result it keeps alive -- under a fresh name, for another session
    *  to open (deephaven-live.ts): the name lives as long as the export does (measured on Deephaven 42.7,
    *  2026-10-23), and a reader that opened it keeps its own copy, so an export is published once, and asked again
    *  answers the same name. It may be asked as soon as the export is named, before the server has made it: the
-   *  server publishes it once it has (N1: a round trip less before a view is followed). */
+   *  server publishes it once it has (N1: a round trip less before a view is followed). The request is a message of
+   *  the session's own (`publishOf`): it decides no answer. */
   publishKept(exportId: number): Promise<string> {
     this.open();
     const asked = this.published.get(exportId);
     if (asked !== undefined) return asked;
-    const requests = this.requests;
-    if (requests === null) return Promise.reject(new Error('the Deephaven session has run no plan whose result it could publish'));
-    const chars = randomName(requests.publish.nameLength);
-    const name = requests.publish.namePrefix + chars;
-    const publishing = inRun("a Deephaven result's publish", () => this.call(PUBLISH, publishRequest(requests, exportId, chars)))
+    if (!this.exported.has(exportId)) {
+      return Promise.reject(new Error(`the Deephaven session holds no table exported as ${exportId}`));
+    }
+    const name = PUBLISHED + randomName(PUBLISHED_CHARACTERS);
+    const publishing = inRun("a Deephaven result's publish", () => this.call(PUBLISH, publishOf(exportId, name)))
       .then(() => name);
     this.published.set(exportId, publishing);
     // a refused publish is asked again by the next reader, never answered refused for good
@@ -388,12 +389,46 @@ function trailer(frame: Uint8Array): { readonly status: string | null; readonly 
   return { status, message };
 }
 
-/** One gRPC-web frame: a flag byte, the message's length (32 bits, big-endian), the message. */
-function frame(message: Uint8Array): Uint8Array<ArrayBuffer> {
-  const body = new Uint8Array(5 + message.length);
-  new DataView(body.buffer).setUint32(1, message.length);
-  body.set(message, 5);
-  return body;
+/** THE SESSION'S OWN MESSAGES, which decide no answer (the statement design's amendment, 2026-12-18), each written as
+ *  Deephaven's protocol defines it: an export is named by its ticket -- `e`, then its id, 32 bits, little-endian
+ *  (Deephaven's export ticket) -- held in a `Ticket` (its `ticket`, field 1, the bytes). The fields are held to
+ *  Deephaven's definitions by core's DeephavenMessagesTest (ProtoRead.SESSION), and the bytes by the session's test. */
+function exportTicket(exportId: number): Uint8Array {
+  if (!Number.isInteger(exportId) || exportId <= 0 || exportId > 0x7fffffff) {
+    throw new Error(`a Deephaven export id is positive, not ${exportId}`);
+  }
+  const ticket = new Uint8Array(5);
+  ticket[0] = 0x65;
+  new DataView(ticket.buffer).setInt32(1, exportId, true);
+  return ticket;
+}
+
+/** Arrow Flight's `Ticket` of the export, which DoGet reads: its `ticket` (field 1) the export's ticket. */
+function ticketOf(exportId: number): Uint8Array {
+  return Uint8Array.from([0x0a, 0x05, ...exportTicket(exportId)]);
+}
+
+/** Deephaven's `ReleaseRequest` of the export: its `id` (field 1), a `Ticket` whose `ticket` (field 1) is the export's. */
+function releaseOf(exportId: number): Uint8Array {
+  return Uint8Array.from([0x0a, 0x07, 0x0a, 0x05, ...exportTicket(exportId)]);
+}
+
+/** What every name the session publishes a result under begins with, and how many random letters and digits follow:
+ *  a name no other result of this or any tab's is given (the Deephaven line's, as its planner wrote it until the
+ *  amendment of 2026-12-18). */
+const PUBLISHED = 'legend-';
+const PUBLISHED_CHARACTERS = 24;
+
+/** Deephaven's `PublishRequest` of the export under the shared name `name`: its `source_id` (field 1) a `Ticket` whose
+ *  `ticket` is the export's, its `result_id` (field 2) a `Ticket` whose `ticket` is Deephaven's shared ticket of the
+ *  name, `h/` and the name (the name a reader opens it by: deephaven-live.ts). */
+function publishOf(exportId: number, name: string): Uint8Array {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) {
+    throw new Error(`a shared Deephaven name is 1 to 64 letters, digits, _ and -, not '${name}'`);
+  }
+  const shared = new TextEncoder().encode(`h/${name}`);
+  return Uint8Array.from([0x0a, 0x07, 0x0a, 0x05, ...exportTicket(exportId), 0x12, shared.length + 2, 0x0a, shared.length,
+    ...shared]);
 }
 
 /** A name no other result of this or any tab's is given: `length` random letters and digits. */
@@ -401,4 +436,12 @@ function randomName(length: number): string {
   const bytes = new Uint8Array(length);
   crypto.getRandomValues(bytes);
   return Array.from(bytes, (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
+}
+
+/** One gRPC-web frame: a flag byte, the message's length (32 bits, big-endian), the message. */
+function frame(message: Uint8Array): Uint8Array<ArrayBuffer> {
+  const body = new Uint8Array(5 + message.length);
+  new DataView(body.buffer).setUint32(1, message.length);
+  body.set(message, 5);
+  return body;
 }

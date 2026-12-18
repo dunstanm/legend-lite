@@ -1,16 +1,15 @@
 // A STAND-IN FOR A DEEPHAVEN SERVER, and a planned read to send it (2026-12-18, the landing's phase 3, unit 1: taken
 // out of deephaven-session.test.ts, which it was written in, for the engine's test beside it). A capturing fetch that
 // answers a batch as the server answers one, a read of rows with rows it is given, and every other call with nothing;
-// the query planned by lite's own planner, as lite's API v1 plans one. No Deephaven here: the real-server lanes read
-// one.
+// the query planned by lite's own planner, as lite's API v1 plans one; and the session's own messages, built from
+// Deephaven's definitions, not from the driver's code. No Deephaven here: the real-server lanes read one.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { Field, Int32, Schema, Table, Utf8, tableToIPC } from 'apache-arrow';
 
-import { planRequest } from '../src/deephaven-requests.ts';
-import { carriedRequest, type CarriedRequest, type PlanRequest, type StatementRequest } from '../src/plan-request.ts';
+import { statementRequest, type StatementRequest } from '../src/deephaven-requests.ts';
 import { runfileFromEnv } from '../../tools/js/runfiles.mts';
 import { loadPlannerModule } from './planner.ts';
 
@@ -43,6 +42,29 @@ export const PUBLISH = 'io.deephaven.proto.backplane.grpc.SessionService/Publish
  *  message a line), which the stand-in answers a read of rows with. */
 export const ROWS = readFileSync(runfileFromEnv('DOGET_ANSWER'), 'utf8').trim().split('\n')
   .map((hex) => Uint8Array.from(hex.match(/../g) ?? [], (b) => parseInt(b, 16)));
+
+/** An export's ticket, as Deephaven names a session's export: `e`, then its id (32 bits, little-endian). */
+export function exportTicket(id: number): Uint8Array {
+  const ticket = new Uint8Array(5);
+  ticket[0] = 0x65;
+  new DataView(ticket.buffer).setInt32(1, id, true);
+  return ticket;
+}
+
+/** The session's own messages, built here from Deephaven's definitions (field numbers as core's DeephavenMessagesTest
+ *  holds them: a `Ticket`'s `ticket` is 1, a `ReleaseRequest`'s `id` is 1, a `PublishRequest`'s `source_id` 1 and
+ *  `result_id` 2), not from the driver's code: the ticket Arrow Flight's DoGet reads, the release of an export, and
+ *  its publishing under a shared name (Deephaven's shared ticket: `h/` and the name). */
+export function ticketOf(id: number): Uint8Array {
+  return lengthDelimited(1, exportTicket(id));
+}
+export function releaseOf(id: number): Uint8Array {
+  return lengthDelimited(1, lengthDelimited(1, exportTicket(id)));
+}
+export function publishOf(id: number, name: string): Uint8Array {
+  return Uint8Array.from([...lengthDelimited(1, lengthDelimited(1, exportTicket(id))),
+    ...lengthDelimited(2, lengthDelimited(1, new TextEncoder().encode(`h/${name}`)))]);
+}
 
 /** A protobuf length-delimited field. */
 export function lengthDelimited(number: number, bytes: Uint8Array): Uint8Array {
@@ -129,8 +151,8 @@ export function server(step: () => StatementRequest, held: (name: string, type: 
  *  reads it, and the result's columns. */
 export interface PlannedRead {
   readonly text: string;
-  readonly carried: CarriedRequest;
-  readonly request: PlanRequest;
+  readonly carried: unknown;
+  readonly request: StatementRequest;
   readonly columns: readonly { readonly name: string; readonly type: string }[];
 }
 
@@ -147,9 +169,11 @@ export async function plannedRead(): Promise<PlannedRead> {
   assert.ok(a.startsWith('OK\n'), a);
   const root = (JSON.parse(a.slice(3)) as { plan: { root: { _type: string;
     columns: { readonly name: string; readonly type: string }[];
-    sql: { statement: string; request?: unknown; sites?: unknown; target: { requests?: unknown } } } } }).plan.root;
+    sql: { statement: string; request?: unknown; sites?: unknown; target: object } } } }).plan.root;
   assert.equal(root._type, 'tdsResult');
-  const carried = carriedRequest(root.sql.request, root.sql.target.requests)!;
-  return { text: root.sql.statement, carried, request: planRequest(carried, "the plan's statement")!,
+  // the plan carries the statement's request and nothing of the session's own (the statement design's amendment)
+  assert.equal('requests' in root.sql.target, false);
+  const carried = root.sql.request;
+  return { text: root.sql.statement, carried, request: statementRequest(carried, "the plan's statement")!,
     columns: root.columns };
 }

@@ -158,7 +158,7 @@ export function gridPlan(answer: string, subject: Lambda | string): Plan {
   const plan = (JSON.parse(answer) as { plan?: unknown }).plan as {
     readonly root?: { readonly _type?: string; readonly columns?: readonly { readonly name: string; readonly type: string }[];
       readonly sql?: { readonly statement: string; readonly request?: unknown;
-        readonly target?: { readonly database?: { readonly _type?: string }; readonly requests?: unknown };
+        readonly target?: { readonly database?: { readonly _type?: string } };
         readonly slots?: readonly { readonly binding: { readonly _type: string } }[] } };
   } | undefined;
   const root = plan?.root;
@@ -174,14 +174,11 @@ export function gridPlan(answer: string, subject: Lambda | string): Plan {
   // the raises its statement can send, worded by the planner (declared-raises.ts; phase D's option (D), 2026-11-15)
   declareSites(plan, 'a plan');
   const params = planParams(plan);
-  // the statement as its database reads it, where that is a binary protocol (plan-request.ts, PlanJson v63: a
-  // Deephaven statement's request and its target's session requests), carried unread for the session that sends it;
-  // its text stays the readable form. Written here and not through plan-request.ts carriedRequest, whose rule it is: on
-  // the Deephaven branch a function this startup code shared with the Deephaven session's became a file of its own in
-  // every page's download (271 bytes gzipped for 92, measured there 2026-12-18)
+  // the statement as its database reads it, where that is a binary protocol (relation-type.ts Plan.request, PlanJson
+  // v63: a Deephaven statement's request), carried unread for the session that sends it; its text stays the readable
+  // form
   return { sql: fromPlan(sql.statement), columns: root.columns!.map((c) => ({ name: c.name, type: pureType(c.type) })),
-    ...(params.length > 0 ? { params } : {}),
-    ...((sql.request ?? sql.target?.requests) != null ? { request: { request: sql.request, requests: sql.target?.requests } } : {}) };
+    ...(params.length > 0 ? { params } : {}), ...(sql.request != null ? { request: sql.request } : {}) };
 }
 
 /** `query/plan`'s answer (`{"plan":<PlanJson>}`, as the boundary writes it) as its plan's own text, its numbers' digits
