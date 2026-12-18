@@ -4,6 +4,11 @@ The numbers behind `docs/designs/2026-12-17-deephaven-answer-loader.md` (spike 1
 0), and how to make them again. Measured on the branch `claude/deephaven-3-browser` after `main` (`1fa8e0fb`) was
 merged in, in a cloud session's container, one Bazel test at a time (`--jobs=2 --local_test_jobs=1`).
 
+**On `main` (2026-12-18, the landing's phase 2, unit 3):** this record is the branch's, kept as it was written. Of what
+it names, `main` holds the loader, its tests and the recorded answers; the pinned test server
+(`tools/deephaven/deephaven.bzl`), `//gates:deephaven` and its seven real-server tests (`deephaven_test` and the rest)
+are the branch's until the real-server lanes land (unit 5 of `docs/designs/2026-12-18-deephaven-landing-phase-2.md`).
+
 ## How
 
 - **The server.** The pinned test server is 42.7 (`tools/deephaven/deephaven.bzl`). For the 43.1 runs its two lines
