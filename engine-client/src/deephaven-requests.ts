@@ -1,11 +1,11 @@
-// A DEEPHAVEN STATEMENT'S REQUEST, AS A SESSION FILLS AND READS IT
-// (docs/designs/2026-12-17-deephaven-statement-request.md; the planner's side is core's
-// com.legend.deephaven.DeephavenRequests). The planner wrote every byte a session sends -- a statement's request, and
-// the session's own requests (plan-request.ts: the plan's records) -- each with the places listed where the session's
-// numbers go: an export's id, four bytes at a fixed place, so filling one moves nothing. This fills those places and
-// reads the server's answers; it encodes nothing, plans nothing, and never reads a statement's text. On `main` since
-// 2026-12-18 (phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the browser's session): the publish request is
-// filled by the live reader's unit (phase 3), which brings its filler.
+// A DEEPHAVEN STATEMENT'S REQUEST, AS A SESSION FILLS AND READS IT (docs/designs/2026-12-17-deephaven-statement-request.md;
+// docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md §4; the planner's side is core's com.legend.deephaven.DeephavenRequests). The
+// planner wrote every byte a session sends -- a statement's request, and the session's own requests (plan-request.ts:
+// the plan's records) -- each with the places listed where the session's numbers go: an export's id, four bytes at a
+// fixed place, so filling one moves nothing. This fills those places and reads the server's answers; it encodes
+// nothing, plans nothing, and never reads a statement's text. On `main` since 2026-12-18 (phase 2 of
+// docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the browser's session); the publish request's filler since phase 3's
+// first unit, the same day (the live reader opens what it publishes).
 
 import { deephavenFields } from './deephaven-ipc.ts';
 import type { CarriedRequest, DeclaredTable, PlanRequest, SessionRequests, StatementRequest } from './plan-request.ts';
@@ -34,6 +34,21 @@ export function filled(base64: string, places: readonly { readonly at: number; r
     if (at < 0 || at + 4 > bytes.length) throw new Error(`a place at ${at} is outside the plan's ${bytes.length} bytes`);
     new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).setInt32(at, id, true);
   }
+  return bytes;
+}
+
+/** The publish request for `exportId` under `requests.publish.namePrefix + name`, `name` the characters the plan
+ *  leaves a place for (`nameLength` of them). */
+export function publishRequest(requests: SessionRequests, exportId: number, name: string): Uint8Array {
+  const { nameLength } = requests.publish;
+  if (!/^[0-9a-z]+$/.test(name) || name.length !== nameLength) {
+    throw new Error(`a published name's characters are ${nameLength} of [0-9a-z], not '${name}'`);
+  }
+  const bytes = filled(requests.publish.bytes, [{ at: requests.publish.export, id: exportId }]);
+  if (requests.publish.name + nameLength > bytes.length) {
+    throw new Error(`the published name's place at ${requests.publish.name} is outside the plan's ${bytes.length} bytes`);
+  }
+  bytes.set(new TextEncoder().encode(name), requests.publish.name);
   return bytes;
 }
 

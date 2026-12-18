@@ -298,9 +298,9 @@ wins.
 
   **A runtime whose requests are not SQL text keeps the same rule, in one sentence** (Deephaven's table operations; the
   user's ruling of 2026-11-16, "the one-sentence rule in place of a list of special acts";
-  `docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md` §2, on the Deephaven branch until it lands): *every request a runtime sends
+  `docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md` §2): *every request a runtime sends
   is one the plan declares; the runtime chooses only when* -- when a table's lifetime ends (its drop), and how the
-  caller takes the rows (fetched once; followed live from the landing's phase 3). Writing its session's export ids
+  caller takes the rows (fetched once, or followed live). Writing its session's export ids
   into the places the plan lists is binding, as a `?` is bound. Its other duties are bookkeeping that decides no
   answer: its session's handles, the tables it holds, waiting for a table another send is making, and the session's
   keep (a cache bound: letting a table go changes when the server works, never what an answer is). It is given no

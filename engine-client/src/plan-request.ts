@@ -43,8 +43,7 @@ export interface FilledRequest {
 
 /** What a session sends around a plan's statements: letting a table go, the ticket a read of rows names, and
  *  publishing a table under a shared name -- `name` the place of the name's own `nameLength` characters, written after
- *  `namePrefix`, which the bytes already hold. (No session on `main` publishes yet: the live reader's, the landing's
- *  phase 3.) */
+ *  `namePrefix`, which the bytes already hold. */
 export interface SessionRequests {
   readonly release: FilledRequest;
   readonly fetch: FilledRequest;

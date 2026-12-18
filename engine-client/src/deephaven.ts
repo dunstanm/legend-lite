@@ -1,21 +1,22 @@
 // THE TAB'S DEEPHAVEN SESSION (docs/DEEPHAVEN_PLAN_2026_10_22.md DH21, DH23, as ruled 2026-11-16;
 // docs/designs/2026-12-17-deephaven-statement-request.md): a plan the planner wrote, sent straight to a Deephaven server
 // -- no server of legend-lite's in between -- the table its statement makes kept by the session for the next plan to
-// read, and its rows read back as Arrow. Every request is one the plan declares (plan-request.ts: a statement's request,
-// and its target's session requests): this writes its session's export ids into the places the plan lists, sends, reads
-// the answers and checks them against the declared tables (DH16). It never reads a statement's text, and it has no loop:
-// one statement, one request. It is given no planner, so it can ask none; it encodes nothing. It chooses only when: a
-// table let go when nothing reads it (the keep, a cache bound). Over Deephaven's browser protocol -- gRPC-web: each
-// message a 5-byte frame, the status in a trailer frame, over HTTP/2, which a browser speaks only over HTTPS. Every send
-// is a run's (run-frame.ts inRun).
+// read, its rows read back as Arrow, and a result published for the live reader to follow (deephaven-live.ts). Every
+// request is one the plan declares (plan-request.ts: a statement's request, and its target's session requests): this
+// writes its session's export ids into the places the plan lists, sends, reads the answers and checks them against the
+// declared tables (DH16). It never reads a statement's text, and it has no loop: one statement, one request. It is given
+// no planner, so it can ask none; it encodes nothing. It chooses only when: a table let go when nothing reads it (the
+// keep, a cache bound), and how the caller takes the rows (fetch once, or follow live). Over Deephaven's browser
+// protocol -- gRPC-web: each message a 5-byte frame, the status in a trailer frame, over HTTP/2, which a browser speaks
+// only over HTTPS. Every send is a run's (run-frame.ts inRun).
 //
-// On `main` since 2026-12-18 (phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the browser's session), as the
-// Deephaven line (claude/deephaven-3-browser) has it but for what only a later phase calls: publishing a result for the
-// live reader, a read begun while its table is made, the engine's counts and its signing in again when the server
-// forgets a session are phase 3's (the engine a connection chooses, live). No page opens a session yet: its callers
-// here are its witness (test/deephaven-session.test.ts) and, with the real-server lanes, their pages.
+// On `main` since 2026-12-18 (phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the browser's session); publishing
+// a result for the live reader, a read begun while its table is made, the engine's counts and its signing in again when
+// the server forgets a session since phase 3's first unit, the same day (the engine and the live reader:
+// deephaven-engine.ts, docs/designs/2026-12-18-deephaven-landing-phase-3.md). As the Deephaven line
+// (claude/deephaven-3-browser) has it but for what nothing there reads (a kept result's columns, a refresh on demand).
 
-import { made as readAnswer, filled, planRequest } from './deephaven-requests.ts';
+import { made as readAnswer, filled, planRequest, publishRequest } from './deephaven-requests.ts';
 import { ipcStream } from './deephaven-ipc.ts';
 import type { CarriedRequest, PlanRequest, SessionRequests, StatementRequest } from './plan-request.ts';
 import { inRun, sending } from './run-frame.ts';
@@ -54,7 +55,8 @@ export class DeephavenRefused extends Error {
  */
 export interface KeptResult {
   readonly exportId: number;
-  /** The operations sent to make it: none when the session kept it alive already. */
+  /** The plan's operations, and those sent to make it: none when the session kept it alive already. */
+  readonly ops: number;
   readonly sent: number;
   release(): void;
 }
@@ -76,11 +78,15 @@ export interface DeephavenSessionOptions {
   readonly fetch?: typeof fetch;
   readonly refreshMs?: number;
   readonly keep?: number;
+  /** Told when the server no longer knows the session (gRPC's UNAUTHENTICATED on any call after sign-in: it expired --
+   *  a laptop asleep past Deephaven's five minutes -- or the server forgot it): its host signs in again (A1). */
+  readonly onForgotten?: (why: string) => void;
 }
 
 const CONFIG = 'io.deephaven.proto.backplane.grpc.ConfigService/GetConfigurationConstants';
 const BATCH = 'io.deephaven.proto.backplane.grpc.TableService/Batch';
 const RELEASE = 'io.deephaven.proto.backplane.grpc.SessionService/Release';
+const PUBLISH = 'io.deephaven.proto.backplane.grpc.SessionService/PublishFromTicket';
 const CLOSE = 'io.deephaven.proto.backplane.grpc.SessionService/CloseSession';
 const DO_GET = 'arrow.flight.protocol.FlightService/DoGet';
 
@@ -91,7 +97,7 @@ interface Kept {
   used: number;
 }
 
-/** One session of the tab's on a Deephaven server: the plans it sends, and the tables it keeps alive. */
+/** One session of the tab's on a Deephaven server: the plans it sends, and the results it publishes. */
 export class DeephavenSession {
   private readonly server: DeephavenServer;
   private readonly fetcher: typeof fetch;
@@ -105,14 +111,25 @@ export class DeephavenSession {
   /** The tables a send of the session's is making now, by identity: another send that reads one waits for it. */
   private readonly making = new Map<string, Promise<void>>();
   private clock = 0;
-  /** The session's own requests, as the plans declare them (every plan the same): its releases and row reads. None
-   *  before its first plan, when it has nothing to release or read. */
+  /** Every table the session has made, by identity, and how many of them it made again after letting them go. */
+  private readonly made = new Set<string>();
+  private madeAgain = 0;
+  /** The name each export is published under (`publishKept`), as it is asked: one name an export, for as long as it
+   *  lives. */
+  private readonly published = new Map<number, Promise<string>>();
+  /** The session's own requests, as the plans declare them (every plan the same): its releases, row reads and
+   *  publishes. None before its first plan, when it has nothing to release, read or publish. */
   private requests: SessionRequests | null = null;
+  private readonly options: DeephavenSessionOptions;
+  /** Signed in (the server answered a token), and the server since answered that it no longer knows the session. */
+  private signedIn = false;
+  private forgotten = false;
 
   private constructor(server: DeephavenServer, fetcher: typeof fetch, auth: string, options: DeephavenSessionOptions) {
     this.server = server;
     this.fetcher = fetcher;
     this.auth = auth;
+    this.options = options;
     this.keep = options.keep ?? 128;
     this.timer = setInterval(() => {
       inRun("a Deephaven session's refresh", () => this.call(CONFIG, new Uint8Array()))
@@ -130,6 +147,7 @@ export class DeephavenSession {
       if (!session.auth.startsWith('Bearer ')) {
         throw new DeephavenRefused('sign-in', 16, 'the server answered no session token');
       }
+      session.signedIn = true;
     } catch (e) {
       clearInterval(session.timer);
       throw e;
@@ -142,22 +160,24 @@ export class DeephavenSession {
    * request's identity, or made now -- the request sent as the planner wrote it, the session's ids in the places it
    * lists -- and checked against the store tables it declares (DH16); a table another send is making now is waited
    * for, not made twice. A plan whose statement carries no request (one planned for a database sent its text) is
-   * refused by name: this session never sends a statement's text.
+   * refused by name: this session never sends a statement's text. `onSent` is told the result's export as soon as its
+   * request is written, before the server has made it: a read of it then waits for it on the server, so a reader asks
+   * while it is made (G1).
    */
-  keepAlive(plan: { readonly request?: CarriedRequest | undefined }): Promise<KeptResult> {
+  keepAlive(plan: { readonly request?: CarriedRequest | undefined }, onSent?: (exportId: number) => void): Promise<KeptResult> {
     this.open();
     return inRun('a Deephaven plan', async () => {
       // the request read here, where it is sent (deephaven-requests.ts): its shape, and its session's requests beside it
       const request = planRequest(plan.request, "the plan's statement");
       if (request === undefined) throw new Error("a Deephaven session sends a statement's request, and this plan's statement carries none");
-      return this.run(request);
+      return this.run(request, onSent);
     });
   }
 
-  private async run(request: PlanRequest): Promise<KeptResult> {
+  private async run(request: PlanRequest, onSent?: (exportId: number) => void): Promise<KeptResult> {
     this.requests ??= request.session;
     const statement = request.statement;
-    const made = await this.make(statement);
+    const made = await this.make(statement, onSent);
     // pinned until its reader lets it go
     const result = made.table;
     result.pins++;
@@ -165,6 +185,7 @@ export class DeephavenSession {
     this.letGo();
     return {
       exportId: result.exportId,
+      ops: statement.answers,
       sent: made.sent ? statement.answers : 0,
       release: () => {
         if (released) return;
@@ -177,7 +198,7 @@ export class DeephavenSession {
   }
 
   /** A statement's table: the one the session keeps under its identity, or made now. */
-  private async make(statement: StatementRequest): Promise<{
+  private async make(statement: StatementRequest, onSent?: (exportId: number) => void): Promise<{
     readonly table: Kept;
     readonly sent: boolean;
   }> {
@@ -187,7 +208,10 @@ export class DeephavenSession {
       await making.catch(() => undefined);
     }
     const held = this.tables.get(statement.identity);
-    if (held !== undefined) return { table: held, sent: false };
+    if (held !== undefined) {
+      onSent?.(held.exportId);
+      return { table: held, sent: false };
+    }
     let done!: () => void;
     const making = new Promise<void>((resolve) => { done = resolve; });
     this.making.set(statement.identity, making);
@@ -195,6 +219,7 @@ export class DeephavenSession {
       const ids = statement.exports.map(() => this.nextExport++);
       const request = filled(statement.bytes, statement.exports.map((e, i) => ({ at: e.at, id: ids[i]! })));
       const result = ids[ids.length - 1]!;
+      onSent?.(result);
       let answer: Uint8Array[];
       try {
         answer = await timed('batch', () => this.call(BATCH, request));
@@ -215,11 +240,23 @@ export class DeephavenSession {
       }
       const table: Kept = { exportId: result, pins: 0, used: ++this.clock };
       this.tables.set(statement.identity, table);
+      if (this.made.has(statement.identity)) this.madeAgain++;
+      this.made.add(statement.identity);
       return { table, sent: true };
     } finally {
       if (this.making.get(statement.identity) === making) this.making.delete(statement.identity);
       done();
     }
+  }
+
+  /** How many tables the session made again after letting them go (past `keep`): none while it keeps every one. */
+  get remade(): number {
+    return this.madeAgain;
+  }
+
+  /** How many tables the session keeps alive now, read or idle: each one the server keeps current. */
+  get kept(): number {
+    return this.tables.size;
   }
 
   /** Lets the least recently read idle tables go, past `keep`. */
@@ -233,6 +270,7 @@ export class DeephavenSession {
 
   /** The export let go, by the plan's declared release (its id in the request's place). */
   private releaseExport(exportId: number): void {
+    this.published.delete(exportId);
     const requests = this.requests;
     if (this.closed || requests === null) return;
     const request = filled(requests.release.bytes, [{ at: requests.release.export, id: exportId }]);
@@ -249,6 +287,27 @@ export class DeephavenSession {
     if (requests === null) throw new Error('the Deephaven session has run no plan whose rows it could read');
     const ticket = filled(requests.fetch.bytes, [{ at: requests.fetch.export, id: exportId }]);
     return ipcStream(await inRun("a Deephaven result's read", () => timed('doGet', () => this.call(DO_GET, ticket))));
+  }
+
+  /** Publishes the session's export `exportId` -- a result it keeps alive -- under a fresh name, for another session
+   *  to open (deephaven-live.ts): the name lives as long as the export does (measured on Deephaven 42.7,
+   *  2026-10-23), and a reader that opened it keeps its own copy, so an export is published once, and asked again
+   *  answers the same name. It may be asked as soon as the export is named, before the server has made it: the
+   *  server publishes it once it has (N1: a round trip less before a view is followed). */
+  publishKept(exportId: number): Promise<string> {
+    this.open();
+    const asked = this.published.get(exportId);
+    if (asked !== undefined) return asked;
+    const requests = this.requests;
+    if (requests === null) return Promise.reject(new Error('the Deephaven session has run no plan whose result it could publish'));
+    const chars = randomName(requests.publish.nameLength);
+    const name = requests.publish.namePrefix + chars;
+    const publishing = inRun("a Deephaven result's publish", () => this.call(PUBLISH, publishRequest(requests, exportId, chars)))
+      .then(() => name);
+    this.published.set(exportId, publishing);
+    // a refused publish is asked again by the next reader, never answered refused for good
+    publishing.catch(() => { if (this.published.get(exportId) === publishing) this.published.delete(exportId); });
+    return publishing;
   }
 
   /** Ends the session: the server releases every table it keeps alive. The request outlives the page (`keepalive`): a
@@ -304,6 +363,12 @@ export class DeephavenSession {
       }
     }
     if (status === null) throw new DeephavenRefused(name, 13, 'the answer carried no status');
+    // a session the server no longer knows: said once, to the host, which signs in again (never at sign-in itself:
+    // a credential refused is the opener's to say)
+    if (status === '16' && this.signedIn && !this.forgotten) {
+      this.forgotten = true;
+      this.options.onForgotten?.(`the Deephaven server no longer knows this session (${decodeURIComponent(why)})`);
+    }
     if (status !== '0') throw new DeephavenRefused(name, Number(status), decodeURIComponent(why));
     return messages;
   }
@@ -329,4 +394,11 @@ function frame(message: Uint8Array): Uint8Array<ArrayBuffer> {
   new DataView(body.buffer).setUint32(1, message.length);
   body.set(message, 5);
   return body;
+}
+
+/** A name no other result of this or any tab's is given: `length` random letters and digits. */
+function randomName(length: number): string {
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
 }

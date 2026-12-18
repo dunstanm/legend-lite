@@ -1,0 +1,435 @@
+// A DEEPHAVEN SERVER AS THE TAB'S ENGINE (deephaven-engine.ts; the landing's phase 3, its first unit, 2026-12-18): a
+// plan's rows read from the server and typed by the plan; a view followed -- its result published by the plan's
+// declared request and opened by that name with Deephaven's JS library -- and then answered from its live rows, with
+// nothing sent; a change said to the grid that follows it, and to no other; a window followed by a viewport; a server
+// that forgot the session, or closed the live connection, said as the live side's end; and signing in again. A
+// capturing stand-in for the server (deephaven-stand-in.ts) and a stand-in for the library, which holds only what the
+// live reader names of it (deephaven-live.ts `DhModule`): no Deephaven and no copy of its library here -- the
+// real-server lanes read both.
+
+import assert from 'node:assert/strict';
+import { before, describe, it } from 'node:test';
+
+import { Int64, Table, Utf8, tableToIPC, vectorFromArray } from 'apache-arrow';
+
+import { DeephavenEngine, type LiveEvent } from '../src/deephaven-engine.ts';
+import type { DhModule } from '../src/deephaven-live.ts';
+import { QueryError } from '../src/engine.ts';
+import { pureType, type Plan } from '../src/relation-type.ts';
+import { BATCH, DO_GET, plannedRead, PUBLISH, server, type PlannedRead } from './deephaven-stand-in.ts';
+import { unplanned } from './unplanned.ts';
+
+const SERVER = { url: 'https://dh', signIn: { type: 'psk', token: 'k' } };
+
+/** A protobuf varint. */
+function varint(n: number): number[] {
+  const out: number[] = [];
+  do {
+    out.push((n & 0x7f) | (n > 0x7f ? 0x80 : 0));
+    n >>>= 7;
+  } while (n > 0);
+  return out;
+}
+
+/** An Arrow message's body length, read from its header (a flatbuffer `Message`: its fourth field). */
+function bodyLength(header: Uint8Array): number {
+  const view = new DataView(header.buffer, header.byteOffset, header.byteLength);
+  const table = view.getUint32(0, true);
+  const vtable = table - view.getInt32(table, true);
+  const slot = 4 + 3 * 2;
+  const at = slot < view.getUint16(vtable, true) ? view.getUint16(vtable + slot, true) : 0;
+  return at === 0 ? 0 : Number(view.getBigInt64(table + at, true));
+}
+
+/** An Arrow IPC stream as Arrow Flight's `FlightData` messages, one an Arrow message: its header (field 2) and its
+ *  body (field 1000), as a server answers a read of rows. */
+function flightData(stream: Uint8Array): Uint8Array[] {
+  const out: Uint8Array[] = [];
+  const view = new DataView(stream.buffer, stream.byteOffset, stream.byteLength);
+  for (let at = 0; at + 8 <= stream.length;) {
+    const length = view.getInt32(at + 4, true);
+    if (length === 0) break;
+    const header = stream.subarray(at + 8, at + 8 + length);
+    const body = stream.subarray(at + 8 + length, at + 8 + length + bodyLength(header));
+    out.push(Uint8Array.from([...varint((2 << 3) | 2), ...varint(header.length), ...header,
+      ...varint((1000 << 3) | 2), ...varint(body.length), ...body]));
+    at += 8 + length + body.length;
+  }
+  return out;
+}
+
+/** The rows the stand-in server answers a read with: the plan's two columns, as a server writes a long and a String. */
+const SERVED = flightData(tableToIPC(new Table({
+  id: vectorFromArray([1n, 2n, 3n], new Int64()),
+  desk: vectorFromArray(['FX', 'FX', 'FX'], new Utf8()),
+}), 'stream'));
+
+/** A listener of the library's: handed an event whose detail is its own to read (a subscription's its rows, a
+ *  connection's none), so typed here by what every one of them takes. */
+type Listener = (e: { readonly detail: never }) => void;
+
+/** What the library's objects share: listeners by an event's name. */
+class Listened {
+  readonly listeners = new Map<string, Listener[]>();
+
+  addEventListener(name: string, listener: Listener): () => void {
+    this.listeners.set(name, [...(this.listeners.get(name) ?? []), listener]);
+    return () => { /* not taken off here */ };
+  }
+
+  say(name: string, detail: unknown): void {
+    for (const l of this.listeners.get(name) ?? []) (l as (e: { readonly detail: unknown }) => void)({ detail });
+  }
+}
+
+/** A viewport's rows, as the stand-in's `RangeSet.ofRange` names them. */
+interface Range {
+  readonly size: number;
+  readonly first: number;
+  readonly last: number;
+}
+
+/** A subscription the stand-in library made: the published name it follows, its viewport's rows (null: every row),
+ *  and whether it was closed. */
+class Subscription extends Listened {
+  closed = false;
+  readonly name: string;
+  range: Range | null;
+
+  constructor(name: string, range: Range | null) {
+    super();
+    this.name = name;
+    this.range = range;
+  }
+
+  update(options: { readonly rows: { readonly size: number } }): void {
+    this.range = options.rows as Range;
+  }
+
+  close(): void {
+    this.closed = true;
+  }
+}
+
+/** The library's long: a wrapper whose text is its exact digits. */
+const long = (n: bigint): { toString(): string } => ({ toString: () => String(n) });
+
+/**
+ * A stand-in for Deephaven's JS library: what the live reader names of it and no more. It keeps who signed in, every
+ * shared name opened, every subscription made and every connection; a test says an update (`tick`) with the rows the
+ * library would hand over -- a long its wrapper, a String its text.
+ */
+function library() {
+  const signedIn: { readonly type: string; readonly token: string }[] = [];
+  const opened: string[] = [];
+  const subscriptions: Subscription[] = [];
+  const connections: Listened[] = [];
+  const state = { disconnected: 0, size: 0 };
+  const columns = [{ name: 'id' }, { name: 'desk' }];
+
+  /** A published table opened by its name. */
+  class Shared extends Listened {
+    readonly columns = columns;
+    readonly name: string;
+
+    constructor(name: string) {
+      super();
+      this.name = name;
+    }
+
+    get size(): number {
+      return state.size;
+    }
+
+    createSubscription(): Subscription {
+      const s = new Subscription(this.name, null);
+      subscriptions.push(s);
+      return s;
+    }
+
+    createViewportSubscription(options: { readonly rows: { readonly size: number } }): Subscription {
+      const s = new Subscription(this.name, options.rows as Range);
+      subscriptions.push(s);
+      return s;
+    }
+
+    close(): void { /* its subscription's close is the one read */ }
+  }
+
+  /** The library's connection: its end is said to its listeners (`say('disconnect', ...)`). */
+  class Connection extends Listened {
+    getSharedObject(name: string): Promise<Shared> {
+      opened.push(name);
+      return Promise.resolve(new Shared(name));
+    }
+  }
+
+  const module: DhModule = {
+    CoreClient: class {
+      login(credentials: { readonly type: string; readonly token: string }): Promise<void> {
+        signedIn.push(credentials);
+        return Promise.resolve();
+      }
+
+      getAsIdeConnection(): Promise<Connection> {
+        const connection = new Connection();
+        connections.push(connection);
+        return Promise.resolve(connection);
+      }
+
+      disconnect(): void {
+        state.disconnected++;
+      }
+    },
+    Table: { EVENT_UPDATED: 'updated', EVENT_REQUEST_FAILED: 'requestfailed' },
+    RangeSet: { ofRange: (first: number, last: number): Range => ({ size: last - first + 1, first, last }) },
+  };
+  /** An update of `s`: `rows` (each an id and a desk), a viewport's from `offset` in a table of `total`. */
+  const tick = (s: Subscription, rows: readonly (readonly [bigint, string])[], offset = 0,
+    total = rows.length): void => {
+    state.size = total;
+    const handed = rows.map((r) => ({ get: (c: { readonly name: string }) => (c.name === 'id' ? long(r[0]) : r[1]) }));
+    s.say('updated', s.range === null ? { rows: handed } : { rows: handed, offset });
+  };
+  return { module, signedIn, opened, subscriptions, connections, tick, disconnected: () => state.disconnected };
+}
+
+/** Until `met`: the engine's steps are promises of the stand-ins', settled within a few turns of the loop. */
+async function until(met: () => boolean, what: string): Promise<void> {
+  for (let i = 0; i < 200; i++) {
+    if (met()) return;
+    await new Promise((resolve) => { setTimeout(resolve, 1); });
+  }
+  assert.fail(`never: ${what}`);
+}
+
+describe('a Deephaven server as the tab\'s engine', () => {
+  let read: PlannedRead;
+  let plan: Plan;
+  before(async () => {
+    read = await plannedRead();
+    // the plan as a host reads it: the planner's own text (typed here by the test), its columns and its request
+    plan = { sql: unplanned(read.text), columns: read.columns.map((c) => ({ name: c.name, type: pureType(c.type) })),
+      request: read.carried };
+    assert.deepEqual(plan.columns, [{ name: 'id', type: 'Integer' }, { name: 'desk', type: 'String' }]);
+  });
+
+  const count = (sent: readonly { readonly method: string }[], method: string): number =>
+    sent.filter((r) => r.method === method).length;
+
+  it('reads a plan\'s rows from the server, typed by the plan, and refuses SQL text', async () => {
+    const { sent, fetcher } = server(() => read.request.statement, undefined, SERVED);
+    const lib = library();
+    const engine = await DeephavenEngine.open(SERVER, { fetch: fetcher, refreshMs: 1e9, live: lib.module });
+    try {
+      const rows = await engine.execute(plan, 1);
+      assert.deepEqual(rows.columns, [
+        { name: 'id', type: 'Integer', values: [1, 2, 3] },
+        { name: 'desk', type: 'String', values: ['FX', 'FX', 'FX'] },
+      ]);
+      assert.equal(rows.rowCount, 3);
+      assert.equal(rows.epoch, 1);
+      assert.deepEqual(rows.receipt, { plane: 'warehouse', where: 'the Deephaven server at dh' });
+      assert.equal(count(sent, BATCH), 1);
+      assert.equal(count(sent, DO_GET), 1);
+      const answers = read.request.statement.answers;
+      assert.deepEqual(engine.counts, { queries: 1, planned: answers, sent: answers, fetched: 1, live: 0, following: 0,
+        remade: 0, kept: 1, reconnects: 0 });
+      // the same plan again, no view followed: its table is the session's (nothing made), its rows read again
+      await engine.execute(plan, 2);
+      assert.equal(count(sent, BATCH), 1);
+      assert.equal(count(sent, DO_GET), 2);
+      assert.deepEqual({ ...engine.counts }, { queries: 2, planned: 2 * answers, sent: answers, fetched: 2, live: 0,
+        following: 0, remade: 0, kept: 1, reconnects: 0 });
+      // a Deephaven server runs plans: SQL text is refused by name, and nothing is sent
+      const before = sent.length;
+      await assert.rejects(engine.run('select 1'), (e: unknown) => e instanceof QueryError
+        && /runs a planned query, not SQL text/.test(e.message));
+      assert.equal(sent.length, before);
+      // a plan that carries no request is refused by the session, by name: said as the query's error
+      await assert.rejects(engine.execute({ sql: plan.sql, columns: plan.columns }, 3), (e: unknown) =>
+        e instanceof QueryError
+          && /sends a statement's request, and this plan's statement carries\s+none/.test(e.message));
+    } finally {
+      await engine.close();
+    }
+  });
+
+  it('follows a view: its result published by the plan\'s request, opened by that name, then answered live', async () => {
+    const { sent, fetcher } = server(() => read.request.statement, undefined, SERVED);
+    const lib = library();
+    const engine = await DeephavenEngine.open(SERVER, { fetch: fetcher, refreshMs: 1e9, live: lib.module });
+    try {
+      // the library signs in with the person's own credential, once
+      await until(() => lib.signedIn.length === 1, 'the live reader signed in');
+      assert.deepEqual(lib.signedIn, [SERVER.signIn]);
+      const said: LiveEvent[] = [];
+      engine.onLive((e) => said.push(e));
+      await engine.execute(plan, 1);
+      // published as its rows were read (the first view's read), by the plan's declared publish request
+      assert.equal(count(sent, PUBLISH), 1);
+      const following = engine.follow(1);
+      await until(() => lib.subscriptions.length === 1, 'the result followed with the library');
+      // opened by the name it was published under: the plan's prefix and the session's characters
+      const { publish } = read.request.session;
+      assert.equal(lib.opened.length, 1);
+      assert.ok(lib.opened[0]!.startsWith(publish.namePrefix), lib.opened[0]!);
+      const message = sent.find((r) => r.method === PUBLISH)!.message;
+      assert.equal(new TextDecoder().decode(message.subarray(publish.name, publish.name + publish.nameLength)),
+        lib.opened[0]!.slice(publish.namePrefix.length));
+      assert.equal(count(sent, PUBLISH), 1, 'an export is published once');
+      // the view is followed once its first rows are in the page
+      let followed = false;
+      void following.then(() => { followed = true; });
+      await new Promise((resolve) => { setTimeout(resolve, 5); });
+      assert.equal(followed, false);
+      lib.tick(lib.subscriptions[0]!, [[1n, 'FX'], [2n, 'FX'], [9007199254740993n, 'FX']]);
+      await following;
+      assert.equal(engine.counts.following, 1);
+      // read again: answered from its live rows -- nothing sent, no row fetched -- each value as values.ts writes it
+      const before = sent.length;
+      const live = await engine.execute(plan, 2);
+      assert.equal(sent.length, before);
+      assert.deepEqual(live.columns, [
+        { name: 'id', type: 'Integer', values: [1, 2, 9007199254740993n] },
+        { name: 'desk', type: 'String', values: ['FX', 'FX', 'FX'] },
+      ]);
+      assert.equal(live.epoch, 2);
+      assert.equal(live.elapsedMs, 0);
+      assert.equal(engine.counts.live, 1);
+      assert.equal(engine.counts.fetched, 1);
+      // a change on the server: said to the grid, which reads the new rows from the page
+      await until(() => said.length === 1, 'the first rows said');
+      lib.tick(lib.subscriptions[0]!, [[4n, 'FX']]);
+      await until(() => said.length === 2, 'the change said');
+      assert.equal(said[1]!.ended, null);
+      assert.equal(said[1]!.failed, undefined);
+      assert.deepEqual((await engine.execute(plan, 3)).columns[0]!.values, [4]);
+      assert.equal(sent.length, before);
+      // a view that no longer reads the result lets it go: its subscription closed, its rows read from the server again
+      await engine.follow(4);
+      assert.equal(lib.subscriptions[0]!.closed, true);
+      assert.equal(engine.counts.following, 0);
+    } finally {
+      await engine.close();
+    }
+    assert.equal(lib.disconnected(), 1);
+  });
+
+  it('follows each grid\'s own view, a result two grids read by one subscription', async () => {
+    const { fetcher } = server(() => read.request.statement, undefined, SERVED);
+    const lib = library();
+    const engine = await DeephavenEngine.open(SERVER, { fetch: fetcher, refreshMs: 1e9, live: lib.module });
+    try {
+      const [a, b] = [engine.reader(), engine.reader()];
+      const said = { a: 0, b: 0 };
+      a.onLive(() => said.a++);
+      b.onLive(() => said.b++);
+      await a.execute(plan, 1);
+      const following = a.follow(1);
+      await until(() => lib.subscriptions.length === 1, 'the first grid\'s view followed');
+      lib.tick(lib.subscriptions[0]!, [[1n, 'FX']]);
+      await following;
+      // the second grid reads it: answered from the rows the first follows, and followed by the same subscription
+      assert.deepEqual((await b.execute(plan, 1)).columns[0]!.values, [1]);
+      await b.follow(1);
+      assert.equal(lib.subscriptions.length, 1);
+      assert.equal(engine.counts.following, 1);
+      lib.tick(lib.subscriptions[0]!, [[2n, 'FX']]);
+      await until(() => said.a >= 1 && said.b >= 1, 'the change said to both grids');
+      // the first grid's next view reads it no more: the second still does, so it stays followed
+      await a.follow(2);
+      assert.equal(lib.subscriptions[0]!.closed, false);
+      assert.equal(engine.counts.following, 1);
+      await b.close();
+      assert.equal(lib.subscriptions[0]!.closed, true);
+      assert.equal(engine.counts.following, 0);
+    } finally {
+      await engine.close();
+    }
+  });
+
+  it('follows a window of a result by a viewport, and moves it', async () => {
+    const { sent, fetcher } = server(() => read.request.statement, undefined, SERVED);
+    const lib = library();
+    const engine = await DeephavenEngine.open(SERVER, { fetch: fetcher, refreshMs: 1e9, live: lib.module });
+    try {
+      const first = engine.executeWindow(plan, 1, { offset: 0, count: 2 });
+      await until(() => lib.subscriptions.length === 1, 'the window followed with the library');
+      assert.deepEqual({ first: lib.subscriptions[0]!.range!.first, last: lib.subscriptions[0]!.range!.last },
+        { first: 0, last: 1 });
+      lib.tick(lib.subscriptions[0]!, [[1n, 'FX'], [2n, 'FX']], 0, 5);
+      const window = await first;
+      assert.equal(window.offset, 0);
+      assert.equal(window.total, 5);
+      assert.deepEqual(window.rows.columns[0]!.values, [1, 2]);
+      // the result made on the server and kept there: no row read by a fetch
+      assert.equal(count(sent, BATCH), 1);
+      assert.equal(count(sent, DO_GET), 0);
+      assert.equal(engine.counts.fetched, 0);
+      assert.equal(engine.counts.following, 1);
+      // another window: the viewport moved, answered when the server has sent its rows
+      const next = engine.executeWindow(plan, 1, { offset: 2, count: 2 });
+      await until(() => lib.subscriptions[0]!.range!.first === 2, 'the viewport moved');
+      assert.equal(lib.subscriptions[0]!.range!.last, 3);
+      lib.tick(lib.subscriptions[0]!, [[3n, 'FX'], [4n, 'FX']], 2, 5);
+      const moved = await next;
+      assert.equal(moved.offset, 2);
+      assert.deepEqual(moved.rows.columns[0]!.values, [3, 4]);
+      assert.equal(lib.subscriptions.length, 1);
+      assert.equal(count(sent, BATCH), 1);
+    } finally {
+      await engine.close();
+    }
+    assert.equal(lib.subscriptions[0]!.closed, true);
+  });
+
+  it('says the live side ended when the server forgot the session or closed the live connection, and signs in again', async () => {
+    const { sent, fetcher } = server(() => read.request.statement, undefined, SERVED);
+    let forget = false;
+    const forgetful = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      if (forget && String(input).endsWith(BATCH)) {
+        return new Response(new Uint8Array(0), { status: 200,
+          headers: { 'grpc-status': '16', 'grpc-message': 'no%20session' } });
+      }
+      return fetcher(input, init);
+    }) as typeof fetch;
+    const lib = library();
+    const engine = await DeephavenEngine.open(SERVER, { fetch: forgetful, refreshMs: 1e9, live: lib.module });
+    try {
+      const said: LiveEvent[] = [];
+      engine.onLive((e) => said.push(e));
+      forget = true;
+      await assert.rejects(engine.execute(plan, 1),
+        (e: unknown) => e instanceof QueryError && /no session/.test(e.message));
+      assert.deepEqual(said.map((e) => e.ended), ['the Deephaven server no longer knows this session (no session)']);
+      // signed in again: a new session, nothing followed, and the plan made by it
+      forget = false;
+      const old = engine.session;
+      await engine.reconnect();
+      assert.notEqual(engine.session, old);
+      assert.equal(engine.counts.reconnects, 1);
+      assert.equal(engine.counts.following, 0);
+      assert.equal((await engine.execute(plan, 2)).rowCount, 3);
+      assert.equal(count(sent, BATCH), 1);
+      // its view followed: by a new live reader, the old one closed
+      const following = engine.follow(2);
+      await until(() => lib.subscriptions.length === 1, 'the view followed by the new live reader');
+      lib.tick(lib.subscriptions[0]!, [[1n, 'FX']]);
+      await following;
+      assert.equal(lib.connections.length, 2);
+      await until(() => said.length === 2, 'the followed rows said');
+      assert.equal(said[1]!.ended, null);
+      // the library's connection closed by the server: said as the live side's end
+      lib.connections[1]!.say('disconnect', null);
+      assert.equal(said[said.length - 1]!.ended, 'the Deephaven server closed the live connection');
+      // the live reader the reconnect let go of was closed, and its end is no server gone
+      assert.equal(lib.disconnected(), 1);
+      const heard = said.length;
+      lib.connections[0]!.say('disconnect', null);
+      assert.equal(said.length, heard);
+    } finally {
+      await engine.close();
+    }
+  });
+});

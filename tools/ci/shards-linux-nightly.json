@@ -61,7 +61,7 @@
   },
   {
    "key": "extra-04",
-   "title": "extra-04: deephaven 1",
+   "title": "extra-04: deephaven 2",
    "stage": "late",
    "noc": true,
    "est_s": 30,
@@ -69,17 +69,19 @@
     "product"
    ],
    "lanes": {
-    "deephaven": 1
+    "deephaven": 2
    },
    "targets": [
-    "//datacube:deephaven_corpus_test"
+    "//datacube:deephaven_corpus_test",
+    "//datacube:deephaven_test"
    ]
   }
  ],
  "whole_lanes": [],
  "lanes": {
   "deephaven": [
-   "//datacube:deephaven_corpus_test"
+   "//datacube:deephaven_corpus_test",
+   "//datacube:deephaven_test"
   ],
   "nightly_reports": [
    "//core:arrow_scorecard_timing_test",
@@ -97,6 +99,7 @@
  },
  "unmeasured": [
   "//core:arrow_scorecard_timing_test",
-  "//datacube:deephaven_corpus_test"
+  "//datacube:deephaven_corpus_test",
+  "//datacube:deephaven_test"
  ]
 }

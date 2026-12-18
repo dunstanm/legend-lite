@@ -1,0 +1,104 @@
+# Deephaven's landing, phase 3: DataCube on Deephaven, cut from the branch onto `main` in units (2026-12-18)
+
+**Signed off:** not yet. What the user has said that this page rests on: of the landing plan
+(`docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`, whose phase 3 this page is), 2026-12-17: "Agree on everything let's do
+it"; of live reads, the same day: "For the live, I'm okay to start with 2 for now" (Deephaven's own JS library, with
+the follow-up of the plan's section 5 at the end). The decisions it still needs are listed under "Before the user".
+
+## The problem
+
+After phase 2, `main` can plan a query for a Deephaven server and a browser session can send it and read its rows,
+proven in the night against a real 43.1 server. No page uses it: a grid on a Deephaven runtime still refuses its plan
+by name, nothing follows a result live, and the trading desk's data space has no Deephaven context. The Deephaven line
+(`claude/deephaven-3-browser`, draft PR #204) has all three. Phase 1 already landed the places they plug into: where
+a grid's rows run is chosen by its runtime's connections (`datacube/src/runtime-engines.ts`: "a runtime on a server of
+its own is routed here when that server lands"), and live grids and charts run on the tab's DuckDB.
+
+## The rulings it rests on
+
+- The landing plan (the user, 2026-12-17): phase 3 is the engine chosen by the connection, grids, windows and live,
+  and the data space's Deephaven context; it is a port; nothing ruled out lands; no dead half lands (its section 6).
+- The plan's ruling 4 and the user's word on live reads (above): an ordinary read is lite's own code over Deephaven's
+  Apache 2.0 protocol; a live read follows a table with Deephaven's own JS library, which the page loads at run time
+  from the user's own server (`<server>/jsapi/dh-core.js`) and which no artifact of lite's carries. Whether lite builds
+  its own live reader is the plan's follow-up at the end (its section 5), not this phase.
+- The user's ruling of 2026-11-16, on `main` since phase 2's unit 4 (`docs/decisions/the-invariants.md`): every
+  request a runtime sends is one the plan declares; the runtime chooses only when (a table's drop; its rows fetched
+  once or followed live).
+- The plan's section 3: between phases 3 and 5 a grid reads its base inline. The shared base (`server-base.ts`) is
+  phase 5, a build.
+- `AGENTS.md`: the execution tenet (the database does the work), invariant 4 (what has no shape is refused by name), a
+  guard's pin moves only with a dated note, a page's download budget moves on the user's word, no PR adds a known red.
+
+## The approach
+
+**Port, in two units, each its own pull request off `main` with its own CI run and independent audit.** In order:
+
+1. **The engine and the live reader** (`engine-client`): `deephaven-engine.ts` (the engine a page is handed: one
+   session a server, a reader a grid, a result fetched once or followed), `deephaven-live.ts` and its door
+   (`doors/deephaven.ts`, `doors/deephaven-api.ts`: the one place Deephaven's JS library is loaded, from the server),
+   the pieces of the session that phase 2 left on the branch because only these call them (publishing a table under a
+   shared name for the live reader to open, telling a reader a result's export while the server makes it, the counts,
+   and saying that the server forgot the session, on which the engine signs in again), and the reader's live half
+   (`deephaven-rows.ts`: a followed table's rows, an open record's end read back as 9999-12-31 for a followed table).
+   Not in it: the check of what a server holds when a runtime connects (`deephaven-held.ts`, phase 4) and the shared
+   base (phase 5). Proof, with no server: the session's test, the rows' test, and a test of the engine written for
+   this unit over stand-ins for the server and for the library (the Deephaven line has no test of the engine alone:
+   there it is proven only by pages on a real server, the risk demo's and the desk's). And on a real 43.1 server, in
+   the night's `deephaven` lane beside the corpus, `//datacube:deephaven_test`: the tab's planner, session, live
+   reader and followed rows' reader, driven one by one as on the line (76 checks, the engine in none of them), and
+   three checks written for this unit that drive the engine through its door. The test seeds its rows through the
+   server's console with the server's own library, loaded by the same door: no second load, no copy.
+2. **DataCube on it** (`datacube`): a runtime whose connection is a Deephaven server runs its grids there
+   (`runtime-connections.ts`, `runtime-engines.ts`, `deephaven-grids.ts`, fetched as a chunk of its own when a model
+   names a server), its grids' windows and live results; and the trading desk's data space gains its Deephaven
+   context beside the tab's, so Run on offers it. Proof: DataCube's own tests of the routing, no server; and on the
+   real server, the corpus test's second half: the desk's 23 screens each answering what DuckDB answers to the same
+   call, their tables put on the server by the test's own start script (loading data by the product is phase 4). That
+   half sends each screen's plan with the session, as the corpus does: it does not go through `deephaven-grids.ts` or
+   the engine (question 4 below). It is stacked on the market demo's unit (phase 1), whose model the desk's screens
+   read.
+
+**Refused by name until its phase:** a deployment to a Deephaven server and everything that loads one (phase 4); a
+grid's base kept once on the server (phase 5: a grid reads its base inline).
+
+## What it will not do
+
+- Load data into a Deephaven server, make its tables at start, or check them on connect (phase 4); share a base
+  (phase 5).
+- Bundle, vendor or re-host Deephaven's JS library, or fall back to another reader where the server does not serve
+  it: a live read on such a server is refused by name.
+- Move a query's answer on DuckDB, skip a test, or add a known red.
+
+## The proof
+
+- Each unit's pull request: `gates green`, and the checks its commit message names.
+- The night's `deephaven` lane, on Linux x86-64: the corpus (phase 2), `//datacube:deephaven_test` (unit 1, with its
+  three checks of the engine), the desk's 23 screens against DuckDB (unit 2).
+- The pages' download budgets, measured in unit 2: the Deephaven grids' code is a chunk fetched only when a model
+  names a server; what the first page grows by is reported before any budget moves.
+
+## Before the user
+
+1. **This page.** Is cutting phase 3 into these two units, in this order, the way to land it?
+2. **The real-server tests that start the old risk demo wait for phase 4.** The cube, board, flat, walkthrough and
+   record tests and three benches start the old risk demo's server script (the plan's section 6a, item 2). Recommended
+   there: they move onto the market demo's tables in phase 4, and the risk demo is dropped then. So they are not in
+   this phase; its real-server proof is the two tests above.
+3. **"Run on pressed in a real page" moves to phase 4.** The plan's table gives it as phase 3's proof, but the page
+   that presses it on a Deephaven server (the desk test) starts its server through the Kafka door and the loader,
+   which are phase 4's (the plan's section 6a, item 3). In this phase Run on's Deephaven choice is proven by
+   DataCube's own tests and by the desk's screens answering on the server. Recommended: yes.
+4. **A grid's rows through the Deephaven grids' code, on a real server, are proven by no test of this phase as the
+   line has them.** Found while porting unit 1 (2026-12-18): on the line, every real-server test that runs a grid
+   through `deephaven-grids.ts` starts the risk demo or the desk's loader (questions 2 and 3: phase 4); the corpus
+   test's two halves send plans with the session. Unit 1 closes the engine's part of the gap with three checks of its
+   own. Recommended: unit 2 adds one real-server check of a grid on a Deephaven runtime to the same test (a grid's
+   host routed by its connection, its view followed), written new, so the routing is not on `main` unproven until
+   phase 4.
+
+## Tier and landing
+
+Tier 2 in part (a guard's lists, the night's lane), the rest TypeScript and its tests. Two pull requests off `main`,
+one a unit, each audited and merged by the merge flow, after phase 2's five units; unit 2 also after phase 1's market
+demo.

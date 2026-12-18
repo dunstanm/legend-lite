@@ -85,12 +85,21 @@ _ENGINE_API = [
 _RUN = [
     "src/arrow-ipc.ts",
     "src/connection-settings.ts",
+    # 2026-12-18 (phase 3 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, unit 1, the engine and the live reader; on
+    # claude/deephaven-3-browser since 2026-11-16): the Deephaven server as the tab's engine, a run module -- a plan
+    # sent by its session, its rows read back typed by the plan, and every result a view read followed live; it takes
+    # the live reader's library loaded (doors/deephaven-api.ts) and no planner
+    "src/deephaven-engine.ts",
     # lite's own reader of a Deephaven server's ordinary answer (2026-12-17 on claude/deephaven-3-browser; on main
     # 2026-12-18, phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the reader's unit): Arrow Flight's messages laid
     # out as a stream and its columns found (deephaven-ipc.ts: the run-end encoded and dictionary-encoded columns
     # Deephaven writes from 43, which the apache-arrow library does not read), and the rows typed by the plan
     # (deephaven-rows.ts). Run modules that send nothing: the session below reads a result's rows with them
     "src/deephaven-ipc.ts",
+    # the same unit as the engine (2026-12-18, phase 3, unit 1): the live reader, a run module -- it follows a result a
+    # session published, with Deephaven's own JS library, which its door hands it loaded from the user's server; no
+    # copy of that library is in lite's tree or in any artifact
+    "src/deephaven-live.ts",
     # 2026-12-18 (phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the browser's session; on
     # claude/deephaven-3-browser since 2026-11-17): the planner's request as a session fills and reads it -- the places
     # filled, the answers read, the declared tables checked (DH16); it encodes nothing
@@ -98,8 +107,8 @@ _RUN = [
     "src/deephaven-requests.ts",
     "src/deephaven-rows.ts",
     # the same unit: the tab's Deephaven session, a run module -- it signs in, sends a plan's request with its places
-    # filled, reads a result's rows and lets a table go; given no planner, it asks none. No page opens one until the
-    # engine a connection chooses lands (phase 3): its callers are its witness and the real-server lanes' pages
+    # filled, reads a result's rows and lets a table go; given no planner, it asks none. Its callers: the engine above
+    # (phase 3, unit 1, 2026-12-18), its witness and the real-server lanes' pages
     "src/deephaven.ts",
     # 2026-11-16 (claude/deephaven-3-browser; on main 2026-12-18): the live DuckDB engine, a run module -- it takes its
     # statements
@@ -542,6 +551,8 @@ node_test(
     name = "deephaven_session_test",
     size = "small",
     data = [
+        # the server's stand-in and the planned read, the engine's test's too (2026-12-18, phase 3's unit 1)
+        "test/deephaven-stand-in.ts",
         "test/deephaven/doget-answer.hex",
         "test/planner.ts",
         "test/unplanned.ts",
@@ -549,6 +560,27 @@ node_test(
         ":node_modules/apache-arrow",
     ],
     entry_point = "test/deephaven-session.test.ts",
+    env = {"DOGET_ANSWER": "$(rlocationpath test/deephaven/doget-answer.hex)"},
+    wasm = True,
+)
+
+# A DEEPHAVEN SERVER AS THE TAB'S ENGINE (deephaven-engine.ts, deephaven-live.ts; 2026-12-18, phase 3 of
+# docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, unit 1): the session test's stand-in for the server and a stand-in for
+# Deephaven's JS library (what the live reader names of it, no copy of it) -- a plan's rows read and typed, a view
+# followed by the plan's declared publish and answered live with nothing sent, each grid's own view, a window, the
+# live side's end and signing in again -- no server here
+node_test(
+    name = "deephaven_engine_test",
+    size = "small",
+    data = [
+        "test/deephaven-stand-in.ts",
+        "test/deephaven/doget-answer.hex",
+        "test/planner.ts",
+        "test/unplanned.ts",
+        ":engine_client",
+        ":node_modules/apache-arrow",
+    ],
+    entry_point = "test/deephaven-engine.test.ts",
     env = {"DOGET_ANSWER": "$(rlocationpath test/deephaven/doget-answer.hex)"},
     wasm = True,
 )
@@ -791,6 +823,8 @@ test_suite(
     tests = [
         ":arrow_ipc_test",
         # lite's own reader of a Deephaven answer (2026-12-18, phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md)
+        # the engine and the live reader, no server (2026-12-18, phase 3 of the same plan, unit 1)
+        ":deephaven_engine_test",
         ":deephaven_ipc_test",
         ":deephaven_rows_test",
         ":deephaven_session_test",

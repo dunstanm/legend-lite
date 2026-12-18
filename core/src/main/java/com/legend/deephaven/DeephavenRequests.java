@@ -38,8 +38,9 @@ import java.util.Map;
  * land.)
  * Their first reader is the browser tab's session (engine-client/src/deephaven.ts, deephaven-requests.ts: the
  * landing's phase 2, docs/designs/2026-12-18-deephaven-landing-phase-2.md, unit 4), which fills, sends and checks a
- * statement's request, reads a result's rows and lets a table go; nothing publishes until the live reader lands
- * (phase 3).
+ * statement's request, reads a result's rows and lets a table go; and, since phase 3's first unit (2026-12-18, the
+ * engine and the live reader: docs/designs/2026-12-18-deephaven-landing-phase-3.md), publishes a result under a
+ * shared name for the live reader to open.
  */
 public final class DeephavenRequests {
 
