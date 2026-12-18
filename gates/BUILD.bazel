@@ -2,8 +2,8 @@
 # P0-14 and P5-01): every CI lane is a suite here, run as `bazel test //gates:<lane>` (.github/workflows/gates-run.yml),
 # and the same suites are what a session runs before it pushes to main (`bazel test //gates:local`). A lane's members
 # are listed here and nowhere else. `lanes` is every lane, which Linux x86-64 runs, a PR's CI and its night; macOS,
-# Windows and Linux arm64 run `lanes_every_platform`, every lane but `servers`, `pct_more`, `corpora` and `browser` (CI
-# where Bazel judges, PR 5, 2026-12-11: what each CI platform runs is a suite of lanes, below;
+# Windows and Linux arm64 run `lanes_every_platform`, every lane but `servers`, `pct_more`, `corpora`, `browser` and
+# `deephaven` (CI where Bazel judges, PR 5, 2026-12-11: what each CI platform runs is a suite of lanes, below;
 # tools/ci/platform_suites.bzl maps each platform to its suite). CI's product job holds that every test in the
 # repository is in some lane or in `heavy` (`bazel query 'tests(//...) except tests(//gates:lanes) except
 # tests(//gates:heavy)'` is empty: a query's //... includes manual targets). `heavy` holds what a PR does not run by
@@ -695,6 +695,25 @@ test_suite(
     ],
 )
 
+# DEEPHAVEN'S REAL SERVER (2026-12-18, phase 2's unit 5 of docs/designs/2026-12-18-deephaven-landing-phase-2.md;
+# docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md ruling 2, the user, 2026-12-17, to "real-server lanes run in CI": "Yes on
+# 1-2-3"): the tests that start the pinned Deephaven Community server (tools/deephaven: test input only, fetched by
+# Bazel, a 270 MB download) and drive it from a real browser page, with no server of lite's between. One test today, the
+# stress corpus on the server against the oracle, held to its floor; the Deephaven branch's other six come with the
+# phases that land what they prove. Every pull request runs it, in a job of its own beside the others
+# (tools/ci/shards.py WHOLE_LANES): the user, 2026-12-18, of the trial nights first planned, "17 we need to get it in to
+# PR CI without increasing wall time". The job waits for the product job and is analysed as the product is, with the C
+# toolchain, so it reads the product's WebAssembly planner from the cache (with --config=no-c it compiled the planner
+# again: two of its five minutes, measured 2026-12-18). Linux x86-64 only, as `browser` is (`lanes_every_platform`
+# leaves it out).
+test_suite(
+    name = "deephaven",
+    tags = ["manual"],
+    tests = [
+        "//datacube:deephaven_corpus_test",
+    ],
+)
+
 # EVERY LANE: what the product job's guard compares the repository's tests against (not `all`: that name is also
 # Bazel's wildcard for a package). Manual since 2026-12-10 (the heavy correctness lanes above say why): it is queried
 # and named, never matched by //...
@@ -709,6 +728,7 @@ test_suite(
         ":corpus_duckdb",
         ":corpus_h2",
         ":datacube",
+        ":deephaven",
         ":edge_net",
         ":parser_equivalence",
         ":pct_channel_b",
@@ -727,18 +747,18 @@ test_suite(
 
 # THE LANES EVERY PLATFORM RUNS (CI where Bazel judges, PR 5, 2026-12-11): what CI runs on macOS, Windows and Linux
 # arm64 each night, and on macOS and Windows on a `run-platforms` PR (Linux arm64 runs gate.yml's four lanes there);
-# Linux x86-64 runs `lanes`, every lane. Every lane of `lanes` but the
-# heavy correctness lanes (servers, pct_more, corpora), for now (the user, 2026-12-11, asked whether #211 should keep
-# the heavy tests on Linux x86 only: "Yes keep heavy to Linux for now"), and `browser`, whose tests answer the same on
-# every platform. The user, of a first cut that put constraints on each test: "What is the right expert bazel way to do
-# this 'run everything on Linux x86, run subset on everything else'? That makes it simple and easy"; and of PR 3's
-# browser tests: "We shouldn't just group these tests as a grouping or something?". So the split is Bazel's usual one: a
-# test's target_compatible_with says where it CANNOT run (a fact: Trino and Python's lint off Windows, the embedded
-# servers' builds), and this suite says, lane by lane, what each platform's CI CHOOSES to run (a policy); every test
-# still runs on any desk it can run on. tools/ci/platform_suites.bzl maps each CI platform to its suite; each platform's
-# shard map is packed from its suite's lanes (tools/ci/repack.sh) and held to exactly its tests (//tools/ci:shards_test),
-# and gates-run.yml's lanes mode runs the lanes of the platform's map. Widening it is a line here and a repack of the
-# three maps.
+# Linux x86-64 runs `lanes`, every lane. Every lane of `lanes` but the heavy correctness lanes (servers, pct_more,
+# corpora), for now (the user, 2026-12-11, asked whether #211 should keep the heavy tests on Linux x86 only: "Yes keep
+# heavy to Linux for now"), and `browser`, whose tests answer the same on every platform, and `deephaven` (2026-12-18),
+# a real server's driven from that browser. The user, of a first cut that put constraints on each test: "What is the
+# right expert bazel way to do this 'run everything on Linux x86, run subset on everything else'? That makes it simple
+# and easy"; and of PR 3's browser tests: "We shouldn't just group these tests as a grouping or something?". So the
+# split is Bazel's usual one: a test's target_compatible_with says where it CANNOT run (a fact: Trino and Python's lint
+# off Windows, the embedded servers' builds), and this suite says, lane by lane, what each platform's CI CHOOSES to run
+# (a policy); every test still runs on any desk it can run on. tools/ci/platform_suites.bzl maps each CI platform to its
+# suite; each platform's shard map is packed from its suite's lanes (tools/ci/repack.sh) and held to exactly its tests
+# (//tools/ci:shards_test), and gates-run.yml's lanes mode runs the lanes of the platform's map. Widening it is a line
+# here and a repack of the three maps.
 test_suite(
     name = "lanes_every_platform",
     tags = ["manual"],
@@ -765,9 +785,8 @@ test_suite(
 # THE HEAVY ONES, manual: what a PR does not run by default (CI where Bazel judges, PR 5, 2026-12-10: the heavy
 # correctness tests left this list for the lanes above, so it holds only these) -- the tests run by hand (an account, a
 # corpus kept out of the repository, legend-engine's hours), the night's measurements and scale tests, the cloud
-# databases, and the nightly's known reds; and since 2026-12-18, for its trial nights, the stress corpus on a real
-# Deephaven server (the group `deephaven` below). Each is in exactly one group below (//tools/ci:heavy_groups_test).
-# A landing runs the by-hand ones it needs (START_HERE.md §5).
+# databases, and the nightly's known reds. Each is in exactly one group below (//tools/ci:heavy_groups_test). A landing runs the by-hand
+# ones it needs (START_HERE.md §5).
 test_suite(
     name = "heavy",
     tags = ["manual"],
@@ -808,10 +827,6 @@ test_suite(
         # #TS at scale (docs/TS_DECISIONS_2026_11_07.md item 7, 2026-11-07): manual, its numbers printed
         "//core:ts_scale_measure",
         "//core:ts_scale_measure_postgres",
-        # the stress corpus on a real Deephaven server (2026-12-18, phase 2's unit 5 of
-        # docs/designs/2026-12-18-deephaven-landing-phase-2.md): the night's, for its trial nights (the group `deephaven`
-        # below), before it is a lane every pull request runs (docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md section 2)
-        "//datacube:deephaven_corpus_test",
         # the DataCube model design's measurement (docs/DATACUBE_MODEL_DESIGN_2026_10_10.md §11, 2026-10-10): manual
         "//datacube:model_scale_measure",
         # the timeseries SQL's measurement (docs/DATACUBE_TIMESERIES_DESIGN_2026_10_25.md, the SQL's size, 2026-10-30):
@@ -843,8 +858,7 @@ test_suite(
 # THE HEAVY ONES BY WHERE THEY RUN (the nightly redesign, 2026-12-08: docs/records/ci-clean-sheet-2026-12-07/
 # NIGHTLY-DESIGN.md §9.5; the user: "lets do it", to "a heavy test is just a test"). Together exactly //gates:heavy's
 # members (//tools/ci:heavy_groups_test):
-# - THE NIGHT'S EXTRA LANES (`nightly_extra`): the measurements, the scale tests and, while it is on trial (2026-12-18,
-#   `deephaven` below), the stress corpus on a real Deephaven server, which a PR runs only by its label
+# - THE NIGHT'S EXTRA LANES (`nightly_extra`): the measurements and the scale tests, which a PR runs only by its label
 #   run-heavy (they print numbers, are noisy on shared runners, and the scale measure on Postgres takes 20 minutes),
 #   packed by tools/ci/shards.py into Linux x86's nightly map (tools/ci/shards-linux-nightly.json) as the PR lanes are
 #   into theirs -- early shards, and late ones that wait for the build-stage jobs they read. Until
@@ -884,34 +898,11 @@ test_suite(
     ],
 )
 
-# DEEPHAVEN'S REAL SERVER, ON TRIAL IN THE NIGHT (2026-12-18, phase 2's unit 5 of
-# docs/designs/2026-12-18-deephaven-landing-phase-2.md; docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md ruling 2, the user,
-# 2026-12-17, to "real-server lanes run in CI": "Yes on 1-2-3", and its section 2: "on every pull request to `main`
-# once the dialect lands, after a few trial nights"): the tests that start the pinned Deephaven Community server
-# (tools/deephaven: test input only, fetched by Bazel, a 270 MB download) and drive it from a real browser page, with
-# no server of lite's between. One test today, the stress corpus on the server against the oracle, held to its floor;
-# the Deephaven branch's other six come with the phases that land what they prove. One of the night's extra lanes
-# while it is on trial, so the night runs it on Linux x86-64 in a job of its own (tools/ci/shards-linux-nightly.json)
-# and a pull request runs it only under the label run-heavy. A pull request without the label starts no server, but
-# its jobs that analyse this test still download the archive: //tools/ci's two map tests, whose queries load every
-# heavy test's inputs, and the product's checks, which analyse every target of //datacube (measured 2026-12-18, the
-# design's unit 5). After its trial nights it becomes a lane of `lanes` above with a job of its own (as on the
-# Deephaven branch: tools/ci/shards.py's WHOLE_LANES): this suite leaves `nightly_extra` and its test leaves `heavy`,
-# by a pull request of its own.
-test_suite(
-    name = "deephaven",
-    tags = ["manual"],
-    tests = [
-        "//datacube:deephaven_corpus_test",
-    ],
-)
-
 # the night's extra lanes, as //gates:lanes holds the PRs' (tools/ci/repack.sh packs this suite's members)
 test_suite(
     name = "nightly_extra",
     tags = ["manual"],
     tests = [
-        ":deephaven",
         ":nightly_reports",
         ":nightly_scale",
     ],
