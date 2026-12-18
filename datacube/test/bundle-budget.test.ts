@@ -578,8 +578,14 @@ function startup(bundle = join(DEMO, 'bundle.js'), outputs: ReadonlyMap<string, 
  *  450,700 -> 451,700 (2026-12-18, the market demo, phase 1's last unit: the page's boot offers the trading desk
  *  where it plans in the tab -- the planner's class named at the start, the desk's chunk asked beside DuckDB's; the
  *  user's word of that day covers it, the grid page asked as 440,700 to 451,700: "Accept the page growth yes"; the
- *  Deephaven line's own total was 452,100). Measured 451,555 on Linux. */
-const BUDGET = 451_700;
+ *  Deephaven line's own total was 452,100). Measured 451,555 on Linux.
+ *  451,700 -> 452,100 (2026-12-18, phase 3's unit 2, DataCube on Deephaven,
+ *  docs/designs/2026-12-18-deephaven-landing-phase-3.md question 5; the user that day: "Budget is fine to raise").
+ *  The Deephaven grids' code is a chunk of its own, fetched only when a model names a server; the first page grows by
+ *  430: about 280 the bundler's (the warehouse session's end written as a file of its own), about 80 the page's own
+ *  lines (the key vault read, the planner's module handed to the routing, the grids' chunk fetched), about 70 helpers
+ *  of two shared modules. Measured 452,039 on Linux. */
+const BUDGET = 452_100;
 
 /** The engine page's (demo/engine.html: DataCube on Python's engine, which runs its queries) startup download,
  *  gzipped: no DuckDB-WASM and no compiler. Set 2026-10-08 at its first measure (288,876 bytes) and the app's headroom

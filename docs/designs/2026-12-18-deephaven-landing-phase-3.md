@@ -91,7 +91,7 @@ grid's base kept once on the server (phase 5: a grid reads its base inline).
   that); the routing's chunk, fetched with a page's first model, goes from 1,569 to 2,125. The grid page's first
   download still grows, 451,609 to 452,039 bytes gzipped (+430), which is 339 over its budget of 451,700; the engine
   page's (435,078) does not move, nor did the notebook's module (464,154, measured before the carry-up, which changed
-  none of its code). No budget is moved by the unit: question 5.
+  none of its code). The grid page's budget rises to 452,100 on the user's word (question 5).
 
 ## Before the user
 
@@ -122,7 +122,7 @@ grid's base kept once on the server (phase 5: a grid reads its base inline).
    tip, removing the by-name refusal of a statement sent as text that phase 2 keeps, is about 60 (58 measured on phase
    2's page). Recommended: raise the grid page's budget to 452,100 with a dated note (the line's own figure for the same
    page).
-   The unit's pull request waits for this.
+   **Answered** (the user, 2026-12-18): "Budget is fine to raise". Raised in unit 2, with its note.
 6. **Until phase 4 the desk's Deephaven context reads only a server that already holds the desk's tables.** Run on
    offers "Deephaven (localhost:10000)" beside the tab's context from unit 2 on, and nothing of lite's loads that
    server before phase 4 (the test's own start script does, for the proof). A page whose configuration names no key
@@ -134,6 +134,7 @@ grid's base kept once on the server (phase 5: a grid reads its base inline).
    float's moving average), held to its last digits (within 1e-13 of the value) and counted as known (1 on the real
    server, 2026-12-18): the user's ruling of 2026-12-11 on the line ("Register row is good if small deviation"; the
    register's row for ema). Recommended: it stands on `main` as ruled.
+   **Answered** (the user, 2026-12-18): "movingAvg yes".
 
 ## Tier and landing
 
