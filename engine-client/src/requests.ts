@@ -194,8 +194,9 @@ export interface IngestPlansRequest {
 }
 
 /** A dataset's three plans, each one HOST_SESSION load the hosts' runner runs (runLoad): its table made as declared,
- *  one batch landed (the value held under the request's `held` attached by name, put in by the write mode), and its
- *  retention kept, run once `every` rows have arrived since the last -- null for a dataset that keeps every row. */
+ *  one batch landed (the value held under the request's `held` attached by name, put in by the ingest's read and
+ *  write modes: a Snapshot's batch replaces the whole set), and its retention kept, run once `every` rows have
+ *  arrived since the last -- null for a dataset that keeps every row. */
 export interface IngestPlans {
   readonly make: PlanText;
   readonly land: PlanText;
