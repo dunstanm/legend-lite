@@ -122,8 +122,8 @@ public final class PeRatchets {
                     + " LITE-DESIGN-deephaven-backend, §16 LITE-DESIGN-lakehouse):"
                     + " src/test/java/com/legend/planner/DeploymentPlannerTest.java 2 -> 3 (its server's models: a"
                     + " Deephaven connection, §15, a Deployment to it and lite's own Files connection, §16);"
-                    + " BoundaryRequestsAreClosedTest.java 0 -> 1 (the deephaven door's model: a Deployment, lite's own"
-                    + " Kafka connection, §16, and a Deephaven connection, §15)");
+                    + " src/test/java/com/legend/planner/BoundaryRequestsAreClosedTest.java 0 -> 1 (the deephaven door's"
+                    + " model: a Deployment, lite's own Kafka connection, §16, and a Deephaven connection, §15)");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {
