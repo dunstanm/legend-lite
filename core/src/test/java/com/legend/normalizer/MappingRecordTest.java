@@ -152,8 +152,115 @@ class MappingRecordTest {
         }
     }
 
+    /** A store with a schema, a view and an included database, and a mapping that includes another: the main table
+     *  tests' model, each case replacing the Person set's {@code ~mainTable} and its name's column, or the included
+     *  mapping's Firm {@code ~mainTable} (a whole model, which the reference parser reads too). */
+    private static final String STORES = """
+            Class w::Person { name: String[1]; }
+            Class w::Staff extends w::Person { }
+            Class w::Firm { legal: String[1]; }
+            ###Relational
+            Database w::Base (
+              Schema HR ( Table STAFF (ID INTEGER PRIMARY KEY, NAME VARCHAR(100)) )
+              Table FIRM (ID INTEGER PRIMARY KEY, LEGAL VARCHAR(100))
+            )
+            Database w::DB (
+              include w::Base
+              Table PERSON (ID INTEGER PRIMARY KEY, NAME VARCHAR(100))
+              Schema S ( Table T (ID INTEGER PRIMARY KEY, NAME VARCHAR(100)) )
+              View PersonView (id: PERSON.ID PRIMARY KEY, name: PERSON.NAME)
+            )
+            ###Mapping
+            Mapping w::Inc ( *w::Firm[f] : Relational { ~mainTable [w::DB] FIRM legal: [w::DB] FIRM.LEGAL } )
+            Mapping w::M (
+              include w::Inc
+              *w::Person[p] : Relational { ~mainTable [w::DB] PERSON name: [w::DB] PERSON.NAME }
+              w::Staff[s] extends [p] : Relational { name: [w::DB] PERSON.NAME }
+            )
+            """;
+
+    private static String stores(String personMain, String personName, String firmMain) {
+        return STORES.replace("~mainTable [w::DB] PERSON name: [w::DB] PERSON.NAME }",
+                        "~mainTable " + personMain + " name: " + personName + " }")
+                .replace("~mainTable [w::DB] FIRM legal:", "~mainTable " + firmMain + " legal:");
+    }
+
     @Test
-    @DisplayName("a set with no main table to name or infer is legend-pure's refusal at compile")
+    @DisplayName("a ~mainTable naming a table, a view or a database the store lacks: strict rejects, module poisons the set")
+    void unknownMainTable() {
+        // research R2's reference probes main-table, view-main and main-db (2026-12-17): legend-engine 4.145.0 refuses
+        // each when it compiles the mapping ("Can't find table 'PERSONX' in schema 'default' and database 'DB'", the
+        // same for a view's name, "Can't find database 'w::NoSuchDB'"); until step 2b only typing the class function
+        // found them, on the compile route alone
+        for (String[] c : List.of(
+                new String[] {"[w::DB] PERSONX", "Can't find table 'PERSONX'"},
+                new String[] {"[w::DB] PersonViewX", "Can't find table 'PersonViewX'"},
+                new String[] {"[w::DB] S.PERSON", "Can't find table 'S.PERSON'"},
+                new String[] {"[w::NoSuchDB] PERSON", "Can't find database 'w::NoSuchDB'"})) {
+            String text = stores(c[0], "[w::DB] PERSON.NAME", "[w::DB] FIRM");
+            ModelException strict = assertThrows(ModelException.class, () -> Compiler.compileModel(text), c[0]);
+            assertEquals(LegendCompileException.Phase.MODEL, strict.phase());
+            assertTrue(strict.getMessage().contains(c[1]), strict.getMessage());
+            assertEquals("w::M", strict.element());
+            Compiler.BuiltModule module = module(text);
+            String poison = module.context().mappingPoison("w::M", "w::Person").orElseThrow();
+            assertTrue(poison.contains(c[1]), poison);
+            assertTrue(module.context().mappingPoison("w::M", "w::Firm").isEmpty(), c[0]);
+            assertTrue(module.context().mappingPoison("w::Inc", "w::Firm").isEmpty(), c[0]);
+        }
+        // in an included mapping: refused in the mapping that writes it
+        String included = stores("[w::DB] PERSON", "[w::DB] PERSON.NAME", "[w::DB] FIRMX");
+        ModelException strict = assertThrows(ModelException.class, () -> Compiler.compileModel(included));
+        assertTrue(strict.getMessage().contains("Can't find table 'FIRMX'"), strict.getMessage());
+        String poison = module(included).context().mappingPoison("w::Inc", "w::Firm").orElseThrow();
+        assertTrue(poison.contains("Can't find table 'FIRMX'"), poison);
+    }
+
+    @Test
+    @DisplayName("a ~mainTable the store declares is not refused: a schema's table, a view, an included database's")
+    void knownMainTables() {
+        // the set's own table, a named schema's, a view, an included database's (top level and a schema's), and a set
+        // that extends another and names none (w::Staff): each compiles, as on main
+        Compiler.compileModel(stores("[w::DB] PERSON", "[w::DB] PERSON.NAME", "[w::DB] FIRM"));
+        Compiler.compileModel(stores("[w::DB] S.T", "[w::DB] S.T.NAME", "[w::DB] FIRM"));
+        Compiler.compileModel(stores("[w::DB] PersonView", "[w::DB] PersonView.name", "[w::DB] FIRM"));
+        Compiler.compileModel(stores("[w::DB] HR.STAFF", "[w::DB] HR.STAFF.NAME", "[w::DB] FIRM"));
+        Compiler.compileModel(stores("[w::Base] HR.STAFF", "[w::Base] HR.STAFF.NAME", "[w::DB] FIRM"));
+    }
+
+    @Test
+    @DisplayName("an M2M set's ~src is the typer's: an unknown class is refused on the compile route, platform types compile")
+    void m2mSourceClassIsTheTypers() {
+        // ~src is $src's type in the user's code, resolved as the typer resolves any type, platform types included:
+        // legend-engine's ClassMappingFirstPassBuilder resolves it with context.resolveType, which falls back to the
+        // Pure system graph (the first audit of PR #332, M1: a record check by class and element missed Any and Pair,
+        // which main and legend-engine compile). Today typing the class function refuses an unknown one on the compile
+        // route; step 2b types the set's code in place (docs/records/normalizer-on-demand-2026-12-16/STEP2.md)
+        String text = """
+                Class w::Src { name: String[1]; }
+                Class w::Tgt { name: String[1]; }
+                ###Mapping
+                Mapping w::M (
+                  *w::Tgt : Pure { ~src w::NoSuchClass name: 'x' }
+                )
+                """;
+        Compiler.compileModel(text);
+        List<RuntimeException> failures = Compiler.compileFailures(text,
+                com.legend.compiler.spec.edition.Edition.LITE);
+        assertEquals(1, failures.size(), failures.toString());
+        assertTrue(String.valueOf(failures.get(0).getMessage()).contains("w::NoSuchClass"),
+                failures.get(0).getMessage());
+        for (String platform : List.of("meta::pure::metamodel::type::Any", "Any",
+                "meta::pure::functions::collection::Pair", "w::Src")) {
+            String model = text.replace("~src w::NoSuchClass", "~src " + platform);
+            Compiler.compileModel(model);
+            assertEquals(List.of(), Compiler.compileFailures(model, com.legend.compiler.spec.edition.Edition.LITE),
+                    platform);
+        }
+    }
+
+    @Test
+    @DisplayName("a set with no main table to name or infer: refused at compile where both upstreams refuse it, else a gap")
     void aSetWithNoMainTable() {
         // the second audit of PR #323, M1(b): legend-pure (RelationalInstanceSetImplementationProcessor) and
         // legend-engine (RelationalCompilerExtension) refuse it when they compile the mapping; main compiled it and
@@ -188,8 +295,13 @@ class MappingRecordTest {
         // a column an enumerated expression reads directly: legend-engine counts it and compiles the model (the third
         // audit of PR #323, M1, run on the engine), where legend-pure's reading clears it at the navigation; lite's
         // inference does not read it, so the set is a gap of lite's, as on main, and nothing is refused
-        Compiler.compileModel(text.formatted("kind: EnumerationMapping KM: concat([w::DB] PERSON.NAME, [w::DB]"
-                + " @PersonFirm | FIRM.LEGAL)"));
+        String gap = text.formatted("kind: EnumerationMapping KM: concat([w::DB] PERSON.NAME, [w::DB]"
+                + " @PersonFirm | FIRM.LEGAL)");
+        Compiler.compileModel(gap);
+        // and the set is refused when a query reads the class (the fourth audit of PR #323, nit 3)
+        String poison = module(gap).context().mappingPoison("w::M", "w::Person").orElseThrow();
+        assertTrue(poison.contains("Relational mapping without ~mainTable, sourceUrl, or an inferable column binding"),
+                poison);
     }
 
     @Test
