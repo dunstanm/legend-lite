@@ -1083,6 +1083,13 @@ public final class PlanMaker {
      *  {@code style} parameter went with the edition's E0c, 2026-11-25.) */
     static ExecutionPlan.Sql sql(RenderedStatement rendered, ExecutionPlan.Target target,
             @Nullable SqlQuery tree) {
+        return sql(rendered, target, tree, null);
+    }
+
+    /** {@link #sql(RenderedStatement, ExecutionPlan.Target, SqlQuery)}, the statement sent as {@code request} where
+     *  its database reads a binary protocol ({@link BinaryRequests}); null: it is sent as its text. */
+    private static ExecutionPlan.Sql sql(RenderedStatement rendered, ExecutionPlan.Target target,
+            @Nullable SqlQuery tree, ExecutionPlan.@Nullable Request request) {
         // each payload a slot binds named by its digest, its text the statement's content (the JSON pass, 2026-11-11:
         // the payload's bytes once in the plan's data, as a load's are), digested once
         Map<String, String> content = new LinkedHashMap<>();
@@ -1105,8 +1112,8 @@ public final class PlanMaker {
         SqlQuery carried = tree == null ? null : DataSources.byDigest(tree, content.keySet());
         // the raise sites its render wrote, planned: each token's kind, where and operands, no words (phase D's Phase 2,
         // 2026-11-16; stage B's B1, 2026-11-20)
-        return new ExecutionPlan.Sql(rendered.sql(), slots, target, carried, regions, null, content)
-                .raising(sites(rendered.sites()));
+        return new ExecutionPlan.Sql(rendered.sql(), slots, target, carried, regions, null, content,
+                sites(rendered.sites()), request);
     }
 
     /** The raise sites a dialect's render wrote into a statement ({@code sql.dialect.RaiseSite}), PLANNED (phase D's
@@ -1300,7 +1307,11 @@ public final class PlanMaker {
      *  dialect decided it, the typed tree kept (the judges' plans take it too, JudgePlans, step 6), its raise sites
      *  planned. */
     public static ExecutionPlan.Sql sql(SqlQuery statement, SqlDialect dialect, ExecutionPlan.Target target) {
-        return sql(dialect.renderStatement(statement), target, statement);
+        RenderedStatement rendered = dialect.renderStatement(statement);
+        // the statement stays what the dialect rendered, its raise sites with it; where its database reads a binary
+        // protocol (Deephaven's table operations) it gains its request, the bytes a session sends as they are
+        // (docs/designs/2026-12-17-deephaven-statement-request.md)
+        return sql(rendered, target, statement, BinaryRequests.statement(dialect, rendered));
     }
 
     /** A placeholder's binding, as the dialect decided it, in the plan's own terms. */

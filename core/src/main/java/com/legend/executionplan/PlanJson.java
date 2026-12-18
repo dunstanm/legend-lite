@@ -182,8 +182,14 @@ public final class PlanJson {
      *  62 since 2026-12-10 (the heavy-failures program's C3, the orchestrator's word on the landing audit): the typed SQL
      *  tree's {@code listElements} source (a list literal's elements with their 1-based places, {@code
      *  SqlSource.ListElements}), which a v61 reader cannot read; a v61 plan is refused by its version, as every older
-     *  one is (the reader reads its own version alone). */
-    public static final int VERSION = 62;
+     *  one is (the reader reads its own version alone).
+     *  63 since 2026-12-18 (docs/designs/2026-12-17-deephaven-statement-request.md, signed by the user 2026-12-17): a
+     *  statement may carry its {@code request}, the statement as a database that reads a binary protocol is sent it
+     *  (Deephaven's: its {@code bytes} in base64, its {@code exports}, its {@code answers}, its {@code identity}), and a
+     *  target its {@code requests}, what a session of such a database sends around a plan's statements
+     *  ({@code release}, {@code fetch}, {@code publish}); a v62 reader would run such a statement's text, which no
+     *  session sends, so a v62 plan is refused by its version, as every older one is. */
+    public static final int VERSION = 63;
 
     private PlanJson() {
     }
@@ -778,9 +784,110 @@ public final class PlanJson {
             // the payloads its slots bind, inline (a plan written whole); writeBundle moves each to a blob of its own
             o.put(CONTENT, new LinkedHashMap<String, Object>(s.content()));
         }
+        if (s.request() != null) {
+            // the statement as its database reads it (v63): what a session of that database sends in the text's place
+            o.put("request", requestJson(s.request()));
+        }
         // the typed SQL tree (MirJson; the plan path program's step 1b): a plan read back is as typed as the planner's
         o.put("tree", s.tree() == null ? null : MirJson.query(s.tree()));
         return o;
+    }
+
+    /** {@code r}, a statement's request, as the plan's JSON writes it (v63). */
+    private static Map<String, Object> requestJson(ExecutionPlan.Request r) {
+        Map<String, Object> o = new LinkedHashMap<>();
+        o.put("bytes", r.bytes());
+        List<Object> exports = new ArrayList<>();
+        for (ExecutionPlan.Request.Export e : r.exports()) {
+            Map<String, Object> eo = new LinkedHashMap<>();
+            eo.put("at", e.at());
+            eo.put("op", e.op());
+            if (e.declared() != null) {
+                Map<String, Object> d = new LinkedHashMap<>();
+                d.put("table", e.declared().table());
+                List<Object> columns = new ArrayList<>();
+                for (ExecutionPlan.Request.DeclaredColumn c : e.declared().columns()) {
+                    Map<String, Object> co = new LinkedHashMap<>();
+                    co.put("name", c.name());
+                    co.put("column", c.column());
+                    co.put("type", c.type());
+                    co.put("declared", c.declared());
+                    columns.add(co);
+                }
+                d.put("columns", columns);
+                eo.put("declared", d);
+            }
+            exports.add(eo);
+        }
+        o.put("exports", exports);
+        o.put("answers", r.answers());
+        o.put("identity", r.identity());
+        return o;
+    }
+
+    /** {@code r}, a target's session requests, as the plan's JSON writes them (v63). */
+    private static Map<String, Object> requestsJson(ExecutionPlan.SessionRequests r) {
+        Map<String, Object> o = new LinkedHashMap<>();
+        o.put("release", filled(r.release()));
+        o.put("fetch", filled(r.fetch()));
+        Map<String, Object> publish = new LinkedHashMap<>();
+        publish.put("bytes", r.publish().bytes());
+        publish.put("export", r.publish().export());
+        publish.put("name", r.publish().name());
+        publish.put("nameLength", r.publish().nameLength());
+        publish.put("namePrefix", r.publish().namePrefix());
+        o.put("publish", publish);
+        return o;
+    }
+
+    private static Map<String, Object> filled(ExecutionPlan.SessionRequests.Filled f) {
+        Map<String, Object> o = new LinkedHashMap<>();
+        o.put("bytes", f.bytes());
+        o.put("export", f.export());
+        return o;
+    }
+
+    private static ExecutionPlan.Request readRequest(Json.Obj o) {
+        only(o, "a statement's request", "bytes", "exports", "answers", "identity");
+        List<ExecutionPlan.Request.Export> exports = new ArrayList<>();
+        for (Json.Node n : o.getArr("exports").items()) {
+            if (!(n instanceof Json.Obj e)) {
+                throw new IllegalArgumentException("a request's export is an object of its place and its operation: " + n);
+            }
+            only(e, "a request's export", "at", "op", "declared");
+            ExecutionPlan.Request.Declared declared = null;
+            if (e.has("declared")) {
+                Json.Obj d = e.getObj("declared");
+                only(d, "a request's declared table", "table", "columns");
+                List<ExecutionPlan.Request.DeclaredColumn> columns = new ArrayList<>();
+                for (Json.Node cn : d.getArr("columns").items()) {
+                    if (!(cn instanceof Json.Obj c)) {
+                        throw new IllegalArgumentException("a declared column is an object of its four facts: " + cn);
+                    }
+                    only(c, "a declared column", "name", "column", "type", "declared");
+                    columns.add(new ExecutionPlan.Request.DeclaredColumn(c.getString("name"), c.getString("column"),
+                            c.getString("type"), c.getString("declared")));
+                }
+                declared = new ExecutionPlan.Request.Declared(d.getString("table"), columns);
+            }
+            exports.add(new ExecutionPlan.Request.Export(e.getInt("at"), e.getInt("op"), declared));
+        }
+        return new ExecutionPlan.Request(o.getString("bytes"), exports, o.getInt("answers"), o.getString("identity"));
+    }
+
+    private static ExecutionPlan.SessionRequests readRequests(Json.Obj o) {
+        only(o, "a target's session requests", "release", "fetch", "publish");
+        Json.Obj p = o.getObj("publish");
+        only(p, "a target's publish request", "bytes", "export", "name", "nameLength", "namePrefix");
+        return new ExecutionPlan.SessionRequests(readFilled(o.getObj("release"), "a target's release request"),
+                readFilled(o.getObj("fetch"), "a target's fetch request"),
+                new ExecutionPlan.SessionRequests.Published(p.getString("bytes"), p.getInt("export"), p.getInt("name"),
+                        p.getInt("nameLength"), p.getString("namePrefix")));
+    }
+
+    private static ExecutionPlan.SessionRequests.Filled readFilled(Json.Obj o, String what) {
+        only(o, what, "bytes", "export");
+        return new ExecutionPlan.SessionRequests.Filled(o.getString("bytes"), o.getInt("export"));
     }
 
     private static Map<String, Object> binding(ExecutionPlan.Binding binding) {
@@ -833,7 +940,7 @@ public final class PlanJson {
      *  2026-11-12: until then exec built a target of its own to write it, and the run side builds no plan record that
      *  carries text). */
     public static String writeHeldDatabase(Target target) {
-        return writeTarget(new Target(target.database(), List.of(), List.of(), null, target.settings(), null));
+        return writeTarget(new Target(target.database(), List.of(), List.of(), null, target.settings(), null, null));
     }
 
     /** {@code t} as a JSON object (the test plan's format writes an appeal's replay target so: step 8b). */
@@ -860,6 +967,10 @@ public final class PlanJson {
             to.put("raiseReadBack", readBack);
         }
         // the settings the target's database must have (SHOULD-FIX 3, 2026-11-12: H2's), written where there are some
+        // what a session of a database that reads a binary protocol sends around the statements (v63: Deephaven's)
+        if (t.requests() != null) {
+            to.put("requests", requestsJson(t.requests()));
+        }
         if (t.settings() != null) {
             Map<String, Object> settings = new LinkedHashMap<>();
             settings.put("required", t.settings().required().stream().map(s -> {
@@ -1371,7 +1482,8 @@ public final class PlanJson {
         List<ExecutionPlan.Site> raised = readSites(o);
         return new Sql(o.getString("statement"), slots, readTarget(o.getObj("target")),
                 tree == null ? null : MirJson.readQuery((Json.Obj) tree), regions, o.getStringOr("stamp", null),
-                contentOf(o.getObjOr(CONTENT, null), "the statement")).raising(raised);
+                contentOf(o.getObjOr(CONTENT, null), "the statement"), raised,
+                o.has("request") ? readRequest(o.getObj("request")) : null);
     }
 
     /** THE SITES OF {@code statement}, one of {@code plan}'s statements, as JSON (v56): what a host that runs that text
@@ -1509,7 +1621,7 @@ public final class PlanJson {
     private static Target readTarget(Json.Obj t) {
         // a key the target does not have is refused by name, as its read-back's and settings' are (the C final audit's
         // J4, 2026-11-12: until then one was ignored, so a misspelled "settings" read as a target that declares none)
-        only(t, "a target", "database", "session", "loads", "raiseReadBack", "settings", "transaction");
+        only(t, "a target", "database", "session", "loads", "raiseReadBack", "settings", "transaction", "requests");
         // the loads inline: the plan's reader gave each back from its load section (inlineLoads)
         List<ExecutionPlan.Load> loads = new ArrayList<>();
         for (Json.Node n : t.getArr("loads").items()) {
@@ -1541,7 +1653,7 @@ public final class PlanJson {
         ExecutionPlan.Transaction transaction = t.has("transaction")
                 ? readTransaction(t.getObj("transaction"), "a target's transaction") : null;
         return new Target(readDatabase(t.getObj("database")), t.getStringArray("session"), loads, readBack, settings,
-                transaction);
+                transaction, t.has("requests") ? readRequests(t.getObj("requests")) : null);
     }
 
     private static ExecutionPlan.Database readDatabase(Json.Obj o) {

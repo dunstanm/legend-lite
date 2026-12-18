@@ -497,7 +497,7 @@ public final class Fixture implements AutoCloseable {
         ExecutionPlan.DatabaseSettings settings = TestBackends.settings(type) == null ? null
                 : ExecutionPlan.DatabaseSettings.THE_DATABASES_OWN;
         return new ExecutionPlan.Target(new ExecutionPlan.Database.Platform(
-                com.legend.planner.ConnectionPlans.type(type), null), List.of(), List.of(), null, settings, null);
+                com.legend.planner.ConnectionPlans.type(type), null), List.of(), List.of(), null, settings, null, null);
     }
 
     /** Nothing: a fixture holds nothing of its session. */

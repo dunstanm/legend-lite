@@ -221,6 +221,12 @@ class PlanTypesAreDataTest {
                     "ExecutionPlan$LoadStep$Stream.sql", "ExecutionPlan$RaiseReadBack.read",
                     "ExecutionPlan$RaiseReadBack.reset", "ExecutionPlan$Region.empty", "ExecutionPlan$Region.lead",
                     "ExecutionPlan$Region.separator", "ExecutionPlan$Sql.statement",
+                    // a statement as a database that reads a binary protocol is sent it, and what its session sends
+                    // around it: the planner's bytes, in base64 (2026-12-18, plan JSON v63 -- new components, the design
+                    // docs/designs/2026-12-17-deephaven-statement-request.md signed by the user 2026-12-17, "2 okay":
+                    // Deephaven's request beside the statement's text, which stays the readable form)
+                    "ExecutionPlan$Request.bytes", "ExecutionPlan$SessionRequests$Filled.bytes",
+                    "ExecutionPlan$SessionRequests$Published.bytes",
                     "ExecutionPlan$Transaction.begin", "ExecutionPlan$Transaction.commit",
                     "ExecutionPlan$Transaction.rollback", "SqlSource$Catalog.columnPattern",
                     "SqlSource$Catalog.schemaPattern", "SqlSource$Catalog.tablePattern", "SqlSource$RawSql.sql",
@@ -290,6 +296,9 @@ class PlanTypesAreDataTest {
                     "ConnectionSpecification$Trino.schema", "DataRef.digest", "DataRef.name",
                     "ExecutionPlan$Binding$Payload.digest", "ExecutionPlan$Binding$Source.location",
                     "ExecutionPlan$Database$System.graphKey", "ExecutionPlan$Load.identity",
+                    // a request's identity, SHA-256 of its bytes with their places zeroed: the name a session holds
+                    // the made table by, a digest as a load's identity is (2026-12-18, v63, the same design)
+                    "ExecutionPlan$Request.identity",
                     "ExecutionPlan$Setting.name", "ExecutionPlan$Setting.value", "ExecutionPlan$Target.session")),
             Map.entry("a code: a kind, a form, a type's spelling, a slot, a style's name", Set.of(
                     // (Appeal$Rows.planBindings and .sortKeys: the door's record's since 2026-12-04, build 1, a move;
@@ -309,6 +318,10 @@ class PlanTypesAreDataTest {
                     "ExecutionPlan$Binding$Array.elementSqlType", "ExecutionPlan$Binding$One.nullType",
                     "ExecutionPlan$Column.slot", "ExecutionPlan$Column.type", "ExecutionPlan$LoadStep$Stream.plane",
                     "ExecutionPlan$Parameter.type", "ExecutionPlan$Sql.stamp", "ExecutionPlan$Update.count",
+                    // a declared column's two types, as a request's check of the server's table reads them: the type
+                    // the server must hold it as (the database's own spelling: int, java.lang.String) and the type its
+                    // store declares (VARCHAR(16)) -- type spellings (2026-12-18, v63, the statement-request design)
+                    "ExecutionPlan$Request$DeclaredColumn.declared", "ExecutionPlan$Request$DeclaredColumn.type",
                     // (HostJudgment$EdgeJudged.sideOrigin: the door's census label, gone 2026-12-04 with the build's
                     // audit, fix 4; a shrink)
                     "HostJudgment$Negated.kind",
@@ -345,6 +358,11 @@ class PlanTypesAreDataTest {
                     "ExecutionPlan$LoadStep$Bind$Held.name", "ExecutionPlan$LoadStep$Stream.schema",
                     "ExecutionPlan$LoadStep$Stream.table", "ExecutionPlan$LoadStep$Statements.table",
                     "ExecutionPlan$Parameter.name",
+                    // a store's table a request's operation reads, as its store declares it -- its name on the server,
+                    // each column's name there and in the made table -- and the prefix of the name a session publishes a
+                    // table under (2026-12-18, v63, the statement-request design)
+                    "ExecutionPlan$Request$Declared.table", "ExecutionPlan$Request$DeclaredColumn.column",
+                    "ExecutionPlan$Request$DeclaredColumn.name", "ExecutionPlan$SessionRequests$Published.namePrefix",
                     "ExecutionPlan$Project.key", "ExecutionPlan$Slot.parameter", "Failure.element",
                     "HostJudgment$AllRows.name", "HostJudgment$Condition.name", "HostJudgment$Equals.name",
                     "HostJudgment$GridPair.name", "HostJudgment$InstanceOf.acceptedTypes",

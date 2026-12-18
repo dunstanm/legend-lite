@@ -18,10 +18,10 @@ import java.util.Map;
  * request that publishes a result under a shared name, the request that releases it, and the outcome of each operation
  * the server created. It sends nothing: how the bytes travel is the sender's.
  *
- * <p>No sender is on {@code main} yet (docs/designs/2026-12-18-deephaven-landing-phase-2.md): this library lands ahead
- * of its readers. The plan's statement request, the phase's next unit, reads {@link #exported}, {@link #doGet},
- * {@link #publish}, {@link #releaseExport} and the tickets; {@link #batch}, {@link #keys}, {@link #send},
- * {@link #stored}, {@link #created} and {@link #made} are read by this package's tests alone.
+ * <p>No sender is on {@code main} yet (docs/designs/2026-12-18-deephaven-landing-phase-2.md). The plan's statement
+ * request ({@link DeephavenRequests}, the phase's unit 2) reads {@link #exported}, {@link #doGet}, {@link #publish},
+ * {@link #releaseExport} and the tickets; {@link #batch}, {@link #keys}, {@link #send}, {@link #stored},
+ * {@link #created} and {@link #made} are read by this package's tests alone.
  */
 public final class DeephavenWire {
 

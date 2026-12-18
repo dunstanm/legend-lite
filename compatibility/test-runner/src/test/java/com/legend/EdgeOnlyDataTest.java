@@ -123,6 +123,59 @@ class EdgeOnlyDataTest {
                     "RULED (2026-12-04, the one-seam program's build C; the user, 2026-12-04, its cost named to them -- the compiler's guarantee of each answer's type becomes a check at the run -- \"Okay I'm good with C\"): the typed answer of the ruled hook EdgeHearing#printed, made by the edge's printer and read by the run (its columns and rows); history, step 8's burndown row A9 (2026-11-29): a closed type on one member was tried first and two hook guards refused it (a ruled hook declares no nested type; a product member only the edge calls needs a ruled pin), and the user then agreed to four typed members, \"make it all strongly typed both ways in and out\"; this build returns to ONE member with a closed type, now a sealed type of the test plan's own package (testexecutionplan.PrintedAnswer), its variants made by the edge alone and pinned so"),
             Map.entry("variant com.legend.testexecutionplan.PrintedAnswer$Text: by the edge",
                     "RULED (2026-12-04, the one-seam program's build C; the user, 2026-12-04, its cost named to them -- the compiler's guarantee of each answer's type becomes a check at the run -- \"Okay I'm good with C\"): the typed answer of the ruled hook EdgeHearing#printed, made by the edge's printer and read by the run (its columns and rows); history, step 8's burndown row A9 (2026-11-29): a closed type on one member was tried first and two hook guards refused it (a ruled hook declares no nested type; a product member only the edge calls needs a ruled pin), and the user then agreed to four typed members, \"make it all strongly typed both ways in and out\"; this build returns to ONE member with a closed type, now a sealed type of the test plan's own package (testexecutionplan.PrintedAnswer), its variants made by the edge alone and pinned so"),
+            // A DEEPHAVEN STATEMENT'S REQUEST AND ITS TARGET'S SESSION REQUESTS (2026-12-18, plan JSON v63,
+            // docs/designs/2026-12-17-deephaven-statement-request.md, signed by the user 2026-12-17: "2 okay"; phase
+            // 2's unit 2, docs/designs/2026-12-18-deephaven-landing-phase-2.md): the bytes a session of Deephaven
+            // sends and the places it writes its ids in. Their one reader is a session of that database. The first is
+            // the tab's, TypeScript, the phase's unit 4 (built on the Deephaven branch: its session fills, sends and
+            // checks them, held by its session test and seven real-server lanes); until it lands the tab carries them
+            // unread (engine-client/src/plan-request.ts). This measure of Java readers sees neither: Java has no
+            // Deephaven session (exec.Connectors: Unbuilt; ExecutionPlan.Sql.planned() refuses such a statement by
+            // name). Each row leaves when a Java session reads its piece. Whether a piece the tab alone reads is ruled
+            // so, or the guard learns to measure the tab's readers, is before the user (the phase 2 design's question
+            // 2): pending, not ruled.
+            Map.entry("component com.legend.executionplan.ExecutionPlan$Request#answers: by none",
+                    "RULED_PENDING (2026-12-18): a Deephaven request, read by the tab's session; no Java session yet"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$Request#bytes: by none",
+                    "RULED_PENDING (2026-12-18): a Deephaven request, read by the tab's session; no Java session yet"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$Request#exports: by none",
+                    "RULED_PENDING (2026-12-18): a Deephaven request, read by the tab's session; no Java session yet"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$Request#identity: by none",
+                    "RULED_PENDING (2026-12-18): a Deephaven request, read by the tab's session; no Java session yet"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$Request$Declared#columns: by none",
+                    "RULED_PENDING (2026-12-18): a Deephaven request, read by the tab's session; no Java session yet"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$Request$Declared#table: by none",
+                    "RULED_PENDING (2026-12-18): a Deephaven request, read by the tab's session; no Java session yet"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$Request$DeclaredColumn#column: by none",
+                    "RULED_PENDING (2026-12-18): a Deephaven request, read by the tab's session; no Java session yet"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$Request$DeclaredColumn#declared: by none",
+                    "RULED_PENDING (2026-12-18): a Deephaven request, read by the tab's session; no Java session yet"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$Request$DeclaredColumn#name: by none",
+                    "RULED_PENDING (2026-12-18): a Deephaven request, read by the tab's session; no Java session yet"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$Request$DeclaredColumn#type: by none",
+                    "RULED_PENDING (2026-12-18): a Deephaven request, read by the tab's session; no Java session yet"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$Request$Export#declared: by none",
+                    "RULED_PENDING (2026-12-18): a Deephaven request, read by the tab's session; no Java session yet"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$SessionRequests#fetch: by none",
+                    "RULED_PENDING (2026-12-18): a Deephaven request, read by the tab's session; no Java session yet"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$SessionRequests#publish: by none",
+                    "RULED_PENDING (2026-12-18): a Deephaven request, read by the tab's session; no Java session yet"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$SessionRequests#release: by none",
+                    "RULED_PENDING (2026-12-18): a Deephaven request, read by the tab's session; no Java session yet"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$SessionRequests$Filled#bytes: by none",
+                    "RULED_PENDING (2026-12-18): a Deephaven request, read by the tab's session; no Java session yet"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$SessionRequests$Filled#export: by none",
+                    "RULED_PENDING (2026-12-18): a Deephaven request, read by the tab's session; no Java session yet"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$SessionRequests$Published#bytes: by none",
+                    "RULED_PENDING (2026-12-18): a Deephaven request, read by the tab's session; no Java session yet"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$SessionRequests$Published#export: by none",
+                    "RULED_PENDING (2026-12-18): a Deephaven request, read by the tab's session; no Java session yet"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$SessionRequests$Published#name: by none",
+                    "RULED_PENDING (2026-12-18): a Deephaven request, read by the tab's session; no Java session yet"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$SessionRequests$Published#nameLength: by none",
+                    "RULED_PENDING (2026-12-18): a Deephaven request, read by the tab's session; no Java session yet"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$SessionRequests$Published#namePrefix: by none",
+                    "RULED_PENDING (2026-12-18): a Deephaven request, read by the tab's session; no Java session yet"),
             // the user's pending proposal A
             Map.entry("component com.legend.executionplan.ExecutionPlan$Sql#tree: by none",
                     "RULED_PENDING (2026-11-18): the user's proposal A -- drop the unread MIR tree from run plans (G11)"),

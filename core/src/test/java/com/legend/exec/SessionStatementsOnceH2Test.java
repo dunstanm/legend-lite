@@ -45,7 +45,7 @@ class SessionStatementsOnceH2Test {
         try (Sessions.Session c = TestBackends.of(DatabaseType.H2).openSession()) {
             PlanSessions.Source on = PlanSessions.of(c);
             ExecutionPlan.Target target = new ExecutionPlan.Target(new ExecutionPlan.Database.Platform(com.legend.planner.ConnectionPlans.type(DatabaseType.H2), null),
-                    SESSION, List.of(), null, com.legend.testbackend.TestBackends.settings(DatabaseType.H2), null);
+                    SESSION, List.of(), null, com.legend.testbackend.TestBackends.settings(DatabaseType.H2), null, null);
             ExecutionPlan read = plan(target, "SELECT CAST(@legend_session AS VARCHAR)");
             long before = sessionStatements();
             assertEquals("1", PlanRunnerTest.run(read, on), "the session statement ran before the first statement");
@@ -54,7 +54,7 @@ class SessionStatementsOnceH2Test {
             assertEquals(READ_BACK + 1, sessionStatements() - before, "three statements, the session statements once");
             // another target's list on the same connection: its own, once
             ExecutionPlan.Target other = new ExecutionPlan.Target(new ExecutionPlan.Database.Platform(com.legend.planner.ConnectionPlans.type(DatabaseType.H2), null),
-                    List.of("SET @legend_other = 2"), List.of(), null, com.legend.testbackend.TestBackends.settings(DatabaseType.H2), null);
+                    List.of("SET @legend_other = 2"), List.of(), null, com.legend.testbackend.TestBackends.settings(DatabaseType.H2), null, null);
             assertEquals("2", PlanRunnerTest.run(plan(other, "SELECT CAST(@legend_other AS VARCHAR)"), on));
             assertEquals("2", PlanRunnerTest.run(plan(other, "SELECT CAST(@legend_other AS VARCHAR)"), on));
             assertEquals(READ_BACK + 2, sessionStatements() - before, "another list, once more");
@@ -77,7 +77,7 @@ class SessionStatementsOnceH2Test {
         try (Sessions.Session c = TestBackends.of(DatabaseType.H2).openSession()) {
             PlanSessions.Source on = PlanSessions.of(c);
             ExecutionPlan.Target target = new ExecutionPlan.Target(new ExecutionPlan.Database.Platform(com.legend.planner.ConnectionPlans.type(DatabaseType.H2), null),
-                    SESSION, List.of(), null, com.legend.testbackend.TestBackends.settings(DatabaseType.H2), null);
+                    SESSION, List.of(), null, com.legend.testbackend.TestBackends.settings(DatabaseType.H2), null, null);
             ExecutionPlan read = plan(target, "SELECT CAST(@legend_session AS VARCHAR)");
             long before = sessionStatements();
             // the caller holds a transaction: what a session statement sets there goes with the caller's rollback
@@ -104,7 +104,7 @@ class SessionStatementsOnceH2Test {
             PlanSessions.Source on = PlanSessions.of(over);
             ExecutionPlan.Target target = new ExecutionPlan.Target(new ExecutionPlan.Database.Platform(
                     com.legend.planner.ConnectionPlans.type(DatabaseType.H2), null), SESSION, List.of(), null,
-                    com.legend.testbackend.TestBackends.settings(DatabaseType.H2), null);
+                    com.legend.testbackend.TestBackends.settings(DatabaseType.H2), null, null);
             ExecutionPlan read = plan(target, "SELECT CAST(@legend_session AS VARCHAR)");
             long before = sessionStatements();
             List<String> answers = over.inTransaction(() -> {
@@ -127,7 +127,7 @@ class SessionStatementsOnceH2Test {
     void aTargetWithNoSessionStatementsSendsNone() throws Exception {
         try (Sessions.Session c = TestBackends.of(DatabaseType.H2).openSession()) {
             ExecutionPlan.Target target = new ExecutionPlan.Target(new ExecutionPlan.Database.Platform(com.legend.planner.ConnectionPlans.type(DatabaseType.H2), null),
-                    List.of(), List.of(), null, com.legend.testbackend.TestBackends.settings(DatabaseType.H2), null);
+                    List.of(), List.of(), null, com.legend.testbackend.TestBackends.settings(DatabaseType.H2), null, null);
             long before = sessionStatements();
             assertEquals("1", PlanRunnerTest.run(plan(target, "SELECT '1'"), Map.of(), PlanSessions.of(c)));
             assertEquals(READ_BACK, sessionStatements() - before, "the settings read-back alone");

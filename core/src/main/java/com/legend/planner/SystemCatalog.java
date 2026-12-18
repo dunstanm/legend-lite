@@ -63,7 +63,7 @@ public final class SystemCatalog {
             return new Seeded(LoadPlanner.identity(once, steps.steps()), steps);
         });
         return new com.legend.executionplan.ExecutionPlan.Target(bare.database(), bare.session(),
-                java.util.List.of(platform.load(once, bare)), bare.raiseReadBack(), bare.settings(), bare.transaction());
+                java.util.List.of(platform.load(once, bare)), bare.raiseReadBack(), bare.settings(), bare.transaction(), null);
     }
 
     /** The graph's system metamodel store's load on {@code system} (the catalog's target, {@link #target}), written in
@@ -127,7 +127,7 @@ public final class SystemCatalog {
         return new com.legend.executionplan.ExecutionPlan.Target(named.database(), named.session(),
                 java.util.List.of(java.util.Objects.requireNonNull(memo.platform.get(type)).load(once, named),
                         own.load(once, named)),
-                named.raiseReadBack(), named.settings(), named.transaction());
+                named.raiseReadBack(), named.settings(), named.transaction(), null);
     }
 
     /** The name of {@code ctx}'s preloaded catalog on {@code runtime}'s engine: the platform's key and the identity of
@@ -319,6 +319,6 @@ public final class SystemCatalog {
         java.util.List<com.legend.executionplan.ExecutionPlan.Load> loads = new java.util.ArrayList<>(catalog.loads());
         loads.add(own.load(acquisition, catalog.bare()));
         return new com.legend.executionplan.ExecutionPlan.Target(catalog.database(), catalog.session(), loads,
-                catalog.raiseReadBack(), catalog.settings(), catalog.transaction());
+                catalog.raiseReadBack(), catalog.settings(), catalog.transaction(), null);
     }
 }

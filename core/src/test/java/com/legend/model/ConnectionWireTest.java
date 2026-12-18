@@ -60,7 +60,7 @@ class ConnectionWireTest {
             for (ConnectionSpecification spec : SPECIFICATIONS) {
                 for (AuthenticationSpec auth : AUTHENTICATIONS) {
                     Target t = new Target(new Database.Declared(com.legend.planner.ConnectionPlans.of(new ConnectionDefinition("store::Conn", "store::DB",
-                            type, spec, auth)), null), List.of(), List.of(), null, null, null);
+                            type, spec, auth)), null), List.of(), List.of(), null, null, null, null);
                     ExecutionPlan plan = ExecutionPlan.reading(List.of(), new TdsResult(TdsResult.Shape.RELATION, List.of(),
                             new Sql("select 1", List.of(), t, null)));
                     assertEquals(plan, PlanJson.read(PlanJson.write(plan)), type + " / " + spec + " / " + auth);
@@ -85,7 +85,7 @@ class ConnectionWireTest {
             ConnectionDefinition d = ctx.findConnection(name).orElseThrow();
             com.legend.executionplan.Connection c = com.legend.planner.ConnectionPlans.of(d);
             assertEquals(name.equals("t::Timed") ? Long.valueOf(42) : null, c.queryTimeOutInSeconds(), name);
-            Target t = new Target(new Database.Declared(c, null), List.of(), List.of(), null, null, null);
+            Target t = new Target(new Database.Declared(c, null), List.of(), List.of(), null, null, null, null);
             ExecutionPlan plan = ExecutionPlan.reading(List.of(), new TdsResult(TdsResult.Shape.RELATION, List.of(),
                     new Sql("select 1", List.of(), t, null)));
             String json = PlanJson.write(plan);
