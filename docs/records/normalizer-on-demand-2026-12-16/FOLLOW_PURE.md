@@ -176,6 +176,36 @@ lambdaReturnType JSON    A median   255  B median   248  median of A/B per pair 
 lambdaRelationType JSON  A median   259  B median   256  median of A/B per pair 1.019  (B faster in 6/10)
 ```
 
+### On the build as it is: `bc2fe51d`, the structural rules in
+
+The same harness, against `main` (`8bc16670`), after the first audit's fixes. All five routes answer byte for byte
+as `main` on the benchmark model.
+
+- **JVM** (three passes, warm medians): compile (PMCD) 293, 274, 293 ms to 129, 131, 140 ms, 2.2x; compile (text) 352,
+  368, 381 ms to 218, 189, 187 ms, 1.9x; lambdaReturnType 102, 99, 102 ms to 106, 109, 104 ms; lambdaRelationType 109,
+  104, 132 ms to 105, 111, 106 ms. The M2M model: compile 152 and 151 ms to 153 and 152 ms.
+- **Node** (wasm, `paired.mjs`, 10 pairs, A = `main`, B = the build; the re-audit shared the machine):
+
+```
+compile JSON (PMCD)      A median  1354  B median   605  median of A/B per pair 2.257  (B faster in 10/10)
+compile text             A median  1412  B median   616  median of A/B per pair 2.278  (B faster in 10/10)
+jsonToGrammar/model      A median   274  B median   265  median of A/B per pair 1.019  (B faster in 8/10)
+lambdaReturnType JSON    A median   329  B median   341  median of A/B per pair 0.968  (B faster in 2/10)
+lambdaRelationType JSON  A median   329  B median   335  median of A/B per pair 0.990  (B faster in 4/10)
+```
+
+- **Chromium** (wasm, `chrome-paired.mjs`, 16 pairs; a first run of 10 pairs beside the re-audit gave the same
+  compile ratios and lambdaReturnType at 0.93, which this run does not repeat):
+
+```
+Chromium 158.0.8127.88
+compile JSON (PMCD)      A median   928  B median   373  median of A/B per pair 2.445  (B faster in 16/16)
+compile text             A median   979  B median   451  median of A/B per pair 2.219  (B faster in 16/16)
+jsonToGrammar/model      A median   193  B median   192  median of A/B per pair 1.005  (B faster in 8/16)
+lambdaReturnType JSON    A median   237  B median   241  median of A/B per pair 0.992  (B faster in 8/16)
+lambdaRelationType JSON  A median   254  B median   254  median of A/B per pair 1.000  (B faster in 8/16)
+```
+
 ## 4. M2M, and legend-engine on both models
 
 A generated M2M model (the generator below: 30 mappings of 30 `Pure` sets, 900 sets, 11,700 property mappings, 863 KB
