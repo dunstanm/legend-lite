@@ -192,9 +192,9 @@ and the tab's reader of it were never on `main`, and do not land.
 - The refusal by name, in the tab's engines that send text, of a plan that carries a request
   (`query-engine.ts` `sentAsText`, read by the tab's DuckDB and the warehouse engine where each sends a plan's
   statement). The design's proof line "no other statement has one ... where the tab reads it" now holds in the tab.
-  Measured gzipped, with and without it: 57 bytes of the grid page, nothing of the other two. No budget moved; the
-  150 bytes the user accepted (2026-12-18: "If the right thing to do is raise by 150 bytes I'm okay") were not
-  needed.
+  Measured gzipped, with and without it, on the amended unit (2026-12-18): 58 bytes of the grid page, 2 of the
+  engine page, nothing of the notebook's module. No budget moved; the 150 bytes the user accepted (2026-12-18: "If
+  the right thing to do is raise by 150 bytes I'm okay") were not needed.
 - The one-sentence rule for a runtime whose statements are not SQL text (the branch's paragraph of
   `docs/TENET_CHARTER.md` A3 and its amendment of the invariants, the user's ruling of 2026-11-16, worded as the
   amendment below has it), with the runtime it rules.

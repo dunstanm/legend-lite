@@ -73,9 +73,10 @@ reader of an answer) are built to designs of their own.
      message of the live reader's driver), a read begun while its table is made, the engine's counts, and signing in
      again when the server forgets a session (all phase 3: the engine and the live reader). Two pieces nothing on the
      branch read are not brought (a kept result's columns, the session's `ping`).
-   - **The refusal cost 57 bytes on the grid page and nothing on the other two** (measured gzipped, with and
-     without it: grid 450,579 to 450,636 of 450,700; engine 435,095 to 435,096 of 435,250; the notebook's module
-     464,157 to 464,153 of 464,300). No budget moved; the 150 bytes the user accepted were not needed.
+   - **The refusal costs 58 bytes on the grid page, 2 on the engine page and nothing on the notebook's module**
+     (measured gzipped on the amended unit, with and without it: grid 450,562 to 450,620 of 450,700; engine 435,077
+     to 435,079 of 435,250; the notebook's module 464,140 to 464,137 of 464,300). No budget moved; the 150 bytes the
+     user accepted were not needed.
    - **The one-sentence rule for a runtime whose statements are not SQL text** (the user's ruling of 2026-11-16, as
      amended 2026-12-18) lands with the runtime it rules: a paragraph of `docs/TENET_CHARTER.md` A3 and an amendment
      of `docs/decisions/the-invariants.md` (answer 7 below).
