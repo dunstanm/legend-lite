@@ -594,7 +594,9 @@ public final class NameResolver {
      *  Typer unions their overloads (real pure's function matching collects across imports; signature picks). The
      *  platform prelude JOINS the union rather than being shadowed: real pure has no user/platform tiering for
      *  function matching — legend-pure's platform schema(db, name) coexists with core_relational's relation::
-     *  schema(rel) and the call's shape picks (the global corpus compile made both visible at once). THE RECORD
+     *  schema(rel) and the call's shape picks (the global corpus compile made both visible at once). One exception:
+     *  a name lite invented ({@code meta::legend::lite::}) does not join, since upstream has no such function to pool
+     *  (docs/designs/2026-12-18-lite-names-yield.md). THE RECORD
      *  (L7 "resolve once", step 2; the ledger's PARK-5): for a bare call the tiers left bare, the platform's names
      *  at the call's arity are recorded, once ({@code ResolvedNames.referents} computed exactly this list at every
      *  read before); an ambiguous call's record already holds the platform's names through the merge; a bare name
@@ -611,6 +613,12 @@ public final class NameResolver {
                 // every native at a tier's FQN is named by it (the catalog files each native under its own name):
                 // the tier adds that one name
                 String nfq = tier.getKey().fqn();
+                // a name lite invented (meta::legend::lite::) never joins a function the caller's scope already sees:
+                // upstream has no such function, so there the call is the scope's own, and it is here too. Lite's is
+                // called by its full name from such a scope (docs/designs/2026-12-18-lite-names-yield.md)
+                if (nfq.startsWith(com.legend.builtin.Pure.Lite.PKG)) {
+                    continue;
+                }
                 // the probe records what the tier ADDS: an FQN the resolver's own tiers (imports, own package,
                 // core group) already put on the node is theirs, not this one's
                 if (!matches.contains(nfq) && com.legend.builtin.DecisionProbe.INSTALLED != null) {

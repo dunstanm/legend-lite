@@ -165,6 +165,12 @@ final class RelationalConnectionComposer {
             case Protocol.PTrinoSpec s -> trino(s, i);
             case Protocol.PSQLiteSpec s -> throw Composing.refused("no composer rule for a datasource specification of"
                     + " _type 'sqlite'");
+            case Protocol.PKafkaSpec s -> throw Composing.refused("no composer rule for the Kafka datasource"
+                    + " specification (lite's own)");
+            case Protocol.PFilesSpec s -> throw Composing.refused("no composer rule for the Files datasource"
+                    + " specification (lite's own)");
+            case Protocol.PSimulatedSpec s -> throw Composing.refused("no composer rule for the Simulated datasource"
+                    + " specification (lite's own)");
         };
     }
 

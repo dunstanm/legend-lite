@@ -226,7 +226,9 @@ fn-ref service query (`query: my::funcs::peopleQuery;`).
   the spec island is now `specification: SQLite { };` — spelled EXACTLY
   like the engine's DuckDB extension pattern (`SQLite { (path:'...')* }`,
   `PSQLiteSpec`), so a future engine SQLite extension finds our text
-  conformant. The emitter refuses it loudly (no engine wire shape).
+  conformant. Its JSON is lite's own since 2026-10-28 on the Deephaven branch, on `main` with the lakehouse's
+  connections (PR #339) (the user, docs/ONE_CONNECTION_DESK_2026_10_28.md D1; the emitter refused it until then):
+  `{"_type": "sqlite", "path"}`, on lite's surfaces; legend-engine's routes still refuse it.
 
 ## 10. PURE-DIALECT-diagram — 1 row
 
@@ -346,3 +348,25 @@ ordinary Relation expression. Upstream has the `#SQL{...}#` island and no other 
   `FixtureAdjudicationTest` pins the engine's refusal as a leniency kind (no parser for the island type `IQ`).
 - **DECISION:** DECIDED: **KEEP** (the user's ask, 2026-10-13: the island is the tenth line). A row is added only with a
   test that exercises the island in a model, and pinned in both census tests in the same change.
+
+## 15. (Kept for LITE-DESIGN-deephaven-backend)
+
+Declared 2026-10-22 on `claude/deephaven-3-browser`: `type: Deephaven` connections. It lands with the Deephaven
+connection, phase 2 of `docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`; the number is kept so that section 16's citations
+hold.
+
+## 16. LITE-DESIGN-lakehouse — declared 2026-10-29 (the desk's data products)
+
+Declared on `claude/deephaven-3-browser`: Legend's `###Lakehouse` section read by lite's own grammar, and the
+connections its ingests read (a topic store's brokers, a drop location, a simulated world). On `main` so far
+(2026-12-18, phase 1 of `docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`): the connections alone. The section, its JSON and
+its rows land with the lakehouse's own unit, which rewrites this text as that branch has it.
+
+| # | row | construct |
+|---|---|---|
+| (per the census, 2026-12-10; on main 2026-12-18) | server/PureV1ApiTest | lite's own `Kafka` connection read as lite's own JSON; the engine refuses it in its own words ("Unknown database type 'Kafka'") |
+| (per the census, 2026-12-18) | planner/SourceConnectionsInARuntimeTest | a runtime that binds lite's own `Kafka` connection beside a database: which connection a query runs on, and the refusal of a query that reads the topic store |
+
+- **Surfaces:** LEGEND_LITE and LEGEND_PLATFORM read the connection types; LEGEND_ENGINE refuses them by name.
+- **DECISION:** DECIDED: **KEEP** (the user, 2026-10-29: the desk's tables declared by ingests, its API data products).
+  A row is added only with a test that exercises the construct, and pinned in both census tests in the same change.

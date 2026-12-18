@@ -2593,7 +2593,8 @@ public final class Protocol {
             permits PH2Local, PStaticSpec, PH2EmbeddedSpec, PDuckDBSpec,
             PSQLiteSpec, PSnowflakeSpec, PSpannerSpec, PDatabricksSpec,
             PBigQuerySpec, PRedshiftSpec, PTrinoSpec, PAthenaSpec, PAuroraSpec,
-            PGlobalAuroraSpec, PMemSqlSpec, POracleSpec {
+            PGlobalAuroraSpec, PMemSqlSpec, POracleSpec, PKafkaSpec, PFilesSpec,
+            PSimulatedSpec {
     }
 
     /** {@code _type:"athena"} — AthenaParserGrammar: {@code region} required,
@@ -2665,10 +2666,35 @@ public final class Protocol {
     /** The lite SQLite datasource spec — spelled EXACTLY like the engine's
      *  DuckDB extension pattern ({@code SQLite { (path: '...';)* }}) so a
      *  future engine SQLite extension finds our text conformant
-     *  (own-corpus decision review 2026-08-11). No engine wire shape —
-     *  the emitter refuses it loudly like the other extension flavors. */
+     *  (own-corpus decision review 2026-08-11). No engine wire shape:
+     *  its JSON is lite's own ({@code _type: sqlite},
+     *  docs/ONE_CONNECTION_DESK_2026_10_28.md D1), which legend-engine's
+     *  routes refuse by name. */
     public record PSQLiteSpec(@com.legend.base.Nullable String path,
                               @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation)
+            implements PDatasourceSpec {
+    }
+
+    /** {@code Kafka { bootstrapServers: '...'; schemaRegistry: '...'; }} -- a DECLARED lite extension
+     *  (docs/DEEPHAVEN_TABLES_AND_SOURCES_2026_10_29.md §4.6, the desk roadmap's B2): where a cluster's brokers are, and
+     *  the schema registry an Avro topic's records are read by (null: none); a topic's format is its ingest's read
+     *  mode's (docs/DEPLOYMENT_DESIGN_2026_11_14.md §5). No query runs on it: an ingest reads its topics. No engine wire
+     *  shape, as {@link PSQLiteSpec}. */
+    public record PKafkaSpec(String bootstrapServers, @com.legend.base.Nullable String schemaRegistry,
+                             @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation)
+            implements PDatasourceSpec {
+    }
+
+    /** {@code Files { location: 'file:///...'; }} -- a DECLARED lite extension (docs/DEPLOYMENT_DESIGN_2026_11_14.md
+     *  §11): the drop location a delivered ingest's files arrive at, a URL. No query runs on it. */
+    public record PFilesSpec(String location, @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation)
+            implements PDatasourceSpec {
+    }
+
+    /** {@code Simulated { world: 'market'; }} -- a DECLARED lite extension (docs/DEPLOYMENT_DESIGN_2026_11_14.md §9):
+     *  a world simulated where its rows land (a browser tab, which opens no Kafka connection), publishing its topics and
+     *  dropping its files there. No query runs on it. */
+    public record PSimulatedSpec(String world, @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation)
             implements PDatasourceSpec {
     }
 
