@@ -56,7 +56,7 @@ final class TestRunTest {
     static void setUp() {
         conn = TestBackends.platform().openSession();
         target = new ExecutionPlan.Target(new ExecutionPlan.Database.Platform(com.legend.planner.ConnectionPlans.type(Databases.PLATFORM), null),
-                List.of(), List.of(), null, null, null, null);
+                List.of(), List.of(), null, null, null);
     }
 
     @AfterAll

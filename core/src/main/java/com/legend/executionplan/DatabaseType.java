@@ -47,5 +47,14 @@ public enum DatabaseType {
     MongoDB,
     // not in legend-engine's DatabaseType either (2026-10-22, docs/DEEPHAVEN_PLAN_2026_10_22.md): a Deephaven
     // server, whose tables an ordinary ###Relational store declares; its own specification and authentication
-    Deephaven
+    Deephaven;
+
+    /** Whether this database is sent each statement as its request -- the bytes of a binary protocol the planner
+     *  writes ({@code ExecutionPlan.Request}) -- and never as its text: Deephaven's alone
+     *  (docs/designs/2026-12-17-deephaven-statement-request.md, amended 2026-12-18). A plan's statement is checked by
+     *  it; the dialect that writes such statements says the same ({@code SqlDialect.writesTableOperations}), and a
+     *  test holds the two together. */
+    public boolean sentRequests() {
+        return this == Deephaven;
+    }
 }

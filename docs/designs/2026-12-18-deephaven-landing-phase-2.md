@@ -1,10 +1,14 @@
 # Deephaven's landing, phase 2: Deephaven as a database, cut from the branch onto `main` in units (2026-12-18)
 
-**Signed off:** not yet. What the user has said that this page rests on: of the landing plan
+**Signed off:** the user, 2026-12-18: "8 - yes" (asked: "**Phase 2 in five pull requests.** In order: connection type
+and dialect; the request carried in the plan; the reader; the browser driver; the real-server CI lanes. Recommended:
+sign off."). What else the user has said that this page rests on: of the landing plan
 (`docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`, whose phase 2 this page is), 2026-12-17: "Agree on everything let's do
 it"; the same day, of the two designs it builds: "1 okay" (lite's own reader) and "2 okay" (a statement's request
-beside its text); of the pages' download growth in unit 4, 2026-12-18: "If the right thing to do is raise by 150 bytes
-I'm okay" (as built, no budget moved: unit 4 below). The decisions it still needs are listed under "Before the user".
+beside its text), the second amended 2026-12-18 ("Yes write the amendment and then implement it": the session's own
+messages are the driver's, not the plan's); of the pages' download growth in unit 4, 2026-12-18: "If the right thing
+to do is raise by 150 bytes I'm okay" (as built, no budget moved: unit 4 below). The user's answers to the page's other
+questions are under "The user's answers".
 
 ## The problem
 
@@ -41,38 +45,40 @@ reader of an answer) are built to designs of their own.
    against the 43.1 protocol jar, a test input). After it a query on a Deephaven runtime plans, and nothing sends it:
    the connector refuses by name, and no reader of the wire library is on `main` (unit 2 is its first). Proof: the
    dialect's and the wire's own tests, no server.
-2. **The plan's statement request** (the statement design; plan JSON version 63): a Deephaven statement keeps the
-   dialect's text and gains its request, the bytes the server reads with the places a session fills; its target
-   declares the session's requests. Java and Python refuse, by name, to send a statement that has a request; the tab
-   carries a plan's request unread until unit 4's session reads it. Proof: the plan's round trip and the planner's
-   tests. It also settles the wire library's functions no code of the branch has called since this was built there
-   (`DeephavenWire.batch`, `keys`, `send`, `stored`, `created`, `made`, and `ArrowSchema`): each lands with a reader
-   or is removed. As built (2026-12-18): the unit gave none of them a reader, and removes them in a commit of its own
-   (question 3 below).
+2. **The plan's statement request** (the statement design, as amended 2026-12-18; plan JSON version 63): a
+   Deephaven statement keeps the dialect's text and gains its request, the bytes the server reads with the places a
+   session fills. A target is as on `main`: what a session sends around its statements (letting a table go, reading
+   its rows) is the driver's own, in no plan. Java and Python refuse, by name, to send a statement that has a
+   request; the tab carries a plan's request unread until unit 4's session reads it. Proof: the plan's round trip and
+   the planner's tests. It also settles the wire library's functions no code of the branch has called since this was
+   built there (`DeephavenWire.batch`, `keys`, `send`, `stored`, `created`, `made`, and `ArrowSchema`, and since the
+   amendment the three that wrote the session's messages): each lands with a reader or is removed. As built
+   (2026-12-18): the unit gave none of them a reader, and removes them in commits of their own (answer 3 below).
 3. **Lite's own reader** (the reader's design): an ordinary answer read from Arrow Flight by lite's code, Deephaven
    43's run-end and dictionary encoded columns included, its rows named and typed by the plan by position. Proof: its
    tests over answers a 42.7 and a 43.1 server sent, no server here. It is stacked on unit 1 alone and reads nothing of
    unit 2. Nothing calls it but its tests until unit 4's session does. The latest instant read back as 9999-12-31 is
    not this unit's: on the branch only a live read does it (a followed table's values, phase 3), and an ordinary
-   answer shows the instant as Deephaven holds it (question 6 below).
+   answer shows the instant as Deephaven holds it, as the user ruled (answer 6 below).
 4. **The browser driver:** the tab's session, which signs in, fills a request's places, sends it, checks each made
-   table against its store's declaration, reads the rows with unit 3's reader and lets a table go; and the refusal,
+   table against its store's declaration and reads the rows with unit 3's reader, writing its protocol's own messages
+   itself (sign in, keep alive, read a table, let it go, close; the statement design's amendment); and the refusal,
    by name, of a plan that carries a request by the browser's engines that send text. As built (2026-12-18):
    - **What it adds is the session, and no page opens one yet.** A tab asked for a grid on a Deephaven runtime still
      refuses its plan by name, as it does any plan of a database other than its own ("a plan of a Deephaven database
      is not run on this DuckDB one", `plan-runner.ts`): the engine a connection chooses is phase 3. Until then the
      session's callers are its witness (`engine-client/test/deephaven-session.test.ts`: what it sends is the plan's
-     bytes, byte for byte) and unit 5's real-server pages.
-   - **Cut from the branch's session, each for the phase that calls it:** publishing a result under a shared name,
-     a read begun while its table is made, the engine's counts, and signing in again when the server forgets a
-     session (all phase 3: the engine and the live reader). Two pieces nothing on the branch read are not brought (a
-     kept result's columns, the session's `ping`).
+     bytes, byte for byte, and its own messages the bytes Deephaven's definitions give) and unit 5's real-server pages.
+   - **Cut from the branch's session, each for the phase that calls it:** publishing a result under a shared name (a
+     message of the live reader's driver), a read begun while its table is made, the engine's counts, and signing in
+     again when the server forgets a session (all phase 3: the engine and the live reader). Two pieces nothing on the
+     branch read are not brought (a kept result's columns, the session's `ping`).
    - **The refusal cost 57 bytes on the grid page and nothing on the other two** (measured gzipped, with and
      without it: grid 450,579 to 450,636 of 450,700; engine 435,095 to 435,096 of 435,250; the notebook's module
      464,157 to 464,153 of 464,300). No budget moved; the 150 bytes the user accepted were not needed.
-   - **The one-sentence rule for a runtime whose requests are not SQL text** (the user's ruling of 2026-11-16) lands
-     with the runtime it rules: a paragraph of `docs/TENET_CHARTER.md` A3 and an amendment of
-     `docs/decisions/the-invariants.md`, as the branch words them (question 7 below).
+   - **The one-sentence rule for a runtime whose statements are not SQL text** (the user's ruling of 2026-11-16, as
+     amended 2026-12-18) lands with the runtime it rules: a paragraph of `docs/TENET_CHARTER.md` A3 and an amendment
+     of `docs/decisions/the-invariants.md` (answer 7 below).
 5. **The real-server lanes:** the pinned 43.1 server as a test fixture, the `deephaven` lane, and the stress corpus on
    a real server. On every pull request after a few trial nights (the plan's section 2).
 
@@ -94,54 +100,41 @@ table; an `ema` over any frame but the running one; a server-side session (`Conn
   DataCube's `window-columns` test (every window DataCube writes plans on a Deephaven runtime, the median refused).
 - Unit 4: `engine-client/test/deephaven-session.test.ts` over a capturing stand-in for the server, no server here:
   the bytes sent are the plan's but for the places it lists; a table held is not made again, and one let go past the
-  keep is; a table held otherwise than its store declares is refused by name; a recorded answer's rows are read by
-  the plan's declared ticket; the engines that send text refuse a plan that carries a request, and send nothing.
+  keep is, by the release the driver writes; a table held otherwise than its store declares is refused by name; a
+  recorded answer's rows are read by the ticket the driver writes; the session's own messages are the bytes
+  Deephaven's definitions give; the engines that send text refuse a plan that carries a request, and send nothing.
 - Unit 5: the stress corpus's services on a real 43.1 server, as the branch's lanes pass them.
 
-## Before the user
+## The user's answers (2026-12-18)
 
-1. **This page.** Is cutting phase 2 into these five units, in this order, the way to land it?
-2. **The 21 pieces of a request (unit 2).** A Deephaven plan says how each statement is sent in 21 small pieces of
-   data. Only the browser tab reads them, and one guard (`EdgeOnlyDataTest`) refuses plan data that no Java code
-   reads. Yes means the guard lists them as plan data a host reads; no means the request is designed again. Asked
-   2026-12-18; unit 2 is not opened for landing until it is answered (it is built as a draft pull request, the 21
-   listed in the guard as pending this answer). Recommended: yes.
-3. **The wire library's unread half (unit 1).** Six functions that build and check a whole send, and the reader of an
-   Arrow schema they use, have had no caller but their tests since the plan began carrying a request's bytes. Unit 1
-   lands them as the branch has them. Keep them for a later sender, or remove them? Recommended: remove them in unit 2
-   unless that unit gives each a reader. Unit 2 gave none a reader, and its second commit removes them, so that
-   commit alone is reverted if the answer is to keep them.
-4. **The register's rows that land with unit 1.** Two new rows (an instant after 2262 is written as Deephaven's
-   latest; a column's null is a value there) and Deephaven's sentences in two others (S48, `ema`'s last digits) carry
-   the user's rulings of 2026-12-11 from the branch, trimmed to what `main` holds. Do they stand on `main` as written?
-   Recommended: yes.
-5. **Data handed to a Deephaven query (unit 1).** A query whose plan carries its own rows (a test's data, a payload)
-   is refused by name on Deephaven; every other database has a way to take them. The branch left this "to rule".
-   Recommended: keep the refusal until phase 4 loads data into a server.
+Asked as the eight questions this page put "before the user", in the round of 2026-12-18 (that round's questions 8
+to 12 and 14 to 16):
 
-6. **An open record's end, read back (unit 3 found it).** By the user's ruling of 2026-12-11 an instant past
-   Deephaven's latest (an open record's end, 9999-12-31) is written to Deephaven as its latest,
-   2262-04-11T23:47:15.999999999. On the branch only a live read turns that back into 9999-12-31; an ordinary read
-   shows 2262-04-11T23:47:15.999999, where DuckDB shows 9999-12-31 for the same record. Should an ordinary read turn
-   it back too? It is one line in the row reader and a test, built and not ported. Recommended: yes, in unit 4, where
-   rows are first read from a server. Unit 4 is built without it, pending this answer.
-7. **The rule's two paragraphs (unit 4).** The user ruled on 2026-11-16 that every request a runtime sends is one the
-   plan declares, and that the runtime chooses only when. The branch recorded it in `docs/TENET_CHARTER.md` (A3) and
-   as an amendment of `docs/decisions/the-invariants.md`; unit 4 brings both to `main` with the session they rule,
-   saying of live reads that they are phase 3's. Both cite the branch's run-side document
-   (`docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md`), which is not on `main`. Do the two paragraphs stand on `main` as
-   written, and does the run-side document land with them or with phase 3? Recommended: they stand; the document
-   lands with phase 3, whose engine most of it describes.
-8. **The publish request has no reader on `main` until phase 3 (units 2 and 4).** A plan's target declares three
-   session requests; the session unit 4 lands sends two (a table let go, a read of rows). The third, publishing a
-   table for the live reader, is five of the 21 pieces of question 2: declared by every Deephaven plan from unit 2,
-   read by nothing until live reads land. Leave it declared (recommended: the plan's format then moves once), or take
-   it out of the plan until phase 3 (a second format version)?
+1. **This page, five units in this order:** "8 - yes" (the sign-off above).
+2. **The 21 pieces of a request (unit 2):** "9 - why 21 fields? What do they all do? Do we need all?". Answered by the
+   statement design's amendment ("Yes write the amendment and then implement it"): the session's ten pieces leave the
+   plan for the driver; the statement's 11 stay, and `EdgeOnlyDataTest` lists them as plan data the tab's session
+   reads, until a Java Deephaven session reads them.
+3. **The wire library's unread half (unit 1):** "10 okay" (asked: "the six stay removed, and those two move to the
+   tests' side"). They are removed in unit 2, in a commit of their own; the decoder the tests check bytes with and the
+   server's answer message move to the tests' side.
+4. **The register's rows that land with unit 1:** "11 yes". They stand as written.
+5. **Data handed to a Deephaven query (unit 1):** "12 okay". Refused by name until phase 4 loads data into a server.
+6. **An open record's end, read back (unit 3 found it):** "14 I think I prefer to show the real value not fake it".
+   An ordinary read shows the instant Deephaven holds (2262-04-11T23:47:15.999999); nothing turns it back. A live
+   read's turn-back (phase 3) is the same question, before the user.
+7. **The rule's two paragraphs (unit 4):** "15 okay" (asked: "the two paragraphs stand, and that document lands with
+   phase 3"). The same day the statement design's amendment ("Yes write the amendment and then implement it") reworded
+   the rule they record: a runtime sends only the plan's statements; its driver sends its protocol's own messages
+   (sign in, keep alive, read, release, close), which decide no answer. Unit 4 lands the two paragraphs in that
+   wording, the 2026-11-16 sentence kept as what it amends; the run-side document lands with phase 3.
+8. **The publish request, unread until phase 3 (units 2 and 4):** "16 okay" (asked: "leave it declared, so the
+   plan's format changes once"). Overtaken the same day by the amendment: no session request is in the plan, the
+   publish request included; the live reader's driver writes it (phase 3), and the plan's format does not move for it.
 
 ## Tier and landing
 
 Tier 2 (`core/`, the build, the guards, CI in unit 5). Five pull requests off `main`, one a unit, each audited at
 xhigh at most and merged by the merge flow. Unit 1 follows phase 1's `ema` and lakehouse units (its dialect writes
-`ema`, and its connection joins theirs); units 2 to 5 follow in order. Unit 2 is not opened for landing until the user
-answers question 2, and unit 4 (which edits a ruling's file) not until question 7. Unit 5 needs trial nights before
-its lane gates a pull request.
+`ema`, and its connection joins theirs); units 2 to 5 follow in order. Unit 5 needs trial nights before its lane gates
+a pull request.
