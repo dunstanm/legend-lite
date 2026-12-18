@@ -97,9 +97,10 @@ After phase 5, one page for the user answering:
 if thats not easy we can do as follow up". On `main` a snapshot replaces the table (an appended one emptied first), so
 the rows of the snapshot before are gone. Keeping them is the history tier's landing
 (`docs/DEPLOYMENT_DESIGN_2026_11_14.md` §5): every open row closed, the new set inserted as open, readers filtered to
-the open rows, for a keyed table and an appended one. **No phase of this plan builds it:** phases 0 to 5 land the
-Deephaven line, and the history tier is the phase after them. It comes back to the user after phase 5, with that
-tier's design.
+the open rows, for a keyed table and an appended one. **No phase of this plan builds it,** and the ruled order
+(§15.7 of that design, 2026-11-16; the end-to-end plan's D13) puts the lake and history last of the phases after this
+plan: after the Java Deephaven runtime, materialized views, data products served and production readiness. Whether it
+waits there or is built sooner, as a unit of its own, is the user's to say (asked 2026-12-18).
 
 ## 6. Four things questioned, and their defaults
 
@@ -218,9 +219,12 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   one to record your answers."). It ran on the commits that record the answers and failed on one record: the row
   batch-milestoned-digest still said the snapshot was before the user. Fixed, with its other notes; the round that
   reads the fix is a fourth, before the user.
-- **Still before the user:** the lakehouse's fourth review round; phase 2's and phase 3's questions (their designs).
-  The two CodeQL alerts at `query/src/ui/dom.ts` are closed (PR #340, merged 2026-12-18: the builder appends by
-  `ParentNode.append`).
+- **Still before the user** (asked 2026-12-18, with the fourth round's report): the lakehouse's fourth review round,
+  which passed; the two tests "2 yes" did not name (`datacube/test/chart-echarts.test.ts`, a threshold's colour
+  pieces; `datacube/test/stress-markets.test.ts`, the source of the project's files); that until the follow-up of
+  §5a a snapshot into an appended table deletes the rows of the snapshot before it, and where that follow-up waits;
+  phase 2's and phase 3's questions (their designs). The two CodeQL alerts at `query/src/ui/dom.ts` are closed (PR
+  #340, merged 2026-12-18: the builder appends by `ParentNode.append`).
 - **Not started:** phase 2's packages on `main` (the statement's request is built on the branch), phases 3 to 5.
 
 ## 7. Where the work comes back to the user
