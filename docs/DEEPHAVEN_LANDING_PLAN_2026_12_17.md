@@ -44,7 +44,14 @@ shared datasets and loading data". A feature is removed only after it is discuss
 | 5. Shared datasets | A grid's base kept once on the server and read by every grid over it; a grid runs the whole plan | Build, as ruled 2026-11-16 | Cube 22/22, board 23/23, the gesture budgets |
 
 Phases 1 and 2 run in parallel, then 3, then 4 and 5 in parallel. Between phases 3 and 5 a grid reads its base inline,
-which the branch's lanes already pass.
+which the branch's lanes already pass. **Phases 3 and 4 land together** (the user, 2026-12-18: "Land together yes"):
+until phase 4 loads a server, phase 3's grids read only a server that already holds their tables, so phase 3's units
+are built and proven first and merge with phase 4's.
+
+**Two units of their own after phase 1 lands**, neither the Deephaven line's (the user, 2026-12-18), each from its own
+design: querying a data product, its model access group and its access points, from a query, Query and DataCube
+(`docs/designs/2026-12-18-querying-data-products.md`; "Data product yes"); and a snapshot that keeps history (§5a;
+"Snapshot follow up yes").
 
 **The ledger** is `docs/records/deephaven-landing-ledger/` (phase 0): one row a file of the branch's difference from
 `main`, its phase and package, checked by a script that fails on a file with no row.
@@ -99,8 +106,9 @@ the rows of the snapshot before are gone. Keeping them is the history tier's lan
 (`docs/DEPLOYMENT_DESIGN_2026_11_14.md` §5): every open row closed, the new set inserted as open, readers filtered to
 the open rows, for a keyed table and an appended one. **No phase of this plan builds it,** and the ruled order
 (§15.7 of that design, 2026-11-16; the end-to-end plan's D13) puts the lake and history last of the phases after this
-plan: after the Java Deephaven runtime, materialized views, data products served and production readiness. Whether it
-waits there or is built sooner, as a unit of its own, is the user's to say (asked 2026-12-18).
+plan: after the Java Deephaven runtime, materialized views, data products served and production readiness. **It is
+built sooner,** as a unit of its own right after phase 1 lands, from its own design (the user, 2026-12-18: "Snapshot
+follow up yes").
 
 ## 6. Four things questioned, and their defaults
 
@@ -230,10 +238,18 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   database or MongoDB does the same thing, and for a clean-sheet design ("setup should not be in every plan, session
   stuff should not be on every plan"; then "Yes on clean sheet plan/fields"). Phase 2's statement unit (PR #347) and
   the units above it wait on that.
-- **Still before the user:** where the follow-up of §5a waits; phase 2's and phase 3's questions (their designs).
-  The two CodeQL alerts at `query/src/ui/dom.ts` are closed (PR #340, merged 2026-12-18: the builder appends by
-  `ParentNode.append`).
-- **Not started:** phase 2's packages on `main` (the statement's request is built on the branch), phases 3 to 5.
+- **The user, 2026-12-18, of phase 3 and what follows phase 1:** "Land together yes" (phases 3 and 4, §3); "Budget is
+  fine to raise" (the grid page 451,700 to 452,100 with DataCube on Deephaven, PR #354); "Show real date yes" (a live
+  read shows Deephaven's latest instant as the server holds it, as an ordinary read does); "movingAvg yes" (the desk's
+  one tolerance, within 1e-13); "Snapshot follow up yes" and "Data product yes" (§3, two units after phase 1); "PR 351
+  okay" (the night's small-heap benchmark fix stays a parked draft).
+- **Still before the user:** phase 2's and phase 3's questions (their designs); the design for querying data
+  products. The two CodeQL alerts at `query/src/ui/dom.ts` are closed (PR #340, merged 2026-12-18: the builder
+  appends by `ParentNode.append`).
+- **Built, green and unmerged:** phase 2's five units (#344, #347, #346, #348, #349) and phase 3's two (#350, #354),
+  stacked on phase 1's last three: `ema` (#337, waiting on the name fix, #352), the corpus (#343) and the market demo
+  (#345).
+- **Not started:** phases 4 and 5; the two units after phase 1.
 
 ## 7. Where the work comes back to the user
 
