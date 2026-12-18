@@ -57,15 +57,15 @@
   },
   {
    "key": "shard-04",
-   "title": "shard-04: core 18, pct_channel_b 3, sdlc 3, edge_net 2, pct_duckdb 2",
+   "title": "shard-04: core 18, sdlc 4, pct_channel_b 3, edge_net 2, pct_duckdb 2",
    "stage": "early",
    "noc": true,
    "est_s": 234,
    "waits_for": [],
    "lanes": {
     "core": 18,
+    "sdlc": 4,
     "pct_channel_b": 3,
-    "sdlc": 3,
     "edge_net": 2,
     "pct_duckdb": 2
    },
@@ -94,6 +94,7 @@
     "//projects:timeseries_adversarial_fixture_test",
     "//scripts/corpus:tools_build_test",
     "//sdlc-server:core_grammar_test",
+    "//sdlc-server:released_versions_test",
     "//test-runner:runner_tests_executionplan",
     "//tools/deps:arrow_closure_test",
     "//tools/guards:edge_normalize_test",
@@ -531,14 +532,14 @@
   },
   {
    "key": "shard-19",
-   "title": "shard-19: checks 76, datacube 38, corpora 3, ui 2, pct_duckdb 1",
+   "title": "shard-19: checks 76, datacube 41, corpora 3, ui 2, pct_duckdb 1",
    "stage": "early",
    "noc": false,
    "est_s": 197,
    "waits_for": [],
    "lanes": {
     "checks": 76,
-    "datacube": 38,
+    "datacube": 41,
     "corpora": 3,
     "ui": 2,
     "pct_duckdb": 1
@@ -560,6 +561,7 @@
     "//datacube:adhoc_transactions_test",
     "//datacube:apply_refusal_test",
     "//datacube:chart_echarts_test",
+    "//datacube:chart_feed_test",
     "//datacube:chart_maps_test",
     "//datacube:chart_rules_more_test",
     "//datacube:columns_panel_test",
@@ -585,6 +587,8 @@
     "//datacube:page_hash_test",
     "//datacube:page_text_test",
     "//datacube:relation_type_test",
+    "//datacube:run_on_test",
+    "//datacube:runtime_connections_test",
     "//datacube:saved_pages_server_test",
     "//datacube:screen_colours_test",
     "//datacube:source_picker_test",
@@ -1166,7 +1170,7 @@
   },
   {
    "key": "shard-29",
-   "title": "shard-29: datacube 15, browser 3, checks 2",
+   "title": "shard-29: datacube 15, browser 3, checks 2, ui 1",
    "stage": "late",
    "noc": false,
    "est_s": 416,
@@ -1176,7 +1180,8 @@
    "lanes": {
     "datacube": 15,
     "browser": 3,
-    "checks": 2
+    "checks": 2,
+    "ui": 1
    },
    "targets": [
     "//datacube:chart_queries_test",
@@ -1195,6 +1200,7 @@
     "//datacube:verify_page_test",
     "//datacube:verify_remote_test",
     "//datacube:warehouse_session_http_test",
+    "//engine-client:duckdb_live_test",
     "//site:tools_build_test",
     "//tools/ci:heavy_groups_test",
     "//wasm:conformance_test",
@@ -1798,6 +1804,7 @@
    "//datacube:cancel_http_test",
    "//datacube:cancel_test",
    "//datacube:chart_echarts_test",
+   "//datacube:chart_feed_test",
    "//datacube:chart_kinds_test",
    "//datacube:chart_maps_test",
    "//datacube:chart_queries_test",
@@ -1935,7 +1942,9 @@
    "//datacube:query_test",
    "//datacube:relation_type_test",
    "//datacube:remote_test",
+   "//datacube:run_on_test",
    "//datacube:runner_test",
+   "//datacube:runtime_connections_test",
    "//datacube:sample_test",
    "//datacube:sample_trades_test",
    "//datacube:save_dialog_test",
@@ -2144,7 +2153,8 @@
    "//sdlc-client:server_test",
    "//sdlc-client:wasm_test",
    "//sdlc-server:core_grammar_test",
-   "//sdlc-server:git_repository_test"
+   "//sdlc-server:git_repository_test",
+   "//sdlc-server:released_versions_test"
   ],
   "servers": [
    "//core:clickhouse_lambda_raise_test",
@@ -2205,6 +2215,7 @@
   ],
   "ui": [
    "//engine-client:arrow_ipc_test",
+   "//engine-client:duckdb_live_test",
    "//engine-client:engine_module_test",
    "//engine-client:lite_api_server_test",
    "//engine-client:model_data_test",
@@ -2269,8 +2280,13 @@
   "//core:ts_ewma_forms_clickhouse_test",
   "//core:ts_ewma_forms_postgres_test",
   "//core:ts_ewma_forms_test",
+  "//datacube:chart_feed_test",
+  "//datacube:run_on_test",
+  "//datacube:runtime_connections_test",
+  "//engine-client:duckdb_live_test",
   "//python:ruff_test",
   "//python:ty_test",
+  "//sdlc-server:released_versions_test",
   "//tools/format:format_test_Python_with_ruff",
   "//tools/python:uv_lock_check"
  ]

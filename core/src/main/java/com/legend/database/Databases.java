@@ -47,7 +47,7 @@ public final class Databases {
     public static java.util.List<DatabaseType> implemented() {
         java.util.List<DatabaseType> out = new java.util.ArrayList<>();
         for (DatabaseType type : DatabaseType.values()) {
-            if (executes(type)) {
+            if (runs(type) == Runs.PLATFORM) {
                 out.add(type);
             }
         }
@@ -60,14 +60,63 @@ public final class Databases {
         return implemented().stream().filter(t -> dialect(t).relational()).toList();
     }
 
-    /** Whether the platform executes on {@code type}: {@link #dialect} gives it one (a test holds the two together). */
-    private static boolean executes(DatabaseType type) {
+    /** Who runs a plan for a database: the platform's own sessions, nobody yet, or nobody ever. */
+    private enum Runs { PLATFORM, NONE, NEVER }
+
+    /** Who executes on {@code type}: {@link #dialect} gives one exactly when someone does (a test holds the two
+     *  together). */
+    private static Runs runs(DatabaseType type) {
         return switch (type) {
             case DuckDB, H2, Postgres, Databricks, Snowflake, BigQuery, SQLite, MariaDB, MySQL, Trino,
-                 ClickHouse, MongoDB -> true;
+                 ClickHouse, MongoDB -> Runs.PLATFORM;
             case DB2, MemSQL, Sybase, SybaseIQ, Composite, SqlServer, Hive, Presto, Redshift, Spanner, Athena, Oracle,
-                 Aurora -> false;
+                 Aurora -> Runs.NONE;
+            // a topic store's brokers, a drop location, a simulated source: no query ever runs there (an ingest reads
+            // its rows from them; the desk roadmap's B2, docs/DEPLOYMENT_DESIGN_2026_11_14.md §8, §9, §11)
+            case Kafka, Files, Simulated -> Runs.NEVER;
         };
+    }
+
+    /** Whether a query runs on {@code type}'s connections: every database's but a topic store's brokers (Kafka), a
+     *  drop location (Files) and a simulated source (Simulated), which are where rows come from (the desk roadmap's
+     *  B2), never a query's target. */
+    public static boolean answersQueries(DatabaseType type) {
+        return runs(type) != Runs.NEVER;
+    }
+
+    /** A source's declared type and its specification go together (PR #339's audit, 2026-12-18): a topic store's
+     *  brokers take a Kafka specification, a drop location a Files one, a simulated source a Simulated one, and a
+     *  database's connection none of the three. A model can write the mismatch (the model language carries a type and
+     *  a specification and decides nothing by either, D9), so it is refused here, by name, where a runtime's
+     *  connections are first read ({@code Compiler.executesOn}) and where the plan copies one
+     *  ({@code ConnectionPlans.of}): until then a database's type with a source's specification reached the plan's
+     *  copy as a raw error, and a source's type with a database's specification was read as a source with nothing
+     *  said. */
+    public static void requireItsSpecification(com.legend.model.ConnectionDefinition c) {
+        com.legend.model.ConnectionSpecification s = c.specification();
+        String aSources = s instanceof com.legend.model.ConnectionSpecification.Kafka ? "Kafka"
+                : s instanceof com.legend.model.ConnectionSpecification.Files ? "Files"
+                : s instanceof com.legend.model.ConnectionSpecification.Simulated ? "Simulated" : null;
+        boolean paired = switch (c.databaseType()) {
+            case Kafka -> s instanceof com.legend.model.ConnectionSpecification.Kafka;
+            case Files -> s instanceof com.legend.model.ConnectionSpecification.Files;
+            case Simulated -> s instanceof com.legend.model.ConnectionSpecification.Simulated;
+            case DuckDB, H2, Postgres, Databricks, Snowflake, BigQuery, SQLite, MariaDB, MySQL, Trino, ClickHouse,
+                 MongoDB, DB2, MemSQL, Sybase, SybaseIQ, Composite, SqlServer, Hive, Presto, Redshift, Spanner, Athena,
+                 Oracle, Aurora -> aSources == null;
+        };
+        if (paired) {
+            return;
+        }
+        throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                aSources != null
+                        ? "connection '" + c.qualifiedName() + "' is declared 'type: " + c.databaseType() + "' with a "
+                                + aSources + " specification: a " + aSources + " specification is a 'type: "
+                                + aSources + "' connection's (where an ingest's rows come from; no query runs on it)"
+                        : "connection '" + c.qualifiedName() + "' is declared 'type: " + c.databaseType()
+                                + "' with another kind's specification: a 'type: " + c.databaseType()
+                                + "' connection takes a " + c.databaseType() + " specification",
+                c.qualifiedName());
     }
 
     /** The product's session settings, read by the dialect of a database that takes them (H2's own,
@@ -135,6 +184,12 @@ public final class Databases {
                  Redshift, Spanner, Athena, Oracle, Aurora ->
                     throw new com.legend.error.NotImplementedException(
                             "SQL dialect for database type '" + type + "' is not implemented yet");
+            case Kafka -> throw new com.legend.error.NotImplementedException("a Kafka connection is a topic store's"
+                    + " brokers: no query runs on it (a stream's ingest reads its topics)");
+            case Files -> throw new com.legend.error.NotImplementedException("a Files connection is a drop location:"
+                    + " no query runs on it (a deployment lands its files)");
+            case Simulated -> throw new com.legend.error.NotImplementedException("a Simulated connection is a world"
+                    + " simulated where its rows land: no query runs on it (a deployment lands from it)");
         };
     }
 

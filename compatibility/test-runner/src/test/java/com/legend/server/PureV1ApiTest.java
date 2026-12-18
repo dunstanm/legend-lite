@@ -402,6 +402,41 @@ class PureV1ApiTest {
     }
 
     /**
+     * lite's own model route reads lite's own Pure where E2 refuses it (docs/ONE_CONNECTION_DESK_2026_10_28.md D1,
+     * 2026-10-28; since main's lite API v1, 2026-11-17, lite's route is {@code model/elements}): a model holding a
+     * Kafka connection read whole, the engine's text read as E2 reads it, element for element (spans aside).
+     */
+    @Test
+    void liteModelRoute_readsLitesOwnPure_andTheEnginesAsE2Does() {
+        String kafka = """
+                ###Connection
+                RelationalDatabaseConnection demo::TickerPlant
+                {
+                  store: tickerplant::Topics;
+                  type: Kafka;
+                  specification: Kafka { bootstrapServers: '127.0.0.1:19092'; };
+                  auth: Test;
+                }
+                """;
+        String withKafka = model + "\n" + kafka;
+        LiteV1Api.Answer refused = com.legend.edge.PureV1Routes.grammarToJsonModel(withKafka, false);
+        assertEquals(400, refused.status(), refused.json());
+        assertTrue(refused.json().contains("Kafka"), refused.json());
+        LiteV1Api.Answer read = lite("model/elements", Json.toCompact(Map.of("model", withKafka)));
+        assertEquals(200, read.status(), read.json());
+        assertTrue(read.json().contains("\"_type\":\"kafka\""), read.json());
+        // legend-engine's jsonToGrammar: no rule to print lite's words, said by name
+        LiteV1Api.Answer printed = com.legend.edge.PureV1Routes.jsonToGrammarModel(
+                com.legend.door.Parse.documentJson(kafka, true), null);
+        assertEquals(500, printed.status(), printed.json());
+        assertTrue(printed.json().contains("no composer rule for the Kafka datasource"), printed.json());
+        // E2 keeps legend-engine's five spans without source information (edge.EngineSpans, J35); lite keeps none
+        assertEquals(Json.parseObject(com.legend.protocol.SourceInformation.stripAll(
+                        com.legend.edge.PureV1Routes.grammarToJsonModel(model, false).json())).get("elements"),
+                Json.parseObject(lite("model/elements", Json.toCompact(Map.of("model", model))).json()).get("elements"));
+    }
+
+    /**
      * A refusal of the protocol JSON reaches both doors as main's did, an IllegalArgumentException naming where it is
      * (PR #322's second audit, must-fix 3); a request's lambda is read at the request's depth limit, 4096, as it was
      * inside the request's tree (its must-fix 4: a not 520 deep, its JSON deeper than 1,024, is read); and a request
