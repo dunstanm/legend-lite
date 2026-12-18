@@ -2168,6 +2168,11 @@ public final class Lowerer {
             return overReducers(base, a, reduceBody);
         }
         SqlAgg.Fn fn = Aggregates.reducerFor(call.callee());
+        if (fn == SqlAgg.Fn.EMA && !windowsOwnValues(call.args().get(0), a.reduce().parameters())) {
+            // ema folds its window's own values, the reduce lambda's parameter: a constant or a query's parameter in
+            // their place was read as the alpha, and the alpha written after it dropped (PR #337's second audit, S1)
+            throw emaValuesNotTheWindows();
+        }
         TypedSpec mapBody = aggSelectorBody(a);
         // ORDER-SENSITIVE aggregation (sortBy before joinStrings): the key
         // lowers in the SAME row scope as the map body and rides inside
@@ -3908,6 +3913,34 @@ public final class Lowerer {
         return new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.LOWER,
                 "ema's alpha is a constant Float, as ema(0.1) or ema(2.0 / 11.0): an alpha a query's parameter"
                         + " gives, or any other expression computes, has no spelling yet");
+    }
+
+    /** The refusal of an {@code ema} whose values are not its window's own (a constant, a query's parameter): one
+     *  text, wherever it is met. */
+    private static com.legend.error.ModelException emaValuesNotTheWindows() {
+        return new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.LOWER,
+                "ema folds its window's own values, as $y->ema(0.1) over the window's y: any other value in their"
+                        + " place has no window to fold, so it is refused");
+    }
+
+    /** Whether {@code values}, the first argument of a reducer, reads the reduce lambda's own parameter -- bare, cast,
+     *  or made distinct or ordered (each of which ema refuses by its own text) -- and is not a constant or another
+     *  variable, which read none of the window's values. */
+    private static boolean windowsOwnValues(TypedSpec values, List<String> reduceParameters) {
+        return !reduceParameters.isEmpty() && readsVariable(values, reduceParameters.get(0));
+    }
+
+    /** Whether {@code spec} reads the variable {@code name} anywhere in it. */
+    private static boolean readsVariable(TypedSpec spec, String name) {
+        if (spec instanceof TypedVariable v) {
+            return v.name().equals(name);
+        }
+        for (TypedSpec child : spec.children()) {
+            if (readsVariable(child, name)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The refusal of an {@code ema} over values made distinct or ordered again: one text, wherever it is met. */

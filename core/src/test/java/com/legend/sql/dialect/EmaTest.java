@@ -160,6 +160,29 @@ class EmaTest {
         }
     }
 
+    /** ema folds its window's own values: a constant or a query's parameter in their place is refused by name (PR
+     *  #337's second audit, S1: the constant was read as the alpha, and the parameter after it dropped). */
+    @Test
+    void anythingButTheWindowsOwnValuesIsRefusedByName() {
+        String constant = """
+                {a:Float[1]|#>{local::DB.t}#->extend(over(~sym, ~seq->ascending(), rows(unbounded(), 0)),
+                    ~[e:{p,w,r|$r.px}:y|0.5->ema($a)])}
+                """;
+        String computed = """
+                {a:Float[1]|#>{local::DB.t}#->extend(over(~sym, ~seq->ascending(), rows(unbounded(), 0)),
+                    ~[e:{p,w,r|$r.px}:y|(1.0 / 4.0)->ema($a)])}
+                """;
+        String parameter = """
+                {a:Float[1]|#>{local::DB.t}#->extend(over(~sym, ~seq->ascending(), rows(unbounded(), 0)),
+                    ~[e:{p,w,r|$r.px}:y|$a->ema(0.5)])}
+                """;
+        for (String query : List.of(constant, computed, parameter)) {
+            ModelException refused = assertThrows(ModelException.class, () -> com.legend.Compiler.query(
+                    com.legend.Compiler.compileModel(MODEL), query.strip()).plan("local::RT"), query);
+            assertTrue(refused.getMessage().contains("ema folds its window's own values"), refused.getMessage());
+        }
+    }
+
     /** A constant alpha need not be written as one literal: ema(2.0 / (n + 1)), the usual EMA of a span of n, reads
      *  no row (PR #244's re-audit, S1: refused for a while as if a parameter gave it). */
     @Test
