@@ -233,14 +233,14 @@
   },
   {
    "key": "shard-05",
-   "title": "shard-05: checks 100, datacube 78, ui 7, pct_duckdb 1",
+   "title": "shard-05: checks 100, datacube 79, ui 7, pct_duckdb 1",
    "stage": "early",
    "noc": false,
    "est_s": 312,
    "waits_for": [],
    "lanes": {
     "checks": 100,
-    "datacube": 78,
+    "datacube": 79,
     "ui": 7,
     "pct_duckdb": 1
    },
@@ -319,6 +319,7 @@
     "//datacube:lite_planner_test",
     "//datacube:live_follow_test",
     "//datacube:live_inputs_test",
+    "//datacube:market_sim_test",
     "//datacube:menu_more_test",
     "//datacube:model_measures_test",
     "//datacube:one_api_ledger_test",
@@ -890,7 +891,7 @@
   },
   {
    "key": "shard-13",
-   "title": "shard-13: datacube 15, ui 3",
+   "title": "shard-13: datacube 16, ui 3",
    "stage": "late",
    "noc": false,
    "est_s": 341,
@@ -898,7 +899,7 @@
     "product"
    ],
    "lanes": {
-    "datacube": 15,
+    "datacube": 16,
     "ui": 3
    },
    "targets": [
@@ -906,6 +907,7 @@
     "//datacube:chart_queries_test",
     "//datacube:class_source_test",
     "//datacube:cube_open_test",
+    "//datacube:desk_model_test",
     "//datacube:infer_test",
     "//datacube:model_join_test",
     "//datacube:pivot_rows_test",
@@ -1411,6 +1413,7 @@
    "//datacube:cube_transactions_test",
    "//datacube:cypher_spike_test",
    "//datacube:datacube_app_live_test",
+   "//datacube:desk_model_test",
    "//datacube:dimensions_test",
    "//datacube:dist_imports_test",
    "//datacube:drill_test",
@@ -1476,6 +1479,7 @@
    "//datacube:live_soak_test",
    "//datacube:long_press_test",
    "//datacube:macros_test",
+   "//datacube:market_sim_test",
    "//datacube:menu_ids_test",
    "//datacube:menu_more_test",
    "//datacube:menu_test",
@@ -1774,6 +1778,8 @@
   "//core:ts_ewma_forms_test",
   "//core:update_stress_corpus_23_test",
   "//datacube:chart_feed_test",
+  "//datacube:desk_model_test",
+  "//datacube:market_sim_test",
   "//datacube:run_on_test",
   "//datacube:runtime_connections_test",
   "//engine-client:duckdb_live_test",

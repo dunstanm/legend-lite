@@ -217,6 +217,11 @@ class PlannedSqlTest {
             // are the run side's alone (duckdb.ts, and the bridge's headless/connection.ts: //engine-client:run and
             // //datacube:run), and on Node duckdb.ts and warehouse.ts refuse one sent outside a run (run-frame.ts
             // sending)
+            // (2026-12-18, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the market demo; on claude/deephaven-3-browser since 2026-11-14, measured;
+            // the market world's K2, 2026-10-24): the demo's crypto feed's one send, its subscription to a public market
+            // data WebSocket (JSON naming products and channels) -- it reaches no database of ours and carries no
+            // statement; the world falls back to its simulation without it
+            Map.entry("datacube/demo/market-sim/coinbase.ts", List.of("socket.send(")),
             Map.entry("datacube/demo/verify-features.mjs", List.of("cdp.send(")),
             Map.entry("datacube/demo/verify-real-data.mjs", List.of("conn.query(", "conn.query(", "conn.query(")),
             Map.entry("datacube/demo/verify-remote.mjs", List.of("conn.query(", "conn.query(", "conn.query(", "db.copyFileToBuffer")),
@@ -238,6 +243,14 @@ class PlannedSqlTest {
             Map.entry("studio/src/app/app.ts", List.of("newWorker(")));
     static final Map<String, List<String>> CONNECTS = Map.ofEntries(
             // 2026-11-12 (the re-audit's S10, measured): by call site, the receiver and the member -- the others connect a DuckDbEngine (DuckDbInTab.connect), a model home or a warehouse, or are harnesses' own fixture databases
+            // (2026-12-18, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the market demo; on claude/deephaven-3-browser since 2026-11-14, measured):
+            // the desk's model home; the market world's crypto feed (K2: a public WebSocket, OTHER_HTTP_KEPT); and the
+            // live DuckDB's connections, each a DuckDbEngine the tab's DuckDbInTab.connect makes (the live market's host
+            // and stage A's measurement)
+            Map.entry("datacube/demo/deephaven/market/desk.ts", List.of("modelHome.connect(")),
+            Map.entry("datacube/demo/market-sim/local-host.ts", List.of("o.duck.connect(")),
+            Map.entry("datacube/demo/market-sim/market.ts", List.of("feed.connect(", "this.feed.connect(")),
+            Map.entry("datacube/demo/market-sim/measure/measure.ts", List.of("tab.connect(")),
             Map.entry("datacube/demo/torture.mjs", List.of("db.connect(")),
             Map.entry("datacube/demo/verify-engine-differential.mjs", List.of("db.connect(")),
             Map.entry("datacube/demo/verify-real-data.mjs", List.of("db.connect(")),
@@ -265,7 +278,11 @@ class PlannedSqlTest {
             Map.entry("engine-client/src/warehouse.ts", List.of("this.#call<Step>('submit'")));
     /** 2026-11-12 (H13, measured): Node's XMLHttpRequest stand-in, which answers DuckDB's extension requests from the
      *  pinned files and sends nothing (node-require.ts answerExtensionRequests). */
-    static final Set<String> OTHER_HTTP_KEPT = Set.of("engine-client/src/node-require.ts");
+    static final Set<String> OTHER_HTTP_KEPT = Set.of("engine-client/src/node-require.ts",
+            // (2026-12-18, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the market demo; on claude/deephaven-3-browser since 2026-11-14, measured;
+            // the market world's K2, 2026-10-24): the demo's crypto feed, a public market data WebSocket it reads quotes
+            // and trades from (its one send DATABASE_SENDS's, the subscription) -- never a database's, never a statement
+            "datacube/demo/market-sim/coinbase.ts");
     static final Map<String, List<String>> FETCHES = Map.ofEntries(
             // 2026-11-12 (the re-audit's S10, measured): by call site, the receiver and the member -- a server's API (legend-lite's, an SDLC's, a depot's, a query store's, Python's page), a site's own assets, a harness's, and the warehouse's (warehouse.ts, whose statement is SUBMITS's)
             Map.entry("datacube/demo/boot.ts", List.of("fetch('./trades.pure'")),
@@ -279,6 +296,9 @@ class PlannedSqlTest {
             Map.entry("datacube/demo/verify-features.mjs", List.of("fetch(`${engineUrl}/api/pure/v1/compilation/lambdaRela")),
             Map.entry("datacube/demo/widget-loader.ts", List.of("fetch(`${BASE}/${name}`")),
             Map.entry("datacube/src/cube-store.ts", List.of("fetch(`${this.#root}${path}`")),
+            // (2026-12-18, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the market demo; on claude/deephaven-3-browser since 2026-11-14, measured):
+            // stage A's measurement's own released model files
+            Map.entry("datacube/demo/market-sim/measure/measure.ts", List.of("fetch(f")),
             Map.entry("datacube/src/headless/calls.ts", List.of("fetch(method: string")),
             Map.entry("datacube/src/headless/host-tables.ts", List.of("fetch('/warehouse.json'")),
             Map.entry("datacube/src/headless/host.ts", List.of("fetch(init?.method ?? 'GET'")),
