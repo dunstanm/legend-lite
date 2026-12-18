@@ -8,8 +8,7 @@ PRs never read the night: the night and the PRs share only the cache. What joins
 - `macos`, `windows`, `linux-arm`: the whole platform, by the label `run-platforms`, or a dispatch's `platforms`;
 - `heavy`: the nightly's extra lanes (//gates:nightly_extra: the measurements and the scale tests, since CI where Bazel
   judges' PR 5, 2026-12-10, moved the heavy correctness tests -- the server databases, PCT's other lanes, the corpora --
-  into the lanes every PR runs; and since 2026-12-18, for its trial nights, the stress corpus on a real Deephaven
-  server, gates/BUILD.bazel's `deephaven`), by the label `run-heavy`;
+  into the lanes every PR runs), by the label `run-heavy`;
 - `cloud`: the cloud databases, by the label `run-cloud`, never on a fork's PR (it gets no secrets: its jobs could only
   fail).
 - `tests`: whether the run tests anything at all (the merge flow, 2026-12-10: docs/decisions/merge-flow-2026-12-10.md,

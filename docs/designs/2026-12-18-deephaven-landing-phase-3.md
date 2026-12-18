@@ -8,11 +8,11 @@ the follow-up of the plan's section 5 at the end). The decisions it still needs 
 ## The problem
 
 After phase 2, `main` can plan a query for a Deephaven server and a browser session can send it and read its rows,
-proven in the night against a real 43.1 server. No page uses it: a grid on a Deephaven runtime still refuses its plan
-by name, nothing follows a result live, and the trading desk's data space has no Deephaven context. The Deephaven line
-(`claude/deephaven-3-browser`, draft PR #204) has all three. Phase 1 already landed the places they plug into: where
-a grid's rows run is chosen by its runtime's connections (`datacube/src/runtime-engines.ts`: "a runtime on a server of
-its own is routed here when that server lands"), and live grids and charts run on the tab's DuckDB.
+proven on every pull request against a real 43.1 server. No page uses it: a grid on a Deephaven runtime still refuses
+its plan by name, nothing follows a result live, and the trading desk's data space has no Deephaven context. The
+Deephaven line (`claude/deephaven-3-browser`, draft PR #204) has all three. Phase 1 already landed the places they plug
+into: where a grid's rows run is chosen by its runtime's connections (`datacube/src/runtime-engines.ts`: "a runtime on a
+server of its own is routed here when that server lands"), and live grids and charts run on the tab's DuckDB.
 
 ## The rulings it rests on
 
@@ -47,8 +47,8 @@ its own is routed here when that server lands"), and live grids and charts run o
    base (phase 5). Proof, with no server: the session's test, the rows' test, and a test of the engine written for
    this unit over stand-ins for the server and for the library (the Deephaven line has no test of the engine alone:
    there it is proven only by pages on a real server, the risk demo's and the desk's). And on a real 43.1 server, in
-   the night's `deephaven` lane beside the corpus, `//datacube:deephaven_test`: the tab's planner, session, live
-   reader and followed rows' reader, driven one by one as on the line (76 checks, the engine in none of them), and
+   every pull request's `deephaven` lane beside the corpus, `//datacube:deephaven_test`: the tab's planner, session,
+   live reader and followed rows' reader, driven one by one as on the line (76 checks, the engine in none of them), and
    three checks written for this unit that drive the engine through its door. The test seeds its rows through the
    server's console with the server's own library, loaded by the same door: no second load, no copy.
 2. **DataCube on it** (`datacube`): a runtime whose connection is a Deephaven server runs its grids there
@@ -75,8 +75,8 @@ grid's base kept once on the server (phase 5: a grid reads its base inline).
 ## The proof
 
 - Each unit's pull request: `gates green`, and the checks its commit message names.
-- The night's `deephaven` lane, on Linux x86-64: the corpus (phase 2), `//datacube:deephaven_test` (unit 1, with its
-  three checks of the engine), the desk's 23 screens against DuckDB (unit 2).
+- The `deephaven` lane of every pull request, on Linux x86-64: the corpus (phase 2), `//datacube:deephaven_test`
+  (unit 1, with its three checks of the engine), the desk's 23 screens against DuckDB (unit 2).
 - The pages' download budgets, measured in unit 2: the Deephaven grids' code is a chunk fetched only when a model
   names a server; what the first page grows by is reported before any budget moves.
 
@@ -101,6 +101,6 @@ grid's base kept once on the server (phase 5: a grid reads its base inline).
 
 ## Tier and landing
 
-Tier 2 in part (a guard's lists, the night's lane), the rest TypeScript and its tests. Two pull requests off `main`,
+Tier 2 in part (a guard's lists, the `deephaven` lane), the rest TypeScript and its tests. Two pull requests off `main`,
 one a unit, each audited and merged by the merge flow, after phase 2's five units; unit 2 also after phase 1's market
 demo.

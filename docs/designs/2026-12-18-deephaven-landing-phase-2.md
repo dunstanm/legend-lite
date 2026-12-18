@@ -81,7 +81,8 @@ reader of an answer) are built to designs of their own.
      amended 2026-12-18) lands with the runtime it rules: a paragraph of `docs/TENET_CHARTER.md` A3 and an amendment
      of `docs/decisions/the-invariants.md` (answer 7 below).
 5. **The real-server lanes:** the pinned 43.1 server as a test fixture, the `deephaven` lane, and the stress corpus on
-   a real server. On every pull request after a few trial nights (the plan's section 2). As built (2026-12-18):
+   a real server. On every pull request from the unit's landing (answer 9 below; the plan's section 2 said after a few
+   trial nights). As built (2026-12-18):
    - **One test, the stress corpus's services on the pinned server** (`//datacube:deephaven_corpus_test`). The
      corpus's own generator plans every service test on a Deephaven runtime over the corpus's store
      (`StressOnDeephaven`, compatibility's test code); a page in the pinned Chromium sends each plan's request with
@@ -98,17 +99,21 @@ reader of an answer) are built to designs of their own.
    - **Cut from the branch's test:** its second half, the trading desk's 23 screens on Deephaven against DuckDB's
      answers (phase 3: it needs the desk's data space on a Deephaven context). The branch's six other real-server
      tests come with the phases that land what they prove.
-   - **CI: the night first, as first built** (answer 9 below moves it to every pull request before the unit lands).
-     `//gates:deephaven` holds the test and is one of the night's extra lanes (`//gates:nightly_extra`), so the night
-     runs it on Linux x86-64 in a job of its own, after the product job, and a pull request runs it only under the
-     label `run-heavy`. No workflow's steps change. After its trial
-     nights it becomes a lane of every pull request by one small change: the suite moves from `nightly_extra` to
-     `lanes`, the test leaves `heavy`, and the maps are repacked.
-   - **A pull request without the label still downloads the server's archive in two or three jobs, though it runs
-     nothing on it** (measured: analysing `//tools/ci:shards_test` and `//tools/ci:heavy_groups_test` from a fresh
-     Bazel server fetched it). Their queries load every heavy test's inputs, and the product's checks analyse every
-     target of `//datacube`. Not downloading it there needs a build flag that names the server only where the test
-     runs (answer 10 below: only the real-server job fetches it, before the unit lands).
+   - **CI: a lane of every pull request, in a job of its own** (answer 9 below). `//gates:deephaven` holds the test
+     and is a lane of `//gates:lanes` kept whole (`tools/ci/shards.py`'s `WHOLE_LANES`): one job beside the others,
+     after the product job, on Linux x86-64 alone (`//gates:lanes_every_platform` leaves it out, as it leaves
+     `browser`); the night runs it the same way. The job is analysed as the product is, with the C toolchain, so it
+     reads the product's WebAssembly planner from the cache: first built without the C toolchain, the job compiled the
+     planner again, two of its five minutes (the trial run under `run-heavy`, 2026-12-18). It analyses its test while
+     it waits for the product job, as every late job does.
+   - **The server's archive is fetched from CI's download cache** (answer 10 below). Every job's downloads go through
+     BuildBuddy's remote downloader, which keeps each pinned file by its sha256: Deephaven's GitHub release is asked
+     once, and every job after reads the cache. Two other jobs fetch the archive too, though they start no server: the
+     shard that checks the shard maps (`//tools/ci:shards_test`, whose queries load every lane test's inputs), while it
+     waits for the product job anyway, and the product's checks, which analyse every target. In the trial run the
+     real-server job's whole analysis, the archive included, took 18 s. Stopping the two would take a build flag, and
+     a flag set for some jobs and not others gives their builds different outputs (the C toolchain's flag above did
+     exactly that), so no flag is added.
 
 **Refused by name throughout the phase:** a plan parameter and a data payload (a plan's values are not sent to a
 server); a file's load; the time now; a window with no shape yet (a moving median); a named schema and a temporary
@@ -133,8 +138,8 @@ table; an `ema` over any frame but the running one; a server-side session (`Conn
   Deephaven's definitions give; the engines that send text refuse a plan that carries a request, and send nothing.
 - Unit 5: the stress corpus's services on a real 43.1 server, as the branch's lanes pass them:
   `bazel test //datacube:deephaven_corpus_test`, which holds the count of passes to its floor (4,936) and writes the
-  failing and the unplanned tests by name; in CI, the night's job `extra-04`, and `//tools/ci:shards_test` and
-  `//tools/ci:heavy_groups_test` over the new lane.
+  failing and the unplanned tests by name; in CI, the lane's own job on every pull request, and
+  `//tools/ci:shards_test` and `//tools/ci:heavy_groups_test` over the new lane.
 
 ## The user's answers (2026-12-18)
 
@@ -163,14 +168,15 @@ Asked as the ten questions this page put "before the user", in the round of 2026
    plan's format changes once"). Overtaken the same day by the amendment: no session request is in the plan, the
    publish request included; the live reader's driver writes it (phase 3), and the plan's format does not move for it.
 9. **The real-server test, the night first (unit 5):** "17 we need to get it in to PR CI without increasing wall time"
-   (asked: "How many green nights before it runs on every pull request?"). The test takes about 5 minutes in CI, and
-   a pull request's longest jobs about 10: run as a job of its own on every pull request, beside the others, it adds
-   a runner and no wall time. Unit 5 is changed so before it lands; the night-first bullets above are what it was
-   built as.
+   (asked: "How many green nights before it runs on every pull request?"). Built so: a lane of every pull request in a
+   job of its own, beside the other jobs. In the trial run the job ended 415 s into the run (300 s of its own, after a
+   product job the cache answered); on a change to core the product job is ready after about 272 s
+   (`tools/ci/builds.json`), and the job's test takes about 150 s, so it should end within the run's longest jobs (this pull request's runs measure it).
 10. **The server's archive during the trial (unit 5):** "18 can we make sure it's cached once upfront or not a good
-    idea?" (asked: accept the download in the jobs that only analyse the test, or a build flag). Cached, in this form:
-    only the real-server job downloads the archive, from CI's cache after the first time; the jobs that analyse every
-    test's inputs stop fetching it. Unit 5 is changed so before it lands.
+    idea?" (asked: accept the download in the jobs that only analyse the test, or a build flag). Cached once: CI's
+    downloads all go through BuildBuddy's cache, so GitHub is asked for the archive once and every job reads it from
+    there. Stopping the two jobs that only analyse it from fetching it is not worth a build flag (unit 5's bullet
+    above says why).
 
 ## Tier and landing
 
