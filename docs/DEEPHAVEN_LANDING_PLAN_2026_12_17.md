@@ -157,7 +157,7 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   from the branch onto `main`, nothing of Deephaven's in it. Oldest first: `ema` (with its measurements,
   `docs/records/ema-forms-2026-12-17/`); the designs its code cites; the lakehouse's connections; the lakehouse; the
   tab's machinery; the compiler's key widened through a join, with its own test; the stress corpus; the market demo.
-  The stack was `gates green` at 021065ff55 (2026-12-17; what lands is judged by each unit's own pull request); its
+  The stack was `gates green` at 021065ff55 (2026-12-18; what lands is judged by each unit's own pull request); its
   packages were not each judged alone, and the lakehouse's is half of the ingest plans' door (the door lands whole,
   with its browser client). Cut alone for landing, the connections' unit was red on its first run for want of its
   share of the parser-equivalence declarations, added since (PR #339). The trading desk runs in the tab on the stack
@@ -182,8 +182,9 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   one of lite's invented names (`ema` among them, ten more on `main` already) can be taken by lite's (PR #337's
   review; the fix is small, in the name resolver, and needs its own design); from the lakehouse's review (PR #341),
   five existing grid and chart tests whose expected texts move with the tab's machinery, a seventh document of the
-  branch with the standing-documents note that names it, and the `ingest-column-types` row, which cites no ruling;
-  and phase 2's two questions above. The two CodeQL alerts at `query/src/ui/dom.ts` are closed (PR #340, merged
+  branch with the standing-documents note that names it, the `ingest-column-types` row, which cites no ruling, a
+  `Snapshot` read into an appended table emptying it first (the ruling's table is a keyed dataset's; the branch
+  appended), and a third review round for what these answers change; and phase 2's two questions above. The two CodeQL alerts at `query/src/ui/dom.ts` are closed (PR #340, merged
   2026-12-18: the builder appends by `ParentNode.append`).
 - **Not started:** phase 2's packages on `main` (the statement's request is built on the branch), phases 3 to 5.
 
