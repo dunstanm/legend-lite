@@ -360,9 +360,13 @@ Legend's `###Lakehouse` `Ingest` (docs/DEEPHAVEN_TABLES_AND_SOURCES_2026_10_29.m
 docs/DESK_DATA_ROADMAP_2026_10_29.md A1): where datasets land, how their rows arrive and how they land. Legend's grammar
 is closed: legend-engine's public history never held a parser for it, so lite's is its own, Studio's one written form
 kept exactly and every other field spelled by that form's conventions; the JSON is Legend's, held to legend-studio's
-round-trip fixtures (`core/src/test/resources/lakehouse/`). Lite adds the `Stream` and `Pull` read modes, the
-`LatestByKey` write mode and a dataset's `retention` (the register's rows lakehouse-ingest-grammar, ingest-read-modes, ingest-function-dataset, batch-milestoned-columns and ingest-column-types). A store's `include Ingest x::Y`
-includes the database the ingest makes, a table for each dataset.
+round-trip fixtures (`core/src/test/resources/lakehouse/`). The read and write modes are upstream's; lite adds a pull's
+`schedule=` on a `Snapshot`, a function source's read of another store's table, a delivered ingest's records on a
+topic, and a dataset's `retention` (the register's rows lakehouse-ingest-grammar, ingest-read-modes,
+ingest-function-dataset, batch-milestoned-columns and ingest-column-types). Lite's earlier `Stream` and `Pull<...>`
+read modes and its `LatestByKey` write mode are retired, each refused by name with its replacement
+(`protocol/IngestWords.java`; rewritten 2026-11-15, docs/DEPLOYMENT_DESIGN_2026_11_14.md §5). A store's
+`include Ingest x::Y` includes the database the ingest makes, a table for each dataset.
 
 | # | row | construct |
 |---|---|---|

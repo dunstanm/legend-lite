@@ -237,6 +237,36 @@ class LakehouseIngestTest {
         assertTrue(field.getMessage().contains("somethingNew"), field.getMessage());
     }
 
+    /** A duration's seconds may hold one fraction, written whole on both sides of its point. */
+    @Test
+    void aDurationsSecondsHoldOneFraction() {
+        for (String ok : List.of("P1D", "PT15M", "PT8H", "PT1H30M", "PT0.5S", "P1DT0.25S")) {
+            assertTrue(com.legend.protocol.IngestWords.isDuration(ok), ok);
+        }
+        for (String bad : List.of("PT1.2.3S", "PT.5S", "PT5.S", "PT1.5M", "PT", "P", "15M")) {
+            assertTrue(!com.legend.protocol.IngestWords.isDuration(bad), bad);
+        }
+    }
+
+    /** What the text refuses the JSON refuses too: a schedule on a read that is no Snapshot, and a dataset declared
+     *  twice (each the text's own JSON, one word changed). */
+    @Test
+    void theReaderRefusesWhatTheGrammarRefuses() {
+        String pull = SourceInformation.stripAll(ProtocolEmitter.emitElement(ingest(DESK, "desk::Limits")));
+        assertTrue(pull.contains("\"readMode\":{\"_type\":\"Snapshot\"}"), pull);
+        IllegalArgumentException schedule = assertThrows(IllegalArgumentException.class, () -> ModelReader.readElement(
+                pull.replace("\"readMode\":{\"_type\":\"Snapshot\"}", "\"readMode\":{\"_type\":\"Delta\"}")));
+        assertTrue(schedule.getMessage().contains("an ingest's schedule on a Delta read mode"), schedule.getMessage());
+        Protocol.PIngest feed = ingest(DESK, "desk::Feed");
+        String first = feed.datasets().get(0).name();
+        String second = feed.datasets().get(1).name();
+        String json = SourceInformation.stripAll(ProtocolEmitter.emitElement(feed));
+        assertTrue(json.contains("\"name\":\"" + second + "\""), json);
+        IllegalArgumentException twice = assertThrows(IllegalArgumentException.class, () -> ModelReader.readElement(
+                json.replace("\"name\":\"" + second + "\"", "\"name\":\"" + first + "\"")));
+        assertTrue(twice.getMessage().contains("dataset '" + first + "' declared twice"), twice.getMessage());
+    }
+
     @Test
     void theGrammarRefusesByName() {
         refused("Ingest a::I Weekly<CSV> [ T( c: Int ); ]", "unknown read mode 'Weekly'");

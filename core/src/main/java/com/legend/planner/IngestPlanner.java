@@ -28,7 +28,9 @@ import java.util.Set;
  *   relation (the host holds it, the plan never does), put in by the dataset's write mode ({@code append_only} an insert
  *   from it, {@code batch_milestoned} kept current an upsert: each key's last row of the batch replacing the table's
  *   version, its milestoning columns computed by the database, a row the ingest's delete indicator marks removing its
- *   key; docs/DEPLOYMENT_DESIGN_2026_11_14.md §5), the attached copy dropped before and after;</li>
+ *   key; docs/DEPLOYMENT_DESIGN_2026_11_14.md §5) and by the ingest's read mode (a {@code Snapshot} is the whole set:
+ *   the table replaced, an appended one emptied first, a milestoned one losing every key the snapshot does not hold),
+ *   the attached copy dropped before and after;</li>
  *   <li><b>keep</b>, where the dataset keeps a retention: {@code LastRows(n)} the rows older than the latest n by arrival
  *   deleted, run when a tenth of n has arrived since the last ({@link Plans#keepEvery}, data the host reads).</li>
  * </ul>
@@ -103,19 +105,24 @@ public final class IngestPlanner {
         HostOperation.Name landing = HostOperation.Name.of(landingOf(table.table()));
         HostOperation.Source.Relation from = new HostOperation.Source.Relation(landing);
         String mode = ingest.writeModeOf(dataset);
-        HostOperation put = switch (mode == null ? "" : mode) {
-            case "append_only" -> new HostOperation.Insert(target, columns, from);
+        Protocol.PIngestReadMode read = ingest.ingest().readMode();
+        // a snapshot is the whole set each time (§5, the user's ruling of 2026-11-15: "the whole table replaced"): a
+        // delta's batch is the changes
+        boolean whole = read != null && read.kind().equals("Snapshot");
+        List<HostOperation> put = switch (mode == null ? "" : mode) {
+            case "append_only" -> whole
+                    ? List.of(new HostOperation.Clear(target), new HostOperation.Insert(target, columns, from))
+                    : List.of(new HostOperation.Insert(target, columns, from));
             case "batch_milestoned" -> {
-                Protocol.PIngestDeleteIndicator d = ingest.ingest().readMode() == null ? null
-                        : ingest.ingest().readMode().deleteIndicator();
+                Protocol.PIngestDeleteIndicator d = read == null ? null : read.deleteIndicator();
                 // the key the table declares: written, or the read table's (IngestDefinition.database)
                 List<String> key = def.columns().stream().filter(DatabaseDefinition.ColumnDefinition::primaryKey)
                         .map(DatabaseDefinition.ColumnDefinition::name).toList();
-                yield new HostOperation.Upsert(target, own, key, from,
+                yield List.of(new HostOperation.Upsert(target, own, key, from,
                         new HostOperation.Milestones(com.legend.protocol.IngestWords.LAKE_DIGEST,
                                 com.legend.protocol.IngestWords.LAKE_IN_ID, com.legend.protocol.IngestWords.LAKE_OUT_ID,
                                 com.legend.protocol.IngestWords.OPEN_BATCH_ID),
-                        d == null ? null : new HostOperation.DeleteWhen(d.deleteField(), d.deleteValues()));
+                        d == null ? null : new HostOperation.DeleteWhen(d.deleteField(), d.deleteValues()), whole));
             }
             default -> throw new IllegalArgumentException("the ingest " + ingest.qualifiedName() + "'s dataset "
                     + dataset.name() + " lands " + (mode == null ? "by no write mode" : "as " + mode)
@@ -126,7 +133,7 @@ public final class IngestPlanner {
         List<String> drop = host.statements(new HostOperation.Drop(HostOperation.Kind.TABLE, landing));
         drop.forEach(landed::statement);
         landed.add(com.legend.setup.LoadSteps.attach(held, landingOf(table.table()), ExecutionPlan.Reach.DATABASE));
-        host.statements(put).forEach(landed::statement);
+        put.forEach(op -> host.statements(op).forEach(landed::statement));
         drop.forEach(landed::statement);
 
         // keep: the retention, by arrival -- the deployment's keep, or the ingest's own retention

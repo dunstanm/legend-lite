@@ -9,9 +9,6 @@ import com.legend.model.IngestDefinition;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.protocol.Protocol;
 import com.legend.protocol.spec.AppliedFunction;
-import com.legend.protocol.spec.AppliedProperty;
-import com.legend.protocol.spec.LambdaFunction;
-import com.legend.protocol.spec.PureCollection;
 import com.legend.protocol.spec.ValueSpecification;
 
 import java.util.ArrayDeque;
@@ -54,7 +51,7 @@ public final class DataProducts {
             }
             for (Protocol.PLakehouseAccessPoint ap : g.accessPoints()) {
                 List<IngestDefinition.TableRead> reads = new ArrayList<>();
-                scan(ap.func(), reads);
+                scan(ctx, ap.func(), reads, new HashSet<>());
                 for (IngestDefinition.TableRead r : reads) {
                     land(ctx, r.database(), r.table(), out, unlanded);
                 }
@@ -113,20 +110,21 @@ public final class DataProducts {
         }
     }
 
-    /** Every table a function reads ({@code #>{db.table}#}), in order. */
-    private static void scan(ValueSpecification v, List<IngestDefinition.TableRead> out) {
-        switch (v) {
-            case AppliedFunction f -> {
-                IngestDefinition.TableRead r = IngestDefinition.tableRead(f);
-                if (r != null) {
-                    out.add(r);
+    /** Every table a function reads ({@code #>{db.table}#}), in order: wherever the read is written (the one walk
+     *  every reader of a specification shares, {@link ValueSpecification#children}), and through the functions of the
+     *  model it calls, each entered once. */
+    private static void scan(ModelContext ctx, ValueSpecification v, List<IngestDefinition.TableRead> out,
+            Set<String> entered) {
+        if (v instanceof AppliedFunction f) {
+            IngestDefinition.TableRead r = IngestDefinition.tableRead(f);
+            if (r != null) {
+                out.add(r);
+            } else if (entered.add(f.function())) {
+                for (com.legend.model.FunctionDefinition called : ctx.findFunctionDefinitions(f.function())) {
+                    called.body().forEach(b -> scan(ctx, b, out, entered));
                 }
-                f.parameters().forEach(p -> scan(p, out));
             }
-            case LambdaFunction l -> l.body().forEach(b -> scan(b, out));
-            case PureCollection c -> c.values().forEach(x -> scan(x, out));
-            case AppliedProperty p -> scan(p.receiver(), out);
-            default -> { }
         }
+        v.children().forEach(c -> scan(ctx, c, out, entered));
     }
 }

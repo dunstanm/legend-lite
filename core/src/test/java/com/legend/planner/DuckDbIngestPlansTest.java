@@ -41,12 +41,18 @@ class DuckDbIngestPlansTest {
             [
               NAMES( ID: Varchar(8)[1], NAME: Varchar(20), GONE: Boolean ) pk=[ ID ] writeMode=BatchMilestoned;
             ]
+            Ingest t::StartOfDay Snapshot<CSV>
+            [
+              HELD( ID: Varchar(8)[1], QTY: Double ) pk=[ ID ] writeMode=BatchMilestoned;
+              MARKS( ID: Varchar(8)[1], PX: Double ) pk=[ ID ] writeMode=AppendOnly;
+            ]
 
             ###Relational
             Database t::DB
             (
               include Ingest t::Feed
               include Ingest t::Masters
+              include Ingest t::StartOfDay
               Table OWN (ID INTEGER PRIMARY KEY)
             )
             """;
@@ -159,6 +165,36 @@ class DuckDbIngestPlansTest {
                     + " ('C', NULL, true), ('C', 'Corp 2', NULL)) t(ID, NAME, GONE)");
             assertEquals(List.of("A Apple Inc 2", "C Corp 2 2"), rows(st, "SELECT ID || ' ' || NAME || ' ' || LAKE_IN_ID"
                     + " FROM NAMES ORDER BY ID"));
+        }
+    }
+
+    /** A snapshot is the whole set each time (docs/DEPLOYMENT_DESIGN_2026_11_14.md §5, "the whole table replaced"): a
+     *  key the next snapshot does not hold is gone and every row is the latest batch's, the batch still the table's
+     *  next; an appended table holds the latest snapshot alone; an empty snapshot empties both. A delta's batch, the
+     *  tests above, is the changes: a key it does not name stays. */
+    @Test
+    void aSnapshotReplacesTheWholeSet() throws Exception {
+        IngestPlanner.Plans held = plans(MODEL, "HELD");
+        IngestPlanner.Plans marks = plans(MODEL, "MARKS");
+        String keyed = "SELECT ID || ' ' || QTY || ' ' || LAKE_IN_ID || ' ' || LAKE_OUT_ID FROM HELD ORDER BY ID";
+        try (Sessions.Session c = TestBackends.of(ConnectionDefinition.DatabaseType.DuckDB).openSession();
+                Fixture st = Fixture.on(c)) {
+            run(st, held.make(), null);
+            run(st, held.land(), "SELECT * FROM (VALUES ('A', 1.0), ('B', 2.0), ('C', 3.0)) t(ID, QTY)");
+            assertEquals(List.of("A 1.0 1 999999999", "B 2.0 1 999999999", "C 3.0 1 999999999"), rows(st, keyed));
+            run(st, held.land(), "SELECT * FROM (VALUES ('A', 1.5), ('C', 3.0), ('D', 4.0)) t(ID, QTY)");
+            assertEquals(List.of("A 1.5 2 999999999", "C 3.0 2 999999999", "D 4.0 2 999999999"), rows(st, keyed),
+                    "B, which the second snapshot does not hold, is gone; C, unchanged, is the second batch's too");
+            run(st, held.land(), "SELECT * FROM (VALUES ('A', 1.5)) t(ID, QTY) WHERE false");
+            assertEquals(List.of("0"), rows(st, "SELECT count(*) FROM HELD"), "an empty snapshot holds no key");
+
+            run(st, marks.make(), null);
+            run(st, marks.land(), "SELECT * FROM (VALUES ('A', 10.0), ('B', 20.0), ('C', 30.0)) t(ID, PX)");
+            run(st, marks.land(), "SELECT * FROM (VALUES ('A', 11.0), ('D', 40.0)) t(ID, PX)");
+            assertEquals(List.of("A 11.0", "D 40.0"), rows(st, "SELECT ID || ' ' || PX FROM MARKS ORDER BY ID"),
+                    "the latest snapshot alone, never appended to the one before");
+            run(st, marks.land(), "SELECT * FROM (VALUES ('A', 11.0)) t(ID, PX) WHERE false");
+            assertEquals(List.of("0"), rows(st, "SELECT count(*) FROM MARKS"));
         }
     }
 
