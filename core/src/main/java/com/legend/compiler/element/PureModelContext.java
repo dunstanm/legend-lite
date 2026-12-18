@@ -204,6 +204,8 @@ public final class PureModelContext implements ModelContext {
         // the mappings whose expansion waits for the first lookup that needs it (the normalizer on demand,
         // docs/designs/2026-12-16-normalizer-on-demand.md): the index runs each at most once
         index.addExpansions(normalized.expansions());
+        // and every mapping's, run or waiting, for the compile route to read the functions it types from
+        index.addRecords(normalized.records());
         // the pre-Door-1 mapping surfaces ride as an ANALYSIS archive
         // (static lineage #44) — F+ compilation never reads them
         normalized.legacySurfaces().values()
@@ -894,6 +896,30 @@ public final class PureModelContext implements ModelContext {
         java.util.Set<String> out = new java.util.HashSet<>();
         model.functions().forEach(f -> out.add(f.qualifiedName()));
         return out;
+    }
+
+    @Override
+    public java.util.Set<String> declaredFunctionFqns() {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        model.functionsSoFar().forEach(f -> {
+            com.legend.model.FunctionDefinition.Synthesized s =
+                    f instanceof com.legend.model.FunctionDefinition fd ? fd.synthesizedFrom() : null;
+            // a legacy mapping's functions are its expansion's (written at a lookup that needs them), never the model's
+            if (s == null || (s.hat() != com.legend.model.SynthHat.CLASS && s.hat() != com.legend.model.SynthHat.ASSOC)) {
+                out.add(f.qualifiedName());
+            }
+        });
+        return out;
+    }
+
+    @Override
+    public java.util.Optional<ModelBuilder> index() {
+        return java.util.Optional.of(model);
+    }
+
+    @Override
+    public TypedFunction signatureOf(com.legend.model.Function f) {
+        return functions.compile(f);
     }
 
     @Override

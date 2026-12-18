@@ -64,7 +64,11 @@ class FallbackLedgerTest {
             // owner is not, so nothing to walk beneath it; a direct ~filter the database lacks, refused by name just
             // after -- the record's does too (MappingNormalizer's own censused sites, mirrored); every other empty
             // answer in it is loud
-            Map.entry("MappingReferences.java", 5),
+            // 2026-12-18, the normalizer on demand, the compile route checks what legend-pure checks: the record's
+            // shape rules (RelationalWalk.shapes) walk a set's property mappings beneath its class, and a class the
+            // model lacks is refused by its name elsewhere, so there is nothing to walk beneath it -- the same miss
+            // the structural walk beside it takes as its answer (5 -> 6)
+            Map.entry("MappingReferences.java", 6),
             Map.entry("MappingValidation.java", 2),
             Map.entry("MissProbe.java", 1),
             Map.entry("RelOpTranslator.java", 1),

@@ -46,4 +46,24 @@ public interface MappingExpansion {
             functions = List.copyOf(functions);
         }
     }
+
+    /**
+     * The mapping's functions the compile route types (the normalizer on demand, the design's amendment of 2026-12-18,
+     * {@code docs/designs/2026-12-16-normalizer-on-demand.md}: the compile route checks what legend-pure checks): the
+     * function {@link #expand} writes for each set and association whose code is the user's Pure -- an M2M set, a
+     * relation-function set, an association joined over Pure -- as it writes it, for the check alone, never indexed,
+     * and expanding nothing. A relational set, a union or an inheritance of sets, and an association mapped through
+     * joins are written in the relational language: their names and structure are the record's, checked on every
+     * route, and their functions are typed when a query first reads them. A set or an association lite cannot expand
+     * yet is left out: a gap, refused when a query needs it.
+     */
+    Checked check();
+
+    /** What the check reads: the functions to type, and the model error writing them raised, if one did (the
+     *  expansion's first, as a strict build's expansion raises it). */
+    record Checked(List<FunctionDefinition> functions, @com.legend.base.Nullable RuntimeException failure) {
+        public Checked {
+            functions = List.copyOf(functions);
+        }
+    }
 }

@@ -2496,6 +2496,10 @@ final class Substitution {
                     && com.legend.builtin.Pure.isToOneCall(c.callee().qualifiedName())) {
                 inner = c.args().get(0);
             }
+            if (inner instanceof com.legend.compiler.spec.typed.TypedRefusal refused) {
+                // the head is a property the typer refused: this query reads it, so it is refused here, at use
+                throw refused.atUse();
+            }
             // A class-typed navigate-slot read ($row.alias): the step was
             // demanded and registered under this HEAD — dispatch like an
             // association (target bindings, prefixed columns).

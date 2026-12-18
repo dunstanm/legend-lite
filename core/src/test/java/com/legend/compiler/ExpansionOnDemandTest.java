@@ -22,7 +22,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The normalizer on demand, step 1 (docs/designs/2026-12-16-normalizer-on-demand.md): a legacy mapping's record is
  * checked when the model is built, and its expansion (its compiled binding table and realizing functions) runs at the
  * first lookup that needs it, once. Typing a query expands no mapping (the type routes: lambdaReturnType,
- * lambdaRelationType); planning one expands the mappings it reads; the compile check of every body expands them all.
+ * lambdaRelationType); planning one expands the mappings it reads; the compile check of every body expands none (the
+ * design's amendment of 2026-12-18: it checks a mapping as legend-pure does, typing the functions written in the
+ * user's Pure, as functions no index holds, and none written in the relational language).
  */
 class ExpansionOnDemandTest {
 
@@ -84,10 +86,30 @@ class ExpansionOnDemandTest {
     }
 
     @Test
-    @DisplayName("the compile check of every body expands every mapping")
-    void theCompileCheckExpandsEveryMapping() {
+    @DisplayName("the compile check of every body expands no mapping, and types no relational set's function")
+    void theCompileCheckExpandsNoMapping() {
+        // the normalizer on demand (the design's amendment of 2026-12-18; until 2026-12-17 this test pinned "the
+        // compile check of every body expands every mapping"): the check types the model's own bodies and its
+        // mappings' functions written in the user's Pure, as functions no index holds, so it expands none; a
+        // relational set's function is typed when a query first reads it
         PureModelContext ctx = compiled();
         assertEquals(java.util.Map.of(), Compiler.compileAllBodies(ctx));
-        assertEquals(Set.of("w::PersonMapping", "w::FirmMapping"), ctx.expandedMappings());
+        assertEquals(Set.of(), ctx.expandedMappings());
+        // what the check types of each mapping: nothing of a relational set
+        ctx.index().orElseThrow().records().forEach(record ->
+                assertEquals(List.of(), record.check().functions(), record.mappingFqn()));
+    }
+
+    @Test
+    @DisplayName("the compile check types an M2M set's function and no relational set's, by the set's kind alone")
+    void theCompileCheckTypesTheUsersPureAlone() {
+        PureModelContext ctx = (PureModelContext) Compiler.compileModel(MODEL.replace(
+                "Mapping w::FirmMapping (",
+                "Mapping w::FirmMapping ( *w::Person[m2m]: Pure { ~src w::Firm name: $src.legalName }"));
+        List<String> typed = new java.util.ArrayList<>();
+        ctx.index().orElseThrow().records().forEach(record ->
+                record.check().functions().forEach(f -> typed.add(f.qualifiedName())));
+        assertEquals(List.of("w::FirmMapping$class$w::Person"), typed);
+        assertEquals(Set.of(), ctx.expandedMappings());
     }
 }

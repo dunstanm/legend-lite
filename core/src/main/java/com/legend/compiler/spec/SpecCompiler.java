@@ -9,6 +9,7 @@ import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.element.TypedFunction;
 import com.legend.compiler.element.TypedParameter;
 import com.legend.compiler.spec.typed.TypedLet;
+import com.legend.compiler.spec.typed.TypedRefusal;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedUserCall;
 import com.legend.protocol.spec.ValueSpecification;
@@ -135,12 +136,32 @@ public final class SpecCompiler {
                 e.printStackTrace(System.err);
             }
             // the body's error inside the function's frame (stage B's BE, 2026-11-21, the one error model)
-            throw new TypeInferenceException(frameOf(fn), e);
+            TypeInferenceException framed = new TypeInferenceException(frameOf(fn), e);
+            // a relational set's or association's function is typed when a query first reads it, never on the
+            // compile route (the normalizer on demand, the design's amendment of 2026-12-18): a call to a function
+            // nothing defines in a join's or a filter's condition is refused there as not supported, since it may
+            // be a function lite lacks, as one in a property's formula is on its property (typed.TypedRefusal)
+            if (com.legend.error.UnknownFunctionException.in(e)
+                    && fn.definition() instanceof com.legend.model.FunctionDefinition written
+                    && written.synthesizedFrom() != null && written.synthesizedFrom().relationalLanguage()
+                    && (written.synthesizedFrom().hat() == com.legend.model.SynthHat.CLASS
+                            || written.synthesizedFrom().hat() == com.legend.model.SynthHat.ASSOC)) {
+                throw new com.legend.error.NotImplementedException("the " + written.synthesizedFrom().describe()
+                        + " is not supported: " + framed.getMessage());
+            }
+            throw framed;
         }
         // a comparison across types the door's setting left as its marker in this body (lite's: the one equality
         // inside a function's and a mapping's code, the edition program's step 4, 2026-11-26): the function's compile
         // error, raised here, once its body is typed whole -- never where the comparison is typed
         CrossTypeComparisons.refuse(cf.body());
+        // a set function's refused properties (typed.TypedRefusal, left where they are, at use): each error in the
+        // function's frame, the words its whole body's error had
+        List<TypedSpec> framed = TypedRefusal.reframed(cf.body(), e -> e instanceof TypeInferenceException tie
+                ? new TypeInferenceException(frameOf(fn), tie) : e);
+        if (framed != cf.body()) {
+            cf = new CompiledFunction(fn, framed);
+        }
         memo.put(fn, cf);
         return cf;
     }
@@ -245,7 +266,11 @@ public final class SpecCompiler {
         // generated-FQN convention; '$' cannot appear in user pure
         // identifiers) constructs partial instances by design
         if (fn.qualifiedName().contains("$class$")) {
-            scope = scope.withLenientNew();
+            // a relational set's function is typed when a query first reads its set, never on the compile route: a
+            // property's value the typer refuses stands in its place, refused where a query reads that property
+            // (typed.TypedRefusal). An M2M set's is the user's Pure, typed on the compile route and refused whole
+            scope = fn.definition() instanceof com.legend.model.FunctionDefinition set && set.synthesizedFrom() != null
+                    && set.synthesizedFrom().relationalLanguage() ? scope.withSetFunction() : scope.withLenientNew();
         }
         // a property's default value: legend-pure checks a default's type and multiplicity alone (PropertyValidator),
         // never its new instances' required properties (NewValidator), and the engine checks none -- the engine's own

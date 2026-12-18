@@ -693,7 +693,7 @@ public final class Compiler {
         return new Layer(new NormalizedModel(elements, user.model().imports(),
                 union(user.model().legacySurfaces(), lib == null ? sys.legacySurfaces()
                         : union(lib.model().legacySurfaces(), sys.legacySurfaces())),
-                user.model().expansions()), user.index(), adopted, graphs);
+                user.model().expansions(), user.model().records()), user.index(), adopted, graphs);
     }
 
     private static <V> java.util.Map<String, V> union(
@@ -1022,26 +1022,46 @@ public final class Compiler {
         // graph's other version at a boot name is the graph's, typed here;
         // Phase 3b item 1b — by name, every version at those names was skipped)
         java.util.Set<com.legend.model.FunctionId> bootIds = boot().functionsById().keySet();
-        // every mapping expands first (the normalizer on demand): a gap of lite's is recorded and refused when the
-        // mapping is used; an expansion that raises the model's error anyway is its mapping's wall, and the others
-        // still expand -- this check never throws (docs/decisions/pipeline-and-entry-points.md). The record and the
-        // database's check (phase F) refuse the model's errors first, so a strict build meets none here (the second
-        // audit of PR #323, 2026-12-17, M1)
-        java.util.Set<String> fqns = null;
-        while (fqns == null) {
-            try {
-                fqns = ctx.functionFqns();
-            } catch (com.legend.error.LegendCompileException expansion) {
-                // by its mapping, where the expansion placed it; one with none under a key of its own, so a second
-                // never replaces the first
-                walls.put(expansion.element() != null ? expansion.element()
-                        : "<a mapping's expansion " + (walls.size() + 1) + ">", expansion);
+        // the model's own bodies, and its mappings checked as legend-pure checks them (the normalizer on demand, the
+        // design's amendment of 2026-12-18): no mapping expanded; the functions of the sets and associations written
+        // in the user's Pure (MappingExpansion.check: an M2M set, a relation-function set, an association joined over
+        // Pure), typed as functions no index holds; and no function written in the relational language, whose names
+        // and structure are the record's and whose types are checked when a query first reads its set. Every failure
+        // in name order, a mapping's functions among the model's, as when every mapping's functions were typed; a
+        // mapping's own failure (writing its functions raised a model error) at its mapping's name
+        java.util.Set<String> fqns = ctx.declaredFunctionFqns();
+        java.util.Map<String, com.legend.model.FunctionDefinition> written = new java.util.HashMap<>();
+        java.util.Map<String, RuntimeException> mappingFailures = new java.util.HashMap<>();
+        ctx.index().ifPresent(index -> {
+            for (com.legend.model.MappingExpansion record : index.records()) {
+                // the boot layer's mappings are the platform's, never the module's
+                if (bootFqns().contains(record.mappingFqn())) {
+                    continue;
+                }
+                com.legend.model.MappingExpansion.Checked checked = record.check();
+                checked.functions().forEach(f -> written.putIfAbsent(f.qualifiedName(), f));
+                if (checked.failure() != null) {
+                    mappingFailures.put(record.mappingFqn(), checked.failure());
+                }
             }
-        }
-        for (String fqn : new java.util.TreeSet<>(fqns)) {
+        });
+        java.util.TreeSet<String> ordered = new java.util.TreeSet<>(fqns);
+        ordered.addAll(written.keySet());
+        ordered.addAll(mappingFailures.keySet());
+        for (String fqn : ordered) {
+            RuntimeException mappingFailure = mappingFailures.get(fqn);
+            if (mappingFailure != null) {
+                walls.put(fqn, mappingFailure);
+            }
+            // a mapping's function: its signature typed here (never indexed); else the model's overloads
+            com.legend.model.FunctionDefinition mappingFunction = written.get(fqn);
+            if (mappingFunction == null && !fqns.contains(fqn)) {
+                continue;
+            }
             java.util.List<com.legend.compiler.element.TypedFunction> overloads;
             try {
-                overloads = ctx.findFunction(fqn);
+                overloads = mappingFunction != null
+                        ? java.util.List.of(ctx.signatureOf(mappingFunction)) : ctx.findFunction(fqn);
             } catch (RuntimeException e) {
                 walls.put(fqn, e);
                 continue;
@@ -1049,8 +1069,8 @@ public final class Compiler {
             for (com.legend.compiler.element.TypedFunction tf : overloads) {
                 // a function generic over relations is typed at each call, over that call's tables
                 // (RelationGenerics, docs/SEMANTICS_REGISTER.md S112): its body has no check of its own
-                if (tf.body().isEmpty() || bootIds.contains(tf.id())
-                        || com.legend.compiler.spec.RelationGenerics.of(tf)) {
+                if (mappingFunction == null && (tf.body().isEmpty() || bootIds.contains(tf.id())
+                        || com.legend.compiler.spec.RelationGenerics.of(tf))) {
                     continue;
                 }
                 try {
@@ -1114,10 +1134,6 @@ public final class Compiler {
         ModelContext ctx;
         try {
             ctx = model.get();
-            // the whole model's check expands every mapping before it types a body, as phase E expanded them all
-            // before (the normalizer on demand): what an expansion raises is the model's failure, as it was; a gap of
-            // lite's fails nothing (the index refuses the mapping when a query needs it)
-            ctx.functionFqns();
         } catch (com.legend.error.LegendCompileException | com.legend.error.NotImplementedException e) {
             return java.util.List.of(e);
         }

@@ -168,6 +168,8 @@ public final class MappingNormalizer {
         Objects.requireNonNull(parsed, "parsed");
         Objects.requireNonNull(model, "model");
         List<com.legend.model.MappingExpansion> expansions = new ArrayList<>();
+        // every mapping's expansion, run now or waiting: the compile route reads the functions it types from it
+        List<com.legend.model.MappingExpansion> records = new ArrayList<>();
         List<PackageableElement> out = new ArrayList<>(parsed.elements().size());
         List<FunctionDefinition> lifted = new ArrayList<>();
         java.util.Map<String, LegacyMappingDefinition> legacySurfaces =
@@ -198,6 +200,7 @@ public final class MappingNormalizer {
                 LegacyExpansion expansion = new LegacyExpansion(pp, model,
                         resolvedStores.getOrDefault(md.qualifiedName(), java.util.Map.of()),
                         resolved, wallSink == null, names);
+                records.add(expansion);
                 if (wallSink == null) {
                     // expanded when first needed (the index runs it at most once)
                     expansions.add(expansion);
@@ -238,7 +241,7 @@ public final class MappingNormalizer {
         // (docs/CLEAN_SHEET_INVERSION.md §1) — appended after the
         // structural elements, never stored on the mapping record.
         out.addAll(names == null ? lifted : names.resolve(lifted));
-        return new NormalizedModel(out, parsed.imports(), legacySurfaces, expansions);
+        return new NormalizedModel(out, parsed.imports(), legacySurfaces, expansions, records);
     }
 
     /**
@@ -315,6 +318,22 @@ public final class MappingNormalizer {
                 throw ModelException.attributed(e, pp.qualifiedName());
             }
             return new Expanded(x.mapping(), names == null ? x.functions() : names.resolve(x.functions()));
+        }
+
+        @Override
+        public Checked check() {
+            MappingLedger ledger = new MappingLedger(MappingLedger.mappedInClosure(pp, resolved));
+            List<FunctionDefinition> functions;
+            try {
+                functions = withElement(pp.qualifiedName(), () -> checkedFunctions(pp, model, ledger));
+            } catch (ModelException e) {
+                return new Checked(List.of(), e.element() != null ? e : ModelException.attributed(e, pp.qualifiedName()));
+            }
+            RuntimeException failure = strict && !ledger.strictErrors.isEmpty() ? ledger.strictErrors.get(0) : null;
+            if (failure instanceof ModelException e && e.element() == null) {
+                failure = ModelException.attributed(e, pp.qualifiedName());
+            }
+            return new Checked(names == null ? functions : names.resolve(functions), failure);
         }
 
         Written write() {
@@ -574,6 +593,68 @@ public final class MappingNormalizer {
                 md.enumerationMappingsWithIncludes(),
                 resolvedStores,
                 ledger.facts(pp.surface()));
+    }
+
+    /**
+     * The functions of {@code pp}'s sets and associations whose code is the user's Pure, each as
+     * {@link #normalizeMapping} writes it (the compile route's check, {@link MappingExpansion#check}): an M2M set's, a
+     * relation-function set's, an association's joined over Pure (a cross-store's, a model join's). Chosen by the
+     * set's or the association's kind alone, a closed switch: a relational set, a union or an inheritance of sets,
+     * and an association mapped through joins hold the relational language, which the compile route does not type
+     * (legend-pure resolves its names and checks its structure, the record's work, and types none of it).
+     */
+    private static List<FunctionDefinition> checkedFunctions(ResolvedMapping pp, ModelBuilder model,
+            MappingLedger ledger) {
+        ResolvedMapping md = pp.expansionView();
+        Map<String, Long> mappingsPerClass = new HashMap<>();
+        for (ClassMapping cm : md.classMappings()) {
+            mappingsPerClass.merge(cm.className(), 1L, Long::sum);
+        }
+        List<FunctionDefinition> out = new ArrayList<>();
+        for (ClassMapping cm : md.classMappings()) {
+            boolean usersPure = switch (cm) {
+                case ClassMapping.Pure p -> true;
+                case ClassMapping.RelationFunction f -> true;
+                case ClassMapping.Relational r -> false;
+                case ClassMapping.Union u -> false;
+                case ClassMapping.Inheritance i -> false;
+            };
+            if (!usersPure || pp.invalidReason(cm) != null) {
+                continue;
+            }
+            boolean setDiscriminated = java.util.Objects.requireNonNull(mappingsPerClass.get(cm.className())) > 1
+                    && !cm.root();
+            try {
+                out.add(synthesizeClassMapping(md, cm, model, setDiscriminated, ledger));
+            } catch (NotImplementedException gap) {
+                // a gap of lite's: refused when a query needs the set
+            } catch (ModelException e) {
+                ledger.strictErrors.add(e);
+            }
+        }
+        List<AssociationMapping> associations = md.associationMappings();
+        for (int position = 0; position < associations.size(); position++) {
+            boolean usersPure = switch (associations.get(position)) {
+                case AssociationMapping.Cross x -> true;
+                case AssociationMapping.ModelJoin j -> true;
+                case AssociationMapping.Relational r -> false;
+            };
+            if (!usersPure || pp.invalidAssociationReason(position) != null) {
+                continue;
+            }
+            try {
+                FunctionDefinition fn = AssociationSynthesis.synthesizeAssociationMapping(md, associations.get(position),
+                        model, ledger);
+                if (fn != null) {
+                    out.add(fn);
+                }
+            } catch (NotImplementedException gap) {
+                // a gap of lite's: refused when a query navigates the association
+            } catch (ModelException e) {
+                ledger.strictErrors.add(e);
+            }
+        }
+        return out;
     }
 
     // ====================================================================
@@ -1338,12 +1419,9 @@ public final class MappingNormalizer {
             ClassMapping.Pure.PropertyBinding pb, @com.legend.base.Nullable ClassDefinition tgt,
             ResolvedMapping md, ModelBuilder model, MappingLedger ledger) {
         String innerFqn = m2mTargetClass(pb, tgt, model);
-        if (innerFqn == null) return pb.expression();
-        if (!ledger.isMapped(innerFqn)) {
-            // the record refuses it first (MappingReferences)
-            throw MappingReferences.missedByRecord(MappingReferences.m2mUnmappedClass(pb.propertyName(),
-                    java.util.Objects.requireNonNull(tgt).qualifiedName(), innerFqn, md.qualifiedName()));
-        }
+        // a primitive value, or an object of a class no set maps: the value as written, passed through (the typer
+        // checks its type against the property's: register m2m-passthrough-refused-at-build)
+        if (innerFqn == null || !ledger.isMapped(innerFqn)) return pb.expression();
         // audit 21a heads honored: the line's [targetSetId] route rides
         // the cast — the whole-$src graph child dispatches by it. No
         // recursion happens here (the cast DEFERS the child to the graph),

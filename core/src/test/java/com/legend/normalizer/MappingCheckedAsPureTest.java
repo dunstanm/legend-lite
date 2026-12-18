@@ -1,0 +1,696 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.normalizer;
+
+import com.legend.Compiler;
+import com.legend.compiler.element.PureModelContext;
+import com.legend.compiler.spec.edition.Edition;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The compile route checks a mapping as legend-pure checks it (the normalizer on demand,
+ * {@code docs/designs/2026-12-16-normalizer-on-demand.md}, amended 2026-12-18): names and structure, the record's
+ * work on every route; the user's Pure typed (an M2M set's function); and no function written in the relational
+ * language, typed when a query first reads its set, a refusal landing on its property.
+ *
+ * <p>The probes are the record's ({@code docs/records/normalizer-on-demand-2026-12-16/FOLLOW_PURE.md} and
+ * {@code probes/three-compilers/}): one clean model and one mistake a copy, each run through legend-pure 5.99.0's own
+ * compiler, legend-engine 4.145.0's and lite's on 2026-12-18. {@code pureRefuses} is legend-pure's verdict as run.
+ */
+class MappingCheckedAsPureTest {
+
+    private static final String MODEL = """
+            ###Pure
+            Enum w::Kind { A, B }
+            Class w::Person { name: String[1]; age: Integer[0..1]; born: StrictDate[0..1]; kind: w::Kind[0..1];
+              nicks: String[*]; }
+            Class w::Firm { legal: String[0..1]; }
+            Association w::PersonFirm { firm: w::Firm[0..1]; staff: w::Person[*]; }
+            Class w::Src { name: String[1]; age: Integer[0..1]; nick: String[0..1]; }
+            Class w::Tgt { name: String[1]; age: Integer[0..1]; }
+
+            ###Relational
+            Database w::DB
+            (
+              Table PERSON (ID INTEGER PRIMARY KEY, NAME VARCHAR(200), AGE INTEGER, BORN DATE,
+                BORN_TEXT VARCHAR(10), K VARCHAR(10), FIRM_ID INTEGER)
+              Table FIRM (ID INTEGER PRIMARY KEY, LEGAL VARCHAR(200))
+              Table OTHER (ID INTEGER PRIMARY KEY, X INTEGER)
+              Table OTHER2 (ID INTEGER PRIMARY KEY, Y INTEGER)
+              Join PersonFirm(PERSON.FIRM_ID = FIRM.ID)
+              Join Other(OTHER.X = OTHER2.ID)
+              Filter Adults(PERSON.AGE >= 18)
+            )
+
+            ###Mapping
+            Mapping w::M
+            (
+              w::Kind: EnumerationMapping KM { A: 'a', B: 'b' }
+              *w::Person: Relational
+              {
+                ~filter [w::DB] Adults
+                ~mainTable [w::DB] PERSON
+                name: [w::DB] PERSON.NAME,
+                age: [w::DB] PERSON.AGE,
+                born: [w::DB] PERSON.BORN,
+                kind: EnumerationMapping KM: [w::DB] PERSON.K,
+                firm: [w::DB] @PersonFirm
+              }
+              *w::Firm: Relational
+              {
+                ~mainTable [w::DB] FIRM
+                legal: [w::DB] FIRM.LEGAL
+              }
+            )
+
+            ###Mapping
+            Mapping w::M2
+            (
+              *w::Tgt: Pure
+              {
+                ~src w::Src
+                name: $src.name,
+                age: $src.age
+              }
+            )
+            ###Connection
+            RelationalDatabaseConnection w::Conn { store: w::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+
+            ###Runtime
+            Runtime w::RT { mappings: [w::M]; connections: [ w::DB: [ c0: w::Conn ] ]; }
+            """;
+
+    /**
+     * One mistake.
+     *
+     * @param id          the probe's file in the record
+     * @param mistake     what is wrong
+     * @param pureRefuses whether legend-pure's compiler refuses the model
+     * @param liteRefusal what lite's compile route says, or null when it compiles the model
+     * @param swaps       the clean model's text and what replaces it, in pairs
+     */
+    private record Probe(String id, String mistake, boolean pureRefuses,
+            @com.legend.base.Nullable String liteRefusal, String... swaps) {
+
+        String model() {
+            String text = MODEL;
+            for (int i = 0; i < swaps.length; i += 2) {
+                assertTrue(text.contains(swaps[i]), id + ": the clean model has no " + swaps[i]);
+                text = text.replace(swaps[i], swaps[i + 1]);
+            }
+            return text;
+        }
+    }
+
+    private static final List<Probe> PROBES = List.of(
+            new Probe("n1_unknown_column", "a column the table does not have",
+                    true, "Can't find column 'NAMEX'",
+                    "name: [w::DB] PERSON.NAME,",
+                    "name: [w::DB] PERSON.NAMEX,"),
+            new Probe("n2_unknown_table", "a main table the database does not have",
+                    true, "Can't find table 'PERSONX'",
+                    "~mainTable [w::DB] PERSON\n",
+                    "~mainTable [w::DB] PERSONX\n"),
+            new Probe("n3_unknown_join", "a join the database does not have",
+                    true, "Join 'NoJoin' not found in db 'w::DB'",
+                    "firm: [w::DB] @PersonFirm",
+                    "firm: [w::DB] @NoJoin"),
+            new Probe("n4_unknown_property", "a property the class does not have",
+                    true, "PropertyMapping 'nome' references property not declared on class 'w::Person'",
+                    "name: [w::DB] PERSON.NAME,",
+                    "name: [w::DB] PERSON.NAME,\n"
+                        + "    nome: [w::DB] PERSON.NAME,"),
+            new Probe("n5_unknown_enum_mapping", "an enumeration mapping the mapping does not have",
+                    true, "enum-mapped property 'kind' references unknown enum mapping 'KX'",
+                    "EnumerationMapping KM: [w::DB] PERSON.K",
+                    "EnumerationMapping KX: [w::DB] PERSON.K"),
+            new Probe("n6_unknown_class", "a mapped class the model does not have",
+                    true, "Unknown type: 'w::Nobody' is not a known primitive, class, or enum",
+                    "*w::Firm: Relational",
+                    "*w::Nobody: Relational"),
+            new Probe("n7_unknown_filter", "a filter the database does not have",
+                    true, "~filter 'NoFilter' not found in db 'w::DB'; class=w::Person, mapping=w::M",
+                    "~filter [w::DB] Adults",
+                    "~filter [w::DB] NoFilter"),
+            new Probe("n8_unknown_enum_value", "an enumeration mapping of a value the enumeration does not have",
+                    true, "EnumerationMapping 'KM' maps value 'Z' which enumeration 'w::Kind' does not declare",
+                    "A: 'a', B: 'b'",
+                    "A: 'a', Z: 'z'"),
+            new Probe("t1_varchar_to_date", "a VARCHAR column for a StrictDate property",
+                    false, null,
+                    "born: [w::DB] PERSON.BORN,",
+                    "born: [w::DB] PERSON.BORN_TEXT,"),
+            new Probe("t2_int_to_string", "an INTEGER column for a String property",
+                    false, null,
+                    "name: [w::DB] PERSON.NAME,",
+                    "name: [w::DB] PERSON.ID,"),
+            new Probe("t2b_varchar_to_int", "a VARCHAR column for an Integer property",
+                    false, null,
+                    "age: [w::DB] PERSON.AGE,",
+                    "age: [w::DB] PERSON.NAME,"),
+            new Probe("t3_multiplicity", "a String[1..*] property mapped to one column",
+                    false, null,
+                    "nicks: String[*];",
+                    "nicks: String[1..*];",
+                    "name: [w::DB] PERSON.NAME,",
+                    "name: [w::DB] PERSON.NAME,\n"
+                        + "    nicks: [w::DB] PERSON.NAME,"),
+            new Probe("t4_class_to_column", "a class-typed property mapped to a column",
+                    true, "property 'firm' of 'w::Person' is of the class 'w::Firm', not a data type, but its",
+                    "firm: [w::DB] @PersonFirm",
+                    "firm: [w::DB] PERSON.FIRM_ID"),
+            new Probe("t5_primitive_to_join", "a primitive property mapped to a bare join",
+                    true, "property 'name' of 'w::Person' returns a data type, but it is mapped to a join",
+                    "name: [w::DB] PERSON.NAME,",
+                    "name: [w::DB] @PersonFirm,"),
+            new Probe("t6_formula_wrong_type", "an Integer formula for a String property",
+                    false, null,
+                    "name: [w::DB] PERSON.NAME,",
+                    "name: plus([w::DB] PERSON.AGE, 1),"),
+            new Probe("t7_formula_unknown_fn", "a formula calling a function nothing defines",
+                    false, null,
+                    "name: [w::DB] PERSON.NAME,",
+                    "name: noSuchFn([w::DB] PERSON.NAME),"),
+            new Probe("t8_join_mixed_types", "a join comparing a VARCHAR column with an INTEGER column",
+                    false, null,
+                    "Join PersonFirm(PERSON.FIRM_ID = FIRM.ID)",
+                    "Join PersonFirm(PERSON.NAME = FIRM.ID)"),
+            new Probe("t9_join_unknown_fn", "a join calling a function nothing defines",
+                    false, null,
+                    "Join PersonFirm(PERSON.FIRM_ID = FIRM.ID)",
+                    "Join PersonFirm(noSuchFn(PERSON.FIRM_ID) = FIRM.ID)"),
+            new Probe("t9b_join_unknown_column", "a join naming a column its table does not have",
+                    true, "The column 'FIRM_IDX' can't be found in the table 'PERSON'",
+                    "Join PersonFirm(PERSON.FIRM_ID = FIRM.ID)",
+                    "Join PersonFirm(PERSON.FIRM_IDX = FIRM.ID)"),
+            new Probe("t10_filter_not_boolean", "a store filter whose condition is not Boolean",
+                    true, "The filter 'Adults' of the database 'w::DB' is not a condition: a filter compares,",
+                    "Filter Adults(PERSON.AGE >= 18)",
+                    "Filter Adults(PERSON.AGE)"),
+            new Probe("t10b_filter_unknown_fn", "a store filter calling a function nothing defines",
+                    false, null,
+                    "Filter Adults(PERSON.AGE >= 18)",
+                    "Filter Adults(noSuchFn(PERSON.AGE) >= 18)"),
+            new Probe("t11_join_not_connected", "a join that does not touch the set's table",
+                    true, "Mapping error: the join 'Other' does not join the table 'PERSON', which its chain has reached",
+                    "firm: [w::DB] @PersonFirm",
+                    "firm: [w::DB] @Other"),
+            new Probe("t12_enum_on_int_column", "an enumeration mapping of text values read from an INTEGER column",
+                    false, null,
+                    "EnumerationMapping KM: [w::DB] PERSON.K",
+                    "EnumerationMapping KM: [w::DB] PERSON.AGE"),
+            new Probe("m2_m2m_wrong_type", "M2M: an Integer value for a String property",
+                    true, "property 'name' of 'w::Tgt': expected String, got Integer",
+                    "name: $src.name,",
+                    "name: $src.age,"),
+            new Probe("m3_m2m_multiplicity", "M2M: a [0..1] value for a [1] property",
+                    true, "property 'name' of 'w::Tgt' declares multiplicity",
+                    "name: $src.name,",
+                    "name: $src.nick,"),
+            new Probe("m4_m2m_unknown_fn", "M2M: a transform calling a function nothing defines",
+                    true, "unknown function 'noSuchFn'",
+                    "name: $src.name,",
+                    "name: $src.name->noSuchFn(),"),
+            new Probe("m5_m2m_filter_not_boolean", "M2M: a filter that is not Boolean",
+                    true, "expected Boolean, got String",
+                    "~src w::Src\n",
+                    "~src w::Src\n"
+                        + "    ~filter $src.name\n"),
+            new Probe("m6_m2m_unknown_src", "M2M: a source class the model does not have",
+                    true, "'w::Nope' is not a known class, mapping, runtime, connection, or database",
+                    "~src w::Src\n",
+                    "~src w::Nope\n"),
+            new Probe("m7_m2m_unknown_src_property", "M2M: a source property the class does not have",
+                    true, "class w::Src has no property 'nome'",
+                    "name: $src.name,",
+                    "name: $src.nome,"),
+            new Probe("s1_two_roots", "two root sets for one class",
+                    true, "MappingDefinition 'w::M' contains multiple ClassMappings for class 'w::Firm'. Each",
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "  *w::Firm[f1]: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }\n"
+                        + "  *w::Firm[f2]: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }"),
+            new Probe("s2_property_twice", "one property mapped twice in a set",
+                    true, "Duplicate mappings found for the property 'legal' in the mapping for class w::Firm: the",
+                    "legal: [w::DB] FIRM.LEGAL",
+                    "legal: [w::DB] FIRM.LEGAL,\n"
+                        + "    legal: [w::DB] FIRM.LEGAL"),
+            new Probe("s3_duplicate_set_id", "two sets with one id",
+                    true, "MappingDefinition 'w::M' contains multiple ClassMappings for class 'w::Firm'. Each",
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "  *w::Firm[x]: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }\n"
+                        + "  w::Firm[x]: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }"),
+            new Probe("r1_class_to_join_column", "a class-typed property mapped to a join and a column",
+                    true, "property 'firm' of 'w::Person' is of the class 'w::Firm', not a data type, but it is",
+                    "firm: [w::DB] @PersonFirm",
+                    "firm: [w::DB] @PersonFirm | FIRM.LEGAL"),
+            new Probe("r2_chain_wrong_target", "a join chain landing on a table other than the target set's",
+                    true, null,
+                    "Join Other(OTHER.X = OTHER2.ID)",
+                    "Join Other(OTHER.X = OTHER2.ID)\n"
+                        + "  Join PersonOther(PERSON.FIRM_ID = OTHER.ID)",
+                    "firm: [w::DB] @PersonFirm",
+                    "firm: [w::DB] @PersonOther"),
+            new Probe("r3_enum_property_no_enum_mapping",
+                    "an enumeration property mapped to a column with no enumeration mapping",
+                    true, "Missing an EnumerationMapping for the enum property 'kind' of 'w::Person': an",
+                    "kind: EnumerationMapping KM: [w::DB] PERSON.K",
+                    "kind: [w::DB] PERSON.K"),
+            new Probe("r4_enum_mapping_other_enumeration",
+                    "an enumeration mapping of another enumeration than the property's",
+                    false, null,
+                    "Enum w::Kind { A, B }",
+                    "Enum w::Kind { A, B }\n"
+                        + "Enum w::Other { X, Y }",
+                    "  w::Kind: EnumerationMapping KM { A: 'a', B: 'b' }",
+                    "  w::Kind: EnumerationMapping KM { A: 'a', B: 'b' }\n"
+                        + "  w::Other: EnumerationMapping OM { X: 'x', Y: 'y' }",
+                    "kind: EnumerationMapping KM: [w::DB] PERSON.K",
+                    "kind: EnumerationMapping OM: [w::DB] PERSON.K"),
+            new Probe("r5_enum_mapping_mixed_sources", "an enumeration mapping with text and integer source values",
+                    true, null,
+                    "A: 'a', B: 'b'",
+                    "A: ['a', 1], B: 'b'"),
+            new Probe("r7_target_set_wrong_class", "a property's target set of another class than the property's",
+                    true, null,
+                    "firm: [w::DB] @PersonFirm",
+                    "firm[w_Person]: [w::DB] @PersonFirm"),
+            new Probe("r8_second_hop_not_connected", "a second hop that does not touch the table the first lands on",
+                    true, "Mapping error: the join 'Other' does not join the table 'FIRM', which its chain has reached",
+                    "firm: [w::DB] @PersonFirm",
+                    "firm: [w::DB] @PersonFirm > [w::DB] @Other"),
+            new Probe("r9_terminal_column_other_table",
+                    "a join's terminal column on a table the chain does not end at",
+                    false, null,
+                    "name: [w::DB] PERSON.NAME,",
+                    "name: [w::DB] @PersonFirm | OTHER.X,"),
+            new Probe("r10_column_of_other_table", "a column of a table that is not the set's, with no join",
+                    false, null,
+                    "name: [w::DB] PERSON.NAME,",
+                    "name: [w::DB] FIRM.LEGAL,"),
+            new Probe("a1_association_clean", "the clean model with an association mapping (a control)",
+                    false, null,
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }\n"
+                        + "  w::PersonFirm: Relational\n"
+                        + "  {\n"
+                        + "    AssociationMapping\n"
+                        + "    (\n"
+                        + "      firm[w_Person, w_Firm]: [w::DB] @PersonFirm,\n"
+                        + "      staff[w_Firm, w_Person]: [w::DB] @PersonFirm\n"
+                        + "    )\n"
+                        + "  }",
+                    "    kind: EnumerationMapping KM: [w::DB] PERSON.K,\n"
+                        + "    firm: [w::DB] @PersonFirm\n",
+                    "    kind: EnumerationMapping KM: [w::DB] PERSON.K\n"),
+            new Probe("a2_association_not_connected",
+                    "an association mapped through a join that does not touch its source set's table",
+                    true, null,
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }\n"
+                        + "  w::PersonFirm: Relational\n"
+                        + "  {\n"
+                        + "    AssociationMapping\n"
+                        + "    (\n"
+                        + "      firm[w_Person, w_Firm]: [w::DB] @PersonFirm,\n"
+                        + "      staff[w_Firm, w_Person]: [w::DB] @PersonFirm\n"
+                        + "    )\n"
+                        + "  }",
+                    "    kind: EnumerationMapping KM: [w::DB] PERSON.K,\n"
+                        + "    firm: [w::DB] @PersonFirm\n",
+                    "    kind: EnumerationMapping KM: [w::DB] PERSON.K\n",
+                    "firm[w_Person, w_Firm]: [w::DB] @PersonFirm",
+                    "firm[w_Person, w_Firm]: [w::DB] @Other"),
+            new Probe("a3_association_unknown_set", "an association mapping naming a set the mapping does not have",
+                    true, null,
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }\n"
+                        + "  w::PersonFirm: Relational\n"
+                        + "  {\n"
+                        + "    AssociationMapping\n"
+                        + "    (\n"
+                        + "      firm[w_Person, w_Firm]: [w::DB] @PersonFirm,\n"
+                        + "      staff[w_Firm, w_Person]: [w::DB] @PersonFirm\n"
+                        + "    )\n"
+                        + "  }",
+                    "    kind: EnumerationMapping KM: [w::DB] PERSON.K,\n"
+                        + "    firm: [w::DB] @PersonFirm\n",
+                    "    kind: EnumerationMapping KM: [w::DB] PERSON.K\n",
+                    "firm[w_Person, w_Firm]: [w::DB] @PersonFirm",
+                    "firm[nope, w_Firm]: [w::DB] @PersonFirm"),
+            new Probe("a4_association_unknown_property",
+                    "an association mapping of a property the association does not have",
+                    true, null,
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }\n"
+                        + "  w::PersonFirm: Relational\n"
+                        + "  {\n"
+                        + "    AssociationMapping\n"
+                        + "    (\n"
+                        + "      firm[w_Person, w_Firm]: [w::DB] @PersonFirm,\n"
+                        + "      staff[w_Firm, w_Person]: [w::DB] @PersonFirm\n"
+                        + "    )\n"
+                        + "  }",
+                    "    kind: EnumerationMapping KM: [w::DB] PERSON.K,\n"
+                        + "    firm: [w::DB] @PersonFirm\n",
+                    "    kind: EnumerationMapping KM: [w::DB] PERSON.K\n",
+                    "firm[w_Person, w_Firm]: [w::DB] @PersonFirm",
+                    "nome[w_Person, w_Firm]: [w::DB] @PersonFirm"),
+            new Probe("a5_association_and_class_both",
+                    "a property mapped in its association mapping and in its class mapping",
+                    true, null,
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }\n"
+                        + "  w::PersonFirm: Relational\n"
+                        + "  {\n"
+                        + "    AssociationMapping\n"
+                        + "    (\n"
+                        + "      firm[w_Person, w_Firm]: [w::DB] @PersonFirm,\n"
+                        + "      staff[w_Firm, w_Person]: [w::DB] @PersonFirm\n"
+                        + "    )\n"
+                        + "  }"),
+            new Probe("a6_association_to_column", "an association property mapped to a column",
+                    true, null,
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }\n"
+                        + "  w::PersonFirm: Relational\n"
+                        + "  {\n"
+                        + "    AssociationMapping\n"
+                        + "    (\n"
+                        + "      firm[w_Person, w_Firm]: [w::DB] @PersonFirm,\n"
+                        + "      staff[w_Firm, w_Person]: [w::DB] @PersonFirm\n"
+                        + "    )\n"
+                        + "  }",
+                    "    kind: EnumerationMapping KM: [w::DB] PERSON.K,\n"
+                        + "    firm: [w::DB] @PersonFirm\n",
+                    "    kind: EnumerationMapping KM: [w::DB] PERSON.K\n",
+                    "firm[w_Person, w_Firm]: [w::DB] @PersonFirm",
+                    "firm[w_Person, w_Firm]: [w::DB] PERSON.FIRM_ID"),
+            new Probe("a7_association_wrong_target_table",
+                    "an association mapped through a join landing on a table other than its target set's",
+                    true, null,
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }\n"
+                        + "  w::PersonFirm: Relational\n"
+                        + "  {\n"
+                        + "    AssociationMapping\n"
+                        + "    (\n"
+                        + "      firm[w_Person, w_Firm]: [w::DB] @PersonFirm,\n"
+                        + "      staff[w_Firm, w_Person]: [w::DB] @PersonFirm\n"
+                        + "    )\n"
+                        + "  }",
+                    "    kind: EnumerationMapping KM: [w::DB] PERSON.K,\n"
+                        + "    firm: [w::DB] @PersonFirm\n",
+                    "    kind: EnumerationMapping KM: [w::DB] PERSON.K\n",
+                    "firm[w_Person, w_Firm]: [w::DB] @PersonFirm",
+                    "firm[w_Person, w_Firm]: [w::DB] @PersonOther",
+                    "Join Other(OTHER.X = OTHER2.ID)",
+                    "Join Other(OTHER.X = OTHER2.ID)\n"
+                        + "  Join PersonOther(PERSON.FIRM_ID = OTHER.ID)"),
+            new Probe("s4_no_root_two_sets", "two sets for one class and no root",
+                    true, null,
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "  w::Firm[f1]: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }\n"
+                        + "  w::Firm[f2]: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }"),
+            new Probe("s5_extends_unknown", "a set extending a set the mapping does not have",
+                    true, "Class mapping for 'w::Firm' extends [nope] but no class mapping with set id 'nope'",
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "  *w::Firm[f1] extends [nope]: Relational\n"
+                        + "  {\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }"),
+            new Probe("s6_main_table_with_extends", "a set that extends another and writes a main table",
+                    true, null,
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "  *w::Firm[f0]: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }\n"
+                        + "  w::Firm[f1] extends [f0]: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }"),
+            new Probe("s7_embedded_on_primitive", "an embedded mapping on a primitive property",
+                    true, "Embedded PM 'name' on 'w::Person' has non-class property type",
+                    "name: [w::DB] PERSON.NAME,",
+                    "name ( legal: [w::DB] PERSON.NAME ),"),
+            new Probe("s8_duplicate_enum_mapping_id", "two enumeration mappings with one id",
+                    true, null,
+                    "  w::Kind: EnumerationMapping KM { A: 'a', B: 'b' }",
+                    "  w::Kind: EnumerationMapping KM { A: 'a', B: 'b' }\n"
+                        + "  w::Kind: EnumerationMapping KM { A: 'x', B: 'y' }"),
+            new Probe("s9_m2m_property_twice", "M2M: one property mapped twice in a set",
+                    false, null,
+                    "    age: $src.age\n",
+                    "    age: $src.age,\n"
+                        + "    age: $src.age\n"),
+            new Probe("f1_filter_function_alone", "a store filter that is one function call",
+                    false, null,
+                    "Filter Adults(PERSON.AGE >= 18)",
+                    "Filter Adults(isNotEmpty(PERSON.NAME))"),
+            new Probe("f2_filter_literal", "a store filter that is a literal",
+                    true, "The filter 'Adults' of the database 'w::DB' is not a condition: a filter compares,",
+                    "Filter Adults(PERSON.AGE >= 18)",
+                    "Filter Adults(1)"),
+            new Probe("f3_join_bare_column", "a join whose condition is a bare column",
+                    true, "The system can only find one table in the join. Please use the '{target}' notation in",
+                    "Join PersonFirm(PERSON.FIRM_ID = FIRM.ID)",
+                    "Join PersonFirm(PERSON.FIRM_ID)"),
+            new Probe("f4_join_function_alone", "a join whose condition is one function call over two tables",
+                    false, null,
+                    "Join PersonFirm(PERSON.FIRM_ID = FIRM.ID)",
+                    "Join PersonFirm(equal(PERSON.FIRM_ID, FIRM.ID))"),
+            new Probe("f5_join_self_no_target", "a join of one table with no {target}",
+                    true, "The system can only find one table in the join. Please use the '{target}' notation in",
+                    "Join Other(OTHER.X = OTHER2.ID)",
+                    "Join Other(OTHER.X = OTHER.ID)"));
+
+    /** Where lite compiles what legend-pure refuses, as it did before the amendment: the rest of legend-pure's
+     *  structure rules, to be settled as fidelity (the plan's step 3), each answer that moves brought to the user. A
+     *  probe leaves this list when lite refuses it. */
+    private static final Set<String> LOOSER_THAN_PURE = Set.of(
+            "r2_chain_wrong_target",
+            "r5_enum_mapping_mixed_sources",
+            "r7_target_set_wrong_class",
+            "a2_association_not_connected",
+            "a3_association_unknown_set",
+            "a4_association_unknown_property",
+            "a5_association_and_class_both",
+            "a6_association_to_column",
+            "a7_association_wrong_target_table",
+            "s4_no_root_two_sets",
+            "s6_main_table_with_extends",
+            "s8_duplicate_enum_mapping_id");
+
+    private static List<String> compileRoute(String model) {
+        return Compiler.compileFailures(model, Edition.LITE).stream().map(e -> String.valueOf(e.getMessage())).toList();
+    }
+
+    @Test
+    @DisplayName("the clean model compiles")
+    void theCleanModelCompiles() {
+        assertEquals(List.of(), compileRoute(MODEL));
+    }
+
+    @Test
+    @DisplayName("each mistake: the compile route's verdict, and its words where it refuses")
+    void eachMistakeHasItsVerdict() {
+        List<String> wrong = new ArrayList<>();
+        for (Probe probe : PROBES) {
+            List<String> failures = compileRoute(probe.model());
+            if (probe.liteRefusal() == null) {
+                if (!failures.isEmpty()) {
+                    wrong.add(probe.id() + " (" + probe.mistake() + ") should compile: " + failures);
+                }
+            } else if (failures.size() != 1 || !failures.get(0).contains(probe.liteRefusal())) {
+                wrong.add(probe.id() + " (" + probe.mistake() + ") should be refused with \"" + probe.liteRefusal()
+                        + "\": " + failures);
+            }
+        }
+        assertEquals(List.of(), wrong);
+    }
+
+    @Test
+    @DisplayName("the compile route's verdict is legend-pure's, but where lite is still looser, each by name")
+    void theVerdictIsLegendPures() {
+        Set<String> differs = new TreeSet<>();
+        for (Probe probe : PROBES) {
+            if (probe.pureRefuses() != (probe.liteRefusal() != null)) {
+                assertTrue(probe.pureRefuses(), probe.id() + ": lite refuses what legend-pure compiles");
+                differs.add(probe.id());
+            }
+        }
+        assertEquals(new TreeSet<>(LOOSER_THAN_PURE), differs);
+    }
+
+    private static Probe probe(String id) {
+        return PROBES.stream().filter(p -> p.id().equals(id)).findFirst().orElseThrow();
+    }
+
+    /** Plans a query projecting {@code columns} of every person. */
+    private static void plan(PureModelContext ctx, String columns) {
+        Compiler.query(ctx, "|w::Person.all()->project(~[" + columns + "])->from(w::M, w::RT)").plan("w::RT");
+    }
+
+    private static String refusal(PureModelContext ctx, String columns) {
+        return String.valueOf(assertThrows(RuntimeException.class, () -> plan(ctx, columns), columns).getMessage());
+    }
+
+    @Test
+    @DisplayName("what the typer refuses in a relational set lands on its property, when a query first reads it")
+    void aRelationalRefusalLandsOnItsPropertyAtFirstUse() {
+        // each: the mistake (legend-pure compiles every one), a query reading the property, and its refusal, the
+        // typer's words as the compile route said them until 2026-12-18; a query not reading the property answers
+        String[][] cases = {
+            {"t1_varchar_to_date", "born: p|$p.born", "property 'born' of 'w::Person': expected StrictDate, got String"},
+            {"t3_multiplicity", "nicks: p|$p.nicks", "property 'nicks' of 'w::Person' declares multiplicity"},
+            {"t6_formula_wrong_type", "name: p|$p.name", "property 'name' of 'w::Person': expected String, got Integer"},
+            {"r10_column_of_other_table", "name: p|$p.name", "relation has no column 'LEGAL'"},
+            {"r4_enum_mapping_other_enumeration", "kind: p|$p.kind",
+                "property 'kind' of 'w::Person': expected w::Kind, got w::Other"},
+        };
+        for (String[] c : cases) {
+            String model = probe(c[0]).model();
+            assertEquals(List.of(), compileRoute(model), c[0]);
+            PureModelContext ctx = (PureModelContext) Compiler.compileModel(model);
+            plan(ctx, "age: p|$p.age");
+            String refusal = refusal(ctx, c[1]);
+            assertTrue(refusal.contains(c[2]), c[0] + " -> " + refusal);
+        }
+    }
+
+    @Test
+    @DisplayName("a function lite does not know, in the relational language, is refused as not supported at first use")
+    void anUnknownFunctionIsRefusedAsNotSupportedAtFirstUse() {
+        // in a formula: on its property
+        String formula = probe("t7_formula_unknown_fn").model();
+        assertEquals(List.of(), compileRoute(formula));
+        PureModelContext ctx = (PureModelContext) Compiler.compileModel(formula);
+        plan(ctx, "age: p|$p.age");
+        String refusal = refusal(ctx, "name: p|$p.name");
+        assertTrue(refusal.contains("property 'name' of 'w::Person' is not supported") && refusal.contains("noSuchFn"),
+                refusal);
+        // in a join's condition or a filter's: where a query reads the set, whose function writes its joins and
+        // its filter when it is built -- every query on the set, the one that does not navigate the join included
+        for (String id : List.of("t9_join_unknown_fn", "t10b_filter_unknown_fn")) {
+            String model = probe(id).model();
+            assertEquals(List.of(), compileRoute(model), id);
+            PureModelContext built = (PureModelContext) Compiler.compileModel(model);
+            refusal = refusal(built, "age: p|$p.age");
+            assertTrue(refusal.contains("the class mapping 'w::Person' of w::M is not supported")
+                    && refusal.contains("unknown function 'noSuchFn'"), id + " -> " + refusal);
+        }
+    }
+}
