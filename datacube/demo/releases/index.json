@@ -13,6 +13,13 @@
       "versionId": "0.0.0",
       "title": "Markets on the trading model",
       "files": ["markets/trading-model.pure", "markets/markets-model.pure", "markets/markets-data.pure"]
+    },
+    {
+      "groupId": "org.finos.legend.lite.demo",
+      "artifactId": "trader-screens",
+      "versionId": "local",
+      "title": "The trader screens",
+      "files": ["trader-screens/trading-model.pure", "trader-screens/market.pure", "trader-screens/environments.pure"]
     }
   ]
 }
