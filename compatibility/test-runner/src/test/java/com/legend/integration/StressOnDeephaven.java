@@ -463,15 +463,15 @@ final class StressOnDeephaven {
         return r.length() > 140 ? r.substring(0, 140) : r;
     }
     /** {@code plan}'s statement as a Deephaven session is handed it, written into the case {@code c}: its text
-     *  ({@code sql}), the request a session sends for it and its target's session requests, each as the plan's JSON
-     *  writes it (v63; docs/designs/2026-12-17-deephaven-statement-request.md). */
+     *  ({@code sql}) and the request a session sends for it, as the plan's JSON writes it (v63;
+     *  docs/designs/2026-12-17-deephaven-statement-request.md, as amended 2026-12-18: the session's own messages are
+     *  its driver's, not the plan's). */
     private static void sent(Map<String, Object> c, com.legend.plan.QueryPlan plan) {
         com.legend.executionplan.ExecutionPlan.Sql statement = plan.statement();
-        if (statement.request() == null || statement.target().requests() == null) {
+        if (statement.request() == null) {
             throw new IllegalStateException("a Deephaven case's statement carries its request, and this plan's has none");
         }
         c.put("sql", statement.statement());
         c.put("request", com.legend.executionplan.PlanJson.requestJson(statement.request()));
-        c.put("requests", com.legend.executionplan.PlanJson.requestsJson(statement.target().requests()));
     }
 }
