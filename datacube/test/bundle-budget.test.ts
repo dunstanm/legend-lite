@@ -572,8 +572,9 @@ function startup(bundle = join(DEMO, 'bundle.js'), outputs: ReadonlyMap<string, 
  *  and ASSERT_NOT_EMPTY, worded by the one catalog, S6). Measured 440,594 on Linux; the same Windows headroom as before.
  *  440,700 -> 450,700 (2026-12-18, the tab's machinery of the Deephaven line, with nothing of Deephaven's: live tables
  *  in the tab's DuckDB and the grids and charts that follow them, Run on, the released versions, the model's home and
- *  the ingest plans' client; provisional on the draft stack of phase 1, docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md: it awaits the user's word before it lands on main, as the same bytes did on the Deephaven line, whose note of 2026-12-10 read "this total awaits the user's word"). Measured 450,547 on
- *  Linux. */
+ *  the ingest plans' client; phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md. The same bytes awaited the user's
+ *  word on the Deephaven line, whose note of 2026-12-10 read "this total awaits the user's word"; the user,
+ *  2026-12-18, of these budgets as measured: "Accept the page growth yes"). Measured 450,547 on Linux. */
 const BUDGET = 450_700;
 
 /** The engine page's (demo/engine.html: DataCube on Python's engine, which runs its queries) startup download,
@@ -818,7 +819,9 @@ const BUDGET = 450_700;
  *  Measured 425,750 on Linux.
  *  425,800 -> 426,250 (2026-11-17 ~22:58, the user's word relayed by the orchestrator: "Datacube is also okay to raise"; the host train -- lite API v1's protocol, error shape and routes client, the plain-type plan v57 and its run-time parameters). Measured 426,192 on Linux.
  *  426,250 -> 435,250 (2026-12-18, the tab's machinery of the Deephaven line, as the grid's note of that day;
- *  provisional on the draft stack of phase 1, docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md: it awaits the user's word before it lands on main, as the same bytes did on the Deephaven line, whose note of 2026-12-10 read "this total awaits the user's word"). Measured 435,067 on Linux. */
+ *  phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md. The same bytes awaited the user's word on the Deephaven
+ *  line, whose note of 2026-12-10 read "this total awaits the user's word"; the user, 2026-12-18, of these budgets
+ *  as measured: "Accept the page growth yes"). Measured 435,067 on Linux. */
 const ENGINE_BUDGET = 435_250;
 
 /** What a page's first chart fetches beyond its startup, gzipped: ECharts (its chunk) and the drawing (chart-option.ts).
@@ -1359,7 +1362,9 @@ const EXAMPLE_BUDGET = 4_000;
  *  Measured 454,117 on Linux.
  *  454,150 -> 454,600 (2026-11-17 ~22:58, the user's word relayed by the orchestrator: "Datacube is also okay to raise"; the host train -- lite API v1's protocol, error shape and routes client, the plain-type plan v57 and its run-time parameters). Measured 454,563 on Linux.
  *  454,600 -> 464,300 (2026-12-18, the tab's machinery of the Deephaven line, as the grid's note of that day;
- *  provisional on the draft stack of phase 1, docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md: it awaits the user's word before it lands on main, as the same bytes did on the Deephaven line, whose note of 2026-12-10 read "this total awaits the user's word"). Measured 464,131 on Linux. */
+ *  phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md. The same bytes awaited the user's word on the Deephaven
+ *  line, whose note of 2026-12-10 read "this total awaits the user's word"; the user, 2026-12-18, of these budgets
+ *  as measured: "Accept the page growth yes"). Measured 464,131 on Linux. */
 const WIDGET_BUDGET = 464_300;
 const LOADER_BUDGET = 10_000;
 
