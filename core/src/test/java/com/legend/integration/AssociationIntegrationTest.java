@@ -760,7 +760,10 @@ class AssociationIntegrationTest {
             // (StackBuilder.demandForKeys) adds back the keys a later condition reads. The second sibling hop's left
             // side is the first hop's JOIN, so its key (DESK_ID) is widened on that join's left and the join's row
             // rebuilt; before, the hop was refused ("join condition references unknown column 'DESK_ID' on its left
-            // side": 1,046 of the stress corpus's services, once its latest-version filters were on, 2026-11-15)
+            // side": met on the Deephaven branch's stress corpus, once its latest-version filters were on,
+            // 2026-11-15). With the hops in the other order the second hop's key is ID, which the first hop's table
+            // (T_DESK) has too: before, the condition bound to that one and cap 11's total answered null, with no
+            // error (PR #338's audit, 2026-12-18)
             sql("CREATE TABLE T_CAP (ID INT PRIMARY KEY, BOOK_ID INT)",
                 "CREATE TABLE T_BOOK (ID INT PRIMARY KEY, NAME VARCHAR(100), DESK_ID INT, OUT_ID INT)",
                 "CREATE TABLE T_DESK (ID INT PRIMARY KEY, NAME VARCHAR(100))",
@@ -847,6 +850,13 @@ class AssociationIntegrationTest {
             assertEquals(Arrays.asList("B1", "B2", "B4", null), colStr(r, 1));
             assertEquals(Arrays.asList(100, 300, null, null), colInt(r, 2));
             assertEquals(Arrays.asList("Rates", "Credit", null, null), colStr(r, 3));
+
+            var swapped = exec(model, "test::Cap.all()->project(~[id:x|$x.id, book:x|$x.book.name, desk:x|$x.book.desk.name,"
+                    + " total:x|$x.book.rollup.total])->sort(~id->ascending())");
+            assertEquals(List.of(10, 11, 12, 13), colInt(swapped, 0));
+            assertEquals(Arrays.asList("B1", "B2", "B4", null), colStr(swapped, 1));
+            assertEquals(Arrays.asList("Rates", "Credit", null, null), colStr(swapped, 2));
+            assertEquals(Arrays.asList(100, 300, null, null), colInt(swapped, 3));
         }
 
         @Test
