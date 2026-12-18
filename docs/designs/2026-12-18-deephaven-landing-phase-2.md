@@ -47,8 +47,11 @@ reader of an answer) are built to designs of their own.
    library's functions no code of the branch has called since this was built there (`DeephavenWire.batch`, `keys`,
    `send`, `stored`, `created`, `made`, and `ArrowSchema`): each lands with a reader or is removed.
 3. **Lite's own reader** (the reader's design): an ordinary answer read from Arrow Flight by lite's code, Deephaven
-   43's run-end and dictionary encoded columns included, and the latest instant read back as 9999-12-31. Proof: its
-   tests over answers a pinned 43.1 server sent.
+   43's run-end and dictionary encoded columns included, its rows named and typed by the plan by position. Proof: its
+   tests over answers a 42.7 and a 43.1 server sent, no server here. It is stacked on unit 1 alone and reads nothing of
+   unit 2. Nothing calls it but its tests until unit 4's session does. The latest instant read back as 9999-12-31 is
+   not this unit's: on the branch only a live read does it (a followed table's values, phase 3), and an ordinary
+   answer shows the instant as Deephaven holds it (question 6 below).
 4. **The browser driver:** the tab's session, which signs in, fills a request's places, sends it, checks each made
    table against its store's declaration and reads the rows; and the browser's SQL engines' refusal by name of a plan
    that carries a request, at about 150 bytes of each of the three pages' download budgets (accepted, above). Until
@@ -93,6 +96,13 @@ table; an `ema` over any frame but the running one; a server-side session (`Conn
 5. **Data handed to a Deephaven query (unit 1).** A query whose plan carries its own rows (a test's data, a payload)
    is refused by name on Deephaven; every other database has a way to take them. The branch left this "to rule".
    Recommended: keep the refusal until phase 4 loads data into a server.
+
+6. **An open record's end, read back (unit 3 found it).** By the user's ruling of 2026-12-11 an instant past
+   Deephaven's latest (an open record's end, 9999-12-31) is written to Deephaven as its latest,
+   2262-04-11T23:47:15.999999999. On the branch only a live read turns that back into 9999-12-31; an ordinary read
+   shows 2262-04-11T23:47:15.999999, where DuckDB shows 9999-12-31 for the same record. Should an ordinary read turn
+   it back too? It is one line in the row reader and a test, built and not ported. Recommended: yes, in unit 4, where
+   rows are first read from a server.
 
 ## Tier and landing
 
