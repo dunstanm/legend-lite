@@ -290,6 +290,21 @@ final class MappingReferences {
         if (seen != null) {
             once(pm, type.name(), ofClass, owner, within, embeddedIn, mapping, seen);
         }
+        if (primitive) {
+            // by far the most lines. A primitive's line is refused in three shapes alone, told here by plain type
+            // tests, without the two switches below: this runs for every line on every route (with the rules off
+            // the browser's module ran its type routes about 1% faster; with this, as fast: measured 2026-12-18)
+            if (pm instanceof PropertyMapping.Join) {
+                throw refused(dataTypeMappedToJoin(name, owner, mapping));
+            }
+            if (pm instanceof PropertyMapping.Embedded) {
+                throw refused(embeddedNonClass(name, owner, mapping));
+            }
+            if (pm instanceof PropertyMapping.OtherwiseEmbedded) {
+                throw refused(otherwiseNonClass(name, mapping));
+            }
+            return;
+        }
         boolean enumMapped = switch (pm) {
             case PropertyMapping.EnumeratedColumn ec -> true;
             case PropertyMapping.EnumeratedExpression ee -> true;
