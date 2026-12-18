@@ -248,8 +248,8 @@ class LakehouseIngestTest {
         }
     }
 
-    /** What the text refuses the JSON refuses too: a schedule on a read that is no Snapshot, and a dataset declared
-     *  twice (each the text's own JSON, one word changed). */
+    /** What the text refuses the JSON refuses too: a schedule on a read that is no Snapshot, a dataset declared
+     *  twice (each the text's own JSON, one word changed), and an ingest that declares no dataset. */
     @Test
     void theReaderRefusesWhatTheGrammarRefuses() {
         String pull = SourceInformation.stripAll(ProtocolEmitter.emitElement(ingest(DESK, "desk::Limits")));
