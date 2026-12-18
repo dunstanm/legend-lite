@@ -116,9 +116,9 @@ legend_java_library(
     deps = ["//base", "//json"],
     visibility = ["//native:__pkg__", "//query-store:__pkg__"],
 )
-# DEEPHAVEN'S WIRE (docs/DEEPHAVEN_PLAN_2026_10_22.md DH11, DH22): the messages lite writes to a Deephaven server and
-# reads back, from a plan's JSON to protobuf's bytes and back, by a field table a test checks against Deephaven's own
-# definitions. //base, //json and :cache (its SHA-256) only, and no Deephaven code. Plan-side code: the planner is its
+# DEEPHAVEN'S WIRE (docs/DEEPHAVEN_PLAN_2026_10_22.md DH11, DH22): the messages the planner writes for a Deephaven
+# server, from their JSON form to protobuf's bytes, by a field table a test checks against Deephaven's own definitions
+# (the tests read the bytes back with a decoder of their own, ProtoRead). //base, //json and :cache (its SHA-256) only, and no Deephaven code. Plan-side code: the planner is its
 # one reader, writing a statement's request (planner.BinaryRequests; docs/designs/2026-12-18-deephaven-landing-phase-2.md,
 # unit 2).
 legend_java_library(name = "deephaven_wire", srcs = glob(["src/main/java/com/legend/deephaven/*.java"]), deps = ["//base", "//json", ":cache"])
@@ -1398,18 +1398,23 @@ junit_test(
 )
 
 # THE DEEPHAVEN WIRE TABLE AGAINST DEEPHAVEN'S DEFINITIONS (docs/DEEPHAVEN_PLAN_2026_10_22.md DH11): every
-# message, field and enum value lite writes or reads, checked against the .proto files in Deephaven 43.1's protocol jar
-# (@deephaven_proto_jar, read as a zip, never on a classpath). Small and fast: it runs with the core tests.
+# message, field and enum value the planner writes, and the tests' table of the messages a session writes and reads
+# itself (ProtoRead.SESSION, compiled here with its test), checked against the .proto files in Deephaven 43.1's
+# protocol jar (@deephaven_proto_jar, read as a zip, never on a classpath). Small and fast: it runs with the core tests.
 junit_test(
     name = "deephaven_messages_test",
     memory_mb = 256,
     size = "small",
-    srcs = ["src/test/java/com/legend/deephaven/DeephavenMessagesTest.java"],
+    srcs = [
+        "src/test/java/com/legend/deephaven/DeephavenMessagesTest.java",
+        "src/test/java/com/legend/deephaven/ProtoRead.java",
+    ],
     data = ["@deephaven_proto_jar//file"],
     jvm_flags = ["-Ddeephaven.proto.jar=$(rlocationpath @deephaven_proto_jar//file)"],
     select = ["--select-class=com.legend.deephaven.DeephavenMessagesTest"],
     deps = [
         ":core",
+        "//json",
         "//testing",
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",
     ],

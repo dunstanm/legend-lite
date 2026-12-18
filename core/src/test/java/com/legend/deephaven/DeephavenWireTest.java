@@ -168,7 +168,7 @@ class DeephavenWireTest {
             // the statement's text is the dialect's batch, as it wrote it (the readable form beside the request)
             String plan = Compiler.query(ctx, query).plan("risk::RT").sql();
             byte[] bytes = DeephavenRequests.of(plan).bytes();
-            Json.Obj read = ProtoWire.read("BatchTableRequest", bytes);
+            Json.Obj read = ProtoRead.read("BatchTableRequest", bytes);
             assertArrayEquals(bytes, ProtoWire.write("BatchTableRequest", read), query);
             assertTrue(Json.toCompact(read).contains("\"resultId\""), query);
         }
