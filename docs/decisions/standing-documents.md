@@ -77,3 +77,11 @@ The row above stays as the record of the first plan. The row that replaces it as
 |---|---|
 | `docs/records/serving-path-2026-12-14/PLAN.md` | **Start here for the serving path** (the design `docs/designs/2026-12-14-serving-path-end-to-end.md`, signed off by the user 2026-12-15): one pipe of batches, three contracts, one place that waits, landing as a stack of PRs, a layer each. It keeps the first design's goals and rulings but those it names as changed. `docs/records/serving-path-2026-12-11/PLAN.md` stays the record of what the user said, the research and its numbers, and decisions D1 to D39. |
 
+
+## Amended (2026-12-18): the Deephaven line's landing plan
+
+**Signed off:** the user, 2026-12-17: "Agree on everything let's do it", their go-ahead on the plan this row names.
+
+| Doc | What it is |
+|---|---|
+| `docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md` | **Start here for landing the Deephaven line** (`claude/deephaven-3-browser`, draft PR #204): every feature of that branch a real feature of `main`, in six phases, each ending with something working and a CI lane proving it; its rulings of 2026-12-17 and 2026-12-18, the four things questioned and their defaults, and the follow-up at the end. Phase 1's design is `docs/designs/2026-12-17-deephaven-landing-phase-1.md`. The plans it replaces or rests on (`docs/DEEPHAVEN_END_TO_END_PLAN_2026_12_10.md`, `docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md`) and its ledger stay on that branch until their phases land |
