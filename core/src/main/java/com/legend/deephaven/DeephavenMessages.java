@@ -262,12 +262,7 @@ public final class DeephavenMessages {
                     // the made table's columns, Arrow's schema message (DH16: checked against the store's declaration)
                     f("schemaHeader", 4, Kind.BYTES, null, Card.SINGLE),
                     f("isStatic", 5, Kind.BOOL, null, Card.SINGLE),
-                    f("size", 6, Kind.SINT64, null, Card.SINGLE)),
-            m("PublishRequest",
-                    f("sourceId", 1, Kind.MESSAGE, "Ticket", Card.SINGLE),
-                    f("resultId", 2, Kind.MESSAGE, "Ticket", Card.SINGLE)),
-            m("ReleaseRequest",
-                    f("id", 1, Kind.MESSAGE, "Ticket", Card.SINGLE))));
+                    f("size", 6, Kind.SINT64, null, Card.SINGLE))));
 
     private static final Map<String, Map<String, Integer>> ENUMS = enumIndex(
             e("SortDescriptor.SortDirection", "UNKNOWN", 0, "DESCENDING", -1, "ASCENDING", 1, "REVERSE", 2),

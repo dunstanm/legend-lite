@@ -92,12 +92,6 @@ class DeephavenWireTest {
         assertEquals("", hex("AggregateRequest", "{\"preserveEmpty\": false, \"groupByColumns\": []}"));
     }
 
-    @Test
-    void publishAndReleaseNameTheirTickets() {
-        assertEquals("0a070a05650700000012070a05682f616263", HEX.formatHex(DeephavenWire.publish(7, "abc")));
-        assertEquals("0a070a056507000000", HEX.formatHex(DeephavenWire.releaseExport(7)));
-    }
-
     /** DH16, decided strict (the user, 2026-10-29): the target writes each store table a plan reads as its store
      *  declares it, and the plan's request hands the export that reads one its declaration, the store's type and the
      *  type the server must hold it as both said. Checking the server's answer against it is a session's. */
@@ -209,11 +203,6 @@ class DeephavenWireTest {
     }
 
     @Test
-    void theRowsTicket() {
-        assertEquals("0a056507000000", HEX.formatHex(DeephavenWire.doGet(7)));
-    }
-
-    @Test
     void whatTheTableDoesNotHoldIsRefusedByName() {
         IllegalArgumentException key = assertThrows(IllegalArgumentException.class,
                 () -> batch("{\"ops\": [{\"timeTable\": {\"periodString\": \"PT1S\"}}]}", 1));
@@ -224,8 +213,6 @@ class DeephavenWireTest {
         IllegalArgumentException value = assertThrows(IllegalArgumentException.class, () -> ProtoWire.write(
                 "SortDescriptor", Json.parseObject("{\"direction\": \"SIDEWAYS\"}")));
         assertTrue(value.getMessage().contains("has no value 'SIDEWAYS'"), value.getMessage());
-        assertThrows(IllegalArgumentException.class, () -> DeephavenWire.publish(0, "abc"));
-        assertThrows(IllegalArgumentException.class, () -> DeephavenWire.publish(1, "a/b"));
         assertFalse(DeephavenMessages.all().isEmpty());
     }
 

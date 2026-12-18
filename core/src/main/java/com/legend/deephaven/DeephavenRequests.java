@@ -5,7 +5,6 @@ package com.legend.deephaven;
 
 import com.legend.json.Json;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -13,29 +12,26 @@ import java.util.Map;
 
 /**
  * A DEEPHAVEN STATEMENT AS THE SERVER READS IT (docs/designs/2026-12-17-deephaven-statement-request.md, signed
- * 2026-12-17; the Deephaven branch's run-side design of 2026-11-16, §4): the planner's side of the Deephaven road. The
+ * 2026-12-17, amended 2026-12-18; the Deephaven branch's run-side design of 2026-11-16, §4): the planner's side of the
+ * Deephaven road. The
  * dialect writes a query's table operations as their JSON form ({@code DeephavenBatch}), which stays the statement's
  * text; this writes them as the bytes the server reads -- the protocol's binary form, by the one message table
  * ({@link DeephavenMessages}) -- with the places listed where a session writes the numbers only it knows: the id each
  * exported table is held under, a four-byte number in a five-byte ticket ({@link DeephavenWire#exportTicket}), so
  * filling one changes no length the encoder wrote. A session fills those places, sends the bytes as they are, checks
- * the answer against the declared tables (DH16) and reads the rows: it encodes nothing and plans nothing.
+ * the answer against the declared tables (DH16) and reads the rows: it encodes no statement and plans nothing.
  *
- * <p>Two things are written, each a record of this package that the planner copies into the plan's own
- * ({@code planner.BinaryRequests}; this package reaches no plan type, the WebAssembly planner carries it):
- * <ul>
- *   <li>{@link #of}: a statement's {@link Statement} -- its {@code BatchTableRequest}; each table it exports, in order,
- *       the last its result, with the place its id is written, the operation it is and, for a store's table read, that
- *       table as its store declares it (the check of DH16); how many operations it holds, each answered once; and its
- *       identity, SHA-256 of the bytes with every id place zeroed: the name a session holds the made table by.</li>
- *   <li>{@link #session}: the session's own requests, the same in every plan, each its bytes and its places --
- *       {@code release} (an export let go), {@code fetch} (the Flight ticket a row read names), {@code publish} (an
- *       export published under a shared name for the live reader: the place of {@link #NAME_LENGTH} characters the
- *       session writes a fresh name in, after {@link #NAME_PREFIX}).</li>
- * </ul>
- * (On the Deephaven branch until 2026-12-18 this was {@code DeephavenSteps}: it wrote both, and the dialect's JSON
- * beside them, as one JSON document that was the statement's text -- a second plan inside the plan, which did not
- * land.)
+ * <p>{@link #of} writes a statement's {@link Statement}, a record of this package that the planner copies into the
+ * plan's own ({@code planner.BinaryRequests}; this package reaches no plan type, the WebAssembly planner carries it):
+ * its {@code BatchTableRequest}; each table it exports, in order, the last its result, with the place its id is
+ * written, the operation it is and, for a store's table read, that table as its store declares it (the check of
+ * DH16); how many operations it holds, each answered once; and its identity, SHA-256 of the bytes with every id place
+ * zeroed: the name a session holds the made table by. What a session sends around its statements (letting an export
+ * go, the ticket that reads one, publishing one) is its driver's own and in no plan (the design's amendment,
+ * 2026-12-18): the tab's driver writes them.
+ * (On the Deephaven branch until 2026-12-18 this was {@code DeephavenSteps}: it wrote a statement's request and the
+ * session's, and the dialect's JSON beside them, as one JSON document that was the statement's text -- a second plan
+ * inside the plan, which did not land.)
  * No session of a Deephaven server is on {@code main} yet: the browser tab's is a later unit of the landing
  * (docs/designs/2026-12-18-deephaven-landing-phase-2.md, unit 4).
  */
@@ -60,20 +56,6 @@ public final class DeephavenRequests {
      *  and the type its store declares. */
     public record Column(String name, String column, String type, String declared) {
     }
-
-    /** A request of the session's own and the place an export's id is written in it. */
-    public record Filled(byte[] bytes, int export) {
-    }
-
-    /** The session's own requests; {@code publishName} is where the published name's own characters are written. */
-    public record Session(Filled release, Filled fetch, Filled publish, int publishName) {
-    }
-
-    /** The characters of a published name a session writes ({@code [0-9a-z]}), after {@link #NAME_PREFIX}. */
-    public static final int NAME_LENGTH = 24;
-
-    /** What every published name begins with. */
-    public static final String NAME_PREFIX = "legend-";
 
     /** The high byte of every placeholder id: an id place is the only five-byte run {@code e, k, 0, 0, PLACEHOLDER}. */
     private static final int PLACEHOLDER = 0x6c;
@@ -150,18 +132,6 @@ public final class DeephavenRequests {
         return new Table(d.getString("table"), List.copyOf(columns));
     }
 
-    /** The session's own requests, each its bytes and the places a session writes in: written afresh each call (a
-     *  record of byte arrays is no constant, so none is held). */
-    public static Session session() {
-        byte[] release = DeephavenWire.releaseExport(placeholder(0));
-        byte[] fetch = DeephavenWire.doGet(placeholder(0));
-        String name = "z".repeat(NAME_LENGTH);
-        byte[] publish = DeephavenWire.publish(placeholder(0), NAME_PREFIX + name);
-        return new Session(new Filled(release, place(release, placeholder(0), "the release's export")),
-                new Filled(fetch, place(fetch, placeholder(0), "the fetch's export")),
-                new Filled(publish, place(publish, placeholder(0), "the publish's export")), nameAt(publish, name));
-    }
-
     /** The placeholder id of the {@code i}-th id place: positive, its high byte {@link #PLACEHOLDER}. */
     private static int placeholder(int i) {
         if (i < 0 || i > 0xffff) {
@@ -185,24 +155,6 @@ public final class DeephavenRequests {
         }
         if (found < 0) {
             throw new IllegalStateException(what + "'s ticket is not in the bytes written");
-        }
-        return found;
-    }
-
-    /** Where the published name's placeholder characters stand, found exactly once. */
-    private static int nameAt(byte[] bytes, String placeholder) {
-        byte[] p = placeholder.getBytes(StandardCharsets.US_ASCII);
-        int found = -1;
-        for (int i = 0; i + p.length <= bytes.length; i++) {
-            if (java.util.Arrays.equals(bytes, i, i + p.length, p, 0, p.length)) {
-                if (found >= 0) {
-                    throw new IllegalStateException("the publish's name place is not one");
-                }
-                found = i;
-            }
-        }
-        if (found < 0) {
-            throw new IllegalStateException("the publish's name is not in the bytes written");
         }
         return found;
     }

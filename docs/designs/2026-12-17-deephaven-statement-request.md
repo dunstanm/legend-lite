@@ -173,8 +173,8 @@ record; this one says what `main` holds after the unit, and what waits.
   dialect's one question (`SqlDialect.writesTableOperations`).
 - The refusals by name: Java's (`ExecutionPlan.Sql.planned()`), Python's (`statement_params`), and a text plan's
   (`QueryPlan.beyondItsText`).
-- The tab carries a plan's request unread (`engine-client/src/plan-request.ts`: the carried record alone, with no
-  typed shape and no reader).
+- The tab carries a plan's request unread (`Plan.request` in `engine-client/src/relation-type.ts`: the plan's own
+  value, with no typed shape and no reader; until the amendment a carried record of two, `plan-request.ts`).
 
 **`main` never held the steps document.** "What goes away" above is the branch's: `DeephavenSteps`, its format name
 and the tab's reader of it were never on `main`, and do not land.

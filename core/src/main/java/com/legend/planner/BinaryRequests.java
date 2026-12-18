@@ -13,13 +13,14 @@ import java.util.Base64;
 import java.util.List;
 
 /**
- * A STATEMENT AND ITS SESSION AS A DATABASE THAT READS A BINARY PROTOCOL IS SENT THEM
- * (docs/designs/2026-12-17-deephaven-statement-request.md, signed 2026-12-17): where a dialect writes table operations
- * ({@code SqlDialect.writesTableOperations}: Deephaven's), the planner attaches to the rendered statement its request
- * ({@link ExecutionPlan.Request}) and to its target the session's requests ({@link ExecutionPlan.SessionRequests}),
- * each the wire's own bytes and places ({@link DeephavenRequests}) copied into the plan's records. For every other
- * dialect both are null: its statement is its text. One question asked in one place, so a statement has a request
- * exactly when its target has the session's (the plan's own records refuse any other pairing).
+ * A STATEMENT AS A DATABASE THAT READS A BINARY PROTOCOL IS SENT IT
+ * (docs/designs/2026-12-17-deephaven-statement-request.md, signed 2026-12-17, amended 2026-12-18): where a dialect
+ * writes table operations ({@code SqlDialect.writesTableOperations}: Deephaven's), the planner attaches to the
+ * rendered statement its request ({@link ExecutionPlan.Request}), the wire's own bytes and places
+ * ({@link DeephavenRequests}) copied into the plan's record. For every other dialect it is null: its statement is its
+ * text. What a session sends around its statements (letting a table go, reading its rows) is its driver's own, in no
+ * plan (the design's amendment). The plan's record checks the pairing by the database's type
+ * ({@code DatabaseType.sentRequests}).
  */
 final class BinaryRequests {
 
@@ -43,19 +44,6 @@ final class BinaryRequests {
                                         c.declared())).toList())))
                 .toList();
         return new ExecutionPlan.Request(base64(written.bytes()), exports, written.operations(), written.identity());
-    }
-
-    /** What a session of {@code dialect}'s database sends around a plan's statements; null where it sends text. */
-    static ExecutionPlan.@Nullable SessionRequests session(SqlDialect dialect) {
-        if (!dialect.writesTableOperations()) {
-            return null;
-        }
-        DeephavenRequests.Session s = DeephavenRequests.session();
-        return new ExecutionPlan.SessionRequests(
-                new ExecutionPlan.SessionRequests.Filled(base64(s.release().bytes()), s.release().export()),
-                new ExecutionPlan.SessionRequests.Filled(base64(s.fetch().bytes()), s.fetch().export()),
-                new ExecutionPlan.SessionRequests.Published(base64(s.publish().bytes()), s.publish().export(),
-                        s.publishName(), DeephavenRequests.NAME_LENGTH, DeephavenRequests.NAME_PREFIX));
     }
 
     private static String base64(byte[] bytes) {
