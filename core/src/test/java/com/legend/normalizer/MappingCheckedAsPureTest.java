@@ -737,6 +737,80 @@ class MappingCheckedAsPureTest {
                     true, "the join 'Other' does not join the table 'FIRM', which its chain has reached",
                     "name: [w::DB] PERSON.NAME,",
                     "name: concat([w::DB] PERSON.NAME, [w::DB] @PersonFirm > [w::DB] @Other | OTHER2.Y),"),
+            // the second audit of PR #336 (2026-12-18): two shapes of the same rules lite does not check yet, and
+            // one it was thought to miss and does not
+            new Probe("k1_routed_join_not_from_table",
+                    "a property routed to a named set through a join that does not touch the set's table",
+                    true, null,
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }\n"
+                        + "  w::Firm[f2]: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "firm: [w::DB] @PersonFirm",
+                    "firm[f2]: [w::DB] @Other"),
+            new Probe("k2_routed_join_connected",
+                    "a property routed to a named set through a join from the set's table (a control)",
+                    false, null,
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }\n"
+                        + "  w::Firm[f2]: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "firm: [w::DB] @PersonFirm",
+                    "firm[f2]: [w::DB] @PersonFirm"),
+            new Probe("d11_embedded_with_id_then_join_same_id",
+                    "a property embedded under a written id, then joined to that id",
+                    true, null,
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "  *w::Firm: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }\n"
+                        + "  w::Firm[f2]: Relational\n"
+                        + "  {\n"
+                        + "    ~mainTable [w::DB] FIRM\n"
+                        + "    legal: [w::DB] FIRM.LEGAL\n"
+                        + "  }",
+                    "firm: [w::DB] @PersonFirm",
+                    "firm[f2] ( legal: [w::DB] PERSON.NAME ),\n"
+                        + "    firm[f2]: [w::DB] @PersonFirm"),
+            new Probe("d12_local_property_twice", "a local property mapped twice",
+                    false, null,
+                    "firm: [w::DB] @PersonFirm",
+                    "firm: [w::DB] @PersonFirm,\n"
+                        + "    +loc: String[0..1]: [w::DB] PERSON.NAME,\n"
+                        + "    +loc: String[0..1]: [w::DB] PERSON.NAME"),
+            new Probe("d13_local_property_once", "a local property mapped once (a control)",
+                    false, null,
+                    "firm: [w::DB] @PersonFirm",
+                    "firm: [w::DB] @PersonFirm,\n"
+                        + "    +loc: String[0..1]: [w::DB] PERSON.NAME"),
             // a ~groupBy key's chain is one legend-pure's validator does not walk: both upstreams compile it
             new Probe("g1_groupby_nav_not_from_table",
                     "a ~groupBy key through a join that does not touch the set's table",
@@ -779,7 +853,11 @@ class MappingCheckedAsPureTest {
             "a7_association_wrong_target_table",
             "s4_no_root_two_sets",
             "s6_main_table_with_extends",
-            "s8_duplicate_enum_mapping_id");
+            "s8_duplicate_enum_mapping_id",
+            // found by the second audit of PR #336: the join rule on a property routed to a named set, and an
+            // embedded mapping's written id in the count of a property's mappings
+            "k1_routed_join_not_from_table",
+            "d11_embedded_with_id_then_join_same_id");
 
     private static List<String> compileRoute(String model) {
         return Compiler.compileFailures(model, Edition.LITE).stream().map(e -> String.valueOf(e.getMessage())).toList();
@@ -855,6 +933,29 @@ class MappingCheckedAsPureTest {
             plan(ctx, "age: p|$p.age");
             String refusal = refusal(ctx, c[1]);
             assertTrue(refusal.contains(c[2]), c[0] + " -> " + refusal);
+        }
+    }
+
+    @Test
+    @DisplayName("a function lite does not know, in the relational language, is refused as not supported at first use")
+    void anUnknownFunctionIsRefusedAsNotSupportedAtFirstUse() {
+        // in a formula: on its property
+        String formula = probe("t7_formula_unknown_fn").model();
+        assertEquals(List.of(), compileRoute(formula));
+        PureModelContext ctx = (PureModelContext) Compiler.compileModel(formula);
+        plan(ctx, "age: p|$p.age");
+        String refusal = refusal(ctx, "name: p|$p.name");
+        assertTrue(refusal.contains("property 'name' of 'w::Person' is not supported") && refusal.contains("noSuchFn"),
+                refusal);
+        // in a join's condition or a filter's: where a query reads the set, whose function writes its joins and
+        // its filter when it is built -- every query on the set, the one that does not navigate the join included
+        for (String id : List.of("t9_join_unknown_fn", "t10b_filter_unknown_fn")) {
+            String model = probe(id).model();
+            assertEquals(List.of(), compileRoute(model), id);
+            PureModelContext built = (PureModelContext) Compiler.compileModel(model);
+            refusal = refusal(built, "age: p|$p.age");
+            assertTrue(refusal.contains("the class mapping 'w::Person' of w::M is not supported")
+                    && refusal.contains("unknown function 'noSuchFn'"), id + " -> " + refusal);
         }
     }
 
@@ -936,11 +1037,16 @@ class MappingCheckedAsPureTest {
             assertEquals(List.of(), compileRoute(model), value);
             PureModelContext ctx = (PureModelContext) Compiler.compileModel(model);
             Compiler.query(ctx, "|b::Person.all()->project(~[name: p|$p.name])->from(b::M, b::RT)").plan("b::RT");
-            String refusal = String.valueOf(assertThrows(RuntimeException.class, () -> Compiler.query(ctx,
-                    "|b::Person.all()->project(~[sector: p|$p.profile.sector])->from(b::M, b::RT)").plan("b::RT"),
-                    value).getMessage());
-            assertTrue(refusal.contains("property 'profile' of 'b::Person': expected b::Profile, got String"),
-                    value + " -> " + refusal);
+            // read through, and read whole (under an exists): the same words
+            for (String query : List.of(
+                    "|b::Person.all()->project(~[sector: p|$p.profile.sector])->from(b::M, b::RT)",
+                    "|b::Person.all()->filter(p|$p.profile->exists(x|$x.sector == 'a'))->project(~[name: p|$p.name])"
+                        + "->from(b::M, b::RT)")) {
+                String refusal = String.valueOf(assertThrows(RuntimeException.class,
+                        () -> Compiler.query(ctx, query).plan("b::RT"), value + ": " + query).getMessage());
+                assertTrue(refusal.contains("property 'profile' of 'b::Person': expected b::Profile, got String"),
+                        value + ": " + query + " -> " + refusal);
+            }
         }
         // the same line with no Binding is the shape error it was
         List<String> plain = compileRoute(BINDING_MODEL.replace("Binding b::ProfileBinding : ", ""));

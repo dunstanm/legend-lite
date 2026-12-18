@@ -62,7 +62,9 @@ public sealed interface PropertyMapping
     /** The external-format Binding the value is read through ({@code profile: Binding b: [DB] T.JSON},
      *  legend-engine's transformer; legend-pure's grammar has none), or null. The instance of a property of a class
      *  comes out of that one value, so the rule that a class is mapped by a join says nothing of it. lite reads
-     *  through none yet: a query that reads the property is refused. */
+     *  through none yet: a query that reads a property of a class so mapped is refused; a primitive property's
+     *  Binding, which legend-engine refuses, is ignored and its column read as it is (fidelity, the plan's step
+     *  3). */
     default @com.legend.base.Nullable String binding() {
         return null;
     }

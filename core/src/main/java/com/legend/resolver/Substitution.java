@@ -1612,6 +1612,10 @@ final class Substitution {
                         && com.legend.builtin.Pure.isToOneCall(c1.callee().qualifiedName())) {
                     inner = c1.args().get(0);
                 }
+                if (inner instanceof com.legend.compiler.spec.typed.TypedRefusal refused) {
+                    // a property its mapping's typing refused, read whole here: the refusal, in its own words
+                    throw refused.atUse();
+                }
                 // (a Variant-typed property -- a SEMISTRUCTURED column -- is a value the column holds, not
                 // an instance: read whole, as its JSON; the Cypher island's stored lists, 2026-10-16)
                 if (inner instanceof TypedNewInstance

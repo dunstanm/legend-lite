@@ -325,7 +325,8 @@ relational set) and every place lite was already looser. The same clean model, t
   compile each; lite's typing refused it at compile): `t1`, `t3`, `t6`, `r4`, `r10` on the property, in the typer's
   words; `t7` on the property, `t9` and `t10b` on the set, as not supported.
 - **Unchanged:** the names, M2M, and the rest.
-- **Still looser than legend-pure, as on `main`** (twelve, for fidelity, the plan's step 3; legend-engine refuses
+- **Still looser than legend-pure, as on `main`** (twelve here and two more in section 8, for fidelity, the plan's
+  step 3; legend-engine refuses
   `r5`, `a4`, `s4` and `s8` too): `r2` and `a7` (a join chain landing on a table other than the target set's), `r5`
   (an enumeration mapping's mixed source types), `r7` (a target set of another class), `a2` (an association's join not
   touching its source set's table), `a3` (an association mapping naming a set the mapping lacks), `a4` (an association
@@ -384,9 +385,29 @@ What the probes settled:
   build's rule that a class is mapped by a join refused legend-engine's own shape, and with it the whole stress
   model (six CI targets). The property mapping now carries its Binding and has no such rule. lite reads through no
   Binding: `main` refused the property when the model was compiled, by typing; this build refuses it where a query
-  reads it, in the same words. legend-engine also checks the Binding against its property at compile (`c6`, `c7`);
-  lite does not, as on `main`: fidelity (step 3).
+  reads it, in the same words. legend-engine also checks the Binding against its property at compile, and lite does
+  not. For a primitive property (`c6`) that is as on `main`: lite compiles it and reads the column as it is. For a
+  class its Binding does not include (`c7`) it is new: `main` refused the mapping, as legend-engine does, though by
+  typing and not by the Binding's rule; this build compiles it and refuses the property at use. An answer that
+  moves away from legend-engine's at compile: posted. A Binding's own rules are fidelity (step 3).
 - **A clean-sheet mapping's code** has no record and no expansion: its functions are the user's Pure, in the model.
   The first build left every mapping's functions out of the compile route and so typed these nowhere (seven broken
   clean-sheet mappings compiled). This build leaves out only the functions an expansion writes
   (`ExpansionOnDemandTest.theCompileCheckTypesACleanSheetMappingsCode`).
+
+## 8. After the second audit of PR #336: five more
+
+The re-audit (xhigh, on `bc2fe51d`) read three more shapes of the two rules out of legend-pure's source and marked
+each "unproven by run". Run, 2026-12-18:
+
+| probe | the shape | legend-pure | legend-engine | lite, `main` | lite, this build |
+|---|---|---|---|---|---|
+| `k1_routed_join_not_from_table` | a property routed to a named set through a join that does not touch the set's table | refused: Mapping error: the join [DB]@Other does not contain the source table [DB]PERSON | refused: Mapping error: the join Other does not contain the source table PERSON | compiles | compiles |
+| `k2_routed_join_connected` | a property routed to a named set through a join from the set's table (a control) | compiles | compiles | compiles | compiles |
+| `d11_embedded_with_id_then_join_same_id` | a property embedded under a written id, then joined to that id | refused: Duplicate mappings found for the property 'firm' (targetId: f2) in the mapping for class Person… | refused: Error in 'w::M': … EmbeddedRelationalInstanceSetImplementation_Impl cannot be cast to … | compiles | compiles |
+| `d12_local_property_twice` | a local property mapped twice | compiles | compiles | compiles | compiles |
+| `d13_local_property_once` | a local property mapped once (a control) | compiles | compiles | compiles | compiles |
+
+- `k1` and `d11` are two more places lite is looser than legend-pure, on `main` as after this: named in
+  `MappingCheckedAsPureTest` with the twelve, for fidelity (step 3). No answer moves.
+- `d12`: legend-pure compiles a local property mapped twice, and so does lite. The audit read it as refused.

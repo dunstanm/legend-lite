@@ -645,8 +645,8 @@ final class MappingReferences {
                 structural(pm, rcm.className(), new HashSet<>());
             }
             // pass 2: the navigations in expressions and terminals, ~groupBy keys, a direct ~filter's condition.
-            // A property mapping's are from the table, as legend-pure's validator walks them; a ~groupBy key's
-            // and a store filter's it does not walk, and compiles (the probes g1, 2026-12-18)
+            // A property mapping's are from the table, as legend-pure refuses them otherwise; a ~groupBy key's it
+            // compiles (the probe g1, 2026-12-18); a store filter's are not probed, and keep main's answer
             List<JoinChainEmission.JoinNavSpec> nested = new ArrayList<>();
             JoinChainEmission.collectJoinNavigationsInPms(rcm.propertyMappings(), nested, md);
             int ofProperties = nested.size();
@@ -741,8 +741,9 @@ final class MappingReferences {
          * the same condition and source table (a self-join with no {@code {target}}). {@code landings}: whether the
          * expansion lands the hops this way (not a routed property's, whose routes land them; not where it meets a
          * gap first). {@code fromTable}: whether legend-pure refuses a hop that does not read the table the chain
-         * has reached ({@code JoinTreeNodeValidation}: a property mapping's chain, written alone or inside a
-         * function, and a class mapping's filter's; not a {@code ~groupBy} key's or a store filter's).
+         * has reached: a property mapping's own chain (its validator, {@code JoinTreeNodeValidation}), one inside a
+         * function and a class mapping's filter's (its processor,
+         * {@code RelationalOperationElementProcessor.findAliasForJoinTreeNode}); not a {@code ~groupBy} key's.
          */
         private void chain(List<JoinChainElement> hops, @com.legend.base.Nullable String chainDb,
                 @com.legend.base.Nullable String property, @com.legend.base.Nullable String source,
@@ -780,9 +781,10 @@ final class MappingReferences {
                 Set<String> tables = new LinkedHashSet<>();
                 RelOpTranslator.collectTablesIn(condition, tables, true);
                 // a hop's join reads the table the chain has reached: the set's own for the first, the one before's
-                // landing for each next (legend-pure's JoinTreeNodeValidation and legend-engine's
-                // HelperRelationalBuilder both refuse one that does not; until 2026-12-18 lite took it for a join
-                // over several tables, a gap)
+                // landing for each next (legend-pure refuses one that does not, its validator for a property
+                // mapping's own chain and its processor for one inside a function or a filter; legend-engine's
+                // HelperRelationalBuilder refuses it but in a class mapping's filter; until 2026-12-18 lite took it
+                // for a join over several tables, a gap)
                 if (fromTable && !tables.contains(prev)) {
                     throw refused(joinNotFromTable(join, prev, property, md.qualifiedName()));
                 }

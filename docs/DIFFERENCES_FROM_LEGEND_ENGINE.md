@@ -919,7 +919,9 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 - **A function lite does not know** is refused as not supported: in a property's formula, when a query reads the
   property; in a filter's or a join's condition, on every query on the class. legend-engine answers a query that
   does not navigate the join (posted, not yet ruled).
-- **A property read through a Binding** (`profile: Binding b: [DB] T.JSON`) compiles, and a query that reads it is
-  refused: lite reads through no Binding yet.
+- **A property of a class read through a Binding** (`profile: Binding b: [DB] T.JSON`) compiles, and a query that
+  reads it is refused: lite reads through no Binding yet. It compiles too where legend-engine refuses the mapping:
+  a class the Binding does not include (posted, not yet ruled), and a primitive property, whose Binding lite ignores
+  (the column is read as it is).
 - **What to do:** fix the mapping the error names. A model legend-engine compiled with one of the five shapes does
   not compile in lite.

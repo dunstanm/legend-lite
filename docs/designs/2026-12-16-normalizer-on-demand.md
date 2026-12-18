@@ -207,16 +207,17 @@ number and the three compilers' answers: [FOLLOW_PURE.md](../records/normalizer-
 - **What legend-pure and legend-engine check** (32 broken mappings through the three compilers, and both sources
   read). In a relational mapping: names and structure, and no types. Neither compares a column's type or multiplicity
   with its property, checks a formula's type, or looks a formula's function up. In an M2M mapping: the transform's
-  type and multiplicity, as lite. lite's typing of every relational set finds six more kinds of error than they do
+  type and multiplicity, as lite. lite's typing of every relational set finds seven more kinds of error than they do
   (the four of "What moves", a column of another table with no join, an enumeration mapping of another
-  enumeration), and misses two they find.
+  enumeration, a property of a class read through a Binding), and misses two they find.
 - **The rule: at compile, a mapping is checked as legend-pure checks it.**
   1. **Names and structure: the record, on every route** (step 1), with the structure legend-pure checks that lite
      found only by typing or not at all: a class-typed property mapped to a column, or to a join and a column; a
      primitive property mapped to a bare join; an enumeration property with no enumeration mapping; an embedded
      mapping on a property of no class (legend-pure refuses each by the mapping's shape; found by 27 more probes,
      written from its validator once this was decided); a join chain whose first hop does not touch the set's table,
-     or a later hop the table before it (both upstreams refuse; lite compiled it); a property mapped twice in one set
+     or a later hop the table before it (legend-pure refuses it in a property mapping, inside a function and in a
+     class mapping's filter, legend-engine in the first two; lite compiled it); a property mapped twice in one set
      (legend-pure refuses; lite compiled it); a store filter that is not a condition (all three refuse).
      A property is mapped twice by legend-pure's count, over a set's own lines: two lines of a data type's
      property, or two routed to one set, each line routed to the set written, else its class's default, and an
@@ -246,7 +247,10 @@ number and the three compilers' answers: [FOLLOW_PURE.md](../records/normalizer-
     column, the primitive property on a join), and the three formula shapes move. Three more the build moved, named
     after the first audit of PR #336 (**posted to the user 2026-12-18**: the go-ahead was asked on "three extra type
     errors"): a column of a table that is not the set's, with no join; an enumeration mapping of another enumeration
-    than the property's; a property of a class read through a Binding, which lite does not read.
+    than the property's; a property of a class read through a Binding, which lite does not read. Where the Binding
+    includes the class legend-engine compiles the mapping and reads the property; where it does not, legend-engine
+    refuses the mapping at compile, as `main`'s typing did, and this build compiles it and refuses the property at
+    use (the probe `c7`).
   - new compile errors: the join that does not touch its set's table; the property mapped twice. Two more, named
     after the same audit (**posted to the user 2026-12-18**): a store filter that is a bare Boolean column, which
     both upstreams refuse and lite compiled, its type being Boolean; and the join rule in a class mapping's
@@ -257,13 +261,15 @@ number and the three compilers' answers: [FOLLOW_PURE.md](../records/normalizer-
   and 2.5 in Chromium (952 to 385 ms) from PMCD, 2.3 from text; the other routes unchanged; every route's answer byte
   for byte the same. An M2M model is unchanged (158 ms before and after for 900 sets; legend-engine compiles it in
   156 ms after 1,657 ms of parsing).
-- **Kept from drifting by:** the probes as tests (`MappingCheckedAsPureTest`: the 59, and 17 the first audit of
-  PR #336 asked for), each compile verdict legend-pure's but for twelve named, each moved error refused at first
+- **Kept from drifting by:** the probes as tests (`MappingCheckedAsPureTest`: the 59, and 24 the two audits of
+  PR #336 asked for), each compile verdict legend-pure's but for fourteen named, each moved error refused at first
   use; a guard that the compile route expands no mapping, types no relational set's function, and types a
   clean-sheet mapping's (`ExpansionOnDemandTest`).
-- **What it does not do:** close the twelve places the probes found lite looser than legend-pure, on `main` as after
-  this (association mappings' set ids, properties and joins; a join chain's landing table; an enumeration mapping's
-  source types and ids; a target set's class; a class with sets and no root; a main table on a set that extends), or
+- **What it does not do:** close the fourteen places the probes found lite looser than legend-pure, on `main` as
+  after this (association mappings' set ids, properties and joins; a join chain's landing table; an enumeration
+  mapping's source types and ids; a target set's class; a class with sets and no root; a main table on a set that
+  extends; and two shapes of this amendment's own two rules, found by the second audit of PR #336: the join rule on
+  a property routed to a named set, and an embedded mapping's written id in the count of a property's mappings), or
   probe a view's rules: fidelity (step 3), any answer that moves brought to the user. Type a lifted view's function
   later than the compile route, which types it as before. Make typing an M2M set cheaper (about 70 ms of the M2M
   model's 158 ms). Hold compiled models.
