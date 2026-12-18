@@ -98,8 +98,8 @@ evidence there goes against the default.
 
 - **`schedule=` on an ingest** is parsed and nothing runs it. Default: refused by name until a scheduler exists.
   - **As built in the stack, 2026-12-18:** the word stays as the declaration that makes an ingest a pull, and a
-    deployment that would have to run one on a live target refuses it by name (phase 1's signed design, which says
-    so). It reaches `main` with the lakehouse's unit.
+    deployment that would have to land one refuses it by name (phase 1's signed design, which says so). It reaches
+    `main` with the lakehouse's unit.
 - **Parameters on Deephaven** are half-built: the dialect has the code and the planner refuses every parameterised
   plan. Default: finished in phase 2 if the desk's screens need them; otherwise the unused half is removed. No dead
   half lands.
@@ -158,16 +158,14 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   `docs/records/ema-forms-2026-12-17/`); the designs its code cites; the lakehouse's connections; the lakehouse; the
   tab's machinery; the compiler's key widened through a join, with its own test; the stress corpus; the market demo.
   The stack was `gates green` at 021065ff55 (2026-12-17; what lands is judged by each unit's own pull request); its
-  packages were not each judged alone, and the lakehouse's is half of the
-  ingest plans' door (the door lands whole, with its browser client). Cut alone for landing, the connections' unit
-  was red on its first run for want of its share of the parser-equivalence declarations, added since (PR #339). The
-  trading desk runs in the tab on the stack (`//datacube:verify_live_desk_test`: ten tabs drawn and ticking, nothing
-  asked of the network).
+  packages were not each judged alone, and the lakehouse's is half of the ingest plans' door (the door lands whole,
+  with its browser client). Cut alone for landing, the connections' unit was red on its first run for want of its
+  share of the parser-equivalence declarations, added since (PR #339). The trading desk runs in the tab on the stack
+  (`//datacube:verify_live_desk_test`: ten tabs drawn and ticking, nothing asked of the network).
 - **What phase 1 found.** The corpus lands before the market demo, whose model reads the corpus's trading model:
   ruling 3's "alone and last" would become "alone, last but one" (before the user). The compiler's fix was inside the
   tab's package on the branch and is its own package: without it 1,046 of the corpus's services are refused, and it
-  changes no answer of
-  `main`'s corpus (5,696 pass and 379 fail either way). The corpus answers on `main`'s product as on the branch,
+  changes no answer of `main`'s corpus (5,696 pass and 379 fail either way). The corpus answers on `main`'s product as on the branch,
   service for service (5,809 pass, 381 fail); its two new failures (`TF_TradeScalars`, `TF_PrintScalars`) join
   `main`'s own substring bucket (`docs/records/deephaven-corpus-2026-12-17/README.md`).
 - **The user, 2026-12-18:** "Land the slow ema yes", "Accept the page growth yes" (the grid page 440,700 to 451,700,
@@ -177,15 +175,16 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   heap on `main` (1,988 MB of 2,048 live after a full collection), and ran out on the connections' pull request: its
   own fix, PR #342, 2 GB to 3 GB. A `Snapshot`'s landing never replaced the whole set, on the branch or in the cut
   (the deployment design's §5, ruled 2026-11-15): fixed in the lakehouse's unit, with a test that lands two snapshots.
-  The corpus's trader services call `ema`, so the order is ema, the corpus, the market demo.
+  One of the corpus's trader services calls `ema`, so ema lands before the corpus; the corpus before the market demo
+  is still before the user.
 - **Still before the user:** the corpus before the market demo, with its two new failing services; the Kafka
   connection's register row (kafka-connection: the type never had one on the branch); a user's own function named as
   one of lite's invented names (`ema` among them, ten more on `main` already) can be taken by lite's (PR #337's
   review; the fix is small, in the name resolver, and needs its own design); from the lakehouse's review (PR #341),
   five existing grid and chart tests whose expected texts move with the tab's machinery, a seventh document of the
   branch with the standing-documents note that names it, and the `ingest-column-types` row, which cites no ruling;
-  and phase 2's two questions above. The two CodeQL alerts at `query/src/ui/dom.ts` are closed (PR #340, merged 2026-12-18: the builder appends by
-  `ParentNode.append`).
+  and phase 2's two questions above. The two CodeQL alerts at `query/src/ui/dom.ts` are closed (PR #340, merged
+  2026-12-18: the builder appends by `ParentNode.append`).
 - **Not started:** phase 2's packages on `main` (the statement's request is built on the branch), phases 3 to 5.
 
 ## 7. Where the work comes back to the user
