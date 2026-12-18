@@ -2666,8 +2666,10 @@ public final class Protocol {
     /** The lite SQLite datasource spec — spelled EXACTLY like the engine's
      *  DuckDB extension pattern ({@code SQLite { (path: '...';)* }}) so a
      *  future engine SQLite extension finds our text conformant
-     *  (own-corpus decision review 2026-08-11). No engine wire shape —
-     *  the emitter refuses it loudly like the other extension flavors. */
+     *  (own-corpus decision review 2026-08-11). No engine wire shape:
+     *  its JSON is lite's own ({@code _type: sqlite},
+     *  docs/ONE_CONNECTION_DESK_2026_10_28.md D1), which legend-engine's
+     *  routes refuse by name. */
     public record PSQLiteSpec(@com.legend.base.Nullable String path,
                               @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation)
             implements PDatasourceSpec {

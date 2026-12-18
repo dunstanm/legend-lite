@@ -9,7 +9,9 @@ package com.legend.executionplan;
  *
  * <p>THE PLAN'S OWN COPY (docs/PLAN_AS_DATA_2026_11_07.md 2.6, the design's step 7, 2026-11-08: the plan holds its own
  * connection description, FAITHFUL -- the same variants under the same names with the same fields as the model's
- * {@code com.legend.model.ConnectionDefinition.DatabaseType}, which the planner copies field by field: {@code planner/ConnectionPlans}). Exec opens
+ * {@code com.legend.model.ConnectionDefinition.DatabaseType}, which the planner copies field by field: {@code planner/ConnectionPlans}),
+ * but the model's three that no plan runs on (Kafka, Files, Simulated: where an ingest's rows come from, refused by
+ * name in {@code ConnectionPlans.type}). Exec opens
  * a session from this copy alone; the model keeps its own (invariant 6j: the model depends on no plan).
  */
 public enum DatabaseType {

@@ -364,6 +364,7 @@ its rows land with the lakehouse's own unit, which rewrites this text as that br
 | # | row | construct |
 |---|---|---|
 | (per the census, 2026-12-10; on main 2026-12-18) | server/PureV1ApiTest | lite's own `Kafka` connection read as lite's own JSON; the engine refuses it in its own words ("Unknown database type 'Kafka'") |
+| (per the census, 2026-12-18) | planner/SourceConnectionsInARuntimeTest | a runtime that binds lite's own `Kafka` connection beside a database: which connection a query runs on, and the refusal of a query that reads the topic store |
 
 - **Surfaces:** LEGEND_LITE and LEGEND_PLATFORM read the connection types; LEGEND_ENGINE refuses them by name.
 - **DECISION:** DECIDED: **KEEP** (the user, 2026-10-29: the desk's tables declared by ingests, its API data products).

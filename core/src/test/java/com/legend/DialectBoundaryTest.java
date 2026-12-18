@@ -141,7 +141,12 @@ class DialectBoundaryTest {
             // a drop location -- its dialect's refusal, by name (who executes shares Kafka's arm)
             // 18 -> 19 (2026-11-15, the design's step 5; on main the same day): Simulated, a tab's world -- its dialect's
             // refusal, by name
-            "Databases.java", 19,           // the owner: a declared type's dialect
+            // 19 -> 23 (2026-12-18, PR #339's audit, the lakehouse's connections): a source's declared type and its
+            // specification go together (Databases.requireItsSpecification) -- Kafka's, Files' and Simulated's arms,
+            // each its own specification, and every database's on one arm, none of the three. The model language
+            // could not say it (DialectOwnerExclusivityTest: the vocabulary decides nothing by a database's name), so
+            // the registry does
+            "Databases.java", 23,           // the owner: a declared type's dialect
             // Sessions.java 24 -> 0, row deleted, and StorelessRuntime.java 5 -> 0, row deleted (2026-10-16, the
             // dialect program's Phase 5): each type's product name, URL, opening and storeless declaration are its
             // connector's; Connectors is the registry, one arm per type, as Databases is the dialects'

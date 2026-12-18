@@ -86,6 +86,10 @@ class OwnDialectCensusTest {
                     // on main 2026-12-18, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md), the declared extension
                     // LITE-DESIGN-lakehouse (OWN_CORPUS_DECISIONS §16)
                     "PureV1ApiTest.java",
+                    // a runtime that binds lite's own Kafka connection beside a database (2026-12-18, PR #339's audit:
+                    // which connection a query runs on), the declared extension LITE-DESIGN-lakehouse
+                    // (OWN_CORPUS_DECISIONS §16)
+                    "SourceConnectionsInARuntimeTest.java",
                     // overloads by a relation's column type, 2026-11-03 (REVIEWED, register S146, the user's 2a): a
                     // user function's id spelling its relation's columns, its fixture two such overloads
                     "SignatureMangleTest.java",
@@ -209,6 +213,9 @@ class OwnDialectCensusTest {
                     // connections; REVIEWED on claude/deephaven-3-browser 2026-12-10): its Kafka connection's model,
                     // lite's own (OWN_CORPUS_DECISIONS §16)
                     java.util.Map.entry("PureV1ApiTest.java", 1),
+                    // 0 -> 1 (2026-12-18, PR #339's audit): its one model, a runtime binding a Kafka connection beside
+                    // a database (OWN_CORPUS_DECISIONS §16)
+                    java.util.Map.entry("SourceConnectionsInARuntimeTest.java", 1),
                     // 0 -> 1 (2026-11-03, REVIEWED, S146): the id-spelling fixture, two overloads by a column's type
                     java.util.Map.entry("SignatureMangleTest.java", 1));
 

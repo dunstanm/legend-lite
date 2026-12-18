@@ -319,7 +319,12 @@ class OwnCorpusConformanceTest {
                 // 2026-12-10): PureV1ApiTest's Kafka connection, lite's own
                 // (OWN_CORPUS_DECISIONS §16). The ###Lakehouse models join
                 // it with the lakehouse's own unit.
-                Map.entry("LITE-DESIGN-lakehouse", 1),
+                // 1 -> 2 (2026-12-18, PR #339's audit): the model of
+                // planner/SourceConnectionsInARuntimeTest, a runtime that
+                // binds a Kafka connection beside a database -- the test of
+                // which connection a query runs on, and of the refusal of
+                // a query that reads the topic store.
+                Map.entry("LITE-DESIGN-lakehouse", 2),
                 // 20 -> 21 (2026-09-13, REVIEWED, composition step 1): the
                 // routed-navigate witness is a function-form mapping by design
                 Map.entry("LITE-DESIGN-mapping-as-function", 21),

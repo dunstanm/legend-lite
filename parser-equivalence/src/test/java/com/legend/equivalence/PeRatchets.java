@@ -50,7 +50,9 @@ public final class PeRatchets {
                     + " lite's own Kafka connection, which legend-engine refuses (\"Unknown database type 'Kafka'\"), kept"
                     + " on the user's word (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse):"
                     + " KafkaConnectionTest.java 0 -> 1;"
-                    + " src/test/java/com/legend/server/PureV1ApiTest.java 0 -> 1 (OwnDialectCensusTest's extension host)",
+                    + " src/test/java/com/legend/server/PureV1ApiTest.java 0 -> 1 (OwnDialectCensusTest's extension host);"
+                    + " src/test/java/com/legend/planner/SourceConnectionsInARuntimeTest.java 0 -> 1 (PR #339's audit:"
+                    + " a runtime binding a Kafka connection beside a database; an extension host too)",
             "own_corpus.rejected:src/test/java/com/legend/integration/TsEwmaFormsTest.java 0 -> 1 (2026-12-11, PR #247, a"
                     + " new test file): its model template, whose connection is a %s the test fills per database, which"
                     + " the reference parser cannot read, as TsDocumentsTest's; its store matches (own_corpus.matched 1)",
