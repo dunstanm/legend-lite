@@ -37,13 +37,18 @@ class EmaTest {
             """;
 
     private static List<String> run(String query) throws Exception {
+        return run("", query);
+    }
+
+    /** {@link #run(String)} with the user's own {@code ###Pure} before the model. */
+    private static List<String> run(String pure, String query) throws Exception {
         try (Sessions.Session c = TestBackends.of(ConnectionDefinition.DatabaseType.DuckDB).openSession()) {
             try (Fixture st = Fixture.on(c)) {
                 st.execute("CREATE TABLE t (sym VARCHAR(8), seq INTEGER PRIMARY KEY, px DOUBLE, qty INTEGER)");
                 st.execute("INSERT INTO t VALUES ('A', 1, 10.0, 4), ('A', 2, 12.0, 8), ('A', 3, NULL, 2), ('A', 4, 8.0, 6),"
                         + " ('B', 5, NULL, 1), ('B', 6, 20.0, 3)");
             }
-            var r = Lean.run(MODEL, query, "local::RT", c);
+            var r = Lean.run(pure + MODEL, query, "local::RT", c);
             return r.rows().stream().map(row -> String.join("|", row.stream().map(String::valueOf).toList())).toList();
         }
     }
@@ -183,12 +188,13 @@ class EmaTest {
         }
     }
 
-    /** A user's own function named {@code ema} keeps its meaning wherever the user's code sees it: its own package, an
-     *  import, or another signature (the landing inventory's open question, 2026-12-10; probed 2026-12-11). Lite's
-     *  {@code ema} is a candidate beside it, never in its place: the call's candidates are the user's and the
-     *  platform's, and where both match, the user's visible one is the call. */
+    /** A user's own function named {@code ema} keeps its meaning wherever the user's code sees it: its own package or
+     *  an import, whatever its signature (the landing inventory's open question, 2026-12-10). Lite's {@code ema} does
+     *  not join a bare call whose scope sees a function of that name, as upstream has no such function to pool
+     *  (docs/designs/2026-12-18-lite-names-yield.md; the review of PR #337 found lite's taking the call wherever the
+     *  user's signature was not lite's letter for letter). Lite's is called by its full name from such a scope. */
     @Test
-    void aUsersOwnEmaKeepsItsMeaning() {
+    void aUsersOwnEmaKeepsItsMeaning() throws Exception {
         String own = """
                 ###Pure
                 function app::ema(numbers:Number[*], alpha:Float[1]):Float[0..1] { 42.0 }
@@ -205,6 +211,33 @@ class EmaTest {
                 function app::ema(x:String[1]):String[1] { $x + '!' }
                 function app::caller():String[1] { ema('hi') }
                 """;
+        // the review's cases: another parameter name, another return multiplicity, a wider alpha, Any parameters; each
+        // from the function's own package and through an import
+        for (String signature : List.of(
+                "values:Number[*], alpha:Float[1]):Float[0..1]",
+                "numbers:Number[*], alpha:Float[1]):Float[1]",
+                "numbers:Number[*], alpha:Number[1]):Float[0..1]",
+                "numbers:Any[*], alpha:Any[1]):Float[0..1]")) {
+            String inPackage = "###Pure\nfunction app::ema(" + signature + " { 42.0 }\n"
+                    + "function app::caller():Float[0..1] { ema([1.0, 2.0], 0.5) }\n";
+            assertTrue(planned(inPackage, "|app::caller()").contains("42.0"), signature);
+            String throughAnImport = "###Pure\nimport app::*;\nfunction app::ema(" + signature + " { 42.0 }\n"
+                    + "function other::caller():Float[0..1] { ema([1.0, 2.0], 0.5) }\n";
+            assertTrue(planned(throughAnImport, "|other::caller()").contains("42.0"), "imported: " + signature);
+        }
+        // in a window the user's function answers, never lite's fold: an average of A's first four prints (10, 12, a
+        // null, 8) is 10.0 where the fold answers 9.5; lite's own, by its full name from the same scope, still folds
+        String averaging = """
+                ###Pure
+                function app::ema(values:Number[*], alpha:Float[1]):Float[0..1] { $values->average() }
+                function app::desk():Any[*]
+                {
+                  #>{local::DB.t}#->extend(over(~sym, ~seq->ascending(), rows(unbounded(), 0)),
+                      ~[mine:{p,w,r|$r.px}:y|$y->ema(0.5), lites:{p,w,r|$r.px}:y|$y->meta::legend::lite::ema(0.5)])
+                    ->select(~[seq, mine, lites])->sort([~seq->ascending()])
+                }
+                """;
+        assertEquals("4|10.0|9.5", run(averaging, "|app::desk()").get(3));
         assertTrue(planned(own, "|app::caller()").contains("42.0"));
         assertTrue(planned(imported, "|other::caller()").contains("42.0"));
         assertTrue(planned(another, "|app::caller()").contains("'!'"));
