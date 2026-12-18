@@ -91,4 +91,5 @@ Six documents came from that branch with phase 1's first ported unit, because it
 `docs/DESK_DATA_ROADMAP_2026_10_29.md`, `docs/DEEPHAVEN_TABLES_AND_SOURCES_2026_10_29.md` and
 `docs/DEEPHAVEN_PLAN_2026_10_22.md`. They are that branch's records, as it wrote them: "built", "landed" and "done" in
 them mean on `claude/deephaven-3-browser`, and a document or file they name may not be on `main` yet. What `main` holds
-is the landing plan's to say.
+is the landing plan's to say. A seventh, `docs/DEEPHAVEN_TRADER_DEMOS_2026_10_24.md`, came with the lakehouse
+and the tab's machinery, whose code cites it; the same holds for it.
