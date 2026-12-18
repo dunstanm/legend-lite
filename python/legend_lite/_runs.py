@@ -27,8 +27,8 @@ from ._runframe import in_run, runs
 # 61 since 2026-11-25 (B2b S7a): no raise record carries words as data; CONSTRAINT_UNEVALUABLE went
 # 62 since 2026-12-10 (the heavy-failures program's C3): the typed SQL tree's listElements source; the statements as before
 # 63 since 2026-12-18 (docs/designs/2026-12-17-deephaven-statement-request.md): a statement may carry its ``request``
-# (Deephaven's: the statement as a database that reads a binary protocol is sent it) and a target its ``requests``; no
-# Python session sends one, so such a statement is refused by name (``_plans.statement_params``), its text never sent
+# (Deephaven's: the statement as a database that reads a binary protocol is sent it); no Python session sends one, so
+# such a statement is refused by name (``_plans.statement_params``), its text never sent
 PLAN_VERSION = 63
 
 

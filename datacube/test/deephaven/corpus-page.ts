@@ -1,23 +1,21 @@
 // THE STRESS CORPUS ON DEEPHAVEN, SENT (//datacube:deephaven_corpus_test; docs/DEEPHAVEN_TRADER_DEMOS_2026_10_24.md,
 // task 15): each corpus test's plan -- planned by //compatibility/test-runner:stress_deephaven on a Deephaven runtime -- sent to the pinned
 // Deephaven holding the corpus's tables (test/deephaven/corpus/corpus.groovy), as DataCube's engine sends a plan (its
-// session, the planner's own requests), and its rows read back as the engine reads them (an Arrow stream, each column
+// session, the request the planner wrote), and its rows read back as the engine reads them (an Arrow stream, each column
 // by the plan's place and type). Each answer, or the server's refusal, is posted to the driver (corpus.mjs), which hands
 // them to the judge. Nothing is judged here: the stress suites' own judge does that, in Java.
 
 import { DeephavenSession, type DeephavenServer } from '../../../engine-client/src/deephaven.ts';
 import { byPosition, deephavenRows } from '../../../engine-client/src/deephaven-rows.ts';
 import { relationColumns, type Plan } from '../../../engine-client/src/relation-type.ts';
-import { carriedRequest } from '../../../engine-client/src/plan-request.ts';
 // @ts-ignore the module's runtime, served beside the page from //wasm:planner
 import { unplanned } from '../../../engine-client/test/unplanned.ts';
 
 interface Case {
   readonly id: string;
   readonly sql?: string;
-  /** the statement as a session sends it, and its target's session requests, as the plan's JSON writes them */
+  /** the statement as a session sends it, as the plan's JSON writes it: the session reads it (deephaven-requests.ts) */
   readonly request?: unknown;
-  readonly requests?: unknown;
   readonly type?: unknown;
   /** the model's enumerations among its columns' types: each read as its names' text */
   readonly enumerations?: readonly string[];
@@ -57,9 +55,8 @@ try {
     let release: (() => void) | undefined;
     try {
       // a column of a type the tab reads no value of is refused here, as the tab refuses it: the case's answer
-      const request = carriedRequest(c.request, c.requests);
       const plan: Plan = { sql: unplanned(c.sql!), columns: relationColumns(c.type as never, new Set(c.enumerations ?? [])),
-        ...(request !== undefined ? { request } : {}) };
+        ...(c.request !== undefined ? { request: c.request } : {}) };
       const rows = await withTimeout((async () => {
         const kept = await session.keepAlive(plan);
         release = () => kept.release();

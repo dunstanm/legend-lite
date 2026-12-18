@@ -306,9 +306,9 @@ interface Sql {
 // 62 since 2026-12-10 (the heavy-failures program's C3): the typed SQL tree's listElements source (a list literal's
 // elements with their places); this runner reads a plan's statements, not its tree
 // 63 since 2026-12-18 (docs/designs/2026-12-17-deephaven-statement-request.md): a statement may carry its `request`,
-// the statement as a database that reads a binary protocol is sent it (Deephaven's), and a target its `requests`; this
-// runner reads neither -- it runs a plan of its session's own database type alone, any other refused by name
-// (checkTarget), and no session of such a database is a PlanSession
+// the statement as a database that reads a binary protocol is sent it (Deephaven's); this runner reads none -- it runs
+// a plan of its session's own database type alone, any other refused by name (checkTarget), and no session of such a
+// database is a PlanSession
 const PLAN_VERSION = 63;
 // the version a test's stand-in plan is written at (the doors' witnesses, engine-client/test/run-frame.test.ts); the
 // declaration above stays one line, as PlanVersionsAgreeTest reads it

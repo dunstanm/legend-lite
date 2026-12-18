@@ -22,9 +22,11 @@ its own is routed here when that server lands"), and live grids and charts run o
   Apache 2.0 protocol; a live read follows a table with Deephaven's own JS library, which the page loads at run time
   from the user's own server (`<server>/jsapi/dh-core.js`) and which no artifact of lite's carries. Whether lite builds
   its own live reader is the plan's follow-up at the end (its section 5), not this phase.
-- The user's ruling of 2026-11-16, on `main` since phase 2's unit 4 (`docs/decisions/the-invariants.md`): every
-  request a runtime sends is one the plan declares; the runtime chooses only when (a table's drop; its rows fetched
-  once or followed live).
+- The user's ruling of 2026-11-16, on `main` since phase 2's unit 4 (`docs/decisions/the-invariants.md`), as
+  amended 2026-12-18 ("Yes write the amendment and then implement it"): a runtime sends only the plan's statements;
+  its driver sends its protocol's own messages (sign in, keep alive, read, release, close), which decide no answer.
+  The driver chooses only when (a table's release; its rows fetched once or followed live). Publishing a result for
+  the live reader is such a message: the session's driver writes it (`deephaven.ts` `publishOf`), in no plan.
 - The plan's section 3: between phases 3 and 5 a grid reads its base inline. The shared base (`server-base.ts`) is
   phase 5, a build.
 - `AGENTS.md`: the execution tenet (the database does the work), invariant 4 (what has no shape is refused by name), a

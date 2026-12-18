@@ -865,11 +865,11 @@ class JavaEvalLedgerTest {
                     // and no value
                     "DataProducts.java",
                     // 2026-12-18 (docs/designs/2026-12-17-deephaven-statement-request.md, signed by the user
-                    // 2026-12-17: "2 okay"): a statement and its session as a database that reads a binary protocol is
-                    // sent them -- the bytes the wire wrote from the dialect's rendered operations, and the places a
-                    // session writes its ids, copied record for record into the plan's own (ExecutionPlan.Request,
-                    // SessionRequests); the one planner class that reaches the wire. Rendered text in, bytes out: no
-                    // row and no value
+                    // 2026-12-17: "2 okay", amended the same day): a statement as a database that reads a binary
+                    // protocol is sent it -- the bytes the wire wrote from the dialect's rendered operations, and the
+                    // places a session writes its ids, copied record for record into the plan's own
+                    // (ExecutionPlan.Request); the one planner class that reaches the wire. Rendered text in, bytes
+                    // out: no row and no value
                     "BinaryRequests.java",
                     // 2026-11-12 (the user's ruling "Yes do 5 and 6": Studio's SQL playground through the planner): a
                     // person's one statement as a plan, carried as written -- never parsed, rewritten or split; the

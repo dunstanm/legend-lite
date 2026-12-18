@@ -16,7 +16,7 @@ import { DeephavenEngine, type LiveEvent } from '../src/deephaven-engine.ts';
 import type { DhModule } from '../src/deephaven-live.ts';
 import { QueryError } from '../src/engine.ts';
 import { pureType, type Plan } from '../src/relation-type.ts';
-import { BATCH, DO_GET, plannedRead, PUBLISH, server, type PlannedRead } from './deephaven-stand-in.ts';
+import { BATCH, DO_GET, plannedRead, PUBLISH, publishOf, server, ticketOf, type PlannedRead } from './deephaven-stand-in.ts';
 import { unplanned } from './unplanned.ts';
 
 const SERVER = { url: 'https://dh', signIn: { type: 'psk', token: 'k' } };
@@ -218,7 +218,7 @@ describe('a Deephaven server as the tab\'s engine', () => {
     sent.filter((r) => r.method === method).length;
 
   it('reads a plan\'s rows from the server, typed by the plan, and refuses SQL text', async () => {
-    const { sent, fetcher } = server(() => read.request.statement, undefined, SERVED);
+    const { sent, fetcher } = server(() => read.request, undefined, SERVED);
     const lib = library();
     const engine = await DeephavenEngine.open(SERVER, { fetch: fetcher, refreshMs: 1e9, live: lib.module });
     try {
@@ -232,7 +232,7 @@ describe('a Deephaven server as the tab\'s engine', () => {
       assert.deepEqual(rows.receipt, { plane: 'warehouse', where: 'the Deephaven server at dh' });
       assert.equal(count(sent, BATCH), 1);
       assert.equal(count(sent, DO_GET), 1);
-      const answers = read.request.statement.answers;
+      const answers = read.request.answers;
       assert.deepEqual(engine.counts, { queries: 1, planned: answers, sent: answers, fetched: 1, live: 0, following: 0,
         remade: 0, kept: 1, reconnects: 0 });
       // the same plan again, no view followed: its table is the session's (nothing made), its rows read again
@@ -255,8 +255,8 @@ describe('a Deephaven server as the tab\'s engine', () => {
     }
   });
 
-  it('follows a view: its result published by the plan\'s request, opened by that name, then answered live', async () => {
-    const { sent, fetcher } = server(() => read.request.statement, undefined, SERVED);
+  it('follows a view: its result published by the driver\'s own request, opened by that name, then answered live', async () => {
+    const { sent, fetcher } = server(() => read.request, undefined, SERVED);
     const lib = library();
     const engine = await DeephavenEngine.open(SERVER, { fetch: fetcher, refreshMs: 1e9, live: lib.module });
     try {
@@ -266,17 +266,18 @@ describe('a Deephaven server as the tab\'s engine', () => {
       const said: LiveEvent[] = [];
       engine.onLive((e) => said.push(e));
       await engine.execute(plan, 1);
-      // published as its rows were read (the first view's read), by the plan's declared publish request
+      // published as its rows were read (the first view's read), by the driver's own publish request
       assert.equal(count(sent, PUBLISH), 1);
       const following = engine.follow(1);
       await until(() => lib.subscriptions.length === 1, 'the result followed with the library');
-      // opened by the name it was published under: the plan's prefix and the session's characters
-      const { publish } = read.request.session;
+      // opened by the name it was published under: lite's prefix and the session's characters, published by
+      // Deephaven's PublishRequest of the export whose rows were read
       assert.equal(lib.opened.length, 1);
-      assert.ok(lib.opened[0]!.startsWith(publish.namePrefix), lib.opened[0]!);
+      assert.match(lib.opened[0]!, /^legend-[0-9a-z]{24}$/);
       const message = sent.find((r) => r.method === PUBLISH)!.message;
-      assert.equal(new TextDecoder().decode(message.subarray(publish.name, publish.name + publish.nameLength)),
-        lib.opened[0]!.slice(publish.namePrefix.length));
+      const exportId = new DataView(message.buffer, message.byteOffset + 5, 4).getInt32(0, true);
+      assert.deepEqual(message, publishOf(exportId, lib.opened[0]!));
+      assert.deepEqual(sent.find((r) => r.method === DO_GET)!.message, ticketOf(exportId));
       assert.equal(count(sent, PUBLISH), 1, 'an export is published once');
       // the view is followed once its first rows are in the page
       let followed = false;
@@ -317,7 +318,7 @@ describe('a Deephaven server as the tab\'s engine', () => {
   });
 
   it('follows each grid\'s own view, a result two grids read by one subscription', async () => {
-    const { fetcher } = server(() => read.request.statement, undefined, SERVED);
+    const { fetcher } = server(() => read.request, undefined, SERVED);
     const lib = library();
     const engine = await DeephavenEngine.open(SERVER, { fetch: fetcher, refreshMs: 1e9, live: lib.module });
     try {
@@ -350,7 +351,7 @@ describe('a Deephaven server as the tab\'s engine', () => {
   });
 
   it('follows a window of a result by a viewport, and moves it', async () => {
-    const { sent, fetcher } = server(() => read.request.statement, undefined, SERVED);
+    const { sent, fetcher } = server(() => read.request, undefined, SERVED);
     const lib = library();
     const engine = await DeephavenEngine.open(SERVER, { fetch: fetcher, refreshMs: 1e9, live: lib.module });
     try {
@@ -385,7 +386,7 @@ describe('a Deephaven server as the tab\'s engine', () => {
   });
 
   it('says the live side ended when the server forgot the session or closed the live connection, and signs in again', async () => {
-    const { sent, fetcher } = server(() => read.request.statement, undefined, SERVED);
+    const { sent, fetcher } = server(() => read.request, undefined, SERVED);
     let forget = false;
     const forgetful = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
       if (forget && String(input).endsWith(BATCH)) {

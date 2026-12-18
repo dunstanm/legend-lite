@@ -95,21 +95,6 @@ class DeephavenRequestsTest {
     }
 
     @Test
-    void theSessionsRequestsFilledAreTheWiresOwn() {
-        DeephavenRequests.Session requests = DeephavenRequests.session();
-        assertArrayEquals(DeephavenWire.releaseExport(42), filled(requests.release().bytes(),
-                new int[] {requests.release().export()}, new int[] {42}));
-        assertArrayEquals(DeephavenWire.doGet(42), filled(requests.fetch().bytes(),
-                new int[] {requests.fetch().export()}, new int[] {42}));
-        byte[] p = filled(requests.publish().bytes(), new int[] {requests.publish().export()}, new int[] {42});
-        String name = "0123456789abcdefghijklmn";
-        assertEquals(DeephavenRequests.NAME_LENGTH, name.length());
-        System.arraycopy(name.getBytes(java.nio.charset.StandardCharsets.US_ASCII), 0, p, requests.publishName(),
-                name.length());
-        assertArrayEquals(DeephavenWire.publish(42, DeephavenRequests.NAME_PREFIX + name), p);
-    }
-
-    @Test
     void aBatchThatIsNotOneIsRefusedByName() {
         assertThrows(IllegalArgumentException.class, () -> DeephavenRequests.of("{\"ops\": []}"));
         assertThrows(IllegalArgumentException.class, () -> DeephavenRequests.of("{\"ops\": [], \"other\": 1}"));

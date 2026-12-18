@@ -1,15 +1,16 @@
 # Deephaven on the run side: the design (2026-11-16)
 
 **On `main` since 2026-12-18, with phase 3's first unit of `docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md` (the engine and
-the live reader), as `claude/deephaven-3-browser` wrote it; only its long lines are wrapped. It is that branch's
-record: "built" and "done" in it mean on that branch. Of what it designs, `main` holds, after this unit: §2's rule
-(`docs/TENET_CHARTER.md` A3, `docs/decisions/the-invariants.md`); a statement's request and the session's requests
-written by the planner as exact bytes (§4, as `docs/designs/2026-12-17-deephaven-statement-request.md` reshaped
-it: a request beside the statement's text, not a chain of steps); the browser's session, engine and live reader,
-given no planner (§7.1, §8); and their no-server witnesses and the real-server tests of the night's `deephaven` lane
-(§9). The rest is on the Deephaven branch until its phase: DataCube's grids on the engine (phase 3's second unit),
-the check on connect and everything that loads a server (phase 4), a grid's kept base and the shared setup (§5, §6:
-phase 5); where Java's and Python's runtimes land (§7.2, §7.3) is the landing plan's to say.**
+the live reader), as `claude/deephaven-3-browser` wrote it; only its long lines are wrapped. It is that branch's record:
+"built" and "done" in it mean on that branch. Of what it designs, `main` holds, after this unit: §2's rule
+(`docs/TENET_CHARTER.md` A3, `docs/decisions/the-invariants.md`, as amended 2026-12-18); a statement's request written
+by the planner as exact bytes (§4, as `docs/designs/2026-12-17-deephaven-statement-request.md` reshaped it: a request
+beside the statement's text, not a chain of steps; the session's own requests of §4.2 -- release, the read's ticket,
+publish -- are the driver's since that design's amendment of 2026-12-18, in no plan); the browser's session, engine and
+live reader, given no planner (§7.1, §8); and their no-server witnesses and the real-server tests of the night's
+`deephaven` lane (§9). The rest is on the Deephaven branch until its phase: DataCube's grids on the engine (phase 3's
+second unit), the check on connect and everything that loads a server (phase 4), a grid's kept base and the shared setup
+(§5, §6: phase 5); where Java's and Python's runtimes land (§7.2, §7.3) is the landing plan's to say.**
 
 **2026-11-17: the plan now is docs/DATACUBE_ENGINE_AND_DEEPHAVEN_PLAN_2026_11_17.md (PROPOSED, for the user's ruling):
 it supersedes §10.3's answers and §11's order below; §0-§9 stand.**
