@@ -132,9 +132,9 @@ class EdgeOnlyDataTest {
             // real-server lanes); until it lands the tab carries them unread (engine-client/src/relation-type.ts,
             // Plan.request). This measure of Java readers sees neither: Java has no Deephaven session (exec.Connectors:
             // Unbuilt; ExecutionPlan.Sql.planned() refuses such a statement by name). Each row leaves when a Java
-            // session reads its piece. The user's word, asked as the phase 2 design's question 2 ("why 21 fields?"), is the
-            // amendment: the session's own ten pieces left the plan for the driver, and these 11, the statement's own,
-            // are plan data the tab's session reads.
+            // session reads its piece. The user's word, asked as the phase 2 design's question 2 ("why 21 fields?"),
+            // is the amendment: the session's own ten pieces left the plan for the driver, and these 11, the
+            // statement's own, are plan data the tab's session reads.
             Map.entry("component com.legend.executionplan.ExecutionPlan$Request#answers: by none",
                     "RULED (2026-12-18, the statement design as amended; the user, 2026-12-18, the request cut from 21 pieces to the statement's own 11 with the tab its one reader, \"Yes write the amendment and then implement it\"): a Deephaven request, read by the tab's session; no Java session yet"),
             Map.entry("component com.legend.executionplan.ExecutionPlan$Request#bytes: by none",
