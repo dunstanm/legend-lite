@@ -341,6 +341,7 @@ final class UnionSynthesis {
             // distinct pin is that set, member of the root or not
             long distinctPins = e.getValue().stream()
                     .map(PropertyMapping.Join::targetSetId).distinct().count();
+            Set<String> pinnedSingles = new java.util.HashSet<>();
             for (PropertyMapping.Join j : e.getValue()) {
                 PinTarget pin = resolvePin(md, j.targetSetId(), model);
                 if (pin == null) {
@@ -381,7 +382,17 @@ final class UnionSynthesis {
                     // a set-pinned route to a NON-root set: a route naming
                     // that set's function (legacy routes as composition) —
                     // one (employees2[p2] over multi-set Person) or several
-                    // (the queried mapping resolves the pins: engine R-target)
+                    // (the queried mapping resolves the pins: engine R-target).
+                    // TWO LINES to ONE such set are a gap of lite's: legend-engine 4.145.0 compiles them and reads
+                    // them as one join, either condition matching (legend-pure refuses the mapping:
+                    // MappingCheck.PROPERTY_MAPPED_ONCE, where an edition's compile check holds it); a route each,
+                    // as below, answered a row once for each line (on main, measured 2026-12-18: the record's
+                    // section 11). The property is dropped with its reason, and a query that reads it is refused
+                    if (!pinnedSingles.add(j.targetSetId())) {
+                        poison = "the set '" + j.targetSetId() + "' by two lines (two joins to one set, read as"
+                                + " one join, are not supported)";
+                        break;
+                    }
                     routes.add(new UnionRoute(PINNED_SINGLE, j));
                 }
             }

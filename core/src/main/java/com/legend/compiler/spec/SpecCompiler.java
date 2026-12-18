@@ -405,6 +405,13 @@ public final class SpecCompiler {
         return typer.edition();
     }
 
+    /** The checks of a relational mapping a compile check makes of this compiler's code
+     *  ({@link com.legend.compiler.spec.edition.EditionRules#mappingChecks}), read here, by the type-checker, for
+     *  the check that types with it. */
+    public java.util.Set<com.legend.model.MappingCheck> mappingChecks() {
+        return com.legend.compiler.spec.edition.EditionRules.mappingChecks(typer.edition());
+    }
+
     /** {@code comparison}, one written in a function between values whose types the caller gives, answered by the
      *  door's comparison setting now that the function stands in the query ({@link CrossTypeRule#atTheCall}). */
     TypedSpec atTheCall(com.legend.compiler.spec.typed.TypedRunTimeComparison comparison) {

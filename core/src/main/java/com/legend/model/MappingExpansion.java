@@ -56,8 +56,12 @@ public interface MappingExpansion {
      * joins are written in the relational language: their names and structure are the record's, checked on every
      * route, and their functions are typed when a query first reads them. A set or an association lite cannot expand
      * yet is left out: a gap, refused when a query needs it.
+     *
+     * <p>{@code checks}: the structure rules the edition of the check holds beyond the record's
+     * ({@link MappingCheck}: legend-pure's, which legend-engine does not make), run here over the mapping as it is
+     * written; the first refusal is the check's failure, and no function is then typed.
      */
-    Checked check();
+    Checked check(java.util.Set<MappingCheck> checks);
 
     /** What the check reads: the functions to type, and the model error writing them raised, if one did (the
      *  expansion's first, as a strict build's expansion raises it). */

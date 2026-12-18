@@ -88,7 +88,7 @@ final class MappingValidation {
                         if (rcm.extendsSetId() != null && written == null) {
                             written = writtenSets(r);
                         }
-                        validatePmNames(rcm, written, lines, model, md);
+                        validatePmNames(rcm, written, lines, model, md, Set.of());
                     }
                     case ClassMapping.Pure pcm -> validateM2mRoutes(pcm, model, r);
                     case ClassMapping.Union u -> validateUnionMembers(u, r);
@@ -205,15 +205,49 @@ final class MappingValidation {
      * extends another holds its parent's property mappings beside its own: its own lines, as written
      * ({@code written}, by id: non-null for such a set), are the ones a property is counted in. {@code lines}: the
      * caller's map, cleared here, that counts a set's lines by property. */
+    /**
+     * AN EDITION'S STRUCTURE CHECKS of one mapping (the compile check by edition, the design's amendment of
+     * 2026-12-18): {@code checks}' rules over each relational set, its first refusal, or null. The compile check
+     * asks it ({@code MappingExpansion.check}); the model's build holds the names and the structure both upstream
+     * compilers refuse ({@link #run}, with no edition's checks).
+     */
+    static @com.legend.base.Nullable ModelException structure(ResolvedMapping r, ModelBuilder model,
+            Set<com.legend.model.MappingCheck> checks) {
+        LegacyMappingDefinition md = r.raw();
+        Map<String, PropertyMapping> lines = new HashMap<>();
+        Map<String, ClassMapping.Relational> written = null;
+        for (ClassMapping cm : md.classMappings()) {
+            if (!(cm instanceof ClassMapping.Relational rcm)) {
+                continue;
+            }
+            try {
+                if (rcm.extendsSetId() != null && written == null) {
+                    written = writtenSets(r);
+                }
+                validatePmNames(rcm, written, lines, model, md, checks);
+                if (checks.contains(com.legend.model.MappingCheck.FILTER_JOIN_FROM_ITS_TABLE)) {
+                    MappingReferences.filterJoinFromItsTable(rcm, r, model);
+                }
+            } catch (ModelException e) {
+                return e;
+            }
+        }
+        return null;
+    }
+
     private static void validatePmNames(ClassMapping.Relational rcm,
             @com.legend.base.Nullable Map<String, ClassMapping.Relational> written,
-            Map<String, PropertyMapping> lines, ModelBuilder model, LegacyMappingDefinition md) {
+            Map<String, PropertyMapping> lines, ModelBuilder model, LegacyMappingDefinition md,
+            Set<com.legend.model.MappingCheck> checks) {
         ClassDefinition cd = MissProbe.knownMiss(model.knowledge().hierarchyClass(rcm.className()));
         if (cd == null) return;
         boolean shaped = rcm.sourceUrl() == null;
         MappingReferences.Within within = new MappingReferences.Within(rcm, "");
+        boolean once = checks.contains(com.legend.model.MappingCheck.PROPERTY_MAPPED_ONCE);
         Map<String, PropertyMapping> seen = null;
-        if (rcm.extendsSetId() == null) {
+        if (!once) {
+            // an edition that does not count a property's lines
+        } else if (rcm.extendsSetId() == null) {
             lines.clear();
             seen = lines;
         } else if (shaped) {
@@ -233,8 +267,10 @@ final class MappingValidation {
                       + "not declared on class '" + rcm.className() + "'; mapping="
                       + md.qualifiedName());
             }
-            if (shaped && type instanceof com.legend.protocol.TypeExpression.NameRef named) {
-                MappingReferences.shape(pm, named, rcm.className(), within, null, md.qualifiedName(), model, seen);
+            if (shaped && MappingReferences.checked(pm, checks)
+                    && type instanceof com.legend.protocol.TypeExpression.NameRef named) {
+                MappingReferences.shape(pm, named, rcm.className(), within, null, md.qualifiedName(), model, seen,
+                        checks);
             }
         }
     }

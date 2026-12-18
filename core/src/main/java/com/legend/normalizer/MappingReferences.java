@@ -74,7 +74,7 @@ final class MappingReferences {
     }
 
     /** The record's refusal: the site's words, the site's phase. */
-    private static ModelException refused(String message) {
+    static ModelException refused(String message) {
         return new ModelException(LegendCompileException.Phase.NORMALIZE, message);
     }
 
@@ -260,18 +260,28 @@ final class MappingReferences {
      * own.
      */
     static void shapes(List<PropertyMapping> pms, String owner, Within within,
-            @com.legend.base.Nullable String embeddedIn, String mapping, ModelBuilder model) {
+            @com.legend.base.Nullable String embeddedIn, String mapping, ModelBuilder model,
+            Set<com.legend.model.MappingCheck> checks) {
         ClassDefinition oc = MissProbe.knownMiss(model.knowledge().hierarchyClass(owner));
         if (oc == null) {
             return;
         }
-        Map<String, PropertyMapping> seen = new java.util.HashMap<>();
+        Map<String, PropertyMapping> seen = checks.contains(com.legend.model.MappingCheck.PROPERTY_MAPPED_ONCE)
+                ? new java.util.HashMap<>() : null;
         for (PropertyMapping pm : pms) {
-            if (!(pm instanceof PropertyMapping.LocalProperty)
+            if (!(pm instanceof PropertyMapping.LocalProperty) && checked(pm, checks)
                     && model.knowledge().propertyType(oc, pm.propertyName()) instanceof TypeExpression.NameRef type) {
-                shape(pm, type, owner, within, embeddedIn, mapping, model, seen);
+                shape(pm, type, owner, within, embeddedIn, mapping, model, seen, checks);
             }
         }
+    }
+
+    /** Whether {@code pm} has a shape rule under {@code checks}: with none of an edition's, an embedded mapping's
+     *  alone (both upstream compilers refuse one on a property of no class), which is every line the model's build
+     *  asks a type for. */
+    static boolean checked(PropertyMapping pm, Set<com.legend.model.MappingCheck> checks) {
+        return !checks.isEmpty() || pm instanceof PropertyMapping.Embedded
+                || pm instanceof PropertyMapping.OtherwiseEmbedded;
     }
 
     /** {@link #shapes}'s rules for one property mapping, its property's declared type in hand. {@code seen}: the
@@ -280,7 +290,9 @@ final class MappingReferences {
      *  parent's property mappings beside its own). */
     static void shape(PropertyMapping pm, TypeExpression.NameRef type, String owner, Within within,
             @com.legend.base.Nullable String embeddedIn, String mapping, ModelBuilder model,
-            @com.legend.base.Nullable Map<String, PropertyMapping> seen) {
+            @com.legend.base.Nullable Map<String, PropertyMapping> seen, Set<com.legend.model.MappingCheck> checks) {
+        boolean dataTypes = checks.contains(com.legend.model.MappingCheck.DATA_TYPE_NOT_A_JOIN);
+        boolean classes = checks.contains(com.legend.model.MappingCheck.CLASS_MAPPED_BY_A_JOIN);
         String name = pm.propertyName();
         // most properties are of a primitive, neither an enumeration nor a class, and one lookup says so: this
         // runs for every property mapping on every route (measured 2026-12-18)
@@ -294,7 +306,7 @@ final class MappingReferences {
             // by far the most lines. A primitive's line is refused in three shapes alone, told here by plain type
             // tests, without the two switches below: this runs for every line on every route (with the rules off
             // the browser's module ran its type routes about 1% faster; with this, as fast: measured 2026-12-18)
-            if (pm instanceof PropertyMapping.Join) {
+            if (dataTypes && pm instanceof PropertyMapping.Join) {
                 throw refused(dataTypeMappedToJoin(name, owner, mapping));
             }
             if (pm instanceof PropertyMapping.Embedded) {
@@ -311,28 +323,29 @@ final class MappingReferences {
             case PropertyMapping.JoinTerminalColumn jtc -> jtc.enumMapped();
             default -> false;
         };
-        if (enumeration && !enumMapped) {
+        if (enumeration && !enumMapped
+                && checks.contains(com.legend.model.MappingCheck.ENUMERATION_PROPERTY_ENUM_MAPPED)) {
             throw refused(enumPropertyNotEnumMapped(name, owner, mapping));
         }
         // a class's instance comes by a join, or out of the one value a Binding reads
-        boolean needsJoin = ofClass && pm.binding() == null;
+        boolean needsJoin = classes && ofClass && pm.binding() == null;
         switch (pm) {
             case PropertyMapping.Embedded emb -> {
                 if (!ofClass) {
                     throw refused(embeddedNonClass(name, owner, mapping));
                 }
-                shapes(emb.propertyMappings(), type.name(), within.in(name), name, mapping, model);
+                shapes(emb.propertyMappings(), type.name(), within.in(name), name, mapping, model, checks);
             }
             case PropertyMapping.OtherwiseEmbedded oe -> {
                 if (!ofClass) {
                     throw refused(otherwiseNonClass(name, mapping));
                 }
-                shapes(oe.embedded(), type.name(), within.in(name), name, mapping, model);
+                shapes(oe.embedded(), type.name(), within.in(name), name, mapping, model, checks);
             }
             case PropertyMapping.InlineEmbedded ignored -> {
             }
             case PropertyMapping.Join j -> {
-                if (!ofClass) {
+                if (dataTypes && !ofClass) {
                     throw refused(dataTypeMappedToJoin(name, owner, mapping));
                 }
             }
@@ -343,8 +356,10 @@ final class MappingReferences {
             }
             case PropertyMapping.Column c -> classNeedsJoin(needsJoin, name, owner, type.name(), mapping);
             case PropertyMapping.Expression e -> classNeedsJoin(needsJoin, name, owner, type.name(), mapping);
-            case PropertyMapping.EnumeratedColumn ec -> classNeedsJoin(ofClass, name, owner, type.name(), mapping);
-            case PropertyMapping.EnumeratedExpression ee -> classNeedsJoin(ofClass, name, owner, type.name(), mapping);
+            case PropertyMapping.EnumeratedColumn ec ->
+                    classNeedsJoin(classes && ofClass, name, owner, type.name(), mapping);
+            case PropertyMapping.EnumeratedExpression ee ->
+                    classNeedsJoin(classes && ofClass, name, owner, type.name(), mapping);
             case PropertyMapping.LocalProperty ignored -> {
             }
         }
@@ -446,7 +461,7 @@ final class MappingReferences {
                     // AggregateViewLift: each view's set synthesizes after the main set's
                     for (ClassMapping.AggregateView view : rcm.aggregation().views()) {
                         shapes(view.set().propertyMappings(), view.set().className(), new Within(view.set(), ""),
-                                null, md.qualifiedName(), model);
+                                null, md.qualifiedName(), model, Set.of());
                         relational(view.set(), md, model, mapped);
                     }
                 }
@@ -457,6 +472,19 @@ final class MappingReferences {
             case ClassMapping.RelationFunction rf ->
                     relationColumns(rf.columns(), rf.className(), md, model, new HashSet<>());
         }
+    }
+
+    /** {@link com.legend.model.MappingCheck#FILTER_JOIN_FROM_ITS_TABLE} of one set: a filter through joins that
+     *  does not start at the set's table is refused as legend-pure refuses it. The compile check's, in the
+     *  editions that hold it; the chain's names are the record's, checked where the model is built. */
+    static void filterJoinFromItsTable(ClassMapping.Relational rcm, ResolvedMapping md, ModelBuilder model) {
+        if (rcm.sourceUrl() != null || !(rcm.filter() instanceof FilterMapping.JoinMediated jm)
+                || jm.joinType() != null) {
+            return;
+        }
+        LegacyMappingDefinition.TableReference main = rcm.mainTable() != null ? rcm.mainTable()
+                : MappingNormalizer.inferMainTable(rcm, model);
+        new RelationalWalk(rcm, main, md, model, Set.of()).filterChainFromItsTable(jm);
     }
 
     /** MappingNormalizer.synthRelational. */
@@ -652,6 +680,12 @@ final class MappingReferences {
             this.mainDb = main == null ? null : main.database();
         }
 
+        /** {@link com.legend.model.MappingCheck#FILTER_JOIN_FROM_ITS_TABLE}: the filter's chain, each hop from
+         *  the table it has reached. */
+        void filterChainFromItsTable(FilterMapping.JoinMediated jm) {
+            chain(jm.joins(), jm.sourceDb(), null, mainTable, true, true);
+        }
+
         void run() {
             // an (INNER) ~filter's row-exploding source comes first (JoinChainEmission.innerFilteredSource): its
             // chain from the main table as written, its filter, its main table
@@ -705,9 +739,10 @@ final class MappingReferences {
                 JoinChainEmission.JoinNavSpec spec = nested.get(i);
                 chain(spec.chain(), spec.chainDb(), null, mainTable, true, i < ofProperties);
             }
-            // pass 3: a join-mediated ~filter's chain
+            // pass 3: a join-mediated ~filter's chain. That it starts at the set's table is legend-pure's rule
+            // alone (legend-engine compiles the probe j1): an edition's check, filterJoinFromItsTable
             if (rcm.filter() instanceof FilterMapping.JoinMediated jm && jm.joinType() == null) {
-                chain(jm.joins(), jm.sourceDb(), null, mainTable, true, true);
+                chain(jm.joins(), jm.sourceDb(), null, mainTable, true, false);
             }
             // the ~filter (applyFilter); a direct one's condition is translated with no join target
             if (rcm.filter() instanceof FilterMapping.Direct d && directDb != null) {

@@ -19,10 +19,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The compile route checks a mapping as legend-pure checks it (the normalizer on demand,
- * {@code docs/designs/2026-12-16-normalizer-on-demand.md}, amended 2026-12-18): names and structure, the record's
- * work on every route; the user's Pure typed (an M2M set's function); and no function written in the relational
- * language, typed when a query first reads its set, a refusal landing on its property.
+ * Lite's own compile check of a mapping, and what a query is told where no compile check ran (the normalizer on
+ * demand, {@code docs/designs/2026-12-16-normalizer-on-demand.md}, amended 2026-12-18, the compile check by
+ * edition): in lite's edition the check refuses what legend-pure refuses of a mapping's names and structure, and
+ * types every function, a relational set's among them; in legend-pure's and legend-engine's editions it checks as
+ * each of them does ({@code MappingCheckedByEditionTest}, the edge's, whose rows those editions are). In every
+ * edition a relational set is typed when a query first reads it, a refusal landing on its property.
  *
  * <p>The probes are the record's ({@code docs/records/normalizer-on-demand-2026-12-16/FOLLOW_PURE.md} and
  * {@code probes/three-compilers/}): one clean model and one mistake a copy, each run through legend-pure 5.99.0's own
@@ -30,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class MappingCheckedAsPureTest {
 
-    private static final String MODEL = """
+    static final String MODEL = """
             ###Pure
             Enum w::Kind { A, B }
             Class w::Person { name: String[1]; age: Integer[0..1]; born: StrictDate[0..1]; kind: w::Kind[0..1];
@@ -97,10 +99,11 @@ class MappingCheckedAsPureTest {
      * @param id          the probe's file in the record
      * @param mistake     what is wrong
      * @param pureRefuses whether legend-pure's compiler refuses the model
-     * @param liteRefusal what lite's compile route says, or null when it compiles the model
+     * @param liteRefusal what lite says of the mapping's names and structure, as legend-pure's edition's check
+     *                    says it, or null when that check compiles the model
      * @param swaps       the clean model's text and what replaces it, in pairs
      */
-    private record Probe(String id, String mistake, boolean pureRefuses,
+    record Probe(String id, String mistake, boolean pureRefuses,
             @com.legend.base.Nullable String liteRefusal, String... swaps) {
 
         String model() {
@@ -113,7 +116,7 @@ class MappingCheckedAsPureTest {
         }
     }
 
-    private static final List<Probe> PROBES = List.of(
+    static final List<Probe> PROBES = List.of(
             new Probe("n1_unknown_column", "a column the table does not have",
                     true, "Can't find column 'NAMEX'",
                     "name: [w::DB] PERSON.NAME,",
@@ -841,7 +844,7 @@ class MappingCheckedAsPureTest {
     /** Where lite compiles what legend-pure refuses, as it did before the amendment: the rest of legend-pure's
      *  structure rules, to be settled as fidelity (the plan's step 3), each answer that moves brought to the user. A
      *  probe leaves this list when lite refuses it. */
-    private static final Set<String> LOOSER_THAN_PURE = Set.of(
+    static final Set<String> LOOSER_THAN_PURE = Set.of(
             "r2_chain_wrong_target",
             "r5_enum_mapping_mixed_sources",
             "r7_target_set_wrong_class",
@@ -859,8 +862,25 @@ class MappingCheckedAsPureTest {
             "k1_routed_join_not_from_table",
             "d11_embedded_with_id_then_join_same_id");
 
+    /** What lite's edition's check refuses besides: the types of a relational mapping, which neither upstream
+     *  compiler checks (each compiles the probe). By probe, the typer's words. */
+    static final java.util.Map<String, String> LITES_TYPES = java.util.Map.of(
+            "t1_varchar_to_date", "property 'born' of 'w::Person': expected StrictDate, got String",
+            "t3_multiplicity", "property 'nicks' of 'w::Person' declares multiplicity",
+            "t6_formula_wrong_type", "property 'name' of 'w::Person': expected String, got Integer",
+            "t7_formula_unknown_fn", "unknown function 'noSuchFn'",
+            "t9_join_unknown_fn", "unknown function 'noSuchFn'",
+            "t10b_filter_unknown_fn", "unknown function 'noSuchFn'",
+            "r4_enum_mapping_other_enumeration", "property 'kind' of 'w::Person': expected w::Kind, got w::Other",
+            "r10_column_of_other_table", "relation has no column 'LEGAL'");
+
+    /** Lite's own compile check: its edition's. */
     private static List<String> compileRoute(String model) {
-        return Compiler.compileFailures(model, Edition.LITE).stream().map(e -> String.valueOf(e.getMessage())).toList();
+        return compileRoute(model, Edition.LITE);
+    }
+
+    static List<String> compileRoute(String model, Edition edition) {
+        return Compiler.compileFailures(model, edition).stream().map(e -> String.valueOf(e.getMessage())).toList();
     }
 
     @Test
@@ -869,38 +889,54 @@ class MappingCheckedAsPureTest {
         assertEquals(List.of(), compileRoute(MODEL));
     }
 
-    @Test
-    @DisplayName("each mistake: the compile route's verdict, and its words where it refuses")
-    void eachMistakeHasItsVerdict() {
+    /** The words {@code edition}'s check refuses {@code probe} in, or null where it compiles it: its names and
+     *  structure in legend-pure's and lite's, the types besides in lite's. */
+    static @com.legend.base.Nullable String expected(Probe probe, boolean types) {
+        return probe.liteRefusal() != null ? probe.liteRefusal() : types ? LITES_TYPES.get(probe.id()) : null;
+    }
+
+    /** Each probe {@code edition}'s check does not answer as {@code expected} says: none, where it does. */
+    static List<String> verdicts(Edition edition, java.util.function.Function<Probe, String> expected) {
         List<String> wrong = new ArrayList<>();
         for (Probe probe : PROBES) {
-            List<String> failures = compileRoute(probe.model());
-            if (probe.liteRefusal() == null) {
+            List<String> failures = compileRoute(probe.model(), edition);
+            String words = expected.apply(probe);
+            if (words == null) {
                 if (!failures.isEmpty()) {
                     wrong.add(probe.id() + " (" + probe.mistake() + ") should compile: " + failures);
                 }
-            } else if (failures.size() != 1 || !failures.get(0).contains(probe.liteRefusal())) {
-                wrong.add(probe.id() + " (" + probe.mistake() + ") should be refused with \"" + probe.liteRefusal()
-                        + "\": " + failures);
+            } else if (failures.size() != 1 || !failures.get(0).contains(words)) {
+                wrong.add(probe.id() + " (" + probe.mistake() + ") should be refused with \"" + words + "\": "
+                        + failures);
             }
         }
-        assertEquals(List.of(), wrong);
+        return wrong;
     }
 
     @Test
-    @DisplayName("the compile route's verdict is legend-pure's, but where lite is still looser, each by name")
-    void theVerdictIsLegendPures() {
-        Set<String> differs = new TreeSet<>();
-        for (Probe probe : PROBES) {
-            if (probe.pureRefuses() != (probe.liteRefusal() != null)) {
-                assertTrue(probe.pureRefuses(), probe.id() + ": lite refuses what legend-pure compiles");
-                differs.add(probe.id());
-            }
-        }
-        assertEquals(new TreeSet<>(LOOSER_THAN_PURE), differs);
+    @DisplayName("each mistake: lite's own check's verdict, and its words where it refuses")
+    void eachMistakeHasItsVerdict() {
+        assertEquals(List.of(), verdicts(Edition.LITE, probe -> expected(probe, true)));
     }
 
-    private static Probe probe(String id) {
+    @Test
+    @DisplayName("lite's check refuses what legend-pure refuses, but the named gaps, and the types besides")
+    void theVerdictIsLegendPuresAndTheTypesBesides() {
+        Set<String> looser = new TreeSet<>();
+        Set<String> stricter = new TreeSet<>();
+        for (Probe probe : PROBES) {
+            boolean lite = expected(probe, true) != null;
+            if (probe.pureRefuses() && !lite) {
+                looser.add(probe.id());
+            } else if (!probe.pureRefuses() && lite) {
+                stricter.add(probe.id());
+            }
+        }
+        assertEquals(new TreeSet<>(LOOSER_THAN_PURE), looser);
+        assertEquals(new TreeSet<>(LITES_TYPES.keySet()), stricter);
+    }
+
+    static Probe probe(String id) {
         return PROBES.stream().filter(p -> p.id().equals(id)).findFirst().orElseThrow();
     }
 
@@ -928,7 +964,9 @@ class MappingCheckedAsPureTest {
         };
         for (String[] c : cases) {
             String model = probe(c[0]).model();
-            assertEquals(List.of(), compileRoute(model), c[0]);
+            // lite's own check says so when it compiles the model; a query on a model no check compiled is told
+            // the same where it reads the property
+            assertTrue(compileRoute(model).get(0).contains(c[2]), c[0]);
             PureModelContext ctx = (PureModelContext) Compiler.compileModel(model);
             plan(ctx, "age: p|$p.age");
             String refusal = refusal(ctx, c[1]);
@@ -941,7 +979,7 @@ class MappingCheckedAsPureTest {
     void anUnknownFunctionIsRefusedAsNotSupportedAtFirstUse() {
         // in a formula: on its property
         String formula = probe("t7_formula_unknown_fn").model();
-        assertEquals(List.of(), compileRoute(formula));
+        assertTrue(compileRoute(formula).get(0).contains("unknown function 'noSuchFn'"));
         PureModelContext ctx = (PureModelContext) Compiler.compileModel(formula);
         plan(ctx, "age: p|$p.age");
         String refusal = refusal(ctx, "name: p|$p.name");
@@ -951,7 +989,7 @@ class MappingCheckedAsPureTest {
         // its filter when it is built -- every query on the set, the one that does not navigate the join included
         for (String id : List.of("t9_join_unknown_fn", "t10b_filter_unknown_fn")) {
             String model = probe(id).model();
-            assertEquals(List.of(), compileRoute(model), id);
+            assertTrue(compileRoute(model).get(0).contains("unknown function 'noSuchFn'"), id);
             PureModelContext built = (PureModelContext) Compiler.compileModel(model);
             refusal = refusal(built, "age: p|$p.age");
             assertTrue(refusal.contains("the class mapping 'w::Person' of w::M is not supported")
@@ -991,7 +1029,7 @@ class MappingCheckedAsPureTest {
             {unionOfTwo(twoJoins, "firm: [w::DB] @PersonFirm", "firm: [w::DB] @PersonFirm2"), "noSuchFn"},
         };
         for (String[] c : cases) {
-            assertEquals(List.of(), compileRoute(c[0]), c[1]);
+            assertTrue(String.join(" | ", compileRoute(c[0])).contains(c[1]), c[1]);
             PureModelContext ctx = (PureModelContext) Compiler.compileModel(c[0]);
             for (String columns : List.of("age: p|$p.age", "name: p|$p.name", "legal: p|$p.firm.legal")) {
                 String refusal = refusal(ctx, columns);
@@ -1011,7 +1049,7 @@ class MappingCheckedAsPureTest {
         };
         for (String[] c : cases) {
             String model = MODEL.replace("legal: [w::DB] FIRM.LEGAL", c[0]);
-            assertEquals(List.of(), compileRoute(model), c[0]);
+            assertEquals(1, compileRoute(model).size(), c[0]);
             PureModelContext ctx = (PureModelContext) Compiler.compileModel(model);
             plan(ctx, "age: p|$p.age");
             for (String query : List.of(
@@ -1028,7 +1066,7 @@ class MappingCheckedAsPureTest {
 
     /** A property of a class read out of one value through a Binding (legend-engine's transformer; legend-pure's
      *  grammar has no such line, so there is no verdict of its to follow). */
-    private static final String BINDING_MODEL = """
+    static final String BINDING_MODEL = """
             ###Pure
             Class b::Person { name: String[1]; profile: b::Profile[0..1]; }
             Class b::Profile { sector: String[0..1]; }
@@ -1075,7 +1113,10 @@ class MappingCheckedAsPureTest {
         // builds, a query that does not read the property answers, and one that reads it is refused
         for (String value : List.of("[b::DB] PERSON.PROFILE_JSON", "[b::DB] @PersonFirm | FIRM.PROFILE_JSON")) {
             String model = BINDING_MODEL.replace("[b::DB] PERSON.PROFILE_JSON\n", value + "\n");
-            assertEquals(List.of(), compileRoute(model), value);
+            // no shape error; lite's own check types the set and says what a query is told below
+            assertEquals(1, compileRoute(model).size(), value);
+            assertTrue(compileRoute(model).get(0).contains(
+                    "property 'profile' of 'b::Person': expected b::Profile, got String"), value);
             PureModelContext ctx = (PureModelContext) Compiler.compileModel(model);
             Compiler.query(ctx, "|b::Person.all()->project(~[name: p|$p.name])->from(b::M, b::RT)").plan("b::RT");
             // read through, and read whole (under an exists): the same words

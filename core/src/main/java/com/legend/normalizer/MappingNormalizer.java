@@ -321,7 +321,14 @@ public final class MappingNormalizer {
         }
 
         @Override
-        public Checked check() {
+        public Checked check(java.util.Set<com.legend.model.MappingCheck> checks) {
+            if (!checks.isEmpty()) {
+                ModelException structure = MappingValidation.structure(pp, model, checks);
+                if (structure != null) {
+                    return new Checked(List.of(), structure.element() != null ? structure
+                            : ModelException.attributed(structure, pp.qualifiedName()));
+                }
+            }
             MappingLedger ledger = new MappingLedger(MappingLedger.mappedInClosure(pp, resolved));
             List<FunctionDefinition> functions;
             try {

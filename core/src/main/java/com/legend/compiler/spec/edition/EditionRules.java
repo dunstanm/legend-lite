@@ -152,6 +152,32 @@ public final class EditionRules {
         };
     }
 
+    /** Lite's own compile check of a relational mapping: legend-pure's structure rules, and the types. */
+    private static final java.util.Set<com.legend.model.MappingCheck> LITES_MAPPING_CHECKS =
+            java.util.Collections.unmodifiableSet(java.util.EnumSet.allOf(com.legend.model.MappingCheck.class));
+
+    /** legend-pure's: its own structure rules, which its compiler makes and legend-engine's does not; it types no
+     *  relational mapping (legend-pure 5.99.0 over the record's 87 mappings,
+     *  docs/records/normalizer-on-demand-2026-12-16/FOLLOW_PURE.md). */
+    private static final java.util.Set<com.legend.model.MappingCheck> PURES_MAPPING_CHECKS =
+            java.util.Collections.unmodifiableSet(java.util.EnumSet.complementOf(
+                    java.util.EnumSet.of(com.legend.model.MappingCheck.RELATIONAL_TYPES)));
+
+    /** THE CHECKS OF A RELATIONAL MAPPING A COMPILE CHECK OF {@code edition}'s CODE MAKES, beyond the names and the
+     *  structure checked where the model is built (the normalizer on demand, amended 2026-12-18; the user that day:
+     *  "Agreed on all, including lite query time refusal in engine mode"; register
+     *  {@code relational-mapping-type-at-compile}): lite's every one; legend-pure's its structure rules;
+     *  legend-engine's none (legend-engine 4.145.0 compiles each of the 19 mappings legend-pure refuses by them).
+     *  What an edition does not check is refused when a query first reads it. The three lists are written here, the
+     *  one place an edition's difference is: no row of the edge's, so no call into a hook. */
+    public static java.util.Set<com.legend.model.MappingCheck> mappingChecks(Edition edition) {
+        return switch (edition) {
+            case LITE -> LITES_MAPPING_CHECKS;
+            case PURE -> PURES_MAPPING_CHECKS;
+            case ENGINE -> java.util.Set.of();
+        };
+    }
+
     /** The format a test-data generator written in {@code edition}'s code writes a timestamp in (C13, the one-edition
      *  program's L7, 2026-12-03): lite's the product's text of a date-time, the other editions' as their rows say. */
     public static java.util.List<com.legend.sql.DateFmt> generatedTimestampText(Edition edition) {

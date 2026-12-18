@@ -1022,14 +1022,29 @@ public final class Compiler {
         // graph's other version at a boot name is the graph's, typed here;
         // Phase 3b item 1b — by name, every version at those names was skipped)
         java.util.Set<com.legend.model.FunctionId> bootIds = boot().functionsById().keySet();
-        // the model's own bodies, and its mappings checked as legend-pure checks them (the normalizer on demand, the
-        // design's amendment of 2026-12-18): no mapping expanded; the functions of the sets and associations written
-        // in the user's Pure (MappingExpansion.check: an M2M set, a relation-function set, an association joined over
-        // Pure), typed as functions no index holds; and no function written in the relational language, whose names
-        // and structure are the record's and whose types are checked when a query first reads its set. Every failure
-        // in name order, a mapping's functions among the model's, as when every mapping's functions were typed; a
-        // mapping's own failure (writing its functions raised a model error) at its mapping's name
-        java.util.Set<String> fqns = ctx.declaredFunctionFqns();
+        // the model's own bodies, and its mappings checked as the edition of the check checks them (the normalizer
+        // on demand, the design's amendment of 2026-12-18, the compile check by edition): the type-checker's
+        // mappingChecks. In legend-pure's and legend-engine's edition no mapping is expanded: the functions of the
+        // sets and associations written in the user's Pure (MappingExpansion.check: an M2M set, a relation-function
+        // set, an association joined over Pure) are typed as functions no index holds, and no function written in
+        // the relational language, whose names and structure are the record's and whose types are checked when a
+        // query first reads its set. In lite's own edition every mapping expands and every function is typed, a
+        // relational set's among them, as before the amendment. Every failure in name order, a mapping's functions
+        // among the model's; a mapping's own failure at its mapping's name
+        java.util.Set<com.legend.model.MappingCheck> checks = specs.mappingChecks();
+        boolean typesRelationalSets = checks.contains(com.legend.model.MappingCheck.RELATIONAL_TYPES);
+        java.util.Set<String> expanded = null;
+        while (typesRelationalSets && expanded == null) {
+            try {
+                expanded = ctx.functionFqns();
+            } catch (com.legend.error.LegendCompileException expansion) {
+                // by its mapping, where the expansion placed it; one with none under a key of its own, so a second
+                // never replaces the first
+                walls.put(expansion.element() != null ? expansion.element()
+                        : "<a mapping's expansion " + (walls.size() + 1) + ">", expansion);
+            }
+        }
+        java.util.Set<String> fqns = expanded != null ? expanded : ctx.declaredFunctionFqns();
         java.util.Map<String, com.legend.model.FunctionDefinition> written = new java.util.HashMap<>();
         java.util.Map<String, RuntimeException> mappingFailures = new java.util.HashMap<>();
         ctx.index().ifPresent(index -> {
@@ -1038,13 +1053,27 @@ public final class Compiler {
                 if (bootFqns().contains(record.mappingFqn())) {
                     continue;
                 }
-                com.legend.model.MappingExpansion.Checked checked = record.check();
-                checked.functions().forEach(f -> written.putIfAbsent(f.qualifiedName(), f));
+                com.legend.model.MappingExpansion.Checked checked = record.check(checks);
+                // where every mapping is expanded, its functions are the index's, typed as the model's
+                if (!typesRelationalSets) {
+                    checked.functions().forEach(f -> written.putIfAbsent(f.qualifiedName(), f));
+                }
                 if (checked.failure() != null) {
                     mappingFailures.put(record.mappingFqn(), checked.failure());
                 }
             }
         });
+        // a mapping whose structure the check refused is refused once, at its name: its functions are not typed
+        // besides (the same line would be refused again, in the typer's words)
+        java.util.Set<String> ofRefusedMappings = new java.util.HashSet<>();
+        if (typesRelationalSets && !mappingFailures.isEmpty()) {
+            ctx.index().ifPresent(index -> index.functions().forEach(f -> {
+                if (f instanceof com.legend.model.FunctionDefinition fd && fd.synthesizedFrom() != null
+                        && mappingFailures.containsKey(fd.synthesizedFrom().ownerFqn())) {
+                    ofRefusedMappings.add(fd.qualifiedName());
+                }
+            }));
+        }
         java.util.TreeSet<String> ordered = new java.util.TreeSet<>(fqns);
         ordered.addAll(written.keySet());
         ordered.addAll(mappingFailures.keySet());
@@ -1052,6 +1081,9 @@ public final class Compiler {
             RuntimeException mappingFailure = mappingFailures.get(fqn);
             if (mappingFailure != null) {
                 walls.put(fqn, mappingFailure);
+            }
+            if (ofRefusedMappings.contains(fqn)) {
+                continue;
             }
             // a mapping's function: its signature typed here (never indexed); else the model's overloads
             com.legend.model.FunctionDefinition mappingFunction = written.get(fqn);
@@ -1074,7 +1106,16 @@ public final class Compiler {
                     continue;
                 }
                 try {
-                    specs.compile(tf);
+                    com.legend.compiler.spec.CompiledFunction compiled = specs.compile(tf);
+                    // a relational set's function holds what the typer refuses of a property where a query would
+                    // read it (TypedRefusal): the check that types the set reports the first, as the typer raised it
+                    if (typesRelationalSets) {
+                        java.util.List<com.legend.compiler.spec.typed.TypedRefusal> refused =
+                                com.legend.compiler.spec.typed.TypedRefusal.in(compiled.body());
+                        if (!refused.isEmpty()) {
+                            walls.put(tf.id().qualified(), refused.get(0).error());
+                        }
+                    }
                 } catch (RuntimeException e) {
                     walls.put(tf.id().qualified(), e);
                 }

@@ -465,7 +465,8 @@ class RefusalInvariantTest {
                 }
                 String cell = shape.name() + " / " + broken.name();
                 String model = model(shape, broken);
-                assertEquals(List.of(), failures(model), cell + ": the compile route");
+                // lite's own compile check types the set and refuses it; the grid is of a model no check compiled
+                assertTrue(!failures(model).isEmpty(), cell + ": lite's own compile check");
                 // each query alone on a model just built, and all of them on one model in both orders
                 PureModelContext forward = build(model);
                 Map<Query, Outcome> inOrder = new LinkedHashMap<>();
