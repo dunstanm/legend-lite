@@ -214,14 +214,17 @@ numbering ("6g", "7a-c") that does **not** map to this list or to
 > code (`TypedElement.java:11`, `Type.java:16` cite "core/README invariant 11").
 > The two lists are separate. Do not merge or renumber either.
 
-## Amended 2026-11-16: invariant 3 for a runtime whose requests are not SQL text (Deephaven)
+## Amended 2026-11-16, and again 2026-12-18: invariant 3 for a runtime whose statements are not SQL text (Deephaven)
 
 The user's ruling of 2026-11-16 (`docs/TENET_CHARTER.md` A3; `docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md`, on the Deephaven
 branch until it lands), carried by the Deephaven branch (`claude/deephaven-3-browser`; in `AGENTS.md`'s invariant 3
-there until main's terse rewrite of 2026-12-10, moved to this file on the branch the same day) and brought to `main`
-on 2026-12-18 with the tab's session, the first such runtime here (phase 2 of
-`docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`): **every request a runtime sends is one the plan declares; the runtime
-chooses only when** (a table's drop; its rows fetched once, or followed live from the landing's phase 3). Its
-session's ids are written into the places the plan lists, as a `?` is bound; it is given no planner, encodes no
-request and reads no type to plan with (`DeephavenRequests`, on the branch until 2026-12-18 `DeephavenSteps`;
-witnessed byte for byte by `engine-client/test/deephaven-session.test.ts`).
+there until main's terse rewrite of 2026-12-10, moved to this file on the branch the same day): **every request a
+runtime sends is one the plan declares; the runtime chooses only when.** Amended by the user on 2026-12-18 ("Yes write
+the amendment and then implement it": `docs/designs/2026-12-17-deephaven-statement-request.md`, its amendment) and
+brought to `main` that day with the tab's session, the first such runtime here (phase 2 of
+`docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`): **a runtime sends only the plan's statements; its driver sends its
+protocol's own messages (sign in, keep alive, read, release, close), which decide no answer.** A statement's request is
+sent as the planner wrote it, its session's ids written into the places the plan lists, as a `?` is bound; the driver
+chooses only when (a table's release; its rows fetched once, or followed live from the landing's phase 3); it is given
+no planner, encodes no statement and reads no type to plan with (`DeephavenRequests`, on the branch until 2026-12-18
+`DeephavenSteps`; witnessed byte for byte by `engine-client/test/deephaven-session.test.ts`).

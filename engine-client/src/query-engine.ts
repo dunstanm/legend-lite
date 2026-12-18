@@ -126,8 +126,8 @@ export function typedByPlan(raw: RawTable, plan: Plan): ResultTable {
 
 /**
  * `plan`'s statement as an engine that sends text sends it. A plan that carries a request is REFUSED by name: its
- * statement is sent as that request, by a session of the database that reads it (plan-request.ts: Deephaven's), and its
- * text is the readable form, no SQL -- never sent in the request's place
+ * statement is sent as that request, by a session of the database that reads it (relation-type.ts `Plan.request`:
+ * Deephaven's, deephaven.ts), and its text is the readable form, no SQL -- never sent in the request's place
  * (docs/designs/2026-12-17-deephaven-statement-request.md; 2026-12-18, the landing's browser unit).
  */
 export function sentAsText(plan: Plan): PlannedSql {

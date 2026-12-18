@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class VerdictBatchSplitRungTest {
 
     private static final ExecutionPlan.Target ON = new ExecutionPlan.Target(
-            new ExecutionPlan.Database.Platform(com.legend.planner.ConnectionPlans.type(Databases.PLATFORM), null), List.of(), List.of(), null, null, null, null);
+            new ExecutionPlan.Database.Platform(com.legend.planner.ConnectionPlans.type(Databases.PLATFORM), null), List.of(), List.of(), null, null, null);
 
     private static final OutputCol V = new OutputCol("v", SqlType.Scalar.INTEGER, false);
 

@@ -8,8 +8,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * THE MESSAGES lite writes to a Deephaven server and reads back (docs/DEEPHAVEN_PLAN_2026_10_22.md DH11): each one's
- * fields, as Deephaven's protocol numbers and types them, and nothing lite does not write or read. A protocol's
+ * THE MESSAGES the planner writes for a Deephaven server (docs/DEEPHAVEN_PLAN_2026_10_22.md DH11): each one's fields,
+ * as Deephaven's protocol numbers and types them, and nothing the planner does not write. A session's own messages and
+ * the server's answers are the tab's session's, held to the same definitions by the tests (ProtoRead.SESSION). A protocol's
  * facts, not Deephaven code: {@code DeephavenMessagesTest} checks every row against the {@code .proto} definitions
  * of the pinned server, so a number or a type held wrong (the measured case: a table reference's offset is a zigzag
  * {@code sint32}) fails a test, not a request. A message is named as its definition nests it
@@ -254,20 +255,7 @@ public final class DeephavenMessages {
                     f("resultId", 1, Kind.MESSAGE, "Ticket", Card.SINGLE),
                     f("sourceId", 2, Kind.MESSAGE, "TableReference", Card.SINGLE),
                     f("firstPositionInclusive", 3, Kind.SINT64, null, Card.SINGLE),
-                    f("lastPositionExclusive", 4, Kind.SINT64, null, Card.SINGLE)),
-            m("ExportedTableCreationResponse",
-                    f("resultId", 1, Kind.MESSAGE, "TableReference", Card.SINGLE),
-                    f("success", 2, Kind.BOOL, null, Card.SINGLE),
-                    f("errorInfo", 3, Kind.STRING, null, Card.SINGLE),
-                    // the made table's columns, Arrow's schema message (DH16: checked against the store's declaration)
-                    f("schemaHeader", 4, Kind.BYTES, null, Card.SINGLE),
-                    f("isStatic", 5, Kind.BOOL, null, Card.SINGLE),
-                    f("size", 6, Kind.SINT64, null, Card.SINGLE)),
-            m("PublishRequest",
-                    f("sourceId", 1, Kind.MESSAGE, "Ticket", Card.SINGLE),
-                    f("resultId", 2, Kind.MESSAGE, "Ticket", Card.SINGLE)),
-            m("ReleaseRequest",
-                    f("id", 1, Kind.MESSAGE, "Ticket", Card.SINGLE))));
+                    f("lastPositionExclusive", 4, Kind.SINT64, null, Card.SINGLE))));
 
     private static final Map<String, Map<String, Integer>> ENUMS = enumIndex(
             e("SortDescriptor.SortDirection", "UNKNOWN", 0, "DESCENDING", -1, "ASCENDING", 1, "REVERSE", 2),
@@ -276,11 +264,11 @@ public final class DeephavenMessages {
             e("NaturalJoinTablesRequest.JoinType", "JOIN_TYPE_NOT_SPECIFIED", 0, "ERROR_ON_DUPLICATE", 1,
                     "FIRST_MATCH", 2, "LAST_MATCH", 3, "EXACTLY_ONE_MATCH", 4));
 
-    /** The message {@code name}; one lite does not write or read is refused by name. */
+    /** The message {@code name}; one lite does not write is refused by name. */
     public static Message message(String name) {
         Message m = MESSAGES.get(name);
         if (m == null) {
-            throw new IllegalArgumentException("Deephaven message '" + name + "' is not one lite writes or reads");
+            throw new IllegalArgumentException("Deephaven message '" + name + "' is not one lite writes");
         }
         return m;
     }
@@ -302,20 +290,6 @@ public final class DeephavenMessages {
                     + values.keySet() + ")");
         }
         return n;
-    }
-
-    /** The name of {@code number} in the enum {@code type}; a number the enum does not have is refused by name. */
-    public static String enumName(String type, int number) {
-        Map<String, Integer> values = ENUMS.get(type);
-        if (values == null) {
-            throw new IllegalArgumentException("Deephaven enum '" + type + "' is not one lite reads");
-        }
-        for (Map.Entry<String, Integer> v : values.entrySet()) {
-            if (v.getValue() == number) {
-                return v.getKey();
-            }
-        }
-        throw new IllegalArgumentException("Deephaven enum " + type + " has no value numbered " + number);
     }
 
     /** Every enum's values by name, in the table's order (for the definitions check). */
