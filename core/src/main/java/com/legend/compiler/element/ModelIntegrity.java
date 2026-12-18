@@ -602,9 +602,9 @@ final class ModelIntegrity {
      * A filter's condition is a condition: a comparison, a logical operation, a null test or a function call, never a
      * bare column or literal. Every filter a database declares, whether a mapping reads it or not, as both upstreams
      * refuse one (legend-pure's parser wants an operator after a column or a literal; legend-engine's compiler casts
-     * the condition to an operation and fails). The compile route types no condition written in the relational
-     * language (the normalizer on demand, the design's amendment of 2026-12-18): until then typing a set's function
-     * found a filter the set read that was not Boolean, and one no set read compiled. A function's result is not
+     * the condition to an operation and fails). An upstream edition's compile route types no condition written in the
+     * relational language (the normalizer on demand, the design's amendment of 2026-12-18): until then typing a
+     * set's function found a filter the set read that was not Boolean, and one no set read compiled. A function's result is not
      * looked at, as neither upstream looks: a filter calling one that is not Boolean is refused where a query reads
      * its set.
      */

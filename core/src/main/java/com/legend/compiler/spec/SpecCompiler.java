@@ -47,6 +47,9 @@ public final class SpecCompiler {
      * {@link #compileReachable}, which is why no cycle guard is needed.
      */
     private final Map<TypedFunction, CompiledFunction> memo = new IdentityHashMap<>();
+    /** The functions whose body holds a property the typer refused ({@link #refusals}). */
+    private final java.util.Set<TypedFunction> refusing =
+            java.util.Collections.newSetFromMap(new IdentityHashMap<>());
 
     private final ModelContext ctx;
 
@@ -123,6 +126,7 @@ public final class SpecCompiler {
                     + fn.qualifiedName() + "': " + wall);
         }
         CompiledFunction cf;
+        int refusedBefore = typer.refusedProperties();
         try {
             cf = check(fn);   // flat: check() never re-enters compile()
         } catch (TypeInferenceException e) {
@@ -156,14 +160,33 @@ public final class SpecCompiler {
         // error, raised here, once its body is typed whole -- never where the comparison is typed
         CrossTypeComparisons.refuse(cf.body());
         // a set function's refused properties (typed.TypedRefusal, left where they are, at use): each error in the
-        // function's frame, the words its whole body's error had
-        List<TypedSpec> framed = TypedRefusal.reframed(cf.body(), e -> e instanceof TypeInferenceException tie
-                ? new TypeInferenceException(frameOf(fn), tie) : e);
-        if (framed != cf.body()) {
-            cf = new CompiledFunction(fn, framed);
+        // function's frame, the words its whole body's error had. A body is walked for them only where the typer
+        // refused one while it was typed (every function's was walked, on every route, until the timings of
+        // 2026-12-18)
+        if (typer.refusedProperties() != refusedBefore) {
+            List<TypedSpec> framed = TypedRefusal.reframed(cf.body(), e -> e instanceof TypeInferenceException tie
+                    ? new TypeInferenceException(frameOf(fn), tie) : e);
+            if (framed != cf.body()) {
+                cf = new CompiledFunction(fn, framed);
+                refusing.add(fn);
+            }
         }
         memo.put(fn, cf);
         return cf;
+    }
+
+    /** Whether {@code fn} is a relational set's function: the one body the typer leaves a refused property in
+     *  ({@link Env#withSetFunction}, {@code NewChecker}). */
+    private static boolean relationalSetFunction(TypedFunction fn) {
+        return fn.qualifiedName().contains("$class$")
+                && fn.definition() instanceof com.legend.model.FunctionDefinition set && set.synthesizedFrom() != null
+                && set.synthesizedFrom().relationalLanguage();
+    }
+
+    /** The properties the typer refused in {@code compiled}, a relational set's function this compiler compiled,
+     *  in order ({@link TypedRefusal}); none in a function that holds none, which is not walked. */
+    public List<TypedRefusal> refusals(CompiledFunction compiled) {
+        return refusing.contains(compiled.signature()) ? TypedRefusal.in(compiled.body()) : List.of();
     }
 
     /** Where a body's error is: its function -- or, for a property's default and a function's condition, what was
@@ -266,11 +289,11 @@ public final class SpecCompiler {
         // generated-FQN convention; '$' cannot appear in user pure
         // identifiers) constructs partial instances by design
         if (fn.qualifiedName().contains("$class$")) {
-            // a relational set's function is typed when a query first reads its set, never on the compile route: a
-            // property's value the typer refuses stands in its place, refused where a query reads that property
-            // (typed.TypedRefusal). An M2M set's is the user's Pure, typed on the compile route and refused whole
-            scope = fn.definition() instanceof com.legend.model.FunctionDefinition set && set.synthesizedFrom() != null
-                    && set.synthesizedFrom().relationalLanguage() ? scope.withSetFunction() : scope.withLenientNew();
+            // a relational set's function is typed when a query first reads its set (and on the compile route in
+            // lite's edition): a property's value the typer refuses stands in its place, refused where a query
+            // reads that property (typed.TypedRefusal). An M2M set's is the user's Pure, typed on every edition's
+            // compile route and refused whole
+            scope = relationalSetFunction(fn) ? scope.withSetFunction() : scope.withLenientNew();
         }
         // a property's default value: legend-pure checks a default's type and multiplicity alone (PropertyValidator),
         // never its new instances' required properties (NewValidator), and the engine checks none -- the engine's own

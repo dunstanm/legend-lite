@@ -249,10 +249,11 @@ final class MappingReferences {
      * validator checks a set ({@code RelationalInstanceSetImplementationValidator.validatePropertyMappings}, in its
      * order): a property mapped twice ({@link #once}); an enumeration property with no enumeration mapping; an
      * embedded mapping on a property that is not of a class; a data type mapped to a bare join; a class mapped to
-     * anything but a join, or to a join and a value after it. The compile route types no relational set (the
-     * design's amendment of 2026-12-18), so these are found here, by the mapping's shape, as legend-pure finds them;
+     * anything but a join, or to a join and a value after it. An upstream edition's compile check types no
+     * relational set (the design's amendment of 2026-12-18, the compile check by edition), so these are found here,
+     * by the mapping's shape, as legend-pure finds them, each where {@code checks} holds its rule;
      * legend-engine raises the class and data-type shapes as warnings, compiles a property mapped twice, and refuses
-     * the embedded one. A local property declares its own type and has no rule; a property the class lacks is
+     * the embedded one, which every edition refuses. A local property declares its own type and has no rule; a property the class lacks is
      * refused by its name, elsewhere; a property declared {@code Any} or of the enumeration metaclass is no class a
      * mapping maps; a value read through a Binding ({@link PropertyMapping#binding()}, legend-engine's alone) is its
      * property's instance, so a class needs no join there. {@code within}: the set or embedded mapping {@code pms}

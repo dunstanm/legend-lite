@@ -1072,10 +1072,9 @@ public final class Compiler {
                     continue;
                 }
                 com.legend.model.MappingExpansion.Checked checked = record.check(checks);
-                // where every mapping is expanded, its functions are the index's, typed as the model's
-                if (!typesRelationalSets) {
-                    checked.functions().forEach(f -> written.putIfAbsent(f.qualifiedName(), f));
-                }
+                // where every mapping is expanded its functions are the index's, typed as the model's, and the
+                // check hands out none
+                checked.functions().forEach(f -> written.putIfAbsent(f.qualifiedName(), f));
                 if (checked.failure() != null) {
                     mappingFailures.put(record.mappingFqn(), checked.failure());
                 }
@@ -1129,7 +1128,7 @@ public final class Compiler {
                     // read it (TypedRefusal): the check that types the set reports the first, as the typer raised it
                     if (typesRelationalSets) {
                         java.util.List<com.legend.compiler.spec.typed.TypedRefusal> refused =
-                                com.legend.compiler.spec.typed.TypedRefusal.in(compiled.body());
+                                specs.refusals(compiled);
                         if (!refused.isEmpty()) {
                             walls.put(tf.id().qualified(), refused.get(0).error());
                         }

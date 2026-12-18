@@ -165,6 +165,7 @@ final class NewChecker {
                 }
                 value = new com.legend.compiler.spec.typed.TypedRefusal(name, ni.className(), refused,
                         new ExprType(prop.type(), prop.multiplicity()));
+                t.propertyRefused();
             }
             properties.put(name, value);
         });

@@ -329,6 +329,11 @@ public final class MappingNormalizer {
                             : ModelException.attributed(structure, pp.qualifiedName()));
                 }
             }
+            // an edition that types every relational set expands every mapping and types its every function, the
+            // user's Pure among them: the check answers the mapping's structure alone, and writes no function twice
+            if (checks.contains(com.legend.model.MappingCheck.RELATIONAL_TYPES)) {
+                return new Checked(List.of(), null);
+            }
             MappingLedger ledger = new MappingLedger(MappingLedger.mappedInClosure(pp, resolved));
             List<FunctionDefinition> functions;
             try {
@@ -2160,14 +2165,13 @@ public final class MappingNormalizer {
         seedAliasScope(tableScope, p, rowBind, mainTable);
 
         Map<String, KeyExpression> fields = new LinkedHashMap<>();
-        Set<String> valued = new HashSet<>();
         for (PropertyMapping pm : rcm.propertyMappings()) {
             if (p.droppedRoutedProps.contains(pm.propertyName())) {
                 continue;   // dropped route: no binding (loud at demand)
             }
             CtorField cf = translatePmToField(pm, rowBind, tableScope, mainTable, p,
                     rcm.className(), md, model, !rcm.groupBy().isEmpty());
-            putField(fields, valued, pm, cf, rcm.className(), md, model);
+            putField(fields, rcm.propertyMappings(), pm, cf, rcm.className(), md, model);
         }
         return new RelationalParts(p.expr, rowBind, fields);
     }
@@ -2180,27 +2184,39 @@ public final class MappingNormalizer {
      * ("DataType properties must have exactly one mapping per set", {@code core/pure/router/store/builder.pure}),
      * and legend-pure the mapping ({@code MappingCheck.PROPERTY_MAPPED_ONCE}, where an edition's compile check holds
      * it). Until 2026-12-18 the last line answered. A property that takes many values would hold both, which
-     * neither upstream reads: its set is refused as not supported. {@code valued}: the properties a value line has
-     * given a field, in this constructor.
+     * neither upstream reads: its set is refused as not supported. {@code lines}: the constructor's lines, read
+     * again only where a field is named a second time.
      */
-    private static void putField(Map<String, KeyExpression> fields, Set<String> valued, PropertyMapping pm,
+    private static void putField(Map<String, KeyExpression> fields, List<PropertyMapping> lines, PropertyMapping pm,
             CtorField cf, String ownerClassFqn, ResolvedMapping md, ModelBuilder model) {
-        KeyExpression key = new KeyExpression(cf.value(), false, cf.isLocal());
-        KeyExpression first = fields.get(cf.name());
-        if (MappingReferences.valueLine(pm) && !valued.add(cf.name()) && first != null) {
-            ClassDefinition owner = MissProbe.knownMiss(model.knowledge().hierarchyClass(ownerClassFqn));
-            ClassDefinition.PropertyDefinition prop = owner == null ? null
-                    : model.knowledge().propertyDef(owner, cf.name());
-            Integer upper = prop != null && prop.multiplicity() instanceof Multiplicity.Concrete c
-                    ? c.upperBound() : null;
-            if (upper == null || upper > 1) {
-                throw new NotImplementedException("property '" + cf.name() + "' of '" + ownerClassFqn
-                        + "' has two mappings in its set and takes many values: two mappings of such a property"
-                        + " are not supported; mapping=" + md.qualifiedName());
-            }
-            key = new KeyExpression(bothValues(first.value(), cf.value()), false, false);
+        KeyExpression first = fields.put(cf.name(), new KeyExpression(cf.value(), false, cf.isLocal()));
+        if (first == null || !MappingReferences.valueLine(pm) || !valuedBefore(lines, pm)) {
+            return;
         }
-        fields.put(cf.name(), key);
+        ClassDefinition owner = MissProbe.knownMiss(model.knowledge().hierarchyClass(ownerClassFqn));
+        ClassDefinition.PropertyDefinition prop = owner == null ? null
+                : model.knowledge().propertyDef(owner, cf.name());
+        Integer upper = prop != null && prop.multiplicity() instanceof Multiplicity.Concrete c
+                ? c.upperBound() : null;
+        if (upper == null || upper > 1) {
+            throw new NotImplementedException("property '" + cf.name() + "' of '" + ownerClassFqn
+                    + "' has two mappings in its set and takes many values: two mappings of such a property"
+                    + " are not supported; mapping=" + md.qualifiedName());
+        }
+        fields.put(cf.name(), new KeyExpression(bothValues(first.value(), cf.value()), false, false));
+    }
+
+    /** Whether a value line before {@code pm}, among {@code lines}, maps {@code pm}'s property. */
+    private static boolean valuedBefore(List<PropertyMapping> lines, PropertyMapping pm) {
+        for (PropertyMapping line : lines) {
+            if (line == pm) {
+                return false;
+            }
+            if (MappingReferences.valueLine(line) && line.propertyName().equals(pm.propertyName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The values of a property's two value lines, each one value: two values, which a property that takes one
@@ -2475,7 +2491,6 @@ public final class MappingNormalizer {
                     MappingReferences.embeddedNonClass(propName, ownerClassFqn, md.qualifiedName()));
         }
         Map<String, KeyExpression> fields = new LinkedHashMap<>();
-        Set<String> valued = new HashSet<>();
         for (PropertyMapping sub : subPms) {
             // Join sub-PMs read the slot Pass 1 hoisted into the TOP
             // pipeline (the embedded instance shares the owner's row) —
@@ -2492,7 +2507,7 @@ public final class MappingNormalizer {
             }
             CtorField cf = translatePmToField(sub, rowBind, tableScope,
                     defaultTable, pipeline, innerFqn, md, model, false);
-            putField(fields, valued, sub, cf, innerFqn, md, model);
+            putField(fields, subPms, sub, cf, innerFqn, md, model);
         }
         return buildNewInstanceToOne(innerFqn, fields, model);
     }

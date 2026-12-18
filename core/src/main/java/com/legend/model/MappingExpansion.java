@@ -59,7 +59,9 @@ public interface MappingExpansion {
      *
      * <p>{@code checks}: the structure rules the edition of the check holds beyond the record's
      * ({@link MappingCheck}: legend-pure's, which legend-engine does not make), run here over the mapping as it is
-     * written; the first refusal is the check's failure, and no function is then typed.
+     * written; the first refusal is the check's failure, and no function is then typed. Where they hold
+     * {@link MappingCheck#RELATIONAL_TYPES} the caller expands the mapping and types its every function, so the
+     * check answers its structure alone and hands out no function.
      */
     Checked check(java.util.Set<MappingCheck> checks);
 
