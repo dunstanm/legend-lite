@@ -4,19 +4,25 @@
 package com.legend.planner;
 
 import com.legend.Compiler;
+import com.legend.sql.dialect.DeephavenLoad;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A DEPLOYMENT, CHECKED (docs/DEPLOYMENT_DESIGN_2026_11_14.md §8 and §9, step 1 and step 5; its grammar and JSON:
- * {@code parser.LakehouseDeploymentTest}): its checks, each refused by name, and what a live target keeps of each
- * dataset. The live target is a tab's own DuckDB, landing from the world simulated in it; a server whose tables a plan
- * makes at its start is phase 4 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, and its tests come with it.
+ * A DEPLOYMENT, CHECKED AND RENDERED (docs/DEPLOYMENT_DESIGN_2026_11_14.md §8 and §9, steps 1, 3 and 5; its grammar
+ * and JSON: {@code parser.LakehouseDeploymentTest}): its checks, each refused by name, on its two kinds of live target.
+ * A tab's own DuckDB lands from the world simulated in it, keeping what its deployment says of each dataset. A
+ * Deephaven server lands by its plan -- data for lite's fixed loader, never code: each landing table its topic and
+ * the brokers its source binds, or its delivered file at its drop location; its columns with the Java types a
+ * Deephaven column holds them as; and what it keeps (an appended table its latest rows or all of them; a milestoned
+ * table its current version a key, its milestoning columns named, its delete indicator's values) -- and a runtime that
+ * connects to it is told every table its deployments land there.
  */
 class DeploymentPlannerTest {
 
@@ -62,6 +68,13 @@ class DeploymentPlannerTest {
             )
 
             ###Connection
+            RelationalDatabaseConnection t::Server
+            {
+              store: t::DB;
+              type: Deephaven;
+              specification: Deephaven { host: 'localhost'; port: 10000; useTls: false; };
+              auth: PreSharedKey { keyVaultReference: 'dh.psk'; };
+            }
             RelationalDatabaseConnection t::InTab
             {
               store: t::DB;
@@ -109,6 +122,9 @@ class DeploymentPlannerTest {
         assertTrue(assertThrows(IllegalArgumentException.class, () -> DeploymentPlanner.keptRows(ctx,
                 "t::InTabDeployment", ctx.findIngest("t::Books").orElseThrow(), "BOOKS")).getMessage()
                 .contains("lands no dataset BOOKS of t::Books"));
+        // a Deephaven server's plan is not the tab's road
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> DeploymentPlanner.deephaven(ctx,
+                "t::InTabDeployment")).getMessage().contains("lands by its ingests' plans"));
     }
 
     /** A data product over the stores: its model group's mapping maps classes onto QUOTES and NEWS; its access point
@@ -256,5 +272,183 @@ class DeploymentPlannerTest {
                 "lands by Snapshot on a schedule, which a live target does not land yet");
         assertThrows(IllegalArgumentException.class, () -> DeploymentPlanner.validate(Compiler.compileModel(STORES),
                 "t::Missing"));
+    }
+
+    // ---- a Deephaven server: its plan for lite's loader, and what a runtime that connects to it must find there
+
+    private static final String ON_DEEPHAVEN = """
+            ###Lakehouse
+            Deployment t::OnDeephaven
+            {
+              deploys: [ t::Feed, t::Books, t::News ];
+              sources: [ t::Brokers: [ t::Topics ] ];
+              live: t::Server keep [ appended: LastRows(500), milestoned: current, NEWS: all ];
+            }
+            """;
+
+    private static DeephavenLoad.Plan plan(String deployment) {
+        return DeploymentPlanner.deephaven(Compiler.compileModel(STORES + deployment), "t::OnDeephaven");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> table(Map<String, Object> plan, String name) {
+        for (Object t : (List<Object>) plan.get("tables")) {
+            if (((Map<String, Object>) t).get("name").equals(name)) {
+                return (Map<String, Object>) t;
+            }
+        }
+        throw new AssertionError("no table " + name + " in " + plan);
+    }
+
+    @Test
+    void eachLandingTableIsDataForTheLoader() {
+        Map<String, Object> data = plan(ON_DEEPHAVEN).data();
+        assertEquals("legend.deephaven.load", data.get("kind"));
+        assertEquals(DeephavenLoad.VERSION, data.get("version"));
+        assertEquals("t::OnDeephaven", data.get("deployment"));
+        assertEquals(Map.of("name", "TRADES", "source", Map.of("kind", "topic", "topic", "tp.trades.v1",
+                "brokers", "127.0.0.1:19092"), "format", "JSON",
+                "columns", List.of(Map.of("name", "ID", "type", "java.lang.String"),
+                        Map.of("name", "AT", "type", "java.time.Instant"), Map.of("name", "PX", "type", "double"),
+                        Map.of("name", "DAY", "type", "java.time.LocalDate")),
+                "keep", Map.of("kind", "rows", "rows", 500L)), table(data, "TRADES"));
+        // a milestoned dataset: its current version a key, its milestoning columns named, the delete indicator's values
+        Map<String, Object> milestones = Map.of("digest", "LAKE_DIGEST", "batchIn", "LAKE_IN_ID",
+                "batchOut", "LAKE_OUT_ID", "openBatch", 999_999_999L, "partitionPrefix", 1_000_000_000_000L);
+        Map<String, Object> quotes = table(data, "QUOTES");
+        assertEquals(List.of(Map.of("name", "SYM", "type", "java.lang.String"), Map.of("name", "BID", "type", "double")),
+                quotes.get("columns"), "the record's columns alone");
+        assertEquals(Map.of("kind", "current", "key", List.of("SYM"), "milestones", milestones), quotes.get("keep"));
+        assertEquals(Map.of("kind", "current", "key", List.of("BOOK"), "milestones", milestones,
+                "delete", Map.of("field", "OP", "values", List.of("D", "X"))), table(data, "BOOKS").get("keep"));
+        // a dataset's own rule over its write mode's
+        assertEquals(Map.of("kind", "all"), table(data, "NEWS").get("keep"));
+        assertEquals(List.of("TRADES", "QUOTES", "BOOKS", "NEWS"), ((List<?>) data.get("tables")).stream()
+                .map(t -> ((Map<?, ?>) t).get("name")).toList(), "the deploys' order, each ingest's datasets in its");
+        assertEquals(List.of(), DeploymentPlanner.validate(Compiler.compileModel(STORES + ON_DEEPHAVEN),
+                "t::OnDeephaven"));
+    }
+
+    @Test
+    void aDataProductDeployedToAServerLandsTheDatasetsItReads() {
+        Map<String, Object> data = DeploymentPlanner.deephaven(Compiler.compileModel(STORES + PRODUCT + """
+                ###Lakehouse
+                Deployment t::OnDeephaven
+                {
+                  deploys: [ t::Product ];
+                  sources: [ t::Brokers: [ t::Topics ] ];
+                  live: t::Server keep [ appended: LastRows(500), milestoned: current ];
+                }
+                """), "t::OnDeephaven").data();
+        assertEquals(List.of("TRADES", "QUOTES", "NEWS"), ((List<?>) data.get("tables")).stream()
+                .map(t -> ((Map<?, ?>) t).get("name")).toList(), "BOOKS is not read: not landed");
+    }
+
+    /** A delivered ingest's files: read at its source's drop location, one a dataset, its rows the first delivery. */
+    @Test
+    void aDeliveredIngestsFilesAreReadAtItsDropLocation() {
+        String drops = """
+                ###Lakehouse
+                Ingest t::Drops Snapshot<CSV> writeMode=BatchMilestoned
+                [
+                  POS( ID: Varchar(20)[1], QTY: Double ) pk=[ ID ];
+                ]
+
+                ###Connection
+                RelationalDatabaseConnection t::Drop
+                {
+                  type: Files;
+                  specification: Files { location: 'file:///tmp/t/drop/'; };
+                  auth: Test;
+                }
+                """;
+        String deployment = """
+                ###Lakehouse
+                Deployment t::OnDeephaven
+                {
+                  deploys: [ t::Drops ];
+                  sources: [ t::Drop: [ t::Drops ] ];
+                  live: t::Server keep [ milestoned: current ];
+                }
+                """;
+        Map<String, Object> pos = table(DeploymentPlanner.deephaven(Compiler.compileModel(STORES + drops + deployment),
+                "t::OnDeephaven").data(), "POS");
+        assertEquals(Map.of("kind", "file", "url", "file:///tmp/t/drop/POS.csv"), pos.get("source"));
+        assertEquals("CSV", pos.get("format"));
+        assertEquals(Map.of("kind", "current", "key", List.of("ID"), "milestones", Map.of("digest", "LAKE_DIGEST",
+                "batchIn", "LAKE_IN_ID", "batchOut", "LAKE_OUT_ID", "openBatch", 999_999_999L, "delivery", 1)),
+                pos.get("keep"));
+        List<String> found = DeploymentPlanner.validate(Compiler.compileModel(STORES + drops
+                + deployment.replace("sources: [ t::Drop: [ t::Drops ] ];", "")), "t::OnDeephaven");
+        assertTrue(found.stream().anyMatch(p -> p.contains("POS is delivered to t::Drops as files, which the"
+                + " deployment's sources bind to no Files connection")), found.toString());
+        RuntimeException parquet = assertThrows(RuntimeException.class, () -> DeploymentPlanner
+                .deephaven(Compiler.compileModel(STORES + drops.replace("Snapshot<CSV>", "Snapshot<Parquet>")
+                        + deployment), "t::OnDeephaven"));
+        assertTrue(parquet.getMessage().contains("only a CSV file is landed on Deephaven yet"), parquet.getMessage());
+    }
+
+    /** A server's own checks (its sources a topic's brokers or a drop location, never the world in a tab), each
+     *  refused by name by its validation and by its plan; the checks every live target shares are the tab's, above. */
+    private static void refusedOnTheServer(String body, String message) {
+        String deployment = "###Lakehouse\nDeployment t::OnDeephaven\n{\n" + body + "\n}\n";
+        List<String> found = DeploymentPlanner.validate(Compiler.compileModel(STORES + deployment), "t::OnDeephaven");
+        assertTrue(found.stream().anyMatch(p -> p.contains(message)), body + " -> " + found);
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> plan(deployment));
+        assertTrue(e.getMessage().contains(message), e.getMessage());
+    }
+
+    @Test
+    void eachOfAServersChecksIsRefusedByName() {
+        String keep = "live: t::Server keep [ appended: LastRows(500), milestoned: current ];";
+        refusedOnTheServer("deploys: [ t::Feed ]; " + keep, "which the deployment's sources bind to no Kafka connection");
+        refusedOnTheServer("deploys: [ t::Feed ]; sources: [ t::Brokers: [ t::Topics ], t::Brokers: [ t::Topics ] ]; "
+                + keep, "2 Kafka connections: a topic's brokers are one Kafka connection");
+        // a server reads no world simulated in a tab
+        refusedOnTheServer("deploys: [ t::Feed ]; sources: [ t::World: [ t::Topics ] ]; " + keep,
+                "which the deployment's sources bind to no Kafka connection");
+        refusedOnTheServer("deploys: [ t::Feed ]; sources: [ t::Brokers: [ t::Topics ] ]; live: t::Server keep"
+                + " [ appended: Last('PT8H'), milestoned: current ];", "a span of time is not kept on a live target yet");
+        refusedOnTheServer("deploys: [ t::RefLoad ]; sources: [ t::Brokers: [ t::Ref ] ]; " + keep,
+                "lands by Snapshot on a schedule, which a live target does not land yet");
+        // the server's type with a source's specification: named, as on a tab
+        List<String> unpaired = DeploymentPlanner.validate(Compiler.compileModel(STORES.replace(
+                "specification: Deephaven { host: 'localhost'; port: 10000; useTls: false; };",
+                "specification: Files { location: 'file:///tmp/t/'; };") + ON_DEEPHAVEN), "t::OnDeephaven");
+        assertTrue(unpaired.stream().anyMatch(p -> p.contains("'s live target: ") && p.contains("connection 't::Server'"
+                + " is declared 'type: Deephaven' with a Files specification")), unpaired.toString());
+    }
+
+    private static final String RUNTIMES = """
+            ###Runtime
+            Runtime t::OnServer
+            {
+              mappings: [ ];
+              connections: [ t::DB: [ live: t::Server ] ];
+            }
+            Runtime t::OnTab
+            {
+              mappings: [ ];
+              connections: [ t::DB: [ live: t::InTab ] ];
+            }
+            """;
+
+    @Test
+    void onConnectAServerMustHoldWhatItsDeploymentLands() {
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(STORES + ON_DEEPHAVEN + RUNTIMES);
+        List<DeploymentPlanner.Held> held = DeploymentPlanner.onConnect(ctx, "t::OnServer");
+        assertEquals(List.of("TRADES", "QUOTES", "BOOKS", "NEWS"), held.stream().map(DeploymentPlanner.Held::table)
+                .toList(), "every table the deployment lands on the runtime's server, read through its store");
+        assertEquals(new DeploymentPlanner.Held("t::Server", "t::OnDeephaven", "t::DB", "TRADES"), held.get(0));
+        assertEquals("|#>{t::DB.TRADES}#", held.get(0).query());
+        // each one's plan reads the table on the server, sent as its request, its columns declared to be checked
+        // against the server's (DH16)
+        com.legend.executionplan.ExecutionPlan.Request request = java.util.Objects.requireNonNull(
+                Compiler.query(ctx, held.get(0).query()).plan("t::OnServer").statement().request());
+        assertTrue(request.exports().stream().anyMatch(e -> e.declared() != null
+                && e.declared().table().equals("TRADES")), request.toString());
+        // a tab makes its own tables: nothing to ask of a server
+        assertEquals(List.of(), DeploymentPlanner.onConnect(ctx, "t::OnTab"));
+        assertThrows(IllegalArgumentException.class, () -> DeploymentPlanner.onConnect(ctx, "t::Nowhere"));
     }
 }

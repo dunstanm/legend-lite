@@ -296,6 +296,20 @@ public final class Compiler {
         return answer(a);
     }
 
+    /** A Deephaven server's planning alone: its topics, a deployment's plan and validation, what a runtime's servers
+     *  hold ({@code Boundary.deephaven}; the protocol's {@code deephaven}, docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md §8). */
+    @CEntryPoint(name = "lite_deephaven")
+    static CCharPointer deephaven(IsolateThread thread, CCharPointer op, CCharPointer args) {
+        String a;
+        try {
+            String o = text(op), g = text(args);
+            a = Folded.of(() -> Boundary.deephaven(o, g));
+        } catch (Throwable failure) {
+            a = Folded.failure(failure);
+        }
+        return answer(a);
+    }
+
     /** A project's own database on a database of the given type ({@code Boundary.projectData}). */
     @CEntryPoint(name = "lite_project_data")
     static CCharPointer projectData(IsolateThread thread, CCharPointer model, CCharPointer databaseType) {

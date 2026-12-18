@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * THE TOPICS A DATABASE'S STREAMS READ (docs/DESK_DATA_ROADMAP_2026_10_29.md B1): each Stream dataset the database
  * reaches through its includes is a topic named as the topic store's table it reads, or the ingest's own for columns
- * written out; keyed when it lands latest by key, its retention
+ * written out; its columns the landing table's with Deephaven's types; keyed when it lands latest by key, its retention
  * kept when appended. A pull is no topic; a name Kafka cannot take is refused by name.
  */
 class IngestTopicsTest {
@@ -64,12 +64,20 @@ class IngestTopicsTest {
         assertEquals("TRADES", trades.table());
         assertEquals("t::Topics", trades.store(), "the topic store its brokers are bound to");
         assertEquals("t::Status", topics.get(2).store(), "the ingest's own topic: the ingest");
+        // a whole number a long, whatever the store's width (plan D14, ruled 2026-12-11: "simplify to long and double";
+        // the store's INTEGER was an int until then)
+        assertEquals(List.of(new IngestTopics.Column("ID", "java.lang.String"),
+                new IngestTopics.Column("AT", "java.time.Instant"), new IngestTopics.Column("PX", "double"),
+                new IngestTopics.Column("N", "long"), new IngestTopics.Column("ODD", "java.lang.Boolean"),
+                new IngestTopics.Column("DAY", "java.time.LocalDate")), trades.columns());
         assertEquals(List.of(), trades.key(), "appended: no key a topic keeps the latest of");
         assertEquals(500L, trades.keepRows());
         IngestTopics.Topic quotes = topics.get(1);
         assertEquals(List.of("SYM"), quotes.key(), "batch milestoned: a compacted topic, by the read table's key");
         assertEquals(null, quotes.keepRows());
         assertEquals(List.of("item"), topics.get(2).key());
+        assertEquals(List.of("item", "state"), topics.get(2).columns().stream().map(IngestTopics.Column::name).toList(),
+                "a record carries no milestoning column");
     }
 
     @Test

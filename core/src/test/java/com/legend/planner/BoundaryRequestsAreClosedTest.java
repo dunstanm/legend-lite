@@ -36,6 +36,34 @@ class BoundaryRequestsAreClosedTest {
             Runtime x::RT { mappings: []; connections: [ x::DB: [ c1: x::Conn ] ]; }
             """;
 
+    /** A topic landed on a Deephaven server by a deployment, and a runtime that reads it there: the {@code deephaven}
+     *  door's model. */
+    private static final String ON_A_SERVER = """
+            ###Relational
+            Database x::Topics ( Table "tp.t" ( ID VARCHAR(20) PRIMARY KEY, PX DOUBLE ) )
+            ###Lakehouse
+            Ingest x::Feed Delta<JSON>
+            [
+              T( |#>{x::Topics."tp.t"}# ) pk=[ ID ] writeMode=AppendOnly;
+            ]
+            Deployment x::OnServer
+            {
+              deploys: [ x::Feed ];
+              sources: [ x::Brokers: [ x::Topics ] ];
+              live: x::Server keep [ appended: all ];
+            }
+            ###Relational
+            Database x::Landed ( include Ingest x::Feed )
+            ###Connection
+            RelationalDatabaseConnection x::Server { store: x::Landed; type: Deephaven;
+              specification: Deephaven { host: 'localhost'; port: 10000; useTls: false; };
+              auth: PreSharedKey { keyVaultReference: 'dh.psk'; }; }
+            RelationalDatabaseConnection x::Brokers { store: x::Topics; type: Kafka;
+              specification: Kafka { bootstrapServers: '127.0.0.1:19092'; }; auth: Test; }
+            ###Runtime
+            Runtime x::Reads { mappings: []; connections: [ x::Landed: [ s: x::Server ] ]; }
+            """;
+
     private static Map<String, Object> obj(Object... kv) {
         Map<String, Object> out = new LinkedHashMap<>();
         for (int i = 0; i < kv.length; i += 2) {
@@ -100,7 +128,17 @@ class BoundaryRequestsAreClosedTest {
                         "runtime", "x::RT", "lambda", lambda, "table", "copy")),
                 new Case("frameLoad", planner.Boundary::frameLoad, obj("databaseType", "DuckDB", "held", "trades",
                         "as", "__legend_lite_trades", "live", true, "schema", "main", "relation", "trades")),
-                new Case("authored", planner.Boundary::authored, obj("databaseType", "DuckDB", "text", "SELECT 1")));
+                new Case("authored", planner.Boundary::authored, obj("databaseType", "DuckDB", "text", "SELECT 1")),
+                // a Deephaven server's planning, one operation a case (2026-12-18, phase 4 of
+                // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md)
+                new Case("deephaven topics", json -> planner.Boundary.deephaven("topics", json), obj("model",
+                        ON_A_SERVER, "database", "x::Landed")),
+                new Case("deephaven plan", json -> planner.Boundary.deephaven("plan", json), obj("model", ON_A_SERVER,
+                        "deployment", "x::OnServer")),
+                new Case("deephaven holds", json -> planner.Boundary.deephaven("holds", json), obj("model", ON_A_SERVER,
+                        "runtime", "x::Reads")),
+                new Case("deephaven validate", json -> planner.Boundary.deephaven("validate", json), obj("model",
+                        ON_A_SERVER, "deployment", "x::OnServer")));
     }
 
     /** Every JSON object of {@code node}, by its path from {@code at}. */
@@ -167,7 +205,8 @@ class BoundaryRequestsAreClosedTest {
             }
         }
         assertEquals(List.of(), wrong);
-        // the count pins the walk itself: an object dropped from a case would shrink it
-        assertEquals(52, refused, "the objects walked");
+        // the count pins the walk itself: an object dropped from a case would shrink it. 52 -> 56 (2026-12-18, phase 4
+        // of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md): the `deephaven` door's four operations, an object each
+        assertEquals(56, refused, "the objects walked");
     }
 }

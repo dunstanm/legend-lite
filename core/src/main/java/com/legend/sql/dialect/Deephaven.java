@@ -1999,11 +1999,25 @@ public final class Deephaven extends AnsiSqlRenderer {
         throw new DialectCapability("a data payload reached Deephaven: a server reads no rows a plan carries");
     }
 
+    /** {@inheritDoc} A Deephaven server's tables are made at start by lite's fixed loader from a deployment's plan
+     *  ({@link DeephavenLoad}: data, docs/DEPLOYMENT_DESIGN_2026_11_14.md §9), each stream's a subscription to its topic. */
+    @Override
+    public boolean tablesMadeAtStartup() {
+        return true;
+    }
+
     /** {@inheritDoc} A Deephaven statement is its batch of table operations, written by the planner as the bytes the
      *  server reads (docs/designs/2026-12-17-deephaven-statement-request.md). */
     @Override
     public boolean writesTableOperations() {
         return true;
+    }
+
+    /** The Java type a Deephaven column holds a store's declared column as (DH16's one mapping): what a server's table
+     *  is checked against, and what a topic's reader takes a dataset's column as (the desk roadmap's B1). A type no
+     *  Deephaven column holds is refused by name. */
+    public static String columnJavaType(com.legend.sql.SqlDdl.ColumnType type, String column) {
+        return DeephavenBatch.javaTypeOf(type, column);
     }
 
     /** {@inheritDoc} Refused by name: a plan loads no file into a Deephaven server. */

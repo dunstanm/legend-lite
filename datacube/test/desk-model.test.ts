@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { runfileFromEnv } from '../../tools/js/runfiles.mts';
-import { DESK_MODEL, IN_TAB, ON_DEEPHAVEN } from '../demo/deephaven/market/model.ts';
+import { DESK_MODEL, DESK_ON_DEEPHAVEN, IN_TAB, ON_DEEPHAVEN } from '../demo/deephaven/market/model.ts';
 import * as screens from '../demo/deephaven/market/screens.ts';
 import { engineOf, runtimeConnections } from '../src/runtime-connections.ts';
 import { plannerFor } from './catalog-builder.ts';
@@ -45,6 +45,13 @@ async function opsOf(text: string): Promise<{
   return { ops, columns: plan.columns.length, request: statementRequest(plan.request, text) };
 }
 
+/** The planner's answer to one of a Deephaven server's planning operations (its `deephaven` door): its JSON. */
+async function deephaven(op: string, args: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>> {
+  const answer = await planner.deephaven(op, args);
+  assert.ok(answer.startsWith('OK\n'), `${op}: ${answer}`);
+  return JSON.parse(answer.slice(3)) as Record<string, unknown>;
+}
+
 describe('the trading desk\'s model', () => {
   it('its contexts run on the tab and on the Deephaven server its environments name, read from its elements', async () => {
     // the model's elements as DataCube reads them (lite's own grammarToJson: its Deephaven connection lite's own JSON)
@@ -53,6 +60,33 @@ describe('the trading desk\'s model', () => {
     assert.deepEqual(engineOf(ON_DEEPHAVEN.runtime, runtimeConnections(elements, ON_DEEPHAVEN.runtime)), {
       kind: 'deephaven', server: { host: 'localhost', port: 10000, useTls: true, keyVaultReference: 'deephaven.psk' },
     });
+  });
+
+  it('its server lands by its deployment: a plan for lite\'s loader, each table from its topic or its delivered file', async () => {
+    assert.deepEqual(await deephaven('validate', { model, deployment: DESK_ON_DEEPHAVEN }), { problems: [] });
+    const plan = (await deephaven('plan', { model, deployment: DESK_ON_DEEPHAVEN })).plan as {
+      readonly kind: string; readonly deployment: string;
+      readonly tables: readonly { readonly name: string;
+        readonly source: { readonly kind: string; readonly brokers?: string; readonly url?: string } }[];
+    };
+    assert.equal(plan.kind, 'legend.deephaven.load');
+    assert.equal(plan.deployment, DESK_ON_DEEPHAVEN);
+    // the start of the day delivered as files at the positions' drop location; every other table its topic's, on the
+    // Kafka door's brokers
+    assert.deepEqual(plan.tables.filter((t) => t.source.kind === 'file').map((t) => [t.name, t.source.url]), [
+      ['POSITION', 'file:///tmp/legend-desk/positions/POSITION.csv'], ['BOOK', 'file:///tmp/legend-desk/positions/BOOK.csv']]);
+    const topics = plan.tables.filter((t) => t.source.kind === 'topic');
+    assert.ok(topics.length >= 10 && topics.every((t) => t.source.brokers === '127.0.0.1:19092'),
+      `the topics' tables: ${topics.map((t) => `${t.name} ${t.source.brokers}`).join(', ')}`);
+    // what the desk's runtime checks when it connects: every table the deployment lands, each read whole by its own
+    // request (the statement design as amended, 2026-12-18)
+    const held = (await deephaven('holds', { model, runtime: ON_DEEPHAVEN.runtime })).tables as readonly {
+      readonly connection: string; readonly deployment: string; readonly table: string; readonly request: unknown }[];
+    assert.deepEqual(held.map((h) => h.table).sort(), plan.tables.map((t) => t.name).sort(), 'each table checked');
+    for (const h of held) {
+      assert.equal(h.deployment, DESK_ON_DEEPHAVEN);
+      assert.ok(statementRequest(h.request, h.table) !== undefined, `${h.table} is read by its request`);
+    }
   });
 
   it('every source a screen reads is a function of the desk\'s model, its arguments the only text the screens write', () => {

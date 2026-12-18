@@ -8,7 +8,10 @@ import com.legend.model.ConnectionDefinition;
 import com.legend.model.ConnectionSpecification;
 import com.legend.model.DeploymentDefinition;
 import com.legend.model.IngestDefinition;
+import com.legend.protocol.IngestWords;
 import com.legend.protocol.Protocol;
+import com.legend.sql.dialect.DeephavenLoad;
+import com.legend.sql.dialect.HostOperation;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -17,21 +20,26 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * A DEPLOYMENT, CHECKED (docs/DEPLOYMENT_DESIGN_2026_11_14.md §8 and §9, step 1 of its order): what one
- * environment lands ({@code deploys}), from which sources ({@code sources}), on which targets ({@code live},
- * {@code history}), keeping how much ({@code keep}).
+ * A DEPLOYMENT, CHECKED AND RENDERED (docs/DEPLOYMENT_DESIGN_2026_11_14.md §8 and §9): what one environment lands
+ * ({@code deploys}), from which sources ({@code sources}), on which targets ({@code live}, {@code history}), keeping
+ * how much ({@code keep}).
  *
  * <p>{@code deploys} names ingests and data products; a product lands the datasets it reads ({@link DataProducts}).
  * {@link #validate} names every reason the deployment cannot be landed: a name that is not what it should be (an
  * ingest or a data product deployed, a connection, a store a source feeds; a table a product reads that no ingest
- * makes); a dataset whose store no source binds to the one world simulated where its rows land; a dataset with no {@code keep} on a live target, or one that does not fit its write mode (an appended
- * dataset keeps rows, a span or all of them; a milestoned one its {@code current} version a key, or its
- * {@code versions}) -- the compiler assumes no default (AGENTS.md invariant 4); and what is not landed yet, each by
- * name (the history tier; a pull, a view). The live target here is a database lite runs a host's loads on, a tab's
- * own DuckDB (the design's step 5): it lands by its ingests' plans ({@link IngestPlanner}), each asked with the
- * deployment, whose {@code keep} {@link #keptRows} reads. A server whose tables a plan makes at its start is the
- * design's steps 1 to 4, not landed here yet (docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, phase 4). Nothing is applied
- * here.
+ * makes); a connection whose type and specification are two kinds'; a dataset whose store the sources do not bind to
+ * where its rows come from (on a tab, the one world simulated in it; on a Deephaven server, a topic's one Kafka
+ * connection or a delivered ingest's one drop location, a Files connection); a dataset with no {@code keep} on a live
+ * target, or one that does not fit its write mode (an appended dataset keeps rows, a span or all of them; a
+ * milestoned one its {@code current} version a key, or its {@code versions}) -- the compiler assumes no default
+ * (AGENTS.md invariant 4); and what is not landed yet, each by name (the history tier; a pull, a view).
+ *
+ * <p>A live target is one of two kinds. A database lite runs a host's loads on, a tab's own DuckDB (the design's step
+ * 5), lands by its ingests' plans ({@link IngestPlanner}), each asked with the deployment, whose {@code keep}
+ * {@link #keptRows} reads. A server whose tables are made at its start (Deephaven's, the design's steps 1 to 4) lands by
+ * its plan, which {@link #deephaven} renders: data, for lite's fixed loader ({@link DeephavenLoad}), never code; and a
+ * runtime that connects to it checks first that it holds what its deployments land there ({@link #onConnect}). Nothing
+ * is applied here: installing is the loader's.
  */
 public final class DeploymentPlanner {
 
@@ -41,6 +49,48 @@ public final class DeploymentPlanner {
     /** Every reason {@code deployment} cannot be landed, in the order they are found; empty when it can. */
     public static List<String> validate(ModelContext ctx, String deployment) {
         return new Check(ctx, find(ctx, deployment)).run();
+    }
+
+    /** The plan for {@code deployment}'s live target, a Deephaven server: its tables as data for the fixed loader.
+     *  Refused, with every reason, when the deployment does not validate, and by name when its live target is a tab's. */
+    public static DeephavenLoad.Plan deephaven(ModelContext ctx, String deployment) {
+        DeploymentDefinition dp = find(ctx, deployment);
+        List<String> problems = new Check(ctx, dp).run();
+        if (!problems.isEmpty()) {
+            throw new IllegalArgumentException("the deployment " + deployment + " cannot be landed: "
+                    + String.join("; ", problems));
+        }
+        Protocol.PDeployment d = dp.deployment();
+        Protocol.PDeploymentTarget live = java.util.Objects.requireNonNull(d.live());
+        if (targetOf(ctx.findConnection(live.connection()).orElseThrow()) != Target.DEEPHAVEN) {
+            throw new IllegalArgumentException("the deployment " + deployment + "'s live target " + live.connection()
+                    + " is a database lite runs a host's loads on (a tab's own DuckDB): it lands by its ingests' plans,"
+                    + " each asked with this deployment (its keep), not by a Deephaven server's plan");
+        }
+        Map<String, Protocol.PKeepRule> keep = keepByScope(live);
+        List<DeephavenLoad.Table> tables = new ArrayList<>();
+        for (Deployed deployed : deployed(ctx, d, new ArrayList<>())) {
+            for (Landing t : deployed.landings(ctx)) {
+                DeephavenLoad.Source source = t.topic() != null
+                        ? new DeephavenLoad.Topic(t.topic(), kafka(ctx, d, t.store()).orElseThrow().bootstrapServers())
+                        : new DeephavenLoad.File(fileUrl(files(ctx, d, t.store()).get(0), t));
+                Protocol.PKeepRule rule = ruleOf(keep, t.table(), !t.key().isEmpty());
+                DeephavenLoad.Keep k = switch (java.util.Objects.requireNonNull(rule)) {
+                    case Protocol.PKeepRows r -> new DeephavenLoad.Rows(r.rows());
+                    case Protocol.PKeepAll a -> new DeephavenLoad.All();
+                    case Protocol.PKeepCurrent c -> new DeephavenLoad.Current(t.key(), new HostOperation.Milestones(
+                            IngestWords.LAKE_DIGEST, IngestWords.LAKE_IN_ID, IngestWords.LAKE_OUT_ID,
+                            IngestWords.OPEN_BATCH_ID), t.delete() == null ? null : new HostOperation.DeleteWhen(
+                                    t.delete().deleteField(), t.delete().deleteValues()));
+                    // the check refuses these on every live target
+                    case Protocol.PKeepFor f -> throw new IllegalStateException("validated: " + f);
+                    case Protocol.PKeepVersions v -> throw new IllegalStateException("validated: " + v);
+                };
+                tables.add(new DeephavenLoad.Table(t.table(), source, t.format(),
+                        t.columns().stream().map(c -> new DeephavenLoad.Column(c.name(), c.type())).toList(), k));
+            }
+        }
+        return DeephavenLoad.plan(deployment, tables);
     }
 
     /**
@@ -69,19 +119,82 @@ public final class DeploymentPlanner {
         return rule instanceof Protocol.PKeepRows r ? r.rows() : null;
     }
 
+    /**
+     * A table a runtime's server must hold when the runtime connects (docs/DEPLOYMENT_DESIGN_2026_11_14.md §9, step 3):
+     * the server's connection, the deployment that lands the table there, the store of the runtime's that offers it,
+     * and the table. Its {@link #query} reads it whole, so its plan checks each declared column against the server's
+     * (DH16).
+     */
+    public record Held(String connection, String deployment, String store, String table) {
+        /** The query that reads the table whole: {@code |#>{store.table}#}. */
+        public String query() {
+            String name = table.matches("[A-Za-z_][A-Za-z0-9_]*") ? table : "\"" + table + "\"";
+            return "|#>{" + store + "." + name + "}#";
+        }
+    }
+
+    /**
+     * What {@code runtime}'s servers must hold when it connects: for each connection it binds that is a server whose
+     * tables are made at its start (Deephaven's), every table a deployment whose live target is that connection lands
+     * there, each read through a store the runtime binds to such a server that offers it. A server's tables are the
+     * deployment's, not the runtime's: no runtime knows what is on a server, so its host reads each before the desk
+     * opens and refuses the desk naming every one missing or held otherwise. A table no store of the runtime's offers is
+     * no table it reads, and is not asked for; a table the runtime reads that no deployment lands is refused where a
+     * query reads it (DH16), naming it.
+     */
+    public static List<Held> onConnect(ModelContext ctx, String runtime) {
+        com.legend.model.RuntimeDefinition rt = ctx.findRuntime(runtime).orElseThrow(() -> new IllegalArgumentException(
+                "the model declares no Runtime " + runtime));
+        // the runtime's stores bound to a server whose tables are made at its start, and those servers' connections
+        List<String> stores = new ArrayList<>();
+        java.util.Set<String> servers = new java.util.LinkedHashSet<>();
+        rt.connectionBindings().forEach((store, connections) -> {
+            for (String c : connections) {
+                Optional<ConnectionDefinition> conn = ctx.findConnection(c);
+                if (conn.isPresent() && targetOf(conn.get()) == Target.DEEPHAVEN) {
+                    servers.add(c);
+                    if (!stores.contains(store)) {
+                        stores.add(store);
+                    }
+                }
+            }
+        });
+        List<Held> held = new ArrayList<>();
+        for (DeploymentDefinition dp : ctx.deployments().toList()) {
+            Protocol.PDeploymentTarget live = dp.deployment().live();
+            if (live == null || !servers.contains(live.connection())) {
+                continue;
+            }
+            for (DeephavenLoad.Table t : deephaven(ctx, dp.qualifiedName()).tables()) {
+                stores.stream().filter(s -> ctx.findTableDefinition(s, t.name()).isPresent()).findFirst()
+                        .ifPresent(s -> held.add(new Held(live.connection(), dp.qualifiedName(), s, t.name())));
+            }
+        }
+        return held;
+    }
+
     private static DeploymentDefinition find(ModelContext ctx, String deployment) {
         return ctx.findDeployment(deployment).orElseThrow(() -> new IllegalArgumentException("the model declares no"
                 + " Deployment " + deployment));
     }
 
     /** One dataset a deployment lands: its table, the store its source binds ({@code store}: a topic store, or the
-     *  ingest its files are delivered to), its topic (null: a delivered file), and the key its milestoned versions are
-     *  kept by (empty: appended). */
-    private record Landing(String table, String store, @com.legend.base.Nullable String topic, List<String> key) {
+     *  ingest its files are delivered to), its topic (null: a delivered file), its format, columns, the key its
+     *  milestoned versions are kept by (empty: appended), and its delete indicator. */
+    private record Landing(String table, String store, @com.legend.base.Nullable String topic, String format,
+            List<IngestTopics.Column> columns, List<String> key,
+            @com.legend.base.Nullable Protocol.PIngestDeleteIndicator delete) {
         /** Where its rows come from, said in a problem. */
         String from() {
             return topic != null ? "reads the topic " + topic + " of " + store : "is delivered to " + store + " as files";
         }
+    }
+
+    /** A delivered file's URL: its source's drop location, then the dataset and the format's extension
+     *  ({@code file:///var/desk/positions/POSITION.csv}). */
+    private static String fileUrl(ConnectionSpecification.Files drop, Landing t) {
+        String at = drop.location();
+        return at + (at.endsWith("/") ? "" : "/") + t.table() + "." + t.format().toLowerCase(java.util.Locale.ROOT);
     }
 
     /** An ingest a deployment lands, and which of its datasets: all of them ({@code datasets} null) when it is deployed
@@ -91,10 +204,10 @@ public final class DeploymentPlanner {
         List<Landing> landings(ModelContext ctx) {
             List<Landing> out = new ArrayList<>();
             for (IngestTopics.Topic t : IngestTopics.ofIngest(ctx, ingest)) {
-                out.add(new Landing(t.table(), t.store(), t.topic(), t.key()));
+                out.add(new Landing(t.table(), t.store(), t.topic(), t.format(), t.columns(), t.key(), t.delete()));
             }
             for (IngestTopics.DeliveredFile f : IngestTopics.filesOf(ctx, ingest)) {
-                out.add(new Landing(f.table(), f.store(), null, f.key()));
+                out.add(new Landing(f.table(), f.store(), null, f.format(), f.columns(), f.key(), f.delete()));
             }
             return out.stream().filter(t -> datasets == null || datasets.contains(t.table())).toList();
         }
@@ -156,10 +269,57 @@ public final class DeploymentPlanner {
         return own != null ? own : keep.get(milestoned ? MILESTONED : APPENDED);
     }
 
-    /** Whether {@code c} is a live target: a database the platform runs plans on, where lite runs a host's loads (a
-     *  tab's own DuckDB). */
-    private static boolean landsHostLoads(ConnectionDefinition c) {
-        return com.legend.database.Databases.implemented().contains(c.databaseType());
+    /** What a live target is: a server whose tables are made at its start (Deephaven's), or a database lite runs a
+     *  host's loads on (a tab's own DuckDB). */
+    private enum Target { DEEPHAVEN, TAB }
+
+    /** {@code c}'s kind of live target, by its dialect: a server whose tables are made at its start from a deployment's
+     *  plan (Deephaven's, a host executes its plans), or a database the platform runs plans on, where lite runs a host's
+     *  loads; null for any other. */
+    private static @com.legend.base.Nullable Target targetOf(ConnectionDefinition c) {
+        ConnectionDefinition.DatabaseType type = c.databaseType();
+        boolean platform = com.legend.database.Databases.implemented().contains(type);
+        if ((platform || com.legend.database.Databases.hostExecuted().contains(type))
+                && com.legend.database.Databases.dialect(type).tablesMadeAtStartup()) {
+            return Target.DEEPHAVEN;
+        }
+        return platform ? Target.TAB : null;
+    }
+
+    /** The one Kafka connection {@code d}'s sources bind {@code store} to, if there is exactly one. */
+    private static Optional<ConnectionSpecification.Kafka> kafka(ModelContext ctx, Protocol.PDeployment d, String store) {
+        List<ConnectionSpecification.Kafka> found = kafkas(ctx, d, store);
+        return found.size() == 1 ? Optional.of(found.get(0)) : Optional.empty();
+    }
+
+    /** The Kafka connections {@code d}'s sources bind {@code store} to: its topics' brokers. */
+    private static List<ConnectionSpecification.Kafka> kafkas(ModelContext ctx, Protocol.PDeployment d, String store) {
+        List<ConnectionSpecification.Kafka> found = new ArrayList<>();
+        for (Protocol.PDeploymentSource s : d.sources()) {
+            if (s.stores().contains(store)) {
+                ctx.findConnection(s.connection()).ifPresent(c -> {
+                    if (c.specification() instanceof ConnectionSpecification.Kafka k) {
+                        found.add(k);
+                    }
+                });
+            }
+        }
+        return found;
+    }
+
+    /** The Files connections {@code d}'s sources bind {@code store} to: its drop locations. */
+    private static List<ConnectionSpecification.Files> files(ModelContext ctx, Protocol.PDeployment d, String store) {
+        List<ConnectionSpecification.Files> found = new ArrayList<>();
+        for (Protocol.PDeploymentSource s : d.sources()) {
+            if (s.stores().contains(store)) {
+                ctx.findConnection(s.connection()).ifPresent(c -> {
+                    if (c.specification() instanceof ConnectionSpecification.Files f) {
+                        found.add(f);
+                    }
+                });
+            }
+        }
+        return found;
     }
 
     /** How many Simulated connections {@code d}'s sources bind {@code store} to. */
@@ -201,9 +361,10 @@ public final class DeploymentPlanner {
                 }
                 return problems;
             }
-            if (liveTarget(live)) {
+            Target target = liveTarget(live);
+            if (target != null) {
                 for (Deployed ingest : ingests) {
-                    landed(ingest, live);
+                    landed(ingest, live, target);
                 }
                 scopes(live, ingests);
             }
@@ -241,30 +402,31 @@ public final class DeploymentPlanner {
             }
         }
 
-        /** Whether the live target is one a deployment lands on -- a tab's own DuckDB -- a problem named when it is
-         *  anything else. */
-        private boolean liveTarget(Protocol.PDeploymentTarget live) {
+        /** What the live target is -- a Deephaven server, or a tab's own DuckDB -- a problem named when it is anything
+         *  else (null). */
+        private @com.legend.base.Nullable Target liveTarget(Protocol.PDeploymentTarget live) {
             Optional<ConnectionDefinition> c = ctx.findConnection(live.connection());
             if (c.isEmpty()) {
                 problems.add(where + "'s live target " + live.connection() + " is no connection the model declares");
-                return false;
+                return null;
             }
             if (!paired(c.get(), "live target")) {
-                return false;
+                return null;
             }
-            if (!landsHostLoads(c.get())) {
+            Target target = targetOf(c.get());
+            if (target == null) {
                 problems.add(where + "'s live target " + live.connection() + " is a " + c.get().databaseType()
-                        + " connection: a live target is a database lite runs a host's loads on, as a tab's own DuckDB"
-                        + " (its ingests' plans)");
-                return false;
+                        + " connection: a live target is a Deephaven server (its plan for lite's loader) or a database"
+                        + " lite runs a host's loads on, as a tab's own DuckDB (its ingests' plans)");
             }
-            return true;
+            return target;
         }
 
         /** An ingest's datasets on the live target: arriving on topics or delivered as files, each one's store bound to
-         *  the one world simulated where its rows land (a Simulated connection: a browser tab opens no Kafka
-         *  connection); each dataset kept by a rule that fits its write mode. */
-        private void landed(Deployed deployed, Protocol.PDeploymentTarget live) {
+         *  where its rows come from -- on a tab, the one world simulated in it (a Simulated connection: a browser tab
+         *  opens no Kafka connection); on a Deephaven server, a topic's one Kafka connection, or a delivered ingest's one
+         *  drop location (a Files connection) -- each dataset kept by a rule that fits its write mode. */
+        private void landed(Deployed deployed, Protocol.PDeploymentTarget live, Target target) {
             IngestDefinition ingest = deployed.ingest();
             String of = where + "'s ingest " + ingest.qualifiedName();
             if (!IngestTopics.readsTopics(ingest) && !IngestTopics.receivesFiles(ingest)) {
@@ -285,13 +447,25 @@ public final class DeploymentPlanner {
             }
             Map<String, Protocol.PKeepRule> keep = keepByScope(live);
             for (Landing t : landings) {
-                // a tab's world publishes its topics and drops its files in the tab (a browser opens no Kafka
-                // connection): every source a Simulated one
-                int bound = simulated(ctx, d, t.store());
-                if (bound != 1) {
-                    problems.add(of + "'s dataset " + t.table() + " " + t.from() + ", which the deployment's sources"
-                            + " bind to " + (bound == 0 ? "no Simulated connection" : bound + " Simulated connections")
-                            + ": a tab lands from the world simulated in it");
+                if (target == Target.TAB) {
+                    // a tab's world publishes its topics and drops its files in the tab (a browser opens no Kafka
+                    // connection): every source a Simulated one
+                    int bound = simulated(ctx, d, t.store());
+                    if (bound != 1) {
+                        problems.add(of + "'s dataset " + t.table() + " " + t.from() + ", which the deployment's sources"
+                                + " bind to " + (bound == 0 ? "no Simulated connection" : bound + " Simulated connections")
+                                + ": a tab lands from the world simulated in it");
+                    }
+                } else {
+                    // a server reads a topic on its cluster's brokers, and a delivered file at its drop location
+                    int bound = t.topic() != null ? kafkas(ctx, d, t.store()).size() : files(ctx, d, t.store()).size();
+                    String kind = t.topic() != null ? "Kafka" : "Files";
+                    if (bound != 1) {
+                        problems.add(of + "'s dataset " + t.table() + " " + t.from() + ", which the deployment's sources"
+                                + " bind to " + (bound == 0 ? "no " + kind + " connection" : bound + " " + kind
+                                        + " connections") + ": " + (t.topic() != null ? "a topic's brokers are one Kafka"
+                                        + " connection" : "a delivered ingest's files arrive at one drop location"));
+                    }
                 }
                 boolean milestoned = !t.key().isEmpty();
                 Protocol.PKeepRule rule = ruleOf(keep, t.table(), milestoned);
