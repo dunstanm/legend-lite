@@ -87,8 +87,10 @@ class PlannedSqlTest {
             // synthesize, authored) typed as read, and the mint's import; 14 -> 15 (the final audit's item 1(b),
             // 2026-11-12): a snapshot's copy's plan (snapCopy) typed as read; 15 -> 16 (2026-11-17, the edge program's
             // H3: Studio's and Query's in-tab run on lite's own plan): a query's execution plan (the executionPlan kind
-            // over a held model) typed as read
-            "engine-client/src/legend/wasm-grammar.ts", 15,
+            // over a held model) typed as read; 15 -> 18 (2026-11-14 on claude/deephaven-3-browser, the desk roadmap's C0,
+            // the user's go of that day; on main 2026-12-18, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md): an
+            // ingest's three plans (ingestPlans: make, land, keep) typed as read
+            "engine-client/src/legend/wasm-grammar.ts", 18,
             // 2026-11-17 (H11, a file move): 16 -> 15 above, execute's plan half (its statement typed as read) moved to
             // legend/wasm-edge.ts with its import
             "engine-client/src/legend/wasm-edge.ts", 2,
@@ -97,8 +99,11 @@ class PlannedSqlTest {
             // 2026-11-12, 9 -> 15 (M1): its five plan answers (executionPlan, fileLoad, remoteMount, snapStream, synthesize)
             // typed as read, and the mint's import; 15 -> 16 (the final audit's items 1 and 2, 2026-11-12): the copy
             // select list's typing gone with it (a host operation takes no SQL: convert), a snapshot's copy's plan
-            // (snapCopy) and a table Output's (outputPlan) typed as read
-            "datacube/src/lite-planner.ts", 16,
+            // (snapCopy) and a table Output's (outputPlan) typed as read; 16 -> 19 (2026-11-14 on
+            // claude/deephaven-3-browser, the desk roadmap's C0, the user's go of that day; on main 2026-12-18, phase 1 of
+            // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md): an ingest's three plans (ingestPlans: make, land, keep) typed
+            // as read
+            "datacube/src/lite-planner.ts", 19,
             // 2026-11-18 (H11, DataCube's half: a file move, K2): planner.ts's 2 moved whole with serverPlan to the edge
             "datacube/src/edge/upstream-planner.ts", 2,
             // the definitions themselves, and the mints' own test
@@ -166,7 +171,9 @@ class PlannedSqlTest {
             Map.entry("engine-client/src/duckdb.ts", 1),
             Map.entry("engine-client/src/engine-remote.ts", 1),
             Map.entry("engine-client/src/legend/planner-worker.ts", 1),
-            Map.entry("engine-client/src/plan-runner.ts", 1),
+            // (engine-client/src/plan-runner.ts's one, an attach step's name read through a cast: gone 2026-11-14 on
+            // claude/deephaven-3-browser, the desk roadmap's C0, on main 2026-12-18 -- the attach step typed, and
+            // attached by the host's values)
             Map.entry("engine-client/src/snap.ts", 1),
             Map.entry("engine-client/src/warehouse.ts", 2),
             Map.entry("pure-protocol/src/validate.ts", 1),
@@ -236,11 +243,17 @@ class PlannedSqlTest {
             Map.entry("datacube/demo/verify-real-data.mjs", List.of("db.connect(")),
             Map.entry("datacube/demo/verify-remote.mjs", List.of("db.connect(")),
             Map.entry("datacube/src/app/datacube-app.ts", List.of("modelHome.connect(", "modelHome.connect(")),
-            Map.entry("datacube/src/app/sources.ts", List.of(".connect(", "modelHome.connect(", "on.connect(", "on.connect(")),
+            // (2026-12-18, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md; on claude/deephaven-3-browser since 2026-11-14, measured):
+            // sources.ts's anonymous connect named, the model home's (D5: projects from the model home's releases)
+            Map.entry("datacube/src/app/sources.ts", List.of("modelHome.connect(", "modelHome.connect(", "on.connect(", "on.connect(")),
             // 2026-11-15 (the C5-T last round's T1): the warehouse's sign-in through its door (engine-client's
             // doors/warehouse.ts), `(await loaded()).connect(` where the page called the driver's own `driver.connect(`
             Map.entry("datacube/src/services/browser.ts", List.of(".connect(", "o.duckdb.connect(")),
             // THE raw connection, made once and handed to DuckDbEngine
+            // (2026-12-18, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md; on claude/deephaven-3-browser since 2026-11-14, measured):
+            // the live DuckDB's connections, each a DuckDbEngine the tab's DuckDbInTab.connect makes (the live engine's
+            // option)
+            Map.entry("engine-client/src/duckdb-live.ts", List.of("options.connect(")),
             Map.entry("engine-client/src/duckdb-tab.ts", List.of("db.connect(")),
             Map.entry("engine-client/src/project-data.ts", List.of("this.#host.connect(")),
             // 2026-11-15 (the C5-T fold-in): Query's warehouse sign-in through its door (doors/warehouse.ts warehouseAt),
@@ -269,7 +282,10 @@ class PlannedSqlTest {
             Map.entry("datacube/src/headless/calls.ts", List.of("fetch(method: string")),
             Map.entry("datacube/src/headless/host-tables.ts", List.of("fetch('/warehouse.json'")),
             Map.entry("datacube/src/headless/host.ts", List.of("fetch(init?.method ?? 'GET'")),
-            Map.entry("datacube/src/services/browser.ts", List.of("fetch(url")),
+            // (datacube/src/services/browser.ts's fetchText, a project's files by their URLs: gone
+            // 2026-12-18, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md; on claude/deephaven-3-browser since 2026-11-14, D5 --
+            // projects are the model home's released versions, whose index model-home.ts reads)
+            Map.entry("depot-client/src/model-home.ts", List.of("fetch(url.href")),
             Map.entry("datacube/src/services/python-host.ts", List.of("fetch(`${link.baseUrl}${path}`", "fetch(`${link.baseUrl}/${at}&version=${version}${as}`", "fetch(`${link.baseUrl}/${path}`", "fetch(`${link.baseUrl}/${path}`", "fetch(`${link.baseUrl}/plan-and-run.json`", "fetch(`${link.baseUrl}/version.json?${query}`", "fetch(input")),
             Map.entry("datacube/src/ui/timeseries-view.ts", List.of("fetch(", "fetch(", "fetch(", "fetch(")),
             Map.entry("depot-client/src/client.ts", List.of("fetch(`${this.#api}${path}`")),
@@ -1494,6 +1510,10 @@ class PlannedSqlTest {
             Map.entry("datacube/src/table-output.ts", List.of("runPlan(")),
             // a door: readFileInto (fileLoad asked first)
             Map.entry("datacube/src/upload.ts", List.of("runLoad(")),
+            // (2026-12-18, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md; on claude/deephaven-3-browser since 2026-11-14, the desk
+            // roadmap's C0, the user's go of that day): the live DuckDB's table made, each batch landed and its retention
+            // kept, by an ingest's plans (the planner's ingestPlans answer)
+            Map.entry("engine-client/src/duckdb-live.ts", List.of("runLoad(")),
             // run: putFile, handed its plan by doors/file-load.ts
             Map.entry("engine-client/src/model-data.ts", List.of("runLoad(")),
             // run: handed its statements by doors/project-data.ts

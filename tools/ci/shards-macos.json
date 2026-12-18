@@ -29,14 +29,14 @@
   },
   {
    "key": "shard-02",
-   "title": "shard-02: checks 127, datacube 107, ui 6, pct_duckdb 1",
+   "title": "shard-02: checks 127, datacube 110, ui 6, pct_duckdb 1",
    "stage": "early",
    "noc": false,
    "est_s": 182,
    "waits_for": [],
    "lanes": {
     "checks": 127,
-    "datacube": 107,
+    "datacube": 110,
     "ui": 6,
     "pct_duckdb": 1
    },
@@ -91,6 +91,7 @@
     "//datacube:cancel_http_test",
     "//datacube:cancel_test",
     "//datacube:chart_echarts_test",
+    "//datacube:chart_feed_test",
     "//datacube:chart_rules_more_test",
     "//datacube:chart_rules_test",
     "//datacube:class_tree_test",
@@ -164,7 +165,9 @@
     "//datacube:portability_test",
     "//datacube:python_runner_test",
     "//datacube:relation_type_test",
+    "//datacube:run_on_test",
     "//datacube:runner_test",
+    "//datacube:runtime_connections_test",
     "//datacube:sample_test",
     "//datacube:save_dialog_test",
     "//datacube:saved_documents_test",
@@ -451,7 +454,7 @@
   },
   {
    "key": "shard-06",
-   "title": "shard-06: core 40, pct_channel_b 4, sdlc 3, pct_duckdb 2, edge_net 1, parser_equivalence 1",
+   "title": "shard-06: core 40, pct_channel_b 4, sdlc 4, pct_duckdb 2, edge_net 1, parser_equivalence 1",
    "stage": "early",
    "noc": true,
    "est_s": 156,
@@ -459,7 +462,7 @@
    "lanes": {
     "core": 40,
     "pct_channel_b": 4,
-    "sdlc": 3,
+    "sdlc": 4,
     "pct_duckdb": 2,
     "edge_net": 1,
     "parser_equivalence": 1
@@ -504,6 +507,7 @@
     "//projects:timeseries_adversarial_fixture_test",
     "//scripts/corpus:tools_build_test",
     "//sdlc-client:server_test",
+    "//sdlc-server:released_versions_test",
     "//test-runner:runner_tests_catalogpreload",
     "//test-runner:runner_tests_exec",
     "//test-runner:runner_tests_executionplan",
@@ -1067,7 +1071,7 @@
   },
   {
    "key": "shard-25",
-   "title": "shard-25: datacube 19, ui 4, checks 3",
+   "title": "shard-25: datacube 19, ui 5, checks 3",
    "stage": "late",
    "noc": false,
    "est_s": 345,
@@ -1076,7 +1080,7 @@
    ],
    "lanes": {
     "datacube": 19,
-    "ui": 4,
+    "ui": 5,
     "checks": 3
    },
    "targets": [
@@ -1096,6 +1100,7 @@
     "//datacube:value_filter_test",
     "//datacube:verify_smoke_test",
     "//datacube:warehouse_session_http_test",
+    "//engine-client:duckdb_live_test",
     "//engine-client:warehouse_corpus_test",
     "//query:build_test",
     "//query:saved_queries_test",
@@ -1514,6 +1519,7 @@
    "//datacube:cancel_http_test",
    "//datacube:cancel_test",
    "//datacube:chart_echarts_test",
+   "//datacube:chart_feed_test",
    "//datacube:chart_kinds_test",
    "//datacube:chart_maps_test",
    "//datacube:chart_queries_test",
@@ -1651,7 +1657,9 @@
    "//datacube:query_test",
    "//datacube:relation_type_test",
    "//datacube:remote_test",
+   "//datacube:run_on_test",
    "//datacube:runner_test",
+   "//datacube:runtime_connections_test",
    "//datacube:sample_test",
    "//datacube:sample_trades_test",
    "//datacube:save_dialog_test",
@@ -1830,7 +1838,8 @@
    "//sdlc-client:server_test",
    "//sdlc-client:wasm_test",
    "//sdlc-server:core_grammar_test",
-   "//sdlc-server:git_repository_test"
+   "//sdlc-server:git_repository_test",
+   "//sdlc-server:released_versions_test"
   ],
   "stress": [
    "//compatibility/test-runner:stress_suites",
@@ -1838,6 +1847,7 @@
   ],
   "ui": [
    "//engine-client:arrow_ipc_test",
+   "//engine-client:duckdb_live_test",
    "//engine-client:engine_module_test",
    "//engine-client:lite_api_server_test",
    "//engine-client:model_data_test",
@@ -1903,8 +1913,13 @@
   "//core:arrow_scorecard_test",
   "//core:ts_ewma_forms_postgres_test",
   "//core:ts_ewma_forms_test",
+  "//datacube:chart_feed_test",
+  "//datacube:run_on_test",
+  "//datacube:runtime_connections_test",
+  "//engine-client:duckdb_live_test",
   "//python:ruff_test",
   "//python:ty_test",
+  "//sdlc-server:released_versions_test",
   "//tools/format:format_test_Python_with_ruff",
   "//tools/guards:classpath_test",
   "//tools/guards:markdown_inputs_test",
