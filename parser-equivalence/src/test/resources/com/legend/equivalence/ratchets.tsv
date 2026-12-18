@@ -214,7 +214,7 @@ own_corpus.matched:src/test/java/com/legend/ide/ModelOrchestratorTest.java	4
 
 own_corpus.matched:src/test/java/com/legend/integration/AbstractDatabaseTest.java	25
 
-own_corpus.matched:src/test/java/com/legend/integration/AssociationIntegrationTest.java	92
+own_corpus.matched:src/test/java/com/legend/integration/AssociationIntegrationTest.java	100
 
 own_corpus.matched:src/test/java/com/legend/integration/ComputedProjectIntegrationTest.java	14
 
