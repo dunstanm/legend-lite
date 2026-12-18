@@ -450,8 +450,9 @@ final class SeamBenchmark {
         /** The connection path 5 runs on, opened and set up before the path's clock starts. */
         Opened open() throws Exception;
 
-        /** A connection path 5 runs on, and whether closing it closes the connection (one of its own). */
-        record Opened(Connection connection, boolean owned) implements AutoCloseable {
+        /** A connection path 5 runs on, whether closing it closes the connection (one of its own), and which of a
+         *  closing's errors say its database had already shut itself down ({@link AlreadyShut}). */
+        record Opened(Connection connection, boolean owned, AlreadyShut alreadyShut) implements AutoCloseable {
             @Override
             public void close() throws SQLException {
                 if (owned) {
@@ -469,10 +470,10 @@ final class SeamBenchmark {
              * database H2 has shut down ("The database has been closed", 90098). The reading: the database the
              * path ran on still holds the heap until it is closed. So a database of the path's own is let go at
              * once, before the harness allocates: closed, a closing that itself runs out tried again after a
-             * collection, and the closing of a database H2 already shut down taken as what it is, path 5's
-             * outcome, which the caller has recorded. Any other error of the closing is the harness's and fails
-             * the test, as before. A connection that is the measured one itself ({@link TextDatabase#same}) is
-             * left alone.
+             * collection, and the closing of a database that had already shut itself down (which error says so
+             * is its owner's to say: {@link AlreadyShut}) taken as what it is, path 5's outcome, which the caller
+             * has recorded. Any other error of the closing is the harness's and fails the test, as before. A
+             * connection that is the measured one itself ({@link TextDatabase#same}) is left alone.
              */
             void letGo() {
                 if (!owned) {
@@ -488,7 +489,7 @@ final class SeamBenchmark {
                         }
                         System.gc();
                     } catch (SQLException closing) {
-                        if (closing.getErrorCode() == H2_DATABASE_IS_CLOSED) {
+                        if (alreadyShut.says(closing)) {
                             return;
                         }
                         throw new IllegalStateException("letting go of path 5's own database", closing);
@@ -500,9 +501,11 @@ final class SeamBenchmark {
         /** How many times a closing that itself runs out of memory is tried, a collection between. */
         int LET_GO_ATTEMPTS = 3;
 
-        /** H2's error code for a statement or a closing on a database it has shut down
-         *  ({@code ErrorCode.DATABASE_IS_CLOSED}). */
-        int H2_DATABASE_IS_CLOSED = 90098;
+        /** Whether a closing's error says the database had already shut itself down, as one does that has run out
+         *  of memory. The database's own to say: the test named for it hands it in, and the harness names none. */
+        interface AlreadyShut {
+            boolean says(SQLException closing);
+        }
 
         /** A connection's setting up before path 5 runs on it. */
         interface SetUp {
@@ -510,16 +513,18 @@ final class SeamBenchmark {
         }
 
         static TextDatabase same(Connection c) {
-            return () -> new Opened(c, false);
+            return () -> new Opened(c, false, closing -> false);
         }
 
-        /** A connection of its own from {@code connect}, set up by {@code setUp}; closed if the setting up throws. */
-        static TextDatabase apart(java.util.concurrent.Callable<Connection> connect, SetUp setUp) {
+        /** A connection of its own from {@code connect}, set up by {@code setUp}; closed if the setting up throws.
+         *  {@code alreadyShut}: which of its closing's errors say the database had already shut itself down. */
+        static TextDatabase apart(java.util.concurrent.Callable<Connection> connect, SetUp setUp,
+                AlreadyShut alreadyShut) {
             return () -> {
                 Connection own = connect.call();
                 try {
                     setUp.on(own);
-                    return new Opened(own, true);
+                    return new Opened(own, true, alreadyShut);
                 } catch (Exception | Error e) {
                     try {
                         own.close();

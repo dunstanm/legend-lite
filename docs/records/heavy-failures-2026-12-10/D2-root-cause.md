@@ -117,8 +117,10 @@ catch; and H2 may have begun shutting the database down, so the closing that fol
 **The fix** (`SeamBenchmark.TextDatabase.Opened.letGo`, test code only): where path 5 ends in a bare
 `OutOfMemoryError`, a database of its own is closed at once, before the harness allocates; a closing that itself
 runs out is tried again after a collection (3 tries); the closing of a database H2 has already shut down (90098) is
-path 5's outcome, already recorded as `OutOfMemoryError`, and not the harness's error. Any other error of a setting
-up or a closing still fails the test. DuckDB's path 5 stays on the measured connection and is left alone.
+path 5's outcome, already recorded as `OutOfMemoryError`, and not the harness's error. Which error says so is H2's
+own to name: its test hands it in (`SeamBenchmarkH2Test`), and the harness names no database
+(`DialectLeakRatchetTest`). Any other error of a setting up or a closing still fails the test. DuckDB's path 5 stays
+on the measured connection and is left alone.
 
 **The proof**: on the same machine, `main` with the fix passes 2 runs of 2. In the first the error came through
 bare, the case that failed before: it prints `h2 lazy | 5 csv whole text in one value | OutOfMemoryError |

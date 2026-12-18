@@ -43,6 +43,10 @@ final class SeamBenchmarkH2Test {
         }
     }
 
+    /** H2's error code for a statement or a closing on a database it has shut down
+     *  ({@code org.h2.api.ErrorCode.DATABASE_IS_CLOSED}). */
+    private static final int DATABASE_IS_CLOSED = 90098;
+
     /** The generated relation {@code bench} of {@code rows} rows. */
     private static void bench(Connection c, long rows) throws Exception {
         SeamBenchmark.exec(c, "CREATE VIEW bench AS SELECT X AS id, 'name' || CAST(X AS VARCHAR) AS name,"
@@ -55,7 +59,8 @@ final class SeamBenchmarkH2Test {
     private static void h2(Connection c, String db, boolean lazy) throws Exception {
         bench(c, H2_ROWS);
         // the whole text on a database of its own, opened as c is (lazy where c is) for that path alone: where it runs
-        // out of memory H2 shuts that database down, not c's (heavy failures D2, 2026-12-10)
+        // out of memory H2 shuts that database down, not c's (heavy failures D2, 2026-12-10); and where the path's
+        // error comes through bare, the closing of that database can meet it already shut (2026-12-18)
         SeamBenchmark.TextDatabase apart = SeamBenchmark.TextDatabase.apart(
                 () -> DriverManager.getConnection("jdbc:h2:mem:seamwhole" + (lazy ? "lazy" : "")
                         + com.legend.testbackend.TestBackends.h2UrlSettings()),
@@ -64,7 +69,8 @@ final class SeamBenchmarkH2Test {
                         SeamBenchmark.exec(own, "SET LAZY_QUERY_EXECUTION 1");
                     }
                     bench(own, H2_ROWS);
-                });
+                },
+                closing -> closing.getErrorCode() == DATABASE_IS_CLOSED);
         SeamBenchmark.run(db, c, apart, Databases.dialect(DatabaseType.H2), true, H2_ROWS, lazy,
                 "CONCAT(CAST(id AS VARCHAR), ',', name, ',', CAST(amount AS VARCHAR), ',',"
                         + " FORMATDATETIME(ts, 'yyyy-MM-dd''T''HH:mm:ss'), ',', COALESCE(CAST(bucket AS VARCHAR), ''))",
