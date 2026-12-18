@@ -84,6 +84,10 @@ _SUITES = {suite: suite.split(":")[1] for suite in PLATFORM_SUITES.values()}
 # tests alone since 2026-12-10 (CI where Bazel judges, PR 5: nightly_servers, nightly_pct and nightly_corpora became the
 # PR lanes servers, pct_more and corpora)
 _NIGHTLY_LANES = [
+    # Deephaven's real server, on trial in the night (2026-12-18, phase 2's unit 5 of
+    # docs/designs/2026-12-18-deephaven-landing-phase-2.md; gates/BUILD.bazel's `deephaven`): a lane of _LANES above
+    # after its trial nights
+    "deephaven",
     "nightly_reports",
     "nightly_scale",
 ]
@@ -210,6 +214,8 @@ py_library(
 # correctness groups left this list on 2026-12-10 (nightly_servers, nightly_pct, nightly_corpora: the PR lanes servers,
 # pct_more and corpora), so a test can no longer leave the PRs into one of them.
 _HEAVY_GROUPS = [
+    # the night's trial of Deephaven's real server (2026-12-18; _NIGHTLY_LANES above says where it goes next)
+    "deephaven",
     "nightly_reports",
     "nightly_scale",
     "cloud_databricks",

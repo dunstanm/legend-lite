@@ -298,9 +298,10 @@ jobs:
 
   # LINUX x86'S EXTRA LANES (the nightly redesign, 2026-12-08, NIGHTLY-DESIGN.md §9.5; the user: "lets do it", to "a
   # heavy test is just a test"): the tests the PRs do not run (//gates:nightly_extra: the measurements and the scale tests
-  # since CI where Bazel judges' PR 5, 2026-12-10, moved the heavy correctness tests into the PR lanes), packed as the PR
-  # lanes are (tools/ci/shards-linux-nightly.json): early shards with the stage, late ones after it. A test joins the PRs
-  # by moving into a lane of //gates:lanes and a repack of every map.
+  # since CI where Bazel judges' PR 5, 2026-12-10, moved the heavy correctness tests into the PR lanes; and since
+  # 2026-12-18, for its trial nights, the stress corpus on a real Deephaven server: gates/BUILD.bazel's `deephaven`),
+  # packed as the PR lanes are (tools/ci/shards-linux-nightly.json): early shards with the stage, late ones after it.
+  # A test joins the PRs by moving into a lane of //gates:lanes and a repack of every map.
   linux-extra-early:
     needs: [when]
     if: ${{ needs.when.outputs.run == 'true' && contains(fromJSON('["all","all-but-cloud","linux"]'), inputs.platforms || 'all') }}

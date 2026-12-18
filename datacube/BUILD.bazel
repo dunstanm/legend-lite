@@ -2864,6 +2864,104 @@ legend_java_binary(
     deps = ["//testing"],
 )
 
+# THE STRESS CORPUS ON A REAL DEEPHAVEN SERVER, AGAINST THE ORACLE (docs/DEEPHAVEN_TRADER_DEMOS_2026_10_24.md, task 15;
+# on `main` since 2026-12-18, phase 2's unit 5 of docs/designs/2026-12-18-deephaven-landing-phase-2.md): the pinned
+# Deephaven Community server (@embedded_deephaven, tools/deephaven: test input only, a 270 MB download) holding the
+# corpus's tables (test/deephaven/corpus/, test only: lite loads no rows into Deephaven before the landing's phase 4),
+# every corpus test's plan on a Deephaven runtime sent to it from a real browser page (:deephaven_corpus_cases; the
+# tab's own session and reader, engine-client's deephaven.ts and deephaven-rows.ts), and the answers judged by the
+# stress suites' own judge (//compatibility/test-runner:stress_deephaven judge), the passes held to their floor
+# (test/deephaven/corpus.mjs). The Deephaven branch's second half, the trading desk's screens against DuckDB's answers,
+# comes with the desk's Deephaven context (phase 3).
+genrule(
+    name = "deephaven_corpus_cases",
+    testonly = True,
+    outs = [
+        "test/deephaven/cases/cases.json",
+        "test/deephaven/cases/tables.json",
+    ],
+    cmd = "$(location //compatibility/test-runner:stress_deephaven)" +
+          " cases $(RULEDIR)/test/deephaven/cases > /dev/null",
+    tags = ["manual"],
+    tools = ["//compatibility/test-runner:stress_deephaven"],
+)
+
+legend_java_binary(
+    name = "deephaven_corpus_fixture",
+    testonly = True,
+    data = [
+        "test/deephaven/corpus/corpus.app",
+        "test/deephaven/corpus/corpus.groovy",
+        "@embedded_deephaven//:deephaven",
+        "@embedded_deephaven//:deephaven/DEEPHAVEN_ROOT",
+    ],
+    jvm_flags = [
+        "-Dembedded.deephaven.root=$(rlocationpath @embedded_deephaven//:deephaven/DEEPHAVEN_ROOT)",
+    ],
+    main_class = "com.legend.testing.EmbeddedDeephaven",
+    runtime_deps = ["//testing"],
+)
+
+executable_of(
+    name = "deephaven_corpus_fixture_executable",
+    testonly = True,
+    binary = ":deephaven_corpus_fixture",
+)
+
+esbuild_bundle(
+    name = "deephaven_corpus_page",
+    testonly = True,
+    srcs = [
+        "test/deephaven/corpus-page.ts",
+        "//engine-client:engine_client",
+        "//engine-client:unplanned",
+    ],
+    outs = ["test/deephaven/corpus.js"],
+    args = [
+        "test/deephaven/corpus-page.ts",
+        "--bundle",
+        "--format=esm",
+        "--target=es2022",
+        "--log-level=warning",
+        # the planner's runtime, served beside the page
+        "--external:./wasm-gc-module-runtime.js",
+        "--outfile=test/deephaven/corpus.js",
+    ],
+)
+
+browser_test(
+    name = "deephaven_corpus_test",
+    size = "enormous",
+    # manual, as every test of //gates:heavy is: the night runs it (//gates:deephaven, a group of
+    # //gates:nightly_extra for its trial nights: the landing plan's section 2), and a pull request under run-heavy
+    tags = ["manual"],
+    data = [
+        "demo/deephaven/site.mjs",
+        "test/deephaven/corpus.mjs",
+        # its script beside it: the server reads it from the app's own folder, and a browser test's copy of the app
+        # (rules_js copies its data into bazel-bin) is the one the starter gives (--app)
+        "test/deephaven/corpus/corpus.app",
+        "test/deephaven/corpus/corpus.groovy",
+        ":deephaven_corpus_cases",
+        ":deephaven_corpus_fixture",
+        ":deephaven_corpus_fixture_executable",
+        ":deephaven_corpus_page",
+        ":node_modules/playwright",
+        "//compatibility/test-runner:stress_deephaven",
+        "//wasm:planner",
+    ],
+    entry_point = "test/deephaven/corpus.mjs",
+    env = {
+        "CORPUS_FIXTURE": "$(rlocationpath :deephaven_corpus_fixture_executable)",
+        "CORPUS_APP": "$(rlocationpath test/deephaven/corpus/corpus.app)",
+        "CORPUS_PAGE": "$(rlocationpath :deephaven_corpus_page)",
+        # cases.json and tables.json
+        "CASES": "$(rlocationpaths :deephaven_corpus_cases)",
+        "JUDGE": "$(rlocationpath //compatibility/test-runner:stress_deephaven)",
+        "PLANNER": "$(rlocationpaths //wasm:planner)",
+    },
+)
+
 # `bazel run //datacube:install_browser [-- --with-deps]`: Playwright's own Chromium, at the version the lock file
 # pins, for a desk that runs the harnesses outside Bazel; no test needs it (every harness is a test on the Chromium
 # Bazel fetches, since L1b). Manual (2026-10-07).

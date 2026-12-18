@@ -74,7 +74,33 @@ reader of an answer) are built to designs of their own.
      with the runtime it rules: a paragraph of `docs/TENET_CHARTER.md` A3 and an amendment of
      `docs/decisions/the-invariants.md`, as the branch words them (question 7 below).
 5. **The real-server lanes:** the pinned 43.1 server as a test fixture, the `deephaven` lane, and the stress corpus on
-   a real server. On every pull request after a few trial nights (the plan's section 2).
+   a real server. On every pull request after a few trial nights (the plan's section 2). As built (2026-12-18):
+   - **One test, the stress corpus's services on the pinned server** (`//datacube:deephaven_corpus_test`). The
+     corpus's own generator plans every service test on a Deephaven runtime over the corpus's store
+     (`StressOnDeephaven`, compatibility's test code); a page in the pinned Chromium sends each plan's request with
+     unit 4's session and reads its rows with unit 3's reader; the stress suites' own judge compares each answer with
+     the test's expectation. Measured on the 43.1 server: 4,936 of 6,202 pass, which is the test's floor; 17 of the
+     4,953 that plan differ; 1,249 have no plan on Deephaven, each counted with its reason; the server refused none.
+     These are the branch's numbers, and the same 17 by name. Of the 17, the branch's record of 2026-12-11 says 16
+     fail the same way on DuckDB and `TF_TapeEma` is the `ema` register row's last digits; that was not run again
+     here.
+   - **How the tables reach the server: the fixture's start script, test input.** The generator writes the corpus's
+     test data (402 tables: each its declared columns and its rows' text) to a file; the server's start script
+     (`datacube/test/deephaven/corpus/corpus.groovy`) reads it and makes each table with Deephaven's public
+     `TableTools`. No product path loads data into a server (phase 4).
+   - **Cut from the branch's test:** its second half, the trading desk's 23 screens on Deephaven against DuckDB's
+     answers (phase 3: it needs the desk's data space on a Deephaven context). The branch's six other real-server
+     tests come with the phases that land what they prove.
+   - **CI: the night first** (question 9 below). `//gates:deephaven` holds the test and is one of the night's extra
+     lanes (`//gates:nightly_extra`), so the night runs it on Linux x86-64 in a job of its own, after the product
+     job, and a pull request runs it only under the label `run-heavy`. No workflow's steps change. After its trial
+     nights it becomes a lane of every pull request by one small change: the suite moves from `nightly_extra` to
+     `lanes`, the test leaves `heavy`, and the maps are repacked.
+   - **A pull request without the label still downloads the server's archive in two or three jobs, though it runs
+     nothing on it** (measured: analysing `//tools/ci:shards_test` and `//tools/ci:heavy_groups_test` from a fresh
+     Bazel server fetched it). Their queries load every heavy test's inputs, and the product's checks analyse every
+     target of `//datacube`. Not downloading it there needs a build flag that names the server only where the test
+     runs (question 10 below).
 
 **Refused by name throughout the phase:** a plan parameter and a data payload (a plan's values are not sent to a
 server); a file's load; the time now; a window with no shape yet (a moving median); a named schema and a temporary
@@ -96,7 +122,10 @@ table; an `ema` over any frame but the running one; a server-side session (`Conn
   the bytes sent are the plan's but for the places it lists; a table held is not made again, and one let go past the
   keep is; a table held otherwise than its store declares is refused by name; a recorded answer's rows are read by
   the plan's declared ticket; the engines that send text refuse a plan that carries a request, and send nothing.
-- Unit 5: the stress corpus's services on a real 43.1 server, as the branch's lanes pass them.
+- Unit 5: the stress corpus's services on a real 43.1 server, as the branch's lanes pass them:
+  `bazel test //datacube:deephaven_corpus_test`, which holds the count of passes to its floor (4,936) and writes the
+  failing and the unplanned tests by name; in CI, the night's job `extra-04`, and `//tools/ci:shards_test` and
+  `//tools/ci:heavy_groups_test` over the new lane.
 
 ## Before the user
 
@@ -137,6 +166,16 @@ table; an `ema` over any frame but the running one; a server-side session (`Conn
    table for the live reader, is five of the 21 pieces of question 2: declared by every Deephaven plan from unit 2,
    read by nothing until live reads land. Leave it declared (recommended: the plan's format then moves once), or take
    it out of the plan until phase 3 (a second format version)?
+9. **The real-server test runs in the night first (unit 5).** The plan's section 2 says the real-server lanes join
+   every pull request "after a few trial nights". Unit 5 puts its one test in the night's extra lanes: every night
+   on Linux x86-64, and on a pull request only under `run-heavy`. Two sentences of `AGENTS.md` (the dev loop) then
+   need a clause, by the user's word: that the label adds only the measurements and scale tests, and that every
+   heavy correctness test runs on every pull request. This unit does not edit `AGENTS.md`. How many green nights
+   before the lane gates a pull request? Recommended: three.
+10. **The server's archive is downloaded by two or three jobs of every pull request during the trial (unit 5).**
+    They do not run the test; Bazel fetches the 270 MB archive because those jobs analyse it. Accept that for the
+    trial (recommended: the lane fetches it on every pull request afterwards anyway), or add a build flag that names
+    the server only in the night's job (a new switch, and a workflow change)?
 
 ## Tier and landing
 

@@ -793,8 +793,10 @@ public final class PlanJson {
         return o;
     }
 
-    /** {@code r}, a statement's request, as the plan's JSON writes it (v63). */
-    private static Map<String, Object> requestJson(ExecutionPlan.Request r) {
+    /** {@code r}, a statement's request, as the plan's JSON writes it (v63): what a host that is handed one statement
+     *  outside a plan reads (the stress corpus's cases for a real Deephaven server, compatibility's
+     *  {@code StressOnDeephaven}; on the Deephaven branch, a held table's read too, the landing's phase 4). */
+    public static Map<String, Object> requestJson(ExecutionPlan.Request r) {
         Map<String, Object> o = new LinkedHashMap<>();
         o.put("bytes", r.bytes());
         List<Object> exports = new ArrayList<>();
@@ -825,8 +827,9 @@ public final class PlanJson {
         return o;
     }
 
-    /** {@code r}, a target's session requests, as the plan's JSON writes them (v63). */
-    private static Map<String, Object> requestsJson(ExecutionPlan.SessionRequests r) {
+    /** {@code r}, a target's session requests, as the plan's JSON writes them (v63); read where
+     *  {@link #requestJson} is. */
+    public static Map<String, Object> requestsJson(ExecutionPlan.SessionRequests r) {
         Map<String, Object> o = new LinkedHashMap<>();
         o.put("release", filled(r.release()));
         o.put("fetch", filled(r.fetch()));

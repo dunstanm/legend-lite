@@ -197,10 +197,12 @@ jobs:
 
   # THE NIGHT'S EXTRA LANES ON A PR (the label run-heavy; the user, 2026-12-09): the measurements and the scale tests
   # (//gates:nightly_extra, tools/ci/shards-linux-nightly.json: three jobs, the scale measure on Postgres about 20
-  # minutes), with the cache -- a test the change does not reach answers from BuildBuddy -- and judged as every job is:
-  # by Bazel's exit code. Until 2026-12-10 they held the heavy correctness tests too, which every PR runs since (CI where
-  # Bazel judges, PR 5). Main's known reds are in none of these jobs (gates/BUILD.bazel's known-red suites; CI where
-  # Bazel judges, 2026-12-10). For a change to core, the planner, a dialect or the build (AGENTS.md, the dev loop).
+  # minutes; and a fourth since 2026-12-18, the stress corpus on a real Deephaven server for its trial nights,
+  # gates/BUILD.bazel's `deephaven`), with the cache -- a test the change does not reach answers from BuildBuddy -- and
+  # judged as every job is: by Bazel's exit code. Until 2026-12-10 they held the heavy correctness tests too, which
+  # every PR runs since (CI where Bazel judges, PR 5). Main's known reds are in none of these jobs (gates/BUILD.bazel's
+  # known-red suites; CI where Bazel judges, 2026-12-10). For a change to core, the planner, a dialect or the build
+  # (AGENTS.md, the dev loop).
   linux-heavy-early:
     needs: [plan]
     if: ${{ needs.plan.outputs.heavy == 'true' }}
