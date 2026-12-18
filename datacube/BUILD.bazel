@@ -410,11 +410,11 @@ _NEXT_LINK_FILE = "src/share/link-%s.ts" % _NEXT_LINK_VERSION
 
 _EXTRA_ENV = {
     "warehouse-session-http": {"SQLAPI_PAGE": "$(rlocationpath //warehouse:sqlapi_page_dir)"},
-    # the markets project as the site serves it (:markets_project, config.json `projects[]`): the one trading model and
+    # the markets project as the site releases it (:markets_project, demo/releases/index.json): the one trading model and
     # the markets sample's days as its Data -- the timeseries over its classes (docs/DATACUBE_TIMESERIES_DESIGN_2026_10_25.md
     # §11, Phase 6)
     "stress-markets": {
-        "DEMO_CONFIG": "$(rlocationpath demo/config.json)",
+        "RELEASES_INDEX": "$(rlocationpath demo/releases/index.json)",
         "MARKETS_PROJECT": "$(rlocationpath :markets_project)",
         # every series of the class page, its answer frozen (test/timeseries-frozen.ts; docs/TS_ONE_TREE_PLAN_2026_10_31.md)
         "TS_ANSWERS": "$(rlocationpath test/fixtures/timeseries/markets-classes-answers.json)",
@@ -545,7 +545,7 @@ _EXTRA_DATA = {
     # the demo's model, whose TRADES the sample's plan fills (src/sample-trades.ts, SYNTHESIZE)
     "sample-trades": ["demo/trades.pure"],
     "stress-markets": [
-        "demo/config.json",
+        "demo/releases/index.json",
         ":markets_project",
         "test/fixtures/timeseries/gallery-answers.json",
         "test/fixtures/timeseries/markets-classes-answers.json",
@@ -952,6 +952,10 @@ _HEADLESS_TESTS = [
     "query",
     "relation-type",
     "remote",
+    # a page's saved queries run on an execution context of their data space (docs/ONE_CONNECTION_DESK_2026_10_28.md D2)
+    "run-on",
+    # what a runtime runs on, read from the model's elements (docs/ONE_CONNECTION_DESK_2026_10_28.md step 5)
+    "runtime-connections",
     "runner",
     "sample",
     "saved-documents",
@@ -1124,7 +1128,7 @@ node_test(
     data = [
         ":src",
         ":markets_project",
-        "demo/config.json",
+        "demo/releases/index.json",
         "//engine-client:node_modules/@duckdb/duckdb-wasm",
         # Node's host, which test/host/node.ts imports (2026-11-15, the C5-T last round's T1)
         "//engine-client:node_host",
@@ -1134,7 +1138,7 @@ node_test(
         "test/lite-compiler.ts",
     ],
     env = {
-        "DEMO_CONFIG": "$(rlocationpath demo/config.json)",
+        "RELEASES_INDEX": "$(rlocationpath demo/releases/index.json)",
         "MARKETS_PROJECT": "$(rlocationpath :markets_project)",
     },
     entry_point = "test/ts-examples.measure.ts",
@@ -2313,8 +2317,10 @@ copy_to_directory(
     },
 )
 
-# The projects a saved query compiles against (config.json `projects[]`): the Query app's trading
-# demo, its model and its Data rows served as they are there, never copied into this package.
+# THE VERSIONS THE SITE RELEASES (docs/ONE_CONNECTION_DESK_2026_10_28.md D5): the model home's read-only layer, loaded
+# from these files at every open (config.json `depot.releases`, demo/releases/index.json naming each version's files)
+# and never kept in the browser's storage -- every project a saved query or a page opens is found there. The Query
+# app's trading demo, its model and its Data rows served as they are there, never copied into this package.
 copy_to_directory(
     name = "projects",
     srcs = [
@@ -2322,11 +2328,12 @@ copy_to_directory(
         "//query:demo/models/trading-data.pure",
         "//query:demo/models/trading.pure",
     ],
-    out = "demo/projects/trading",
+    out = "demo/releases/trading",
     root_paths = ["query/demo/models"],
 )
 
-# The markets project (config.json `projects[]`, docs/DATACUBE_TIMESERIES_DESIGN_2026_10_25.md §11, Phase 6): the one
+# The markets project (a version the site releases, demo/releases/index.json: docs/ONE_CONNECTION_DESK_2026_10_28.md D5;
+# docs/DATACUBE_TIMESERIES_DESIGN_2026_10_25.md §11, Phase 6): the one
 # trading model (the Deephaven line's, //scripts/corpus:trading_model) and the markets sample's days in its tables as the
 # project's Data (tools/markets-data/emit.ts), which a page fills its project's database from (C5).
 js_binary(
@@ -2397,7 +2404,7 @@ copy_to_directory(
         "tools/markets-data/markets-model.pure",
         "//scripts/corpus:trading_model",
     ],
-    out = "demo/projects/markets",
+    out = "demo/releases/markets",
     root_paths = [
         "datacube/generated",
         "datacube/tools/markets-data",
@@ -2429,7 +2436,7 @@ filegroup(
         "demo/*.json",
         "demo/*.pure",
         "src/**/*.css",
-    ]) + [":bundle_" + out[len("demo/"):-len(".js")].replace("-", "_") for out in _BUNDLES.values()] + [
+    ]) + ["demo/releases/index.json"] + [":bundle_" + out[len("demo/"):-len(".js")].replace("-", "_") for out in _BUNDLES.values()] + [
         ":markets_project",
         ":planner_worker",
         ":projects",

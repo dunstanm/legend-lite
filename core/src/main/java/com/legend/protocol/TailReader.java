@@ -381,6 +381,574 @@ final class TailReader {
         return new ArrayList<>(out.values());
     }
 
+    /**
+     * {@code _type:"ingestDefinition"}: the writer's inverse, and Legend's own JSON as legend-studio's round-trip
+     * fixtures hold it (LITE-DESIGN-lakehouse). Legend's older owner spelling, a bare {@code appDirDeployment}, and test
+     * suites are refused by name: lite writes neither yet.
+     */
+    static Protocol.Element ingest(Fields w) {
+        Protocol.PIngestOwner owner = null;
+        String group = null;
+        Protocol.PIngestReadMode readMode = null;
+        Protocol.PIngestSchedule schedule = null;
+        String writeMode = null;
+        String pkg = null;
+        String name = null;
+        List<Protocol.PStereotype> stereotypes = null;
+        List<Protocol.PTaggedValue> taggedValues = null;
+        List<Protocol.PIngestDataset> datasets = null;
+        SourceInfo pos = null;
+        for (String k; (k = w.next()) != null; ) {
+            switch (k) {
+                case "appDirDeployment" ->
+                        throw Fields.refuse("an ingest's older owner, 'appDirDeployment': lite reads 'owner'");
+                case "testSuites" -> throw Fields.refuse("an ingest's test suites: lite does not read them yet");
+                case "owner" -> owner = w.obj(TailReader::ingestOwner);
+                case "datasetGroup" -> group = w.str();
+                case "readMode" -> readMode = w.obj(TailReader::ingestReadMode);
+                case "schedule" -> schedule = w.obj(TailReader::ingestSchedule);
+                case "writeMode" -> writeMode = w.obj(TailReader::ingestWriteMode);
+                case "package" -> pkg = w.str();
+                case "name" -> name = w.str();
+                case "stereotypes" -> stereotypes = DomainReader.stereotypes(w);
+                case "taggedValues" -> taggedValues = DomainReader.taggedValues(w);
+                case "datasets" -> datasets = w.objects("ingest dataset", TailReader::ingestDataset);
+                case "sourceInformation" -> pos = w.span();
+                default -> throw w.unknown();
+            }
+        }
+        // what the text refuses of an ingest's shape, the JSON refuses too (parser.section.LakehouseSectionGrammar): a
+        // schedule is a pull's, a Snapshot; an ingest declares a dataset, each once
+        if (schedule != null && (readMode == null || !readMode.kind().equals("Snapshot"))) {
+            throw Fields.refuse("an ingest's schedule on " + (readMode == null ? "no read mode" : "a " + readMode.kind()
+                    + " read mode") + ": a pull's schedule runs a query for the whole set each time (Snapshot)");
+        }
+        List<Protocol.PIngestDataset> all = w.need(datasets, "datasets");
+        if (all.isEmpty()) {
+            throw Fields.refuse("an ingest that declares no dataset");
+        }
+        java.util.Set<String> names = new java.util.HashSet<>();
+        for (Protocol.PIngestDataset d : all) {
+            if (!names.add(d.name())) {
+                throw Fields.refuse("an ingest's dataset '" + d.name() + "' declared twice");
+            }
+        }
+        return new Protocol.PIngest(w.need(pkg, "package"), w.need(name, "name"), DomainReader.orEmpty(stereotypes),
+                DomainReader.orEmpty(taggedValues), readMode, schedule, owner, group, writeMode, all, pos);
+    }
+
+    private static Protocol.PIngestOwner ingestOwner(Fields o) {
+        o.type("appDir");
+        String production = null;
+        String prodParallel = null;
+        for (String k; (k = o.next()) != null; ) {
+            switch (k) {
+                case "production" -> production = o.obj(TailReader::appDirNode);
+                case "prodParallel" -> prodParallel = o.obj(TailReader::appDirNode);
+                default -> throw o.unknown();
+            }
+        }
+        return new Protocol.PIngestOwner(o.need(production, "production"), prodParallel);
+    }
+
+    /** {@code _type:"lakehouseDeployment"}: the writer's inverse (lite's own). */
+    static Protocol.Element deployment(Fields w) {
+        List<Protocol.PDeploymentSource> sources = null;
+        Protocol.PDeploymentTarget live = null;
+        Protocol.PDeploymentTarget history = null;
+        String pkg = null;
+        String name = null;
+        List<Protocol.PStereotype> stereotypes = null;
+        List<Protocol.PTaggedValue> taggedValues = null;
+        List<String> deploys = null;
+        SourceInfo pos = null;
+        for (String k; (k = w.next()) != null; ) {
+            switch (k) {
+                case "sources" -> sources = w.objects("deployment source", TailReader::deploymentSource);
+                case "live" -> live = w.obj(TailReader::deploymentTarget);
+                case "history" -> history = w.obj(TailReader::deploymentTarget);
+                case "package" -> pkg = w.str();
+                case "name" -> name = w.str();
+                case "stereotypes" -> stereotypes = DomainReader.stereotypes(w);
+                case "taggedValues" -> taggedValues = DomainReader.taggedValues(w);
+                case "deploys" -> deploys = w.strings();
+                case "sourceInformation" -> pos = w.span();
+                default -> throw w.unknown();
+            }
+        }
+        // what the text refuses, the JSON refuses too: a deployment deploys something, on a target
+        List<String> deployed = w.need(deploys, "deploys");
+        if (deployed.isEmpty()) {
+            throw Fields.refuse("a deployment that deploys nothing ('deploys' is empty)");
+        }
+        if (live == null && history == null) {
+            throw Fields.refuse("a deployment that names no target ('live', 'history')");
+        }
+        return new Protocol.PDeployment(w.need(pkg, "package"), w.need(name, "name"),
+                DomainReader.orEmpty(stereotypes), DomainReader.orEmpty(taggedValues), deployed,
+                w.need(sources, "sources"), live, history, pos);
+    }
+
+    private static Protocol.PDeploymentSource deploymentSource(Fields s) {
+        String connection = null;
+        List<String> stores = null;
+        for (String k; (k = s.next()) != null; ) {
+            switch (k) {
+                case "connection" -> connection = s.str();
+                case "stores" -> stores = s.strings();
+                default -> throw s.unknown();
+            }
+        }
+        return new Protocol.PDeploymentSource(s.need(connection, "connection"), s.need(stores, "stores"));
+    }
+
+    /** Upstream's data product fields lite does not carry yet, refused by name. */
+    private static final java.util.Set<String> DATA_PRODUCT_NOT_CARRIED = java.util.Set.of("icon", "nativeModelAccess",
+            "supportInfo", "type", "sampleValues", "operationalMetadata", "owner", "testSuites",
+            "prodDataProductOverride");
+
+    /** {@code _type:"dataProduct"}: upstream's (legend-studio {@code V1_DataProductSerializationHelper.ts}), the part
+     *  lite carries; a list upstream leaves out when empty is read as empty. */
+    static Protocol.Element dataProduct(Fields w) {
+        List<Protocol.PAccessPointGroup> groups = null;
+        String pkg = null;
+        String name = null;
+        List<Protocol.PStereotype> stereotypes = null;
+        List<Protocol.PTaggedValue> taggedValues = null;
+        String title = null;
+        String description = null;
+        SourceInfo pos = null;
+        for (String k; (k = w.next()) != null; ) {
+            switch (k) {
+                case "accessPointGroups" -> groups = w.objects("access point group", TailReader::accessPointGroup);
+                case "package" -> pkg = w.str();
+                case "name" -> name = w.str();
+                case "stereotypes" -> stereotypes = DomainReader.stereotypes(w);
+                case "taggedValues" -> taggedValues = DomainReader.taggedValues(w);
+                case "title" -> title = w.str();
+                case "description" -> description = w.str();
+                case "sourceInformation" -> pos = w.span();
+                default -> {
+                    if (DATA_PRODUCT_NOT_CARRIED.contains(k)) {
+                        throw Fields.refuse("a data product's '" + k + "': lite does not carry it yet");
+                    }
+                    throw w.unknown();
+                }
+            }
+        }
+        return new Protocol.PDataProduct(w.need(pkg, "package"), w.need(name, "name"),
+                DomainReader.orEmpty(stereotypes), DomainReader.orEmpty(taggedValues), title, description,
+                w.need(groups, "accessPointGroups"), pos);
+    }
+
+    private static Protocol.PAccessPointGroup accessPointGroup(Fields g) {
+        String type = g.type();
+        boolean model = "modelAccessPointGroup".equals(type);
+        if (!model && !"defaultAccessPointGroup".equals(type)) {
+            throw Fields.refuse("an access point group '" + type + "' (defaultAccessPointGroup,"
+                    + " modelAccessPointGroup)");
+        }
+        String mapping = null;
+        List<Protocol.PLakehouseAccessPoint> points = null;
+        String id = null;
+        String description = null;
+        List<Protocol.PStereotype> stereotypes = null;
+        for (String k; (k = g.next()) != null; ) {
+            switch (k) {
+                case "featuredElements", "diagrams", "secureViews", "targets", "title" -> {
+                    // upstream's lists lite does not carry: read when written empty, refused by name otherwise
+                    if (g.kind() != JsonCursor.ARRAY || g.count() > 0) {
+                        throw Fields.refuse("an access point group's '" + k + "': lite does not carry it yet");
+                    }
+                    g.skip();
+                }
+                case "mapping" -> mapping = g.obj(TailReader::mappingPath);
+                case "accessPoints" -> points = g.objects("access point", TailReader::lakehouseAccessPoint);
+                case "id" -> id = g.str();
+                case "description" -> description = g.str();
+                case "stereotypes" -> stereotypes = DomainReader.stereotypes(g);
+                default -> throw g.unknown();
+            }
+        }
+        if (model) {
+            g.need(mapping, "mapping");
+        } else if (mapping != null) {
+            throw Fields.refuse("access point group has a field no reader rule takes: 'mapping'");
+        }
+        return new Protocol.PAccessPointGroup(g.need(id, "id"), description, DomainReader.orEmpty(stereotypes),
+                mapping, g.need(points, "accessPoints"));
+    }
+
+    /** A model access point group's mapping, {@code {path}}: its path. */
+    private static String mappingPath(Fields m) {
+        String path = null;
+        for (String k; (k = m.next()) != null; ) {
+            if (k.equals("path")) {
+                path = m.str();
+            } else {
+                throw m.unknown();
+            }
+        }
+        return m.need(path, "path");
+    }
+
+    private static Protocol.PLakehouseAccessPoint lakehouseAccessPoint(Fields a) {
+        String type = a.type();
+        if (!"lakehouseAccessPoint".equals(type)) {
+            throw Fields.refuse("an access point '" + type + "': lite carries lakehouse access points");
+        }
+        String id = null;
+        String description = null;
+        String targetEnvironment = null;
+        String classification = null;
+        com.legend.protocol.spec.LambdaFunction func = null;
+        boolean reproducible = false;
+        for (String k; (k = a.next()) != null; ) {
+            switch (k) {
+                case "title" -> throw Fields.refuse("an access point's 'title': lite does not carry it yet");
+                case "stereotypes" -> {
+                    if (a.kind() != JsonCursor.ARRAY || a.count() > 0) {
+                        throw Fields.refuse("an access point's stereotypes: lite does not carry them yet");
+                    }
+                    a.skip();
+                }
+                case "reproducible" -> reproducible = a.bool();
+                case "id" -> id = a.str();
+                case "description" -> description = a.str();
+                case "targetEnvironment" -> targetEnvironment = a.str();
+                case "classification" -> classification = a.str();
+                case "func" -> func = ProtocolReader.lambda(a.value());
+                default -> throw a.unknown();
+            }
+        }
+        return new Protocol.PLakehouseAccessPoint(a.need(id, "id"), description, targetEnvironment, classification,
+                a.need(func, "func"), reproducible);
+    }
+
+    private static Protocol.PDeploymentTarget deploymentTarget(Fields t) {
+        String connection = null;
+        List<Protocol.PKeep> keep = null;
+        for (String k; (k = t.next()) != null; ) {
+            switch (k) {
+                case "connection" -> connection = t.str();
+                case "keep" -> keep = t.objects("keep", TailReader::keep);
+                default -> throw t.unknown();
+            }
+        }
+        return new Protocol.PDeploymentTarget(t.need(connection, "connection"), t.need(keep, "keep"));
+    }
+
+    private static Protocol.PKeep keep(Fields k) {
+        String scope = null;
+        Protocol.PKeepRule rule = null;
+        for (String f; (f = k.next()) != null; ) {
+            switch (f) {
+                case "scope" -> scope = k.str();
+                case "rule" -> rule = k.obj(TailReader::keepRule);
+                default -> throw k.unknown();
+            }
+        }
+        return new Protocol.PKeep(k.need(scope, "scope"), k.need(rule, "rule"));
+    }
+
+    private static Protocol.PKeepRule keepRule(Fields r) {
+        String type = r.type();
+        Long rows = null;
+        String duration = null;
+        for (String k; (k = r.next()) != null; ) {
+            switch (type == null ? "" : type + "." + k) {
+                case "LastRows.rows" -> rows = r.lng();
+                case "Last.duration" -> duration = r.str();
+                default -> {
+                    if (type == null || !java.util.Set.of("LastRows", "Last", "All", "Current", "Versions").contains(type)) {
+                        throw Fields.refuse("a keep rule '" + type + "' (LastRows, Last, All, Current, Versions)");
+                    }
+                    throw r.unknown();
+                }
+            }
+        }
+        return switch (type == null ? "" : type) {
+            case "LastRows" -> new Protocol.PKeepRows(r.need(rows, "rows"));
+            case "Last" -> new Protocol.PKeepFor(r.need(duration, "duration"));
+            case "All" -> new Protocol.PKeepAll();
+            case "Current" -> new Protocol.PKeepCurrent();
+            case "Versions" -> new Protocol.PKeepVersions();
+            default -> throw Fields.refuse("a keep rule '" + type + "' (LastRows, Last, All, Current, Versions)");
+        };
+    }
+
+    private static String appDirNode(Fields n) {
+        boolean level = false;
+        Long appDirId = null;
+        for (String k; (k = n.next()) != null; ) {
+            switch (k) {
+                case "level" -> {
+                    n.constant("DEPLOYMENT");
+                    level = true;
+                }
+                case "appDirId" -> appDirId = n.lng();
+                default -> throw n.unknown();
+            }
+        }
+        n.need(level, "level");
+        String id = String.valueOf(n.need(appDirId, "appDirId"));
+        if (!IngestWords.isAppDirId(id)) {
+            throw Fields.refuse("an application directory id is a positive number, not " + id);
+        }
+        return id;
+    }
+
+    private static Protocol.PIngestReadMode ingestReadMode(Fields r) {
+        String written = r.type();
+        String type = written == null ? "" : written;
+        String retired = IngestWords.RETIRED_READ_MODES.get(type);
+        if (retired != null) {
+            throw Fields.refuse(retired);
+        }
+        if (!IngestWords.READ_MODES.contains(type)) {
+            throw Fields.refuse("an ingest's read mode '" + type + "' (Snapshot, Delta)");
+        }
+        String format = null;
+        Protocol.PIngestDeleteIndicator delete = null;
+        for (String k; (k = r.next()) != null; ) {
+            switch (k) {
+                case "format" -> format = r.obj(TailReader::ingestFormat);
+                case "deleteIndicator" -> {
+                    if (!type.equals("Delta")) {
+                        throw Fields.refuse("a delete indicator on a " + type
+                                + " read mode: it marks a delta's deletes");
+                    }
+                    delete = r.obj(TailReader::deleteIndicator);
+                }
+                default -> throw r.unknown();
+            }
+        }
+        return new Protocol.PIngestReadMode(type, format, delete);
+    }
+
+    /** A read mode's format, {@code {_type}}: its word. */
+    private static String ingestFormat(Fields f) {
+        String written = f.type();
+        if (written == null || !IngestWords.FORMATS.contains(written)) {
+            throw Fields.refuse("an ingest's format '" + written + "' (CSV, Parquet, JSON, Avro)");
+        }
+        if (f.next() != null) {
+            throw f.unknown();
+        }
+        return written;
+    }
+
+    private static Protocol.PIngestDeleteIndicator deleteIndicator(Fields d) {
+        String field = null;
+        List<String> values = null;
+        for (String k; (k = d.next()) != null; ) {
+            switch (k) {
+                case "deleteField" -> field = d.str();
+                case "deleteValues" -> values = d.strings();
+                default -> throw d.unknown();
+            }
+        }
+        List<String> deletes = d.need(values, "deleteValues");
+        if (deletes.isEmpty()) {
+            throw Fields.refuse("a delete indicator with no value");
+        }
+        return new Protocol.PIngestDeleteIndicator(d.need(field, "deleteField"), deletes);
+    }
+
+    private static Protocol.PIngestSchedule ingestSchedule(Fields s) {
+        String kind = s.type();
+        String time = null;
+        String zone = null;
+        String period = null;
+        for (String k; (k = s.next()) != null; ) {
+            switch (kind == null ? "" : kind + "." + k) {
+                case "Daily.time" -> time = s.str();
+                case "Daily.timeZone" -> zone = s.str();
+                case "Every.period" -> period = s.str();
+                default -> {
+                    if (!"Daily".equals(kind) && !"Every".equals(kind)) {
+                        throw Fields.refuse("an ingest's pull schedule '" + kind + "' (Daily, Every)");
+                    }
+                    throw s.unknown();
+                }
+            }
+        }
+        return switch (kind == null ? "" : kind) {
+            case "Daily" -> {
+                String at = s.need(time, "time");
+                String in = s.need(zone, "timeZone");
+                if (!IngestWords.isTimeOfDay(at) || !IngestWords.isZone(in)) {
+                    throw Fields.refuse("a daily pull at '" + at + "' in '" + in + "' (HH:MM in a named zone)");
+                }
+                yield new Protocol.PIngestDaily(at, in);
+            }
+            case "Every" -> {
+                String every = s.need(period, "period");
+                if (!IngestWords.isDuration(every)) {
+                    throw Fields.refuse("a pull every '" + every + "' (an ISO 8601 duration)");
+                }
+                yield new Protocol.PIngestEvery(every);
+            }
+            default -> throw Fields.refuse("an ingest's pull schedule '" + kind + "' (Daily, Every)");
+        };
+    }
+
+    /** A write mode, {@code {_type}}: its word. */
+    private static String ingestWriteMode(Fields m) {
+        String type = m.type();
+        if ("latest_by_key".equals(type)) {
+            throw Fields.refuse(IngestWords.RETIRED_LATEST_BY_KEY);
+        }
+        if (type == null || IngestWords.writeModeWord(type) == null) {
+            throw Fields.refuse("an ingest's write mode '" + type
+                    + "' (append_only, batch_milestoned, batch_milestoned_business_temporal)");
+        }
+        if (m.next() != null) {
+            throw m.unknown();
+        }
+        return type;
+    }
+
+    private static Protocol.PIngestDataset ingestDataset(Fields d) {
+        String privacy = null;
+        Protocol.PIngestRetention retention = null;
+        Protocol.PIngestSource source = null;
+        String name = null;
+        List<String> primaryKey = null;
+        String writeMode = null;
+        List<String> ingestPartition = null;
+        List<String> layoutPartition = null;
+        List<String> layoutCluster = null;
+        for (String k; (k = d.next()) != null; ) {
+            switch (k) {
+                case "preprocessors" -> {
+                    if (d.count() > 0) {
+                        throw Fields.refuse("an ingest dataset's preprocessors: lite does not read them yet");
+                    }
+                    d.skip();
+                }
+                case "privacyClassification" -> privacy = d.obj(TailReader::sensitivity);
+                case "retention" -> retention = d.obj(TailReader::ingestRetention);
+                case "source" -> source = d.obj(TailReader::ingestSource);
+                case "name" -> name = d.str();
+                case "primaryKey" -> primaryKey = d.strings();
+                case "writeMode" -> writeMode = d.obj(TailReader::ingestWriteMode);
+                case "ingestPartitionColumns" -> ingestPartition = d.strings();
+                case "storageLayoutPartitionColumns" -> layoutPartition = d.strings();
+                case "storageLayoutClusterColumns" -> layoutCluster = d.strings();
+                default -> throw d.unknown();
+            }
+        }
+        return new Protocol.PIngestDataset(d.need(name, "name"), d.need(primaryKey, "primaryKey"),
+                d.need(source, "source"), writeMode, retention, privacy, DomainReader.orEmpty(ingestPartition),
+                DomainReader.orEmpty(layoutPartition), DomainReader.orEmpty(layoutCluster), null);
+    }
+
+    /** A dataset's privacy classification, {@code {sensitivity}}: its word. */
+    private static String sensitivity(Fields p) {
+        String sensitivity = null;
+        for (String k; (k = p.next()) != null; ) {
+            if (k.equals("sensitivity")) {
+                sensitivity = p.str();
+            } else {
+                throw p.unknown();
+            }
+        }
+        return p.need(sensitivity, "sensitivity");
+    }
+
+    private static Protocol.PIngestRetention ingestRetention(Fields r) {
+        String type = r.type();
+        String duration = null;
+        Long rows = null;
+        for (String k; (k = r.next()) != null; ) {
+            switch (type == null ? "" : type + "." + k) {
+                case "Last.duration" -> duration = r.str();
+                case "LastRows.rows" -> rows = r.lng();
+                default -> {
+                    if (!"Last".equals(type) && !"LastRows".equals(type)) {
+                        throw Fields.refuse("an ingest dataset's retention '" + type + "' (Last, LastRows)");
+                    }
+                    throw r.unknown();
+                }
+            }
+        }
+        return switch (type == null ? "" : type) {
+            case "Last" -> {
+                String last = r.need(duration, "duration");
+                if (!IngestWords.isDuration(last)) {
+                    throw Fields.refuse("a retention of '" + last + "' (an ISO 8601 duration)");
+                }
+                yield new Protocol.PIngestLast(last);
+            }
+            case "LastRows" -> {
+                long n = r.need(rows, "rows");
+                if (n <= 0) {
+                    throw Fields.refuse("a retention of " + n + " rows");
+                }
+                yield new Protocol.PIngestLastRows(n);
+            }
+            default -> throw Fields.refuse("an ingest dataset's retention '" + type + "' (Last, LastRows)");
+        };
+    }
+
+    private static Protocol.PIngestSource ingestSource(Fields s) {
+        String type = s.type();
+        List<TypeExpression.Column> columns = null;
+        com.legend.protocol.spec.LambdaFunction function = null;
+        for (String k; (k = s.next()) != null; ) {
+            switch (type == null ? "" : type + "." + k) {
+                case "serializedSource.schema" -> columns = s.obj(TailReader::ingestSchema);
+                case "FunctionSource.function" -> function = ProtocolReader.lambda(s.value());
+                default -> {
+                    if (!"serializedSource".equals(type) && !"FunctionSource".equals(type)) {
+                        throw Fields.refuse("an ingest dataset's source '" + type
+                                + "' (serializedSource, FunctionSource)");
+                    }
+                    throw s.unknown();
+                }
+            }
+        }
+        return switch (type == null ? "" : type) {
+            case "serializedSource" -> new Protocol.PIngestColumns(s.need(columns, "schema"));
+            case "FunctionSource" -> new Protocol.PIngestFunction(s.need(function, "function"));
+            default -> throw Fields.refuse("an ingest dataset's source '" + type
+                    + "' (serializedSource, FunctionSource)");
+        };
+    }
+
+    /** A serialized source's schema, {@code {_type: relationType, columns}}: its columns. */
+    private static List<TypeExpression.Column> ingestSchema(Fields schema) {
+        schema.type("relationType");
+        List<TypeExpression.Column> columns = null;
+        for (String k; (k = schema.next()) != null; ) {
+            if (k.equals("columns")) {
+                columns = schema.objects("ingest column", TailReader::ingestColumn);
+            } else {
+                throw schema.unknown();
+            }
+        }
+        return schema.need(columns, "columns");
+    }
+
+    private static TypeExpression.Column ingestColumn(Fields c) {
+        String name = null;
+        TypeExpression type = null;
+        Multiplicity multiplicity = null;
+        SourceInfo pos = null;
+        for (String k; (k = c.next()) != null; ) {
+            switch (k) {
+                case "name" -> name = c.str();
+                case "genericType" -> type = ProtocolReader.genericType(c.value());
+                case "multiplicity" -> multiplicity = ProtocolReader.multiplicity(c.value());
+                case "sourceInformation" -> pos = c.span();
+                default -> throw c.unknown();
+            }
+        }
+        return new TypeExpression.Column(c.need(name, "name"), c.need(type, "genericType"),
+                c.need(multiplicity, "multiplicity"), pos);
+    }
+
     static Protocol.Element mongoDatabase(Fields w) {
         boolean included = false;
         boolean views = false;

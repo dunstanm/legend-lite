@@ -43,6 +43,7 @@ _ARITY = {
     "lite_snap_copy": 1,
     "lite_output_plan": 1,
     "lite_synthesize": 1,
+    "lite_ingest_plans": 1,
     "lite_frame_load": 1,
     "lite_database_from_catalog": 1,
     "lite_table_model": 1,
