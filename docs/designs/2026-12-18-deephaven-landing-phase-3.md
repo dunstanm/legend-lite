@@ -42,7 +42,9 @@ server of its own is routed here when that server lands"), and live grids and ch
    the pieces of the session that phase 2 left on the branch because only these call them (publishing a table under a
    shared name for the live reader to open, telling a reader a result's export while the server makes it, the counts,
    and saying that the server forgot the session, on which the engine signs in again), and the reader's live half
-   (`deephaven-rows.ts`: a followed table's rows, an open record's end read back as 9999-12-31 for a followed table).
+   (`deephaven-rows.ts`: a followed table's rows; an open record's end shown as Deephaven holds it, 2262, as an
+   ordinary read shows it, where the Deephaven line read it back as 9999-12-31: the user, 2026-12-18, "Show real date
+   yes").
    Not in it: the check of what a server holds when a runtime connects (`deephaven-held.ts`, phase 4) and the shared
    base (phase 5). Proof, with no server: the session's test, the rows' test, and a test of the engine written for
    this unit over stand-ins for the server and for the library (the Deephaven line has no test of the engine alone:

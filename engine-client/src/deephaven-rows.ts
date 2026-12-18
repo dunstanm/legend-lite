@@ -102,15 +102,12 @@ export function followedTable(rows: FollowedRows, plan: Plan, epoch: number, ela
   return byPosition({ columns, rowCount, epoch, elapsedMs }, plan);
 }
 
-/** Deephaven's latest instant, 2262-04-11T23:47:15.999999999Z (it converts no instant of the long's last second):
- *  where lite holds an instant past it -- an open record's end, 9999-12-31 -- read back as that end (D15, ruled
- *  2026-12-11; the dialect's `Deephaven.LATEST_INSTANT`). */
-const LATEST_NANOS = 9_223_372_035_999_999_999n;
-const OPEN_END_MICROS = 253_402_214_400_000_000n;   // 9999-12-31T00:00:00Z
-
-/** An instant's nanoseconds as its UTC wall-clock text, Deephaven's latest as 9999-12-31 (D15). */
+/** An instant's nanoseconds as its UTC wall-clock text, every instant as Deephaven holds it. Deephaven's latest,
+ *  2262-04-11T23:47:15.999999999Z, where the dialect wrote an instant past it (an open record's end, 9999-12-31: D15,
+ *  ruled 2026-12-11; `Deephaven.LATEST_INSTANT`), is shown as itself, as an ordinary answer's reader shows it: the
+ *  user, 2026-12-18, "Show real date yes" (register row deephaven-instant-range). */
 function instantText(nanos: bigint): string {
-  return timestampText(nanos === LATEST_NANOS ? OPEN_END_MICROS : nanos / 1000n);
+  return timestampText(nanos / 1000n);
 }
 
 /**

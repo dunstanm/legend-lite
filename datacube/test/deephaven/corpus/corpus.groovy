@@ -20,7 +20,7 @@ import java.time.ZoneOffset
 /** Deephaven's latest instant, 2262-04-11T23:47:15.999999999Z: its instants are nanoseconds in a long, which end in
  *  2262, and it converts no instant of the second 9223372036 (measured on 42.7, 2026-12-11: "Numeric overflow detected
  *  during conversion of 9223372036 to nanoseconds") (D15, ruled 2026-12-11: an open
- *  record's end, 9999-12-31, is held as this one, which the reader reads back as 9999-12-31). */
+ *  record's end, 9999-12-31, is held as this one, and every read shows it as held: the user, 2026-12-18). */
 DEEPHAVEN_LATEST = Instant.ofEpochSecond(9_223_372_035L, 999_999_999)   // the script's binding: its functions read it
 
 Instant instantOf(String v) {

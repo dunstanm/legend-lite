@@ -114,10 +114,11 @@ describe("a followed table's rows (Deephaven's JS library)", () => {
     assert.throws(() => followedValue(wrapped('soon'), 'Date', 't'), /'t' \(Date\) holds object soon/);
   });
 
-  it("Deephaven's latest instant, where lite holds an open record's end, reads back as 9999-12-31 (D15)", () => {
-    assert.equal(followedValue(wrapped('9223372035999999999'), 'DateTime', 'thru'), '9999-12-31T00:00:00');
-    assert.equal(followedValue(wrapped('9223372035999999999'), 'Date', 'thru'), '9999-12-31T00:00:00');
-    // one nanosecond earlier is a real instant of 2262
+  it("Deephaven's latest instant, where lite wrote an open record's end, is shown as the server holds it", () => {
+    // as an ordinary answer's reader shows it: the user, 2026-12-18, "Show real date yes" (deephaven-instant-range)
+    assert.equal(followedValue(wrapped('9223372035999999999'), 'DateTime', 'thru'), '2262-04-11T23:47:15.999999');
+    assert.equal(followedValue(wrapped('9223372035999999999'), 'Date', 'thru'), '2262-04-11T23:47:15.999999');
+    // one nanosecond earlier: the same text at the reader's microseconds
     assert.equal(followedValue(wrapped('9223372035999999998'), 'DateTime', 't'), '2262-04-11T23:47:15.999999');
   });
 
