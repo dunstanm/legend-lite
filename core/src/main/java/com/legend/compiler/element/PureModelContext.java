@@ -590,6 +590,24 @@ public final class PureModelContext implements ModelContext {
     }
 
     @Override
+    public java.util.Optional<com.legend.model.IngestDefinition> findIngest(String fqn) {
+        Objects.requireNonNull(fqn, "fqn");
+        return model.findIngest(fqn);
+    }
+
+    @Override
+    public java.util.Optional<com.legend.model.DeploymentDefinition> findDeployment(String fqn) {
+        Objects.requireNonNull(fqn, "fqn");
+        return model.findDeployment(fqn);
+    }
+
+    @Override
+    public java.util.Optional<com.legend.model.DataProductDefinition> findDataProduct(String fqn) {
+        Objects.requireNonNull(fqn, "fqn");
+        return model.findDataProduct(fqn);
+    }
+
+    @Override
     public java.util.Optional<com.legend.model.DataSpaceDefinition> findDataSpace(String fqn) {
         Objects.requireNonNull(fqn, "fqn");
         return model.findDataSpace(fqn);
@@ -598,6 +616,11 @@ public final class PureModelContext implements ModelContext {
     @Override
     public java.util.stream.Stream<com.legend.model.DataDefinition> dataElements() {
         return model.dataElements();
+    }
+
+    @Override
+    public java.util.stream.Stream<com.legend.model.DeploymentDefinition> deployments() {
+        return model.deployments();
     }
 
     /** Overlay view: SHARES the base context wholesale (model, compilers,

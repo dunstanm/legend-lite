@@ -356,15 +356,24 @@ hold.
 
 ## 16. LITE-DESIGN-lakehouse — declared 2026-10-29 (the desk's data products)
 
-Declared on `claude/deephaven-3-browser`: Legend's `###Lakehouse` section read by lite's own grammar, and the
-connections its ingests read (a topic store's brokers, a drop location, a simulated world). On `main` so far
-(2026-12-18, phase 1 of `docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`): the connections alone. The section, its JSON and
-its rows land with the lakehouse's own unit, which rewrites this text as that branch has it.
+Legend's `###Lakehouse` `Ingest` (docs/DEEPHAVEN_TABLES_AND_SOURCES_2026_10_29.md §3a; the roadmap,
+docs/DESK_DATA_ROADMAP_2026_10_29.md A1): where datasets land, how their rows arrive and how they land. Legend's grammar
+is closed: legend-engine's public history never held a parser for it, so lite's is its own, Studio's one written form
+kept exactly and every other field spelled by that form's conventions; the JSON is Legend's, held to legend-studio's
+round-trip fixtures (`core/src/test/resources/lakehouse/`). Lite adds the `Stream` and `Pull` read modes, the
+`LatestByKey` write mode and a dataset's `retention` (the register's rows lakehouse-ingest-grammar, ingest-read-modes, ingest-function-dataset, batch-milestoned-columns and ingest-column-types). A store's `include Ingest x::Y`
+includes the database the ingest makes, a table for each dataset.
 
 | # | row | construct |
 |---|---|---|
+| (per the census) | parser/LakehouseIngestTest | `###Lakehouse` `Ingest` elements, and `include Ingest` in `###Relational` |
+| (per the census, 2026-11-15; on main 2026-12-18) | planner/DeploymentPlannerTest (2: the tab's cut, its Deephaven targets' two on the Deephaven branch until phase 4), planner/IngestTopicsTest, planner/DuckDbIngestPlansTest | ingests landing from topics and files, a `Deployment` (docs/DEPLOYMENT_DESIGN_2026_11_14.md), lite's own `Kafka`, `Files` and `Simulated` connections (deployment-element, drop-location-connection, simulated-source-connection), and `###DataProduct` (data-product-shape) |
 | (per the census, 2026-12-10; on main 2026-12-18) | server/PureV1ApiTest | lite's own `Kafka` connection read as lite's own JSON; the engine refuses it in its own words ("Unknown database type 'Kafka'") |
 
-- **Surfaces:** LEGEND_LITE and LEGEND_PLATFORM read the connection types; LEGEND_ENGINE refuses them by name.
+- **Surfaces:** LEGEND_LITE and LEGEND_PLATFORM read the section (the registry's `LakehouseSectionGrammar`);
+  LEGEND_ENGINE refuses it as an unknown section, in the engine's own words ("'Lakehouse' is not a known section
+  parser").
+- **JSON:** `{"_type": "ingestDefinition", ...}`, Legend's fields as Studio's fixtures write them, lite's additions in
+  the same manner; an older `appDirDeployment` owner, test suites and preprocessors are refused by name.
 - **DECISION:** DECIDED: **KEEP** (the user, 2026-10-29: the desk's tables declared by ingests, its API data products).
   A row is added only with a test that exercises the construct, and pinned in both census tests in the same change.
