@@ -66,8 +66,9 @@ DuckDB 2.0.1, the same SQL (`forms.py`):
   that speed and that meaning can call it by name, or give `ema` a bounded frame.
 - **The recursion is exact and no faster on lite's DuckDB.** A step costs DuckDB 1.5.6 about half a millisecond and
   re-reads the numbered line (one thread, hand-written: 0.15 ms a step at 1,000 rows, 1.0 ms at 20,000), so it is
-  slower than `ema`'s fold at every length run. Deephaven refuses a recursion by name (`DeephavenBatch`: "a recursive
-  WITH reached Deephaven"); there `ema` is the server's own operator, which is why `ema` is a function of its own.
+  slower than `ema`'s fold at every length run. On the Deephaven branch (`claude/deephaven-3-browser`, PR #204, not on
+  `main`) the Deephaven dialect refuses a recursion by name (`DeephavenBatch`: "a recursive WITH reached Deephaven");
+  there `ema` is the server's own operator, which is why `ema` is a function of its own.
 - **On DuckDB 2 the recursion is the fast exact form:** 100,000 rows in 0.72 s, alike with `ema` on every row of the
   NaN case. Writing a running `ema` as that recursion is a lowering change (a window's value cannot hold a
   recursion), a design of its own, worth its build once lite's DuckDB is 2.

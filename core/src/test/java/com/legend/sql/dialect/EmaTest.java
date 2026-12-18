@@ -143,6 +143,16 @@ class EmaTest {
                         + " ~seq->ascending(), rows(unbounded(), 0)), ~[e:{p,w,r|$r.px}:y|$y->ema($a)])}")
                 .plan("local::RT"));
         assertTrue(parameter.getMessage().contains("ema's alpha is a constant Float"), parameter.getMessage());
+        // a parameter inside arithmetic (an EMA of a span of n), a function of one, and an if: the same refusal (PR
+        // #337's audit, M2: an internal exception each until then)
+        for (String alpha : List.of("{n:Integer[1]|%s$y->ema(2.0 / ($n + 1))])}", "{a:Float[1]|%s$y->ema(1.0 - $a)])}",
+                "{a:Float[0..1]|%s$y->ema($a->toOne())])}", "|%s$y->ema(if(1 < 2, |0.5, |0.1))])")) {
+            String query = String.format(alpha, "#>{local::DB.t}#->extend(over(~sym, ~seq->ascending(),"
+                    + " rows(unbounded(), 0)), ~[e:{p,w,r|$r.px}:y|");
+            ModelException computed = assertThrows(ModelException.class, () -> com.legend.Compiler.query(
+                    com.legend.Compiler.compileModel(MODEL), query).plan("local::RT"), query);
+            assertTrue(computed.getMessage().contains("ema's alpha is a constant Float"), computed.getMessage());
+        }
     }
 
     /** A constant alpha need not be written as one literal: ema(2.0 / (n + 1)), the usual EMA of a span of n, reads
@@ -163,6 +173,14 @@ class EmaTest {
                 + " ~seq->ascending(), rows(unbounded(), 0)), ~[e:{p,w,r|$r.px}:y|$y->distinct()->ema(0.5)])"));
         assertTrue(distinct.getMessage().contains("distinct() or a sort before it has no meaning there"),
                 distinct.getMessage());
+        // a sort in any spelling likewise (PR #337's audit, M2: an internal exception each until then)
+        for (String values : List.of("$y->sort()", "$y->sortBy(v|$v)", "$y->reverse()")) {
+            ModelException sorted = assertThrows(ModelException.class, () -> run("|#>{local::DB.t}#->extend(over(~sym,"
+                    + " ~seq->ascending(), rows(unbounded(), 0)), ~[e:{p,w,r|$r.px}:y|" + values + "->ema(0.5)])"),
+                    values);
+            assertTrue(sorted.getMessage().contains("distinct() or a sort before it has no meaning there"),
+                    sorted.getMessage());
+        }
     }
 
     /** A user's own function named {@code ema} keeps its meaning wherever the user's code sees it: its own package, an

@@ -131,10 +131,10 @@ class FixtureWriteCensusTest {
      *  (1), each a typed fixture load on the test's session (testbackend.Fixture.load, the product's own row load);
      *  SqliteIsoCheckTest's one bound row, exec's own bind on the test's session (testbackend.Fixture.write); and
      *  FrameQuotedColumnTest's two statements, sent through its session's fixture (testbackend.Fixture.executeAll)).
-     *  949 -> 953 (2026-12-17, lite's ema, the Deephaven landing plan's phase 1, its design signed by the user
-     *  2026-12-11, docs/designs/2026-12-11-ema.md): EmaTest's four, two DuckDB sessions' own tables of prints the
-     *  EMA's window folds (each a CREATE and an INSERT): the second's 4,000 rows generated in DuckDB from range(), a
-     *  NaN and the infinities among them, which no model's data can say; the first's six rows written beside the
+     *  949 -> 953 (2026-12-17, lite's ema, its design signed by the user 2026-12-18,
+     *  docs/designs/2026-12-11-ema.md): EmaTest's four, two DuckDB sessions' own tables of prints the
+     *  EMA's window folds (each a CREATE and an INSERT): the second's 3,000 rows generated in DuckDB from range(), a
+     *  NaN, an infinity and 1e30 among them, which no model's data can say; the first's six rows written beside the
      *  query that reads them. */
     private static final int CEILING = 953;
 
@@ -288,7 +288,7 @@ class FixtureWriteCensusTest {
             // 2026-12-10, PR #212: H2's maxBy/minBy and time buckets run on a bare H2 session (the ceiling's note)
             Map.entry("core/src/test/java/com/legend/sql/dialect/H2ArgExtremeAndTimeBucketTest.java", 2),
             Map.entry("core/src/test/java/com/legend/sql/dialect/H2FirstInGroupTest.java", 2),
-            // 2026-12-11, the Deephaven plan's slice 1: lite's ema on a DuckDB session's own table (the ceiling's note)
+            // 2026-12-17, lite's ema (register: ema-moving-average) on a DuckDB session's own table (the ceiling's note)
             Map.entry("core/src/test/java/com/legend/sql/dialect/EmaTest.java", 4),
             // 2026-11-12, the third re-audit's MUST-FIX 2(c): H2's keywords as columns on a bare session (the ceiling's
             // note)

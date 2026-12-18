@@ -2221,6 +2221,12 @@ public final class Lowerer {
                 // $x->cast(@T)->plus(): the grouped VALUES cast before
                 // reducing — a value-cast on the aggregated expression.
                 valueCast = vc;
+            } else if (fn == SqlAgg.Fn.EMA && !(argSpec instanceof TypedVariable)) {
+                // ema's two named refusals, for every spelling (PR #337's audit, M2: these reached the generic
+                // refusal below, an internal error): its values in any form but the window's own (sort(),
+                // sortBy(...), reverse() before it; distinct() is refused below), and an alpha that is no constant
+                // (arithmetic over a query's parameter, a function of one, an if; a bare parameter is refused below)
+                throw argSpec == call.args().get(0) ? emaValuesReordered() : emaAlphaNotConstant();
             } else if (!(argSpec instanceof TypedVariable)) {
                 throw new IllegalStateException("aggregate reducer argument of kind "
                         + argSpec.getClass().getSimpleName()
@@ -2231,16 +2237,12 @@ public final class Lowerer {
             // lite's ema takes its alpha as a constant -- a literal, or one reading no row, ema(2.0 / 11.0): a query's
             // parameter (a variable, which the loop above reads as the reducer's own collection) has no spelling yet
             // (PR #244's audits: round 1's S2, round 2's S1)
-            throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.LOWER,
-                    "ema's alpha is a constant Float, as ema(0.1) or ema(2.0 / 11.0): an alpha a query's parameter"
-                            + " gives has no spelling yet");
+            throw emaAlphaNotConstant();
         }
         if (fn == SqlAgg.Fn.EMA && (distinctValues || !aggOrder.isEmpty())) {
             // the window's order is the fold's: its values made distinct, or ordered again, have none to fold by (PR
             // #244's re-audit, M2: distinct() was dropped, the plain fold answered)
-            throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.LOWER,
-                    "ema folds a window's values in the window's order: distinct() or a sort before it has no"
-                            + " meaning there, so it is refused -- write the ema over the window's own values");
+            throw emaValuesReordered();
         }
         Aggregates.AggFlavor flavor = Aggregates.aggFlavor(fn, flags, extra.size());
         fn = flavor.fn();
@@ -3899,6 +3901,20 @@ public final class Lowerer {
             spec.children().forEach(Lowerer::refusingFail);
         }
         return spec;
+    }
+
+    /** The refusal of an {@code ema} whose alpha is no constant: one text, wherever the alpha's spelling is met. */
+    private static com.legend.error.ModelException emaAlphaNotConstant() {
+        return new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.LOWER,
+                "ema's alpha is a constant Float, as ema(0.1) or ema(2.0 / 11.0): an alpha a query's parameter"
+                        + " gives, or any other expression computes, has no spelling yet");
+    }
+
+    /** The refusal of an {@code ema} over values made distinct or ordered again: one text, wherever it is met. */
+    private static com.legend.error.ModelException emaValuesReordered() {
+        return new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.LOWER,
+                "ema folds a window's values in the window's order: distinct() or a sort before it has no"
+                        + " meaning there, so it is refused -- write the ema over the window's own values");
     }
 
     /** Whether {@code spec} reads no row: literals, and functions of them (a lambda of no parameter among them, an

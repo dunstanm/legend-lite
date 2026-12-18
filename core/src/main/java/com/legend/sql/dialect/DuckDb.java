@@ -967,8 +967,9 @@ public class DuckDb extends AnsiSqlRenderer {
      *  frame's values as a list, folded in its order -- {@code list_reduce} starts at the first, then
      *  {@code alpha * v + (1 - alpha) * acc}, a null skipped (the fold so far kept), a NaN carried as arithmetic
      *  carries it; a frame of no rows, or of nulls only, is null. The values as doubles: a fold's accumulator is
-     *  its list's element type (measured 1.4.4). The frame is the query's own, whole: every row folds every value its
-     *  frame holds. Every other window call as the base writes it.
+     *  its list's element type (measured 1.4.4, and 1.5.6, the pin, 2026-12-18: a fold of [1, 2] by halves answers the
+     *  INTEGER 2). The frame is the query's own, whole: every row folds every value its frame holds. Every other window
+     *  call as the base writes it.
      *
      *  <p>Its cost is the frame's: a running frame (from the partition's start) folds each row's whole history, so a
      *  partition of n rows costs about n^2 / 2 steps and as many values held -- measured 2026-12-11, DuckDB 1.5.6 (the
