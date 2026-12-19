@@ -57,6 +57,12 @@ public interface ModelContext extends StoreLookups {
         return java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>(u));
     }
 
+    /** Whether {@code fqn}, a name of {@link #resolutionUniverse()}, is a FUNCTION (this context's or the
+     * platform's): the name's kind, answered from the symbol table with nothing compiled. A query's name resolution
+     * asks it of a name its scope found where lite has a function of its own by that name
+     * ({@code NameResolver.decide}). */
+    boolean isFunction(String fqn);
+
     /**
      * The raw parsed class declaration (stereotypes, tagged values) —
      * {@link TypedClass} deliberately drops annotations, but the store
