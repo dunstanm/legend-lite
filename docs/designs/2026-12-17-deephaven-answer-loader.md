@@ -92,8 +92,8 @@ A note of what `main` holds with this page, changing nothing decided above.
 
 - The loader and the ordinary half of `deephaven-rows.ts` land with their tests and the recorded answers, no server.
   `ipcStream`, which lays Arrow Flight's messages out as the stream, is in `deephaven-ipc.ts`: on the branch it was in
-  the session's file, which lands with the browser driver. A followed table's rows (a live read's) stay on the branch
-  until live reads land.
+  the session's file, which lands with the browser driver (unit 4: `deephaven.ts` reads a result's rows through it).
+  A followed table's rows (a live read's) stay on the branch until live reads land.
 - `deephaven-steps.ts` became `deephaven-requests.ts` on the branch (2026-12-18); it lands with the statement's
   request and the driver.
 - The pinned test server (`tools/deephaven/deephaven.bzl`), and so its move to 43.1 (decision 2), land with the

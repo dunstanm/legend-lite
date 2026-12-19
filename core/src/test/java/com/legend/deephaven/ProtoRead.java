@@ -19,11 +19,11 @@ import java.util.Map;
 
 /**
  * THE TESTS' DECODER: protobuf's bytes of a Deephaven message read back to its JSON form, by the product's field table
- * ({@link DeephavenMessages}: what the planner writes) and by {@link #SESSION}, the server's answer to a batch, which a
- * session reads. The product writes requests and reads no answer in Java, so this half lives with the tests that check
- * the written bytes (docs/designs/2026-12-18-deephaven-landing-phase-2.md, the user's answer 3: "10 okay", asked "the
- * six stay removed, and those two move to the tests' side": this decoder and the server's answer message). A field
- * neither table lists is skipped by its wire type, as every protobuf reader skips a field it does not know.
+ * ({@link DeephavenMessages}: what the planner writes) and by {@link #SESSION}, the messages a session writes and reads
+ * itself. The product writes requests and reads no answer in Java, so this half lives with the tests that check the
+ * written bytes (docs/designs/2026-12-18-deephaven-landing-phase-2.md, the user's answer 3: "10 okay", asked "the six
+ * stay removed, and those two move to the tests' side": this decoder and the server's answer message). A field neither
+ * table lists is skipped by its wire type, as every protobuf reader skips a field it does not know.
  */
 final class ProtoRead {
 
@@ -35,20 +35,27 @@ final class ProtoRead {
     private static final int LENGTH = 2;
     private static final int FIXED32 = 5;
 
-    /** The message a Deephaven session reads by hand, its protocol's own: the server's answer to a batch, the one
-     *  message held here (a session's own messages, release, fetch and publish, are its driver's, held in no table yet:
-     *  docs/designs/2026-12-17-deephaven-statement-request.md, amended 2026-12-18). Not the product's table, which
+    /** The messages a Deephaven session writes and reads itself, by hand: its protocol's own, which decide no answer
+     *  (docs/designs/2026-12-17-deephaven-statement-request.md, amended 2026-12-18). Not the product's table, which
      *  holds what the planner writes; held to Deephaven's definitions with it ({@code DeephavenMessagesTest}), so a
-     *  field number the tab's session reads by hand has a checked record. One answer for each operation: the table
-     *  made (its export's ticket, or its place in the batch), whether it was made, why not, and its columns, Arrow's
-     *  schema message (DH16: checked against the store's declaration). */
-    static final List<Message> SESSION = List.of(new Message("ExportedTableCreationResponse", fields(
-            new Field("resultId", 1, Kind.MESSAGE, "TableReference", Card.SINGLE),
-            new Field("success", 2, Kind.BOOL, null, Card.SINGLE),
-            new Field("errorInfo", 3, Kind.STRING, null, Card.SINGLE),
-            new Field("schemaHeader", 4, Kind.BYTES, null, Card.SINGLE),
-            new Field("isStatic", 5, Kind.BOOL, null, Card.SINGLE),
-            new Field("size", 6, Kind.SINT64, null, Card.SINGLE))));
+     *  field number the tab's session writes or reads by hand in Deephaven's own messages has a checked record
+     *  (engine-client/src/deephaven.ts, deephaven-requests.ts). The server's answer to a batch, one for each operation:
+     *  the table made (its export's ticket, or its place in the batch), whether it was made, why not, and its columns,
+     *  Arrow's schema message (DH16: checked against the store's declaration). And an export let go: the release of its
+     *  ticket. Not the ticket a read of rows names (DoGet): that is Arrow Flight's {@code Ticket}, whose definition is
+     *  not in Deephaven's protocol jar, which {@code DeephavenMessagesTest} reads, so no record checks it. Only the
+     *  session's test holds it (engine-client/test/deephaven-session.test.ts: the bytes the driver sends), written as
+     *  Deephaven's {@code Ticket}, which has the same shape (its {@code ticket}, field 1, the bytes). */
+    static final List<Message> SESSION = List.of(
+            new Message("ExportedTableCreationResponse", fields(
+                    new Field("resultId", 1, Kind.MESSAGE, "TableReference", Card.SINGLE),
+                    new Field("success", 2, Kind.BOOL, null, Card.SINGLE),
+                    new Field("errorInfo", 3, Kind.STRING, null, Card.SINGLE),
+                    new Field("schemaHeader", 4, Kind.BYTES, null, Card.SINGLE),
+                    new Field("isStatic", 5, Kind.BOOL, null, Card.SINGLE),
+                    new Field("size", 6, Kind.SINT64, null, Card.SINGLE))),
+            new Message("ReleaseRequest", fields(
+                    new Field("id", 1, Kind.MESSAGE, "Ticket", Card.SINGLE))));
 
     /** {@code bytes}, a {@code type} in its protobuf form, in its JSON form. */
     static Json.Obj read(String type, byte[] bytes) {
