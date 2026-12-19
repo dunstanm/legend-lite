@@ -162,8 +162,10 @@ class CompatSpellingGuardTest {
             // the main table" sentence, until then lite's own prose in normalizer/MappingNormalizer.java; for the user's word)
             // (6 -> 8, 2026-12-19, the normalizer on demand's fidelity: legend-engine's "Can't find property 'x' in
             // association 'A'" and "Can't find property 'x' in [Person, Any]", the sentences of two checks its own
-            // compile tests showed lite missing, MISSING_ASSOCIATION_PROPERTY and MISSING_PROPERTY_IN_HIERARCHY; for
-            // the user's word, asked with the pull request that adds them)
+            // compile tests showed lite missing, MISSING_ASSOCIATION_PROPERTY and MISSING_PROPERTY_IN_HIERARCHY; the
+            // user, 2026-12-19: "Yes land both, then we fix the 46 and 13 but do the right homework and spikes to
+            // get them done", asked: "May I land PR #372 and then PR #380, each with its moved answers, with register
+            // row enumeration-mapping-source-types accepted and the "Can't find" guard row moved from 6 to 8?")
             "error/CompileKind.java | Can't find  | 8 | RULED",
             "error/CompileKind.java | Default values are supported only | 1 | RULED",
             "error/CompileKind.java | Duplicated class mappings | 1 | RULED",
