@@ -1,9 +1,9 @@
 // THE MARKET WORLD (docs/DUCKDB_LIVE_2026_10_25.md L2): the world the bespoke market.groovy was (deleted 2026-11-15:
 // docs/DEPLOYMENT_DESIGN_2026_11_14.md step 6) -- an equity market simulated always, crypto from Coinbase's public feed
-// where it reaches it and simulated where it does not, the newswire, the bank's own day -- run by the page itself or
-// behind lite's Kafka door for a Deephaven server (door/feed.ts), no server of its own, its rows the ONE TRADING MODEL's tables (tables.ts) written into
-// whatever the page gives it (a MarketSink: the tab's live DuckDB, engine-client/src/duckdb-live.ts). The same draws from
-// the same seed as the deleted Groovy world's, its names, prices and stories (random.ts); its clock its host's.
+// where it reaches it and simulated where it does not, the newswire, the bank's own day -- run by the page itself
+// (live-market.ts), no server of its own, its rows the ONE TRADING MODEL's tables (tables.ts) written into whatever the
+// page gives it (a MarketSink: the tab's live DuckDB, engine-client/src/duckdb-live.ts). The same draws from the same
+// seed as the deleted Groovy world's, its names, prices and stories (random.ts); its clock its host's.
 //
 // Its start: the coins' prior closes the feed's (asked for a few seconds), the reference written, then THE MORNING (the
 // session opened `morning` seconds ago, each equity's morning on the tape and the wire's, so a chart has a day to draw),

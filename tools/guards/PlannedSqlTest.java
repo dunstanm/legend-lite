@@ -208,7 +208,9 @@ class PlannedSqlTest {
      * made in duckdb-tab.ts alone and handed to DuckDbEngine; the others connect to something else (named).</li>
      * <li>FETCHES: each {@code fetch(}: the HTTP a host sends; a SQL API's statement (the warehouse's {@code submit}) is
      * sent by engine-client/src/warehouse.ts alone (WarehouseEngine.arrowChunks, a PlannedSql: SUBMITS). Any
-     * XMLHttpRequest, WebSocket or sendBeacon is refused.</li>
+     * XMLHttpRequest, WebSocket or sendBeacon is refused but in the files OTHER_HTTP_KEPT names: Node's stand-in that
+     * answers DuckDB's extension requests, and the market demo's public crypto feed (a WebSocket that reaches no
+     * database).</li>
      * </ul>
      */
     static final Map<String, List<String>> DATABASE_SENDS = Map.ofEntries(

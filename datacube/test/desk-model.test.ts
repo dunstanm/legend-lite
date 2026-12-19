@@ -3,8 +3,8 @@
 // (environments.pure: docs/ONE_CONNECTION_DESK_2026_10_28.md D2) by the product's planner -- no server: the model
 // compiles, each function's body types against the columns it declares, and each plan is DuckDB's SQL. Running the
 // plans is the desk's own lane's (in the tab, //datacube:verify_live_desk_test). The same sources planned on a
-// Deephaven server's context join this test with that server's dialect (docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md,
-// phase 2).
+// Deephaven server's context join this test when the desk's data space has one
+// (docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, phase 3: DataCube on Deephaven).
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

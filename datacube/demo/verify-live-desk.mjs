@@ -2,9 +2,9 @@
 // DataCube's own site as it is published -- no config, no server behind it -- opened on the trading desk
 // (`#example=trading-desk`, as Open…'s Examples open it), the market world run in the tab's own DuckDB
 // (market-sim/local-host.ts): its ten tabs, on each every grid's rows and every chart drawn and the tab ticking
-// (desk-tabs.mjs: the Deephaven desk's own checks), the world's rows written and the live engine's emits counted. A small
-// world -- 40 names, a tape of 5,000 prints, the crypto feed off, so the test asks nothing of the network -- keeps it a CI
-// lane's minutes. A screenshot of each tab is the test's output.
+// (desk-tabs.mjs), the world's rows written and the live engine's emits counted, and the trading model read once from
+// the site's releases. A small world -- 40 names, a tape of 5,000 prints, the crypto feed off, so the test asks nothing
+// of the network -- keeps it a CI lane's minutes. A screenshot of each tab is the test's output.
 //
 //   bazel run //datacube:verify_live_desk
 
@@ -32,6 +32,10 @@ try {
   // nothing leaves the loopback: the site is the page's whole world (the crypto feed is off)
   const away = [];
   page.on('request', (r) => { if (!r.url().startsWith('http://127.0.0.1:') && !r.url().startsWith('blob:') && !r.url().startsWith('data:')) away.push(r.url()); });
+  // the trading model (2.4 MB), which two released projects name -- the markets project and the desk's -- read once,
+  // at the markets project's path, as the model home opens (depot-client/src/model-home.ts releasedVersions)
+  const tradingModel = [];
+  page.on('request', (r) => { if (new URL(r.url()).pathname.endsWith('/trading-model.pure')) tradingModel.push(new URL(r.url()).pathname); });
   const started = Date.now();
   await page.goto(DESK);
 
@@ -44,6 +48,8 @@ try {
   else fail(`the market in the tab wrote no rows: ${JSON.stringify(counts)}`);
   if (away.length === 0) ok('nothing asked of the network: the site and the tab answered everything');
   else fail(`the page reached past the site: ${away.slice(0, 5).join(', ')}`);
+  if (tradingModel.length === 1 && tradingModel[0] === '/demo/releases/markets/trading-model.pure') ok(`the trading model read once: ${tradingModel[0]}`);
+  else fail(`the trading model read ${tradingModel.length} times, not once at /demo/releases/markets/trading-model.pure: ${tradingModel.join(', ')}`);
 
   // A TAB LEFT AND SHOWN AGAIN TICKS AGAIN (the user, 2026-10-29: "stops ticking if you change tabs and come back"):
   // Markets shown, another tab shown for 20 s, Markets shown again -- what it shows changes within 30 s, nothing touched
@@ -69,7 +75,7 @@ try {
     else fail(`Markets left for ${away} ${gone / 1000} s: ${first.length > 0 ? 'ticking before' : 'not ticking before'}, ${back.length > 0 ? 'ticking after' : 'NOT ticking after'} (the market: ${JSON.stringify(await page.evaluate(() => window.__market?.counts()?.live))})`);
   }
 
-  // OPEN…'S EXAMPLES: the desk, live in this tab, first (as the Deephaven desk's test opens the window)
+  // OPEN…'S EXAMPLES: the desk, live in this tab, first
   await page.click('.dc-titlebar-menu');
   const openItem = page.locator('.dc-menu-item:has(> .dc-menu-label:text-is("Open…"))').first();
   if (!(await openItem.isVisible())) await page.locator('.dc-menu-item:has(> .dc-menu-label:text-is("File"))').first().hover();

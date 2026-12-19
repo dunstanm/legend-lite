@@ -5,9 +5,11 @@
 // environments.pure, the runtime's two connections on DuckDB) live (src/live-in-tab.ts). DataCube's grids on that
 // context then follow it, each its own reader; the desk (deephaven/market/desk.ts) serves it.
 //
-// LAZY: nothing is fetched or started with the page. The market starts when a grid on the tab's context first reads its
-// rows (the desk opened from Open…'s Examples, or a saved page of it): the desk's model held by a module of its own, its
-// tables made by the planner's statements, the world begun.
+// LAZY: the page fetches only the desk's offer at its start -- this module, desk.ts and model.ts, a small chunk
+// (demo/boot.ts) -- and starts nothing. The desk's screens are fetched when it is opened (desk.ts), and the market
+// starts when a grid on the tab's context first reads its rows (the desk opened from Open…'s Examples, or a saved page
+// of it): the desk's model held by a module of its own, its tables made by the planner's statements, the world's code
+// fetched and begun.
 
 import type { openDuckDbInTab } from '../../../engine-client/src/doors/tab-duckdb.ts';
 import type { Services } from '../../src/app/services.ts';
@@ -53,7 +55,7 @@ export function marketInTab(o: MarketInTabOptions): (model: () => Promise<string
           settings: { ...o.settings, morningPrints: o.settings?.morningPrints ?? o.tape ?? 25_000 },
         });
         addEventListener('pagehide', () => { market.close().catch(() => { /* the page is gone */ }); });
-        // For the browser harness ONLY (test/market/live-desk.mjs): the market's counts -- the world's rows written and
+        // For the browser harness ONLY (demo/verify-live-desk.mjs): the market's counts -- the world's rows written and
         // the engine's emits -- which no page shows. Not product code.
         Object.assign(window, { __market: { counts: () => ({ world: market.world.counts, live: market.live.counts }) } });
         return { model: text, planner, reader: () => market.live.reader() };
@@ -63,9 +65,9 @@ export function marketInTab(o: MarketInTabOptions): (model: () => Promise<string
 }
 
 /**
- * The trading desk as DataCube's page opens it where it plans in the tab (demo/boot.ts; one chunk, fetched beside
- * DuckDB's start): its project from the model home, written on the context the deployment names (`contexts`:
- * config.json), its market in this tab.
+ * The trading desk as DataCube's page offers it where it plans in the tab and reaches a model home (demo/boot.ts: this
+ * module's chunk fetched beside DuckDB's start): its project from the model home, written on the context the deployment
+ * names (`contexts`: config.json), its market in this tab.
  */
 export function openDeskHere(services: Services, planner: LitePlanner, duck: DuckDbInTab,
   contexts: Readonly<Record<string, string>>): Desk {

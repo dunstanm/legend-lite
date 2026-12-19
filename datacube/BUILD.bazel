@@ -2467,13 +2467,8 @@ copy_to_directory(
 
 # THE TRADING DESK'S PROJECT (demo/deephaven/market/desk.ts; docs/DUCKDB_LIVE_2026_10_25.md L3,
 # docs/ONE_CONNECTION_DESK_2026_10_28.md D5): a version the site releases -- the one trading model, the desk's own and
-# its environments -- read with the others when the model home opens.
-copy_file(
-    name = "site_trading_model",
-    src = "//scripts/corpus:trading_model",
-    out = "demo/releases/trader-screens/trading-model.pure",
-)
-
+# its environments -- read with the others when the model home opens. Its trading model is the markets project's copy
+# (demo/releases/index.json names it there), which the model home reads once for both: no second copy of 2.4 MB.
 copy_file(
     name = "site_market_model",
     src = "demo/deephaven/market/market.pure",
@@ -2504,7 +2499,6 @@ filegroup(
         ":projects",
         ":site_environments",
         ":site_market_model",
-        ":site_trading_model",
         ":vendor",
         ":widget",
         ":widget_loader",
