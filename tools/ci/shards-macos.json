@@ -287,7 +287,7 @@
   },
   {
    "key": "shard-03",
-   "title": "shard-03: checks 34, datacube 24, ui 3",
+   "title": "shard-03: checks 34, datacube 24, ui 5",
    "stage": "early",
    "noc": false,
    "est_s": 182,
@@ -295,7 +295,7 @@
    "lanes": {
     "checks": 34,
     "datacube": 24,
-    "ui": 3
+    "ui": 5
    },
    "targets": [
     "//core:census",
@@ -326,6 +326,8 @@
     "//datacube:timeseries_echarts_test",
     "//datacube:undo_coverage_test",
     "//engine-client:arrow_ipc_test",
+    "//engine-client:deephaven_ipc_test",
+    "//engine-client:deephaven_rows_test",
     "//pct:door_parity_pct",
     "//projects:client-portal_test",
     "//projects:core-geo_test",
@@ -1851,6 +1853,8 @@
   ],
   "ui": [
    "//engine-client:arrow_ipc_test",
+   "//engine-client:deephaven_ipc_test",
+   "//engine-client:deephaven_rows_test",
    "//engine-client:duckdb_live_test",
    "//engine-client:engine_module_test",
    "//engine-client:lite_api_server_test",
@@ -1922,6 +1926,8 @@
   "//datacube:chart_feed_test",
   "//datacube:run_on_test",
   "//datacube:runtime_connections_test",
+  "//engine-client:deephaven_ipc_test",
+  "//engine-client:deephaven_rows_test",
   "//engine-client:duckdb_live_test",
   "//python:ruff_test",
   "//python:ty_test",
