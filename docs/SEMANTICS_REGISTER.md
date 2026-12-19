@@ -52,8 +52,8 @@ S400 `ema-moving-average`, S401 `lakehouse-ingest-grammar`, S402 `ingest-read-mo
 S404 `batch-milestoned-columns`, S405 `ingest-column-types`, S406 `batch-milestoned-digest`, S407 `deployment-element`,
 S408 `data-product-shape`, S409 `drop-location-connection`, S410 `simulated-source-connection`, S411 `check-on-connect`.
 On `main` (2026-12-18, the Deephaven line landing in units: docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md) ten of the
-twelve are files of `docs/register/`; `ema-moving-average` comes with its own unit and `check-on-connect` with a later
-phase, each a file of the Deephaven branch until then.
+twelve are files of `docs/register/`; `ema-moving-average` came with its own unit (#337, 2026-12-19) and
+`check-on-connect` with phase 4 (2026-12-19), its row a file of `docs/register/` since the same day: all twelve are.
 A commit or document of the Deephaven branch before 2026-12-10 that names one of those numbers means the slug (before
 2026-11-14, `ema` was S112, and S105 before 2026-10-27; the ingest's rows were S113 to S117). Every citation in the tree
 was renamed with this note; main's own S400 to S405 keep their numbers.
