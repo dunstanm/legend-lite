@@ -10,8 +10,12 @@ import com.legend.json.Json;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 
 /**
  * Protobuf's wire form of a message written in its JSON form, by {@link DeephavenMessages}' table
@@ -62,6 +66,44 @@ final class ProtoWire {
                 referencesIn(m, f, v, reference);
             }
         }
+    }
+
+    /** {@code value}, a {@code type} in its JSON form, with each table reference it holds ({@link #references}' walk)
+     *  replaced by what {@code reference} makes of it, before that reference is checked: how a read of a table the
+     *  sending session holds, the dialect's own key, becomes the protocol's reference ({@link DeephavenRequests}). A
+     *  key the table does not know elsewhere, or a value of the wrong kind, is refused by name, as {@link #write}
+     *  refuses it. */
+    static Json.Obj withReferences(String type, Json.Obj value, UnaryOperator<Json.Obj> reference) {
+        Message m = DeephavenMessages.message(type);
+        known(m, value);
+        LinkedHashMap<String, Json.Node> out = new LinkedHashMap<>(value.fields());
+        for (Field f : m.fields().values()) {
+            Json.Node v = value.fields().get(f.json());
+            if (v == null || f.kind() != DeephavenMessages.Kind.MESSAGE) {
+                continue;
+            }
+            if (f.card() == Card.REPEATED) {
+                if (!(v instanceof Json.Arr items)) {
+                    throw kind(m, f, v);
+                }
+                List<Json.Node> replaced = new ArrayList<>();
+                for (Json.Node item : items.items()) {
+                    replaced.add(withReferencesIn(m, f, item, reference));
+                }
+                out.put(f.json(), new Json.Arr(replaced));
+            } else {
+                out.put(f.json(), withReferencesIn(m, f, v, reference));
+            }
+        }
+        return new Json.Obj(out);
+    }
+
+    private static Json.Obj withReferencesIn(Message m, Field f, Json.Node v, UnaryOperator<Json.Obj> reference) {
+        if (!(v instanceof Json.Obj obj)) {
+            throw kind(m, f, v);
+        }
+        return typeOf(f).equals("TableReference") ? reference.apply(obj)
+                : withReferences(typeOf(f), obj, reference);
     }
 
     private static void referencesIn(Message m, Field f, Json.Node v, Consumer<Json.Obj> reference) {

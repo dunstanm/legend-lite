@@ -2028,6 +2028,14 @@ public final class Deephaven extends AnsiSqlRenderer {
         return true;
     }
 
+    /** {@inheritDoc} A table a Deephaven server makes of operations ticks with the tables it reads: a query's relation
+     *  {@code let} is made once, a step of its own, and read by every statement after it
+     *  (docs/designs/2026-12-18-deephaven-landing-phase-5.md). */
+    @Override
+    public boolean keepsRelationLets() {
+        return true;
+    }
+
     /** The Java type a Deephaven column holds a store's declared column as (DH16's one mapping): what a server's table
      *  is checked against, and what a topic's reader takes a dataset's column as (the desk roadmap's B1). A type no
      *  Deephaven column holds is refused by name. */

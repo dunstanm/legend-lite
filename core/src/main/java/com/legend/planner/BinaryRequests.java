@@ -43,7 +43,10 @@ final class BinaryRequests {
                                 .map(c -> new ExecutionPlan.Request.DeclaredColumn(c.name(), c.column(), c.type(),
                                         c.declared())).toList())))
                 .toList();
-        return new ExecutionPlan.Request(base64(written.bytes()), exports, written.operations(), written.identity());
+        List<ExecutionPlan.Request.Read> reads = written.reads().stream()
+                .map(r -> new ExecutionPlan.Request.Read(r.at(), r.identity())).toList();
+        return new ExecutionPlan.Request(base64(written.bytes()), exports, written.operations(), written.identity(),
+                reads);
     }
 
     private static String base64(byte[] bytes) {

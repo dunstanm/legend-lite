@@ -231,6 +231,80 @@ public final class KnowledgeLayer {
         return out;
     }
 
+    /**
+     * {@code cls} and every ancestor as DEFINITIONS in legend-pure's generalization resolution order, the C3
+     * linearization ({@code Type.getGeneralizationResolutionOrder}, {@code C3Linearization.merge} at the pin): the
+     * class, then the merge of each supertype's own order and the list of the supertypes, taking at each step the
+     * first head that stands in no other list after its head. It is the order legend-engine lists a class's
+     * supertypes in ("Can't find property 'x' in [Person, A, C, B, D, Any]"), and differs from {@link #lineage}'s
+     * nearest-first order where two supertypes meet. {@code Any}, which ends every such order upstream, is no
+     * class of the model and is left to the caller. LOUD like {@link #lineage} for a class on the way the index
+     * cannot answer. A hierarchy with no such order (legend-pure refuses it) is listed as far as it goes, then in
+     * the order met; a class that extends itself ends the walk.
+     */
+    public List<ClassDefinition> resolutionOrder(String cls) {
+        return resolutionOrder(superClass(cls), new java.util.HashSet<>());
+    }
+
+    /** {@code above}: the classes the walk is inside. */
+    private List<ClassDefinition> resolutionOrder(ClassDefinition cd, java.util.Set<String> above) {
+        if (!above.add(cd.qualifiedName())) {
+            return List.of(cd);
+        }
+        List<ClassDefinition> supers = new ArrayList<>();
+        for (String sup : superClassFqns(cd)) {
+            supers.add(superClass(sup));
+        }
+        List<java.util.ArrayDeque<ClassDefinition>> lists = new ArrayList<>();
+        lists.add(new java.util.ArrayDeque<>(List.of(cd)));
+        for (ClassDefinition sup : supers) {
+            lists.add(new java.util.ArrayDeque<>(resolutionOrder(sup, above)));
+        }
+        if (!supers.isEmpty()) {
+            lists.add(new java.util.ArrayDeque<>(supers));
+        }
+        above.remove(cd.qualifiedName());
+        List<ClassDefinition> order = new ArrayList<>();
+        java.util.Set<String> listed = new java.util.HashSet<>();
+        while (!lists.isEmpty()) {
+            ClassDefinition next = null;
+            for (java.util.ArrayDeque<ClassDefinition> list : lists) {
+                ClassDefinition head = list.getFirst();
+                if (lists.stream().noneMatch(other -> other != list && afterHead(other, head))) {
+                    next = head;
+                    break;
+                }
+            }
+            if (next == null) {
+                // no head is free: the hierarchy has no such order
+                next = lists.get(0).getFirst();
+            }
+            String fqn = next.qualifiedName();
+            if (listed.add(fqn)) {
+                order.add(next);
+            }
+            for (java.util.ArrayDeque<ClassDefinition> list : lists) {
+                if (list.getFirst().qualifiedName().equals(fqn)) {
+                    list.removeFirst();
+                }
+            }
+            lists.removeIf(java.util.ArrayDeque::isEmpty);
+        }
+        return order;
+    }
+
+    /** Whether {@code c} stands in {@code list} after its head. */
+    private static boolean afterHead(java.util.ArrayDeque<ClassDefinition> list, ClassDefinition c) {
+        java.util.Iterator<ClassDefinition> rest = list.iterator();
+        rest.next();
+        while (rest.hasNext()) {
+            if (rest.next().qualifiedName().equals(c.qualifiedName())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // ====================================================================
     // Properties over the hierarchy
     // ====================================================================

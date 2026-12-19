@@ -106,6 +106,11 @@ class OwnDialectCensusTest {
                     // Deployment, lite's own Kafka connection beside it, the declared extensions LITE-DESIGN-lakehouse
                     // (OWN_CORPUS_DECISIONS §16) and LITE-DESIGN-deephaven-backend (§15)
                     "BoundaryRequestsAreClosedTest.java",
+                    // the kept base, 2026-12-19 (phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit;
+                    // the user's standing word of 2026-11-24, "parser bumps are always okay"): the guard's model, a
+                    // grid's base planned on a Deephaven connection, the declared extension
+                    // LITE-DESIGN-deephaven-backend (OWN_CORPUS_DECISIONS §15)
+                    "KeptBaseTest.java",
                     // overloads by a relation's column type, 2026-11-03 (REVIEWED, register S146, the user's 2a): a
                     // user function's id spelling its relation's columns, its fixture two such overloads
                     "SignatureMangleTest.java",
@@ -260,7 +265,11 @@ class OwnDialectCensusTest {
                     java.util.Map.entry("SignatureMangleTest.java", 1),
                     // 0 -> 1 (2026-12-18, phase 4 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit, PR
                     // #356): the deephaven door's model, a Deployment to a Deephaven server (OWN_CORPUS_DECISIONS §16)
-                    java.util.Map.entry("BoundaryRequestsAreClosedTest.java", 1));
+                    java.util.Map.entry("BoundaryRequestsAreClosedTest.java", 1),
+                    // 0 -> 1 (2026-12-19, phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit, with
+                    // the host's declaration above): the kept base's model, a Deephaven connection
+                    // (OwnCorpusConformanceTest's deephaven-backend 1 -> 2)
+                    java.util.Map.entry("KeptBaseTest.java", 1));
 
     private static String hostOf(String id) {
         String f = id.substring(id.lastIndexOf('/') + 1);

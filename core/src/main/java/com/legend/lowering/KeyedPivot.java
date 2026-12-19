@@ -101,6 +101,8 @@ public final class KeyedPivot {
             }
             case SqlSource.Cte c -> {
             }
+            case SqlSource.Held h -> {
+            }
             case SqlSource.Dual d -> {
             }
             case SqlSource.Values v -> {

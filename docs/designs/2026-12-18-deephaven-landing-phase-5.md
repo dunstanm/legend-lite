@@ -21,9 +21,9 @@ select from it many times.
 Nothing on `main` or on the Deephaven line does that today. Since phase 3 every query reads its base as written (the
 line's own `server-base.ts` makes none: "every query reads its base as written -- no base on the server"), and on the
 line the cube and board lanes fail their base checks for that reason (cube 16 of 22, board 20 of 23, last run
-2026-12-11: the line's handoff record, `docs/records/deephaven-handoff-2026-12-17.md`). The planner work that would keep
-the base (`claude/deephaven-kept-let-wip`, 2026-11-17) was written for the plan format the statement design deleted, and
-never compiled. This phase is a build, not a port.
+2026-12-11: the line's handoff record, `docs/records/deephaven-handoff-2026-12-17.md` on `claude/deephaven-3-browser`).
+The planner work that would keep the base (`claude/deephaven-kept-let-wip`, 2026-11-17) was written for the plan format
+the statement design deleted, and never compiled. This phase is a build, not a port.
 
 ## The rulings it rests on
 

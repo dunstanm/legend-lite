@@ -299,6 +299,11 @@ class PlanTypesAreDataTest {
                     // a request's identity, SHA-256 of its bytes with their places zeroed: the name a session holds
                     // the made table by, a digest as a load's identity is (2026-12-18, v63, the same design)
                     "ExecutionPlan$Request.identity",
+                    // (2026-12-19, phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit: the kept
+                    // base, plan JSON v64, its one new piece of plan data, reads, signed by the user 2026-12-19, "5 yes
+                    // for reads") a held table's identity, the identity of the statement that made it, read by a
+                    // request's place and by the typed tree's held source: a digest as a request's identity is
+                    "ExecutionPlan$Request$Read.identity", "SqlSource$Held.identity",
                     "ExecutionPlan$Setting.name", "ExecutionPlan$Setting.value", "ExecutionPlan$Target.session")),
             Map.entry("a code: a kind, a form, a type's spelling, a slot, a style's name", Set.of(
                     // (Appeal$Rows.planBindings and .sortKeys: the door's record's since 2026-12-04, build 1, a move;
@@ -378,6 +383,9 @@ class PlanTypesAreDataTest {
                     "SqlExpr$StarExcept.table", "SqlExpr$StructGet.field", "SqlExpr$StructLit$Field.name",
                     "SqlSelect$Projection.alias", "SqlSelect$SortKey.outputName", "SqlSource$Catalog.alias",
                     "SqlSource$Cte.alias", "SqlSource$Cte.name", "SqlSource$GridReport.alias",
+                    // (2026-12-19, phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit: a read of a table
+                    // the session holds, its alias as every other source's)
+                    "SqlSource$Held.alias",
                     // (2026-12-10, the heavy-failures program's C3: a list's elements with their places, a source's
                     // alias as every other source's)
                     "SqlSource$ListElements.alias",

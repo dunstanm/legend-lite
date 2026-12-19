@@ -678,6 +678,12 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                 yield writer;
             }
             case SqlSource.Cte c -> writer.append(cteName(c.name())).append(" AS ").append(aliasIdent(c.alias()));
+            // a table a session holds, made by an earlier step of the plan: only a database whose made tables keep
+            // themselves current holds one (SqlDialect.keepsRelationLets), and on this one a relation let is spliced
+            // into its readers, so a held table reaching it is refused by name
+            case SqlSource.Held h -> throw new DialectCapability("a table its session holds (a relation let made by"
+                    + " a step of its own) reached " + getClass().getSimpleName() + ": its database keeps no made table"
+                    + " current, and a relation let is spliced into its readers there");
             case SqlSource.Subselect sub -> subselectSource(writer, sub, depth);
             // a cross-store plan variable is legend-engine's plan text (its VarSetPlaceHolder, a FreeMarker splice at its
             // execution): written by the compatibility edge's engine-text dialect until A2 (2026-11-19, CP-4), refused

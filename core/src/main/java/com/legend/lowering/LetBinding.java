@@ -544,6 +544,7 @@ final class LetBinding {
             case SqlSource.Dual d -> d;
             case SqlSource.Table t -> t;
             case SqlSource.Cte c -> c;
+            case SqlSource.Held h -> h;
             case SqlSource.SourceUrl u -> u;
             case SqlSource.RawSql r -> r;
             case SqlSource.Catalog c -> c;

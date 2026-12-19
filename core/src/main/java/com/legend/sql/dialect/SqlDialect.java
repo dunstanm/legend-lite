@@ -277,6 +277,17 @@ public interface SqlDialect {
         return false;
     }
 
+    /** Whether a table this database makes from a query keeps itself current as its sources change (Deephaven's: a
+     *  table of operations ticks with the tables it reads), so that a query's relation {@code let} read by a later
+     *  statement is planned as a statement of its own, planned alone -- from the {@code let}'s value and the
+     *  {@code let}s before it, never from what reads it -- made before the statements that read it and held by their
+     *  session ({@code PlanMaker}; docs/designs/2026-12-18-deephaven-landing-phase-5.md: a grid's base made once on the
+     *  server and read by every grid over it). A fact of the database, never of the query. Elsewhere a table made from
+     *  a query is a copy, frozen, not current, and the {@code let} is spliced into its readers. Default: not. */
+    default boolean keepsRelationLets() {
+        return false;
+    }
+
     /** Whether a server of this database makes its tables at start from a deployment's plan, read by a fixed loader
      *  (Deephaven's: {@code DeephavenLoad}, docs/DEPLOYMENT_DESIGN_2026_11_14.md §9) rather than by a plan's statements.
      *  Default: not. */

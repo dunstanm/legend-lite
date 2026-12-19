@@ -1412,9 +1412,9 @@ public final class MappingNormalizer {
             @com.legend.base.Nullable ClassDefinition tgt, ModelBuilder model) {
         if (tgt == null) return null;
         TypeExpression propType = model.knowledge().propertyType(tgt, pb.propertyName());
-        if (propType == null && pb.propertyName().endsWith("AllVersions")) {
+        if (propType == null && pb.propertyName().endsWith(MilestoningFacts.EDGE_POINT)) {
             propType = model.knowledge().propertyType(tgt, pb.propertyName().substring(0,
-                    pb.propertyName().length() - "AllVersions".length()));
+                    pb.propertyName().length() - MilestoningFacts.EDGE_POINT.length()));
         }
         if (!(propType instanceof TypeExpression.NameRef nr)) return null;
         return model.knowledge().hierarchyClass(nr.name()).isEmpty() ? null : nr.name();

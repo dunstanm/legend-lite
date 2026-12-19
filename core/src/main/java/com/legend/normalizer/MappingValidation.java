@@ -67,13 +67,58 @@ final class MappingValidation {
         // walls the whole mapping through the pre-pass's own catch, exactly
         // as the engine rejects the mapping.
         MappingClosures.Closure closure = MappingClosures.of(model).closure(md.qualifiedName());
+        // a class the mapping maps by several sets has exactly one root among them, counted over the sets AS
+        // WRITTEN (ModelBuilder.classMappingRoots, the rule's one implementation: the builder asks it too, where
+        // its index cannot hold the mapping). No root at all loaded until 2026-12-19, and the class was refused
+        // only where a query fetched it (legend-engine's own compile tests, testClassMappingsRootsCount)
+        ModelException roots = ModelBuilder.classMappingRoots(md);
+        if (roots != null) {
+            throw roots;
+        }
+        // an enumeration mapping's source values are of one kind: text, whole numbers or another enumeration's values
+        // (legend-engine's MappingValidator.validateEnumerationMappings, run before its ids' checks; legend-pure:
+        // "Only one source Type is allowed for an Enumeration Mapping"). Both upstream compilers refuse it when they
+        // compile the mapping, used or not; lite let it through until 2026-12-19 (legend-engine's own compile tests,
+        // testEnumerationMappingMixedSourceValueType). legend-engine checks the values written in today's JSON form
+        // alone (its TODO for the older forms); lite's model does not keep which form it read, and refuses any, as
+        // legend-pure does (register row enumeration-mapping-source-types)
+        for (com.legend.model.EnumerationMapping em : md.enumerationMappings()) {
+            Class<?> kind = null;
+            for (com.legend.model.EnumerationMapping.EnumValueMapping value : em.valueMappings()) {
+                for (com.legend.model.EnumerationMapping.SourceValue source : value.sourceValues()) {
+                    if (kind == null) {
+                        kind = source.getClass();
+                    } else if (kind != source.getClass()) {
+                        throw new ModelException(LegendCompileException.Phase.MODEL,
+                                com.legend.error.CompileKind.ENUMERATION_MAPPING_SOURCE_TYPES, List.of(),
+                                md.qualifiedName());
+                    }
+                }
+            }
+        }
+        // no class mapping id is written twice across the mapping and its includes: upstream's rule, over the
+        // sets as written (an id a relational set shares with a ServiceStore set is taken twice; until 2026-12-19
+        // only the sets the model keeps were read)
+        String writtenTwice = closure.duplicateWrittenId();
+        if (writtenTwice != null) {
+            throw ModelBuilder.duplicateClassMappingIds(writtenTwice, md.qualifiedName());
+        }
+        // and the index's own rule, as it was: the sets the model holds, the ones lite adds for a runtime's JSON
+        // connections among them, have distinct ids (two it keeps of one id are written twice, and refused above)
         List<String> dupIds = closure.duplicateIds();
         if (!dupIds.isEmpty()) {
-            throw new ModelException(LegendCompileException.Phase.MODEL,
-                    com.legend.error.CompileKind.DUPLICATE_CLASS_MAPPING_IDS,
-                    // the first id alone, as legend-engine's MappingValidator names it (the BE audit 2's M1)
-                    List.of(dupIds.get(0).substring(0, dupIds.get(0).indexOf(" (")), md.qualifiedName()),
+            // the first id alone, as legend-engine's MappingValidator names it (the BE audit 2's M1)
+            throw ModelBuilder.duplicateClassMappingIds(dupIds.get(0).substring(0, dupIds.get(0).indexOf(" (")),
                     md.qualifiedName());
+        }
+        // the same of the closure's enumeration mappings' ids, after the class mappings' as legend-engine's
+        // validateMappingElementIds checks them (legend-pure: "Duplicate mapping found with id"); let through until
+        // 2026-12-19 (legend-engine's own compile tests, testDuplicatedEnumerationMappingIds)
+        String dupEnumerationId = closure.duplicateEnumerationId();
+        if (dupEnumerationId != null) {
+            throw new ModelException(LegendCompileException.Phase.MODEL,
+                    com.legend.error.CompileKind.DUPLICATE_ENUMERATION_MAPPING_IDS,
+                    List.of(dupEnumerationId, md.qualifiedName()), md.qualifiedName());
         }
         // an enumeration mapping names an enumeration that is declared: by the model (or a library it is compiled
         // over, indexed before phase E), by the boot layer's prelude (its enumerations join the index only at the E-to-F
@@ -293,27 +338,72 @@ final class MappingValidation {
         return MissProbe.knownMiss(model.knowledge().hierarchyClass(rcm.className()));
     }
 
-    /** THE BUILD'S RULES of a set's lines: every property mapping names a property its class declares or inherits
-     * (engine parity: property lookup walks generalizations), and an embedded mapping is on a property of a class
-     * ({@link MappingReferences#embedded}: both upstream compilers refuse one that is not; a JSON-source set reads
-     * its class's properties, nothing else). Legend-pure's other shape rules are {@link #structure}'s. */
+    /**
+     * THE BUILD'S RULES of a set's lines, in the order of legend-engine's two passes over them.
+     *
+     * <p>First the names ({@link #lineNames}), of the set and then of each view of an AggregationAware mapping (a
+     * view is a relational set of the class too; until 2026-12-19 a view's lines were not read here): every
+     * property mapping names a property its class declares or inherits, and an embedded mapping is on a property
+     * of a class, each line inside it naming a property of that class ({@link MappingReferences#embedded}).
+     *
+     * <p>Then the joins, of the set and of each view: no line's first join is written with a join type
+     * ({@link MappingReferences#firstJoinUntyped}). A mapping with both mistakes is refused for the name, as
+     * legend-engine refuses it.
+     *
+     * <p>Legend-pure's other shape rules are {@link #structure}'s.
+     */
     private static void validatePmNames(ClassMapping.Relational rcm, ModelBuilder model,
             LegacyMappingDefinition md) {
         ClassDefinition cd = mappedClass(rcm, model);
         if (cd == null) return;
+        List<ClassMapping.AggregateView> views = rcm.aggregation() == null ? List.of() : rcm.aggregation().views();
+        lineNames(rcm, cd, false, model, md);
+        for (ClassMapping.AggregateView view : views) {
+            lineNames(view.set(), cd, true, model, md);
+        }
+        firstJoins(rcm, md);
+        for (ClassMapping.AggregateView view : views) {
+            firstJoins(view.set(), md);
+        }
+    }
+
+    /** Every line of {@code rcm} names a property of {@code cd}, and an embedded mapping's lines one of its class
+     *  (a JSON-source set reads its class's properties, nothing else). {@code view}: {@code rcm} is a view's set. */
+    private static void lineNames(ClassMapping.Relational rcm, ClassDefinition cd, boolean view, ModelBuilder model,
+            LegacyMappingDefinition md) {
         boolean shaped = rcm.sourceUrl() == null;
         for (PropertyMapping pm : rcm.propertyMappings()) {
             if (pm instanceof PropertyMapping.LocalProperty) continue;
             com.legend.protocol.TypeExpression type = model.knowledge().propertyType(cd, pm.propertyName());
             if (type == null) {
-                throw new ModelException(LegendCompileException.Phase.MODEL,
-                        "PropertyMapping '" + pm.propertyName() + "' references property "
-                      + "not declared on class '" + rcm.className() + "'; mapping="
-                      + md.qualifiedName());
+                if (MappingReferences.edgePoint(pm.propertyName(), cd, model)) {
+                    // a milestoned class's property named by its edge point (deskAllVersions): legend-engine
+                    // compiles the line, and lite does not carry one on a set's line yet (a valid model it turns
+                    // away, the record's list). Each as it was: a view's line, never read, compiles; a set's line
+                    // is refused in lite's own words, never in legend-engine's sentence for a model it compiles
+                    if (view) continue;
+                    throw new ModelException(LegendCompileException.Phase.MODEL,
+                            "PropertyMapping '" + pm.propertyName() + "' references property "
+                          + "not declared on class '" + rcm.className() + "'; mapping="
+                          + md.qualifiedName());
+                }
+                // legend-engine's sentence, as for a line inside an embedded mapping (lite's own until 2026-12-19:
+                // "PropertyMapping 'x' references property not declared on class")
+                throw MappingReferences.missingProperty(pm.propertyName(), cd, md.qualifiedName(), model);
             }
             if (shaped && type instanceof com.legend.protocol.TypeExpression.NameRef named) {
                 MappingReferences.embedded(pm, named, rcm.className(), md.qualifiedName(), model);
             }
+        }
+    }
+
+    /** No line of {@code rcm} writes a join type on its first join (a JSON-source set has no joins). */
+    private static void firstJoins(ClassMapping.Relational rcm, LegacyMappingDefinition md) {
+        if (rcm.sourceUrl() != null) {
+            return;
+        }
+        for (PropertyMapping pm : rcm.propertyMappings()) {
+            MappingReferences.firstJoinUntyped(pm, md.qualifiedName());
         }
     }
 

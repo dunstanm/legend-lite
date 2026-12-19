@@ -4107,10 +4107,12 @@ class MappingNormalizerTest {
         com.legend.error.ModelException ex = org.junit.jupiter.api.Assertions.assertThrows(
                 com.legend.error.ModelException.class,
                 () -> normalizeViaPipeline(parsed));
-        assertTrue(String.valueOf(ex.getMessage()).contains("model::Person"),
-                () -> "Expected duplicate-mapping error to name the class; got: " + ex.getMessage());
-        assertTrue(ex.getMessage().contains("multiple ClassMappings"),
-                () -> "Expected error to mention 'multiple ClassMappings'; got: " + ex.getMessage());
+        // two roots: upstream's sentence since 2026-12-19 (legend-engine's MappingCompilerExtension), lite's own
+        // words until then ("contains multiple ClassMappings")
+        org.junit.jupiter.api.Assertions.assertEquals(com.legend.error.CompileKind.CLASS_MAPPING_ROOTS, ex.kind(),
+                ex.getMessage());
+        assertTrue(ex.getMessage().contains("'model::Person' is mapped by 2 set implementations and has 2 roots."),
+                ex::getMessage);
     }
 
     /** Two tables of two databases name no main table: legend-pure's and legend-engine's first check is the tables',
@@ -4186,7 +4188,7 @@ class MappingNormalizerTest {
     void invalidSetStaysWalledAcrossMultiHopInjection() {
         NormalizedModel normalized = normalizeViaPipeline(invalidSetWithTwoHopAssociation());
         String reasons = String.join(" ;; ", poisonsOf(normalized).values());
-        assertTrue(reasons.contains("'nope'") && reasons.contains("model::P"),
+        assertTrue(reasons.contains("'nope'") && reasons.contains("[P, Any]"),
                 () -> "Expected model::P's recorded reason to survive the injection; got: " + reasons);
         var md = canonicalMapping(normalized, "my::M");
         assertTrue(md.classBindings().stream().noneMatch(cb -> cb.classFqn().equals("model::P")),
@@ -4655,8 +4657,8 @@ class MappingNormalizerTest {
         String exMsg = poisonReasons(parsed);
         assertTrue(exMsg.contains("bogus"),
                 () -> "Expected error to name the offending PM; got: " + exMsg);
-        assertTrue(exMsg.contains("not declared"),
-                () -> "Expected 'not declared' diagnostic; got: " + exMsg);
+        assertTrue(exMsg.contains("Can't find property 'bogus' in [Person, Any]"),
+                () -> "Expected legend-engine's sentence for a property the class does not have; got: " + exMsg);
     }
 
     // ====================================================================

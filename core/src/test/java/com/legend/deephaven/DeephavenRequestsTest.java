@@ -95,6 +95,68 @@ class DeephavenRequestsTest {
         assertNotEquals(a.identity(), DeephavenRequests.of(BATCH.replace("`FX`", "`EQ`")).identity());
     }
 
+    // A READ OF A TABLE THE SESSION HOLDS (docs/designs/2026-12-18-deephaven-landing-phase-5.md, its first unit): a
+    // kept relation let's table, made by an earlier step of the plan, read by the place the session writes its number in
+
+    /** A held table's identity, as the statement that made it is named: a SHA-256 in hex. */
+    private static final String HELD = "ab".repeat(32);
+
+    /** A read of the table the session holds as {@link #HELD}, the dialect's own key, and a sort over it. */
+    private static final String OVER_HELD = "{\"ops\": ["
+            + "{\"view\": {\"sourceId\": {\"held\": \"" + HELD + "\"}, \"columnSpecs\": [\"t0__id = id\"]}}, "
+            + "{\"sort\": {\"sourceId\": {\"batchOffset\": 0}, \"sorts\": [{\"columnName\": \"t0__id\","
+            + " \"direction\": \"ASCENDING\"}]}}]}";
+
+    @Test
+    void aReadOfAHeldTableIsAPlaceTheSessionWritesItsNumberIn() {
+        DeephavenRequests.Statement statement = DeephavenRequests.of(OVER_HELD);
+        // the result exported, alone: a held table is no store's read, checked when it was made
+        assertEquals(1, statement.exports().size());
+        assertEquals(1, statement.reads().size());
+        DeephavenRequests.Read read = statement.reads().get(0);
+        assertEquals(HELD, read.identity());
+        byte[] sent = filled(statement.bytes(), new int[] {read.at(), statement.exports().get(0).at()},
+                new int[] {5, 8});
+        // the same operations encoded directly: the held table read by the ticket of the session's export 5, the result
+        // exported as 8
+        Json.Obj batch = Json.parseObject(OVER_HELD.replace("{\"held\": \"" + HELD + "\"}",
+                Json.toCompact(DeephavenWire.exportReference(5))));
+        List<Json.Node> ops = new ArrayList<>(batch.getArr("ops").items());
+        ops.set(1, DeephavenWire.exported((Json.Obj) ops.get(1), 8));
+        LinkedHashMap<String, Json.Node> fields = new LinkedHashMap<>();
+        fields.put("ops", new Json.Arr(ops));
+        assertArrayEquals(ProtoWire.write("BatchTableRequest", new Json.Obj(fields)), sent);
+    }
+
+    /** One reader over two held tables: the same bytes, two statements -- its identity is its bytes with every place
+     *  zeroed, followed by the identities of the tables it reads (the design's point 4). */
+    @Test
+    void aStatementIsNamedByTheHeldTablesItReads() {
+        DeephavenRequests.Statement a = DeephavenRequests.of(OVER_HELD);
+        DeephavenRequests.Statement b = DeephavenRequests.of(OVER_HELD.replace(HELD, "cd".repeat(32)));
+        assertArrayEquals(a.bytes(), b.bytes());
+        assertNotEquals(a.identity(), b.identity());
+        byte[] zeroed = filled(a.bytes(), new int[] {a.reads().get(0).at(), a.exports().get(0).at()}, new int[2]);
+        java.io.ByteArrayOutputStream named = new java.io.ByteArrayOutputStream();
+        named.writeBytes(zeroed);
+        named.writeBytes(HELD.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals(com.legend.cache.Hash.of(named.toByteArray()).hex(), a.identity());
+        // a statement that reads none is named as before: its bytes, places zeroed
+        assertTrue(DeephavenRequests.of(BATCH).reads().isEmpty());
+    }
+
+    /** A read of a held table that names no identity, or anything beside it: refused by name, never sent. */
+    @Test
+    void aHeldReadNamingNoIdentityIsRefusedByName() {
+        for (String held : List.of("{\"held\": \"abc\"}", "{\"held\": 7}",
+                "{\"held\": \"" + HELD + "\", \"batchOffset\": 0}")) {
+            IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                    () -> DeephavenRequests.of(OVER_HELD.replace("{\"held\": \"" + HELD + "\"}", held)));
+            assertTrue(refused.getMessage().contains("a read of a table the session holds names that table's"
+                    + " identity"), refused.getMessage());
+        }
+    }
+
     @Test
     void aBatchThatIsNotOneIsRefusedByName() {
         assertThrows(IllegalArgumentException.class, () -> DeephavenRequests.of("{\"ops\": []}"));
