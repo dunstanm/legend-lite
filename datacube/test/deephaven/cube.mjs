@@ -42,6 +42,14 @@ const outputs = process.env.TEST_UNDECLARED_OUTPUTS_DIR ?? process.env.TEST_TMPD
  *  market's; the desk moved to another region through the feed, its one book with it. */
 const THE_DESK = 'FX e-Trading';
 const MOVED = 'DESK-FX';
+/** A tick on screen within this many ms of its rows arriving, the median over the ticking window (G1 of
+ *  docs/DEEPHAVEN_PLAN_2026_10_22.md). 10 ms until 2026-12-19, when the user ruled 12 ("Let's make the 10ms to be 12ms
+ *  instead?", then "Okay" to "Set the cube's tick budget to 12 ms and the board's to 50 ms, measure both 5 times on CI
+ *  first, and come back to you only if CI gets close to or goes over them"): the pinned Chromium draws 60 frames a
+ *  second, and a tick's time is mostly the wait for the next one -- about half a frame, 8.3 ms, at the median, the
+ *  cube's run about 1 ms -- so 10 ms failed three runs of nineteen by 0.2 to 1.1 ms (phase 5 of
+ *  docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its third unit). */
+const TICK_BUDGET_MS = 12;
 
 // the market world behind the door, its own pace, no feed of a real exchange's (its coins simulated), no morning on its
 // tape; the desk's deployment installed and the server started on it. Its rows are written every 100 ms (`flushMs`; the
@@ -315,10 +323,12 @@ try {
   else if (t1.counts.sent !== t0.counts.sent) fail(`ticking sent ${t1.counts.sent - t0.counts.sent} operations`);
   else if (fetched !== 0) fail(`ticking fetched ${fetched} results, answered ${live} live`);
   else if (mv(t1) === mv(t0)) fail('the market values did not change');
-  else if (!(Number(p(0.5)) <= 10)) fail(`a tick on screen ${p(0.5)} ms after its rows arrived, past its 10 ms budget (G1)`);
+  else if (!(Number(p(0.5)) <= TICK_BUDGET_MS)) {
+    fail(`a tick on screen ${p(0.5)} ms after its rows arrived, past its ${TICK_BUDGET_MS} ms budget (G1)`);
+  }
   else ok(`it ticks: ${refreshes} runs in 5 s, ${live} results answered live, nothing sent or fetched; on screen `
-    + `${p(0.5)} ms (p95 ${p(0.95)}) after a tick's rows arrived, the cube's run ${median(t1.runMs)} ms of it; `
-    + `${t1.counts.following} results followed`);
+    + `${p(0.5)} ms (p95 ${p(0.95)}) after a tick's rows arrived, within its ${TICK_BUDGET_MS} ms budget, the cube's run `
+    + `${median(t1.runMs)} ms of it; ${t1.counts.following} results followed`);
   await page.screenshot({ path: join(outputs, '5-ticking.png') });
   if (t1.counts.remade === 0) ok(`no table made twice: ${t1.counts.queries} queries planned ${t1.counts.planned} operations, ${t1.counts.sent} sent`);
   else fail(`${t1.counts.remade} tables made twice`);

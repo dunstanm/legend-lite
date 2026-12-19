@@ -3546,14 +3546,18 @@ _DEEPHAVEN_DEMO_ENV = {
 # one book) to another region and the pivot by region shows it at a tick, no gesture made; a tick re-runs it from the
 # live rows with nothing sent or fetched; and it comes back by itself after Deephaven restarts. Screenshots of each are
 # its outputs.
-# Manual, by hand (//gates:heavy_dispatch): its base checks pass (2026-12-19, phase 5 of
-# docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its third unit), and its tick's budget (G1, a median of 10 ms to the next
-# frame after the rows) failed three runs of nineteen alone, by the wait for the browser's frame: by hand until the user
-# rules on it, then every pull request's `deephaven` lane, beside the board's.
+# Manual: every pull request runs it in the `deephaven` lane (//gates:deephaven), in a job of its own with the board's
+# (tools/ci/shards.py WHOLE_LANE_PARTS) -- by hand until its base checks passed and the user ruled its tick's budget
+# (2026-12-19, phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its third unit). Measured alone (Bazel's
+# "exclusive", as _TIMED_BROWSER_TESTS are): its gestures' and its tick's budgets measure the page, not a runner it
+# shares.
 browser_test(
     name = "deephaven_cube_test",
     size = "medium",
-    tags = ["manual"],
+    tags = [
+        "exclusive",
+        "manual",
+    ],
     data = _DEEPHAVEN_DEMO_DATA + ["test/deephaven/cube.mjs"],
     entry_point = "test/deephaven/cube.mjs",
     env = _DEEPHAVEN_DEMO_ENV,
@@ -3593,8 +3597,8 @@ browser_test(
 # page over the same big world -- the book flat, the desks and the sectors pivoted, a chart on each pivoted grid, every
 # grid its own reader over one engine. Checks one base for the three grids (the session's counts: phase 5's second
 # unit), the pivots' columns, and every grid and chart drawn again at each tick with nothing sent, each within its
-# budget. Manual: every pull request runs it in the `deephaven` lane (//gates:deephaven), in a job of its own
-# (tools/ci/shards.py WHOLE_LANE_PARTS) -- by hand until its base checks passed (2026-12-19, phase 5 of
+# budget. Manual: every pull request runs it in the `deephaven` lane (//gates:deephaven), in a job of its own with the
+# cube's (tools/ci/shards.py WHOLE_LANE_PARTS) -- by hand until its base checks passed (2026-12-19, phase 5 of
 # docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its third unit). Measured alone (Bazel's "exclusive", as
 # _TIMED_BROWSER_TESTS are): its ticks' budgets measure the page, not a runner it shares.
 browser_test(

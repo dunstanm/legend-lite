@@ -25,8 +25,12 @@ import { marketPositions, tally } from './market-positions.ts';
 
 const outputs = process.env.TEST_UNDECLARED_OUTPUTS_DIR ?? process.env.TEST_TMPDIR ?? '.';
 const POSITIONS = 100_000;
-/** A grid's or a chart's tick on screen within this many ms of its rows (p50); see `budget`. */
-const TICK_BUDGET_MS = 25;
+/** A grid's or a chart's tick on screen within this many ms of its rows (p50); see `budget`. 25 ms until 2026-12-19,
+ *  when the user ruled 50 ("And let's make the 25ms to be 50ms?", then "Okay" to "Set the cube's tick budget to 12 ms
+ *  and the board's to 50 ms, measure both 5 times on CI first, and come back to you only if CI gets close to or goes
+ *  over them"): on the market world at its big size the pivoted grids read 18 to 21 ms alone on a quiet machine, the
+ *  wait for the browser's next frame among it (phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its third unit). */
+const TICK_BUDGET_MS = 50;
 
 // the big world: no feed of a real exchange's (its coins simulated), no morning on its tape
 const server = await startDeskServer(startDeephaven,
@@ -97,7 +101,7 @@ try {
   // THE BUDGET: measured 2026-10-23 in the pinned Chromium on the risk demo's world, three grids and two charts ticking
   // ten times a second on one page: the book 4.7 ms, the pivoted grids 10.9 to 12.6, the charts 7.3 to 7.8 (p50), each
   // grid's own run 1.2 to 2 ms of it -- the rest is the browser drawing five live tiles on the page's one thread; twice
-  // the slowest p50
+  // the slowest p50, 25 ms, until the user's ruling of 2026-12-19 (TICK_BUDGET_MS)
   const budget = (xs, what) => {
     const p50 = quantile(xs, 0.5);
     if (xs.length > 0 && p50 <= TICK_BUDGET_MS) ok(`${what}: ${xs.length} ticks, on screen ${f1(p50)} ms after its rows (p95 ${f1(quantile(xs, 0.95))}), within its ${TICK_BUDGET_MS} ms budget`);

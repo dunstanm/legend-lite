@@ -1409,7 +1409,8 @@
    "lane": "deephaven",
    "noc": false,
    "targets": [
-    "//datacube:deephaven_board_test"
+    "//datacube:deephaven_board_test",
+    "//datacube:deephaven_cube_test"
    ],
    "est_s": null,
    "waits_for": [
@@ -2071,6 +2072,7 @@
   "deephaven": [
    "//datacube:deephaven_board_test",
    "//datacube:deephaven_corpus_test",
+   "//datacube:deephaven_cube_test",
    "//datacube:deephaven_desk_test",
    "//datacube:deephaven_door_test",
    "//datacube:deephaven_feed_test",
