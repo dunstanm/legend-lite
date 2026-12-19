@@ -98,12 +98,13 @@ The resolution is otherwise as it was: no new tier, and no new rule of precedenc
 
 ## Tier and landing
 
-Tier 2 (`core/`, `docs/designs/`). One PR: the fix, its test, this page, the re-blessed reference lane with its gates
-log entry, and the parser sweep's counts for the new test. Nothing but the per-push lanes is needed. PR #337 (`ema`)
-lands after it, with the same cases for `ema`.
+Tier 2 (`core/`, `docs/designs/`). Two PRs: #352, the fix, its test, this page, the re-blessed reference lane with its
+gates log entry, and the parser sweep's counts for the new test; then #361, its second audit's findings. Nothing but
+the per-push lanes is needed. PR #337 (`ema`) lands after #352, with the same cases for `ema`.
 
-**Amended (2026-12-19), by PR #352's follow-up after its second audit:** the approach above now says what was added
-(the function names in the resolver's lists, `ModelContext.isFunction`, and the refusal of a list made without them),
-where it said "One `if`" and "No new mechanism" (the audit's S2); the entries that took a plain set of names are
-removed and their callers pass function names (S1); and the cases upstream compiles as written, and an import of
-lite's own package, are stated (its nits). The meaning is unchanged.
+**Amended (2026-12-19), by PR #352's follow-up after its second audit, on the user's word of 2026-12-18 ("Name fix do
+it", which approved the narrowing to functions this records):** the approach above now says what was added (the
+function names in the resolver's lists, `ModelContext.isFunction`, and the refusal of a list made without them), where
+it said "One `if`" and "No new mechanism" (the audit's S2); the entries that took a plain set of names are removed and
+their callers pass function names (S1); and the cases upstream compiles as written, and an import of lite's own
+package, are stated (its nits). The meaning is unchanged.

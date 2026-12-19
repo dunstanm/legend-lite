@@ -837,6 +837,8 @@ public final class PreludeGenerator {
         final Set<String> platformOwned;
         final Set<String> corpusDefined;
         final Set<String> knownFqns;
+        /** The known names' functions, the system layer's alone (read once, for every closure round). */
+        final Set<String> systemFunctions = systemFunctionFqns();
         final Map<String, PackageableElement> resolved = new LinkedHashMap<>();
         final Map<String, String> declText = new LinkedHashMap<>();
         final Map<String, String> fileOf = new LinkedHashMap<>();
@@ -912,7 +914,7 @@ public final class PreludeGenerator {
                     // corpus's classes, enumerations and profiles (DECL_HEADER, DECL, m3.pure's declarations) and the
                     // hand-declared native classes and enumerations (handDeclaredFqns)
                     ParsedModel r = NameResolver.resolveAlongside(parsed,
-                            com.legend.compiler.NameUniverse.of(knownFqns, systemFunctionFqns()::contains), walls);
+                            com.legend.compiler.NameUniverse.of(knownFqns, systemFunctions::contains), walls);
                     // a pulled FILE also carries functions (never emitted): only a
                     // wanted class/enum that fails to resolve is a generator error
                     Map<String, String> shapeWalls = new LinkedHashMap<>();
@@ -1658,10 +1660,9 @@ public final class PreludeGenerator {
         throw new IllegalStateException("prelude generator: " + absolute + " is under neither checkout root");
     }
 
-    /** The FQNs {@code Pure.java} declares by hand ({@code native Class …}
-     * and {@code Enum …} text), read from the source file. */
     /** Which of the system layer's names are functions: a name-resolution universe says which of its names are
-     *  functions (NameUniverse.isFunction: a name lite invented yields to a function in a bare call's scope). */
+     *  functions (NameUniverse.isFunction: a name lite invented yields to a function in a bare call's scope).
+     *  Unmodifiable, as {@code NameUniverse.indexed} asks. */
     static Set<String> systemFunctionFqns() {
         Set<String> out = new LinkedHashSet<>();
         for (PackageableElement e : com.legend.builtin.SystemMetamodel.elements()) {
@@ -1669,9 +1670,11 @@ public final class PreludeGenerator {
                 out.add(e.qualifiedName());
             }
         }
-        return out;
+        return java.util.Collections.unmodifiableSet(out);
     }
 
+    /** The FQNs {@code Pure.java} declares by hand ({@code native Class …}
+     * and {@code Enum …} text), read from the source file. */
     static Set<String> handDeclaredFqns(SourceTree core) throws IOException {
         String src = core.read("com/legend/builtin/Pure.java");
         Set<String> out = new LinkedHashSet<>();

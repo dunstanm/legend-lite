@@ -177,9 +177,10 @@ class NameUniverseTest {
         assertEquals(null, NameUniverse.EMPTY.firstCore("map"));
     }
 
-    /** Whether a member is a function: answered by a layer made with its names' kinds, indexed or probed, whatever
-     *  layer comes first; refused, naming the name, where only a layer made without them holds it (no answer is
-     *  guessed); a name no layer holds is no function (PR #352's second audit, its nit: no test asked until then). */
+    /** Whether a member is a function: yes where a layer made with its names' kinds, indexed or probed, says so,
+     *  whatever layer comes first; otherwise refused, naming the name, where a layer made without them holds it (no
+     *  answer is guessed: a class in a layer that knows kinds is still refused beside a kindless layer holding it); a
+     *  name no layer holds is no function (PR #352's second audit, its nit: no test asked until then). */
     @Test
     void whetherANameIsAFunctionIsAnsweredOnlyByALayerThatKnowsItsKinds() {
         NameUniverse indexed = NameUniverse.indexed(Set.of("app::ema", "app::Person"), Set.of("app::ema"));
