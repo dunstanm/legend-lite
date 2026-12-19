@@ -6,7 +6,7 @@
 // column, seeded through the test server's console; the known answers are worked out by hand from them, so the test
 // needs no second database. Every check runs here; the driver (deephaven.mjs) reports what the page found.
 //
-// On `main` since 2026-12-18 (the landing's phase 3, unit 1), as the Deephaven line has it but for two things: the
+// On `main` from the landing's phase 3, unit 1, as the Deephaven line has it but for two things: the
 // library the seeding uses is loaded by its door (doors/deephaven-api.ts: the one place lite loads it), where the line
 // loaded it here a second time; and three checks at the end drive the engine a page is handed (deephaven-engine.ts,
 // through doors/deephaven.ts), whose real-server proof on the line was the risk demo's pages, which land later.
