@@ -24,7 +24,9 @@ import java.util.regex.Pattern;
  * its dataset lands) and the one B2's generated program subscribes by. All of it is the model's: the topic is the
  * topic store's table the dataset reads ({@code |#>{tickerplant::Topics."tp.us-equities.trades.v3"}#}), or, for a
  * dataset whose columns are written out, the ingest's own topic -- its path, a dot for each {@code ::}, then the
- * dataset ({@code market.WorldStatus.world}); a batch milestoned dataset is a compacted topic, keyed by the dataset's key, its deletes marked by the
+ * dataset ({@code market.WorldStatus.world}); its columns are the landing table's, in its order, each with the type
+ * the table declares it as, the milestoning columns the landing adds left out (a record carries none); a batch
+ * milestoned dataset is a compacted topic, keyed by the dataset's key, its deletes marked by the
  * ingest's delete indicator; an appended one keeps its retention. Pulled and filed datasets are not topics (B3). A
  * topic name Kafka cannot take is refused by name.
  */
@@ -36,25 +38,32 @@ public final class IngestTopics {
     /** Kafka's topic names: letters, digits, dots, underscores and hyphens, at most 249. */
     private static final Pattern TOPIC = Pattern.compile("[A-Za-z0-9._-]{1,249}");
 
+    /** A column of a topic's records: its name, and the type its landing table declares it as. Only a Deephaven
+     *  server's road maps that to the Java type a Deephaven column holds it as (DH16: {@code Deephaven.columnJavaType},
+     *  refusing a type none holds); a tab's own DuckDB lands every declared type, so a tab's deployment never asks. */
+    public record Column(String name, com.legend.sql.SqlDdl.ColumnType type) {
+    }
+
     /**
      * One topic: the landing table it feeds ({@code table}), the store its topic is a table of ({@code store}: the
-     * topic store, or the ingest for its own topic -- the store a runtime binds to the topic's brokers), its name,
-     * the key a compacted topic keeps each latest record of (empty: an appended topic), and an
+     * topic store, or the ingest for its own topic -- the store a runtime binds to the topic's brokers), its name, its
+     * records' columns, the key a compacted topic keeps each latest record of (empty: an appended topic), and an
      * appended topic's retention -- its latest {@code keepRows} records, or those of the last {@code keepFor} (an ISO
      * 8601 duration) -- null for none.
      */
-    public record Topic(String table, String store, String topic, List<String> key,
+    public record Topic(String table, String store, String topic, List<Column> columns, List<String> key,
             @com.legend.base.Nullable Long keepRows, @com.legend.base.Nullable String keepFor,
             @com.legend.base.Nullable Protocol.PIngestDeleteIndicator delete, String format) {
         public Topic {
+            columns = List.copyOf(columns);
             key = List.copyOf(key);
         }
     }
 
-    /** The topics {@code database}'s streams read, in its includes' order, each dataset's in its ingest's. On
-     *  {@code main} its tests alone call it (2026-12-18): a server's loader, which subscribes to a database's topics,
-     *  is a later phase's (docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md); a deployment reads each ingest's
-     *  ({@link #ofIngest}). */
+    /** The topics {@code database}'s streams read, in its includes' order, each dataset's in its ingest's, asked through
+     *  the planner's {@code deephaven} door ({@code topics}): what lite's Kafka door serves and the market world's feed
+     *  writes (both phase 4's unit 2, docs/designs/2026-12-18-deephaven-landing-phase-4.md); a deployment reads each
+     *  ingest's ({@link #ofIngest}). */
     public static List<Topic> of(ModelContext ctx, String database) {
         if (ctx.findDatabase(database).isEmpty()) {
             throw new IllegalArgumentException("the topics of " + database + ": the model declares no such Database");
@@ -78,10 +87,12 @@ public final class IngestTopics {
     }
 
     /** A delivered dataset's file (docs/DEPLOYMENT_DESIGN_2026_11_14.md §11): its landing table, the ingest it is
-     *  delivered to (the store a deployment's sources bind to a drop location), its format, the key its milestoned versions are kept by (empty: appended), and its ingest's delete indicator. */
-    public record DeliveredFile(String table, String store, String format, List<String> key,
+     *  delivered to (the store a deployment's sources bind to a drop location), its format, its columns as the topics'
+     *  are, the key its milestoned versions are kept by (empty: appended), and its ingest's delete indicator. */
+    public record DeliveredFile(String table, String store, String format, List<Column> columns, List<String> key,
             @com.legend.base.Nullable Protocol.PIngestDeleteIndicator delete) {
         public DeliveredFile {
+            columns = List.copyOf(columns);
             key = List.copyOf(key);
         }
     }
@@ -102,7 +113,7 @@ public final class IngestTopics {
             for (Protocol.PIngestDataset d : ingest.ingest().datasets()) {
                 Topic t = topic(ctx, ingest, d);
                 out.add(new DeliveredFile(d.name(), ingest.qualifiedName(), java.util.Objects.requireNonNull(read.format()),
-                        t.key(), read.deleteIndicator()));
+                        t.columns(), t.key(), read.deleteIndicator()));
             }
         }
         return out;
@@ -137,6 +148,10 @@ public final class IngestTopics {
         }
         DatabaseDefinition.TableDefinition table = ctx.findOwnTableDefinition(ingest.qualifiedName(), d.name())
                 .orElseThrow(() -> new IllegalStateException(where + " makes no table"));
+        List<String> lake = List.of(com.legend.protocol.IngestWords.LAKE_DIGEST,
+                com.legend.protocol.IngestWords.LAKE_IN_ID, com.legend.protocol.IngestWords.LAKE_OUT_ID);
+        List<Column> columns = table.columns().stream().filter(c -> !lake.contains(c.name())).map(c -> new Column(c.name(),
+                com.legend.compiler.element.StoreCompiler.declaredType(c.dataType()))).toList();
         String mode = ingest.writeModeOf(d);
         boolean keyed = "batch_milestoned".equals(mode);
         if (!keyed && !"append_only".equals(mode)) {
@@ -154,7 +169,7 @@ public final class IngestTopics {
         Protocol.PIngestReadMode readMode = ingest.ingest().readMode();
         List<String> key = table.columns().stream().filter(DatabaseDefinition.ColumnDefinition::primaryKey)
                 .map(DatabaseDefinition.ColumnDefinition::name).toList();
-        return new Topic(d.name(), store, name, keyed ? key : List.of(), rows, duration,
+        return new Topic(d.name(), store, name, columns, keyed ? key : List.of(), rows, duration,
                 readMode == null ? null : readMode.deleteIndicator(),
                 readMode == null || readMode.format() == null ? "" : readMode.format());
     }

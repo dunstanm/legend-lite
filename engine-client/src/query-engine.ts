@@ -61,7 +61,7 @@ export interface QueryEngine {
   /**
    * A WINDOW of a planned query's result, and the result's size: what a grid of more rows than a page holds asks for
    * (docs/DEEPHAVEN_PLAN_2026_10_22.md V1). An engine that keeps a result where it ran and follows part of it (a
-   * live server's viewport) has it; one without it is asked for the whole result (`execute`).
+   * Deephaven server's viewport) has it; one without it is asked for the whole result (`execute`).
    */
   executeWindow?(plan: Plan, epoch: number, window: ResultWindow, signal?: AbortSignal): Promise<WindowedResult>;
   /**
@@ -122,6 +122,17 @@ export function typedByPlan(raw: RawTable, plan: Plan): ResultTable {
       return { name: c.name, type, values: c.values };
     }),
   };
+}
+
+/**
+ * `plan`'s statement as an engine that sends text sends it. A plan that carries a request is REFUSED by name: its
+ * statement is sent as that request, by a session of the database that reads it (relation-type.ts `Plan.request`:
+ * Deephaven's, deephaven.ts), and its text is the readable form, no SQL -- never sent in the request's place
+ * (docs/designs/2026-12-17-deephaven-statement-request.md; 2026-12-18, the landing's browser unit).
+ */
+export function sentAsText(plan: Plan): PlannedSql {
+  if (plan.request !== undefined) throw new QueryError('a statement sent as its request is not sent as text', plan.sql);
+  return plan.sql;
 }
 
 /** Thrown for a query the engine rejected, carrying the SQL for triage. */

@@ -67,6 +67,9 @@ _ARITY = {
     "lite_ts_statement": 1,
     # the planner's warm (C2)
     "lite_warm_model": 1,
+    # a Deephaven server's planning alone (docs/DEPLOYMENT_DESIGN_2026_11_14.md §9; what a session sends is its
+    # runtime's, docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md §8)
+    "lite_deephaven": 2,
     # the site's media types, the one table every host serving a site answers with (C4)
     "lite_site_types": 0,
     # lite's refusal kinds by name (the lite API spec's §3, 2026-11-17)

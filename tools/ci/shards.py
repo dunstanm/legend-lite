@@ -64,7 +64,28 @@ C_LANES = {"browser", "checks", "corpora", "datacube", "ui"}
 # Its tests packed into the late shards
 # instead measured 9.5 min against 9.7, within a run's noise, for two more jobs at the peak: the user, 2026-12-08,
 # "revert the warehouse split"
-WHOLE_LANES = {"warehouse": False}
+WHOLE_LANES = {"warehouse": False, "deephaven": False}
+# (deephaven, 2026-12-18, phase 2's unit 5 of docs/designs/2026-12-18-deephaven-landing-phase-2.md: the real-server
+# tests in a job of their own, so the pinned server, a 270 MB download, is started by one job -- two since phase 4's
+# fourth unit, the desk a part of the lane (WHOLE_LANE_PARTS), not every shard; with the C toolchain, as the product
+# job builds core, which the job's tests read, and the WebAssembly planner, which its browser test reads since phase
+# 3's unit 1: WHOLE_LANE_WAITS)
+# A WHOLE LANE'S CHOSEN WAIT: a whole lane's job -> the build stage's jobs it waits for though its tests read none of
+# their pieces. A whole lane's job is late, and a late job that names no job waits for every job of the stage
+# (stage_wait.py), the last of which ends about 84 s after the product job (tools/ci/builds.json: 356 s against 272).
+# The Deephaven lane's corpus test reads no piece of the stage (its first audit, 2026-12-19, took out of its data the
+# planner its page never loads): its job waits for the product job, which builds core as the test reads it, with the C
+# toolchain and for the machine that runs the test (Bazel's target configuration). The test makes its cases itself: a
+# build step's tool is built for the machine that runs the build (the exec configuration), a second build of core the
+# product job does not make, which the job would compile itself on every change to core (phase 2's follow-up,
+# 2026-12-19, by `bazel cquery`). The test's own code (that tool, the test libraries under it) the job builds where the
+# cache has none, as every lane builds its tests' code. Its browser test (phase 3's unit 1, 2026-12-18) reads a piece,
+# the WebAssembly planner the product job builds (builds.json's product_heavy), so the job waits for that job by need as
+# well; the entry keeps the corpus test's wait its own. The desk's part (WHOLE_LANE_PARTS, phase 4's fourth unit) waits
+# for the product job by need alone: its test reads the planner. So placed, the lane's job ended 62 s before the run's
+# last job (the PR's run of f710e70397, 2026-12-19): the user, 2026-12-18, "17 we need to get it in to PR CI without
+# increasing wall time"
+WHOLE_LANE_WAITS = {"deephaven": ("product",)}
 # A WHOLE LANE'S PARTS (CI where Bazel judges, PR 6, 2026-12-11; the user, 2026-12-11: "Let's do the PR to bring PR
 # under 10 min"): lane -> {a job's key: the packages whose tests it runs}, each a job of its own beside the lane's,
 # which keeps the rest and its extra steps (gates-run.yml: its images where no build stage built them, its launch check,
@@ -72,7 +93,15 @@ WHOLE_LANES = {"warehouse": False}
 # minutes, runs 48734590961 and 48737832037), its 19 tests run after the build stage for 218 to 238 s, about 560 s of
 # test time on a four-test runner, 214 of them DataCube's eight. Not the tests packed into the late shards, which the
 # user reverted on 2026-12-08 (above): the lane's own two jobs, one more at the peak
-WHOLE_LANE_PARTS = {"warehouse": {"warehouse_datacube": ("//datacube:",)}}
+# The Deephaven lane's longest test, the trading desk, a job of its own (2026-12-18, phase 4's fourth unit of
+# docs/designs/2026-12-18-deephaven-landing-phase-4.md; the user, 2026-12-18: "17 we need to get it in to PR CI without
+# increasing wall time"): on the Deephaven branch's first CI run the lane's seven tests in one job, four at a time on one
+# runner, took 857 s -- the desk 541 s of them -- and ended six minutes after every other job; a part is named by its
+# test's label, a prefix as a package's is.
+WHOLE_LANE_PARTS = {
+    "deephaven": {"deephaven_desk": ("//datacube:deephaven_desk_test",)},
+    "warehouse": {"warehouse_datacube": ("//datacube:",)},
+}
 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -201,8 +230,8 @@ def build(lanes, times, count, cpus=None, split=None, late=None, count_late=0, n
                 if part:
                     parts.append((key, part))
             for key, targets in [(lane, rest)] + parts:
-                # a whole lane waits for the build jobs its tests read (knob 1, 2026-12-08)
-                waits = sorted({k for t in targets for k in needs.get(t, ())})
+                # a whole lane waits for the build jobs its tests read (knob 1, 2026-12-08), and for those named for it
+                waits = sorted({k for t in targets for k in needs.get(t, ())} | set(WHOLE_LANE_WAITS.get(key, ())))
                 jobs.append({"key": key, "lane": lane, "noc": noc, "targets": targets if parts else ["//gates:" + lane],
                              "est_s": None, "waits_for": waits})
     # a pool's load is its measured time over its parallelism: the C pool's shards run fewer tests at once

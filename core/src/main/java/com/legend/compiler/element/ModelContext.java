@@ -170,6 +170,12 @@ public interface ModelContext extends StoreLookups {
         return Optional.empty();
     }
 
+    /** Every {@code ###Lakehouse} deployment, in ingest order &mdash; those whose live target a runtime connects to are
+     *  what its server must hold ({@code planner.DeploymentPlanner.onConnect}). */
+    default java.util.stream.Stream<com.legend.model.DeploymentDefinition> deployments() {
+        return java.util.stream.Stream.empty();
+    }
+
     /** The {@code ###DataProduct} data product for {@code fqn}, if present &mdash; what a deployment deploys and a data
      *  space's {@code mappingProvider} names. */
     default Optional<com.legend.model.DataProductDefinition> findDataProduct(String fqn) {
@@ -316,6 +322,26 @@ public interface ModelContext extends StoreLookups {
      * eager-G compileAll mode enumerates over this. */
     default java.util.Set<String> functionFqns() {
         return java.util.Set.of();
+    }
+
+    /** The functions the model itself declares or lifts (its functions, derived properties, constraints, service
+     *  queries, views), expanding no mapping: a legacy mapping's generated functions are left out, whatever has been
+     *  expanded. The compile check types these, and a mapping's functions written in the user's Pure
+     *  ({@code MappingExpansion#check}). */
+    default java.util.Set<String> declaredFunctionFqns() {
+        return functionFqns();
+    }
+
+    /** This context's index, read by the compile check for each mapping's record, whose functions written in the
+     *  user's Pure it types and never indexes ({@code MappingExpansion#check}); empty for a context with none. */
+    default java.util.Optional<com.legend.compiler.ModelBuilder> index() {
+        return java.util.Optional.empty();
+    }
+
+    /** {@code f}'s signature typed in this context, {@code f} never indexed: the compile check's pieces, whose bodies
+     *  it then types (the normalizer on demand, step 2). */
+    default TypedFunction signatureOf(com.legend.model.Function f) {
+        throw new UnsupportedOperationException("no signatures typed in this context: " + f.qualifiedName());
     }
 
     /** The function FQNs a program can name: every user function but those phase E lifts, whose names carry the

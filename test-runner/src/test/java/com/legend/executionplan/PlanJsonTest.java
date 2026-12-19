@@ -271,8 +271,79 @@ class PlanJsonTest {
         // words (K10); 59 since 2026-11-20: a site carries its operands and no words, the plan's raises its kinds (B1);
         // 60 since 2026-11-21: a site carries no where, the plan's text components no prose (stage B's BE); 61 since
         // 2026-11-25: no raise record carries words as data, CONSTRAINT_UNEVALUABLE went (B2b's S7a); 62 since 2026-12-10:
-        // the typed SQL tree's listElements source (the heavy-failures program's C3)
-        assertTrue(json.startsWith("{\"format\":\"legend-lite-plan\",\"version\":62,"), json);
+        // the typed SQL tree's listElements source (the heavy-failures program's C3); 63 since 2026-12-18: a statement's
+        // request (docs/designs/2026-12-17-deephaven-statement-request.md, amended the same day)
+        assertTrue(json.startsWith("{\"format\":\"legend-lite-plan\",\"version\":63,"), json);
+    }
+
+    /** A target on a database that is sent requests, with nothing else said: found by asking each type, so the test
+     *  names no database (a database is named by its owners alone: SystemDialectLeakRatchetTest). */
+    private static Target sentRequests() {
+        DatabaseType type = Arrays.stream(DatabaseType.values()).filter(DatabaseType::sentRequests).findFirst()
+                .orElseThrow(() -> new AssertionError("no database is sent requests"));
+        return new Target(new Database.Platform(type, null), List.of(), List.of(), null, null, null);
+    }
+
+    /** A STATEMENT SENT AS ITS REQUEST ROUND-TRIPS (v63, 2026-12-18: the statement-request design): its request -- the
+     *  bytes, each export with its place, its operation and the store's table it reads, the answers, the identity --
+     *  is written and read back as it was; the statement's text and its raise sites beside it. A statement of a
+     *  database sent text writes no request, and its target is as every target is (the design's amendment: what a
+     *  session sends around its statements is its driver's, in no plan). */
+    @Test
+    void aStatementsRequestRoundTrips() {
+        ExecutionPlan.Request request = new ExecutionPlan.Request("AAAAAAAAAAAAAAAAAAAAAAAA",
+                List.of(new ExecutionPlan.Request.Export(2, 0, new ExecutionPlan.Request.Declared("trades", List.of(
+                                new ExecutionPlan.Request.DeclaredColumn("t0__id", "id", "int", "INTEGER")))),
+                        new ExecutionPlan.Request.Export(10, 2, null)),
+                3, "ab".repeat(32));
+        Sql sent = new Sql("{\"ops\": []}", List.of(), sentRequests(), null, List.of(), null, java.util.Map.of(),
+                List.of(), request);
+        ExecutionPlan plan = ExecutionPlan.reading(List.of(), new TdsResult(TdsResult.Shape.RELATION, List.of(), sent));
+        String json = PlanJson.write(plan);
+        assertTrue(json.contains("\"request\":{\"bytes\":\"AAAAAAAAAAAAAAAAAAAAAAAA\",\"exports\":[{\"at\":2,\"op\":0,"
+                + "\"declared\":{\"table\":\"trades\",\"columns\":[{\"name\":\"t0__id\",\"column\":\"id\",\"type\":\"int\","
+                + "\"declared\":\"INTEGER\"}]}},{\"at\":10,\"op\":2}],\"answers\":3,\"identity\":\"" + "ab".repeat(32) + "\"}"), json);
+        assertEquals(plan, PlanJson.read(json));
+        Sql read = ((TdsResult) PlanJson.read(json).root()).sql();
+        assertEquals(request, read.request());
+        assertEquals(sent.statement(), read.statement());
+        assertEquals(json, PlanJson.write(PlanJson.read(json)));
+        // a statement of a database sent text writes none
+        Target text = target(new ConnectionSpecification.InMemory(), new AuthenticationSpec.TestAuth());
+        String plain = PlanJson.write(ExecutionPlan.reading(List.of(), new TdsResult(TdsResult.Shape.RELATION, List.of(),
+                new Sql("select 1", List.of(), text, null))));
+        assertTrue(!plain.contains("\"request\""), plain);
+        // a key the planner never writes in it is refused by name, as a target's is; and a target's session requests,
+        // which a v63 plan carried until the amendment, are no key of a target
+        var refused = assertThrows(IllegalArgumentException.class,
+                () -> PlanJson.read(json.replace("\"answers\":3", "\"answers\":3,\"kept\":true")));
+        assertTrue(refused.getMessage().contains("a statement's request has no key kept"), refused.getMessage());
+        assertThrows(IllegalArgumentException.class, () -> PlanJson.read(json.replace("\"loads\":[]",
+                "\"loads\":[],\"requests\":{}")));
+    }
+
+    /** THE PLAN'S RECORDS HOLD THE PAIRING (the statement-request design's proof): a statement carries a request exactly
+     *  when its database is one sent requests ({@code DatabaseType.sentRequests}); a request's exports are places
+     *  inside its bytes, the last its last operation; a statement sent as its request is never handed out as text. */
+    @Test
+    void aRequestComesExactlyWithADatabaseSentRequests() {
+        Target text = target(new ConnectionSpecification.InMemory(), new AuthenticationSpec.TestAuth());
+        ExecutionPlan.Request request = new ExecutionPlan.Request("AAAAAAAAAAA=",
+                List.of(new ExecutionPlan.Request.Export(1, 0, null)), 1, "0".repeat(64));
+        // a request on a database sent text, and a statement with none on one sent requests
+        assertThrows(IllegalArgumentException.class, () -> new Sql("x", List.of(), text, null, List.of(), null,
+                java.util.Map.of(), List.of(), request));
+        assertThrows(IllegalArgumentException.class, () -> new Sql("x", List.of(), sentRequests(), null));
+        Sql sent = new Sql("x", List.of(), sentRequests(), null, List.of(), null, java.util.Map.of(), List.of(), request);
+        // never its text in the request's place
+        assertThrows(com.legend.error.NotImplementedException.class, sent::planned);
+        // a place outside the bytes, a result that is not the last operation, an identity that is no SHA-256
+        assertThrows(IllegalArgumentException.class, () -> new ExecutionPlan.Request("AAAAAAAAAAA=",
+                List.of(new ExecutionPlan.Request.Export(5, 0, null)), 1, "0".repeat(64)));
+        assertThrows(IllegalArgumentException.class, () -> new ExecutionPlan.Request("AAAAAAAAAAA=",
+                List.of(new ExecutionPlan.Request.Export(1, 0, null)), 2, "0".repeat(64)));
+        assertThrows(IllegalArgumentException.class, () -> new ExecutionPlan.Request("AAAAAAAAAAA=",
+                List.of(new ExecutionPlan.Request.Export(1, 0, null)), 1, "none"));
     }
 
     /** A v55 plan (each statement's raises a kind's name in its text) is refused by its version, never read as a v56
@@ -281,17 +352,18 @@ class PlanJsonTest {
      *  plan (each site's product words in it) likewise, never read as a v59 one (stage B's B1, 2026-11-20); a v59 plan
      *  (a site's where, a load's and a payload's prose) never read as a v60 one (stage B's BE, 2026-11-21); a v60 plan
      *  (a raise record's words as data, CONSTRAINT_UNEVALUABLE) never read as a v61 one (B2b's S7a, 2026-11-25); a v61
-     *  plan (no listElements source) never read as a v62 one (C3, 2026-12-10). */
+     *  plan (no listElements source) never read as a v62 one (C3, 2026-12-10); a v62 plan (no statement's request)
+     *  never read as a v63 one (the statement-request design, 2026-12-18). */
     @Test
     void aV55PlanIsRefusedByItsVersion() {
         Target t = target(new ConnectionSpecification.InMemory(), new AuthenticationSpec.TestAuth());
         String json = PlanJson.write(ExecutionPlan.reading(List.of(), new TdsResult(TdsResult.Shape.RELATION, List.of(),
                 new Sql("select 1", List.of(), t, null))));
-        for (int old : List.of(55, 56, 57, 58, 59, 60, 61)) {
-            String older = json.replace("\"version\":62,", "\"version\":" + old + ",");
+        for (int old : List.of(55, 56, 57, 58, 59, 60, 61, 62)) {
+            String older = json.replace("\"version\":63,", "\"version\":" + old + ",");
             assertTrue(!older.equals(json), json);
             var refused = assertThrows(IllegalArgumentException.class, () -> PlanJson.read(older));
-            assertTrue(refused.getMessage().contains("not a legend-lite-plan v62 plan (format legend-lite-plan, version "
+            assertTrue(refused.getMessage().contains("not a legend-lite-plan v63 plan (format legend-lite-plan, version "
                     + old + ")"), refused.getMessage());
         }
     }
@@ -313,7 +385,7 @@ class PlanJsonTest {
     void anotherFormatIsRefusedByName() {
         var refused = assertThrows(IllegalArgumentException.class,
                 () -> PlanJson.read("{\"_type\":\"simple\",\"rootExecutionNode\":{}}"));
-        assertTrue(refused.getMessage().contains("not a legend-lite-plan v62 plan"), refused.getMessage());
+        assertTrue(refused.getMessage().contains("not a legend-lite-plan v63 plan"), refused.getMessage());
     }
 
     /**

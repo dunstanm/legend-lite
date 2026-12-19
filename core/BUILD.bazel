@@ -6,6 +6,7 @@
 
 load("@rules_java//java:defs.bzl", "java_test")
 load("//tools/java:defs.bzl", "legend_java_binary", "legend_java_library")
+load("@bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("//tools/junit:defs.bzl", "junit_test")
 load("//tools/clickhouse:defs.bzl", "EMBEDDED_CLICKHOUSE_COMPATIBLE")
@@ -24,6 +25,17 @@ load(":server_folder.bzl", "server_folder")
 
 # PRIVATE BY DEFAULT (Bazel workplan P1-20): a target is visible outside core only where it says to whom.
 package(default_visibility = ["//visibility:private"])
+
+# lite's fixed, versioned Deephaven loader: what a server runs at start to make a deployment's tables from its plan
+# (docs/DEPLOYMENT_DESIGN_2026_11_14.md §9; com.legend.sql.dialect.DeephavenLoad's VERSION). On main from phase 4 of
+# docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md (its third unit): lite's own Groovy, which the user's server runs and which
+# calls that server's API; nothing of Deephaven's is in it. Its top, and the server's log each time it makes tables,
+# carry the licence's warning (docs/USING_DEEPHAVEN.md)
+copy_to_bin(
+    name = "deephaven_loader",
+    srcs = ["src/main/deephaven/legend-loader.groovy"],
+    visibility = ["//datacube:__pkg__"],
+)
 
 # THE TEST RUNNER AND COMPATIBILITY (step 9's S5, 2026-11-30): the packages that build on the core and that the core never
 # names -- the test runner (test-runner/), a legend-engine project's own tests and the tests' harness under the
@@ -116,10 +128,10 @@ legend_java_library(
     deps = ["//base", "//json"],
     visibility = ["//native:__pkg__", "//query-store:__pkg__"],
 )
-# DEEPHAVEN'S WIRE (docs/DEEPHAVEN_PLAN_2026_10_22.md DH11, DH22): the messages lite writes to a Deephaven server and
-# reads back, from a plan's JSON to protobuf's bytes and back, by a field table a test checks against Deephaven's own
-# definitions. //base, //json and :cache (its SHA-256) only, and no Deephaven code. Plan-side code no product target
-# reaches yet: the plan's statement request is its first reader (docs/designs/2026-12-18-deephaven-landing-phase-2.md,
+# DEEPHAVEN'S WIRE (docs/DEEPHAVEN_PLAN_2026_10_22.md DH11, DH22): the messages the planner writes for a Deephaven
+# server, from their JSON form to protobuf's bytes, by a field table a test checks against Deephaven's own definitions
+# (the tests read the bytes back with a decoder of their own, ProtoRead). //base, //json and :cache (its SHA-256) only, and no Deephaven code. Plan-side code: the planner is its
+# one reader, writing a statement's request (planner.BinaryRequests; docs/designs/2026-12-18-deephaven-landing-phase-2.md,
 # unit 2).
 legend_java_library(name = "deephaven_wire", srcs = glob(["src/main/java/com/legend/deephaven/*.java"]), deps = ["//base", "//json", ":cache"])
 # visible to //datacube: its catalog corpus and offer facts generators read the protocol directly
@@ -291,9 +303,9 @@ legend_java_library(
     visibility = [":test_machinery", "//datacube:__pkg__"],
     srcs = _PLANNER_SRCS,
     deps = [
-        "//base", ":builtin", ":cache", ":compiler", ":compiler_element_type", ":database", ":door", ":error",
-        ":execution_plan", ":lineage", ":lowering", ":model", ":normalizer", ":parser", ":plan", ":platform",
-        ":protocol", ":resolver", ":setup", ":sql", ":sql_dialect", ":validation", ":values",
+        "//base", ":builtin", ":cache", ":compiler", ":compiler_element_type", ":database", ":deephaven_wire",
+        ":door", ":error", ":execution_plan", ":lineage", ":lowering", ":model", ":normalizer", ":parser", ":plan",
+        ":platform", ":protocol", ":resolver", ":setup", ":sql", ":sql_dialect", ":validation", ":values",
     ],
 )
 
@@ -1398,18 +1410,24 @@ junit_test(
 )
 
 # THE DEEPHAVEN WIRE TABLE AGAINST DEEPHAVEN'S DEFINITIONS (docs/DEEPHAVEN_PLAN_2026_10_22.md DH11): every
-# message, field and enum value lite writes or reads, checked against the .proto files in Deephaven 43.1's protocol jar
-# (@deephaven_proto_jar, read as a zip, never on a classpath). Small and fast: it runs with the core tests.
+# message, field and enum value the planner writes, and the tests' table of the messages a session writes and reads
+# itself, the server's answer to a batch and an export's release (ProtoRead.SESSION, compiled here with its test),
+# checked against the .proto files in Deephaven 43.1's protocol jar (@deephaven_proto_jar, read as a zip, never on a
+# classpath). Small and fast: it runs with the core tests.
 junit_test(
     name = "deephaven_messages_test",
     memory_mb = 256,
     size = "small",
-    srcs = ["src/test/java/com/legend/deephaven/DeephavenMessagesTest.java"],
+    srcs = [
+        "src/test/java/com/legend/deephaven/DeephavenMessagesTest.java",
+        "src/test/java/com/legend/deephaven/ProtoRead.java",
+    ],
     data = ["@deephaven_proto_jar//file"],
     jvm_flags = ["-Ddeephaven.proto.jar=$(rlocationpath @deephaven_proto_jar//file)"],
     select = ["--select-class=com.legend.deephaven.DeephavenMessagesTest"],
     deps = [
         ":core",
+        "//json",
         "//testing",
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",
     ],
@@ -3805,9 +3823,9 @@ filegroup(
     visibility = ["//spec:__pkg__"],
 )
 
-# THE STRESS CORPUS'S GENERATED FILES (Bazel workplan P2-01, from spike S5): eleven files in the stress directory
+# THE STRESS CORPUS'S GENERATED FILES (Bazel workplan P2-01, from spike S5): twenty-three files in the stress directory
 # are outputs of //scripts/corpus's Bazel actions, diff-tested in //:generated. They are never generator INPUTS: the generators read
-# :stress_sources, which leaves all eleven out.
+# :stress_sources, which leaves all twenty-three out.
 stress_layout(
     name = "stress_layout",
     visibility = ["//scripts/corpus:__pkg__"],
@@ -3838,7 +3856,7 @@ stress_index(
     out = "src/test/resources/com/legend/integration/stress-index.txt",
 )
 
-# every stress file, the generated twenty-two included: what the corpus ratchets measure (//scripts/corpus, P2-04)
+# every stress file, the generated twenty-three included: what the corpus ratchets measure (//scripts/corpus, P2-04)
 filegroup(
     name = "stress_files",
     srcs = glob(["src/test/resources/stress/*.pure"]),

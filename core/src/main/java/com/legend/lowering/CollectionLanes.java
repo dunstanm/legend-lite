@@ -200,6 +200,9 @@ final class CollectionLanes {
             case com.legend.compiler.spec.typed.TypedJudgedAtEdge judged -> throw new com.legend.error
                     .NotImplementedException("an assert a compatibility door handed its edge (" + judged.name()
                     + ") is judged at its verdict from its planned sides and is never lowered");
+            // a mapping's refused property is refused where the query is resolved (StoreEscapees): one never reaches a
+            // lowering, and one that did is refused here as there
+            case com.legend.compiler.spec.typed.TypedRefusal refused -> throw refused.atUse();
             case com.legend.compiler.spec.typed.TypedCatalogGrid ignored -> false;
             case com.legend.compiler.spec.typed.TypedFrameRef ignored -> false;
             // a relation read over a reloaded slice's rows (B2d.2): its source's lane

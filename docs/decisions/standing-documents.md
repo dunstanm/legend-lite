@@ -84,7 +84,7 @@ The row above stays as the record of the first plan. The row that replaces it as
 
 | Doc | What it is |
 |---|---|
-| `docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md` | **Start here for landing the Deephaven line** (`claude/deephaven-3-browser`, draft PR #204): every feature of that branch a real feature of `main`, in six phases, each ending with something working and a CI lane proving it; its rulings of 2026-12-17 and 2026-12-18, the four things questioned and their defaults, and the follow-up at the end. Phase 1's design is `docs/designs/2026-12-17-deephaven-landing-phase-1.md`, phase 2's `docs/designs/2026-12-18-deephaven-landing-phase-2.md`. The plans it replaces or rests on (`docs/DEEPHAVEN_END_TO_END_PLAN_2026_12_10.md`, `docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md`) and its ledger stay on that branch until their phases land |
+| `docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md` | **Start here for landing the Deephaven line** (`claude/deephaven-3-browser`, draft PR #204): every feature of that branch a real feature of `main`, in six phases, each ending with something working and a CI lane proving it; its rulings of 2026-12-17 and 2026-12-18, the four things questioned and their defaults, and the follow-up at the end. Phase 1's design is `docs/designs/2026-12-17-deephaven-landing-phase-1.md`, phase 2's `docs/designs/2026-12-18-deephaven-landing-phase-2.md`, phase 3's `docs/designs/2026-12-18-deephaven-landing-phase-3.md`. The plan it replaces (`docs/DEEPHAVEN_END_TO_END_PLAN_2026_12_10.md`) and its ledger stay on that branch until their phases land; the run side's design it rests on (`docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md`) came with phase 3's first unit (below) |
 
 Six documents came from that branch with phase 1's first ported unit, because its code cites them:
 `docs/DEPLOYMENT_DESIGN_2026_11_14.md`, `docs/DUCKDB_LIVE_2026_10_25.md`, `docs/ONE_CONNECTION_DESK_2026_10_28.md`,
@@ -94,4 +94,6 @@ them mean on `claude/deephaven-3-browser`, and a document or file they name may 
 is the landing plan's to say. A seventh, `docs/DEEPHAVEN_TRADER_DEMOS_2026_10_24.md`, came with the lakehouse and the
 tab's machinery, whose code cites it; the same holds for it (the user, 2026-12-18: "3 yes", asked: "One more document
 than the design listed. `docs/DEEPHAVEN_TRADER_DEMOS_2026_10_24.md` lands because the chart and grid code cites it.
-Recommended: yes.").
+Recommended: yes."). An eighth, `docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md`, came with phase 3's first unit (the engine and
+the live reader, 2026-12-18), whose code and two rulings cite it (`docs/TENET_CHARTER.md` A3,
+`docs/decisions/the-invariants.md`); the same holds for it, and a dated line at its head says which of it `main` holds.

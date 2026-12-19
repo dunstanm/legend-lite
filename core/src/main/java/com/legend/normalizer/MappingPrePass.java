@@ -16,6 +16,7 @@ import com.legend.model.PropertyMapping;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -168,7 +169,7 @@ final class MappingPrePass {
             if (cm.extendsSetId() == null) {
                 rewritten.add(cm);
             } else if (cm instanceof ClassMapping.Relational rcm) {
-                rewritten.add(flattenExtends(rcm, bySetId, new LinkedHashSet<>(), md));
+                rewritten.add(flattenExtends(rcm, bySetId, new LinkedHashSet<>(), md, model));
             } else {
                 // Pure (M2M) extends is not covered by §5.2.3; reject loudly
                 // rather than silently ignore the inheritance (AGENTS.md: no
@@ -191,7 +192,8 @@ final class MappingPrePass {
     private static ClassMapping.Relational flattenExtends(ClassMapping.Relational child,
                                                          Map<String, ClassMapping> bySetId,
                                                          Set<String> chain,
-                                                         LegacyMappingDefinition md) {
+                                                         LegacyMappingDefinition md,
+                                                         ModelBuilder model) {
         String parentSetId = child.extendsSetId();
         if (!chain.add(parentSetId)) {
             throw new ModelException(LegendCompileException.Phase.NORMALIZE,
@@ -212,7 +214,7 @@ final class MappingPrePass {
                   + "Relational extends is supported. Mapping=" + md.qualifiedName());
         }
         ClassMapping.Relational flatParent = parentRcm.extendsSetId() != null
-                ? flattenExtends(parentRcm, bySetId, chain, md)
+                ? flattenExtends(parentRcm, bySetId, chain, md, model)
                 : parentRcm;
         // Parent PMs first (declaration order), child overrides by property
         // IDENTITY = (name, targetSetId): a routed property's per-set
@@ -220,12 +222,24 @@ final class MappingPrePass {
         // mappings — merging by name alone silently dropped all but the
         // last route (audit 11: the extends-of-union-Firm corpus family
         // then navigated one member only).
-        LinkedHashMap<String, PropertyMapping> merged = new LinkedHashMap<>();
+        // A SECOND LINE OF A DATA TYPE'S PROPERTY replaces nothing, the parent's own or the child's own: both lines
+        // reach the set's function, as the two lines of a set that extends none do, and the property is bound
+        // twice there (MappingNormalizer.putField: refused where a query reads it). Until 2026-12-18 the last
+        // line stood alone. The child's first line of a property still replaces every line the parent has for it,
+        // and a class's property keeps the last line of an identity, as before.
+        LinkedHashMap<String, List<PropertyMapping>> merged = new LinkedHashMap<>();
         for (PropertyMapping pm : flatParent.propertyMappings()) {
-            merged.put(UnionSynthesis.pmIdentity(pm), pm);
+            mergeLine(merged.computeIfAbsent(UnionSynthesis.pmIdentity(pm), k -> new ArrayList<>()), pm,
+                    child.className(), model);
         }
+        Set<String> own = new HashSet<>();
         for (PropertyMapping pm : child.propertyMappings()) {
-            merged.put(UnionSynthesis.pmIdentity(pm), pm);
+            String identity = UnionSynthesis.pmIdentity(pm);
+            List<PropertyMapping> lines = merged.computeIfAbsent(identity, k -> new ArrayList<>());
+            if (own.add(identity)) {
+                lines.clear();
+            }
+            mergeLine(lines, pm, child.className(), model);
         }
         // prop[setId] routes do NOT inherit: the parent's set ids name the
         // PARENT mapping's sets — a child that re-unions its own members
@@ -249,8 +263,20 @@ final class MappingPrePass {
                         : flatParent.groupBy(),
                 !child.primaryKey().isEmpty()
                         ? child.primaryKey() : flatParent.primaryKey(),
-                new ArrayList<>(merged.values()), child.sourceUrl(),
+                merged.values().stream().flatMap(List::stream).toList(), child.sourceUrl(),
                 child.propertyTargetSets(), child.aggregation());
+    }
+
+    /** {@code pm} among the lines of its identity: beside the line before it where its property is a data type's
+     *  ({@link MappingReferences#dataTypeProperty}); else in that line's place. */
+    private static void mergeLine(List<PropertyMapping> lines, PropertyMapping pm, String owner,
+            ModelBuilder model) {
+        if (lines.isEmpty() || !(pm instanceof PropertyMapping.LocalProperty)
+                && MappingReferences.dataTypeProperty(owner, pm.propertyName(), model)) {
+            lines.add(pm);
+        } else {
+            lines.set(lines.size() - 1, pm);
+        }
     }
 
     // ====================================================================

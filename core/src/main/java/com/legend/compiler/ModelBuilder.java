@@ -171,6 +171,10 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     /** A mapping whose expansion failed: the failure, raised again at every use (a gap of lite's, refused when a
      *  query needs the mapping; or, from a strict build's ledger, the model's error). */
     private final Map<String, RuntimeException> failedExpansions = new HashMap<>();
+    /** Every legacy mapping's expansion, run or waiting, in element order: what the compile route reads the
+     *  functions it types from ({@code MappingExpansion#check}). */
+    private final java.util.LinkedHashMap<String, com.legend.model.MappingExpansion> records =
+            new java.util.LinkedHashMap<>();
     /** The mappings expanded in this index, in the order they were (the guard's count: a route that reads no
      *  mapping expands none). */
     private final java.util.LinkedHashSet<String> expandedMappings = new java.util.LinkedHashSet<>();
@@ -966,6 +970,26 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         }
     }
 
+    /** Hand the index every legacy mapping's expansion, run or waiting (the E-to-F gate): the compile route's check
+     *  in place reads each mapping's code from it, expanding nothing. */
+    public void addRecords(List<com.legend.model.MappingExpansion> all) {
+        for (com.legend.model.MappingExpansion x : all) {
+            records.putIfAbsent(x.mappingFqn(), x);
+        }
+    }
+
+    /** Every legacy mapping's expansion, run or waiting, in element order. */
+    public java.util.Collection<com.legend.model.MappingExpansion> records() {
+        return Collections.unmodifiableCollection(records.values());
+    }
+
+    /** Whether {@code mappingFqn}'s functions are an expansion's: a legacy mapping's, written at the first lookup
+     *  that needs them. A clean-sheet mapping has no expansion: its functions are the user's own code, lifted into
+     *  the model where it is normalized. */
+    public boolean expandsOnDemand(String mappingFqn) {
+        return records.containsKey(mappingFqn);
+    }
+
     /** Run every waiting expansion now, in element order (a listing of every mapping or function, the compile
      *  route's check of every body). A gap of lite's that keeps a whole mapping from expanding is recorded, raised
      *  again when the mapping is used, and fails nothing here; any other failure is thrown, the first in element
@@ -1591,6 +1615,11 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     /** O(1). Returns the {@code ###DataProduct} data product for {@code fqn}, if any. */
     public Optional<com.legend.model.DataProductDefinition> findDataProduct(String fqn) {
         return Optional.ofNullable(idGet(dataProducts, symbols.resolveId(fqn)));
+    }
+
+    /** All deployments in ingest order. */
+    public Stream<com.legend.model.DeploymentDefinition> deployments() {
+        return inOrder(deployments);
     }
 
     /** Each ingest whose database could not be made, and why. */

@@ -709,7 +709,7 @@ public final class Compiler {
         return new Layer(new NormalizedModel(elements, user.model().imports(),
                 union(user.model().legacySurfaces(), lib == null ? sys.legacySurfaces()
                         : union(lib.model().legacySurfaces(), sys.legacySurfaces())),
-                user.model().expansions()), user.index(), adopted, graphs);
+                user.model().expansions(), user.model().records()), user.index(), adopted, graphs);
     }
 
     private static <V> java.util.Map<String, V> union(
@@ -1044,10 +1044,10 @@ public final class Compiler {
     private static java.util.Map<String, RuntimeException> bodyFailures(ModelContext ctx,
             com.legend.compiler.spec.edition.Edition edition) {
         // a compile check is the door's: each body typed in the edition the door admits it in (lite's refuses a
-        // comparison across types in a body; a compatibility edition accepts it)
-        SpecCompiler specs = new SpecCompiler(ctx, edition);
-        java.util.Map<String, RuntimeException> walls = new java.util.LinkedHashMap<>();
-        // the MODULE's own bodies: the boot layer's (the system metamodel's
+        // comparison across types in a body; a compatibility edition accepts it). What the check covers of a
+        // mapping follows the edition too, and is the type-checker's alone to say (SpecCompiler.checkEveryBody,
+        // the compile check by edition, the design's amendment of 2026-12-18): this asks for the failures.
+        // The MODULE's own bodies: the boot layer's (the system metamodel's
         // functions, the prelude's lifted derived properties and constraints)
         // are compiled once per process and typed by the spec census
         // (SpecBodyCensusTest) — its failures are the census's rows, never a
@@ -1055,46 +1055,7 @@ public final class Compiler {
         // the boot layer's bodies are checked once at boot: skipped by ID (a
         // graph's other version at a boot name is the graph's, typed here;
         // Phase 3b item 1b — by name, every version at those names was skipped)
-        java.util.Set<com.legend.model.FunctionId> bootIds = boot().functionsById().keySet();
-        // every mapping expands first (the normalizer on demand): a gap of lite's is recorded and refused when the
-        // mapping is used; an expansion that raises the model's error anyway is its mapping's wall, and the others
-        // still expand -- this check never throws (docs/decisions/pipeline-and-entry-points.md). The record and the
-        // database's check (phase F) refuse the model's errors first, so a strict build meets none here (the second
-        // audit of PR #323, 2026-12-17, M1)
-        java.util.Set<String> fqns = null;
-        while (fqns == null) {
-            try {
-                fqns = ctx.functionFqns();
-            } catch (com.legend.error.LegendCompileException expansion) {
-                // by its mapping, where the expansion placed it; one with none under a key of its own, so a second
-                // never replaces the first
-                walls.put(expansion.element() != null ? expansion.element()
-                        : "<a mapping's expansion " + (walls.size() + 1) + ">", expansion);
-            }
-        }
-        for (String fqn : new java.util.TreeSet<>(fqns)) {
-            java.util.List<com.legend.compiler.element.TypedFunction> overloads;
-            try {
-                overloads = ctx.findFunction(fqn);
-            } catch (RuntimeException e) {
-                walls.put(fqn, e);
-                continue;
-            }
-            for (com.legend.compiler.element.TypedFunction tf : overloads) {
-                // a function generic over relations is typed at each call, over that call's tables
-                // (RelationGenerics, docs/SEMANTICS_REGISTER.md S112): its body has no check of its own
-                if (tf.body().isEmpty() || bootIds.contains(tf.id())
-                        || com.legend.compiler.spec.RelationGenerics.of(tf)) {
-                    continue;
-                }
-                try {
-                    specs.compile(tf);
-                } catch (RuntimeException e) {
-                    walls.put(tf.id().qualified(), e);
-                }
-            }
-        }
-        return walls;
+        return new SpecCompiler(ctx, edition).checkEveryBody(boot().functionsById().keySet(), bootFqns());
     }
 
     /**
@@ -1148,10 +1109,6 @@ public final class Compiler {
         ModelContext ctx;
         try {
             ctx = model.get();
-            // the whole model's check expands every mapping before it types a body, as phase E expanded them all
-            // before (the normalizer on demand): what an expansion raises is the model's failure, as it was; a gap of
-            // lite's fails nothing (the index refuses the mapping when a query needs it)
-            ctx.functionFqns();
         } catch (com.legend.error.LegendCompileException | com.legend.error.NotImplementedException e) {
             return java.util.List.of(e);
         }

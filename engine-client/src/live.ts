@@ -1,7 +1,7 @@
 // LIVE RESULTS, WHATEVER ENGINE KEEPS THEM (docs/DUCKDB_LIVE_2026_10_25.md §0): what a grid's reader says of the results
-// its view read -- they changed, the connection ended, or they could not be followed -- the tab's live DuckDB's
-// (duckdb-live.ts) and a live server's alike. DataCube's host follows a grid's view through it and runs the grid again
-// when it speaks (datacube/src/app/services.ts LiveRows).
+// its view read -- they changed, the connection ended, or they could not be followed -- the Deephaven server's
+// (deephaven-engine.ts) and the tab's live DuckDB's (duckdb-live.ts) alike. DataCube's host follows a grid's view through
+// it and runs the grid again when it speaks (datacube/src/app/services.ts LiveRows).
 
 import type { QueryEngine } from './engine.ts';
 

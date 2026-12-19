@@ -101,6 +101,11 @@ class OwnDialectCensusTest {
                     // connections (deployment-element, drop-location-connection, simulated-source-connection); IngestTopicsTest and DuckDbIngestPlansTest since B1 and C0, which
                     // this lane had not run since
                     "DeploymentPlannerTest.java", "DuckDbIngestPlansTest.java", "IngestTopicsTest.java",
+                    // the planner's deephaven door, 2026-12-18 (phase 4 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md,
+                    // its first unit, PR #356): the boundary walk's model of a topic landed on a Deephaven server by a
+                    // Deployment, lite's own Kafka connection beside it, the declared extensions LITE-DESIGN-lakehouse
+                    // (OWN_CORPUS_DECISIONS §16) and LITE-DESIGN-deephaven-backend (§15)
+                    "BoundaryRequestsAreClosedTest.java",
                     // overloads by a relation's column type, 2026-11-03 (REVIEWED, register S146, the user's 2a): a
                     // user function's id spelling its relation's columns, its fixture two such overloads
                     "SignatureMangleTest.java",
@@ -121,7 +126,12 @@ class OwnDialectCensusTest {
                     "ComparisonProvenanceTest.java",
                     // a generic function's table let read twice lowered once, 2026-12-12 (PR #250, the lean SQL; the S112
                     // extension above; the user's standing word of 2026-11-24, "parser bumps are always okay")
-                    "LetSharingTest.java");
+                    "LetSharingTest.java",
+                    // a user-declared primitive's property read as its base's, 2026-12-17 (REVIEWED, PR #333, the
+                    // normalizer on demand's step 2 fidelity; the user's standing word of 2026-11-24, "parser bumps are
+                    // always okay"): legend-pure's `Primitive` declaration, the case legend-pure's own core_relational
+                    // test model maps (Interaction_ExtendedPrimitives.id), kept to one model of the file
+                    "MappingFidelityIntegrationTest.java");
 
     /** F3.7 per-host accounting, both directions EXACT: membership alone
      *  gave a 3,483-line file unbounded excuse capacity (audit §7.5). A
@@ -151,6 +161,9 @@ class OwnDialectCensusTest {
                     // 0 -> 1 (2026-12-12, PR #250, with the host's declaration above): its generic function's model
                     // (OwnCorpusConformanceTest's signatures 27 -> 28)
                     java.util.Map.entry("LetSharingTest.java", 1),
+                    // 0 -> 1 (2026-12-17, PR #333, with the host's declaration above): its model of user-declared
+                    // primitives (OwnCorpusConformanceTest's PURE-DIALECT-primitive 0 -> 1)
+                    java.util.Map.entry("MappingFidelityIntegrationTest.java", 1),
                     // 0 -> 1 each (2026-11-26, REVIEWED, with the hosts' declaration above): one model apiece
                     java.util.Map.entry("CrossTypeComparisonsTest.java", 1),
                     java.util.Map.entry("CrossTypeRuleTest.java", 1),
@@ -237,11 +250,17 @@ class OwnDialectCensusTest {
                     // phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md): DeploymentPlannerTest's two models as the
                     // tab's cut has them (the branch's four: its Deephaven targets' two stay there); IngestTopicsTest's
                     // and DuckDbIngestPlansTest's stores
-                    java.util.Map.entry("DeploymentPlannerTest.java", 2),
+                    // 2 -> 3 (2026-12-18, phase 4 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit, PR
+                    // #356; REVIEWED on claude/deephaven-3-browser 2026-11-15): the Deephaven server's models, back
+                    // with the server's half of the planner
+                    java.util.Map.entry("DeploymentPlannerTest.java", 3),
                     java.util.Map.entry("DuckDbIngestPlansTest.java", 1),
                     java.util.Map.entry("IngestTopicsTest.java", 1),
                     // 0 -> 1 (2026-11-03, REVIEWED, S146): the id-spelling fixture, two overloads by a column's type
-                    java.util.Map.entry("SignatureMangleTest.java", 1));
+                    java.util.Map.entry("SignatureMangleTest.java", 1),
+                    // 0 -> 1 (2026-12-18, phase 4 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit, PR
+                    // #356): the deephaven door's model, a Deployment to a Deephaven server (OWN_CORPUS_DECISIONS §16)
+                    java.util.Map.entry("BoundaryRequestsAreClosedTest.java", 1));
 
     private static String hostOf(String id) {
         String f = id.substring(id.lastIndexOf('/') + 1);

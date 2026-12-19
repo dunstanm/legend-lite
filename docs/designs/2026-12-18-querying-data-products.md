@@ -1,8 +1,10 @@
 # Querying a data product: its model access group and its access points, from a query, Query and DataCube (2026-12-18)
 
-**Signed off:** Not yet signed off. What it rests on: the user, 2026-12-18, asked whether the consumer side of data
-products needs fixing too, and given the recommendation (a design now, built as a unit of its own right after phase 1
-of `docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md` lands): "Data product yes".
+**Signed off:** the user, 2026-12-19: "2 - A yes", to this page as put, with its one question answered as recommended
+(a model access group carries its runtimes as upstream writes them: below). What it rests on: the user, 2026-12-18,
+asked whether the consumer side of data products needs fixing too, and given the recommendation (a design now, built
+as a unit of its own right after phase 1 of `docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md` lands): "Data product yes".
+Phase 1 landed on 2026-12-19 (its last unit, the market demo, #345).
 
 ## The problem
 
@@ -79,9 +81,10 @@ Each lite choice that upstream does not show is a register row: the data product
 - DataCube: a test that opens `desk::Desk`'s model group as a context and one of its access points as a grid.
 - No test's answer moves: every program `main` runs today is untouched (no program reads `#P{}#` yet).
 
-## Before the user
+## Answered by the user
 
-1. **Where a model group's runtime comes from when it is opened directly.** Upstream's group carries
+1. **Where a model group's runtime comes from when it is opened directly** (answered 2026-12-19: "2 - A yes", the
+   recommendation). Upstream's group carries
    `compatibleRuntimes` and a `defaultRuntime` (legend-studio); lite refuses both by name today (the data product's
    register row). Recommended: carry them as upstream writes them, the default used when a group is opened and the
    others offered by Run on, as a data space's contexts are (the deployment design's §7 planned the check: "an

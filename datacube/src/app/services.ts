@@ -97,9 +97,10 @@ export type GridRows =
   };
 
 /**
- * A GRID'S OWN ROWS THAT CHANGE UNDER IT (a live engine's: the tab's live DuckDB, docs/DUCKDB_LIVE_2026_10_25.md; the
- * trading desk, docs/DEEPHAVEN_TRADER_DEMOS_2026_10_24.md): its runner -- its own reader of the engine, which follows
- * what this grid reads and no other's -- and what says when those rows changed. Made for each grid, let go with it.
+ * A GRID'S OWN ROWS THAT CHANGE UNDER IT (a live engine's: the tab's live DuckDB, docs/DUCKDB_LIVE_2026_10_25.md; a
+ * Deephaven server's, src/deephaven-grids.ts; the trading desk, docs/DEEPHAVEN_TRADER_DEMOS_2026_10_24.md): its runner
+ * -- its own reader of the engine, which follows what this grid reads and no other's -- and what says when those rows
+ * changed. Made for each grid, let go with it.
  */
 export interface LiveGrid {
   readonly runner: PlanAndRun;

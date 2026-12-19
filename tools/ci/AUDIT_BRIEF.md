@@ -2,15 +2,19 @@
 
 Every audit of a PR starts from this text. The author fills in its seven fields in `{...}`, and adds nothing else: no
 conclusion of its own, no reading of the diff, no "the tricky part is". The fields: `{number}` the PR; `{sha}` its head;
-`{change}` what to read (`git diff origin/main...{sha}` for a first audit; for a re-audit, the commits the gate judges,
-`git rev-list --reverse <audited>..{sha} --not origin/main` (a side branch's commits included, `main`'s own left out),
-less those that carry the last audit forward: each commit by `git show <commit>`, each merge of two parents by `git show
---remerge-diff <merge>` (plain `git show` hides a merge's hunks that equal one parent), a merge of more by `git diff
-<merge>^1 <merge>`; a commit of Markdown outside the rules and a clean merge of `main` carry it (the merge flow, amended
-2026-12-11), unless that audit failed, when every one of them is read); `{earlier}` the links to the earlier audits'
-reports on the PR, or "none"; `{tier}`; `{design}` (`docs/designs/....md`, `docs/decisions/....md` for a ruling, which
-is its own design, or "none claimed: <kind>", the kind one of fix, test, refactor, revert, bump, docs); `{effort}` the
-effort the author runs the auditor at, proportional to the change and at most the tier's. The record line's `<...>` are the auditor's to fill.
+`{change}` what to read (`git diff origin/main...{sha}` for a first audit, and for the audit a stacked PR has before it
+lands (the merge flow, amended 2026-12-19); for a first audit of a PR stacked on other open PRs, its own commits alone,
+`git rev-list --reverse {sha} --not origin/main <the head of each open PR below>`, each read as a re-audit's are; for a
+re-audit, the commits the gate judges, `git rev-list --reverse <audited>..{sha} --not origin/main` (a side
+branch's commits included, `main`'s own left out, and for a stacked PR the open PRs' below left out too), less those
+that carry the last audit forward: each commit by `git show <commit>`, each merge of two parents by
+`git show --remerge-diff <merge>` (plain `git show` hides a merge's hunks that equal one parent), a merge of more by
+`git diff <merge>^1 <merge>`; a commit of Markdown outside the rules and a clean merge of `main` carry it (the merge
+flow, amended 2026-12-11), unless that audit failed, when every one of them is read); `{earlier}` the links to the
+earlier audits' reports on the PR, or "none"; `{tier}`; `{design}` (`docs/designs/....md`, `docs/decisions/....md` for a
+ruling, which is its own design, or "none claimed: <kind>", the kind one of fix, test, refactor, revert, bump, docs);
+`{effort}` the effort the author runs the auditor at, proportional to the change and at most the tier's. The record
+line's `<...>` are the auditor's to fill.
 
 ---
 

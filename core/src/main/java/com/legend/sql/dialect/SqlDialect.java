@@ -269,6 +269,21 @@ public interface SqlDialect {
         return true;
     }
 
+    /** Whether a statement of this database is a batch of table operations a server reads as its protocol's binary
+     *  messages (Deephaven's), which the planner writes as the bytes a session sends, their run-time places listed
+     *  ({@code planner.BinaryRequests}; docs/designs/2026-12-17-deephaven-statement-request.md) -- never SQL text a
+     *  session sends as it is. Default: not. */
+    default boolean writesTableOperations() {
+        return false;
+    }
+
+    /** Whether a server of this database makes its tables at start from a deployment's plan, read by a fixed loader
+     *  (Deephaven's: {@code DeephavenLoad}, docs/DEPLOYMENT_DESIGN_2026_11_14.md §9) rather than by a plan's statements.
+     *  Default: not. */
+    default boolean tablesMadeAtStartup() {
+        return false;
+    }
+
     /** Whether this database runs IN THIS PROCESS (an embedded engine, a private instance of which the platform opens:
      *  H2, DuckDB, SQLite) or on a SERVER: a plan writes the system metamodel store's tables as its target's setup on
      *  the one and as its sessions' own TEMPORARY tables on the other (the plan path program's step 9, 2026-10-19; until

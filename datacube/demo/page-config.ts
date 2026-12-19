@@ -38,6 +38,12 @@ export interface PageConfig {
    */
   readonly vendor: string;
   /**
+   * THE PAGE'S VAULT: a server's key by the vault reference its connection names (a Deephaven connection's
+   * `PreSharedKey { keyVaultReference: ... }`, docs/ONE_CONNECTION_DESK_2026_10_28.md step 5) -- a test server's key,
+   * never a production one (a sign-in prompt: later). Empty: none, and a grid on such a server says so.
+   */
+  readonly vault: Readonly<Record<string, string>>;
+  /**
    * The execution context each data space runs on here, by the data space's path, where the deployment's is not the data
    * space's default (D2): what a page written here (an example: the trading desk) runs on. Empty: every default.
    */
@@ -52,11 +58,11 @@ export interface DepotConfig {
 }
 
 const EMPTY: PageConfig = {
-  legendLite: '', legendEngine: '', warehouse: '', queryStore: '', user: '', vendor: './vendor/', contexts: {},
+  legendLite: '', legendEngine: '', warehouse: '', queryStore: '', user: '', vendor: './vendor/', vault: {}, contexts: {},
 };
 
 
-/** A JSON object of texts (`contexts`): an entry whose value is not a text is left out, not guessed at. */
+/** A JSON object of texts (`vault`, `contexts`): an entry whose value is not a text is left out, not guessed at. */
 function textsByName(v: unknown): Record<string, string> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return {};
   return Object.fromEntries(Object.entries(v).map(([k, t]) => [k, text(t)] as const).filter(([, t]) => t !== ''));
@@ -94,7 +100,7 @@ export async function pageConfig(location: Location = window.location): Promise<
         legendLite: text(raw['legendLite']), legendEngine: text(raw['legendEngine']), warehouse: text(raw['warehouse']),
         queryStore: text(raw['queryStore']), user: text(raw['user']),
         vendor: text(raw['vendor']) || EMPTY.vendor,
-        contexts: textsByName(raw['contexts']),
+        vault: textsByName(raw['vault']), contexts: textsByName(raw['contexts']),
         ...(byName ? { depot: byName } : {}),
       };
     }
@@ -109,6 +115,7 @@ export async function pageConfig(location: Location = window.location): Promise<
     queryStore: text(q.get('queryStore')) || file.queryStore,
     user: file.user,
     vendor: file.vendor,
+    vault: file.vault,
     contexts: file.contexts,
     ...(file.depot ? { depot: file.depot } : {}),
   };
