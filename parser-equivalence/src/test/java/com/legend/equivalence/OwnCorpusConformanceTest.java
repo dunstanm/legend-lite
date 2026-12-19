@@ -354,7 +354,15 @@ class OwnCorpusConformanceTest {
                 // DeploymentPlannerTest's two, the in-tab deployment's and the
                 // data product's; IngestTopicsTest's and DuckDbIngestPlansTest's
                 // stores (OWN_CORPUS_DECISIONS §16)
-                Map.entry("LITE-DESIGN-lakehouse", 8),
+                // 8 -> 10 (2026-12-18, phase 4 of
+                // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit,
+                // PR #356: a deployment's plan for a Deephaven server):
+                // DeploymentPlannerTest's Deephaven server models, back with
+                // the planner's server half (REVIEWED on
+                // claude/deephaven-3-browser 2026-11-15), and the deephaven
+                // door's model in BoundaryRequestsAreClosedTest, new
+                // (OWN_CORPUS_DECISIONS §16)
+                Map.entry("LITE-DESIGN-lakehouse", 10),
                 // 0 -> 1 (2026-12-18, phase 2 of
                 // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit;
                 // REVIEWED on claude/deephaven-3-browser 2026-10-29):

@@ -4,10 +4,11 @@
 // context of the desk's data space. A saved desk page names the data space and the context it runs on, and DataCube's
 // Run on switches between them: the same queries, planned on the other runtime, on the engine its connections name.
 // Another environment is another context here, its own named connections: no address is typed in or substituted.
-// TWO ENVIRONMENTS: the tab's own, and a Deephaven server's (since 2026-12-18, phase 3 of
-// docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md). What lands the desk's tables on that server -- its deployment, the
-// topics' brokers and the positions' drop location -- is phase 4's: until then the server holds what its own
-// operator put there, and a table it does not hold is the server's refusal, by name.
+// TWO ENVIRONMENTS: the tab's own, and a Deephaven server's. Each lands the desk's tables by its own deployment: the
+// tab's from the world simulated in it; the server's from the topics on the market's brokers and the positions' drop
+// location, its plan data for lite's fixed loader -- and a runtime that connects to the server is to find there every
+// table its deployment lands, or be refused naming each one that is not (phase 4 of
+// docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md: the door is its unit 2, the loader and the check on connect its unit 3).
 
 ###Connection
 // IN THIS TAB: the tab's own DuckDB, the market's tables made in it and kept live by the Market data source
@@ -43,6 +44,26 @@ RelationalDatabaseConnection market::DeephavenStatus
   auth: PreSharedKey { keyVaultReference: 'deephaven.psk'; };
 }
 
+// THE TOPICS' BROKERS, on this machine: the market world behind legend-lite's own Kafka door (phase 4's unit 2, which
+// runs it as `bazel run //datacube:market_feed`; docs/DESK_DATA_ROADMAP_2026_10_29.md B1) -- one connection a cluster,
+// no store: the deployment below says what it feeds (docs/DEPLOYMENT_DESIGN_2026_11_14.md §8). No runtime binds it: no
+// query runs on a topic's brokers
+RelationalDatabaseConnection market::Kafka
+{
+  type: Kafka;
+  specification: Kafka { bootstrapServers: '127.0.0.1:19092'; };
+  auth: Test;
+}
+
+// THE POSITIONS' DROP LOCATION, on this machine: where position keeping drops its start-of-day files, a dataset a file
+// (docs/DEPLOYMENT_DESIGN_2026_11_14.md §11); no query runs on it
+RelationalDatabaseConnection market::PositionsDrop
+{
+  type: Files;
+  specification: Files { location: 'file:///tmp/legend-desk/positions/'; };
+  auth: Test;
+}
+
 // THE WORLD IN THE TAB: the market simulated where its rows land -- a browser opens no Kafka connection, so the world
 // publishes its topics and drops its files inside the tab (docs/DEPLOYMENT_DESIGN_2026_11_14.md §9); no query runs on it
 RelationalDatabaseConnection market::SimulatedWorld
@@ -66,9 +87,25 @@ Runtime market::DeephavenRuntime
 }
 
 ###Lakehouse
-// WHAT LANDS IN THE TAB'S OWN DUCKDB, from the world simulated in it, keeping how much: the desk's streams, the
-// masters' reference data and the world's status, a tab's memory its own (the latest trades, fills, routes and stories;
-// each key's current version)
+// WHAT LANDS ON THE DEEPHAVEN SERVER, from where, keeping how much (docs/DEPLOYMENT_DESIGN_2026_11_14.md §8): the
+// desk's streams, the masters' reference data (each change a record of its keyed topic, §11) and the world's status,
+// each read from its topic on the market's brokers, and the start-of-day positions from their drop location; an
+// appended table every row (a trader's day: the server keeps every trade), a milestoned one its current version a key.
+// Rendered as data (the planner's DeploymentPlanner) for lite's fixed loader to apply when the server starts (phase 4's
+// unit 3 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md)
+Deployment market::DeskOnDeephaven
+{
+  deploys: [ marketdata::MarketDataFeed, marketdata::NewsFeed, trading::OrderFlowFeed, products::SecurityMasterLoad,
+    refdata::MarketsLoad, org::OrganisationLoad, counterparty::ClientMasterLoad, risk::LimitsLoad, positions::StartOfDay,
+    market::WorldStatus ];
+  sources: [ market::Kafka: [ tickerplant::Topics, newswire::Topics, oms::Topics, secmaster::Topics, refmaster::Topics,
+    hr::Topics, clientmaster::Topics, riskdb::Topics, market::WorldStatus ],
+    market::PositionsDrop: [ positions::StartOfDay ] ];
+  live: market::Deephaven keep [ appended: all, milestoned: current ];
+}
+
+// WHAT LANDS IN THE TAB'S OWN DUCKDB, from the world simulated in it, keeping how much: the same datasets as the
+// server's, a tab's memory its own (the latest trades, fills, routes and stories; each key's current version)
 Deployment market::DeskInTab
 {
   deploys: [ marketdata::MarketDataFeed, marketdata::NewsFeed, trading::OrderFlowFeed, products::SecurityMasterLoad,

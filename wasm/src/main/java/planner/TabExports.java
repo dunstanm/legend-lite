@@ -21,6 +21,15 @@ public final class TabExports {
     private TabExports() {
     }
 
+    // ---- a Deephaven server's planning
+
+    /** {@link Boundary#deephaven}: a Deephaven server's planning alone -- its topics, a deployment's plan and
+     *  validation, what a runtime's servers hold (docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md §8). */
+    @JSExport
+    public static String deephavenOrError(String op, String argsJson) {
+        return Folded.of(() -> Boundary.deephaven(op, argsJson));
+    }
+
     // ---- models held: the binding's cache (lite API v1 §7a)
 
     /** {@link Boundary#holdModel}: the handle, or the refusal of a model that does not compile. */
