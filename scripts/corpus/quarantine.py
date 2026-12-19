@@ -9,6 +9,8 @@ case fails (a regression).
 
 Nothing may be added here without a minimized reproduction under repro/ and an entry in
 docs/UPSTREAM_FINDINGS.md. "It fails and I do not know why" is not a quarantine reason.
+LITE_ONLY is the one exception: its entries are not defects, and each names the register
+row (docs/register/) that records the difference instead.
 
 A quarantine is PER ENGINE, not per corpus. Sharing one list across both harnesses was
 wrong and briefly made the differential report the six F6 services as "fixed": they fail in
@@ -16,6 +18,8 @@ legend-engine and AGREE in legend-lite, which is precisely the finding. A case c
 broken in one engine and correct in the other, so each harness carries its own list.
 
   ENGINE_QUARANTINE   legend-engine vs the oracle  -> scripts/corpus/run.py
+  HANGS               legend-engine, not run       -> scripts/corpus/run.py
+  LITE_ONLY           legend-engine, not run       -> scripts/corpus/run.py
   LITE_QUARANTINE     legend-lite   vs the oracle  -> CorpusDifferentialTest
 """
 from __future__ import annotations
@@ -395,6 +399,18 @@ HANGS = {
         ("F15", "hangs rather than failing; see repro/xstore/"),
 }
 
+# Services ONLY LITE RUNS (2026-12-19, PR #343's audit, must-fix 1): each calls a construct of lite's own that legend-
+# engine has no form of. legend-engine compiles the whole corpus as one model, so a single such service fails every
+# testable's compile and the whole verdict dies. run.py leaves each out of the engine's feed by name and reports it as
+# NOT RUN with its reason, as it does a hang; lite's own suites still run it. Each entry names the register row that
+# records the difference, not a finding: it is not a defect of either engine.
+#
+# testable fqn -> (register row, one-line reason)
+LITE_ONLY: dict[str, tuple[str, str]] = {
+    "stress::TF_TapeEma": ("ema-moving-average", "calls lite's own ema: legend-pure and legend-engine have no "
+                                                 "exponential moving average"),
+}
+
 # F58 (2026-10-05): dateDiff in HOURS, MINUTES or SECONDS is ELAPSED time with the remainder dropped (legend-pure's
 # m4 DateDiff); legend-engine's relational SQL counts unit boundaries (DATEDIFF), which differs whenever the start is off
 # a boundary. The oracle followed the engine until 2026-10-05; these five services' expectations moved with it.
@@ -424,7 +440,7 @@ QUARANTINE = ENGINE_QUARANTINE
 
 
 def stale_keys(testables) -> list[str]:
-    """The entries of ENGINE_QUARANTINE, HANGS and LITE_QUARANTINE that name no testable of the corpus.
+    """The entries of ENGINE_QUARANTINE, HANGS, LITE_ONLY and LITE_QUARANTINE that name no testable of the corpus.
 
     A stale entry never reports: run.py judges only the corpus's testables, so it is neither KNOWN-FAIL nor FIXED, and
     the finding it cites reads as pinned when nothing pins it. Three entries sat that way for ten weeks (F54's two and
@@ -433,7 +449,7 @@ def stale_keys(testables) -> list[str]:
     known = set(testables)
     return [f"{where}: {name} ({entry[0]}) names no testable of the corpus"
             for where, entries in (("ENGINE_QUARANTINE", ENGINE_QUARANTINE), ("HANGS", HANGS),
-                                   ("LITE_QUARANTINE", LITE_QUARANTINE))
+                                   ("LITE_ONLY", LITE_ONLY), ("LITE_QUARANTINE", LITE_QUARANTINE))
             for name, entry in sorted(entries.items()) if name not in known]
 
 # stress::F5_TraderChildCounts is deliberately NOT quarantined. It is the only fan-out
