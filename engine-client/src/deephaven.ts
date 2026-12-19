@@ -11,9 +11,9 @@
 // Deephaven's browser protocol -- gRPC-web: each message a 5-byte frame, the status in a trailer frame, over HTTP/2,
 // which a browser speaks only over HTTPS. Every send is a run's (run-frame.ts inRun).
 //
-// On `main` since 2026-12-18 (phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the browser's session), as the
-// Deephaven line (claude/deephaven-3-browser) has it but for what only a later phase calls: publishing a result for the
-// live reader, a read begun while its table is made, the engine's counts and its signing in again when the server
+// On `main` with unit 4 (#348), the browser's session, of phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, as
+// the Deephaven line (claude/deephaven-3-browser) has it but for what only a later phase calls: publishing a result for
+// the live reader, a read begun while its table is made, the engine's counts and its signing in again when the server
 // forgets a session are phase 3's (the engine a connection chooses, live). No page opens a session yet: its callers
 // here are its witness (test/deephaven-session.test.ts) and, with the real-server lanes, their pages.
 

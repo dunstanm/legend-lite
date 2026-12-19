@@ -87,8 +87,8 @@ _RUN = [
     # Deephaven writes from 43, which the apache-arrow library does not read), and the rows typed by the plan
     # (deephaven-rows.ts). Run modules that send nothing: the session below reads a result's rows with them
     "src/deephaven-ipc.ts",
-    # 2026-12-18 (phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the browser's session; on
-    # claude/deephaven-3-browser since 2026-11-17): the planner's request as a session fills and reads it -- the places
+    # the planner's request as a session fills and reads it (2026-11-17 on claude/deephaven-3-browser; on main with
+    # unit 4 (#348), the browser's session, of phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md) -- the places
     # filled, the answers read, the declared tables checked (DH16); it encodes no statement
     # (docs/designs/2026-12-17-deephaven-statement-request.md, amended 2026-12-18)
     "src/deephaven-requests.ts",
@@ -532,9 +532,9 @@ node_test(
 )
 
 # WHAT A DEEPHAVEN SESSION SENDS IS THE PLAN'S (deephaven.ts, deephaven-requests.ts;
-# docs/designs/2026-12-17-deephaven-statement-request.md; on main 2026-12-18, the browser's session): a capturing
-# stand-in for the server, the planner's plan of a read, the bytes sent compared with the plan's, a recorded answer's
-# rows read back, and the text engines' refusal of a plan that carries a request -- no server here
+# docs/designs/2026-12-17-deephaven-statement-request.md; on main with unit 4 (#348), the browser's session): a
+# capturing stand-in for the server, the planner's plan of a read, the bytes sent compared with the plan's, a recorded
+# answer's rows read back, and the text engines' refusal of a plan that carries a request -- no server here
 node_test(
     name = "deephaven_session_test",
     size = "small",

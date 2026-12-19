@@ -221,8 +221,8 @@ branch until it lands), carried by the Deephaven branch (`claude/deephaven-3-bro
 there until main's terse rewrite of 2026-12-10, moved to this file on the branch the same day): **every request a
 runtime sends is one the plan declares; the runtime chooses only when.** Amended by the user on 2026-12-18 ("Yes write
 the amendment and then implement it": `docs/designs/2026-12-17-deephaven-statement-request.md`, its amendment) and
-brought to `main` that day with the tab's session (phase 2 of `docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`): **a
-runtime sends only the plan's statements; its driver sends its protocol's own messages (sign in, keep alive, read,
+brought to `main` with the tab's session (unit 4, #348, of phase 2 of `docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`):
+**a runtime sends only the plan's statements; its driver sends its protocol's own messages (sign in, keep alive, read,
 release, close), which decide no answer.** A statement's request is sent as the planner wrote it, its session's ids
 written into the places the plan lists, as a `?` is bound; the driver chooses only when (a table's release; its rows
 fetched once, or followed live from the landing's phase 3); it is given no planner, encodes no statement and reads no
