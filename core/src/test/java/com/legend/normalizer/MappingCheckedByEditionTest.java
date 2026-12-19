@@ -214,10 +214,9 @@ class MappingCheckedByEditionTest {
         }
     }
 
-    /** The words a property its set maps twice is refused in: the typer's for a data type's, which the set's
-     *  function binds twice, and the expansion's for a class's, which it drops from the set's synthesis. */
+    /** The type-checker's words for a property a set's function binds twice. */
     private static String twoMappings(String property, String owner) {
-        return "property '" + property + "' of '" + owner + "' has two mappings in its set";
+        return "property '" + property + "' of '" + owner + "' has two mappings, and a property takes one";
     }
 
     private static final String JOIN_A = "[w::DB] @PersonFirm";
@@ -244,17 +243,22 @@ class MappingCheckedByEditionTest {
               }
             """;
 
-    private static String firmSet(String head) {
-        return "  " + head + ": Relational\n  {\n    ~mainTable [w::DB] FIRM\n    legal: [w::DB] FIRM.LEGAL\n  }\n";
+    /** A set of the firm's: its head, and its lines after its legal. */
+    private static String firmSet(String head, String... more) {
+        return "  " + head + ": Relational\n  {\n    ~mainTable [w::DB] FIRM\n    "
+                + String.join(",\n    ", java.util.stream.Stream.concat(
+                        java.util.stream.Stream.of("legal: [w::DB] FIRM.LEGAL"), java.util.Arrays.stream(more))
+                        .toList()) + "\n  }\n";
     }
+
+    private static final String UNION_OF_F1_F2 = "  *w::Firm: Operation { meta::pure::router::operations::"
+            + "union_OperationSetImplementation_1__SetImplementation_MANY_(f1, f2) }\n";
 
     /** The firm's root set and a second one, {@code f2}. */
     private static final String TWO_FIRM_SETS = firmSet("*w::Firm") + firmSet("w::Firm[f2]");
 
     /** The firm mapped by a union of two sets, {@code f1} and {@code f2}. */
-    private static final String FIRM_UNION = "  *w::Firm: Operation { meta::pure::router::operations::"
-            + "union_OperationSetImplementation_1__SetImplementation_MANY_(f1, f2) }\n"
-            + firmSet("w::Firm[f1]") + firmSet("w::Firm[f2]");
+    private static final String FIRM_UNION = UNION_OF_F1_F2 + firmSet("w::Firm[f1]") + firmSet("w::Firm[f2]");
 
     /** The clean model with a second join, the person's set and the firm's sets as given. */
     private static String placed(String personSets, String firmSets) {
@@ -313,15 +317,21 @@ class MappingCheckedByEditionTest {
     }
 
     private static final String AGES = "|w::Person.all()->project(~[age: p|$p.age])->from(w::M, w::RT)";
+    private static final String FIRMS = "|w::Firm.all()->project(~[legal: f|$f.legal])->from(w::M, w::RT)";
 
     /** The queries that read the person's firm: a projection through it, a filter on it, a graph. */
     private static final List<String> THROUGH_THE_FIRM = List.of(
             "|w::Person.all()->project(~[legal: p|$p.firm.legal])->from(w::M, w::RT)",
             "|w::Person.all()->filter(p|$p.firm.legal == 'x')->project(~[age: p|$p.age])->from(w::M, w::RT)",
+            "|w::Person.all()->filter(p|$p.firm->isNotEmpty())->project(~[age: p|$p.age])->from(w::M, w::RT)",
             "|w::Person.all()->graphFetch(#{w::Person{name, firm{legal}}}#)"
                     + "->serialize(#{w::Person{name, firm{legal}}}#)->from(w::M, w::RT)");
 
-    private static void assertRefusedWhereRead(String at, String model, List<String> readings, String words) {
+    /** Every query that reads the person's set: its own properties alone, and through its firm. */
+    private static final List<String> ON_THE_PERSON = java.util.stream.Stream.concat(
+            java.util.stream.Stream.of(AGES), THROUGH_THE_FIRM.stream()).toList();
+
+    private static void assertRefused(String at, String model, List<String> readings, String words) {
         PureModelContext ctx = (PureModelContext) Compiler.compileModel(model);
         for (String reading : readings) {
             RuntimeException refusal = assertThrows(RuntimeException.class,
@@ -331,9 +341,22 @@ class MappingCheckedByEditionTest {
         }
     }
 
+    private static void assertAnswers(String at, String model, List<String> queries) {
+        PureModelContext ctx = (PureModelContext) Compiler.compileModel(model);
+        for (String query : queries) {
+            try {
+                Compiler.query(ctx, query).plan("w::RT");
+            } catch (RuntimeException e) {
+                throw new AssertionError(at + ": " + query + ": " + e.getMessage(), e);
+            }
+        }
+    }
+
     @Test
-    @DisplayName("a class's property joined twice to one set, wherever the lines stand: compiled as legend-engine compiles it, refused where a query reads it")
-    void aPropertyJoinedTwiceToOneSetIsRefusedWhereAQueryReadsIt() {
+    @DisplayName("a class's property joined twice to one set, wherever the lines stand: compiled as legend-engine compiles it, and every query on its set is refused")
+    void aClassPropertyMappedTwiceRefusesItsSet() {
+        // a class's property is read through its join's slot and its routes besides its binding, so its refusal
+        // is its set's: every query that reads the person's set, never an answer by one line or the other
         MAPPED_TWICE.forEach((placement, model) -> {
             assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, Edition.ENGINE), placement);
             for (Edition edition : List.of(Edition.PURE, Edition.LITE)) {
@@ -342,17 +365,17 @@ class MappingCheckedByEditionTest {
                 assertTrue(failures.get(0).contains("Duplicate mappings found for the property 'firm'"),
                         placement + ", " + edition + ": " + failures);
             }
-            // a query that does not read the firm answers, on a model no check compiled
-            Compiler.query((PureModelContext) Compiler.compileModel(model), AGES).plan("w::RT");
-            assertRefusedWhereRead(placement, model, THROUGH_THE_FIRM, twoMappings("firm", "w::Person"));
+            assertRefused(placement, model, ON_THE_PERSON, twoMappings("firm", "w::Person"));
+            // the firms, which no line of the person's set is read for, answer
+            assertAnswers(placement, model, List.of(FIRMS));
         });
         // the probes' own: the line twice to one named set, and the property embedded twice
         for (String id : List.of("d4_routed_twice_one_set", "d5_unrouted_then_default_id", "d7_embedded_twice")) {
             String model = MappingCheckedAsPureTest.probe(id).model();
             assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, Edition.ENGINE), id);
             assertEquals(1, MappingCheckedAsPureTest.compileRoute(model, Edition.PURE).size(), id);
-            Compiler.query((PureModelContext) Compiler.compileModel(model), AGES).plan("w::RT");
-            assertRefusedWhereRead(id, model, THROUGH_THE_FIRM.subList(0, 1), twoMappings("firm", "w::Person"));
+            assertRefused(id, model, ON_THE_PERSON, twoMappings("firm", "w::Person"));
+            assertAnswers(id, model, List.of(FIRMS));
         }
     }
 
@@ -365,96 +388,149 @@ class MappingCheckedByEditionTest {
                 TWO_FIRM_SETS);
         assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, Edition.ENGINE));
         assertEquals(1, MappingCheckedAsPureTest.compileRoute(model, Edition.PURE).size());
-        PureModelContext ctx = (PureModelContext) Compiler.compileModel(model);
-        for (String reading : THROUGH_THE_FIRM) {
-            Compiler.query(ctx, reading).plan("w::RT");
-        }
+        assertAnswers("the child's one line", model, ON_THE_PERSON);
     }
 
     @Test
-    @DisplayName("a set that extends another: its parent's join and its own to the same set by its id are two mappings, refused where read (legend-engine reads the child's)")
+    @DisplayName("a set that extends another: its parent's join and its own to the same set by its id are two mappings, and its set is refused (legend-engine reads the child's)")
     void aParentsJoinAndTheChildsToOneSetAreTwoMappings() {
         // LOUDER THAN BOTH UPSTREAMS, and pinned: legend-pure compiles the mapping (it counts a set's own lines)
         // and legend-engine reads the child's line alone (run 2026-12-18: the child's join's rows). Lite merges a
         // child's lines into its parent's by property and set named, so the parent's line stays beside the child's
         // and the property has two mappings to one set; until that day lite read the PARENT's join, other rows
-        // than legend-engine's. Every edition compiles it, and a query that reads the property is refused, until
-        // the merge is by property (fidelity)
+        // than legend-engine's. The upstream editions compile it, lite's own check tells it (it types the set),
+        // and every query on the set is refused, until the merge is by property (fidelity)
         String model = placed(extended(List.of("firm: " + JOIN_A), List.of("firm[w_Firm]: " + JOIN_B)),
                 TWO_FIRM_SETS);
-        for (Edition edition : Edition.values()) {
-            assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, edition), String.valueOf(edition));
-        }
-        Compiler.query((PureModelContext) Compiler.compileModel(model), AGES).plan("w::RT");
-        assertRefusedWhereRead("the parent's and the child's", model, THROUGH_THE_FIRM,
-                twoMappings("firm", "w::Person"));
-    }
-
-    /** The clean model, its firm embedded in the person's row by {@code embeddedLines}, the firm's address a class
-     *  of its own reached by a join from the person's table. */
-    private static String embedded(String... embeddedLines) {
-        String model = MappingCheckedAsPureTest.MODEL;
-        String firm = "Class w::Firm { legal: String[0..1]; }\n";
-        String join = "  Join PersonFirm(PERSON.FIRM_ID = FIRM.ID)\n";
-        assertTrue(model.contains(firm) && model.contains(join) && model.contains(PERSON_SET)
-                && model.contains(FIRM_SET), "the clean model");
-        return model
-                .replace(firm, "Class w::Addr { city: String[0..1]; }\n"
-                        + "Class w::Firm { legal: String[0..1]; addr: w::Addr[0..1]; }\n")
-                .replace(join, join + "  Table ADDR (ID INTEGER PRIMARY KEY, CITY VARCHAR(200))\n"
-                        + "  Join PersonAddr(PERSON.FIRM_ID = ADDR.ID)\n"
-                        + "  Join PersonAddrByAge(PERSON.AGE = ADDR.ID)\n")
-                .replace(PERSON_SET, person("firm ( " + String.join(", ", embeddedLines) + " )"))
-                .replace(FIRM_SET, FIRM_SET + "  *w::Addr: Relational\n  {\n    ~mainTable [w::DB] ADDR\n"
-                        + "    city: [w::DB] ADDR.CITY\n  }\n");
+        assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, Edition.ENGINE));
+        assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, Edition.PURE));
+        List<String> lite = MappingCheckedAsPureTest.compileRoute(model, Edition.LITE);
+        assertEquals(1, lite.size(), String.valueOf(lite));
+        assertTrue(lite.get(0).contains(twoMappings("firm", "w::Person")), lite.get(0));
+        assertRefused("the parent's and the child's", model, ON_THE_PERSON, twoMappings("firm", "w::Person"));
+        assertAnswers("the parent's and the child's", model, List.of(FIRMS));
     }
 
     @Test
-    @DisplayName("a property mapped twice inside an embedded mapping: refused where a query reads it, and the embedded mapping's other properties answer")
-    void aPropertyMappedTwiceInAnEmbeddedMappingIsRefusedWhereAQueryReadsIt() {
-        String legal = "legal: [w::DB] PERSON.NAME";
-        String addr = "addr: [w::DB] @PersonAddr";
-        String legals = "|w::Person.all()->project(~[legal: p|$p.firm.legal])->from(w::M, w::RT)";
-        String cities = "|w::Person.all()->project(~[city: p|$p.firm.addr.city])->from(w::M, w::RT)";
-        List<String> throughTheAddress = List.of(cities,
-                "|w::Person.all()->filter(p|$p.firm.addr->exists(a|$a.city == 'x'))->project(~[age: p|$p.age])"
-                        + "->from(w::M, w::RT)",
-                "|w::Person.all()->graphFetch(#{w::Person{name, firm{legal, addr{city}}}}#)"
-                        + "->serialize(#{w::Person{name, firm{legal, addr{city}}}}#)->from(w::M, w::RT)");
-        // the clean one: every edition compiles it, and the two projections answer
-        String clean = embedded(legal, addr);
+    @DisplayName("an association read back from the firm: a person's set that maps its firm twice answers that read by neither line")
+    void theReverseNavigationOfAPropertyMappedTwiceIsRefused() {
+        // the fifth audit of PR #336, S5: with the property left out of the person's set, the read back from the
+        // firm to its staff planned the first line's join, and its rows went by the order of the two lines (on
+        // main too). A line of the person's does not map that direction (the clean model refuses the read, as
+        // legend-engine does), and with the set refused whole the two lines give it no join either
+        String staff = "|w::Firm.all()->project(~[n: f|$f.staff.name])->from(w::M, w::RT)";
+        for (List<String> lines : List.of(List.of("firm: " + JOIN_A), List.of("firm: " + JOIN_A, "firm: " + JOIN_B),
+                List.of("firm: " + JOIN_B, "firm: " + JOIN_A))) {
+            String model = placed(person(lines.toArray(String[]::new)), FIRM_SET);
+            assertRefused(String.valueOf(lines), model, List.of(staff), "");
+            assertAnswers(String.valueOf(lines), model, List.of(FIRMS));
+        }
+    }
+
+    /** The clean model with the firm's address a class of its own, on a table of its own, and joins to it from the
+     *  person's table (for a firm embedded in the person's row) and from the firm's. */
+    private static String withAddress(String personSets, String firmSets) {
+        String model = MappingCheckedAsPureTest.MODEL;
+        String firm = "Class w::Firm { legal: String[0..1]; }\n";
+        String table = "  Table FIRM (ID INTEGER PRIMARY KEY, LEGAL VARCHAR(200))\n";
+        String join = "  Join PersonFirm(PERSON.FIRM_ID = FIRM.ID)\n";
+        assertTrue(model.contains(firm) && model.contains(table) && model.contains(join)
+                && model.contains(PERSON_SET) && model.contains(FIRM_SET), "the clean model");
+        return model
+                .replace(firm, "Class w::Addr { city: String[0..1]; }\n"
+                        + "Class w::Firm { legal: String[0..1]; addr: w::Addr[0..1]; }\n")
+                .replace(table, "  Table FIRM (ID INTEGER PRIMARY KEY, LEGAL VARCHAR(200), ADDR_ID INTEGER)\n"
+                        + "  Table ADDR (ID INTEGER PRIMARY KEY, CITY VARCHAR(200))\n")
+                .replace(join, join + "  Join PersonAddr(PERSON.FIRM_ID = ADDR.ID)\n"
+                        + "  Join PersonAddrByAge(PERSON.AGE = ADDR.ID)\n"
+                        + "  Join FirmAddr(FIRM.ADDR_ID = ADDR.ID)\n  Join FirmAddrById(FIRM.ID = ADDR.ID)\n")
+                .replace(PERSON_SET, personSets)
+                .replace(FIRM_SET, firmSets + "  *w::Addr: Relational\n  {\n    ~mainTable [w::DB] ADDR\n"
+                        + "    city: [w::DB] ADDR.CITY\n  }\n");
+    }
+
+    private static final String CITIES = "|w::Person.all()->project(~[city: p|$p.firm.addr.city])->from(w::M, w::RT)";
+    private static final String LEGALS = "|w::Person.all()->project(~[legal: p|$p.firm.legal])->from(w::M, w::RT)";
+    private static final String GRAPH_OF_CITIES = "|w::Person.all()->graphFetch(#{w::Person{name, firm{legal,"
+            + " addr{city}}}}#)->serialize(#{w::Person{name, firm{legal, addr{city}}}}#)->from(w::M, w::RT)";
+
+    @Test
+    @DisplayName("a union's member that maps a class's property twice, reached through the person's routes to the members: refused, never the member's rows without it")
+    void aUnionsMemberMappedTwiceIsRefusedThroughARouteToIt() {
+        // the fifth audit of PR #336, M1: with the property left out of the member's set, a navigation routed to
+        // the union's members read that member as one that does not map the property and answered a NULL for its
+        // rows (Oslo, Lima, NULL, NULL where the clean model answers Oslo, Lima, Oslo, Lima). The member's set is
+        // refused whole now, and its function still stands, so every reader of the member raises it
+        String routed = person("firm[f1]: " + JOIN_A, "firm[f2]: " + JOIN_A);
+        String addr = "addr: [w::DB] @FirmAddr";
+        String clean = withAddress(routed, UNION_OF_F1_F2 + firmSet("w::Firm[f1]", addr) + firmSet("w::Firm[f2]", addr));
         for (Edition edition : Edition.values()) {
             assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(clean, edition), String.valueOf(edition));
         }
-        PureModelContext cleanCtx = (PureModelContext) Compiler.compileModel(clean);
-        Compiler.query(cleanCtx, legals).plan("w::RT");
-        Compiler.query(cleanCtx, cities).plan("w::RT");
-        // a class's property joined twice in the embedded mapping: bound twice in the embedded constructor, so no
-        // reader finds a navigation there (a filter in the typer's words, a projection and a graph in their own)
+        List<String> throughTheMembers = List.of(CITIES, LEGALS, GRAPH_OF_CITIES, FIRMS);
+        assertAnswers("the clean model", clean, throughTheMembers);
+        java.util.Map<String, String> members = new java.util.LinkedHashMap<>();
+        members.put("two joins", firmSet("w::Firm[f1]", addr, "addr: [w::DB] @FirmAddrById"));
+        members.put("one join twice", firmSet("w::Firm[f1]", addr, addr));
+        members.put("embedded twice", firmSet("w::Firm[f1]", "addr ( city: [w::DB] FIRM.LEGAL )",
+                "addr ( city: [w::DB] FIRM.LEGAL )"));
+        members.forEach((how, f1) -> {
+            String model = withAddress(routed, UNION_OF_F1_F2 + f1 + firmSet("w::Firm[f2]", addr));
+            assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, Edition.ENGINE), how);
+            assertEquals(1, MappingCheckedAsPureTest.compileRoute(model, Edition.PURE).size(), how);
+            assertRefused(how, model, throughTheMembers, twoMappings("addr", "w::Firm"));
+            assertAnswers(how, model, List.of(AGES));
+        });
+        // the same members reached by an association's own mapping, a line to each
+        String association = "  w::PersonFirm: Relational\n  {\n    AssociationMapping\n    (\n"
+                + "      firm[w_Person, f1]: " + JOIN_A + ",\n      firm[w_Person, f2]: " + JOIN_A + "\n    )\n  }\n";
+        String unmapped = PERSON_SET.replace(",\n    firm: [w::DB] @PersonFirm\n", "\n");
+        assertTrue(!unmapped.equals(PERSON_SET), "the person's set without its firm");
+        String cleanByAssociation = withAddress(unmapped,
+                UNION_OF_F1_F2 + firmSet("w::Firm[f1]", addr) + firmSet("w::Firm[f2]", addr) + association);
+        assertAnswers("the clean model, by an association mapping", cleanByAssociation, List.of(CITIES, LEGALS));
+        String byAssociation = withAddress(unmapped, UNION_OF_F1_F2
+                + firmSet("w::Firm[f1]", addr, "addr: [w::DB] @FirmAddrById") + firmSet("w::Firm[f2]", addr)
+                + association);
+        assertRefused("by an association mapping", byAssociation, List.of(CITIES, LEGALS, GRAPH_OF_CITIES),
+                twoMappings("addr", "w::Firm"));
+        assertAnswers("by an association mapping", byAssociation, List.of(AGES));
+    }
+
+    @Test
+    @DisplayName("a property mapped twice inside an embedded mapping: a class's refuses its set, a data type's is refused where read")
+    void aPropertyMappedTwiceInAnEmbeddedMapping() {
+        String legal = "legal: [w::DB] PERSON.NAME";
+        String addr = "addr: [w::DB] @PersonAddr";
+        List<String> throughTheAddress = List.of(CITIES,
+                "|w::Person.all()->filter(p|$p.firm.addr->exists(a|$a.city == 'x'))->project(~[age: p|$p.age])"
+                        + "->from(w::M, w::RT)", GRAPH_OF_CITIES);
+        // the clean one: every edition compiles it, and the two projections answer
+        String clean = withAddress(person("firm ( " + legal + ", " + addr + " )"), FIRM_SET);
+        for (Edition edition : Edition.values()) {
+            assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(clean, edition), String.valueOf(edition));
+        }
+        assertAnswers("the clean model", clean, List.of(LEGALS, CITIES, AGES));
+        // a class's property joined twice in the embedded mapping: the embedded mapping's set, the person's, is
+        // refused whole, in the property's words
         for (String second : List.of("addr: [w::DB] @PersonAddrByAge", addr)) {
-            String model = embedded(legal, addr, second);
+            String model = withAddress(person("firm ( " + legal + ", " + addr + ", " + second + " )"), FIRM_SET);
             assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, Edition.ENGINE), second);
             List<String> pure = MappingCheckedAsPureTest.compileRoute(model, Edition.PURE);
             assertEquals(1, pure.size(), second + ": " + pure);
             assertTrue(pure.get(0).contains("Duplicate mappings found for the property 'addr' in the embedded"
                     + " mapping for 'firm'"), pure.get(0));
-            PureModelContext ctx = (PureModelContext) Compiler.compileModel(model);
-            Compiler.query(ctx, AGES).plan("w::RT");
-            Compiler.query(ctx, legals).plan("w::RT");
-            for (String reading : throughTheAddress) {
-                assertThrows(RuntimeException.class, () -> Compiler.query(ctx, reading).plan("w::RT"),
-                        second + ": " + reading);
-            }
-            assertRefusedWhereRead(second, model, throughTheAddress.subList(1, 2), twoMappings("addr", "w::Firm"));
+            assertRefused(second, model, java.util.stream.Stream.concat(throughTheAddress.stream(),
+                    java.util.stream.Stream.of(LEGALS, AGES)).toList(), twoMappings("addr", "w::Firm"));
+            assertAnswers(second, model, List.of(FIRMS));
         }
         // a data type's property with two lines there: refused where read, the address through the join answering
-        String model = embedded(legal, "legal: [w::DB] PERSON.BORN_TEXT", addr);
+        String model = withAddress(person("firm ( " + legal + ", legal: [w::DB] PERSON.BORN_TEXT, " + addr + " )"),
+                FIRM_SET);
         assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, Edition.ENGINE));
         assertEquals(1, MappingCheckedAsPureTest.compileRoute(model, Edition.PURE).size());
-        PureModelContext ctx = (PureModelContext) Compiler.compileModel(model);
-        Compiler.query(ctx, AGES).plan("w::RT");
-        Compiler.query(ctx, cities).plan("w::RT");
-        assertRefusedWhereRead("the embedded legal", model, List.of(legals), twoMappings("legal", "w::Firm"));
+        assertAnswers("the embedded legal", model, List.of(AGES, CITIES));
+        assertRefused("the embedded legal", model, List.of(LEGALS), twoMappings("legal", "w::Firm"));
     }
 
     @Test
@@ -468,8 +544,8 @@ class MappingCheckedByEditionTest {
         String model = MappingCheckedAsPureTest.probe("s2_property_twice").model();
         assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, Edition.ENGINE));
         assertEquals(1, MappingCheckedAsPureTest.compileRoute(model, Edition.PURE).size());
-        Compiler.query((PureModelContext) Compiler.compileModel(model), AGES).plan("w::RT");
-        assertRefusedWhereRead("s2", model, List.of(
+        assertAnswers("s2", model, List.of(AGES));
+        assertRefused("s2", model, List.of(
                 "|w::Person.all()->project(~[legal: p|$p.firm.legal])->from(w::M, w::RT)",
                 "|w::Firm.all()->project(~[legal: f|$f.legal])->from(w::M, w::RT)",
                 "|w::Firm.all()->graphFetch(#{w::Firm{legal}}#)->serialize(#{w::Firm{legal}}#)->from(w::M, w::RT)"),
@@ -488,10 +564,8 @@ class MappingCheckedByEditionTest {
         assertTrue(model.contains("nicks: [w::DB] PERSON.NAME"), "the model holds the two lines");
         assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, Edition.ENGINE));
         assertEquals(1, MappingCheckedAsPureTest.compileRoute(model, Edition.PURE).size());
-        PureModelContext ctx = (PureModelContext) Compiler.compileModel(model);
-        Compiler.query(ctx, "|w::Firm.all()->project(~[legal: f|$f.legal])->from(w::M, w::RT)").plan("w::RT");
-        Compiler.query(ctx, AGES).plan("w::RT");
-        assertRefusedWhereRead("nicks", model,
+        assertAnswers("nicks", model, List.of(FIRMS, AGES));
+        assertRefused("nicks", model,
                 List.of("|w::Person.all()->project(~[nicks: p|$p.nicks])->from(w::M, w::RT)"),
                 twoMappings("nicks", "w::Person"));
     }

@@ -99,7 +99,7 @@ class RefusalInvariantTest {
             "<EMBEDDED_LEGAL>", "[w::DB] PERSON.FIRM_NAME");
 
     /** The typer's words for a property its set maps twice. */
-    private static final String TWO_MAPPINGS = "has two mappings in its set";
+    private static final String TWO_MAPPINGS = "has two mappings, and a property takes one";
 
     private static final String PERSON_LINES = """
                 ~filter [w::DB] <FILTER>
@@ -227,7 +227,16 @@ class RefusalInvariantTest {
                     PERSON.replace("firm: [w::DB] <JOIN>", "firm[f2]: [w::DB] <JOIN>")
                     + fill(FIRM, null, null)
                     + "  w::Firm[f2]: Relational\n  {\n" + FIRM_LINES + "  }\n",
-                    Map.of("legal", "")));
+                    Map.of("legal", "")),
+            // the firm a union of two sets, and the person's firm routed to each of them: the break in one member
+            // (the fifth audit of PR #336: a member read through such a route was in no kind here)
+            new Shape("routed to a union's members, break in a member",
+                    PERSON.replace("firm: [w::DB] <JOIN>",
+                            "firm[f2]: [w::DB] @PersonFirm,\n    firm[f1]: [w::DB] <JOIN>")
+                    + "  *w::Firm: Operation { meta::pure::router::operations::"
+                    + "union_OperationSetImplementation_1__SetImplementation_MANY_(f1, f2) }\n"
+                    + "  w::Firm[f1]: Relational\n  {\n" + FIRM_LINES + "  }\n"
+                    + "  w::Firm[f2]: Relational\n  {\n" + fill(FIRM_LINES, null, null) + "  }\n"));
 
     /**
      * One thing broken.
@@ -286,7 +295,8 @@ class RefusalInvariantTest {
             new Break("embedded legal: an unknown function", "<EMBEDDED_LEGAL>", "noSuchFn([w::DB] PERSON.FIRM_NAME)",
                     "embedded legal", "noSuchFn"),
             // two lines for one property, which legend-pure counts as one mapping too many: the set's function
-            // binds the property twice, and the typer refuses a property bound twice, whatever it takes
+            // binds the property twice, and the typer refuses a property bound twice: a data type's where a query
+            // reads it, whatever it takes; a class's (the firm's line) with its whole set
             new Break("name: two lines", "<NAME>", "[w::DB] PERSON.NAME,\n    name: [w::DB] PERSON.NAME",
                     "name", TWO_MAPPINGS),
             new Break("nicks: two lines", "<NICKS>", "nicks: [w::DB] PERSON.NAME,\n    nicks: [w::DB] PERSON.NAME,\n    ",
@@ -462,20 +472,38 @@ class RefusalInvariantTest {
         // the typer refuses is refused where any query reads the set
         for (String shape : List.of("plain", "included", "distinct", "extends, break in the parent",
                 "extends, break in the child", "embedded, otherwise a join", "routed, break in the firm's root set",
-                "routed, break in the set routed to", "union, first member", "union, second member")) {
+                "routed, break in the set routed to", "union, first member", "union, second member",
+                "routed to a union's members, break in a member")) {
             louder.put(shape + " / the join: an unknown function", EVERY_OTHER);
         }
-        // a union reads each member's every line to align them: a member's break is the class's. And a member
-        // that maps the firm twice has no navigation to it, which a union reads as a member that does not map it:
-        // the union's class is refused (UnionSynthesis.refuseAMemberMappedTwice), never the member's rows short
-        // (the two breaks of two lines more, 2026-12-18: the mapped-twice rule, the design's amendment of that day)
+        // a class's property mapped twice (the firm's line, written twice): a navigation is read through its join
+        // and its routes besides its binding, and no refusal on a binding reaches those readers, so its set is
+        // refused whole (SetNotSupportedException; step 4 keeps a property's refusal on the pipeline and takes it
+        // back to the property). Every kind that has the line (2026-12-19, the fifth audit of PR #336: leaving the
+        // property out of its set answered a union's member's rows without it)
+        for (String shape : List.of("plain", "included", "distinct", "extends, break in the parent",
+                "extends, break in the child", "embedded", "embedded, otherwise a join",
+                "routed, break in the firm's root set", "routed, break in the set routed to",
+                "union, first member", "union, second member", "routed to a union's members, break in a member")) {
+            louder.put(shape + " / the firm: two lines", EVERY_OTHER);
+        }
+        // a union reads each member's every line to align them: a member's break is the class's (the break of two
+        // lines for a property of many values, 2026-12-18: the mapped-twice rule, the design's amendment)
         for (String member : List.of("union, first member", "union, second member")) {
             for (String broken : List.of("name: a formula of the wrong type", "name: an unknown function",
                     "name: a column of another table", "born: a text column", "kind: another enumeration's mapping",
-                    "nicks: one column for one or more", "name: two lines", "nicks: two lines",
-                    "the firm: two lines")) {
+                    "nicks: one column for one or more", "name: two lines", "nicks: two lines")) {
                 louder.put(member + " / " + broken, EVERY_OTHER);
             }
+        }
+        // the same of a union's member read through the person's routes to the members: every read of the firms,
+        // and through the firm, whatever it reads there (the kind joined 2026-12-19, the fifth audit of PR #336)
+        for (String broken : List.of("legal: a formula of the wrong type", "legal: an unknown function",
+                "legal: two lines")) {
+            louder.put("routed to a union's members, break in a member / " + broken, "age where a firm of that id"
+                    + " exists; age where the firm's id; age where there is a firm; firms' id; graph: age and the"
+                    + " firm's id; graph: firms' id; how many firms; name and the firm's id; the firm's id;"
+                    + " the firms' ids");
         }
         // an association's mapping is one function of both directions: the other direction's queries too
         louder.put("association mapping / the join: an unknown function", "firms' id where staff of that age exist;"

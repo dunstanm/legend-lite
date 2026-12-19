@@ -222,10 +222,10 @@ final class MappingPrePass {
         // last route (audit 11: the extends-of-union-Firm corpus family
         // then navigated one member only).
         // EVERY LINE of one identity stays, the parent's own or the child's own: a second one is a property mapped
-        // twice by legend-pure's count, refused where a query reads it
-        // (MappingNormalizer.dropClassPropertiesMappedTwice). Until 2026-12-18 the last line of an identity stood
-        // alone here, so a set that extends another read the last of two lines where one that extends none read
-        // the first. The child's first line of an identity still replaces every line the parent has for it.
+        // twice by legend-pure's count, never answered (MappingNormalizer.putField). Until 2026-12-18 the last line
+        // of an identity stood alone here, so a set that extends another read the last of two lines where one
+        // that extends none read the first. The child's first line of an identity still replaces every line the
+        // parent has for it.
         LinkedHashMap<String, List<PropertyMapping>> merged = new LinkedHashMap<>();
         for (PropertyMapping pm : flatParent.propertyMappings()) {
             merged.computeIfAbsent(UnionSynthesis.pmIdentity(pm), k -> new ArrayList<>()).add(pm);

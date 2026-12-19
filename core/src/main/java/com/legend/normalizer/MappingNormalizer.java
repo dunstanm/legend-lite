@@ -2018,8 +2018,6 @@ public final class MappingNormalizer {
                 : Calls.platform("tableReference",
                         List.of(new PackageableElementPtr(mainDb), new CString(mainTable))),
                 ledger, md.views());
-        MappingReferences.Within within = new MappingReferences.Within(rcm, "");
-        dropClassPropertiesMappedTwice(rcm.propertyMappings(), rcm.className(), within, p, model);
         UnionSynthesis.classifyUnionRoutes(md, rcm, model, p);
 
         // Pass 1: structural chain emission (Join, JoinTerminalColumn,
@@ -2162,6 +2160,7 @@ public final class MappingNormalizer {
 
         Map<String, KeyExpression> fields = new LinkedHashMap<>();
         Map<String, KeyExpression> again = Map.of();
+        MappingReferences.Within within = new MappingReferences.Within(rcm, "");
         for (PropertyMapping pm : rcm.propertyMappings()) {
             if (p.droppedRoutedProps.contains(pm.propertyName())) {
                 continue;   // dropped route: no binding (loud at demand)
@@ -2174,85 +2173,26 @@ public final class MappingNormalizer {
     }
 
     /**
-     * A PROPERTY ITS SET MAPS TWICE, by legend-pure's count (the record's, {@link MappingReferences#mappedAgain}: a
-     * data type's property with two lines, or a class's joined twice to one set, or embedded twice), is refused
-     * where a query reads it, and a query that does not read it answers. Legend-pure refuses such a mapping;
+     * One line's field into a set's or an embedded mapping's constructor.
+     *
+     * <p>A PROPERTY MAPPED TWICE, by legend-pure's count (the record's, {@link MappingReferences#mappedAgain}: a
+     * data type's property with two lines, or a class's joined twice to one set, or embedded twice), is BOUND A
+     * SECOND TIME, as the mapping has it ({@code again}), and the type-checker refuses a property a set's function
+     * binds twice ({@code NewChecker}): a data type's where a query reads it, any other query answering; a
+     * class's with its whole set, which every query that reads the set is refused by (a navigation is read
+     * through its join and its routes besides its binding). Never answered: legend-pure refuses such a mapping;
      * legend-engine 4.145.0 compiles it and reads it one way or another by where the lines stand (a data type's:
      * the query refused; a class's: the last line's join alone, either join's rows, no row, or an error: the
-     * record's section 12); lite read the first line or the last, or each row twice, until 2026-12-18.
+     * record's section 12); lite read the first line or the last, or each row twice, until 2026-12-18. A line the
+     * count allows (a property routed to two sets, or embedded and joined) replaces the field as before.
      *
-     * <p>A CLASS'S PROPERTY is a navigation, read through its join's slot, its routes and its binding: it is
-     * DROPPED from the set's synthesis with its reason, as a route to an unknown set is
-     * ({@link Pipeline#droppedRoutedProps}): no join, no route, no binding, so every reader of the navigation
-     * refuses it. (An operation's member is the exception: a member with no navigation is read as one that does
-     * not map the property, so the operation's class is refused, {@code UnionSynthesis}.) A DATA TYPE'S is read
-     * through its binding alone, and is bound twice there ({@link #putField}).
-     */
-    private static void dropClassPropertiesMappedTwice(List<PropertyMapping> lines, String owner,
-            MappingReferences.Within within, Pipeline p, ModelBuilder model) {
-        for (String name : classPropertiesMappedTwice(lines, owner, within, model)) {
-            if (p.droppedRoutedProps.add(name)) {
-                p.ledger().poison(new com.legend.model.PoisonKey.ForClass(owner),
-                        twoMappings(name, owner) + "; the property is dropped from this synthesis");
-            }
-        }
-    }
-
-    /** The words for a property its set maps twice ({@code NewChecker}'s for a data type's are the same). */
-    static String twoMappings(String property, String owner) {
-        return "property '" + property + "' of '" + owner + "' has two mappings in its set, and a property takes one";
-    }
-
-    /**
-     * The properties of a class that {@code lines}, a set's own, map twice: none for nearly every set. Each line
-     * that navigates (a join, an embedded mapping) is looked for a second line of its property: a set has few
-     * such lines, and most properties one line.
-     */
-    static List<String> classPropertiesMappedTwice(List<PropertyMapping> lines, String owner,
-            MappingReferences.Within within, ModelBuilder model) {
-        List<String> twice = List.of();
-        for (PropertyMapping pm : lines) {
-            if (!(pm instanceof PropertyMapping.Join) && !(pm instanceof PropertyMapping.Embedded)
-                    && !(pm instanceof PropertyMapping.OtherwiseEmbedded)
-                    && !(pm instanceof PropertyMapping.InlineEmbedded)) {
-                continue;
-            }
-            String name = pm.propertyName();
-            if (twice.contains(name) || !mappedAgainAmong(lines, name, owner, within, model)
-                    || JoinChainEmission.classTypedTarget(owner, name, model) == null) {
-                continue;
-            }
-            if (twice.isEmpty()) {
-                twice = new ArrayList<>();
-            }
-            twice.add(name);
-        }
-        return twice;
-    }
-
-    /** Whether a line of {@code property}, among {@code lines}, is one mapping too many of it. */
-    private static boolean mappedAgainAmong(List<PropertyMapping> lines, String property, String owner,
-            MappingReferences.Within within, ModelBuilder model) {
-        boolean first = true;
-        for (PropertyMapping line : lines) {
-            if (line instanceof PropertyMapping.LocalProperty || !line.propertyName().equals(property)) {
-                continue;
-            }
-            if (!first && MappingReferences.mappedAgain(lines, line, owner, within, model)) {
-                return true;
-            }
-            first = false;
-        }
-        return false;
-    }
-
-    /**
-     * One line's field into a set's or an embedded mapping's constructor. A line that is ONE MAPPING TOO MANY of
-     * its property ({@link #dropClassPropertiesMappedTwice}) BINDS THE PROPERTY A SECOND TIME, as the mapping has
-     * it ({@code again}), and the type-checker refuses a property a set's function binds twice where a query reads
-     * it ({@code NewChecker}). A line the count allows (a property routed to two sets, or embedded and joined)
-     * replaces the field as before. {@code lines}: the constructor's lines, read again only where a field is named
-     * a second time. Returns {@code again}, made on its first second binding: nearly every constructor has none.
+     * <p>The set's function is written and bound as any other, so no reader finds the set missing. (Two ways that
+     * made something missing were tried and dropped. Leaving the property out of the set: a union reads a member
+     * with no navigation as one that does not map the property, and answers its rows short, the fifth audit of
+     * PR #336. Withholding the set's function: a class with a second set is then answered from that one.)
+     *
+     * <p>{@code lines}: the constructor's lines, read again only where a field is named a second time. Returns
+     * {@code again}, made on its first second binding: nearly every constructor has none.
      */
     private static Map<String, KeyExpression> putField(Map<String, KeyExpression> fields,
             Map<String, KeyExpression> again, List<PropertyMapping> lines, PropertyMapping pm, CtorField cf,

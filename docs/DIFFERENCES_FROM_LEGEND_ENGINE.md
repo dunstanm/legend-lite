@@ -921,19 +921,22 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   joined to two sets, compiles.
 - **At the first query, on every door, lite refuses what it cannot answer rightly:** a query reading a property
   whose mapped value cannot be its type is refused, naming the property, where legend-engine answers with a value
-  of another type or fails without naming the mapping. A query that does not read the property answers. Three
-  refusals are wider than the property: a join's or a filter's condition lite cannot type refuses every query on
-  its class mapping; a member of a union refuses every query on the union's class; and a set a property is routed
-  to is read whole, so a mistake in any of its lines refuses every query through the property.
-- **A property mapped twice is refused where a query reads it** (posted, not yet ruled). legend-engine refuses a
-  query that reads a primitive property with two lines ("Found 2 property mappings"), and so does lite. For a
-  class's property joined twice to one set, legend-engine answers by where the two lines stand: the last line's
-  join alone, or either join's rows, or no row, or an error. lite refuses the query on every door: "property 'firm'
-  of 'w::Person' has two mappings in its set, and a property takes one". So a join line written twice by mistake,
-  which legend-engine reads as one, must lose its second line. Two cases are louder: a member of a union that maps
-  a class's property twice refuses every query on the union's class; and a set that extends another, whose own
-  line joins the set its parent's line joins (one written with the set's id, one without), is refused where read
-  though legend-engine reads the child's line.
+  of another type or fails without naming the mapping. A query that does not read the property answers. Some
+  refusals are wider than the property: a join's or a filter's condition lite cannot type, and a class's property
+  mapped twice (next), refuse every query on their class mapping; a member of a union refuses every query on the
+  union's class; an association mapping's mistake refuses both its directions; a set a property is routed to is
+  read whole, so a mistake in any of its lines refuses every query through the property; and a `~distinct` set
+  refuses a column of another table for every query on it.
+- **A property mapped twice is never answered** (posted, not yet ruled). legend-engine refuses a query that reads
+  a primitive property with two lines ("Found 2 property mappings"), and so does lite, on that property: "property
+  'legal' of 'w::Firm' has two mappings, and a property takes one". For a class's property joined twice to one
+  set, or embedded twice, legend-engine answers by where the two lines stand: the last line's join alone, or
+  either join's rows, or no row, or an error. lite refuses every query on that class mapping, the ones that do not
+  read the property too: "property 'firm' of 'w::Person' has two mappings, and a property takes one: two mappings
+  of a class's property are not supported". So a join line written twice by mistake, which legend-engine reads as
+  one, must lose its second line before lite answers any query on the class. One case is louder than both
+  upstreams: a set that extends another, whose own line joins the set its parent's line joins (one written with
+  the set's id, one without), is refused though legend-engine reads the child's line.
 - **A function lite does not know** is refused as not supported: in a property's formula, when a query reads the
   property; in a filter's or a join's condition, on every query on the class. legend-engine answers a query that
   does not navigate the join (posted, not yet ruled). Where the class is mapped by a union, a member's refusal

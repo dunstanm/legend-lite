@@ -314,9 +314,6 @@ final class UnionSynthesis {
         }
         for (var e : routedByProp.entrySet()) {
             String prop = e.getKey();
-            if (p.droppedRoutedProps.contains(prop)) {
-                continue;   // mapped twice in its set (MappingNormalizer.dropClassPropertiesMappedTwice): no route
-            }
             ClassDefinition owner = model.knowledge().hierarchyClass(ownerByProp
                     .getOrDefault(prop, rcm.className())).orElseGet(MissProbe::miss);
             TypeExpression pt = owner == null ? null
@@ -384,7 +381,7 @@ final class UnionSynthesis {
                     // a set-pinned route to a NON-root set: a route naming
                     // that set's function (legacy routes as composition) —
                     // one (employees2[p2] over multi-set Person) or several
-                    // (the queried mapping resolves the pins: engine R-target).
+                    // (the queried mapping resolves the pins: engine R-target)
                     routes.add(new UnionRoute(PINNED_SINGLE, j));
                 }
             }
@@ -437,9 +434,6 @@ final class UnionSynthesis {
         for (ClassMapping cm : md.classMappings()) {
             bySetId.put(ResolvedMapping.idOf(cm), cm);
         }
-        // before any member is read, a union of mixed kinds too (its arms are read from its members' functions)
-        refuseAMemberMappedTwice(md, u.className(),
-                u.memberSetIds().stream().map(bySetId::get).filter(java.util.Objects::nonNull).toList(), model);
         List<ClassMapping> memberSets = new ArrayList<>();
         for (String setId : u.memberSetIds()) {
             ClassMapping member = bySetId.get(setId);
@@ -526,30 +520,6 @@ final class UnionSynthesis {
     }
 
     /**
-     * A MEMBER THAT MAPS A CLASS'S PROPERTY TWICE has no navigation for it
-     * ({@code MappingNormalizer.dropClassPropertiesMappedTwice}), and an operation reads a member with none as one
-     * that does not map the property: its rows would come without what the navigation reaches. So the operation's
-     * class is refused, as a member's every refusal is the class's: louder than the property's own refusal, never
-     * the member's rows short.
-     */
-    private static void refuseAMemberMappedTwice(ResolvedMapping md, String className,
-            List<? extends ClassMapping> members, ModelBuilder model) {
-        for (ClassMapping member : members) {
-            if (!(member instanceof ClassMapping.Relational mr)) {
-                continue;
-            }
-            List<String> twice = MappingNormalizer.classPropertiesMappedTwice(mr.propertyMappings(),
-                    mr.className(), new MappingReferences.Within(mr, ""), model);
-            if (!twice.isEmpty()) {
-                throw new NotImplementedException("the set '" + ResolvedMapping.idOf(mr) + "', a member of the"
-                        + " operation that maps '" + className + "': "
-                        + MappingNormalizer.twoMappings(twice.get(0), mr.className())
-                        + "; mapping=" + md.qualifiedName());
-            }
-        }
-    }
-
-    /**
      * Inheritance Operation: the extent is the UNION of every Relational
      * set mapped for the class's SUBCLASSES (transitively; nested
      * union/inheritance operations expand to their concrete members).
@@ -585,7 +555,6 @@ final class UnionSynthesis {
         // exactly like the Union-op arm (person[map1,per1]: @PersonCar on
         // the Car member — engine dispatches inheritance navigation per
         // member pair; testGetAllFilterWithAssociation)
-        refuseAMemberMappedTwice(md, ih.className(), members, model);
         recordKeyThreadsOf(md, ih.className(), members, model, ledger);
         return stackBody(md, ih, members, ledger);
     }

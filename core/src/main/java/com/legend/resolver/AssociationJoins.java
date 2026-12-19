@@ -673,34 +673,6 @@ final class AssociationJoins {
         return java.util.Optional.empty();
     }
 
-    /** The recorded reason a navigation of {@code classFqn} has no route (the class's, else the association's),
-     *  searched as the binding is, across the include closure, the queried mapping first: a property dropped in an
-     *  included mapping is refused in its reason through the mapping that includes it too. */
-    private java.util.Optional<String> droppedInClosure(String mappingFqn, String classFqn, String assocFqn) {
-        java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>();
-        Set<String> seen = new LinkedHashSet<>();
-        queue.add(mappingFqn);
-        while (!queue.isEmpty()) {
-            String fqn = queue.poll();
-            if (!seen.add(fqn)) {
-                continue;
-            }
-            var m = ctx.findMapping(fqn);
-            if (m.isEmpty()) {
-                continue;
-            }
-            java.util.Optional<String> reason = ctx.mappingPoison(fqn, classFqn)
-                    .or(() -> ctx.mappingAssociationPoison(fqn, assocFqn));
-            if (reason.isPresent()) {
-                return reason;
-            }
-            for (var inc : m.get().includes()) {
-                queue.add(inc.mappingPath());
-            }
-        }
-        return java.util.Optional.empty();
-    }
-
     /** The recursive nav materializer (set once by the resolver after
      * construction — it needs THIS instance): a tail continuing through a
      * target's navigate slot materializes that slot's target too, at any
@@ -1238,7 +1210,9 @@ final class AssociationJoins {
                         // a dropped/poisoned property route often lands here
                         // (the assoc fallback) — surface the recorded reason
                         // (class-keyed, or the per-ASSOCIATION poison)
-                        + droppedInClosure(cs.mappingFqn(), cs.classFqn(), assoc.qualifiedName())
+                        + ctx.mappingPoison(cs.mappingFqn(), cs.classFqn())
+                                .or(() -> ctx.mappingAssociationPoison(cs.mappingFqn(),
+                                        assoc.qualifiedName()))
                                 .map(r -> " (" + r + ")").orElse(""),
                         assoc.qualifiedName()));
         var fns = ctx.findFunction(binding.predicateFunctionFqn());

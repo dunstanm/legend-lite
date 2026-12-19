@@ -327,10 +327,11 @@ and that amendment's "what moves". The evidence, every number:
   a class's property on a column, a data type's on a join and an enumeration property with no enumeration mapping
   are refused by their types; a filter's join that leaves its table refuses every query on the class, as
   legend-engine fails each; a property mapped twice has its own bullet, below. **Where a refusal is wider than its
-  property,** each case pinned by name (`RefusalInvariantTest.LOUDER_THAN_NEEDED`), never a wrong answer: a join's
-  or a filter's condition the typer refuses is its whole set's (the set's function writes its joins when it is
-  built); a union's member's refusal is the union's class's (a union reads each member's every line); a set a
-  property is routed to is read whole.
+  property,** each case pinned by name (`RefusalInvariantTest.LOUDER_THAN_NEEDED`, the list of record), never a
+  wrong answer: a join's or a filter's condition the typer refuses, and a class's property mapped twice, are the
+  whole set's; a union's member's refusal is the union's class's, through a route to the member too; an
+  association mapping's is both its directions'; a set a property is routed to is read whole; and a `~distinct`
+  set's column of another table is refused where the set lists its columns.
 - **In lite's edition against `main`:** every error `main` reports, and eleven more of the 88 probes, each a rule an
   upstream holds: a property mapped twice (five shapes), a join chain that leaves the table it reached (five), a
   store filter that is not a condition (one). None lost.
@@ -340,27 +341,39 @@ and that amendment's "what moves". The evidence, every number:
   mapping's unknown property, a class with sets and no root, an enumeration mapping's id twice, the join rule on a
   routed property, an embedded mapping's id) and a Binding's two (a class it does not include, a primitive
   property), and stricter on one: an M2M set's filter that is not Boolean, the user's Pure, typed in every edition.
-- **A property its set maps twice is refused where a query reads it, in every edition** (**posted to the user
-  2026-12-18, not yet ruled**; asked: "Shall I go ahead with both fixes: the one ledger row, and mapped-twice
-  refused at the first query in every mode?"). Twice by legend-pure's count, which the record holds once
-  (`MappingReferences.once`, and `mappedAgain` for the expansion): two lines of a data type's property, a class's
-  joined twice to one set, or a property embedded twice. Run on all three, every placement of the two lines
-  (`probes/mapped-twice/RESULTS.md`, 24 models): legend-pure refuses the mapping; legend-engine compiles it and
-  has no one reading of it (a data type's: the query refused; a class's: the last line's join alone, or either
-  join's rows, or no row for a union's member, or both joins' rows in a projection and the last's in a graph of
-  one mapping, or an error); `main` read the first line's join where legend-engine reads the last's, each row twice
-  in a union's member, and the last line's value of a data type's. One rule in their place: the query is refused,
-  naming the property, and any other query answers. A data type's property is bound twice in its set's function,
-  which the type-checker refuses (`NewChecker`); a class's, read through its join, its routes and its binding, is
-  left out of the set's synthesis with its reason, as a route to an unknown set is. **What moves against
-  legend-engine:** a line written twice (`d4`, `d5`) and a property embedded twice (`d7`), which answered
-  legend-engine's rows, are refused where read. **Louder in two places:** an operation's member that maps a
-  class's property twice refuses the operation's class; and a set whose own line joins the set its parent's line
-  joins (`firm: @A` in the parent, `firm[w_Firm]: @B` in the child), which legend-pure compiles and legend-engine
-  reads as the child's: lite merges a child's lines by property and set named, read the parent's join there on
-  `main` (other rows), and refuses the read until the merge is by property (fidelity, step 3). An earlier build of
-  this PR refused one placement (two joins to a set that is neither the root nor a union's member) and answered the
-  others: the fourth audit.
+- **A property its set maps twice is never answered, in any edition** (**posted to the user 2026-12-18, not yet
+  ruled**; asked: "Shall I go ahead with both fixes: the one ledger row, and mapped-twice refused at the first
+  query in every mode?"; the width of a class's refusal, below, posted 2026-12-19). Twice by legend-pure's count,
+  which the record holds once (`MappingReferences.once`, and `mappedAgain` for the expansion): two lines of a data
+  type's property, a class's joined twice to one set, or a property embedded twice. Run on all three, every
+  placement of the two lines (`probes/mapped-twice/RESULTS.md`, 24 models): legend-pure refuses the mapping;
+  legend-engine compiles it and has no one reading of it (a data type's: the query refused; a class's: the last
+  line's join alone, or either join's rows, or no row for a union's member, or both joins' rows in a projection
+  and the last's in a graph of one mapping, or an error); `main` read the first line's join where legend-engine
+  reads the last's, each row twice in a union's member, and the last line's value of a data type's. The build: the
+  expansion binds the property a second time, as the mapping has it, and the type-checker refuses a property a
+  set's function binds twice (`NewChecker`).
+  - **A data type's property is refused where a query reads it,** naming it, and any other query answers, as
+    legend-engine refuses it: its binding is the one way to read it.
+  - **A class's property refuses its whole set:** every query that reads the set, in the property's words
+    ("property 'firm' of 'w::Person' has two mappings, and a property takes one: two mappings of a class's
+    property are not supported"). A navigation is read through its join's slot and its routes besides its binding,
+    by readers that never look at the binding, and lite has no refusal those readers raise but the set's own
+    (`SetNotSupportedException`). Step 4 keeps a property's refusal on the pipeline and takes this back to the
+    property.
+  - **Two narrower ways were built and dropped, each for a wrong answer.** Refusing the binding alone: a filter
+    asking whether the firm exists, and a union, answered (the refusal grid). Leaving the property out of the set:
+    a union reached through the person's routes to its members read the member as one that does not map the
+    property and answered its rows without it (the fifth audit of PR #336); and a set's function withheld whole
+    is answered from the class's other set, where it has one.
+  - **What moves against legend-engine:** of the 1,440 cells of the comparison, 48 where legend-engine answers
+    and lite now refuses, all in the five probes with a class's property mapped twice (`d4`, `d5`, `d7`, `d14`,
+    `d15`): every query on the person's set, the ones that do not read the firm too. For a line written twice
+    (`d4`, `d5`, `d7`) legend-engine's rows were right, and on `main` lite answered them, or each row twice.
+  - **Louder than both upstreams, one shape:** a set whose own line joins the set its parent's line joins
+    (`firm: @A` in the parent, `firm[w_Firm]: @B` in the child), which legend-pure compiles and legend-engine
+    reads as the child's. lite merges a child's lines by property and set named, read the parent's join there on
+    `main` (other rows), and refuses the set until the merge is by property (fidelity, step 3).
 - **Speed, measured on the build** (the record, section 11; the benchmark model, `main` at `882b7d5a` against the
   branch with it merged, paired runs): legend-engine's compile route runs 2.4 times faster in Chromium
   (766 to 311 ms from PMCD, 821 to 350 ms from text) and in Node (1,000 to 422 ms, 1,125 to 480 ms), and 2.0 times
@@ -380,13 +393,15 @@ and that amendment's "what moves". The evidence, every number:
   and the scoreboard do not move (a first build that had the edge supply the lists cost two call sites and two
   scoreboard pins, and was dropped for this one).
 - **Kept from drifting by:** `MappingCheckedByEditionTest` (each upstream edition against its upstream's verdict on
-  the 87 probes; which editions' checks expand a mapping; a view's set under the five rules; a property mapped
-  twice in each placement, ten and the probes' three, and inside an embedded mapping); `MappingCheckedAsPureTest`
-  in lite's edition (legend-pure's verdict and lite's types besides; a refused class mapping hides no other's
-  error); `RefusalInvariantTest`, five breaks of two lines for one property (on the set, a property of many
-  values, on the set navigated to, in an embedded mapping, and the firm's own line: a join, a routed join or an
-  embedded mapping), seventeen breaks in all on twelve kinds of class mapping and 49 queries: no wrong answer, and
-  seven cells in the grid's two louder families (a union, a set routed to); `ExpansionOnDemandTest`.
+  the 87 probes; which editions' checks expand a mapping; a view's set under the five rules; a class's property
+  mapped twice in each placement, ten and the probes' three; a union's member that maps one twice, read through
+  the person's routes and through an association's own mapping; inside an embedded mapping; the read back from
+  the firm); `MappingCheckedAsPureTest` in lite's edition (legend-pure's verdict and lite's types besides; a
+  refused class mapping hides no other's error); `RefusalInvariantTest`, five breaks of two lines for one
+  property (on the set, a property of many values, on the set navigated to, in an embedded mapping, and the
+  firm's own line: a join, a routed join or an embedded mapping), seventeen breaks in all on thirteen kinds of
+  class mapping (the thirteenth a union's member read through the person's routes to the members) and 49
+  queries: no wrong answer, each refusal wider than its property pinned by name; `ExpansionOnDemandTest`.
 - **Found on the way, on `main` too, and no part of this change** (each run against legend-engine 4.145.0 on H2;
   the record lists them): a property embedded and then joined reads the join where legend-engine reads the
   embedded column (`d1`: other rows); a join chain whose mapping names another table answers where legend-engine
