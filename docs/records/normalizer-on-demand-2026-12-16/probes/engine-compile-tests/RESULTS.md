@@ -188,6 +188,15 @@ Probes beside the tests, on both compilers, to see what group I is: a Pure set W
 - case 307, `Mapping.testModelToModelMappingWithUnitTypeProperties` call 2. Lite (400): `[6:2] Unknown type: 'test::Mass~Kilogram' is not a known primitive, class, or enum`.
 - case 308, `Mapping.testModelToModelMappingWithUnitTypeProperties` call 3. Lite (400): `[6:2] Unknown type: 'test::Mass~Kilogram' is not a known primitive, class, or enum`.
 
+### Found by the probes of PR #372, not among the 340 cases (4 models; each as on `main`, legend-engine run on each)
+
+- An Operation union that names a ServiceStore set, which the model does not keep. Lite (400): `Can't find class
+  mapping 'firm' in mapping 'p::M'`.
+- The set lite adds for a class a runtime binds through a JSON connection takes the class's default id; where a set
+  the model keeps has that id, lite (400): `Duplicated class mappings found with ID 'p_Firm' in mapping 'p::M'`. Three
+  models: an included mapping's unnamed set of the class; another class's set named `p_Firm`; a runtime that lists
+  a mapping and its include, binding a class neither maps.
+
 ## Both refuse (48 cases); 9 where lite's message names a different cause
 
 - case 4, `Relational.testArrayFilterLambdaRejectsNonSemiStructuredColumn` call 1: lite refuses for 'array_size' (not supported), not for the engine's reason. Engine: `COMPILATION error at [13:19-97]: An array lambda operates on semi-structured data, but column 'NAME' is not declared SEMISTRUCTURED`. Lite: `engine dynafunction 'array_size' is not supported by this platform yet (DynaFn.ARRAY_SIZE; the engine's dialects that register it: docs/engine-dynafunctions.tsv)`
@@ -256,15 +265,12 @@ mapping's sets is not the list the mapping writes, and each rule chose a list.
   sentence is legend-engine's on every such model run.
 
 **Found the same way, not built, each as on `main`:**
-- An Operation union that names a ServiceStore set, which the model does not keep, is refused as naming no class
-  mapping ("Can't find class mapping 'firm' in mapping 'p::M'"), where legend-engine compiles it. Accepting it needs
-  lite's own refusal where a query reads that union: it joins the valid models lite turns away, above.
+- Two kinds of valid model lite turns away, listed with the others above ("Found by the probes of PR #372"): an
+  Operation union that names a ServiceStore set (accepting it needs lite's own refusal where a query reads that
+  union), and a set the model keeps having the id of the set lite adds for a JSON connection.
 - A relational set that names no database (legend-pure's older shape, which lite's reader skips) compiles where it
   is its class's root or beside its class's root, and legend-engine refuses the shape ("Can't resolve from 'null'
   path").
-- The set lite adds for a JSON connection takes the class's default id; where a set the model keeps has that id (an
-  included mapping's unnamed set of the class, another class's set named so, the same added set in a mapping and its
-  include) the model is refused for a duplicate id, where legend-engine compiles it.
 
 **Every answer PR #372 moves, from a run of both builds:** [BEFORE_AFTER.md](BEFORE_AFTER.md). Twelve of the 61 cases
 above that legend-engine refuses and lite accepted are refused after it (0138, 0156, 0157, 0256 to 0260, 0268 to

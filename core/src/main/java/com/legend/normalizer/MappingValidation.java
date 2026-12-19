@@ -107,10 +107,8 @@ final class MappingValidation {
         // connections among them, have distinct ids (two it keeps of one id are written twice, and refused above)
         List<String> dupIds = closure.duplicateIds();
         if (!dupIds.isEmpty()) {
-            throw new ModelException(LegendCompileException.Phase.MODEL,
-                    com.legend.error.CompileKind.DUPLICATE_CLASS_MAPPING_IDS,
-                    // the first id alone, as legend-engine's MappingValidator names it (the BE audit 2's M1)
-                    List.of(dupIds.get(0).substring(0, dupIds.get(0).indexOf(" (")), md.qualifiedName()),
+            // the first id alone, as legend-engine's MappingValidator names it (the BE audit 2's M1)
+            throw ModelBuilder.duplicateClassMappingIds(dupIds.get(0).substring(0, dupIds.get(0).indexOf(" (")),
                     md.qualifiedName());
         }
         // the same of the closure's enumeration mappings' ids, after the class mappings' as legend-engine's

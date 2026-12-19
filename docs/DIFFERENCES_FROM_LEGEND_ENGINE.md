@@ -921,7 +921,9 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   closed since: rules of stores and runtimes, of the tests written inside a mapping, of an M2M mapping's types
   among them), and 13 valid models lite turns away (the join chain above; a function, unit types and a Binding it
   lacks; a view's column mapped twice, on which it fails; a view's filter from another database; a quoted table
-  name with dots). Both lists:
+  name with dots). Probes written beside them found two more kinds of valid model lite turns away: an Operation
+  union that names another store's set, and a set that has the id of the one lite adds for a class a runtime binds
+  through a JSON connection. Both lists:
   `docs/records/normalizer-on-demand-2026-12-16/probes/engine-compile-tests/RESULTS.md`.
 - **At lite's own doors (its API's `model/check`, the SDLC's compile) lite checks more:** legend-pure's structure
   rules (the first five of the list above, by the mapping's shape, naming the property or the join) and every
@@ -956,8 +958,8 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   legend-engine refuses the mapping: a class the Binding does not include (accepted as it is, 2026-12-19), and a
   primitive property, whose Binding lite ignores (the column is read as it is).
 - **What to do:** fix the mapping the error names. A model legend-engine compiles compiles at its routes in lite,
-  but for the ones named above and in the record's list of valid models lite turns away; the same model checked at
-  lite's API is told its mistakes of shape and type.
+  but for the kinds named above, each in the record's list of valid models lite turns away; the same model checked
+  at lite's API is told its mistakes of shape and type.
 
 ### 43. An enumeration mapping's source values of two kinds are refused however the model is stored (the normalizer on demand, 2026-12-19; posted to the user, not yet ruled; register `enumeration-mapping-source-types`)
 

@@ -665,10 +665,14 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
      * Why a mapping this index cannot hold is refused: legend-engine's own sentence for it. The index holds a
      * working list of a mapping's sets, which is not the list the mapping writes (the reader skips a merge
      * Operation, another store's class mapping, a relational set that names no database), so what the index
-     * counts is never what the sentence says: upstream's two rules are asked of the sets AS WRITTEN, in upstream's
-     * order, the root count ({@link #classMappingRoots}) and then the ids ({@link #idWrittenTwice}). Two roots or
-     * an id twice among the sets the index holds are the same among the sets as written, so one of the two
-     * answers; {@code own}, the index's sentence from before 2026-12-19, is what is left if neither does.
+     * counts is never what the sentence says: upstream's two rules are asked of the sets AS WRITTEN, the root count
+     * ({@link #classMappingRoots}) and then the ids ({@link #idWrittenTwice}), which is upstream's order of those
+     * two (a mapping broken in another way too may be refused by legend-engine for that first: it checks an
+     * enumeration mapping's source values before the ids, and this index is filled before the record's check
+     * runs). Two roots or an id twice among the sets the index holds are the same among the sets as written
+     * wherever a kept set's star is its written set's, which the text parser guarantees; {@code own}, the index's
+     * sentence from before 2026-12-19, is what is left where neither rule answers (a stored JSON whose
+     * AggregationAware set and its main mapping carry different stars).
      */
     private static com.legend.error.ModelException setsRefusal(LegacyMappingDefinition md, String own) {
         com.legend.error.ModelException roots = classMappingRoots(md);
@@ -684,7 +688,8 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
      * LEGEND-ENGINE'S RULE of a class's roots, the one implementation of it: a class the mapping maps by several
      * sets has exactly one root among them ({@code MappingCompilerExtension}, when it first builds the mapping;
      * legend-pure's {@code MappingValidator}, in nearly the same words). The refusal for the first class written
-     * that breaks it, or null. Over the sets AS WRITTEN ({@link LegacyMappingDefinition#writtenSets}), the
+     * that breaks it, or null (legend-engine walks the classes in no fixed order, so of two classes that break it
+     * it may name the other). Over the sets AS WRITTEN ({@link LegacyMappingDefinition#writtenSets}), the
      * mapping's own and no included mapping's: a merge Operation's set is often the root, and the sets lite adds
      * are not sets of the mapping.
      */
@@ -724,7 +729,8 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     }
 
     /** Legend-engine's refusal of a class mapping id taken twice in a mapping's closure, naming the first such id
-     *  ({@code MappingValidator.validateMappingElementIds}): the one place the sentence is made. */
+     *  ({@code MappingValidator.validateMappingElementIds}): the one place the sentence is made, for upstream's
+     *  rule over the written sets and for the index's own over the sets it holds. */
     public static com.legend.error.ModelException duplicateClassMappingIds(String id, String mapping) {
         return new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
                 com.legend.error.CompileKind.DUPLICATE_CLASS_MAPPING_IDS, java.util.List.of(id, mapping), mapping);
