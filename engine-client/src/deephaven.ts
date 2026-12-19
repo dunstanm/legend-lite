@@ -191,17 +191,18 @@ export class DeephavenSession {
       const ids = statement.exports.map(() => this.nextExport++);
       const request = filled(statement.bytes, statement.exports.map((e, i) => ({ at: e.at, id: ids[i]! })));
       const result = ids[ids.length - 1]!;
-      let answer: Uint8Array[];
+      let read: ReturnType<typeof readAnswer>;
       try {
-        answer = await timed('batch', () => this.call(BATCH, request));
+        const answer = await timed('batch', () => this.call(BATCH, request));
+        const reading = performance.now();
+        read = readAnswer(answer, statement, ids);
+        measured('created', reading);
       } catch (e) {
-        // no answer: what the server made of it, if anything, is let go -- never an export the session does not keep
+        // no answer, or one lite cannot read (a field cut short, a schema its reader refuses): what the server made of
+        // it, if anything, is let go -- never an export the session does not keep
         for (const id of ids) this.releaseExport(id);
         throw e;
       }
-      const reading = performance.now();
-      const read = readAnswer(answer, statement, ids);
-      measured('created', reading);
       // the store tables' reads exported for their check alone: let go now
       for (const id of ids.slice(0, -1)) this.releaseExport(id);
       if (read.refused !== null || read.mismatch !== null) {

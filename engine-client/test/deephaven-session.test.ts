@@ -3,11 +3,11 @@
 // statement is sent as the request the plan carries, byte for byte, only the places it lists filled with the session's
 // export ids; the session's own messages -- a table let go, a result's rows read -- are the bytes Deephaven's
 // definitions give, written by its driver; a table the session holds is not made again, and one let go past its keep
-// is; a table held otherwise than its store declares is refused by name (DH16); a result's rows are read by lite's own
-// reader; a plan whose statement carries no request is refused by name, its text never sent -- and an engine that sends
-// text refuses, by name, a plan that carries one. A capturing stand-in for the server (no Deephaven here: the
-// real-server lanes read one), under Node's run frame (frameKept): a send outside a run would be refused by the
-// session's own send.
+// is; a table held otherwise than its store declares is refused by name (DH16), and a batch whose answer lite cannot
+// read lets every export it made go; a result's rows are read by lite's own reader; a plan whose statement carries no
+// request is refused by name, its text never sent -- and an engine that sends text refuses, by name, a plan that
+// carries one. A capturing stand-in for the server (no Deephaven here: the real-server lanes read one), under Node's
+// run frame (frameKept): a send outside a run would be refused by the session's own send.
 
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
@@ -86,8 +86,14 @@ function lengthDelimited(number: number, bytes: Uint8Array): Uint8Array {
   return Uint8Array.from([...out, ...bytes]);
 }
 
+/** A column of a table the server made: its name and its Deephaven type. */
+interface Column {
+  readonly name: string;
+  readonly type: string;
+}
+
 /** A schema message whose columns are `columns`, each with its `deephaven:type`, as the server writes one. */
-function schema(columns: readonly { readonly name: string; readonly type: string }[]): Uint8Array {
+function schema(columns: readonly Column[]): Uint8Array {
   const fields = columns.map((c) => new Field(c.name, c.type === 'java.lang.String' ? new Utf8() : new Int32(), true,
     new Map([['deephaven:type', c.type]])));
   const stream = tableToIPC(new Table(new Schema(fields)), 'stream');
@@ -100,13 +106,13 @@ function madeAt(op: number): Uint8Array {
   return Uint8Array.from([...lengthDelimited(1, reference), 0x10, 0x01]);
 }
 
-/** One `ExportedTableCreationResponse`: the export `id` made, with `columns`. */
-function made(id: number, columns: readonly { readonly name: string; readonly type: string }[]): Uint8Array {
+/** One `ExportedTableCreationResponse`: the export `id` made, its columns in the schema `header`. */
+function made(id: number, header: Uint8Array): Uint8Array {
   const ticket = new Uint8Array(5);
   ticket[0] = 0x65;
   new DataView(ticket.buffer).setInt32(1, id, true);
   const reference = lengthDelimited(1, lengthDelimited(1, ticket));
-  return Uint8Array.from([...lengthDelimited(1, reference), 0x10, 0x01, ...lengthDelimited(4, schema(columns))]);
+  return Uint8Array.from([...lengthDelimited(1, reference), 0x10, 0x01, ...lengthDelimited(4, header)]);
 }
 
 /** A gRPC-web answer: each message framed, then the status trailer. */
@@ -132,8 +138,14 @@ function unframed(body: Uint8Array): Uint8Array {
 
 /** A stand-in server: each request kept by its method; a batch answered as the server answers one, once for every
  *  operation -- an exported one naming its export, as `held` says the server holds each store's column (its
- *  declaration, unless told otherwise), any other naming its place; a read of rows answered with the recorded rows. */
-function server(step: () => StatementRequest, held: (name: string, type: string) => string = (_n, t) => t) {
+ *  declaration, unless told otherwise), in the schema header `header` writes (the server's, unless told otherwise), any
+ *  other naming its place; a read of rows answered with the recorded rows. */
+function server(step: () => StatementRequest, told: {
+  readonly held?: (name: string, type: string) => string;
+  readonly header?: (columns: readonly Column[]) => Uint8Array;
+} = {}) {
+  const held = told.held ?? ((_n: string, t: string) => t);
+  const header = told.header ?? schema;
   const sent: { readonly method: string; readonly message: Uint8Array }[] = [];
   const fetcher = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = String(input);
@@ -147,8 +159,8 @@ function server(step: () => StatementRequest, held: (name: string, type: string)
     const byOp = new Map(s.exports.map((e, i) => [e.op, { e, id: ids[i]! }]));
     return answer(Array.from({ length: s.answers }, (_x, op) => {
       const x = byOp.get(op);
-      return x === undefined ? madeAt(op) : made(x.id, x.e.declared?.columns.map((c) => ({ name: c.name,
-        type: held(c.column, c.type) })) ?? []);
+      return x === undefined ? madeAt(op) : made(x.id, header(x.e.declared?.columns.map((c) => ({ name: c.name,
+        type: held(c.column, c.type) })) ?? []));
     }));
   }) as typeof fetch;
   return { sent, fetcher };
@@ -217,13 +229,29 @@ describe('what a Deephaven session sends is the plan\'s', () => {
 
   it('refuses a store\'s table the server holds otherwise than its store declares, by name (DH16)', async () => {
     // an int where lite reads a store's whole number as a long (D14, ruled 2026-12-11): refused by name
-    const { fetcher } = server(() => step, (name, type) => (name === 'id' ? 'int' : type));
+    const { fetcher } = server(() => step, { held: (name, type) => (name === 'id' ? 'int' : type) });
     const session = await DeephavenSession.open({ url: 'https://dh', signIn: { type: 'psk', token: 'k' } },
       { fetch: fetcher, refreshMs: 1e9 });
     await assert.rejects(session.keepAlive({ request: carried }), (e: unknown) => e instanceof DeephavenMismatch
       && /the server's table trades is not what its store declares: id is held as int; its store declares INTEGER \(long on Deephaven\)/
         .test(e.message));
     await session.close();
+  });
+
+  it('lets every export of a batch go, by the driver\'s own release, when its answer cannot be read', async () => {
+    // each made table's schema header cut inside its message, which lite's reader refuses by name
+    const { sent, fetcher } = server(() => step, { header: (columns) => schema(columns).subarray(0, -8) });
+    const session = await DeephavenSession.open({ url: 'https://dh', signIn: { type: 'psk', token: 'k' } },
+      { fetch: fetcher, refreshMs: 1e9 });
+    try {
+      await assert.rejects(session.keepAlive({ request: carried }), (e: unknown) => e instanceof Error
+        && e.message === "a Deephaven table's schema ends inside its message");
+      // every export the batch made, its result's too: none left on the server for a table the session does not hold
+      const ids = step.exports.map((_e, i) => i + 1);
+      assert.deepEqual(sent.filter((r) => r.method === RELEASE).map((r) => r.message), ids.map(releaseOf));
+    } finally {
+      await session.close();
+    }
   });
 
   it('refuses a plan whose statement carries no request, and sends nothing: never the text in its place', async () => {
