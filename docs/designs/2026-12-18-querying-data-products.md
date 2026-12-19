@@ -123,10 +123,13 @@ read). A product names no runtimes, as upstream's names none, so their fields st
    that legend-studio could not read back); or the runtime of a deployment that deploys the product (every project that
    queries one would need a deployment). **Answered** 2026-12-19, "Dataproducts yes", to the first: the product
    declares no runtimes (their fields stay refused by name, as today); opening a model group or an access point offers
-   the project's runtimes that can serve it (every store the group's mapping or the access point's function reads bound
-   by one of the runtime's connections), the project's own before its dependencies', the first by default and the
+   the project's runtimes that can serve it, the project's own before its dependencies', the first by default and the
    others in Run on. Its downside, as put to the user: the model's author cannot choose which runtime opens first; the
-   reader switches in Run on.
+   reader switches in Run on. Which runtimes "can serve it" is lite's reading, since upstream keeps the project's
+   Lakehouse runtimes (`LakehouseBaseRuntime`), a kind lite has not: a runtime one of whose connections binds each store
+   the group's mapping or the access point's function reads; where none can, opening it is refused by name, naming the
+   stores (upstream makes a Lakehouse runtime of its own, `withAdhocRuntime`, which lite cannot). The second pull
+   request records both in the data product's register row.
 
 ## Tier and landing
 

@@ -108,7 +108,7 @@ independent audit; all of them merge with phase 3's two, after phases 1 and 2.
    a server. Not as the model is typed: lite's compiler has errors and no warnings, and a channel for them would be a
    design of its own. Not in lite's own server's log either, as first proposed: lite's server plans no deployment to
    Deephaven (the planner's `deephaven` request does, in the page and in the libraries, and the install sends its plan),
-   so the install's notice stands at that moment (the user, 2026-12-19, asked: "License warning that's fine").
+   so the install's notice stands at that moment (the user, 2026-12-19, answered: "License warning that's fine").
 2. **The old risk demo's tests move with phase 5**, not phase 4 (phase 3's question 2 recommended phase 4): they test
    the shared base, which phase 5 builds. Recommended: yes. **Answered**, the user, 2026-12-19: "1-4 yes", with phase
    5's design taking the two moves no test had (a change on the server through the market's feed, and a market of
