@@ -2648,7 +2648,7 @@ node_test(
 # :install_browser). Several need a live engine as well (the script says which) and are tools only.
 _HARNESS_HELPERS = [
     # the trading desk's tabs' checks: the desk in the tab's (verify-live-desk), and a Deephaven server's desk's
-    # (deephaven_desk_test, on main since 2026-12-18: phase 4's fourth unit of
+    # (deephaven_desk_test, on main from phase 4's fourth unit of
     # docs/designs/2026-12-18-deephaven-landing-phase-4.md)
     "demo/desk-tabs.mjs",
     "demo/engine-cases.mjs",
@@ -3371,13 +3371,13 @@ browser_test(
     wasm = True,
 )
 
-# THE TICK BENCHMARK (bench/deephaven/README.md, 2026-10-23; on main since 2026-12-18, phase 4's fourth unit of
+# THE TICK BENCHMARK (bench/deephaven/README.md, 2026-10-23; on main from phase 4's fourth unit of
 # docs/designs/2026-12-18-deephaven-landing-phase-4.md): how fast a tick on a Deephaven server reaches a page, by
 # transport -- Deephaven's own JS library's viewport and full subscriptions and setViewport, loaded from the test's
 # server (the baseline they replaced, fetching each changed result again, is in its README) -- over a small and a big
-# world, a quiet feed and a storm, the server's cycle from 100 ms to 20. The test's Deephaven above (:deephaven_fixture),
-# the benchmark's world its application (the Deephaven branch's own copy of the fixture for it is not ported). Manual:
-# `bazel test //datacube:deephaven_tick_bench --test_output=streamed`.
+# world, a quiet feed and a storm, the server's cycle from 100 ms to 20. The test's Deephaven above
+# (:deephaven_fixture), the benchmark's world its application (the Deephaven branch's own copy of the fixture for it is
+# not ported). Manual: `bazel test //datacube:deephaven_tick_bench --test_output=streamed`.
 browser_test(
     name = "deephaven_tick_bench",
     size = "large",
@@ -3453,7 +3453,7 @@ build_test(
         ":verify_app",
         # the trading desk in DataCube's own page on a Deephaven server, by hand (bazel run //datacube:deephaven_desk,
         # 2026-10-25): the one Deephaven demo since 2026-10-26 (the user: "why we need 3 different demos instead of
-        # single one in real datacube"); on main since 2026-12-18, phase 4's fourth unit
+        # single one in real datacube"); on main from phase 4's fourth unit
         ":deephaven_desk",
     ],
 )

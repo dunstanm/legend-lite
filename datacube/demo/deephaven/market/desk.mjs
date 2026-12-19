@@ -34,11 +34,11 @@ import { startDeskOnDeephaven } from './on-deephaven.ts';
 // THE HEAP A SHOW NEEDS (docs/DEEPHAVEN_START_HERE.md on the Deephaven branch, the desk under load, 1 and 8; measured on
 // a Mac 2026-10-27/28): the server keeps a row of every trade, about 39 MB a minute at the world's defaults, and its
 // collector slows once the live heap nears two thirds of the heap, about 1 GB of it the world's own -- the 4g this tool
-// had lasted ~40 minutes, 12g hours. Half the machine's memory, 4g to 16g, unless DESK_HEAP says; said at start with the
-// show it buys. Measured when the world ran inside the server; it has run behind lite's Kafka door since 2026-11-15, and
-// the show was not measured again, so the minutes said are that measurement's. (On main since 2026-12-18, phase 4's
-// fourth unit: the Deephaven branch lost these lines when the world moved out of the server, and the tool named a heap it
-// no longer had.)
+// had lasted ~40 minutes, 12g hours. Half the machine's memory, 4g to 16g, unless DESK_HEAP says; said at start with
+// the show it buys. Measured when the world ran inside the server; it has run behind lite's Kafka door since
+// 2026-11-15, and the show was not measured again, so the minutes said are that measurement's. (On main from phase 4's
+// fourth unit: the Deephaven branch lost these lines when the world moved out of the server, and the tool named a heap
+// it no longer had.)
 const heap = process.env.DESK_HEAP ?? `${Math.max(4, Math.min(16, Math.floor(totalmem() / 2 ** 31)))}g`;
 const heapGb = ((m) => (m === null ? null : Number(m[1]) / (/[mM]/.test(m[2]) ? 1024 : 1)))(/^(\d+)([gGmM])$/.exec(heap));
 const showMinutes = heapGb === null ? null : Math.max(0, Math.round((heapGb * 2 / 3 - 1) * 1024 / 39));
