@@ -76,8 +76,10 @@ WHOLE_LANES = {"warehouse": False, "deephaven": False}
 # toolchain and for the machine that runs the test (Bazel's target configuration). The test makes its cases itself:
 # a build step's tool is built for the machine that runs the build (the exec configuration), a second build of core
 # the product job does not make, which the job would compile itself on every change to core (phase 2's follow-up,
-# 2026-12-19, by `bazel cquery`). So placed, it ended 62 s before the run's last job (the PR's run of f710e70397,
-# 2026-12-19): the user, 2026-12-18, "17 we need to get it in to PR CI without increasing wall time"
+# 2026-12-19, by `bazel cquery`). The test's own code (that tool, the test libraries under it) the job builds where
+# the cache has none, as every lane builds its tests' code. So placed, it ended 62 s before the run's last job (the
+# PR's run of f710e70397, 2026-12-19): the user, 2026-12-18, "17 we need to get it in to PR CI without increasing wall
+# time"
 WHOLE_LANE_WAITS = {"deephaven": ("product",)}
 # A WHOLE LANE'S PARTS (CI where Bazel judges, PR 6, 2026-12-11; the user, 2026-12-11: "Let's do the PR to bring PR
 # under 10 min"): lane -> {a job's key: the packages whose tests it runs}, each a job of its own beside the lane's,

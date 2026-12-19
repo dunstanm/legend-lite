@@ -2941,8 +2941,8 @@ browser_test(
         "CORPUS_FIXTURE": "$(rlocationpath :deephaven_corpus_fixture_executable)",
         "CORPUS_APP": "$(rlocationpath test/deephaven/corpus/corpus.app)",
         "CORPUS_PAGE": "$(rlocationpath :deephaven_corpus_page)",
-        # the cases' tool and their judge, one binary
-        "JUDGE": "$(rlocationpath //compatibility/test-runner:stress_deephaven)",
+        # the stress suites' tool: the cases at the test's start, their judge at its end
+        "TOOL": "$(rlocationpath //compatibility/test-runner:stress_deephaven)",
     },
 )
 

@@ -15,6 +15,7 @@ import '../../../tools/browser/pinned-chromium.mjs';
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, createReadStream, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { runfileFromEnv } from '../../../tools/js/runfiles.mts';
@@ -116,7 +117,7 @@ const pass = async (name, cases, tables, out) => {
     }
     console.log(`     ${name}: ${sent.sent} plans sent in ${((Date.now() - started) / 1000).toFixed(0)} s: ${sent.answered} answered, ${sent.refused} refused by the server`);
     // THE JUDGE: the stress suites' own, over each answer
-    const judged = spawnSync(runfileFromEnv('JUDGE'), ['judge', cases, results, out], { encoding: 'utf8', maxBuffer: 1 << 26 });
+    const judged = spawnSync(runfileFromEnv('TOOL'), ['judge', cases, results, out], { encoding: 'utf8', maxBuffer: 1 << 26 });
     process.stdout.write(judged.stdout);
     process.stderr.write(judged.stderr);
     if (judged.status !== 0) {
@@ -135,14 +136,14 @@ const pass = async (name, cases, tables, out) => {
  * THE CASES, made by the test, not by a build step (phase 2's follow-up, 2026-12-19): a build step's tool is built for
  * the machine that runs the build (Bazel's exec configuration), a second build of core and all below it that the
  * product job, the one this lane's CI job waits for, does not make; the judge's own binary, run here, is built on core
- * as the product job builds it. Into the test's scratch folder, not its outputs: cases.json is about 100 MB. Answers
- * the folder, or null where the tool failed (said).
+ * as the product job builds it. Into the test's scratch folder (outside Bazel, the system's), never its outputs:
+ * cases.json is about 100 MB. Answers the folder, or null where the tool failed (said).
  */
 const made = () => {
-  const folder = join(process.env.TEST_TMPDIR ?? outputs, 'cases');
+  const folder = join(process.env.TEST_TMPDIR ?? tmpdir(), 'corpus-cases');
   mkdirSync(folder, { recursive: true });
   const started = Date.now();
-  const tool = spawnSync(runfileFromEnv('JUDGE'), ['cases', folder], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  const tool = spawnSync(runfileFromEnv('TOOL'), ['cases', folder], { encoding: 'utf8', maxBuffer: 1 << 26 });
   process.stdout.write(tool.stdout);
   process.stderr.write(tool.stderr);
   if (tool.status !== 0) {
