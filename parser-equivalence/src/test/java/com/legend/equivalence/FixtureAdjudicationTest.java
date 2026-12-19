@@ -184,7 +184,19 @@ class FixtureAdjudicationTest {
                                 // INTERNAL error (IllegalStateException),
                                 // not a parse error — printed above as
                                 // [lite-internal]; a real defect to fix
+                                // (fixed 2026-12-19: the door raises the
+                                // engine's compile error, a ModelException
+                                // of CompileKind.ASSOCIATION_PROPERTIES;
+                                // still no parse error, so still printed
+                                // there, and still refused a phase before
+                                // the engine refuses it)
                     "ElementParserTest.java", 4,
+                    // 2026-12-19 (the crash fixes after compile parity, REVIEWED against the pin): the test of that
+                    // compile error, an association of one property and one of three, each of which the engine's
+                    // parser reads and its compiler refuses ("Expected 2 properties for an association",
+                    // AssociationCompilerExtension.java:74); lite's door refuses them in the same words, as
+                    // ElementParserTest's two are
+                    "ReferenceIntegrityTest.java", 2,
                     // 2026-10-21 (REVIEWED, the reference checks): the text door's test of a record the model cannot
                     // represent -- an Operation union naming no member set, which the engine's parser reads and its
                     // compiler makes an empty union of (ClassMappingSecondPassBuilder.java:89-100); lite's door

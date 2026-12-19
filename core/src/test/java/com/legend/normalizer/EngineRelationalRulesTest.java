@@ -9,6 +9,8 @@ import com.legend.error.ModelException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -311,6 +313,26 @@ class EngineRelationalRulesTest {
     // ---- a milestoned class's property, named by its edge point (the real engine, 2026-12-19)
 
     /** {@link #FIRM} with the firm milestoned: legend-pure generates {@code firmAllVersions} beside {@code firm}. */
+    @Test
+    @DisplayName("a mapped class that writes Any as its supertype compiles, as legend-engine compiles it")
+    void aMappedClassThatExtendsAnyCompiles() {
+        // legend-engine, run on each: compiles. Lite failed inside ("class unresolved on a hierarchy walk"), a 500
+        // at its routes: on the class's own set, on a subclass's, and with Any beside another supertype
+        for (String any : List.of("meta::pure::metamodel::type::Any", "Any")) {
+            String person = with(FIRM, "model::Person\n{", "model::Person extends " + any + "\n{");
+            assertNotNull(Compiler.compileModel(person), any);
+            assertNotNull(Compiler.compileModel(with(person, "::LegalEntity\n{\n  legalName",
+                    "::LegalEntity extends " + any + "\n{\n  legalName")), any);
+            assertNotNull(Compiler.compileModel(with(FIRM, "model::Firm extends model::LegalEntity\n{",
+                    "model::Firm extends model::LegalEntity, " + any + "\n{")), any);
+            // and where a line asks whether a class is milestoned (an edge point's name), its hierarchy walked
+            String line = "        firm : [model::relational::tests::dbInc]@Firm_Person";
+            assertNotNull(Compiler.compileModel(with(MILESTONED_END, "::LegalEntity\n{\n  legalName",
+                    "::LegalEntity extends " + any + "\n{\n  legalName", line,
+                    line.replace("firm :", "firmAllVersions :"))), any);
+        }
+    }
+
     private static final String MILESTONED_END = with(FIRM, "model::Firm extends model::LegalEntity",
             "<<temporal.businesstemporal>> model::Firm extends model::LegalEntity",
             "  Table firmTable (ID INT PRIMARY KEY, LEGALNAME VARCHAR(200))",

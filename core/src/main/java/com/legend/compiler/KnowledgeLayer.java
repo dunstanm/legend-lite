@@ -111,6 +111,15 @@ public final class KnowledgeLayer {
         return out;
     }
 
+    /** {@link #superClassFqns} as a hierarchy walk climbs them: without {@code Any}, the top every class has
+     *  whether it writes it or not ({@code Class A extends Any} is {@code Class A}) and no class of a model, so
+     *  nothing a loud walk can ask the index for (2026-12-19: a mapped class that wrote it failed the walk). */
+    private static List<String> superClassesBelowAny(ClassDefinition cd) {
+        List<String> out = superClassFqns(cd);
+        out.removeIf(com.legend.compiler.element.type.PlatformTypes.ANY::equals);
+        return out;
+    }
+
     /** Whether {@code child} is {@code parent} or a (transitive) declared
      * subclass of it. An unknown class is nobody's subtype (the miss is
      * the answer: metamodel and protocol class names are not user
@@ -162,9 +171,9 @@ public final class KnowledgeLayer {
             if (cur.equals(cls)) {
                 // the starting class may be a name the index does not know
                 // (a metamodel probe): it contributes itself and nothing above
-                hierarchyClass(cur).ifPresent(cd -> work.addAll(superClassFqns(cd)));
+                hierarchyClass(cur).ifPresent(cd -> work.addAll(superClassesBelowAny(cd)));
             } else {
-                work.addAll(superClassFqns(superClass(cur)));
+                work.addAll(superClassesBelowAny(superClass(cur)));
             }
         }
         return out;
@@ -226,7 +235,7 @@ public final class KnowledgeLayer {
             }
             ClassDefinition cd = superClass(cur);
             out.add(cd);
-            work.addAll(superClassFqns(cd));
+            work.addAll(superClassesBelowAny(cd));
         }
         return out;
     }
@@ -252,7 +261,7 @@ public final class KnowledgeLayer {
             return List.of(cd);
         }
         List<ClassDefinition> supers = new ArrayList<>();
-        for (String sup : superClassFqns(cd)) {
+        for (String sup : superClassesBelowAny(cd)) {
             supers.add(superClass(sup));
         }
         List<java.util.ArrayDeque<ClassDefinition>> lists = new ArrayList<>();

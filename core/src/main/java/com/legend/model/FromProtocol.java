@@ -82,10 +82,12 @@ public final class FromProtocol {
             // engine PARSES a wrong-arity association and refuses at
             // COMPILE with this text; lite's parse-time transform is the
             // corresponding seam (it used to crash on ends.get(1) —
-            // inverse-parity sweep 2026-08-11, 2 corpus rows)
-            throw new IllegalStateException(
-                    "Expected 2 properties for an association '"
-                            + a.qualifiedName() + "'");
+            // inverse-parity sweep 2026-08-11, 2 corpus rows). A compile
+            // error since 2026-12-19: as an IllegalStateException it left
+            // legend-engine's routes as a 500 (compile parity's two rows)
+            throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                    com.legend.error.CompileKind.ASSOCIATION_PROPERTIES, java.util.List.of(a.qualifiedName()),
+                    a.qualifiedName());
         }
         return new AssociationDefinition(a.qualifiedName(), ends.get(0), ends.get(1),
                 a.derivedProperties(), stereotypes(a.stereotypes()), taggedValues(a.taggedValues()));

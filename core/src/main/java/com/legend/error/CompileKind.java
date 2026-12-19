@@ -28,6 +28,10 @@ public enum CompileKind implements ErrorCode {
      *  "Inconsistent database definitions for the mapping of class"). */
     MAIN_TABLE_DATABASES_INCONSISTENT("Can't find the main table for class '%1$s'. Inconsistent database definitions"
             + " for the mapping", Raised.COMPILING),
+    /** An association declaring another number of properties than two: the association's path (legend-engine's
+     *  AssociationCompilerExtension, its first pass; raised where the element is read into the model, which holds an
+     *  association as its two ends). */
+    ASSOCIATION_PROPERTIES("Expected 2 properties for an association '%1$s'", Raised.COMPILING),
     /** A class extending a type that is not a class: the class's name, the supertype. */
     INVALID_SUPERTYPE("Invalid supertype: '%1$s' cannot extend '%2$s' as it is not a class.", Raised.COMPILING),
     /** A generic type given another number of arguments than it declares: the arguments' kind (type, multiplicity),

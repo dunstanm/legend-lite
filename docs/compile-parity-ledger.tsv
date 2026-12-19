@@ -47,8 +47,6 @@ engine-fixture#4e43d0d46ea2	turned-away	TestDomainCompilationFromGrammar#testCom
 engine-fixture#c73624934f4c	turned-away	TestDomainCompilationFromGrammar#testDuplicateClassPropertyWarning	compiles	S395
 engine-fixture#9377eaafa4d8	turned-away	TestDomainCompilationFromGrammar#testDuplicateEnumValueWarning	compiles	S395
 engine-fixture#e1f1e3091af3	missing-check	TestDomainCompilationFromGrammar#testElementDefinitionWithoutPackage	COMPILATION error at [1:1-3:1]: Element package is required
-engine-fixture#2096e8ee9f51	crash	TestDomainCompilationFromGrammar#testFaultyAssociation	COMPILATION error at [1:1-4:1]: Expected 2 properties for an association 'test::FaultyAssociation'
-engine-fixture#5e9071c30059	crash	TestDomainCompilationFromGrammar#testFaultyAssociation	COMPILATION error at [1:1-6:1]: Expected 2 properties for an association 'test::FaultyAssociation'
 engine-fixture#2b2443a6c3c0	turned-away	TestDomainCompilationFromGrammar#testFunctionWithExpressionInParameter	compiles
 engine-fixture#dc34f37749dc	turned-away	TestDomainCompilationFromGrammar#testGraphFetchTreeWithQualifierCompilation	compiles
 engine-fixture#a9d115b700a8	turned-away	TestDomainCompilationFromGrammar#testGroupByTDS	compiles
