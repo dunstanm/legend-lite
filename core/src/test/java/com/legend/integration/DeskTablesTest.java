@@ -16,13 +16,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * THE DESK'S TABLES, AS THE TRADING STORE OFFERS THEM (docs/DESK_DATA_ROADMAP_2026_10_29.md A2): the twenty tables the
- * trading desk reads, each column's name, type, key and NOT NULL as {@code store::DB} reaches it, held to the snapshot
- * taken before their declarations moved from hand-written tables into ingests ({@code desk-tables.tsv}). A store that
- * declares them by ingests offers the same tables, or this fails naming the one that moved.
+ * trading desk reads, each column's name, type, key and NOT NULL as {@code store::DB} reaches it, held to a snapshot
+ * of that shape ({@code desk-tables.tsv}): the desk's tables as its ingests land them, each batch milestoned one with
+ * its three LAKE_ columns. It is not the shape {@code main}'s hand-written tables had before the ingests: they had no
+ * LAKE_ columns, nor a quote's sizes, an option's instrument or an order's trader and book, and three of the twenty
+ * were not there. A change to the ingests or to the tables they read that changes what the desk reads fails here,
+ * naming the table; a change that is meant takes a new snapshot, which this test writes beside its outputs.
  */
 class DeskTablesTest {
 
-    /** The tables the desk reads (datacube/demo/market-sim/tables.ts MARKET_TABLES, the world's own aside). */
+    /** The tables the desk reads: the twenty datasets of the nine ingests in 29-desk-sources.pure. */
     static final List<String> TABLES = List.of("EXCHANGE", "SECTOR", "INSTRUMENT", "EQUITY", "MARKET_QUOTE",
             "MARKET_TRADE", "NEWS_STORY", "BUSINESS_UNIT", "TRADER", "BOOK", "DESK", "OPTION", "POSITION", "RISK_LIMIT",
             "COUNTERPARTY", "TRADE_ORDER", "EXECUTION", "ORDER_ROUTE", "FX_RATE", "RFQ");
