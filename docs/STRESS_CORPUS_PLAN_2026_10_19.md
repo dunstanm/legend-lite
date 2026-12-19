@@ -97,8 +97,9 @@ where its static resolution can't see the reach.
    legend-engine does not have, is not run there: `quarantine.LITE_ONLY` names it with the register row that records
    the difference, and `run.py` reports it NOT RUN, as it does a hang. It needs no reproduction and no finding, since
    it records no defect of legend-engine's, and its expected answer is checked by lite's suites alone. The one entry is
-   `TF_TapeEma`, which calls `ema` (register row `ema-moving-average`). The user has not ruled this exemption as such:
-   it is before them (`docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md` §6b).
+   `TF_TapeEma`, which calls `ema` (register row `ema-moving-average`). Ruled by the user, 2026-12-19, asked whether
+   it means the service works only in lite: "That's fine" (told that legend-engine has no `ema`, so only lite's suites
+   check its answer; `docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md` §6b).
 4. **A new service expects rows.** An empty or hollow expected result is allowed only in a declared emptiness family:
    empty subtypes, `isEmpty` ends, dates before the first version, and filters built to exclude everything. From
    Phase 2 on, a `build.py` check enforces this.

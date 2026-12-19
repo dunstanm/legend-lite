@@ -1,7 +1,9 @@
 # Querying a data product: its model access group and its access points, from a query, Query and DataCube (2026-12-18)
 
 **Signed off:** the user, 2026-12-19: "2 - A yes", to this page as put, with its one question answered as recommended
-("the product lists its runtimes, as legend-studio's products do": below). What it rests on: the user, 2026-12-18,
+("the product lists its runtimes, as legend-studio's products do"). That answer rested on an upstream fact this page
+had wrong: legend-studio's products list no runtimes. Put to the user again the same day with the fact corrected:
+"Dataproducts yes", to following legend-studio (below, "Answered by the user"). What it rests on: the user, 2026-12-18,
 asked whether the consumer side of data products needs fixing too, and given the recommendation (a design now, built
 as a unit of its own right after phase 1 of `docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md` lands): "Data product yes".
 Phase 1 landed on 2026-12-19 (its last unit, the market demo, #345).
@@ -32,15 +34,29 @@ The deployment design ordered it after the Deephaven line ("Data products served
   `legend-engine-application-query/src/main/java/org/finos/legend/engine/application/query/model/`, its
   `QueryExecutionContext.java` (`@JsonSubTypes`), `QueryDataProductExecutionContext.java` (`dataProductPath`) and the
   three `DataProduct*ExecutionContext.java`; none of its 156 grammars (`*.g4`) names a data product or an access point.
-- **legend-studio**, read for `docs/DEEPHAVEN_TABLES_AND_SOURCES_2026_10_29.md` (Appendix A, at `18a8f8f`) and
-  `query/docs/UPSTREAM_QUERY_CENSUS.md` (§3.4 and §4, at `8dc8e4ce`): the Query app opens a product three ways. **Model
-  access**: a model access group's mapping with a runtime (the group's compatible runtimes and its default; for a group
-  with none, a Lakehouse runtime the app makes). **Lakehouse access**: an access point read as a relation,
-  `#P{product.accessPoint}#` (the value specification's accessor kinds `>`, `I`, `P`, `SQL`). **Native**: an execution
-  key naming a mapping and a runtime. How an access point is served on its target is not public.
-- **Recorded twice, differently**: a model access query is written `->with(product)->from(runtime)` (`18a8f8f`,
-  `attachWithFromQuery`) or `->from(dataProduct, runtime)` (`8dc8e4ce`). The build reads legend-studio again, at a
-  commit its pull request names, and writes what upstream writes.
+- **legend-studio**, read at `d0dd7ee` (2026-12-17): `packages/legend-graph`'s data product protocol
+  (`V1_DataProduct.ts`, `V1_DataProductSerializationHelper.ts`, `V1_RelationStoreAccessor.ts`) and
+  `packages/legend-query-builder`'s `DataProductQueryBuilderState.ts`. The Query app opens a product three ways.
+  **Model access**: a model access group's mapping with a runtime the app offers, not one the product names. A model
+  access group (`V1_ModelAccessPointGroup`) holds its mapping, featured elements, diagrams and secure views, and no
+  runtime: `V1_DataProductRuntimeInfo` (an id, a description, a runtime) is declared and held by no field, as the
+  deployment design found at `9775e72` (§15.3: "a model group carries no runtimes"). The runtimes the app offers a
+  group are the project's own Lakehouse runtimes, then its dependencies' (`GraphManagerState.usableRuntimes`, kept to
+  `LakehouseBaseRuntime`), the first chosen and a picker shown when there are more, or a Lakehouse runtime the app
+  makes (`withAdhocRuntime`); an access point is offered the same list. **Lakehouse access**: an access point read as
+  a relation, `#P{product.accessPoint}#` (the value specification's accessor kinds `>`, `I`, `P`, `SQL`), in the
+  protocol a class instance of type `P` holding `path` (the product's full name, then the access point's id) and
+  `parameters` (`V1_DataProductAccessor`). **Native**: an execution key naming a mapping and a runtime. How an access
+  point is served on its target is not public. This page first read these from
+  `docs/DEEPHAVEN_TABLES_AND_SOURCES_2026_10_29.md` (Appendix A, at `18a8f8f`) and
+  `query/docs/UPSTREAM_QUERY_CENSUS.md` (§3.4 and §4, at `8dc8e4ce`), and said the group carries compatible runtimes
+  and a default: corrected 2026-12-19, before any of it was built.
+- **How a query on a product is written**, at `d0dd7ee`: a model access query `->with(product)->from(runtime)`
+  (`attachWithFromQuery`), an access point's `#P{product.accessPoint}#->...->from(runtime)`
+  (`attachRuntimeFromQuery`; legend-cube's own test writes
+  `#P{sales::products::OrdersProduct.daily_orders}#->limit(11)->from(cube::dataProduct::Runtime)`). The census at
+  `8dc8e4ce` had recorded `->from(dataProduct, runtime)`. The second pull request writes what upstream writes, at the
+  commit it names.
 
 ## The approach
 
@@ -62,20 +78,20 @@ and the provider context `main` already resolves.
    target, an access point is served wherever its product is deployed): a tab's DuckDB lands what its deployment lands;
    a Deephaven server is checked when a desk first connects to it, every table missing named before any query runs (the
    register's `check-on-connect`); on any other database a read of a table nobody landed fails as a query of that table
-   fails today, naming it. A model group's runtimes (answered below) govern opening the group, not an access point's
-   read: upstream lists them on the model group alone.
+   fails today, naming it. Which runtime a query runs on is chosen when the group or the access point is opened
+   (answered below): the product names none, as upstream's names none.
 2. **A model access group opened directly**: a context like a data space's mapping-provider context, the group's
    mapping and a runtime (answered below).
 3. **Query, DataCube and the query store.** The query store reads the two contexts by upstream's names and fields and
    resolves them as it resolves a data space's provider context. Query's and DataCube's pickers list a project's data
    products beside its data spaces: a model group opens as a context (classes, then a query), an access point as a
-   grid's source (`#P{...}#`).
+   grid's source (`#P{...}#`), each offered the project's runtimes that can serve it (answered below).
 4. **The market demo shows it**: `desk::Desk` (`datacube/demo/deephaven/market/market.pure`, phase 1) gains access
    points over the desk's tables, opened as grids in the tab.
 
 Each lite choice that upstream does not show is a register row: the data product's row
 (`docs/register/data-product-shape.md`) is amended for the accessor (legend-studio's, which the pinned engine does not
-read) and the runtimes' text.
+read). A product names no runtimes, as upstream's names none, so their fields stay refused by name, as today.
 
 ## What it will not do
 
@@ -99,19 +115,23 @@ read) and the runtimes' text.
 
 ## Answered by the user
 
-1. **Where a model group's runtime comes from when it is opened directly** (answered 2026-12-19: "2 - A yes", the
-   recommendation). Upstream's group carries `compatibleRuntimes` and a `defaultRuntime` (legend-studio); lite refuses
-   both by name today (the data product's register row). Recommended: carry them, the default used when a group is
-   opened and the others offered by Run on, as a data space's contexts are (the deployment design's §7 planned the
-   check: "an environment's runtime must be one of the product's compatible runtimes"). Their JSON is upstream's
-   (`compatibleRuntimes`, `defaultRuntime`); their text is lite's spelling, since upstream shows them only as JSON
-   (`docs/DEEPHAVEN_TABLES_AND_SOURCES_2026_10_29.md` Appendix A.4 and §3a: "Legend's shape, lite's spelling"), recorded
-   in the data product's register row. The alternative, the runtime of a deployment that deploys the product, needs a
-   deployment in every project that queries one.
+1. **Where a model group's runtime comes from when it is opened directly.** First answered 2026-12-19, "2 - A yes", to
+   the recommendation then put: carry the group's `compatibleRuntimes` and `defaultRuntime`, "as legend-studio's
+   products do". legend-studio's products carry neither (above, read at `d0dd7ee`), so the answer's two halves
+   disagreed, and the question went back to the user the same day with the fact corrected and three choices: follow
+   legend-studio; carry runtimes of lite's own on the product (a new difference from upstream, with a register row,
+   that legend-studio could not read back); or the runtime of a deployment that deploys the product (every project that
+   queries one would need a deployment). **Answered** 2026-12-19, "Dataproducts yes", to the first: the product
+   declares no runtimes (their fields stay refused by name, as today); opening a model group or an access point offers
+   the project's runtimes that can serve it (every store the group's mapping or the access point's function reads bound
+   by one of the runtime's connections), the project's own before its dependencies', the first by default and the
+   others in Run on. Its downside, as put to the user: the model's author cannot choose which runtime opens first; the
+   reader switches in Run on.
 
 ## Tier and landing
 
 Tier 2 (`core/`'s parser and compiler; a register row amended), with the query store's and DataCube's TypeScript. Two
 pull requests off `main`, each audited and merged by the merge flow, now that phase 1 has landed: first the accessor
-and the model group's runtimes (core, with its tests and the register row), then Query, DataCube, the query store and
-the demo's access points.
+(core, with its tests and the register row), then Query, DataCube, the query store and the demo's access points, with
+the runtimes each opening offers (the answer above moved them there: the product names none, so the core has none to
+read).
