@@ -282,9 +282,11 @@ final class MappingReferences {
     }
 
     /**
-     * THE BUILD'S RULE of a line's shape, which both upstream compilers hold: an embedded mapping, or one otherwise
-     * a join, is on a property of a class, itself and each one inside it. Every other shape rule is legend-pure's
-     * alone ({@link #shapes}).
+     * THE BUILD'S RULES of an embedded mapping, which both upstream compilers hold: an embedded mapping, or one
+     * otherwise a join, is on a property of a class, itself and each one inside it; and every line inside it names
+     * a property that class declares or inherits, or the edge point of one whose class is milestoned
+     * ({@link #missingProperty}, {@link #edgePoint}). Every other shape rule is legend-pure's alone
+     * ({@link #shapes}).
      */
     static void embedded(PropertyMapping pm, TypeExpression.NameRef type, String owner, String mapping,
             ModelBuilder model) {
@@ -302,6 +304,19 @@ final class MappingReferences {
             throw refused(pm instanceof PropertyMapping.Embedded
                     ? embeddedNonClass(pm.propertyName(), owner, mapping)
                     : otherwiseNonClass(pm.propertyName(), mapping));
+        }
+        // every line inside names a property the embedded class declares or inherits (legend-engine's "Can't find
+        // property 'x' in [Person, Any]"); until 2026-12-19 the line compiled on the upstream editions, and lite's
+        // own refused it where it typed the set (legend-engine's own compile tests, testFaultyRelationalMapping)
+        ClassDefinition embeddedClass = linesClass(type.name(), model);
+        if (embeddedClass != null) {
+            for (PropertyMapping line : inside) {
+                if (!(line instanceof PropertyMapping.LocalProperty)
+                        && model.knowledge().propertyType(embeddedClass, line.propertyName()) == null
+                        && !edgePoint(line.propertyName(), embeddedClass, model)) {
+                    throw missingProperty(line.propertyName(), embeddedClass, mapping, model);
+                }
+            }
         }
         embeddedEach(inside, type.name(), mapping, model);
     }
@@ -323,6 +338,81 @@ final class MappingReferences {
                 embedded(pm, type, owner, mapping, model);
             }
         }
+    }
+
+    /**
+     * THE BUILD'S RULE of a line's join chain, which legend-engine holds when it compiles the set and legend-pure's
+     * grammar holds by reading no join type there: a property's FIRST join is written with no join type
+     * ({@code employees: (INNER) @Firm_Person}). The chain of a join, of a column or expression reached through
+     * joins, of each join a function call's arguments navigate (never one inside another navigation's own
+     * expression), of an otherwise mapping's join, and of each line inside an embedded mapping, as
+     * {@code HelperRelationalBuilder.collectJoinTreeNodesFromPropertyMapping} walks them. Let through until
+     * 2026-12-19 (legend-engine's own compile tests, testInnerJoinReferenceInRelationalMapping).
+     */
+    static void firstJoinUntyped(PropertyMapping pm, String mapping) {
+        switch (pm) {
+            case PropertyMapping.Join j -> firstJoinUntyped(j.joins(), pm.propertyName(), mapping);
+            case PropertyMapping.JoinTerminalColumn j -> firstJoinUntyped(j.joins(), pm.propertyName(), mapping);
+            case PropertyMapping.Expression e -> firstJoinUntyped(e.expression(), pm.propertyName(), mapping);
+            case PropertyMapping.EnumeratedExpression e -> firstJoinUntyped(e.expression(), pm.propertyName(), mapping);
+            case PropertyMapping.Embedded e -> e.propertyMappings().forEach(in -> firstJoinUntyped(in, mapping));
+            case PropertyMapping.OtherwiseEmbedded o -> {
+                o.embedded().forEach(in -> firstJoinUntyped(in, mapping));
+                firstJoinUntyped(o.fallback(), mapping);
+            }
+            case PropertyMapping.LocalProperty l -> firstJoinUntyped(l.body(), mapping);
+            case PropertyMapping.Column ignored -> { }
+            case PropertyMapping.EnumeratedColumn ignored -> { }
+            case PropertyMapping.InlineEmbedded ignored -> { }
+        }
+    }
+
+    private static void firstJoinUntyped(RelationalOperation op, String property, String mapping) {
+        if (op instanceof RelationalOperation.JoinNavigation nav) {
+            firstJoinUntyped(nav.chain(), property, mapping);
+        } else {
+            for (RelationalOperation child : op.children()) {
+                firstJoinUntyped(child, property, mapping);
+            }
+        }
+    }
+
+    private static void firstJoinUntyped(List<JoinChainElement> chain, String property, String mapping) {
+        if (chain.get(0).joinType() != null) {
+            throw new ModelException(LegendCompileException.Phase.MAPPING, CompileKind.FIRST_JOIN_TYPED,
+                    List.of(property, mapping), mapping);
+        }
+    }
+
+    /** A mapping line naming a property its class neither declares nor inherits, in legend-engine's sentence: the
+     *  property, then the class and its supertypes by name in legend-pure's resolution order, then {@code Any}
+     *  ("Can't find property 'x' in [Firm, LegalEntity, Any]"). The one refusal of the rule, for a line of a set
+     *  ({@code MappingValidation.validatePmNames}) and a line inside an embedded mapping ({@link #embedded}). */
+    static ModelException missingProperty(String property, ClassDefinition cd, String mapping, ModelBuilder model) {
+        StringBuilder names = new StringBuilder();
+        for (ClassDefinition each : model.knowledge().resolutionOrder(cd.qualifiedName())) {
+            names.append(MappingNormalizer.simpleTypeName(each.qualifiedName())).append(", ");
+        }
+        return new ModelException(LegendCompileException.Phase.MODEL, CompileKind.MISSING_PROPERTY_IN_HIERARCHY,
+                List.of(property, names.append("Any").toString()), mapping);
+    }
+
+    /** Whether {@code name} is the edge point of a property of {@code cd} whose class is milestoned: legend-pure
+     *  generates {@code <property>AllVersions} for one, and a mapping line may name it as it may name the property
+     *  (legend-engine's {@code HelperModelBuilder.getPropertyOrResolvedEdgePointProperty}; run on the real engine,
+     *  2026-12-19). */
+    static boolean edgePoint(String name, ClassDefinition cd, ModelBuilder model) {
+        return name.endsWith(MilestoningFacts.EDGE_POINT)
+                && model.knowledge().propertyType(cd,
+                        name.substring(0, name.length() - MilestoningFacts.EDGE_POINT.length()))
+                        instanceof TypeExpression.NameRef type
+                && milestoned(type.name(), model);
+    }
+
+    /** Whether {@code fqn} is a class of the model that is milestoned ({@link MilestoningFacts#isTemporal}, which
+     *  is asked of classes alone: a property's type may be a primitive or an enumeration). */
+    private static boolean milestoned(String fqn, ModelBuilder model) {
+        return model.knowledge().hierarchyClass(fqn).isPresent() && MilestoningFacts.isTemporal(fqn, model);
     }
 
     /** {@link #shapes}'s rules for one property mapping, its property's declared type in hand. {@code seen}: the
@@ -1185,6 +1275,19 @@ final class MappingReferences {
         return false;
     }
 
+    /** Whether an association mapping's line names {@code end}: by its name, or by its edge point where the end's
+     *  class is milestoned ({@code firmAllVersions}), as legend-engine finds it
+     *  ({@code HelperRelationalBuilder.resolvePropertyForRelationalPropertyMapping}). */
+    private static boolean namesEnd(String line, AssociationDefinition.AssociationEndDefinition end,
+            ModelBuilder model) {
+        if (line.equals(end.propertyName())) {
+            return true;
+        }
+        String target = TypeExpression.rawClassName(end.targetClass());
+        return target != null && line.equals(end.propertyName() + MilestoningFacts.EDGE_POINT)
+                && milestoned(target, model);
+    }
+
     /** The predicate path's steps over the FIRST line (a multi-hop or routed line's joins are the injected ends',
      *  checked on the sets that receive them), stopping where it withholds the predicate. */
     private static void predicate(AssociationMapping.Relational rel, AssociationDefinition ad, ResolvedMapping md,
@@ -1192,6 +1295,17 @@ final class MappingReferences {
         String name = rel.associationName();
         if (rel.propertyMappings().isEmpty()) {
             throw refused(associationNoPropertyMappings(name, md.qualifiedName()));
+        }
+        // every line names an end of the association (legend-engine's "Can't find property 'x' in association";
+        // legend-pure: "The property 'x' is unknown in the Element"); let through until 2026-12-19, the line never
+        // read (legend-engine's own compile tests, testFaultyRelationalMapping)
+        for (AssociationPropertyMapping line : rel.propertyMappings()) {
+            String property = line.body().propertyName();
+            if (!namesEnd(property, ad.property1(), model) && !namesEnd(property, ad.property2(), model)) {
+                throw new ModelException(LegendCompileException.Phase.MAPPING,
+                        CompileKind.MISSING_ASSOCIATION_PROPERTY, List.of(property, ad.qualifiedName()),
+                        md.qualifiedName());
+            }
         }
         firstLine(rel, ad, md, model, name);
         // every line's joins are names the mapping writes, each bound to its join as legend-engine binds them ("Can't

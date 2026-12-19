@@ -385,7 +385,8 @@ fidelity pull request; `probes/engine-compile-tests/RESULTS.md`). The table belo
   mapping of a property the association lacks), `a5` (a property mapped in its association mapping and its class
   mapping), `a6` (an association property mapped to a column), `s4` (two sets and no root), `s6` (a main table written
   on a set that extends another), `s8` (two enumeration mappings with one id). *2026-12-19: `r5`, `s4` and `s8` are
-  closed (PR #372: the model's errors, on every edition); eleven remain of the fourteen.*
+  closed (PR #372: the model's errors, on every edition), and `a4` by the PR stacked on it; ten remain of the
+  fourteen.*
 
 ## 7. After the first audit of PR #336: 23 more shapes
 

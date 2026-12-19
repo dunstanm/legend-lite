@@ -910,20 +910,23 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   does not start at its table, a column its property's type cannot be read from, a formula of another type than its
   property, a function nothing defines.
 - **At legend-engine's routes (`pure/v1`, Studio's) lite compiles what legend-engine compiles:** each of those.
-  It differs in what it has not built yet: it compiles three shapes legend-engine refuses (an association mapping's
-  unknown property, a routed property's join that leaves its table, an embedded mapping's id used twice), and it
-  refuses two legend-engine compiles: an M2M set's filter that is not Boolean, and an association mapping's join
-  chain that does not start at its source set's table (legend-engine warns). (Six shapes until 2026-12-19: an
-  enumeration mapping of mixed source types, a class with several sets and not one root, and an enumeration mapping's
-  id used twice are refused now, on every door, as legend-engine refuses them; the first of the three in every stored
-  form, section 43.) Those are a relational mapping's shapes. Beyond them, legend-engine's own compile tests, run
-  through both on 2026-12-19, name more in each direction: 61 cases it refuses and lite compiled (twelve of them
-  closed since: rules of stores and runtimes, of the tests written inside a mapping, of an M2M mapping's types
-  among them), and 13 valid models lite turns away (the join chain above; a function, unit types and a Binding it
+  It differs in what it has not built yet: it compiles two shapes legend-engine refuses (a routed property's join
+  that leaves its table, an embedded mapping's id used twice), and it refuses two legend-engine compiles: an M2M
+  set's filter that is not Boolean, and an association mapping's join chain that does not start at its source set's
+  table (legend-engine warns). (Six shapes until 2026-12-19: an enumeration mapping of mixed source types, a class
+  with several sets and not one root, an enumeration mapping's id used twice and an association mapping's unknown
+  property are refused now, on every door, as legend-engine refuses them; the first of the four in every stored
+  form, section 43. So are a join type written on a property's first join, and a line inside an embedded mapping
+  naming a property its class does not have.) Those are a relational mapping's shapes. Beyond them, legend-engine's
+  own compile tests, run through both on 2026-12-19, name more in each direction: 61 cases it refuses and lite
+  compiled (fifteen of them closed since: rules of stores and runtimes, of the tests written inside a mapping, of
+  an M2M mapping's types among them), and 13 valid models lite turns away (the join chain above; a function, unit
+  types and a Binding it
   lacks; a view's column mapped twice, on which it fails; a view's filter from another database; a quoted table
-  name with dots). Probes written beside them found two more kinds of valid model lite turns away: an Operation
-  union that names another store's set, and a set that has the id of the one lite adds for a class a runtime binds
-  through a JSON connection. Both lists:
+  name with dots). Probes written beside them found three more kinds of valid model lite turns away: an Operation
+  union that names another store's set, a set that has the id of the one lite adds for a class a runtime binds
+  through a JSON connection, and a line of a set naming a milestoned class's property by the name legend-pure
+  generates for all its versions (`deskAllVersions`). Both lists:
   `docs/records/normalizer-on-demand-2026-12-16/probes/engine-compile-tests/RESULTS.md`.
 - **At lite's own doors (its API's `model/check`, the SDLC's compile) lite checks more:** legend-pure's structure
   rules (the first five of the list above, by the mapping's shape, naming the property or the join) and every

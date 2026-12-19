@@ -666,13 +666,16 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
      * working list of a mapping's sets, which is not the list the mapping writes (the reader skips a merge
      * Operation, another store's class mapping, a relational set that names no database), so what the index
      * counts is never what the sentence says: upstream's two rules are asked of the sets AS WRITTEN, the root count
-     * ({@link #classMappingRoots}) and then the ids ({@link #idWrittenTwice}), which is upstream's order of those
-     * two (a mapping broken in another way too may be refused by legend-engine for that first: it checks an
-     * enumeration mapping's source values before the ids, and this index is filled before the record's check
-     * runs). Two roots or an id twice among the sets the index holds are the same among the sets as written
-     * wherever a kept set's star is its written set's, which the text parser guarantees; {@code own}, the index's
-     * sentence from before 2026-12-19, is what is left where neither rule answers (a stored JSON whose
-     * AggregationAware set and its main mapping carry different stars).
+     * ({@link #classMappingRoots}) and then the ids ({@link #idWrittenTwice}).
+     *
+     * <p>That is upstream's order of those two rules alone. A mapping broken in another way too may be refused by
+     * legend-engine for that first: it checks an enumeration mapping's source values before the ids, and this
+     * index is filled before the record's check runs.
+     *
+     * <p>Two roots or an id twice among the sets the index holds are the same among the sets as written wherever a
+     * kept set's star is its written set's, which the text parser guarantees. {@code own}, the index's sentence
+     * from before 2026-12-19, is what is left where neither rule answers: a stored JSON whose AggregationAware set
+     * and its main mapping carry different stars.
      */
     private static com.legend.error.ModelException setsRefusal(LegacyMappingDefinition md, String own) {
         com.legend.error.ModelException roots = classMappingRoots(md);
