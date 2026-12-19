@@ -168,7 +168,8 @@ public sealed interface HostOperation {
      * table's next batch (its largest plus one: one batch a landing), {@code LAKE_OUT_ID} the open batch id. A last row
      * the {@code delete} indicator marks removes its key instead. {@code whole}: the source is the whole set (an
      * ingest's {@code Snapshot}), so a key it does not hold is removed too -- the table is what the source holds, every
-     * row of this batch. The database computes every value; the operation holds none. Each target column from the
+     * row of this batch (no ingest names both today: a delete indicator is a {@code Delta}'s; the statements are
+     * written for both). The database computes every value; the operation holds none. Each target column from the
      * source's column {@link Column#from}, the key's columns among them.
      */
     record Upsert(Name target, List<Column> columns, List<String> key, Source.Relation from, Milestones milestones,

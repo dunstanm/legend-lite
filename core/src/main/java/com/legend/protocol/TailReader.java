@@ -417,13 +417,16 @@ final class TailReader {
                 default -> throw w.unknown();
             }
         }
-        // what the text refuses, the JSON refuses too (parser.section.LakehouseSectionGrammar): a schedule is a pull's,
-        // a Snapshot; a dataset is declared once
+        // what the text refuses of an ingest's shape, the JSON refuses too (parser.section.LakehouseSectionGrammar): a
+        // schedule is a pull's, a Snapshot; an ingest declares a dataset, each once
         if (schedule != null && (readMode == null || !readMode.kind().equals("Snapshot"))) {
             throw Fields.refuse("an ingest's schedule on " + (readMode == null ? "no read mode" : "a " + readMode.kind()
                     + " read mode") + ": a pull's schedule runs a query for the whole set each time (Snapshot)");
         }
         List<Protocol.PIngestDataset> all = w.need(datasets, "datasets");
+        if (all.isEmpty()) {
+            throw Fields.refuse("an ingest that declares no dataset");
+        }
         java.util.Set<String> names = new java.util.HashSet<>();
         for (Protocol.PIngestDataset d : all) {
             if (!names.add(d.name())) {
