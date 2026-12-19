@@ -74,6 +74,20 @@ export interface PureV1Options {
  */
 export type Failure = (message: string, subject: Lambda | string) => Error;
 
+/**
+ * A grid's query, its base a `let` (DataCube writes one for every engine: datacube runner.ts letBased), spliced back
+ * into one expression -- [let base = V, R] as R, `$base` read as V but under a lambda naming its own `base` -- wherever
+ * this client sends a query (fromRuntime, lambdaRelationType): upstream's cube routes take one relation expression;
+ * lite's own planner keeps or splices a `let` itself. Any other query as it is.
+ */
+function letSpliced(query: Lambda): Lambda {
+  const [first, read] = query.body;
+  const base = query.body.length === 2 && first?._type === 'func' && first.function === 'letFunction'
+    && first.parameters[0]?._type === 'string' && first.parameters[0].value === 'base' ? first.parameters[1] : undefined;
+  return base === undefined ? query : { ...query, body: [rewrite(read!, (n) => (n._type === 'var' && n.name === 'base'
+    ? base : n._type === 'lambda' && n.parameters.some((p) => p.name === 'base') ? n : undefined))] };
+}
+
 /** E4's `renderStyle`: PRETTY across lines (upstream's default for a person), STANDARD on one. */
 export type PrintStyle = 'PRETTY' | 'STANDARD';
 
@@ -98,15 +112,9 @@ export class PureV1Planning {
    * over a mapping, `->from(mapping, runtime)`.
    */
   fromRuntime(query: Lambda): Lambda {
-    // a grid's query, its base a `let` (DataCube writes one for every engine: datacube runner.ts letBased), spliced back
-    // into one expression -- [let base = V, R] as R, `$base` read as V but under a lambda naming its own `base`:
-    // upstream's cube routes take one relation expression; lite's own planner keeps or splices a `let` itself
-    const [first, read] = query.body;
-    const based = query.body.length === 2 && first?._type === 'func' && first.function === 'letFunction'
-      && first.parameters[0]?._type === 'string' && first.parameters[0].value === 'base' ? first.parameters[1] : undefined;
-    const body = based === undefined ? query.body[0] : rewrite(read!, (n) => (n._type === 'var' && n.name === 'base' ? based
-      : n._type === 'lambda' && n.parameters.some((p) => p.name === 'base') ? n : undefined));
-    if ((based === undefined && query.body.length !== 1) || body === undefined || query.parameters.length > 0) {
+    const spliced = letSpliced(query);
+    const body = spliced.body[0];
+    if (spliced.body.length !== 1 || body === undefined || query.parameters.length > 0) {
       throw this.fail('a cube query is one relation expression with no parameters', query);
     }
     const { mapping, runtime } = this.#options;
@@ -129,7 +137,7 @@ export class PureV1Planning {
   /** E5 `compilation/lambdaRelationType`: the compiler's type of a query's result. */
   async lambdaRelationType(query: Lambda, signal?: AbortSignal): Promise<unknown> {
     return parseExact(await this.#post('/compilation/lambdaRelationType', {
-      lambda: query,
+      lambda: letSpliced(query),
       model: { _type: 'text', code: this.#options.model },
     }, query, signal, 'json'));
   }

@@ -192,25 +192,32 @@ const at = (snapshot: CubeSnapshot) => ({ snapshot, tree: TreeState.empty() });
 // upstream's cube routes take one relation expression, so the client sends the query with its `let` spliced back
 // (pure-v1-planning.ts fromRuntime), as the query would be sent written inline
 describe('a controller on pure/v1: its grid\'s base a `let`, sent as one expression', () => {
+  const snapshot: CubeSnapshot = { ...SNAPSHOT, source: { query: accessor('trades::DB', 'S', 'TRADES') }, rows: ['region'] };
+  const query = levelLambda(snapshot, { level: 1, parent: [] });
+  /** The body `run` sends the server, through the real client (its answer aside: only what is sent is read). */
+  const sent = async (run: (e: LegendEngineExecutor) => Promise<unknown>): Promise<string> => {
+    let body = '';
+    const fetch = (async (_url: string | URL, init?: RequestInit) => {
+      body = String(init?.body);
+      return new Response('{}', { status: 200 });
+    }) as unknown as typeof globalThis.fetch;
+    await run(new LegendEngineExecutor({ baseUrl: 'http://engine.invalid', model: '', runtime: 'trades::RT', fetch }))
+      .catch(() => undefined);
+    return body;
+  };
+
   it('a level\'s query reaches the server as one statement, the bytes of the same query written inline', async () => {
-    const snapshot: CubeSnapshot = { ...SNAPSHOT, source: { query: accessor('trades::DB', 'S', 'TRADES') }, rows: ['region'] };
-    const query = levelLambda(snapshot, { level: 1, parent: [] });
     // the grid writes this query with its base a `let`: two statements
     assert.equal(letBased(query, sourceWithDerived(snapshot).node).body.length, 2);
-    /** The body `run` sends the server, through the real client (its answer aside: only what is sent is read). */
-    const sent = async (run: (e: LegendEngineExecutor) => Promise<unknown>): Promise<string> => {
-      let body = '';
-      const fetch = (async (_url: string | URL, init?: RequestInit) => {
-        body = String(init?.body);
-        return new Response('{}', { status: 200 });
-      }) as unknown as typeof globalThis.fetch;
-      await run(new LegendEngineExecutor({ baseUrl: 'http://engine.invalid', model: '', runtime: 'trades::RT', fetch }))
-        .catch(() => undefined);
-      return body;
-    };
     const viaGrid = await sent((e) => new CubeController(new RemoteRun(e)).runQuery(query, snapshot));
     assert.equal((JSON.parse(viaGrid) as { function: Lambda }).function.body.length, 1);
     assert.equal(viaGrid, await sent((e) => e.execute(query, 1)));
+  });
+
+  it('a level\'s compile, its base a `let`, asks the server\'s typing of one statement, as of the query written inline', async () => {
+    const viaGrid = await sent((e) => new RemoteRun(e).compile(letBased(query, sourceWithDerived(snapshot).node), snapshot));
+    assert.equal((JSON.parse(viaGrid) as { lambda: Lambda }).lambda.body.length, 1);
+    assert.equal(viaGrid, await sent((e) => e.relationType(query)));
   });
 });
 
