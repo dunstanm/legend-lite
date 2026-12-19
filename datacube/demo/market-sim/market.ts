@@ -19,12 +19,20 @@ import { Newsroom } from './newsroom.ts';
 import { JavaRandom } from './random.ts';
 import { equityRows, exchanges, instruments, sectors } from './reference.ts';
 import { marketRows, quoteRow, Simulator, tradeRow, type MarketRows } from './simulator.ts';
-import { TableRows, WORLD, type MarketTable } from './tables.ts';
+import { TableRows, WORLD, type MarketTable, type Row } from './tables.ts';
 
 /** The world's size and pace (the server's MARKET_* settings, the tab's own defaults: a tab's database is one thread). */
 export interface MarketSettings {
-  /** equities (100) */
+  /** equities (100): each an instrument, the risk demo's DEMO_INSTRUMENTS (phase 5 of
+   *  docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its third unit: its world of 2,000) */
   readonly names?: number;
+  /** the bank's positions at the prior close: absent, each book's own (about 270); a number, that many over the books
+   *  whose instruments the market prices, the equities' and the coins' (bank.ts), the risk demo's DEMO_POSITIONS (phase
+   *  5's third unit: its world of 100,000) */
+  readonly positions?: number;
+  /** true: every name re-priced ten times a second, its quote published at least every 100 ms whatever its pace -- the
+   *  risk demo's DEMO_STORM (phase 5's third unit); false, each name at its own pace (the default) */
+  readonly storm?: boolean;
   /** quote updates a second over all equities (2000) */
   readonly quotes?: number;
   /** trades a second over all equities (400) */
@@ -51,7 +59,7 @@ export interface MarketSettings {
   readonly seed?: number;
   /** a beat of the clock, ms (50) */
   readonly beatMs?: number;
-  /** how often the beats' rows are written, ms (250) */
+  /** how often the beats' rows are written, ms (250; in a storm, 100: each re-pricing written) */
   readonly flushMs?: number;
   /** the time now, ms since the epoch (Date.now): a test's own */
   readonly clock?: () => number;
@@ -163,8 +171,9 @@ export class MarketWorld {
     const now = clock();
     const today = dayOf(now);
     const bank = makeBank(new JavaRandom(seed + 2), equities, coins, today, now,
-      { orders: settings.orders ?? 0.8, rfqs: settings.rfqs ?? 2 });
+      { orders: settings.orders ?? 0.8, rfqs: settings.rfqs ?? 2 }, settings.positions);
     const simulator = new Simulator(random, equities, SECTORS.length, quotes, trades);
+    simulator.storm = settings.storm ?? false;
     // the newswire on its own random, so the prices' draws are the simulation's as they were
     const newsroom = new Newsroom(new JavaRandom(seed + 2), equities, coins, GICS.map((g) => `SEC-${g}`), news);
     simulator.news = newsroom;
@@ -172,7 +181,8 @@ export class MarketWorld {
     const sessionOpen = now - morning * 1000;
     const world = new MarketWorld({
       equities, coins, simulator, newsroom, bank, feed, sessionOpen, sink, clock, now,
-      equitiesDetail: `${names} names, ${quotes.toLocaleString('en-US')} quotes and ${trades.toLocaleString('en-US')} trades a second, `
+      equitiesDetail: `${names} names, ${quotes.toLocaleString('en-US')} quotes and ${trades.toLocaleString('en-US')} trades a second`
+        + `${simulator.storm ? ', every name re-priced ten times a second' : ''}, `
         + `the session open since ${new Date(sessionOpen).toISOString().replace(/\.\d+Z$/, 'Z')}`,
       newsDetail: `${news} stories a minute besides each name's jump, each where its move is`,
     });
@@ -203,7 +213,9 @@ export class MarketWorld {
     await world.flush();
     if (settings.timer !== false) {
       world.#timers.push(setInterval(() => world.beat(), settings.beatMs ?? 50));
-      if (settings.flushes !== false) world.#timers.push(setInterval(() => { void world.flush(); }, settings.flushMs ?? 250));
+      // a storm's rows written as often as it re-prices (ten times a second), so the server sees each re-pricing
+      const flushMs = settings.flushMs ?? (simulator.storm ? 100 : 250);
+      if (settings.flushes !== false) world.#timers.push(setInterval(() => { void world.flush(); }, flushMs));
     }
     return world;
   }
@@ -254,6 +266,20 @@ export class MarketWorld {
       }
     });
     this.#flushing = next.catch(() => { /* said in counts.lastFailure */ });
+    return next;
+  }
+
+  /**
+   * A CHANGE MADE BY HAND, as the world's own owners make one (a desk moved to another region by its owner, HR: phase 5
+   * of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its third unit): `rows` of `table` written as the world writes any --
+   * through its sink, after the flush under way -- so a table a topic is made of gets them as records of that topic,
+   * which the server's loader ingests as it ingests every record. Every column the table declares, as `add` takes them.
+   */
+  publish(table: MarketTable, rows: readonly Row[]): Promise<void> {
+    const changed = new TableRows(table);
+    for (const row of rows) changed.add(row);
+    const next = this.#flushing.then(() => this.#write(changed));
+    this.#flushing = next.catch(() => { /* the caller is told */ });
     return next;
   }
 
