@@ -14,13 +14,16 @@
    2026-12-17, asked "OK for the mapping check to refuse three names, with an unknown source class caught by 2b's
    check?": "Stop asking me questions about ordering - we need to do all of it anyway, just do the work - all of
    it".)
-2. **The check in place (2b).** The compile route stops expanding mappings and typing their class functions, and
-   writes none. It types the user's code where it is written: an M2M set's code against its `~src` type (the prototype
-   the research measured typed the M2M sets' class functions, expanding them, as a stand-in; every M2M probe must
-   answer as it did, an unknown `~src` included), a store filter's condition (Boolean, as legend-engine refuses one
-   that is not), and the relational shapes below: the five lite knows are wrong stay compile errors; a function lite
-   does not know is refused at use; a refusal at use lands on its property. Typed in place, an M2M passthrough compiles
-   (register: m2m-passthrough-refused-at-build).
+2. **The compile route checks what legend-pure checks** (the user, 2026-12-18: "Let's measure with m2m first please
+   in engine and lite before we start but yes let's do it"; the design's amendment of that day). It replaces "the check
+   in place (2b)", which had to find every error typing every set's function finds while typing less: PR #334's two
+   builds lost errors or kept only 1.2 times of the speed, failed two audits, and was closed unmerged. Measured before
+   it was decided ([FOLLOW_PURE.md](FOLLOW_PURE.md)): 32 broken mappings through legend-pure's, legend-engine's and
+   lite's compilers, the ladder of what each kind of check costs, the compile route with no relational set typed (2.3
+   to 2.5 times faster on the JVM, in Node and in Chromium), and an M2M model in lite and legend-engine. The record
+   gains the structure legend-pure checks; the compile route types the user's Pure (M2M and relation-function sets)
+   and no function written in the relational language; a relational set is typed when a query first reads it, a
+   refusal landing on its property; an M2M passthrough compiles (register: m2m-passthrough-refused-at-build).
 3. **Fidelity:** the differences the one-name probes and PR #332's audits found against legend-engine (an enumeration
    mapping of an undeclared enumeration, which legend-engine refuses and lite lets through; a union naming a member set
    no mapping has, which legend-engine refuses with "Can't find class mapping 'p1' in mapping 'w::M'" and lite drops; an
@@ -29,9 +32,23 @@
    the default one; a column mapped to a property whose type is a user-declared primitive, such as `ExtendedString`,
    which lite refuses and legend-engine compiles: lite converts a column to a platform primitive property's type, and is
    to convert it to the platform primitive a declared one is based on), each settled with upstream's answer read, any
-   answer that moves brought to the user.
+   answer that moves brought to the user. And the twelve structure rules of legend-pure's the three-compiler probes
+   found lite looser on, on `main` as after step 2 ([FOLLOW_PURE.md](FOLLOW_PURE.md), section 6): a join chain landing
+   on a table other than its target set's, in a class mapping and in an association's; an association's join not
+   touching its source set's table; an association mapping naming a set or a property that is not there, mapping a
+   property to a column, or mapping one its class mapping maps too; an enumeration mapping's mixed source types; two
+   enumeration mappings with one id; a target set of another class than the property's; two sets and no root; a main
+   table written on a set that extends another. Two more the second audit of PR #336 found (FOLLOW_PURE.md, section
+   8): the join rule on a property routed to a named set, and an embedded mapping's written id in the count of a
+   property's mappings. And a Binding's own rules, which legend-engine checks at compile and lite does not
+   (FOLLOW_PURE.md, section 7): a Binding on a primitive property, and a class its Binding does not include.
 4. **Binding once:** each name resolved once, for the check and the expansion to read, with a refused set's refusal
-   landing on the property that uses it, at use.
+   landing on the property that uses it, at use. A join written as a property of its class mapping is the case step 2
+   leaves: an unknown function in its condition refuses every query on the class, where legend-engine answers one
+   that does not navigate it (register relational-mapping-type-at-compile; posted to the user 2026-12-18). A first
+   build left the refused join off the row (`3e356afb`, reverted): a union read that as a member with no such join
+   and answered with the value missing. The refusal has to stay on the pipeline, for every reader to raise; the
+   union's own readers with it, where a member's refusal today refuses every query on the class.
 
 Then the next costs R1 measured: the PMCD reader, phase F's integrity checks, the record itself.
 

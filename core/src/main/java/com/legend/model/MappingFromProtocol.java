@@ -727,7 +727,7 @@ public final class MappingFromProtocol {
         }
 
         return bodyOf(rel.property(), rel.relationalOperation(), mainDb,
-                rel.enumMappingId(), rel.target());
+                rel.enumMappingId(), rel.target(), rel.bindingTransformer());
     }
 
     /**
@@ -745,6 +745,17 @@ public final class MappingFromProtocol {
             @com.legend.base.Nullable String mainDb,
             @com.legend.base.Nullable String enumMappingId,
             @com.legend.base.Nullable String targetSetId) {
+        return bodyOf(property, rawOp, mainDb, enumMappingId, targetSetId, null);
+    }
+
+    /** {@link #bodyOf(String, Protocol.PRelOp, String, String, String)} of a line that may read its value through a
+     *  Binding ({@code binding}, {@link PropertyMapping#binding()}); one with an enumeration mapping reads through
+     *  none (the grammar's transformer is one or the other). */
+    private static PropertyMapping bodyOf(String property, Protocol.PRelOp rawOp,
+            @com.legend.base.Nullable String mainDb,
+            @com.legend.base.Nullable String enumMappingId,
+            @com.legend.base.Nullable String targetSetId,
+            @com.legend.base.Nullable String binding) {
         // The PM's own database comes off the PROTOCOL node (always
         // resolved); the OPERATION is transformed under that database so
         // inner self-references elide exactly as the legacy parser left
@@ -768,19 +779,19 @@ public final class MappingFromProtocol {
                         targetSetId);
             }
             return new PropertyMapping.JoinTerminalColumn(property, navDb,
-                    jn.chain(), jn.terminal(), enumMappingId, enumMappingId != null);
+                    jn.chain(), jn.terminal(), enumMappingId, enumMappingId != null, binding);
         }
         if (op instanceof RelationalOperation.ColumnRef cr) {
             String colDb = require(db, "a column reference requires a database"
                     + " — either a ~mainTable directive or an explicit [DB]"
                     + " qualifier");
             return enumMappingId == null
-                    ? new PropertyMapping.Column(property, colDb, cr.table(), cr.column())
+                    ? new PropertyMapping.Column(property, colDb, cr.table(), cr.column(), binding)
                     : new PropertyMapping.EnumeratedColumn(property, enumMappingId,
                             colDb, cr.table(), cr.column());
         }
         return enumMappingId == null
-                ? new PropertyMapping.Expression(property, op)
+                ? new PropertyMapping.Expression(property, op, binding)
                 : new PropertyMapping.EnumeratedExpression(property, enumMappingId, op);
     }
 

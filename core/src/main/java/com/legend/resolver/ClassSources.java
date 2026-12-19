@@ -1170,6 +1170,10 @@ public final class ClassSources {
     private TypedSpec substituteSourceReads(TypedSpec n, String srcVar,
             ClassSource inner, String classFqn, String mappingFqn,
             boolean bindingPosition) {
+        if (n instanceof com.legend.compiler.spec.typed.TypedRefusal) {
+            // a property the typer refused reads no source: it stays itself, refused where a query reads it
+            return n;
+        }
         if (n instanceof TypedPropertyAccess pa
                 && pa.source() instanceof TypedVariable v
                 && v.name().equals(srcVar)) {

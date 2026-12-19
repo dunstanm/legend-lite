@@ -172,21 +172,37 @@ class LegendLiteGapTest {
     }
 
     @Test
-    @DisplayName("an M2M complex property passthrough, a class-typed property mapped with no set, is refused")
+    @DisplayName("an M2M complex property passthrough compiles, and a fetch of the object it passes is refused")
     void m2mComplexPropertyPassthrough() {
         // 8115-m2m-gaps.pure's (2026-10-30, the improvement plan's Phase 5): the engine passes the source object through
-        // (legend-engine 4.145.0 compiles it: the record's probe m2m-passthrough.pure, 2026-12-16). Still refused when
-        // the model is built: the same check refuses a value of another type than the property's class, which
-        // legend-engine refuses too ("Can't find class mapping", probe m2m-unmapped-target.pure), and telling the two
-        // apart needs the value's type, which the normalizer's step 2 checks in place (register:
-        // m2m-passthrough-refused-at-build)
-        rejectsWith("a complex property passthrough", "targets unmapped class", """
+        // (legend-engine 4.145.0 compiles it: the record's probe m2m-passthrough.pure, 2026-12-16). Since the normalizer
+        // on demand (2026-12-18) lite compiles it too: the value's type is checked where the set's function is typed,
+        // on the compile route, so a value of another type than the property's class is refused, as legend-engine
+        // refuses it (register m2m-passthrough-refused-at-build). The gap left: a query fetching the object it passes, a graph
+        // child of an M2M binding (H4b/H5c)
+        String src = """
                 Class demo::Firm { name: String[1]; }
                 Class demo::Src { k: String[1]; firm: demo::Firm[0..1]; }
                 Class demo::Tgt { k: String[1]; firm: demo::Firm[0..1]; }
                 ###Mapping
                 Mapping demo::M ( demo::Tgt: Pure { ~src demo::Src k: $src.k, firm: $src.firm } )
-                """);
+                ###Runtime
+                Runtime demo::R
+                {
+                  mappings: [demo::M];
+                  connections: [ ModelStore: [ j: #{ JsonModelConnection { class: demo::Src;
+                    url: 'data:application/json,[{"k":"a","firm":{"name":"F"}}]'; } }# ] ];
+                }
+                """;
+        accepts("a complex property passthrough", src);
+        assertEquals(List.of(), com.legend.Compiler.compileErrors(src), "the passthrough's value is its property's type");
+        var ctx = com.legend.Compiler.compileModel(src);
+        Throwable refused = assertThrows(Throwable.class, () -> com.legend.Compiler.query(ctx,
+                "|demo::Tgt.all()->graphFetch(#{demo::Tgt{k, firm{name}}}#)->serialize(#{demo::Tgt{k, firm{name}}}#)"
+                        + "->from(demo::M, demo::R)").plan("demo::R"),
+                "a fetch of the passed object is served now — the gap has CLOSED: remove it here and from the exclusion");
+        assertTrue(String.valueOf(refused.getMessage()).contains("only association children are supported yet"),
+                "still refused, with another message, so the exclusion's reason may have changed: " + refused);
     }
 
     @Test
