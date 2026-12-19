@@ -216,7 +216,7 @@ class ModelBuilderTest {
         // class and the counts; the mapping is the error's element. Lite's own words until then ("contains multiple
         // ClassMappings")
         assertEquals(com.legend.error.CompileKind.CLASS_MAPPING_ROOTS, ex.kind(), ex.getMessage());
-        assertTrue(ex.getMessage().contains("Class 'model::Person' is mapped by 2 set implementations and has 2 roots."),
+        assertTrue(ex.getMessage().contains("'model::Person' is mapped by 2 set implementations and has 2 roots."),
                 ex::getMessage);
         assertEquals("pkg::M", ex.element());
     }

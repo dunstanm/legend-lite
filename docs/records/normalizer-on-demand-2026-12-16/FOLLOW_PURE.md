@@ -329,6 +329,10 @@ set's function found that legend-pure also finds (those must stay compile errors
 relational set) and every place lite was already looser. The same clean model, the same three compilers, lite on
 `main` at `8bc16670`; the files are beside the first set's.
 
+*2026-12-19, after this table was read:* `r5_enum_mapping_mixed_sources`, `s4_no_root_two_sets` and
+`s8_duplicate_enum_mapping_id` are refused by lite now, when the model is built, in legend-engine's words (the first
+fidelity pull request; `probes/engine-compile-tests/RESULTS.md`). The table below is as it was read.
+
 | probe | the mistake | legend-pure | legend-engine | lite, `main` |
 |---|---|---|---|---|
 | `r1_class_to_join_column` | a class-typed property mapped to a join and a column | refused: Mapping error: The property 'firm' doesn't return a data type. However it's mapped to a column or a function. | compiles | refused: property 'firm' of 'w::Person': expected w::Firm, got String |

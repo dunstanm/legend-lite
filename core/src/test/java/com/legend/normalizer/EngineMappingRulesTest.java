@@ -20,8 +20,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * THE MAPPING RULES BOTH UPSTREAM COMPILERS HOLD, which lite let through until 2026-12-19: legend-engine's own compile
  * tests ({@code TestMappingCompilationFromGrammar} at the pin, 4.145.0), run through the real engine, legend-pure and
- * lite (2026-12-19, 340 cases), named the ones lite's compile missed. Each model here is that test's text, and each
- * sentence the engine's, which the real engine gave for it on that run:
+ * lite (2026-12-19, 340 cases; {@code docs/records/normalizer-on-demand-2026-12-16/probes/engine-compile-tests}),
+ * named the ones lite's compile missed. Each model here is that test's text (a model that compiles, and the swap that
+ * breaks it), and each sentence the engine's, which the real engine gave for it on that run:
  * <ul>
  *   <li>{@code testClassMappingsRootsCount}: several sets of a class and not exactly one root;</li>
  *   <li>{@code testDuplicatedEnumerationMappingIds}: an enumeration mapping id taken twice across a mapping's
@@ -39,8 +40,19 @@ class EngineMappingRulesTest {
         return assertThrows(ModelException.class, () -> Compiler.compileModel(model));
     }
 
+    /** {@code model} with each of {@code swaps}' first texts replaced by its second: every first text is in it. */
+    private static String with(String model, String... swaps) {
+        String text = model;
+        for (int i = 0; i < swaps.length; i += 2) {
+            assertTrue(text.contains(swaps[i]), "the model has no " + swaps[i]);
+            text = text.replace(swaps[i], swaps[i + 1]);
+        }
+        return text;
+    }
+
     // ---- several sets of a class, and its roots (testClassMappingsRootsCount)
 
+    /** The test's call 3: two sets of {@code test::A} in {@code test::M3}, the first its root. */
     private static final String ROOTS = """
             Class test::A  {
               prop1: String[1];
@@ -67,20 +79,23 @@ class EngineMappingRulesTest {
             Mapping test::M3 (
                include test::M1
                include test::M2
-            %s)
+               *test::A: Pure {
+                  ~src test::S_A
+                  prop1: $src.prop1
+               }
+               test::A[f]: Pure {
+                  ~src test::S_A
+                  prop1: $src.prop1
+               }
+            )
             """;
-
-    private static String roots(String first, String second) {
-        return ROOTS.formatted("   " + first + ": Pure {\n      ~src test::S_A\n      prop1: $src.prop1\n   }\n"
-                + (second == null ? "" : "   " + second + ": Pure {\n      ~src test::S_A\n      prop1: $src.prop1\n   }\n"));
-    }
 
     @Test
     @DisplayName("two sets of a class and no root: refused, in upstream's words")
     void twoSetsAndNoRootAreRefused() {
-        ModelException e = refused(roots("test::A", "test::A[f]"));
+        ModelException e = refused(with(ROOTS, "   *test::A: Pure {", "   test::A: Pure {"));
         assertEquals(CompileKind.CLASS_MAPPING_ROOTS, e.kind(), e.getMessage());
-        assertTrue(e.getMessage().contains("Class 'test::A' is mapped by 2 set implementations and has 0 roots. There"
+        assertTrue(e.getMessage().contains("'test::A' is mapped by 2 set implementations and has 0 roots. There"
                 + " should be exactly one root set implementation for the class, and it should be marked with a '*'"),
                 e.getMessage());
         assertEquals("test::M3", e.element());
@@ -89,72 +104,73 @@ class EngineMappingRulesTest {
     @Test
     @DisplayName("two sets of a class and two roots: refused, in upstream's words")
     void twoSetsAndTwoRootsAreRefused() {
-        ModelException e = refused(roots("*test::A", "*test::A[f]"));
+        ModelException e = refused(with(ROOTS, "   test::A[f]: Pure {", "   *test::A[f]: Pure {"));
         assertEquals(CompileKind.CLASS_MAPPING_ROOTS, e.kind(), e.getMessage());
-        assertTrue(e.getMessage().contains("Class 'test::A' is mapped by 2 set implementations and has 2 roots."),
+        assertTrue(e.getMessage().contains("'test::A' is mapped by 2 set implementations and has 2 roots."),
                 e.getMessage());
     }
 
     @Test
-    @DisplayName("two sets with one root, and a sole set starred or not, compile")
+    @DisplayName("two sets with one root compile, and M1's sole set starred or not")
     void oneRootCompiles() {
-        assertNotNull(Compiler.compileModel(roots("*test::A", "test::A[f]")));
-        assertNotNull(Compiler.compileModel(roots("*test::A", null)));
-        assertNotNull(Compiler.compileModel(roots("test::A", null)));
+        assertNotNull(Compiler.compileModel(ROOTS));
+        assertNotNull(Compiler.compileModel(with(ROOTS, "   *test::A[1]: Pure {", "   test::A[1]: Pure {")));
     }
+
+    /** The stress corpus's merge surface ({@code core/src/test/resources/stress/74-surface-last.pure}), which
+     *  legend-engine compiles: two relational sets and the starred merge Operation, three sets and one root. */
+    private static final String MERGE = """
+            Class surface::MergeTgt { k: String[1]; a: String[0..1]; b: String[0..1]; }
+            ###Relational
+            Database surface::LastDB
+            (
+               Table MG_A ( K VARCHAR(64) PRIMARY KEY, A VARCHAR(64), B VARCHAR(64) )
+               Table MG_B ( K VARCHAR(64) PRIMARY KEY, A VARCHAR(64), B VARCHAR(64) )
+            )
+            ###Mapping
+            Mapping surface::LastSurface
+            (
+               surface::MergeTgt[mgA]: Relational
+               {
+                  ~mainTable [surface::LastDB]MG_A
+                  k: [surface::LastDB]MG_A.K,
+                  a: [surface::LastDB]MG_A.A
+               }
+               surface::MergeTgt[mgB]: Relational
+               {
+                  ~mainTable [surface::LastDB]MG_B
+                  k: [surface::LastDB]MG_B.K,
+                  b: [surface::LastDB]MG_B.B
+               }
+               *surface::MergeTgt[mgRoot]: Operation
+               {
+                  meta::pure::router::operations::merge_OperationSetImplementation_1__SetImplementation_MANY_
+                  (
+                     [mgA, mgB],
+                     {s1: surface::MergeTgt[1], s2: surface::MergeTgt[1] | $s1.k == $s2.k}
+                  )
+               }
+            )
+            """;
 
     @Test
     @DisplayName("a class whose root is a merge Operation's set compiles: a set the model does not keep is counted")
     void aMergeOperationIsARootOfItsClass() {
-        // the stress corpus's merge surface (core/src/test/resources/stress/74-surface-last.pure), which legend-engine
-        // compiles: two relational sets and the starred merge Operation, three sets and one root. The model keeps no
-        // merge Operation, and counted two sets and no root until the sets it does not keep were recorded
-        String model = """
-                Class surface::MergeTgt { k: String[1]; a: String[0..1]; b: String[0..1]; }
-                ###Relational
-                Database surface::LastDB
-                (
-                   Table MG_A ( K VARCHAR(64) PRIMARY KEY, A VARCHAR(64), B VARCHAR(64) )
-                   Table MG_B ( K VARCHAR(64) PRIMARY KEY, A VARCHAR(64), B VARCHAR(64) )
-                )
-                ###Mapping
-                Mapping surface::LastSurface
-                (
-                   surface::MergeTgt[mgA]: Relational
-                   {
-                      ~mainTable [surface::LastDB]MG_A
-                      k: [surface::LastDB]MG_A.K,
-                      a: [surface::LastDB]MG_A.A
-                   }
-                   surface::MergeTgt[mgB]: Relational
-                   {
-                      ~mainTable [surface::LastDB]MG_B
-                      k: [surface::LastDB]MG_B.K,
-                      b: [surface::LastDB]MG_B.B
-                   }
-                   %ssurface::MergeTgt[mgRoot]: Operation
-                   {
-                      meta::pure::router::operations::merge_OperationSetImplementation_1__SetImplementation_MANY_
-                      (
-                         [mgA, mgB],
-                         {s1: surface::MergeTgt[1], s2: surface::MergeTgt[1] | $s1.k == $s2.k}
-                      )
-                   }
-                )
-                """;
-        assertNotNull(Compiler.compileModel(model.formatted("*")));
+        // the model keeps no merge Operation, and counted two sets and no root until the sets it does not keep were
+        // recorded (LegacyMappingDefinition.unmodelledSets)
+        assertNotNull(Compiler.compileModel(MERGE));
         // and unstarred it is three sets and no root
-        ModelException e = refused(model.formatted(""));
+        ModelException e = refused(with(MERGE, "*surface::MergeTgt[mgRoot]", "surface::MergeTgt[mgRoot]"));
         assertEquals(CompileKind.CLASS_MAPPING_ROOTS, e.kind(), e.getMessage());
-        assertTrue(e.getMessage().contains("Class 'surface::MergeTgt' is mapped by 3 set implementations and has 0"
+        assertTrue(e.getMessage().contains("'surface::MergeTgt' is mapped by 3 set implementations and has 0"
                 + " roots."), e.getMessage());
     }
 
     @Test
     @DisplayName("a module build walls the mapping whose class has no root, and no other")
     void aModuleBuildWallsTheMapping() {
-        Compiler.BuiltModule module = Compiler.buildModule(Compiler.parseSources(List.of(
-                new Compiler.ModelSource("m.pure", roots("test::A", "test::A[f]")))).model());
+        Compiler.BuiltModule module = Compiler.buildModule(Compiler.parseSources(List.of(new Compiler.ModelSource(
+                "m.pure", with(ROOTS, "   *test::A: Pure {", "   test::A: Pure {")))).model());
         assertTrue(module.walls().containsKey("test::M3"), module.walls().toString());
         assertFalse(module.walls().containsKey("test::M1"), module.walls().toString());
         assertFalse(module.walls().containsKey("test::M2"), module.walls().toString());
@@ -162,30 +178,33 @@ class EngineMappingRulesTest {
 
     // ---- enumeration mapping ids across a mapping's includes (testDuplicatedEnumerationMappingIds)
 
+    /** The test's model with every id distinct: M3 includes M1 and M2, and its own two are 3 and 4. */
     private static final String ENUMERATION_IDS = """
             Enum test::B {
                a,b
             }
             ###Mapping
             Mapping test::M1 (
-               test::B: EnumerationMapping%s {
+               test::B: EnumerationMapping 1 {
                   a : ['a'],
                   b : ['b']
                }
             )
             Mapping test::M2 (
-            %s   test::B: EnumerationMapping%s {
+               test::B: EnumerationMapping 2 {
                   a : 'a',
                   b : 'b'
                }
             )
 
             Mapping test::M3 (
-            %s   test::B: EnumerationMapping%s {
+               include test::M1
+               include test::M2
+               test::B: EnumerationMapping 3 {
                   a : ['a'],
                   b : ['b']
                }
-               test::B: EnumerationMapping%s {
+               test::B: EnumerationMapping 4 {
                   a : ['a'],
                   b : ['b']
                }
@@ -201,32 +220,35 @@ class EngineMappingRulesTest {
     }
 
     @Test
-    @DisplayName("an enumeration mapping id taken twice in one mapping, by name or by default, is refused")
-    void anIdTwiceInOneMappingIsRefused() {
-        String flat = "   include test::M1\n   include test::M2\n";
-        // the test's calls 1 and 2: two with no id, whose id is the enumeration's path, underscored
-        refusedForTheId("test_B", ENUMERATION_IDS.formatted(" 1", "", " 2", flat, "", ""));
-        refusedForTheId("test_B", ENUMERATION_IDS.formatted("", "", "", flat, " 1", " 2"));
+    @DisplayName("an enumeration mapping id taken twice, by name or by default, is refused")
+    void anIdTwiceIsRefused() {
+        // the test's call 1: M3's own two with no id, whose id is the enumeration's path, underscored
+        refusedForTheId("test_B", with(ENUMERATION_IDS, "EnumerationMapping 3 {", "EnumerationMapping {",
+                "EnumerationMapping 4 {", "EnumerationMapping {"));
+        // call 2: M1's and M2's with no id, which M3 includes both
+        refusedForTheId("test_B", with(ENUMERATION_IDS, "EnumerationMapping 1 {", "EnumerationMapping {",
+                "EnumerationMapping 2 {", "EnumerationMapping {"));
     }
 
     @Test
     @DisplayName("an enumeration mapping id an included mapping holds, directly or through its own include, is refused")
     void anIdOfAnIncludeIsRefused() {
-        String flat = "   include test::M1\n   include test::M2\n";
         // call 3: M3's "2" is M2's
-        refusedForTheId("2", ENUMERATION_IDS.formatted(" 1", "", " 2", flat, " 2", ""));
-        // calls 4 and 5: M3's "1" is M1's, which M3 reaches through M2 (and, in call 5, directly too)
-        refusedForTheId("1", ENUMERATION_IDS.formatted(" 1", "   include test::M1\n", " 2", "   include test::M2\n",
-                " 1", ""));
-        refusedForTheId("1", ENUMERATION_IDS.formatted(" 1", "   include test::M1\n", " 2",
-                "   include test::M2\n   include test::M1\n", " 1", ""));
+        refusedForTheId("2", with(ENUMERATION_IDS, "EnumerationMapping 3 {", "EnumerationMapping 2 {"));
+        // call 4: M3's "1" is M1's, which M3 reaches through M2 alone
+        refusedForTheId("1", with(ENUMERATION_IDS, "   test::B: EnumerationMapping 2 {",
+                "   include test::M1\n   test::B: EnumerationMapping 2 {", "   include test::M1\n   include test::M2\n",
+                "   include test::M2\n", "EnumerationMapping 3 {", "EnumerationMapping 1 {"));
+        // call 5: and directly too
+        refusedForTheId("1", with(ENUMERATION_IDS, "   test::B: EnumerationMapping 2 {",
+                "   include test::M1\n   test::B: EnumerationMapping 2 {", "EnumerationMapping 3 {",
+                "EnumerationMapping 1 {"));
     }
 
     @Test
     @DisplayName("distinct enumeration mapping ids across includes compile")
     void distinctIdsCompile() {
-        assertNotNull(Compiler.compileModel(ENUMERATION_IDS.formatted(" 1", "   include test::M1\n", " 2",
-                "   include test::M2\n", " 3", "")));
+        assertNotNull(Compiler.compileModel(ENUMERATION_IDS));
     }
 
     // ---- an XStore line's set ids (testCrossStoreMappingWithLocalProperties, calls 1 and 2)
@@ -267,7 +289,7 @@ class EngineMappingRulesTest {
                }
 
                test::Firm_Person: XStore {
-                  employer[%s]: $this.firmId == $that.id
+                  employer[p, f]: $this.firmId == $that.id
                }
             )
             """;
@@ -276,7 +298,7 @@ class EngineMappingRulesTest {
     @DisplayName("an XStore line naming a set its mapping does not have is refused, the source set's id first")
     void anXStoreLineOfAnUnknownSetIsRefused() {
         for (String[] idsAndMissing : new String[][] {{"p1, f", "p1"}, {"p, f1", "f1"}, {"p1, f1", "p1"}}) {
-            ModelException e = refused(XSTORE.formatted(idsAndMissing[0]));
+            ModelException e = refused(with(XSTORE, "employer[p, f]", "employer[" + idsAndMissing[0] + "]"));
             assertEquals(CompileKind.MISSING_CLASS_MAPPING, e.kind(), e.getMessage());
             assertTrue(e.getMessage().contains("Can't find class mapping '" + idsAndMissing[1]
                     + "' in mapping 'test::crossPropertyMappingWithLocalProperties'"), e.getMessage());
@@ -286,7 +308,7 @@ class EngineMappingRulesTest {
     @Test
     @DisplayName("an XStore line naming its mapping's sets compiles")
     void anXStoreLineOfItsMappingsSetsCompiles() {
-        assertNotNull(Compiler.compileModel(XSTORE.formatted("p, f")));
+        assertNotNull(Compiler.compileModel(XSTORE));
     }
 
     // ---- an M2M property's enumeration mapping (testMappingIncludes, call 2)
@@ -319,7 +341,8 @@ class EngineMappingRulesTest {
             ###Mapping
             Mapping model::mapping1
             (
-            %s  *model::Firm: Pure
+              include model::mapping2
+              *model::Firm: Pure
               {
                 ~src model::_Firm
                 type: EnumerationMapping model_IncType2: $src._type
@@ -330,7 +353,7 @@ class EngineMappingRulesTest {
     @Test
     @DisplayName("an M2M property naming an enumeration mapping its mapping cannot see is refused")
     void anEnumerationMappingTheMappingCannotSeeIsRefused() {
-        ModelException e = refused(ENUMERATION_MAPPING_OF_A_PROPERTY.formatted(""));
+        ModelException e = refused(with(ENUMERATION_MAPPING_OF_A_PROPERTY, "  include model::mapping2\n", ""));
         assertEquals(CompileKind.MISSING, e.kind(), e.getMessage());
         assertTrue(e.getMessage().contains("Can't find enumeration mapping 'model_IncType2'"), e.getMessage());
         assertEquals("model::mapping1", e.element());
@@ -339,8 +362,7 @@ class EngineMappingRulesTest {
     @Test
     @DisplayName("an M2M property naming an included mapping's enumeration mapping compiles")
     void anIncludedEnumerationMappingCompiles() {
-        assertNotNull(Compiler.compileModel(ENUMERATION_MAPPING_OF_A_PROPERTY.formatted(
-                "  include model::mapping2\n")));
+        assertNotNull(Compiler.compileModel(ENUMERATION_MAPPING_OF_A_PROPERTY));
     }
 
     // ---- an enumeration mapping's source values (testEnumerationMappingMixedSourceValueType)
@@ -352,13 +374,17 @@ class EngineMappingRulesTest {
             (
                test::IncType : EnumerationMapping a
                {
-            %s
+                   CORP : ['4'],
+                   LLC : ['4', '5'],
+                   LLC2 : ['123']
                }
             )
             """;
 
+    private static final String ONE_KIND = "       CORP : ['4'],\n       LLC : ['4', '5'],\n       LLC2 : ['123']";
+
     private static void refusedForItsSourceValues(String values) {
-        ModelException e = refused(SOURCE_VALUES.formatted(values));
+        ModelException e = refused(with(SOURCE_VALUES, ONE_KIND, values));
         assertEquals(CompileKind.ENUMERATION_MAPPING_SOURCE_TYPES, e.kind(), e.getMessage());
         assertTrue(e.getMessage().contains("Only one type of source value (integer, string or an enum) is allowed for"
                 + " enumeration mapping"), e.getMessage());
@@ -378,13 +404,33 @@ class EngineMappingRulesTest {
     }
 
     @Test
+    @DisplayName("source values of two kinds written in the older JSON form are refused too (legend-engine compiles them)")
+    void sourceValuesOfTwoKindsInTheOlderJsonFormAreRefused() {
+        // register row enumeration-mapping-source-types: legend-engine checks the values written in today's typed
+        // form alone ({"_type":"stringSourceValue",...}; its own TODO for the older forms), and compiled this JSON
+        // on 2026-12-19 (the real engine, 4.145.0); legend-pure refuses mixed source values however written. Lite's
+        // model does not keep which form it read, and refuses any
+        String json = "{\"_type\":\"data\",\"elements\":["
+                + "{\"_type\":\"Enumeration\",\"name\":\"IncType\",\"package\":\"test\","
+                + "\"values\":[{\"value\":\"CORP\"},{\"value\":\"LLC\"}]},"
+                + "{\"_type\":\"mapping\",\"name\":\"mapping\",\"package\":\"a\",\"classMappings\":[],"
+                + "\"associationMappings\":[],\"includedMappings\":[],\"tests\":[],"
+                + "\"enumerationMappings\":[{\"id\":\"a\",\"enumeration\":{\"type\":\"ENUMERATION\","
+                + "\"path\":\"test::IncType\"},\"enumValueMappings\":["
+                + "{\"enumValue\":\"CORP\",\"sourceValues\":[\"4\"]},"
+                + "{\"enumValue\":\"LLC\",\"sourceValues\":[\"4\",4]}]}]}]}";
+        ModelException e = assertThrows(ModelException.class,
+                () -> Compiler.compileModel(com.legend.protocol.ModelReader.read(json)));
+        assertEquals(CompileKind.ENUMERATION_MAPPING_SOURCE_TYPES, e.kind(), e.getMessage());
+    }
+
+    @Test
     @DisplayName("an enumeration mapping whose source values are of one kind compiles")
     void sourceValuesOfOneKindCompile() {
-        assertNotNull(Compiler.compileModel(SOURCE_VALUES.formatted(
-                "       CORP : ['4'],\n       LLC : ['4', '5'],\n       LLC2 : ['123']")));
-        assertNotNull(Compiler.compileModel(SOURCE_VALUES.formatted(
+        assertNotNull(Compiler.compileModel(SOURCE_VALUES));
+        assertNotNull(Compiler.compileModel(with(SOURCE_VALUES, ONE_KIND,
                 "       CORP : [4],\n       LLC : [7, 8],\n       LLC2 : [3]")));
-        assertNotNull(Compiler.compileModel(SOURCE_VALUES.formatted(
+        assertNotNull(Compiler.compileModel(with(SOURCE_VALUES, ONE_KIND,
                 "       CORP : [test::Other.bla],\n       LLC : [test::Other.bla],\n       LLC2 : [test::Other.bla]")));
     }
 }

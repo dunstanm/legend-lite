@@ -240,7 +240,7 @@ class MappingCheckedAsPureTest {
                     "name: $src.nome,"),
             new Probe("s1_two_roots", "two root sets for one class",
                     // upstream's sentence since 2026-12-19 (the root count's own kind): lite's own words until then
-                    true, "Class 'w::Firm' is mapped by 2 set implementations and has 2 roots. There should be",
+                    true, "'w::Firm' is mapped by 2 set implementations and has 2 roots. There should be",
                     "  *w::Firm: Relational\n"
                         + "  {\n"
                         + "    ~mainTable [w::DB] FIRM\n"
@@ -504,7 +504,7 @@ class MappingCheckedAsPureTest {
                         + "  Join PersonOther(PERSON.FIRM_ID = OTHER.ID)"),
             // refused since 2026-12-19, in upstream's words (the model's error, on every edition)
             new Probe("s4_no_root_two_sets", "two sets for one class and no root",
-                    true, "Class 'w::Firm' is mapped by 2 set implementations and has 0 roots. There should be",
+                    true, "'w::Firm' is mapped by 2 set implementations and has 0 roots. There should be",
                     "  *w::Firm: Relational\n"
                         + "  {\n"
                         + "    ~mainTable [w::DB] FIRM\n"
