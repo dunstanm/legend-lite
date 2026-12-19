@@ -69,7 +69,7 @@ independent audit; all of them merge with phase 3's two, after phases 1 and 2.
    `deephaven_feed_test` (3), `deephaven_held_test`. With them, the licence's warnings (question 1's answer): at the
    loader's top and in the server's log each time it makes tables, printed by the install, and at the top of a page
    for the people who bring a server, `docs/USING_DEEPHAVEN.md`.
-4. **The desk on a real server.** The desk lane (`deephaven_desk_test`, 37 checks), its own job in the `deephaven`
+4. **The desk on a real server.** The desk lane (`deephaven_desk_test`, 36 checks), its own job in the `deephaven`
    lane so the run's wall time does not grow (541 s in the line's one CI round); the hand tool
    `//datacube:deephaven_desk`, fixed (on the line it throws on every run: two names its edit of 2026-11-15 left
    undeclared); the tick and tree benches, by hand.
