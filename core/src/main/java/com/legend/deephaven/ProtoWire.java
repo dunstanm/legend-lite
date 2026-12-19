@@ -11,6 +11,7 @@ import com.legend.json.Json;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.function.Consumer;
 
 /**
  * Protobuf's wire form of a message written in its JSON form, by {@link DeephavenMessages}' table
@@ -35,6 +36,44 @@ final class ProtoWire {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         message(out, DeephavenMessages.message(type), value);
         return out.toByteArray();
+    }
+
+    /** Each table reference {@code value}, a {@code type} in its JSON form, holds -- every field the table types
+     *  {@code TableReference}, at any depth -- handed to {@code reference} in the order the bytes write them: how a
+     *  statement's operations are checked to read only operations before them before they are written (the parser's
+     *  walk until PR #347, restored as a visit on its audit's should-fix 2, 2026-12-19). A key the table does not know,
+     *  or a value of the wrong kind, is refused by name, as {@link #write} refuses it. */
+    static void references(String type, Json.Obj value, Consumer<Json.Obj> reference) {
+        Message m = DeephavenMessages.message(type);
+        known(m, value);
+        for (Field f : m.fields().values()) {
+            Json.Node v = value.fields().get(f.json());
+            if (v == null || f.kind() != DeephavenMessages.Kind.MESSAGE) {
+                continue;
+            }
+            if (f.card() == Card.REPEATED) {
+                if (!(v instanceof Json.Arr items)) {
+                    throw kind(m, f, v);
+                }
+                for (Json.Node item : items.items()) {
+                    referencesIn(m, f, item, reference);
+                }
+            } else {
+                referencesIn(m, f, v, reference);
+            }
+        }
+    }
+
+    private static void referencesIn(Message m, Field f, Json.Node v, Consumer<Json.Obj> reference) {
+        if (!(v instanceof Json.Obj obj)) {
+            throw kind(m, f, v);
+        }
+        if (typeOf(f).equals("TableReference")) {
+            known(DeephavenMessages.message("TableReference"), obj);
+            reference.accept(obj);
+            return;
+        }
+        references(typeOf(f), obj, reference);
     }
 
     private static void known(Message m, Json.Obj value) {

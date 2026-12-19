@@ -226,9 +226,15 @@ association ends and 5 root classes) produces **17 zero-count cells**. All 17 co
 1, and **no other cell in the battery is wrong**. The non-empty counts are all correct —
 2, 3, 4, 9 — so this is specifically the empty case, not aggregation in general.
 
-The cleanest control is `F5_TraderChildCounts`: it is the only battery service whose data
-contains no childless entity, and it is the only one that **passes**. It is deliberately
-left out of the quarantine for that reason.
+The cleanest control was `F5_TraderChildCounts`: it was the only battery service whose data
+contained no childless entity, and the only one that **passed**. It was deliberately left
+out of the quarantine for that reason until 2026-12-19. The trading desk's data (PR #343)
+gave it a childless trader: the spines pass copies `TRD-002` as `TRD-002-SP1` for the desk's
+new chains (an order's trader, a request's dealer), and the copy has no trades and no daily
+P&L. legend-engine answers 1 for both of the copy's counts, where 0 is right, and every
+other cell as expected (`engine-verdict.yml`, run 50434189139; the whole answer from a run
+by hand at the same pin, 2026-12-19), so it is quarantined beside the others. The four
+other traders' counts in its answer are the control now.
 
 **Confirmed by a second implementation.** legend-lite, given the same corpus and the same
 139 rows in DuckDB, returns 0 — agreeing with the reference evaluator on all 19 services
@@ -254,9 +260,10 @@ is what legend-engine's result implies — cannot distinguish "one child" from "
 padding row".
 
 Affected: `F0` instruments, `F1` counterparties, `F2` books, `F3` desks, `F4` sectors,
-`F6` positions — quarantined in `scripts/corpus/quarantine.py` with their CORRECT
-expectations intact. `scripts/corpus/run.py` reports them as KNOWN-FAIL and will fail the
-build if any of them starts passing, so the fix will not go unnoticed.
+`F5` traders (since 2026-12-19), `F6` positions — quarantined in
+`scripts/corpus/quarantine.py` with their CORRECT expectations intact.
+`scripts/corpus/run.py` reports them as KNOWN-FAIL and will fail the build if any of them
+starts passing, so the fix will not go unnoticed.
 
 ---
 
@@ -2324,6 +2331,12 @@ OVER (PARTITION BY ...)` and the count as a bare `count(...)` with no `OVER`, so
 `stress::VR_WindowCount` (quarantined); `VR_WindowSum`, `VR_WindowMax` and `VT_WindowCount` pass. Repro:
 `scripts/corpus/repro/window-count/` (`WindowSum` passes; `WindowCount` errors).
 
+A frame changes nothing. The trading desk's services (PR #343) count over a window four times, and each errors in the
+same way in its first whole verdict (`engine-verdict.yml`, run 50434189139, 2026-12-19): `stress::TF_TradeBookTotals`
+over a book's partition, `TF_TradeMoving` in a `rows(-2, 0)` frame, and `TF_TradeLastFifteenMinutes` and
+`TF_TapeRollingFiveMinutes` in a `_range` of minutes. All four are quarantined since 2026-12-19. Over the repro's
+model, a count in a `rows(-1, 0)` frame errors and a sum in the same frame passes (a probe at the pin, 2026-12-19).
+
 ## F78 — `bitShiftLeft` of a negative Integer errors on DuckDB
 
 **An execution error.** Found 2026-10-29 by the improvement plan's Phase 4 (stage 5, the scalars stage 2 left out).
@@ -2354,6 +2367,11 @@ $offset)`: the row that many places before or after in the window's order. legen
 second argument, so SQL takes its default of 1: `lag($r, 2)` answers the previous row. Pinned by `stress::VR_Lag2`
 (quarantined), over the trades of each trade date ordered by notional; `VR_Lag`, `VR_Lead` and `VR_Nth` pass. Repro:
 `scripts/corpus/repro/lag-offset/` (`Lag` passes; `Lag2` and `Lead2` fail).
+
+Also pinned, since 2026-12-19, by the trading desk's `stress::TF_TradeRunning` (PR #343; quarantined): its `twoBack`,
+`lag($r, 2)` over each instrument's trades in time order, is the previous row's price in all twenty rows, and so wrong
+in 15 of them. Its running sums, row number, `lag`, `lead` and `first` are as expected (`engine-verdict.yml`, run
+50434189139; the whole answer from a run by hand at the same pin, 2026-12-19).
 
 ## F81 — A `let` inside a column lambda fails in the router
 
@@ -2557,3 +2575,41 @@ but Windows (`run.py`'s `_LAUNCHER_FLAGS`), so the stub always writes its manife
 `file:` URLs. Nothing is quarantined. Repro, on any platform: a class that prints `new ClassGraph().getClasspath()`,
 run from a directory `d` with `-cp <classgraph-4.8.25.jar>`, `.` and `../e/eclipse-collections-api-10.2.0.jar`, lists
 no eclipse-collections jar. Make that entry absolute and it lists it.
+
+## F95 — `minBy` or `maxBy` over a `rowMapper` with a computed argument is written with that argument alone
+
+**Not a wrong answer: a construct that cannot execute.** Found 2026-12-19 by legend-engine's verdict over the trading
+desk's services (PR #343; the whole verdict is `.github/workflows/engine-verdict.yml`'s run 50434189139).
+legend-engine's Pure defines `minBy` over `rowMapper($v, $k)` as `minBy($v, $k)`, the value of the row whose key is
+least, and `maxBy` as the value of the row whose key is greatest (`core_functions_standard/math/aggregator/minBy.pure`
+and `maxBy.pure`). legend-engine 4.145.0 writes a relation `groupBy`'s aggregate from the columns of its map function
+(`processRelationMap`, `pureToSQLQuery.pure`), and when any of them is computed, a DynaFunction, it keeps the last
+computed one and drops the rest: `pair(|$dynaFns->isNotEmpty(), |$dynaFns->last())`. DuckDB's `MIN_BY(%s)` and
+`MAX_BY(%s)` join what is left. So `rowMapper($x.px, $x.epoch)`, with `epoch:x|toEpochValue($x.ts)` in the projection
+before it, reaches DuckDB as `MIN_BY(datediff(...))`, the key alone, and `rowMapper($x.px2, $x.seq)`, with
+`px2:x|$x.px * 2.0`, as `MIN_BY(("root".PX * 2.0))`, the value alone. DuckDB refuses each: "No function matches the
+given name and argument types 'min_by(BIGINT)'" (`'min_by(DOUBLE)'` for the second). A key computed inside the
+`rowMapper` itself, `rowMapper($x.px, toEpochValue($x.ts))`, fails the same way (a probe at the pin, 2026-12-19). Two
+columns are written `MIN_BY(v, k)` and pass. Pinned by `stress::TF_InstrumentVwap` (quarantined), whose first and last
+prices are a `minBy` and a `maxBy` keyed by `toEpochValue` of the trade's time; `TF_TapeCandles`, keyed by a print's
+sequence number, and `VG_MinByName` and `VG_MaxByName` pass. Lite writes both arguments, `ARG_MIN(v, k)` and
+`ARG_MAX(v, k)` on DuckDB and the first of the group's values ordered by the key on H2 (`H2.java`'s `argExtreme`), and
+`TF_InstrumentVwap` passes on both (`docs/records/deephaven-corpus-2026-12-17/`). Repro:
+`scripts/corpus/repro/minby-computed-argument/` (`MinByColumns` passes; `MinByEpoch`, `MaxByEpoch` and
+`MinByDoubledValue` error). Run on 2026-12-19 by `//tools/engine-runner:testable` at the pin, each error's
+`java.lang.RuntimeException: java.sql.SQLException:` and DuckDB's list of candidate functions cut:
+
+```
+PASS  MinByColumns_suite / pure
+ERROR MinByEpoch_suite / pure
+      Binder Error: No function matches the given name and argument types 'min_by(BIGINT)'. ...
+ERROR MaxByEpoch_suite / pure
+      Binder Error: No function matches the given name and argument types 'max_by(BIGINT)'. ...
+ERROR MinByDoubledValue_suite / pure
+      Binder Error: No function matches the given name and argument types 'min_by(DOUBLE)'. ...
+1 passed, 0 failed, 3 errored, 4 total
+```
+
+The statements, as DuckDB's errors quote them: `select "root".SYM as "sym", MIN_BY(datediff('second',TIMESTAMP
+'1970-01-01 00:00:00...` (`MinByEpoch`; `MaxByEpoch` the same with `MAX_BY`) and `select "root".SYM as "sym",
+MIN_BY(("root".PX * 2.0)) as "first" from T as "root" group...` (`MinByDoubledValue`).

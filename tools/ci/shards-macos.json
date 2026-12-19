@@ -29,13 +29,13 @@
   },
   {
    "key": "shard-02",
-   "title": "shard-02: checks 127, datacube 110, ui 6, pct_duckdb 1",
+   "title": "shard-02: checks 128, datacube 110, ui 6, pct_duckdb 1",
    "stage": "early",
    "noc": false,
    "est_s": 182,
    "waits_for": [],
    "lanes": {
-    "checks": 127,
+    "checks": 128,
     "datacube": 110,
     "ui": 6,
     "pct_duckdb": 1
@@ -74,6 +74,7 @@
     "//core:update_stress_corpus_20_test",
     "//core:update_stress_corpus_21_test",
     "//core:update_stress_corpus_22_test",
+    "//core:update_stress_corpus_23_test",
     "//core:update_stress_corpus_2_test",
     "//core:update_stress_corpus_3_test",
     "//core:update_stress_corpus_4_test",
@@ -287,7 +288,7 @@
   },
   {
    "key": "shard-03",
-   "title": "shard-03: checks 34, datacube 24, ui 3",
+   "title": "shard-03: checks 34, datacube 24, ui 5",
    "stage": "early",
    "noc": false,
    "est_s": 182,
@@ -295,7 +296,7 @@
    "lanes": {
     "checks": 34,
     "datacube": 24,
-    "ui": 3
+    "ui": 5
    },
    "targets": [
     "//core:census",
@@ -326,6 +327,8 @@
     "//datacube:timeseries_echarts_test",
     "//datacube:undo_coverage_test",
     "//engine-client:arrow_ipc_test",
+    "//engine-client:deephaven_ipc_test",
+    "//engine-client:deephaven_rows_test",
     "//pct:door_parity_pct",
     "//projects:client-portal_test",
     "//projects:core-geo_test",
@@ -1073,7 +1076,7 @@
   },
   {
    "key": "shard-25",
-   "title": "shard-25: datacube 19, ui 5, checks 3",
+   "title": "shard-25: datacube 19, ui 6, checks 3",
    "stage": "late",
    "noc": false,
    "est_s": 345,
@@ -1082,7 +1085,7 @@
    ],
    "lanes": {
     "datacube": 19,
-    "ui": 5,
+    "ui": 6,
     "checks": 3
    },
    "targets": [
@@ -1102,6 +1105,7 @@
     "//datacube:value_filter_test",
     "//datacube:verify_smoke_test",
     "//datacube:warehouse_session_http_test",
+    "//engine-client:deephaven_session_test",
     "//engine-client:duckdb_live_test",
     "//engine-client:warehouse_corpus_test",
     "//query:build_test",
@@ -1216,6 +1220,7 @@
    "//core:update_stress_corpus_20_test",
    "//core:update_stress_corpus_21_test",
    "//core:update_stress_corpus_22_test",
+   "//core:update_stress_corpus_23_test",
    "//core:update_stress_corpus_2_test",
    "//core:update_stress_corpus_3_test",
    "//core:update_stress_corpus_4_test",
@@ -1851,6 +1856,9 @@
   ],
   "ui": [
    "//engine-client:arrow_ipc_test",
+   "//engine-client:deephaven_ipc_test",
+   "//engine-client:deephaven_rows_test",
+   "//engine-client:deephaven_session_test",
    "//engine-client:duckdb_live_test",
    "//engine-client:engine_module_test",
    "//engine-client:lite_api_server_test",
@@ -1919,9 +1927,13 @@
   "//core:deephaven_messages_test",
   "//core:ts_ewma_forms_postgres_test",
   "//core:ts_ewma_forms_test",
+  "//core:update_stress_corpus_23_test",
   "//datacube:chart_feed_test",
   "//datacube:run_on_test",
   "//datacube:runtime_connections_test",
+  "//engine-client:deephaven_ipc_test",
+  "//engine-client:deephaven_rows_test",
+  "//engine-client:deephaven_session_test",
   "//engine-client:duckdb_live_test",
   "//python:ruff_test",
   "//python:ty_test",

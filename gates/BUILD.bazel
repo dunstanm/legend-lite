@@ -2,8 +2,8 @@
 # P0-14 and P5-01): every CI lane is a suite here, run as `bazel test //gates:<lane>` (.github/workflows/gates-run.yml),
 # and the same suites are what a session runs before it pushes to main (`bazel test //gates:local`). A lane's members
 # are listed here and nowhere else. `lanes` is every lane, which Linux x86-64 runs, a PR's CI and its night; macOS,
-# Windows and Linux arm64 run `lanes_every_platform`, every lane but `servers`, `pct_more`, `corpora` and `browser` (CI
-# where Bazel judges, PR 5, 2026-12-11: what each CI platform runs is a suite of lanes, below;
+# Windows and Linux arm64 run `lanes_every_platform`, every lane but `servers`, `pct_more`, `corpora`, `browser` and
+# `deephaven` (CI where Bazel judges, PR 5, 2026-12-11: what each CI platform runs is a suite of lanes, below;
 # tools/ci/platform_suites.bzl maps each platform to its suite). CI's product job holds that every test in the
 # repository is in some lane or in `heavy` (`bazel query 'tests(//...) except tests(//gates:lanes) except
 # tests(//gates:heavy)'` is empty: a query's //... includes manual targets). `heavy` holds what a PR does not run by
@@ -695,6 +695,26 @@ test_suite(
     ],
 )
 
+# DEEPHAVEN'S REAL SERVER (2026-12-18, phase 2's unit 5 of docs/designs/2026-12-18-deephaven-landing-phase-2.md;
+# docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md ruling 2, the user, 2026-12-17, to "real-server lanes run in CI": "Yes on
+# 1-2-3"): the tests that start the pinned Deephaven Community server (tools/deephaven: test input only, fetched by
+# Bazel, a 270 MB download) and drive it from a real browser page, with no server of lite's between. One test today, the
+# stress corpus on the server against the oracle, held to its floor; the Deephaven branch's other six come with the
+# phases that land what they prove. Every pull request runs it, in a job of its own beside the others
+# (tools/ci/shards.py WHOLE_LANES): the user, 2026-12-18, of the trial nights first planned, "17 we need to get it in to
+# PR CI without increasing wall time". Its test reads no piece of the build stage: the job waits for the product job by
+# choice (tools/ci/shards.py WHOLE_LANE_WAITS, which says why) and is analysed as the product is, with the C toolchain,
+# so its test reads core from the cache. The test's own code (the stress suites' tool, which makes the cases and judges
+# them, and the test libraries under it) the job builds where the cache has no copy, as every lane builds its tests'
+# code. Linux x86-64 only, as `browser` is (`lanes_every_platform` leaves it out).
+test_suite(
+    name = "deephaven",
+    tags = ["manual"],
+    tests = [
+        "//datacube:deephaven_corpus_test",
+    ],
+)
+
 # EVERY LANE: what the product job's guard compares the repository's tests against (not `all`: that name is also
 # Bazel's wildcard for a package). Manual since 2026-12-10 (the heavy correctness lanes above say why): it is queried
 # and named, never matched by //...
@@ -709,6 +729,7 @@ test_suite(
         ":corpus_duckdb",
         ":corpus_h2",
         ":datacube",
+        ":deephaven",
         ":edge_net",
         ":parser_equivalence",
         ":pct_channel_b",
@@ -727,18 +748,18 @@ test_suite(
 
 # THE LANES EVERY PLATFORM RUNS (CI where Bazel judges, PR 5, 2026-12-11): what CI runs on macOS, Windows and Linux
 # arm64 each night, and on macOS and Windows on a `run-platforms` PR (Linux arm64 runs gate.yml's four lanes there);
-# Linux x86-64 runs `lanes`, every lane. Every lane of `lanes` but the
-# heavy correctness lanes (servers, pct_more, corpora), for now (the user, 2026-12-11, asked whether #211 should keep
-# the heavy tests on Linux x86 only: "Yes keep heavy to Linux for now"), and `browser`, whose tests answer the same on
-# every platform. The user, of a first cut that put constraints on each test: "What is the right expert bazel way to do
-# this 'run everything on Linux x86, run subset on everything else'? That makes it simple and easy"; and of PR 3's
-# browser tests: "We shouldn't just group these tests as a grouping or something?". So the split is Bazel's usual one: a
-# test's target_compatible_with says where it CANNOT run (a fact: Trino and Python's lint off Windows, the embedded
-# servers' builds), and this suite says, lane by lane, what each platform's CI CHOOSES to run (a policy); every test
-# still runs on any desk it can run on. tools/ci/platform_suites.bzl maps each CI platform to its suite; each platform's
-# shard map is packed from its suite's lanes (tools/ci/repack.sh) and held to exactly its tests (//tools/ci:shards_test),
-# and gates-run.yml's lanes mode runs the lanes of the platform's map. Widening it is a line here and a repack of the
-# three maps.
+# Linux x86-64 runs `lanes`, every lane. Every lane of `lanes` but the heavy correctness lanes (servers, pct_more,
+# corpora), for now (the user, 2026-12-11, asked whether #211 should keep the heavy tests on Linux x86 only: "Yes keep
+# heavy to Linux for now"), and `browser`, whose tests answer the same on every platform, and `deephaven` (2026-12-18),
+# a real server's driven from that browser. The user, of a first cut that put constraints on each test: "What is the
+# right expert bazel way to do this 'run everything on Linux x86, run subset on everything else'? That makes it simple
+# and easy"; and of PR 3's browser tests: "We shouldn't just group these tests as a grouping or something?". So the
+# split is Bazel's usual one: a test's target_compatible_with says where it CANNOT run (a fact: Trino and Python's lint
+# off Windows, the embedded servers' builds), and this suite says, lane by lane, what each platform's CI CHOOSES to run
+# (a policy); every test still runs on any desk it can run on. tools/ci/platform_suites.bzl maps each CI platform to its
+# suite; each platform's shard map is packed from its suite's lanes (tools/ci/repack.sh) and held to exactly its tests
+# (//tools/ci:shards_test), and gates-run.yml's lanes mode runs the lanes of the platform's map. Widening it is a line
+# here and a repack of the three maps.
 test_suite(
     name = "lanes_every_platform",
     tags = ["manual"],

@@ -155,6 +155,12 @@ use_repo(embedded_mysql, "embedded_mysql")
 embedded_trino = use_extension("//tools/trino:extensions.bzl", "embedded_trino")
 use_repo(embedded_trino, "embedded_trino")
 
+# THE DEEPHAVEN the Deephaven tests run on (tools/deephaven/deephaven.bzl): Deephaven Community's pinned server tarball,
+# trimmed by Bazel to its jars and JVM options -- no Docker -- in @embedded_deephaven (every platform: the server is
+# Java). A test input only, under the Deephaven Community License: nothing the build ships carries it.
+embedded_deephaven = use_extension("//tools/deephaven:extensions.bzl", "embedded_deephaven")
+use_repo(embedded_deephaven, "embedded_deephaven")
+
 # THE CLICKHOUSE the ClickHouse lanes run on (tools/clickhouse/clickhouse.bzl): ClickHouse's pinned static build, its one
 # binary kept -- no Docker -- in @embedded_clickhouse (Linux x86_64 only: the build pinned).
 embedded_clickhouse = use_extension("//tools/clickhouse:extensions.bzl", "embedded_clickhouse")
