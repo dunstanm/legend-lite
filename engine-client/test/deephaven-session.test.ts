@@ -67,8 +67,9 @@ function exportTicket(id: number): Uint8Array {
 }
 
 /** The session's own messages, built here from Deephaven's definitions (field numbers as core's DeephavenMessagesTest
- *  holds them: a `Ticket`'s `ticket` is 1, a `ReleaseRequest`'s `id` is 1), not from the driver's code: the ticket
- *  Arrow Flight's DoGet reads, and the release of an export. */
+ *  holds them: a `Ticket`'s `ticket` is 1, a `ReleaseRequest`'s `id` is 1), not from the driver's code: the release of
+ *  an export, and the ticket Arrow Flight's DoGet reads -- Flight's own `Ticket`, whose definition no test reads, built
+ *  as Deephaven's, which has the same shape. */
 function ticketOf(id: number): Uint8Array {
   return lengthDelimited(1, exportTicket(id));
 }

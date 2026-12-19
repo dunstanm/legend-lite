@@ -325,8 +325,10 @@ function trailer(frame: Uint8Array): { readonly status: string | null; readonly 
 
 /** THE SESSION'S OWN MESSAGES, which decide no answer (the statement design's amendment, 2026-12-18), each written as
  *  Deephaven's protocol defines it: an export is named by its ticket -- `e`, then its id, 32 bits, little-endian
- *  (Deephaven's export ticket) -- held in a `Ticket` (its `ticket`, field 1, the bytes). The fields are held to
- *  Deephaven's definitions by core's DeephavenMessagesTest (ProtoRead.SESSION), and the bytes by the session's test. */
+ *  (Deephaven's export ticket) -- held in a `Ticket` (its `ticket`, field 1, the bytes). The release's fields are held
+ *  to Deephaven's definitions by core's DeephavenMessagesTest (ProtoRead.SESSION). The ticket DoGet reads is Arrow
+ *  Flight's `Ticket`, the same shape, whose definition no test reads (it is not in Deephaven's protocol jar, which that
+ *  test reads). The session's test holds the bytes of both, as the driver sends them. */
 function exportTicket(exportId: number): Uint8Array {
   if (!Number.isInteger(exportId) || exportId <= 0 || exportId > 0x7fffffff) {
     throw new Error(`a Deephaven export id is positive, not ${exportId}`);
