@@ -19,6 +19,10 @@ desk's corpus and the desk itself, simulated in the tab. Built as one stack on `
 - The plan's ruling 3 as amended (the user, 2026-12-17, "5 okay"): the stress corpus lands as the branch has it,
   alone and last, in one pull request that changes no product file, with the proof that the branch's generator writes
   `main`'s files byte for byte.
+  - **Amended 2026-12-19, by the corpus unit's review (PR #343):** the pull request changes one shipped file,
+    `datacube/src/stress-markets.ts`, and, through the trading model, the released site's markets project. The
+    corpus's own store requires both, and the markets test holds the DataCube file to that store. The user, asked
+    whether both may change there: "7 yes accept".
 - The register's rows the user ruled on the branch (2026-11-15 and after): each lands with the code it records.
 - `AGENTS.md`: a guard's pin moves only with a dated note; no PR adds a known red; a test's answer that moves goes to
   the user first; invariant 4 (a connection no query runs on is refused by name, not defaulted).
@@ -44,6 +48,8 @@ independent audit. The units, in landing order:
    ingest's plans; a deployment's checks for a tab; live tables in the tab's DuckDB with the grids, charts and feeds
    that follow them; "Run on"; released versions; windowed reads as an optional capability no engine has yet.
 5. **The stress corpus,** alone, changing no product file: the desk's tables, joins, day and 26 trader services.
+   (As it landed, 2026-12-19: it changes `datacube/src/stress-markets.ts` and the released site's markets project, the
+   user's "7 yes accept"; the amendment under "The rulings it rests on".)
 6. **The market demo:** the trading desk as an example of DataCube's, its market simulated in the tab and landed in
    the tab's DuckDB by the model's own ingests and deployment.
 
@@ -51,7 +57,8 @@ independent audit. The units, in landing order:
 failing services", its order and its failures as this paragraph has them, "Recommended: yes to both."). The plan's
 ruling 3 said the corpus lands alone and last. The market demo's model reads the corpus's trading model, so the corpus
 is fifth and the demo sixth, and the corpus's two new failing services (`TF_TradeScalars`, `TF_PrintScalars`) land as
-they are, to be fixed with `main`'s four of the same `substring` cause.
+they are, to be fixed with `main`'s four of the same `substring` cause. A third, `TF_TapeEma`, fails on H2 alone, where
+lite's `ema` has no spelling by design, and lands so: the user, 2026-12-19, asked whether it may: "6 okay".
 
 A pull's `schedule=` stays as the declaration that makes an ingest a pull; nothing runs a schedule, and a deployment
 that would have to land one refuses it by name (the plan's section 6, first item).
@@ -70,6 +77,8 @@ that would have to land one refuses it by name (the plan's section 6, first item
   pass, 379 fail, the same services).
 - The corpus: `docs/records/deephaven-corpus-2026-12-17/` (the generator's neutrality, 23 of 23 files; every service
   answering as on the branch, 5,809 pass and 381 fail on DuckDB, the two new failures in `main`'s substring bucket).
+  As it landed (PR #343, 2026-12-19): 5,810 pass and 380 fail on DuckDB, and 5,722 and 468 on H2, since `main`'s
+  product fixed one service, `UO_LiteralListIn`; the third new failure, `TF_TapeEma`, on H2 alone ("6 okay").
 - The desk: `//datacube:verify_live_desk_test`, ten tabs drawn and ticking with nothing asked of the network.
 - The pages' download budgets, measured and accepted by the user (2026-12-18): the grid page 440,700 to 451,700,
   the engine page 426,250 to 435,250, a notebook's cube 454,600 to 464,300.

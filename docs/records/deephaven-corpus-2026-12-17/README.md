@@ -206,7 +206,8 @@ of 8 shards".
 
   The jobs' report cuts each answer short. So the seven were run again by hand at the same pin (2026-12-19), over the
   same model and the run's own feed: all seven fail the same way, and in `F5_TraderChildCounts` and `TF_TradeRunning`
-  only the cells named above differ.
+  only the cells named above differ. That run's output is not committed, so the cells are this record's word (PR
+  #343's second review could not check them); the verdict run above shows the seven failing.
 - **Against `main`'s last recorded verdict** (5,948 pass, 108 known-fail, 1 not run (F15), 0 unexpected, of 6,057;
   2026-11-01, at `2f3b002fd`, on Linux; `docs/STRESS_CORPUS_PLAN_2026_10_19.md`; the same pin): 6,057 testables, less
   the four gone and with the 119 new, are 6,172. 5,948 passes, less the four gone (all passed) and F5, with the 93 new
@@ -223,6 +224,9 @@ reproduction.
 
 - All seven are in `ENGINE_QUARANTINE` (`scripts/corpus/quarantine.py`), each against its finding: four F77, one F80,
   one F6 and one F95.
+- `TF_TapeEma` is not among them. It is exempted, not quarantined: it calls lite's own `ema`, which legend-engine does
+  not have, so it is not run there (`quarantine.LITE_ONLY`, naming the register row `ema-moving-average`) and reports
+  NOT RUN. Rule 3 says so since 2026-12-19 (PR #343's second review).
 - F95 is new in `docs/UPSTREAM_FINDINGS.md`, minimized in `scripts/corpus/repro/minby-computed-argument/` and run on
   legend-engine at the pin: `MinByColumns` passes; `MinByEpoch`, `MaxByEpoch` and `MinByDoubledValue` error. F6, F77
   and F80 name their new services.
@@ -232,11 +236,17 @@ reproduction.
   passing services already execute, and a quarantined service does not count. So `94-fanout-services.pure` swaps two
   of them, `SP_defTradeCount` and `SP_defCurvePointGroup`: no service is added, removed or changed, and no answer
   moves (`bazel test //core:update_stress_corpus_tests` passes after the regeneration). The first proof above was run
-  before this quarantine, and has not been run again with it.
+  before this quarantine; PR #343's second review ran it again with it, at `46d1d750a4` over `main` `cb2df7f7d3`: 23
+  of 23 files, byte for byte.
 
 **Merged with `main` at `cb2df7f7d3` (2026-12-19).** The merge changes no stress file, generator or quarantine entry,
 so no count of this record moves with it. Lite's counts above were measured before it; this pull request's CI
 measures them again.
+
+**As it landed (2026-12-19, PR #343 at `46d1d750a4`, `main` `e62790bbcb`).** Its CI (run 50446591555), read by its
+second review against the run before the merge: 5,810 pass and 380 fail on DuckDB, and 5,722 and 468 on H2. One
+service more passes on both, `UO_LiteralListIn`, which `main`'s product fixed; nothing new fails. The new failures
+are the three ruled: `TF_TradeScalars` and `TF_PrintScalars` on DuckDB, and `TF_TapeEma` on H2.
 
 ## Before the user (2026-12-19)
 
