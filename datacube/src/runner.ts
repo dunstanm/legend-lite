@@ -21,7 +21,7 @@
 // could, a health-check fallback hid three real bugs for the life of
 // the project.
 
-import { ExactNumber, type Lambda, type ValueSpecification } from '../../pure-protocol/src/index.ts';
+import { ExactNumber, fn, lit, variable, type Lambda, type ValueSpecification } from '../../pure-protocol/src/index.ts';
 import type { PrintStyle } from './planner-types.ts';
 import type { QueryEngine, ResultWindow, WindowedResult } from '../../engine-client/src/engine.ts';
 import type { Planner, TsShown } from './planner-types.ts';
@@ -124,16 +124,17 @@ export type QueryLens = (query: Lambda) => Lambda;
 
 /**
  * `runner`, each query it plans, runs, compiles or types first rewritten by `lens`: a grid's levels, its typing, its
- * pivot's values, its charts', its exports' and its drills' queries alike. A parse and a print are the person's own.
+ * pivot's values, its charts', its exports' and its drills' queries alike, each with its grid's snapshot (a typing has
+ * none). A parse and a print are the person's own.
  */
-export function lensed(runner: QueryRunner, lens: QueryLens): QueryRunner {
+export function lensed(runner: QueryRunner, lens: (query: Lambda, snapshot?: CubeSnapshot) => Lambda): QueryRunner {
   const window = runner.window;
   return {
     name: runner.name,
-    run: (query, snapshot, scope, signal) => runner.run(lens(query), snapshot, scope, signal),
-    ...(window ? { window: ((query, snapshot, w, signal) => window(lens(query), snapshot, w, signal)) satisfies RunWindow } : {}),
-    stream: (query, snapshot, onChunk, signal) => runner.stream(lens(query), snapshot, onChunk, signal),
-    compile: (query, snapshot, signal) => runner.compile(lens(query), snapshot, signal),
+    run: (query, snapshot, scope, signal) => runner.run(lens(query, snapshot), snapshot, scope, signal),
+    ...(window ? { window: ((query, snapshot, w, signal) => window(lens(query, snapshot), snapshot, w, signal)) satisfies RunWindow } : {}),
+    stream: (query, snapshot, onChunk, signal) => runner.stream(lens(query, snapshot), snapshot, onChunk, signal),
+    compile: (query, snapshot, signal) => runner.compile(lens(query, snapshot), snapshot, signal),
     relationType: (query, signal) => runner.relationType(lens(query), signal),
     parse: (text, signal) => runner.parse(text, signal),
     print: (query, style, signal) => runner.print(query, style, signal),
@@ -158,7 +159,7 @@ export function sameSpec(a: unknown, b: unknown): boolean {
 }
 
 /** `node` with every part the same as `live` (sameSpec) read as `copy` instead: a snapped grid's copy (`rebased`), and a
- *  grid's base on Deephaven read as the `let` its query writes it as (deephaven-grids.ts `letBased`). */
+ *  grid's base read as the `let` its query writes it as (`letBased`). */
 export function rebase<T>(node: T, live: ValueSpecification, copy: ValueSpecification): T {
   const walk = (n: unknown): unknown => {
     if (sameSpec(n, live)) return copy;
@@ -167,6 +168,20 @@ export function rebase<T>(node: T, live: ValueSpecification, copy: ValueSpecific
     return Object.fromEntries(Object.entries(n).map(([k, v]) => [k, walk(v)]));
   };
   return walk(node) as T;
+}
+
+/**
+ * A GRID'S QUERY, ITS BASE A `let` (docs/designs/2026-12-18-deephaven-landing-phase-5.md, approach point 1, as ruled
+ * 2026-11-16: docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md §5.2), on every engine: `query`, wherever it reads `base` -- its
+ * grid's source and calculated columns (query.ts `sourceWithDerived`) -- written
+ * `{| let base = <the base>; <the query, reading $base> }`. The planner decides by the database: a SQL database's splices
+ * the `let` (or writes it once as a `WITH`); Deephaven's keeps it as a statement of its own, made once and read by every
+ * query over the same base (SqlDialect.keepsRelationLets). A query that reads no base of its grid's (one a person wrote
+ * in Ad Hoc mode) is sent as it is written.
+ */
+export function letBased(query: Lambda, base: ValueSpecification): Lambda {
+  const body = rebase(query.body, base, variable('base'));
+  return sameSpec(body, query.body) ? query : { ...query, body: [fn('letFunction', lit.string('base'), base), ...body] };
 }
 
 /**

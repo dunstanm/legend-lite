@@ -173,7 +173,7 @@ function tabEngines(o: BrowserServicesOptions): {
         new m.RuntimeEngines({
           module: o.planner.module, vault: o.config.vault, served,
           deephaven: () => lazily(() => import('../deephaven-grids.ts')),
-          // a grid's base, written as every query of the grid starts from it (deephaven-grids.ts `letBased`)
+          // a grid's base, as every query of the grid reads it (runner.ts `letBased`): what a grid not shown yet makes ahead
           baseOf: sourceWithDerived,
         }))]);
     known.set(model, await at.read(elements));

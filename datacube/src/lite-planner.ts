@@ -720,14 +720,15 @@ export class LitePlanner implements Planner, TableModels, ModelWriter {
   }
 
   /**
-   * Over a mapping, the query as Query sends it: `->from(mapping, runtime)` outermost. Without
-   * one the runtime travels beside the query, as it always has here.
+   * Over a mapping, the query as Query sends it: `->from(mapping, runtime)` outermost on its answer, its last statement
+   * (a grid's query reads its base as a `let` before it: runner.ts letBased). Without one the runtime travels beside the
+   * query, as it always has here.
    */
   #overMapping(query: Lambda): Lambda {
     const mapping = this.#options.mapping;
-    const body = query.body[0];
-    if (mapping === undefined || body === undefined || query.body.length !== 1) return query;
-    return lambda(query.parameters, fn('from', body, element(mapping), element(this.#options.runtime)));
+    const body = query.body.at(-1);
+    if (mapping === undefined || body === undefined) return query;
+    return lambda(query.parameters, ...query.body.slice(0, -1), fn('from', body, element(mapping), element(this.#options.runtime)));
   }
 
   /** A model's elements, as the compiler reads its text (the boundary's modelElements; H2): data spaces, enumerations. */

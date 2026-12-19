@@ -593,8 +593,14 @@ function startup(bundle = join(DEMO, 'bundle.js'), outputs: ReadonlyMap<string, 
  *  page asks its planner about a Deephaven server -- a deployment's load plan, its topics, what a server holds when a
  *  grid connects -- by one request of the planner's protocol (`deephaven`: LitePlanner.deephaven and the tab's answer
  *  to it, planner-answer.ts), 43 bytes; phase 4's other units add nothing to this page. Measured 452,101 on Linux,
- *  1 byte over the budget before. */
-const BUDGET = 452_200;
+ *  1 byte over the budget before.
+ *  452,200 -> 452,300 (2026-12-19, phase 5's unit 2, docs/designs/2026-12-18-deephaven-landing-phase-5.md
+ *  approach point 1: DataCube writes a grid's base as a let for every database -- each query's base a `let`, written
+ *  before the page's lens (cube.ts, runner.ts `letBased`), and a query over a mapping its `from` on its last statement
+ *  (LitePlanner); the user, 2026-12-19, "Yes, get it done", approving "the three start pages' limits go up by at most
+ *  150 bytes each").
+ *  Measured 452,237 on Linux, 452,131 before. */
+const BUDGET = 452_300;
 
 /** THE TRADING DESK's offer (demo/market-sim/local-host.ts, with deephaven/market/desk.ts and model.ts), a chunk of its
  *  own that the grid page fetches beside DuckDB's start (demo/boot.ts), outside BUDGET, which walks the page's static
@@ -850,8 +856,14 @@ const DESK_OFFER_BUDGET = 3_000;
  *  426,250 -> 435,250 (2026-12-18, the tab's machinery of the Deephaven line, as the grid's note of that day;
  *  phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md. The same bytes awaited the user's word on the Deephaven
  *  line, whose note of 2026-12-10 read "this total awaits the user's word"; the user, 2026-12-18, of these budgets
- *  as measured: "Accept the page growth yes"). Measured 435,067 on Linux. */
-const ENGINE_BUDGET = 435_250;
+ *  as measured: "Accept the page growth yes"). Measured 435,067 on Linux.
+ *  435,250 -> 435,350 (2026-12-19, phase 5's unit 2, docs/designs/2026-12-18-deephaven-landing-phase-5.md
+ *  approach point 1: DataCube writes a grid's base as a let for every database -- each query's base a `let`, written
+ *  before the page's lens (cube.ts, runner.ts `letBased`), and a query over a mapping its `from` on its last statement
+ *  (LitePlanner); the user, 2026-12-19, "Yes, get it done", approving "the three start pages' limits go up by at most
+ *  150 bytes each").
+ *  Measured 435,294 on Linux, 435,205 before. */
+const ENGINE_BUDGET = 435_350;
 
 /** What a page's first chart fetches beyond its startup, gzipped: ECharts (its chunk) and the drawing (chart-option.ts).
  *  Set 2026-10-14 at its first measure (DataCube charts batch 2, docs/DATACUBE_CHARTS_DESIGN_2026_10_09.md §5: "the
@@ -1393,8 +1405,14 @@ const EXAMPLE_BUDGET = 4_000;
  *  454,600 -> 464,300 (2026-12-18, the tab's machinery of the Deephaven line, as the grid's note of that day;
  *  phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md. The same bytes awaited the user's word on the Deephaven
  *  line, whose note of 2026-12-10 read "this total awaits the user's word"; the user, 2026-12-18, of these budgets
- *  as measured: "Accept the page growth yes"). Measured 464,131 on Linux. */
-const WIDGET_BUDGET = 464_300;
+ *  as measured: "Accept the page growth yes"). Measured 464,131 on Linux.
+ *  464,300 -> 464,400 (2026-12-19, phase 5's unit 2, docs/designs/2026-12-18-deephaven-landing-phase-5.md
+ *  approach point 1: DataCube writes a grid's base as a let for every database -- each query's base a `let`, written
+ *  before the page's lens (cube.ts, runner.ts `letBased`), and a query over a mapping its `from` on its last statement
+ *  (LitePlanner); the user, 2026-12-19, "Yes, get it done", approving "the three start pages' limits go up by at most
+ *  150 bytes each").
+ *  Measured 464,332 on Linux, 464,267 before. */
+const WIDGET_BUDGET = 464_400;
 const LOADER_BUDGET = 10_000;
 
 describe('the page loads ECharts only when a chart draws', () => {

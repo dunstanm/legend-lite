@@ -30,7 +30,10 @@ import { CubeApp } from '../../src/app.ts';
 import type { GridRows, LiveGrid } from '../../src/app/services.ts';
 import type { GridCommand } from '../../src/grid-commands.ts';
 import { LitePlanner, gridPlan } from '../../src/lite-planner.ts';
+import { filteredByClass } from '../../src/page-filters.ts';
 import { sourceWithDerived } from '../../src/query.ts';
+import { letBased } from '../../src/runner.ts';
+import type { Lambda } from '../../../pure-protocol/src/index.ts';
 import { RuntimeEngines } from '../../src/runtime-engines.ts';
 import type { ColumnSpec, CubeSnapshot, DerivedColumn } from '../../src/snapshot.ts';
 
@@ -70,6 +73,26 @@ Database risk::Ref
   Table books (bid INTEGER PRIMARY KEY, lim DECIMAL(18,2), used DECIMAL(18,2) NOT NULL)
   Table quotes (qid INTEGER PRIMARY KEY, qsym VARCHAR(8), qtm TIMESTAMP NOT NULL, bid DOUBLE)
 )
+###Pure
+Class risk::Trade
+{
+  id: Integer[1];
+  region: String[0..1];
+  desk: String[0..1];
+  notional: Float[0..1];
+}
+###Mapping
+Mapping risk::M
+(
+  risk::Trade: Relational
+  {
+    ~mainTable [risk::Ref]trades
+    id: [risk::Ref]trades.id,
+    region: [risk::Ref]trades.region,
+    desk: [risk::Ref]trades.desk,
+    notional: [risk::Ref]trades.notional
+  }
+)
 ###Connection
 RelationalDatabaseConnection risk::Conn
 {
@@ -81,7 +104,7 @@ RelationalDatabaseConnection risk::Conn
 ###Runtime
 Runtime risk::RT
 {
-  mappings: [];
+  mappings: [risk::M];
   connections: [ risk::Ref: [ c: risk::Conn ] ];
 }`;
 
@@ -768,10 +791,12 @@ try {
     // the grids' code hangs its harness's counts beside this page's verdict (deephaven-grids.ts, for the app's harness)
     const harness = (window as unknown as { __deephavenGrids: { counts(): Promise<GridCounts> } }).__deephavenGrids;
     if (routed?.runner === undefined || routed.live === undefined) return 'the runtime was not routed to its server';
-    // the grid's snapshot: its source the trades (since phase 5's second unit, each query's base read as a `let`, the
-    // base kept on the server as a step: deephaven-grids.ts `letBased`), at the view's epoch
+    // the grid's snapshot: its source the trades, at the view's epoch; each query sent as the grid's cube sends it, its
+    // base a `let` (since phase 5's second unit, for every engine: cube.ts, runner.ts `letBased`), the base kept on the
+    // server as a step
     const trades = await sourceOf(lite, T);
     const at = (epoch: number): CubeSnapshot => ({ ...trades, epoch });
+    const based = (q: Lambda): Lambda => letBased(q, sourceWithDerived(at(0)).node);
     const grid = routed.live();
     try {
       // told each change of what it follows, as the app's grid is (the app runs the grid again at each: CubeApp.tick)
@@ -780,7 +805,7 @@ try {
       grid.rows.onChange({ tick: () => { ticks++; return undefined; }, refresh: () => { refreshed++; } });
       const k = KNOWN[0]!;
       const query = await lite.parse(`|${k.query}`);
-      const fetched = rowsOf((await grid.runner.run(query, at(1))).rows);
+      const fetched = rowsOf((await grid.runner.run(based(query), at(1))).rows);
       if (JSON.stringify(fetched) !== JSON.stringify(k.rows)) return `fetched ${JSON.stringify(fetched)}`;
       const first = await harness.counts();
       if (first.fetched !== 1 || first.live !== 0) return `counts after the first read ${JSON.stringify(first)}`;
@@ -794,13 +819,13 @@ try {
         if (Date.now() > until) return `not told its followed rows in 10 s: counts ${JSON.stringify(await harness.counts())}`;
         await new Promise((r) => setTimeout(r, 20));
       }
-      const followed = rowsOf((await grid.runner.run(query, at(2))).rows);
+      const followed = rowsOf((await grid.runner.run(based(query), at(2))).rows);
       if (JSON.stringify(followed) !== JSON.stringify(k.rows)) return `followed ${JSON.stringify(followed)}`;
       const second = await harness.counts();
       if (second.fetched !== 1 || second.live !== 1 || second.following !== 1) return `counts after the followed read ${JSON.stringify(second)}`;
       // a window of the same grid's rows, by its runner (a flat grid's viewport)
       const flat = await lite.parse(`|${T}->select(~[id, region])->sort(~id->ascending())`);
-      const window = await grid.runner.window?.(flat, at(2), { offset: 4, count: 2 });
+      const window = await grid.runner.window?.(based(flat), at(2), { offset: 4, count: 2 });
       const windowed = window === undefined ? 'no window' : [window.total, window.offset, rowsOf(window.rows).map((r) => r[0])];
       if (JSON.stringify(windowed) !== JSON.stringify([6, 4, [5, 6]])) return `a window answered ${JSON.stringify(windowed)}`;
       // a ticking result: the grid is told each change
@@ -819,7 +844,7 @@ try {
   // PHASE 5'S GATE, ITS SERVER HALF (docs/designs/2026-12-18-deephaven-landing-phase-5.md, "The gate", second bullet;
   // phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its second unit, 2026-12-19): grids of DataCube's app on the
   // server, each query's base -- its source and calculated columns -- a `let` the planner keeps on Deephaven as a step
-  // of its own (deephaven-grids.ts `letBased`). Two grids over one base: the base made once and read by every query of
+  // of its own (DataCube writes it for every engine: cube.ts, runner.ts `letBased`). Two grids over one base: the base made once and read by every query of
   // both, none inlining it (the session's counts: bases made, reads, tables made again); the gestures timed against
   // their budgets, a regroup and a filter within 250 ms, closing a group within 150 ms with nothing sent
   /** DataCube's routing of a grid on the test's runtime, as the check above makes it: its rows and its server's counts. */
@@ -834,6 +859,8 @@ try {
     const harness = (window as unknown as { __deephavenGrids: { counts(): Promise<GridCounts> } }).__deephavenGrids;
     return { rows, counts: () => harness.counts() };
   };
+  /** The trades as a class's rows (risk::M): a class grid's source, the page's filter on its class. */
+  const CLASS = 'risk::Trade.all()->project(~[id: x|$x.id, region: x|$x.region, desk: x|$x.desk, notional: x|$x.notional])';
   /** The book with its instruments: the grids' source, whose join the base makes once. */
   const BOOK = `${T}->join(#>{risk::Ref.instrument}#, meta::pure::functions::relation::JoinKind.LEFT, {a, b | $a.instrument == $b.iid})`;
   /** A calculated column of the row, as the column editor adds one: the person's expression, parsed. */
@@ -931,6 +958,33 @@ try {
       for (const app of apps) app.dispose();
       hidden.rows.close();
       drawn.rows.close();
+      lite.dispose();
+    }
+  });
+  // A PAGE'S FILTER ON A CLASS GRID (the gate's first bullet's page filter): DataCube writes the grid's base as a `let`
+  // before the page's lens, which rewrites the class it reads (cube.ts), so the filtered base is the `let`: made once
+  // and read by every query of the grid's gestures, none inlining it
+  await check('a class grid with a page filter: two gestures, its filtered base made once and read by every query', async () => {
+    const lite = new LitePlanner({ model, runtime: 'risk::RT', assetBaseUrl: './', cache: false });
+    const { rows, counts } = await routing(lite);
+    const where = (await lite.parse("x|$x.region == 'EMEA'")).body[0]!;
+    const grid = rows.live!();
+    const app = cubeOn(grid, { ...await sourceOf(lite, CLASS), rows: ['region', 'desk'], epoch: 1 });
+    try {
+      // the page's filter on the class, as a dashboard's page gives its grid (page-filters.ts gridLens), before it opens
+      await app.setLens((query) => filteredByClass(query, 'risk::Trade', where), false);
+      await app.open();
+      // EMEA's desks opened, then the grid regrouped by desk alone: each a query the server makes over the base it holds
+      const gestures: GridCommand[][] = [[{ kind: 'open', path: ['EMEA'], open: true }], [{ kind: 'group', rows: ['desk'] }]];
+      for (const commands of gestures) {
+        const refused = await app.edit(commands, 'a gesture');
+        if (refused !== null) return `a gesture was refused: ${refused}`;
+      }
+      const c = await counts();
+      return c.bases === 1 && c.reads === c.made - c.bases && c.reads > 2 && c.remade === 0 ? null : JSON.stringify(c);
+    } finally {
+      app.dispose();
+      grid.rows.close();
       lite.dispose();
     }
   });
