@@ -1,10 +1,10 @@
 // THE STRESS CORPUS ON DEEPHAVEN, AGAINST THE ORACLE (//datacube:deephaven_corpus_test; docs/DEEPHAVEN_TRADER_DEMOS_
-// 2026_10_24.md, task 15), run in the pinned Chromium. Node only drives: it starts the pinned Deephaven holding the
-// corpus's tables (test/deephaven/corpus/corpus.groovy, from :deephaven_corpus_cases' tables.json), serves the
-// page that sends every planned test's plan to it (corpus-page.ts), collects each answer, one JSON line a test, and
-// hands them to the stress suites' own judge (//compatibility/test-runner:stress_deephaven judge): each answer's rows
-// against the test's expectation, as the stress suites judge DuckDB's and H2's. The count of passes is held to its
-// floor.
+// 2026_10_24.md, task 15), run in the pinned Chromium. Node only drives: it has the stress suites' own tool make the
+// cases (//compatibility/test-runner:stress_deephaven cases: each test's plan on a Deephaven runtime and its
+// expectation, and the corpus's tables), starts the pinned Deephaven holding the tables (test/deephaven/corpus/
+// corpus.groovy), serves the page that sends every planned test's plan to it (corpus-page.ts), collects each answer,
+// one JSON line a test, and hands them to the same tool's judge (`judge`): each answer's rows against the test's
+// expectation, as the stress suites judge DuckDB's and H2's. The count of passes is held to its floor.
 //
 // The trading desk's screens over the same tables, each against DuckDB's answer to the same call, are the second half
 // of this lane on the Deephaven branch (claude/deephaven-3-browser): they need the desk's data space on a Deephaven
@@ -17,7 +17,7 @@ import { appendFileSync, createReadStream, mkdirSync, readFileSync, writeFileSyn
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
-import { runfileFromEnv, runfileNamed } from '../../../tools/js/runfiles.mts';
+import { runfileFromEnv } from '../../../tools/js/runfiles.mts';
 import { startDeephaven } from '../../demo/deephaven/site.mjs';
 
 /**
@@ -131,8 +131,31 @@ const pass = async (name, cases, tables, out) => {
   }
 };
 
+/**
+ * THE CASES, made by the test, not by a build step (phase 2's follow-up, 2026-12-19): a build step's tool is built for
+ * the machine that runs the build (Bazel's exec configuration), a second build of core and all below it that the
+ * product job, the one this lane's CI job waits for, does not make; the judge's own binary, run here, is built on core
+ * as the product job builds it. Into the test's scratch folder, not its outputs: cases.json is about 100 MB. Answers
+ * the folder, or null where the tool failed (said).
+ */
+const made = () => {
+  const folder = join(process.env.TEST_TMPDIR ?? outputs, 'cases');
+  mkdirSync(folder, { recursive: true });
+  const started = Date.now();
+  const tool = spawnSync(runfileFromEnv('JUDGE'), ['cases', folder], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  process.stdout.write(tool.stdout);
+  process.stderr.write(tool.stderr);
+  if (tool.status !== 0) {
+    console.log(`FAIL the cases: the tool exited ${tool.status}`);
+    return null;
+  }
+  console.log(`     the cases made in ${((Date.now() - started) / 1000).toFixed(0)} s`);
+  return folder;
+};
+
 let failed = false;
-const corpus = await pass('the corpus', runfileNamed('CASES', 'cases.json'), runfileNamed('CASES', 'tables.json'), outputs);
+const cases = made();
+const corpus = cases === null ? null : await pass('the corpus', join(cases, 'cases.json'), join(cases, 'tables.json'), outputs);
 if (corpus === null) {
   failed = true;
 } else if (corpus.pass < FLOOR) {

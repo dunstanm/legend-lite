@@ -107,8 +107,11 @@ reader of an answer) are built to designs of their own.
      after the product job, on Linux x86-64 alone (`//gates:lanes_every_platform` leaves it out, as it leaves
      `browser`); the night runs it the same way. Its test reads no piece of the build stage, so the job's wait is
      chosen (`tools/ci/shards.py`'s `WHOLE_LANE_WAITS`): the product job, which builds core with the C toolchain, as
-     the job is analysed, so the job's generator reads core from the cache; a late job naming no job waits for the
-     whole stage, about 84 s longer. (First built without the C toolchain, the job compiled the WebAssembly planner
+     the job is analysed, so the job's test reads core from the cache; a late job naming no job waits for the whole
+     stage, about 84 s longer. The test makes the corpus's cases itself, with the tool that judges them (phase 2's
+     follow-up, 2026-12-19): as a build step, the tool was a second build of core, built for the machine that runs the
+     build (Bazel's exec configuration), which the product job does not make, so the job would have compiled core
+     again on every change to it. (First built without the C toolchain, the job compiled the WebAssembly planner
      again, two of its five minutes, in the trial run under `run-heavy`, 2026-12-18; the planner was in the test's
      data, though its page never loads it, until the unit's audit took it out.) It analyses its test while it waits
      for the product job, as every late job does.

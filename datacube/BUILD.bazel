@@ -2868,24 +2868,14 @@ legend_java_binary(
 # on `main` since 2026-12-18, phase 2's unit 5 of docs/designs/2026-12-18-deephaven-landing-phase-2.md): the pinned
 # Deephaven Community server (@embedded_deephaven, tools/deephaven: test input only, a 270 MB download) holding the
 # corpus's tables (test/deephaven/corpus/, test only: lite loads no rows into Deephaven before the landing's phase 4),
-# every corpus test's plan on a Deephaven runtime sent to it from a real browser page (:deephaven_corpus_cases; the
-# tab's own session and reader, engine-client's deephaven.ts and deephaven-rows.ts), and the answers judged by the
-# stress suites' own judge (//compatibility/test-runner:stress_deephaven judge), the passes held to their floor
-# (test/deephaven/corpus.mjs). The Deephaven branch's second half, the trading desk's screens against DuckDB's answers,
-# comes with the desk's Deephaven context (phase 3).
-genrule(
-    name = "deephaven_corpus_cases",
-    testonly = True,
-    outs = [
-        "test/deephaven/cases/cases.json",
-        "test/deephaven/cases/tables.json",
-    ],
-    cmd = "$(location //compatibility/test-runner:stress_deephaven)" +
-          " cases $(RULEDIR)/test/deephaven/cases > /dev/null",
-    tags = ["manual"],
-    tools = ["//compatibility/test-runner:stress_deephaven"],
-)
-
+# every corpus test's plan on a Deephaven runtime sent to it from a real browser page (the tab's own session and
+# reader, engine-client's deephaven.ts and deephaven-rows.ts), and the answers judged by the stress suites' own judge,
+# the passes held to their floor (test/deephaven/corpus.mjs). One tool makes the cases at the test's start and judges
+# the answers at its end (//compatibility/test-runner:stress_deephaven, `cases` then `judge`): a step of the test, not a
+# build step, whose tool Bazel builds for the machine that runs the build (its exec configuration), a second build of
+# core that the product job, the one the lane's CI job waits for, does not make (phase 2's follow-up, 2026-12-19). The
+# Deephaven branch's second half, the trading desk's screens against DuckDB's answers, comes with the desk's Deephaven
+# context (phase 3).
 legend_java_binary(
     name = "deephaven_corpus_fixture",
     testonly = True,
@@ -2940,7 +2930,6 @@ browser_test(
         # (rules_js copies its data into bazel-bin) is the one the starter gives (--app)
         "test/deephaven/corpus/corpus.app",
         "test/deephaven/corpus/corpus.groovy",
-        ":deephaven_corpus_cases",
         ":deephaven_corpus_fixture",
         ":deephaven_corpus_fixture_executable",
         ":deephaven_corpus_page",
@@ -2952,8 +2941,7 @@ browser_test(
         "CORPUS_FIXTURE": "$(rlocationpath :deephaven_corpus_fixture_executable)",
         "CORPUS_APP": "$(rlocationpath test/deephaven/corpus/corpus.app)",
         "CORPUS_PAGE": "$(rlocationpath :deephaven_corpus_page)",
-        # cases.json and tables.json
-        "CASES": "$(rlocationpaths :deephaven_corpus_cases)",
+        # the cases' tool and their judge, one binary
         "JUDGE": "$(rlocationpath //compatibility/test-runner:stress_deephaven)",
     },
 )
