@@ -13,7 +13,7 @@ export async function deephavenApi<M = DhModule>(serverUrl: string): Promise<M> 
     return ((await import(/* @vite-ignore */ url)) as { default: M }).default;
   } catch (e) {
     // refused by name (docs/designs/2026-12-18-deephaven-landing-phase-3.md): the browser's own words name a URL only
-    throw new Error(`the Deephaven server at ${serverUrl} serves no JS library at /jsapi/dh-core.js, so the tab cannot `
-      + `follow a result on it (${e instanceof Error ? e.message : String(e)})`);
+    throw new Error(`could not load the JS library of the Deephaven server at ${serverUrl} (/jsapi/dh-core.js), so the `
+      + `tab cannot follow a result on it (${e instanceof Error ? e.message : String(e)})`);
   }
 }

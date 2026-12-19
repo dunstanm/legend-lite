@@ -12,10 +12,10 @@
 // view lets go of nothing another grid reads. A whole result two grids read is one subscription. The engine is itself
 // the reader of one grid (its own `execute`, `follow`, `onLive`), for a page of one.
 //
-// On `main` since 2026-12-18 (the landing's phase 3, its first unit:
-// docs/designs/2026-12-18-deephaven-landing-phase-3.md), as the Deephaven line (claude/deephaven-3-browser) has it but
-// for two things of later phases: the check of what a server holds when a runtime connects (`holds`,
-// deephaven-held.ts: phase 4) and the tables a server shares between its sessions (the shared base: phase 5).
+// On `main` from the landing's phase 3, its first unit (docs/designs/2026-12-18-deephaven-landing-phase-3.md), as
+// the Deephaven line (claude/deephaven-3-browser) has it but for two things of later phases: the check of what a
+// server holds when a runtime connects (`holds`, deephaven-held.ts: phase 4) and the tables a server shares between
+// its sessions (the shared base: phase 5).
 
 import type {
   DeephavenServer, DeephavenSessionOptions, KeptResult,
