@@ -146,6 +146,53 @@ public enum CompileKind implements ErrorCode {
      *  normalizer on demand, the design's amendment of 2026-12-18). */
     FILTER_NOT_A_CONDITION("The filter '%1$s' of the database '%2$s' is not a condition: a filter compares, tests "
             + "for null or calls a function", Raised.COMPILING),
+    /** An array lambda ({@code array_filter}, {@code array_transform}, {@code array_reduce}) whose collection is a
+     *  column not declared SEMISTRUCTURED: the column, {@code ?} for a join's {@code {target}} column (legend-engine's
+     *  HelperRelationalBuilder.resolveArrayElementType at the pin, 4.145.0, as every array-lambda kind here: the
+     *  sentence is its own, and legend-pure has no such grammar; a view's column and a JSON column are refused too,
+     *  as the real engine refuses them, 2026-12-19). */
+    ARRAY_LAMBDA_COLUMN_NOT_SEMISTRUCTURED("An array lambda operates on semi-structured data, but column '%1$s' is "
+            + "not declared SEMISTRUCTURED", Raised.COMPILING),
+    /** An array lambda whose collection is an {@code extractFromSemiStructured} naming a scalar type: the type as
+     *  written. */
+    ARRAY_LAMBDA_NOT_A_COLLECTION("An array lambda needs a collection: extract it with an array type such as "
+            + "'INTEGER[]', or as 'SEMISTRUCTURED' when the shape is not known; found '%1$s'", Raised.COMPILING),
+    /** An array lambda whose collection is an {@code array_transform} whose body is no typed extraction. */
+    ARRAY_LAMBDA_TRANSFORM_ELEMENT("The element type of an array_transform used as a collection is only known when its "
+            + "body is an extractFromSemiStructured naming a type", Raised.COMPILING),
+    /** An array lambda whose collection is anything else (a function's result, a join's column, a literal, a
+     *  lambda's parameter, an {@code array_reduce}). */
+    ARRAY_LAMBDA_ELEMENT_UNKNOWN("An array lambda operates on a semi-structured column, an extractFromSemiStructured "
+            + "of one, or another array operation; the element type cannot be determined otherwise", Raised.COMPILING),
+    /** An element type an array lambda's collection names that its parameter cannot hold: the name, in capitals,
+     *  its {@code []} taken off. */
+    ARRAY_LAMBDA_ELEMENT_TYPE("'%1$s' is not a type an array lambda can bind its parameter to", Raised.COMPILING),
+    /** An array lambda of another number of parameters than its function takes: the function, the number it takes,
+     *  the number written. */
+    ARRAY_LAMBDA_PARAMETERS("'%1$s' takes a lambda of %2$s parameter(s), found %3$s", Raised.COMPILING),
+    /** An {@code array_reduce} of another number of arguments than three. */
+    ARRAY_REDUCE_ARGUMENTS("'array_reduce' takes a collection, a lambda and a starting value", Raised.COMPILING),
+    /** An {@code array_reduce} whose starting value is not a string or a whole number (legend-engine's
+     *  resolveAccumulatorType; the real engine refuses a decimal one as well, its test of the value's class naming
+     *  the column type {@code Double} where it means the number: followed, as its answer, 2026-12-19). */
+    ARRAY_REDUCE_STARTING_VALUE("The starting value of 'array_reduce' must be a literal, so the accumulator can be "
+            + "typed from it", Raised.COMPILING),
+    /** A lambda's parameter read where no lambda around it declares it: the parameter. */
+    LAMBDA_PARAMETER_NOT_IN_SCOPE("The lambda parameter '%1$s' is not in scope", Raised.COMPILING),
+    /** A lambda written anywhere but as the second argument of an array function (lite's words: legend-engine's
+     *  compiler fails on one with no sentence, an UnsupportedOperationException reported as "Error in" the
+     *  element). */
+    LAMBDA_OUT_OF_PLACE("A lambda is written only as the second argument of 'array_filter', 'array_transform' or "
+            + "'array_reduce'", Raised.COMPILING),
+    /** An {@code extractFromSemiStructured} whose path has a {@code [*]} segment and whose type is not a string
+     *  (legend-engine's desugarWildcardExtraction, as the two kinds below). */
+    WILDCARD_EXTRACTION_TYPE("The type of an extractFromSemiStructured with a [*] segment must be a literal",
+            Raised.COMPILING),
+    /** A {@code [*]} path whose type carries no {@code []}: the type as written. */
+    WILDCARD_EXTRACTION_NOT_AN_ARRAY("A path containing [*] returns a collection, so its type must carry the array "
+            + "suffix: '%1$s[]' rather than '%1$s'", Raised.COMPILING),
+    /** A {@code [*]} path with nothing between two wildcards, or before the first: the path. */
+    WILDCARD_EXTRACTION_EMPTY_SEGMENT("'%1$s' has an empty segment around a [*]", Raised.COMPILING),
     /** A database condition's schema the database and its includes do not declare: the schema, the database's name
      *  (legend-pure's DatabaseProcessor.findTableForAlias, checked before the table; the BE audit 3's S1, 2026-11-21:
      *  until then the table's sentence). */

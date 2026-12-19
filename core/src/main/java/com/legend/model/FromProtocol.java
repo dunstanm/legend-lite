@@ -342,14 +342,7 @@ public final class FromProtocol {
             case "Distinct" -> new RelationalDataType.Distinct();
             case "Other" -> new RelationalDataType.Other();
             case "SemiStructured" -> new RelationalDataType.SemiStructured();
-            // KNOWN MODEL CONFLATION, carried over unchanged from the legacy
-            // parser (RelationalDataType.java:140): engine's WIRE has a
-            // distinct Json type (RelationalParseTreeWalker.java:492) and our
-            // MODEL does not, so JSON columns land as SemiStructured. The
-            // protocol keeps them apart, so byte parity is unaffected; the
-            // model-side split is a separate leg (PARSER_COMPLETENESS_PLAN
-            // §3.1) and needs arms in all five RelationalDataType switches.
-            case "Json" -> new RelationalDataType.SemiStructured();
+            case "Json" -> new RelationalDataType.Json();
             // a BARE VARCHAR is unbounded, not zero-width — the model's
             // own convention (RelationalDataType.fromName). Engine requires
             // the size (walker:296), so this only covers legend-lite's

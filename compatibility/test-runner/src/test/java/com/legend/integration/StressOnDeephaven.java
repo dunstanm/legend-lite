@@ -459,6 +459,7 @@ final class StressOnDeephaven {
             case RelationalDataType.Distinct d -> "String";
             case RelationalDataType.Other o -> "String";
             case RelationalDataType.SemiStructured s -> "String";
+            case RelationalDataType.Json j -> "String";
             case RelationalDataType.Array a -> "String";
             case RelationalDataType.Object_ o -> "String";
         };
