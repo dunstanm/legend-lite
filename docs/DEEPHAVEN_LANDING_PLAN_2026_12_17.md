@@ -283,10 +283,11 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   tight and not crazy effort level" (#365, landed the same day, `main` 98c7c2bdbd: a stacked pull request is audited on
   its own commits, and on its whole diff before it lands).
 - **The user, 2026-12-19: "1-4 yes"**, to four items:
-  - (1) phase 4's design, with Deephaven's licence said in the documentation and warnings wherever lite makes tables on
-    a user's server: the loader's top and its log, the install, and a page for the people who bring a server,
-    `docs/USING_DEEPHAVEN.md`, all in phase 4's third unit, #358. Lite's own server plans no deployment to Deephaven, so
-    the install's notice stands where its log was first proposed;
+  - (1) phase 4's design, as put to them: Deephaven's licence said in the documentation, with warnings in the docs,
+    the loader, its install step and lite's server log. The design puts them where lite makes tables on a user's
+    server: the loader's top and the Deephaven server's log, the install, and a page for the people who bring a server,
+    `docs/USING_DEEPHAVEN.md`, all in phase 4's third unit, #358. It leaves out lite's own server log, since lite's
+    server plans no deployment to Deephaven; that difference is still before the user (below);
   - (2) the two moves of the risk demo that no market test makes, added to phase 5's design (a change on the server
     through the market's feed, a world of 100,000 positions), and the risk demo deleted only once its every test passes
     on the market's tables;
@@ -298,8 +299,10 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   451,700 the user gave on 2026-12-18): the page asks its planner about a Deephaven server by one new request, 43 bytes.
   On #356 the budget is 452,200; `main`'s stays 451,700 until phases 3 and 4 land. No other budget was over.
 - **Still before the user** (2026-12-19, evening): whether `TF_TapeEma` may skip legend-engine's check, reported NOT
-  RUN (recommended: yes); and how #362 lands (recommended: lists of several counts or sums refused by name on every
-  database, then a design that computes them).
+  RUN (recommended: yes); how #362 lands (recommended: lists of several counts or sums refused by name on every
+  database, then a design that computes them); and whether phase 4's licence warnings may leave out lite's own server
+  log, which never sees a deployment to Deephaven planned (recommended: yes; the install's notice stands at that
+  moment).
 - **Not yet on `main`:** phases 3 to 5, each built on draft pull requests (phase 3's two passed their audits; phase
   4's four are being audited), phase 6, and querying data products (its design is draft PR #355; built after phase 1).
 
