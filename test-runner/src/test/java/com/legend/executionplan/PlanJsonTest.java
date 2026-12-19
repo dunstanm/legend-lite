@@ -359,6 +359,40 @@ class PlanJsonTest {
         assertThrows(IllegalArgumentException.class, () -> new ExecutionPlan.Request.Read(1, "none"));
     }
 
+    /** A REQUEST'S PLACES NEVER OVERLAP (PR #377's audit, 2026-12-19): each place is four bytes the session writes a
+     *  number into, so a place that starts inside another would have one number written over the other. An export's
+     *  place overlapping another export's is refused by name, and so is a read's overlapping an export's or another
+     *  read's; places side by side, four bytes apart, are each a place of its own. */
+    @Test
+    void aRequestsPlacesNeverOverlap() {
+        String bytes = "AAAAAAAAAAAAAAAAAAAAAAAA"; // eighteen bytes
+        String identity = "ab".repeat(32);
+        // side by side: 2 to 5, 6 to 9, 10 to 13, 14 to 17
+        ExecutionPlan.Request sideBySide = new ExecutionPlan.Request(bytes,
+                List.of(new ExecutionPlan.Request.Export(2, 0, null), new ExecutionPlan.Request.Export(6, 1, null)), 2,
+                identity, List.of(new ExecutionPlan.Request.Read(10, identity), new ExecutionPlan.Request.Read(14,
+                        identity)));
+        assertEquals(2, sideBySide.reads().size());
+        // an export at 5, inside the one at 2 (2 to 5): refused, where only one at 2 was until the audit
+        var exports = assertThrows(IllegalArgumentException.class, () -> new ExecutionPlan.Request(bytes,
+                List.of(new ExecutionPlan.Request.Export(2, 0, null), new ExecutionPlan.Request.Export(5, 1, null)), 2,
+                identity));
+        assertTrue(exports.getMessage().contains("a request exports an operation once, at a place of its own (four"
+                + " bytes no other place overlaps): 5, 1"), exports.getMessage());
+        // a read at 3, whose four bytes run into the export at 6
+        var read = assertThrows(IllegalArgumentException.class, () -> new ExecutionPlan.Request(bytes,
+                List.of(new ExecutionPlan.Request.Export(6, 0, null)), 1, identity,
+                List.of(new ExecutionPlan.Request.Read(3, identity))));
+        assertTrue(read.getMessage().contains("a request's read of a held table is a place of its own in its 18 bytes"
+                + " (four bytes no other place overlaps): 3"), read.getMessage());
+        // a read at 12, inside the read at 10
+        var reads = assertThrows(IllegalArgumentException.class, () -> new ExecutionPlan.Request(bytes,
+                List.of(new ExecutionPlan.Request.Export(2, 0, null)), 1, identity,
+                List.of(new ExecutionPlan.Request.Read(10, identity), new ExecutionPlan.Request.Read(12, identity))));
+        assertTrue(reads.getMessage().contains("a request's read of a held table is a place of its own in its 18 bytes"
+                + " (four bytes no other place overlaps): 12"), reads.getMessage());
+    }
+
     /** THE PLAN'S RECORDS HOLD THE PAIRING (the statement-request design's proof): a statement carries a request exactly
      *  when its database is one sent requests ({@code DatabaseType.sentRequests}); a request's exports are places
      *  inside its bytes, the last its last operation; a statement sent as its request is never handed out as text. */

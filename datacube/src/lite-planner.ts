@@ -165,7 +165,10 @@ export function gridPlan(answer: string, subject: Lambda | string): Plan {
   const root = plan?.root;
   if (plan === undefined || root === undefined) throw new PlanError('the planner answered no plan', subject);
   const refused = (why: string): never => { throw new PlanError(`a grid runs a plan's one statement, and this query's plan ${why}`, subject); };
-  if (root._type === 'sequence') refused('is a program of steps (a write, or a statement\'s shared relations made as tables ahead of it)');
+  if (root._type === 'sequence') {
+    refused('is a program of steps (a write, a statement\'s shared relations made as tables ahead of it, or a relation'
+      + ' let kept as a table of its own on a database whose made tables keep themselves current)');
+  }
   if (root._type === 'constant') refused('answers a value the program wrote, sending no statement');
   if (root._type === 'keyed') refused('is a pivot whose columns the data names: it reads its keys first, then its body per key');
   if (root._type !== 'tdsResult' || root.sql === undefined || root.columns === undefined) refused(`is a ${String(root._type)}`);

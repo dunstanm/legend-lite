@@ -46,7 +46,9 @@ public final class StagedRows {
      *  docs/designs/2026-12-18-deephaven-landing-phase-5.md): {@code let} bound, for the lets and the statement after
      *  it, to a read of the table its session holds, made by an earlier step of the plan, the statement whose identity
      *  is {@code identity}, its columns {@code columns}, that statement's outputs in order. The planner plans the step
-     *  ({@code SqlDialect.keepsRelationLets}); the node is minted here, with the staged lets' others. */
+     *  ({@code SqlDialect.keepsRelationLets}); the node is minted here, with the staged lets' others: a typed node is
+     *  minted only in the compiler's layers, never in the planner
+     *  ({@code ArchitectureTest.typedNodesAreMintedOnlyByCompilerLayers}). */
     public static TypedLet heldBoundTo(TypedLet let, String identity, java.util.List<com.legend.sql.OutputCol> columns) {
         return new TypedLet(let.name(), new com.legend.compiler.spec.typed.TypedHeldTable(identity, columns,
                 let.value().info()), let.info());
