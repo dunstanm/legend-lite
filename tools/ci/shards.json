@@ -1380,7 +1380,23 @@
    "lane": "deephaven",
    "noc": false,
    "targets": [
-    "//gates:deephaven"
+    "//datacube:deephaven_corpus_test",
+    "//datacube:deephaven_door_test",
+    "//datacube:deephaven_feed_test",
+    "//datacube:deephaven_market_test",
+    "//datacube:deephaven_test"
+   ],
+   "est_s": null,
+   "waits_for": [
+    "product"
+   ]
+  },
+  {
+   "key": "deephaven_desk",
+   "lane": "deephaven",
+   "noc": false,
+   "targets": [
+    "//datacube:deephaven_desk_test"
    ],
    "est_s": null,
    "waits_for": [
@@ -2041,6 +2057,7 @@
   ],
   "deephaven": [
    "//datacube:deephaven_corpus_test",
+   "//datacube:deephaven_desk_test",
    "//datacube:deephaven_door_test",
    "//datacube:deephaven_feed_test",
    "//datacube:deephaven_market_test",

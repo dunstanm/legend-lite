@@ -49,9 +49,9 @@ export class DeephavenGrids {
 
   constructor(o: DeephavenGridsOptions) {
     this.#o = o;
-    // For the browser harness ONLY (test/deephaven/page.ts, beside the app's own `__dataPage`): the server's counts --
-    // what was sent to it and read from it, which no page shows. Not product code. A name of its own, beside the test
-    // page's verdict (`__deephaven`; PR #354's audit, nit 2).
+    // For the browser harnesses ONLY (test/deephaven/page.ts and desk.mjs, beside the app's own `__dataPage`): the
+    // server's counts -- what was sent to it and read from it, which no page shows. Not product code. A name of its
+    // own, beside the test page's verdict (`__deephaven`; PR #354's audit, nit 2).
     Object.assign(window, { __deephavenGrids: { counts: () => this.#counts() } });
   }
 
