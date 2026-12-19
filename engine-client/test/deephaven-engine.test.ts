@@ -14,12 +14,16 @@ import { Int64, Table, Utf8, tableToIPC, vectorFromArray } from 'apache-arrow';
 
 import { DeephavenEngine, type LiveEvent } from '../src/deephaven-engine.ts';
 import type { DhModule } from '../src/deephaven-live.ts';
+import { deephavenApi } from '../src/doors/deephaven-api.ts';
 import { QueryError } from '../src/engine.ts';
 import { pureType, type Plan } from '../src/relation-type.ts';
 import { BATCH, DO_GET, plannedRead, PUBLISH, publishOf, server, ticketOf, type PlannedRead } from './deephaven-stand-in.ts';
 import { unplanned } from './unplanned.ts';
 
 const SERVER = { url: 'https://dh', signIn: { type: 'psk', token: 'k' } };
+/** The stand-in library's name for a connection's end: its own, not the real library's, so that the live reader is seen
+ *  to read it from the library (PR #350's audit, S2). */
+const DISCONNECT = 'stand-in-disconnect';
 
 /** A protobuf varint. */
 function varint(n: number): number[] {
@@ -156,7 +160,7 @@ function library() {
     close(): void { /* its subscription's close is the one read */ }
   }
 
-  /** The library's connection: its end is said to its listeners (`say('disconnect', ...)`). */
+  /** The library's connection: its end is said to its listeners (`say(DISCONNECT, ...)`). */
   class Connection extends Listened {
     getSharedObject(name: string): Promise<Shared> {
       opened.push(name);
@@ -183,6 +187,7 @@ function library() {
     },
     Table: { EVENT_UPDATED: 'updated', EVENT_REQUEST_FAILED: 'requestfailed' },
     RangeSet: { ofRange: (first: number, last: number): Range => ({ size: last - first + 1, first, last }) },
+    IdeConnection: { EVENT_DISCONNECT: DISCONNECT },
   };
   /** An update of `s`: `rows` (each an id and a desk), a viewport's from `offset` in a table of `total`. */
   const tick = (s: Subscription, rows: readonly (readonly [bigint, string])[], offset = 0,
@@ -422,13 +427,31 @@ describe('a Deephaven server as the tab\'s engine', () => {
       await until(() => said.length === 2, 'the followed rows said');
       assert.equal(said[1]!.ended, null);
       // the library's connection closed by the server: said as the live side's end
-      lib.connections[1]!.say('disconnect', null);
+      lib.connections[1]!.say(DISCONNECT, null);
       assert.equal(said[said.length - 1]!.ended, 'the Deephaven server closed the live connection');
       // the live reader the reconnect let go of was closed, and its end is no server gone
       assert.equal(lib.disconnected(), 1);
       const heard = said.length;
-      lib.connections[0]!.say('disconnect', null);
+      lib.connections[0]!.say(DISCONNECT, null);
       assert.equal(said.length, heard);
+    } finally {
+      await engine.close();
+    }
+  });
+  it("refuses a live read where the server's library is not served, or names no end of a connection", async () => {
+    // a server that serves no library at /jsapi/dh-core.js (the design: refused by name, never another reader): here
+    // Node's own refusal of the URL stands for the browser's failed fetch
+    await assert.rejects(deephavenApi('http://127.0.0.1:9'), (e: unknown) => e instanceof Error
+      && e.message.startsWith('the Deephaven server at http://127.0.0.1:9 serves no JS library at /jsapi/dh-core.js'));
+    // a library that names no end of a connection: refused before it signs in, said by the follow that needs it
+    const { fetcher } = server(() => read.request, { rows: SERVED });
+    const lib = library();
+    const { IdeConnection: _, ...nameless } = lib.module;
+    const engine = await DeephavenEngine.open(SERVER, { fetch: fetcher, refreshMs: 1e9, live: nameless as DhModule });
+    try {
+      await engine.execute(plan, 1);
+      await assert.rejects(engine.follow(1), /names no end of a connection \(IdeConnection\.EVENT_DISCONNECT\)/);
+      assert.deepEqual(lib.signedIn, []);
     } finally {
       await engine.close();
     }
