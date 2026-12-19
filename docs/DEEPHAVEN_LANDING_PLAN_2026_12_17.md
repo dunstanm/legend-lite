@@ -26,7 +26,9 @@ shared datasets and loading data". A feature is removed only after it is discuss
 - **A ledger of the whole branch** (§3). Every file the branch changes is assigned to a package of a phase. The work is
   done when the branch's difference from `main` is empty.
 - **Real-server lanes in CI from the start:** on the branch's pull request first, then on every pull request to `main`
-  once the dialect lands, after a few trial nights.
+  once the dialect lands, after a few trial nights. *Amended 2026-12-18*, the user, asked how many trial nights: "17
+  we need to get it in to PR CI without increasing wall time": every pull request runs the first real-server test
+  from its landing (phase 2's unit 5), in a job of its own beside the others, and no trial nights come first.
 - **Port or build, said per package.** Ported code is cut from the branch. Built code gets a one-page design in
   `docs/designs/`, signed by the user before the work starts.
 - **Nothing ruled out lands.** Deephaven's steps packed into one statement's text (the run-side document's "drift"), and
@@ -238,6 +240,8 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   (`datacube/test/chart-echarts.test.ts`, `datacube/test/stress-markets.test.ts`) as its pull request describes
   them. Where the follow-up of §5a waits is still the user's to say; until it is built a snapshot into an appended
   table deletes the rows of the snapshot before it.
+- **The user, 2026-12-18, of the snapshot's follow-up:** "Snapshot follow up yes" (asked: "Snapshot history becomes a
+  follow-up right after phase 1 lands"). It waits for phase 1's last unit, the market demo (#345).
 - **The user, 2026-12-18, of the plan's new fields for Deephaven:** asked for each field set beside how a SQL
   database or MongoDB does the same thing, and for a clean-sheet design ("setup should not be in every plan, session
   stuff should not be on every plan"; then "Yes on clean sheet plan/fields"). Phase 2's statement unit (PR #347) and
@@ -254,16 +258,20 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   nits are a follow-up pull request. Found on `main` by those reviews, each its own fix: a query's parameter in a
   reducer's or a window function's constant place was dropped without a word (`joinStrings($s)` joined with nothing;
   PR #362), and a reducer inside an addition was an internal error (`$y->sum() + 1`; PR #363).
-- **Still before the user** (2026-12-19): where the follow-up of §5a waits; the questions of phases 3 to 5 and of
-  querying data products (their designs); whether a corpus service that calls a function of lite's own, which
-  legend-engine does not have, may skip legend-engine's check, reported NOT RUN (the stress plan's rule 3 as amended
-  2026-12-19; today `TF_TapeEma` alone, on `main` since PR #343). Answered 2026-12-19: a reducer's flag given by a
+- **Still before the user** (2026-12-19): the designs of phases 3 to 5 and of querying data products; whether a
+  corpus service that calls a function of lite's own, which legend-engine does not have, may skip legend-engine's
+  check, reported NOT RUN (the stress plan's rule 3 as amended 2026-12-19; today `TF_TapeEma` alone, on `main` since
+  PR #343); whether lite sees a function with no package as Pure does, recording legend-engine's difference as a
+  register row; a simpler rule for reviewing stacked pull requests (#365); how #362 lands (lists of several counts or
+  sums refused by name on every database until a design computes them, refused only where a database computes a list
+  in a sub-query, or held); and whether the market demo (#345) may add 2.5 KB (gzipped) to what the grid page fetches
+  at its start. Answered 2026-12-19: a reducer's flag given by a
   query's parameter is to be refused by name ("okay refuse"), in PR #362, still open. The two CodeQL alerts at
   `query/src/ui/dom.ts` are closed (PR #340, merged 2026-12-18: the builder appends by `ParentNode.append`).
-- **Landed 2026-12-19:** phase 2's units 1 to 4 (#344, #347, #346, #348, with their follow-ups #366 and #367) and
-  phase 1's corpus (#343).
-- **Not yet on `main`:** phase 1's market demo (#345), phase 2's fifth unit (#349), and phases 3 to 5, each built on
-  draft pull requests.
+- **Landed 2026-12-19:** phase 2, its five units (#344, #347, #346, #348, #349) with their follow-ups (#366, #367,
+  and #369: the corpus test makes its cases itself, since the build step that made them ran a second build of core,
+  one the product job does not make); phase 1's corpus (#343, its records #368).
+- **Not yet on `main`:** phase 1's market demo (#345), and phases 3 to 5, each built on draft pull requests.
 
 ## 7. Where the work comes back to the user
 
