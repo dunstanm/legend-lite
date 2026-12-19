@@ -71,12 +71,20 @@ final class MappingValidation {
         // MappingCompilerExtension, when it first builds the mapping; legend-pure's MappingValidator, in nearly the
         // same words). Two roots are refused where the mapping is first read (ModelBuilder.ingestLegacyMapping); no
         // root at all loaded until 2026-12-19, and the class was refused only where a query fetched it (legend-engine's
-        // own compile tests, testClassMappingsRootsCount). The sets as written: an Operation set is one of them
+        // own compile tests, testClassMappingsRootsCount). The sets as written, the ones the model does not keep among
+        // them: a merge Operation is a set of its class, and often its root
         Map<String, int[]> setsAndRoots = new LinkedHashMap<>();
         for (ClassMapping cm : r.surface().classMappings()) {
             int[] count = setsAndRoots.computeIfAbsent(cm.className(), k -> new int[2]);
             count[0]++;
             if (cm.root()) {
+                count[1]++;
+            }
+        }
+        for (LegacyMappingDefinition.UnmodelledSet set : r.surface().unmodelledSets()) {
+            int[] count = setsAndRoots.computeIfAbsent(set.className(), k -> new int[2]);
+            count[0]++;
+            if (set.root()) {
                 count[1]++;
             }
         }

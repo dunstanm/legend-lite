@@ -27,7 +27,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li>{@code testDuplicatedEnumerationMappingIds}: an enumeration mapping id taken twice across a mapping's
  *       includes;</li>
  *   <li>{@code testEnumerationMappingMixedSourceValueType}: an enumeration mapping's source values of more than one
- *       kind.</li>
+ *       kind;</li>
+ *   <li>{@code testCrossStoreMappingWithLocalProperties}: an XStore line naming a set its mapping does not have;</li>
+ *   <li>{@code testMappingIncludes}: an M2M property naming an enumeration mapping its mapping cannot see.</li>
  * </ul>
  * They are the model's errors, raised when the mapping is built, used or not, on every edition.
  */
@@ -99,6 +101,53 @@ class EngineMappingRulesTest {
         assertNotNull(Compiler.compileModel(roots("*test::A", "test::A[f]")));
         assertNotNull(Compiler.compileModel(roots("*test::A", null)));
         assertNotNull(Compiler.compileModel(roots("test::A", null)));
+    }
+
+    @Test
+    @DisplayName("a class whose root is a merge Operation's set compiles: a set the model does not keep is counted")
+    void aMergeOperationIsARootOfItsClass() {
+        // the stress corpus's merge surface (core/src/test/resources/stress/74-surface-last.pure), which legend-engine
+        // compiles: two relational sets and the starred merge Operation, three sets and one root. The model keeps no
+        // merge Operation, and counted two sets and no root until the sets it does not keep were recorded
+        String model = """
+                Class surface::MergeTgt { k: String[1]; a: String[0..1]; b: String[0..1]; }
+                ###Relational
+                Database surface::LastDB
+                (
+                   Table MG_A ( K VARCHAR(64) PRIMARY KEY, A VARCHAR(64), B VARCHAR(64) )
+                   Table MG_B ( K VARCHAR(64) PRIMARY KEY, A VARCHAR(64), B VARCHAR(64) )
+                )
+                ###Mapping
+                Mapping surface::LastSurface
+                (
+                   surface::MergeTgt[mgA]: Relational
+                   {
+                      ~mainTable [surface::LastDB]MG_A
+                      k: [surface::LastDB]MG_A.K,
+                      a: [surface::LastDB]MG_A.A
+                   }
+                   surface::MergeTgt[mgB]: Relational
+                   {
+                      ~mainTable [surface::LastDB]MG_B
+                      k: [surface::LastDB]MG_B.K,
+                      b: [surface::LastDB]MG_B.B
+                   }
+                   %ssurface::MergeTgt[mgRoot]: Operation
+                   {
+                      meta::pure::router::operations::merge_OperationSetImplementation_1__SetImplementation_MANY_
+                      (
+                         [mgA, mgB],
+                         {s1: surface::MergeTgt[1], s2: surface::MergeTgt[1] | $s1.k == $s2.k}
+                      )
+                   }
+                )
+                """;
+        assertNotNull(Compiler.compileModel(model.formatted("*")));
+        // and unstarred it is three sets and no root
+        ModelException e = refused(model.formatted(""));
+        assertEquals(CompileKind.CLASS_MAPPING_ROOTS, e.kind(), e.getMessage());
+        assertTrue(e.getMessage().contains("Class 'surface::MergeTgt' is mapped by 3 set implementations and has 0"
+                + " roots."), e.getMessage());
     }
 
     @Test
@@ -178,6 +227,120 @@ class EngineMappingRulesTest {
     void distinctIdsCompile() {
         assertNotNull(Compiler.compileModel(ENUMERATION_IDS.formatted(" 1", "   include test::M1\n", " 2",
                 "   include test::M2\n", " 3", "")));
+    }
+
+    // ---- an XStore line's set ids (testCrossStoreMappingWithLocalProperties, calls 1 and 2)
+
+    private static final String XSTORE = """
+            ###Pure
+            Class test::Person
+            {
+               name: String[1];
+            }
+
+            Class test::Firm
+            {
+               id: Integer[1];
+               legalName: String[1];
+            }
+
+            Association test::Firm_Person
+            {
+               employees: test::Person[*];
+               employer: test::Firm[1];
+            }
+
+
+            ###Mapping
+            Mapping test::crossPropertyMappingWithLocalProperties
+            (
+               test::Person[p]: Pure {
+                  ~src test::Person
+                  +firmId: Integer[1]: 1,
+                  name: $src.name
+               }
+
+               test::Firm[f]: Pure {
+                  ~src test::Firm
+                  id: $src.id,
+                  legalName: $src.legalName
+               }
+
+               test::Firm_Person: XStore {
+                  employer[%s]: $this.firmId == $that.id
+               }
+            )
+            """;
+
+    @Test
+    @DisplayName("an XStore line naming a set its mapping does not have is refused, the source set's id first")
+    void anXStoreLineOfAnUnknownSetIsRefused() {
+        for (String[] idsAndMissing : new String[][] {{"p1, f", "p1"}, {"p, f1", "f1"}, {"p1, f1", "p1"}}) {
+            ModelException e = refused(XSTORE.formatted(idsAndMissing[0]));
+            assertEquals(CompileKind.MISSING_CLASS_MAPPING, e.kind(), e.getMessage());
+            assertTrue(e.getMessage().contains("Can't find class mapping '" + idsAndMissing[1]
+                    + "' in mapping 'test::crossPropertyMappingWithLocalProperties'"), e.getMessage());
+        }
+    }
+
+    @Test
+    @DisplayName("an XStore line naming its mapping's sets compiles")
+    void anXStoreLineOfItsMappingsSetsCompiles() {
+        assertNotNull(Compiler.compileModel(XSTORE.formatted("p, f")));
+    }
+
+    // ---- an M2M property's enumeration mapping (testMappingIncludes, call 2)
+
+    private static final String ENUMERATION_MAPPING_OF_A_PROPERTY = """
+            Class model::Firm
+            {
+              type: model::IncType[1];
+            }
+
+            Class model::_Firm
+            {
+              _type: String[1];
+            }
+
+            Enum model::IncType
+            {
+              CORP
+            }
+
+
+            ###Mapping
+            Mapping model::mapping2
+            (
+              model::IncType: EnumerationMapping model_IncType2
+              {
+                CORP: ['corporation']
+              }
+            )
+            ###Mapping
+            Mapping model::mapping1
+            (
+            %s  *model::Firm: Pure
+              {
+                ~src model::_Firm
+                type: EnumerationMapping model_IncType2: $src._type
+              }
+            )
+            """;
+
+    @Test
+    @DisplayName("an M2M property naming an enumeration mapping its mapping cannot see is refused")
+    void anEnumerationMappingTheMappingCannotSeeIsRefused() {
+        ModelException e = refused(ENUMERATION_MAPPING_OF_A_PROPERTY.formatted(""));
+        assertEquals(CompileKind.MISSING, e.kind(), e.getMessage());
+        assertTrue(e.getMessage().contains("Can't find enumeration mapping 'model_IncType2'"), e.getMessage());
+        assertEquals("model::mapping1", e.element());
+    }
+
+    @Test
+    @DisplayName("an M2M property naming an included mapping's enumeration mapping compiles")
+    void anIncludedEnumerationMappingCompiles() {
+        assertNotNull(Compiler.compileModel(ENUMERATION_MAPPING_OF_A_PROPERTY.formatted(
+                "  include model::mapping2\n")));
     }
 
     // ---- an enumeration mapping's source values (testEnumerationMappingMixedSourceValueType)

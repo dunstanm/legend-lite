@@ -645,6 +645,17 @@ final class MappingReferences {
     /** MappingNormalizer.synthM2M's binding walk, up to the first binding it cannot expand yet (a local colliding
      *  with a declared property, an explosion, an enumeration transformer); no {@code ~src} expands nothing. */
     private static void m2m(ClassMapping.Pure pcm, ResolvedMapping md, ModelBuilder model) {
+        // a property's enumeration mapping is one the mapping or its includes hold, by its id (legend-engine's
+        // "Can't find enumeration mapping"). The transformer itself is a gap of lite's, refused when a query needs
+        // the set; the name was let through until 2026-12-19 (legend-engine's own compile tests, testMappingIncludes)
+        for (ClassMapping.Pure.PropertyBinding pb : pcm.propertyBindings()) {
+            String id = pb.enumMappingId();
+            if (id != null && md.enumerationMappingsWithIncludes().stream()
+                    .noneMatch(em -> id.equals(com.legend.model.SetId.of(em.mappingId(), em.enumName())))) {
+                throw new ModelException(LegendCompileException.Phase.MAPPING, CompileKind.MISSING,
+                        List.of("enumeration mapping", id), md.qualifiedName());
+            }
+        }
         if (pcm.sourceClass() == null) {
             return;
         }
@@ -1141,6 +1152,17 @@ final class MappingReferences {
                             && !line.propertyName().equals(ad.property2().propertyName())) {
                         throw refused(xstoreLineMatchesNeitherEnd(line.propertyName(), xs.associationName(),
                                 md.qualifiedName()));
+                    }
+                    // a line that names its sets names class mappings of the mapping or its includes, the source's
+                    // first (legend-engine's PropertyMappingBuilder, "Can't find class mapping"; legend-pure: "Unable
+                    // to find source class mapping (id:p1)"). Let through until 2026-12-19, the ids never read
+                    // (legend-engine's own compile tests, testCrossStoreMappingWithLocalProperties)
+                    for (String id : new String[] {line.sourceSetId(), line.targetSetId()}) {
+                        if (id != null && md.set(id) == null) {
+                            throw new ModelException(LegendCompileException.Phase.MAPPING,
+                                    CompileKind.MISSING_CLASS_MAPPING, List.of(id, md.qualifiedName()),
+                                    md.qualifiedName());
+                        }
                     }
                 }
             }

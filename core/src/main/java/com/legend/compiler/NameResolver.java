@@ -1062,13 +1062,19 @@ public final class NameResolver {
                 md.associationMappings(), scope);
         List<EnumerationMapping> enumMappings = resolveEnumerationMappings(
                 md.enumerationMappings(), scope);
+        // the sets the model does not keep: each one's class resolves as a kept set's does
+        List<LegacyMappingDefinition.UnmodelledSet> unmodelled = resolveList(md.unmodelledSets(), (u, sc) -> {
+            String className = resolveName(u.className(), sc);
+            return className.equals(u.className()) ? u
+                    : new LegacyMappingDefinition.UnmodelledSet(className, u.root());
+        }, scope);
         if (includes == md.includes() && classMappings == md.classMappings()
                 && assocMappings == md.associationMappings()
-                && enumMappings == md.enumerationMappings()) {
+                && enumMappings == md.enumerationMappings() && unmodelled == md.unmodelledSets()) {
             return md;
         }
         return new LegacyMappingDefinition(md.qualifiedName(), includes, classMappings,
-                assocMappings, enumMappings);
+                assocMappings, enumMappings, unmodelled);
     }
 
     /**

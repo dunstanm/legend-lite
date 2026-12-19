@@ -189,10 +189,15 @@ public final class MappingFromProtocol {
         }
 
         List<ClassMapping> classMappings = new ArrayList<>();
+        // a class mapping the model does not keep is a set of its class all the same: its class and its star are
+        // kept, for the rules that count a class's sets and roots (2026-12-19)
+        List<LegacyMappingDefinition.UnmodelledSet> unmodelled = new ArrayList<>();
         for (Protocol.PClassMapping cm : m.classMappings()) {
             ClassMapping built = classMapping(cm);
             if (built != null) {
                 classMappings.add(built);
+            } else {
+                unmodelled.add(unmodelledSet(cm));
             }
         }
 
@@ -209,7 +214,22 @@ public final class MappingFromProtocol {
         // in the compiler reads them). `tests` (the LEGACY test block) has no
         // model field at all and never had one; the legacy parser drops it too.
         return new LegacyMappingDefinition(m.qualifiedName(), includes,
-                classMappings, associations, enums);
+                classMappings, associations, enums, unmodelled);
+    }
+
+    /** The class and the star of a class mapping {@link #classMapping} does not model: one of the four it skips. */
+    private static LegacyMappingDefinition.UnmodelledSet unmodelledSet(Protocol.PClassMapping cm) {
+        return switch (cm) {
+            case Protocol.PServiceStoreClassMapping s -> new LegacyMappingDefinition.UnmodelledSet(s.className(), s.root());
+            case Protocol.PClassMappingMongoDb d -> new LegacyMappingDefinition.UnmodelledSet(d.className(), d.root());
+            case Protocol.PClassMappingOperation o -> new LegacyMappingDefinition.UnmodelledSet(o.className(), o.root());
+            case Protocol.PClassMappingMergeOperation g -> new LegacyMappingDefinition.UnmodelledSet(g.className(), g.root());
+            case Protocol.PClassMappingRel r -> throw new IllegalStateException("a relational class mapping is modelled: " + r.className());
+            case Protocol.PClassMappingPure r -> throw new IllegalStateException("a Pure class mapping is modelled: " + r.className());
+            case Protocol.PClassMappingRelation r -> throw new IllegalStateException("a relation function class mapping is modelled");
+            case Protocol.PClassMappingAggregationAware r -> throw new IllegalStateException("an aggregation-aware class mapping is modelled");
+            case Protocol.PClassMappingFunction r -> throw new IllegalStateException("a function-form binding has no legacy shape");
+        };
     }
 
     // The WIRE discriminators, not the router FQNs: MappingProtocolParser
