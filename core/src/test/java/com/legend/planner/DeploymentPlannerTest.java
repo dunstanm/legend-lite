@@ -438,6 +438,16 @@ class DeploymentPlannerTest {
     }
 
     private static final String RUNTIMES = """
+            ###Pure
+            Class t::Row { id: String[1]; }
+
+            ###Connection
+            JsonModelConnection t::Rows
+            {
+              class: t::Row;
+              url: 'data:application/json,[]';
+            }
+
             ###Runtime
             Runtime t::OnServer
             {
@@ -448,6 +458,11 @@ class DeploymentPlannerTest {
             {
               mappings: [ ];
               connections: [ t::DB: [ live: t::InTab ] ];
+            }
+            Runtime t::OnServerBesideAModel
+            {
+              mappings: [ ];
+              connections: [ t::DB: [ live: t::Server ], ModelStore: [ json: t::Rows ] ];
             }
             """;
 
@@ -465,6 +480,10 @@ class DeploymentPlannerTest {
                 Compiler.query(ctx, held.get(0).query()).plan("t::OnServer").statement().request());
         assertTrue(request.exports().stream().anyMatch(e -> e.declared() != null
                 && e.declared().table().equals("TRADES")), request.toString());
+        // a model connection bound beside the server, by its name, is a binding with no database's connection (the
+        // compiler refuses one to a connection the model does not hold: ModelIntegrity): it is passed over, and the
+        // server is asked for the same tables
+        assertEquals(held, DeploymentPlanner.onConnect(ctx, "t::OnServerBesideAModel"));
         // a tab makes its own tables: nothing to ask of a server
         assertEquals(List.of(), DeploymentPlanner.onConnect(ctx, "t::OnTab"));
         assertThrows(IllegalArgumentException.class, () -> DeploymentPlanner.onConnect(ctx, "t::Nowhere"));
