@@ -26,7 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  */
 class OrElseTest extends AbstractDatabaseTest {
 
-    /** F7's model: a derived property over two optional values, each discharged by {@code orElse}. */
+    /** F7's model: a derived property over two optional values, each discharged by {@code orElse}. Compiled here,
+     *  never run: {@link #PLACE} is the model a query runs. */
     private static final String TRADE = """
             Class demo::Trade
             {
@@ -36,31 +37,32 @@ class OrElseTest extends AbstractDatabaseTest {
             }
             """;
 
-    /** A class over the shared fixture's person table ({@link #PERSON_DATABASE}), whose derived property discharges
-     *  an optional property mapped to a nullable column. Its runtime binds the lane's connection
-     *  ({@link #getConnectionDefinition()}). */
-    private static final String MEMBER = """
+    /** A class over the shared fixture's address table ({@link #PERSON_DATABASE}), whose derived property discharges
+     *  an optional property mapped through a join: the age of the person whose primary address it is. Of the
+     *  fixture's four addresses, 456 Oak Ave is nobody's primary address, so its value is empty. Its runtime binds
+     *  the lane's connection ({@link #getConnectionDefinition()}). */
+    private static final String PLACE = """
             ###Pure
-            Class demo::Member
+            Class demo::Place
             {
-              name: String[1];
-              primaryAddressId: Integer[0..1];
-              addressIdOrZero() { $this.primaryAddressId->orElse(0) } : Integer[1];
+              street: String[1];
+              primaryResidentAge: Integer[0..1];
+              residentAgeOrZero() { $this.primaryResidentAge->orElse(0) } : Integer[1];
             }
             ###Mapping
-            Mapping demo::MemberMapping
+            Mapping demo::PlaceMapping
             (
-              *demo::Member: Relational
+              *demo::Place: Relational
               {
-                ~mainTable [store::PersonDatabase] T_PERSON
-                name: [store::PersonDatabase] T_PERSON.FIRST_NAME,
-                primaryAddressId: [store::PersonDatabase] T_PERSON.PRIMARY_ADDR_ID
+                ~mainTable [store::PersonDatabase] T_ADDRESS
+                street: [store::PersonDatabase] T_ADDRESS.STREET,
+                primaryResidentAge: [store::PersonDatabase] @Person_PrimaryAddress | T_PERSON.AGE_VAL
               }
             )
             ###Runtime
-            Runtime demo::MemberRuntime
+            Runtime demo::PlaceRuntime
             {
-              mappings: [demo::MemberMapping];
+              mappings: [demo::PlaceMapping];
               connections: [ store::PersonDatabase: [ c0: store::TestConnection ] ];
             }
             """;
@@ -129,13 +131,13 @@ class OrElseTest extends AbstractDatabaseTest {
     }
 
     @Test
-    @DisplayName("a mapped class's derived property that calls orElse answers a query")
-    void aMappedDerivedPropertyAnswers() {
-        var result = Lean.run(PERSON_DATABASE + "\n" + MEMBER + getConnectionDefinition(),
-                "|demo::Member.all()->project(~[name: m|$m.name, address: m|$m.addressIdOrZero()])"
-                        + "->sort(~name->ascending())",
-                "demo::MemberRuntime", connection);
-        assertEquals(List.of("Bob|4", "Jane|3", "John|1"), result.rows().stream()
-                .map(row -> row.get(0) + "|" + ((Number) row.get(1)).longValue()).toList());
+    @DisplayName("a mapped class's derived property reads an empty value as its default, and a value as itself")
+    void aMappedDerivedPropertyReadsAnEmptyValueAsItsDefault() {
+        var result = Lean.run(PERSON_DATABASE + "\n" + PLACE + getConnectionDefinition(),
+                "|demo::Place.all()->project(~[street: p|$p.street, age: p|$p.residentAgeOrZero()])"
+                        + "->sort(~street->ascending())",
+                "demo::PlaceRuntime", connection);
+        assertEquals(List.of("123 Main St|30", "456 Oak Ave|0", "789 Main Rd|28", "999 Pine Lane|45"),
+                result.rows().stream().map(row -> row.get(0) + "|" + ((Number) row.get(1)).longValue()).toList());
     }
 }
