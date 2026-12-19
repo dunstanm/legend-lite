@@ -1,6 +1,7 @@
 // JAVA'S RANDOM, exactly (java.util.Random: its 48-bit linear congruential generator, Knuth's), so the market in the tab
-// is the market the Deephaven server makes (market.groovy, `new Random(seed)`): the same seed, the same draws, the same
-// world -- names, prices, stories. Its 48-bit state is two 24-bit halves, each product exact in a double's 53 bits.
+// is the one Java's `new Random(seed)` makes, as the market on a Deephaven server will (phase 4): the same seed, the
+// same draws, the same world -- names, prices, stories. Its 48-bit state is two 24-bit halves, each product exact in a
+// double's 53 bits.
 
 const TWO_24 = 0x1000000;
 /** The multiplier 0x5DEECE66D, in 24-bit halves. */

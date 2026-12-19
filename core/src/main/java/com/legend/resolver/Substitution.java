@@ -1612,6 +1612,10 @@ final class Substitution {
                         && com.legend.builtin.Pure.isToOneCall(c1.callee().qualifiedName())) {
                     inner = c1.args().get(0);
                 }
+                if (inner instanceof com.legend.compiler.spec.typed.TypedRefusal refused) {
+                    // a property its mapping's typing refused, read whole here: the refusal, in its own words
+                    throw refused.atUse();
+                }
                 // (a Variant-typed property -- a SEMISTRUCTURED column -- is a value the column holds, not
                 // an instance: read whole, as its JSON; the Cypher island's stored lists, 2026-10-16)
                 if (inner instanceof TypedNewInstance
@@ -2172,6 +2176,8 @@ final class Substitution {
                                 + " not β-reduce and cannot lower to"
                                 + " SQL (H2 vocabulary)");
             }
+            // a property its mapping's typing refused, read here: the refusal, in its own words
+            case com.legend.compiler.spec.typed.TypedRefusal refused -> throw refused.atUse();
             default -> {
                 String shape = String.valueOf(n);
                 throw new NotImplementedException(
@@ -2495,6 +2501,10 @@ final class Substitution {
             if (inner instanceof TypedNativeCall c && c.args().size() == 1
                     && com.legend.builtin.Pure.isToOneCall(c.callee().qualifiedName())) {
                 inner = c.args().get(0);
+            }
+            if (inner instanceof com.legend.compiler.spec.typed.TypedRefusal refused) {
+                // the head is a property the typer refused: this query reads it, so it is refused here, at use
+                throw refused.atUse();
             }
             // A class-typed navigate-slot read ($row.alias): the step was
             // demanded and registered under this HEAD — dispatch like an

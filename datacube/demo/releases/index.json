@@ -19,7 +19,7 @@
       "artifactId": "trader-screens",
       "versionId": "local",
       "title": "The trader screens",
-      "files": ["trader-screens/trading-model.pure", "trader-screens/market.pure", "trader-screens/environments.pure"]
+      "files": ["markets/trading-model.pure", "trader-screens/market.pure", "trader-screens/environments.pure"]
     }
   ]
 }

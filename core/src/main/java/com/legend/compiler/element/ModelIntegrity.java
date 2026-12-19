@@ -587,6 +587,7 @@ final class ModelIntegrity {
         }
         for (var f : db.filters()) {
             checkStoreRefs(db, model, f.condition(), "filter '" + f.name() + "'");
+            checkFilterIsACondition(db, f);
         }
         for (var f : db.multiGrainFilters()) {
             checkStoreRefs(db, model, f.condition(),
@@ -594,6 +595,43 @@ final class ModelIntegrity {
         }
         for (var td : db.tables()) {
             checkMilestoningColumnTypes(db, td);
+        }
+    }
+
+    /**
+     * A filter's condition is a condition: a comparison, a logical operation, a null test or a function call, never a
+     * bare column or literal. Every filter a database declares, whether a mapping reads it or not, as both upstreams
+     * refuse one (legend-pure's parser wants an operator after a column or a literal; legend-engine's compiler casts
+     * the condition to an operation and fails). An upstream edition's compile route types no condition written in the
+     * relational language (the normalizer on demand, the design's amendment of 2026-12-18): until then typing a
+     * set's function found a filter the set read that was not Boolean, and one no set read compiled. A function's result is not
+     * looked at, as neither upstream looks: a filter calling one that is not Boolean is refused where a query reads
+     * its set.
+     */
+    private static void checkFilterIsACondition(com.legend.model.DatabaseDefinition db,
+            com.legend.model.DatabaseDefinition.FilterDefinition f) {
+        com.legend.model.RelationalOperation condition = f.condition();
+        while (condition instanceof com.legend.model.RelationalOperation.Group g) {
+            condition = g.inner();
+        }
+        boolean isCondition = switch (condition) {
+            case com.legend.model.RelationalOperation.Comparison c -> true;
+            case com.legend.model.RelationalOperation.BooleanOp b -> true;
+            case com.legend.model.RelationalOperation.IsNull n -> true;
+            case com.legend.model.RelationalOperation.IsNotNull n -> true;
+            case com.legend.model.RelationalOperation.FunctionCall fc -> true;
+            case com.legend.model.RelationalOperation.JoinNavigation jn -> true;
+            case com.legend.model.RelationalOperation.Group g -> true;
+            case com.legend.model.RelationalOperation.ColumnRef cr -> false;
+            case com.legend.model.RelationalOperation.TargetColumnRef tr -> false;
+            case com.legend.model.RelationalOperation.Literal l -> false;
+            case com.legend.model.RelationalOperation.ArrayLiteral a -> false;
+            case com.legend.model.RelationalOperation.Lambda l -> false;
+            case com.legend.model.RelationalOperation.LambdaParam lp -> false;
+        };
+        if (!isCondition) {
+            throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                    com.legend.error.CompileKind.FILTER_NOT_A_CONDITION, List.of(f.name(), db.qualifiedName()));
         }
     }
 

@@ -76,7 +76,8 @@ public sealed interface TypedSpec permits
         TypedNewInstance,
         TypedCopyInstance,
         TypedRelationOp,
-        TypedCrossTypeComparison, TypedRunTimeComparison
+        TypedCrossTypeComparison, TypedRunTimeComparison,
+        TypedRefusal
         {
 
     /** This node's resolved type and multiplicity. */

@@ -30,19 +30,19 @@ import java.util.concurrent.TimeUnit;
  * {@code keytool} (a self-signed key pair for {@code localhost} and {@code 127.0.0.1}) and written as the PEM files the
  * server reads; a browser told to accept it is the test's. With {@code --identity=<a directory>}
  * it serves that directory's {@code cert.pem} and {@code key.pem} instead: a hand tool's, made by mkcert and signed by
- * its local CA, so a browser on a machine that trusts that CA asks nothing (datacube/demo/deephaven/mkcert.mjs; the
- * user, 2026-10-26). Its Groovy console is on, so a test seeds its tables the way a person would, and only here: a
- * deployment turns it off (DH21).
+ * its local CA, so a browser on a machine that trusts that CA asks nothing (the user, 2026-10-26; the trading desk's
+ * hand tool, which lands with phase 4 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, makes it). Its Groovy console is
+ * on, so a test seeds its tables the way a person would, and only here: a deployment turns it off (DH21).
  *
  * <p>What a run asks of its server are the program's arguments ({@link Options}; the user, 2026-12-10: the fixture's
  * settings its arguments, so none of them is a setting the guards count, its server's location alone a {@code -D} as
  * every embedded server's is). With {@code --app=<an .app file>}, its runfiles path or a file's own, the server runs
  * the Deephaven application that file defines (its start-up script, beside it) every time it starts: a demo's data,
  * seeded again by every restart. {@code --cycle-ms=<n>} sets its update cycle (100 ms unless given),
- * {@code --heap=<size>} its heap (1g unless given: a test's world; the trading desk's hand tool gives its market of 500
- * names 4g, every tab's tables made: 2026-10-26), and {@code --server-flags=<flags>} adds the server's own flags,
- * space-separated (a tree benchmark's: its performance logs' interval): a benchmark's knobs. An argument it does not
- * know is refused by name.
+ * {@code --heap=<size>} its heap (1g unless given: a test's world; the trading desk's hand tool, phase 4's, gives its
+ * market of 500 names 4g, every tab's tables made: 2026-10-26), and {@code --server-flags=<flags>} adds the server's
+ * own flags, space-separated (that hand tool's: its state reports' interval). An argument it does not know is refused
+ * by name.
  *
  * <p>As a program ({@link #main}), for a browser test's driver: it prints one JSON line, the server's URL, key and
  * certificate, then runs until its input closes; a {@code restart} line restarts the server (on the same port, with the

@@ -313,7 +313,7 @@ wins.
   (`com.legend.deephaven.DeephavenRequests`, into the plan's `ExecutionPlan.Request`); the browser's runtime fills,
   sends and checks it, and writes its protocol's own messages (`engine-client/src/deephaven-requests.ts`,
   `deephaven.ts`), witnessed byte for byte by `engine-client/test/deephaven-session.test.ts` (on the branch since
-  2026-11-17; on `main` since 2026-12-18, phase 2 of `docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`).
+  2026-11-17; on `main` with unit 4 (#348) of phase 2 of `docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`).
 - **A4 — The guards' text matches the code.** `JavaEvalLedgerTest`'s javadoc names classes that are gone, and says the
   decode cluster computes nothing, which was false for five sites on 2026-11-07. AGENTS.md invariant 3 described the
   type hole until 2026-11-09, when the hole was deleted (P4) and the text corrected. Both are corrected as the code

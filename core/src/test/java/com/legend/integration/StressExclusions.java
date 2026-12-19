@@ -43,8 +43,9 @@ final class StressExclusions {
             // from 8114-m2m.pure, which lite loads (the user's choice: exclude them rather than defer them in lite)
             "8115-m2m-gaps.pure",
             "M2M enum transformer 'EnumerationMapping M2MSide' is a roadmap feature (a gap of lite's, refused when "
-                    + "a query needs it), and a class-typed property mapped with no set (a passthrough) 'targets "
-                    + "unmapped class', refused when the model is built.",
+                    + "a query needs it), and a class-typed property mapped with no set (a passthrough) compiles but "
+                    + "a fetch of the object it passes is refused (a graph child of an M2M binding, H4b/H5c; it was "
+                    + "refused when the model was built until the normalizer on demand, 2026-12-18).",
             // 2026-10-30: the services over 8115's and 75's M2M mappings, generated apart so they leave with them (the
             // improvement plan's Phase 5), as 94-canonical-services.pure leaves with 55
             "94-gap-services.pure",

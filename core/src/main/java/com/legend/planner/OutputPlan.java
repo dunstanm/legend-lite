@@ -95,8 +95,9 @@ public final class OutputPlan {
             List<ExecutionPlan.Node> steps = new ArrayList<>();
             if (mode == Mode.OVERWRITE) {
                 // a host's own table: its name delimited, as the making names it
-                steps.add(new ExecutionPlan.Effect(ExecutionPlan.Sql.of(dialect.render(new com.legend.sql.SqlDdl
-                        .DropTable(null, table, new com.legend.sql.NameQuoting(false, true))), target)));
+                steps.add(new ExecutionPlan.Effect(PlanMaker.text("an output's drop of " + table, dialect.render(
+                        new com.legend.sql.SqlDdl.DropTable(null, table, new com.legend.sql.NameQuoting(false, true))),
+                        target)));
             }
             steps.add(new ExecutionPlan.Effect(PlanMaker.copyInto(query, runtime, dialect, target, null, table)));
             // the product's plan (executionPlan(runtime) above, and the copy's own: PlanMaker.copyInto)

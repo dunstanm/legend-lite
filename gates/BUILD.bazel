@@ -708,10 +708,14 @@ test_suite(
 # DataCube on that server. The Deephaven branch's seventh, the flat grid, comes with phase 5, which lands what it
 # proves. Every pull request runs them, in a job of their own beside the others (tools/ci/shards.py WHOLE_LANES), the
 # desk in a second job, a part of the lane (WHOLE_LANE_PARTS: its longest test): the user, 2026-12-18, of the trial
-# nights first planned, "17 we need to get it in to PR CI without increasing wall time". The jobs wait for the product
-# job and are analysed as the product is, with the C toolchain, so they read the product's WebAssembly planner from the
-# cache (with --config=no-c it compiled the planner again: two of its five minutes, measured 2026-12-18). Linux x86-64
-# only, as `browser` is (`lanes_every_platform` leaves it out).
+# nights first planned, "17 we need to get it in to PR CI without increasing wall time". The corpus test reads no piece
+# of the build stage: the lane's job waits for the product job by choice (tools/ci/shards.py WHOLE_LANE_WAITS, which
+# says why) and both jobs are analysed as the product is, with the C toolchain, so their tests read core from the
+# cache, and the browser's tests the WebAssembly planner, a piece of the stage they need the product job for (with
+# --config=no-c the job compiled the planner again: two of its five minutes, measured 2026-12-18). The tests' own code
+# (the stress suites' tool, which makes the cases and judges them, and the test libraries under it) the jobs build
+# where the cache has no copy, as every lane builds its tests' code. Linux x86-64 only, as `browser` is
+# (`lanes_every_platform` leaves it out).
 test_suite(
     name = "deephaven",
     tags = ["manual"],
