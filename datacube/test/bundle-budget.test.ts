@@ -587,7 +587,9 @@ const BUDGET = 451_700;
  *  own that the grid page fetches beside DuckDB's start (demo/boot.ts), outside BUDGET, which walks the page's static
  *  imports alone. Set 2026-12-19 at its first measure (PR #345's first audit, S3: the desk's screens, 11,095 bytes, had
  *  been in that chunk, fetched at every start; they are now a chunk of their own, fetched when the desk is opened, as
- *  its market's world is when its market starts). Measured 2,467. */
+ *  its market's world is when its market starts). Measured 2,467. The user, 2026-12-19, asked whether the market demo
+ *  lands with these 2,467 bytes fetched at every start of the grid page, under this budget of their own: "Yes accept
+ *  market demo". */
 const DESK_OFFER_BUDGET = 3_000;
 
 /** The engine page's (demo/engine.html: DataCube on Python's engine, which runs its queries) startup download,
