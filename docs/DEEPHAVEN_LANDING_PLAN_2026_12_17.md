@@ -69,6 +69,10 @@ must plan the identical step).
      proof that the branch's generator, run over `main`'s sources with the desk's own additions switched off, writes
      `main`'s files byte for byte (run 2026-12-17: 23 of 23 files, with three switches, the record's last section).
      Until then every package lands green against `main`'s corpus unchanged.
+   - **Amended 2026-12-19, by the corpus unit's review (PR #343):** the pull request changes one shipped file,
+     `datacube/src/stress-markets.ts`, and, through the trading model, the released site's markets project, both of
+     which the corpus's own store requires. The user, asked whether both may change there: "7 yes accept". Its order
+     ("alone, last but one") is §6b's "7 - yes".
 4. **The reader.**
    - **Ordinary reads are lite's own**, over Deephaven's Apache 2.0 protocol only, in every runtime.
    - **Live reads use Deephaven's own JS library for now**, loaded at run time from the server the user brings, never
@@ -216,6 +220,14 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   four of the same `substring` cause); "6 - fix" (a user's own function named as one of lite's invented names, `ema`
   among them and ten more on `main` already, can be taken by lite's: fixed first, in its own small pull request with
   its design, then ema lands).
+- **The user, 2026-12-19, of the corpus unit's review** (PR #343, its record
+  `docs/records/deephaven-corpus-2026-12-17/README.md`, "Before the user"): "6 okay" (asked whether `TF_TapeEma`, one
+  of the 26 new trader services, may land failing on H2, where lite's `ema` has no spelling by design: a third new
+  failing service, beside the two of "7 - yes"); "7 yes accept" (asked whether the pull request may change
+  `datacube/src/stress-markets.ts` and the released site's markets project, which ruling 3 said it would not: §4,
+  amended); "3,4,5 yes", one answer to a list of five, whose third item asked to record the seven services
+  legend-engine fails, each as a bug of legend-engine under the stress plan's rule 3, F95 new with a reproduction (its
+  fourth and fifth were PR #362's). The corpus landed the same day (`main` e62790bbcb), its second review passing.
 - **The lakehouse's review rounds.** A third round (the merge flow sends one to the user) was put to the user with
   the snapshot's question ("The rules also send a third review round to you, and this pull request needs one short
   one to record your answers."). It ran on the commits that record the answers and failed on one record: the row
@@ -244,12 +256,16 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   nits are a follow-up pull request. Found on `main` by those reviews, each its own fix: a query's parameter in a
   reducer's or a window function's constant place was dropped without a word (`joinStrings($s)` joined with nothing;
   PR #362), and a reducer inside an addition was an internal error (`$y->sum() + 1`; PR #363).
-- **Still before the user:** where the follow-up of §5a waits; a reducer's flag given by a query's parameter (PR
-  #362's register row, `reducer-flag-from-a-parameter`); the questions of phases 3 to 5 (their designs). The two
-  CodeQL alerts at `query/src/ui/dom.ts` are closed (PR #340, merged 2026-12-18: the builder appends by
-  `ParentNode.append`).
-- **Not yet on `main`:** phase 1's corpus and market demo (#343, #345), phase 2's five units, and phases 3 to 5, each
-  built on draft pull requests.
+- **Still before the user** (2026-12-19): where the follow-up of §5a waits; the questions of phases 3 to 5 and of
+  querying data products (their designs); whether a corpus service that calls a function of lite's own, which
+  legend-engine does not have, may skip legend-engine's check, reported NOT RUN (the stress plan's rule 3 as amended
+  2026-12-19; today `TF_TapeEma` alone, on `main` since PR #343). Answered 2026-12-19: a reducer's flag given by a
+  query's parameter is to be refused by name ("okay refuse"), in PR #362, still open. The two CodeQL alerts at
+  `query/src/ui/dom.ts` are closed (PR #340, merged 2026-12-18: the builder appends by `ParentNode.append`).
+- **Landed 2026-12-19:** phase 2's units 1 to 4 (#344, #347, #346, #348, with their follow-ups #366 and #367) and
+  phase 1's corpus (#343).
+- **Not yet on `main`:** phase 1's market demo (#345), phase 2's fifth unit (#349), and phases 3 to 5, each built on
+  draft pull requests.
 
 ## 7. Where the work comes back to the user
 
