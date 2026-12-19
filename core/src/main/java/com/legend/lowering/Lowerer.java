@@ -3895,18 +3895,21 @@ public final class Lowerer {
     }
 
     /** ema's two arguments, each by its place (its third review round's root cause: the reducer loop reads arguments
-     *  by kind, not place). First the window's own values: the reduce lambda's parameter, bare or cast; in their
-     *  place a value that reads none of the window's (a constant, a query's parameter) is refused, and so is any
-     *  expression over them (distinct(), a sort, a map), as is an order of the reducer's own -- the window's order
-     *  is the fold's. Then the alpha: a constant ({@link #constantArgument}: a literal, or a value reading no row,
-     *  ema(2.0 / 11.0)); anything else, a query's parameter or an expression over one included, is refused. */
+     *  by kind, not place); the design's "What it will not do" states this rule, the one place it is written. First
+     *  the window's own values: the reduce lambda's parameter, bare or cast (a cast is every reducer's value cast,
+     *  CastPolicy's: a widening one asserts, a narrowing one converts each value); in their place a value that reads
+     *  none of the window's (a constant, a query's parameter) is refused, and so is any other expression over them
+     *  (distinct(), a sort, a map), as is an order of the reducer's own -- the window's order is the fold's. Then the
+     *  alpha: a constant ({@link #constantArgument}: a literal, or a value reading no row, ema(2.0 / 11.0)); anything
+     *  else, a query's parameter or an expression over one included, is refused. */
     private static void requireEmaArguments(List<TypedSpec> args, TypedAggCol a) {
         List<String> parameters = a.reduce().parameters();
         String own = parameters.isEmpty() ? null : parameters.get(0);
         TypedSpec values = args.get(0);
         TypedSpec read = values instanceof TypedCast c ? c.source() : values;
         if (!(read instanceof TypedVariable v && v.name().equals(own))) {
-            throw own != null && readsVariable(values, own) ? emaValuesReordered() : emaValuesNotTheWindows();
+            throw own != null && com.legend.compiler.spec.typed.VarUse.reads(values, own) ? emaValuesReordered()
+                    : emaValuesNotTheWindows();
         }
         if (!a.order().isEmpty()) {
             throw emaValuesReordered();
@@ -3932,19 +3935,6 @@ public final class Lowerer {
                                 || neg.args().get(0) instanceof TypedCFloat
                                 || neg.args().get(0) instanceof TypedCDecimal)
                 || argSpec instanceof TypedNativeCall && rowFree(argSpec);
-    }
-
-    /** Whether {@code spec} reads the variable {@code name} anywhere in it. */
-    private static boolean readsVariable(TypedSpec spec, String name) {
-        if (spec instanceof TypedVariable v) {
-            return v.name().equals(name);
-        }
-        for (TypedSpec child : spec.children()) {
-            if (readsVariable(child, name)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /** The refusal of an {@code ema} over an expression of its window's values (made distinct, sorted, mapped): one

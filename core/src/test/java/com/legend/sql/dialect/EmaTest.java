@@ -137,7 +137,8 @@ class EmaTest {
     }
 
     /** What ema has no spelling for yet is refused by name: a list (an ordered window's values only) and an alpha a
-     *  query's parameter gives (a literal only). PR #244's audit, S1 and S2: an internal exception each until then. */
+     *  query's parameter gives (a constant only: a literal, or a value of literals that reads no row). PR #244's
+     *  audit, S1 and S2: an internal exception each until then. */
     @Test
     void aListOrAParameterAlphaIsRefusedByName() {
         ModelException list = assertThrows(ModelException.class, () -> run("|[1.0, 2.0, 3.0]->ema(0.5)"));

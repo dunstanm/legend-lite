@@ -85,8 +85,9 @@ class LiteNamesYieldTest {
         assertEquals(THE_USERS, run(integers, "|app::caller()"), "Integer");
     }
 
-    /** The one case here upstream compiles as written (its bare call's packages are the imports', with no tier for
-     *  the caller's own package); lite's native took it before. */
+    /** A case upstream compiles as written (its bare call's packages are the imports' and Root, with no tier for the
+     *  caller's own package; the class beside an imported function, below, is the other); lite's native took it
+     *  before. */
     @Test
     void aBareCallIsTheUsersFunctionThroughAnImport() throws Exception {
         String pure = """
@@ -154,7 +155,8 @@ class LiteNamesYieldTest {
         assertEquals(LITES, run(aStore, "|app::caller()"), "a store");
     }
 
-    /** A class of the name in the caller's package and a function of the name through an import: the function's. */
+    /** A class of the name in the caller's package and a function of the name through an import: the function's, as
+     *  upstream answers (it looks for functions alone, in the imported packages and Root). */
     @Test
     void aFunctionOfTheNameTakesTheCallBesideAClassOfTheName() throws Exception {
         String pure = """
