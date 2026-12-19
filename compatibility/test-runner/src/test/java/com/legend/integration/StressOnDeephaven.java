@@ -183,7 +183,8 @@ final class StressOnDeephaven {
      * option positions, FX crosses and answered quotes, which the corpus's seed does not hold, so six screens answered
      * no rows), held by a server of their own: the corpus's expectations are over its seed alone. The trading model's
      * rule (DH34) puts what the screens need into the corpus through its generators and its oracle; these rows are this
-     * check's input, beside it until they are.
+     * check's input, beside it until they are. Nothing here holds a screen to answering rows: one that answers none on
+     * both targets passes, as it did for those six before the desk's rows were added.
      */
     static final List<String> SCREENS = List.of("watchlist()", "tape()", "day()", "stock(0.1)", "largestNames(1)",
             "largestNames(5)", "marketMap()", "news()", "flow(10000.0, 1000000.0)", "blocks(10000.0, 1000000.0)",

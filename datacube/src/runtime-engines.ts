@@ -32,7 +32,9 @@ export class RuntimeEngines {
 
   /** What each runtime of a model with these `elements` runs on; the Deephaven grids' code fetched where one runs there.
    *  A fetch that fails refuses those runtimes' grids alone, as `runtimesOf` keeps a refusal per runtime, and the next
-   *  read fetches it again (PR #354's audit, nit 3). */
+   *  read fetches it again (PR #354's audit, nit 3). The tab keeps the read of the model it read latest
+   *  (services/browser.ts `tabEngines`), so that model's Deephaven grids stay refused until the page reads another
+   *  model or is loaded again: a page whose own site failed to serve a chunk (PR #354's second audit, nit 1). */
   async read(elements: readonly unknown[]): Promise<ModelEngines> {
     const runtimes = runtimesOf(elements);
     let unfetched: Error | undefined;

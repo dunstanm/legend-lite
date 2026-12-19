@@ -79,6 +79,8 @@ describe('the trading desk\'s model', () => {
     it(`${name} plans in the tab too: the same query, DuckDB's SQL, the same columns`, async () => {
       const [onServer, here] = await Promise.all([planner.parse(`|${text}`).then((q) => planner.plan(q)), inTab.parse(`|${text}`).then((q) => inTab.plan(q))]);
       assert.match(here.sql, /^\s*(SELECT|WITH)\b/i, `${text} in the tab: ${here.sql.slice(0, 120)}`);
+      assert.ok(here.columns.length > 0, `${text}: no column`);
+      for (const c of here.columns) assert.ok(c.name !== '' && c.type !== '', `${text}: a column unnamed or untyped`);
       assert.deepEqual(here.columns.map((c) => [c.name, c.type]), onServer.columns.map((c) => [c.name, c.type]));
     });
   }
