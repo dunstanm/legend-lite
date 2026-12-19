@@ -712,7 +712,7 @@ final class Overloads {
             }
             // C0.5a: zero candidates = the name is NOT IN THE CATALOG (an
             // unported platform function, usually) — say so plainly
-            throw new TypeInferenceException("unknown function '"
+            throw new com.legend.error.UnknownFunctionException("unknown function '"
                     + af.function() + "' — no function of this name in the"
                     + " native or user catalog (unported platform function,"
                     + " or a misspelling)");
@@ -775,13 +775,18 @@ final class Overloads {
                 .toList();
         if (arity.isEmpty()) {
             com.legend.builtin.DecisionProbe.unknownFunction(af.function(), af.propertyCall(), candidates.isEmpty() ? "deferred-none" : "deferred-arity");
-            throw new TypeInferenceException("no overload of '" + af.function()
+            String noOverload = "no overload of '" + af.function()
                     + "' matches " + raw.size() + " argument(s) of these shapes"
                     + (candidates.isEmpty() ? " (no candidates at all)"
                             : " — candidates: " + candidates.stream()
                                     .map(c -> c.qualifiedName() + "/"
                                             + c.parameters().size())
-                                    .distinct().toList()));
+                                    .distinct().toList());
+            // no candidate at all: a function nothing defines (UnknownFunctionException's ruling)
+            if (candidates.isEmpty()) {
+                throw new com.legend.error.UnknownFunctionException(noOverload);
+            }
+            throw new TypeInferenceException(noOverload);
         }
 
         TypedSpec[] typed = new TypedSpec[raw.size()];

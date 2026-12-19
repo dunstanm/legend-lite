@@ -293,6 +293,13 @@ class EditionReadsLedgerTest {
             Map.entry("compiler.spec.SpecCompiler -> compiler.spec.edition.Edition.LITE", 2),
             Map.entry("compiler.spec.SpecCompiler -> compiler.spec.edition.EditionRules.comparisonFunction", 1),
             Map.entry("compiler.spec.SpecCompiler -> compiler.spec.edition.EditionRules.crossTypes", 1),
+            // 2026-12-19, PR #336, the compile check by edition (the normalizer on demand, the design's amendment of
+            // 2026-12-18): the type-checker asks which mapping checks its edition runs, in one place
+            // (SpecCompiler.checkEveryBody), and nothing else of the edition reaches the check. UP, 0 -> 1, ON THE
+            // USER'S WORD, 2026-12-19: "Yes", asked "May I add the edition-reads ledger row, keep the
+            // primitive-or-enumeration-property refusal, and land PR #336 with the six posted behaviours as they
+            // are, merging once CI is green apart from that row?"
+            Map.entry("compiler.spec.SpecCompiler -> compiler.spec.edition.EditionRules.mappingChecks", 1),
             Map.entry("compiler.spec.Typer -> compiler.spec.CrossTypeRule.answersAKeptComparisonByItsTypes", 1),
             Map.entry("compiler.spec.Typer -> compiler.spec.CrossTypeRule.atRunTime", 2),
             Map.entry("compiler.spec.Typer -> compiler.spec.CrossTypeRule.atTheCall", 2),
