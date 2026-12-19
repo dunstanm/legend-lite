@@ -12,6 +12,7 @@ export interface DhModule {
   readonly CoreClient: new (url: string) => DhClient;
   readonly Table: { readonly EVENT_UPDATED: string; readonly EVENT_REQUEST_FAILED: string };
   readonly RangeSet: { ofRange(first: number, last: number): DhRangeSet };
+  readonly IdeConnection: { readonly EVENT_DISCONNECT: string };
 }
 
 interface DhRangeSet {
@@ -101,7 +102,7 @@ interface DhRow {
  * connection ends (the server went away).
  */
 export class LiveClient {
-  readonly #dh: DhModule & { readonly IdeConnection?: { readonly EVENT_DISCONNECT?: string } };
+  readonly #dh: DhModule;
   readonly #client: DhClient;
   readonly #ide: DhIde;
 
@@ -117,13 +118,20 @@ export class LiveClient {
   static async open(server: DeephavenServer, onEnded: (why: string) => void,
     library: DhModule | Promise<DhModule>): Promise<LiveClient> {
     const dh = await library;
+    // the event the library says a connection's end by, read from it and never guessed: a name it does not have would
+    // be listened to in vain, and the grids would stop without a word (PR #350's audit, S2)
+    const disconnect: unknown = (dh as { readonly IdeConnection?: { readonly EVENT_DISCONNECT?: unknown } })
+      .IdeConnection?.EVENT_DISCONNECT;
+    if (typeof disconnect !== 'string') {
+      throw new Error("the Deephaven server's JS library names no end of a connection "
+        + '(IdeConnection.EVENT_DISCONNECT), so the tab cannot follow a result on it');
+    }
     const client = new dh.CoreClient(server.url);
     try {
       await client.login({ type: server.signIn.type, token: server.signIn.token });
       const ide = await client.getAsIdeConnection();
       const live = new LiveClient(dh, client, ide);
-      ide.addEventListener(live.#dh.IdeConnection?.EVENT_DISCONNECT ?? 'disconnect',
-        () => onEnded('the Deephaven server closed the live connection'));
+      ide.addEventListener(disconnect, () => onEnded('the Deephaven server closed the live connection'));
       return live;
     } catch (e) {
       client.disconnect();

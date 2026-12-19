@@ -6,7 +6,7 @@
 // one JSON line a test, and hands them to the same tool's judge (`judge`): each answer's rows against the test's
 // expectation, as the stress suites judge DuckDB's and H2's. The count of passes is held to its floor.
 //
-// THEN THE TRADING DESK'S SCREENS (2026-10-27; on `main` since 2026-12-18, phase 3's unit 2 of
+// THEN THE TRADING DESK'S SCREENS (2026-10-27; on `main` from phase 3's unit 2 of
 // docs/designs/2026-12-18-deephaven-landing-phase-3.md): a server of their own holding the corpus's tables with the
 // desk's rows added (desk-tables.json; test/deephaven/desk-rows.csv), each screen's plan on Deephaven sent as the
 // corpus's are, its expectation what DuckDB answers to the same call over the same rows (desk-cases.json) -- every one

@@ -183,7 +183,8 @@ final class StressOnDeephaven {
      * option positions, FX crosses and answered quotes, which the corpus's seed does not hold, so six screens answered
      * no rows), held by a server of their own: the corpus's expectations are over its seed alone. The trading model's
      * rule (DH34) puts what the screens need into the corpus through its generators and its oracle; these rows are this
-     * check's input, beside it until they are.
+     * check's input, beside it until they are. Nothing here holds a screen to answering rows: one that answers none on
+     * both targets passes, as it did for those six before the desk's rows were added.
      */
     static final List<String> SCREENS = List.of("watchlist()", "tape()", "day()", "stock(0.1)", "largestNames(1)",
             "largestNames(5)", "marketMap()", "news()", "flow(10000.0, 1000000.0)", "blocks(10000.0, 1000000.0)",
@@ -561,7 +562,8 @@ final class StressOnDeephaven {
     static final double LAST_DIGITS = 1e-13;
 
     /** Null when {@code actual}'s rows are {@code expected}'s, every column equal but {@code column}, whose values are
-     *  within {@link #LAST_DIGITS} of each other; else how they differ. */
+     *  within {@link #LAST_DIGITS} of each other; else how they differ. Rows are matched in any order, as
+     *  {@code EqualToJson} matches them everywhere else. */
     static @com.legend.base.Nullable String lastDigits(Object expected, Object actual, String column) {
         if (!(expected instanceof List<?> e) || !(actual instanceof List<?> a) || e.size() != a.size()) {
             return "the rows differ in number";
