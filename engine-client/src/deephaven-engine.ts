@@ -12,11 +12,10 @@
 // view lets go of nothing another grid reads. A whole result two grids read is one subscription. The engine is itself
 // the reader of one grid (its own `execute`, `follow`, `onLive`), for a page of one.
 //
-// On `main` since 2026-12-18 (the landing's phase 3, its first unit:
-// docs/designs/2026-12-18-deephaven-landing-phase-3.md), as the Deephaven line (claude/deephaven-3-browser) has it but
-// for the tables a server shares between its sessions (the shared base: phase 5). The check of what a server holds
-// when a runtime connects (`holds`, deephaven-held.ts) came with phase 4's third unit
-// (docs/designs/2026-12-18-deephaven-landing-phase-4.md).
+// On `main` from the landing's phase 3, its first unit (docs/designs/2026-12-18-deephaven-landing-phase-3.md), as
+// the Deephaven line (claude/deephaven-3-browser) has it but for the tables a server shares between its sessions (the
+// shared base: phase 5). The check of what a server holds when a runtime connects (`holds`, deephaven-held.ts) came
+// with phase 4's third unit (docs/designs/2026-12-18-deephaven-landing-phase-4.md).
 
 import type {
   DeephavenServer, DeephavenSessionOptions, KeptResult,
@@ -86,7 +85,8 @@ interface Executed {
   readonly window: ResultWindow | null;
 }
 
-export interface DeephavenEngineOptions extends DeephavenSessionOptions {
+/** A session's options, but the end of a session the server forgot: the engine hears that itself (`open`). */
+export interface DeephavenEngineOptions extends Omit<DeephavenSessionOptions, 'onForgotten'> {
   /** Deephaven's JS library, which the live reader follows results with: loaded from the server by its door
    *  (doors/deephaven-api.ts deephavenApi) or a test's own -- the loaded object, never a loader (C5-T, 2026-11-15). */
   readonly live: DhModule | Promise<DhModule>;

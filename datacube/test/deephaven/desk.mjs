@@ -84,7 +84,7 @@ try {
   // THE SCREENS' INTERACTIONS, as a person makes them on the desk (moved here from the trader screens' own test,
   // 2026-10-26: the desk is the one demo, its screens' host retired) -- each grid's rows read from the page the harness
   // holds (datacube-app.ts `__dataPage`: hidden columns too), the server's own counts from DataCube's Deephaven grids
-  // (src/deephaven-grids.ts `__deephaven`). A chart is read by what it says and what its page keeps: the window a span draws is chart-echarts'
+  // (src/deephaven-grids.ts `__deephavenGrids`). A chart is read by what it says and what its page keeps: the window a span draws is chart-echarts'
   // own test's (a span of time: the latest that many seconds, a window ending at the latest mark)
   const showTab = (name) => page.locator(`.dc-sheet-tab:has(.dc-sheet-label:text-is("${name}"))`).first().click();
   /** A grid's rows as its view has them now, every column; null before its first view. */
@@ -97,7 +97,7 @@ try {
   const cell = (g, column) => g?.rows[0]?.[g.columns.indexOf(column)];
   const every = (g, column, test) => g !== null && g.rows.length > 0 && g.rows.every((r) => test(r[g.columns.indexOf(column)]));
   const viewOf = (id) => page.evaluate((v) => window.__dataPage.views().views.find((x) => x.id === v), id);
-  const counts = () => page.evaluate(() => window.__deephaven.counts());
+  const counts = () => page.evaluate(() => window.__deephavenGrids.counts());
   /** `test`, asked until it holds (its last answer), or a failure saying `what` after `ms`. */
   const until = async (test, what, ms = 30_000) => {
     const end = Date.now() + ms;

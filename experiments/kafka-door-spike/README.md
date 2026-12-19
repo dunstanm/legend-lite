@@ -1,7 +1,7 @@
 # A Kafka door Deephaven reads (spike, 2026-10-29)
 
-*On `main` since 2026-12-18 as the record of lite's Kafka door (`datacube/demo/market-sim/door/kafka-door.ts`, phase 4
-of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md): kept as the spike ran on the Deephaven line. Its fixture,
+*On `main` from phase 4's unit 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md as the record of lite's Kafka door
+(`datacube/demo/market-sim/door/kafka-door.ts`): kept as the spike ran on the Deephaven line. Its fixture,
 `//datacube:deephaven_market_fixture`, was the line's and is not ported; a server here is phase 2's
 `//datacube:deephaven_fixture`. Which calls Deephaven's reader makes was read from the pinned jars to know what to
 answer; the door copies none of their code.*

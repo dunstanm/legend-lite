@@ -150,12 +150,12 @@ class NameResolutionContractTest {
      * joinStrings — the contract is the same.) */
     /** The candidate universe a model context memoizes (platform ∪ model), built
      *  here once per test — the per-call overload that built it is gone
-     *  (step 3 homework, 2026-09-26). */
-    private static java.util.Set<String> universe(java.util.Set<String> modelFqns) {
-        java.util.Set<String> known = new java.util.HashSet<>(
-                com.legend.compiler.NameResolver.platformFqns());
-        known.addAll(modelFqns);
-        return java.util.Set.copyOf(known);
+     *  (step 3 homework, 2026-09-26). The model's names here are all functions, and the universe says so, as a model
+     *  context's does (a name lite invented yields to a function in a bare call's scope, NameUniverse.isFunction). */
+    private static com.legend.compiler.NameUniverse universe(java.util.Set<String> modelFunctions) {
+        return com.legend.compiler.NameUniverse.union(com.legend.compiler.NameResolver.platformUniverse(),
+                com.legend.compiler.NameUniverse.indexed(java.util.Set.copyOf(modelFunctions),
+                        java.util.Set.copyOf(modelFunctions)));
     }
 
     @Test

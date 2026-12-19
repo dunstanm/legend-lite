@@ -1,11 +1,11 @@
-// THE TRADING DESK'S TABS, CHECKED -- shared by the desk on Deephaven (test/deephaven/desk.mjs) and the desk live in the
-// tab (verify-live-desk.mjs): the desk opened, its ten tabs named in order; then each tab shown as a person shows it --
+// THE TRADING DESK'S TABS, CHECKED -- for the desk live in the tab (verify-live-desk.mjs), a module of its own for any
+// other host of the desk's: the desk opened, its ten tabs named in order; then each tab shown as a person shows it --
 // every grid's rows and every chart drawn -- and ticking: what it shows changes as the market does, nothing touched,
 // each tick's time on screen after its rows measured (the hosts' dh:tick). A screenshot of each tab is the test's output.
 
 import { join } from 'node:path';
 
-/** The desk's tabs, in order (market/screens.ts DESK). */
+/** The desk's tabs, in order (deephaven/market/screens.ts deskPage). */
 export const TABS = ['Markets', 'Stock', 'News', 'Order flow', 'Crypto', 'Blotter', 'TCA', 'P&L and risk', 'Options', 'FX'];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

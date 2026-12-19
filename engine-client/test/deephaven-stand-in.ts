@@ -77,8 +77,14 @@ export function lengthDelimited(number: number, bytes: Uint8Array): Uint8Array {
   return Uint8Array.from([...out, ...bytes]);
 }
 
+/** A column of a table the server made: its name and its Deephaven type. */
+export interface Column {
+  readonly name: string;
+  readonly type: string;
+}
+
 /** A schema message whose columns are `columns`, each with its `deephaven:type`, as the server writes one. */
-function schema(columns: readonly { readonly name: string; readonly type: string }[]): Uint8Array {
+export function schema(columns: readonly Column[]): Uint8Array {
   const fields = columns.map((c) => new Field(c.name, c.type === 'java.lang.String' ? new Utf8() : new Int32(), true,
     new Map([['deephaven:type', c.type]])));
   const stream = tableToIPC(new Table(new Schema(fields)), 'stream');
@@ -91,27 +97,29 @@ function madeAt(op: number): Uint8Array {
   return Uint8Array.from([...lengthDelimited(1, reference), 0x10, 0x01]);
 }
 
-/** One `ExportedTableCreationResponse`: the export `id` made, with `columns`. */
-function made(id: number, columns: readonly { readonly name: string; readonly type: string }[]): Uint8Array {
+/** One `ExportedTableCreationResponse`: the export `id` made, its columns in the schema `header`. */
+function made(id: number, header: Uint8Array): Uint8Array {
   const ticket = new Uint8Array(5);
   ticket[0] = 0x65;
   new DataView(ticket.buffer).setInt32(1, id, true);
   const reference = lengthDelimited(1, lengthDelimited(1, ticket));
-  return Uint8Array.from([...lengthDelimited(1, reference), 0x10, 0x01, ...lengthDelimited(4, schema(columns))]);
+  return Uint8Array.from([...lengthDelimited(1, reference), 0x10, 0x01, ...lengthDelimited(4, header)]);
 }
 
-/** A gRPC-web answer: each message framed, then the status trailer. */
-export function answer(messages: readonly Uint8Array[]): Response {
+/** A gRPC-web answer: each message framed, then the status trailer, its lines `status` (status 0, unless told
+ *  otherwise); `cut`, the trailer's frame declaring a byte more than the answer holds. */
+export function answer(messages: readonly Uint8Array[],
+  told: { readonly status?: string; readonly cut?: boolean } = {}): Response {
   const parts: number[] = [];
   for (const m of messages) {
     const head = new Uint8Array(5);
     new DataView(head.buffer).setUint32(1, m.length);
     parts.push(...head, ...m);
   }
-  const trailer = new TextEncoder().encode('grpc-status: 0\r\n');
+  const trailer = new TextEncoder().encode(told.status ?? 'grpc-status: 0\r\n');
   const head = new Uint8Array(5);
   head[0] = 0x80;
-  new DataView(head.buffer).setUint32(1, trailer.length);
+  new DataView(head.buffer).setUint32(1, trailer.length + (told.cut === true ? 1 : 0));
   parts.push(...head, ...trailer);
   return new Response(Uint8Array.from(parts), { status: 200, headers: { authorization: 'Bearer t' } });
 }
@@ -123,10 +131,16 @@ function unframed(body: Uint8Array): Uint8Array {
 
 /** A stand-in server: each request kept by its method; a batch answered as the server answers one, once for every
  *  operation -- an exported one naming its export, as `held` says the server holds each store's column (its
- *  declaration, unless told otherwise), any other naming its place; a read of rows answered with `rows` (the
- *  recorded ones, unless told otherwise). */
-export function server(step: () => StatementRequest, held: (name: string, type: string) => string = (_n, t) => t,
-  rows: readonly Uint8Array[] = ROWS) {
+ *  declaration, unless told otherwise), in the schema header `header` writes (the server's, unless told otherwise), any
+ *  other naming its place; a read of rows answered with `rows` (the recorded ones, unless told otherwise). */
+export function server(step: () => StatementRequest, told: {
+  readonly held?: (name: string, type: string) => string;
+  readonly header?: (columns: readonly Column[]) => Uint8Array;
+  readonly rows?: readonly Uint8Array[];
+} = {}) {
+  const held = told.held ?? ((_n: string, t: string) => t);
+  const header = told.header ?? schema;
+  const rows = told.rows ?? ROWS;
   const sent: { readonly method: string; readonly message: Uint8Array }[] = [];
   const fetcher = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = String(input);
@@ -140,8 +154,8 @@ export function server(step: () => StatementRequest, held: (name: string, type: 
     const byOp = new Map(s.exports.map((e, i) => [e.op, { e, id: ids[i]! }]));
     return answer(Array.from({ length: s.answers }, (_x, op) => {
       const x = byOp.get(op);
-      return x === undefined ? madeAt(op) : made(x.id, x.e.declared?.columns.map((c) => ({ name: c.name,
-        type: held(c.column, c.type) })) ?? []);
+      return x === undefined ? madeAt(op) : made(x.id, header(x.e.declared?.columns.map((c) => ({ name: c.name,
+        type: held(c.column, c.type) })) ?? []));
     }));
   }) as typeof fetch;
   return { sent, fetcher };
@@ -153,16 +167,16 @@ export interface PlannedRead {
   readonly text: string;
   readonly carried: unknown;
   readonly request: StatementRequest;
-  readonly columns: readonly { readonly name: string; readonly type: string }[];
+  readonly columns: readonly Column[];
 }
 
-/** `MODEL`'s trades of one desk, their id and desk, planned as lite's API v1 plans a query (query/parse, then
- *  query/plan): its answer's one statement. */
-export async function plannedRead(): Promise<PlannedRead> {
+/** `MODEL`'s trades of one desk (FX, unless told another), their id and desk, planned as lite's API v1 plans a query
+ *  (query/parse, then query/plan): its answer's one statement. */
+export async function plannedRead(desk = 'FX'): Promise<PlannedRead> {
   const m = await loadPlannerModule() as unknown as {
     exports: { queryParseOrError(request: string): string; queryPlanOrError(request: string): string } };
   const parsed = m.exports.queryParseOrError(JSON.stringify({
-    text: "#>{risk::Ref.trades}#->filter(x|$x.desk == 'FX')->select(~[id, desk])" }));
+    text: `#>{risk::Ref.trades}#->filter(x|$x.desk == '${desk}')->select(~[id, desk])` }));
   assert.ok(parsed.startsWith('OK\n'), parsed);
   const query = (JSON.parse(parsed.slice(3)) as { query: unknown }).query;
   const a = m.exports.queryPlanOrError(JSON.stringify({ model: MODEL, query, runtime: 'risk::RT' }));

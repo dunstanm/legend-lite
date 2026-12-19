@@ -590,7 +590,8 @@ public final class Boundary {
         return com.legend.json.Json.toCompact(java.util.Map.of("tables", out));
     }
 
-    /** The topics as JSON: each one's landing table, store, name, columns (name and Deephaven type), key, retention. */
+    /** The topics as JSON: each one's landing table, store, name, columns (name, and the Java type a Deephaven column
+     *  holds it as: a type none holds refused by name), key, retention. */
     private static String topics(java.util.List<com.legend.planner.IngestTopics.Topic> topics) {
         java.util.List<Object> out = new java.util.ArrayList<>();
         for (com.legend.planner.IngestTopics.Topic t : topics) {
@@ -601,7 +602,7 @@ public final class Boundary {
             o.put("columns", t.columns().stream().map(c -> {
                 java.util.Map<String, Object> col = new java.util.LinkedHashMap<>();
                 col.put("name", c.name());
-                col.put("type", c.type());
+                col.put("type", com.legend.sql.dialect.Deephaven.columnJavaType(c.type(), t.table() + "." + c.name()));
                 return (Object) col;
             }).toList());
             o.put("key", t.key());
@@ -834,7 +835,7 @@ public final class Boundary {
                         com.legend.planner.IngestTopics.of(ctx, a.getString("database"))));
             }
             // a deployment's plan for its live Deephaven server (docs/DEPLOYMENT_DESIGN_2026_11_14.md §9): data, for
-            // lite's fixed loader (core/src/main/deephaven/legend-loader.groovy); never code
+            // lite's fixed loader (phase 4's unit 3, docs/designs/2026-12-18-deephaven-landing-phase-4.md); never code
             case "plan" -> {
                 only(a, "a deployment's plan", "model", "deployment");
                 yield MODELS.withText(a.getString("model"), ctx -> com.legend.json.Json.toCompact(java.util.Map.of(

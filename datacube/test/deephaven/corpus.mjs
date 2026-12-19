@@ -1,12 +1,12 @@
 // THE STRESS CORPUS ON DEEPHAVEN, AGAINST THE ORACLE (//datacube:deephaven_corpus_test; docs/DEEPHAVEN_TRADER_DEMOS_
-// 2026_10_24.md, task 15), run in the pinned Chromium. Node only drives: it starts the pinned Deephaven holding the
-// corpus's tables (test/deephaven/corpus/corpus.groovy, from :deephaven_corpus_cases' tables.json), serves the
-// page that sends every planned test's plan to it (corpus-page.ts), collects each answer, one JSON line a test, and
-// hands them to the stress suites' own judge (//compatibility/test-runner:stress_deephaven judge): each answer's rows
-// against the test's expectation, as the stress suites judge DuckDB's and H2's. The count of passes is held to its
-// floor.
+// 2026_10_24.md, task 15), run in the pinned Chromium. Node only drives: it has the stress suites' own tool make the
+// cases (//compatibility/test-runner:stress_deephaven cases: each test's plan on a Deephaven runtime and its
+// expectation, and the corpus's tables), starts the pinned Deephaven holding the tables (test/deephaven/corpus/
+// corpus.groovy), serves the page that sends every planned test's plan to it (corpus-page.ts), collects each answer,
+// one JSON line a test, and hands them to the same tool's judge (`judge`): each answer's rows against the test's
+// expectation, as the stress suites judge DuckDB's and H2's. The count of passes is held to its floor.
 //
-// THEN THE TRADING DESK'S SCREENS (2026-10-27; on `main` since 2026-12-18, phase 3's unit 2 of
+// THEN THE TRADING DESK'S SCREENS (2026-10-27; on `main` from phase 3's unit 2 of
 // docs/designs/2026-12-18-deephaven-landing-phase-3.md): a server of their own holding the corpus's tables with the
 // desk's rows added (desk-tables.json; test/deephaven/desk-rows.csv), each screen's plan on Deephaven sent as the
 // corpus's are, its expectation what DuckDB answers to the same call over the same rows (desk-cases.json) -- every one
@@ -17,9 +17,10 @@ import '../../../tools/browser/pinned-chromium.mjs';
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, createReadStream, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
-import { runfileFromEnv, runfileNamed } from '../../../tools/js/runfiles.mts';
+import { runfileFromEnv } from '../../../tools/js/runfiles.mts';
 import { startDeephaven } from '../../demo/deephaven/site.mjs';
 
 /**
@@ -63,11 +64,13 @@ const pass = async (name, cases, tables, out) => {
       '/corpus.html': ['text/html', '<!doctype html><meta charset="utf-8"><title>The corpus on Deephaven</title>'
         + '<script type="module" src="corpus.js"></script>'],
       '/corpus.js': ['text/javascript', readFileSync(runfileFromEnv('CORPUS_PAGE'))],
-      '/wasm-gc-module-runtime.js': ['text/javascript', readFileSync(runfileNamed('PLANNER', 'wasm-gc-module-runtime.js'))],
-      '/classes.wasm': ['application/wasm', readFileSync(runfileNamed('PLANNER', 'classes.wasm'))],
       '/config.json': ['application/json', JSON.stringify({ url: config.url, psk: config.psk })],
     };
-    // the page's own origin, not the server's, served for real on the loopback (test/deephaven/deephaven.mjs says why)
+    // the page's own origin, not the server's (http, another port), so every call to Deephaven is cross-origin, as
+    // DataCube's are. Served for real, on the loopback: a page Playwright routes counts as a PUBLIC site, and Chrome
+    // keeps a public site's page from a loopback address without the person's permission (its Local Network Access
+    // rule, measured on the pinned Chromium: "Permission was denied for this request to access the `loopback` address
+    // space")
     site = createServer((req, res) => {
       const path = new URL(req.url, 'http://page').pathname;
       if (path === '/cases.json') {
@@ -116,7 +119,7 @@ const pass = async (name, cases, tables, out) => {
     }
     console.log(`     ${name}: ${sent.sent} plans sent in ${((Date.now() - started) / 1000).toFixed(0)} s: ${sent.answered} answered, ${sent.refused} refused by the server`);
     // THE JUDGE: the stress suites' own, over each answer
-    const judged = spawnSync(runfileFromEnv('JUDGE'), ['judge', cases, results, out], { encoding: 'utf8', maxBuffer: 1 << 26 });
+    const judged = spawnSync(runfileFromEnv('TOOL'), ['judge', cases, results, out], { encoding: 'utf8', maxBuffer: 1 << 26 });
     process.stdout.write(judged.stdout);
     process.stderr.write(judged.stderr);
     if (judged.status !== 0) {
@@ -131,8 +134,37 @@ const pass = async (name, cases, tables, out) => {
   }
 };
 
+/**
+ * THE CASES, made by the test, not by a build step (phase 2's follow-up, 2026-12-19): a build step's tool is built for
+ * the machine that runs the build (Bazel's exec configuration), a second build of core and all below it that the
+ * product job, the one this lane's CI job waits for, does not make; the judge's own binary, run here, is built on core
+ * as the product job builds it. Into the test's scratch folder (outside Bazel, the system's), never its outputs:
+ * cases.json is about 100 MB. With the desk's model, its data space's contexts and its rows, the desk's screens too
+ * (desk-cases.json, desk-tables.json), each expecting what DuckDB answers to the same call. Answers the folder, or null
+ * where the tool failed (said).
+ */
+const made = () => {
+  const folder = join(process.env.TEST_TMPDIR ?? tmpdir(), 'corpus-cases');
+  mkdirSync(folder, { recursive: true });
+  const started = Date.now();
+  const tool = spawnSync(runfileFromEnv('TOOL'), [
+    // DuckDB's library by its path in the runfiles: the tool's own flag names it from where `bazel run` starts it
+    `--jvm_flag=-Dlegend.duckdb.library=${runfileFromEnv('DUCKDB_LIBRARY')}`,
+    'cases', folder, runfileFromEnv('DESK_MODEL'), runfileFromEnv('DESK_ENVIRONMENTS'), runfileFromEnv('DESK_ROWS'),
+  ], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  process.stdout.write(tool.stdout);
+  process.stderr.write(tool.stderr);
+  if (tool.status !== 0) {
+    console.log(`FAIL the cases: the tool exited ${tool.status}`);
+    return null;
+  }
+  console.log(`     the cases made in ${((Date.now() - started) / 1000).toFixed(0)} s`);
+  return folder;
+};
+
 let failed = false;
-const corpus = await pass('the corpus', runfileNamed('CASES', 'cases.json'), runfileNamed('CASES', 'tables.json'), outputs);
+const cases = made();
+const corpus = cases === null ? null : await pass('the corpus', join(cases, 'cases.json'), join(cases, 'tables.json'), outputs);
 if (corpus === null) {
   failed = true;
 } else if (corpus.pass < FLOOR) {
@@ -143,7 +175,7 @@ if (corpus === null) {
     + `${corpus.fail} do not, ${corpus.without} have no plan on it`);
 }
 const deskOut = join(outputs, 'desk');
-const desk = await pass('the desk', runfileNamed('CASES', 'desk-cases.json'), runfileNamed('CASES', 'desk-tables.json'), deskOut);
+const desk = cases === null ? null : await pass('the desk', join(cases, 'desk-cases.json'), join(cases, 'desk-tables.json'), deskOut);
 if (desk === null) {
   failed = true;
 } else if (desk.pass !== desk.tests) {

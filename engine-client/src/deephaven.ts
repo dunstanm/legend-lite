@@ -13,11 +13,13 @@
 // message a 5-byte frame, the status in a trailer frame, over HTTP/2, which a browser speaks only over HTTPS. Every send
 // is a run's (run-frame.ts inRun).
 //
-// On `main` since 2026-12-18 (phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the browser's session); publishing
-// a result for the live reader, a read begun while its table is made, the engine's counts and its signing in again when
-// the server forgets a session since phase 3's first unit, the same day (the engine and the live reader:
+// On `main` with unit 4 (#348), the browser's session, of phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md;
+// publishing a result for the live reader, a read begun while its table is made, the engine's counts and its signing
+// in again when the server forgets a session with phase 3's first unit (the engine and the live reader:
 // deephaven-engine.ts, docs/designs/2026-12-18-deephaven-landing-phase-3.md). As the Deephaven line
 // (claude/deephaven-3-browser) has it but for what nothing there reads (a kept result's columns, a refresh on demand).
+// Its callers: the engine (deephaven-engine.ts), its witness (test/deephaven-session.test.ts) and the real-server
+// lanes' pages.
 
 import { made as readAnswer, filled, statementRequest, type StatementRequest } from './deephaven-requests.ts';
 import { ipcStream } from './deephaven-ipc.ts';
@@ -177,10 +179,9 @@ export class DeephavenSession {
   }
 
   private async run(statement: StatementRequest, onSent?: (exportId: number) => void): Promise<KeptResult> {
+    // pinned by make, until its reader lets it go
     const made = await this.make(statement, onSent);
-    // pinned until its reader lets it go
     const result = made.table;
-    result.pins++;
     let released = false;
     this.letGo();
     return {
@@ -197,7 +198,9 @@ export class DeephavenSession {
     };
   }
 
-  /** A statement's table: the one the session keeps under its identity, or made now. */
+  /** A statement's table, pinned for its reader: the one the session keeps under its identity, or made now. Pinned in
+   *  the turn it is found or made, so a release before its reader resumes cannot let it go. A reader is told its
+   *  export (`onSent`) before the server has answered, so it may read or publish it then (phase 3). */
   private async make(statement: StatementRequest, onSent?: (exportId: number) => void): Promise<{
     readonly table: Kept;
     readonly sent: boolean;
@@ -209,6 +212,7 @@ export class DeephavenSession {
     }
     const held = this.tables.get(statement.identity);
     if (held !== undefined) {
+      held.pins++;
       onSent?.(held.exportId);
       return { table: held, sent: false };
     }
@@ -221,17 +225,18 @@ export class DeephavenSession {
       const result = ids[ids.length - 1]!;
       this.exported.add(result);
       onSent?.(result);
-      let answer: Uint8Array[];
+      let read: ReturnType<typeof readAnswer>;
       try {
-        answer = await timed('batch', () => this.call(BATCH, request));
+        const answer = await timed('batch', () => this.call(BATCH, request));
+        const reading = performance.now();
+        read = readAnswer(answer, statement, ids);
+        measured('created', reading);
       } catch (e) {
-        // no answer: what the server made of it, if anything, is let go -- never an export the session does not keep
+        // no answer, or one lite cannot read (a field cut short, a schema its reader refuses): what the server made of
+        // it, if anything, is let go -- never an export the session does not keep
         for (const id of ids) this.releaseExport(id);
         throw e;
       }
-      const reading = performance.now();
-      const read = readAnswer(answer, statement, ids);
-      measured('created', reading);
       // the store tables' reads exported for their check alone: let go now
       for (const id of ids.slice(0, -1)) this.releaseExport(id);
       if (read.refused !== null || read.mismatch !== null) {
@@ -239,7 +244,7 @@ export class DeephavenSession {
         if (read.refused !== null) throw new DeephavenRefused('Batch', 3, read.refused);
         throw new DeephavenMismatch(read.mismatch!);
       }
-      const table: Kept = { exportId: result, pins: 0, used: ++this.clock };
+      const table: Kept = { exportId: result, pins: 1, used: ++this.clock };
       this.tables.set(statement.identity, table);
       if (this.made.has(statement.identity)) this.madeAgain++;
       this.made.add(statement.identity);
@@ -291,7 +296,8 @@ export class DeephavenSession {
 
   /** Publishes the session's export `exportId` -- a result it keeps alive -- under a fresh name, for another session
    *  to open (deephaven-live.ts): the name lives as long as the export does (measured on Deephaven 42.7,
-   *  2026-10-23), and a reader that opened it keeps its own copy, so an export is published once, and asked again
+   *  2026-10-23; on the pinned 43.1 the real-server test opens each name while its export lives, and measures no
+   *  end), and a reader that opened it keeps its own copy, so an export is published once, and asked again
    *  answers the same name. It may be asked as soon as the export is named, before the server has made it: the
    *  server publishes it once it has (N1: a round trip less before a view is followed). The request is a message of
    *  the session's own (`publishOf`): it decides no answer. */
@@ -348,11 +354,14 @@ export class DeephavenSession {
     let status = response.headers.get('grpc-status');
     let why = response.headers.get('grpc-message') ?? '';
     for (let at = 0; at < bytes.length;) {
-      const flag = bytes[at];
-      if (flag === undefined || at + 5 > bytes.length) {
-        throw new DeephavenRefused(name, 13, 'the answer ended inside a frame');
-      }
-      const length = new DataView(bytes.buffer, bytes.byteOffset + at + 1, 4).getUint32(0);
+      // a frame's head, its flag and its message's length, whole or refused (PR #348's audit, nit 4: the check that
+      // matters is the head's five bytes)
+      if (at + 5 > bytes.length) throw new DeephavenRefused(name, 13, 'the answer ended inside a frame');
+      const head = new DataView(bytes.buffer, bytes.byteOffset + at, 5);
+      const flag = head.getUint8(0);
+      const length = head.getUint32(1);
+      // a frame whose message runs past the answer's end: refused, never read short
+      if (at + 5 + length > bytes.length) throw new DeephavenRefused(name, 13, 'the answer ended inside a frame');
       const frame = bytes.slice(at + 5, at + 5 + length);
       at += 5 + length;
       if (flag & 0x80) {
@@ -364,13 +373,28 @@ export class DeephavenSession {
       }
     }
     if (status === null) throw new DeephavenRefused(name, 13, 'the answer carried no status');
-    // a session the server no longer knows: said once, to the host, which signs in again (never at sign-in itself:
-    // a credential refused is the opener's to say)
-    if (status === '16' && this.signedIn && !this.forgotten) {
-      this.forgotten = true;
-      this.options.onForgotten?.(`the Deephaven server no longer knows this session (${decodeURIComponent(why)})`);
+    // gRPC's status is a number: one that is not is refused by name, as sent, never reported as NaN (PR #348's audit,
+    // nit 3)
+    if (!/^[0-9]+$/.test(status)) {
+      throw new DeephavenRefused(name, 13, `the answer's status is not a number: ${status}`);
     }
-    if (status !== '0') throw new DeephavenRefused(name, Number(status), decodeURIComponent(why));
+    if (status !== '0') {
+      let words: string;
+      try {
+        words = decodeURIComponent(why);
+      } catch {
+        // gRPC percent-encodes a status's message: one that is not is refused by name, as sent, never shown decoded
+        throw new DeephavenRefused(name, Number(status),
+          `its message is not percent-encoded, as gRPC sends one: ${why}`);
+      }
+      // a session the server no longer knows: said once, to the host, which signs in again (never at sign-in itself:
+      // a credential refused is the opener's to say)
+      if (status === '16' && this.signedIn && !this.forgotten) {
+        this.forgotten = true;
+        this.options.onForgotten?.(`the Deephaven server no longer knows this session (${words})`);
+      }
+      throw new DeephavenRefused(name, Number(status), words);
+    }
     return messages;
   }
 }
@@ -391,8 +415,10 @@ function trailer(frame: Uint8Array): { readonly status: string | null; readonly 
 
 /** THE SESSION'S OWN MESSAGES, which decide no answer (the statement design's amendment, 2026-12-18), each written as
  *  Deephaven's protocol defines it: an export is named by its ticket -- `e`, then its id, 32 bits, little-endian
- *  (Deephaven's export ticket) -- held in a `Ticket` (its `ticket`, field 1, the bytes). The fields are held to
- *  Deephaven's definitions by core's DeephavenMessagesTest (ProtoRead.SESSION), and the bytes by the session's test. */
+ *  (Deephaven's export ticket) -- held in a `Ticket` (its `ticket`, field 1, the bytes). The release's fields are held
+ *  to Deephaven's definitions by core's DeephavenMessagesTest (ProtoRead.SESSION). The ticket DoGet reads is Arrow
+ *  Flight's `Ticket`, the same shape, whose definition no test reads (it is not in Deephaven's protocol jar, which that
+ *  test reads). The session's test holds the bytes of both, as the driver sends them. */
 function exportTicket(exportId: number): Uint8Array {
   if (!Number.isInteger(exportId) || exportId <= 0 || exportId > 0x7fffffff) {
     throw new Error(`a Deephaven export id is positive, not ${exportId}`);

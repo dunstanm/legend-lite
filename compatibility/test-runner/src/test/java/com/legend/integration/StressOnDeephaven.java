@@ -183,7 +183,8 @@ final class StressOnDeephaven {
      * option positions, FX crosses and answered quotes, which the corpus's seed does not hold, so six screens answered
      * no rows), held by a server of their own: the corpus's expectations are over its seed alone. The trading model's
      * rule (DH34) puts what the screens need into the corpus through its generators and its oracle; these rows are this
-     * check's input, beside it until they are.
+     * check's input, beside it until they are. Nothing here holds a screen to answering rows: one that answers none on
+     * both targets passes, as it did for those six before the desk's rows were added.
      */
     static final List<String> SCREENS = List.of("watchlist()", "tape()", "day()", "stock(0.1)", "largestNames(1)",
             "largestNames(5)", "marketMap()", "news()", "flow(10000.0, 1000000.0)", "blocks(10000.0, 1000000.0)",
@@ -409,16 +410,26 @@ final class StressOnDeephaven {
             table.put("table", t.table());
             List<Object> columns = new ArrayList<>();
             for (String name : names) {
-                columns.add(Map.of("name", name, "kind", kinds.getOrDefault(name, "String")));
+                columns.add(column(name, kinds.getOrDefault(name, "String")));
             }
             // the declared columns the CSV leaves out: every one, null
             def.ifPresent(d -> d.columns().stream().filter(col -> !names.contains(col.name()))
-                    .forEach(col -> columns.add(Map.of("name", col.name(), "kind", kind(col.dataType())))));
+                    .forEach(col -> columns.add(column(col.name(), kind(col.dataType())))));
             table.put("columns", columns);
             table.put("rows", load != null ? load.rows() : List.of());
             out.add(table);
         }
         return out;
+    }
+
+    /** A table's column as tables.json writes it, its name then its kind: in that order on every run (goal G10; a
+     *  {@code Map.of}'s order is the JVM's, which changed the file, and so the test's inputs, from one run to the next:
+     *  PR #349's first audit, S2, 2026-12-19). */
+    private static Map<String, Object> column(String name, String kind) {
+        Map<String, Object> column = new LinkedHashMap<>();
+        column.put("name", name);
+        column.put("kind", kind);
+        return column;
     }
 
     /** A declared column's Deephaven kind: the column type its values are held in (the Deephaven dialect's DDL). */
@@ -527,8 +538,14 @@ final class StressOnDeephaven {
                 .forEach(b -> System.out.printf("[deephaven] FAIL %5d  %s%n", b.getValue(), b.getKey()));
         known.forEach(k -> System.out.printf("[deephaven] passed, an EMA's last digits apart (plan D16): %s%n",
                 k.substring(0, Math.min(k.length(), 300))));
-        Files.writeString(out.resolve("deephaven-counts.json"), Json.toCompact(Map.of("pass", pass.size(),
-                "fail", fail.size(), "without", without.size(), "tests", cases.size(), "known", known.size())));
+        // in this order on every run, as tables.json's columns (column, above)
+        Map<String, Object> counts = new LinkedHashMap<>();
+        counts.put("pass", pass.size());
+        counts.put("fail", fail.size());
+        counts.put("without", without.size());
+        counts.put("tests", cases.size());
+        counts.put("known", known.size());
+        Files.writeString(out.resolve("deephaven-counts.json"), Json.toCompact(counts));
         return 0;
     }
 
@@ -545,7 +562,8 @@ final class StressOnDeephaven {
     static final double LAST_DIGITS = 1e-13;
 
     /** Null when {@code actual}'s rows are {@code expected}'s, every column equal but {@code column}, whose values are
-     *  within {@link #LAST_DIGITS} of each other; else how they differ. */
+     *  within {@link #LAST_DIGITS} of each other; else how they differ. Rows are matched in any order, as
+     *  {@code EqualToJson} matches them everywhere else. */
     static @com.legend.base.Nullable String lastDigits(Object expected, Object actual, String column) {
         if (!(expected instanceof List<?> e) || !(actual instanceof List<?> a) || e.size() != a.size()) {
             return "the rows differ in number";

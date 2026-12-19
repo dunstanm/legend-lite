@@ -220,11 +220,11 @@ The user's ruling of 2026-11-16 (`docs/TENET_CHARTER.md` A3; `docs/DEEPHAVEN_RUN
 Deephaven branch (`claude/deephaven-3-browser`; in `AGENTS.md`'s invariant 3 there until main's terse rewrite of
 2026-12-10, moved to this file on the branch the same day): **every request a runtime sends is one the plan declares;
 the runtime chooses only when.** Amended by the user on 2026-12-18 ("Yes write the amendment and then implement it":
-`docs/designs/2026-12-17-deephaven-statement-request.md`, its amendment) and brought to `main` that day with the tab's
-session, the first such runtime here (phase 2 of `docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`): **a runtime sends only
-the plan's statements; its driver sends its protocol's own messages (sign in, keep alive, read, release, close), which
-decide no answer.** A statement's request is sent as the planner wrote it, its session's ids written into the places the
-plan lists, as a `?` is bound; the driver chooses only when (a table's release; its rows fetched once, or followed live,
-published under a shared name by a message of the driver's own, since the landing's phase 3); it is given no planner,
-encodes no statement and reads no type to plan with (`DeephavenRequests`, on the branch until 2026-12-18
-`DeephavenSteps`; witnessed byte for byte by `engine-client/test/deephaven-session.test.ts`).
+`docs/designs/2026-12-17-deephaven-statement-request.md`, its amendment) and brought to `main` with the tab's session
+(unit 4, #348, of phase 2 of `docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`): **a runtime sends only the plan's statements;
+its driver sends its protocol's own messages (sign in, keep alive, read, release, close), which decide no answer.** A
+statement's request is sent as the planner wrote it, its session's ids written into the places the plan lists, as a `?`
+is bound; the driver chooses only when (a table's release; its rows fetched once, or followed live, published under a
+shared name by a message of the driver's own, from the landing's phase 3); it is given no planner, encodes no statement
+and reads no type to plan with (`DeephavenRequests`, on the branch until 2026-12-18 `DeephavenSteps`; witnessed byte for
+byte by `engine-client/test/deephaven-session.test.ts`).

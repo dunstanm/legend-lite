@@ -90,8 +90,8 @@ class DeephavenDialectTest {
                 .contains("(t0__used.doubleValue()) : (isNull(t0__lim) ? NULL_DOUBLE : (t0__lim).doubleValue())"));
     }
 
-    /** An instant past Deephaven's latest -- an open record's end, 9999-12-31 -- is written as its latest (D15, ruled
-     *  2026-12-11): its instants are nanoseconds in a long, which end in 2262. */
+    /** An instant past Deephaven's latest -- an open record's end, 9999-12-31 -- is written as its latest (the
+     *  register's row deephaven-instant-range): its instants are nanoseconds in a long, which end in 2262. */
     @Test
     void anInstantPastDeephavensLatestIsItsLatest() {
         assertEquals("2262-04-11T23:47:15.999999999Z", Deephaven.isoInstant("9999-12-31T00:00:00"));
@@ -104,7 +104,7 @@ class DeephavenDialectTest {
     /** A date beside a date-time is its midnight, as SQL compares them (the stress corpus's ITR_Days: a StrictDate's
      *  processing milestone over TIMESTAMP columns): the server's formula refused a LocalDate against an Instant (a
      *  ClassCastException, 42.7, 2026-12-11). The literal is the instant it names at midnight UTC; the open end
-     *  (9999-12-31) Deephaven's latest (D15). */
+     *  (9999-12-31) Deephaven's latest (the register's row deephaven-instant-range). */
     @Test
     void aDateBesideADateTimeIsItsMidnight() {
         String model = """
@@ -214,6 +214,52 @@ class DeephavenDialectTest {
         assertThrows(IllegalArgumentException.class, () -> new com.legend.executionplan.ExecutionPlan.Sql(
                 planned.statement(), List.of(), planned.target(), null, List.of(), null, java.util.Map.of(),
                 planned.sites()));
+    }
+
+    /** {@link #MODEL} on a Deephaven runtime. */
+    private static final String DEEPHAVEN = MODEL.replace("type: DuckDB;\n  specification: DuckDB { };\n  auth: Test;",
+            "type: Deephaven;\n  specification: Deephaven { host: 'localhost'; port: 8443; useTls: true; };\n"
+                    + "  auth: PreSharedKey { keyVaultReference: 'deephaven.psk'; };");
+
+    /** A writing program whose query comes before its write is refused by name at its write: the query's statement is
+     *  made as every Deephaven statement is, with its request (PR #347's audit, should-fix 1, 2026-12-19: until then
+     *  the plan's record refused the query's statement, made with none, as a defect). */
+    @Test
+    void aWritingProgramIsRefusedByNameAtItsWrite() {
+        assertTrue(DEEPHAVEN.contains("type: Deephaven;"), DEEPHAVEN);
+        String write = "{| #>{risk::Ref.trades}#->filter(x|$x.qty > 10)->select(~[id]);"
+                + " #>{risk::Ref.trades}#->filter(x|$x.qty > 100)->write(#>{risk::Ref.trades}#); }";
+        DialectCapability refused = assertThrows(DialectCapability.class,
+                () -> Compiler.query(Compiler.compileModel(DEEPHAVEN), write).executionPlan("risk::RT"));
+        assertTrue(refused.getMessage().contains("an INSERT of a query's rows on Deephaven"), refused.getMessage());
+    }
+
+    /** A person's statement on Deephaven (the SQL playground's road) is refused by name: a text, where the server
+     *  reads table operations as a request (PR #347's audit, should-fix 1, 2026-12-19). */
+    @Test
+    void anAuthoredStatementIsRefusedByName() {
+        com.legend.error.NotImplementedException refused = assertThrows(com.legend.error.NotImplementedException.class,
+                () -> com.legend.planner.Authored.plan(new Deephaven(), com.legend.executionplan.DatabaseType.Deephaven,
+                        "select 1"));
+        assertTrue(refused.getMessage().contains("an authored statement on Deephaven: its server reads table"
+                + " operations as a request, not text"), refused.getMessage());
+    }
+
+    /** An output that overwrites a table of a Deephaven read is refused by name at the table's drop, a text; one that
+     *  creates it, at its copy (PR #347's audit, should-fix 1, 2026-12-19). */
+    @Test
+    void anOutputOfADeephavenReadIsRefusedByName() {
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(DEEPHAVEN);
+        String rows = com.legend.door.Parse.lambdaJson("|#>{risk::Ref.trades}#->select(~[id, desk])", false);
+        com.legend.error.NotImplementedException overwrite = assertThrows(
+                com.legend.error.NotImplementedException.class, () -> com.legend.planner.OutputPlan.make(ctx,
+                        "risk::RT", rows, com.legend.planner.OutputPlan.Mode.OVERWRITE, "copied", new Deephaven()));
+        assertTrue(overwrite.getMessage().contains("an output's drop of copied on Deephaven: its server reads table"
+                + " operations as a request, not text"), overwrite.getMessage());
+        DialectCapability create = assertThrows(DialectCapability.class, () -> com.legend.planner.OutputPlan.make(ctx,
+                "risk::RT", rows, com.legend.planner.OutputPlan.Mode.CREATE, "copied", new Deephaven()));
+        assertTrue(create.getMessage().contains("a snapshot's copy (CREATE TABLE ... AS) on Deephaven"),
+                create.getMessage());
     }
 
     /** A plan parameter is refused by name where the dialect meets it: a plan's values are not sent to a Deephaven
@@ -391,6 +437,24 @@ class DeephavenDialectTest {
         String both = batch("#>{risk::Ref.trades}#->extend(~[c:x|if($x.pnl->toOne() > 0.0, |(($x.notional->toOne() * 2.0) + 1.0) + 1.0,"
                 + " |(($x.notional->toOne() * 2.0) + 1.0) - 1.0)])");
         assertTrue(both.contains("\"__e0 = ((notional * 2.0) + 1.0)\""), both);
+    }
+
+    @Test
+    void subtreesOfOneSizeAreNamedInTheOrderTheColumnsFirstWriteThem() {
+        // PR #344's first review: the helpers' names are the same in every process -- four subtrees of one size, which
+        // a hash's order (an enum's hash is its identity, which varies from one JVM to the next) would name in another
+        // order: with a HashMap this test failed in its class and in its package, under each of the JVM's hash modes
+        // (PR #344's second review, 2026-12-19)
+        String b = batch("#>{risk::Ref.trades}#->extend(~["
+                + "a:x|(($x.notional->toOne() * 2.0) + 1.0) * (($x.pnl->toOne() * 2.0) + 1.0),"
+                + " b:x|(($x.notional->toOne() * 2.0) + 1.0) - (($x.pnl->toOne() * 2.0) + 1.0),"
+                + " c:x|(($x.notional->toOne() * 3.0) + 1.0) * (($x.pnl->toOne() * 3.0) + 1.0),"
+                + " d:x|(($x.notional->toOne() * 3.0) + 1.0) - (($x.pnl->toOne() * 3.0) + 1.0)])");
+        assertTrue(b.contains("\"__e0 = ((notional * 2.0) + 1.0)\""), b);
+        assertTrue(b.contains("\"__e1 = ((pnl * 2.0) + 1.0)\""), b);
+        assertTrue(b.contains("\"__e2 = ((notional * 3.0) + 1.0)\""), b);
+        assertTrue(b.contains("\"__e3 = ((pnl * 3.0) + 1.0)\""), b);
+        assertTrue(b.contains("\"d = (__e2 - __e3)\""), b);
     }
 
     @Test
@@ -830,6 +894,12 @@ class DeephavenDialectTest {
         String nullable = batch(F + "->asOfJoin(" + quotes + ", {a, b | $a.ts->toOne() < $b.qtm})");
         assertTrue(nullable.contains("= isNull(t0__ts) ? epochNanosToInstant(9223372035999999999L) : t0__ts"), nullable);
         assertTrue(nullable.contains("{\"raj\": {") && nullable.contains("<t1__qtm\""), nullable);
+        // at or after it, that latest instant would match a quote AT it (an open record's end, written as it), where
+        // SQL's null matches nothing: refused by name (PR #344's first review)
+        DialectCapability atOrAfter = assertThrows(DialectCapability.class,
+                () -> batch(F + "->asOfJoin(" + quotes + ", {a, b | $a.ts->toOne() <= $b.qtm})"));
+        assertTrue(atOrAfter.getMessage().contains("at or after a left date-time that may be null"),
+                atOrAfter.getMessage());
     }
 
     @Test
@@ -860,6 +930,15 @@ class DeephavenDialectTest {
         DialectCapability schema = assertThrows(DialectCapability.class, () -> new Deephaven().render(
                 new SqlDdl.CreateTable("ref", "t", com.legend.sql.NameQuoting.BARE, List.of())));
         assertTrue(schema.getMessage().contains("schema ref"), schema.getMessage());
+        // a server has no temporary table, and a plan loads no file into one: each refused by name
+        DialectCapability temporary = assertThrows(DialectCapability.class, () -> new Deephaven().render(
+                new SqlDdl.CreateTable(null, "t", com.legend.sql.NameQuoting.BARE, List.of(), true)));
+        assertTrue(temporary.getMessage().contains("a temporary table (t) reached Deephaven"), temporary.getMessage());
+        DialectCapability csv = assertThrows(DialectCapability.class, () -> new Deephaven().csvLoad(
+                new com.legend.sql.SqlDml.LoadCsv(null, "t", com.legend.sql.NameQuoting.BARE, List.of("a"),
+                        java.util.Set.of(), List.of(new SqlDdl.ColumnType.Plain(SqlDdl.ColumnType.Kind.BIGINT)), ',',
+                        '"', 1)));
+        assertTrue(csv.getMessage().contains("a CSV file's load reached Deephaven"), csv.getMessage());
     }
 
     // ==================================================================

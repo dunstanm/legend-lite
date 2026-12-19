@@ -34,6 +34,23 @@ export function planOf(answer: string): DeephavenPlan {
   return (JSON.parse(answer.slice(3)) as { readonly plan: DeephavenPlan }).plan;
 }
 
+/** The licence's warning, printed by every install (phase 4's design, question 1: the user, 2026-12-19, "put huge
+ *  warnings in anywhere that defines input tables"): the loader makes the deployment's tables, each an input table,
+ *  on the person's own server. The loader's top and its log say the same
+ *  (core/src/main/deephaven/legend-loader.groovy), and docs/USING_DEEPHAVEN.md says more. */
+export function licenceNotice(deployment: string): string {
+  return [
+    '='.repeat(100),
+    'WARNING -- DEEPHAVEN IS NOT APACHE 2.0. The Deephaven server is under the Deephaven Community License.',
+    'As lite reads its section 4, a firm may run the server for its own use, but may not let a third party',
+    "define the schemas of the server's tables. This install has the server make the tables of deployment",
+    `${deployment} as its model defines them. Deploy only models your own firm defines, or get a commercial`,
+    'licence from Deephaven first. Lite checks none of this. Read the licence itself, which comes with the',
+    "server: this is lite's reading, not legal advice. More in docs/USING_DEEPHAVEN.md.",
+    '='.repeat(100),
+  ].join('\n');
+}
+
 /** What an install wrote: the application file a server runs, and the environment it runs with. */
 export interface Installed {
   readonly app: string;
@@ -46,6 +63,7 @@ export interface Installed {
  * made (a test's check). The server is started with the returned environment.
  */
 export function installDeephaven(dir: string, plan: DeephavenPlan, loader: string, after: readonly string[] = []): Installed {
+  console.warn(licenceNotice(plan.deployment));
   mkdirSync(dir, { recursive: true });
   const planFile = join(dir, 'plan.json');
   writeFileSync(planFile, JSON.stringify(plan));

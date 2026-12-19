@@ -1,9 +1,12 @@
 # Deephaven's landing, phase 3: DataCube on Deephaven, cut from the branch onto `main` in units (2026-12-18)
 
-**Signed off:** not yet. What the user has said that this page rests on: of the landing plan
-(`docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`, whose phase 3 this page is), 2026-12-17: "Agree on everything let's do
-it"; of live reads, the same day: "For the live, I'm okay to start with 2 for now" (Deephaven's own JS library, with
-the follow-up of the plan's section 5 at the end). The decisions it still needs are listed under "Before the user".
+**Signed off:** the user, 2026-12-19: "3 - land yes, proof okay" (asked whether this phase lands as the two pull
+requests below, and whether its proof may be the tests this page names, with Run on pressed in a real page arriving with
+phase 4, which lands with it: the user, 2026-12-18, "Land together yes"). What the user has said that this page rests
+on: of the landing plan (`docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`, whose phase 3 this page is), 2026-12-17: "Agree on
+everything let's do it"; of live reads, the same day: "For the live, I'm okay to start with 2 for now" (Deephaven's own
+JS library, with the follow-up of the plan's section 5 at the end). Each question under "Before the user" carries its
+answer.
 
 ## The problem
 
@@ -93,27 +96,34 @@ grid's base kept once on the server (phase 5: a grid reads its base inline).
   that); the routing's chunk, fetched with a page's first model, goes from 1,569 to 2,125. The grid page's first
   download still grows, 451,609 to 452,039 bytes gzipped (+430), which is 339 over its budget of 451,700; the engine
   page's (435,078) does not move, nor did the notebook's module (464,154, measured before the carry-up, which changed
-  none of its code). The grid page's budget rises to 452,100 on the user's word (question 5).
+  none of its code). The grid page's budget rises to 452,100 on the user's word (question 5). Measured again over the
+  merge of `main`'s market demo, whose screens are a chunk of their own, and over the audit's fixes: 452,058
+  (2026-12-19).
 
 ## Before the user
 
-1. **This page.** Is cutting phase 3 into these two units, in this order, the way to land it?
+1. **This page.** Is cutting phase 3 into these two units, in this order, the way to land it? **Answered**, the user,
+   2026-12-19: "3 - land yes".
 2. **The real-server tests that start the old risk demo wait for phase 4.** The cube, board, flat, walkthrough and
    record tests and three benches start the old risk demo's server script (the plan's section 6a, item 2). Recommended
    there: they move onto the market demo's tables in phase 4, and the risk demo is dropped then. So they are not in
-   this phase; its real-server proof is the two tests above.
+   this phase; its real-server proof is the two tests above. **Answered:** they move in phase 5 instead, which builds
+   what they test: phase 4's design, signed by the user on 2026-12-19 ("1-4 yes"), with phase 5's two moves no test
+   had yet (a change on the server through the market feed, and a market of 100,000 rows); the risk demo is deleted
+   only once every one of its tests passes on the market's tables (the same answer).
 3. **"Run on pressed in a real page" moves to phase 4.** The plan's table gives it as phase 3's proof, but the page
    that presses it on a Deephaven server (the desk test) starts its server through the Kafka door and the loader,
    which are phase 4's (the plan's section 6a, item 3). In this phase Run on's Deephaven choice is proven by
-   DataCube's own tests and by the desk's screens answering on the server. Recommended: yes.
-4. **A grid's rows through the Deephaven grids' code, on a real server, are proven by no test of this phase as the
-   line has them.** Found while porting unit 1 (2026-12-18): on the line, every real-server test that runs a grid
-   through `deephaven-grids.ts` starts the risk demo or the desk's loader (questions 2 and 3: phase 4); the corpus
-   test's two halves send plans with the session. Unit 1 closes the engine's part of the gap with three checks of its
-   own. Recommended: unit 2 adds one real-server check of a grid on a Deephaven runtime to the same test (a grid's
-   host routed by its connection, its view followed), written new, so the routing is not on `main` unproven until
-   phase 4. Unit 2 has it (2026-12-18): a grid whose runtime names the server, routed by `RuntimeEngines`, read once,
-   then followed, a window of it read, and told its table's changes.
+   DataCube's own tests and by the desk's screens answering on the server. Recommended: yes. **Answered**, the user,
+   2026-12-19: "proof okay".
+4. **A grid's rows through the Deephaven grids' code, on a real server, are proven by no test of this phase as the line
+   has them.** Found while porting unit 1 (2026-12-18): on the line, every real-server test that runs a grid through
+   `deephaven-grids.ts` starts the risk demo or the desk's loader (questions 2 and 3: phase 4); the corpus test's two
+   halves send plans with the session. Unit 1 closes the engine's part of the gap with three checks of its own.
+   Recommended: unit 2 adds one real-server check of a grid on a Deephaven runtime to the same test (a grid's host
+   routed by its connection, its view followed), written new, so the routing is not on `main` unproven until phase 4.
+   **Answered**, the user, 2026-12-19: "proof okay". Unit 2 has it (2026-12-18): a grid whose runtime names the server,
+   routed by `RuntimeEngines`, read once, then followed, a window of it read, and told its table's changes.
 5. **The grid page's download budget would have to rise by 339 bytes** (451,700, 91 bytes above what the page measures
    without unit 2; with it the page measures 452,039). The Deephaven code itself is not in the first page. Of the 430
    bytes: about 280 are the bundler's (one small module the first page already loads, the warehouse session's end, is
@@ -130,7 +140,8 @@ grid's base kept once on the server (phase 5: a grid reads its base inline).
    server before phase 4 (the test's own start script does, for the proof). A page whose configuration names no key
    for it is refused by name; a server without the tables answers with the server's own refusal. Recommended: land it
    so, as the plan's phase 3 has it; the alternative is to hold the context back until phase 4 and prove the routing
-   with the test's own model alone.
+   with the test's own model alone. **Answered**, the user, 2026-12-19: "3 - land yes, proof okay" (asked with this as
+   the phase's downside, phase 4 landing with it).
 7. **The desk's screens bring one tolerance to `main`.** The second half of the corpus test holds each of the 23
    screens to DuckDB's answer as the corpus's judge compares it, but one column of one (`stock(0.1)`'s `ema`, a
    float's moving average), held to its last digits (within 1e-13 of the value) and counted as known (1 on the real

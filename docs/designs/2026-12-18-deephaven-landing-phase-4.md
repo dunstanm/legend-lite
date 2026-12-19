@@ -1,9 +1,15 @@
 # Deephaven's landing, phase 4: loading data into Deephaven, cut from the branch onto `main` in units (2026-12-18)
 
-**Signed off:** not yet. What it rests on: the landing plan (`docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`, the user,
-2026-12-17: "Agree on everything let's do it"), whose phase 4 is "deployment to Deephaven, the loader, topics, check on
-connect, input tables, the market demo from models", a port with one build (D8's setting), proven by "the market, feed
-and door lanes"; and the user, 2026-12-18, of phases 3 and 4: "Land together yes".
+**Signed off:** the user, 2026-12-19: "1-4 yes", to signing this page with the licence said in the documentation and
+warned of where lite makes tables on a user's server (question 1), and the risk demo's tests moving with phase 5
+(question 2); before it, the same day: "Yes for license say so in documents, and put huge warnings in anywhere that
+defines input tables? Does that makes sense/is that possible?", and of loading, "phase 4 I hope uses exclusively ingest
+to do loading?", answered yes: every table the loader makes is an ingest's, from its topic or its delivered file, and a
+table no ingest makes is refused. Each question under "Before the user" carries its answer. What it rests on: the
+landing plan (`docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`, the user, 2026-12-17: "Agree on everything let's do it"),
+whose phase 4 is "deployment to Deephaven, the loader, topics, check on connect, input tables, the market demo from
+models", a port with one build (D8's setting), proven by "the market, feed and door lanes"; and the user, 2026-12-18, of
+phases 3 and 4: "Land together yes".
 
 ## The problem
 
@@ -60,7 +66,9 @@ independent audit; all of them merge with phase 3's two, after phases 1 and 2.
    market and feed lanes on phase 2's `:deephaven_fixture` (the line's two copies of it are not ported). Proof:
    `deephaven_door_test` (every table made from the plan, typed as declared, every appended row read once),
    `deephaven_market_test` (25 checks: a deployment of a table the install never landed is refused, naming it),
-   `deephaven_feed_test` (3), `deephaven_held_test`.
+   `deephaven_feed_test` (3), `deephaven_held_test`. With them, the licence's warnings (question 1's answer): at the
+   loader's top and in the server's log each time it makes tables, printed by the install, and at the top of a page
+   for the people who bring a server, `docs/USING_DEEPHAVEN.md`.
 4. **The desk on a real server.** The desk lane (`deephaven_desk_test`, 37 checks), its own job in the `deephaven`
    lane so the run's wall time does not grow (541 s in the line's one CI round); the hand tool
    `//datacube:deephaven_desk`, fixed (on the line it throws on every run: two names its edit of 2026-11-15 left
@@ -73,7 +81,7 @@ independent audit; all of them merge with phase 3's two, after phases 1 and 2.
   design's record "refused by name until phase 4" says more than the line does: running a test's rows on Deephaven
   is the Java Deephaven runtime's step (`docs/DEPLOYMENT_DESIGN_2026_11_14.md` §15.7, item 2), after this plan.
 - **Input tables.** Their DDL landed with phase 2 (DH15); writing rows into them is not built on the line. Phase 4
-  adds only what question 1 decides.
+  adds only what question 1 decides: the licence's warnings.
 - **The old risk demo's tests** (cube, board, flat, walkthrough, record, and three benches) drive pages built on the
   shared base (`datacube/src/server-base.ts`, phase 5), and on the line its checks fail (cube 16 of 22, board 19 of
   23) because the base is phase 5's build. They move with phase 5, whose proof they are ("Cube 22/22, board 23/23"),
@@ -89,8 +97,26 @@ independent audit; all of them merge with phase 3's two, after phases 1 and 2.
    licence (each user brings their own server), lite cannot tell whose model a project holds, so (a) would only be a
    box the deploying firm ticks, and a setting upstream does not have. Either way, Deephaven is asked in writing
    whether a program that calls a server's API, copying none of its code, is a derivative work (counsel's question).
+   **Answered** (b), the user, 2026-12-19: "Yes for license say so in documents, and put huge warnings in anywhere
+   that defines input tables?"; then "1-4 yes" to where. No user defines an input table: lite makes every table it
+   creates on Deephaven one (DH15, phase 2), and nothing writes rows into them. Lite defines tables on a user's server
+   in one place, the loader, so the warnings stand where it does: at the loader's top and in the server's log each
+   time it makes tables, printed by the install, and at the top of `docs/USING_DEEPHAVEN.md`, the page for the people
+   who bring a server. Not as the model is typed: lite's compiler has errors and no warnings, and a channel for them
+   would be a design of its own. Not in lite's own server's log either, as first proposed: lite's server plans no
+   deployment to Deephaven (the planner's `deephaven` request does, in the page and in the libraries, and the install
+   sends its plan), so the install's notice stands at that moment.
 2. **The old risk demo's tests move with phase 5**, not phase 4 (phase 3's question 2 recommended phase 4): they test
-   the shared base, which phase 5 builds. Recommended: yes.
+   the shared base, which phase 5 builds. Recommended: yes. **Answered**, the user, 2026-12-19: "1-4 yes", with phase
+   5's design taking the two moves no test had (a change on the server through the market's feed, and a market of
+   100,000 rows) and the risk demo deleted only once every one of its tests passes on the market's tables.
+3. **The grid page's budget** (found in unit 1's CI, 2026-12-19). The page asks its planner about a Deephaven server
+   (a deployment's load plan, its topics, what a server holds when a grid connects) by one new request of the
+   planner's protocol, `deephaven`: 43 bytes of the page every user downloads first, which measured 452,101 against
+   its budget of 452,100. Units 2 to 4 add nothing to it. Recommended: raise it to 452,200, against moving the request
+   into the code fetched when a model names a server (a second way for the page to reach its planner, to save 43
+   bytes). **Answered**, the user, 2026-12-19: "Bump the download limits if needed": 452,200, with a dated note
+   (`datacube/test/bundle-budget.test.ts`); the other pages' budgets hold.
 
 ## Tier and landing
 

@@ -742,8 +742,8 @@ _WASM_TESTS = [
     # server (2026-10-27; on main 2026-12-18: the tab's context with phase 1 of
     # docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the Deephaven context with phase 3's unit 2)
     "desk-model",
-    # the desk model's topics, as the planner answers them, through lite's own Kafka door (B1; on main 2026-12-18, phase
-    # 4 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md)
+    # the desk model's topics, as the planner answers them, through lite's own Kafka door (B1; on `main` from phase 4's
+    # unit 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md)
     "kafka-door",
 ]
 
@@ -2487,13 +2487,8 @@ copy_to_directory(
 
 # THE TRADING DESK'S PROJECT (demo/deephaven/market/desk.ts; docs/DUCKDB_LIVE_2026_10_25.md L3,
 # docs/ONE_CONNECTION_DESK_2026_10_28.md D5): a version the site releases -- the one trading model, the desk's own and
-# its environments -- read with the others when the model home opens.
-copy_file(
-    name = "site_trading_model",
-    src = "//scripts/corpus:trading_model",
-    out = "demo/releases/trader-screens/trading-model.pure",
-)
-
+# its environments -- read with the others when the model home opens. Its trading model is the markets project's copy
+# (demo/releases/index.json names it there), which the model home reads once for both: no second copy of 2.4 MB.
 copy_file(
     name = "site_market_model",
     src = "demo/deephaven/market/market.pure",
@@ -2525,7 +2520,6 @@ filegroup(
         ":projects",
         ":site_environments",
         ":site_market_model",
-        ":site_trading_model",
         ":vendor",
         ":widget",
         ":widget_loader",
@@ -2962,41 +2956,15 @@ legend_java_binary(
 # on `main` since 2026-12-18, phase 2's unit 5 of docs/designs/2026-12-18-deephaven-landing-phase-2.md): the pinned
 # Deephaven Community server (@embedded_deephaven, tools/deephaven: test input only, a 270 MB download) holding the
 # corpus's tables (test/deephaven/corpus/, test only: lite loads no rows into Deephaven before the landing's phase 4),
-# every corpus test's plan on a Deephaven runtime sent to it from a real browser page (:deephaven_corpus_cases; the
-# tab's own session and reader, engine-client's deephaven.ts and deephaven-rows.ts), and the answers judged by the
-# stress suites' own judge (//compatibility/test-runner:stress_deephaven judge), the passes held to their floor
-# (test/deephaven/corpus.mjs). Beside them (2026-10-27; on `main` since 2026-12-18, phase 3's unit 2 of
-# docs/designs/2026-12-18-deephaven-landing-phase-3.md) the trading desk's screens over the same tables with the desk's
-# rows added, each expecting what DuckDB answers to the same call: every one held to passing.
-genrule(
-    name = "deephaven_corpus_cases",
-    testonly = True,
-    srcs = [
-        "demo/deephaven/market/environments.pure",
-        "demo/deephaven/market/market.pure",
-        "test/deephaven/desk-rows.csv",
-    ],
-    outs = [
-        "test/deephaven/cases/cases.json",
-        "test/deephaven/cases/desk-cases.json",
-        "test/deephaven/cases/desk-tables.json",
-        "test/deephaven/cases/tables.json",
-    ],
-    # DuckDB's library by its path in this action (the desk's expectations are DuckDB's answers: DuckDB is read
-    # through its C library, which no jar carries; a binary names it by its root path, right where `bazel run` starts
-    # it and wrong in a genrule, which runs in the execution root)
-    cmd = "$(location //compatibility/test-runner:stress_deephaven)" +
-          " --jvm_flag=-Dlegend.duckdb.library=$(execpath //duckdb:library)" +
-          " cases $(RULEDIR)/test/deephaven/cases" +
-          " $(location demo/deephaven/market/market.pure) $(location demo/deephaven/market/environments.pure)" +
-          " $(location test/deephaven/desk-rows.csv) > /dev/null",
-    tags = ["manual"],
-    tools = [
-        "//compatibility/test-runner:stress_deephaven",
-        "//duckdb:library",
-    ],
-)
-
+# every corpus test's plan on a Deephaven runtime sent to it from a real browser page (the tab's own session and
+# reader, engine-client's deephaven.ts and deephaven-rows.ts), and the answers judged by the stress suites' own judge,
+# the passes held to their floor (test/deephaven/corpus.mjs). One tool makes the cases at the test's start and judges
+# the answers at its end (//compatibility/test-runner:stress_deephaven, `cases` then `judge`): a step of the test, not a
+# build step, whose tool Bazel builds for the machine that runs the build (its exec configuration), a second build of
+# core that the product job, the one the lane's CI job waits for, does not make (phase 2's follow-up, 2026-12-19).
+# Beside them (2026-10-27; on `main` since phase 3's unit 2 of docs/designs/2026-12-18-deephaven-landing-phase-3.md)
+# the trading desk's screens over the same tables with the desk's rows added, each expecting what DuckDB answers to the
+# same call, made by the same step from the desk's model and rows: every one held to passing.
 legend_java_binary(
     name = "deephaven_corpus_fixture",
     testonly = True,
@@ -3034,8 +3002,6 @@ esbuild_bundle(
         "--format=esm",
         "--target=es2022",
         "--log-level=warning",
-        # the planner's runtime, served beside the page
-        "--external:./wasm-gc-module-runtime.js",
         "--outfile=test/deephaven/corpus.js",
     ],
 )
@@ -3053,28 +3019,35 @@ browser_test(
         # (rules_js copies its data into bazel-bin) is the one the starter gives (--app)
         "test/deephaven/corpus/corpus.app",
         "test/deephaven/corpus/corpus.groovy",
-        ":deephaven_corpus_cases",
         ":deephaven_corpus_fixture",
         ":deephaven_corpus_fixture_executable",
         ":deephaven_corpus_page",
         ":node_modules/playwright",
         "//compatibility/test-runner:stress_deephaven",
-        "//wasm:planner",
+        # the desk's screens: its model, its data space's contexts and its rows; their expectations are DuckDB's
+        # answers, read through DuckDB's C library, which no jar carries
+        "demo/deephaven/market/environments.pure",
+        "demo/deephaven/market/market.pure",
+        "test/deephaven/desk-rows.csv",
+        "//duckdb:library",
     ],
     entry_point = "test/deephaven/corpus.mjs",
     env = {
         "CORPUS_FIXTURE": "$(rlocationpath :deephaven_corpus_fixture_executable)",
         "CORPUS_APP": "$(rlocationpath test/deephaven/corpus/corpus.app)",
         "CORPUS_PAGE": "$(rlocationpath :deephaven_corpus_page)",
-        # cases.json and tables.json
-        "CASES": "$(rlocationpaths :deephaven_corpus_cases)",
-        "JUDGE": "$(rlocationpath //compatibility/test-runner:stress_deephaven)",
-        "PLANNER": "$(rlocationpaths //wasm:planner)",
+        # the stress suites' tool: the cases at the test's start, their judge at its end
+        "TOOL": "$(rlocationpath //compatibility/test-runner:stress_deephaven)",
+        "DESK_MODEL": "$(rlocationpath demo/deephaven/market/market.pure)",
+        "DESK_ENVIRONMENTS": "$(rlocationpath demo/deephaven/market/environments.pure)",
+        "DESK_ROWS": "$(rlocationpath test/deephaven/desk-rows.csv)",
+        # by its path in the runfiles: the tool's own names it from where `bazel run` starts it
+        "DUCKDB_LIBRARY": "$(rlocationpath //duckdb:library)",
     },
 )
 
-# DEEPHAVEN FROM THE BROWSER (docs/DEEPHAVEN_PLAN_2026_10_22.md DH21, L3b, 2026-10-23; on `main` since 2026-12-18,
-# phase 3's unit 1 of docs/designs/2026-12-18-deephaven-landing-phase-3.md): a page served from a site that is not the
+# DEEPHAVEN FROM THE BROWSER (docs/DEEPHAVEN_PLAN_2026_10_22.md DH21, L3b, 2026-10-23; on `main` from phase 3's
+# unit 1 of docs/designs/2026-12-18-deephaven-landing-phase-3.md): a page served from a site that is not the
 # server's plans each query with //wasm:planner on a Deephaven runtime, sends it with the tab's sender
 # (engine-client/src/deephaven.ts) straight to the pinned Deephaven (@embedded_deephaven, HTTPS), and reads the rows
 # with the tab's live reader (deephaven-live.ts) -- answers worked out by hand from six seeded rows with nulls (ten of
@@ -3516,21 +3489,17 @@ browser_test(
     size = "enormous",
     tags = ["manual"],
     data = _HARNESS_HELPERS + [
-        "demo/deephaven/market/market.pure",
         "demo/index.html",
         "demo/market-sim/measure/measure.html",
         "demo/market-sim/measure/measure.mjs",
         ":market_measure_bundle",
         ":node_modules/playwright",
         ":site",
-        "//scripts/corpus:trading_model",
     ],
     entry_point = "demo/market-sim/measure/measure.mjs",
     env = _SITE_ENV | {
-        "MARKET_PURE": "$(rlocationpath demo/deephaven/market/market.pure)",
         "MEASURE_BUNDLE": "$(rlocationpath :market_measure_bundle)",
         "MEASURE_PAGE": "$(rlocationpath demo/market-sim/measure/measure.html)",
-        "TRADING_MODEL": "$(rlocationpath //scripts/corpus:trading_model)",
     },
 )
 

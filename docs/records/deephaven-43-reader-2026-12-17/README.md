@@ -4,10 +4,14 @@ The numbers behind `docs/designs/2026-12-17-deephaven-answer-loader.md` (spike 1
 0), and how to make them again. Measured on the branch `claude/deephaven-3-browser` after `main` (`1fa8e0fb`) was
 merged in, in a cloud session's container, one Bazel test at a time (`--jobs=2 --local_test_jobs=1`).
 
-**On `main` (2026-12-18, the landing's phase 2, unit 3):** this record is the branch's, kept as it was written. Of what
-it names, `main` holds the loader, its tests and the recorded answers; the pinned test server
-(`tools/deephaven/deephaven.bzl`), `//gates:deephaven` and its seven real-server tests (`deephaven_test` and the rest)
-are the branch's until the real-server lanes land (unit 5 of `docs/designs/2026-12-18-deephaven-landing-phase-2.md`).
+**On `main` with unit 3 (#346) of the landing's phase 2:** this record is the branch's, kept as it was written. Of what
+it names, `main` holds the loader, its tests and the recorded answers. The rest lands later, as
+`docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md` orders it, and is the branch's until then: the pinned test server, at 43.1
+(`tools/deephaven/deephaven.bzl`), `//gates:deephaven` and the stress corpus on a real server
+(`//datacube:deephaven_corpus_test`) with the real-server lanes (unit 5, #349, of
+`docs/designs/2026-12-18-deephaven-landing-phase-2.md`); `deephaven_test`, which reads with the live reader, with
+phase 3 (#350; the plan's §6a, item 3); and the rest of what the runs below ran, the desk's screens against DuckDB
+among them, in phases 3 to 5 (the plan's §3 and §6a).
 
 ## How
 
