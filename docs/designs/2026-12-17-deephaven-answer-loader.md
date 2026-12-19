@@ -86,7 +86,7 @@ Tier 1 (TypeScript outside `core/`). It lands in phase 2 of the landing plan, wi
 `deephaven-steps.ts`, which already read through it on the branch. The pin's move is one line of
 `tools/deephaven/deephaven.bzl` and its checksum, in the same pull request.
 
-## As it lands on `main` (2026-12-18, phase 2's unit 3)
+## As it lands on `main` with unit 3 (#346) of phase 2
 
 A note of what `main` holds with this page, changing nothing decided above.
 
@@ -96,6 +96,9 @@ A note of what `main` holds with this page, changing nothing decided above.
   until live reads land.
 - `deephaven-steps.ts` became `deephaven-requests.ts` on the branch (2026-12-18); it lands with the statement's
   request and the driver.
-- The pinned test server, and so its move to 43.1 (decision 2), land with the real-server lanes, the phase's last
-  unit: `tools/deephaven/deephaven.bzl`, `//datacube:deephaven_test` and the lanes of the proof's table are the
-  branch's until then (`docs/designs/2026-12-18-deephaven-landing-phase-2.md`).
+- The pinned test server (`tools/deephaven/deephaven.bzl`), and so its move to 43.1 (decision 2), land with the
+  real-server lanes, the phase's last unit (unit 5, #349), with the `deephaven` lane and the stress corpus on a real
+  server (`//datacube:deephaven_corpus_test`), as `docs/designs/2026-12-18-deephaven-landing-phase-2.md` has it. The
+  rest of the proof's table lands after phase 2 (`docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`):
+  `//datacube:deephaven_test`, which reads with the live reader, with phase 3 (#350; the plan's §6a, item 3), and the
+  other lanes in phases 3 to 5 (its §3 and §6a). Each is the branch's until it lands.
