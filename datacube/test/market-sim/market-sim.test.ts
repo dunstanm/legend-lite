@@ -11,7 +11,7 @@ import type { MadeColumn } from '../../../engine-client/src/made-columns.ts';
 import { runfile } from '../../../tools/js/runfiles.mts';
 import { MarketWorld, type MarketSettings } from '../../demo/market-sim/market.ts';
 import { JavaRandom } from '../../demo/market-sim/random.ts';
-import { MARKET_TABLES, type ColumnKind, type MarketTable } from '../../demo/market-sim/tables.ts';
+import { DESK, MARKET_TABLES, type ColumnKind, type MarketTable } from '../../demo/market-sim/tables.ts';
 
 /** A column's values, row by row: text as its strings, every other kind as made. */
 function values(c: MadeColumn, count: number): unknown[] {
@@ -180,6 +180,54 @@ describe('the market world in the tab', () => {
     });
     const categories = new Set(stories.map((s) => s.CATEGORY));
     for (const c of ['Macro', 'Industry', 'Analyst']) assert.ok(categories.has(c), `a minute has ${c} stories`);
+    w.world.close();
+  });
+
+  // THE RISK DEMO'S WORLD, ON THE MARKET'S (phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its third unit): its
+  // DEMO_POSITIONS, DEMO_INSTRUMENTS and DEMO_STORM as the market's `positions`, `names` and `storm`
+  it('`positions` over the books whose names the market prices; `storm`, every name re-quoted ten times a second', async () => {
+    const w = await world({ positions: 1000, storm: true });
+    const positions = w.written.get('POSITION')!;
+    assert.equal(positions.length, 1000);
+    assert.equal(new Set(positions.map((p) => p.POSITION_ID)).size, 1000, 'each position its own id');
+    const books = new Map(w.written.get('BOOK')!.map((b) => [b.BOOK_ID, b]));
+    const desks = new Map(w.world.bank.desks.map((d) => [d.DESK_ID, d]));
+    const sectorOf = new Map([...w.world.equities, ...w.world.coins].map((n) => [n.instrumentId, n.sector]));
+    const holding = new Set<unknown>();
+    for (const p of positions) {
+      const book = books.get(p.BOOK_ID);
+      assert.ok(book !== undefined, `${String(p.POSITION_ID)}'s book is the bank's`);
+      holding.add(book.DESK_ID);
+      assert.ok((p.QUANTITY as number) > 0, 'held long');
+      const asset = desks.get(book.DESK_ID as string)!.ASSET_CLASS;
+      if (asset === 'CRYPTO') assert.equal(sectorOf.get(p.INSTRUMENT_ID as string), 'Crypto', 'a crypto book holds coins');
+      else {
+        assert.equal(asset, 'EQUITY', 'a book of a desk whose names the market prices');
+        assert.notEqual(sectorOf.get(p.INSTRUMENT_ID as string) ?? 'Crypto', 'Crypto', 'an equity book holds equities');
+      }
+    }
+    assert.deepEqual([...holding].sort(), ['DESK-CYC', 'DESK-DIG', 'DESK-HCF', 'DESK-TMT'],
+      'every desk whose names the market prices holds positions (no listed option is quoted; FX holds none)');
+    assert.equal(new Set(positions.map((p) => p.INSTRUMENT_ID)).size, 40 + 8, 'every name and coin held');
+    assert.equal(w.written.get('MARKET_QUOTE'), undefined, 'a quote is the latest: the morning writes none');
+    await run(w, 2);
+    const quoted = new Map<unknown, number>();
+    for (const q of w.written.get('MARKET_QUOTE')!) quoted.set(q.INSTRUMENT_ID, (quoted.get(q.INSTRUMENT_ID) ?? 0) + 1);
+    for (const n of [...w.world.equities, ...w.world.coins]) {
+      assert.ok((quoted.get(n.instrumentId) ?? 0) >= 20, `${n.sym} re-quoted every 100 ms for two seconds: ${quoted.get(n.instrumentId)}`);
+    }
+    w.world.close();
+  });
+
+  it('a change by hand: a desk\'s row, moved to another region, written as the world writes any', async () => {
+    const w = await world();
+    const before = w.written.get('DESK')!.length;
+    const moved = { ...w.world.bank.desks.find((d) => d.DESK_ID === 'DESK-DIG')!, REGION: 'APAC' };
+    await w.world.publish(DESK, [moved]);
+    const after = w.written.get('DESK')!;
+    assert.equal(after.length, before + 1);
+    assert.deepEqual([after.at(-1)!.DESK_ID, after.at(-1)!.REGION], ['DESK-DIG', 'APAC']);
+    assert.equal(w.world.bank.desks.find((d) => d.DESK_ID === 'DESK-DIG')!.REGION, 'AMER', 'the bank\'s own row as it was');
     w.world.close();
   });
 

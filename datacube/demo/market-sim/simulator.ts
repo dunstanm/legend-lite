@@ -71,6 +71,13 @@ export class Simulator {
   news: Wire | null = null;
   /** a name's jumps a trading day (its news, a 2% move about): one every two days */
   jumpsADay = 0.5;
+  /** THE STORM (MarketSettings.storm, the risk demo's DEMO_STORM: phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md,
+   *  its third unit): every name stepped re-quoted ten times a second -- at the first step once each 100 ms of the
+   *  clock is due -- as the risk demo re-priced every instrument at each of its ten ticks a second; off, each at its
+   *  own pace */
+  storm = false;
+  /** the next storm's time, ms: due at the first step */
+  #stormAt = Number.NEGATIVE_INFINITY;
 
   constructor(random: JavaRandom, names: readonly Name[], sectors: number, quoteRate: number, tradeRate: number) {
     this.random = random;
@@ -98,6 +105,9 @@ export class Simulator {
     for (let k = 0; k < this.sectors; k++) sector.push(this.gauss() * 0.008 * root);
     // the newswire's macro and sector stories, their shocks the market's and their sectors'
     if (this.news !== null) market += this.news.beat(dt, now, sector, false);
+    // the storm's step: every name quoted at it, the next due 100 ms on (a clock late by more starts from now)
+    const stormed = this.storm && now >= this.#stormAt;
+    if (stormed) this.#stormAt = Math.max(this.#stormAt + 100, now);
     for (const n of stepped) {
       let r = n.beta * market + 0.6 * sector[n.sectorIx]! + this.gauss() * n.vol * root;
       // news: about one a name every two trading days, a 2% move, reported as it happens
@@ -107,8 +117,8 @@ export class Simulator {
       n.drift = r;
       if (jump !== 0 && this.news !== null) this.news.jump(n, jump, now);
       let quotes = this.events(this.quoteRate * n.weight * dt);
-      // a quote the price has left is moved, at once
-      if (!n.quoted || n.mid <= n.bid || n.mid >= n.ask) quotes = Math.max(quotes, 1);
+      // a quote the price has left is moved, at once; in a storm, every name's
+      if (stormed || !n.quoted || n.mid <= n.bid || n.mid >= n.ask) quotes = Math.max(quotes, 1);
       for (let q = 0; q < quotes; q++) this.quote(n, now, rows);
       const trades = this.events(this.tradeRate * n.weight * dt);
       for (let t = 0; t < trades; t++) this.trade(n, now, rows);

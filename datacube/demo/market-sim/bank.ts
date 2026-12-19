@@ -11,7 +11,7 @@ import type { JavaRandom } from './random.ts';
 import { DAY } from './simulator.ts';
 import {
   BOOK, BUSINESS_UNIT, COUNTERPARTY, DESK, EXECUTION, FX_RATE, OPTION, ORDER_ROUTE, POSITION, RFQ, RISK_LIMIT, TableRows,
-  TRADE_ORDER, TRADER,
+  TRADE_ORDER, TRADER, type Row,
 } from './tables.ts';
 
 interface DeskDef {
@@ -108,6 +108,10 @@ export interface Bank {
   readonly tables: readonly TableRows[];
   readonly options: readonly OptionRow[];
   readonly day: Day;
+  /** The desks' rows as the bank wrote them (DESK): a change to one is a row of its own, written as the world writes
+   *  any (MarketWorld.publish: a desk moved to another region, phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md,
+   *  its third unit). */
+  readonly desks: readonly Row[];
 }
 
 /** Black and Scholes, for an option's settlement at the prior close: its normal distribution by Abramowitz and Stegun
@@ -129,7 +133,7 @@ const round = (v: number, to: number): number => Math.round(v / to) * to;
 
 /** The bank at `now` (ms; `today` its day): every reference row, drawn from `bank` as the server's are. */
 export function makeBank(bank: JavaRandom, equities: readonly Name[], coins: readonly Name[], today: number, now: number,
-  rates: { readonly orders: number; readonly rfqs: number }): Bank {
+  rates: { readonly orders: number; readonly rfqs: number }, positionCount?: number): Bank {
   const yesterday = today - 1;
   const businessUnit = new TableRows(BUSINESS_UNIT);
   businessUnit.add({
@@ -208,25 +212,50 @@ export function makeBank(bank: JavaRandom, equities: readonly Name[], coins: rea
   // two-way, a directional book larger and mostly long); crypto's its coins; derivatives' the options
   interface Held { id: string; qty: number; cost: number; px: number; unit: number; book: string; instrument: string; desk: string }
   const held: Held[] = [];
-  for (const b of books) {
-    const candidates: (Name | OptionRow)[] = b.desk.asset === 'EQUITY' ? equities.filter((n) => b.desk.sectors.includes(n.sector)).slice(0, 60)
-      : b.desk.asset === 'CRYPTO' ? [...coins] : b.desk.asset === 'EQUITY_DERIVATIVES' ? [...options] : [];
-    bank.shuffle(candidates);
-    const take = b.desk.asset === 'EQUITY' ? 30 : candidates.length < 40 ? candidates.length : 40;
-    for (const h of candidates.slice(0, take)) {
-      const option = !(h instanceof Name);
-      const px = option ? (h as OptionRow).premium : (h as Name).prevClose;
-      const unit = option ? 100 : 1;
-      const gross = (b.desk.asset === 'EQUITY' ? 2.5e6 : b.desk.asset === 'CRYPTO' ? 1.5e6 : 2.0e5) * b.scale * Math.exp(bank.nextGaussian() * 0.6);
-      const longSide = bank.nextDouble() < (b.strategy === 'directional' ? 0.75 : 0.5);
-      let qty = Math.max(1, Math.round(gross / Math.max(0.01, px * unit)));
-      if (!option && (h as Name).kind === 'EQUITY') qty = Math.max(100, Math.round(qty / 100) * 100);
-      if (option || (h as Name).kind !== 'EQUITY') qty = Math.max(1, Math.round(qty));
-      qty = longSide ? qty : -qty;
-      const cost = Math.round(px * (1 + bank.nextGaussian() * 0.04) * 100) / 100;
+  if (positionCount === undefined) {
+    for (const b of books) {
+      const candidates: (Name | OptionRow)[] = b.desk.asset === 'EQUITY' ? equities.filter((n) => b.desk.sectors.includes(n.sector)).slice(0, 60)
+        : b.desk.asset === 'CRYPTO' ? [...coins] : b.desk.asset === 'EQUITY_DERIVATIVES' ? [...options] : [];
+      bank.shuffle(candidates);
+      const take = b.desk.asset === 'EQUITY' ? 30 : candidates.length < 40 ? candidates.length : 40;
+      for (const h of candidates.slice(0, take)) {
+        const option = !(h instanceof Name);
+        const px = option ? (h as OptionRow).premium : (h as Name).prevClose;
+        const unit = option ? 100 : 1;
+        const gross = (b.desk.asset === 'EQUITY' ? 2.5e6 : b.desk.asset === 'CRYPTO' ? 1.5e6 : 2.0e5) * b.scale * Math.exp(bank.nextGaussian() * 0.6);
+        const longSide = bank.nextDouble() < (b.strategy === 'directional' ? 0.75 : 0.5);
+        let qty = Math.max(1, Math.round(gross / Math.max(0.01, px * unit)));
+        if (!option && (h as Name).kind === 'EQUITY') qty = Math.max(100, Math.round(qty / 100) * 100);
+        if (option || (h as Name).kind !== 'EQUITY') qty = Math.max(1, Math.round(qty));
+        qty = longSide ? qty : -qty;
+        const cost = Math.round(px * (1 + bank.nextGaussian() * 0.04) * 100) / 100;
+        held.push({
+          id: `POS-${padded(held.length + 1, 5)}`, qty, cost, px, unit, book: b.id, desk: b.desk.id,
+          instrument: option ? (h as OptionRow).instrument : (h as Name).instrumentId,
+        });
+      }
+    }
+  } else {
+    // A WORLD OF `positionCount` POSITIONS (the risk demo's DEMO_POSITIONS: phase 5 of
+    // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its third unit): that many over the books whose instruments the market
+    // prices, each holding what its desk trades -- an equity book its desk's sectors' names, every one of them;
+    // crypto's the coins -- as the risk demo held every position in an instrument its prices ticked (the market quotes
+    // no listed option: the derivatives desk's books hold none here, as FX's hold none in any world). Spread as the
+    // risk demo spread its positions: position i in the i-th book that holds (in turn), its instrument that book's next
+    // in turn; a lot of one to nine (an equity's in hundreds of shares) at its prior close, held long. Its quantities
+    // and costs drawn from nothing: the bank's random draws each position's realised P&L, as in any world, and the
+    // tables after them.
+    const holders = books.map((b) => ({
+      b,
+      names: b.desk.asset === 'EQUITY' ? equities.filter((n) => b.desk.sectors.includes(n.sector))
+        : b.desk.asset === 'CRYPTO' ? [...coins] : [],
+    })).filter((h) => h.names.length > 0);
+    for (let i = 0; i < positionCount; i++) {
+      const { b, names } = holders[i % holders.length]!;
+      const n = names[Math.floor(i / holders.length) % names.length]!;
       held.push({
-        id: `POS-${padded(held.length + 1, 5)}`, qty, cost, px, unit, book: b.id, desk: b.desk.id,
-        instrument: option ? (h as OptionRow).instrument : (h as Name).instrumentId,
+        id: `POS-${padded(held.length + 1, 5)}`, qty: (1 + i % 9) * (n.kind === 'EQUITY' ? 100 : 1), cost: n.prevClose,
+        px: n.prevClose, unit: 1, book: b.id, desk: b.desk.id, instrument: n.instrumentId,
       });
     }
   }
@@ -255,13 +284,15 @@ export function makeBank(bank: JavaRandom, equities: readonly Name[], coins: rea
     });
   });
   const deskRows = new TableRows(DESK);
+  const desks: Row[] = [];
   DESKS.forEach((d, i) => {
-    deskRows.add({
+    desks.push({
       DESK_ID: d.id, NAME: d.name, DESK_TYPE: 'TRADING', ASSET_CLASS: d.asset, REGION: 'AMER', IS_ACTIVE: true,
       HEAD_TRADER: deskTraders.get(d.id)![0]!, COST_CENTER: `CC-${110 + i}`, FLOOR: '7', BUILDING: '200 Market Street',
       RISK_LIMIT: Math.round(deskGross.get(d.id)! * 1.5 / 1e6) * 1e6, PNL_TARGET: Math.round(deskGross.get(d.id)! * 0.0005 / 1e3) * 1e3,
       BUSINESS_UNIT_ID: 'BU-MARKETS',
     });
+    deskRows.add(desks[i]!);
   });
 
   // each desk's limits: its day's loss, set by how far its book moves in a day (a quarter of a percent of an equity
@@ -322,6 +353,7 @@ export function makeBank(bank: JavaRandom, equities: readonly Name[], coins: rea
     tables: [businessUnit, traders, bookRows, deskRows, optionRows, positions, limits, counterparties],
     options,
     day,
+    desks,
   };
 }
 
