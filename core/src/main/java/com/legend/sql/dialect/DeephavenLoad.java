@@ -16,7 +16,8 @@ import java.util.regex.Pattern;
  * never code): each table the server lands -- its source (a topic on its brokers, or a delivered file at its URL) and
  * format, its columns with the Java
  * types a Deephaven column holds them as (DH16's), and how it keeps its rows -- for lite's one fixed, versioned loader
- * ({@code core/src/main/deephaven/legend-loader.groovy}, {@link #VERSION}), which reads it and makes each table. It
+ * (phase 4's unit 3, docs/designs/2026-12-18-deephaven-landing-phase-4.md; {@link #VERSION}), which reads it and makes
+ * each table. It
  * replaced the generated Groovy startup program (the user, 2026-11-15: "putting groovy code in the plan which does not
  * seem like the right way forward").
  *

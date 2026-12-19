@@ -10,6 +10,8 @@ import com.legend.model.DeploymentDefinition;
 import com.legend.model.IngestDefinition;
 import com.legend.protocol.IngestWords;
 import com.legend.protocol.Protocol;
+import com.legend.sql.DialectCapability;
+import com.legend.sql.dialect.Deephaven;
 import com.legend.sql.dialect.DeephavenLoad;
 import com.legend.sql.dialect.HostOperation;
 
@@ -86,8 +88,9 @@ public final class DeploymentPlanner {
                     case Protocol.PKeepFor f -> throw new IllegalStateException("validated: " + f);
                     case Protocol.PKeepVersions v -> throw new IllegalStateException("validated: " + v);
                 };
-                tables.add(new DeephavenLoad.Table(t.table(), source, t.format(),
-                        t.columns().stream().map(c -> new DeephavenLoad.Column(c.name(), c.type())).toList(), k));
+                tables.add(new DeephavenLoad.Table(t.table(), source, t.format(), t.columns().stream()
+                        .map(c -> new DeephavenLoad.Column(c.name(), Deephaven.columnJavaType(c.type(), t.table() + "."
+                                + c.name()))).toList(), k));
             }
         }
         return DeephavenLoad.plan(deployment, tables);
@@ -126,10 +129,10 @@ public final class DeploymentPlanner {
      * (DH16).
      */
     public record Held(String connection, String deployment, String store, String table) {
-        /** The query that reads the table whole: {@code |#>{store.table}#}. */
+        /** The query that reads the table whole: {@code |#>{store.table}#}, the table's name an identifier (a server's
+         *  plan admits no other: {@link DeephavenLoad#plan}). */
         public String query() {
-            String name = table.matches("[A-Za-z_][A-Za-z0-9_]*") ? table : "\"" + table + "\"";
-            return "|#>{" + store + "." + name + "}#";
+            return "|#>{" + store + "." + table + "}#";
         }
     }
 
@@ -140,7 +143,9 @@ public final class DeploymentPlanner {
      * deployment's, not the runtime's: no runtime knows what is on a server, so its host reads each before the desk
      * opens and refuses the desk naming every one missing or held otherwise. A table no store of the runtime's offers is
      * no table it reads, and is not asked for; a table the runtime reads that no deployment lands is refused where a
-     * query reads it (DH16), naming it.
+     * query reads it (DH16), naming it. Every deployment whose live target is such a server is planned, whether or not
+     * the runtime reads its tables, so one that cannot be landed refuses the check with its every reason: the server
+     * holds every such deployment's tables, and what it holds is not known while one of them has no plan.
      */
     public static List<Held> onConnect(ModelContext ctx, String runtime) {
         com.legend.model.RuntimeDefinition rt = ctx.findRuntime(runtime).orElseThrow(() -> new IllegalArgumentException(
@@ -150,8 +155,10 @@ public final class DeploymentPlanner {
         java.util.Set<String> servers = new java.util.LinkedHashSet<>();
         rt.connectionBindings().forEach((store, connections) -> {
             for (String c : connections) {
-                Optional<ConnectionDefinition> conn = ctx.findConnection(c);
-                if (conn.isPresent() && targetOf(conn.get()) == Target.DEEPHAVEN) {
+                ConnectionDefinition conn = ctx.findConnection(c).orElseThrow(() -> new IllegalArgumentException("the"
+                        + " runtime " + runtime + " binds " + store + " to " + c + ", which the model declares no"
+                        + " Connection of"));
+                if (targetOf(conn) == Target.DEEPHAVEN) {
                     servers.add(c);
                     if (!stores.contains(store)) {
                         stores.add(store);
@@ -457,6 +464,16 @@ public final class DeploymentPlanner {
                                 + ": a tab lands from the world simulated in it");
                     }
                 } else {
+                    // a server's loader declares each column as the Java type a Deephaven column holds it as (DH16):
+                    // a type none holds is refused by name, on a server's road alone (a tab's own DuckDB holds every
+                    // declared type)
+                    for (IngestTopics.Column c : t.columns()) {
+                        try {
+                            Deephaven.columnJavaType(c.type(), t.table() + "." + c.name());
+                        } catch (DialectCapability e) {
+                            problems.add(of + ": " + e.getMessage());
+                        }
+                    }
                     // a server reads a topic on its cluster's brokers, and a delivered file at its drop location
                     int bound = t.topic() != null ? kafkas(ctx, d, t.store()).size() : files(ctx, d, t.store()).size();
                     String kind = t.topic() != null ? "Kafka" : "Files";
