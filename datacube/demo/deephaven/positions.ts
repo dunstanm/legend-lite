@@ -76,6 +76,15 @@ export interface PositionsConfig {
   readonly psk: string;
 }
 
+/** The page's config.json, as its site writes it (demo/deephaven/site.mjs serveDemo): the desk's server. The pages'
+ *  one read of it, beside their one read of the desk's model files (`deskModel`): this module is where a page over the
+ *  positions source reads its site (tools/guards/PlannedSqlTest.java FETCHES). */
+export async function positionsConfig(): Promise<PositionsConfig> {
+  const got = await fetch('config.json');
+  if (!got.ok) throw new Error(`the page's site serves no config.json (${got.status})`);
+  return await got.json() as PositionsConfig;
+}
+
 /** What a page over the positions source starts from: its model, planner and engine, and a cube of the source. */
 export interface Positions {
   readonly model: string;

@@ -23,7 +23,7 @@ import type { CubeView } from '../../src/cube.ts';
 import type { GridCommand } from '../../src/grid-commands.ts';
 import { PlanThenRun } from '../../src/runner.ts';
 import type { openDeephaven } from '../../../engine-client/src/doors/deephaven.ts';
-import { openPositions, type PositionsConfig } from './positions.ts';
+import { openPositions, positionsConfig } from './positions.ts';
 import { openServerLog, type ServerOp } from './server-log.ts';
 
 /** The engine's counts, as its door hands the engine. */
@@ -98,7 +98,7 @@ const frame = (): Promise<void> => new Promise((r) => { requestAnimationFrame(()
 const median = (xs: readonly number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? NaN;
 
 async function main(): Promise<void> {
-  const config = await (await fetch('config.json')).json() as PositionsConfig;
+  const config = await positionsConfig();
   const { planner, engine, cube } = await openPositions(config);
   // the tab going (closed, reloaded, navigated away): its session ended as it goes, never left ticking on the server
   addEventListener('pagehide', () => { engine.close().catch(() => { /* the page is gone */ }); });
