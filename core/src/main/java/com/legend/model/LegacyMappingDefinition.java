@@ -46,9 +46,11 @@ import java.util.Objects;
  * @param associationMappings  per-association mappings ({@link AssociationMapping.Relational})
  * @param enumerationMappings  per-enumeration mappings; each translates source
  *                             values to enum members
- * @param unmodelledSets       the class mappings the mapping writes that {@code classMappings} does not
- *                             hold (a merge Operation, another store's class mapping): each a set of its
- *                             class all the same, and its root where starred
+ * @param writtenSets          the head of EVERY class mapping the mapping writes, in the order written: what
+ *                             the rules about a mapping's sets read (how many sets a class has, how many roots,
+ *                             which ids exist). {@code classMappings} is the model's working list, which is not
+ *                             that list: the reader skips sets (a merge Operation, another store's class mapping, a
+ *                             relational set that names no database) and lite adds its own (a JSON source's)
  */
 public record LegacyMappingDefinition(
         String qualifiedName,
@@ -56,21 +58,26 @@ public record LegacyMappingDefinition(
         List<ClassMapping> classMappings,
         List<AssociationMapping> associationMappings,
         List<EnumerationMapping> enumerationMappings,
-        List<UnmodelledSet> unmodelledSets)
+        List<WrittenSet> writtenSets)
         implements PackageableElement {
 
     /**
-     * A class mapping the mapping writes that the model does not keep (the reader of the protocol skips a merge
-     * Operation and another store's class mapping: the class is not mapped by them in a store lite executes). It is
-     * a set of its class to both upstream compilers, so a rule that counts a class's sets and roots counts it
-     * (2026-12-19: the root of a class mapped by a merge Operation is that operation's set).
+     * The head of one class mapping as the mapping writes it, whether the model keeps the set or not: to both upstream
+     * compilers it is a set of its class (2026-12-19: the root of a class mapped by a merge Operation is that
+     * operation's set, and an XStore line may name a ServiceStore set by its id).
      *
      * @param className the class it maps
+     * @param setId     its id as written, or null where it writes none
      * @param root      whether it is starred
      */
-    public record UnmodelledSet(String className, boolean root) {
-        public UnmodelledSet {
+    public record WrittenSet(String className, @com.legend.base.Nullable String setId, boolean root) {
+        public WrittenSet {
             Objects.requireNonNull(className, "Class name cannot be null");
+        }
+
+        /** Its effective id: the one written, else its class's default ({@link SetId#of(String, String)}). */
+        public String id() {
+            return SetId.of(setId, className);
         }
     }
 
@@ -80,14 +87,16 @@ public record LegacyMappingDefinition(
         classMappings = classMappings == null ? List.of() : List.copyOf(classMappings);
         associationMappings = associationMappings == null ? List.of() : List.copyOf(associationMappings);
         enumerationMappings = enumerationMappings == null ? List.of() : List.copyOf(enumerationMappings);
-        unmodelledSets = unmodelledSets == null ? List.of() : List.copyOf(unmodelledSets);
+        writtenSets = List.copyOf(Objects.requireNonNull(writtenSets, "Written sets cannot be null"));
     }
 
-    /** A mapping every class mapping of which the model keeps. */
+    /** A mapping built by hand (a test's, a rewrite's): every set it holds is a set it writes. */
     public LegacyMappingDefinition(String qualifiedName, List<MappingInclude> includes,
             List<ClassMapping> classMappings, List<AssociationMapping> associationMappings,
             List<EnumerationMapping> enumerationMappings) {
-        this(qualifiedName, includes, classMappings, associationMappings, enumerationMappings, List.of());
+        this(qualifiedName, includes, classMappings, associationMappings, enumerationMappings,
+                classMappings == null ? List.of() : classMappings.stream()
+                        .map(cm -> new WrittenSet(cm.className(), cm.setId(), cm.root())).toList());
     }
 
     /**
@@ -103,7 +112,7 @@ public record LegacyMappingDefinition(
         Objects.requireNonNull(newClassMappings, "classMappings");
         return new LegacyMappingDefinition(
                 qualifiedName, includes, List.copyOf(newClassMappings),
-                associationMappings, enumerationMappings, unmodelledSets);
+                associationMappings, enumerationMappings, writtenSets);
     }
 
 

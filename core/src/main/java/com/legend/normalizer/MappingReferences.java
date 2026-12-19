@@ -1155,10 +1155,11 @@ final class MappingReferences {
                     }
                     // a line that names its sets names class mappings of the mapping or its includes, the source's
                     // first (legend-engine's PropertyMappingBuilder, "Can't find class mapping"; legend-pure: "Unable
-                    // to find source class mapping (id:p1)"). Let through until 2026-12-19, the ids never read
-                    // (legend-engine's own compile tests, testCrossStoreMappingWithLocalProperties)
+                    // to find source class mapping (id:p1)"). The sets as written, a ServiceStore's or a merge
+                    // Operation's among them, which the model does not keep. Let through until 2026-12-19, the ids
+                    // never read (legend-engine's own compile tests, testCrossStoreMappingWithLocalProperties)
                     for (String id : new String[] {line.sourceSetId(), line.targetSetId()}) {
-                        if (id != null && md.set(id) == null) {
+                        if (id != null && !written(md, id)) {
                             throw new ModelException(LegendCompileException.Phase.MAPPING,
                                     CompileKind.MISSING_CLASS_MAPPING, List.of(id, md.qualifiedName()),
                                     md.qualifiedName());
@@ -1169,6 +1170,19 @@ final class MappingReferences {
             case AssociationMapping.ModelJoin ignored -> {
             }
         }
+    }
+
+    /** Whether {@code md} or a mapping it includes writes a class mapping of the id {@code id}, kept by the model or
+     *  not. */
+    private static boolean written(ResolvedMapping md, String id) {
+        for (LegacyMappingDefinition mapping : md.closure()) {
+            for (LegacyMappingDefinition.WrittenSet set : mapping.writtenSets()) {
+                if (id.equals(set.id())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** The predicate path's steps over the FIRST line (a multi-hop or routed line's joins are the injected ends',

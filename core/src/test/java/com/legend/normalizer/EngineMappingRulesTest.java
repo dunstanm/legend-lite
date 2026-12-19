@@ -156,14 +156,37 @@ class EngineMappingRulesTest {
     @Test
     @DisplayName("a class whose root is a merge Operation's set compiles: a set the model does not keep is counted")
     void aMergeOperationIsARootOfItsClass() {
-        // the model keeps no merge Operation, and counted two sets and no root until the sets it does not keep were
-        // recorded (LegacyMappingDefinition.unmodelledSets)
+        // the model keeps no merge Operation: the count reads the sets as written
+        // (LegacyMappingDefinition.writtenSets), of which the merge Operation's is one
         assertNotNull(Compiler.compileModel(MERGE));
         // and unstarred it is three sets and no root
         ModelException e = refused(with(MERGE, "*surface::MergeTgt[mgRoot]", "surface::MergeTgt[mgRoot]"));
         assertEquals(CompileKind.CLASS_MAPPING_ROOTS, e.kind(), e.getMessage());
         assertTrue(e.getMessage().contains("'surface::MergeTgt' is mapped by 3 set implementations and has 0"
                 + " roots."), e.getMessage());
+    }
+
+    @Test
+    @DisplayName("a relational set that names no database is a set of its class, and its root where starred")
+    void aSetTheReaderSkipsIsCounted() {
+        // legend-pure's shape from before ~mainTable (dotted references and no database), which the reader skips
+        // (ElementParserTest.mappingMissingMainTableSkipsTheClassMapping): beside a second, unstarred set of the
+        // class it is two sets and one root, and the mapping is read; unstarred, two sets and no root
+        String model = """
+                Class model::Person { firstName: String[1]; }
+                Class model::Src { firstName: String[1]; }
+                ###Mapping
+                Mapping my::M
+                (
+                  *model::Person: Relational { firstName: PERSON.FIRST_NAME }
+                  model::Person[other]: Pure { ~src model::Src firstName: $src.firstName }
+                )
+                """;
+        assertNotNull(Compiler.compileModel(model));
+        ModelException e = refused(with(model, "  *model::Person: Relational", "  model::Person: Relational"));
+        assertEquals(CompileKind.CLASS_MAPPING_ROOTS, e.kind(), e.getMessage());
+        assertTrue(e.getMessage().contains("'model::Person' is mapped by 2 set implementations and has 0 roots."),
+                e.getMessage());
     }
 
     @Test
@@ -309,6 +332,63 @@ class EngineMappingRulesTest {
     @DisplayName("an XStore line naming its mapping's sets compiles")
     void anXStoreLineOfItsMappingsSetsCompiles() {
         assertNotNull(Compiler.compileModel(XSTORE));
+    }
+
+    /** A relational set and a ServiceStore set, linked by an XStore mapping that names both by id: the ordinary use
+     *  of XStore. The model keeps no ServiceStore class mapping; its id is one the mapping writes all the same. The
+     *  real engine (4.145.0, 2026-12-19) compiles this text, and refuses it with {@code firm[per, nope]}: "Can't
+     *  find class mapping 'nope' in mapping 'p::M'". */
+    private static final String XSTORE_TO_A_SERVICE_STORE = """
+            Class p::Person { name: String[1]; firmId: Integer[1]; }
+            Class p::Firm { id: Integer[1]; }
+            Association p::PF { firm: p::Firm[0..1]; employees: p::Person[*]; }
+            ###Relational
+            Database p::DB ( Table PERSON (ID INTEGER PRIMARY KEY, NAME VARCHAR(100), FIRM_ID INTEGER) )
+            ###ExternalFormat
+            Binding p::B
+            {
+              contentType: 'application/json';
+              modelIncludes: [ p::Firm ];
+            }
+            ###ServiceStore
+            ServiceStore p::SS
+            (
+              Service S
+              (
+                path : '/s';
+                method : GET;
+                security : [];
+                response : [p::Firm <- p::B];
+              )
+            )
+            ###Mapping
+            Mapping p::M
+            (
+              *p::Person[per]: Relational
+              {
+                ~mainTable [p::DB] PERSON
+                name: [p::DB] PERSON.NAME,
+                firmId: [p::DB] PERSON.FIRM_ID
+              }
+              *p::Firm[firm]: ServiceStore
+              {
+                ~service [p::SS] S
+              }
+              p::PF: XStore
+              {
+                firm[per, firm]: $this.firmId == $that.id,
+                employees[firm, per]: $this.id == $that.firmId
+              }
+            )
+            """;
+
+    @Test
+    @DisplayName("an XStore line naming a ServiceStore set by its id compiles: a set the model does not keep is a set")
+    void anXStoreLineOfASetTheModelDoesNotKeepCompiles() {
+        assertNotNull(Compiler.compileModel(XSTORE_TO_A_SERVICE_STORE));
+        ModelException e = refused(with(XSTORE_TO_A_SERVICE_STORE, "firm[per, firm]", "firm[per, nope]"));
+        assertEquals(CompileKind.MISSING_CLASS_MAPPING, e.kind(), e.getMessage());
+        assertTrue(e.getMessage().contains("Can't find class mapping 'nope' in mapping 'p::M'"), e.getMessage());
     }
 
     // ---- an M2M property's enumeration mapping (testMappingIncludes, call 2)

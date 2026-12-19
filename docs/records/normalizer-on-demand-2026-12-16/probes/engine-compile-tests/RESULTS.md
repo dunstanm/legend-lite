@@ -233,9 +233,12 @@ the rule. Where legend-pure reads the text:
 
 - PR #371 (merged 2026-12-19): `orElse` is declared, so a model whose derived properties call it compiles (not one of
   these tests: the benchmark model's own finding of the same day).
-- The first fidelity pull request (branch `claude/engine-mode-checks`): J (the root count, counting the sets the model
-  does not keep: a merge Operation's is one), K1, K2, K3 (an M2M property naming an enumeration mapping its mapping
-  cannot see) and L, each the model's error on every edition, in legend-engine's words.
+- PR #372 (branch `claude/engine-mode-checks`): J (the root count), K1, K2, K3 (an M2M property naming an enumeration
+  mapping its mapping cannot see) and L, each the model's error on every edition, in legend-engine's words. J and L
+  read the sets as the mapping writes them (`LegacyMappingDefinition.writtenSets`), never the model's working list,
+  which skips sets and adds its own: a merge Operation's set is often the root, and an XStore line may name a
+  ServiceStore set by its id (the real engine on such a model, 2026-12-19: compiles; with an unknown id, "Can't find
+  class mapping 'nope' in mapping 'p::M'").
 
 ## Files
 

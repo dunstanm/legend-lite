@@ -69,19 +69,13 @@ final class MappingValidation {
         MappingClosures.Closure closure = MappingClosures.of(model).closure(md.qualifiedName());
         // a class the mapping maps by several sets has exactly one root among them (legend-engine's
         // MappingCompilerExtension, when it first builds the mapping; legend-pure's MappingValidator, in nearly the
-        // same words). Two roots are refused where the mapping is first read (ModelBuilder.ingestLegacyMapping); no
-        // root at all loaded until 2026-12-19, and the class was refused only where a query fetched it (legend-engine's
-        // own compile tests, testClassMappingsRootsCount). The sets as written, the ones the model does not keep among
-        // them: a merge Operation is a set of its class, and often its root
+        // same words). The sets AS WRITTEN (LegacyMappingDefinition.writtenSets), never the model's working list: the
+        // reader skips sets (a merge Operation's is often the root) and lite adds its own. Two roots among the sets
+        // the model keeps are refused where the mapping is first read (ModelBuilder.ingestLegacyMapping, the same
+        // kind and phase); no root at all loaded until 2026-12-19, and the class was refused only where a query
+        // fetched it (legend-engine's own compile tests, testClassMappingsRootsCount)
         Map<String, int[]> setsAndRoots = new LinkedHashMap<>();
-        for (ClassMapping cm : r.surface().classMappings()) {
-            int[] count = setsAndRoots.computeIfAbsent(cm.className(), k -> new int[2]);
-            count[0]++;
-            if (cm.root()) {
-                count[1]++;
-            }
-        }
-        for (LegacyMappingDefinition.UnmodelledSet set : r.surface().unmodelledSets()) {
+        for (LegacyMappingDefinition.WrittenSet set : md.writtenSets()) {
             int[] count = setsAndRoots.computeIfAbsent(set.className(), k -> new int[2]);
             count[0]++;
             if (set.root()) {
@@ -90,7 +84,7 @@ final class MappingValidation {
         }
         for (Map.Entry<String, int[]> e : setsAndRoots.entrySet()) {
             if (e.getValue()[0] > 1 && e.getValue()[1] != 1) {
-                throw new ModelException(LegendCompileException.Phase.MODEL,
+                throw new ModelException(LegendCompileException.Phase.NORMALIZE,
                         com.legend.error.CompileKind.CLASS_MAPPING_ROOTS,
                         List.of(e.getKey(), String.valueOf(e.getValue()[0]), String.valueOf(e.getValue()[1])),
                         md.qualifiedName());

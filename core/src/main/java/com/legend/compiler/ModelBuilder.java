@@ -608,8 +608,10 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         legacySetsById = null;
         // R2: within one MappingDefinition a class maps EITHER once, or
         // through multiple set-ID'd ClassMappings of which exactly ONE
-        // carries the root marker (* picks the .all() set). Anything else —
-        // duplicate set IDs, zero roots, two roots — is the R2 error.
+        // carries the root marker (* picks the .all() set). Duplicate set IDs
+        // and two roots are refused here; no root at all is refused when the
+        // mapping's record is checked (MappingValidation.run, over the sets
+        // as written).
         java.util.Map<String, java.util.List<ClassMapping>> byClass = new java.util.LinkedHashMap<>();
         for (ClassMapping cm : md.classMappings()) {
             byClass.computeIfAbsent(cm.className(), k -> new java.util.ArrayList<>()).add(cm);
