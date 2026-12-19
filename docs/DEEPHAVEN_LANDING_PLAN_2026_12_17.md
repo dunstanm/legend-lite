@@ -264,14 +264,18 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   PR #343); whether lite sees a function with no package as Pure does, recording legend-engine's difference as a
   register row; a simpler rule for reviewing stacked pull requests (#365); how #362 lands (lists of several counts or
   sums refused by name on every database until a design computes them, refused only where a database computes a list
-  in a sub-query, or held); and whether the market demo (#345) may add 2.5 KB (gzipped) to what the grid page fetches
-  at its start. Answered 2026-12-19: a reducer's flag given by a
-  query's parameter is to be refused by name ("okay refuse"), in PR #362, still open. The two CodeQL alerts at
-  `query/src/ui/dom.ts` are closed (PR #340, merged 2026-12-18: the builder appends by `ParentNode.append`).
+  in a sub-query, or held). Answered 2026-12-19: a reducer's flag given by a query's parameter is to be refused by name
+  ("okay refuse"), in PR #362, still open. The two CodeQL alerts at `query/src/ui/dom.ts` are closed (PR #340, merged
+  2026-12-18: the builder appends by `ParentNode.append`).
+- **The user, 2026-12-19, of the market demo** (asked whether it may land with the 2,467 bytes, gzipped, that it adds
+  to what the grid page fetches at every start, under a budget of their own of 3,000 bytes, `DESK_OFFER_BUDGET` in
+  `datacube/test/bundle-budget.test.ts`): "Yes accept market demo".
 - **Landed 2026-12-19:** phase 2, its five units (#344, #347, #346, #348, #349) with their follow-ups (#366, #367,
   and #369: the corpus test makes its cases itself, since the build step that made them ran a second build of core,
-  one the product job does not make); phase 1's corpus (#343, its records #368).
-- **Not yet on `main`:** phase 1's market demo (#345), and phases 3 to 5, each built on draft pull requests.
+  one the product job does not make); phase 1's corpus (#343, its records #368); and phase 1's market demo (#345), its
+  last unit: phase 1 is on `main`. The snapshot's follow-up (§5a) is next.
+- **Not yet on `main`:** phases 3 to 5, each built on draft pull requests, and querying data products (its design is
+  draft PR #355; built after phase 1).
 
 ## 7. Where the work comes back to the user
 

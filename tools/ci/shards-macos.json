@@ -29,14 +29,14 @@
   },
   {
    "key": "shard-02",
-   "title": "shard-02: checks 128, datacube 110, ui 6, pct_duckdb 1",
+   "title": "shard-02: checks 129, datacube 111, ui 6, pct_duckdb 1",
    "stage": "early",
    "noc": false,
    "est_s": 182,
    "waits_for": [],
    "lanes": {
-    "checks": 128,
-    "datacube": 110,
+    "checks": 129,
+    "datacube": 111,
     "ui": 6,
     "pct_duckdb": 1
    },
@@ -144,6 +144,7 @@
     "//datacube:live_inputs_test",
     "//datacube:long_press_test",
     "//datacube:macros_test",
+    "//datacube:market_sim_test",
     "//datacube:menu_ids_test",
     "//datacube:menu_more_test",
     "//datacube:menu_test",
@@ -1076,7 +1077,7 @@
   },
   {
    "key": "shard-25",
-   "title": "shard-25: datacube 19, ui 6, checks 3",
+   "title": "shard-25: datacube 20, ui 6, checks 3",
    "stage": "late",
    "noc": false,
    "est_s": 345,
@@ -1084,12 +1085,13 @@
     "product"
    ],
    "lanes": {
-    "datacube": 19,
+    "datacube": 20,
     "ui": 6,
     "checks": 3
    },
    "targets": [
     "//datacube:calc_fix_test",
+    "//datacube:desk_model_test",
     "//datacube:dist_imports_test",
     "//datacube:drill_test",
     "//datacube:filter_editor_test",
@@ -1561,6 +1563,7 @@
    "//datacube:cube_transactions_test",
    "//datacube:cypher_spike_test",
    "//datacube:datacube_app_live_test",
+   "//datacube:desk_model_test",
    "//datacube:dimensions_test",
    "//datacube:dist_imports_test",
    "//datacube:drill_test",
@@ -1626,6 +1629,7 @@
    "//datacube:live_soak_test",
    "//datacube:long_press_test",
    "//datacube:macros_test",
+   "//datacube:market_sim_test",
    "//datacube:menu_ids_test",
    "//datacube:menu_more_test",
    "//datacube:menu_test",
@@ -1929,6 +1933,8 @@
   "//core:ts_ewma_forms_test",
   "//core:update_stress_corpus_23_test",
   "//datacube:chart_feed_test",
+  "//datacube:desk_model_test",
+  "//datacube:market_sim_test",
   "//datacube:run_on_test",
   "//datacube:runtime_connections_test",
   "//engine-client:deephaven_ipc_test",
