@@ -553,11 +553,16 @@ are below.
 
 ### The build
 
-- **`model.MappingCheck`** names what an edition's compile check may hold of a relational mapping: legend-pure's
-  five structure rules that legend-engine compiles, and lite's typing of a relational set.
-  `EditionRules.mappingChecks` lists each edition's: `engine` none, `pure` the five, `lite` the five and the typing.
-- **The five left the model's build** for `MappingExpansion.check(checks)`, which the compile route calls with its
-  edition's list. The build holds what every edition refuses, so a model builds alike in the three.
+- **`EditionRules.mappingChecks`** says what an edition's compile check holds of a relational mapping: names
+  (`engine`), legend-pure's five structure rules besides (`pure`), the five and the typing of every relational set
+  (`lite`). The type-checker asks it and runs the check (`SpecCompiler.checkEveryBody`); the planner asks the
+  type-checker for the failures.
+- **The five left the model's build** for the mapping's record, which answers them where it is asked
+  (`MappingExpansion.structure`) and takes nothing of an edition. The build holds what every edition refuses, so a
+  model builds alike in the three. (As first built, each edition's list of checks was handed to the planner and
+  the normalizer, which branched on it in some fifteen places: a flag outside the edition's one reader, the fourth
+  audit's first finding. The check moved into the type-checker; the timings below are of the build before the
+  move, and section 12 has the build after it.)
 - **Compile verdicts, the 87 probes, each edition against its upstream** (`MappingCheckedByEditionTest`,
   `MappingCheckedAsPureTest`): legend-pure's edition differs from legend-pure in the fourteen probes section 6 to 8
   name, and nothing else; legend-engine's edition differs from legend-engine in nine: looser in six structure rules
@@ -568,8 +573,10 @@ are below.
   a store filter that is not a condition); one failure a mistake.
 - **Queries, legend-engine's edition against legend-engine's own answers:** 1,440 cells (90 models, 16 queries);
   513 the same rows, 638 failing on both, 2 with other rows (`d1`, on `main` too). The rest, each cell accounted
-  for, in `probes/engine-queries/RESULTS.md`.
-- **Two wrong answers the comparison found, both on `main` too, both refused now:**
+  for, in `probes/engine-queries/RESULTS.md` (its counts after section 12: four cells moved).
+- **Two wrong answers the comparison found, both on `main` too** (as this section's build refused them; the fourth
+  audit found the first refused in one placement of its two lines alone, and section 12 replaces both ways with
+  one rule)**:**
   1. *A property routed to one set by two lines* (`d4`). `main` plans a route for each line and a `UNION ALL` of
      them: each row twice. legend-engine reads one join, either condition matching (`d14`, `d15`: `on (root.FIRM_ID
      = firm_0.ID or root.AGE = firm_0.ID)`), which lite's expansion does not write. The property is left out of the
@@ -623,7 +630,7 @@ are below.
   two call sites (`EditionRows` 26 to 28) and two scoreboard pins, and was dropped. `EditionReadsLedgerTest` counts
   one new read, the spec compiler asking `EditionRules.mappingChecks`: **posted to the user 2026-12-18, awaiting their word** (the go-ahead was asked on one pin
   of `OneSeamLedgerTest`, 26 to 27, which this build does not move). Until then the row is not in the ledger, and
-  `SystemEditionReadsLedgerTest` fails on it.
+  `EditionReadsLedgerTest` and `SystemEditionReadsLedgerTest` fail on it: CI's two guard lanes, and `gates green`.
 
 ### Found on the way, on `main` too, and no part of this change
 
@@ -637,3 +644,105 @@ Each run against legend-engine 4.145.0 on H2 (`probes/engine-queries/RESULTS.md`
   is no number, when the query runs; legend-engine answers the text.
 - An embedded mapping *otherwise* a join: a projection reads the embedded column and a graph fetch the join
   (section 10).
+
+## 12. After the fourth audit of PR #336: the check in the type-checker, and one rule for a property mapped twice
+
+The fourth audit (Opus, 2026-12-18) failed the build of section 11 on two things.
+
+### The edition's say had left the type-checker
+
+Section 11's build handed each edition's list of checks to the planner and to the normalizer, and both branched on
+it: by the one-seam ruling a flag, allowed nowhere but in the edition rows' one reader. The user, of the heavier
+fix first drawn: "Why can't typer read the rules from the same place that already reads the rules?" It can:
+- the type-checker runs the compile check (`SpecCompiler.checkEveryBody`) and asks `EditionRules.mappingChecks`
+  itself; the planner asks it for the failures;
+- the mapping's record answers two questions that take nothing of an edition: `MappingExpansion.check` (its
+  functions in the user's Pure) and `MappingExpansion.structure` (legend-pure's five rules);
+- `model.MappingCheck` is deleted.
+
+Three should-fix findings went with it: lite's check now skips the functions of the refused class mapping alone,
+so a mapping's other class mappings' type errors are told beside its structure refusal; the five rules reach the
+set of an AggregationAware view again; and a test runs each edition's check and asserts which expand a mapping.
+
+### A property mapped twice was refused in one placement of its two lines
+
+Section 11 refused `firm[f2]: @A, firm[f2]: @B` where `f2` is neither the root set nor a union's member, and
+answered every other placement as `main` does. So every placement was written as a model, 24 of them, and asked of
+legend-engine 4.145.0, of lite on `main` and of legend-pure's rule: `probes/mapped-twice/RESULTS.md`, each of
+legend-engine's answers kept (`engine-answers.tsv`).
+
+- **legend-pure** refuses the mapping, wherever the lines stand.
+- **legend-engine** compiles it, refuses a query that reads a data type's property with two lines, and reads a
+  class's by where the lines stand: the last line's join alone (no set named, or the root's id); either join's
+  rows (a set that is not the root); no firm for the rows of one member (a union's member, two joins); the firm
+  once (a union's member, one join twice); an error (a class mapped by a union, no set named); and inside an
+  embedded mapping both joins' rows in a projection and the last join's alone in a graph of the same mapping.
+- **lite on `main`** reads the first line's join where legend-engine reads the last's (other rows), each row twice
+  in a union's member, and the last line's value of a data type's property (a wrong answer).
+
+**The one rule built** (posted to the user 2026-12-18, not yet ruled): a query that reads a property its set maps
+twice, by legend-pure's count, is refused, naming the property, in every edition; any other query answers.
+- The count is the record's, held once (`MappingReferences.once` for the compile check's refusal, `mappedAgain`
+  for the expansion): two lines of a data type's property, a class's joined twice to one set, a property embedded
+  twice.
+- A data type's property is read through its binding alone: the set's function binds it twice, and the
+  type-checker refuses a property a set's function binds twice (`NewChecker`), a property of many values too (its
+  whole set was refused before).
+- A class's property is read through its join's slot, its routes and its binding, by several readers. The first
+  cut bound it twice as well, and the refusal grid found two readers that did not look at the binding: a filter
+  asking whether the firm exists answered, and so did a union. So a class's property is left out of the set's
+  synthesis with its reason, as a route to an unknown set is: no join, no route, no binding, and every reader
+  refuses. An operation's member is the one exception: a member with no navigation reads as one that does not map
+  the property, so the operation's class is refused (louder, never the member's rows short).
+- The three ways section 11 refused a property with two lines are gone: both values given to the property, the
+  route's second line refused where routes are classified, and the second value line kept through the extends
+  merge. The merge keeps every line of one property and set named, a set's own replacing its parent's.
+
+**What it does to the answers, measured:**
+- Every placement of the 24: a query that reads the property is refused, any other answers, and the controls
+  answer legend-engine's rows (`MappingCheckedByEditionTest`).
+- The refusal grid (section 10), two breaks more (a property of many values with two lines; the firm's own line
+  written twice, as each kind writes it): 12 kinds of class mapping, 17 breaks, 49 queries, no wrong answer. Four
+  cells join the union's louder family.
+- The 1,440 cells of section 11, against legend-engine's answers: 13 moved from section 11's build, nine of them
+  in their words alone. Four moved in their outcome: `d5` (a join line, then the same to the root set by its id)
+  and `d7` (a property embedded twice) answered legend-engine's rows in a projection and a graph, and are refused
+  (legend-engine fails `d7`'s graph itself). The same rows 513 to 510; legend-engine answers and lite refuses 34
+  to 37; both fail 638 to 639; legend-engine fails and lite answers 11 to 10.
+- **Louder than both upstreams, one shape** (`x1`): a set whose own line joins the set its parent's line joins,
+  one naming the set's id and one not. legend-pure compiles it; legend-engine reads the child's line; `main` read
+  the parent's (other rows); this build refuses the read. The extends merge is by property and set named where
+  both upstreams' is by property: fidelity, the plan's step 3.
+
+**Speed, measured again** (the user: "If we are making changes we have to compare timings of lite jvm and wasm
+again to make sure we don't lose the speed"). The benchmark model; `main` at `882b7d5a` against this build, section
+11's way (Node and Chromium paired in one process, 20 or 30 pairs; the JVM's warm medians of three passes). The
+machine ran slower than for section 11's table, both builds alike. Measured on the build before two trims of it (a
+map of second bindings made only where there is one; one look-up a binding dropped in the type-checker):
+
+| | `main` | this build | |
+|---|---|---|---|
+| legend-engine's compile, from PMCD: Chromium | 835 ms | 338 ms | 2.5 times faster (every pair of 20) |
+| from text: Chromium | 930 ms | 387 ms | 2.4 times faster (every pair) |
+| from PMCD: Node | 1,166 ms | 478 ms | 2.5 times faster (every pair) |
+| from text: Node | 1,196 ms | 518 ms | 2.3 times faster (every pair) |
+| from PMCD: the JVM | 274 ms | 129 ms | 2.1 times faster |
+| from text: the JVM | 320 ms | 180 ms | 1.8 times faster |
+| lite's own check (`model/check`): Chromium | 882 ms | 899 ms | the same: pairs' ratio 0.99, 15 of 30 faster |
+| Node | 1,195 ms | 1,243 ms | pairs 0.96, 12 of 30 faster: inside the run's noise, on its slow side |
+| the JVM | 342 ms | 348 ms | the same |
+| lambdaReturnType: Chromium, Node, the JVM | 242, 323, 92 ms | 262, 316, 95 ms | Chromium 7% slower (pairs 0.93, 4 of 20 faster); Node 2% faster (1.02, 13 of 20); the JVM 3% slower, its fastest runs the same |
+| lambdaRelationType: Chromium, Node, the JVM | 248, 323, 97 ms | 255, 325, 100 ms | the same (pairs 0.97 and 0.98) |
+| jsonToGrammar, which this does not touch: Chromium, Node | 205, 250 ms | 199, 246 ms | pairs 1.07 and 1.02: this run's noise |
+| the compile check from text, by edition, the JVM | 319 (engine), 350 (pure), 325 ms (lite) | 155, 162, 331 ms | the upstream editions 2.1 times faster; lite's the same |
+
+legend-engine's five routes answer the benchmark model byte for byte as `main` answers it. What the table says: the
+compile route keeps section 11's speed, and lite's own check `main`'s time. lambdaReturnType has now read slower in
+Chromium in both runs (2% in section 11's, 7% in this one, where the route no build touches read 7% the other way):
+a small cost in the browser's module, not yet found; a profile of that route there is the speed stream's.
+
+### Found on the way, on `main` too, and no part of this change
+
+- A filter that asks whether an embedded mapping's joined class exists (`$p.firm.addr->exists(...)`,
+  `->isNotEmpty()`) fails as a resolver bug where legend-engine answers (`e0`, the clean model).
+- The extends merge by property and set named (`x1`, above).

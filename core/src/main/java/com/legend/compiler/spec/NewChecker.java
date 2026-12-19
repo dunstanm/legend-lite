@@ -120,6 +120,16 @@ final class NewChecker {
         }
     }
 
+    /** A property's refusal in a relational set function's constructor: written in the property's place, typed as
+     *  the property is declared, and told to the function's compile ({@link Env#refused}). */
+    private static com.legend.compiler.spec.typed.TypedRefusal refusal(String name, NewInstance ni, Property prop,
+            RuntimeException refused, Env env) {
+        com.legend.compiler.spec.typed.TypedRefusal refusal = new com.legend.compiler.spec.typed.TypedRefusal(
+                name, ni.className(), refused, new ExprType(prop.type(), prop.multiplicity()));
+        env.refused(refusal);
+        return refusal;
+    }
+
     static TypedSpec check(Typer t, NewInstance ni, Env env) {
         TypedSpec json = JsonChecker.newInstance(t, ni, env);
         if (json != null) {
@@ -163,12 +173,18 @@ final class NewChecker {
                 if (!env.setFunction()) {
                     throw refused;
                 }
-                com.legend.compiler.spec.typed.TypedRefusal refusal = new com.legend.compiler.spec.typed.TypedRefusal(
-                        name, ni.className(), refused, new ExprType(prop.type(), prop.multiplicity()));
-                env.refused(refusal);
-                value = refusal;
+                value = refusal(name, ni, prop, refused, env);
             }
-            properties.put(name, value);
+            if (properties.put(name, value) != null && env.setFunction()) {
+                // a RELATIONAL SET FUNCTION binds a property once. A second binding is its mapping's second
+                // mapping of the property (the expansion writes one where legend-pure's count refuses the
+                // mapping: a data type's property with two lines), and no one value is the property's: refused
+                // as a value the property cannot hold is. A constructor the user wrote keeps its last binding,
+                // as before
+                properties.put(name, refusal(name, ni, prop, new TypeInferenceException("property '" + name
+                        + "' of '" + ni.className() + "' has two mappings in its set, and a property takes one"),
+                        env));
+            }
         });
         // MISSING-REQUIRED validation (Part-1 fix, 2026-08-26 — real
         // pure's NewValidator:132 rejects at COMPILE time; our lowering

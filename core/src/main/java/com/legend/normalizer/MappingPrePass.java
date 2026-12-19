@@ -221,13 +221,14 @@ final class MappingPrePass {
         // mappings — merging by name alone silently dropped all but the
         // last route (audit 11: the extends-of-union-Firm corpus family
         // then navigated one member only).
-        // A SECOND VALUE LINE of one property overrides nothing, the parent's own or the child's own: both lines
-        // reach the set's function, as the two lines of a set that extends none do, and the property is given both
-        // values there (MappingNormalizer.putField: refused where a query reads it). Until 2026-12-18 the last
-        // line stood alone. The child's first line of a property still overrides every line the parent has for it.
+        // EVERY LINE of one identity stays, the parent's own or the child's own: a second one is a property mapped
+        // twice by legend-pure's count, refused where a query reads it
+        // (MappingNormalizer.dropClassPropertiesMappedTwice). Until 2026-12-18 the last line of an identity stood
+        // alone here, so a set that extends another read the last of two lines where one that extends none read
+        // the first. The child's first line of an identity still replaces every line the parent has for it.
         LinkedHashMap<String, List<PropertyMapping>> merged = new LinkedHashMap<>();
         for (PropertyMapping pm : flatParent.propertyMappings()) {
-            mergeLine(merged.computeIfAbsent(UnionSynthesis.pmIdentity(pm), k -> new ArrayList<>()), pm);
+            merged.computeIfAbsent(UnionSynthesis.pmIdentity(pm), k -> new ArrayList<>()).add(pm);
         }
         Set<String> own = new HashSet<>();
         for (PropertyMapping pm : child.propertyMappings()) {
@@ -236,7 +237,7 @@ final class MappingPrePass {
             if (own.add(identity)) {
                 lines.clear();
             }
-            mergeLine(lines, pm);
+            lines.add(pm);
         }
         // prop[setId] routes do NOT inherit: the parent's set ids name the
         // PARENT mapping's sets — a child that re-unions its own members
@@ -262,17 +263,6 @@ final class MappingPrePass {
                         ? child.primaryKey() : flatParent.primaryKey(),
                 merged.values().stream().flatMap(List::stream).toList(), child.sourceUrl(),
                 child.propertyTargetSets(), child.aggregation());
-    }
-
-    /** {@code pm} among the lines of its identity: beside a value line before it, when it is one too; else in the
-     *  place of the line before it. */
-    private static void mergeLine(List<PropertyMapping> lines, PropertyMapping pm) {
-        if (lines.isEmpty() || MappingReferences.valueLine(pm)
-                && MappingReferences.valueLine(lines.get(lines.size() - 1))) {
-            lines.add(pm);
-        } else {
-            lines.set(lines.size() - 1, pm);
-        }
     }
 
     // ====================================================================

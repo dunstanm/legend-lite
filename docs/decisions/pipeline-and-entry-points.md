@@ -89,16 +89,20 @@ on no execution class (`plannerIsExecutionFree`).
 `Compiler.compileFailures`'s "eager G over all bodies" is every body the model declares or lifts (a clean-sheet
 mapping's functions among them: the user's own Pure), and each legacy mapping's functions written in the user's Pure
 (an M2M set's, a relation-function set's, an association's joined over Pure), typed as functions no index holds, in
-every edition. What it checks of a relational mapping follows the code's edition (`EditionRules.mappingChecks`):
+every edition. What it checks of a relational mapping follows the code's edition (`EditionRules.mappingChecks`,
+asked by the type-checker, which runs the check: `SpecCompiler.checkEveryBody`):
 
-| edition | names, and the structure both upstreams refuse (the model's build) | legend-pure's five structure rules (`MappingExpansion.check`) | every relational set's function typed |
+| edition | names, and the structure both upstreams refuse (the model's build) | legend-pure's five structure rules (`MappingExpansion.structure`) | every relational set's function typed |
 |---|---|---|---|
 | `engine` (legend-engine's routes) | yes | no | no |
 | `pure` | yes | yes | no |
-| `lite` (lite's API) | yes | yes | yes, as `main` types it |
+| `lite` (lite's own doors: its API, the SDLC's compile, `compileAllBodies`) | yes | yes | yes, as `main` types it |
 
 In every edition a relational set's function is typed when a query first reads its set, and what the typer refuses
-there is refused on its property. The user, 2026-12-18: "Agreed on all, including lite query time refusal in engine
+there is refused on its property, a query that does not read the property answering. Three refusals are wider than
+the property, each pinned by name (`RefusalInvariantTest.LOUDER_THAN_NEEDED`): a join's or a filter's condition is
+its whole set's, a union's member's is the union's class's, and a set a property is routed to is read whole. The
+user, 2026-12-18: "Agreed on all, including lite query time refusal in engine
 mode", asked "Do you want this as the decision: engine mode checks what legend-engine checks, pure mode what
 legend-pure checks, and lite mode adds full type checking, with first-query refusal kept in every mode?"
 (`docs/designs/2026-12-16-normalizer-on-demand.md`, amended that day; it replaces that day's earlier rule, one check

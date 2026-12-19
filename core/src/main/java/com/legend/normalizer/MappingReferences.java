@@ -442,13 +442,52 @@ final class MappingReferences {
     private static void once(PropertyMapping pm, String type, boolean ofClass, String owner, Within within,
             @com.legend.base.Nullable String embeddedIn, String mapping, Map<String, PropertyMapping> seen) {
         PropertyMapping before = seen.put(pm.propertyName(), pm);
-        if (before == null) {
-            return;
-        }
-        String first = targetSet(before, type, ofClass, within);
-        if (first.isEmpty() || first.equals(targetSet(pm, type, ofClass, within))) {
+        if (before != null && countedTwice(before, pm, type, ofClass, within)) {
             throw refused(propertyMappedTwice(pm.propertyName(), owner, embeddedIn, mapping));
         }
+    }
+
+    /** The count itself, of two lines of one property, {@code before} and then {@code pm}: the second is one
+     *  mapping too many when the first routes to no set (a data type's) or to the set the second routes to. */
+    private static boolean countedTwice(PropertyMapping before, PropertyMapping pm, String type, boolean ofClass,
+            Within within) {
+        String first = targetSet(before, type, ofClass, within);
+        return first.isEmpty() || first.equals(targetSet(pm, type, ofClass, within));
+    }
+
+    /**
+     * Whether {@code pm} is one mapping too many of its property by legend-pure's count ({@link #once}), among
+     * {@code lines}: the lines of one set or embedded mapping as the expansion synthesizes them, {@code pm} one of
+     * them. THE EXPANSION'S QUESTION, of a line whose property a line before it has mapped: the record refuses such
+     * a mapping where an edition's compile check asks ({@code MappingExpansion.structure}), and on every route the
+     * set's function binds the property twice, which the type-checker refuses where a query reads the property
+     * ({@code NewChecker}). One count, so the two cannot differ on a set's own lines. A set that extends another
+     * is counted here over the lines it synthesizes from: its parents' lines it does not replace, then its own.
+     */
+    static boolean mappedAgain(List<PropertyMapping> lines, PropertyMapping pm, String owner, Within within,
+            ModelBuilder model) {
+        if (pm instanceof PropertyMapping.LocalProperty) {
+            return false;
+        }
+        PropertyMapping before = null;
+        for (PropertyMapping line : lines) {
+            if (line == pm) {
+                break;
+            }
+            if (!(line instanceof PropertyMapping.LocalProperty) && line.propertyName().equals(pm.propertyName())) {
+                before = line;
+            }
+        }
+        if (before == null) {
+            return false;
+        }
+        ClassDefinition oc = linesClass(owner, model);
+        if (oc == null
+                || !(model.knowledge().propertyType(oc, pm.propertyName()) instanceof TypeExpression.NameRef type)) {
+            return false;
+        }
+        return countedTwice(before, pm, type.name(),
+                model.findEnum(type.name()).isEmpty() && mappableClass(type.name(), model), within);
     }
 
     /** {@link #once} of each of a set's own lines ({@code written}: the set as written, before the record holds its
@@ -465,23 +504,6 @@ final class MappingReferences {
                         owner, within, null, mapping, seen);
             }
         }
-    }
-
-    /** Whether {@code pm} gives its property a value: a column, a formula, either through an enumeration mapping, or
-     *  a column after a join. A join, an embedded mapping and a local property do not. */
-    static boolean valueLine(PropertyMapping pm) {
-        return switch (pm) {
-            case PropertyMapping.Column c -> true;
-            case PropertyMapping.Expression e -> true;
-            case PropertyMapping.EnumeratedColumn ec -> true;
-            case PropertyMapping.EnumeratedExpression ee -> true;
-            case PropertyMapping.JoinTerminalColumn jtc -> true;
-            case PropertyMapping.Join j -> false;
-            case PropertyMapping.Embedded e -> false;
-            case PropertyMapping.OtherwiseEmbedded oe -> false;
-            case PropertyMapping.InlineEmbedded ie -> false;
-            case PropertyMapping.LocalProperty lp -> false;
-        };
     }
 
     /** The id of the set a property mapping routes its property to, as legend-pure holds it when its validator

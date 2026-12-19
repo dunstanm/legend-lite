@@ -98,6 +98,9 @@ class RefusalInvariantTest {
             "<LEGAL>", "[w::DB] FIRM.LEGAL",
             "<EMBEDDED_LEGAL>", "[w::DB] PERSON.FIRM_NAME");
 
+    /** The typer's words for a property its set maps twice. */
+    private static final String TWO_MAPPINGS = "has two mappings in its set";
+
     private static final String PERSON_LINES = """
                 ~filter [w::DB] <FILTER>
                 ~mainTable [w::DB] PERSON
@@ -149,6 +152,10 @@ class RefusalInvariantTest {
 
         /** Whether the query reads what the break breaks. */
         boolean reads(Query query, Break broken) {
+            if (broken.site().equals(FIRM_LINE)) {
+                // the person's line for its firm, however this kind writes it: every read through the firm
+                return query.reads().contains("firm") || query.reads().contains("graph firm");
+            }
             for (String read : query.reads()) {
                 if (reach.getOrDefault(read, PLAIN_REACH.getOrDefault(read, "")).equals(broken.site())) {
                     return true;
@@ -236,10 +243,25 @@ class RefusalInvariantTest {
             this(name, slot, text, site, List.of(words));
         }
 
+        /** Whether this kind of class mapping has what the break breaks. */
+        boolean in(Shape shape) {
+            return slot.equals(FIRM_LINE) ? FIRM_LINE_UNFILLED.matcher(shape.sets()).find()
+                    : shape.sets().contains(slot);
+        }
+
         boolean wordedAs(@com.legend.base.Nullable String refusal) {
             return refusal != null && words.stream().anyMatch(refusal::contains);
         }
     }
+
+    /** The break that fills no slot: the person's line for its firm, written a second time as it stands (a join, a
+     *  join routed to a set, an embedded mapping, an embedded mapping otherwise a join). */
+    private static final String FIRM_LINE = "the firm's line";
+
+    /** That line in a kind's class mappings, its slots unfilled (a union's clean member's is filled, and an
+     *  association mapping's own line ends in a comma: neither is it). */
+    private static final java.util.regex.Pattern FIRM_LINE_UNFILLED =
+            java.util.regex.Pattern.compile("(?m)^( *)(firm\\b[^\\n]*<[A-Z_]+>[^\\n,]*)$");
 
     private static final List<Break> BREAKS = List.of(
             new Break("name: a formula of the wrong type", "<NAME>", "plus([w::DB] PERSON.AGE, 1)",
@@ -263,14 +285,18 @@ class RefusalInvariantTest {
                     "embedded legal", "expected String, got Integer"),
             new Break("embedded legal: an unknown function", "<EMBEDDED_LEGAL>", "noSuchFn([w::DB] PERSON.FIRM_NAME)",
                     "embedded legal", "noSuchFn"),
-            // two lines for one property: the property is given both values, which one that takes one cannot hold
+            // two lines for one property, which legend-pure counts as one mapping too many: the set's function
+            // binds the property twice, and the typer refuses a property bound twice, whatever it takes
             new Break("name: two lines", "<NAME>", "[w::DB] PERSON.NAME,\n    name: [w::DB] PERSON.NAME",
-                    "name", "declares multiplicity"),
+                    "name", TWO_MAPPINGS),
+            new Break("nicks: two lines", "<NICKS>", "nicks: [w::DB] PERSON.NAME,\n    nicks: [w::DB] PERSON.NAME,\n    ",
+                    "nicks", TWO_MAPPINGS),
             new Break("legal: two lines", "<LEGAL>", "[w::DB] FIRM.LEGAL,\n    legal: [w::DB] FIRM.LEGAL",
-                    "legal", "declares multiplicity"),
+                    "legal", TWO_MAPPINGS),
             new Break("embedded legal: two lines", "<EMBEDDED_LEGAL>",
                     "[w::DB] PERSON.FIRM_NAME, legal: [w::DB] PERSON.FIRM_NAME",
-                    "embedded legal", "declares multiplicity"),
+                    "embedded legal", TWO_MAPPINGS),
+            new Break("the firm: two lines", FIRM_LINE, "", FIRM_LINE, TWO_MAPPINGS),
             new Break("the join: an unknown function", "<JOIN>", "@PersonFirmBroken",
                     "join", "noSuchFn"),
             new Break("the filter: an unknown function", "<FILTER>", "AdultsBroken",
@@ -391,8 +417,14 @@ class RefusalInvariantTest {
     }
 
     private static String model(Shape shape, @com.legend.base.Nullable Break broken) {
-        String sets = broken == null ? fill(shape.sets(), null, null) : fill(shape.sets(), broken.slot(),
-                broken.text());
+        String sets;
+        if (broken == null) {
+            sets = fill(shape.sets(), null, null);
+        } else if (broken.slot().equals(FIRM_LINE)) {
+            sets = fill(FIRM_LINE_UNFILLED.matcher(shape.sets()).replaceAll("$1$2,\n$1$2"), null, null);
+        } else {
+            sets = fill(shape.sets(), broken.slot(), broken.text());
+        }
         assertTrue(MODEL.contains(SETS_GO_HERE));
         return MODEL.replace(SETS_GO_HERE, sets);
     }
@@ -433,11 +465,15 @@ class RefusalInvariantTest {
                 "routed, break in the set routed to", "union, first member", "union, second member")) {
             louder.put(shape + " / the join: an unknown function", EVERY_OTHER);
         }
-        // a union reads each member's every line to align them: a member's break is the class's
+        // a union reads each member's every line to align them: a member's break is the class's. And a member
+        // that maps the firm twice has no navigation to it, which a union reads as a member that does not map it:
+        // the union's class is refused (UnionSynthesis.refuseAMemberMappedTwice), never the member's rows short
+        // (the two breaks of two lines more, 2026-12-18: the mapped-twice rule, the design's amendment of that day)
         for (String member : List.of("union, first member", "union, second member")) {
             for (String broken : List.of("name: a formula of the wrong type", "name: an unknown function",
                     "name: a column of another table", "born: a text column", "kind: another enumeration's mapping",
-                    "nicks: one column for one or more", "name: two lines")) {
+                    "nicks: one column for one or more", "name: two lines", "nicks: two lines",
+                    "the firm: two lines")) {
                 louder.put(member + " / " + broken, EVERY_OTHER);
             }
         }
@@ -469,7 +505,7 @@ class RefusalInvariantTest {
                 clean.put(query, Outcome.of(build(cleanModel), shape, query));
             }
             for (Break broken : BREAKS) {
-                if (!shape.sets().contains(broken.slot())) {
+                if (!broken.in(shape)) {
                     continue;
                 }
                 String cell = shape.name() + " / " + broken.name();

@@ -1955,9 +1955,10 @@ public final class MappingNormalizer {
     // Table-backed mapping  —  the main pipeline synthesis
     // ====================================================================
 
-    /** A synthesized relational body BEFORE its map terminal composes. */
+    /** A synthesized relational body BEFORE its map terminal composes. {@code again}: the second binding of each
+     *  property the set maps twice ({@link #putField}); empty for nearly every set. */
     record RelationalParts(ValueSpecification pipeline, Variable rowBind,
-                           Map<String, KeyExpression> fields) {
+                           Map<String, KeyExpression> fields, Map<String, KeyExpression> again) {
     }
 
     private static ValueSpecification synthTableBackedMapping(ResolvedMapping md,
@@ -1968,7 +1969,7 @@ public final class MappingNormalizer {
         RelationalParts parts = synthTableBackedParts(md, rcm, model, ledger, sourceOverride);
         return Calls.platform("map", List.of(parts.pipeline(),
                 new LambdaFunction(List.of(parts.rowBind()),
-                        List.of(buildNewInstanceToOne(rcm.className(), parts.fields(), model)))));
+                        List.of(buildNewInstanceToOne(rcm.className(), parts.fields(), parts.again(), model)))));
     }
 
     /**
@@ -2017,6 +2018,8 @@ public final class MappingNormalizer {
                 : Calls.platform("tableReference",
                         List.of(new PackageableElementPtr(mainDb), new CString(mainTable))),
                 ledger, md.views());
+        MappingReferences.Within within = new MappingReferences.Within(rcm, "");
+        dropClassPropertiesMappedTwice(rcm.propertyMappings(), rcm.className(), within, p, model);
         UnionSynthesis.classifyUnionRoutes(md, rcm, model, p);
 
         // Pass 1: structural chain emission (Join, JoinTerminalColumn,
@@ -2158,80 +2161,110 @@ public final class MappingNormalizer {
         seedAliasScope(tableScope, p, rowBind, mainTable);
 
         Map<String, KeyExpression> fields = new LinkedHashMap<>();
+        Map<String, KeyExpression> again = Map.of();
         for (PropertyMapping pm : rcm.propertyMappings()) {
             if (p.droppedRoutedProps.contains(pm.propertyName())) {
                 continue;   // dropped route: no binding (loud at demand)
             }
             CtorField cf = translatePmToField(pm, rowBind, tableScope, mainTable, p,
-                    rcm.className(), md, model, !rcm.groupBy().isEmpty());
-            putField(fields, rcm.propertyMappings(), pm, cf, rcm.className(), md, model);
+                    rcm.className(), md, model, !rcm.groupBy().isEmpty(), within);
+            again = putField(fields, again, rcm.propertyMappings(), pm, cf, rcm.className(), within, model);
         }
-        return new RelationalParts(p.expr, rowBind, fields);
+        return new RelationalParts(p.expr, rowBind, fields, again);
     }
 
     /**
-     * One line's field into a set's or an embedded mapping's constructor. A SECOND VALUE LINE of a property
-     * ({@link MappingReferences#valueLine}) gives the property both lines' values ({@link #bothValues}), so the typer
-     * refuses a property that takes one value where a query reads it, as it refuses any value its property cannot
-     * hold ("declares multiplicity ... but the value has ..."): legend-engine 4.145.0 refuses such a query
-     * ("DataType properties must have exactly one mapping per set", {@code core/pure/router/store/builder.pure}),
-     * and legend-pure the mapping ({@code MappingCheck.PROPERTY_MAPPED_ONCE}, where an edition's compile check holds
-     * it). Until 2026-12-18 the last line answered. A property that takes many values would hold both, which
-     * neither upstream reads: its set is refused as not supported. {@code lines}: the constructor's lines, read
-     * again only where a field is named a second time.
+     * A PROPERTY ITS SET MAPS TWICE, by legend-pure's count (the record's, {@link MappingReferences#mappedAgain}: a
+     * data type's property with two lines, or a class's joined twice to one set, or embedded twice), is refused
+     * where a query reads it, and a query that does not read it answers. Legend-pure refuses such a mapping;
+     * legend-engine 4.145.0 compiles it and reads it one way or another by where the lines stand (a data type's:
+     * the query refused; a class's: the last line's join alone, either join's rows, no row, or an error: the
+     * record's section 12); lite read the first line or the last, or each row twice, until 2026-12-18.
+     *
+     * <p>A CLASS'S PROPERTY is a navigation, read through its join's slot, its routes and its binding: it is
+     * DROPPED from the set's synthesis with its reason, as a route to an unknown set is
+     * ({@link Pipeline#droppedRoutedProps}): no join, no route, no binding, so every reader of the navigation
+     * refuses it. (An operation's member is the exception: a member with no navigation is read as one that does
+     * not map the property, so the operation's class is refused, {@code UnionSynthesis}.) A DATA TYPE'S is read
+     * through its binding alone, and is bound twice there ({@link #putField}).
      */
-    private static void putField(Map<String, KeyExpression> fields, List<PropertyMapping> lines, PropertyMapping pm,
-            CtorField cf, String ownerClassFqn, ResolvedMapping md, ModelBuilder model) {
-        KeyExpression first = fields.put(cf.name(), new KeyExpression(cf.value(), false, cf.isLocal()));
-        if (first == null || !MappingReferences.valueLine(pm) || !valuedBefore(lines, pm)) {
-            return;
+    private static void dropClassPropertiesMappedTwice(List<PropertyMapping> lines, String owner,
+            MappingReferences.Within within, Pipeline p, ModelBuilder model) {
+        for (String name : classPropertiesMappedTwice(lines, owner, within, model)) {
+            if (p.droppedRoutedProps.add(name)) {
+                p.ledger().poison(new com.legend.model.PoisonKey.ForClass(owner),
+                        twoMappings(name, owner) + "; the property is dropped from this synthesis");
+            }
         }
-        // the constructor's class and the property are the record's: it refused a line of either that is not there
-        ClassDefinition owner = model.knowledge().hierarchyClass(ownerClassFqn).orElseThrow(
-                () -> MappingReferences.missedByRecord("no class '" + ownerClassFqn + "' for its set's constructor"));
-        ClassDefinition.PropertyDefinition prop = model.knowledge().propertyDef(owner, cf.name());
-        Integer upper = prop != null && prop.multiplicity() instanceof Multiplicity.Concrete c
-                ? c.upperBound() : null;
-        if (upper == null || upper > 1) {
-            throw new NotImplementedException("property '" + cf.name() + "' of '" + ownerClassFqn
-                    + "' has two mappings in its set and takes many values: two mappings of such a property"
-                    + " are not supported; mapping=" + md.qualifiedName());
-        }
-        fields.put(cf.name(), new KeyExpression(bothValues(first.value(), cf.value()), false, false));
     }
 
-    /** Whether a value line before {@code pm}, among {@code lines}, maps {@code pm}'s property. */
-    private static boolean valuedBefore(List<PropertyMapping> lines, PropertyMapping pm) {
-        for (PropertyMapping line : lines) {
-            if (line == pm) {
-                return false;
+    /** The words for a property its set maps twice ({@code NewChecker}'s for a data type's are the same). */
+    static String twoMappings(String property, String owner) {
+        return "property '" + property + "' of '" + owner + "' has two mappings in its set, and a property takes one";
+    }
+
+    /**
+     * The properties of a class that {@code lines}, a set's own, map twice: none for nearly every set. Each line
+     * that navigates (a join, an embedded mapping) is looked for a second line of its property: a set has few
+     * such lines, and most properties one line.
+     */
+    static List<String> classPropertiesMappedTwice(List<PropertyMapping> lines, String owner,
+            MappingReferences.Within within, ModelBuilder model) {
+        List<String> twice = List.of();
+        for (PropertyMapping pm : lines) {
+            if (!(pm instanceof PropertyMapping.Join) && !(pm instanceof PropertyMapping.Embedded)
+                    && !(pm instanceof PropertyMapping.OtherwiseEmbedded)
+                    && !(pm instanceof PropertyMapping.InlineEmbedded)) {
+                continue;
             }
-            if (MappingReferences.valueLine(line) && line.propertyName().equals(pm.propertyName())) {
+            String name = pm.propertyName();
+            if (twice.contains(name) || !mappedAgainAmong(lines, name, owner, within, model)
+                    || JoinChainEmission.classTypedTarget(owner, name, model) == null) {
+                continue;
+            }
+            if (twice.isEmpty()) {
+                twice = new ArrayList<>();
+            }
+            twice.add(name);
+        }
+        return twice;
+    }
+
+    /** Whether a line of {@code property}, among {@code lines}, is one mapping too many of it. */
+    private static boolean mappedAgainAmong(List<PropertyMapping> lines, String property, String owner,
+            MappingReferences.Within within, ModelBuilder model) {
+        boolean first = true;
+        for (PropertyMapping line : lines) {
+            if (line instanceof PropertyMapping.LocalProperty || !line.propertyName().equals(property)) {
+                continue;
+            }
+            if (!first && MappingReferences.mappedAgain(lines, line, owner, within, model)) {
                 return true;
             }
+            first = false;
         }
         return false;
     }
 
-    /** The values of a property's two value lines, each one value: two values, which a property that takes one
-     *  cannot hold. A third line's joins them. */
-    private static ValueSpecification bothValues(ValueSpecification first, ValueSpecification second) {
-        List<ValueSpecification> values = new ArrayList<>();
-        if (isBothValues(first)) {
-            values.addAll(((PureCollection) first).values());
-        } else {
-            values.add(Calls.exact(com.legend.builtin.Pure.Lite.TRUST_ONE, List.of(first)));
+    /**
+     * One line's field into a set's or an embedded mapping's constructor. A line that is ONE MAPPING TOO MANY of
+     * its property ({@link #dropClassPropertiesMappedTwice}) BINDS THE PROPERTY A SECOND TIME, as the mapping has
+     * it ({@code again}), and the type-checker refuses a property a set's function binds twice where a query reads
+     * it ({@code NewChecker}). A line the count allows (a property routed to two sets, or embedded and joined)
+     * replaces the field as before. {@code lines}: the constructor's lines, read again only where a field is named
+     * a second time. Returns {@code again}, made on its first second binding: nearly every constructor has none.
+     */
+    private static Map<String, KeyExpression> putField(Map<String, KeyExpression> fields,
+            Map<String, KeyExpression> again, List<PropertyMapping> lines, PropertyMapping pm, CtorField cf,
+            String ownerClassFqn, MappingReferences.Within within, ModelBuilder model) {
+        KeyExpression key = new KeyExpression(cf.value(), false, cf.isLocal());
+        if (fields.put(cf.name(), key) == null
+                || !MappingReferences.mappedAgain(lines, pm, ownerClassFqn, within, model)) {
+            return again;
         }
-        values.add(Calls.exact(com.legend.builtin.Pure.Lite.TRUST_ONE, List.of(second)));
-        return new PureCollection(values);
-    }
-
-    /** Whether {@code v} is {@link #bothValues}' collection: no mapping line writes one (a line's own array holds
-     *  no value trusted as one). */
-    private static boolean isBothValues(ValueSpecification v) {
-        return v instanceof PureCollection both && both.values().size() > 1
-                && both.values().stream().allMatch(e -> e instanceof AppliedFunction af
-                        && af.function().equals(com.legend.builtin.Pure.Lite.TRUST_ONE));
+        Map<String, KeyExpression> more = again.isEmpty() ? new LinkedHashMap<>() : again;
+        more.put(cf.name(), key);
+        return more;
     }
 
     /** The MAIN-TABLE columns a property mapping reads into {@code sink};
@@ -2372,7 +2405,10 @@ public final class MappingNormalizer {
                                                String defaultTable, Pipeline pipeline,
                                                String ownerClassFqn, ResolvedMapping md,
                                                ModelBuilder model,
-                                               boolean underGroupBy) {
+                                               boolean underGroupBy,
+                                               MappingReferences.Within within) {
+        // {@code within}: the set or embedded mapping {@code pm} is a line of (what an embedded mapping inside it
+        // is counted in: MappingReferences.mappedAgain).
         // Under ~groupBy, every PM (key-matching or aggregate) reads
         // from the post-groupBy row by its own property name (the
         // groupBy/agg ColSpec was named after the PM).
@@ -2435,13 +2471,13 @@ public final class MappingNormalizer {
             }
             case PropertyMapping.LocalProperty lp -> {
                 CtorField inner = translatePmToField(lp.body(), rowBind, tableScope,
-                        defaultTable, pipeline, ownerClassFqn, md, model, false);
+                        defaultTable, pipeline, ownerClassFqn, md, model, false, within);
                 yield new CtorField(lp.propertyName(), inner.value(), true);
             }
             case PropertyMapping.Embedded emb -> new CtorField(emb.propertyName(),
                     materializeEmbedded(emb.propertyName(), emb.propertyMappings(),
                             rowBind, tableScope, defaultTable, pipeline,
-                            ownerClassFqn, md, model, null),
+                            ownerClassFqn, md, model, null, within.in(emb.propertyName())),
                     false);
             case PropertyMapping.InlineEmbedded ie -> new CtorField(ie.propertyName(),
                     materializeInlineEmbedded(ie, rowBind, tableScope, defaultTable,
@@ -2449,7 +2485,7 @@ public final class MappingNormalizer {
                     false);
             case PropertyMapping.OtherwiseEmbedded oe -> new CtorField(oe.propertyName(),
                     materializeOtherwiseEmbedded(oe, rowBind, tableScope, defaultTable,
-                            pipeline, ownerClassFqn, md, model),
+                            pipeline, ownerClassFqn, md, model, within),
                     false);
         };
     }
@@ -2465,12 +2501,15 @@ public final class MappingNormalizer {
      * only cycle is through Inline set references, guarded by set id in
      * {@link #materializeInlineEmbedded} on the pipeline (the old
      * class-keyed stack was handed a fresh set by every caller and could
-     * never fire — audit 2026-09-15 P0-3). */
+     * never fire — audit 2026-09-15 P0-3). {@code within}: the embedded
+     * mapping {@code subPms} are the lines of (an Inline splice: the
+     * referenced set). */
     private static ValueSpecification materializeEmbedded(
             String propName, List<PropertyMapping> subPms, Variable rowBind,
             Map<String, ValueSpecification> tableScope, String defaultTable,
             Pipeline pipeline, String ownerClassFqn, ResolvedMapping md,
-            ModelBuilder model, @com.legend.base.Nullable String innerOverride) {
+            ModelBuilder model, @com.legend.base.Nullable String innerOverride,
+            MappingReferences.Within within) {
         // the record refuses an unknown owner and a non-class property first (MappingReferences)
         ClassDefinition owner = MissProbe.knownMiss(model.knowledge().hierarchyClass(ownerClassFqn));
         if (owner == null) {
@@ -2485,6 +2524,7 @@ public final class MappingNormalizer {
                     MappingReferences.embeddedNonClass(propName, ownerClassFqn, md.qualifiedName()));
         }
         Map<String, KeyExpression> fields = new LinkedHashMap<>();
+        Map<String, KeyExpression> again = Map.of();
         for (PropertyMapping sub : subPms) {
             // Join sub-PMs read the slot Pass 1 hoisted into the TOP
             // pipeline (the embedded instance shares the owner's row) —
@@ -2500,10 +2540,10 @@ public final class MappingNormalizer {
                       + md.qualifiedName());
             }
             CtorField cf = translatePmToField(sub, rowBind, tableScope,
-                    defaultTable, pipeline, innerFqn, md, model, false);
-            putField(fields, subPms, sub, cf, innerFqn, md, model);
+                    defaultTable, pipeline, innerFqn, md, model, false, within);
+            again = putField(fields, again, subPms, sub, cf, innerFqn, within, model);
         }
-        return buildNewInstanceToOne(innerFqn, fields, model);
+        return buildNewInstanceToOne(innerFqn, fields, again, model);
     }
 
     // ====================================================================
@@ -2518,10 +2558,10 @@ public final class MappingNormalizer {
             PropertyMapping.OtherwiseEmbedded oe, Variable rowBind,
             Map<String, ValueSpecification> tableScope, String defaultTable,
             Pipeline pipeline, String ownerClassFqn, ResolvedMapping md,
-            ModelBuilder model) {
+            ModelBuilder model, MappingReferences.Within within) {
         ValueSpecification partial = materializeEmbedded(oe.propertyName(),
                 oe.embedded(), rowBind, tableScope, defaultTable, pipeline,
-                ownerClassFqn, md, model, null);
+                ownerClassFqn, md, model, null, within.in(oe.propertyName()));
         ValueSpecification fallback = new AppliedProperty(rowBind, oe.propertyName());
         return Calls.exact(Pure.Lite.OTHERWISE, List.of(partial, fallback));
     }
@@ -2584,7 +2624,8 @@ public final class MappingNormalizer {
         try {
             return materializeEmbedded(ie.propertyName(),
                     referenced.propertyMappings(), rowBind, tableScope, defaultTable,
-                    pipeline, ownerClassFqn, md, model, referenced.className());
+                    pipeline, ownerClassFqn, md, model, referenced.className(),
+                    new MappingReferences.Within(referenced, ""));
         } finally {
             pipeline.inlineStack.remove(ie.setId());
         }
@@ -3116,15 +3157,22 @@ public final class MappingNormalizer {
 
     private static ValueSpecification buildNewInstance(@com.legend.base.Nullable String classFqn,
                                                       Map<String, KeyExpression> fields) {
+        return buildNewInstance(classFqn, fields, Map.of());
+    }
+
+    /** {@code again}: a second binding of each property its set maps twice ({@link #putField}), after the first
+     *  bindings, in their order. */
+    private static ValueSpecification buildNewInstance(@com.legend.base.Nullable String classFqn,
+                                                      Map<String, KeyExpression> fields,
+                                                      Map<String, KeyExpression> again) {
         String fqnNN = java.util.Objects.requireNonNull(classFqn,
                 "instance construction without a target class");
+        List<com.legend.protocol.spec.NewInstance.KeyBinding> bindings = new ArrayList<>(fields.size() + again.size());
+        fields.forEach((name, key) -> bindings.add(new com.legend.protocol.spec.NewInstance.KeyBinding(name, key)));
+        again.forEach((name, key) -> bindings.add(new com.legend.protocol.spec.NewInstance.KeyBinding(name, key)));
         return Calls.platform("new", List.of(
                 new PackageableElementPtr(fqnNN),
-                new NewInstance(fqnNN, List.of(),
-                        fields.entrySet().stream().map(e ->
-                                new com.legend.protocol.spec.NewInstance
-                                        .KeyBinding(e.getKey(), e.getValue()))
-                                .toList())));
+                new NewInstance(fqnNN, List.of(), bindings)));
     }
 
     /**
@@ -3159,6 +3207,14 @@ public final class MappingNormalizer {
     static ValueSpecification buildNewInstanceToOne(@com.legend.base.Nullable String classFqn,
                                                             Map<String, KeyExpression> fields,
                                                             ModelBuilder model) {
+        return buildNewInstanceToOne(classFqn, fields, Map.of(), model);
+    }
+
+    /** {@code again}: the second bindings ({@link #putField}), written as they are: no query reads one. */
+    private static ValueSpecification buildNewInstanceToOne(@com.legend.base.Nullable String classFqn,
+                                                            Map<String, KeyExpression> fields,
+                                                            Map<String, KeyExpression> again,
+                                                            ModelBuilder model) {
         ClassDefinition cd = MissProbe.knownMiss(model.knowledge().hierarchyClass(classFqn));
         Map<String, KeyExpression> wrapped = new LinkedHashMap<>();
         fields.forEach((name, key) -> {
@@ -3192,8 +3248,7 @@ public final class MappingNormalizer {
             if ("Boolean".equals(primitiveName)) {
                 v = booleanizeCaseLiterals(v);
             }
-            // a property's two value lines' values are two, and the typer says so: never trusted as one
-            boolean exempt = isBothValues(v) || v instanceof AppliedFunction af
+            boolean exempt = v instanceof AppliedFunction af
                     && (com.legend.compiler.ResolvedNames.form(af).orElseGet(MissProbe::miss) == com.legend.platform.CoreFn.NAVIGATE
                         || af.function().equals(Pure.Lite.LEGACY_NAVIGATE)
                         || af.function().equals(Pure.Lite.OTHERWISE)
@@ -3203,7 +3258,7 @@ public final class MappingNormalizer {
                             key.isAdd(), key.isLocal())
                     : new KeyExpression(v, key.isAdd(), key.isLocal()));
         });
-        return buildNewInstance(classFqn, wrapped);
+        return buildNewInstance(classFqn, wrapped, again);
     }
 
     /** {@code case(cond,'true','false')} bound to a Boolean property
