@@ -84,7 +84,8 @@ interface Executed {
   readonly window: ResultWindow | null;
 }
 
-export interface DeephavenEngineOptions extends DeephavenSessionOptions {
+/** A session's options, but the end of a session the server forgot: the engine hears that itself (`open`). */
+export interface DeephavenEngineOptions extends Omit<DeephavenSessionOptions, 'onForgotten'> {
   /** Deephaven's JS library, which the live reader follows results with: loaded from the server by its door
    *  (doors/deephaven-api.ts deephavenApi) or a test's own -- the loaded object, never a loader (C5-T, 2026-11-15). */
   readonly live: DhModule | Promise<DhModule>;
