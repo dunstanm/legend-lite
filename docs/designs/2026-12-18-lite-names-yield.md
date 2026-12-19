@@ -3,7 +3,9 @@
 **Signed off:** the user, 2026-12-18: "6 - fix" (asked: "A user's own function named `ema`. Lite's version can take
 the call instead of the user's; the same is true today of lite's ten other invented names on `main`. Fix that first in
 its own small pull request (three lines, already probed, needs a one-page design from you), or land `ema` now with the
-limit written down? Recommended: fix first.")
+limit written down? Recommended: fix first."); and, after the first audit, the user, 2026-12-18: "Name fix do it"
+(asked: "May I resume the name fix on pull request 352, narrowed so lite's own extra functions (like `ema`) give way
+only when your model has a function of the same name?").
 
 ## The problem
 
@@ -11,14 +13,17 @@ Lite adds ten functions of its own to Pure's bare names, in the package `meta::l
 `navigate` and the rest: `Pure.LITE_SURFACE`; `ema` is the eleventh, with PR #337). A program may call them by their
 bare names.
 
-A user's program may hold a function of the same name. Upstream has no such platform function, so in legend-pure and
-legend-engine a bare call there is the user's function, always. In lite it is not always:
+A user's program may hold a function of the same name. Upstream ships none of them as a platform function, so in
+legend-pure and legend-engine a bare call that reaches the user's function through an import is the user's.
+(legend-engine's core has a `merge` of its own, in a package its programs import; lite ships no copy of it. Upstream
+has no tier for the caller's own package, where lite has one; the same holds for it.) In lite it is not always:
 
 - a bare call's candidates are the functions the caller's scope sees (its package, its imports) **and** the platform's
   functions of that name, pooled (`NameResolver.decide`: "the platform prelude JOINS the union rather than being
   shadowed"). That pooling is right for upstream's own platform names, where upstream pools too;
-- between a user's function and a native that both fit the call, the native wins unless the two signatures are the
-  same letter for letter (`InferenceKernel.resolveOverload`, the native-over-module tie-break).
+- between a user's function and a native that fit the call equally well, the native wins unless the two signatures are
+  the same letter for letter (`InferenceKernel.resolveOverload`, the native-over-module tie-break). A closer fit
+  outranks the native before any tie-break.
 
 Shown by run (the review of PR #337, 2026-12-18): on `main` a user's `app::hasSameElements(a:Any[*], b:Any[*]):
 Boolean[1] { false }` called bare answers `true`, lite's answer. With PR #337's `ema` and a user's
@@ -35,11 +40,16 @@ a divergence that is not a row is a defect. This removes one; it adds no row and
 
 **A name lite invented never joins a function the caller's scope already sees.** In `NameResolver.decide`, where the
 platform's tiers are merged into a bare call whose own tiers (the package, the imports, the core group) found a
-function, a tier in `meta::legend::lite::` is left out. One `if`; no new mechanism:
+function, a tier in `meta::legend::lite::` is left out. One `if`. A bare call's tiers match an element of any kind,
+where legend-pure pools functions alone (`function_getFunctionsForName`); so the lists of names the resolver reads
+say which of their names are functions, and a class, an enumeration, a store or a profile of the name takes no call
+(the first audit's finding: the `if` alone also gave way to them). No new mechanism:
 
 - a bare call with no function of that name in scope is lite's, as today;
 - a bare call with a function of that name in scope is that function, whatever its signature: if its signature does
   not fit the call, that is the type error upstream gives;
+- a bare call beside a class, an enumeration, a store or a profile of that name, and no function of it, is lite's, as
+  today;
 - lite's function is still reachable from such a scope by its full name (`meta::legend::lite::hasSameElements(...)`);
 - upstream's own platform names pool as they do today (upstream pools them).
 
@@ -50,18 +60,28 @@ function, a tier in `meta::legend::lite::` is left out. One `if`; no new mechani
 - Rename any of lite's functions.
 - Change any program that holds no function named as one of lite's: only a program that both declares (or imports) a
   function with one of lite's names and calls that name bare changes, and it changes to upstream's meaning.
+- Call a user's function in the root package bare. Upstream adds Root to every bare call's packages; lite has never
+  called a root-package function bare (a difference older than this page, so lite's function keeps a bare call a
+  user's root-package function of its name would take upstream). A follow-up of its own.
 
 ## The proof
 
 - `compiler/LiteNamesYieldTest`, run on DuckDB, where the user's function answers `false` for two lists lite's answers
-  `true` for: the user's own package under three signatures, through an import, a signature that does not fit (a
-  compile error, never lite's answer), lite's by its full name from the same scope, and a scope with no such function
-  (lite's, as before). Each of the first four was lite's answer before the change.
+  `true` for: the user's own package under two signatures that fit the call as well as lite's does (lite's answer
+  before) and one that fits it better (the user's before too, kept so); through an import (the one case upstream
+  compiles as written; lite's before); a signature that does not fit (a compile error naming the user's function,
+  never lite's answer); lite's by its full name from the same scope; a scope with no such function (lite's, as before);
+  a class, an enumeration, a store and a profile of the name (lite's, as before); and a class of the name beside an
+  imported function of it (the function's).
 - The same cases for `ema`, with PR #337.
 - The draft PR's CI: the corpus, the PCT suites and the stress suites, which hold every program that could depend on
-  the pooling.
+  the pooling. One answer moves, for the better: the reference lane's
+  `meta::relational::functions::pureToSqlQuery::mergeSQLQueryData_...`, whose body calls its own package's `merge`
+  bare (`pureToSQLQuery.pure`), which lite's `merge` took before, now compiles (the lane re-blessed, with its
+  `docs/gates/log/` entry).
 
 ## Tier and landing
 
-Tier 3 (`core/`). One PR: the fix, its test and this page. Nothing but the per-push lanes is needed. PR #337 (`ema`)
+Tier 2 (`core/`, `docs/designs/`). One PR: the fix, its test, this page, the re-blessed reference lane with its gates
+log entry, and the parser sweep's counts for the new test. Nothing but the per-push lanes is needed. PR #337 (`ema`)
 lands after it, with the same cases for `ema`.
