@@ -17,7 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * THE TOPICS A DATABASE'S STREAMS READ (docs/DESK_DATA_ROADMAP_2026_10_29.md B1): each Stream dataset the database
  * reaches through its includes is a topic named as the topic store's table it reads, or the ingest's own for columns
  * written out; its columns the landing table's with their declared types (a Deephaven server's road maps them to the
- * Java types its columns hold); keyed when it lands latest by key, its retention kept when appended. A pull is no topic; a name Kafka cannot take is refused by name.
+ * Java types its columns hold); keyed when it lands latest by key, its retention kept when appended. A pull is no
+ * topic; a name Kafka cannot take is refused by name.
  */
 class IngestTopicsTest {
 

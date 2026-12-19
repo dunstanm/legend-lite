@@ -155,10 +155,10 @@ public final class DeploymentPlanner {
         java.util.Set<String> servers = new java.util.LinkedHashSet<>();
         rt.connectionBindings().forEach((store, connections) -> {
             for (String c : connections) {
-                ConnectionDefinition conn = ctx.findConnection(c).orElseThrow(() -> new IllegalArgumentException("the"
-                        + " runtime " + runtime + " binds " + store + " to " + c + ", which the model declares no"
-                        + " Connection of"));
-                if (targetOf(conn) == Target.DEEPHAVEN) {
+                // the compiler refuses a binding to a connection the model does not hold (ModelIntegrity); one it holds
+                // that is no database's (a model connection) is no server
+                Optional<ConnectionDefinition> conn = ctx.findConnection(c);
+                if (conn.isPresent() && targetOf(conn.get()) == Target.DEEPHAVEN) {
                     servers.add(c);
                     if (!stores.contains(store)) {
                         stores.add(store);
