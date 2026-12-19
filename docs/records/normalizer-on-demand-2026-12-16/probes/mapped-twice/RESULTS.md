@@ -38,7 +38,7 @@ legend-pure column refuses, but `n4`.
 | `y2` | `firm[w_Firm]: @A, firm[w_Firm]: @B` (the root set by its id) | refuses | the last line's | the first line's. **Other rows** | as `main` |
 | `y3` | `firm: @A, firm[w_Firm]: @B` | refuses | the last line's | the first line's. **Other rows** | as `main` |
 | `y4` | `firm[f2]: @A, firm[f2]: @B` (a set that is not the root) | refuses | a projection: **either join's rows** (Ann twice: Acme and Thirty). A graph: fails ("... an element at offset 0 where the collection is of size 0") | the projection: the same rows; the graph fails in the database ("Scalar subquery contains more than one row") | as `main` |
-| `u1` | `firm[f1]: @A, firm[f1]: @B, firm[f2]: @A` (the firm a union of `f1`, `f2`) | refuses | **no firm for Ann:** Ann, null; Bob, Bolt | Ann, Acme. **Other rows** | as `main` |
+| `u1` | `firm[f1]: @A, firm[f1]: @B, firm[f2]: @A` (the firm a union of `f1`, `f2`) | refuses | **no firm for Ann:** Ann, null; Bob, Bolt | Ann, Acme; Bob, Bolt. Both lines' joins are read; the second, by age, reads `f1`'s rows, which the filter leaves firm 1 alone, so it finds no firm for Ann (firm 30 is in `f2`). **Other rows** | as `main` |
 | `u2` | `firm[f1]: @A, firm[f1]: @A, firm[f2]: @A` | refuses | Ann, Acme; Bob, Bolt | **Ann twice**; the graph fails in the database | as `main` |
 | `u3` | `firm: @A, firm: @B`, the firm a union | refuses | fails ("Found unexpected Operation set implementation for w_Firm on properties firm,firm") | the first line's join: answers | as `main` |
 | `x2` | the root set extends a set with `firm: @A, firm: @B`, and has no line for the firm | refuses (the parent's lines) | the last line's | the last line's: the same rows | as `main` |
@@ -52,7 +52,7 @@ legend-pure column refuses, but `n4`.
 | `e2` | `firm ( legal: ..., addr: @PA, addr: @PA )` | refuses | one join | the same rows | as `main` |
 | `e3` | `firm ( legal: PERSON.NAME, legal: PERSON.BORN_TEXT, addr: @PA )` | refuses | refuses the query ("Found 2 property mappings found for: "legal" in "w_Person_firm""); the address answers | the last line's value: **a wrong answer** | the same as legend-engine: refused where the legal is read, and the address answers |
 | `n1` | `firm[f1]: @A, firm[f2]: @A, firm[f1]: @A` (the firm a union of `f1`, `f2`; a line to the other member between the two) | **compiles** | the firm once: Ann, Acme; Bob, Bolt | **Ann twice**; the graph fails in the database | as `main` |
-| `n2` | `firm[f1]: @A, firm[f2]: @A, firm[f1]: @B` | **compiles** | **no firm for Ann:** Ann, null; Bob, Bolt | Ann, Acme; Bob, Bolt. **Other rows** | as `main` |
+| `n2` | `firm[f1]: @A, firm[f2]: @A, firm[f1]: @B` | **compiles** | **no firm for Ann:** Ann, null; Bob, Bolt | Ann, Acme; Bob, Bolt, as `u1`: both lines' joins are read, and the second finds no firm in `f1`. **Other rows** | as `main` |
 | `n3` | `firm: @A, firm[f2]: @A, firm: @B` (two sets of the firm's, no union) | **compiles** | the last line's join alone: Ann, Thirty; Bob, none | the first line's: Ann, Acme; Bob, Bolt. **Other rows** | as `main` |
 | `n4` | `firm ( legal: PERSON.NAME ), firm[f2]: @A, firm ( legal: PERSON.K )` | refuses, by another rule ("Duplicate mapping found with id: 'w_Person_firm'") | a projection: the last embedded line's column (Ann, "a"); a graph: fails ("Cannot cast a collection of size 2 to multiplicity [1]") | the projection: the same rows; the graph answers | as `main`. lite compiles it in every edition: an embedded mapping's id used twice is a named gap |
 

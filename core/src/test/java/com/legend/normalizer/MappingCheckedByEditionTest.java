@@ -10,9 +10,13 @@ import com.legend.normalizer.MappingCheckedAsPureTest.Probe;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -187,14 +191,14 @@ class MappingCheckedByEditionTest {
         // left out here, which only types more)
         for (Edition edition : List.of(Edition.ENGINE, Edition.PURE)) {
             PureModelContext ctx = (PureModelContext) Compiler.compileModel(MappingCheckedAsPureTest.MODEL);
-            new com.legend.compiler.spec.SpecCompiler(ctx, edition).checkEveryBody(java.util.Set.of(),
-                    com.legend.compiler.NameUniverse.indexed(java.util.Set.of()));
-            assertEquals(java.util.Set.of(), ctx.expandedMappings(), edition + " expanded a mapping");
+            new com.legend.compiler.spec.SpecCompiler(ctx, edition).checkEveryBody(Set.of(),
+                    com.legend.compiler.NameUniverse.indexed(Set.of()));
+            assertEquals(Set.of(), ctx.expandedMappings(), edition + " expanded a mapping");
         }
         PureModelContext ctx = (PureModelContext) Compiler.compileModel(MappingCheckedAsPureTest.MODEL);
-        new com.legend.compiler.spec.SpecCompiler(ctx, Edition.LITE).checkEveryBody(java.util.Set.of(),
-                com.legend.compiler.NameUniverse.indexed(java.util.Set.of()));
-        assertTrue(ctx.expandedMappings().containsAll(java.util.Set.of("w::M", "w::M2")),
+        new com.legend.compiler.spec.SpecCompiler(ctx, Edition.LITE).checkEveryBody(Set.of(),
+                com.legend.compiler.NameUniverse.indexed(Set.of()));
+        assertTrue(ctx.expandedMappings().containsAll(Set.of("w::M", "w::M2")),
                 "lite's check expanded " + ctx.expandedMappings());
     }
 
@@ -246,8 +250,8 @@ class MappingCheckedByEditionTest {
     /** A set of the firm's: its head, and its lines after its legal. */
     private static String firmSet(String head, String... more) {
         return "  " + head + ": Relational\n  {\n    ~mainTable [w::DB] FIRM\n    "
-                + String.join(",\n    ", java.util.stream.Stream.concat(
-                        java.util.stream.Stream.of("legal: [w::DB] FIRM.LEGAL"), java.util.Arrays.stream(more))
+                + String.join(",\n    ", Stream.concat(
+                        Stream.of("legal: [w::DB] FIRM.LEGAL"), Arrays.stream(more))
                         .toList()) + "\n  }\n";
     }
 
@@ -287,10 +291,10 @@ class MappingCheckedByEditionTest {
      * {@code docs/records/normalizer-on-demand-2026-12-16/probes/mapped-twice/RESULTS.md}): the last line's join
      * alone; either join's rows; no firm; the firm once; an error.
      */
-    private static final java.util.Map<String, String> MAPPED_TWICE = mappedTwice();
+    private static final Map<String, String> MAPPED_TWICE = mappedTwice();
 
-    private static java.util.Map<String, String> mappedTwice() {
-        java.util.Map<String, String> placements = new java.util.LinkedHashMap<>();
+    private static Map<String, String> mappedTwice() {
+        Map<String, String> placements = new LinkedHashMap<>();
         placements.put("two joins, no set named", placed(person("firm: " + JOIN_A, "firm: " + JOIN_B), TWO_FIRM_SETS));
         placements.put("one join twice, no set named",
                 placed(person("firm: " + JOIN_A, "firm: " + JOIN_A), TWO_FIRM_SETS));
@@ -318,7 +322,7 @@ class MappingCheckedByEditionTest {
     /** The same two lines with a line to another set between them: legend-pure 5.99.0 COMPILES each (its count
      *  goes by the line of the property just before; run 2026-12-19), and legend-engine reads each as it reads the
      *  two side by side. */
-    private static final java.util.Map<String, String> MAPPED_TWICE_A_LINE_BETWEEN = java.util.Map.of(
+    private static final Map<String, String> MAPPED_TWICE_A_LINE_BETWEEN = Map.of(
             "one join twice to one member of a union, a line to the other member between",
             placed(person("firm[f1]: " + JOIN_A, "firm[f2]: " + JOIN_A, "firm[f1]: " + JOIN_A), FIRM_UNION),
             "two joins to one member of a union, a line to the other member between",
@@ -362,8 +366,9 @@ class MappingCheckedByEditionTest {
         // of refusing it were built in PR #336 and each failed an audit: a navigation is read through its join's
         // slot and its routes besides its binding, and lite has no refusal on a property that every one of those
         // readers raises (the design's step 4). What stands: the compile check tells it wherever legend-pure's
-        // own count does (lite's and legend-pure's editions), and the first query answers as on main. This test
-        // leaves, with its placements, when the change that refuses the read lands
+        // own count does (lite's and legend-pure's editions), and the first query answers as on main (that it
+        // plans is what this test shows; the rows against main's are the record's, section 12). This test leaves,
+        // with its placements, when the change that refuses the read lands
         MAPPED_TWICE.forEach((placement, model) -> {
             assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, Edition.ENGINE), placement);
             for (Edition edition : List.of(Edition.PURE, Edition.LITE)) {
@@ -483,8 +488,9 @@ class MappingCheckedByEditionTest {
     void aClassPropertyMappedTwiceBeyondItsOwnSetIsStillAnswered() {
         // the placements beyond the person's own lines (the seventh audit of PR #336, S1): the probes' e1 and e2,
         // and the fifth audit's shapes, a union's member that joins its address twice, reached through the person's
-        // routes to the members and through an association's own mapping. Each answers as on main, and leaves
-        // with aClassPropertyMappedTwiceIsStillAnswered
+        // routes to the members and through an association's own mapping. What this shows is that each plans;
+        // that what it plans is main's SQL is the record's cell-by-cell run and the seventh audit's comparison
+        // (section 12). It leaves with aClassPropertyMappedTwiceIsStillAnswered
         String legal = "legal: [w::DB] PERSON.NAME";
         String addr = "addr: [w::DB] @PersonAddr";
         for (String second : List.of("addr: [w::DB] @PersonAddrByAge", addr)) {
@@ -505,7 +511,7 @@ class MappingCheckedByEditionTest {
             assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(clean, edition), String.valueOf(edition));
         }
         assertAnswers("the clean model", clean, throughTheMembers);
-        java.util.Map<String, String> members = new java.util.LinkedHashMap<>();
+        Map<String, String> members = new LinkedHashMap<>();
         members.put("two joins", firmSet("w::Firm[f1]", firmAddr, "addr: [w::DB] @FirmAddrById"));
         members.put("one join twice", firmSet("w::Firm[f1]", firmAddr, firmAddr));
         members.put("embedded twice", firmSet("w::Firm[f1]", "addr ( city: [w::DB] FIRM.LEGAL )",

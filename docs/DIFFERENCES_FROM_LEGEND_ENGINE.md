@@ -902,7 +902,7 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   3600): the server's deadline bounds the run (register `query-timeout-default-and-outside-a-server`).
 - **What to do:** size the timeout for the whole run, not for one statement.
 
-### 42. A relational mapping is checked by its code's edition, and a mis-mapped property is refused at the first query (the normalizer on demand, 2026-12-18; ruled by the user but where an item says posted, register `relational-mapping-type-at-compile`, `relational-shape-refused-at-compile`, `relational-property-mapped-twice`, `relational-filter-join-not-from-table`)
+### 42. A relational mapping is checked by its code's edition, and a mis-mapped property is refused at the first query (the normalizer on demand, 2026-12-18; ruled by the user, except the items marked posted; register `relational-mapping-type-at-compile`, `relational-shape-refused-at-compile`, `relational-property-mapped-twice`, `relational-filter-join-not-from-table`)
 - **You compile** a model whose relational mapping has a mistake of shape or type.
 - **legend-engine** checks a relational mapping's names and some of its structure, and compiles the rest: a
   class-typed property mapped to a column, a primitive property mapped to a bare join, an enumeration property with
