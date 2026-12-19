@@ -130,7 +130,7 @@ class MappingCheckedAsPureTest {
                     "firm: [w::DB] @PersonFirm",
                     "firm: [w::DB] @NoJoin"),
             new Probe("n4_unknown_property", "a property the class does not have",
-                    true, "PropertyMapping 'nome' references property not declared on class 'w::Person'",
+                    true, "Can't find property 'nome' in [Person, Any]",
                     "name: [w::DB] PERSON.NAME,",
                     "name: [w::DB] PERSON.NAME,\n"
                         + "    nome: [w::DB] PERSON.NAME,"),
@@ -239,7 +239,8 @@ class MappingCheckedAsPureTest {
                     "name: $src.name,",
                     "name: $src.nome,"),
             new Probe("s1_two_roots", "two root sets for one class",
-                    true, "MappingDefinition 'w::M' contains multiple ClassMappings for class 'w::Firm'. Each",
+                    // upstream's sentence since 2026-12-19 (the root count's own kind): lite's own words until then
+                    true, "'w::Firm' is mapped by 2 set implementations and has 2 roots. There should be",
                     "  *w::Firm: Relational\n"
                         + "  {\n"
                         + "    ~mainTable [w::DB] FIRM\n"
@@ -261,7 +262,7 @@ class MappingCheckedAsPureTest {
                     "legal: [w::DB] FIRM.LEGAL,\n"
                         + "    legal: [w::DB] FIRM.LEGAL"),
             new Probe("s3_duplicate_set_id", "two sets with one id",
-                    true, "MappingDefinition 'w::M' contains multiple ClassMappings for class 'w::Firm'. Each",
+                    true, "Duplicated class mappings found with ID 'x' in mapping 'w::M'",
                     "  *w::Firm: Relational\n"
                         + "  {\n"
                         + "    ~mainTable [w::DB] FIRM\n"
@@ -304,8 +305,9 @@ class MappingCheckedAsPureTest {
                         + "  w::Other: EnumerationMapping OM { X: 'x', Y: 'y' }",
                     "kind: EnumerationMapping KM: [w::DB] PERSON.K",
                     "kind: EnumerationMapping OM: [w::DB] PERSON.K"),
+            // refused since 2026-12-19, in upstream's words (the model's error, on every edition)
             new Probe("r5_enum_mapping_mixed_sources", "an enumeration mapping with text and integer source values",
-                    true, null,
+                    true, "Only one type of source value (integer, string or an enum) is allowed for enumeration",
                     "A: 'a', B: 'b'",
                     "A: ['a', 1], B: 'b'"),
             new Probe("r7_target_set_wrong_class", "a property's target set of another class than the property's",
@@ -399,9 +401,10 @@ class MappingCheckedAsPureTest {
                     "    kind: EnumerationMapping KM: [w::DB] PERSON.K\n",
                     "firm[w_Person, w_Firm]: [w::DB] @PersonFirm",
                     "firm[nope, w_Firm]: [w::DB] @PersonFirm"),
+            // refused since 2026-12-19, in legend-engine's words (the model's error, on every edition)
             new Probe("a4_association_unknown_property",
                     "an association mapping of a property the association does not have",
-                    true, null,
+                    true, "Can't find property 'nome' in association 'w::PersonFirm'",
                     "  *w::Firm: Relational\n"
                         + "  {\n"
                         + "    ~mainTable [w::DB] FIRM\n"
@@ -500,8 +503,9 @@ class MappingCheckedAsPureTest {
                     "Join Other(OTHER.X = OTHER2.ID)",
                     "Join Other(OTHER.X = OTHER2.ID)\n"
                         + "  Join PersonOther(PERSON.FIRM_ID = OTHER.ID)"),
+            // refused since 2026-12-19, in upstream's words (the model's error, on every edition)
             new Probe("s4_no_root_two_sets", "two sets for one class and no root",
-                    true, null,
+                    true, "'w::Firm' is mapped by 2 set implementations and has 0 roots. There should be",
                     "  *w::Firm: Relational\n"
                         + "  {\n"
                         + "    ~mainTable [w::DB] FIRM\n"
@@ -549,8 +553,9 @@ class MappingCheckedAsPureTest {
                     true, "Embedded PM 'name' on 'w::Person' has non-class property type",
                     "name: [w::DB] PERSON.NAME,",
                     "name ( legal: [w::DB] PERSON.NAME ),"),
+            // refused since 2026-12-19, in upstream's words (the model's error, on every edition)
             new Probe("s8_duplicate_enum_mapping_id", "two enumeration mappings with one id",
-                    true, null,
+                    true, "Duplicated enumeration mappings found with ID 'KM' in mapping 'w::M'",
                     "  w::Kind: EnumerationMapping KM { A: 'a', B: 'b' }",
                     "  w::Kind: EnumerationMapping KM { A: 'a', B: 'b' }\n"
                         + "  w::Kind: EnumerationMapping KM { A: 'x', B: 'y' }"),
@@ -846,17 +851,13 @@ class MappingCheckedAsPureTest {
      *  probe leaves this list when lite refuses it. */
     static final Set<String> LOOSER_THAN_PURE = Set.of(
             "r2_chain_wrong_target",
-            "r5_enum_mapping_mixed_sources",
             "r7_target_set_wrong_class",
             "a2_association_not_connected",
             "a3_association_unknown_set",
-            "a4_association_unknown_property",
             "a5_association_and_class_both",
             "a6_association_to_column",
             "a7_association_wrong_target_table",
-            "s4_no_root_two_sets",
             "s6_main_table_with_extends",
-            "s8_duplicate_enum_mapping_id",
             // found by the second audit of PR #336: the join rule on a property routed to a named set, and an
             // embedded mapping's written id in the count of a property's mappings
             "k1_routed_join_not_from_table",

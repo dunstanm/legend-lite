@@ -1062,13 +1062,19 @@ public final class NameResolver {
                 md.associationMappings(), scope);
         List<EnumerationMapping> enumMappings = resolveEnumerationMappings(
                 md.enumerationMappings(), scope);
+        // the heads of the sets as written: each one's class resolves as a kept set's does
+        List<LegacyMappingDefinition.WrittenSet> written = resolveList(md.writtenSets(), (w, sc) -> {
+            String className = resolveName(w.className(), sc);
+            return className.equals(w.className()) ? w
+                    : new LegacyMappingDefinition.WrittenSet(className, w.setId(), w.root());
+        }, scope);
         if (includes == md.includes() && classMappings == md.classMappings()
                 && assocMappings == md.associationMappings()
-                && enumMappings == md.enumerationMappings()) {
+                && enumMappings == md.enumerationMappings() && written == md.writtenSets()) {
             return md;
         }
         return new LegacyMappingDefinition(md.qualifiedName(), includes, classMappings,
-                assocMappings, enumMappings);
+                assocMappings, enumMappings, written);
     }
 
     /**

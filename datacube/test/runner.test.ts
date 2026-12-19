@@ -3,17 +3,18 @@ import { describe, it } from 'node:test';
 
 import { CubeController, type Planner } from '../src/cube.ts';
 import type { Plan, PlanColumn } from '../../engine-client/src/relation-type.ts';
-import { PlanThenRun, RemoteRun, lensed, rebased } from '../src/runner.ts';
+import { PlanThenRun, RemoteRun, lensed, letBased, rebased } from '../src/runner.ts';
+import { LegendEngineExecutor } from '../../engine-client/src/engine-remote.ts';
 import type { ResultWindow, WindowedResult } from '../../engine-client/src/engine.ts';
 import type { ResultTable } from '../../engine-client/src/result.ts';
 import type { CubeSnapshot } from '../src/snapshot.ts';
 import { TreeState } from '../src/tree.ts';
 import type { RemoteExecutor, RemoteResult } from '../../engine-client/src/remote-executor.ts';
 import { isStale } from '../src/epoch.ts';
-import { TOTAL_ROWS_COLUMN } from '../src/query.ts';
+import { TOTAL_ROWS_COLUMN, levelLambda, sourceWithDerived } from '../src/query.ts';
 import { FakeEngine } from './fake-engine.ts';
 import { fakeParse, fakePrint, limitsOf } from './fake-planner.ts';
-import { fromElement, toJson, type Lambda } from '../../pure-protocol/src/index.ts';
+import { accessor, fromElement, toJson, type Lambda } from '../../pure-protocol/src/index.ts';
 import { variable } from '../../pure-protocol/src/index.ts';
 import { unplanned } from '../../engine-client/test/unplanned.ts';
 import { currentRun, frameKept } from '../../engine-client/src/run-frame.ts';
@@ -186,6 +187,39 @@ describe('the two arrangements', () => {
 
 /** A state to run: the snapshot, no groups open. */
 const at = (snapshot: CubeSnapshot) => ({ snapshot, tree: TreeState.empty() });
+
+// A GRID'S BASE A `let` ON LEGEND-ENGINE'S pure/v1 (phase 5's unit 2: DataCube writes it for every engine, cube.ts):
+// upstream's cube routes take one relation expression, so the client sends the query with its `let` spliced back
+// (pure-v1-planning.ts fromRuntime), as the query would be sent written inline
+describe('a controller on pure/v1: its grid\'s base a `let`, sent as one expression', () => {
+  const snapshot: CubeSnapshot = { ...SNAPSHOT, source: { query: accessor('trades::DB', 'S', 'TRADES') }, rows: ['region'] };
+  const query = levelLambda(snapshot, { level: 1, parent: [] });
+  /** The body `run` sends the server, through the real client (its answer aside: only what is sent is read). */
+  const sent = async (run: (e: LegendEngineExecutor) => Promise<unknown>): Promise<string> => {
+    let body = '';
+    const fetch = (async (_url: string | URL, init?: RequestInit) => {
+      body = String(init?.body);
+      return new Response('{}', { status: 200 });
+    }) as unknown as typeof globalThis.fetch;
+    await run(new LegendEngineExecutor({ baseUrl: 'http://engine.invalid', model: '', runtime: 'trades::RT', fetch }))
+      .catch(() => undefined);
+    return body;
+  };
+
+  it('a level\'s query reaches the server as one statement, the bytes of the same query written inline', async () => {
+    // the grid writes this query with its base a `let`: two statements
+    assert.equal(letBased(query, sourceWithDerived(snapshot).node).body.length, 2);
+    const viaGrid = await sent((e) => new CubeController(new RemoteRun(e)).runQuery(query, snapshot));
+    assert.equal((JSON.parse(viaGrid) as { function: Lambda }).function.body.length, 1);
+    assert.equal(viaGrid, await sent((e) => e.execute(query, 1)));
+  });
+
+  it('a level\'s compile, its base a `let`, asks the server\'s typing of one statement, as of the query written inline', async () => {
+    const viaGrid = await sent((e) => new RemoteRun(e).compile(letBased(query, sourceWithDerived(snapshot).node), snapshot));
+    assert.equal((JSON.parse(viaGrid) as { lambda: Lambda }).lambda.body.length, 1);
+    assert.equal(viaGrid, await sent((e) => e.relationType(query)));
+  });
+});
 
 describe('a controller on a remote engine', () => {
   const remote = () => {

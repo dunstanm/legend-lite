@@ -72,7 +72,11 @@
      enumeration mappings with one id; a target set of another class than the property's; two sets and no root; a main
      table written on a set that extends another. Two more the second audit of PR #336 found (FOLLOW_PURE.md, section
      8): the join rule on a property routed to a named set, and an embedded mapping's written id in the count of a
-     property's mappings. And a Binding's own rules, which legend-engine checks at compile and lite does not
+     property's mappings. *2026-12-19: three of the twelve are closed by PR #372 (an enumeration mapping's mixed
+     source types, two enumeration mappings with one id, two sets and no root: legend-engine's own compile tests
+     name them too, [probes/engine-compile-tests/RESULTS.md](probes/engine-compile-tests/RESULTS.md)), and a
+     fourth by the PR stacked on it (an association mapping naming a property that is not there); ten of the
+     fourteen remain.* And a Binding's own rules, which legend-engine checks at compile and lite does not
      (FOLLOW_PURE.md, section 7): a Binding on a primitive property, and a class its Binding does not include.
 4. **Binding once:** each name resolved once, for the check and the expansion to read, with a refused set's refusal
    landing on the property that uses it, at use. A join written as a property of its class mapping is the case step 2

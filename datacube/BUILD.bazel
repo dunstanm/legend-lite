@@ -617,6 +617,8 @@ _EXTRA_DATA = {
     "cancel-http": ["//engine-client:edge"],
     "engine-remote": ["//engine-client:edge"],
     "engine-remote-http": ["//engine-client:edge"],
+    # a controller over legend-engine's client, its grid's base a `let` spliced back (pure-v1-planning.ts fromRuntime)
+    "runner": ["//engine-client:edge"],
     "planner": ["//engine-client:edge"],
     "planner-http": ["//engine-client:edge"],
     "chart-rules": ["test/fixtures/chart-rules.json"],
@@ -2870,7 +2872,7 @@ browser_test(
 )
 
 # the browser tests' guard bites (tools/browser/pinned-chromium.mjs): a page cannot reach extensions.duckdb.org, under
-# either of Playwright's launches; on every platform, a few seconds
+# each of Playwright's launches; on every platform, a few seconds
 browser_test(
     name = "browser_guard_test",
     data = [":node_modules/playwright"],

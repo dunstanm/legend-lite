@@ -51,6 +51,7 @@ import type { Receipt } from '../../engine-client/src/receipt.ts';
 import {
   PlanThenRun,
   lensed,
+  letBased,
   rebased,
   type QueryLens,
   type QueryRunner,
@@ -398,7 +399,9 @@ export class CubeController {
    */
   get #runner(): QueryRunner {
     const runner = this.#snaps.isSnapped && this.#copy ? this.#copy.runner : this.#liveRunner;
-    return this.#lens ? lensed(runner, this.#lens) : runner;
+    // each query's base a `let` on every engine, written before the page's lens, which rewrites the class it reads
+    return lensed(this.#lens ? lensed(runner, this.#lens) : runner,
+      (query, snapshot) => (snapshot ? letBased(query, sourceWithDerived(snapshot).node) : query));
   }
 
   /**

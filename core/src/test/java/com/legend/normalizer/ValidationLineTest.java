@@ -54,13 +54,13 @@ class ValidationLineTest {
         ModelException strict = assertThrows(ModelException.class,
                 () -> Compiler.compileModel(BAD_PM_NAME));
         assertEquals(LegendCompileException.Phase.MODEL, strict.phase());
-        assertTrue(strict.getMessage().contains("PropertyMapping 'age'"), strict.getMessage());
+        assertTrue(strict.getMessage().contains("Can't find property 'age' in [Person, Any]"), strict.getMessage());
 
         Compiler.BuiltModule module = Compiler.buildModule(Compiler.parseSources(List.of(
                 new Compiler.ModelSource("m.pure", BAD_PM_NAME))).model());
         assertTrue(module.context().findMapping("w::M").isPresent(), "the mapping still loads");
         String poison = module.context().mappingPoison("w::M", "w::Person").orElseThrow();
-        assertTrue(poison.contains("PropertyMapping 'age'"), poison);
+        assertTrue(poison.contains("Can't find property 'age' in [Person, Any]"), poison);
     }
 
     @Test

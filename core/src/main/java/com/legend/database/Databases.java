@@ -50,10 +50,10 @@ public final class Databases {
 
     /** Every database the platform plans for and a HOST executes on, in the declared type's order: the plan is the
      *  platform's, running it the embedding host's (Deephaven: a browser tab's session sends the plan to the server
-     *  itself, docs/DEEPHAVEN_PLAN_2026_10_22.md DH21; that session is a later unit of the Deephaven landing's phase
-     *  2, docs/designs/2026-12-18-deephaven-landing-phase-2.md, so until it lands a Deephaven plan is made and sent by
-     *  nothing). Never among {@link #implemented}: no session of the platform's opens on one (its connector refuses
-     *  by name) and no test backend runs one. */
+     *  itself, docs/DEEPHAVEN_PLAN_2026_10_22.md DH21; that session is engine-client's {@code deephaven.ts}, landed by
+     *  unit 4 of the Deephaven landing's phase 2, #348, docs/designs/2026-12-18-deephaven-landing-phase-2.md). Never
+     *  among {@link #implemented}: no session of the platform's opens on one (its connector refuses by name) and no
+     *  test backend runs one. */
     public static java.util.List<DatabaseType> hostExecuted() {
         return executedBy(Runs.HOST);
     }
@@ -87,8 +87,8 @@ public final class Databases {
             case DB2, MemSQL, Sybase, SybaseIQ, Composite, SqlServer, Hive, Presto, Redshift, Spanner, Athena, Oracle,
                  Aurora -> Runs.NONE;
             // a host sends a Deephaven plan to the server itself, by design a browser tab's session
-            // (docs/DEEPHAVEN_PLAN_2026_10_22.md DH21; a later unit of the landing); no server-side session of lite's
-            // does
+            // (docs/DEEPHAVEN_PLAN_2026_10_22.md DH21; engine-client's deephaven.ts, since phase 2's unit 4, #348); no
+            // server-side session of lite's does
             case Deephaven -> Runs.HOST;
             // a topic store's brokers, a drop location, a simulated source: no query ever runs there (an ingest reads
             // its rows from them; the desk roadmap's B2, docs/DEPLOYMENT_DESIGN_2026_11_14.md §8, §9, §11)
