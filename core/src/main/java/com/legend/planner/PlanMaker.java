@@ -228,7 +228,7 @@ public final class PlanMaker {
                 throw new NotImplementedException("the pull copied into " + table + " is not one statement: a raw"
                         + " grid's report (a keyed result)");
             }
-            return sql(dialect.renderStatement(new SqlDml.CreateTableAs(schema, table, statement)), target, null);
+            return sql(new SqlDml.CreateTableAs(schema, table, statement), dialect, target);
         }
     }
 
@@ -586,8 +586,8 @@ public final class PlanMaker {
         Lowerer lowerer = ProductStatements.lowerer(query, sp, false,
                 withStamps(state.slots(), state.frames()), state.sites());
         SqlQuery grid = lowerer.lower(ProductStatements.seeded(sp.body(), sp.env(), query.context()));
-        ExecutionPlan.Sql stagedSql = sql(state.dialect().renderStatement(new SqlDml.CreateTempTableAs(table, grid,
-                List.of(), true)), state.target(), null);
+        ExecutionPlan.Sql stagedSql = sql(new SqlDml.CreateTempTableAs(table, grid, List.of(), true), state.dialect(),
+                state.target());
         state.add(new ExecutionPlan.Update(stagedSql, null));
         state.stage(table);
         state.let(StagedRows.gridBoundTo(let.name(), gridRead(table, state.dialect()), raw, let.info()));
@@ -626,8 +626,8 @@ public final class PlanMaker {
                 ProductStatements.postProcessed(lowerer.lower(ProductStatements.seeded(sp.body(), sp.env(), ctx)),
                         sp.env()))), st.reads().definitions()));
         TypedSpec rowsRoot = sp.body().get(sp.body().size() - 1);
-        ExecutionPlan.Sql stagedSql = sql(state.dialect().renderStatement(SqlDml.CreateTempTableAs
-                .staged(table, q, StagedRows.columns(rowsRoot.info()))), state.target(), null);
+        ExecutionPlan.Sql stagedSql = sql(SqlDml.CreateTempTableAs.staged(table, q,
+                StagedRows.columns(rowsRoot.info())), state.dialect(), state.target());
         String own = st.reads().ownStamp();
         if (own != null && reads(stagedSql, own)) {
             // a write is sent with no trace comment (the M3 audit's B7c)
@@ -676,8 +676,7 @@ public final class PlanMaker {
         if (st.prepared() instanceof Prepared.StoreWrite w) {
             SqlDml dml = state.read(ProductStatements.storeWrite(query, w, state.slots(),
                     state.sites()));
-            state.add(new ExecutionPlan.Update(sql(dialect.renderStatement(dml), target, null),
-                    last ? ExecutionPlan.COUNT : null));
+            state.add(new ExecutionPlan.Update(sql(dml, dialect, target), last ? ExecutionPlan.COUNT : null));
             if (last) {
                 state.add(count(query, w.write(), dialect, target, state.sites()));
             }
@@ -685,8 +684,7 @@ public final class PlanMaker {
         }
         Staged staged = staged(state, st, false, dialect, target);
         SqlQuery q = staged.statement();
-        state.add(stampedIfRead(new ExecutionPlan.Check(sql(dialect.renderStatement(q), target, q)),
-                st.reads().ownStamp()));
+        state.add(stampedIfRead(new ExecutionPlan.Check(sql(q, dialect, target)), st.reads().ownStamp()));
     }
 
     /**
@@ -912,14 +910,14 @@ public final class PlanMaker {
 
     /** The statement that drops {@code table} where it is ({@code DROP TABLE IF EXISTS}). */
     static ExecutionPlan.Sql dropping(SqlDialect dialect, String table, ExecutionPlan.Target target) {
-        return new ExecutionPlan.Sql(dialect.render(new SqlDdl.DropTable(null, table, NameQuoting.BARE, true)),
-                List.of(), target, null, List.of());
+        return text("a staged table's drop", dialect.render(new SqlDdl.DropTable(null, table, NameQuoting.BARE, true)),
+                target);
     }
 
     /** The statement that makes {@code table} of {@code staged}: a temporary table of the session holding its rows. */
     static ExecutionPlan.Sql staging(SqlDialect dialect, Staged staged, String table, ExecutionPlan.Target target) {
-        return sql(dialect.renderStatement(new SqlDml.CreateTempTableAs(table,
-                Objects.requireNonNull(staged.queries().get(table), table))), target, null);
+        return sql(new SqlDml.CreateTempTableAs(table, Objects.requireNonNull(staged.queries().get(table), table)),
+                dialect, target);
     }
 
     /** {@code q}, each read of a staged relation ({@code tables}' keys) a read of its table. */
@@ -974,8 +972,7 @@ public final class PlanMaker {
         // then a stamp no step bound, an execute(...) run inside a frame let's own query, was refused here)
         SqlDialect dialect = state.dialect();
         for (String table : dialect.dropsStagedTablesWithTheirTransaction() ? List.<String>of() : state.staged()) {
-            steps.add(new PlannedStep.Product(new ExecutionPlan.Update(new ExecutionPlan.Sql(dialect.render(
-                    new SqlDdl.DropTable(null, table, NameQuoting.BARE, true)), List.of(), state.target(), null, List.of()),
+            steps.add(new PlannedStep.Product(new ExecutionPlan.Update(dropping(dialect, table, state.target()),
                     null)));
         }
         return steps;
@@ -1079,17 +1076,35 @@ public final class PlanMaker {
         };
     }
 
-    /** A rendered statement as the plan's, on {@code target}, its raise sites planned ({@link #sites}). (Its unused
-     *  {@code style} parameter went with the edition's E0c, 2026-11-25.) */
-    static ExecutionPlan.Sql sql(RenderedStatement rendered, ExecutionPlan.Target target,
-            @Nullable SqlQuery tree) {
-        return sql(rendered, target, tree, null);
+    /** {@code dml} final for {@code target}: rendered in {@code dialect}, as {@link #sql(SqlQuery, SqlDialect,
+     *  ExecutionPlan.Target)} makes a query's (a store write, a copy, a staged table). */
+    static ExecutionPlan.Sql sql(SqlDml dml, SqlDialect dialect, ExecutionPlan.Target target) {
+        return sql(dialect.renderStatement(dml), dialect, target, null);
     }
 
-    /** {@link #sql(RenderedStatement, ExecutionPlan.Target, SqlQuery)}, the statement sent as {@code request} where
-     *  its database reads a binary protocol ({@link BinaryRequests}); null: it is sent as its text. */
-    private static ExecutionPlan.Sql sql(RenderedStatement rendered, ExecutionPlan.Target target,
-            @Nullable SqlQuery tree, ExecutionPlan.@Nullable Request request) {
+    /** {@code statement}, a text sent as it is written (a person's statement, a table's drop, a host's operation),
+     *  final for {@code target}: {@code what} refused by name where its database is sent requests, whose statement is
+     *  its request and never a text (PR #347's audit, should-fix 1, 2026-12-19: the plan's record refused it as a
+     *  defect). */
+    static ExecutionPlan.Sql text(String what, String statement, ExecutionPlan.Target target) {
+        com.legend.executionplan.DatabaseType type = target.database().type();
+        if (type.sentRequests()) {
+            throw new NotImplementedException(what + " on " + type + ": its server reads table operations as a"
+                    + " request, not text");
+        }
+        return ExecutionPlan.Sql.of(statement, target);
+    }
+
+    /** A rendered statement as the plan's, on {@code target}, its raise sites planned ({@link #sites}), sent as its
+     *  request where its database reads a binary protocol ({@link BinaryRequests}: one road for every statement a
+     *  dialect renders, PR #347's audit, should-fix 1, 2026-12-19), else as its text. (Its unused {@code style}
+     *  parameter went with the edition's E0c, 2026-11-25.) */
+    private static ExecutionPlan.Sql sql(RenderedStatement rendered, SqlDialect dialect, ExecutionPlan.Target target,
+            @Nullable SqlQuery tree) {
+        // the statement stays what the dialect rendered, its raise sites with it; where its database reads a binary
+        // protocol (Deephaven's table operations) it gains its request, the bytes a session sends as they are
+        // (docs/designs/2026-12-17-deephaven-statement-request.md)
+        ExecutionPlan.@Nullable Request request = BinaryRequests.statement(dialect, rendered);
         // each payload a slot binds named by its digest, its text the statement's content (the JSON pass, 2026-11-11:
         // the payload's bytes once in the plan's data, as a load's are), digested once
         Map<String, String> content = new LinkedHashMap<>();
@@ -1307,11 +1322,7 @@ public final class PlanMaker {
      *  dialect decided it, the typed tree kept (the judges' plans take it too, JudgePlans, step 6), its raise sites
      *  planned. */
     public static ExecutionPlan.Sql sql(SqlQuery statement, SqlDialect dialect, ExecutionPlan.Target target) {
-        RenderedStatement rendered = dialect.renderStatement(statement);
-        // the statement stays what the dialect rendered, its raise sites with it; where its database reads a binary
-        // protocol (Deephaven's table operations) it gains its request, the bytes a session sends as they are
-        // (docs/designs/2026-12-17-deephaven-statement-request.md)
-        return sql(rendered, target, statement, BinaryRequests.statement(dialect, rendered));
+        return sql(dialect.renderStatement(statement), dialect, target, statement);
     }
 
     /** A placeholder's binding, as the dialect decided it, in the plan's own terms. */

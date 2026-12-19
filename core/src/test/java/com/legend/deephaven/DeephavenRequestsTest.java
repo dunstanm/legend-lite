@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** A Deephaven statement's request (docs/designs/2026-12-17-deephaven-statement-request.md): what a session sends is
  *  the planner's bytes, only the listed places filled. */
@@ -98,5 +99,53 @@ class DeephavenRequestsTest {
     void aBatchThatIsNotOneIsRefusedByName() {
         assertThrows(IllegalArgumentException.class, () -> DeephavenRequests.of("{\"ops\": []}"));
         assertThrows(IllegalArgumentException.class, () -> DeephavenRequests.of("{\"ops\": [], \"other\": 1}"));
+    }
+
+    // AN OPERATION THE TEXT AND THE REQUEST WOULD SAY DIFFERENTLY (PR #347's audit, should-fix 2, 2026-12-19: its
+    // probe's four cases): refused by name, as the parser refused them until #347, never dropped, written over or
+    // encoded -- the statement's text is its readable form, and its request must be those operations
+
+    /** {@link #BATCH}'s result, the sort. */
+    private static final String SORT = "{\"sort\": {\"sourceId\": {\"batchOffset\": 1}, \"sorts\": [{\"columnName\":"
+            + " \"t0__id\", \"direction\": \"ASCENDING\"}]}}";
+
+    /** {@link #BATCH}'s filter, its second operation. */
+    private static final String FILTER = "{\"unstructuredFilter\": {\"sourceId\": {\"batchOffset\": 0}, \"filters\":"
+            + " [\"t0__desk == `FX`\"]}}";
+
+    /** {@link #BATCH} with {@code from} written as {@code to}, refused by name for {@code why}. */
+    private static void refused(String from, String to, String why) {
+        assertTrue(BATCH.contains(from), from);
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                () -> DeephavenRequests.of(BATCH.replace(from, to)));
+        assertTrue(refused.getMessage().contains(why), refused.getMessage());
+    }
+
+    /** An operation with a second key beside its own: its request was the batch's without it. */
+    @Test
+    void anOperationOfTwoKeysIsRefusedByName() {
+        refused(SORT, SORT.substring(0, SORT.length() - 1)
+                + ", \"head\": {\"sourceId\": {\"batchOffset\": 1}, \"numRows\": 5}}",
+                "a Deephaven operation is one request");
+    }
+
+    /** An operation that names its own result: its request wrote the session's place over it. */
+    @Test
+    void anOperationNamingItsOwnResultIsRefusedByName() {
+        refused("{\"sort\": {\"sourceId\"", "{\"sort\": {\"resultId\": {\"ticket\": \"ZQEAAAA=\"}, \"sourceId\"",
+                "a Deephaven plan names no result of its own: its sender does");
+    }
+
+    /** An operation that reads a later one: its request was encoded as written. */
+    @Test
+    void anOperationReadingALaterOneIsRefusedByName() {
+        refused(FILTER, FILTER.replace("{\"batchOffset\": 0}", "{\"batchOffset\": 2}"),
+                "Deephaven operation 1 reads operation 2, which is not before it");
+    }
+
+    /** An operation that is not an object: until now a ClassCastException. */
+    @Test
+    void anOperationThatIsNotAnObjectIsRefusedByName() {
+        refused(FILTER, "7", "a Deephaven operation is one request, not 7");
     }
 }

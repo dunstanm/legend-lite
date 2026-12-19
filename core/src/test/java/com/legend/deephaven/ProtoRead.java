@@ -21,9 +21,9 @@ import java.util.Map;
  * THE TESTS' DECODER: protobuf's bytes of a Deephaven message read back to its JSON form, by the product's field table
  * ({@link DeephavenMessages}: what the planner writes) and by {@link #SESSION}, the messages a session writes and reads
  * itself. The product writes requests and reads no answer in Java, so this half lives with the tests that check the
- * written bytes (docs/designs/2026-12-18-deephaven-landing-phase-2.md, the user's answer 3: "10 okay", of "the decoder
- * the tests check the bytes with, and the server's answer message move to the tests' side"). A field neither table
- * lists is skipped by its wire type, as every protobuf reader skips a field it does not know.
+ * written bytes (docs/designs/2026-12-18-deephaven-landing-phase-2.md, the user's answer 3: "10 okay", asked "the six
+ * stay removed, and those two move to the tests' side": this decoder and the server's answer message). A field neither
+ * table lists is skipped by its wire type, as every protobuf reader skips a field it does not know.
  */
 final class ProtoRead {
 

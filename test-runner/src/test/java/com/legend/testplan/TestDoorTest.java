@@ -552,4 +552,37 @@ class TestDoorTest {
         assertFalse(com.legend.planner.LoadPlanner.identity(com.legend.executionplan.ExecutionPlan.Load.Cadence.BEFORE_STEP, one.steps()).equals(com.legend.planner.LoadPlanner.identity(com.legend.executionplan.ExecutionPlan.Load.Cadence.BEFORE_STEP, two.steps())),
                 "their keys differ");
     }
+
+    /** {@link #SEEDED} on a Deephaven server, which reads each statement's table operations as its request. */
+    private static final String DEEPHAVEN = SEEDED.replace("type: H2;", "type: Deephaven;")
+            .replace("specification: LocalH2 { testDataSetupCSV: 'default\\nFIRM\\nID,NAME\\n1,Acme\\n'; };",
+                    "specification: Deephaven { host: 'localhost'; port: 8443; useTls: true; };")
+            .replace("auth: DefaultH2;", "auth: PreSharedKey { keyVaultReference: 'deephaven.psk'; };");
+
+    /** A test's effect on a Deephaven runtime is refused by name: its script is one text of statements, and the
+     *  server reads table operations as a request (PR #347's audit, should-fix 1, 2026-12-19: until then the plan's
+     *  record refused the effect's statement as a defect, an IllegalArgumentException). */
+    @Test
+    void aTestsEffectOnDeephavenIsRefusedByName() {
+        assertTrue(DEEPHAVEN.contains("type: Deephaven;") && DEEPHAVEN.contains("specification: Deephaven {")
+                && DEEPHAVEN.contains("auth: PreSharedKey"), DEEPHAVEN);
+        TypedQuery body = Compiler.query(Compiler.compileModel(DEEPHAVEN), CONN
+                + "meta::relational::functions::toDDL::dropAndCreateTableInDb(x::DB, 'FIRM', $c);}");
+        com.legend.sql.DialectCapability refused = assertThrows(com.legend.sql.DialectCapability.class,
+                () -> TestDoor.plan(body, "x::RT", Set.of()));
+        assertTrue(refused.getMessage().contains("a script of statements reached Deephaven: its server reads table"
+                + " operations as a request, not text"), refused.getMessage());
+    }
+
+    /** A frame let's run on a Deephaven runtime is refused by name: the test door stamps the run, and a statement
+     *  sent as its request binds no stamp (PR #347's audit, should-fix 1, 2026-12-19: until then the plan's record
+     *  refused the run's statement as a defect, an IllegalArgumentException). */
+    @Test
+    void aFrameLetsRunOnDeephavenIsRefusedByName() {
+        TypedQuery body = Compiler.query(Compiler.compileModel(DEEPHAVEN), "{| let r = " + RUN + ";\n$r.values;}");
+        NotImplementedException refused = assertThrows(NotImplementedException.class,
+                () -> TestDoor.plan(body, "x::RT", Set.of()));
+        assertTrue(refused.getMessage().contains("an execution's stamp on Deephaven: its statement is sent as its"
+                + " request, which binds no stamp"), refused.getMessage());
+    }
 }
