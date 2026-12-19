@@ -271,6 +271,13 @@ starts passing, so the fix will not go unnoticed.
 
 **Severity: missing platform function in legend-lite — RE-READ 2026-09-16: non-idiomatic corpus authoring, not a user-visible gap.**
 
+**DECLARED 2026-12-19.** lite declares `orElse` (`Pure.OR_ELSE__T_0_1__T_1`, its one rule the `coalesce` it is
+upstream; `OrElseTest`). The re-reading of 2026-09-16 did not hold for models: the projects under `projects/` call it
+in derived properties (the one way to discharge an optional value before arithmetic, below), and a model that called it
+anywhere did not compile on any door. Measured 2026-12-19 on Studio's compile route: the benchmark model built from
+those projects (216 calls) answered HTTP 400 on lite and compiled on legend-engine 4.145.0. The engine's core function
+library as a whole is still undecided, as the paragraph below leaves it.
+
 Measured across the engine checkout: `orElse` is called 121 times in 61 files, almost all
 inside the engine's own implementation code (the SQL binding compiler, the RelationalAI
 translator, the XML/JSON format transformations) — engine-internal Pure. In the engine's

@@ -1631,6 +1631,11 @@ public final class Pure {
     public static final NativeFunctionDefinition COALESCE__T_0_1__T_0_1 = signature("native function meta::pure::functions::flow::coalesce<T>(value:T[0..1], ifEmpty:T[0..1]):T[0..1];");
     public static final NativeFunctionDefinition COALESCE__T_0_1__T_0_1__T_0_1 = signature("native function meta::pure::functions::flow::coalesce<T>(value1:T[0..1], value2:T[0..1], ifEmpty:T[0..1]):T[0..1];");
     public static final NativeFunctionDefinition COALESCE__T_0_1__T_0_1__T_0_1__T_0_1 = signature("native function meta::pure::functions::flow::coalesce<T>(value1:T[0..1], value2:T[0..1], value3:T[0..1], ifEmpty:T[0..1]):T[0..1];");
+    // orElse: legend-engine core/pure/corefunctions/langExtension.pure:25 verbatim (a Pure body there,
+    // `meta::pure::functions::flow::coalesce($maybe, $dflt)`; ONE rule, that coalesce). The engine registers it by
+    // bare name (engine-handlers.tsv). Declared 2026-12-19: a model's derived properties call it, and without it
+    // the model does not compile (docs/UPSTREAM_FINDINGS.md, F7).
+    public static final NativeFunctionDefinition OR_ELSE__T_0_1__T_1 = signature("native function meta::pure::functions::lang::orElse<T>(maybe:T[0..1], dflt:T[1]):T[1];");
     public static final NativeFunctionDefinition COMPARE__T_1__T_1 = signature("native function meta::pure::functions::lang::compare<T>(a:T[1], b:T[1]):meta::pure::metamodel::type::Integer[1];");
     public static final NativeFunctionDefinition CONCATENATE__T_MANY__T_MANY = signature("native function meta::pure::functions::collection::concatenate<T>(set1:T[*], set2:T[*]):T[*];");
     public static final NativeFunctionDefinition CONCATENATE__RELATION_1__RELATION_1 = signature("native function meta::pure::functions::relation::concatenate<T>(rel1:meta::pure::metamodel::relation::Relation<T>[1], rel2:meta::pure::metamodel::relation::Relation<T>[1]):meta::pure::metamodel::relation::Relation<T>[1];");
@@ -3524,6 +3529,7 @@ public final class Pure {
     public static final List<com.legend.model.FunctionId> AT_LANG_LET_FUNCTION = com.legend.model.FunctionId.ofAll(LET_FUNCTION__STRING_1__T_m);
     public static final List<com.legend.model.FunctionId> AT_LANG_MATCH = com.legend.model.FunctionId.ofAll(MATCH__ANY_MANY__FUNCTION_1_MANY, MATCH__ANY_MANY__FUNCTION_1_MANY__P_o);
     public static final List<com.legend.model.FunctionId> AT_LANG_MUTATE_ADD = com.legend.model.FunctionId.ofAll(MUTATE_ADD__T_1__STRING_1__ANY_MANY);
+    public static final List<com.legend.model.FunctionId> AT_LANG_OR_ELSE = com.legend.model.FunctionId.ofAll(OR_ELSE__T_0_1__T_1);
     public static final List<com.legend.model.FunctionId> AT_LANG_SUB_TYPE = com.legend.model.FunctionId.ofAll(SUB_TYPE__ANY_m__T_1);
     public static final List<com.legend.model.FunctionId> AT_LANG_TO_MULTIPLICITY = com.legend.model.FunctionId.ofAll(TO_MULTIPLICITY__T_MANY__ANY_Z);
     public static final List<com.legend.model.FunctionId> AT_LANG_WHEN_SUB_TYPE = com.legend.model.FunctionId.ofAll(WHEN_SUB_TYPE__ANY_1__T_1, WHEN_SUB_TYPE__ANY_01__T_1, WHEN_SUB_TYPE__ANY_MANY__T_1);
