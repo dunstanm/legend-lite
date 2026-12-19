@@ -742,8 +742,8 @@ _WASM_TESTS = [
     # server (2026-10-27; on main 2026-12-18: the tab's context with phase 1 of
     # docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the Deephaven context with phase 3's unit 2)
     "desk-model",
-    # the desk model's topics, as the planner answers them, through lite's own Kafka door (B1; on main 2026-12-18, phase
-    # 4 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md)
+    # the desk model's topics, as the planner answers them, through lite's own Kafka door (B1; on `main` from phase 4's
+    # unit 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md)
     "kafka-door",
 ]
 

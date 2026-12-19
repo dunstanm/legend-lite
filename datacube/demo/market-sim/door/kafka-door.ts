@@ -150,6 +150,8 @@ export class KafkaDoor {
   readonly #logs = new Map<string, TopicLog>();
   #waiters: (() => void)[] = [];
   readonly #server: net.Server;
+  /** The connections the door accepted and has not seen end: a reader keeps its own open, so the door ends them. */
+  readonly #sockets = new Set<net.Socket>();
   #port = 0;
   readonly counts: DoorCounts = { requests: {}, fetched: 0, fetchBytes: 0, refused: 0 };
   /** Where a refusal is said: the console's error stream unless the caller says otherwise. */
@@ -178,10 +180,15 @@ export class KafkaDoor {
     });
   }
 
+  /** Stops listening and ends every connection it accepted: a reader keeps its connection open and keeps fetching on
+   *  it, and the server's close waits for every connection to end (PR #357's first audit, should-fix 2). */
   close(): Promise<void> {
     for (const w of this.#waiters) w();
     this.#waiters = [];
-    return new Promise((resolve) => { this.#server.close(() => { resolve(); }); });
+    const closed = new Promise<void>((resolve) => { this.#server.close(() => { resolve(); }); });
+    for (const s of this.#sockets) s.destroy();
+    this.#sockets.clear();
+    return closed;
   }
 
   /** A record appended to `topic` at `ts` (ms): `key` a compacted topic's (its key columns' values), `value` its JSON. */
@@ -206,6 +213,8 @@ export class KafkaDoor {
   }
 
   #serve(socket: net.Socket): void {
+    this.#sockets.add(socket);
+    socket.on('close', () => { this.#sockets.delete(socket); });
     let pending = Buffer.alloc(0);
     let chain = Promise.resolve();
     socket.on('data', (d: Buffer) => {
