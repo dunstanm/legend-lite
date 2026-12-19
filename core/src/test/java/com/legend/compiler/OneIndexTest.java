@@ -181,11 +181,13 @@ class OneIndexTest {
     @DisplayName("P1-1: a non-root set's recorded reason is readable by its own key, and reaches the user")
     void perSetPoisonIsReadableByItsKey() {
         // audit 2026-09-15 P1-1: the per-set poison was written under a
-        // "class[setId]" string no reader composed. Person has two non-root
-        // sets; set b names a property Person does not declare, so the
-        // validation walls THAT set and the reason must be addressable by
-        // (class, set) — and the class key carries only the multi-set text,
-        // never a masked cause.
+        // "class[setId]" string no reader composed. Person has a root set and
+        // two non-root sets; set b names a property Person does not declare,
+        // so the validation walls THAT set and the reason must be addressable
+        // by (class, set) — and the class key carries only the multi-set text,
+        // never a masked cause. (Until 2026-12-19 the model had the two
+        // non-root sets alone: several sets and no root are the mapping's own
+        // error now, as both upstream compilers refuse them.)
         ModelContext ctx = Compiler.buildModule(Compiler.parseSources(List.of(
                 new Compiler.ModelSource("m.pure", """
                 Class w::Person { name: String[1]; firm: w::Firm[0..1]; }
@@ -198,6 +200,7 @@ class OneIndexTest {
                 )
                 ###Mapping
                 Mapping w::M3 (
+                  *w::Person[r] : Relational { ~mainTable [w::DB] PERSON name: PERSON.NAME }
                   w::Person[a] : Relational { ~mainTable [w::DB] PERSON name: PERSON.NAME }
                   w::Person[b] : Relational { ~mainTable [w::DB] PERSON name: PERSON.NAME, nope: PERSON.NAME }
                 )

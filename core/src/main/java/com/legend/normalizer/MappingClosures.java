@@ -306,6 +306,38 @@ final class MappingClosures {
             }
         }
 
+        /** The first enumeration mapping id taken twice across this mapping's closure (an include's includes
+         * first, then its own; then this mapping's own), or null: the engine's
+         * {@code collectAndValidateEnumerationMappingIds}, as {@link #duplicateIds} is its class mappings' twin. An
+         * enumeration mapping written with no id has its enumeration's path, underscored
+         * ({@link com.legend.model.SetId#of(String, String)}). */
+        @com.legend.base.Nullable String duplicateEnumerationId() {
+            return walkEnumerationIds(fqn, new HashMap<>(), new HashSet<>());
+        }
+
+        private @com.legend.base.Nullable String walkEnumerationIds(String mappingFqn, Map<String, String> owner,
+                Set<String> seen) {
+            if (!seen.add(mappingFqn)) {
+                return null;
+            }
+            LegacyMappingDefinition md = surfaceOf(mappingFqn).orElseThrow(() -> missingMapping(mappingFqn));
+            for (MappingInclude inc : md.includes()) {
+                String dup = walkEnumerationIds(inc.mappingPath(), owner, seen);
+                if (dup != null) {
+                    return dup;
+                }
+            }
+            Set<String> own = new HashSet<>();
+            for (EnumerationMapping em : md.enumerationMappings()) {
+                String id = com.legend.model.SetId.of(em.mappingId(), em.enumName());
+                String prev = owner.putIfAbsent(id, mappingFqn);
+                if (prev != null && !prev.equals(mappingFqn) || !own.add(id)) {
+                    return id;
+                }
+            }
+            return null;
+        }
+
         /** ROOT class mapping per class through the includes: deeper
          * includes first, a nearer mapping overrides; the root is the
          * {@code *} set or the class's sole set in that mapping. */

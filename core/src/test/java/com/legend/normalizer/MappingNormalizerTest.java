@@ -4107,10 +4107,12 @@ class MappingNormalizerTest {
         com.legend.error.ModelException ex = org.junit.jupiter.api.Assertions.assertThrows(
                 com.legend.error.ModelException.class,
                 () -> normalizeViaPipeline(parsed));
-        assertTrue(String.valueOf(ex.getMessage()).contains("model::Person"),
-                () -> "Expected duplicate-mapping error to name the class; got: " + ex.getMessage());
-        assertTrue(ex.getMessage().contains("multiple ClassMappings"),
-                () -> "Expected error to mention 'multiple ClassMappings'; got: " + ex.getMessage());
+        // two roots: upstream's sentence since 2026-12-19 (legend-engine's MappingCompilerExtension), lite's own
+        // words until then ("contains multiple ClassMappings")
+        org.junit.jupiter.api.Assertions.assertEquals(com.legend.error.CompileKind.CLASS_MAPPING_ROOTS, ex.kind(),
+                ex.getMessage());
+        assertTrue(ex.getMessage().contains("Class 'model::Person' is mapped by 2 set implementations and has 2 roots."),
+                ex::getMessage);
     }
 
     /** Two tables of two databases name no main table: legend-pure's and legend-engine's first check is the tables',

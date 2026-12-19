@@ -628,15 +628,19 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
             boolean idsDistinct = e.getValue().stream()
                     .allMatch(cm -> cm instanceof ClassMapping.Union && cm.setId() == null
                             || setIds.add(com.legend.model.SetId.of(cm)));
-            if (roots != 1 || !idsDistinct) {
-                // ZERO roots with distinct set IDs is the UNION shape: the
-                // root lives in an Operation class mapping (a roadmap
-                // family the parser skips). The model must still LOAD —
-                // other classes in it are queryable; fetching THIS class
-                // stays loud at resolution (multi-set wall). Duplicate set
-                // IDs / two roots remain build errors.
-                if (roots == 0 && idsDistinct) {
-                    continue;
+            // two roots, or two sets of one id: the index below cannot hold the mapping, so it is refused here, in
+            // every build. Where the root count is wrong the sentence is upstream's (legend-engine's
+            // MappingCompilerExtension counts the roots before it looks at the ids; legend-pure's MappingValidator;
+            // lite's own words until 2026-12-19). Several sets of distinct ids and NO root load here, and are the
+            // mapping's own error when its record is checked (MappingValidation.run: a module build walls that
+            // mapping alone)
+            if (roots > 1 || !idsDistinct) {
+                if (roots != 1) {
+                    throw new com.legend.error.ModelException(
+                            com.legend.error.LegendCompileException.Phase.NORMALIZE,
+                            com.legend.error.CompileKind.CLASS_MAPPING_ROOTS,
+                            java.util.List.of(e.getKey(), String.valueOf(e.getValue().size()), String.valueOf(roots)),
+                            md.qualifiedName());
                 }
                 throw new com.legend.error.ModelException(
                               com.legend.error.LegendCompileException.Phase.NORMALIZE,
