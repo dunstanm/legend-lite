@@ -1405,6 +1405,18 @@
    ]
   },
   {
+   "key": "deephaven_grids",
+   "lane": "deephaven",
+   "noc": false,
+   "targets": [
+    "//datacube:deephaven_board_test"
+   ],
+   "est_s": null,
+   "waits_for": [
+    "product"
+   ]
+  },
+  {
    "key": "warehouse",
    "lane": "warehouse",
    "noc": false,
@@ -2057,6 +2069,7 @@
    "//wasm:zone_test"
   ],
   "deephaven": [
+   "//datacube:deephaven_board_test",
    "//datacube:deephaven_corpus_test",
    "//datacube:deephaven_desk_test",
    "//datacube:deephaven_door_test",
