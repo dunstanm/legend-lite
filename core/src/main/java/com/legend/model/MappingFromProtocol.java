@@ -189,7 +189,11 @@ public final class MappingFromProtocol {
         }
 
         List<ClassMapping> classMappings = new ArrayList<>();
+        // the head of every class mapping as written, kept below or not: the rules about a mapping's sets read these
+        // (LegacyMappingDefinition.writtenSets, 2026-12-19)
+        List<LegacyMappingDefinition.WrittenSet> written = new ArrayList<>();
         for (Protocol.PClassMapping cm : m.classMappings()) {
+            written.add(writtenSet(cm));
             ClassMapping built = classMapping(cm);
             if (built != null) {
                 classMappings.add(built);
@@ -209,7 +213,29 @@ public final class MappingFromProtocol {
         // in the compiler reads them). `tests` (the LEGACY test block) has no
         // model field at all and never had one; the legacy parser drops it too.
         return new LegacyMappingDefinition(m.qualifiedName(), includes,
-                classMappings, associations, enums);
+                classMappings, associations, enums, written);
+    }
+
+    /** The head of a class mapping as written: its class, its id, its star, whatever its kind. */
+    private static LegacyMappingDefinition.WrittenSet writtenSet(Protocol.PClassMapping cm) {
+        return switch (cm) {
+            case Protocol.PClassMappingRel c -> new LegacyMappingDefinition.WrittenSet(c.className(), c.id(), c.root());
+            case Protocol.PClassMappingPure c -> new LegacyMappingDefinition.WrittenSet(c.className(), c.id(), c.root());
+            case Protocol.PClassMappingOperation c ->
+                    new LegacyMappingDefinition.WrittenSet(c.className(), c.id(), c.root());
+            case Protocol.PClassMappingMergeOperation c ->
+                    new LegacyMappingDefinition.WrittenSet(c.className(), c.id(), c.root());
+            case Protocol.PClassMappingRelation c ->
+                    new LegacyMappingDefinition.WrittenSet(c.className(), c.id(), c.root());
+            case Protocol.PClassMappingAggregationAware c ->
+                    new LegacyMappingDefinition.WrittenSet(c.className(), c.id(), c.root());
+            case Protocol.PClassMappingFunction c ->
+                    new LegacyMappingDefinition.WrittenSet(c.className(), c.id(), c.root());
+            case Protocol.PServiceStoreClassMapping c ->
+                    new LegacyMappingDefinition.WrittenSet(c.className(), c.id(), c.root());
+            case Protocol.PClassMappingMongoDb c ->
+                    new LegacyMappingDefinition.WrittenSet(c.className(), c.id(), c.root());
+        };
     }
 
     // The WIRE discriminators, not the router FQNs: MappingProtocolParser

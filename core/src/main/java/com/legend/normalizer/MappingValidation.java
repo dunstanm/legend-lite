@@ -67,13 +67,58 @@ final class MappingValidation {
         // walls the whole mapping through the pre-pass's own catch, exactly
         // as the engine rejects the mapping.
         MappingClosures.Closure closure = MappingClosures.of(model).closure(md.qualifiedName());
+        // a class the mapping maps by several sets has exactly one root among them, counted over the sets AS
+        // WRITTEN (ModelBuilder.classMappingRoots, the rule's one implementation: the builder asks it too, where
+        // its index cannot hold the mapping). No root at all loaded until 2026-12-19, and the class was refused
+        // only where a query fetched it (legend-engine's own compile tests, testClassMappingsRootsCount)
+        ModelException roots = ModelBuilder.classMappingRoots(md);
+        if (roots != null) {
+            throw roots;
+        }
+        // an enumeration mapping's source values are of one kind: text, whole numbers or another enumeration's values
+        // (legend-engine's MappingValidator.validateEnumerationMappings, run before its ids' checks; legend-pure:
+        // "Only one source Type is allowed for an Enumeration Mapping"). Both upstream compilers refuse it when they
+        // compile the mapping, used or not; lite let it through until 2026-12-19 (legend-engine's own compile tests,
+        // testEnumerationMappingMixedSourceValueType). legend-engine checks the values written in today's JSON form
+        // alone (its TODO for the older forms); lite's model does not keep which form it read, and refuses any, as
+        // legend-pure does (register row enumeration-mapping-source-types)
+        for (com.legend.model.EnumerationMapping em : md.enumerationMappings()) {
+            Class<?> kind = null;
+            for (com.legend.model.EnumerationMapping.EnumValueMapping value : em.valueMappings()) {
+                for (com.legend.model.EnumerationMapping.SourceValue source : value.sourceValues()) {
+                    if (kind == null) {
+                        kind = source.getClass();
+                    } else if (kind != source.getClass()) {
+                        throw new ModelException(LegendCompileException.Phase.MODEL,
+                                com.legend.error.CompileKind.ENUMERATION_MAPPING_SOURCE_TYPES, List.of(),
+                                md.qualifiedName());
+                    }
+                }
+            }
+        }
+        // no class mapping id is written twice across the mapping and its includes: upstream's rule, over the
+        // sets as written (an id a relational set shares with a ServiceStore set is taken twice; until 2026-12-19
+        // only the sets the model keeps were read)
+        String writtenTwice = closure.duplicateWrittenId();
+        if (writtenTwice != null) {
+            throw ModelBuilder.duplicateClassMappingIds(writtenTwice, md.qualifiedName());
+        }
+        // and the index's own rule, as it was: the sets the model holds, the ones lite adds for a runtime's JSON
+        // connections among them, have distinct ids (two it keeps of one id are written twice, and refused above)
         List<String> dupIds = closure.duplicateIds();
         if (!dupIds.isEmpty()) {
-            throw new ModelException(LegendCompileException.Phase.MODEL,
-                    com.legend.error.CompileKind.DUPLICATE_CLASS_MAPPING_IDS,
-                    // the first id alone, as legend-engine's MappingValidator names it (the BE audit 2's M1)
-                    List.of(dupIds.get(0).substring(0, dupIds.get(0).indexOf(" (")), md.qualifiedName()),
+            // the first id alone, as legend-engine's MappingValidator names it (the BE audit 2's M1)
+            throw ModelBuilder.duplicateClassMappingIds(dupIds.get(0).substring(0, dupIds.get(0).indexOf(" (")),
                     md.qualifiedName());
+        }
+        // the same of the closure's enumeration mappings' ids, after the class mappings' as legend-engine's
+        // validateMappingElementIds checks them (legend-pure: "Duplicate mapping found with id"); let through until
+        // 2026-12-19 (legend-engine's own compile tests, testDuplicatedEnumerationMappingIds)
+        String dupEnumerationId = closure.duplicateEnumerationId();
+        if (dupEnumerationId != null) {
+            throw new ModelException(LegendCompileException.Phase.MODEL,
+                    com.legend.error.CompileKind.DUPLICATE_ENUMERATION_MAPPING_IDS,
+                    List.of(dupEnumerationId, md.qualifiedName()), md.qualifiedName());
         }
         // an enumeration mapping names an enumeration that is declared: by the model (or a library it is compiled
         // over, indexed before phase E), by the boot layer's prelude (its enumerations join the index only at the E-to-F

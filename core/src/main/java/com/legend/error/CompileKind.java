@@ -67,6 +67,23 @@ public enum CompileKind implements ErrorCode {
     /** A mapping that lists one include twice: the include as written, the mapping (J10 of the edge audit, 2026-11-17;
      *  legend-engine's MappingCompilerExtension). */
     DUPLICATE_MAPPING_INCLUDE("Duplicated mapping include '%1$s' in mapping '%2$s'", Raised.COMPILING),
+    /** An enumeration mapping id two enumeration mappings of a mapping's include closure share: the first such id,
+     *  the mapping (legend-engine's MappingValidator.validateMappingElementIds, MappingValidator.java:255 at the pin;
+     *  legend-pure refuses it too, "Duplicate mapping found with id"; 2026-12-19, the engine's own compile tests). */
+    DUPLICATE_ENUMERATION_MAPPING_IDS("Duplicated enumeration mappings found with ID '%1$s' in mapping '%2$s'",
+            Raised.COMPILING),
+    /** An enumeration mapping whose source values are of more than one kind (text, whole numbers, another
+     *  enumeration's values): the enumeration mapping's id, the mapping (legend-engine's
+     *  MappingValidator.validateEnumerationMappings, MappingValidator.java:157 at the pin; legend-pure refuses it too,
+     *  "Only one source Type is allowed for an Enumeration Mapping"; 2026-12-19). */
+    ENUMERATION_MAPPING_SOURCE_TYPES("Only one type of source value (integer, string or an enum) is allowed for"
+            + " enumeration mapping", Raised.COMPILING),
+    /** A class a mapping maps by several sets of which not exactly one is the root: the class, how many sets, how many
+     *  roots (legend-engine's MappingCompilerExtension, MappingCompilerExtension.java:162 at the pin; legend-pure
+     *  refuses it too, in nearly the same words; 2026-12-19: until then two sets and no root loaded). */
+    CLASS_MAPPING_ROOTS("Class '%1$s' is mapped by %2$s set implementations and has %3$s roots. There should be"
+            + " exactly one root set implementation for the class, and it should be marked with a '*'",
+            Raised.COMPILING),
     /** A store the text names that the model does not have (J10 of the edge audit, 2026-11-17; legend-engine's
      *  PureModel.getStore, PureModel.java:1241 at the pin; the BE audit 2's S8, 2026-11-21, corrected the citation). */
     MISSING_STORE("The store '%1$s' can't be found.", Raised.COMPILING),
