@@ -26,36 +26,44 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  */
 class OrElseTest extends AbstractDatabaseTest {
 
-    /** F7's model: a derived property over two optional values, each discharged by {@code orElse}. Its runtime binds
-     *  the lane's connection ({@link #getConnectionDefinition()}). */
-    private static final String TRADE_MODEL = """
+    /** F7's model: a derived property over two optional values, each discharged by {@code orElse}. */
+    private static final String TRADE = """
             Class demo::Trade
             {
-              id: Integer[1];
               commission: Float[0..1];
               fees: Float[0..1];
               netCost() { $this.commission->orElse(0.0) + $this.fees->orElse(0.0) } : Float[1];
             }
-            ###Relational
-            Database demo::DB ( Table T_TRADE (ID INTEGER PRIMARY KEY, COMMISSION FLOAT, FEES FLOAT) )
+            """;
+
+    /** A class over the shared fixture's person table ({@link #PERSON_DATABASE}), whose derived property discharges
+     *  an optional property mapped to a nullable column. Its runtime binds the lane's connection
+     *  ({@link #getConnectionDefinition()}). */
+    private static final String MEMBER = """
+            ###Pure
+            Class demo::Member
+            {
+              name: String[1];
+              primaryAddressId: Integer[0..1];
+              addressIdOrZero() { $this.primaryAddressId->orElse(0) } : Integer[1];
+            }
             ###Mapping
-            Mapping demo::M
+            Mapping demo::MemberMapping
             (
-              *demo::Trade: Relational
+              *demo::Member: Relational
               {
-                ~mainTable [demo::DB] T_TRADE
-                id: [demo::DB] T_TRADE.ID,
-                commission: [demo::DB] T_TRADE.COMMISSION,
-                fees: [demo::DB] T_TRADE.FEES
+                ~mainTable [store::PersonDatabase] T_PERSON
+                name: [store::PersonDatabase] T_PERSON.FIRST_NAME,
+                primaryAddressId: [store::PersonDatabase] T_PERSON.PRIMARY_ADDR_ID
               }
             )
             ###Runtime
-            Runtime demo::RT { mappings: [demo::M]; connections: [ demo::DB: [ c0: store::TestConnection ] ]; }
+            Runtime demo::MemberRuntime
+            {
+              mappings: [demo::MemberMapping];
+              connections: [ store::PersonDatabase: [ c0: store::TestConnection ] ];
+            }
             """;
-
-    private String tradeModel() {
-        return TRADE_MODEL + getConnectionDefinition();
-    }
 
     @BeforeEach
     void setUp() {
@@ -104,21 +112,30 @@ class OrElseTest extends AbstractDatabaseTest {
     @Test
     @DisplayName("a model whose derived property calls orElse compiles: the check of every body finds no failure")
     void aDerivedPropertyThatCallsItCompiles() {
-        assertEquals(List.of(), Compiler.compileFailures(tradeModel(), Edition.LITE).stream()
+        assertEquals(List.of(), Compiler.compileFailures(TRADE, Edition.LITE).stream()
                 .map(RuntimeException::getMessage).toList());
     }
 
     @Test
-    @DisplayName("a derived property over nullable columns: each empty value reads as its default, row by row")
-    void aDerivedPropertyReadsEachEmptyValueAsItsDefault() {
-        try (Fixture st = Fixture.on(connection)) {
-            st.execute("CREATE TABLE T_TRADE (ID INTEGER PRIMARY KEY, COMMISSION DOUBLE, FEES DOUBLE)");
-            st.execute("INSERT INTO T_TRADE VALUES (1, 1.5, 0.25), (2, NULL, 0.5), (3, NULL, NULL)");
-        }
-        var result = Lean.run(tradeModel(),
-                "|demo::Trade.all()->project(~[id: t|$t.id, net: t|$t.netCost()])->sort(~id->ascending())",
-                "demo::RT", connection);
+    @DisplayName("over a relation's columns, each empty value reads as its default, row by row")
+    void eachEmptyValueReadsAsItsDefaultRowByRow() {
+        var result = Lean.run(getCompletePureModelWithRuntime(),
+                "|#TDS\n  id:Integer, commission:Float, fees:Float\n  1, 1.5, 0.25\n  2, null, 0.5\n  3, null, null\n#"
+                        + "->extend(~net: r|$r.commission->orElse(0.0) + $r.fees->orElse(0.0))"
+                        + "->select(~[id, net])->sort(~id->ascending())",
+                "test::TestRuntime", connection);
         assertEquals(List.of("1|1.75", "2|0.5", "3|0.0"), result.rows().stream()
                 .map(row -> ((Number) row.get(0)).longValue() + "|" + ((Number) row.get(1)).doubleValue()).toList());
+    }
+
+    @Test
+    @DisplayName("a mapped class's derived property that calls orElse answers a query")
+    void aMappedDerivedPropertyAnswers() {
+        var result = Lean.run(PERSON_DATABASE + "\n" + MEMBER + getConnectionDefinition(),
+                "|demo::Member.all()->project(~[name: m|$m.name, address: m|$m.addressIdOrZero()])"
+                        + "->sort(~name->ascending())",
+                "demo::MemberRuntime", connection);
+        assertEquals(List.of("Bob|4", "Jane|3", "John|1"), result.rows().stream()
+                .map(row -> row.get(0) + "|" + ((Number) row.get(1)).longValue()).toList());
     }
 }

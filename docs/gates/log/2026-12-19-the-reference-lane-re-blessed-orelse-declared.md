@@ -1,4 +1,4 @@
-# 2026-12-19 — the reference lane re-blessed once: `orElse` is the platform's declaration (five counts move by one)
+# 2026-12-19 — the reference lane re-blessed once: `orElse` is the platform's declaration (five counts move by one; two spec ratchets with them)
 
 Branch `claude/orelse-engine-handler`. `//spec:update_reference_lane_test` moved, and every moved number has one
 cause: lite declares `meta::pure::functions::lang::orElse<T>(maybe:T[0..1], dflt:T[1]):T[1]`

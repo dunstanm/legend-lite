@@ -1631,10 +1631,11 @@ public final class Pure {
     public static final NativeFunctionDefinition COALESCE__T_0_1__T_0_1 = signature("native function meta::pure::functions::flow::coalesce<T>(value:T[0..1], ifEmpty:T[0..1]):T[0..1];");
     public static final NativeFunctionDefinition COALESCE__T_0_1__T_0_1__T_0_1 = signature("native function meta::pure::functions::flow::coalesce<T>(value1:T[0..1], value2:T[0..1], ifEmpty:T[0..1]):T[0..1];");
     public static final NativeFunctionDefinition COALESCE__T_0_1__T_0_1__T_0_1__T_0_1 = signature("native function meta::pure::functions::flow::coalesce<T>(value1:T[0..1], value2:T[0..1], value3:T[0..1], ifEmpty:T[0..1]):T[0..1];");
-    // orElse: legend-engine core/pure/corefunctions/langExtension.pure:25 verbatim (a Pure body there,
-    // `meta::pure::functions::flow::coalesce($maybe, $dflt)`; ONE rule, that coalesce). The engine registers it by
-    // bare name (engine-handlers.tsv). Declared 2026-12-19: a model's derived properties call it, and without it
-    // the model does not compile (docs/UPSTREAM_FINDINGS.md, F7).
+    // orElse: legend-engine core/pure/corefunctions/langExtension.pure:25, the signature verbatim (a `function` with
+    // a Pure body there, `meta::pure::functions::flow::coalesce($maybe, $dflt)`; here a declaration with ONE rule,
+    // that coalesce, as isTrue and defaultIfEmpty are). The engine registers it by bare name (engine-handlers.tsv).
+    // Declared 2026-12-19: a model's derived properties call it, and without it the model does not compile
+    // (docs/UPSTREAM_FINDINGS.md, F7). One function of the engine's core library, not the library.
     public static final NativeFunctionDefinition OR_ELSE__T_0_1__T_1 = signature("native function meta::pure::functions::lang::orElse<T>(maybe:T[0..1], dflt:T[1]):T[1];");
     public static final NativeFunctionDefinition COMPARE__T_1__T_1 = signature("native function meta::pure::functions::lang::compare<T>(a:T[1], b:T[1]):meta::pure::metamodel::type::Integer[1];");
     public static final NativeFunctionDefinition CONCATENATE__T_MANY__T_MANY = signature("native function meta::pure::functions::collection::concatenate<T>(set1:T[*], set2:T[*]):T[*];");
