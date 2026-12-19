@@ -108,9 +108,18 @@ export function deephavenAnswer(stream: Uint8Array): Answer {
       const batch = message.header();
       const loader = new Loader(batch, aligned(body));
       const runs = read.runs;
-      chunks.push(read.fields.map((field, c) => loader.column(field, runs.has(c), dictionaries)));
+      const columns = read.fields.map((field, c) => loader.column(field, runs.has(c), dictionaries));
       loader.done();
-      numRows += Number(batch.length);
+      // Arrow's rule: each column of a batch holds the batch's rows
+      const length = Number(batch.length);
+      read.fields.forEach((field, c) => {
+        const held = columns[c]?.length;
+        if (held !== length) {
+          throw new Error(`a Deephaven answer's batch declares ${length} rows, where its column '${field.name}' holds ${held}`);
+        }
+      });
+      chunks.push(columns);
+      numRows += length;
     } else if (type === DICTIONARY_BATCH) {
       if (read === null) throw new Error('a Deephaven answer holds a dictionary before its schema');
       const message = Message.decode(metadata);

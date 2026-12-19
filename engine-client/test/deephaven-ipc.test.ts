@@ -185,4 +185,14 @@ describe("a Deephaven answer's Arrow stream, read by lite's own loader", () => {
     assert.throws(() => deephavenAnswer(new Uint8Array([...split(one)[0], ...split(two)[1]])),
       /a Deephaven answer's batch declares 2 arrays and 4 buffers, where its schema reads 1 and 2/);
   });
+
+  it('a batch whose column holds other than its rows: refused by name, never read as the column or as the batch', () => {
+    // a batch of three rows, then declared as two (RecordBatch.length, its field 0), which the library's writer will
+    // not write
+    const stream = tableToIPC(new Table({ a: vectorFromArray([1, 2, 3], new Int32()) }), 'stream');
+    const { view, field, header } = flatbuffer(split(stream)[1]);
+    assert.equal(view.getBigInt64(field(header, 0), true), 3n, 'the batch as written');
+    view.setBigInt64(field(header, 0), 2n, true);
+    assert.throws(() => deephavenAnswer(stream), /a Deephaven answer's batch declares 2 rows, where its column 'a' holds 3/);
+  });
 });
