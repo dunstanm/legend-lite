@@ -4,12 +4,21 @@
 
 import type { JavaRandom } from './random.ts';
 
+/** The bank's regions, a desk's and a listing's: the Americas, Europe, Asia */
+export type Region = 'AMER' | 'EMEA' | 'APAC';
+
+/** Each listing currency's dollars at the FX desk's opening mids (bank.ts PAIRS: EUR/USD, GBP/USD, USD/JPY) */
+export const DOLLARS: Readonly<Record<string, number>> = { USD: 1, EUR: 1.0850, GBP: 1.2700, JPY: 1 / 151.20 };
+
 /** One name: what it is, and where its price, quote and day stand. */
 export class Name {
   sym = '';
   name = '';
   sector = '';
   kind: 'EQUITY' | 'CRYPTO' = 'EQUITY';
+  /** the currency it is priced in, and the region it is listed in (a coin: the dollar, the Americas) */
+  currency = 'USD';
+  region: Region = 'AMER';
   sectorIx = 0;
   prevClose = 0;
   shares = 0;
@@ -70,8 +79,19 @@ const PREFIXES = ['Apex', 'Blue', 'Cedar', 'Delta', 'Ember', 'Frontier', 'Granit
   'Lumen', 'Meridian', 'North', 'Orion', 'Pioneer', 'Quarry', 'Ridge', 'Summit', 'Tidal', 'Union', 'Vantage',
   'Willow', 'Xeno', 'Yarrow', 'Zenith', 'Atlas', 'Beacon', 'Crest', 'Dawn', 'Echo', 'Falcon', 'Glacier', 'Horizon'];
 
+/** THE LISTINGS: one name in ten listed in Europe (London in pounds and Frankfurt in euros, in turn) and one in ten in
+ *  Tokyo (in yen), each the eighth and ninth of its ten -- never the four largest, on which the options are listed; the
+ *  rest in New York (Nasdaq three in five, the NYSE the others), as before. Its MIC, currency and region. */
+function listing(i: number): readonly [string, string, Region] {
+  if (i % 10 === 8) return Math.floor(i / 10) % 2 === 0 ? ['XLON', 'GBP', 'EMEA'] : ['XETR', 'EUR', 'EMEA'];
+  if (i % 10 === 9) return ['XTKS', 'JPY', 'APAC'];
+  return [i % 5 < 3 ? 'XNAS' : 'XNYS', 'USD', 'AMER'];
+}
+
 /** `count` equities: each a sector by its share, a ticker of its own, ranked by size (the first the largest: a
- *  capitalisation from about 2 trillion down to 1 billion), its weights the market's activity's shares. */
+ *  capitalisation from about 2 trillion down to 1 billion, in dollars), its weights the market's activity's shares; each
+ *  priced in its listing's currency (`listing`: its dollar price at the opening mids, a yen price to a whole yen). The
+ *  draws as they were: a listing abroad draws nothing of its own. */
 export function equities(random: JavaRandom, count: number): Name[] {
   const used = new Set<string>();
   const out: Name[] = [];
@@ -90,9 +110,12 @@ export function equities(random: JavaRandom, count: number): Name[] {
     const name = `${PREFIXES[random.nextInt(PREFIXES.length)]!} ${SECTOR_WORDS[k]![random.nextInt(5)]!}`;
     const vol = 0.012 + 0.025 * Math.min(1, i / count) * Math.exp(random.nextGaussian() * 0.3);
     const beta = Math.max(0.3, 1.0 + random.nextGaussian() * 0.3);
+    const [exchange, currency, region] = listing(i);
+    const local = px / DOLLARS[currency]!;
     const n = new Name({
-      sym, name, sector: SECTORS[k]!, kind: 'EQUITY', sectorIx: k, prevClose: Math.round(px * 100) / 100,
-      shares: Math.round(cap / px), tick: 0.01, vol, beta, weight: Math.pow(i + 1, -0.9),
+      sym, name, sector: SECTORS[k]!, kind: 'EQUITY', sectorIx: k, currency, region,
+      prevClose: currency === 'JPY' ? Math.round(local) : Math.round(local * 100) / 100,
+      shares: Math.round(cap / px), tick: currency === 'JPY' ? 1 : 0.01, vol, beta, weight: Math.pow(i + 1, -0.9),
       spreadBps: 1.0 + 25 * Math.pow(i / count, 1.5), sizeMedian: 300 + 1500 * Math.pow(i + 1, -0.5),
     });
     // the day opens a little away from its prior close
@@ -100,7 +123,7 @@ export function equities(random: JavaRandom, count: number): Name[] {
     n.instrumentId = `INST-${sym}`;
     n.equityId = `EQ-${sym}`;
     n.sectorId = `SEC-${GICS[k]!}`;
-    n.exchange = i % 5 < 3 ? 'XNAS' : 'XNYS';
+    n.exchange = exchange;
     out.push(n);
   }
   const total = out.reduce((s, n) => s + n.weight, 0);

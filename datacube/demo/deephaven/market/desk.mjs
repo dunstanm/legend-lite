@@ -9,7 +9,9 @@
 // //datacube:serve serves -- with its config.json naming that server: the page opens on the trading desk, one saved
 // page of ten tabs, and Open…'s Examples list it first, above the chart pages. Every query is planned in the tab and
 // run on the Deephaven server, ticking. The world's size is the process's own environment (MARKET_NAMES, MARKET_QUOTES,
-// MARKET_TRADES; MARKET_FEED=off for no Coinbase feed). The server's update cycle is 250 ms -- four updates a second, a
+// MARKET_TRADES; MARKET_FEED=off for no Coinbase feed; MARKET_POSITIONS and MARKET_STORM=on, the risk demo's world of
+// 100,000 positions over 2,000 names each re-priced ten times a second: MARKET_NAMES=2000 MARKET_POSITIONS=100000
+// MARKET_STORM=on). The server's update cycle is 250 ms -- four updates a second, a
 // trading screen's pace (the tests' 100 ms ran each tile ten times a second, which kept a 4-core machine's page busy:
 // 2026-10-26) -- or DESK_CYCLE_MS; its heap half the machine's memory, 4g to 16g, or DESK_HEAP (below: a long show
 // needs it);
@@ -54,10 +56,11 @@ function deskPlanner() {
 /** The world's size and pace, from the environment: each optional (the world's own defaults). */
 function worldSettings() {
   const env = process.env;
-  const sized = { names: env.MARKET_NAMES, quotes: env.MARKET_QUOTES, trades: env.MARKET_TRADES };
+  const sized = { names: env.MARKET_NAMES, quotes: env.MARKET_QUOTES, trades: env.MARKET_TRADES, positions: env.MARKET_POSITIONS };
   return {
     ...Object.fromEntries(Object.entries(sized).filter(([, v]) => v !== undefined).map(([k, v]) => [k, Number(v)])),
     ...(env.MARKET_FEED === 'off' ? { feed: 'off' } : {}),
+    ...(env.MARKET_STORM === 'on' ? { storm: true } : {}),
   };
 }
 

@@ -11,7 +11,7 @@ import type { MadeColumn } from '../../../engine-client/src/made-columns.ts';
 import { runfile } from '../../../tools/js/runfiles.mts';
 import { MarketWorld, type MarketSettings } from '../../demo/market-sim/market.ts';
 import { JavaRandom } from '../../demo/market-sim/random.ts';
-import { MARKET_TABLES, type ColumnKind, type MarketTable } from '../../demo/market-sim/tables.ts';
+import { DESK, MARKET_TABLES, type ColumnKind, type MarketTable } from '../../demo/market-sim/tables.ts';
 
 /** A column's values, row by row: text as its strings, every other kind as made. */
 function values(c: MadeColumn, count: number): unknown[] {
@@ -26,6 +26,13 @@ function values(c: MadeColumn, count: number): unknown[] {
     else if ('days' in c) out.push(c.days(i));
     else out.push(c.truths(i));
   }
+  return out;
+}
+
+/** Rows grouped by a key: each key's rows, in the order first seen. */
+function grouped<T>(rows: readonly T[], key: (r: T) => string): Record<string, T[]> {
+  const out: Record<string, T[]> = {};
+  for (const r of rows) (out[key(r)] ??= []).push(r);
   return out;
 }
 
@@ -114,13 +121,13 @@ describe('the market world in the tab', () => {
     const w = await world();
     const { written } = w;
     const count = (t: string): number => written.get(t)?.length ?? 0;
-    assert.equal(count('EXCHANGE'), 2);
-    assert.equal(count('SECTOR'), 12);
+    assert.equal(count('EXCHANGE'), 5, 'New York\'s two, London, Frankfurt and Tokyo');
+    assert.equal(count('SECTOR'), 13, 'the eleven GICS sectors, crypto and FX');
     assert.equal(count('EQUITY'), 40);
-    assert.equal(count('INSTRUMENT'), 40 + 8 + w.world.bank.options.length);
+    assert.equal(count('INSTRUMENT'), 40 + 8 + w.world.bank.options.length + 10, 'every name, coin, listed option and pair');
     assert.equal(w.world.bank.options.length, 4 * 3 * 9 * 2);
-    assert.deepEqual([count('BUSINESS_UNIT'), count('TRADER'), count('DESK'), count('BOOK'), count('COUNTERPARTY')], [1, 18, 6, 10, 20]);
-    assert.equal(count('RISK_LIMIT'), 10, 'a day loss and a gross limit for each desk that holds a position (FX holds none)');
+    assert.deepEqual([count('BUSINESS_UNIT'), count('TRADER'), count('DESK'), count('BOOK'), count('COUNTERPARTY')], [1, 24, 8, 14, 20]);
+    assert.equal(count('RISK_LIMIT'), 16, 'a day loss and a gross limit for each desk, every one holding positions');
     assert.equal(count('FX_RATE'), 10, 'every pair priced at the start');
     // the morning: the session opened two minutes ago, each print in order, numbered by its place
     const tape = written.get('MARKET_TRADE')!;
@@ -130,13 +137,16 @@ describe('the market world in the tab', () => {
       assert.ok((p.PRINT_TIME as number) >= w.world.sessionOpen && (p.PRINT_TIME as number) < w.world.sessionOpen + 120_000);
       if (i > 0) assert.ok((p.PRINT_TIME as number) >= (tape[i - 1]!.PRINT_TIME as number));
     });
-    assert.equal(count('MARKET_QUOTE'), 0, 'a quote is the latest: the morning writes none');
+    // a quote is the latest: the morning writes none of a name's; the opening quotes every pair and listed option
+    const kindOf = new Map((written.get('INSTRUMENT') ?? []).map((i) => [i.INSTRUMENT_ID, i.ASSET_CLASS]));
+    assert.deepEqual(Object.entries(grouped(written.get('MARKET_QUOTE') ?? [], (q) => String(kindOf.get(q.INSTRUMENT_ID))))
+      .map(([k, qs]) => [k, qs.length]).sort(), [['FX', 10], ['OPTION', w.world.bank.options.length]]);
     const morning = tape.length;
     assert.equal(w.world.counts.morningPrints, morning);
 
     await run(w, 20);
     const quotes = written.get('MARKET_QUOTE')!;
-    assert.ok(quotes.length >= 40, 'every equity quoted at the first beat');
+    assert.ok(quotes.length >= 40 + 10 + w.world.bank.options.length, 'every equity quoted at the first beat');
     for (const q of quotes) {
       assert.ok((q.BID as number) < (q.ASK as number), `${String(q.QUOTE_ID)}: bid under ask`);
       assert.equal(q.MID, ((q.BID as number) + (q.ASK as number)) / 2);
@@ -180,6 +190,99 @@ describe('the market world in the tab', () => {
     });
     const categories = new Set(stories.map((s) => s.CATEGORY));
     for (const c of ['Macro', 'Industry', 'Analyst']) assert.ok(categories.has(c), `a minute has ${c} stories`);
+    w.world.close();
+  });
+
+  // THE RISK DEMO'S WORLD, ON THE MARKET'S (phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its third unit): its
+  // DEMO_POSITIONS, DEMO_INSTRUMENTS and DEMO_STORM as the market's `positions`, `names` and `storm`
+  it('`positions` over every book, each what its desk trades; `storm`, every name, pair and option re-quoted ten times a second', async () => {
+    const w = await world({ positions: 1000, storm: true });
+    const positions = w.written.get('POSITION')!;
+    assert.equal(positions.length, 1000);
+    assert.equal(new Set(positions.map((p) => p.POSITION_ID)).size, 1000, 'each position its own id');
+    const books = new Map(w.written.get('BOOK')!.map((b) => [b.BOOK_ID, b]));
+    const desks = new Map(w.world.bank.desks.map((d) => [d.DESK_ID, d]));
+    const instruments = new Map(w.written.get('INSTRUMENT')!.map((i) => [i.INSTRUMENT_ID, i]));
+    const regionOf = new Map(w.world.equities.map((n) => [n.instrumentId, n.region]));
+    const holding = new Set<unknown>();
+    for (const p of positions) {
+      const book = books.get(p.BOOK_ID);
+      assert.ok(book !== undefined, `${String(p.POSITION_ID)}'s book is the bank's`);
+      holding.add(book.DESK_ID);
+      assert.ok((p.QUANTITY as number) > 0, 'held long');
+      const desk = desks.get(book.DESK_ID as string)!;
+      const instrument = instruments.get(p.INSTRUMENT_ID)!;
+      assert.equal(p.CURRENCY, instrument.CURRENCY, 'a position in its instrument\'s currency');
+      const holds = { CRYPTO: 'CRYPTO', EQUITY: 'EQUITY', EQUITY_DERIVATIVES: 'OPTION', FX: 'FX' }[desk.ASSET_CLASS as string];
+      assert.equal(instrument.ASSET_CLASS, holds, `a ${String(desk.ASSET_CLASS)} book holds ${String(holds)}`);
+      if (holds === 'EQUITY') assert.equal(regionOf.get(p.INSTRUMENT_ID as string), desk.REGION, 'an equity desk holds its region\'s names');
+    }
+    assert.deepEqual([...holding].sort(), ['DESK-APAC', 'DESK-CYC', 'DESK-DIG', 'DESK-EMEA', 'DESK-EQD', 'DESK-FX', 'DESK-HCF', 'DESK-TMT'],
+      'every desk holds positions, each in instruments the market quotes');
+    // every name, coin and pair held; of the options, the derivatives books' 71 positions each, both walking the chain from its start
+    assert.equal(new Set(positions.map((p) => p.INSTRUMENT_ID)).size, 40 + 8 + 10 + 71, 'every name, coin and pair held, and 71 options');
+    const opened = w.written.get('MARKET_QUOTE')!.length;
+    assert.equal(opened, 10 + w.world.bank.options.length, 'a quote is the latest: the morning writes none of a name\'s; the opening every pair\'s and option\'s');
+    await run(w, 2);
+    const quoted = new Map<unknown, number>();
+    for (const q of w.written.get('MARKET_QUOTE')!.slice(opened)) quoted.set(q.INSTRUMENT_ID, (quoted.get(q.INSTRUMENT_ID) ?? 0) + 1);
+    const every = [...[...w.world.equities, ...w.world.coins].map((n) => [n.sym, n.instrumentId]),
+      ...w.world.bank.day.pairs.map((p) => [p.pair, p.instrument]), ...w.world.bank.options.map((o) => [o.ticker, o.instrument])];
+    for (const [sym, id] of every) {
+      assert.ok((quoted.get(id) ?? 0) >= 20, `${sym} re-quoted every 100 ms for two seconds: ${quoted.get(id)}`);
+    }
+    w.world.close();
+  });
+
+  // THE RISK DEMO'S PIVOTS, ON THE MARKET'S (phase 5's third unit; the user, 2026-12-19: desks in three regions,
+  // instruments in several currencies, FX and option positions with live quotes)
+  it('desks in three regions; names in four currencies; the FX and derivatives desks holding pairs and options, each quoted', async () => {
+    const w = await world();
+    const desks = w.written.get('DESK')!;
+    assert.deepEqual(Object.fromEntries(Object.entries(grouped(desks, (d) => String(d.REGION))).map(([r, ds]) => [r, ds.map((d) => d.DESK_ID)])), {
+      AMER: ['DESK-TMT', 'DESK-HCF', 'DESK-CYC', 'DESK-DIG', 'DESK-EQD'], EMEA: ['DESK-FX', 'DESK-EMEA'], APAC: ['DESK-APAC'],
+    });
+    const instruments = w.written.get('INSTRUMENT')!;
+    const listed = (kind: string): Record<string, number> => Object.fromEntries(Object.entries(grouped(
+      instruments.filter((i) => i.ASSET_CLASS === kind), (i) => String(i.CURRENCY))).map(([c, is]) => [c, is.length]));
+    assert.deepEqual(listed('EQUITY'), { USD: 32, GBP: 2, EUR: 2, JPY: 4 }, 'one name in ten listed in Europe, one in Tokyo');
+    assert.deepEqual(listed('FX'), { USD: 4, JPY: 3, CHF: 1, CAD: 1, GBP: 1 }, 'each pair in the currency it is quoted in');
+    assert.deepEqual(listed('OPTION'), { USD: w.world.bank.options.length });
+    // a name abroad: its exchange's, its price a local one, its prints there
+    const tokyo = w.world.equities.find((n) => n.currency === 'JPY')!;
+    assert.deepEqual([tokyo.exchange, tokyo.region, tokyo.tick, Number.isInteger(tokyo.prevClose)], ['XTKS', 'APAC', 1, true]);
+    await run(w, 5);
+    const venues = new Set(w.written.get('MARKET_TRADE')!.filter((t) => t.INSTRUMENT_ID === tokyo.instrumentId).map((t) => t.VENUE));
+    assert.ok([...venues].every((v) => v === 'XTKS' || v === 'XOFF') && venues.has('XTKS'), `Tokyo's prints: ${[...venues].join(', ')}`);
+    // every position in its instrument's currency; the FX desk's in the pairs, in millions; the derivatives desk's in options
+    const positions = w.written.get('POSITION')!;
+    const byId = new Map(instruments.map((i) => [i.INSTRUMENT_ID, i]));
+    const bookDesk = new Map(w.written.get('BOOK')!.map((b) => [b.BOOK_ID, b.DESK_ID]));
+    for (const p of positions) assert.equal(p.CURRENCY, byId.get(p.INSTRUMENT_ID)!.CURRENCY, `${String(p.POSITION_ID)}'s currency`);
+    const fx = positions.filter((p) => bookDesk.get(p.BOOK_ID) === 'DESK-FX');
+    assert.equal(fx.length, 10, 'the FX desk holds every pair');
+    assert.ok(fx.every((p) => byId.get(p.INSTRUMENT_ID)!.ASSET_CLASS === 'FX' && (p.QUANTITY as number) % 1e6 === 0));
+    assert.ok(positions.filter((p) => bookDesk.get(p.BOOK_ID) === 'DESK-EQD').every((p) => byId.get(p.INSTRUMENT_ID)!.ASSET_CLASS === 'OPTION'));
+    assert.deepEqual([...new Set(positions.map((p) => p.CURRENCY))].sort(), ['CAD', 'CHF', 'EUR', 'GBP', 'JPY', 'USD']);
+    // the pairs' and the options' quotes: each its instrument's, its bid under its ask; an option's moved with its underlying
+    const quotes = w.written.get('MARKET_QUOTE')!;
+    const pairQuotes = quotes.filter((q) => byId.get(q.INSTRUMENT_ID)!.ASSET_CLASS === 'FX');
+    assert.equal(new Set(pairQuotes.map((q) => q.INSTRUMENT_ID)).size, 10);
+    const optionQuotes = quotes.filter((q) => byId.get(q.INSTRUMENT_ID)!.ASSET_CLASS === 'OPTION');
+    assert.ok(optionQuotes.length > w.world.bank.options.length, `the options re-quoted as their underlyings moved: ${optionQuotes.length}`);
+    for (const q of [...pairQuotes, ...optionQuotes]) assert.ok((q.BID as number) > 0 && (q.BID as number) < (q.ASK as number));
+    w.world.close();
+  });
+
+  it('a change by hand: a desk\'s row, moved to another region, written as the world writes any', async () => {
+    const w = await world();
+    const before = w.written.get('DESK')!.length;
+    const moved = { ...w.world.bank.desks.find((d) => d.DESK_ID === 'DESK-DIG')!, REGION: 'APAC' };
+    await w.world.publish(DESK, [moved]);
+    const after = w.written.get('DESK')!;
+    assert.equal(after.length, before + 1);
+    assert.deepEqual([after.at(-1)!.DESK_ID, after.at(-1)!.REGION], ['DESK-DIG', 'APAC']);
+    assert.equal(w.world.bank.desks.find((d) => d.DESK_ID === 'DESK-DIG')!.REGION, 'AMER', 'the bank\'s own row as it was');
     w.world.close();
   });
 

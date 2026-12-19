@@ -113,15 +113,31 @@ function market::options::theta(call: Boolean[1], s: Float[1], k: Float[1], t: F
       |market::options::cdf(market::options::d2($s, $k, $t, $v, $r)) - 1.0))) / 365.0
 }
 
+// ---------------------------------------------------------------- the dollar
+
+// EACH CURRENCY'S DOLLARS NOW (the risk demo's fx table, live): from the FX desk's rates against the dollar -- a pair
+// quoted XXX/USD its base's dollars, one quoted USD/XXX its quote currency's (the rate's inverse). The dollar has none of
+// its own: a view converting an amount joins it by the amount's currency and takes the dollar's as one.
+function market::screens::usdRates(): Relation<(fxccy:String[1], usd:Float[1])>[1]
+{
+  marketdata::FxRate.all()
+    ->filter(x|$x.currencyPair->startsWith('USD/') || $x.currencyPair->endsWith('/USD'))
+    ->project(~[fxccy:x|if($x.currencyPair->startsWith('USD/'), |$x.currencyPair->substring(4, 7),
+        |$x.currencyPair->substring(0, 3)),
+      usd:x|if($x.currencyPair->startsWith('USD/'), |1.0 / $x.midRate, |$x.midRate)])
+}
+
 // ---------------------------------------------------------------- the market (K4, K8, K14, K15)
 
-// Every name's quote now: its top of book and its day so far, against its prior close.
+// Every name's quote now (a stock's, a coin's: the pairs' quotes are the FX desk's, the listed options' the chain's):
+// its top of book and its day so far, against its prior close.
 function market::screens::watchlist(): Relation<(ticker:String[1], name:String[1], kind:String[1], sector:String[1],
   last:Float[0..1], bid:Float[1], ask:Float[1], bidSize:Float[0..1], askSize:Float[0..1], open:Float[0..1],
   high:Float[0..1], low:Float[0..1], prevClose:Float[0..1], volume:Float[0..1], at:DateTime[1], chg:Float[1],
   chgPct:Float[1], spreadBps:Float[1])>[1]
 {
   marketdata::MarketQuote.all()
+    ->filter(x|$x.instrument.assetClass->in(['EQUITY', 'CRYPTO']))
     ->project(~[ticker:x|$x.instrument.ticker, name:x|$x.instrument.name, kind:x|$x.instrument.assetClass,
       sector:x|$x.instrument.sector.name, last:x|$x.last, bid:x|$x.bid, ask:x|$x.ask, bidSize:x|$x.bidSize,
       askSize:x|$x.askSize, open:x|$x.openPrice, high:x|$x.highPrice, low:x|$x.lowPrice, prevClose:x|$x.closePrice,
@@ -162,13 +178,18 @@ function market::screens::stock(alpha: Float[1]): Relation<(seq:Integer[1], tick
     ->extend(over(~ticker, ~seq->ascending(), rows(unbounded(), 0)), ~[ema:{p,w,r|$r.price}:y|$y->ema($alpha)])
 }
 
-// The market's `n` largest names, by their capitalisation at the prior close, the largest first.
+// The market's `n` largest names, by their capitalisation at the prior close in dollars (a name listed abroad at the
+// desk's rate now), the largest first (two alike by their tickers).
 function market::screens::largestNames(n: Integer[1]): Relation<(t:String[1])>[1]
 {
-  products::Equity.all()->project(~[t:x|$x.ticker, cap:x|$x.marketCap])->sort(~cap->descending())->limit($n)->select(~[t])
+  products::Equity.all()->project(~[t:x|$x.ticker, cap:x|$x.marketCap, ccy:x|$x.instrument.currency])
+    ->join(market::screens::usdRates(), meta::pure::functions::relation::JoinKind.LEFT, {e, f|$e.ccy == $f.fxccy})
+    ->extend(~[usdCap:x|$x.cap * if($x.ccy == 'USD', |1.0, |$x.usd)])
+    ->sort([~usdCap->descending(), ~t->ascending()])->limit($n)->select(~[t])
 }
 
-// The market map (K8): each equity's capitalisation now, its change on the day and its turnover, by sector.
+// The market map (K8): each equity's capitalisation now, its change on the day and its turnover, by sector -- its
+// capitalisation and turnover in dollars (a name listed abroad at the desk's rate now), its prices its own.
 function market::screens::marketMap(): Relation<(sector:String[1], ticker:String[1], name:String[1],
   shares:Float[0..1], last:Float[0..1], prevClose:Float[0..1], volume:Float[0..1], cap:Float[1], chgPct:Float[1],
   turnover:Float[1], up:Integer[1], down:Integer[1])>[1]
@@ -176,10 +197,14 @@ function market::screens::marketMap(): Relation<(sector:String[1], ticker:String
   marketdata::MarketQuote.all()
     ->filter(x|$x.instrument.assetClass == 'EQUITY')
     ->project(~[sector:x|$x.instrument.sector.name, ticker:x|$x.instrument.ticker, name:x|$x.instrument.name,
-      shares:x|$x.instrument.equity.sharesOutstanding, last:x|$x.last, prevClose:x|$x.closePrice, volume:x|$x.volume])
-    ->extend(~[cap:x|$x.shares->toOne() * $x.last->toOne(), chgPct:x|($x.last->toOne() / $x.prevClose->toOne()) - 1.0,
-      turnover:x|$x.volume->toOne() * $x.last->toOne()])
+      shares:x|$x.instrument.equity.sharesOutstanding, last:x|$x.last, prevClose:x|$x.closePrice, volume:x|$x.volume,
+      ccy:x|$x.instrument.currency])
+    ->join(market::screens::usdRates(), meta::pure::functions::relation::JoinKind.LEFT, {q, f|$q.ccy == $f.fxccy})
+    ->extend(~[fx:x|if($x.ccy == 'USD', |1.0, |$x.usd)])
+    ->extend(~[cap:x|$x.shares->toOne() * $x.last->toOne() * $x.fx, chgPct:x|($x.last->toOne() / $x.prevClose->toOne()) - 1.0,
+      turnover:x|$x.volume->toOne() * $x.last->toOne() * $x.fx])
     ->extend(~[up:x|if($x.chgPct > 0.0, |1, |0), down:x|if($x.chgPct < 0.0, |1, |0)])
+    ->select(~[sector, ticker, name, shares, last, prevClose, volume, cap, chgPct, turnover, up, down])
 }
 
 // THE NEWSWIRE (K15): every story -- its time, headline, body, source, category, weight (FLASH, STORY, BRIEF), tone (the
@@ -195,10 +220,11 @@ function market::screens::news(): Relation<(id:String[1], at:DateTime[1], headli
       ticker:x|$x.instrument.ticker, sector:x|$x.sector.name])
 }
 
-// THE ORDER FLOW: every print, its name, sector, venue and time, its notional, and who crossed the spread -- bought (the
-// buyer took the offer), sold (the seller hit the bid), neither (off the exchange) -- and the net of the two; and whether
-// it was a block: an equity's print of `blockShares` or more, or any print of `blockNotional` or more. A bunched print
-// (condition B: the tape's aggregate of several trades) is never a block.
+// THE ORDER FLOW: every print, its name, sector, venue and time, its notional in dollars (a name listed abroad at the
+// desk's rate now), and who crossed the spread -- bought (the buyer took the offer), sold (the seller hit the bid),
+// neither (off the exchange) -- and the net of the two; and whether it was a block: an equity's print of `blockShares`
+// or more, or any print of `blockNotional` dollars or more. A bunched print (condition B: the tape's aggregate of several
+// trades) is never a block.
 function market::screens::flow(blockShares: Float[1], blockNotional: Float[1]): Relation<(seq:Integer[1],
   ticker:String[1], sector:String[1], kind:String[1], at:DateTime[1], price:Float[1], size:Float[1],
   side:String[0..1], venue:String[1], condition:String[0..1], notional:Float[1], bought:Float[1], sold:Float[1],
@@ -207,12 +233,14 @@ function market::screens::flow(blockShares: Float[1], blockNotional: Float[1]): 
   marketdata::MarketTrade.all()
     ->project(~[seq:x|$x.sequenceNumber, ticker:x|$x.instrument.ticker, sector:x|$x.instrument.sector.name,
       kind:x|$x.instrument.assetClass, at:x|$x.printTime, price:x|$x.price, size:x|$x.quantity, side:x|$x.aggressorSide,
-      venue:x|$x.venue, condition:x|$x.tradeCondition])
-    ->extend(~[notional:x|$x.price * $x.size])
+      venue:x|$x.venue, condition:x|$x.tradeCondition, ccy:x|$x.instrument.currency])
+    ->join(market::screens::usdRates(), meta::pure::functions::relation::JoinKind.LEFT, {t, f|$t.ccy == $f.fxccy})
+    ->extend(~[notional:x|($x.price * $x.size) * if($x.ccy == 'USD', |1.0, |$x.usd)])
     ->extend(~[bought:x|if($x.side == 'B', |$x.notional, |0.0), sold:x|if($x.side == 'S', |$x.notional, |0.0),
       block:x|if(((($x.kind == 'EQUITY') && ($x.size >= $blockShares)) || ($x.notional >= $blockNotional))
         && !($x.condition == 'B'), |1, |0)])
     ->extend(~[net:x|$x.bought - $x.sold])
+    ->select(~[seq, ticker, sector, kind, at, price, size, side, venue, condition, notional, bought, sold, block, net])
 }
 
 // The blocks of the order flow.
@@ -226,20 +254,40 @@ function market::screens::blocks(blockShares: Float[1], blockNotional: Float[1])
 
 // ---------------------------------------------------------------- K9: P&L and limits
 
-// Every cash position (a stock's, a coin's) marked to its live mid: its day's P&L against the prior close, its value,
-// its gross and its P&L against its cost.
+// THE BANK'S POSITIONS BY REGION AND CURRENCY (the risk demo's source, on the market's tables): every position -- a
+// stock's, a coin's, a currency pair's, a listed option's -- with its desk, the desk's region, its book, its name's kind,
+// sector and currency, marked to its quote's live mid (an option's position in contracts of its contract size's shares,
+// any other's in units: a name the store also lists as an option's instrument is still counted by its kind) and valued in
+// dollars at the FX desk's rates now (usdRates; the dollar's own, one): its value, its day's P&L against the prior
+// close, its gross and its P&L against its cost.
+function market::screens::riskPositions(): Relation<(desk:String[1], region:String[1], book:String[1], kind:String[1],
+  ticker:String[1], sector:String[1], ccy:String[1], inst:String[1], qty:Float[1], cost:Float[1], size:Integer[0..1],
+  qinst:String[1], mid:Float[1], close:Float[0..1], fxccy:String[1], usd:Float[1], units:Float[1], fx:Float[1],
+  mv:Float[1], dayPnl:Float[1], gross:Float[1], sinceCost:Float[1])>[1]
+{
+  positions::Position.all()
+    ->project(~[desk:x|$x.book.desk.name, region:x|$x.book.desk.region, book:x|$x.book.name,
+      kind:x|$x.instrument.assetClass, ticker:x|$x.instrument.ticker, sector:x|$x.instrument.sector.name,
+      ccy:x|$x.instrument.currency, inst:x|$x.instrument.instrumentId, qty:x|$x.quantity, cost:x|$x.averageCost,
+      size:x|$x.instrument.listedOption.contractSize])
+    ->join(marketdata::MarketQuote.all()->project(~[qinst:x|$x.instrument.instrumentId, mid:x|$x.mid, close:x|$x.closePrice]),
+      meta::pure::functions::relation::JoinKind.INNER, {p, q|$p.inst == $q.qinst})
+    ->join(market::screens::usdRates(), meta::pure::functions::relation::JoinKind.LEFT, {p, f|$p.ccy == $f.fxccy})
+    ->extend(~[units:x|if(($x.kind == 'OPTION') && !$x.size->isEmpty(), |$x.size->toOne()->toFloat(), |1.0),
+      fx:x|if($x.ccy == 'USD', |1.0, |$x.usd)])
+    ->extend(~[mv:x|(($x.qty * $x.units) * $x.mid) * $x.fx, dayPnl:x|(($x.qty * $x.units) * ($x.mid - $x.close->toOne())) * $x.fx,
+      gross:x|abs((($x.qty * $x.units) * $x.mid) * $x.fx), sinceCost:x|(($x.qty * $x.units) * ($x.mid - $x.cost)) * $x.fx])
+}
+
+// Every cash position (a stock's, a coin's, a currency pair's) marked to its live mid, in dollars: its day's P&L against
+// the prior close, its value, its gross and its P&L against its cost.
 function market::screens::positionsLive(): Relation<(desk:String[1], book:String[1], ticker:String[1],
   sector:String[1], inst:String[1], qty:Float[1], cost:Float[1], qinst:String[1], mid:Float[1], close:Float[0..1],
   mv:Float[1], dayPnl:Float[1], gross:Float[1], sinceCost:Float[1])>[1]
 {
-  positions::Position.all()
-    ->filter(x|$x.instrument.assetClass != 'OPTION')
-    ->project(~[desk:x|$x.book.desk.name, book:x|$x.book.name, ticker:x|$x.instrument.ticker,
-      sector:x|$x.instrument.sector.name, inst:x|$x.instrument.instrumentId, qty:x|$x.quantity, cost:x|$x.averageCost])
-    ->join(marketdata::MarketQuote.all()->project(~[qinst:x|$x.instrument.instrumentId, mid:x|$x.mid, close:x|$x.closePrice]),
-      meta::pure::functions::relation::JoinKind.INNER, {p, q|$p.inst == $q.qinst})
-    ->extend(~[mv:x|$x.qty * $x.mid, dayPnl:x|$x.qty * ($x.mid - $x.close->toOne()), gross:x|abs($x.qty * $x.mid),
-      sinceCost:x|$x.qty * ($x.mid - $x.cost)])
+  market::screens::riskPositions()
+    ->filter(x|$x.kind != 'OPTION')
+    ->select(~[desk, book, ticker, sector, inst, qty, cost, qinst, mid, close, mv, dayPnl, gross, sinceCost])
 }
 
 // Each desk's day loss limit, by its desk's name.

@@ -63,7 +63,11 @@ const BRIEF_MOVES_A_NAME_A_DAY = 2;
 
 /** a move's size as a headline writes it */
 const pct = (r: number): string => `${fixed(Math.abs(Math.expm1(r) * 100), 1)}%`;
-const price = (n: Name): string => `$${grouped(n.mid, n.mid >= 10 ? 2 : 4)}`;
+/** a currency's sign on the wire: a name's price is in its listing's currency */
+const SIGN: Readonly<Record<string, string>> = { USD: '$', EUR: '€', GBP: '£', JPY: '¥' };
+const price = (n: Name): string => `${SIGN[n.currency]!}${grouped(n.mid, n.tick >= 1 ? 0 : n.mid >= 10 ? 2 : 4)}`;
+/** a name's story's region: its listing's (the wire calls the Americas by name) */
+const regionOf = (n: Name): string => (n.region === 'AMER' ? 'Americas' : n.region);
 /** the wire's score of a move: its share of `scale`, to a twentieth, within -1 and 1 */
 const score = (r: number, scale: number): number => Math.round(Math.max(-1, Math.min(1, r / scale)) * 20) / 20;
 
@@ -99,7 +103,7 @@ export class Newsroom implements Wire {
   }
 
   target(n: Name, up: boolean): string {
-    return `$${fixed(n.mid * (up ? 1.12 + 0.2 * this.random.nextDouble() : 0.88 - 0.15 * this.random.nextDouble()), 0)}`;
+    return `${SIGN[n.currency]!}${fixed(n.mid * (up ? 1.12 + 0.2 * this.random.nextDouble() : 0.88 - 0.15 * this.random.nextDouble()), 0)}`;
   }
 
   /** A story at `at` (ms), kept in time order (two in one instant a millisecond apart, so its id is its place). */
@@ -211,7 +215,7 @@ export class Newsroom implements Wire {
     if (Math.abs(r) < 0.005) {
       const b = this.pick(BROKERS);
       this.story(at, `${b} ${up ? 'raises' : 'cuts'} ${n.name} price target to ${this.target(n, up)}`,
-        `${n.name} (${n.sym}) at ${price(n)}.`, 'Street Desk', 'Analyst', 'BRIEF', score(r, 0.04), n.sym, 'Americas', n, null);
+        `${n.name} (${n.sym}) at ${price(n)}.`, 'Street Desk', 'Analyst', 'BRIEF', score(r, 0.04), n.sym, regionOf(n), n, null);
       return;
     }
     const p = pct(r);
@@ -251,7 +255,7 @@ export class Newsroom implements Wire {
         head = up ? `${n.name} unveils ${this.pick(products)}; shares climb ${p}` : `${n.name} recalls ${this.pick(products)}; shares drop ${p}`;
     }
     this.story(at, head, `${n.name} (${n.sym}) shares ${up ? 'rose' : 'fell'} ${p} to ${price(n)}.`, 'Market Wire', cat,
-      Math.abs(r) >= 0.03 ? 'FLASH' : 'STORY', score(r, 0.04), n.sym, 'Americas', n, null);
+      Math.abs(r) >= 0.03 ? 'FLASH' : 'STORY', score(r, 0.04), n.sym, regionOf(n), n, null);
   }
 
   /**
@@ -315,7 +319,7 @@ export class Newsroom implements Wire {
     if (!moves) nudge = 0;
     if (nudge !== 0) n.mid = Math.max(n.tick, n.mid * Math.exp(nudge));
     this.story(at, head, `${n.name} (${n.sym}) at ${price(n)}.`, src, cat, 'BRIEF', nudge === 0 ? Number.NaN : score(nudge, 0.01),
-      n.sym, 'Americas', n, null);
+      n.sym, regionOf(n), n, null);
   }
 
   /** Where a coin stands against its prior close, from its price now: the feed's when live, else the simulator's. */
