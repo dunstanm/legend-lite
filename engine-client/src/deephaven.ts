@@ -153,10 +153,9 @@ export class DeephavenSession {
   }
 
   private async run(statement: StatementRequest): Promise<KeptResult> {
+    // pinned by make, until its reader lets it go
     const made = await this.make(statement);
-    // pinned until its reader lets it go
     const result = made.table;
-    result.pins++;
     let released = false;
     this.letGo();
     return {
@@ -172,7 +171,8 @@ export class DeephavenSession {
     };
   }
 
-  /** A statement's table: the one the session keeps under its identity, or made now. */
+  /** A statement's table, pinned for its reader: the one the session keeps under its identity, or made now. Pinned in
+   *  the turn it is found or made, so a release before its reader resumes cannot let it go. */
   private async make(statement: StatementRequest): Promise<{
     readonly table: Kept;
     readonly sent: boolean;
@@ -183,7 +183,10 @@ export class DeephavenSession {
       await making.catch(() => undefined);
     }
     const held = this.tables.get(statement.identity);
-    if (held !== undefined) return { table: held, sent: false };
+    if (held !== undefined) {
+      held.pins++;
+      return { table: held, sent: false };
+    }
     let done!: () => void;
     const making = new Promise<void>((resolve) => { done = resolve; });
     this.making.set(statement.identity, making);
@@ -210,7 +213,7 @@ export class DeephavenSession {
         if (read.refused !== null) throw new DeephavenRefused('Batch', 3, read.refused);
         throw new DeephavenMismatch(read.mismatch!);
       }
-      const table: Kept = { exportId: result, pins: 0, used: ++this.clock };
+      const table: Kept = { exportId: result, pins: 1, used: ++this.clock };
       this.tables.set(statement.identity, table);
       return { table, sent: true };
     } finally {

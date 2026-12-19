@@ -2,9 +2,10 @@
 // (docs/designs/2026-12-17-deephaven-statement-request.md, amended 2026-12-18; docs/TENET_CHARTER.md A3, as amended): a
 // statement is sent as the request the plan carries, byte for byte, only the places it lists filled with the session's
 // export ids; the session's own messages -- a table let go, a result's rows read -- are the bytes Deephaven's
-// definitions give, written by its driver; a table the session holds is not made again, and one let go past its keep
-// is; a table held otherwise than its store declares is refused by name (DH16), and a batch whose answer lite cannot
-// read lets every export it made go; a result's rows are read by lite's own reader; a plan whose statement carries no
+// definitions give, written by its driver; a table the session holds is not made again -- pinned in the turn it is
+// asked for, so a release in that turn lets another go past the keep, never it -- and one let go past its keep is; a
+// table held otherwise than its store declares is refused by name (DH16), and a batch whose answer lite cannot read
+// lets every export it made go; a result's rows are read by lite's own reader; a plan whose statement carries no
 // request is refused by name, its text never sent -- and an engine that sends text refuses, by name, a plan that
 // carries one. A capturing stand-in for the server (no Deephaven here: the real-server lanes read one), under Node's
 // run frame (frameKept): a send outside a run would be refused by the session's own send.
@@ -171,18 +172,22 @@ describe('what a Deephaven session sends is the plan\'s', () => {
   /** The request as the plan carries it, unread; and read, as the session reads it. */
   let carried: unknown;
   let step: StatementRequest;
+  /** Another query's request, as its plan carries it: a second table, held by the session under its own identity. */
+  let other: unknown;
   before(async () => {
-    // the query planned as lite's API v1 plans one (query/parse, then query/plan), its answer's one statement
     const m = await loadPlannerModule() as unknown as {
       exports: { queryParseOrError(request: string): string; queryPlanOrError(request: string): string } };
-    const parsed = m.exports.queryParseOrError(JSON.stringify({
-      text: "#>{risk::Ref.trades}#->filter(x|$x.desk == 'FX')->select(~[id, desk])" }));
-    assert.ok(parsed.startsWith('OK\n'), parsed);
-    const query = (JSON.parse(parsed.slice(3)) as { query: unknown }).query;
-    const a = m.exports.queryPlanOrError(JSON.stringify({ model: MODEL, query, runtime: 'risk::RT' }));
-    assert.ok(a.startsWith('OK\n'), a);
-    const root = (JSON.parse(a.slice(3)) as { plan: { root: { _type: string; sql: { statement: string; request?: unknown;
-      sites?: unknown; target: object } } } }).plan.root;
+    // a query planned as lite's API v1 plans one (query/parse, then query/plan), its answer's one statement
+    const planned = (source: string) => {
+      const parsed = m.exports.queryParseOrError(JSON.stringify({ text: source }));
+      assert.ok(parsed.startsWith('OK\n'), parsed);
+      const query = (JSON.parse(parsed.slice(3)) as { query: unknown }).query;
+      const a = m.exports.queryPlanOrError(JSON.stringify({ model: MODEL, query, runtime: 'risk::RT' }));
+      assert.ok(a.startsWith('OK\n'), a);
+      return (JSON.parse(a.slice(3)) as { plan: { root: { _type: string; sql: { statement: string; request?: unknown;
+        sites?: unknown; target: object } } } }).plan.root;
+    };
+    const root = planned("#>{risk::Ref.trades}#->filter(x|$x.desk == 'FX')->select(~[id, desk])");
     assert.equal(root._type, 'tdsResult');
     text = root.sql.statement;
     // the statement's text is the dialect's operations, the readable form: no document of steps, no bytes in it
@@ -191,6 +196,7 @@ describe('what a Deephaven session sends is the plan\'s', () => {
     assert.equal('requests' in root.sql.target, false);
     carried = root.sql.request;
     step = statementRequest(carried, "the plan's statement")!;
+    other = planned("#>{risk::Ref.trades}#->filter(x|$x.desk == 'EQ')->select(~[id, desk])").sql.request;
   });
 
   it('runs under the run frame here, where a send outside a run is refused', () => {
@@ -288,6 +294,40 @@ describe('what a Deephaven session sends is the plan\'s', () => {
     assert.notEqual(remade.exportId, kept.exportId);
     remade.release();
     await session.close();
+  });
+
+  it('pins a table it holds in the turn it is asked for: a release then lets another go, never it', async () => {
+    const second = statementRequest(other, "the second plan's statement")!;
+    assert.notEqual(second.identity, step.identity);
+    // the batches answered in the order the case sends them: the second query's, then the first's
+    const order = [second, step];
+    const { sent, fetcher } = server(() => order.shift()!);
+    const session = await DeephavenSession.open({ url: 'https://dh', signIn: { type: 'psk', token: 'k' } },
+      { fetch: fetcher, refreshMs: 1e9, keep: 1 });
+    try {
+      const releases = (): Uint8Array[] => sent.filter((r) => r.method === RELEASE).map((r) => r.message);
+      // a keep of one: the second query's table made and let go, idle; the first's made and read by A
+      const idle = await session.keepAlive({ request: other });
+      idle.release();
+      const a = await session.keepAlive({ request: carried });
+      const before = releases().length;
+      // in one turn B asks for the idle table and A lets its own go: two tables idle, past the keep, were B's not
+      // pinned in the turn it is found
+      const asked = session.keepAlive({ request: other });
+      a.release();
+      const b = await asked;
+      assert.equal(b.sent, 0);
+      assert.equal(b.exportId, idle.exportId);
+      // B's table is still held, and its rows are read
+      assert.equal(deephavenRows(await session.rows(b.exportId), 4, 0).rowCount, 3);
+      // nothing was let go: A's table is the keep's one idle table
+      assert.deepEqual(releases().slice(before), []);
+      // B lets its own go: the least recently read idle table, A's, goes past the keep
+      b.release();
+      assert.deepEqual(releases().slice(before), [releaseOf(a.exportId)]);
+    } finally {
+      await session.close();
+    }
   });
 
   it('reads a result\'s rows by its export\'s ticket, which the driver writes, with lite\'s own reader', async () => {
