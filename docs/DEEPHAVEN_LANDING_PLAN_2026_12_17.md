@@ -323,7 +323,7 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   Deephaven's own input tables of phase 2's DDL; the warnings stay where the signed answer put them.
 - **Landed the same day:** phase 5's design (#360, signed), after phases 3 and 4.
 - **Not yet on `main`:** phase 5's three units (its first, the kept base in the plan, is being built), phase 6, and
-  querying data products (its design, signed, lands with #355; its two units are built after it).
+  querying data products (its design, signed, lands with #355; its two pull requests are built after it).
 
 ## 7. Where the work comes back to the user
 
