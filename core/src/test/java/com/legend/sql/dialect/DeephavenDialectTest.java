@@ -216,6 +216,52 @@ class DeephavenDialectTest {
                 planned.sites()));
     }
 
+    /** {@link #MODEL} on a Deephaven runtime. */
+    private static final String DEEPHAVEN = MODEL.replace("type: DuckDB;\n  specification: DuckDB { };\n  auth: Test;",
+            "type: Deephaven;\n  specification: Deephaven { host: 'localhost'; port: 8443; useTls: true; };\n"
+                    + "  auth: PreSharedKey { keyVaultReference: 'deephaven.psk'; };");
+
+    /** A writing program whose query comes before its write is refused by name at its write: the query's statement is
+     *  made as every Deephaven statement is, with its request (PR #347's audit, should-fix 1, 2026-12-19: until then
+     *  the plan's record refused the query's statement, made with none, as a defect). */
+    @Test
+    void aWritingProgramIsRefusedByNameAtItsWrite() {
+        assertTrue(DEEPHAVEN.contains("type: Deephaven;"), DEEPHAVEN);
+        String write = "{| #>{risk::Ref.trades}#->filter(x|$x.qty > 10)->select(~[id]);"
+                + " #>{risk::Ref.trades}#->filter(x|$x.qty > 100)->write(#>{risk::Ref.trades}#); }";
+        DialectCapability refused = assertThrows(DialectCapability.class,
+                () -> Compiler.query(Compiler.compileModel(DEEPHAVEN), write).executionPlan("risk::RT"));
+        assertTrue(refused.getMessage().contains("an INSERT of a query's rows on Deephaven"), refused.getMessage());
+    }
+
+    /** A person's statement on Deephaven (the SQL playground's road) is refused by name: a text, where the server
+     *  reads table operations as a request (PR #347's audit, should-fix 1, 2026-12-19). */
+    @Test
+    void anAuthoredStatementIsRefusedByName() {
+        com.legend.error.NotImplementedException refused = assertThrows(com.legend.error.NotImplementedException.class,
+                () -> com.legend.planner.Authored.plan(new Deephaven(), com.legend.executionplan.DatabaseType.Deephaven,
+                        "select 1"));
+        assertTrue(refused.getMessage().contains("an authored statement on Deephaven: its server reads table"
+                + " operations as a request, not text"), refused.getMessage());
+    }
+
+    /** An output that overwrites a table of a Deephaven read is refused by name at the table's drop, a text; one that
+     *  creates it, at its copy (PR #347's audit, should-fix 1, 2026-12-19). */
+    @Test
+    void anOutputOfADeephavenReadIsRefusedByName() {
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(DEEPHAVEN);
+        String rows = com.legend.door.Parse.lambdaJson("|#>{risk::Ref.trades}#->select(~[id, desk])", false);
+        com.legend.error.NotImplementedException overwrite = assertThrows(
+                com.legend.error.NotImplementedException.class, () -> com.legend.planner.OutputPlan.make(ctx,
+                        "risk::RT", rows, com.legend.planner.OutputPlan.Mode.OVERWRITE, "copied", new Deephaven()));
+        assertTrue(overwrite.getMessage().contains("an output's drop of copied on Deephaven: its server reads table"
+                + " operations as a request, not text"), overwrite.getMessage());
+        DialectCapability create = assertThrows(DialectCapability.class, () -> com.legend.planner.OutputPlan.make(ctx,
+                "risk::RT", rows, com.legend.planner.OutputPlan.Mode.CREATE, "copied", new Deephaven()));
+        assertTrue(create.getMessage().contains("a snapshot's copy (CREATE TABLE ... AS) on Deephaven"),
+                create.getMessage());
+    }
+
     /** A plan parameter is refused by name where the dialect meets it: a plan's values are not sent to a Deephaven
      *  server (docs/DEEPHAVEN_PLAN_2026_10_22.md DH5, unbuilt). The Deephaven branch's half-built parameters table
      *  did not land (docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, section 6: no dead half lands). */
