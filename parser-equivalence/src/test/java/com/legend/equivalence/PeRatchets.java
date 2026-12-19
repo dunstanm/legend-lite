@@ -102,6 +102,11 @@ public final class PeRatchets {
                     + " the second audit's M1(b)): a second model template, whose set's body is a %s the test fills per"
                     + " case, which the reference parser cannot read; the file's new view model matches"
                     + " (own_corpus.matched 6 -> 9)",
+            "own_corpus.rejected:src/test/java/com/legend/integration/MappingFidelityIntegrationTest.java 0 -> 1"
+                    + " (2026-12-17, PR #333, the normalizer on demand's step 2 fidelity, a new test file): its model of"
+                    + " user-declared primitives (`Primitive w::ExtInt extends Integer`), legend-pure's grammar, which"
+                    + " legend-engine's model grammar lacks (OwnCorpusConformanceTest's PURE-DIALECT-primitive, the host"
+                    + " declared in OwnDialectCensusTest); its other elements match (own_corpus.matched 5)",
             "the Deephaven connection's test files' rejections, new on main (2026-12-18, phase 2 of"
                     + " docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit; on claude/deephaven-3-browser since"
                     + " 2026-10-22), each lite's own Deephaven connection with its PreSharedKey, which legend-engine"
