@@ -20,9 +20,10 @@ select from it many times.
 
 Nothing on `main` or on the Deephaven line does that today. Since phase 3 every query reads its base as written (the
 line's own `server-base.ts` makes none: "every query reads its base as written -- no base on the server"), and on the
-line the cube and board lanes fail their base checks for that reason (cube 16 of 22, board 19 of 23). The planner work
-that would keep the base (`claude/deephaven-kept-let-wip`, 2026-11-17) was written for the plan format the statement
-design deleted, and never compiled. This phase is a build, not a port.
+line the cube and board lanes fail their base checks for that reason (cube 16 of 22, board 20 of 23, last run
+2026-12-11: the line's handoff record, `docs/records/deephaven-handoff-2026-12-17.md`). The planner work that would keep
+the base (`claude/deephaven-kept-let-wip`, 2026-11-17) was written for the plan format the statement design deleted, and
+never compiled. This phase is a build, not a port.
 
 ## The rulings it rests on
 
@@ -41,20 +42,22 @@ design deleted, and never compiled. This phase is a build, not a port.
 
 1. **DataCube writes the base as a `let`**, as ruled: `{| let base = <the base>; <the query, reading $base> }`. It is
    ordinary Pure; legend-engine's routes take it unchanged.
-2. **One fact of the database decides, never the query:** does a table it makes from a query keep itself current as
-   its sources change? Deephaven's does (`SqlDialect.keepsRelationLets`, true for Deephaven alone). On such a database
-   the planner plans a relation `let` as **a statement of its own, planned alone**: from the `let`'s value and the `let`s
-   before it, never from what reads it (the staged `let`'s machinery, `PlanMaker.stagedLet`, already does this for SQL's
-   temporary tables). On every other database the `let` is spliced, as today: DuckDB's SQL does not change, but where a
-   query reads its base twice, which it then writes once as a `WITH`.
+2. **One fact of the database decides, never the query:** does a table it makes from a query keep itself current as its
+   sources change? Deephaven's does: a new fact of the dialect, unit 1's `SqlDialect.keepsRelationLets`, true for
+   Deephaven alone. On such a database the planner plans a relation `let` as **a statement of its own, planned alone**:
+   from the `let`'s value and the `let`s before it, never from what reads it (the staged `let`'s machinery,
+   `PlanMaker.stagedLet`, already does this for SQL's temporary tables). On every other database the `let` is spliced,
+   as today: DuckDB's SQL does not change, but where a query reads its base twice, which it then writes once as a
+   `WITH`.
 3. **In the plan the base is a step before the answer**, a statement with its request like any Deephaven statement:
    nothing new in it. The answer's request gains **one new piece, `reads`**: each place in its bytes where the driver
    writes the number its session holds the base under, and the base's identity. In SQL the same thing is the name of a
    temporary table in a query's text (`CREATE TEMP TABLE IF NOT EXISTS base_<hash> AS ...`, then `SELECT ... FROM
    base_<hash>`): the database finds the table in its session by that name. A Deephaven session names its tables by
-   numbers the client picks, so the plan says where the number goes and which table it is. The plan already has the
-   same idea for a load: a value the host holds, named in the plan and filled in at run (`LoadStep.Bind.Held`). The
-   plan's Deephaven data goes from 11 pieces to 13.
+   numbers the client picks, so the plan says where the number goes and which table it is. The plan already has the same
+   idea for a load: a value the host holds, named in the plan and filled in at run (`LoadStep.Bind.Held`). The plan's
+   Deephaven data gains that one list and nothing else: each entry of `reads` holds two fields, the place and the base's
+   identity.
 4. **The identity** of a statement is SHA-256 over its bytes with every place zeroed (as today), followed by the
    identities of the tables it reads, so two answers over two different bases never share one.
 5. **The driver keeps tables as it does today.** The tab's Deephaven session already makes a statement's table only if
@@ -108,9 +111,9 @@ Two things the risk demo's tests do have no counterpart on the market demo yet, 
   which phase 4's loader ingests into the server's table, moves a book to another region; the pivot shows the new
   value with no query sent again.
 - **A world of 100,000 positions.** The board and flat tests and the session bench start the risk script with 100,000
-  positions over 2,000 instruments, every one re-priced ten times a second (`DEMO_POSITIONS`, `DEMO_INSTRUMENTS`,
-  `DEMO_STORM`). The market simulator takes the same three settings, so those tests run the market's world at that
-  size.
+  positions over 2,000 instruments, every one re-priced ten times a second (the line's `DEMO_POSITIONS`,
+  `DEMO_INSTRUMENTS`, `DEMO_STORM`). The market simulator takes the same three settings, so those tests run the market's
+  world at that size.
 
 **The risk demo is deleted only once every one of its tests passes on the market's tables.** Until then both run, and
 no test is deleted, skipped or loosened to get there; a test that cannot move comes back to the user first.
