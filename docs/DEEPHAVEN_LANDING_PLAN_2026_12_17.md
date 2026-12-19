@@ -51,6 +51,11 @@ which the branch's lanes already pass. Phase 6 was added on 2026-12-19 (the user
 phase 5 shares lives in one tab's session, and a dataset everyone reads is the model's to declare, so it is a phase,
 with its own design, after phase 5.
 
+**Two units of their own after phase 1**, neither the Deephaven line's (the user, 2026-12-18), each from its own
+design: querying a data product, its model access group and its access points, from a query, Query and DataCube
+(`docs/designs/2026-12-18-querying-data-products.md`; "Data product yes", its design signed 2026-12-19: "2 - A yes");
+and a snapshot that keeps history (§5a; "Snapshot follow up yes").
+
 **The ledger** is `docs/records/deephaven-landing-ledger/` (phase 0): one row a file of the branch's difference from
 `main`, its phase and package, checked by a script that fails on a file with no row.
 
@@ -108,8 +113,9 @@ the rows of the snapshot before are gone. Keeping them is the history tier's lan
 (`docs/DEPLOYMENT_DESIGN_2026_11_14.md` §5): every open row closed, the new set inserted as open, readers filtered to
 the open rows, for a keyed table and an appended one. **No phase of this plan builds it,** and the ruled order
 (§15.7 of that design, 2026-11-16; the end-to-end plan's D13) puts the lake and history last of the phases after this
-plan: after the Java Deephaven runtime, materialized views, data products served and production readiness. Whether it
-waits there or is built sooner, as a unit of its own, is the user's to say (asked 2026-12-18).
+plan: after the Java Deephaven runtime, materialized views, data products served and production readiness. **It is
+built sooner,** as a unit of its own after phase 1 lands, from its own design (the user, 2026-12-18: "Snapshot follow
+up yes").
 
 ## 6. Four things questioned, and their defaults
 
@@ -317,7 +323,7 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   Deephaven's own input tables of phase 2's DDL; the warnings stay where the signed answer put them.
 - **Landed the same day:** phase 5's design (#360, signed), after phases 3 and 4.
 - **Not yet on `main`:** phase 5's three units (its first, the kept base in the plan, is being built), phase 6, and
-  querying data products (its design is draft PR #355; built after phase 1).
+  querying data products (its design, signed, lands with #355; its two pull requests are built after it).
 
 ## 7. Where the work comes back to the user
 
