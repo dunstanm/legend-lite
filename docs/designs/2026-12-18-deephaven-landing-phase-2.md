@@ -105,7 +105,7 @@ round):
 5. **Data handed to a Deephaven query (unit 1):** "12 okay". Refused by name until phase 4 loads data into a server.
 6. **An open record's end, read back (unit 3 found it):** "14 I think I prefer to show the real value not fake it".
    An ordinary read shows the instant Deephaven holds (2262-04-11T23:47:15.999999); nothing turns it back. A live
-   read's turn-back (phase 3) is the same question, before the user.
+   read's turn-back (phase 3) was the same question: "Show real date yes" (the user, 2026-12-18), so no read does.
 
 ## Tier and landing
 
