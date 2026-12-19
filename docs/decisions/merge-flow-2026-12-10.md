@@ -193,16 +193,19 @@ re-reviewed."
 **A stacked PR.** A PR whose branch holds commits of other open PRs (the PRs below it, one or several) is audited at
 once, on its own commits alone: those that neither `main` nor any PR below holds,
 `git rev-list --reverse <head> --not origin/main <the head of each open PR below>`, each read as the brief says a
-re-audit's are, at an effort proportional to them: small and tight. The commits of a PR below are that PR's audit's,
-never this one's. Its re-audits read the commits since the last one, as any PR's do. The tier is still the highest of
-the PR's paths (section 4), and the record line is the same.
+re-audit's are, at an effort proportional to them: small and tight. The commits of a PR below are that PR's audit's
+while that PR is open, never this one's. Its re-audits read the commits since the last one, as any PR's do. The tier is
+still the highest of the PR's paths (section 4), and the record line is the same.
 
 **Before it lands.** A stacked PR lands only on `main` (a PR based on a branch below is retargeted to `main` first),
 once every PR below it has landed or closed, and after a merge of `main` made since, so that its CI and its audits see
 the tree that lands. Then it is audited once more, on its whole diff against `main`, `git diff origin/main...<head>`,
 which is by then its own change alone, a closed PR's commits included: a first audit's read, at an effort sized to what
-changed below it since its first audit (a quick one, low, when nothing did; a closed PR's commits count whole). Its
-landing stands on that audit, so nothing is kept of which head of a PR below an earlier audit read beside.
+changed below it since its first audit (a quick one, low, when nothing did; a closed PR's commits count whole). What
+changed below since is judged against the heads of the PRs below that the first audit's `{change}` command named, which
+the author's note under its report on the PR states; they only size the audit, and the landing stands on the audit, not
+on that record. The audit before landing is not counted as a round under the rule of 2026-12-18 (before a third round,
+stop patching); its own re-audits are.
 
 **At landing the gate holds none of this.** `tools/ci/audit_gate.py` judges the commits since the audited one, and once
 a PR below has landed its commits are `main`'s, so a clean merge of `main` that brings them carries the last audit. The
