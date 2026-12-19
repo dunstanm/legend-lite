@@ -236,22 +236,24 @@ number and the three compilers' answers: [FOLLOW_PURE.md](../records/normalizer-
      refusal is its property's. In a filter's or a join's condition it is the set's, every query on the class: a
      set's function attaches its joins before it builds its properties. For a join written as a property of the
      class mapping that is stricter than legend-engine, which answers a query not navigating the join, and than
-     the ruling's "a query not using it answers" (**posted to the user 2026-12-18, not yet ruled**; step 4 lands a
-     join's refusal on its property). A first build of that was in PR #336 for one commit (`3e356afb`, on the
-     user's "Yes do audit" to "Shall I run the third audit on PR #336 with the join fix included?") and is out again
+     the ruling's "a query not using it answers" (posted to the user 2026-12-18; **accepted as built, the user,
+     2026-12-19**, the last amendment below; step 4 lands a join's refusal on its property). A first build of
+     that was in PR #336 for one commit (`3e356afb`, on the user's "Yes do audit" to "Shall I run the third audit
+     on PR #336 with the join fix included?") and is out again
      (`3bfe00c2`): it left the refused join off the row, and a union then read a member's refused join as a join the
      member does not have, a missing value where a refusal belonged (the third audit's M1; PR #331's failure, "a
      refusal became an absence"). Step 4 keeps the refusal on the pipeline, for every reader to raise. **In a
      union** a member's refusal is the class's: a union reads each member's every property, so every query on the
      class is refused, the ones that read none of it included (the third audit's M3; louder than a set's own, and
-     never an answer without the member's value; posted to the user with the rest).
+     never an answer without the member's value; posted to the user with the rest, and accepted with it,
+     2026-12-19).
      **The refusal invariant** (`RefusalInvariantTest`, 2026-12-18): of a clean model and the same model with one
      thing broken, a query that reads it is refused and any other plans the clean model's SQL, or is refused in the
      same words, never other SQL; over twelve kinds of class mapping, fifteen breaks (three of them the compile
      check by edition's, below) and 49 queries. It names where
      a refusal is louder than its property's: the two above, an association mapping's other direction, a set a
      property is routed to (read whole), and a `~distinct` set's column of another table (the record's section 10;
-     posted to the user).
+     posted to the user, and accepted as built, 2026-12-19).
 - **What moves** (each a register row; each lite test that moves listed on the PR):
   - to the first query reading the property, from the compile route: a column its property's type cannot be read from
     (a VARCHAR column for a StrictDate property); a property's multiplicity its value cannot fill (`String[1..*]` on
@@ -341,10 +343,10 @@ and that amendment's "what moves". The evidence, every number:
   mapping's unknown property, a class with sets and no root, an enumeration mapping's id twice, the join rule on a
   routed property, an embedded mapping's id) and a Binding's two (a class it does not include, a primitive
   property), and stricter on one: an M2M set's filter that is not Boolean, the user's Pure, typed in every edition.
-- **A data type's property with two lines is refused where a query reads it, in every edition** (**posted to the
-  user 2026-12-18, not yet ruled**; asked: "Shall I go ahead with both fixes: the one ledger row, and mapped-twice
-  refused at the first query in every mode?"). **A class's property mapped twice is answered as on `main`: a
-  defect this change leaves standing, named below.** Every placement of two lines for one property was run on all
+- **A data type's property with two lines is refused where a query reads it, in every edition** (posted to the
+  user 2026-12-18, asked: "Shall I go ahead with both fixes: the one ledger row, and mapped-twice refused at the
+  first query in every mode?"; **ruled by the user, 2026-12-19**, the last amendment below). **A class's property
+  mapped twice is answered as on `main`: a defect this change leaves standing, named below.** Every placement of two lines for one property was run on all
   three (`probes/mapped-twice/RESULTS.md`, 28 models): legend-pure refuses the mapping where the second line
   follows the first for its set, and compiles two lines to one set with a line to another set between them;
   legend-engine compiles every one, refuses a query that reads a data type's property with two lines ("Found 2
@@ -391,10 +393,10 @@ and that amendment's "what moves". The evidence, every number:
   `main`'s time in Chromium (pairs 1.00) and on the JVM, and up to 4% slower in Node (pairs 0.96; 0.96, 1.01 and
   0.98 in the three runs before): it runs legend-pure's five rules besides.
 - **The ledgers.** One new read of the edition, the spec compiler asking `EditionRules.mappingChecks`: one row of
-  the edition-reads ledger, **posted to the user 2026-12-18, awaiting their word** (the go-ahead was asked on one
-  pin of `OneSeamLedgerTest`, 26 to 27, which this build does not move): until then the row is not in the ledger,
-  and `EditionReadsLedgerTest` and `SystemEditionReadsLedgerTest` fail on it (CI's two guard lanes, and `gates
-  green`). It is the whole of the edition's reach here. No hook is added and no call into one: `OneSeamLedgerTest`
+  the edition-reads ledger, posted to the user 2026-12-18 (the go-ahead had been asked on one pin of
+  `OneSeamLedgerTest`, 26 to 27, which this build does not move) and **added on the user's word, 2026-12-19**, the
+  last amendment below; until then `EditionReadsLedgerTest` and `SystemEditionReadsLedgerTest` failed on it. It is
+  the whole of the edition's reach here. No hook is added and no call into one: `OneSeamLedgerTest`
   and the scoreboard do not move (a first build that had the edge supply the lists cost two call sites and two
   scoreboard pins, and was dropped for this one).
 - **Kept from drifting by:** `MappingCheckedByEditionTest` (each upstream edition against its upstream's verdict on
@@ -418,3 +420,24 @@ and that amendment's "what moves". The evidence, every number:
   class's root set the expansion withholds is answered from the class's other set; and a union of a member that
   joins a class and a member that embeds it reads the joining member's as NULL:
   `probes/mapped-twice/RESULTS.md`.
+
+**2026-12-19, the user: "Yes"** (asked: "May I add the edition-reads ledger row, keep the
+primitive-or-enumeration-property refusal, and land PR #336 with the six posted behaviours as they are, merging
+once CI is green apart from that row?"). The three things that question named, as they were put to the user that
+day:
+
+1. **The edition-reads ledger's one row** (`compiler.spec.SpecCompiler ->
+   compiler.spec.edition.EditionRules.mappingChecks`): the single place the type-checker asks which checks its
+   edition runs.
+2. **A data type's property (a primitive's or an enumeration's) mapped by two lines is refused at the first query
+   that reads it,** in every edition, as legend-engine refuses it.
+3. **The six behaviours posted since 2026-12-18 stand as built in this change;** narrowing them is later work
+   (step 4, and fidelity, step 3). Five refusals wider than legend-engine's, each a refusal and never a wrong
+   answer, each pinned by name (`RefusalInvariantTest.LOUDER_THAN_NEEDED`): a join's or a filter's condition lite
+   cannot type refuses every query on its class mapping; a union's member's mistake refuses every query on the
+   union's class; an association mapping's mistake refuses both its directions; a mistake in any line of a class
+   mapping a property is routed to refuses every query through that property; a `~distinct` set refuses a column
+   of another table for every query on it. And one model lite compiles where legend-engine refuses: a Binding
+   whose class the Binding does not include.
+
+Not ruled, and not in this change: a class's property mapped twice (above), which is answered as on `main`.

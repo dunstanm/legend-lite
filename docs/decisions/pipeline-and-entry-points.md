@@ -103,10 +103,14 @@ there is refused on its property, a query that does not read the property answer
 the property, each pinned by name (`RefusalInvariantTest.LOUDER_THAN_NEEDED`, the list of record): a join's or a
 filter's condition is the whole set's; a union's member's is the union's class's; an association mapping's is
 both its directions'; a set a property is routed to is read whole; and a `~distinct` set's column of another
-table is refused where the set lists its columns. **Each of these five widths is posted to the user (2026-12-18)
-and not yet ruled:** the ruling below is the compile check by edition and the refusal at the first query, not how
-wide a refusal is. The user, 2026-12-18: "Agreed on all, including lite query time refusal in engine mode", asked
-"Do you want this as the decision: engine mode checks what legend-engine checks, pure mode what legend-pure
-checks, and lite mode adds full type checking, with first-query refusal kept in every mode?"
+table is refused where the set lists its columns. **These five widths stand as built, narrowing them later work:**
+the user, 2026-12-19, "Yes", asked "May I add the edition-reads ledger row, keep the
+primitive-or-enumeration-property refusal, and land PR #336 with the six posted behaviours as they are, merging
+once CI is green apart from that row?" (the five, and a Binding's class its Binding does not include compiling
+where legend-engine refuses; the design's amendment of that day lists them). The ruling below is the compile check
+by edition and the refusal at the first query. The user, 2026-12-18: "Agreed on all, including lite query time
+refusal in engine mode", asked "Do you want this as the decision: engine mode checks what legend-engine checks,
+pure mode what legend-pure checks, and lite mode adds full type checking, with first-query refusal kept in every
+mode?"
 (`docs/designs/2026-12-16-normalizer-on-demand.md`, amended that day; it replaces that day's earlier rule, one check
 for every edition, legend-pure's).

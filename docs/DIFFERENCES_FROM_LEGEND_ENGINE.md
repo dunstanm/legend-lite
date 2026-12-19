@@ -902,7 +902,7 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   3600): the server's deadline bounds the run (register `query-timeout-default-and-outside-a-server`).
 - **What to do:** size the timeout for the whole run, not for one statement.
 
-### 42. A relational mapping is checked by its code's edition, and a mis-mapped property is refused at the first query (the normalizer on demand, 2026-12-18; ruled by the user, except the items marked posted; register `relational-mapping-type-at-compile`, `relational-shape-refused-at-compile`, `relational-property-mapped-twice`, `relational-filter-join-not-from-table`)
+### 42. A relational mapping is checked by its code's edition, and a mis-mapped property is refused at the first query (the normalizer on demand, 2026-12-18; ruled by the user, 2026-12-18 and 2026-12-19; register `relational-mapping-type-at-compile`, `relational-shape-refused-at-compile`, `relational-property-mapped-twice`, `relational-filter-join-not-from-table`)
 - **You compile** a model whose relational mapping has a mistake of shape or type.
 - **legend-engine** checks a relational mapping's names and some of its structure, and compiles the rest: a
   class-typed property mapped to a column, a primitive property mapped to a bare join, an enumeration property with
@@ -922,13 +922,13 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 - **At the first query, on every door, lite refuses what it cannot answer rightly:** a query reading a property
   whose mapped value cannot be its type is refused, naming the property, where legend-engine answers with a value
   of another type or fails without naming the mapping. A query that does not read the property answers. Some
-  refusals are wider than the property (each posted, not yet ruled): a join's or a filter's condition lite cannot
-  type refuses every query on its class mapping; a member of a union refuses every query on the union's class; an
-  association mapping's mistake refuses both its directions; a set a property is routed to is read whole, so a
-  mistake in any of its lines refuses every query through the property; and a `~distinct` set refuses a column of
-  another table for every query on it.
-- **A primitive or enumeration property with two lines is refused where a query reads it** (posted, not yet
-  ruled). legend-engine refuses such a query ("Found 2 property mappings"), and so does lite, naming the
+  refusals are wider than the property (each accepted as it is, 2026-12-19): a join's or a filter's condition
+  lite cannot type refuses every query on its class mapping; a member of a union refuses every query on the
+  union's class; an association mapping's mistake refuses both its directions; a set a property is routed to is
+  read whole, so a mistake in any of its lines refuses every query through the property; and a `~distinct` set
+  refuses a column of another table for every query on it.
+- **A primitive or enumeration property with two lines is refused where a query reads it** (ruled
+  2026-12-19). legend-engine refuses such a query ("Found 2 property mappings"), and so does lite, naming the
   property: "property 'legal' of 'w::Firm' has two mappings, and a property takes one". Any other query answers.
 - **A class's property joined twice to one set is answered, and not as legend-engine answers it: a known fault,
   not a decision.** legend-engine reads such a mapping by where the two lines stand: the last line's join alone,
@@ -940,11 +940,11 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   compiles. Delete the line that is not meant.
 - **A function lite does not know** is refused as not supported: in a property's formula, when a query reads the
   property; in a filter's or a join's condition, on every query on the class. legend-engine answers a query that
-  does not navigate the join (posted, not yet ruled). Where the class is mapped by a union, a member's refusal
+  does not navigate the join (accepted as it is, 2026-12-19). Where the class is mapped by a union, a member's refusal
   refuses every query on the class.
 - **A property of a class read through a Binding** (`profile: Binding b: [DB] T.JSON`) compiles at legend-engine's
   routes, and a query that reads it is refused: lite reads through no Binding yet. It compiles too where
-  legend-engine refuses the mapping: a class the Binding does not include (posted, not yet ruled), and a primitive
-  property, whose Binding lite ignores (the column is read as it is).
+  legend-engine refuses the mapping: a class the Binding does not include (accepted as it is, 2026-12-19), and a
+  primitive property, whose Binding lite ignores (the column is read as it is).
 - **What to do:** fix the mapping the error names. A model legend-engine compiles compiles at its routes in lite;
   the same model checked at lite's API is told its mistakes of shape and type.

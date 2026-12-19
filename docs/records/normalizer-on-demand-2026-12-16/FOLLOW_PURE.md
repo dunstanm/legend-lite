@@ -628,9 +628,11 @@ are below.
 - **The ledgers.** `OneSeamLedgerTest` and `OneSeamScoreboardTest` do not move: the lists are the core's
   (`EditionRules`), no hook supplies them. A first build that had the edge's `EditionRows` supply each list cost
   two call sites (`EditionRows` 26 to 28) and two scoreboard pins, and was dropped. `EditionReadsLedgerTest` counts
-  one new read, the spec compiler asking `EditionRules.mappingChecks`: **posted to the user 2026-12-18, awaiting their word** (the go-ahead was asked on one pin
-  of `OneSeamLedgerTest`, 26 to 27, which this build does not move). Until then the row is not in the ledger, and
-  `EditionReadsLedgerTest` and `SystemEditionReadsLedgerTest` fail on it: CI's two guard lanes, and `gates green`.
+  one new read, the spec compiler asking `EditionRules.mappingChecks`: posted to the user 2026-12-18 (the go-ahead
+  had been asked on one pin of `OneSeamLedgerTest`, 26 to 27, which this build does not move), and **added on the
+  user's word, 2026-12-19** ("Yes"; the design's last amendment has the question). Until then the row was not in
+  the ledger, and `EditionReadsLedgerTest` and `SystemEditionReadsLedgerTest` failed on it: CI's two guard lanes,
+  and `gates green`.
 
 ### Found on the way, on `main` too, and no part of this change
 
