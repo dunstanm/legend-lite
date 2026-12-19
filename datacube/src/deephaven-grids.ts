@@ -14,7 +14,9 @@
 // approach points 1 and 5): each query a grid runs reads its base -- its source and calculated columns -- as a `let` it
 // writes (`letBased`), which the planner keeps on Deephaven as a statement of its own: made once on the server's
 // session, held while a plan that reads it runs, and read by every query, grid and chart over it (deephaven.ts
-// `keepAlive`); a grid not shown yet has its first view's base made the same way, once the sheet shown is drawn
+// `keepAlive`) -- but a query the page lens rewrote (a page filter on a class grid), whose base is no longer the
+// grid's: it finds no base to read as a `let`, and is sent with its base in it, not kept (the let is written here, after
+// the lens, never by DataCube for every engine: the phase's design and its record); a grid not shown yet has its first view's base made the same way, once the sheet shown is drawn
 // (`warmAhead`). The line's bases' runner (server-base.ts), its model of declared bases and its "as written" are not
 // ported. The check on connect -- what a server must hold when a runtime connects, asked of the deployments that land
 // it there -- came with phase 4's third unit (docs/designs/2026-12-18-deephaven-landing-phase-4.md).
@@ -242,7 +244,8 @@ class Server {
     let closed = false;
     const grid = {};
     let drawn = false;
-    // its first view landed, or refused: the sheet shown waits for it no more
+    // its first view landed, or its first query settled, answered or refused: the sheet shown waits for it no more (a
+    // query answered whose view never lands holds no sheet's warming back: the audit of phase 5's second unit, S1)
     const drew = (): void => {
       if (drawn) return;
       drawn = true;
@@ -341,19 +344,19 @@ class OnReader implements QueryEngine {
 class OnServer extends PlanAndRun {
   readonly #runner: Promise<QueryRunner>;
   readonly #baseOf: DeephavenGridsOptions['baseOf'];
-  /** Said at each query of rows, and at one refused: the grid's rows asked for, and its view refused (the sheets not
-   *  shown warmed once the sheet shown is drawn, `Server.#grid`). */
+  /** Said at each query of rows, and once it has settled, answered or refused: the grid's rows asked for, and asked
+   *  for no more (the sheets not shown warmed once the sheet shown is drawn, `Server.#grid`). */
   readonly #asked: () => void;
-  readonly #refused: () => void;
+  readonly #settled: () => void;
   override readonly window: RunWindow;
 
   constructor(runner: Promise<QueryRunner>, host: PlanAndRunHost, baseOf: DeephavenGridsOptions['baseOf'], asked: () => void,
-    refused: () => void) {
+    settled: () => void) {
     super(host);
     this.#runner = runner;
     this.#baseOf = baseOf;
     this.#asked = asked;
-    this.#refused = refused;
+    this.#settled = settled;
     this.window = (query, snapshot, window, signal) => this.#answered(query, (r) => {
       const read = r.window;
       if (read === undefined) throw new QueryFailure(new Error('the Deephaven engine reads no window of a result'), query);
@@ -378,11 +381,11 @@ class OnServer extends PlanAndRun {
     return letBased(query, this.#baseOf(snapshot).node);
   }
 
-  /** A query of the grid's rows, asked of its runner: its rows asked for, and its refusal the view's. */
+  /** A query of the grid's rows, asked of its runner: its rows asked for until it settles, answered or refused. */
   #answered<T>(query: Lambda, ask: (r: QueryRunner) => Promise<T>): Promise<T> {
     this.#asked();
     const answered = this.#on(query).then(ask);
-    answered.catch(this.#refused);
+    answered.then(this.#settled, this.#settled);
     return answered;
   }
 
