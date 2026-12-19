@@ -1,25 +1,26 @@
 // =====================================================================================================================
 // WARNING -- DEEPHAVEN IS NOT APACHE 2.0. The Deephaven server this loader runs on is under the Deephaven Community
 // License. As lite reads its section 4, a firm may run the server for its own use, but may not let a third party define
-// the schemas of the server's tables. This loader makes tables on your server as your deployment's model defines them
-// (each one an input table: docs/DEEPHAVEN_PLAN_2026_10_22.md DH15). Deploy only models your own firm defines, or get a
-// commercial licence from Deephaven first. Lite checks none of this. Read the licence itself, which comes with the
-// server: this is lite's reading of it, not legal advice. More in docs/USING_DEEPHAVEN.md. (Phase 4's design, its
-// question 1: the user, 2026-12-19.)
+// the schemas of the server's input tables, which the licence says include source tables. Every table this loader makes
+// is one: a source table, filled from a topic or a delivered file, its schema as your deployment's model defines it.
+// Deploy only models your own firm defines, or get a commercial licence from Deephaven first. Lite checks none of this.
+// Read the licence itself, which comes with the server: this is lite's reading of it, not legal advice. More in
+// docs/USING_DEEPHAVEN.md. (Phase 4's design, its question 1: the user, 2026-12-19.)
 // =====================================================================================================================
 //
-// THE LEGEND LOADER, version 1 (docs/DEPLOYMENT_DESIGN_2026_11_14.md §9): fixed and versioned, shipped with
-// legend-lite, never generated. A Deephaven server runs it at start; it reads one deployment's plan -- data the planner
-// rendered (com.legend.sql.dialect.DeephavenLoad), named by the environment's LEGEND_DEEPHAVEN_PLAN -- and makes each
-// table the plan lists: read from its topic's beginning by Deephaven's own reader (KafkaTools.consumeToTable), its
-// records' JSON by the table's columns, or from its delivered file, read whole (CsvTools, each column parsed as the type
-// it is held as) (a day read as its text and made a LocalDate here: 42.7's JSON reader takes none,
-// measured 2026-10-30), then kept as the plan says -- an appended table its latest n rows (a ring) or all of them; a
-// milestoned table each key's latest record (a blink table, lastBy its key), the delete indicator's keys dropped, its
-// milestoning columns filled: the record's partition-prefixed offset its batch, the open batch id, a hash of its own
-// columns -- and published under its name, its declared columns alone, in order, the milestoning columns after, each
-// checked against the plan before it is published (a table not as declared fails the install, naming it). The planner
-// checked every name and value this reads (the dialect's part), so the loader checks only that the plan is one.
+// THE LEGEND LOADER, version 1 (docs/DEPLOYMENT_DESIGN_2026_11_14.md §9): fixed and versioned, kept in legend-lite's
+// source and copied beside a deployment's plan by the install (datacube/demo/deephaven/install.ts), never generated. A
+// Deephaven server runs it at start; it reads one deployment's plan -- data the planner rendered
+// (com.legend.sql.dialect.DeephavenLoad), named by the environment's LEGEND_DEEPHAVEN_PLAN -- and makes each table the
+// plan lists: read from its topic's beginning by Deephaven's own reader (KafkaTools.consumeToTable), its records' JSON
+// by the table's columns, or from its delivered file, read whole (CsvTools, each column parsed as the type it is held
+// as) (a day read as its text and made a LocalDate here: 42.7's JSON reader takes none, measured 2026-10-30), then kept
+// as the plan says -- an appended table its latest n rows (a ring) or all of them; a milestoned table each key's latest
+// record (a blink table, lastBy its key), the delete indicator's keys dropped, its milestoning columns filled: the
+// record's partition-prefixed offset its batch, the open batch id, a hash of its own columns -- and published under its
+// name, its declared columns alone, in order, the milestoning columns after, each checked against the plan before it is
+// published (a table not as declared fails the install, naming it). The planner checked every name and value this reads
+// (the dialect's part), so the loader checks only that the plan is one.
 import groovy.json.JsonSlurper
 import io.deephaven.csv.CsvTools
 import io.deephaven.csv.parsers.Parsers
@@ -52,10 +53,10 @@ def csv = [
 ]
 // the licence's warning (this file's top), in the server's log each time the loader makes tables
 println('WARNING (legend-lite): Deephaven is under the Deephaven Community License, not Apache 2.0. As lite '
-        + "reads its section 4, a third party may not define the schemas of this server's tables. The Legend loader "
-        + 'is making the tables of deployment ' + plan.deployment + ' as its model defines them: deploy only models '
-        + 'your own firm defines, or get a commercial licence from Deephaven first. Lite checks none of this '
-        + '(docs/USING_DEEPHAVEN.md).')
+        + "reads its section 4, a third party may not define the schemas of this server's input tables, source "
+        + 'tables included. The Legend loader is making the tables of deployment ' + plan.deployment + ', source '
+        + 'tables whose schemas its model defines: deploy only models your own firm defines, or get a commercial '
+        + 'licence from Deephaven first. Lite checks none of this (docs/USING_DEEPHAVEN.md).')
 plan.tables.each { t ->
     def keep = t.keep
     def table
