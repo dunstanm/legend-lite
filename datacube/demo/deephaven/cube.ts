@@ -14,16 +14,15 @@
 // Its queries are planned and run as DataCube's own grids on a Deephaven runtime run theirs (src/deephaven-grids.ts:
 // the model's planner, the engine's session), here by the page's own engine, which says when the server goes and when a
 // tick's rows arrived -- what the page shows and its tests check. The grid's base -- its source and calculated columns,
-// made once on the server and read by every query over it -- comes with phase 5's second unit
-// (docs/designs/2026-12-18-deephaven-landing-phase-5.md: a step of the plan, held by the session), and the engine's
-// counts say it (bases made, reads of them); until then each query's plan carries its source, the session sending again
-// none of the tables it holds.
+// made once on the server and read by every query over it -- is each query's `let` (based-run.ts, as deephaven-grids.ts
+// writes it: phase 5's second unit, docs/designs/2026-12-18-deephaven-landing-phase-5.md), and the engine's counts say
+// it (bases made, reads of them).
 
 import { CubeApp } from '../../src/app.ts';
 import type { CubeView } from '../../src/cube.ts';
 import type { GridCommand } from '../../src/grid-commands.ts';
-import { PlanThenRun } from '../../src/runner.ts';
 import type { openDeephaven } from '../../../engine-client/src/doors/deephaven.ts';
+import { BasedRun } from './based-run.ts';
 import { openPositions, type PositionsConfig } from './positions.ts';
 import { openServerLog, type ServerOp } from './server-log.ts';
 
@@ -52,7 +51,7 @@ interface Shown {
   /** Each tick's time in parts, ms: waiting for the run before it, the run, and the frame after it (the last 200). */
   tickParts: [number, number, number][];
   /** The engine's counts: what its queries planned, sent, fetched and answered live; the tables its session made again;
-   *  and, from phase 5's second unit, the grids' bases on the server, made and read. */
+   *  and the grids' bases on the server, made and read (phase 5's second unit). */
   counts: DeephavenCounts | null;
   /** The view on screen: its epoch, its columns, and its rows' values; and the epoch of the last view followed. */
   epoch: number;
@@ -111,7 +110,7 @@ async function main(): Promise<void> {
 
   // the grid's queries planned by the model's planner and run by the engine, as DataCube's grids on a Deephaven
   // runtime run theirs (src/deephaven-grids.ts)
-  const runner = new PlanThenRun(planner, engine);
+  const runner = new BasedRun(planner, engine);
   // the counts kept at once (the test reads them); said in the header at most twice a second -- the header's text laid
   // out again at every tick laid the grid out with it
   let saidAt = 0;

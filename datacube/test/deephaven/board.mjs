@@ -14,9 +14,8 @@
 // The risk demo's pivots were the desks by region and the sectors by currency: every market desk is in one region and
 // every market instrument in one currency, so the desks are pivoted by their books' strategies and the sectors by their
 // instruments' asset classes (test/deephaven/cube.mjs says the same of the cube). THE BASE CHECKS read the session's
-// counts -- `bases` (made) and `reads` -- which phase 5's second unit's session keeps: until that unit is in, three of
-// the 23 checks fail for that alone (one base for the three grids, and the same after the page is opened again and
-// after the restart).
+// counts -- `bases` (made) and `reads` -- which phase 5's second unit's session keeps: one base for the three grids,
+// and the same after the page is opened again and after the restart.
 
 // first: points Playwright at the Chromium Bazel fetched
 import '../../../tools/browser/pinned-chromium.mjs';

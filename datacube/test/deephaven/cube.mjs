@@ -23,8 +23,8 @@
 //
 // THE BASE CHECKS read the session's counts -- `bases` (made) and `reads` (queries' reads of a held base), beside
 // `remade` (tables made again) -- which phase 5's second unit's session keeps (the tab runs the whole plan, its base a
-// step of its own). Until that unit is in, six of the 22 checks fail for that alone: the first view's base, the four
-// gestures that read it (opened, pivoted, regrouped, filtered) and the calculated column's new base.
+// step of its own): the first view's base, the four gestures that read it (opened, pivoted, regrouped, filtered) and
+// the calculated column's new base.
 
 // first: points Playwright at the Chromium Bazel fetched
 import '../../../tools/browser/pinned-chromium.mjs';
@@ -170,10 +170,12 @@ try {
     const queries = after.counts.queries - before.counts.queries;
     const planned = after.counts.planned - before.counts.planned;
     const sent = after.counts.sent - before.counts.sent;
-    // the session's bases (phase 5's second unit): reads of a held base, and bases made
+    // the session's bases (phase 5's second unit): reads of a held base, bases made, and the statements it sent as
+    // answers (the tables it made, less the bases among them)
     const reads = after.counts.reads - before.counts.reads;
     const made = after.counts.bases - before.counts.bases;
-    return { after, queries, planned, sent, ms, reads, made };
+    const answers = after.counts.made - before.counts.made - made;
+    return { after, queries, planned, sent, ms, reads, made, answers };
   };
   /** A gesture's time to the view within its budget (docs/DEEPHAVEN_PLAN_2026_10_22.md G1): measured, a regroup or a
    *  filter typically 100-115 ms in the pinned Chromium, 190 on a busy machine; the budget holds the gains, not a
@@ -181,13 +183,29 @@ try {
    *  none: its one-time compile is the server's. */
   const within = (c, what, budgetMs) => (c.ms <= budgetMs ? ok(`${what}: ${c.ms} ms to the view, within its ${budgetMs} ms`)
     : fail(`${what}: ${c.ms} ms to the view, past its ${budgetMs} ms budget`));
-  /** Each query of a change read the grid's base the session holds (B1; phase 5): none of the source's operations in
-   *  it, and no base made again. */
-  // `own`: operations a query's shape has of its own beyond one (a pivot's cells: a filter and a join for each value)
-  const reused = (c, what, own = 0) => (c.queries > 0 && c.reads >= c.queries && c.made === 0
-    && c.planned < (SOURCE_OPS + 1) * c.queries + own
+  /** Each query of a change read the grid's base the session holds (B1; phase 5): none of the source's operations sent
+   *  with it, and no base made again. */
+  // `own`: operations a query's shape has of its own beyond one (a pivot's cells: a filter and a join for each value).
+  // THE BOUND READS `sent` (2026-12-19, phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its third unit, over its
+  // second): `sent < (SOURCE_OPS + 1) * queries + own`, the line's bound over what the session sent where the line's read
+  // `planned`. The line's base was a table server-base.ts made outside every plan, so a query's `planned` was its own
+  // operations; under the second unit the base is a step of each query's plan, made once and then held, and `planned`
+  // counts its operations in every query, sent or not (deephaven.ts `run`). No looser than the line's: what a query
+  // sends is its own operations, as the line's `planned` counted them, and its base's whenever the base is sent again,
+  // which the line's `planned` never held (its base made again was server-base.ts's own statement); it sends fewer only
+  // where its own result is held in the session, and then it sends nothing, its base included. `made === 0` stays
+  // beside it, as the line's.
+  // A READ OF THE HELD BASE FOR EACH STATEMENT SENT (2026-12-19, the same unit): `reads >= answers`, where the line's
+  // was `based >= queries`. The line's runner counted each query it ran over the base; the second unit's session counts
+  // a read for each statement it sends that reads a table it holds, and a query whose whole answer the session holds
+  // sends no statement and so reads nothing (seen: the desk opened by 2 queries, 1 of them answered from its held
+  // result, 8 operations sent). No looser than the line's: every statement the gesture sent must have read the held
+  // base, a query written without it (sent as written, its source in it) failing as before, and a base made again
+  // failing `made === 0`; the queries it no longer asks a read of are those that sent nothing at all.
+  const reused = (c, what, own = 0) => (c.queries > 0 && c.reads >= c.answers && c.made === 0
+    && c.sent < (SOURCE_OPS + 1) * c.queries + own
     ? ok(`${what}: ${c.queries} queries planned ${c.planned} operations and sent ${c.sent}, each reading the grid's base on the server; ${c.ms} ms to the view`)
-    : fail(`${what}: ${c.queries} queries planned ${c.planned} operations and sent ${c.sent}; ${c.reads} reads of a base, ${c.made} bases made`));
+    : fail(`${what}: ${c.queries} queries planned ${c.planned} operations and sent ${c.sent}; ${c.reads} reads of a base by ${c.answers} statements sent, ${c.made} bases made`));
 
   const first = await until((s) => s.status === 'live' && s.views >= 1, 'live');
   await page.evaluate(() => { window.__cube.paused = true; });

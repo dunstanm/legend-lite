@@ -3447,6 +3447,7 @@ esbuild_bundle(
     name = "deephaven_cube_bundle",
     testonly = True,
     srcs = [
+        "demo/deephaven/based-run.ts",
         "demo/deephaven/cube.ts",
         "demo/deephaven/market/model.ts",
         "demo/deephaven/positions.ts",
@@ -3470,6 +3471,7 @@ esbuild_bundle(
     name = "deephaven_board_bundle",
     testonly = True,
     srcs = [
+        "demo/deephaven/based-run.ts",
         "demo/deephaven/board.ts",
         "demo/deephaven/market/model.ts",
         "demo/deephaven/positions.ts",

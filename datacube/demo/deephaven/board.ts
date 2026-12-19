@@ -15,10 +15,9 @@
 // extent it drew it at, each draw.
 //
 // Each grid's queries are planned and run as DataCube's grids on a Deephaven runtime run theirs
-// (src/deephaven-grids.ts: the model's planner, a reader of the engine's each). The grids' one base on the server comes
-// with phase 5's second unit (docs/designs/2026-12-18-deephaven-landing-phase-5.md: a step of the plan, held by the
-// session), and the engine's counts say it (bases made, reads of them); until then each query's plan carries its
-// source, the session sending again none of the tables it holds.
+// (src/deephaven-grids.ts: the model's planner, a reader of the engine's each). The grids' one base on the server is
+// each query's `let` (based-run.ts, as deephaven-grids.ts writes it: phase 5's second unit,
+// docs/designs/2026-12-18-deephaven-landing-phase-5.md), and the engine's counts say it (bases made, reads of them).
 
 import { getInstanceByDom } from 'echarts/core';
 import { drawnExtent } from '../../src/chart-render.ts';
@@ -29,11 +28,11 @@ import { DEFAULT_CONFIGURATION, type CubeConfiguration } from '../../src/config.
 import { defaultChart } from '../../src/chart-spec.ts';
 import { pageToJson, readPage } from '../../src/page-document.ts';
 import { PageApp, type GridMaker } from '../../src/page/page-app.ts';
-import { PlanThenRun } from '../../src/runner.ts';
 import type { CubeSnapshot } from '../../src/snapshot.ts';
 import type { GridCommand } from '../../src/grid-commands.ts';
 import type { TreeState } from '../../src/tree.ts';
 import type { openDeephaven } from '../../../engine-client/src/doors/deephaven.ts';
+import { BasedRun } from './based-run.ts';
 import { isPositionsSource, openPositions, type PositionsConfig } from './positions.ts';
 
 /** The engine's counts, as its door hands the engine. */
@@ -59,6 +58,9 @@ interface ShownChart {
   tickToDraw: number[];
   values: readonly unknown[];
   axes: [number, number][];
+  /** How many times it drew at all -- a view landing, a tick, the page back after a restart: what the page waits on
+   *  before it says it is live (`settled`). */
+  drawn: number;
 }
 
 interface Shown {
@@ -70,7 +72,7 @@ interface Shown {
   grids: Record<string, ShownGrid>;
   charts: Record<string, ShownChart>;
   /** The engine's counts: what its queries planned, sent, fetched and answered live; the tables its session made again;
-   *  and, from phase 5's second unit, the grids' bases on the server, made and read. */
+   *  and the grids' bases on the server, made and read (phase 5's second unit). */
   counts: DeephavenCounts | null;
   /** Set, a tick runs nothing. */
   paused: boolean;
@@ -128,14 +130,20 @@ async function main(): Promise<void> {
 
   /** Each grid's app on the page now, by its name: what a reconnect runs again. */
   const apps = new Map<string, CubeApp>();
+  /** Each grid's reader asked to follow what its last view and its charts read, by the grid's name (`settled`). */
+  const followers = new Map<string, () => Promise<void>>();
 
   /** A grid on the page: its own reader, its view followed when it lands, its ticks run one at a time; let go, its
    *  reader goes with it. `opened`: where a saved grid starts, its configuration and its open groups. */
   const grid = (name: string, snapshot: CubeSnapshot,
     opened?: { readonly configuration: CubeConfiguration; readonly tree: TreeState }): GridMaker => (host, spawned, start) => {
     const reader = engine.reader();
+    /** The epoch of the view that landed last: what `settled` asks the reader to follow, its charts' reads with it. */
+    let viewEpoch: number | null = null;
+    const follows = (): Promise<void> => (viewEpoch === null ? Promise.resolve() : reader.follow(viewEpoch));
+    followers.set(name, follows);
     // its queries planned by the model's planner and run by its own reader (src/deephaven-grids.ts)
-    const runner = new PlanThenRun(planner, reader);
+    const runner = new BasedRun(planner, reader);
     const g: ShownGrid = { views: 0, ticks: 0, tickToPaint: [], runMs: [], columns: [], rows: [], window: null };
     shown.grids[name] = g;
     const show = (view: CubeView): void => {
@@ -161,6 +169,7 @@ async function main(): Promise<void> {
         g.views++;
         show(view);
         // the view that landed followed: what it read, and what its charts read from it
+        viewEpoch = view.snapshot.epoch;
         reader.follow(view.snapshot.epoch).then(counted, (e: unknown) => {
           shown.error = String(e instanceof Error ? e.message : e);
           said(`${name} could not follow its view: ${shown.error}`, 'error');
@@ -170,6 +179,7 @@ async function main(): Promise<void> {
       onTicked: show,
       onDispose: () => {
         if (apps.get(name) === app) apps.delete(name);
+        if (followers.get(name) === follows) followers.delete(name);
         void reader.close();
       },
     });
@@ -227,8 +237,11 @@ async function main(): Promise<void> {
       }
     }
     shown.reconnects++;
-    // every grid run again before the page says it is live: a tick meanwhile waits, as the person does
+    // every grid run again, and its charts drawn again and followed, before the page says it is live: a tick
+    // meanwhile waits, as the person does
+    const drawn = drawnSoFar();
     await Promise.all([...apps.values()].map((app) => app.refresh()));
+    await settled(drawn);
     counted();
     shown.status = 'live';
     said('live');
@@ -287,7 +300,11 @@ async function main(): Promise<void> {
         }
         if (watched.has(chart)) continue;
         watched.add(chart);
+        // drawn before it was watched (its first draw finished first): counted, so `settled` sees it
+        const option = chart.getOption() as { series?: { data?: unknown[] }[] } | undefined;
+        if ((option?.series?.[0]?.data?.length ?? 0) > 0) c.drawn++;
         chart.on('finished', () => {
+          c.drawn++;
           const series = (chart.getOption() as { series?: { data?: unknown[] }[] }).series ?? [];
           c.values = (series[0]?.data ?? []).map((d) => (Array.isArray(d) ? d[d.length - 1] : (d as { value?: unknown })?.value ?? d));
           const axis = drawnExtent(chart, 'yAxis', 0);
@@ -301,6 +318,20 @@ async function main(): Promise<void> {
       return all;
     };
     for (let i = 0; i < 100 && !watch(); i++) await new Promise((r) => setTimeout(r, 100));
+  };
+  /** Each chart's draws so far, by its id. */
+  const drawnSoFar = (): Map<string, number> => new Map(Object.entries(shown.charts).map(([id, c]) => [id, c.drawn]));
+  /**
+   * THE PAGE IS LIVE once every chart has drawn since `drawn` (each one's count then) and every grid's reader follows
+   * what its view and its charts read (2026-12-19, phase 5's third unit of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md:
+   * the line's page said it once the charts were there, and a chart's result read before it was followed was fetched
+   * again at the first tick): a tick from then on runs from the live rows, nothing sent, nothing fetched.
+   */
+  const settled = async (drawn: ReadonlyMap<string, number>): Promise<void> => {
+    while (Object.entries(shown.charts).some(([id, c]) => c.drawn <= (drawn.get(id) ?? 0))) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    await Promise.all([...followers.values()].map((follow) => follow()));
   };
 
   /** A saved page opened in this one's place: each grid of the positions source made again over it as it is now, under
@@ -327,9 +358,12 @@ async function main(): Promise<void> {
     await page.ready();
     for (const v of doc.views) {
       if (v.kind !== 'chart') continue;
-      shown.charts[v.id] = { grid: titles.get(v.cube) ?? v.cube, draws: 0, tickToDraw: [], values: [], axes: [] };
+      shown.charts[v.id] = {
+        grid: titles.get(v.cube) ?? v.cube, draws: 0, tickToDraw: [], values: [], axes: [], drawn: 0,
+      };
     }
     await watchCharts();
+    await settled(new Map());
     shown.opened++;
     counted();
     shown.status = 'live';
@@ -362,9 +396,10 @@ async function main(): Promise<void> {
       title: `${name}: market value`, columns: null,
     }], 'Add Chart');
     if (!added) throw new Error(`the page refused the chart of ${name}`);
-    shown.charts[id] = { grid: name, draws: 0, tickToDraw: [], values: [], axes: [] };
+    shown.charts[id] = { grid: name, draws: 0, tickToDraw: [], values: [], axes: [], drawn: 0 };
   }
   await watchCharts();
+  await settled(new Map());
   counted();
   shown.status = 'live';
   said('live');
