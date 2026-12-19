@@ -30,18 +30,27 @@ export class RuntimeEngines {
     this.#o = o;
   }
 
-  /** What each runtime of a model with these `elements` runs on; the Deephaven grids' code fetched where one runs there. */
+  /** What each runtime of a model with these `elements` runs on; the Deephaven grids' code fetched where one runs there.
+   *  A fetch that fails refuses those runtimes' grids alone, as `runtimesOf` keeps a refusal per runtime, and the next
+   *  read fetches it again (PR #354's audit, nit 3). The tab keeps the read of the model it read latest
+   *  (services/browser.ts `tabEngines`), so that model's Deephaven grids stay refused until the page reads another
+   *  model or is loaded again: a page whose own site failed to serve a chunk (PR #354's second audit, nit 1). */
   async read(elements: readonly unknown[]): Promise<ModelEngines> {
     const runtimes = runtimesOf(elements);
-    for (const on of runtimes.values()) {
-      if (!(on instanceof Error) && on.engine.kind === 'deephaven') await this.#deephaven();
+    let unfetched: Error | undefined;
+    if ([...runtimes.values()].some((on) => !(on instanceof Error) && on.engine.kind === 'deephaven')) {
+      await this.#deephaven().catch((e: unknown) => {
+        unfetched = new Error(`the Deephaven grids' code was not fetched: ${e instanceof Error ? e.message : String(e)}`);
+      });
     }
     return (model, runtime) => {
       const on = runtimes.get(runtime);
       if (on === undefined) throw new Error(`the model declares no runtime ${runtime}`);
       if (on instanceof Error) throw on;
       if (on.engine.kind === 'deephaven') {
-        if (this.#grids === undefined) throw new Error('unreachable: a model naming a Deephaven server fetches its grids\' code as it is read');
+        if (this.#grids === undefined) {
+          throw unfetched ?? new Error('unreachable: a model naming a Deephaven server fetches its grids\' code as it is read');
+        }
         return this.#grids.rows(on.engine.server, model, runtime);
       }
       const source = this.#o.served.get(runtime);
@@ -50,9 +59,11 @@ export class RuntimeEngines {
   }
 
   #deephaven(): Promise<DeephavenGrids> {
-    return (this.#code ??= this.#o.deephaven().then((m) => {
+    const code = (this.#code ??= this.#o.deephaven().then((m) => {
       this.#grids = new m.DeephavenGrids(this.#o);
       return this.#grids;
     }));
+    code.catch(() => { if (this.#code === code) this.#code = undefined; });
+    return code;
   }
 }

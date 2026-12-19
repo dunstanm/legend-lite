@@ -1,8 +1,10 @@
 // THE DOOR (datacube/demo/market-sim/door, docs/DESK_DATA_ROADMAP_2026_10_29.md B1): its protocol spoken over a socket
 // by a client of the test's own, as Deephaven's reader speaks it -- versions asked, a topic's metadata, offsets by end
-// and by time, records fetched as a record batch whose checksum is CRC-32C -- an appended topic keeping its retention, a
-// compacted one each key's latest, a fetch at the end waiting for records, and a request the door does not answer
-// refused by name. Then the world's rows as records, and the desk model's topics as the planner answers them.
+// and by time, records fetched as a record batch whose checksum is CRC-32C -- an appended topic given a retention
+// dropping what is past it (the door keeps one for a topic given it; the feed gives none: doorTopics), a compacted one
+// each key's latest, a fetch at the end waiting for records, a request the door does not answer refused by name, and
+// the door closing with a reader connected. Then the world's rows as records, and the desk model's topics as the
+// planner answers them.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -271,6 +273,19 @@ describe('the door', () => {
     assert.equal(await again.ask(3, 12, (w) => w.i32(-1)), null);
     assert.match(refusals.at(-1)!, /refuses Metadata at version 12/);
     assert.equal(door.counts.refused, 2);
+  });
+
+  it('closes with a reader still connected, and ends the reader\'s connection', async () => {
+    const own = new KafkaDoor([{ topic: 'tp.trades.v1', compacted: false, keepRows: null, keepForMs: null }], () => {});
+    const reader = await Client.connect(await own.listen());
+    assert.notEqual(await reader.ask(18, 3, () => { /* no body */ }), null, 'the reader is served');
+    const closed = await Promise.race([
+      own.close().then(() => true),
+      new Promise<boolean>((resolve) => { setTimeout(() => { resolve(false); }, 2000).unref(); }),
+    ]);
+    assert.ok(closed, 'the door closed within 2 seconds, a reader connected (a feed stops on a signal)');
+    for (let i = 0; i < 100 && !reader.closed; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(reader.closed, 'the reader\'s connection ended');
   });
 });
 

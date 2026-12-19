@@ -73,4 +73,19 @@ describe('what a runtime runs on', () => {
       runtime('R', [['s::DB', 'p::Bad']])];
     assert.throws(() => runtimeConnections(bad, 'p::R'), /a key by vault reference/);
   });
+
+  it("refuses, by name, a Deephaven connection that lacks its host, port, TLS or key's vault reference", () => {
+    const key = { _type: 'preSharedKey', keyVaultReference: 'dh.psk' };
+    const full = { _type: 'deephaven', host: 'h', port: 1, useTls: true };
+    const of = (spec: unknown, auth: unknown = key): unknown[] =>
+      [connection('Bad', relational('Deephaven', spec, auth)), runtime('R', [['s::DB', 'p::Bad']])];
+    const { host: _h, ...noHost } = full;
+    const { port: _p, ...noPort } = full;
+    const { useTls: _t, ...noTls } = full;
+    assert.throws(() => runtimeConnections(of(noHost), 'p::R'), /p::Bad: a Deephaven server names no host/);
+    assert.throws(() => runtimeConnections(of(noPort), 'p::R'), /p::Bad: a Deephaven server names no port/);
+    assert.throws(() => runtimeConnections(of(noTls), 'p::R'), /p::Bad: a Deephaven server says not whether it uses/);
+    assert.throws(() => runtimeConnections(of(full, { _type: 'preSharedKey' }), 'p::R'), /names no vault reference/);
+    assert.equal(runtimeConnections(of(full), 'p::R')[0]?.deephaven?.port, 1);
+  });
 });

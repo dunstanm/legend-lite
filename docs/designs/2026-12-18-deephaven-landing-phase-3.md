@@ -96,7 +96,9 @@ grid's base kept once on the server (phase 5: a grid reads its base inline).
   that); the routing's chunk, fetched with a page's first model, goes from 1,569 to 2,125. The grid page's first
   download still grows, 451,609 to 452,039 bytes gzipped (+430), which is 339 over its budget of 451,700; the engine
   page's (435,078) does not move, nor did the notebook's module (464,154, measured before the carry-up, which changed
-  none of its code). The grid page's budget rises to 452,100 on the user's word (question 5).
+  none of its code). The grid page's budget rises to 452,100 on the user's word (question 5). Measured again over the
+  merge of `main`'s market demo, whose screens are a chunk of their own, and over the audit's fixes: 452,058
+  (2026-12-19).
 
 ## Before the user
 

@@ -8,7 +8,7 @@
 //
 // The server and its key are the deployment's: a test server's key is a test key, never a production browser's.
 //
-// On `main` since 2026-12-18 (the landing's phase 3, its second unit:
+// On `main` from the landing's phase 3 (its second unit:
 // docs/designs/2026-12-18-deephaven-landing-phase-3.md), as the Deephaven line (claude/deephaven-3-browser) has it but
 // for one thing of a later phase. EVERY QUERY READS ITS BASE AS WRITTEN: the line runs a grid's queries through its
 // bases' runner (server-base.ts), which today keeps no base on the server and hands each query to the grid's own
@@ -50,8 +50,9 @@ export class DeephavenGrids {
   constructor(o: DeephavenGridsOptions) {
     this.#o = o;
     // For the browser harnesses ONLY (test/deephaven/page.ts and desk.mjs, beside the app's own `__dataPage`): the
-    // server's counts -- what was sent to it and read from it, which no page shows. Not product code.
-    Object.assign(window, { __deephaven: { counts: () => this.#counts() } });
+    // server's counts -- what was sent to it and read from it, which no page shows. Not product code. A name of its
+    // own, beside the test page's verdict (`__deephaven`; PR #354's audit, nit 2).
+    Object.assign(window, { __deephavenGrids: { counts: () => this.#counts() } });
   }
 
   /** A source's rows on `server`: planned over `model` against `runtime`. */
