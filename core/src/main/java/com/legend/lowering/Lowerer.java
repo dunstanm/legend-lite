@@ -2168,6 +2168,14 @@ public final class Lowerer {
             return overReducers(base, a, reduceBody);
         }
         SqlAgg.Fn fn = Aggregates.reducerFor(call.callee());
+        if (fn == SqlAgg.Fn.EMA) {
+            // ema's two arguments, each by its place, before the loop below, which reads a reducer's arguments by their
+            // kind and not their place: so each spelling the first two reviews of PR #337 found slipped past it in its
+            // own way (a constant in the values' place read as the alpha and the alpha after it dropped; a computed
+            // alpha, a sort before the fold), and each was refused where it surfaced, in four places. Its third round
+            // states both arguments here, once
+            requireEmaArguments(call.args(), a);
+        }
         TypedSpec mapBody = aggSelectorBody(a);
         // ORDER-SENSITIVE aggregation (sortBy before joinStrings): the key
         // lowers in the SAME row scope as the map body and rides inside
@@ -2199,50 +2207,18 @@ public final class Lowerer {
                 distinctValues = true;
             } else if (argSpec instanceof TypedCBoolean b) {
                 flags.add(b.value());
-            } else if (argSpec instanceof TypedCString
-                    || argSpec instanceof TypedCInteger
-                    || argSpec instanceof TypedCFloat
-                    || argSpec instanceof TypedCDecimal
-                    // NEGATED numeric literal (uniqueValueOnly(-1)): pure
-                    // spells -1 as minus(1) — same literal channel
-                    || argSpec instanceof TypedNativeCall neg
-                            && neg.args().size() == 1
-                            && com.legend.builtin.Pure.AT_MATH_MINUS.contains(neg.callee().id())
-                            && (neg.args().get(0) instanceof TypedCInteger
-                                    || neg.args().get(0) instanceof TypedCFloat
-                                    || neg.args().get(0) instanceof TypedCDecimal)) {
-                extra.add(scalar(argSpec, (v, name) -> resolveOrThrow(base, name)));
-            } else if (argSpec instanceof TypedNativeCall && rowFree(argSpec)) {
-                // a constant the database computes (a library word's parameter made into one, 90 / 100: the frame
-                // offset's rule, docs/TS_LIBRARY_DEFINES_THE_LANGUAGE_2026_10_31.md C1) -- it reads no row
+            } else if (constantArgument(argSpec)) {
                 extra.add(scalar(argSpec, (v, name) -> resolveOrThrow(base, name)));
             } else if (argSpec instanceof TypedCast vc
                     && vc.source() instanceof TypedVariable) {
                 // $x->cast(@T)->plus(): the grouped VALUES cast before
                 // reducing — a value-cast on the aggregated expression.
                 valueCast = vc;
-            } else if (fn == SqlAgg.Fn.EMA && !(argSpec instanceof TypedVariable)) {
-                // ema's two named refusals, for every spelling (PR #337's audit, M2: these reached the generic
-                // refusal below, an internal error): its values in any form but the window's own (sort(),
-                // sortBy(...), reverse() before it; distinct() is refused below), and an alpha that is no constant
-                // (arithmetic over a query's parameter, a function of one, an if; a bare parameter is refused below)
-                throw argSpec == call.args().get(0) ? emaValuesReordered() : emaAlphaNotConstant();
             } else if (!(argSpec instanceof TypedVariable)) {
                 throw new IllegalStateException("aggregate reducer argument of kind "
                         + argSpec.getClass().getSimpleName()
                         + " is not supported (literals only)");
             }
-        }
-        if (fn == SqlAgg.Fn.EMA && extra.size() != 1) {
-            // lite's ema takes its alpha as a constant -- a literal, or one reading no row, ema(2.0 / 11.0): a query's
-            // parameter (a variable, which the loop above reads as the reducer's own collection) has no spelling yet
-            // (PR #244's audits: round 1's S2, round 2's S1)
-            throw emaAlphaNotConstant();
-        }
-        if (fn == SqlAgg.Fn.EMA && (distinctValues || !aggOrder.isEmpty())) {
-            // the window's order is the fold's: its values made distinct, or ordered again, have none to fold by (PR
-            // #244's re-audit, M2: distinct() was dropped, the plain fold answered)
-            throw emaValuesReordered();
         }
         Aggregates.AggFlavor flavor = Aggregates.aggFlavor(fn, flags, extra.size());
         fn = flavor.fn();
@@ -3910,11 +3886,74 @@ public final class Lowerer {
                         + " gives, or any other expression computes, has no spelling yet");
     }
 
-    /** The refusal of an {@code ema} over values made distinct or ordered again: one text, wherever it is met. */
+    /** The refusal of an {@code ema} whose values are not its window's own (a constant, a query's parameter): one
+     *  text, wherever it is met. */
+    private static com.legend.error.ModelException emaValuesNotTheWindows() {
+        return new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.LOWER,
+                "ema folds its window's own values, as $y->ema(0.1) over the window's y: any other value in their"
+                        + " place has no window to fold, so it is refused");
+    }
+
+    /** ema's two arguments, each by its place (its third review round's root cause: the reducer loop reads arguments
+     *  by kind, not place). First the window's own values: the reduce lambda's parameter, bare or cast; in their
+     *  place a value that reads none of the window's (a constant, a query's parameter) is refused, and so is any
+     *  expression over them (distinct(), a sort, a map), as is an order of the reducer's own -- the window's order
+     *  is the fold's. Then the alpha: a constant ({@link #constantArgument}: a literal, or a value reading no row,
+     *  ema(2.0 / 11.0)); anything else, a query's parameter or an expression over one included, is refused. */
+    private static void requireEmaArguments(List<TypedSpec> args, TypedAggCol a) {
+        List<String> parameters = a.reduce().parameters();
+        String own = parameters.isEmpty() ? null : parameters.get(0);
+        TypedSpec values = args.get(0);
+        TypedSpec read = values instanceof TypedCast c ? c.source() : values;
+        if (!(read instanceof TypedVariable v && v.name().equals(own))) {
+            throw own != null && readsVariable(values, own) ? emaValuesReordered() : emaValuesNotTheWindows();
+        }
+        if (!a.order().isEmpty()) {
+            throw emaValuesReordered();
+        }
+        if (args.size() != 2 || !constantArgument(args.get(1))) {
+            throw emaAlphaNotConstant();
+        }
+    }
+
+    /** A reducer's argument that is a constant, riding after the values (joinStrings('_')'s separator, percentile's
+     *  p, ema's alpha): a literal; a negated number literal (uniqueValueOnly(-1): Pure spells -1 as minus(1), the
+     *  same literal channel); or a value the database computes once, reading no row (a library word's parameter made
+     *  into one, 90 / 100: the frame offset's rule, docs/TS_LIBRARY_DEFINES_THE_LANGUAGE_2026_10_31.md C1). */
+    private static boolean constantArgument(TypedSpec argSpec) {
+        return argSpec instanceof TypedCString
+                || argSpec instanceof TypedCInteger
+                || argSpec instanceof TypedCFloat
+                || argSpec instanceof TypedCDecimal
+                || argSpec instanceof TypedNativeCall neg
+                        && neg.args().size() == 1
+                        && com.legend.builtin.Pure.AT_MATH_MINUS.contains(neg.callee().id())
+                        && (neg.args().get(0) instanceof TypedCInteger
+                                || neg.args().get(0) instanceof TypedCFloat
+                                || neg.args().get(0) instanceof TypedCDecimal)
+                || argSpec instanceof TypedNativeCall && rowFree(argSpec);
+    }
+
+    /** Whether {@code spec} reads the variable {@code name} anywhere in it. */
+    private static boolean readsVariable(TypedSpec spec, String name) {
+        if (spec instanceof TypedVariable v) {
+            return v.name().equals(name);
+        }
+        for (TypedSpec child : spec.children()) {
+            if (readsVariable(child, name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The refusal of an {@code ema} over an expression of its window's values (made distinct, sorted, mapped): one
+     *  text, wherever it is met. */
     private static com.legend.error.ModelException emaValuesReordered() {
         return new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.LOWER,
-                "ema folds a window's values in the window's order: distinct() or a sort before it has no"
-                        + " meaning there, so it is refused -- write the ema over the window's own values");
+                "ema folds its window's own values in the window's order: distinct(), a sort or any other expression"
+                        + " over them before it is refused -- write the ema over the window's own values (a change to"
+                        + " each value belongs in the window's map, {p,w,r|...})");
     }
 
     /** Whether {@code spec} reads no row: literals, and functions of them (a lambda of no parameter among them, an
