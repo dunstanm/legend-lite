@@ -1629,6 +1629,11 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         return Optional.ofNullable(idGet(dataProducts, symbols.resolveId(fqn)));
     }
 
+    /** All deployments in ingest order. */
+    public Stream<com.legend.model.DeploymentDefinition> deployments() {
+        return inOrder(deployments);
+    }
+
     /** Each ingest whose database could not be made, and why. */
     public java.util.Map<String, String> ingestErrors() {
         return java.util.Collections.unmodifiableMap(ingestErrors);

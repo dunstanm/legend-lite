@@ -37,6 +37,7 @@ export const REQUEST_KINDS = [
   'projectData',
   'hostOperations',
   'warm',
+  'deephaven',
 ] as const;
 
 export type RequestKind = (typeof REQUEST_KINDS)[number];
@@ -93,7 +94,10 @@ export type RequestBody =
   // a host's named operations on its own database of that type (D5): a JSON array of them, each answered its statements
   | { readonly kind: 'hostOperations'; readonly databaseType: string; readonly operations: string }
   // the planner's boot layer built for a model now, before a person waits on it
-  | { readonly kind: 'warm'; readonly model: string };
+  | { readonly kind: 'warm'; readonly model: string }
+  // a Deephaven server's planning alone, one operation by name with its arguments as a JSON object
+  // (docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md §8: topics, plan, holds, validate); what a session sends is its runtime's
+  | { readonly kind: 'deephaven'; readonly op: string; readonly args: string };
 
 /** A request as a worker receives it: its id, and where the tab's module lives (a host with its own ignores it). */
 export type Request = RequestBody & { readonly id: number; readonly base?: string };

@@ -105,6 +105,7 @@ function fakeExports(
     projectDataOrError: () => 'ERR\n{"kind":"internal","message":"not in this fake"}',
     hostOperationsOrError: () => 'ERR\n{"kind":"internal","message":"not in this fake"}',
     warmModelOrError: () => 'OK\n',
+    deephavenOrError: () => 'ERR\n{"kind":"internal","message":"not in this fake"}',
   };
 }
 

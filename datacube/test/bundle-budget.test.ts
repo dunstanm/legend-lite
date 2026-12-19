@@ -580,8 +580,21 @@ function startup(bundle = join(DEMO, 'bundle.js'), outputs: ReadonlyMap<string, 
  *  user's word of that day covers it, the grid page asked as 440,700 to 451,700: "Accept the page growth yes"; the
  *  Deephaven line's own total was 452,100). Measured 451,555 on Linux; 451,644 once the desk's screens were a chunk of
  *  their own (2026-12-19). The desk's chunk, a dynamic import, is not in this count: it has a budget of its own
- *  (DESK_OFFER_BUDGET). */
-const BUDGET = 451_700;
+ *  (DESK_OFFER_BUDGET).
+ *  451,700 -> 452,100 (2026-12-18, phase 3's unit 2, DataCube on Deephaven,
+ *  docs/designs/2026-12-18-deephaven-landing-phase-3.md question 5; the user that day: "Budget is fine to raise").
+ *  The Deephaven grids' code is a chunk of its own, fetched only when a model names a server; the first page grows by
+ *  430: about 280 the bundler's (the warehouse session's end written as a file of its own), about 80 the page's own
+ *  lines (the key vault read, the planner's module handed to the routing, the grids' chunk fetched), about 70 helpers
+ *  of two shared modules. Measured 452,039 on Linux; 452,058 over the market demo, its screens a chunk of their own
+ *  (2026-12-19).
+ *  452,100 -> 452,200 (2026-12-19, phase 4's unit 1, a deployment's plan for a Deephaven server,
+ *  docs/designs/2026-12-18-deephaven-landing-phase-4.md; the user that day: "Bump the download limits if needed"). The
+ *  page asks its planner about a Deephaven server -- a deployment's load plan, its topics, what a server holds when a
+ *  grid connects -- by one request of the planner's protocol (`deephaven`: LitePlanner.deephaven and the tab's answer
+ *  to it, planner-answer.ts), 43 bytes; phase 4's other units add nothing to this page. Measured 452,101 on Linux,
+ *  1 byte over the budget before. */
+const BUDGET = 452_200;
 
 /** THE TRADING DESK's offer (demo/market-sim/local-host.ts, with deephaven/market/desk.ts and model.ts), a chunk of its
  *  own that the grid page fetches beside DuckDB's start (demo/boot.ts), outside BUDGET, which walks the page's static
@@ -589,7 +602,8 @@ const BUDGET = 451_700;
  *  been in that chunk, fetched at every start; they are now a chunk of their own, fetched when the desk is opened, as
  *  its market's world is when its market starts). Measured 2,467. The user, 2026-12-19, asked whether the market demo
  *  lands with these 2,467 bytes fetched at every start of the grid page, under this budget of their own: "Yes accept
- *  market demo". */
+ *  market demo". 2,561 with the desk's words on its Deephaven context beside them (phase 3's unit 2, 2026-12-19: the
+ *  context offered in Run on). */
 const DESK_OFFER_BUDGET = 3_000;
 
 /** The engine page's (demo/engine.html: DataCube on Python's engine, which runs its queries) startup download,
@@ -1403,6 +1417,20 @@ describe('the page loads ECharts only when a chart draws', () => {
   it('the layouts (ui/layout-picker.ts) are fetched the first time they are opened, not at startup', () => {
     for (const f of startup()) assert.ok(!holds(f, 'src/ui/layout-picker.ts'), `${f} carries the layout picker`);
     assert.equal(chunksOf().filter((f) => holds(f, 'src/ui/layout-picker.ts')).length, 1, 'one chunk holds the layout picker');
+  });
+
+  // (2026-12-18, Deephaven's landing, phase 3, unit 2, docs/designs/2026-12-18-deephaven-landing-phase-3.md: "fetched
+  // as a chunk of its own when a model names a server", held here; the routing that fetches it, src/runtime-engines.ts,
+  // is itself a chunk fetched with a page's first model)
+  it('the Deephaven grids\' code and the engine under it are fetched when a model names a Deephaven server, not at startup', () => {
+    const deephaven = (m: string): boolean => m.endsWith('/datacube/src/deephaven-grids.ts')
+      || /\/engine-client\/src\/(doors\/)?deephaven[^/]*\.ts$/.test(m);
+    const held = chunksOf().filter((f) => PAGE.get(f)!.modules.some(deephaven));
+    assert.ok(held.length > 0, 'a chunk of the page holds the Deephaven grids\' code');
+    assert.ok([...PAGE.get(join(DEMO, 'bundle.js'))!.modules].every((m) => !deephaven(m)), 'the bundle holds no Deephaven code');
+    const first = new Set(startup());
+    assert.deepEqual(held.filter((f) => first.has(f)), [], 'no file the page loads at startup holds Deephaven code');
+    for (const f of startup()) assert.ok(!holds(f, 'src/runtime-engines.ts'), `${f} carries the routing`);
   });
 
   it(`the first chart fetches at most ${CHART_BUDGET.toLocaleString()} bytes more, gzipped: ECharts and the drawing`, () => {

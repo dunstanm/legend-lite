@@ -122,8 +122,8 @@ export function boxMeasures(column: string): ChartMeasure[] {
 /**
  * A CANDLESTICK'S VALUES: a price's open, high, low and close per period, in that order -- the open and the close the
  * price at the first and the last of an order (`minBy` and `maxBy` by it: a trade's sequence number), the high and the
- * low its greatest and least -- each an aggregate the database computes (PR #72's two-column aggregates), never a figure
- * found here; and, given one, a volume: a column's sum, drawn
+ * low its greatest and least -- each an aggregate the database computes (PR #72's two-column aggregates; on Deephaven
+ * its `sortedFirst` and `sortedLast`, K3a), never a figure found here; and, given one, a volume: a column's sum, drawn
  * as bars beneath. The order is the chart's to be told: without one the rules say so (none is guessed).
  */
 export function candleMeasures(price: string, order: string | undefined, volume?: string): ChartMeasure[] {

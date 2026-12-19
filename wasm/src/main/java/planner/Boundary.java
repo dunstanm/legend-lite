@@ -566,6 +566,53 @@ public final class Boundary {
         });
     }
 
+    /** {@code runtime}'s held tables ({@code DeploymentPlanner.onConnect}), each with the statement that reads it whole
+     *  on its server: its text, and its request, as the plan's JSON writes one (v63; the statement design as amended
+     *  2026-12-18: a session's own requests are its driver's, never the plan's) --
+     *  {@code {"tables": [{"connection", "deployment", "table", "sql", "request"}]}}. */
+    private static String holds(com.legend.compiler.element.ModelContext ctx, String runtime) {
+        java.util.List<Object> out = new java.util.ArrayList<>();
+        for (com.legend.planner.DeploymentPlanner.Held h : com.legend.planner.DeploymentPlanner.onConnect(ctx, runtime)) {
+            com.legend.executionplan.ExecutionPlan.Sql read = com.legend.Compiler.query(ctx, h.query()).plan(runtime)
+                    .statement();
+            if (read.request() == null) {
+                throw new IllegalStateException("a held table's read on " + h.connection() + " is sent as its request,"
+                        + " and its plan carries none: a deployment lands on a server that reads table operations");
+            }
+            java.util.Map<String, Object> t = new java.util.LinkedHashMap<>();
+            t.put("connection", h.connection());
+            t.put("deployment", h.deployment());
+            t.put("table", h.table());
+            t.put("sql", read.statement());
+            t.put("request", com.legend.executionplan.PlanJson.requestJson(read.request()));
+            out.add(t);
+        }
+        return com.legend.json.Json.toCompact(java.util.Map.of("tables", out));
+    }
+
+    /** The topics as JSON: each one's landing table, store, name, columns (name, and the Java type a Deephaven column
+     *  holds it as: a type none holds refused by name), key, retention. */
+    private static String topics(java.util.List<com.legend.planner.IngestTopics.Topic> topics) {
+        java.util.List<Object> out = new java.util.ArrayList<>();
+        for (com.legend.planner.IngestTopics.Topic t : topics) {
+            java.util.Map<String, Object> o = new java.util.LinkedHashMap<>();
+            o.put("table", t.table());
+            o.put("store", t.store());
+            o.put("topic", t.topic());
+            o.put("columns", t.columns().stream().map(c -> {
+                java.util.Map<String, Object> col = new java.util.LinkedHashMap<>();
+                col.put("name", c.name());
+                col.put("type", com.legend.sql.dialect.Deephaven.columnJavaType(c.type(), t.table() + "." + c.name()));
+                return (Object) col;
+            }).toList());
+            o.put("key", t.key());
+            o.put("keepRows", t.keepRows());
+            o.put("keepFor", t.keepFor());
+            out.add(o);
+        }
+        return com.legend.json.Json.toCompact(java.util.Map.of("topics", out));
+    }
+
     /** A knob's value as written: a number's own token, or a text. */
     private static String scalar(com.legend.json.Json.Node v, String column) {
         return switch (v) {
@@ -765,6 +812,51 @@ public final class Boundary {
             out.add(host.statements(op));
         }
         return com.legend.json.Json.toCompact(out);
+    }
+
+    /**
+     * A DEEPHAVEN SERVER'S PLANNING (docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md §8; docs/DEPLOYMENT_DESIGN_2026_11_14.md §9),
+     * one operation by name, its arguments a JSON object each closed by {@code only(...)}: {@code topics}
+     * ({@code model}, {@code database}: the topics a database's streams read), {@code plan} ({@code model},
+     * {@code deployment}: a deployment's plan for its live server, data for lite's fixed loader), {@code holds}
+     * ({@code model}, {@code runtime}: each table a runtime's servers must hold when it connects, with the statement
+     * that reads it), {@code validate} ({@code model}, {@code deployment}: every reason it cannot be landed). Planning
+     * alone: what a session sends and reads is its runtime's, from the plans (engine-client's deephaven.ts), never asked
+     * here. An operation not listed is refused by name.
+     */
+    public static String deephaven(String op, String argsJson) {
+        com.legend.json.Json.Obj a = com.legend.json.Json.parseObject(argsJson);
+        return switch (op) {
+            // the topics a database's streams read, from its model (the desk roadmap's B1: the world's feed writes
+            // each landing table's rows to its topic, and the door keeps each as its dataset lands)
+            case "topics" -> {
+                only(a, "a database's topics", "model", "database");
+                yield MODELS.withText(a.getString("model"), ctx -> topics(
+                        com.legend.planner.IngestTopics.of(ctx, a.getString("database"))));
+            }
+            // a deployment's plan for its live Deephaven server (docs/DEPLOYMENT_DESIGN_2026_11_14.md §9): data, for
+            // lite's fixed loader (phase 4's unit 3, docs/designs/2026-12-18-deephaven-landing-phase-4.md); never code
+            case "plan" -> {
+                only(a, "a deployment's plan", "model", "deployment");
+                yield MODELS.withText(a.getString("model"), ctx -> com.legend.json.Json.toCompact(java.util.Map.of(
+                        "plan", com.legend.planner.DeploymentPlanner.deephaven(ctx, a.getString("deployment")).data())));
+            }
+            // what a runtime's servers must hold when it connects (docs/DEPLOYMENT_DESIGN_2026_11_14.md §9): each table
+            // a deployment lands there, with the statement that reads it whole (its columns declared, checked against
+            // the server's: DH16)
+            case "holds" -> {
+                only(a, "what a runtime's servers hold", "model", "runtime");
+                yield MODELS.withText(a.getString("model"), ctx -> holds(ctx, a.getString("runtime")));
+            }
+            // every reason a deployment cannot be landed (its validate), empty when it can
+            case "validate" -> {
+                only(a, "a deployment's validation", "model", "deployment");
+                yield MODELS.withText(a.getString("model"), ctx -> com.legend.json.Json.toCompact(java.util.Map.of(
+                        "problems", com.legend.planner.DeploymentPlanner.validate(ctx, a.getString("deployment")))));
+            }
+            default -> throw new IllegalArgumentException("no Deephaven planning operation '" + op
+                    + "': topics, plan, holds, validate");
+        };
     }
 
     /**
