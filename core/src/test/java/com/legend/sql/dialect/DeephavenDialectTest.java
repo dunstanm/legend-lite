@@ -396,8 +396,9 @@ class DeephavenDialectTest {
     @Test
     void subtreesOfOneSizeAreNamedInTheOrderTheColumnsFirstWriteThem() {
         // PR #344's first review: the helpers' names are the same in every process -- four subtrees of one size, which
-        // a hash's order (an enum's hash is its identity, which varies from one JVM to the next) would name in some
-        // other order nearly every time
+        // a hash's order (an enum's hash is its identity, which varies from one JVM to the next) would name in another
+        // order: with a HashMap this test failed in its class and in its package, under each of the JVM's hash modes
+        // (PR #344's second review, 2026-12-19)
         String b = batch("#>{risk::Ref.trades}#->extend(~["
                 + "a:x|(($x.notional->toOne() * 2.0) + 1.0) * (($x.pnl->toOne() * 2.0) + 1.0),"
                 + " b:x|(($x.notional->toOne() * 2.0) + 1.0) - (($x.pnl->toOne() * 2.0) + 1.0),"
