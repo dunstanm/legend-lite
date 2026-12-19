@@ -69,6 +69,12 @@ describe("a Deephaven server's rows", () => {
     assert.deepEqual(deephavenRows(instants([9223372035999999999n]), 0, 0).columns[0]?.values, ['2262-04-11T23:47:15.999999']);
   });
 
+  it('an instant before the epoch: the microsecond at or before it, never the one after', () => {
+    // -1 ns is in 1969's last microsecond; -1000 ns is that microsecond exactly; -1001 ns is in the one before
+    assert.deepEqual(deephavenRows(instants([-1n, -1000n, -1001n]), 0, 0).columns[0]?.values,
+      ['1969-12-31T23:59:59.999999', '1969-12-31T23:59:59.999999', '1969-12-31T23:59:59.999998']);
+  });
+
   it("named and typed by the plan, by position: a pivot's column by its place", () => {
     const typed = byPosition(raw, PLAN);
     assert.deepEqual(typed.columns.map((c) => `${c.name}:${c.type}`), PLAN.columns.map((c) => `${c.name}:${c.type}`));
