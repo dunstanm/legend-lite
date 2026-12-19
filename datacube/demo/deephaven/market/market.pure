@@ -256,7 +256,8 @@ function market::screens::blocks(blockShares: Float[1], blockNotional: Float[1])
 
 // THE BANK'S POSITIONS BY REGION AND CURRENCY (the risk demo's source, on the market's tables): every position -- a
 // stock's, a coin's, a currency pair's, a listed option's -- with its desk, the desk's region, its book, its name's kind,
-// sector and currency, marked to its quote's live mid (an option's contract its contract size's shares) and valued in
+// sector and currency, marked to its quote's live mid (an option's position in contracts of its contract size's shares,
+// any other's in units: a name the store also lists as an option's instrument is still counted by its kind) and valued in
 // dollars at the FX desk's rates now (usdRates; the dollar's own, one): its value, its day's P&L against the prior
 // close, its gross and its P&L against its cost.
 function market::screens::riskPositions(): Relation<(desk:String[1], region:String[1], book:String[1], kind:String[1],
@@ -272,7 +273,8 @@ function market::screens::riskPositions(): Relation<(desk:String[1], region:Stri
     ->join(marketdata::MarketQuote.all()->project(~[qinst:x|$x.instrument.instrumentId, mid:x|$x.mid, close:x|$x.closePrice]),
       meta::pure::functions::relation::JoinKind.INNER, {p, q|$p.inst == $q.qinst})
     ->join(market::screens::usdRates(), meta::pure::functions::relation::JoinKind.LEFT, {p, f|$p.ccy == $f.fxccy})
-    ->extend(~[units:x|if($x.size->isEmpty(), |1.0, |$x.size->toOne()->toFloat()), fx:x|if($x.ccy == 'USD', |1.0, |$x.usd)])
+    ->extend(~[units:x|if(($x.kind == 'OPTION') && !$x.size->isEmpty(), |$x.size->toOne()->toFloat(), |1.0),
+      fx:x|if($x.ccy == 'USD', |1.0, |$x.usd)])
     ->extend(~[mv:x|(($x.qty * $x.units) * $x.mid) * $x.fx, dayPnl:x|(($x.qty * $x.units) * ($x.mid - $x.close->toOne())) * $x.fx,
       gross:x|abs((($x.qty * $x.units) * $x.mid) * $x.fx), sinceCost:x|(($x.qty * $x.units) * ($x.mid - $x.cost)) * $x.fx])
 }
