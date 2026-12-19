@@ -2,11 +2,14 @@
 // pinned server sent (test/deephaven/doget-answer.hex: Arrow Flight's DoGet of a three-row table holding a column of
 // every kind lite reads, recorded 2026-10-23, one FlightData message a line): laid out as an Arrow IPC stream, every
 // value exactly as values.ts writes it -- Deephaven's own BigDecimal and BigInteger included -- and named and typed by
-// the plan by position, a result that is not the plan's refused.
+// the plan by position, a result that is not the plan's refused. And instants as Deephaven holds them, nanoseconds
+// since the epoch, in answers the Arrow library's own writer wrote.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
+
+import { makeData, Table, tableToIPC, TimestampNanosecond, Vector } from 'apache-arrow';
 
 import { ipcStream } from '../src/deephaven-ipc.ts';
 import { byPosition, deephavenRows } from '../src/deephaven-rows.ts';
@@ -18,6 +21,14 @@ const messages = readFileSync(runfileFromEnv('DOGET_ANSWER'), 'utf8').trim().spl
   .map((hex) => Uint8Array.from(hex.match(/../g) ?? [], (b) => parseInt(b, 16)));
 
 const raw = deephavenRows(ipcStream(messages), 7, 1);
+
+/** An answer of one column of instants as Deephaven holds them, nanoseconds since the epoch in UTC, written by the
+ *  Arrow library's own writer. */
+const instants = (nanos: readonly bigint[]): Uint8Array => tableToIPC(new Table({
+  at: new Vector([makeData({
+    type: new TimestampNanosecond('UTC'), length: nanos.length, nullCount: 0, data: BigInt64Array.from(nanos),
+  })]),
+}), 'stream');
 
 const PLAN: Plan = {
   sql: unplanned('{"ops": []}'),
@@ -50,6 +61,12 @@ describe("a Deephaven server's rows", () => {
       bi: [-700000000000000000000n, -700000000000000000000n, -700000000000000000000n],
       __c10: ['pivoted', 'pivoted', 'pivoted'],
     });
+  });
+
+  it("Deephaven's latest instant, as it holds it: 2262-04-11T23:47:15.999999, never turned back", () => {
+    // 2262-04-11T23:47:15.999999999Z, the latest the server converts, and what lite's dialect writes for a later one
+    // (the register's deephaven-instant-range)
+    assert.deepEqual(deephavenRows(instants([9223372035999999999n]), 0, 0).columns[0]?.values, ['2262-04-11T23:47:15.999999']);
   });
 
   it("named and typed by the plan, by position: a pivot's column by its place", () => {
