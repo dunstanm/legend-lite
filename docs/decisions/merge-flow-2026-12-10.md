@@ -186,34 +186,34 @@ reads only its own commits, and all run at once." Its downsides, as put: "it cha
 miss a problem that only shows when two units combine, and if a lower unit changes, the units above need their merge
 re-reviewed."
 
-**A stacked PR.** A PR whose branch holds the commits of another open PR (the PR below it) is audited at once, on its
-own commits alone: the change is `git diff <base> <head>`, where `<base>` is the first line of `git merge-tree
---write-tree <M> <L>` (the tree of git's merge of the two), `<M>` the last commit of `main` the PR merged and `<L>` the
-head of the PR below that it merged. The commits of the PR below are that PR's audit's, never this one's. The tier is
-still the highest of the PR's paths (section 4), and the record line is the same.
+**A stacked PR.** A PR whose branch holds the commits of other open PRs (the PRs below it, one or several) is
+audited at once, on its own commits alone: those that neither `main` nor any PR below holds, `git rev-list --reverse
+<head> --not origin/main <the head of each open PR below>`, each commit by `git show <commit>` and each merge by `git
+show --remerge-diff <merge>` (a merge of a branch below shows only how it was resolved). The commits of a PR below are
+that PR's audit's, never this one's. A PR below that closes without landing (folded into this one, say) leaves that
+list, so its commits are this PR's own, read by this PR's next audit. The tier is still the highest of the PR's paths
+(section 4), and the record line is the same.
 
-**A change below it is re-audited against its own commits.** When the PR below changes after this PR's audit (a fix
-round, a merge that resolved a conflict) and the change comes into this PR, by a merge of the lower PR's branch or by a
-merge of `main` after the lower PR landed, that merge does not carry the audit forward, however clean it is. The
-re-audit reads what changed below beside this PR's own commits: `git diff <base then> <base now>`, the change below;
-`git diff <base now> <head>`, this PR's own commits on it; and `git show --remerge-diff <merge>`, any resolution.
-`<base then>` and `<base now>` are computed as above, from the merges the last audit read and from the head.
+**What its audits must have read when it lands.** A stacked PR lands only on `main` (a PR based on a branch below is
+retargeted to `main` first), once every PR below it has landed or closed, and only when an audit has read every commit
+it brings: its own, by its own audits, and each landed PR below's, by that PR's. A PR below may change after this PR's
+audit: a fix round, a merge that resolved a conflict. Each PR below that landed at a head this PR's last audit did not
+hold (`git merge-base --is-ancestor <landed head> <audited commit>` fails) is read again, its commits since that head
+beside this PR's own: `git rev-list --reverse <the head the audit held>..<landed head> --not <main before it landed>`,
+`<main before it landed>` the first parent of the merge that landed it (so `main`'s own commits, which that PR may have
+merged since, are left out), each read as above; a clean merge of `main` into the PR below adds nothing to read. That
+re-audit is needed however the change arrives, by a merge or by none: so that it and this PR's CI read the tree that
+lands, this PR merges `main` after the PRs below land, before its last re-audit, and that merge's resolution is read
+with it. Its re-audits are rounds like any other.
 
-**A PR below that closes without landing** (folded into this one, say) makes its commits this PR's own: this PR is
-audited again, whole (`git diff origin/main...<head>`).
-
-**It lands after the PRs below it.** A stacked PR merges only once every PR below it has landed. Its merge of `main`
-after that carries the audit forward, as any clean merge of `main` does (the amendment of 2026-12-11), only when each
-PR below landed as this PR's last audit read it; otherwise that merge is re-audited as above. Section 3's conditions
-are otherwise unchanged.
-
-**The gate holds none of this.** `tools/ci/audit_gate.py` cannot tell a merge that brings in a change below from any
-other clean merge: once the PRs below have landed their commits are `main`'s, and for a PR whose base is the branch
-below, a merge of that branch is a clean merge of its base. The re-audit is on the author and the merging agent, as
+**At landing the gate holds none of this.** `tools/ci/audit_gate.py` judges the commits since the audited one, and
+once a PR below has landed its commits are `main`'s, so a merge of `main` that brings them is a clean merge the gate
+lets carry. Whether each PR below landed as this PR's last audit held it is on the author and the merging agent, as
 the auditor's model is, and the `independent audit` status does not show it.
 
 **Why.** On 2026-12-19 phase 2 of the Deephaven landing was five PRs
 (`docs/designs/2026-12-18-deephaven-landing-phase-2.md`), four of them built on another's unmerged branch: units 2
 and 3 on unit 1, unit 4 on units 2 and 3, unit 5 on unit 4. Audited one after another, each waiting for the one below
 to land, the phase would take five audit cycles end to end; read at once, each on its own commits, one or two. Each
-PR's CI still runs every lane over the combined tree.
+PR's CI runs every lane over the tree it holds, and over the tree that lands once it merges `main` after the PRs
+below it land.
