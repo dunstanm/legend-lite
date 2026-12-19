@@ -78,8 +78,8 @@ try {
     console.log(`FAIL the setup: ${verdict.setupError}`);
     failed = true;
   }
-  // 79 since 2026-12-18 (the landing's phase 3, unit 1): the Deephaven line's 76, and three of the engine a page is
-  // handed (page.ts, at its end)
+  // 79 from the landing's phase 3, unit 1: the Deephaven line's 76, and three of the engine a page is handed (page.ts,
+  // at its end)
   if (verdict.outcomes.length !== 79) {
     console.log(`FAIL ${verdict.outcomes.length} checks ran, not 79`);
     failed = true;
