@@ -1633,6 +1633,7 @@ final class DeephavenBatch {
             case SqlSource.Values v -> throw new DialectCapability("a literal relation reached Deephaven: no shape"
                     + " yet");
             case SqlSource.Cte c -> cte(c, scope);
+            case SqlSource.Held h -> held(h, scope);
             case SqlSource.RawSql r -> throw new DialectCapability("a raw statement as a relation reached Deephaven,"
                     + " which runs no SQL text");
             case SqlSource.Catalog c -> throw new DialectCapability("a catalog grid reached Deephaven: its catalog is"
@@ -1704,6 +1705,29 @@ final class DeephavenBatch {
                     + " defines it");
         }
         return aliased(made, c.alias(), scope);
+    }
+
+    /** A table the session holds, made by an earlier step of the plan (a kept relation let: {@link SqlSource.Held},
+     *  docs/designs/2026-12-18-deephaven-landing-phase-5.md): a view of it, read by its identity, each column renamed
+     *  under the alias from the name that statement's result gives it -- its outputs in order, each under its own name
+     *  where Deephaven holds it as written, else its place's ({@link #outputName}: the result's names by this writer's
+     *  one rule). */
+    private int held(SqlSource.Held h, Deephaven.Scope scope) {
+        Map<String, String> answered = new LinkedHashMap<>();
+        int index = 0;
+        for (OutputCol c : h.outputs()) {
+            answered.put(c.name(), outputName(c.name(), index++, answered));
+        }
+        Map<String, String> columns = new LinkedHashMap<>();
+        List<String> renames = new ArrayList<>();
+        for (Map.Entry<String, String> c : answered.entrySet()) {
+            String renamed = alias(h.alias()) + "__" + c.getValue();
+            columns.put(c.getKey(), renamed);
+            renames.add(renamed + " = " + c.getValue());
+        }
+        scope.sources.put(h.alias(), columns);
+        return simple("view", "\"sourceId\": " + DeephavenJson.held(h.identity()) + ", \"columnSpecs\": "
+                + DeephavenJson.strings(renames));
     }
 
     /** {@code inner}'s rows, its columns renamed under {@code alias}. */

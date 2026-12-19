@@ -309,7 +309,10 @@ interface Sql {
 // the statement as a database that reads a binary protocol is sent it (Deephaven's); this runner reads none -- it runs
 // a plan of its session's own database type alone, any other refused by name (checkTarget), and no session of such a
 // database is a PlanSession
-const PLAN_VERSION = 63;
+// 64 since 2026-12-19 (docs/designs/2026-12-18-deephaven-landing-phase-5.md, its first unit): a statement's request may
+// carry `reads`, each place where a session writes the number it holds a table under that an earlier step made (a
+// kept relation let), and the typed SQL tree's held source reads such a table; this runner reads neither, as 63's
+const PLAN_VERSION = 64;
 // the version a test's stand-in plan is written at (the doors' witnesses, engine-client/test/run-frame.test.ts); the
 // declaration above stays one line, as PlanVersionsAgreeTest reads it
 export { PLAN_VERSION };

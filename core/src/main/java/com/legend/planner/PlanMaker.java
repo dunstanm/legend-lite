@@ -129,6 +129,22 @@ public final class PlanMaker {
         }
         // a typed plan answers a graph fetch's objects one per row: the streaming graph root
         Prepared.Planned planned = ProductStatements.planned(st);
+        // ON A DATABASE THAT KEEPS A TABLE IT MAKES CURRENT (phase 5 of the Deephaven landing, its first unit: the
+        // dialect's keepsRelationLets, a fact of the database, never of the query): each relation let the answer reads
+        // planned alone as a step before it, and read by the answer as the table its session holds (keptLets, kept).
+        // Asked once the statement is prepared, its runtime decided there: every refusal keeps its order. Every other
+        // database splices the let into its readers, as before
+        List<ExecutionPlan.Node> made = List.of();
+        if (runtime != null && !st.stores().contains(SystemMetamodel.STORE_FQN)) {
+            Set<Integer> keeps = keptLets(query.body());
+            if (!keeps.isEmpty() && decide(query.context(), runtime).dialect().keepsRelationLets()) {
+                Kept kept = kept(query, runtime, slots, features, keeps, projectDatabase);
+                made = kept.steps();
+                frames = new ProgramFrames();
+                st = ProductStatements.prepare(query, kept.body(), runtime, null, features, frames);
+                planned = ProductStatements.planned(st);
+            }
+        }
         Compiler.LoweredQuery l = new Compiler.LoweredQuery(ProductStatements.lower(query, planned, true,
                 withStamps(slots, frames), new ObjectSites()),
                 planned.body().get(planned.body().size() - 1), query.context());
@@ -162,12 +178,20 @@ public final class PlanMaker {
         ExecutionPlan.Node answer = stampedIfRead(typed(l.root(), staged.statement(), dialect, target),
                 st.reads().ownStamp());
         if (staged.tables().isEmpty()) {
-            return ExecutionPlan.reading(declarations(declared, l.ctx()), answer);
+            if (made.isEmpty()) {
+                return ExecutionPlan.reading(declarations(declared, l.ctx()), answer);
+            }
+            // the kept lets' tables made before the answer that reads them: a session's own, never a change of the
+            // database's, and let go at the session's timing, never by a step of the plan (the run-side ruling,
+            // 2026-11-16: "dropped at the runtime's timing")
+            List<ExecutionPlan.Node> steps = new ArrayList<>(made);
+            steps.add(answer);
+            return ExecutionPlan.reading(declarations(declared, l.ctx()), new ExecutionPlan.Sequence(steps));
         }
         // the shared relations' tables made ahead of the answer and dropped after it (stagedShared): effects, a
         // session's own tables, never a change of the database's (no transaction is opened for them: ClickHouse's
         // driver takes none, "setAutoCommit(false) is not supported", measured 2026-11-07)
-        List<ExecutionPlan.Node> steps = new ArrayList<>();
+        List<ExecutionPlan.Node> steps = new ArrayList<>(made);
         for (String table : staged.tables()) {
             // a table a failed run left in the session (its drop never ran) is dropped before it is made again
             steps.add(new ExecutionPlan.Effect(dropping(dialect, table, target)));
@@ -182,6 +206,97 @@ public final class PlanMaker {
         // a reading plan (its tables a session's own: it changes no store), run on its answer's session -- the
         // staging's session, the same (ProductRun)
         return ExecutionPlan.reading(declarations(declared, l.ctx()), new ExecutionPlan.Sequence(steps));
+    }
+
+    /**
+     * THE RELATION LETS A DATABASE THAT KEEPS A TABLE IT MAKES CURRENT KEEPS ({@code SqlDialect.keepsRelationLets};
+     * phase 5 of the Deephaven landing, its first unit: docs/designs/2026-12-18-deephaven-landing-phase-5.md, signed by
+     * the user 2026-12-19): the places in {@code body}, a query's statements, of each let whose value is a relation and
+     * that its last statement reads, itself or through the lets it reads (a later let of one name hiding an earlier
+     * one). A let nothing reads is dissolved, as on every database: no table is made that no statement reads.
+     */
+    static Set<Integer> keptLets(List<TypedSpec> body) {
+        Set<String> read = new HashSet<>(com.legend.compiler.spec.typed.FreeVars.ofBodyReadingTrees(
+                body.subList(body.size() - 1, body.size())));
+        Set<Integer> kept = new java.util.TreeSet<>();
+        for (int i = body.size() - 2; i >= 0; i--) {
+            if (body.get(i) instanceof TypedLet let && read.remove(let.name())) {
+                read.addAll(com.legend.compiler.spec.typed.FreeVars.ofBodyReadingTrees(List.of(let.value())));
+                if (Type.isRelation(let.value().info().type())) {
+                    kept.add(i);
+                }
+            }
+        }
+        return kept;
+    }
+
+    /** A query's kept lets planned ({@link #kept}): each one's step, in order, and the query's statements with each
+     *  kept let bound to the table its step makes. */
+    private record Kept(List<ExecutionPlan.Node> steps, List<TypedSpec> body) {
+    }
+
+    /**
+     * Each relation let of {@code query} at {@code places} ({@link #keptLets}) PLANNED ALONE, a statement of its own
+     * before the answer (the phase 5 design's point 2, "as SQL would make a temporary table once"): from its value and
+     * the lets before it, never from what reads it, so no column a reader prunes and no filter it pushes down reaches
+     * it, and one value plans one statement, one identity, in every query that reads it. Each is a step sent for the
+     * table it makes (an effect), and the let is bound, for the lets and the statement after it, to a read of the table
+     * the session holds under that statement's identity ({@link com.legend.compiler.spec.typed.TypedHeldTable}: the
+     * MIR's {@code SqlSource.Held}, which the answer's request reads by its {@code reads}).
+     */
+    private static Kept kept(TypedQuery query, String runtime, List<SqlExpr.PlanParam> slots, Set<Feature> features,
+            Set<Integer> places, boolean projectDatabase) {
+        Decided decided = decide(query.context(), runtime);
+        SqlDialect dialect = decided.dialect();
+        ExecutionPlan.Target target = target(decided.target(), runtime, query.context(), dialect, projectDatabase);
+        String database = dialect.getClass().getSimpleName();
+        List<TypedSpec> body = query.body();
+        List<TypedSpec> statements = new ArrayList<>();
+        List<ExecutionPlan.Node> steps = new ArrayList<>();
+        for (int i = 0; i < body.size() - 1; i++) {
+            TypedLet let = (TypedLet) body.get(i);
+            if (!places.contains(i)) {
+                statements.add(let);
+                continue;
+            }
+            ProgramFrames frames = new ProgramFrames();
+            ProductStatements.Statement st = ProductStatements.prepare(query, with(statements, let.value()), runtime,
+                    null, features, frames);
+            SqlQuery q = DataSources.read(EnumValueTables.apply(ProductStatements.lower(query,
+                    ProductStatements.planned(st), false, withStamps(slots, frames), new ObjectSites())), dialect);
+            if (!stagedShared(dialect, q, target, 0).tables().isEmpty()) {
+                throw new NotImplementedException("the relation let " + let.name() + ", kept on " + database
+                        + ", stages a relation it reads twice in a table of its own: a kept let's statement is one");
+            }
+            ExecutionPlan.Sql made = sql(q, dialect, target);
+            String own = st.reads().ownStamp();
+            if (own != null && reads(made, own)) {
+                throw new NotImplementedException("the relation let " + let.name() + ", kept on " + database
+                        + ", reads an inline execute(...)'s activity comment: the step that makes its table binds no"
+                        + " stamp");
+            }
+            ExecutionPlan.Request request = made.request();
+            if (request == null) {
+                throw new IllegalStateException("the relation let " + let.name() + ", kept on " + database + ", is"
+                        + " sent as text: a database that keeps a table it makes current is sent its statements as"
+                        + " requests, each named by its identity");
+            }
+            // the table's columns are the statement's, read by their names: the let's relation's, in order
+            Type.RelationType schema = Type.relationSchema(let.value().info().type());
+            List<String> columns = q.outputs().stream().map(OutputCol::name).toList();
+            if (schema == null || !schema.dynamicColumns().isEmpty()
+                    || !columns.equals(schema.columns().stream().map(Type.Column::name).toList())) {
+                throw new NotImplementedException("the relation let " + let.name() + ", kept on " + database
+                        + ": its statement answers the columns " + columns + ", and its relation's are "
+                        + (schema == null ? "not known" : schema.columns().stream().map(Type.Column::name).toList()
+                                + (schema.dynamicColumns().isEmpty() ? "" : " and columns known when it runs"))
+                        + " -- a table its session holds is read by its columns' names");
+            }
+            steps.add(new ExecutionPlan.Effect(made));
+            statements.add(StagedRows.heldBoundTo(let, request.identity(), q.outputs()));
+        }
+        statements.add(body.get(body.size() - 1));
+        return new Kept(steps, statements);
     }
 
     /**
@@ -1447,6 +1562,7 @@ public final class PlanMaker {
                     case SqlSource.RawSql r -> other[0] = true;
                     case SqlSource.Catalog c -> other[0] = true;
                     case SqlSource.GridReport g -> other[0] = true;
+                    case SqlSource.Held h -> other[0] = true;   // a table its session holds, made by a step
                     case SqlSource.Pivot p -> { }
                     case SqlSource.Cte c -> { }
                     case SqlSource.Dual d -> { }

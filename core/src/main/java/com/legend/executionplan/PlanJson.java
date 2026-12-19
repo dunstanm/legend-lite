@@ -187,8 +187,14 @@ public final class PlanJson {
      *  amended 2026-12-18): a statement may carry its {@code request}, the statement as a database that reads a binary
      *  protocol is sent it (Deephaven's: its {@code bytes} in base64, its {@code exports}, its {@code answers}, its
      *  {@code identity}); a v62 reader would run such a statement's text, which no session sends, so a v62 plan is
-     *  refused by its version, as every older one is. */
-    public static final int VERSION = 63;
+     *  refused by its version, as every older one is.
+     *  64 since 2026-12-19 (phase 5 of the Deephaven landing, its first unit, signed by the user 2026-12-19, "5 yes for
+     *  reads": docs/designs/2026-12-18-deephaven-landing-phase-5.md): a statement's request may carry {@code reads},
+     *  each place in its bytes where a session writes the number it holds a table under that an earlier step of the
+     *  plan made (a kept relation let), with that table's {@code identity}; and the typed SQL tree's {@code held}
+     *  source reads such a table. A v63 reader would send such a request with no number in its places, so a v63 plan
+     *  is refused by its version, as every older one is. */
+    public static final int VERSION = 64;
 
     private PlanJson() {
     }
@@ -823,11 +829,22 @@ public final class PlanJson {
         o.put("exports", exports);
         o.put("answers", r.answers());
         o.put("identity", r.identity());
+        if (!r.reads().isEmpty()) {
+            // each read of a table its session holds, made by an earlier step (v64): written only where it reads one
+            List<Object> reads = new ArrayList<>();
+            for (ExecutionPlan.Request.Read read : r.reads()) {
+                Map<String, Object> ro = new LinkedHashMap<>();
+                ro.put("at", read.at());
+                ro.put("identity", read.identity());
+                reads.add(ro);
+            }
+            o.put("reads", reads);
+        }
         return o;
     }
 
     private static ExecutionPlan.Request readRequest(Json.Obj o) {
-        only(o, "a statement's request", "bytes", "exports", "answers", "identity");
+        only(o, "a statement's request", "bytes", "exports", "answers", "identity", "reads");
         List<ExecutionPlan.Request.Export> exports = new ArrayList<>();
         for (Json.Node n : o.getArr("exports").items()) {
             if (!(n instanceof Json.Obj e)) {
@@ -851,7 +868,24 @@ public final class PlanJson {
             }
             exports.add(new ExecutionPlan.Request.Export(e.getInt("at"), e.getInt("op"), declared));
         }
-        return new ExecutionPlan.Request(o.getString("bytes"), exports, o.getInt("answers"), o.getString("identity"));
+        List<ExecutionPlan.Request.Read> reads = new ArrayList<>();
+        if (o.has("reads")) {
+            // written only where the request reads a held table: an empty list is no spelling the writer has
+            List<Json.Node> items = o.getArr("reads").items();
+            if (items.isEmpty()) {
+                throw new IllegalArgumentException("a request that reads no held table carries no reads: []");
+            }
+            for (Json.Node n : items) {
+                if (!(n instanceof Json.Obj r)) {
+                    throw new IllegalArgumentException("a request's read of a held table is an object of its place and"
+                            + " the table's identity: " + n);
+                }
+                only(r, "a request's read of a held table", "at", "identity");
+                reads.add(new ExecutionPlan.Request.Read(r.getInt("at"), r.getString("identity")));
+            }
+        }
+        return new ExecutionPlan.Request(o.getString("bytes"), exports, o.getInt("answers"), o.getString("identity"),
+                reads);
     }
 
     private static Map<String, Object> binding(ExecutionPlan.Binding binding) {

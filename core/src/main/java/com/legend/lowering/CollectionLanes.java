@@ -205,6 +205,7 @@ final class CollectionLanes {
             case com.legend.compiler.spec.typed.TypedRefusal refused -> throw refused.atUse();
             case com.legend.compiler.spec.typed.TypedCatalogGrid ignored -> false;
             case com.legend.compiler.spec.typed.TypedFrameRef ignored -> false;
+            case com.legend.compiler.spec.typed.TypedHeldTable ignored -> false;
             // a relation read over a reloaded slice's rows (B2d.2): its source's lane
             case com.legend.compiler.spec.typed.TypedTableSwap t -> valueLane(t.source());
             case TypedCollectionRelation ignored -> false;

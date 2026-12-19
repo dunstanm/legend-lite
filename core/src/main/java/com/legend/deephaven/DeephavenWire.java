@@ -52,6 +52,14 @@ public final class DeephavenWire {
         return new Json.Obj(wrapped);
     }
 
+    /** A table reference to the export {@code exportId}: its ticket ({@link #exportTicket}), as a statement reads a
+     *  table its sending session holds (a kept relation let's, {@link DeephavenRequests}). */
+    static Json.Obj exportReference(int exportId) {
+        LinkedHashMap<String, Json.Node> r = new LinkedHashMap<>();
+        r.put("ticket", ticket(exportTicket(exportId)));
+        return new Json.Obj(r);
+    }
+
     /** An export's ticket: {@code e} and the id, a 32-bit little-endian number the sending session chose. */
     static byte[] exportTicket(int exportId) {
         if (exportId <= 0) {

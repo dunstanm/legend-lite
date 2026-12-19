@@ -412,6 +412,11 @@ class TypedSpecChildrenTest {
             return com.legend.sql.SqlSelect.starOf(
                     new com.legend.sql.SqlSource.Table("T", "t0", List.of(), false, java.util.Map.of(), com.legend.sql.NameQuoting.BARE));
         }
+        if (type == com.legend.sql.OutputCol.class) {
+            // TypedHeldTable.columns (phase 5 of the Deephaven landing, its first unit, 2026-12-19): the columns of the
+            // statement that made the held table -- a lowered artifact the read carries, not a typed child
+            return new com.legend.sql.OutputCol("c", com.legend.sql.SqlType.Scalar.VARCHAR, true);
+        }
         if (type == com.legend.sql.SqlDdl.ColumnType.class) {
             // TypedTableReference.storedTypes (store types, step 3): a column's
             // declared store type — a value, not a typed child

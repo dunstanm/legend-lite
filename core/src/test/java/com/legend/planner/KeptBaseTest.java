@@ -12,9 +12,12 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * THE KEPT BASE, PLANNED (docs/designs/2026-12-18-deephaven-landing-phase-5.md, its gate, phase 5's first commit): a
@@ -52,6 +55,13 @@ class KeptBaseTest {
             """;
 
     private static final ModelContext CTX = Compiler.compileModel(MODEL);
+
+    /** {@link #MODEL} on DuckDB: a database whose table made from a query is a copy, frozen, and never kept. */
+    private static final ModelContext SPLICED = Compiler.compileModel(MODEL
+            .replace("type: Deephaven;", "type: DuckDB;")
+            .replace("specification: Deephaven { host: 'localhost'; port: 8443; useTls: true; };",
+                    "specification: DuckDB { };")
+            .replace("auth: PreSharedKey { keyVaultReference: 'deephaven.psk'; };", "auth: Test;"));
 
     /** The grid's base: each trade with its instrument, valued (the cube lane's source: its tables joined, a calculated
      *  column beside them). */
@@ -102,7 +112,8 @@ class KeptBaseTest {
         return Compiler.query(CTX, "{| let base = " + base + "; " + reader + "; }").executionPlan("risk::RT");
     }
 
-    /** The plan's base step, made before the answer: a Deephaven statement with its request, its identity. */
+    /** The plan's base step, made before the answer: a Deephaven statement with its request, its identity. The answer
+     *  after it reads the base by that identity: each of its request's {@code reads} names it. */
     private static String baseOf(ExecutionPlan plan, String what) {
         ExecutionPlan.Sequence steps = assertInstanceOf(ExecutionPlan.Sequence.class, plan.root(),
                 what + ": the base a step of its own before the answer");
@@ -110,7 +121,23 @@ class KeptBaseTest {
         ExecutionPlan.Effect made = assertInstanceOf(ExecutionPlan.Effect.class, steps.steps().get(0),
                 what + ": the base made first, its rows read by the answer, never answered");
         assertNotNull(made.sql().request(), what + ": the base a Deephaven statement with its request");
-        return made.sql().request().identity();
+        String identity = made.sql().request().identity();
+        assertTrue(made.sql().request().reads().isEmpty(), what + ": the base reads no held table");
+        ExecutionPlan.Request answer = answerOf(plan, what);
+        assertFalse(answer.reads().isEmpty(), what + ": the answer reads the base the session holds");
+        for (ExecutionPlan.Request.Read read : answer.reads()) {
+            assertEquals(identity, read.identity(), what + ": the answer reads the base by its identity");
+        }
+        return identity;
+    }
+
+    /** The plan's answer, its last step: a Deephaven statement's request. */
+    private static ExecutionPlan.Request answerOf(ExecutionPlan plan, String what) {
+        ExecutionPlan.Sequence steps = assertInstanceOf(ExecutionPlan.Sequence.class, plan.root(), what);
+        ExecutionPlan.TdsResult answer = assertInstanceOf(ExecutionPlan.TdsResult.class,
+                steps.steps().get(steps.steps().size() - 1), what + ": the answer last");
+        assertNotNull(answer.sql().request(), what + ": the answer a Deephaven statement with its request");
+        return answer.sql().request();
     }
 
     @Test
@@ -133,6 +160,41 @@ class KeptBaseTest {
                 + "->groupBy(~[sector], ~[mv:x|$x.mv:y|$y->sum()])->sort([~sector->ascending()])->limit(1001); }")
                 .executionPlan("risk::RT"), "another grid, by sector");
         assertEquals(grid, other);
+    }
+
+    /** Two bases of one shape -- the same columns, one calculated otherwise -- are two tables: each read by its own
+     *  identity, so the answers over them, whose bytes are the same, are two answers too (the design's point 4: a
+     *  statement's identity is its bytes, places zeroed, followed by the identities of the tables it reads). */
+    @Test
+    void anAnswerIsNamedByTheBaseItReads() {
+        String doubled = BASE;
+        String tripled = BASE.replace("* 2.0", "* 3.0");
+        for (Map.Entry<String, String> shape : SHAPES.entrySet()) {
+            ExecutionPlan overDoubled = planned(doubled, shape.getValue());
+            ExecutionPlan overTripled = planned(tripled, shape.getValue());
+            assertNotEquals(baseOf(overDoubled, shape.getKey()), baseOf(overTripled, shape.getKey()), shape.getKey());
+            ExecutionPlan.Request a = answerOf(overDoubled, shape.getKey());
+            ExecutionPlan.Request b = answerOf(overTripled, shape.getKey());
+            assertEquals(a.bytes(), b.bytes(), shape.getKey() + ": one reader, the same operations");
+            assertNotEquals(a.identity(), b.identity(), shape.getKey() + ": over two bases, two answers");
+        }
+    }
+
+    /** On a database whose table made from a query is a copy (DuckDB's), the base is spliced into its reader as before:
+     *  one statement, the SQL of the query with its base written in place. */
+    @Test
+    void onADatabaseThatKeepsNoMadeTableTheBaseIsSplicedAsBefore() {
+        for (Map.Entry<String, String> shape : SHAPES.entrySet()) {
+            ExecutionPlan let = Compiler.query(SPLICED, "{| let base = " + BASE + "; " + shape.getValue() + "; }")
+                    .executionPlan("risk::RT");
+            ExecutionPlan inline = Compiler.query(SPLICED, shape.getValue().replace("$base", BASE))
+                    .executionPlan("risk::RT");
+            ExecutionPlan.TdsResult answer = assertInstanceOf(ExecutionPlan.TdsResult.class, let.root(),
+                    shape.getKey() + ": one statement");
+            assertNull(answer.sql().request(), shape.getKey());
+            assertEquals(assertInstanceOf(ExecutionPlan.TdsResult.class, inline.root()).sql().statement(),
+                    answer.sql().statement(), shape.getKey());
+        }
     }
 
     /** A base with one more calculated column is another base: its own identity, in every shape. */

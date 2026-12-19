@@ -364,6 +364,10 @@ describe('what a Deephaven session sends is the plan\'s', () => {
     assert.throws(() => statementRequest({ ...step, answers: '3' }, 'a statement'), refused);
     assert.throws(() => statementRequest({ ...step, identity: undefined }, 'a statement'), refused);
     assert.throws(() => statementRequest('bytes', 'a statement'), refused);
+    // one that reads a table its session holds (plan JSON v64's reads: a kept relation let's step), refused by name
+    // until the session runs a plan's steps (docs/designs/2026-12-18-deephaven-landing-phase-5.md, its unit 2)
+    assert.throws(() => statementRequest({ ...step, reads: [{ at: 3, identity: step.identity }] }, 'a statement'),
+      /a statement reads a table its session holds, made by an earlier step of its plan/);
   });
 
   it('writes its own messages as Deephaven\'s definitions give them: the bytes it sends', async () => {

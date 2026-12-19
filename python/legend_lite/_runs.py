@@ -29,7 +29,9 @@ from ._runframe import in_run, runs
 # 63 since 2026-12-18 (docs/designs/2026-12-17-deephaven-statement-request.md): a statement may carry its ``request``
 # (Deephaven's: the statement as a database that reads a binary protocol is sent it); no Python session sends one, so
 # such a statement is refused by name (``_plans.statement_params``), its text never sent
-PLAN_VERSION = 63
+# 64 since 2026-12-19 (docs/designs/2026-12-18-deephaven-landing-phase-5.md, its first unit): a statement's ``request``
+# may carry ``reads`` (the places a session writes the number of a table an earlier step made); refused as 63's request
+PLAN_VERSION = 64
 
 
 class LoadRefused(ValueError):

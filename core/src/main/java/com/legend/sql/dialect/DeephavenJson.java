@@ -100,4 +100,13 @@ final class DeephavenJson {
     static String offset(int offset) {
         return "{\"batchOffset\": " + offset + "}";
     }
+
+    /** A table reference to the table the sending session holds under the identity {@code identity}, made by an earlier
+     *  step of the plan (a kept relation let, {@code SqlSource.Held}). Lite's own key, never the protocol's: the
+     *  statement's request writes the reference as the ticket of the number the session holds the table under, and
+     *  lists that place and the identity among its {@code reads} ({@code deephaven.DeephavenRequests}), so the text
+     *  says which table is read and the bytes where its number goes. */
+    static String held(String identity) {
+        return "{\"held\": " + string(identity) + "}";
+    }
 }

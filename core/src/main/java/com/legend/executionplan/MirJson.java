@@ -41,7 +41,8 @@ public final class MirJson {
 
     enum QueryTag { select, union, with }
 
-    enum SourceTag { table, subselect, cte, join, pivot, values, dual, sourceUrl, rawSql, catalog, gridReport, listElements }
+    enum SourceTag { table, subselect, cte, join, pivot, values, dual, sourceUrl, rawSql, catalog, gridReport, listElements,
+        held }
 
     enum ExprTag {
         rowOrder, storedRead, reduceCollection, membership, column, starExcept, star, stringLit, intLit, floatLit,
@@ -189,6 +190,12 @@ public final class MirJson {
                 o.put("name", c.name());
                 o.put("alias", c.alias());
                 o.put("outputs", outputCols(c.outputs()));
+            }
+            case SqlSource.Held h -> {
+                o.put("_type", SourceTag.held.name());
+                o.put("identity", h.identity());
+                o.put("alias", h.alias());
+                o.put("outputs", outputCols(h.outputs()));
             }
             case SqlSource.Join j -> {
                 o.put("_type", SourceTag.join.name());
@@ -888,6 +895,8 @@ public final class MirJson {
             case subselect -> new SqlSource.Subselect(readQuery(o.getObj("inner")), o.getString("alias"),
                     o.getStringOr("frameName", null));
             case cte -> new SqlSource.Cte(o.getString("name"), o.getString("alias"),
+                    readOutputCols(o.getArr("outputs")));
+            case held -> new SqlSource.Held(o.getString("identity"), o.getString("alias"),
                     readOutputCols(o.getArr("outputs")));
             case join -> {
                 Json.Obj on = objOrNull(o, "on");
