@@ -372,7 +372,7 @@ own_corpus.matched:src/test/java/com/legend/normalizer/AssociationViewJoinTest.j
 
 own_corpus.matched:src/test/java/com/legend/normalizer/EngineMappingRulesTest.java	43
 
-own_corpus.matched:src/test/java/com/legend/normalizer/EngineRelationalRulesTest.java	23
+own_corpus.matched:src/test/java/com/legend/normalizer/EngineRelationalRulesTest.java	28
 
 own_corpus.matched:src/test/java/com/legend/normalizer/IncludeRulesTest.java	29
 

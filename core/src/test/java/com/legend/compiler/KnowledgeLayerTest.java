@@ -268,6 +268,14 @@ class KnowledgeLayerTest {
         assertEquals(List.of("w::C", "w::A"), names(k.resolutionOrder("w::C")));
         assertEquals(List.of("w::B", "w::A"), List.copyOf(k.ancestorsAndSelf("w::B")));
         assertEquals(List.of("w::A"), List.copyOf(k.ancestorsAndSelf("w::A")));
+        // and the three that look a member up: a name no class of the hierarchy has is not found, never a failure
+        // of the walk (the first fix reached the name walks alone; a mapping line naming no property found this)
+        for (String cls : List.of("w::A", "w::B", "w::C")) {
+            ClassDefinition cd = k.hierarchyClass(cls).orElseThrow();
+            org.junit.jupiter.api.Assertions.assertNull(k.propertyType(cd, "nope"), cls);
+            org.junit.jupiter.api.Assertions.assertNull(k.propertyDef(cd, "nope"), cls);
+            org.junit.jupiter.api.Assertions.assertNull(k.derivedInline(cd, "nope"), cls);
+        }
     }
 
     // ==================================================================

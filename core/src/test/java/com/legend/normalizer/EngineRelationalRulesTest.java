@@ -310,9 +310,8 @@ class EngineRelationalRulesTest {
         assertTrue(e.getMessage().contains("Can't find property 'shout' in [Person, Any]"), e.getMessage());
     }
 
-    // ---- a milestoned class's property, named by its edge point (the real engine, 2026-12-19)
+    // ---- a class that writes Any as its supertype (the real engine, 2026-12-19)
 
-    /** {@link #FIRM} with the firm milestoned: legend-pure generates {@code firmAllVersions} beside {@code firm}. */
     @Test
     @DisplayName("a mapped class that writes Any as its supertype compiles, as legend-engine compiles it")
     void aMappedClassThatExtendsAnyCompiles() {
@@ -330,9 +329,80 @@ class EngineRelationalRulesTest {
             assertNotNull(Compiler.compileModel(with(MILESTONED_END, "::LegalEntity\n{\n  legalName",
                     "::LegalEntity extends " + any + "\n{\n  legalName", line,
                     line.replace("firm :", "firmAllVersions :"))), any);
+            // a set's line naming an edge point is the refusal it is without Any (lite's own, below), no failure
+            // inside
+            ModelException e = refused(with(MILESTONED_END, "::LegalEntity\n{\n  legalName: String[1];\n}",
+                    "::LegalEntity extends " + any + "\n{\n  legalName: String[1];\n  firm: model::Firm[0..1];\n}",
+                    "    legalName: [model::relational::tests::dbInc]firmTable.LEGALNAME,",
+                    "    legalName: [model::relational::tests::dbInc]firmTable.LEGALNAME,\n"
+                            + "    firmAllVersions: [model::relational::tests::dbInc]firmTable.LEGALNAME,"));
+            assertTrue(e.getMessage().contains("PropertyMapping 'firmAllVersions' references property not declared"),
+                    e.getMessage());
         }
     }
 
+    /** Two classes that write Any as their supertype, one inherited from and one embedded. */
+    private static final String UNDER_ANY = """
+            Class model::Top extends Any
+            {
+              top: String[0..1];
+            }
+
+            Class model::Person extends model::Top
+            {
+              name: String[0..1];
+              firm: model::Firm[0..1];
+            }
+
+            Class model::Firm extends Any
+            {
+              legal: String[0..1];
+            }
+
+            ###Relational
+            Database model::DB
+            (
+              Table T (ID INT PRIMARY KEY, NAME VARCHAR(20), LEGAL VARCHAR(20))
+            )
+
+            ###Mapping
+            Mapping model::M
+            (
+              model::Person: Relational
+              {
+                ~mainTable [model::DB]T
+                name: [model::DB]T.NAME,
+                top: [model::DB]T.NAME,
+                firm
+                (
+                  legal: [model::DB]T.LEGAL
+                )
+              }
+            )
+            """;
+
+    @Test
+    @DisplayName("a property no class has, under a class that writes Any, is refused in legend-engine's sentence")
+    void aMissingPropertyUnderAnyIsRefusedNotAFailureInside() {
+        // legend-engine, run on each: "[Person, Top, Any]" and "[Firm, Any]", Any once whether written or not. Lite
+        // failed inside where a lookup climbed past the last class that could hold the name
+        for (String any : List.of("Any", "meta::pure::metamodel::type::Any")) {
+            String model = with(UNDER_ANY, "extends Any", "extends " + any);
+            assertNotNull(Compiler.compileModel(model), any);
+            ModelException onTheSet = refused(with(model, "    top: [model::DB]T.NAME,",
+                    "    nope: [model::DB]T.NAME,"));
+            assertTrue(onTheSet.getMessage().contains("Can't find property 'nope' in [Person, Top, Any]"),
+                    onTheSet.getMessage());
+            ModelException embedded = refused(with(model, "      legal: [model::DB]T.LEGAL",
+                    "      nope: [model::DB]T.LEGAL"));
+            assertTrue(embedded.getMessage().contains("Can't find property 'nope' in [Firm, Any]"),
+                    embedded.getMessage());
+        }
+    }
+
+    // ---- a milestoned class's property, named by its edge point (the real engine, 2026-12-19)
+
+    /** {@link #FIRM} with the firm milestoned: legend-pure generates {@code firmAllVersions} beside {@code firm}. */
     private static final String MILESTONED_END = with(FIRM, "model::Firm extends model::LegalEntity",
             "<<temporal.businesstemporal>> model::Firm extends model::LegalEntity",
             "  Table firmTable (ID INT PRIMARY KEY, LEGALNAME VARCHAR(200))",

@@ -114,12 +114,16 @@ The 13 valid models:
 | A Binding on a relation function line (1) | the type rule is skipped where a Binding is | no grammar | the model drops the Binding there | M |
 | An association line's join chain not from the source set's table (1) | a warning (an error on a set's own line) | refuses | lite applies the set's rule to the line it injects | S to M, and a ruling |
 
-## 4. What each fix must show before it is audited
+## 4. What each fix must show before it lands
 
-The run that passed the fourth audit of PR #372, made repeatable: (1) probes of the rule's edges written and run on
-the real engine first (each group's list is in the research; they become the fix's tests); (2) `CompileParityTest`
-on the fix: its group's rows gone, no row new; (3) lite's own suites and the stress corpus's models, for a model
-that newly fails; (4) the JVM and wasm compile times beside `main`'s (the user's rule).
+The run that passed the fourth audit of PR #372, made repeatable. The audit starts when the code is final and runs
+beside the rest (AGENTS.md, how a session works, step 5):
+
+1. probes of the rule's edges written and run on the real engine before the fix is written; the shapes that show a
+   rule become the fix's tests, the others stay in this record;
+2. `CompileParityTest` on the fix: its group's rows gone, no row new;
+3. lite's own suites and the stress corpus's models, for a model that newly fails;
+4. the JVM and wasm compile times beside `main`'s (the user's rule), in the PR's description before it merges.
 
 ## 5. Probes run so far (the real engine and `main`, 2026-12-19)
 
@@ -141,13 +145,14 @@ that newly fails; (4) the JVM and wasm compile times beside `main`'s (the user's
 **A class that writes `Any` as its supertype** (14 models: `extends Any` and its full path). legend-engine compiles
 every one. Lite answered a 500 wherever such a class has a relational set, a subclass has one, `Any` stands beside
 another supertype, or a line names its property by its edge point ("class unresolved on a hierarchy walk"). The
-knowledge layer's loud walks asked the index for `Any`, which is no class of a model. Fixed with this section's
-second edit (the crash-fixes PR): the walks stop below `Any`.
+knowledge layer's loud walks asked the index for `Any`, which is no class of a model. Fixed by PR #384: the walks
+stop below `Any`. Twelve of the fourteen compile there; the two whose set names a property by its edge point get
+lite's refusal of that shape, as they do without `Any` (one of the valid models lite turns away, `RESULTS.md`).
 
 **An association of one or three properties** (the ledger's two `testFaultyAssociation` rows). legend-engine refuses
 it when it compiles ("Expected 2 properties for an association 'X'"). Lite said the same words from the model's
 door as an `IllegalStateException`, which its routes answered as a 500. It is a compile error now, in the same
-words; the two rows left the ledger with the fix (crashes 5 to 3).
+words; the two rows left the ledger with the fix (PR #384; crashes 5 to 3).
 
 **Views** (15 models, through legend-engine, legend-pure's own compiler and lite), run to answer the user's
 question of 2026-12-19, "Views - is that what pure does as well?":
@@ -188,15 +193,17 @@ The user: "Views - is that what pure does as well?  I think views and everything
 just like everything else / Yes on rules only 1 upstream holds, do the right editions where they exist / Yes on
 landing".
 
-What follows from each, as built from here:
+What the answers settle, and what they leave to confirm:
 
-- **Views follow the edition, like a mapping.** Names and the one root table, which both upstreams refuse, on every
-  edition. legend-pure's rule of a column name mapped twice on legend-pure's edition and lite's; legend-engine's
-  edition keeps the first, as legend-engine does. What is inside a column's expression is typed at compile on
-  lite's edition alone, and refused where a query or a mapping reads the view on the others. This replaces the
-  strict lift of 2026-09-22 on legend-engine's and legend-pure's editions; the design's amendment records it with
-  the PR that builds it.
-- **A rule one upstream holds** is held on that upstream's edition and on lite's own.
-- **A fix lands without a question** when `CompileParityTest` shows only rows leaving the ledger and no row new.
-  Anything else that moves is brought to the user.
-
+- **A rule one upstream holds** is held on that upstream's edition and on lite's own ("Yes on rules only 1 upstream
+  holds, do the right editions where they exist").
+- **A fix lands without a question** when `CompileParityTest` shows only rows leaving the ledger and no row new
+  ("Yes on landing"). Anything else that moves is brought to the user.
+- **Views follow the edition** ("views and everything else should follow it's edition just like everything else").
+  The user did not take item 1 as written (a refusal where the view is read, on every edition), and said nothing
+  of lite's own edition. **The author's reading, not yet the user's word:** names and the one root table, which
+  both upstreams refuse, on every edition; legend-pure's rule of a column name mapped twice on legend-pure's
+  edition and lite's, legend-engine's edition keeping the first as legend-engine does; what is inside a column's
+  expression typed at compile on lite's edition alone, and refused where a query or a mapping reads the view on
+  the others. It changes the strict lift of 2026-09-22 on two editions, so it goes to the user as the design's
+  amendment, with the PR that builds it, before that PR lands.
