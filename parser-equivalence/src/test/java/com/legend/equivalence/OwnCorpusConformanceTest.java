@@ -151,7 +151,8 @@ class OwnCorpusConformanceTest {
         }
         // a user-declared primitive (`Primitive w::ExtInt extends Integer`):
         // legend-pure's M3 grammar, which lite's model grammar keeps --
-        // legend-pure's own core_relational test model maps a column to one
+        // legend-engine's core_relational Pure, which legend-pure compiles,
+        // maps a column to one
         // (Interaction_ExtendedPrimitives.id, relationalSetUp.pure:885) --
         // and legend-engine's model grammar lacks (2026-12-17, REVIEWED,
         // PR #333, the normalizer on demand's step 2 fidelity)
@@ -372,8 +373,9 @@ class OwnCorpusConformanceTest {
                 Map.entry("PURE-DIALECT-diagram", 1),
                 // 0 -> 1 (2026-12-17, REVIEWED, PR #333, the normalizer on demand's step 2 fidelity; the user's
                 // standing word of 2026-11-24, "parser bumps are always okay"): MappingFidelityIntegrationTest's model
-                // of user-declared primitives, each property beside its base's over one column -- the case legend-pure's
-                // core_relational test model maps, which only legend-pure's grammar and lite's can write
+                // of user-declared primitives, each property beside its base's over one column -- the case
+                // legend-engine's core_relational Pure maps (legend-pure compiles it), which only legend-pure's
+                // grammar and lite's can write
                 Map.entry("PURE-DIALECT-primitive", 1),
                 // 16 -> 17 (2026-10-26, REVIEWED, docs/SEMANTICS_REGISTER.md S112): UserFunctionIntegrationTest
                 // $RelationGeneric's columns-by-name library (test::mean<T,X,Z,V,O>, ColSpec<X⊆T>: DataCube's

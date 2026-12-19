@@ -4,7 +4,8 @@ PR #333, the normalizer on demand's step 2 fidelity (`docs/designs/2026-12-16-no
 amended 2026-12-17; `docs/records/normalizer-on-demand-2026-12-16/STEP2.md`, step 3). `//spec:update_reference_lane_test`
 moved by one body, which now types.
 
-legend-pure's core_relational test model maps an INT column to a property of a user-declared primitive
+legend-engine's core_relational Pure, which legend-pure compiles, maps an INT column to a property of a
+user-declared primitive
 (`Interaction_ExtendedPrimitives.id : ExtendedString[1]`, `Primitive ExtendedString extends String`,
 `relationalSetUp.pure:885`). Lite converted a column to a platform primitive property's type and not to a declared
 one's, so the class function read the column as an Integer where the property is a String and failed ("expected String,

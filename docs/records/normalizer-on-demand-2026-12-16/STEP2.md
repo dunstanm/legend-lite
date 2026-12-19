@@ -25,11 +25,13 @@
    and no function written in the relational language; a relational set is typed when a query first reads it, a
    refusal landing on its property; an M2M passthrough compiles (register: m2m-passthrough-refused-at-build).
 3. **Fidelity:** the five differences the one-name probes and PR #332's audits found against legend-engine, each run
-   through legend-engine 4.145.0's runner (2026-12-17, PR #333):
+   through legend-engine 4.145.0's runner (2026-12-17, PR #333), each settled with upstream's answer read, any
+   answer that moves brought to the user:
    - **Settled by PR #333:** a column mapped to a property of a user-declared primitive (`ExtendedString`) converts as
-     the platform primitive it is based on does (legend-pure's own core_relational test model maps one; the reference
-     lane's body and the census's now type); an enumeration mapping of an enumeration nothing declares is refused, as
-     legend-engine refuses it ("Can't find enumeration 'w::NoSuchEnum'"), the prelude's and the native catalog's found.
+     the platform primitive it is based on does (legend-engine's core_relational Pure, which legend-pure compiles,
+     maps one; the reference lane's body and the census's now type); an enumeration mapping of an enumeration
+     nothing declares is refused, as legend-engine refuses it ("Can't find enumeration 'w::NoSuchEnum'"), the
+     prelude's and the native catalog's found.
    - **A union naming a member set no mapping has** (legend-engine refuses it: "Can't find class mapping 'nope' in
      mapping 'w::M'"): lite's strict build and compile route refuse it in those words already; a module build refuses
      the union and then answers the class from its other, non-root set. Goes to binding once (step 4): the refused root
@@ -58,8 +60,8 @@
      column's table and a join's too, not only a `~mainTable`. Goes to binding once (step 4): each table reference
      bound once by legend-engine's rule, the readers reading the bound table, never a name; a model that compiles
      today and is refused then is a moved answer, brought to the user with the list.
-   - **Beyond the five,** the twelve structure rules of legend-pure's that the three-compiler probes found lite
-     looser on, on `main` as after step 2 ([FOLLOW_PURE.md](FOLLOW_PURE.md), section 6): a join chain landing
+   - **Beyond the five, each a new refusal and so a moved answer to bring to the user,** the twelve structure rules
+     of legend-pure's that the three-compiler probes found lite looser on, on `main` as after step 2 ([FOLLOW_PURE.md](FOLLOW_PURE.md), section 6): a join chain landing
      on a table other than its target set's, in a class mapping and in an association's; an association's join not
      touching its source set's table; an association mapping naming a set or a property that is not there, mapping a
      property to a column, or mapping one its class mapping maps too; an enumeration mapping's mixed source types; two

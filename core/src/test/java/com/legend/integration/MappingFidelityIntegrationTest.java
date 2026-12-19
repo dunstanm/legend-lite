@@ -21,8 +21,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * the plan loads when it acquires the session ({@link Lean#established}); the test writes nothing itself.
  *
  * <p>An extension-test host (OwnDialectCensusTest): its user-primitive model declares {@code Primitive}, legend-pure's
- * grammar, which legend-engine's model grammar refuses. legend-pure's own core_relational test model maps an INT column
- * to such a property ({@code Interaction_ExtendedPrimitives.id : ExtendedString[1]}, relationalSetUp.pure:885).
+ * grammar, which legend-engine's model grammar refuses. Legend-engine's own core_relational Pure, which legend-pure
+ * compiles, maps an INT column to such a property ({@code Interaction_ExtendedPrimitives.id : ExtendedString[1]},
+ * relationalSetUp.pure:885).
  */
 @org.junit.jupiter.api.extension.ExtendWith(LaneFloor.class)
 class MappingFidelityIntegrationTest {
