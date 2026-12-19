@@ -415,6 +415,12 @@ _EXTRA_ENV = {
         "MARKET_PURE": "$(rlocationpath demo/deephaven/market/market.pure)",
         "TRADING_MODEL": "$(rlocationpath //scripts/corpus:trading_model)",
     },
+    # the door's protocol, the world through it, and the desk model's topics (docs/DESK_DATA_ROADMAP_2026_10_29.md B1)
+    "kafka-door": {
+        "ENVIRONMENTS_PURE": "$(rlocationpath demo/deephaven/market/environments.pure)",
+        "MARKET_PURE": "$(rlocationpath demo/deephaven/market/market.pure)",
+        "TRADING_MODEL": "$(rlocationpath //scripts/corpus:trading_model)",
+    },
     # the markets project as the site releases it (:markets_project, demo/releases/index.json): the one trading model and
     # the markets sample's days as its Data -- the timeseries over its classes (docs/DATACUBE_TIMESERIES_DESIGN_2026_10_25.md
     # §11, Phase 6)
@@ -556,6 +562,16 @@ _EXTRA_DATA = {
         "demo/deephaven/market/model.ts",
         "demo/deephaven/market/screens.ts",
         ":src",
+        "//scripts/corpus:trading_model",
+    ],
+    # the door and its feed, the world's tables and the desk's model (B1)
+    "kafka-door": [
+        "demo/deephaven/market/environments.pure",
+        "demo/deephaven/market/market.pure",
+        "demo/deephaven/market/model.ts",
+        "demo/market-sim/door/door-feed.ts",
+        "demo/market-sim/door/kafka-door.ts",
+        "demo/market-sim/tables.ts",
         "//scripts/corpus:trading_model",
     ],
     # the demo's model, whose TRADES the sample's plan fills (src/sample-trades.ts, SYNTHESIZE)
@@ -726,6 +742,9 @@ _WASM_TESTS = [
     # server (2026-10-27; on main 2026-12-18: the tab's context with phase 1 of
     # docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the Deephaven context with phase 3's unit 2)
     "desk-model",
+    # the desk model's topics, as the planner answers them, through lite's own Kafka door (B1; on `main` from phase 4's
+    # unit 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md)
+    "kafka-door",
 ]
 
 # The jsdom tests that drive a whole page through many gestures, each opening grids: past `small`'s 60 s on CI's
@@ -3119,6 +3138,7 @@ build_test(
     targets = [":" + h.replace("-", "_") for h in _HARNESSES] + [
         ":install_browser",
         ":link_dictionary_next",
+        ":market_feed",
         ":make_link_dictionary",
         ":serve",
         ":verify_app",
@@ -3168,6 +3188,40 @@ browser_test(
         "MEASURE_BUNDLE": "$(rlocationpath :market_measure_bundle)",
         "MEASURE_PAGE": "$(rlocationpath demo/market-sim/measure/measure.html)",
     },
+)
+
+# THE FEED, AS A PROCESS (B1): `bazel run //datacube:market_feed` -- the market world behind lite's own Kafka door on the
+# loopback (DOOR_PORT, 19092), for a Deephaven server beside it to read (demo/market-sim/door/feed-main.ts says the
+# settings). A hand tool: manual, built by :tools_build_test
+js_binary(
+    name = "market_feed",
+    testonly = True,
+    data = glob([
+        "demo/market-sim/**/*.ts",
+        "demo/deephaven/market/*.ts",
+    ]) + [
+        "demo/deephaven/market/environments.pure",
+        "demo/deephaven/market/market.pure",
+        ":src",
+        "//engine-client:engine_client",
+        "//pure-protocol:typescript_sources",
+        "//scripts/corpus:trading_model",
+        "//tools/js:runfiles",
+        "//wasm:planner_dir",
+    ],
+    entry_point = "demo/market-sim/door/feed-main.ts",
+    env = {
+        "ENVIRONMENTS_PURE": "$(rlocationpath demo/deephaven/market/environments.pure)",
+        "MARKET_PURE": "$(rlocationpath demo/deephaven/market/market.pure)",
+        "TRADING_MODEL": "$(rlocationpath //scripts/corpus:trading_model)",
+        "WASM_PLANNER": "$(rlocationpath //wasm:planner_dir)",
+    },
+    node_options = [
+        "--experimental-strip-types",
+        "--experimental-wasm-exnref",
+        "--disable-warning=ExperimentalWarning",
+    ],
+    tags = ["manual"],
 )
 
 guards_package()
