@@ -66,9 +66,12 @@ reader of an answer) are built to designs of their own.
    by name, of a plan that carries a request by the browser's engines that send text. As built (2026-12-18):
    - **What it adds is the session, and no page opens one yet.** A tab asked for a grid on a Deephaven runtime still
      refuses its plan by name, as it does any plan of a database other than its own ("a plan of a Deephaven database
-     is not run on this DuckDB one", `plan-runner.ts`): the engine a connection chooses is phase 3. Until then the
-     session's callers are its witness (`engine-client/test/deephaven-session.test.ts`: what it sends is the plan's
-     bytes, byte for byte, and its own messages the bytes Deephaven's definitions give) and unit 5's real-server pages.
+     is not run on this DuckDB one", `plan-runner.ts`): the engine a connection chooses is phase 3. This corrects the
+     signed text, "Until this unit a tab asked for a grid on a Deephaven runtime refuses its plan by name": a grid runs
+     on Deephaven only with DataCube on Deephaven, which is phase 3 (this page's "What it will not do", and the landing
+     plan's phase 3, "The engine chosen by the connection"), not this unit. Until then the session's callers are its
+     witness (`engine-client/test/deephaven-session.test.ts`: what it sends is the plan's bytes, byte for byte, and
+     its own messages the bytes Deephaven's definitions give) and unit 5's real-server pages.
    - **Cut from the branch's session, each for the phase that calls it:** publishing a result under a shared name (a
      message of the live reader's driver), a read begun while its table is made, the engine's counts, and signing in
      again when the server forgets a session (all phase 3: the engine and the live reader). Two pieces nothing on the
