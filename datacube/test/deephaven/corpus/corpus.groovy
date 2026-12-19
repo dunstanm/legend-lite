@@ -1,9 +1,10 @@
 // THE STRESS CORPUS'S TEST DATA ON A DEEPHAVEN SERVER (docs/DEEPHAVEN_TRADER_DEMOS_2026_10_24.md, task 15), test only:
 // lite writes no rows into Deephaven yet (its input tables' writes, docs/DEEPHAVEN_PLAN_2026_10_22.md §6), so the
-// corpus lane's server starts with the corpus's tables made here, from the file //datacube:deephaven_corpus_cases
-// writes (CORPUS_TABLES): each table its declared columns' Deephaven kinds -- the column types the Deephaven dialect's DDL
-// gives them -- and its rows' text, read as the stress suites read the corpus's CSV. A value the kind cannot read, or a
-// table that cannot be made, is said in `corpus_load`, never left out unsaid.
+// corpus lane's server starts with the corpus's tables made here, from the file the stress suites' tool writes at the
+// test's start (CORPUS_TABLES: StressOnDeephaven's `cases`): each table its declared columns' Deephaven kinds -- the
+// column types the Deephaven dialect's DDL gives them -- and its rows' text, read as the stress suites read the
+// corpus's CSV. A value the kind cannot read, or a table that cannot be made, is said in `corpus_load`, never left out
+// unsaid.
 
 import groovy.json.JsonSlurper
 import io.deephaven.engine.util.TableTools
@@ -20,7 +21,8 @@ import java.time.ZoneOffset
 /** Deephaven's latest instant, 2262-04-11T23:47:15.999999999Z: its instants are nanoseconds in a long, which end in
  *  2262, and it converts no instant of the second 9223372036 (measured on 42.7, 2026-12-11: "Numeric overflow detected
  *  during conversion of 9223372036 to nanoseconds") (D15, ruled 2026-12-11: an open
- *  record's end, 9999-12-31, is held as this one, and every read shows it as held: the user, 2026-12-18). */
+ *  record's end, 9999-12-31, is held as this one). Every read, ordinary or live, shows the instant Deephaven holds,
+ *  2262-04-11T23:47:15.999999, not 9999-12-31 (the register row deephaven-instant-range; the user, 2026-12-18). */
 DEEPHAVEN_LATEST = Instant.ofEpochSecond(9_223_372_035L, 999_999_999)   // the script's binding: its functions read it
 
 Instant instantOf(String v) {

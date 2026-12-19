@@ -218,7 +218,7 @@ describe('a Deephaven server as the tab\'s engine', () => {
     sent.filter((r) => r.method === method).length;
 
   it('reads a plan\'s rows from the server, typed by the plan, and refuses SQL text', async () => {
-    const { sent, fetcher } = server(() => read.request, undefined, SERVED);
+    const { sent, fetcher } = server(() => read.request, { rows: SERVED });
     const lib = library();
     const engine = await DeephavenEngine.open(SERVER, { fetch: fetcher, refreshMs: 1e9, live: lib.module });
     try {
@@ -256,7 +256,7 @@ describe('a Deephaven server as the tab\'s engine', () => {
   });
 
   it('follows a view: its result published by the driver\'s own request, opened by that name, then answered live', async () => {
-    const { sent, fetcher } = server(() => read.request, undefined, SERVED);
+    const { sent, fetcher } = server(() => read.request, { rows: SERVED });
     const lib = library();
     const engine = await DeephavenEngine.open(SERVER, { fetch: fetcher, refreshMs: 1e9, live: lib.module });
     try {
@@ -318,7 +318,7 @@ describe('a Deephaven server as the tab\'s engine', () => {
   });
 
   it('follows each grid\'s own view, a result two grids read by one subscription', async () => {
-    const { fetcher } = server(() => read.request, undefined, SERVED);
+    const { fetcher } = server(() => read.request, { rows: SERVED });
     const lib = library();
     const engine = await DeephavenEngine.open(SERVER, { fetch: fetcher, refreshMs: 1e9, live: lib.module });
     try {
@@ -351,7 +351,7 @@ describe('a Deephaven server as the tab\'s engine', () => {
   });
 
   it('follows a window of a result by a viewport, and moves it', async () => {
-    const { sent, fetcher } = server(() => read.request, undefined, SERVED);
+    const { sent, fetcher } = server(() => read.request, { rows: SERVED });
     const lib = library();
     const engine = await DeephavenEngine.open(SERVER, { fetch: fetcher, refreshMs: 1e9, live: lib.module });
     try {
@@ -386,7 +386,7 @@ describe('a Deephaven server as the tab\'s engine', () => {
   });
 
   it('says the live side ended when the server forgot the session or closed the live connection, and signs in again', async () => {
-    const { sent, fetcher } = server(() => read.request, undefined, SERVED);
+    const { sent, fetcher } = server(() => read.request, { rows: SERVED });
     let forget = false;
     const forgetful = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
       if (forget && String(input).endsWith(BATCH)) {

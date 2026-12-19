@@ -152,7 +152,8 @@ export interface TsNode {
  * audit's M3), its raise sites declared (declared-raises.ts). A plan a grid cannot run as its one statement is refused
  * by name, as the planner's text plan refused it (QueryPlan, beyondItsText): a program of steps, a value the program
  * wrote, a pivot whose keys are read first, a statement on the system catalog, a file: source's path. A statement its
- * database reads as a binary protocol (Deephaven's) carries its request, read here beside its text.
+ * database reads as a binary protocol (Deephaven's) carries its request, carried here unread beside its text: the
+ * session that sends it reads it (relation-type.ts Plan.request).
  */
 export function gridPlan(answer: string, subject: Lambda | string): Plan {
   const plan = (JSON.parse(answer) as { plan?: unknown }).plan as {

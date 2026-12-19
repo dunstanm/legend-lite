@@ -27,7 +27,8 @@ export interface ModelHomeConfig {
 }
 
 /** The versions a site releases, read from its folder (`ModelHomeConfig.releases`): refused, in words, when the folder
- *  or a file is not served. */
+ *  or a file is not served. A file several versions name (the site's trading model, in the markets project and the
+ *  trading desk's) is fetched once. */
 export async function releasedVersions(folder: string, fetcher: typeof fetch = fetch): Promise<ReleasedVersion[]> {
   const base = new URL(folder.endsWith('/') ? folder : `${folder}/`, globalThis.location?.href);
   const text = async (url: URL): Promise<string> => {
@@ -35,9 +36,16 @@ export async function releasedVersions(folder: string, fetcher: typeof fetch = f
     if (!answered.ok) throw new Error(`the site's released versions: ${url.href} answered ${answered.status}`);
     return answered.text();
   };
+  const read = new Map<string, Promise<string>>();
+  const file = (path: string): Promise<string> => {
+    const url = new URL(path, base);
+    let pureCode = read.get(url.href);
+    if (pureCode === undefined) read.set(url.href, pureCode = text(url));
+    return pureCode;
+  };
   return Promise.all((await releasesIndex(base, text)).map(async (v) => ({
     groupId: v.groupId, artifactId: v.artifactId, versionId: v.versionId, ...(v.title ? { title: v.title } : {}),
-    files: await Promise.all(v.files.map(async (path) => ({ path, pureCode: await text(new URL(path, base)) }))),
+    files: await Promise.all(v.files.map(async (path) => ({ path, pureCode: await file(path) }))),
   })));
 }
 

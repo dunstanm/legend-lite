@@ -1600,7 +1600,11 @@ final class ArchitectureTest {
                     // record)
             java.util.Map.entry("com.legend.normalizer.MappingNormalizer$LegacyExpansion", java.util.Set.of(
                     // places a residue's model error at its mapping, as a strict build places it
-                    "expand")),
+                    "expand",
+                    // 2026-12-18, the normalizer on demand, the compile route checks what legend-pure checks (the
+                    // design's amendment of that day): the compile route's twin of expand, for the functions written
+                    // in the user's Pure alone; it places the same residue's error at its mapping, as expand does
+                    "check")),
             java.util.Map.entry("com.legend.normalizer.JoinChainEmission", java.util.Set.of(
                     // the view lift's (E.5) hop, with no mapping; a mapping's raises an IllegalStateException
                     "emitJoinChain")),

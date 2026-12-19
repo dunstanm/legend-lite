@@ -3,6 +3,11 @@
 > The Deephaven line's demo program, on `claude/deephaven-3-browser` (the line's handoff: `docs/DEEPHAVEN_START_HERE.md`;
 > its design: `docs/DEEPHAVEN_PLAN_2026_10_22.md`, whose decisions this continues from DH28). Nothing here goes to `main`
 > before the licence answer (the start-here page's rule).
+>
+> On `main` (2026-12-19): this page is that branch's record, as it wrote it (`docs/decisions/standing-documents.md`);
+> what `main` holds of it is the landing plan's to say (`docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`). The trading desk
+> in the tab, which carries no Deephaven code, lands with phase 1's market demo (PR #345); its Deephaven half waits for
+> phase 3, DataCube on Deephaven.
 
 ## 0. What it is
 

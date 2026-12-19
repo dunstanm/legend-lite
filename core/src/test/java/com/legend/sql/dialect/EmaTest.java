@@ -37,13 +37,18 @@ class EmaTest {
             """;
 
     private static List<String> run(String query) throws Exception {
+        return run("", query);
+    }
+
+    /** {@link #run(String)} with the user's own {@code ###Pure} before the model. */
+    private static List<String> run(String pure, String query) throws Exception {
         try (Sessions.Session c = TestBackends.of(ConnectionDefinition.DatabaseType.DuckDB).openSession()) {
             try (Fixture st = Fixture.on(c)) {
                 st.execute("CREATE TABLE t (sym VARCHAR(8), seq INTEGER PRIMARY KEY, px DOUBLE, qty INTEGER)");
                 st.execute("INSERT INTO t VALUES ('A', 1, 10.0, 4), ('A', 2, 12.0, 8), ('A', 3, NULL, 2), ('A', 4, 8.0, 6),"
                         + " ('B', 5, NULL, 1), ('B', 6, 20.0, 3)");
             }
-            var r = Lean.run(MODEL, query, "local::RT", c);
+            var r = Lean.run(pure + MODEL, query, "local::RT", c);
             return r.rows().stream().map(row -> String.join("|", row.stream().map(String::valueOf).toList())).toList();
         }
     }
@@ -132,7 +137,8 @@ class EmaTest {
     }
 
     /** What ema has no spelling for yet is refused by name: a list (an ordered window's values only) and an alpha a
-     *  query's parameter gives (a literal only). PR #244's audit, S1 and S2: an internal exception each until then. */
+     *  query's parameter gives (a constant only: a literal, or a value of literals that reads no row). PR #244's
+     *  audit, S1 and S2: an internal exception each until then. */
     @Test
     void aListOrAParameterAlphaIsRefusedByName() {
         ModelException list = assertThrows(ModelException.class, () -> run("|[1.0, 2.0, 3.0]->ema(0.5)"));
@@ -144,14 +150,51 @@ class EmaTest {
                 .plan("local::RT"));
         assertTrue(parameter.getMessage().contains("ema's alpha is a constant Float"), parameter.getMessage());
         // a parameter inside arithmetic (an EMA of a span of n), a function of one, and an if: the same refusal (PR
-        // #337's audit, M2: an internal exception each until then)
-        for (String alpha : List.of("{n:Integer[1]|%s$y->ema(2.0 / ($n + 1))])}", "{a:Float[1]|%s$y->ema(1.0 - $a)])}",
-                "{a:Float[0..1]|%s$y->ema($a->toOne())])}", "|%s$y->ema(if(1 < 2, |0.5, |0.1))])")) {
-            String query = String.format(alpha, "#>{local::DB.t}#->extend(over(~sym, ~seq->ascending(),"
-                    + " rows(unbounded(), 0)), ~[e:{p,w,r|$r.px}:y|");
+        // #337's audit, M2: an internal exception each until then); each query written whole, so the parser
+        // equivalence corpus reads it (PR #337's second audit, M1)
+        String span = """
+                {n:Integer[1]|#>{local::DB.t}#->extend(over(~sym, ~seq->ascending(), rows(unbounded(), 0)),
+                    ~[e:{p,w,r|$r.px}:y|$y->ema(2.0 / ($n + 1))])}
+                """;
+        String complement = """
+                {a:Float[1]|#>{local::DB.t}#->extend(over(~sym, ~seq->ascending(), rows(unbounded(), 0)),
+                    ~[e:{p,w,r|$r.px}:y|$y->ema(1.0 - $a)])}
+                """;
+        String toOne = """
+                {a:Float[0..1]|#>{local::DB.t}#->extend(over(~sym, ~seq->ascending(), rows(unbounded(), 0)),
+                    ~[e:{p,w,r|$r.px}:y|$y->ema($a->toOne())])}
+                """;
+        String chosen = """
+                |#>{local::DB.t}#->extend(over(~sym, ~seq->ascending(), rows(unbounded(), 0)),
+                    ~[e:{p,w,r|$r.px}:y|$y->ema(if(1 < 2, |0.5, |0.1))])
+                """;
+        for (String query : List.of(span, complement, toOne, chosen)) {
             ModelException computed = assertThrows(ModelException.class, () -> com.legend.Compiler.query(
-                    com.legend.Compiler.compileModel(MODEL), query).plan("local::RT"), query);
+                    com.legend.Compiler.compileModel(MODEL), query.strip()).plan("local::RT"), query);
             assertTrue(computed.getMessage().contains("ema's alpha is a constant Float"), computed.getMessage());
+        }
+    }
+
+    /** ema folds its window's own values: a constant or a query's parameter in their place is refused by name (PR
+     *  #337's second audit, S1: the constant was read as the alpha, and the parameter after it dropped). */
+    @Test
+    void anythingButTheWindowsOwnValuesIsRefusedByName() {
+        String constant = """
+                {a:Float[1]|#>{local::DB.t}#->extend(over(~sym, ~seq->ascending(), rows(unbounded(), 0)),
+                    ~[e:{p,w,r|$r.px}:y|0.5->ema($a)])}
+                """;
+        String computed = """
+                {a:Float[1]|#>{local::DB.t}#->extend(over(~sym, ~seq->ascending(), rows(unbounded(), 0)),
+                    ~[e:{p,w,r|$r.px}:y|(1.0 / 4.0)->ema($a)])}
+                """;
+        String parameter = """
+                {a:Float[1]|#>{local::DB.t}#->extend(over(~sym, ~seq->ascending(), rows(unbounded(), 0)),
+                    ~[e:{p,w,r|$r.px}:y|$a->ema(0.5)])}
+                """;
+        for (String query : List.of(constant, computed, parameter)) {
+            ModelException refused = assertThrows(ModelException.class, () -> com.legend.Compiler.query(
+                    com.legend.Compiler.compileModel(MODEL), query.strip()).plan("local::RT"), query);
+            assertTrue(refused.getMessage().contains("ema folds its window's own values"), refused.getMessage());
         }
     }
 
@@ -166,29 +209,55 @@ class EmaTest {
     }
 
     /** The window's order is the fold's: distinct() before ema would fold values that have none, and was dropped
-     *  silently (PR #244's re-audit, M2: 10, 20, 10, 2 answered the plain fold's 12.5 and 7.25). Refused by name. */
+     *  silently (PR #244's re-audit, M2: 10, 20, 10, 2 answered the plain fold's 12.5 and 7.25). Refused by name, as
+     *  is any other expression over the window's values before the fold (PR #337's third round: its values are
+     *  checked by their place, the window's own, bare or cast). */
     @Test
     void aDistinctEmaIsRefusedByName() {
         ModelException distinct = assertThrows(ModelException.class, () -> run("|#>{local::DB.t}#->extend(over(~sym,"
                 + " ~seq->ascending(), rows(unbounded(), 0)), ~[e:{p,w,r|$r.px}:y|$y->distinct()->ema(0.5)])"));
-        assertTrue(distinct.getMessage().contains("distinct() or a sort before it has no meaning there"),
+        assertTrue(distinct.getMessage().contains("any other expression over them before it is refused"),
                 distinct.getMessage());
-        // a sort in any spelling likewise (PR #337's audit, M2: an internal exception each until then)
-        for (String values : List.of("$y->sort()", "$y->sortBy(v|$v)", "$y->reverse()")) {
-            ModelException sorted = assertThrows(ModelException.class, () -> run("|#>{local::DB.t}#->extend(over(~sym,"
-                    + " ~seq->ascending(), rows(unbounded(), 0)), ~[e:{p,w,r|$r.px}:y|" + values + "->ema(0.5)])"),
-                    values);
-            assertTrue(sorted.getMessage().contains("distinct() or a sort before it has no meaning there"),
-                    sorted.getMessage());
+        // a sort in any spelling likewise (PR #337's audit, M2: an internal exception each until then), and a map, a
+        // filter and a take (its third round); each written whole, as above
+        String sorted = """
+                |#>{local::DB.t}#->extend(over(~sym, ~seq->ascending(), rows(unbounded(), 0)),
+                    ~[e:{p,w,r|$r.px}:y|$y->sort()->ema(0.5)])
+                """;
+        String sortedBy = """
+                |#>{local::DB.t}#->extend(over(~sym, ~seq->ascending(), rows(unbounded(), 0)),
+                    ~[e:{p,w,r|$r.px}:y|$y->sortBy(v|$v)->ema(0.5)])
+                """;
+        String reversed = """
+                |#>{local::DB.t}#->extend(over(~sym, ~seq->ascending(), rows(unbounded(), 0)),
+                    ~[e:{p,w,r|$r.px}:y|$y->reverse()->ema(0.5)])
+                """;
+        String mapped = """
+                |#>{local::DB.t}#->extend(over(~sym, ~seq->ascending(), rows(unbounded(), 0)),
+                    ~[e:{p,w,r|$r.px}:y|$y->map(v|$v * 2.0)->ema(0.5)])
+                """;
+        String filtered = """
+                |#>{local::DB.t}#->extend(over(~sym, ~seq->ascending(), rows(unbounded(), 0)),
+                    ~[e:{p,w,r|$r.px}:y|$y->filter(v|$v > 9.0)->ema(0.5)])
+                """;
+        String taken = """
+                |#>{local::DB.t}#->extend(over(~sym, ~seq->ascending(), rows(unbounded(), 0)),
+                    ~[e:{p,w,r|$r.px}:y|$y->take(2)->ema(0.5)])
+                """;
+        for (String query : List.of(sorted, sortedBy, reversed, mapped, filtered, taken)) {
+            ModelException refused = assertThrows(ModelException.class, () -> run(query.strip()), query);
+            assertTrue(refused.getMessage().contains("any other expression over them before it is refused"),
+                    refused.getMessage());
         }
     }
 
-    /** A user's own function named {@code ema} keeps its meaning wherever the user's code sees it: its own package, an
-     *  import, or another signature (the landing inventory's open question, 2026-12-10; probed 2026-12-11). Lite's
-     *  {@code ema} is a candidate beside it, never in its place: the call's candidates are the user's and the
-     *  platform's, and where both match, the user's visible one is the call. */
+    /** A user's own function named {@code ema} keeps its meaning wherever the user's code sees it: its own package or
+     *  an import, whatever its signature (the landing inventory's open question, 2026-12-10). Lite's {@code ema} does
+     *  not join a bare call whose scope sees a function of that name, as upstream has no such function to pool
+     *  (docs/designs/2026-12-18-lite-names-yield.md; the review of PR #337 found lite's taking the call wherever the
+     *  user's signature was not lite's letter for letter). Lite's is called by its full name from such a scope. */
     @Test
-    void aUsersOwnEmaKeepsItsMeaning() {
+    void aUsersOwnEmaKeepsItsMeaning() throws Exception {
         String own = """
                 ###Pure
                 function app::ema(numbers:Number[*], alpha:Float[1]):Float[0..1] { 42.0 }
@@ -205,6 +274,59 @@ class EmaTest {
                 function app::ema(x:String[1]):String[1] { $x + '!' }
                 function app::caller():String[1] { ema('hi') }
                 """;
+        // the review's cases: another parameter name, another return multiplicity, a wider alpha, Any parameters; each
+        // from the function's own package (the first section, with no import) and through an import (the second, whose
+        // import is its own), each model written whole so the parser equivalence corpus reads it (PR #337's second
+        // audit, M1)
+        String anotherName = """
+                ###Pure
+                function app::ema(values:Number[*], alpha:Float[1]):Float[0..1] { 42.0 }
+                function app::caller():Float[0..1] { ema([1.0, 2.0], 0.5) }
+                ###Pure
+                import app::*;
+                function other::caller():Float[0..1] { ema([1.0, 2.0], 0.5) }
+                """;
+        String anotherMultiplicity = """
+                ###Pure
+                function app::ema(numbers:Number[*], alpha:Float[1]):Float[1] { 42.0 }
+                function app::caller():Float[0..1] { ema([1.0, 2.0], 0.5) }
+                ###Pure
+                import app::*;
+                function other::caller():Float[0..1] { ema([1.0, 2.0], 0.5) }
+                """;
+        String aWiderAlpha = """
+                ###Pure
+                function app::ema(numbers:Number[*], alpha:Number[1]):Float[0..1] { 42.0 }
+                function app::caller():Float[0..1] { ema([1.0, 2.0], 0.5) }
+                ###Pure
+                import app::*;
+                function other::caller():Float[0..1] { ema([1.0, 2.0], 0.5) }
+                """;
+        String anyParameters = """
+                ###Pure
+                function app::ema(numbers:Any[*], alpha:Any[1]):Float[0..1] { 42.0 }
+                function app::caller():Float[0..1] { ema([1.0, 2.0], 0.5) }
+                ###Pure
+                import app::*;
+                function other::caller():Float[0..1] { ema([1.0, 2.0], 0.5) }
+                """;
+        for (String model : List.of(anotherName, anotherMultiplicity, aWiderAlpha, anyParameters)) {
+            assertTrue(planned(model, "|app::caller()").contains("42.0"), model);
+            assertTrue(planned(model, "|other::caller()").contains("42.0"), "imported: " + model);
+        }
+        // in a window the user's function answers, never lite's fold: an average of A's first four prints (10, 12, a
+        // null, 8) is 10.0 where the fold answers 9.5; lite's own, by its full name from the same scope, still folds
+        String averaging = """
+                ###Pure
+                function app::ema(values:Number[*], alpha:Float[1]):Float[0..1] { $values->average() }
+                function app::desk():Any[*]
+                {
+                  #>{local::DB.t}#->extend(over(~sym, ~seq->ascending(), rows(unbounded(), 0)),
+                      ~[mine:{p,w,r|$r.px}:y|$y->ema(0.5), lites:{p,w,r|$r.px}:y|$y->meta::legend::lite::ema(0.5)])
+                    ->select(~[seq, mine, lites])->sort([~seq->ascending()])
+                }
+                """;
+        assertEquals("4|10.0|9.5", run(averaging, "|app::desk()").get(3));
         assertTrue(planned(own, "|app::caller()").contains("42.0"));
         assertTrue(planned(imported, "|other::caller()").contains("42.0"));
         assertTrue(planned(another, "|app::caller()").contains("'!'"));

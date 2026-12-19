@@ -20,17 +20,22 @@ public final class Env {
     private final Map<String, ExprType> vars;
     private final Map<String, com.legend.protocol.spec.ValueSpecification> exprAliases;
     private final boolean lenientNew;
+    /** The refusals of a relational set's function, as the typer writes each ({@link #withSetFunction}); null in
+     *  any other body. */
+    private final java.util.@com.legend.base.Nullable List<com.legend.compiler.spec.typed.TypedRefusal> setFunction;
 
     private Env(Map<String, ExprType> vars,
             Map<String, com.legend.protocol.spec.ValueSpecification> exprAliases,
-            boolean lenientNew) {
+            boolean lenientNew,
+            java.util.@com.legend.base.Nullable List<com.legend.compiler.spec.typed.TypedRefusal> setFunction) {
         this.vars = vars;
         this.exprAliases = exprAliases;
         this.lenientNew = lenientNew;
+        this.setFunction = setFunction;
     }
 
     public static Env empty() {
-        return new Env(Map.of(), Map.of(), false);
+        return new Env(Map.of(), Map.of(), false, null);
     }
 
     /** The names of the variables in scope (IQ island, 2026-10-14, review 5's m1: an #IQ{...}# island matches a host
@@ -55,9 +60,9 @@ public final class Env {
             Map<String, com.legend.protocol.spec.ValueSpecification> nextAliases =
                     new LinkedHashMap<>(exprAliases);
             nextAliases.remove(name);
-            return new Env(next, nextAliases, lenientNew);
+            return new Env(next, nextAliases, lenientNew, setFunction);
         }
-        return new Env(next, exprAliases, lenientNew);
+        return new Env(next, exprAliases, lenientNew, setFunction);
     }
 
     /** A {@code let} binding with its SYNTACTIC value alongside the type —
@@ -73,7 +78,7 @@ public final class Env {
         Map<String, com.legend.protocol.spec.ValueSpecification> nextAliases =
                 new LinkedHashMap<>(exprAliases);
         nextAliases.put(name, expr);
-        return new Env(next, nextAliases, lenientNew);
+        return new Env(next, nextAliases, lenientNew, setFunction);
     }
 
     /** The let-bound SYNTAX for {@code name}, empty when the name is not a
@@ -101,7 +106,7 @@ public final class Env {
         Map<String, com.legend.protocol.spec.ValueSpecification> nextAliases =
                 new LinkedHashMap<>(exprAliases);
         nextAliases.put(name, expr);
-        return new Env(next, nextAliases, lenientNew);
+        return new Env(next, nextAliases, lenientNew, setFunction);
     }
 
     /** Resolve {@code v} through the let-alias channel TRANSITIVELY: while
@@ -156,10 +161,31 @@ public final class Env {
      * {@code $class$}-marked synth functions; user-written ^new is
      * always validated. */
     public Env withLenientNew() {
-        return new Env(vars, exprAliases, true);
+        return new Env(vars, exprAliases, true, setFunction);
     }
 
     public boolean lenientNew() {
         return lenientNew;
+    }
+
+    /** A RELATIONAL SET'S FUNCTION ({@code $class$}-marked and written in the relational language, the
+     *  generated-source escape's first case): besides the escape, the value of a property its constructor binds that
+     *  the typer refuses is left in its place as a refusal ({@code typed.TypedRefusal}), so the refusal lands on its
+     *  property, at use (the normalizer on demand; the user's ruling of 2026-12-17, register
+     *  relational-mapping-type-at-compile). Set by SpecCompiler; an M2M set's function, the user's Pure, has the
+     *  escape alone, and a property's default value, the escape's other case, is refused whole. {@code refusals}:
+     *  this function's, each added as the typer writes it ({@link #refused}), so its compile knows whether its body
+     *  holds any without walking it. */
+    public Env withSetFunction(java.util.List<com.legend.compiler.spec.typed.TypedRefusal> refusals) {
+        return new Env(vars, exprAliases, true, java.util.Objects.requireNonNull(refusals, "refusals"));
+    }
+
+    public boolean setFunction() {
+        return setFunction != null;
+    }
+
+    /** A property the typer refused in this set function's constructor. */
+    void refused(com.legend.compiler.spec.typed.TypedRefusal refusal) {
+        java.util.Objects.requireNonNull(setFunction, "a refusal outside a set function").add(refusal);
     }
 }

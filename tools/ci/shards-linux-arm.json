@@ -235,13 +235,13 @@
   },
   {
    "key": "shard-05",
-   "title": "shard-05: checks 100, datacube 79, ui 7, pct_duckdb 1",
+   "title": "shard-05: checks 101, datacube 79, ui 7, pct_duckdb 1",
    "stage": "early",
    "noc": false,
    "est_s": 312,
    "waits_for": [],
    "lanes": {
-    "checks": 100,
+    "checks": 101,
     "datacube": 79,
     "ui": 7,
     "pct_duckdb": 1
