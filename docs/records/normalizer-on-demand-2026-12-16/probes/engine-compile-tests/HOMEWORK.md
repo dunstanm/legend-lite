@@ -172,9 +172,10 @@ So yes: both upstreams check a view's names and its one root table, and neither 
 expression. They differ on one rule, a column name mapped twice, which is legend-pure's alone.
 
 **An array operation in the relational language** (104 models through the real engine as a mapping's line, a
-set's clause, a join, a filter and a view, `array-rules.tsv` beside this file; 92 more as a view's column; three
-through legend-pure's own compiler). This is the group behind `testArrayFilterLambda...`: a lambda over an array
-(`array_filter`, `array_transform`, `array_reduce`), a lambda's parameter (`$x`) and a `[*]` path in
+set's clause, a join, a filter and a view: `array-rules.tsv` beside this file, each held by `EngineArrayRulesTest`.
+The same shapes were first run as a view's column, 92 models, and three of them through legend-pure's own compiler;
+those runs were the session's and are not kept here). This is the group behind `testArrayFilterLambda...`: a
+lambda over an array (`array_filter`, `array_transform`, `array_reduce`), a lambda's parameter (`$x`) and a `[*]` path in
 `extractFromSemiStructured`.
 
 - **legend-pure has no such grammar.** Its parser refuses the lambda ("expected: ')' found: '|'"). The rules are
@@ -182,13 +183,18 @@ through legend-pure's own compiler). This is the group behind `testArrayFilterLa
 - **Lite read none of it.** On `main` all 104 compiled, the 63 legend-engine refuses among them, and a query
   that read a line with a lambda failed inside lite (the translator had no arm for one).
 - **Lite holds them now** (`RelationalArrayRules`, called where a database's and a mapping's names are checked):
-  104 of 104 the same verdict, and the same sentence wherever legend-engine has one. Four it refuses with no
+  104 of 104 the same verdict, and the same sentence wherever legend-engine has one. (A line that breaks a rule and
+  also names a column its table has not is refused by both. Lite names the column; the engine names whichever
+  its one left-to-right walk meets first, the rule where the lambda is written before the column. Lite checks an
+  operation's names before its rules. Found by the PR's audit and then run on the engine, both orders.) Four it refuses with no
   sentence (a lambda where its compiler expects none); lite refuses those in its own words. A line the rules pass
   compiles and is a gap of lite's at the first query that reads it, as any shape the translator cannot write.
 - **Four facts the engine's source does not show, each read off the running engine:**
   1. A column declared `JSON` is refused as an array lambda's collection, and a view's column always is, even one
      that maps a SEMISTRUCTURED column. Lite's model read `JSON` as SEMISTRUCTURED (cause 1 again); it is a type
-     of its own now, read as before everywhere else.
+     of its own now, read as before everywhere else. That includes the system metamodel's row for a column's type,
+     which has no `Json` class and still reads a JSON column as `SemiStructured` (older than this fix, and in no
+     row of the register: for the metamodel's own work).
   2. `array_reduce` refuses a decimal starting value (`0.5`), though its source reads as taking one: the test of
      the value's class names `Double` and `Float`, which in that file are the column types, not the numbers
      (checked in the jar's bytecode). Lite follows the answer. One for the list sent to the Legend team.

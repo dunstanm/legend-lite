@@ -25,15 +25,19 @@ import java.util.regex.Pattern;
  * {@code HelperRelationalBuilder.processRelationalOperationElement} at the pin, 4.145.0), in its sentences; legend-pure
  * has no such grammar (its parser refuses the lambda), so they hold on every edition.
  *
- * <p>The walk follows the engine's, step for step, so the first error is the engine's first: a function's arguments
- * left to right; an array lambda's collection, then its element type, then its parameters' number, then (a reduce)
- * its starting value, then its body with its parameters in scope. What the engine does not read, this does not
- * either: an argument after an {@code array_filter}'s or an {@code array_transform}'s lambda, and the values of a
- * {@code [a, b]} list. Every answer here was read off the real engine, 104 models through it and through this
+ * <p>The walk follows the engine's, step for step, so among these rules' own errors the first is the engine's
+ * first: a function's arguments left to right; an array lambda's collection, then its element type, then its
+ * parameters' number, then (a reduce) its starting value, then its body with its parameters in scope. What the
+ * engine does not read, this does not either: an argument after an {@code array_filter}'s or an
+ * {@code array_transform}'s lambda, and the values of a {@code [a, b]} list. Every answer here was read off the
+ * real engine, 104 models through it and through this
  * ({@code docs/records/normalizer-on-demand-2026-12-16/probes/engine-compile-tests/array-rules.tsv};
  * {@code EngineArrayRulesTest} holds each).
  *
- * <p>A column the model does not have is not this rule's error: the reference checks beside each caller own it.
+ * <p>A name the model does not have is not this rule's error. The reference checks beside each caller own it
+ * ({@code ModelIntegrity.checkStoreRefs}, {@code MappingReferences.columnRefs}) and run over the whole operation
+ * before this does, where the engine resolves a name as its one walk meets it: an operation that breaks a rule
+ * here and names a missing column further on is refused for the column by lite and for the rule by the engine.
  */
 public final class RelationalArrayRules {
 
@@ -212,7 +216,9 @@ public final class RelationalArrayRules {
         }
     }
 
-    /** A table's column declared SEMISTRUCTURED: a view's column never is, nor one declared JSON. */
+    /** A table's column declared SEMISTRUCTURED: a view's column never is, nor one declared JSON. A column with no
+     *  database to read it in, or one its database does not have, is passed: the callers' reference checks refuse
+     *  those (a mapping's {@code columnRefs} skips a column with no database too, which the set's expansion meets). */
     private void semiStructured(RelationalOperation.ColumnRef column, @com.legend.base.Nullable String db) {
         String in = column.databaseName() != null && !column.databaseName().isEmpty() ? column.databaseName() : db;
         if (in == null) {
