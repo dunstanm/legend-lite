@@ -586,7 +586,8 @@ function startup(bundle = join(DEMO, 'bundle.js'), outputs: ReadonlyMap<string, 
  *  The Deephaven grids' code is a chunk of its own, fetched only when a model names a server; the first page grows by
  *  430: about 280 the bundler's (the warehouse session's end written as a file of its own), about 80 the page's own
  *  lines (the key vault read, the planner's module handed to the routing, the grids' chunk fetched), about 70 helpers
- *  of two shared modules. Measured 452,039 on Linux. */
+ *  of two shared modules. Measured 452,039 on Linux; 452,058 over the market demo, its screens a chunk of their own
+ *  (2026-12-19). */
 const BUDGET = 452_100;
 
 /** THE TRADING DESK's offer (demo/market-sim/local-host.ts, with deephaven/market/desk.ts and model.ts), a chunk of its
@@ -595,7 +596,8 @@ const BUDGET = 452_100;
  *  been in that chunk, fetched at every start; they are now a chunk of their own, fetched when the desk is opened, as
  *  its market's world is when its market starts). Measured 2,467. The user, 2026-12-19, asked whether the market demo
  *  lands with these 2,467 bytes fetched at every start of the grid page, under this budget of their own: "Yes accept
- *  market demo". */
+ *  market demo". 2,561 with the desk's words on its Deephaven context beside them (phase 3's unit 2, 2026-12-19: the
+ *  context offered in Run on). */
 const DESK_OFFER_BUDGET = 3_000;
 
 /** The engine page's (demo/engine.html: DataCube on Python's engine, which runs its queries) startup download,
