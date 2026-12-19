@@ -2,19 +2,20 @@
 
 Every audit of a PR starts from this text. The author fills in its seven fields in `{...}`, and adds nothing else: no
 conclusion of its own, no reading of the diff, no "the tricky part is". The fields: `{number}` the PR; `{sha}` its head;
-`{change}` what to read (`git diff origin/main...{sha}` for a first audit; for a first audit of a PR stacked on other
-open PRs, its own commits alone, `git rev-list --reverse {sha} --not origin/main <the head of each open PR below>`, each
-read as a re-audit's are (the merge flow, amended 2026-12-19); for a re-audit, the commits the gate judges, `git
-rev-list --reverse <audited>..{sha} --not origin/main` (a side branch's commits included, `main`'s own left out, and for
-a stacked PR the open PRs' below left out too), less those that carry the last audit forward: each commit by `git show
-<commit>`, each merge of two parents by `git show --remerge-diff <merge>` (plain `git show` hides a merge's hunks that
-equal one parent), a merge of more by `git diff <merge>^1 <merge>`; a commit of Markdown outside the rules and a clean
-merge of `main` carry it (the merge flow, amended 2026-12-11), unless that audit failed, when every one of them is read;
-for a stacked PR, also each PR below that landed at a head its last audit did not hold, that PR's commits since, as the
-merge flow's amendment of 2026-12-19 says); `{earlier}` the links to the earlier audits' reports on the PR, or "none";
-`{tier}`; `{design}` (`docs/designs/....md`, `docs/decisions/....md` for a ruling, which is its own design, or "none
-claimed: <kind>", the kind one of fix, test, refactor, revert, bump, docs); `{effort}` the effort the author runs the
-auditor at, proportional to the change and at most the tier's. The record line's `<...>` are the auditor's to fill.
+`{change}` what to read (`git diff origin/main...{sha}` for a first audit, and for the audit a stacked PR has before it
+lands after a change below it (the merge flow, amended 2026-12-19); for a first audit of a PR stacked on other open PRs,
+its own commits alone, `git rev-list --reverse {sha} --not origin/main <the head of each open PR below>`, each read as a
+re-audit's are, beside each PR below at the head of it `{sha}` holds, `git merge-base {sha} <that PR's head>`, named
+here; for a re-audit, the commits the gate judges, `git rev-list --reverse <audited>..{sha} --not origin/main` (a side
+branch's commits included, `main`'s own left out, and for a stacked PR the open PRs' below left out too), less those
+that carry the last audit forward: each commit by `git show <commit>`, each merge of two parents by
+`git show --remerge-diff <merge>` (plain `git show` hides a merge's hunks that equal one parent), a merge of more by
+`git diff <merge>^1 <merge>`; a commit of Markdown outside the rules and a clean merge of `main` carry it (the merge
+flow, amended 2026-12-11), unless that audit failed, when every one of them is read); `{earlier}` the links to the
+earlier audits' reports on the PR, or "none"; `{tier}`; `{design}` (`docs/designs/....md`, `docs/decisions/....md` for a
+ruling, which is its own design, or "none claimed: <kind>", the kind one of fix, test, refactor, revert, bump, docs);
+`{effort}` the effort the author runs the auditor at, proportional to the change and at most the tier's. The record
+line's `<...>` are the auditor's to fill.
 
 ---
 
@@ -48,6 +49,8 @@ change needed more, that is a must-fix: name the effort it needs.
 **Report:**
 - must-fix, then should-fix, each with file:line, the scenario, how you showed it, and a fix;
 - at most five one-line nits;
+- for a first audit of a PR stacked on others, each PR below and the head of it the change was read beside, as
+  `{change}` names them (the merge flow, amended 2026-12-19);
 - then, as the report's last line, exactly one record line:
 
 ```

@@ -186,30 +186,33 @@ reads only its own commits, and all run at once." Its downsides, as put: "it cha
 miss a problem that only shows when two units combine, and if a lower unit changes, the units above need their merge
 re-reviewed."
 
-**A stacked PR.** A PR whose branch holds the commits of other open PRs (the PRs below it, one or several) is
-audited at once, on its own commits alone: those that neither `main` nor any PR below holds, `git rev-list --reverse
-<head> --not origin/main <the head of each open PR below>`, each commit by `git show <commit>` and each merge by `git
-show --remerge-diff <merge>` (a merge of a branch below shows only how it was resolved). The commits of a PR below are
-that PR's audit's, never this one's. A PR below that closes without landing (folded into this one, say) leaves that
-list, so its commits are this PR's own, read by this PR's next audit. The tier is still the highest of the PR's paths
-(section 4), and the record line is the same.
+**A stacked PR.** A PR whose branch holds commits of other open PRs (the PRs below it, one or several) is audited at
+once, on its own commits alone: those that neither `main` nor any PR below holds,
+`git rev-list --reverse <head> --not origin/main <the head of each open PR below>`, each read as the brief says a
+re-audit's are. The commits of a PR below are that PR's audit's, never this one's. Its first audit reads them beside
+each PR below at the head of it the audited commit holds, `git merge-base <audited commit> <that PR's head>`, and its
+report names each: the code this PR's commits were read beside. Its re-audits read the commits since the last one, as
+any PR's do, and name no head. The tier is still the highest of the PR's paths (section 4), and the record line is the
+same.
 
-**What its audits must have read when it lands.** A stacked PR lands only on `main` (a PR based on a branch below is
-retargeted to `main` first), once every PR below it has landed or closed, and only when an audit has read every commit
-it brings: its own, by its own audits, and each landed PR below's, by that PR's. A PR below may change after this PR's
-audit: a fix round, a merge that resolved a conflict. Each PR below that landed at a head this PR's last audit did not
-hold (`git merge-base --is-ancestor <landed head> <audited commit>` fails) is read again, its commits since that head
-beside this PR's own: `git rev-list --reverse <the head the audit held>..<landed head> --not <main before it landed>`,
-`<main before it landed>` the first parent of the merge that landed it (so `main`'s own commits, which that PR may have
-merged since, are left out), each read as above; a clean merge of `main` into the PR below adds nothing to read. That
-re-audit is needed however the change arrives, by a merge or by none: so that it and this PR's CI read the tree that
-lands, this PR merges `main` after the PRs below land, before its last re-audit, and that merge's resolution is read
-with it. Its re-audits are rounds like any other.
+**When it lands.** A stacked PR lands only on `main` (a PR based on a branch below is retargeted to `main` first), once
+every PR below it has landed or closed, and after a merge of `main` made since, so that its CI and its audits see the
+tree that lands. If each PR below landed at the head the first audit's report names, or at a later one that adds only
+what carries an audit (clean merges of `main`, Markdown outside the rules), and none rewrote its branch (a force push)
+after that head, its audits have read every commit it brings beside what it lands with, and the last one stands (a merge
+of `main` that resolved a conflict is re-audited, as any is). Otherwise (a PR below landed at another head, after a fix
+round or a merge that resolved a conflict, whether this PR merged it in or not; rewrote its branch; closed without
+landing; or was not below this PR then), this PR is audited once more on its whole diff against `main`,
+`git diff origin/main...<head>`, which is by then its own change alone, a closed PR's commits included: a first audit's
+read, at an effort proportional to what changed below it (a closed PR's commits count whole). Only that read lets a
+stacked PR land after a change below it; which commits changed below
+(`git rev-list --reverse <named head>..<landed head> --not <main before it landed>`, this flow landing a PR by a merge
+commit whose first parent is `main` before it) only says where to look first.
 
-**At landing the gate holds none of this.** `tools/ci/audit_gate.py` judges the commits since the audited one, and
-once a PR below has landed its commits are `main`'s, so a merge of `main` that brings them is a clean merge the gate
-lets carry. Whether each PR below landed as this PR's last audit held it is on the author and the merging agent, as
-the auditor's model is, and the `independent audit` status does not show it.
+**At landing the gate holds none of this.** `tools/ci/audit_gate.py` judges the commits since the audited one, and once
+a PR below has landed its commits are `main`'s, so a clean merge of `main` that brings them carries the last audit.
+Whether each PR below landed at the head the first audit's report names is on the author and the merging agent, as the
+auditor's model is, and the `independent audit` status does not show it.
 
 **Why.** On 2026-12-19 phase 2 of the Deephaven landing was five PRs
 (`docs/designs/2026-12-18-deephaven-landing-phase-2.md`), four of them built on another's unmerged branch: units 2
