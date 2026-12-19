@@ -288,11 +288,12 @@ export class DeephavenSession {
     let status = response.headers.get('grpc-status');
     let why = response.headers.get('grpc-message') ?? '';
     for (let at = 0; at < bytes.length;) {
-      const flag = bytes[at];
-      if (flag === undefined || at + 5 > bytes.length) {
-        throw new DeephavenRefused(name, 13, 'the answer ended inside a frame');
-      }
-      const length = new DataView(bytes.buffer, bytes.byteOffset + at + 1, 4).getUint32(0);
+      // a frame's head, its flag and its message's length, whole or refused (PR #348's audit, nit 4: the check that
+      // matters is the head's five bytes)
+      if (at + 5 > bytes.length) throw new DeephavenRefused(name, 13, 'the answer ended inside a frame');
+      const head = new DataView(bytes.buffer, bytes.byteOffset + at, 5);
+      const flag = head.getUint8(0);
+      const length = head.getUint32(1);
       // a frame whose message runs past the answer's end: refused, never read short
       if (at + 5 + length > bytes.length) throw new DeephavenRefused(name, 13, 'the answer ended inside a frame');
       const frame = bytes.slice(at + 5, at + 5 + length);
@@ -306,6 +307,11 @@ export class DeephavenSession {
       }
     }
     if (status === null) throw new DeephavenRefused(name, 13, 'the answer carried no status');
+    // gRPC's status is a number: one that is not is refused by name, as sent, never reported as NaN (PR #348's audit,
+    // nit 3)
+    if (!/^[0-9]+$/.test(status)) {
+      throw new DeephavenRefused(name, 13, `the answer's status is not a number: ${status}`);
+    }
     if (status !== '0') {
       let words: string;
       try {

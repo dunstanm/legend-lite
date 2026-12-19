@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 
-import { makeData, Table, tableToIPC, TimestampNanosecond, Vector } from 'apache-arrow';
+import { Field, makeData, Struct, Table, tableToIPC, TimestampNanosecond, Vector } from 'apache-arrow';
 
 import { ipcStream } from '../src/deephaven-ipc.ts';
 import { byPosition, deephavenRows } from '../src/deephaven-rows.ts';
@@ -73,6 +73,17 @@ describe("a Deephaven server's rows", () => {
     // -1 ns is in 1969's last microsecond; -1000 ns is that microsecond exactly; -1001 ns is in the one before
     assert.deepEqual(deephavenRows(instants([-1n, -1000n, -1001n]), 0, 0).columns[0]?.values,
       ['1969-12-31T23:59:59.999999', '1969-12-31T23:59:59.999999', '1969-12-31T23:59:59.999998']);
+  });
+
+  it('an instant before the epoch inside a struct: the millisecond at or before it, as a nested instant keeps', () => {
+    // -1 ns is in 1969's last millisecond; -1000000 ns is that millisecond exactly; -1000001 ns is in the one before
+    // (PR #346's audit, nit 3: truncated toward the epoch, -1 ns read as the epoch itself)
+    const at = makeData({ type: new TimestampNanosecond('UTC'), length: 3, nullCount: 0,
+      data: BigInt64Array.from([-1n, -1_000_000n, -1_000_001n]) });
+    const struct = makeData({ type: new Struct([new Field('at', at.type)]), length: 3, nullCount: 0, children: [at] });
+    const stream = tableToIPC(new Table({ s: new Vector([struct]) }), 'stream');
+    assert.deepEqual(deephavenRows(stream, 0, 0).columns[0]?.values,
+      ['{"at":"1969-12-31T23:59:59.999"}', '{"at":"1969-12-31T23:59:59.999"}', '{"at":"1969-12-31T23:59:59.998"}']);
   });
 
   it("named and typed by the plan, by position: a pivot's column by its place", () => {

@@ -82,14 +82,15 @@ _RUN = [
     "src/arrow-ipc.ts",
     "src/connection-settings.ts",
     # lite's own reader of a Deephaven server's ordinary answer (2026-12-17 on claude/deephaven-3-browser; on main
-    # with unit 3 (#346), the reader's, of phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md): Arrow Flight's
-    # messages laid out as a stream and its columns found (deephaven-ipc.ts: the run-end encoded and dictionary-encoded
-    # columns Deephaven writes from 43, which the apache-arrow library does not read), and the rows typed by the plan
-    # (deephaven-rows.ts). Run modules that send nothing: the session below reads a result's rows with them
+    # 2026-12-19 with unit 3 (#346), the reader's, of phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md): Arrow
+    # Flight's messages laid out as a stream and its columns found (deephaven-ipc.ts: the run-end encoded and
+    # dictionary-encoded columns Deephaven writes from 43, which the apache-arrow library does not read), and the rows
+    # typed by the plan (deephaven-rows.ts). Run modules that send nothing: the session below reads a result's rows
+    # with deephaven-ipc.ts, and its caller types them with deephaven-rows.ts
     "src/deephaven-ipc.ts",
-    # the planner's request as a session fills and reads it (2026-11-17 on claude/deephaven-3-browser; on main with
-    # unit 4 (#348), the browser's session, of phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md) -- the places
-    # filled, the answers read, the declared tables checked (DH16); it encodes no statement
+    # the planner's request as a session fills and reads it (2026-11-17 on claude/deephaven-3-browser; on main
+    # 2026-12-19 with unit 4 (#348), the browser's session, of phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md) --
+    # the places filled, the answers read, the declared tables checked (DH16); it encodes no statement
     # (docs/designs/2026-12-17-deephaven-statement-request.md, amended 2026-12-18)
     "src/deephaven-requests.ts",
     "src/deephaven-rows.ts",
@@ -488,7 +489,8 @@ node_test(
 )
 
 # a Deephaven server's rows (deephaven-rows.ts, docs/DEEPHAVEN_PLAN_2026_10_22.md DH23): an answer a 42.7 server sent,
-# recorded, laid out and read as a planned query's result -- no server here
+# recorded, laid out and read as a planned query's result, and instants the Arrow library's own writer wrote (the
+# latest the server holds, and before the epoch, at the top level and inside a struct) -- no server here
 node_test(
     name = "deephaven_rows_test",
     size = "small",

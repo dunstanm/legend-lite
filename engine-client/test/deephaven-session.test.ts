@@ -7,9 +7,10 @@
 // table held otherwise than its store declares is refused by name (DH16), and a batch whose answer lite cannot read
 // lets every export it made go; a result's rows are read by lite's own reader; a plan whose statement carries no
 // request is refused by name, its text never sent -- and an engine that sends text refuses, by name, a plan that
-// carries one; an answer that ends inside a frame, and a refusal whose message is not percent-encoded as gRPC sends
-// one, are refused by name. A capturing stand-in for the server (no Deephaven here: the real-server lanes read one),
-// under Node's run frame (frameKept): a send outside a run would be refused by the session's own send.
+// carries one; an answer that ends inside a frame, a refusal whose message is not percent-encoded as gRPC sends one,
+// and a status that is not a number, are refused by name. A capturing stand-in for the server (no Deephaven here: the
+// real-server lanes read one), under Node's run frame (frameKept): a send outside a run would be refused by the
+// session's own send.
 
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
@@ -383,6 +384,13 @@ describe('what a Deephaven session sends is the plan\'s', () => {
       + ' as gRPC sends one: no%2such key';
     await assert.rejects(DeephavenSession.open(signIn, { fetch: refusing('no%2such key'), refreshMs: 1e9 }),
       (e: unknown) => e instanceof DeephavenRefused && e.status === 16 && e.message === notEncoded);
+    // a status that is not a number: refused by name, as sent, never reported as NaN (PR #348's audit, nit 3)
+    const unnumbered = (async (): Promise<Response> =>
+      answer([], { status: 'grpc-status: sixteen\r\ngrpc-message: no%20such%20key\r\n' })) as typeof fetch;
+    await assert.rejects(DeephavenSession.open(signIn, { fetch: unnumbered, refreshMs: 1e9 }),
+      (e: unknown) => e instanceof DeephavenRefused && e.status === 13
+        && e.message === "Deephaven refused GetConfigurationConstants (status 13): the answer's status is not a number:"
+          + ' sixteen');
   });
 
   it('an engine that sends text refuses, by name, a plan that carries a request, and sends nothing', async () => {

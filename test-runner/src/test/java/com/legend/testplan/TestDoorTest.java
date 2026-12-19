@@ -574,9 +574,13 @@ class TestDoorTest {
                 + " operations as a request, not text"), refused.getMessage());
     }
 
-    /** A frame let's run on a Deephaven runtime is refused by name: the test door stamps the run, and a statement
-     *  sent as its request binds no stamp (PR #347's audit, should-fix 1, 2026-12-19: until then the plan's record
-     *  refused the run's statement as a defect, an IllegalArgumentException). */
+    /** A frame let's run on a Deephaven runtime is refused by name: the test door stamps the run as it plans it
+     *  ({@code TestKinds.eagerRun}), and a statement sent as its request binds no stamp (PR #347's audit, should-fix 1,
+     *  2026-12-19: until then the plan's record refused the run's statement as a defect, an IllegalArgumentException).
+     *  The refusal is wider than it need be: the run's stamp is one no statement reads, which the planner drops
+     *  ({@code PlanMaker.withoutUnreadStamps}), so with its stamp skipped at the door the run plans (PR #366's audit,
+     *  nit 1, by a probe). Skipping it needs the test runner to read whether a statement carries a request
+     *  ({@code Sql#request()}), which raises a {@code CoreContractLedgerTest} pin: the user's word. */
     @Test
     void aFrameLetsRunOnDeephavenIsRefusedByName() {
         TypedQuery body = Compiler.query(Compiler.compileModel(DEEPHAVEN), "{| let r = " + RUN + ";\n$r.values;}");

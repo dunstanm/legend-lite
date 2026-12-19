@@ -148,4 +148,15 @@ class DeephavenRequestsTest {
     void anOperationThatIsNotAnObjectIsRefusedByName() {
         refused(FILTER, "7", "a Deephaven operation is one request, not 7");
     }
+
+    /** A declared table, or one of its columns, that is not an object: until PR #366's audit (nit 4, 2026-12-19) a
+     *  ClassCastException. */
+    @Test
+    void aDeclaredTableOrColumnThatIsNotAnObjectIsRefusedByName() {
+        String declared = BATCH.substring(BATCH.indexOf("{\"op\": 0"), BATCH.length() - 2);
+        refused(declared, "7", "a declared table is its operation, its name and its columns, not 7");
+        String column = "{\"name\": \"t0__id\", \"column\": \"id\", \"type\": \"int\", \"declared\": \"INTEGER\"}";
+        refused(column, "\"t0__id\"", "a declared column is its name, its column, its type and its declared type, not"
+                + " \"t0__id\"");
+    }
 }

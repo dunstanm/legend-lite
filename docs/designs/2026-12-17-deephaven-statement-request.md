@@ -172,7 +172,9 @@ record; this one says what `main` holds after the unit, and what waits.
 - The planner's half: `planner.BinaryRequests`, the wire's `DeephavenRequests` (a statement's request alone), and the
   dialect's one question (`SqlDialect.writesTableOperations`).
 - The refusals by name: Java's (`ExecutionPlan.Sql.planned()`), Python's (`statement_params`), and a text plan's
-  (`QueryPlan.beyondItsText`).
+  (`QueryPlan.beyondItsText`); and the planner's, since PR #347's audit (should-fix 1): a statement written only as text
+  on a database sent requests (`PlanMaker.text`), an execution's stamp on one (`ExecutionPlan.Sql.stamped`), and a
+  script of statements on Deephaven (`Deephaven.script`).
 - The tab carries a plan's request unread (`Plan.request` in `engine-client/src/relation-type.ts`: the plan's own
   value, with no typed shape and no reader; until the amendment a carried record of two, `plan-request.ts`).
 
