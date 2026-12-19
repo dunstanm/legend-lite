@@ -144,7 +144,7 @@ public final class ModelNormalizer {
         elements.addAll(normalized.elements());
         elements.addAll(lifted);
         return new NormalizedModel(elements, normalized.imports(), normalized.legacySurfaces(),
-                normalized.expansions());
+                normalized.expansions(), normalized.records());
     }
 
     /**

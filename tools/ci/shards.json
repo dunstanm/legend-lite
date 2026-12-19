@@ -199,13 +199,13 @@
   },
   {
    "key": "shard-08",
-   "title": "shard-08: core 3, servers 3, parser_equivalence 1, pct_channel_b 1, pct_duckdb 1, pct_more 1, perf 1",
+   "title": "shard-08: core 5, servers 3, parser_equivalence 1, pct_channel_b 1, pct_duckdb 1, pct_more 1, perf 1",
    "stage": "early",
    "noc": true,
    "est_s": 234,
    "waits_for": [],
    "lanes": {
-    "core": 3,
+    "core": 5,
     "servers": 3,
     "parser_equivalence": 1,
     "pct_channel_b": 1,
@@ -216,8 +216,10 @@
    "targets": [
     "//core:arrow_scorecard_test",
     "//core:clickhouse_lambda_raise_test",
+    "//core:core_tests_deephaven",
     "//core:core_tests_model",
     "//core:core_tests_sql",
+    "//core:deephaven_messages_test",
     "//core:ts_island_postgres_test",
     "//core:ts_replay_postgres_test",
     "//parser-equivalence:round_trip_proof",
@@ -775,7 +777,7 @@
   },
   {
    "key": "shard-21",
-   "title": "shard-21: datacube 40, checks 39, ui 4, corpora 3",
+   "title": "shard-21: datacube 40, checks 39, ui 6, corpora 3",
    "stage": "early",
    "noc": false,
    "est_s": 197,
@@ -783,7 +785,7 @@
    "lanes": {
     "datacube": 40,
     "checks": 39,
-    "ui": 4,
+    "ui": 6,
     "corpora": 3
    },
    "targets": [
@@ -844,6 +846,8 @@
     "//datacube:wasm_flag_test",
     "//datacube:window_dom_test",
     "//engine-client:arrow_ipc_test",
+    "//engine-client:deephaven_ipc_test",
+    "//engine-client:deephaven_rows_test",
     "//engine-client:lite_api_server_test",
     "//engine-client:update_generated_1_test",
     "//fixtures/saved-queries:update_generated_3_test",
@@ -1172,7 +1176,7 @@
   },
   {
    "key": "shard-29",
-   "title": "shard-29: datacube 16, browser 4, checks 2, ui 1",
+   "title": "shard-29: datacube 16, browser 4, checks 2, ui 2",
    "stage": "late",
    "noc": false,
    "est_s": 416,
@@ -1183,7 +1187,7 @@
     "datacube": 16,
     "browser": 4,
     "checks": 2,
-    "ui": 1
+    "ui": 2
    },
    "targets": [
     "//datacube:chart_queries_test",
@@ -1204,6 +1208,7 @@
     "//datacube:verify_page_test",
     "//datacube:verify_remote_test",
     "//datacube:warehouse_session_http_test",
+    "//engine-client:deephaven_session_test",
     "//engine-client:duckdb_live_test",
     "//site:tools_build_test",
     "//tools/ci:heavy_groups_test",
@@ -1675,6 +1680,7 @@
    "//core:core_tests_builtin",
    "//core:core_tests_cache",
    "//core:core_tests_compiler",
+   "//core:core_tests_deephaven",
    "//core:core_tests_exec",
    "//core:core_tests_ide",
    "//core:core_tests_integration",
@@ -1701,6 +1707,7 @@
    "//core:cypher_parity_postgres_test",
    "//core:cypher_parity_test",
    "//core:data_loads_postgres_test",
+   "//core:deephaven_messages_test",
    "//core:instance_extreme_postgres_test",
    "//core:iq_parity_postgres_test",
    "//core:iq_parity_test",
@@ -2223,6 +2230,9 @@
   ],
   "ui": [
    "//engine-client:arrow_ipc_test",
+   "//engine-client:deephaven_ipc_test",
+   "//engine-client:deephaven_rows_test",
+   "//engine-client:deephaven_session_test",
    "//engine-client:duckdb_live_test",
    "//engine-client:engine_module_test",
    "//engine-client:lite_api_server_test",
@@ -2285,6 +2295,8 @@
   ]
  },
  "unmeasured": [
+  "//core:core_tests_deephaven",
+  "//core:deephaven_messages_test",
   "//core:ts_ewma_forms_clickhouse_test",
   "//core:ts_ewma_forms_postgres_test",
   "//core:ts_ewma_forms_test",
@@ -2295,6 +2307,9 @@
   "//datacube:run_on_test",
   "//datacube:runtime_connections_test",
   "//datacube:verify_live_desk_test",
+  "//engine-client:deephaven_ipc_test",
+  "//engine-client:deephaven_rows_test",
+  "//engine-client:deephaven_session_test",
   "//engine-client:duckdb_live_test",
   "//python:ruff_test",
   "//python:ty_test",

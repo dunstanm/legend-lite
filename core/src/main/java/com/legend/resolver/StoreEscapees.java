@@ -8,7 +8,9 @@ import com.legend.compiler.spec.typed.TypedSpec;
 
 /** POST-CONDITION (core/README rule 9): no {@code TypedGetAll} or
  * {@code TypedUserCall} survives store resolution — a RESOLVER-phase
- * gap named as such, with its ancestry path. */
+ * gap named as such, with its ancestry path — and no
+ * {@code TypedRefusal}: a mapping's refused property a query reads is
+ * refused here, at use. */
 final class StoreEscapees {
 
     private StoreEscapees() {
@@ -19,6 +21,11 @@ final class StoreEscapees {
     }
 
     private static void check(TypedSpec n, String path) {
+        if (n instanceof com.legend.compiler.spec.typed.TypedRefusal refused) {
+            // a relational set's property the typer refused, which this query reads: its refusal, at use (the
+            // normalizer on demand; a query that does not read it answers)
+            throw refused.atUse();
+        }
         if (n instanceof com.legend.compiler.spec.typed.TypedNativeCall nc
                 && (com.legend.compiler.element.type.PlatformTypes
                         .EXECUTION_PLAN.equals(nc.callee().qualifiedName())

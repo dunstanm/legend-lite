@@ -45,9 +45,23 @@ public final class Databases {
     /** Every database the platform executes on: those {@link #dialect} gives a dialect, in the declared type's order
      *  (the dialect program's Phase 6, 2026-10-16: tests and tools iterate it instead of listing databases by hand). */
     public static java.util.List<DatabaseType> implemented() {
+        return executedBy(Runs.PLATFORM);
+    }
+
+    /** Every database the platform plans for and a HOST executes on, in the declared type's order: the plan is the
+     *  platform's, running it the embedding host's (Deephaven: a browser tab's session sends the plan to the server
+     *  itself, docs/DEEPHAVEN_PLAN_2026_10_22.md DH21; that session is a later unit of the Deephaven landing's phase
+     *  2, docs/designs/2026-12-18-deephaven-landing-phase-2.md, so until it lands a Deephaven plan is made and sent by
+     *  nothing). Never among {@link #implemented}: no session of the platform's opens on one (its connector refuses
+     *  by name) and no test backend runs one. */
+    public static java.util.List<DatabaseType> hostExecuted() {
+        return executedBy(Runs.HOST);
+    }
+
+    private static java.util.List<DatabaseType> executedBy(Runs who) {
         java.util.List<DatabaseType> out = new java.util.ArrayList<>();
         for (DatabaseType type : DatabaseType.values()) {
-            if (runs(type) == Runs.PLATFORM) {
+            if (runs(type) == who) {
                 out.add(type);
             }
         }
@@ -60,8 +74,9 @@ public final class Databases {
         return implemented().stream().filter(t -> dialect(t).relational()).toList();
     }
 
-    /** Who runs a plan for a database: the platform's own sessions, nobody yet, or nobody ever. */
-    private enum Runs { PLATFORM, NONE, NEVER }
+    /** Who runs a plan for a database: the platform's own sessions, the host that embeds the planner, nobody yet, or
+     *  nobody ever. */
+    private enum Runs { PLATFORM, HOST, NONE, NEVER }
 
     /** Who executes on {@code type}: {@link #dialect} gives one exactly when someone does (a test holds the two
      *  together). */
@@ -71,6 +86,10 @@ public final class Databases {
                  ClickHouse, MongoDB -> Runs.PLATFORM;
             case DB2, MemSQL, Sybase, SybaseIQ, Composite, SqlServer, Hive, Presto, Redshift, Spanner, Athena, Oracle,
                  Aurora -> Runs.NONE;
+            // a host sends a Deephaven plan to the server itself, by design a browser tab's session
+            // (docs/DEEPHAVEN_PLAN_2026_10_22.md DH21; a later unit of the landing); no server-side session of lite's
+            // does
+            case Deephaven -> Runs.HOST;
             // a topic store's brokers, a drop location, a simulated source: no query ever runs there (an ingest reads
             // its rows from them; the desk roadmap's B2, docs/DEPLOYMENT_DESIGN_2026_11_14.md §8, §9, §11)
             case Kafka, Files, Simulated -> Runs.NEVER;
@@ -103,7 +122,7 @@ public final class Databases {
             case Simulated -> s instanceof com.legend.model.ConnectionSpecification.Simulated;
             case DuckDB, H2, Postgres, Databricks, Snowflake, BigQuery, SQLite, MariaDB, MySQL, Trino, ClickHouse,
                  MongoDB, DB2, MemSQL, Sybase, SybaseIQ, Composite, SqlServer, Hive, Presto, Redshift, Spanner, Athena,
-                 Oracle, Aurora -> aSources == null;
+                 Oracle, Aurora, Deephaven -> aSources == null;
         };
         if (paired) {
             return;
@@ -180,6 +199,8 @@ public final class Databases {
             case ClickHouse -> new com.legend.sql.dialect.ClickHouse();
             // docs/MONGODB_PLAN_2026_10_16.md (D1, D2): the aggregation pipeline as the one compiler's target
             case MongoDB -> new com.legend.sql.dialect.MongoDb();
+            // docs/DEEPHAVEN_PLAN_2026_10_22.md (DH1, DH21): Deephaven's table operations, planned here, sent by a host
+            case Deephaven -> new com.legend.sql.dialect.Deephaven();
             case DB2, MemSQL, Sybase, SybaseIQ, Composite, SqlServer, Hive, Presto,
                  Redshift, Spanner, Athena, Oracle, Aurora ->
                     throw new com.legend.error.NotImplementedException(

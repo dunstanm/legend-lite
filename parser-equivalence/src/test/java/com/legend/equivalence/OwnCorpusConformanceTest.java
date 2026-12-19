@@ -111,6 +111,14 @@ class OwnCorpusConformanceTest {
             // DatabaseType enum lacks
             return "LITE-DESIGN-lakehouse";
         }
+        if (msg.contains("Unknown database type 'Deephaven'")) {
+            // a Deephaven server as a database of lite's (2026-10-22 on
+            // claude/deephaven-3-browser; on main 2026-12-18, phase 2 of
+            // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit;
+            // OWN_CORPUS_DECISIONS §15) -- a connection type the engine's
+            // DatabaseType enum lacks, as SQLite's
+            return "LITE-DESIGN-deephaven-backend";
+        }
         if (msg.contains("Unknown database type 'SQLite'")) {
             // the SQLite execution backend (BACKEND_PORTABILITY) — a lite
             // connection type the engine's DatabaseType enum lacks
@@ -337,6 +345,14 @@ class OwnCorpusConformanceTest {
                 // data product's; IngestTopicsTest's and DuckDbIngestPlansTest's
                 // stores (OWN_CORPUS_DECISIONS §16)
                 Map.entry("LITE-DESIGN-lakehouse", 8),
+                // 0 -> 1 (2026-12-18, phase 2 of
+                // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit;
+                // REVIEWED on claude/deephaven-3-browser 2026-10-29):
+                // PureV1ApiTest's Deephaven connection, lite's own JSON read
+                // where the engine's routes refuse it
+                // (docs/ONE_CONNECTION_DESK_2026_10_28.md D1;
+                // OWN_CORPUS_DECISIONS §15)
+                Map.entry("LITE-DESIGN-deephaven-backend", 1),
                 // 20 -> 21 (2026-09-13, REVIEWED, composition step 1): the
                 // routed-navigate witness is a function-form mapping by design
                 Map.entry("LITE-DESIGN-mapping-as-function", 21),

@@ -6,11 +6,11 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//core:stress.bzl", "LINKED_PROJECTS", "STRESS_GENERATED")
 load("//tools/guards:defs.bzl", "guards_package")
 
-# THE STRESS-CORPUS GENERATORS (spike S5). Ten committed files in
-# core/src/test/resources/stress are their outputs; //core:update_stress_corpus writes them
-# back and diff-tests them. Every input is declared: the hand-written stress sources
-# (//core:stress_sources -- the generated twelve excluded), the linked projects, and the
-# hand-written queries 92 is generated from.
+# THE STRESS-CORPUS GENERATORS (spike S5). Twenty-three committed files in
+# core/src/test/resources/stress are their outputs (core/stress.bzl's STRESS_GENERATED);
+# //core:update_stress_corpus writes them back and diff-tests them. Every input is declared: the
+# hand-written stress sources (//core:stress_sources -- the generated twenty-three excluded), the
+# linked projects, and the hand-written queries 92 is generated from.
 
 # Every corpus module: the gates' library (the generators run on their own closures, below). Stdlib only, except
 # zoneinfo's data.
@@ -434,7 +434,8 @@ py_test(
     deps = [":run_lib"],
 )
 
-# every quarantine and hang entry names a testable of the corpus (quarantine.stale_keys; no engine is run)
+# every quarantine and hang entry names a testable of the corpus (quarantine.stale_keys), and the engine's feed of the
+# corpus holds nothing only lite reads (run.engine_feed; no engine is run)
 py_test(
     name = "quarantine_test",
     size = "small",
@@ -442,7 +443,7 @@ py_test(
     data = [
         "//core:src/test/resources/com/legend/integration/stress-layout.json",
         "//core:stress_files",
-    ],
+    ] + _LINKED,
     env = _GATE_ENV,
     main = "quarantine_test.py",
     deps = [":run_lib"],

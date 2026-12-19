@@ -17,7 +17,7 @@
 import type { ConnectionSettings } from './connection-settings.ts';
 import type { Receipt } from './receipt.ts';
 import type { QueryEngine, RawColumn, RawTable } from './engine.ts';
-import { type QueryError, typedByPlan } from './engine.ts';
+import { type QueryError, sentAsText, typedByPlan } from './engine.ts';
 import type { Plan } from './relation-type.ts';
 import type { ResultTable, Scalar } from './result.ts';
 import { dayText, decimalText, exactInteger, timeText, timestampText } from './values.ts';
@@ -195,7 +195,7 @@ export function decimalToScalar(raw: unknown, scale: number): Scalar {
 }
 
 /** One column's decoder: a vector and a row to the value, exactly as stored (values.ts). */
-type Decode = (vector: ArrowishVector, row: number) => Scalar;
+export type Decode = (vector: ArrowishVector, row: number) => Scalar;
 
 /** The raw stored value of a row, across Arrow's chunks: what `get()` would round. */
 function rawAt(vector: ArrowishVector, row: number): unknown {
@@ -211,9 +211,10 @@ function rawAt(vector: ArrowishVector, row: number): unknown {
  * A decoder for one column, chosen once from its Arrow STORAGE type -- what the database
  * wrote -- and exact: a DATE is its calendar day (never a local-midnight instant), a
  * TIMESTAMP keeps its microseconds, a DECIMAL its digits. What the value MEANS is the
- * plan's compiler type; this only keeps it exact.
+ * plan's compiler type; this only keeps it exact. Every Arrow reader's: the tab's DuckDB, and a
+ * Deephaven server's rows (deephaven-rows.ts), so a value reads the same whichever answered.
  */
-function decoderFor(type: unknown): Decode {
+export function decoderFor(type: unknown): Decode {
   const name = String(type ?? '');
   const nonNull = (d: Decode): Decode => (v, r) => (v.get(r) === null || v.get(r) === undefined ? null : d(v, r));
   if (type && typeof type === 'object' && 'scale' in type
@@ -226,8 +227,13 @@ function decoderFor(type: unknown): Decode {
   const unit = /<(SECOND|MILLISECOND|MICROSECOND|NANOSECOND)/.exec(name)?.[1];
   const toMicros = (raw: unknown): bigint => {
     const n = BigInt(raw as bigint | number);
-    return unit === 'SECOND' ? n * 1_000_000n : unit === 'MILLISECOND' ? n * 1000n
-      : unit === 'NANOSECOND' ? n / 1000n : n;
+    if (unit === 'NANOSECOND') {
+      // the microsecond at or before it, as timestampText floors a second: a bigint's `/` rounds toward zero, which
+      // would move an instant before the epoch later (-1 ns read as the epoch itself)
+      const micros = n / 1000n;
+      return n % 1000n < 0n ? micros - 1n : micros;
+    }
+    return unit === 'SECOND' ? n * 1_000_000n : unit === 'MILLISECOND' ? n * 1000n : n;
   };
   if (/^Timestamp</.test(name)) return nonNull((v, r) => timestampText(toMicros(rawAt(v, r))));
   if (/^Time(32|64)</.test(name)) return nonNull((v, r) => timeText(toMicros(rawAt(v, r))));
@@ -240,7 +246,9 @@ function decoderFor(type: unknown): Decode {
  * top-level cell of that type is read (decoderFor): a decimal its exact text, never the unscaled integer its row view
  * hands out; a date its day and a timestamp its text, never the epoch milliseconds the row view hands out; a 64-bit
  * integer its digits. A nested timestamp keeps the milliseconds the row view keeps (its raw storage is the child
- * vector's). The phase 3 audit, 2026-10-27: a nested decimal crossed mis-scaled and a nested date failed to parse.
+ * vector's), the millisecond at or before it, as a top-level one floors (PR #346's audit, nit 3: truncated toward the
+ * epoch, -1 ns read as the epoch itself). The phase 3 audit, 2026-10-27: a nested decimal crossed mis-scaled and a
+ * nested date failed to parse.
  */
 function nestedJson(value: unknown, type: unknown): string {
   if (value === null || value === undefined) return 'null';
@@ -251,7 +259,7 @@ function nestedJson(value: unknown, type: unknown): string {
     return typeof exact === 'string' ? JSON.stringify(exact) : String(exact);
   }
   if (/^Date(32|64)</.test(name)) return JSON.stringify(dayText(Math.floor(Number(value) / 86_400_000)));
-  if (/^Timestamp</.test(name)) return JSON.stringify(timestampText(BigInt(Math.trunc(Number(value))) * 1000n));
+  if (/^Timestamp</.test(name)) return JSON.stringify(timestampText(BigInt(Math.floor(Number(value))) * 1000n));
   const children = t.children ?? [];
   if (/^Struct</.test(name)) {
     const row = typeof (value as { toJSON?: unknown }).toJSON === 'function'
@@ -488,7 +496,7 @@ export class DuckDbEngine implements QueryEngine {
 
   async execute(plan: Plan, epoch: number, signal?: AbortSignal): Promise<ResultTable> {
     // the plan's own values its statement binds (a data: payload: plan-params.ts, M3), bound to its `?`s
-    return { ...typedByPlan(await this.run(plan.sql, epoch, signal, plan.params ?? []), plan), receipt: this.receipt() };
+    return { ...typedByPlan(await this.run(sentAsText(plan), epoch, signal, plan.params ?? []), plan), receipt: this.receipt() };
   }
 
   async run(
@@ -549,16 +557,17 @@ export class DuckDbEngine implements QueryEngine {
     signal?: AbortSignal,
   ): Promise<void> {
     if (signal?.aborted) throw signal.reason ?? new Error('aborted');
+    const sql = sentAsText(plan);
     return this.#serialised(async () => {
       if (signal?.aborted) throw signal.reason ?? new Error('aborted');
       const started = performance.now();
       const params = plan.params ?? [];
       if (this.#streams()) {
-        await this.#batches(plan.sql, signal, (batch) =>
+        await this.#batches(sql, signal, (batch) =>
           onChunk(typedByPlan(toRawTable(batch, epoch, performance.now() - started), plan)), params);
         return;
       }
-      onChunk(typedByPlan(await this.#whole(plan.sql, epoch, signal, started, params), plan));
+      onChunk(typedByPlan(await this.#whole(sql, epoch, signal, started, params), plan));
     });
   }
 

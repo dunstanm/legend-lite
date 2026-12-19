@@ -522,6 +522,18 @@ http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_
     "windows_amd64": "sha256-ZbMfACxwrF+BLSk7hVK5d9HA5nUtChEnF2RUyBhO0AE=",
 }.items()]
 
+# DEEPHAVEN'S PROTOCOL DEFINITIONS (docs/DEEPHAVEN_PLAN_2026_10_22.md DH11): the .proto files in Deephaven 43.1's
+# protocol jar, what //core:deephaven_messages_test checks lite's wire table against. Apache 2.0 from 43.x (the jar's
+# POM; deephaven-core's proto/proto-backplane-grpc/LICENSE), where 42.7's was the Deephaven Community License: lite
+# reads a Deephaven server over its Apache 2.0 protocol only (docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, ruling 4). A
+# test input only, read as a zip and never on a classpath; nothing lite ships links it.
+http_file(
+    name = "deephaven_proto_jar",
+    downloaded_file_path = "deephaven-proto-backplane-grpc-43.1.jar",
+    sha256 = "a33d489aa87e61a8b4af3e6b294a0b9e93270791e3cf3b1f2407a6f68bf4479e",
+    urls = ["https://repo1.maven.org/maven2/io/deephaven/deephaven-proto-backplane-grpc/43.1/deephaven-proto-backplane-grpc-43.1.jar"],
+)
+
 # DuckDB's httpfs extension for Python's DuckDB (1.5.5, as duckdb's Python wheel is pinned: pyproject.toml;
 # it must match exactly), one per platform, pinned by content. Pinned 2026-10-12 on the user's ruling that day: httpfs
 # hermetic in the build (never downloaded where legend-lite runs, CI reading remote files offline), and Python reading

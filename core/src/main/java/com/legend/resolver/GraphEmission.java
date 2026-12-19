@@ -945,6 +945,10 @@ final class GraphEmission {
                 srcCast = nic2;
                 inner = nic2.source();
             }
+            if (inner instanceof com.legend.compiler.spec.typed.TypedRefusal refused) {
+                // a child the typer refused, which this fetch reads: its refusal, at use
+                throw refused.atUse();
+            }
             // DATED fetch over a NON-TEMPORAL channel: [] at any date
             var edc = datedNonTemporalChild(cs, node, inner, context,
                     parentRowVar, parentRowType);

@@ -29,13 +29,13 @@
   },
   {
    "key": "shard-02",
-   "title": "shard-02: checks 128, datacube 111, ui 6, pct_duckdb 1",
+   "title": "shard-02: checks 129, datacube 111, ui 6, pct_duckdb 1",
    "stage": "early",
    "noc": false,
    "est_s": 182,
    "waits_for": [],
    "lanes": {
-    "checks": 128,
+    "checks": 129,
     "datacube": 111,
     "ui": 6,
     "pct_duckdb": 1
@@ -289,7 +289,7 @@
   },
   {
    "key": "shard-03",
-   "title": "shard-03: checks 34, datacube 24, ui 3",
+   "title": "shard-03: checks 34, datacube 24, ui 5",
    "stage": "early",
    "noc": false,
    "est_s": 182,
@@ -297,7 +297,7 @@
    "lanes": {
     "checks": 34,
     "datacube": 24,
-    "ui": 3
+    "ui": 5
    },
    "targets": [
     "//core:census",
@@ -328,6 +328,8 @@
     "//datacube:timeseries_echarts_test",
     "//datacube:undo_coverage_test",
     "//engine-client:arrow_ipc_test",
+    "//engine-client:deephaven_ipc_test",
+    "//engine-client:deephaven_rows_test",
     "//pct:door_parity_pct",
     "//projects:client-portal_test",
     "//projects:core-geo_test",
@@ -585,13 +587,13 @@
   },
   {
    "key": "shard-09",
-   "title": "shard-09: core 11, pct_postgres 2, pct_duckdb 1, pct_h2 1, sdlc 1",
+   "title": "shard-09: core 13, pct_postgres 2, pct_duckdb 1, pct_h2 1, sdlc 1",
    "stage": "early",
    "noc": true,
    "est_s": 156,
    "waits_for": [],
    "lanes": {
-    "core": 11,
+    "core": 13,
     "pct_postgres": 2,
     "pct_duckdb": 1,
     "pct_h2": 1,
@@ -600,9 +602,11 @@
    "targets": [
     "//compatibility/test-runner:tests_as_legend_engine",
     "//core:core_tests_compiler",
+    "//core:core_tests_deephaven",
     "//core:core_tests_integration_h2",
     "//core:core_tests_resolver",
     "//core:core_tests_sql",
+    "//core:deephaven_messages_test",
     "//core:iq_parity_test",
     "//core:iq_syntax_cases_test",
     "//core:timeseries_library_test",
@@ -1073,7 +1077,7 @@
   },
   {
    "key": "shard-25",
-   "title": "shard-25: datacube 20, ui 5, checks 3",
+   "title": "shard-25: datacube 20, ui 6, checks 3",
    "stage": "late",
    "noc": false,
    "est_s": 345,
@@ -1082,7 +1086,7 @@
    ],
    "lanes": {
     "datacube": 20,
-    "ui": 5,
+    "ui": 6,
     "checks": 3
    },
    "targets": [
@@ -1103,6 +1107,7 @@
     "//datacube:value_filter_test",
     "//datacube:verify_smoke_test",
     "//datacube:warehouse_session_http_test",
+    "//engine-client:deephaven_session_test",
     "//engine-client:duckdb_live_test",
     "//engine-client:warehouse_corpus_test",
     "//query:build_test",
@@ -1406,6 +1411,7 @@
    "//core:core_tests_builtin",
    "//core:core_tests_cache",
    "//core:core_tests_compiler",
+   "//core:core_tests_deephaven",
    "//core:core_tests_exec",
    "//core:core_tests_ide",
    "//core:core_tests_integration",
@@ -1432,6 +1438,7 @@
    "//core:cypher_parity_postgres_test",
    "//core:cypher_parity_test",
    "//core:data_loads_postgres_test",
+   "//core:deephaven_messages_test",
    "//core:instance_extreme_postgres_test",
    "//core:iq_parity_postgres_test",
    "//core:iq_parity_test",
@@ -1853,6 +1860,9 @@
   ],
   "ui": [
    "//engine-client:arrow_ipc_test",
+   "//engine-client:deephaven_ipc_test",
+   "//engine-client:deephaven_rows_test",
+   "//engine-client:deephaven_session_test",
    "//engine-client:duckdb_live_test",
    "//engine-client:engine_module_test",
    "//engine-client:lite_api_server_test",
@@ -1917,6 +1927,8 @@
  "unmeasured": [
   "//core:arrow_scorecard_heap_test",
   "//core:arrow_scorecard_test",
+  "//core:core_tests_deephaven",
+  "//core:deephaven_messages_test",
   "//core:ts_ewma_forms_postgres_test",
   "//core:ts_ewma_forms_test",
   "//core:update_stress_corpus_23_test",
@@ -1925,6 +1937,9 @@
   "//datacube:market_sim_test",
   "//datacube:run_on_test",
   "//datacube:runtime_connections_test",
+  "//engine-client:deephaven_ipc_test",
+  "//engine-client:deephaven_rows_test",
+  "//engine-client:deephaven_session_test",
   "//engine-client:duckdb_live_test",
   "//python:ruff_test",
   "//python:ty_test",

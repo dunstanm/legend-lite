@@ -43,6 +43,14 @@ export interface Plan {
   /** The values the statement's `?`s bind, in order: the plan's own data: payloads, read from its content by digest and
    *  verified once where the host read the plan (plan-params.ts, the tenets audit's M3). None for a text that runs alone. */
   readonly params?: readonly string[];
+  /** The statement as its database reads it, where that is a binary protocol and not its text: the plan's
+   *  `sql.request` (PlanJson v63, core's ExecutionPlan.Request -- Deephaven's; docs/designs/2026-12-17-deephaven-
+   *  statement-request.md). Absent for a database sent the text. CARRIED UNREAD, as the plan holds it: the session that
+   *  sends it reads it there (deephaven-requests.ts `statementRequest`, in code a page loads with that session alone),
+   *  and refuses a plan that has none; an engine that sends text refuses, by name, a plan that has one (query-engine.ts
+   *  `sentAsText`). No page opens such a session until the engine a connection chooses (phase 3), and until then the
+   *  plan runner refuses, by name, a plan of another database's type than its session's (plan-runner.ts checkTarget). */
+  readonly request?: unknown;
 }
 
 /**
