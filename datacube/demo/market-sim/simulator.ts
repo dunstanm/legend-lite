@@ -47,12 +47,15 @@ export function quoteRow(rows: MarketRows, n: Name, at: number, source: string):
 
 /**
  * A print of `n` on the tape: no aggressor (`side` null) off-exchange; an equity's lot under 100 is odd (I), a thinned
- * morning's print a bunched trade (B: the aggregate of regular trades the tape reports under it).
+ * morning's print a bunched trade (B: the aggregate of regular trades the tape reports under it). A name listed abroad
+ * prints on its own exchange, or off it (XOFF), whatever US venue its draw named.
  */
 export function tradeRow(rows: MarketRows, seq: number, at: number, n: Name, px: number, sz: number, side: string | null,
   venue: string, offExchange: boolean, bunched = false): void {
+  const abroad = n.kind === 'EQUITY' && n.region !== 'AMER';
   rows.trades.add({
-    PRINT_ID: `MT-${seq}`, SEQUENCE_NUMBER: seq, PRINT_TIME: at, PRICE: px, QUANTITY: sz, AGGRESSOR_SIDE: side, VENUE: venue,
+    PRINT_ID: `MT-${seq}`, SEQUENCE_NUMBER: seq, PRINT_TIME: at, PRICE: px, QUANTITY: sz, AGGRESSOR_SIDE: side,
+    VENUE: abroad ? (offExchange ? 'XOFF' : n.exchange!) : venue,
     TRADE_CONDITION: n.kind === 'EQUITY' && sz < 100 ? 'I' : bunched ? 'B' : '@', IS_OFF_EXCHANGE: offExchange,
     INSTRUMENT_ID: n.instrumentId,
   });
@@ -127,7 +130,8 @@ export class Simulator {
 
   quote(n: Name, now: number, rows: MarketRows): void {
     this.requote(n);
-    quoteRow(rows, n, now, n.kind === 'EQUITY' ? 'SIP' : 'SIM');
+    // a US equity's quote the consolidated tape's, one listed abroad its exchange's, a coin's the simulator's
+    quoteRow(rows, n, now, n.kind !== 'EQUITY' ? 'SIM' : n.region === 'AMER' ? 'SIP' : n.exchange!);
   }
 
   /** `n`'s top of book about its price now: its spread by its liquidity, a size each side. */
