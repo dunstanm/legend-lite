@@ -2,8 +2,9 @@
 // unit): what the cube and the page of grids show of the positions source (demo/deephaven/positions.ts), worked out
 // from what the world wrote -- its positions' and books' rows (the files position keeping drops: the feed's `kept`),
 // its desks' rows (the bank's, as the desks' topic carries them: a desk moved by the test is its row changed), and its
-// instruments (each name's sector and kind; a listed option its underlying's sector) -- as the risk demo's tests worked
-// out theirs from their server script's formulas.
+// instruments (each name's sector and currency; a listed option its underlying's sector, in dollars; a currency pair
+// the FX sector, in its quote currency) -- as the risk demo's tests worked out theirs from their server script's
+// formulas.
 
 import type { Feed } from '../../demo/market-sim/door/feed.ts';
 import type { Row } from '../../demo/market-sim/tables.ts';
@@ -14,9 +15,8 @@ export interface MarketPosition {
   readonly desk: string;
   readonly deskId: string;
   readonly region: string;
-  readonly strategy: string | null;
   readonly sector: string;
-  readonly kind: string;
+  readonly ccy: string;
   readonly inst: string;
 }
 
@@ -34,9 +34,11 @@ export function marketPositions(feed: Feed, desks: readonly Row[] = feed.world.b
   };
   const books = new Map(rows('BOOK').map((b) => [text(b.BOOK_ID, 'a book id'), b]));
   const deskOf = new Map(desks.map((d) => [text(d.DESK_ID, 'a desk id'), d]));
-  const instruments = new Map<string, { sector: string; kind: string }>();
-  for (const n of [...feed.world.equities, ...feed.world.coins]) instruments.set(n.instrumentId, { sector: n.sector, kind: n.kind });
-  for (const o of feed.world.bank.options) instruments.set(o.instrument, { sector: o.underlying.sector, kind: 'OPTION' });
+  // each instrument's sector and currency, as the world writes them (reference.ts `instruments`)
+  const instruments = new Map<string, { sector: string; ccy: string }>();
+  for (const n of [...feed.world.equities, ...feed.world.coins]) instruments.set(n.instrumentId, { sector: n.sector, ccy: n.currency });
+  for (const o of feed.world.bank.options) instruments.set(o.instrument, { sector: o.underlying.sector, ccy: 'USD' });
+  for (const p of feed.world.bank.day.pairs) instruments.set(p.instrument, { sector: 'FX', ccy: p.quote });
   return rows('POSITION').map((p) => {
     const pid = text(p.POSITION_ID, 'a position id');
     const book = books.get(text(p.BOOK_ID, `${pid}'s book`));
@@ -49,7 +51,7 @@ export function marketPositions(feed: Feed, desks: readonly Row[] = feed.world.b
     if (i === undefined) throw new Error(`${pid}'s instrument ${inst} is no instrument of the world's`);
     return {
       pid, desk: text(desk.NAME, `${deskId}'s name`), deskId, region: text(desk.REGION, `${deskId}'s region`),
-      strategy: typeof book.STRATEGY === 'string' ? book.STRATEGY : null, sector: i.sector, kind: i.kind, inst,
+      sector: i.sector, ccy: i.ccy, inst,
     };
   });
 }

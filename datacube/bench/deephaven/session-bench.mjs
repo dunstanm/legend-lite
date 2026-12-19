@@ -9,8 +9,7 @@
 // server's CPU (its process and every one under it, from /proc) and the page's ticks -- how many a second, each one's
 // time on screen after its rows -- with the page open on its first view, then after many distinct gestures (each its
 // own tables: filters to one instrument, regroupings by every pair of columns), back on the first view. Its JSON is
-// an output. (The market's books are in one region and its instruments in one currency: the regroupings pair the
-// book's strategy and the instrument's asset class where the risk demo's paired the region and the currency.)
+// an output.
 
 // first: points Playwright at the Chromium Bazel fetched
 import '../../../tools/browser/pinned-chromium.mjs';
@@ -24,7 +23,7 @@ const outputs = process.env.TEST_UNDECLARED_OUTPUTS_DIR ?? process.env.TEST_TMPD
 /** How many distinct filters, and how long each measure runs (`--test_env=BENCH_FILTERS=40`, `BENCH_SECONDS=10`). */
 const FILTERS = Number(process.env.BENCH_FILTERS ?? 40);
 const SECONDS = Number(process.env.BENCH_SECONDS ?? 10);
-const DIMENSIONS = ['desk', 'sector', 'strategy', 'kind', 'inst_id'];
+const DIMENSIONS = ['desk', 'sector', 'region', 'ccy', 'inst_id'];
 const CLOCK = 100;
 
 /** The CPU seconds `pid` and every process under it have used, and their resident memory (MB), from /proc. */

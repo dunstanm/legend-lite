@@ -22,28 +22,26 @@ export const RUNTIME = ON_DEEPHAVEN.runtime;
 const MAPPING = 'stress::AllMapping';
 
 /**
- * The cube's source: every position, with its book (its strategy), its book's desk (the desk's name and region) and its
- * instrument (its sector, its asset class and currency), at its instrument's live mid, valued (mv) -- read through the
- * trading model's classes, as every screen of the desk reads them (market.pure `positionsLive`), and joined to the
- * quotes LEFT, as the risk demo's source joined its prices: a position whose instrument has no quote (a listed option:
- * the market quotes none) keeps its row, its price and value none.
+ * The cube's source, the risk demo's columns: every position, with its book's desk (the desk's name and region) and its
+ * instrument (its sector and currency), at its instrument's live mid, valued (mv: its quantity at the mid, in the
+ * instrument's own currency, as the risk demo's) -- read through the trading model's classes, as every screen of the
+ * desk reads them (market.pure `riskPositions`), and joined to the quotes LEFT, as the risk demo's source joined its
+ * prices: a position whose instrument has no quote yet keeps its row, its price and value none.
  */
 export const SOURCE = 'positions::Position.all()'
-  + '->project(~[pid:x|$x.positionId, desk:x|$x.book.desk.name, region:x|$x.book.desk.region, strategy:x|$x.book.strategy,'
-  + ' sector:x|$x.instrument.sector.name, kind:x|$x.instrument.assetClass, ccy:x|$x.instrument.currency,'
+  + '->project(~[pid:x|$x.positionId, desk:x|$x.book.desk.name, region:x|$x.book.desk.region,'
+  + ' sector:x|$x.instrument.sector.name, ccy:x|$x.instrument.currency,'
   + ' inst_id:x|$x.instrument.instrumentId, qty:x|$x.quantity])'
   + '->join(marketdata::MarketQuote.all()->project(~[px_iid:x|$x.instrument.instrumentId, px:x|$x.mid]),'
   + ' meta::pure::functions::relation::JoinKind.LEFT, {p, q|$p.inst_id == $q.px_iid})'
   + '->extend(~[mv:x|$x.qty * $x.px])';
 
-/** The columns the cube shows, and how each aggregates: the risk demo's, and the market's book strategy and asset class
- *  beside them (the market's books are all in one region and its instruments in one currency: the tests pivot on these,
- *  test/deephaven/cube.mjs says which stands for which). Each aggregated column is declared a measure: the market's
- *  position id is text ('POS-00001'), which a cube takes for a dimension unless told (snapshot.ts `kindOf`), where the
- *  risk demo's was a number, a measure by its type; counted, it is spread across a pivot's values as the risk demo's
- *  was. */
+/** The columns the cube shows, and how each aggregates: the risk demo's. Each aggregated column is declared a measure:
+ *  the market's position id is text ('POS-00001'), which a cube takes for a dimension unless told (snapshot.ts
+ *  `kindOf`), where the risk demo's was a number, a measure by its type; counted, it is spread across a pivot's values
+ *  as the risk demo's was. */
 const SHOWN: Readonly<Record<string, ColumnSpec['aggregate'] | null>> = {
-  desk: null, strategy: null, region: null, sector: null, kind: null, ccy: null, inst_id: null,
+  desk: null, sector: null, region: null, ccy: null, inst_id: null,
   pid: 'count', qty: 'sum', px: 'average', mv: 'sum',
 };
 

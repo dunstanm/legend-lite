@@ -11,15 +11,13 @@
 // server, through the market's feed, is shown at a tick; and when Deephaven restarts the page says so and comes back by
 // itself. Screenshots of each stage are its outputs.
 //
-// THE RISK DEMO'S FACTS, AND THE MARKET'S (the line's test read the risk demo's server script, risk.groovy): its FX
-// desk, opened and filtered to, is the market's Cyclicals & Defensives desk (an equity desk: the most sectors of any,
-// and two books, one making markets and one directional); its regions, two, each desk a book in each, are the market's
-// book strategies (market making, directional, volatility, client flow) -- every market desk is in one region, AMER, so
-// a pivot or a regroup on the region would show one value; its currencies (the regroup's second level) are the
-// instruments' asset classes (equity, crypto, option: every market instrument is in dollars). The region stays for the
-// change made on the server: the line moved FX's EMEA book to APAC in its script's input table; here the Digital Assets
-// desk -- one book, making markets in coins -- is moved to APAC by a row of the desks' topic (hr.desks.v1), as its
-// owner publishes one, which lite's loader ingests into the server's DESK table; and moved back.
+// THE RISK DEMO'S FACTS, ON THE MARKET'S WORLD (the line's test read the risk demo's server script, risk.groovy): its FX
+// desk, opened and filtered to, is the market's FX desk (FX e-Trading, in EMEA, one book of currency pairs); its
+// regions are the desks' (AMER, EMEA, APAC: a market desk is in one region, its every book with it, where each risk
+// desk had a book in each, so a desk's cells in other regions' columns are empty); its currencies the instruments'. The
+// change made on the server: the line moved FX's EMEA book to APAC in its script's input table; here the FX desk, its
+// one book with it, is moved to APAC by a row of the desks' topic (hr.desks.v1), as its owner publishes one, which
+// lite's loader ingests into the server's DESK table; and moved back.
 //
 // THE BASE CHECKS read the session's counts -- `bases` (made) and `reads` (queries' reads of a held base), beside
 // `remade` (tables made again) -- which phase 5's second unit's session keeps (the tab runs the whole plan, its base a
@@ -40,10 +38,10 @@ import { marketPositions, tally } from './market-positions.ts';
 
 const outputs = process.env.TEST_UNDECLARED_OUTPUTS_DIR ?? process.env.TEST_TMPDIR ?? '.';
 
-/** The desk the page's gestures open and filter to (demo/deephaven/cube.ts THE_DESK): the risk demo's FX desk. */
-const THE_DESK = 'Cyclicals & Defensives';
-/** The desk moved to another region through the feed: its one book moves with it. */
-const MOVED = 'DESK-DIG';
+/** The desk the page's gestures open and filter to (demo/deephaven/cube.ts THE_DESK): the risk demo's FX desk, the
+ *  market's; the desk moved to another region through the feed, its one book with it. */
+const THE_DESK = 'FX e-Trading';
+const MOVED = 'DESK-FX';
 
 // the market world behind the door, its own pace, no feed of a real exchange's (its coins simulated), no morning on its
 // tape; the desk's deployment installed and the server started on it
@@ -56,9 +54,10 @@ const deskRows = feed.world.bank.desks;
 const world = marketPositions(feed);
 const positions = (key, only) => tally(world, key, only);
 const DESKS = positions((p) => p.desk).size;
-const STRATEGIES = [...positions((p) => p.strategy).keys()];
+const REGIONS = [...positions((p) => p.region).keys()];
 const moved = deskRows.find((d) => d.DESK_ID === MOVED);
-if (moved === undefined) throw new Error(`the world has no desk ${MOVED}`);
+if (moved === undefined || moved.NAME !== THE_DESK) throw new Error(`the world has no desk ${MOVED}, ${THE_DESK}`);
+const HOME = moved.REGION;
 /** The source's operations every query over it shares: the positions source (demo/deephaven/positions.ts) planned
  *  alone, as the page plans it, its statement's answers as its request counts them (deephaven-requests.ts) -- its
  *  tables' views, their joins and the market value; the risk demo's were nine. */
@@ -71,7 +70,7 @@ let failed = false;
 const fail = (why) => { console.log(`FAIL ${why}`); failed = true; };
 const ok = (what) => console.log(`ok   ${what}`);
 const check = (wrong, what) => (wrong.length > 0 ? fail(`${what}:\n  ${wrong.join('\n  ')}`) : ok(what));
-console.log(`     (the world: ${world.length} positions, ${DESKS} desks holding them, strategies ${STRATEGIES.join(', ')})`);
+console.log(`     (the world: ${world.length} positions, ${DESKS} desks holding them, regions ${REGIONS.join(', ')})`);
 let browser;
 try {
   browser = await chromium.launch();
@@ -103,7 +102,7 @@ try {
     return wrong;
   };
   /** A pivot's column `column` against the world's, by row: each row's positions, or none where the world has none in
-   *  it (a desk with no book of a strategy has an empty cell: the risk demo's every desk had a book in each region). */
+   *  it (a desk with no book in a region has an empty cell: the risk demo's every desk had a book in each region). */
   const againstCells = (s, column, expected) => {
     const wrong = [];
     for (const [label, [n]] of level(s, [column])) {
@@ -236,32 +235,32 @@ try {
   else fail(`closing the ${THE_DESK} desk sent ${closed.sent} operations`);
   within(closed, `the ${THE_DESK} desk closed`, 150);
 
-  // a pivot on the books' strategy: two queries (its values, then the level), each over the grid's base
+  // a pivot on region: two queries (its values, then the level), each over the grid's base
   const pivot = await change('pivot');
-  // the pivot's cells with no formula (P1): each strategy's rows taken by a filter and joined back
-  reused(pivot, 'pivoted by strategy', 2 * STRATEGIES.length);
+  // the pivot's cells with no formula (P1): each region's rows taken by a filter and joined back
+  reused(pivot, 'pivoted by region', 2 * REGIONS.length);
   const pivotWrong = [];
-  for (const strategy of STRATEGIES) {
-    const column = `${strategy}__|__pid`;
+  for (const region of REGIONS) {
+    const column = `${region}__|__pid`;
     if (!pivot.after.columns.includes(column)) pivotWrong.push(`no column ${column}: ${pivot.after.columns.join(', ')}`);
-    else pivotWrong.push(...againstCells(pivot.after, column, positions((p) => p.desk, (p) => p.strategy === strategy)));
+    else pivotWrong.push(...againstCells(pivot.after, column, positions((p) => p.desk, (p) => p.region === region)));
   }
   const placed = pivot.after.columns.filter((c) => /^__c\d+$/.test(c));
   if (placed.length > 0) pivotWrong.push(`columns named by their place: ${placed.join(', ')}`);
-  check(pivotWrong, 'the pivot\'s columns keep their names, each strategy\'s positions the world\'s');
+  check(pivotWrong, 'the pivot\'s columns keep their names, each region\'s positions the world\'s');
   await page.screenshot({ path: join(outputs, '2-pivot.png') });
 
   const regroup = await change('regroup');
-  reused(regroup, 'regrouped by strategy and asset class');
+  reused(regroup, 'regrouped by region and currency');
   within(regroup, 'the regroup', 250);
-  check(against(regroup.after, 'pid', positions((p) => p.strategy)), 'the tree by strategy: the world\'s positions');
+  check(against(regroup.after, 'pid', positions((p) => p.region)), 'the tree by region: the world\'s positions');
   await page.screenshot({ path: join(outputs, '3-regroup.png') });
 
   const filter = await change('filter');
   reused(filter, `filtered to the ${THE_DESK} desk`);
   within(filter, 'the filter', 250);
-  check(against(filter.after, 'pid', positions((p) => p.strategy, (p) => p.desk === THE_DESK)),
-    `the ${THE_DESK} desk by strategy: the world's positions`);
+  check(against(filter.after, 'pid', positions((p) => p.region, (p) => p.desk === THE_DESK)),
+    `the ${THE_DESK} desk by region: the world's positions`);
   await page.screenshot({ path: join(outputs, '4-filter.png') });
 
   // a leaf-level calculated column: a new base, made once, the column a stored column of it
@@ -321,40 +320,36 @@ try {
   if (t1.counts.remade === 0) ok(`no table made twice: ${t1.counts.queries} queries planned ${t1.counts.planned} operations, ${t1.counts.sent} sent`);
   else fail(`${t1.counts.remade} tables made twice`);
 
-  // A PIVOT VALUE APPEARING ON THE SERVER (P1, DH27): every desk by its region, then the Digital Assets desk moved to
-  // APAC through the market's feed -- a row of the desks' topic, which lite's loader ingests into the server's DESK
-  // table, as the desk's owner publishes one -- and the next tick runs the cube again, its pivot's values (followed
-  // live) say a second region, and the grid has a column for it, made as a change is: no gesture, nothing held but this
-  // grid's next tick
+  // A PIVOT VALUE APPEARING ON THE SERVER (P1, DH27): the FX desk's positions by region, then the desk moved to APAC
+  // through the market's feed -- a row of the desks' topic, which lite's loader ingests into the server's DESK table, as
+  // the desk's owner publishes one -- and the next tick runs the cube again, its pivot's values (followed live) say a
+  // new region, and the grid has a column for it, made as a change is: no gesture, nothing held but this grid's next
+  // tick
   const region = (where) => feed.world.publish(DESK, [{ ...moved, REGION: where }]);
+  const theDesks = positions((p) => p.desk, (p) => p.deskId === MOVED).get(THE_DESK);
   await page.evaluate(() => { window.__cube.paused = true; });
-  const byRegion = await change('regions');
-  if (byRegion.after.columns.includes('APAC__|__pid')) fail(`APAC before any desk is there: ${byRegion.after.columns.join(', ')}`);
+  const byRegion = await change('pivot');
+  if (byRegion.after.columns.includes('APAC__|__pid')) fail(`APAC before any book is there: ${byRegion.after.columns.join(', ')}`);
   await page.evaluate(() => { window.__cube.paused = false; });
   const movedAt = Date.now();
   await region('APAC');
   const apac = await until((s) => s.columns.includes('APAC__|__pid'), 'a column for APAC', 30_000);
   const appeared = Date.now() - movedAt;
-  // the desk's one book, and every position of it, in APAC; every other desk's in AMER as it was
-  const there = marketPositions(feed, deskRows.map((d) => (d.DESK_ID === MOVED ? { ...d, REGION: 'APAC' } : d)));
-  const moveWrong = [];
-  for (const r of ['APAC', 'AMER']) {
-    moveWrong.push(...againstCells(apac, `${r}__|__pid`, tally(there, (p) => p.desk, (p) => p.region === r)).map((w) => `${r}: ${w}`));
-  }
-  const digital = tally(there, (p) => p.desk, (p) => p.deskId === MOVED);
-  if (moveWrong.length === 0) {
+  // the desk's one book, and every position of it, in APAC; none left in its own region
+  const fx = level(apac, ['APAC__|__pid', `${HOME}__|__pid`]).get(THE_DESK);
+  if (fx?.[0] === theDesks && !(Number(fx[1]) > 0)) {
     ok(`a desk moved to APAC through the market's feed: the grid's column for APAC ${appeared} ms after, `
-      + `${[...digital].map(([d, n]) => `${d}'s ${n} positions`).join('')} in it, every other desk's in AMER`);
+      + `${THE_DESK}'s ${theDesks} positions in it, none in ${HOME}`);
   } else {
-    fail(`a desk moved to APAC after ${appeared} ms:\n  ${moveWrong.join('\n  ')}`);
+    fail(`a desk moved to APAC: ${THE_DESK} by region ${JSON.stringify(fx)} (APAC, ${HOME}), not ${theDesks} in APAC, `
+      + `after ${appeared} ms`);
   }
   await page.screenshot({ path: join(outputs, '6-new-region.png') });
-  await region('AMER');
+  await region(HOME);
   await until((s) => !s.columns.includes('APAC__|__pid'), 'APAC gone again', 30_000);
   ok('moved back: the column for APAC gone at a tick');
-  // the view the restart is checked by: the desk's positions by strategy again
+  // the view the restart is checked by: the desk's positions by region again
   await page.evaluate(() => { window.__cube.paused = true; });
-  await change('filter');
   await change('regroup');
   await page.evaluate(() => { window.__cube.paused = false; });
 
@@ -368,7 +363,7 @@ try {
   if (!restarted.restarted) fail(`the fixture answered ${JSON.stringify(restarted)}`);
   const back = await until((s) => s.status === 'live' && s.reconnects >= 1 && s.refreshes >= t1.refreshes + 3,
     'live again and ticking', 120_000);
-  check(against(back, 'pid', positions((p) => p.strategy, (p) => p.desk === THE_DESK)),
+  check(against(back, 'pid', positions((p) => p.region, (p) => p.desk === THE_DESK)),
     `back after the restart (${back.reconnects} sign-ins; the engine's counts ${JSON.stringify(back.counts)}), the same view, ticking`);
   await page.screenshot({ path: join(outputs, '7-back.png') });
 } catch (e) {

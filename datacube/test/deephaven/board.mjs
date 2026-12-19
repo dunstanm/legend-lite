@@ -11,11 +11,9 @@
 // ticks (C2). Then the page whole (B2): saved and opened again, every grid and chart back and ticking; and the server
 // restarted, every grid and chart back by itself and ticking. Screenshots are its outputs.
 //
-// The risk demo's pivots were the desks by region and the sectors by currency: every market desk is in one region and
-// every market instrument in one currency, so the desks are pivoted by their books' strategies and the sectors by their
-// instruments' asset classes (test/deephaven/cube.mjs says the same of the cube). THE BASE CHECKS read the session's
-// counts -- `bases` (made) and `reads` -- which phase 5's second unit's session keeps: one base for the three grids,
-// and the same after the page is opened again and after the restart.
+// The pivots are the risk demo's, on the market's world: the desks by region, the sectors by currency. THE BASE CHECKS
+// read the session's counts -- `bases` (made) and `reads` -- which phase 5's second unit's session keeps: one base for
+// the three grids, and the same after the page is opened again and after the restart.
 
 // first: points Playwright at the Chromium Bazel fetched
 import '../../../tools/browser/pinned-chromium.mjs';
@@ -35,9 +33,9 @@ const server = await startDeskServer(startDeephaven,
   { names: 2000, positions: POSITIONS, storm: true, feed: 'off', morning: 0 });
 const config = await server.next('on starting');
 const site = await serveDemo(config);
-// the pivots' values, as the world holds them: its books' strategies, its instruments' asset classes
+// the pivots' values, as the world holds them: its desks' regions, its instruments' currencies
 const world = marketPositions(server.desk.feed);
-const PIVOTS = [['Desks', [...tally(world, (p) => p.strategy).keys()]], ['Sectors', [...tally(world, (p) => p.kind).keys()]]];
+const PIVOTS = [['Desks', [...tally(world, (p) => p.region).keys()]], ['Sectors', [...tally(world, (p) => p.ccy).keys()]]];
 
 let failed = false;
 const fail = (why) => { console.log(`FAIL ${why}`); failed = true; };

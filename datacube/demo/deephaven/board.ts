@@ -2,8 +2,8 @@
 // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its third unit: on the market demo's tables): DataCube's own page -- its
 // bar, its tiles, its grids and charts -- over the desk's Deephaven server, every grid reading the positions source
 // (positions.ts) through one engine: one session, one live reader, one base on the server for the three grids. The book
-// flat, the largest market value first (read by a window: V1); the desks pivoted by their books' strategies; the
-// sectors by their instruments' asset classes; and a chart following each pivoted grid. Each grid has its own reader
+// flat, the largest market value first (read by a window: V1); the desks pivoted by region; the sectors by currency;
+// and a chart following each pivoted grid. Each grid has its own reader
 // (`DeephavenEngine.reader()`): it follows what its views and charts read, and a change to any of it runs that grid
 // again from the live rows and draws its charts again -- nothing sent, nothing fetched. The page says each grid's and
 // each chart's time from a tick's rows to the screen.
@@ -16,8 +16,9 @@
 //
 // Each grid's queries are planned and run as DataCube's grids on a Deephaven runtime run theirs
 // (src/deephaven-grids.ts: the model's planner, a reader of the engine's each). The grids' one base on the server is
-// each query's `let` (based-run.ts, as deephaven-grids.ts writes it: phase 5's second unit,
-// docs/designs/2026-12-18-deephaven-landing-phase-5.md), and the engine's counts say it (bases made, reads of them).
+// each query's `let`, which DataCube's cube writes for every engine (src/cube.ts, runner.ts `letBased`: phase 5's
+// second unit, docs/designs/2026-12-18-deephaven-landing-phase-5.md), and the engine's counts say it (bases made, reads
+// of them).
 
 import { getInstanceByDom } from 'echarts/core';
 import { drawnExtent } from '../../src/chart-render.ts';
@@ -28,11 +29,11 @@ import { DEFAULT_CONFIGURATION, type CubeConfiguration } from '../../src/config.
 import { defaultChart } from '../../src/chart-spec.ts';
 import { pageToJson, readPage } from '../../src/page-document.ts';
 import { PageApp, type GridMaker } from '../../src/page/page-app.ts';
+import { PlanThenRun } from '../../src/runner.ts';
 import type { CubeSnapshot } from '../../src/snapshot.ts';
 import type { GridCommand } from '../../src/grid-commands.ts';
 import type { TreeState } from '../../src/tree.ts';
 import type { openDeephaven } from '../../../engine-client/src/doors/deephaven.ts';
-import { BasedRun } from './based-run.ts';
 import { isPositionsSource, openPositions, type PositionsConfig } from './positions.ts';
 
 /** The engine's counts, as its door hands the engine. */
@@ -143,7 +144,7 @@ async function main(): Promise<void> {
     const follows = (): Promise<void> => (viewEpoch === null ? Promise.resolve() : reader.follow(viewEpoch));
     followers.set(name, follows);
     // its queries planned by the model's planner and run by its own reader (src/deephaven-grids.ts)
-    const runner = new BasedRun(planner, reader);
+    const runner = new PlanThenRun(planner, reader);
     const g: ShownGrid = { views: 0, ticks: 0, tickToPaint: [], runMs: [], columns: [], rows: [], window: null };
     shown.grids[name] = g;
     const show = (view: CubeView): void => {
@@ -247,12 +248,9 @@ async function main(): Promise<void> {
     said('live');
   };
 
-  // the risk demo's pivots were by region and by currency; the market's books are in one region and its instruments in
-  // one currency, so the desks are pivoted by their books' strategies and the sectors by their instruments' asset
-  // classes (test/deephaven/board.mjs)
   const flat: CubeSnapshot = { ...cube([]), sorts: [{ column: 'mv', direction: 'desc' }] };
-  const desks = cube(['desk'], ['strategy']);
-  const sectors = cube(['sector'], ['kind']);
+  const desks = cube(['desk'], ['region']);
+  const sectors = cube(['sector'], ['ccy']);
   const page: PageApp = new PageApp({
     host: byId('cube'),
     title: 'Positions',

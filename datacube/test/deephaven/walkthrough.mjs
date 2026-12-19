@@ -4,9 +4,8 @@
 // clicked, a right-click, Ctrl+Z, the page's menu -- over the market world on the desk's Deephaven
 // (test/deephaven/desk-server.ts), each step timed and screenshotted, every error the page says or logs collected. It
 // fails on a page error, a step that does not land, or an error said on the page; Deephaven's JS library's own log
-// lines are counted, not failed on. Its screenshots and `walkthrough.json` are its outputs. The risk demo's FX desk,
-// regions and currencies are the market's Cyclicals & Defensives desk, book strategies and asset classes
-// (test/deephaven/cube.mjs says why).
+// lines are counted, not failed on. Its screenshots and `walkthrough.json` are its outputs. The risk demo's FX desk is
+// the market's (test/deephaven/cube.mjs).
 
 // first: points Playwright at the Chromium Bazel fetched
 import '../../../tools/browser/pinned-chromium.mjs';
@@ -21,7 +20,7 @@ const outputs = process.env.TEST_UNDECLARED_OUTPUTS_DIR ?? process.env.TEST_TMPD
 const LIBRARY_NOISE = /Stream canceled on the server|IdeConnection on .* Failed to connect|net::ERR_CONNECTION_REFUSED/;
 
 /** The desk the cube page's gestures open and filter to (demo/deephaven/cube.ts THE_DESK). */
-const THE_DESK = 'Cyclicals & Defensives';
+const THE_DESK = 'FX e-Trading';
 // the market world behind the door at its own size and pace, no feed of a real exchange's, no morning on its tape
 const server = await startDeskServer(startDeephaven, { feed: 'off', morning: 0 });
 const config = await server.next('on starting');
@@ -97,8 +96,8 @@ try {
       await step('sorted by a header click', async () => {
         await page.locator('.dc-head-row').getByText('mv', { exact: true }).first().click();
       }, landed());
-      await step('pivoted by strategy', async () => { await page.evaluate(() => window.__cube.change('pivot')); }, landed());
-      await step('regrouped by strategy and asset class', async () => { await page.evaluate(() => window.__cube.change('regroup')); }, landed());
+      await step('pivoted by region', async () => { await page.evaluate(() => window.__cube.change('pivot')); }, landed());
+      await step('regrouped by region and currency', async () => { await page.evaluate(() => window.__cube.change('regroup')); }, landed());
       await step(`filtered to ${THE_DESK}`, async () => { await page.evaluate(() => window.__cube.change('filter')); }, landed());
       await step('a calculated column the server cannot run: refused, said, the view kept', async (before) => {
         const said = await page.evaluate(() => window.__cube.change('calc:x|$x.mv * 1.5d'));
@@ -152,12 +151,12 @@ try {
         await until((s) => s.status === 'live' && s.reconnects > before.reconnects, 'live again', 180_000);
       });
     } else {
-      await step('Desks pivoted by asset class instead', async () => {
-        const r = await page.evaluate(() => window.__board.edit('Desks', [{ kind: 'pivot', columns: ['kind'] }]));
+      await step('Desks pivoted by currency instead', async () => {
+        const r = await page.evaluate(() => window.__board.edit('Desks', [{ kind: 'pivot', columns: ['ccy'] }]));
         if (r !== 'applied') throw new Error(r);
       }, landed('Desks'));
-      await step('Sectors grouped by strategy and sector', async () => {
-        const r = await page.evaluate(() => window.__board.edit('Sectors', [{ kind: 'group', rows: ['strategy', 'sector'] }]));
+      await step('Sectors grouped by region and sector', async () => {
+        const r = await page.evaluate(() => window.__board.edit('Sectors', [{ kind: 'group', rows: ['region', 'sector'] }]));
         if (r !== 'applied') throw new Error(r);
       }, landed('Sectors'));
       await step('ticking for five seconds', async () => { await page.waitForTimeout(5000); });

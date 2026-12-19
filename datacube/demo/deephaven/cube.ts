@@ -14,15 +14,15 @@
 // Its queries are planned and run as DataCube's own grids on a Deephaven runtime run theirs (src/deephaven-grids.ts:
 // the model's planner, the engine's session), here by the page's own engine, which says when the server goes and when a
 // tick's rows arrived -- what the page shows and its tests check. The grid's base -- its source and calculated columns,
-// made once on the server and read by every query over it -- is each query's `let` (based-run.ts, as deephaven-grids.ts
-// writes it: phase 5's second unit, docs/designs/2026-12-18-deephaven-landing-phase-5.md), and the engine's counts say
-// it (bases made, reads of them).
+// made once on the server and read by every query over it -- is each query's `let`, which DataCube's cube writes for
+// every engine (src/cube.ts, runner.ts `letBased`: phase 5's second unit,
+// docs/designs/2026-12-18-deephaven-landing-phase-5.md), and the engine's counts say it (bases made, reads of them).
 
 import { CubeApp } from '../../src/app.ts';
 import type { CubeView } from '../../src/cube.ts';
 import type { GridCommand } from '../../src/grid-commands.ts';
+import { PlanThenRun } from '../../src/runner.ts';
 import type { openDeephaven } from '../../../engine-client/src/doors/deephaven.ts';
-import { BasedRun } from './based-run.ts';
 import { openPositions, type PositionsConfig } from './positions.ts';
 import { openServerLog, type ServerOp } from './server-log.ts';
 
@@ -32,9 +32,8 @@ type DeephavenCounts = Awaited<ReturnType<typeof openDeephaven>>['counts'];
 /** DataCube's row height (app.ts DATACUBE_ROW_HEIGHT): a row's place times it is where the grid scrolls to show it. */
 const ROW_HEIGHT = 20;
 
-/** The desk the gestures open and filter to: of the market's equity desks, the one of most sectors, its books making
- *  markets and directional (the risk demo's FX desk, two books of two regions: test/deephaven/cube.mjs). */
-const THE_DESK = 'Cyclicals & Defensives';
+/** The desk the gestures open and filter to: the market's FX desk, as the risk demo's was its FX desk. */
+const THE_DESK = 'FX e-Trading';
 
 /** What the page shows, for a person and for its test. */
 interface Shown {
@@ -110,7 +109,7 @@ async function main(): Promise<void> {
 
   // the grid's queries planned by the model's planner and run by the engine, as DataCube's grids on a Deephaven
   // runtime run theirs (src/deephaven-grids.ts)
-  const runner = new BasedRun(planner, engine);
+  const runner = new PlanThenRun(planner, engine);
   // the counts kept at once (the test reads them); said in the header at most twice a second -- the header's text laid
   // out again at every tick laid the grid out with it
   let saidAt = 0;
@@ -227,17 +226,13 @@ async function main(): Promise<void> {
     void tick(e.since);
   });
 
-  // the test's gestures, as the commands the screen's chevrons, zones and filter editor make (grid-commands.ts); what
-  // each stands for of the risk demo's (its FX desk, its regions and currencies) test/deephaven/cube.mjs says
+  // the test's gestures, as the commands the screen's chevrons, zones and filter editor make (grid-commands.ts)
   const gestures: Readonly<Record<string, readonly GridCommand[]>> = {
     expand: [{ kind: 'open', path: [THE_DESK], open: true }],
     collapse: [{ kind: 'open', path: [THE_DESK], open: false }],
-    pivot: [{ kind: 'group', rows: ['desk'] }, { kind: 'pivot', columns: ['strategy'] }],
-    regroup: [{ kind: 'group', rows: ['strategy', 'kind'] }, { kind: 'pivot', columns: [] }],
+    pivot: [{ kind: 'group', rows: ['desk'] }, { kind: 'pivot', columns: ['region'] }],
+    regroup: [{ kind: 'group', rows: ['region', 'ccy'] }, { kind: 'pivot', columns: [] }],
     filter: [{ kind: 'filter', filter: { kind: 'condition', column: 'desk', operator: 'equal', value: THE_DESK } }],
-    // every desk by its region, no filter: the view a change on the server is seen in (a desk moved to another region
-    // through the market's feed)
-    regions: [{ kind: 'filter', filter: null }, { kind: 'group', rows: ['desk'] }, { kind: 'pivot', columns: ['region'] }],
     // the view the page opens with again: by desk and sector, no pivot, no filter (a benchmark's rounds start from it)
     reset: [{ kind: 'filter', filter: null }, { kind: 'group', rows: ['desk', 'sector'] }, { kind: 'pivot', columns: [] }],
     // every position, grouped by nothing, the largest market value first: a flat grid of the whole book (V1)
