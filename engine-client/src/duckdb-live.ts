@@ -4,8 +4,8 @@
 //   TABLES, AS THEIR INGESTS LAND THEM (an ingest's plans, docs/DESK_DATA_ROADMAP_2026_10_29.md C0): each table the
 //   engine writes is a dataset of an ingest, and lands by its three plans, the planner's (Boundary.ingestPlans) --
 //   made empty as declared; each batch attached by name and put in by the dataset's write mode (appended, or latest by
-//   key: Proton's versioned_kv, a name's quote); its retention kept at the plan's cadence, so a day's tape never
-//   outgrows a tab. The engine knows no write mode. Every write marks its table changed: a version, one a write.
+//   key: Proton's versioned_kv, a name's quote; a Snapshot's batch the whole set, replacing what the table held); its
+//   retention kept at the plan's cadence, so a day's tape never outgrows a tab. The engine knows no write mode. Every write marks its table changed: a version, one a write.
 //
 //   READERS. A grid's reader (live.ts LiveReader) runs its plans on a connection of its own; the results its landed view
 //   read are FOLLOWED: those read in the view followed last, or
@@ -160,8 +160,9 @@ export class LiveDuckDb {
     for (const table of tables) await this.#write(() => this.#run(table.plans.make));
   }
 
-  /** `count` rows of `table` landed by its land plan -- appended, or each key's latest kept, as its ingest says: the
-   *  batch held under the plan's name while the plan's load runs, never written into a statement. */
+  /** `count` rows of `table` landed by its land plan -- appended, or each key's latest kept, or (a Snapshot) the
+   *  whole set replaced, as its ingest says: the batch held under the plan's name while the plan's load runs, never
+   *  written into a statement. */
   async write(table: string, count: number, rows: LiveRows): Promise<number> {
     const state = this.#tables.get(table);
     if (state === undefined) throw new Error(`${table} is not a live table: declare it first`);
