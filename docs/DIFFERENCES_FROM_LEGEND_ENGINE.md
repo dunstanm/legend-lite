@@ -915,7 +915,10 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   refuses one legend-engine compiles, an M2M set's filter that is not Boolean. (Six shapes until 2026-12-19: an
   enumeration mapping of mixed source types, a class with several sets and not one root, and an enumeration mapping's
   id used twice are refused now, on every door, as legend-engine refuses them; the first of the three in every stored
-  form, section 43.)
+  form, section 43.) Those are a relational mapping's shapes. Beyond them, legend-engine's own compile tests name
+  more it refuses and lite compiles (61 cases when they were run, 2026-12-19, twelve of them closed since: rules of
+  stores and runtimes, of the tests written inside a mapping, of an M2M mapping's types among them):
+  `docs/records/normalizer-on-demand-2026-12-16/probes/engine-compile-tests/RESULTS.md`.
 - **At lite's own doors (its API's `model/check`, the SDLC's compile) lite checks more:** legend-pure's structure
   rules (the first five of the list above, by the mapping's shape, naming the property or the join) and every
   relational set's types (the last three). A property is "mapped twice" by legend-pure's count: two lines of a

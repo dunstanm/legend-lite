@@ -246,16 +246,27 @@ legend-engine refuses it ("Duplicated class mappings found with ID 'per' in mapp
 rule that no id is taken twice read the model's list of sets; it reads the written ones, as the root count and the
 XStore lines' ids do.
 
-**Found the same way, not built:** an Operation union that names a set the model does not keep (a ServiceStore set,
-a merge Operation's) is refused as naming no class mapping ("Can't find class mapping 'firm' in mapping 'p::M'"), on
-`main` as after #372, where legend-engine compiles it (run 2026-12-19). Accepting it needs lite's own refusal where a
-query reads that union: it joins the valid models lite turns away, above.
+**Found the same way, not built:** an Operation union that names a ServiceStore set, which the model does not keep,
+is refused as naming no class mapping ("Can't find class mapping 'firm' in mapping 'p::M'"), on `main` as after #372,
+where legend-engine compiles it (run 2026-12-19). Accepting it needs lite's own refusal where a query reads that
+union: it joins the valid models lite turns away, above.
+
+**And two the same run showed, as on `main`:** a relational set that names no database (legend-pure's older shape,
+which lite's reader skips) compiles where it is its class's one root or beside one, and legend-engine refuses the
+shape ("Can't resolve from 'null' path"); two relational sets of two classes with one id are refused in lite's own
+sentence, not legend-engine's "Duplicated class mappings found with ID".
+
+**Every answer PR #372 moves, from a run of both builds:** [BEFORE_AFTER.md](BEFORE_AFTER.md). Twelve of the 61 cases
+above that legend-engine refuses and lite accepted are refused after it (0138, 0156, 0157, 0256 to 0260, 0268 to
+0270, 0277).
 
 ## Files
 
 - `results.tsv`: one row a case (the engine's verdict, message and warnings; lite's route answer for text and for JSON;
   lite's check in each mode; the class and group).
 - `pure-verdicts.tsv`: legend-pure's verdict on the 74 cases where the two disagree.
+- `BEFORE_AFTER.md`: `main` against PR #372's head on the 340 cases and 35 models of the rules about a mapping's sets,
+  with legend-engine's own answer for each of the 35 (`harness/LiteDiff.java.txt`).
 - `harness/`: the recording stand-in for the tests' base class (`TestCompilationFromGrammar.java.txt`), the runners
   (`RunEngineTests`, `EngineProbe`, `PureProbe`, `LiteProbe`, `LiteEditions`, each a `.java.txt`), `classify.py` and
   `report.py`. The tests themselves are legend-engine's, read from its tag `legend-engine-4.145.0`
