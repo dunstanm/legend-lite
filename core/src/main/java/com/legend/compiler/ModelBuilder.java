@@ -631,32 +631,15 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
                     .allMatch(cm -> cm instanceof ClassMapping.Union && cm.setId() == null
                             || setIds.add(com.legend.model.SetId.of(cm)));
             // two roots, or two sets of one id: the index below cannot hold the mapping, so it is refused here, in
-            // every build. Where the root count is wrong the sentence is upstream's (legend-engine's
-            // MappingCompilerExtension counts the roots before it looks at the ids; legend-pure's MappingValidator;
-            // lite's own words until 2026-12-19). Several sets of distinct ids and NO root load here, and are the
-            // mapping's own error when its record is checked (MappingValidation.run: a module build walls that
-            // mapping alone)
+            // every build, in upstream's sentence (setsRefusal). Several sets of distinct ids and NO root load
+            // here, and are the mapping's own error when its record is checked (MappingValidation.run: a module
+            // build walls that mapping alone)
             if (roots > 1 || !idsDistinct) {
-                if (roots != 1) {
-                    // the sentence's numbers are the mapping's, of the sets as written (a merge Operation beside
-                    // two starred sets is three sets to upstream), never this index's
-                    long written = md.writtenSets().stream()
-                            .filter(w -> w.className().equals(e.getKey())).count();
-                    long writtenRoots = md.writtenSets().stream()
-                            .filter(w -> w.root() && w.className().equals(e.getKey())).count();
-                    throw new com.legend.error.ModelException(
-                            com.legend.error.LegendCompileException.Phase.NORMALIZE,
-                            com.legend.error.CompileKind.CLASS_MAPPING_ROOTS,
-                            java.util.List.of(e.getKey(), String.valueOf(written), String.valueOf(writtenRoots)),
-                            md.qualifiedName());
-                }
-                throw new com.legend.error.ModelException(
-                              com.legend.error.LegendCompileException.Phase.NORMALIZE,
-                        "MappingDefinition '" + md.qualifiedName() + "' contains multiple "
-                              + "ClassMappings for class '" + e.getKey() + "'. Each "
-                              + "MappingDefinition may map a given class at most once, "
-                              + "or through distinct set IDs with exactly one root "
-                              + "marker (*) naming the .all() set.");
+                throw setsRefusal(md, "MappingDefinition '" + md.qualifiedName() + "' contains multiple "
+                        + "ClassMappings for class '" + e.getKey() + "'. Each "
+                        + "MappingDefinition may map a given class at most once, "
+                        + "or through distinct set IDs with exactly one root "
+                        + "marker (*) naming the .all() set.");
             }
         }
         // CROSS-CLASS effective-id collision (engine MappingValidator spans
@@ -670,14 +653,81 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
             String effective = com.legend.model.SetId.of(cm);
             String prev = idOwner.putIfAbsent(effective, cm.className());
             if (prev != null && !prev.equals(cm.className())) {
-                throw new com.legend.error.ModelException(
-                        com.legend.error.LegendCompileException.Phase.NORMALIZE,
-                        "MappingDefinition '" + md.qualifiedName() + "': set id '"
-                                + effective + "' is used by class mappings of both '"
-                                + prev + "' and '" + cm.className()
-                                + "' — duplicated set ids are ambiguous");
+                throw setsRefusal(md, "MappingDefinition '" + md.qualifiedName() + "': set id '"
+                        + effective + "' is used by class mappings of both '"
+                        + prev + "' and '" + cm.className()
+                        + "' — duplicated set ids are ambiguous");
             }
         }
+    }
+
+    /**
+     * Why a mapping this index cannot hold is refused: legend-engine's own sentence for it. The index holds a
+     * working list of a mapping's sets, which is not the list the mapping writes (the reader skips a merge
+     * Operation, another store's class mapping, a relational set that names no database), so what the index
+     * counts is never what the sentence says: upstream's two rules are asked of the sets AS WRITTEN, in upstream's
+     * order, the root count ({@link #classMappingRoots}) and then the ids ({@link #idWrittenTwice}). Two roots or
+     * an id twice among the sets the index holds are the same among the sets as written, so one of the two
+     * answers; {@code own}, the index's sentence from before 2026-12-19, is what is left if neither does.
+     */
+    private static com.legend.error.ModelException setsRefusal(LegacyMappingDefinition md, String own) {
+        com.legend.error.ModelException roots = classMappingRoots(md);
+        if (roots != null) {
+            return roots;
+        }
+        String id = idWrittenTwice(md);
+        return id != null ? duplicateClassMappingIds(id, md.qualifiedName())
+                : new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.NORMALIZE, own);
+    }
+
+    /**
+     * LEGEND-ENGINE'S RULE of a class's roots, the one implementation of it: a class the mapping maps by several
+     * sets has exactly one root among them ({@code MappingCompilerExtension}, when it first builds the mapping;
+     * legend-pure's {@code MappingValidator}, in nearly the same words). The refusal for the first class written
+     * that breaks it, or null. Over the sets AS WRITTEN ({@link LegacyMappingDefinition#writtenSets}), the
+     * mapping's own and no included mapping's: a merge Operation's set is often the root, and the sets lite adds
+     * are not sets of the mapping.
+     */
+    public static com.legend.error.@com.legend.base.Nullable ModelException classMappingRoots(
+            LegacyMappingDefinition md) {
+        java.util.Map<String, int[]> setsAndRoots = new java.util.LinkedHashMap<>();
+        for (LegacyMappingDefinition.WrittenSet set : md.writtenSets()) {
+            int[] count = setsAndRoots.computeIfAbsent(set.className(), k -> new int[2]);
+            count[0]++;
+            if (set.root()) {
+                count[1]++;
+            }
+        }
+        for (java.util.Map.Entry<String, int[]> e : setsAndRoots.entrySet()) {
+            if (e.getValue()[0] > 1 && e.getValue()[1] != 1) {
+                return new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.NORMALIZE,
+                        com.legend.error.CompileKind.CLASS_MAPPING_ROOTS,
+                        java.util.List.of(e.getKey(), String.valueOf(e.getValue()[0]),
+                                String.valueOf(e.getValue()[1])),
+                        md.qualifiedName());
+            }
+        }
+        return null;
+    }
+
+    /** The first id two of the mapping's own sets are written with, or null (the part of legend-engine's
+     *  {@code collectAndValidateClassMappingIds} that needs no included mapping; the whole of it is
+     *  {@code MappingClosures.Closure.duplicateWrittenId}). */
+    private static @com.legend.base.Nullable String idWrittenTwice(LegacyMappingDefinition md) {
+        Set<String> ids = new HashSet<>();
+        for (LegacyMappingDefinition.WrittenSet set : md.writtenSets()) {
+            if (!ids.add(set.id())) {
+                return set.id();
+            }
+        }
+        return null;
+    }
+
+    /** Legend-engine's refusal of a class mapping id taken twice in a mapping's closure, naming the first such id
+     *  ({@code MappingValidator.validateMappingElementIds}): the one place the sentence is made. */
+    public static com.legend.error.ModelException duplicateClassMappingIds(String id, String mapping) {
+        return new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                com.legend.error.CompileKind.DUPLICATE_CLASS_MAPPING_IDS, java.util.List.of(id, mapping), mapping);
     }
 
     /** A runtime and its anonymous inline connections. */

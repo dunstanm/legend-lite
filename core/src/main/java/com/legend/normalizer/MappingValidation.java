@@ -67,28 +67,13 @@ final class MappingValidation {
         // walls the whole mapping through the pre-pass's own catch, exactly
         // as the engine rejects the mapping.
         MappingClosures.Closure closure = MappingClosures.of(model).closure(md.qualifiedName());
-        // a class the mapping maps by several sets has exactly one root among them (legend-engine's
-        // MappingCompilerExtension, when it first builds the mapping; legend-pure's MappingValidator, in nearly the
-        // same words). The sets AS WRITTEN (LegacyMappingDefinition.writtenSets), never the model's working list: the
-        // reader skips sets (a merge Operation's is often the root) and lite adds its own. Two roots among the sets
-        // the model keeps are refused where the mapping is first read (ModelBuilder.ingestLegacyMapping, the same
-        // kind and phase); no root at all loaded until 2026-12-19, and the class was refused only where a query
-        // fetched it (legend-engine's own compile tests, testClassMappingsRootsCount)
-        Map<String, int[]> setsAndRoots = new LinkedHashMap<>();
-        for (LegacyMappingDefinition.WrittenSet set : md.writtenSets()) {
-            int[] count = setsAndRoots.computeIfAbsent(set.className(), k -> new int[2]);
-            count[0]++;
-            if (set.root()) {
-                count[1]++;
-            }
-        }
-        for (Map.Entry<String, int[]> e : setsAndRoots.entrySet()) {
-            if (e.getValue()[0] > 1 && e.getValue()[1] != 1) {
-                throw new ModelException(LegendCompileException.Phase.NORMALIZE,
-                        com.legend.error.CompileKind.CLASS_MAPPING_ROOTS,
-                        List.of(e.getKey(), String.valueOf(e.getValue()[0]), String.valueOf(e.getValue()[1])),
-                        md.qualifiedName());
-            }
+        // a class the mapping maps by several sets has exactly one root among them, counted over the sets AS
+        // WRITTEN (ModelBuilder.classMappingRoots, the rule's one implementation: the builder asks it too, where
+        // its index cannot hold the mapping). No root at all loaded until 2026-12-19, and the class was refused
+        // only where a query fetched it (legend-engine's own compile tests, testClassMappingsRootsCount)
+        ModelException roots = ModelBuilder.classMappingRoots(md);
+        if (roots != null) {
+            throw roots;
         }
         // an enumeration mapping's source values are of one kind: text, whole numbers or another enumeration's values
         // (legend-engine's MappingValidator.validateEnumerationMappings, run before its ids' checks; legend-pure:
@@ -111,6 +96,15 @@ final class MappingValidation {
                 }
             }
         }
+        // no class mapping id is written twice across the mapping and its includes: upstream's rule, over the
+        // sets as written (an id a relational set shares with a ServiceStore set is taken twice; until 2026-12-19
+        // only the sets the model keeps were read)
+        String writtenTwice = closure.duplicateWrittenId();
+        if (writtenTwice != null) {
+            throw ModelBuilder.duplicateClassMappingIds(writtenTwice, md.qualifiedName());
+        }
+        // and the index's own rule, as it was: the sets the model holds, the ones lite adds for a runtime's JSON
+        // connections among them, have distinct ids (two it keeps of one id are written twice, and refused above)
         List<String> dupIds = closure.duplicateIds();
         if (!dupIds.isEmpty()) {
             throw new ModelException(LegendCompileException.Phase.MODEL,

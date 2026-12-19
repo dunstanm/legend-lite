@@ -410,16 +410,133 @@ class EngineMappingRulesTest {
     void anIdSharedWithASetTheModelDoesNotKeepIsRefused() {
         // legend-engine, run on this model: "Duplicated class mappings found with ID 'per' in mapping 'p::M'"
         ModelException e = refused(with(XSTORE_TO_A_SERVICE_STORE, "*p::Firm[firm]: ServiceStore",
-                "*p::Firm[per]: ServiceStore", """
-                  p::PF: XStore
-                  {
-                    firm[per, firm]: $this.firmId == $that.id,
-                    employees[firm, per]: $this.id == $that.firmId
-                  }
-                """, ""));
+                "*p::Firm[per]: ServiceStore", XSTORE_LINES, ""));
         assertEquals(CompileKind.DUPLICATE_CLASS_MAPPING_IDS, e.kind(), e.getMessage());
         assertTrue(e.getMessage().contains("Duplicated class mappings found with ID 'per' in mapping 'p::M'"),
                 e.getMessage());
+    }
+
+    /** A runtime that binds {@code p::Firm} through a JSON connection: lite adds a set of its own for the class,
+     *  which is no set of the mapping to upstream. */
+    private static final String JSON_RUNTIME = """
+            ###Runtime
+            Runtime p::R
+            {
+              mappings: [ p::M ];
+              connections:
+              [
+                ModelStore:
+                [
+                  json: #{
+                    JsonModelConnection
+                    {
+                      class: p::Firm;
+                      url: 'data:application/json,{}';
+                    }
+                  }#
+                ]
+              ];
+            }
+            """;
+
+    /** The firm's ServiceStore set, unnamed, in a mapping that {@code p::M} includes. */
+    private static final String SERVICE_STORE_SET_OF_AN_INCLUDE = """
+            Class p::Person { name: String[1]; firmId: Integer[1]; }
+            Class p::Firm { id: Integer[1]; }
+            ###Relational
+            Database p::DB ( Table PERSON (ID INTEGER PRIMARY KEY, NAME VARCHAR(100), FIRM_ID INTEGER) )
+            ###ExternalFormat
+            Binding p::B
+            {
+              contentType: 'application/json';
+              modelIncludes: [ p::Firm ];
+            }
+            ###ServiceStore
+            ServiceStore p::SS
+            (
+              Service S
+              (
+                path : '/s';
+                method : GET;
+                security : [];
+                response : [p::Firm <- p::B];
+              )
+            )
+            ###Mapping
+            Mapping p::Inc
+            (
+              *p::Firm: ServiceStore
+              {
+                ~service [p::SS] S
+              }
+            )
+            Mapping p::M
+            (
+              include p::Inc
+              *p::Person[per]: Relational
+              {
+                ~mainTable [p::DB] PERSON
+                name: [p::DB] PERSON.NAME,
+                firmId: [p::DB] PERSON.FIRM_ID
+              }
+            )
+            """;
+
+    private static final String XSTORE_LINES = """
+              p::PF: XStore
+              {
+                firm[per, firm]: $this.firmId == $that.id,
+                employees[firm, per]: $this.id == $that.firmId
+              }
+            """;
+
+    @Test
+    @DisplayName("the set lite adds for a runtime's JSON connection takes no id of the mapping's: a class's unnamed"
+            + " ServiceStore set beside it compiles, as on legend-engine")
+    void theSetLiteAddsIsNoSetOfTheMapping() {
+        // the third audit of PR #372: the ServiceStore set's id and the added set's are both the class's default,
+        // and the model keeps the added one alone. legend-engine, run on both models, compiles them
+        String unnamed = with(XSTORE_TO_A_SERVICE_STORE, "*p::Firm[firm]: ServiceStore", "*p::Firm: ServiceStore",
+                XSTORE_LINES, "");
+        assertNotNull(Compiler.compileModel(unnamed + JSON_RUNTIME));
+        // and where the unnamed ServiceStore set is an included mapping's
+        assertNotNull(Compiler.compileModel(SERVICE_STORE_SET_OF_AN_INCLUDE + JSON_RUNTIME));
+    }
+
+    @Test
+    @DisplayName("where the index cannot hold a mapping, the refusal is upstream's: the root count first, then the id")
+    void theBuildersRefusalIsUpstreams() {
+        // two relational sets of one id and neither starred, beside the starred merge Operation: one root, so the
+        // id (legend-engine, run on this model: "Duplicated class mappings found with ID 'mgA' ...")
+        String twice = with(MERGE, "   surface::MergeTgt[mgB]: Relational", "   surface::MergeTgt[mgA]: Relational",
+                "[mgA, mgB]", "[mgA]");
+        ModelException id = refused(twice);
+        assertEquals(CompileKind.DUPLICATE_CLASS_MAPPING_IDS, id.kind(), id.getMessage());
+        assertTrue(id.getMessage().contains("Duplicated class mappings found with ID 'mgA' in mapping"
+                + " 'surface::LastSurface'"), id.getMessage());
+        // one of the two starred as well: two roots among three sets, so the root count
+        ModelException roots = refused(with(MERGE, "   surface::MergeTgt[mgA]: Relational",
+                "   *surface::MergeTgt[mgA]: Relational", "   surface::MergeTgt[mgB]: Relational",
+                "   surface::MergeTgt[mgA]: Relational", "[mgA, mgB]", "[mgA]"));
+        assertEquals(CompileKind.CLASS_MAPPING_ROOTS, roots.kind(), roots.getMessage());
+        assertTrue(roots.getMessage().contains("'surface::MergeTgt' is mapped by 3 set implementations and has 2"
+                + " roots."), roots.getMessage());
+        // two sets of two classes with one id: each class has its one set, so the id
+        ModelException classes = refused(with(XSTORE_TO_A_SERVICE_STORE, XSTORE_LINES, "", """
+                  *p::Firm[firm]: ServiceStore
+                  {
+                    ~service [p::SS] S
+                  }
+                """, """
+                  *p::Firm[per]: Relational
+                  {
+                    ~mainTable [p::DB] PERSON
+                    id: [p::DB] PERSON.FIRM_ID
+                  }
+                """));
+        assertEquals(CompileKind.DUPLICATE_CLASS_MAPPING_IDS, classes.kind(), classes.getMessage());
+        assertTrue(classes.getMessage().contains("Duplicated class mappings found with ID 'per' in mapping 'p::M'"),
+                classes.getMessage());
     }
 
     // ---- an M2M property's enumeration mapping (testMappingIncludes, call 2)

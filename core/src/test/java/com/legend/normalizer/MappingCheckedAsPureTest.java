@@ -262,7 +262,7 @@ class MappingCheckedAsPureTest {
                     "legal: [w::DB] FIRM.LEGAL,\n"
                         + "    legal: [w::DB] FIRM.LEGAL"),
             new Probe("s3_duplicate_set_id", "two sets with one id",
-                    true, "MappingDefinition 'w::M' contains multiple ClassMappings for class 'w::Firm'. Each",
+                    true, "Duplicated class mappings found with ID 'x' in mapping 'w::M'",
                     "  *w::Firm: Relational\n"
                         + "  {\n"
                         + "    ~mainTable [w::DB] FIRM\n"

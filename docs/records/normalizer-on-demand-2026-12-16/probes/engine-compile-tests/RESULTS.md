@@ -240,21 +240,31 @@ the rule. Where legend-pure reads the text:
   ServiceStore set by its id (the real engine on such a model, 2026-12-19: compiles; with an unknown id, "Can't find
   class mapping 'nope' in mapping 'p::M'").
 
-**Found by the second audit of PR #372, and closed in it:** a class mapping id shared by a set the model keeps and one
-it does not (`*p::Firm[per]: ServiceStore` beside `*p::Person[per]: Relational`) compiled on `main`, where
-legend-engine refuses it ("Duplicated class mappings found with ID 'per' in mapping 'p::M'", run 2026-12-19). The
-rule that no id is taken twice read the model's list of sets; it reads the written ones, as the root count and the
-XStore lines' ids do.
+**Found by the audits of PR #372, and closed in it.** One cause ran through all three: the model's list of a
+mapping's sets is not the list the mapping writes, and each rule chose a list.
+- A class mapping id shared by a set the model keeps and one it does not (`*p::Firm[per]: ServiceStore` beside
+  `*p::Person[per]: Relational`) compiled on `main`, where legend-engine refuses it ("Duplicated class mappings found
+  with ID 'per' in mapping 'p::M'"). Upstream's rule is asked of the written sets
+  (`MappingClosures.Closure.duplicateWrittenId`).
+- The set lite adds for a runtime's JSON connection is no set of the mapping to upstream, and takes no part in that
+  rule: a class's unnamed ServiceStore set beside it compiles, as on `main` and on legend-engine (the third audit's
+  model). The index's own rule, that the sets the model holds have distinct ids, is as on `main`
+  (`duplicateIds`).
+- Where lite's index cannot hold a mapping (two roots, or an id twice, among the sets it keeps), the builder refused
+  first, in its own words or with numbers counted from its own list. It asks upstream's two rules of the written
+  sets, the root count and then the id (`ModelBuilder.classMappingRoots`, the rule's one implementation), so the
+  sentence is legend-engine's on every such model run.
 
-**Found the same way, not built:** an Operation union that names a ServiceStore set, which the model does not keep,
-is refused as naming no class mapping ("Can't find class mapping 'firm' in mapping 'p::M'"), on `main` as after #372,
-where legend-engine compiles it (run 2026-12-19). Accepting it needs lite's own refusal where a query reads that
-union: it joins the valid models lite turns away, above.
-
-**And two the same run showed, as on `main`:** a relational set that names no database (legend-pure's older shape,
-which lite's reader skips) compiles where it is its class's one root or beside one, and legend-engine refuses the
-shape ("Can't resolve from 'null' path"); two relational sets of two classes with one id are refused in lite's own
-sentence, not legend-engine's "Duplicated class mappings found with ID".
+**Found the same way, not built, each as on `main`:**
+- An Operation union that names a ServiceStore set, which the model does not keep, is refused as naming no class
+  mapping ("Can't find class mapping 'firm' in mapping 'p::M'"), where legend-engine compiles it. Accepting it needs
+  lite's own refusal where a query reads that union: it joins the valid models lite turns away, above.
+- A relational set that names no database (legend-pure's older shape, which lite's reader skips) compiles where it
+  is its class's root or beside its class's root, and legend-engine refuses the shape ("Can't resolve from 'null'
+  path").
+- The set lite adds for a JSON connection takes the class's default id; where a set the model keeps has that id (an
+  included mapping's unnamed set of the class, another class's set named so, the same added set in a mapping and its
+  include) the model is refused for a duplicate id, where legend-engine compiles it.
 
 **Every answer PR #372 moves, from a run of both builds:** [BEFORE_AFTER.md](BEFORE_AFTER.md). Twelve of the 61 cases
 above that legend-engine refuses and lite accepted are refused after it (0138, 0156, 0157, 0256 to 0260, 0268 to
@@ -265,8 +275,8 @@ above that legend-engine refuses and lite accepted are refused after it (0138, 0
 - `results.tsv`: one row a case (the engine's verdict, message and warnings; lite's route answer for text and for JSON;
   lite's check in each mode; the class and group).
 - `pure-verdicts.tsv`: legend-pure's verdict on the 74 cases where the two disagree.
-- `BEFORE_AFTER.md`: `main` against PR #372's head on the 340 cases and 35 models of the rules about a mapping's sets,
-  with legend-engine's own answer for each of the 35 (`harness/LiteDiff.java.txt`).
+- `BEFORE_AFTER.md`: `main` against PR #372's head on the 340 cases and 56 models of the rules about a mapping's sets,
+  with legend-engine's own answer for each of the 56 (`harness/LiteDiff.java.txt`).
 - `harness/`: the recording stand-in for the tests' base class (`TestCompilationFromGrammar.java.txt`), the runners
   (`RunEngineTests`, `EngineProbe`, `PureProbe`, `LiteProbe`, `LiteEditions`, each a `.java.txt`), `classify.py` and
   `report.py`. The tests themselves are legend-engine's, read from its tag `legend-engine-4.145.0`

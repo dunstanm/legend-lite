@@ -50,8 +50,6 @@ final class MappingClosures {
 
     private final ModelBuilder model;
     private final Map<String, LegacyMappingDefinition> surfaces = new HashMap<>();
-    /** How many of a surface's sets are the authored mapping's: the ones after them are lite's own. */
-    private final Map<String, Integer> authoredSets = new HashMap<>();
     private final Map<String, Closure> closures = new HashMap<>();
 
     /** An include naming a mapping the model has not: the model's error, in legend-engine's words
@@ -89,7 +87,6 @@ final class MappingClosures {
         if (s == null) {
             s = withJsonIdentitySets(authored);
             surfaces.put(authored.qualifiedName(), s);
-            authoredSets.put(authored.qualifiedName(), authored.classMappings().size());
         }
         return s;
     }
@@ -271,50 +268,74 @@ final class MappingClosures {
             }
         }
 
-        /** Set ids taken by more than one set across this mapping's closure (an include's includes first, then
-         * its own; then this mapping's own), each with the two mappings: the engine's
-         * {@code collectAndValidateClassMappingIds} (R5). The ids are those of the sets AS WRITTEN
-         * ({@link LegacyMappingDefinition#writtenSets}: upstream counts every class mapping, the ones the model does
-         * not keep among them, so an id a relational set shares with a ServiceStore set is taken twice), and of the
-         * sets lite adds for a runtime's JSON connections, which are sets of the mapping too. */
+        /** Set ids taken by more than one DISTINCT set across this mapping's
+         * closure (an include's includes first, then its own; then this
+         * mapping's own), each with the two mappings — the engine's
+         * {@code collectAndValidateClassMappingIds} (R5). */
         List<String> duplicateIds() {
             Map<String, String> owner = new LinkedHashMap<>();
+            Map<String, ClassMapping> first = new LinkedHashMap<>();
             List<String> dups = new ArrayList<>();
             Set<String> seen = new HashSet<>();
-            walkIds(fqn, owner, dups, seen);
+            walkIds(fqn, owner, first, dups, seen);
             return dups;
         }
 
-        private void walkIds(String mappingFqn, Map<String, String> owner, List<String> dups, Set<String> seen) {
+        private void walkIds(String mappingFqn, Map<String, String> owner,
+                Map<String, ClassMapping> first, List<String> dups, Set<String> seen) {
             if (!seen.add(mappingFqn)) {
                 return;
             }
             LegacyMappingDefinition md = surfaceOf(mappingFqn).orElseThrow(() -> missingMapping(mappingFqn));
             for (MappingInclude inc : md.includes()) {
-                walkIds(inc.mappingPath(), owner, dups, seen);
-            }
-            List<String> ids = new ArrayList<>();
-            for (LegacyMappingDefinition.WrittenSet set : md.writtenSets()) {
-                ids.add(set.id());
-            }
-            // the surface is the authored mapping's sets and then the ones lite adds
-            List<ClassMapping> surface = md.classMappings();
-            for (ClassMapping added : surface.subList(
-                    java.util.Objects.requireNonNull(authoredSets.get(mappingFqn)), surface.size())) {
-                ids.add(ResolvedMapping.idOf(added));
+                walkIds(inc.mappingPath(), owner, first, dups, seen);
             }
             Set<String> own = new HashSet<>();
-            for (String id : ids) {
+            for (ClassMapping cm : md.classMappings()) {
+                String id = ResolvedMapping.idOf(cm);
                 String prev = owner.get(id);
-                if (prev != null && !prev.equals(mappingFqn)) {
+                if (prev != null && !prev.equals(mappingFqn) && first.get(id) != cm) {
                     dups.add(id + " (" + prev + ", " + mappingFqn + ")");
                 } else if (prev == null) {
                     owner.put(id, mappingFqn);
+                    first.put(id, cm);
                 }
                 if (!own.add(id)) {
                     dups.add(id + " (twice in " + mappingFqn + ")");
                 }
             }
+        }
+
+        /** The first class mapping id WRITTEN twice across this mapping's closure (an include's includes first,
+         * then its own; then this mapping's own), or null: the engine's {@code collectAndValidateClassMappingIds},
+         * which reads every class mapping a mapping writes ({@link LegacyMappingDefinition#writtenSets}), the ones
+         * the model does not keep among them, so an id a relational set shares with a ServiceStore set is taken
+         * twice. Upstream's rule and nothing of lite's: the sets lite adds for a runtime's JSON connections are no
+         * part of it ({@link #duplicateIds} holds the index's own rule, over the sets the model holds). */
+        @com.legend.base.Nullable String duplicateWrittenId() {
+            return walkWrittenIds(fqn, new HashMap<>(), new HashSet<>());
+        }
+
+        private @com.legend.base.Nullable String walkWrittenIds(String mappingFqn, Map<String, String> owner,
+                Set<String> seen) {
+            if (!seen.add(mappingFqn)) {
+                return null;
+            }
+            LegacyMappingDefinition md = surfaceOf(mappingFqn).orElseThrow(() -> missingMapping(mappingFqn));
+            for (MappingInclude inc : md.includes()) {
+                String dup = walkWrittenIds(inc.mappingPath(), owner, seen);
+                if (dup != null) {
+                    return dup;
+                }
+            }
+            Set<String> own = new HashSet<>();
+            for (LegacyMappingDefinition.WrittenSet set : md.writtenSets()) {
+                String prev = owner.putIfAbsent(set.id(), mappingFqn);
+                if (prev != null && !prev.equals(mappingFqn) || !own.add(set.id())) {
+                    return set.id();
+                }
+            }
+            return null;
         }
 
         /** The first enumeration mapping id taken twice across this mapping's closure (an include's includes
