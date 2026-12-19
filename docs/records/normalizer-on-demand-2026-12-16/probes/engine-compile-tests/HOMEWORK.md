@@ -8,9 +8,10 @@ before a line of the fix is written. `RESULTS.md` beside it has every case.
 ## 1. The measure is a test now, and it is wider than the 46 and the 13
 
 `CompileParityTest` (`//parser-equivalence:parser_parity`) runs legend-engine itself on every model its own compile
-tests compile (the fixture snapshot's compile rows: 960 texts of 25 test classes; 940 are models its grammar reads),
-asks lite's legend-engine route the same, and holds the differences to `docs/compile-parity-ledger.tsv`, row for row.
-A fix removes its rows and lowers a pin; a row that appears fails the test. It replaces the scratch runs the audits
+tests compile (the fixture snapshot's compile rows: 960 texts of 24 test classes, 11 of them with no test recorded;
+940 are models its grammar reads), asks lite's legend-engine route the same, compares the verdict, and holds the
+differences to `docs/compile-parity-ledger.tsv`, row for row. A fix removes its rows and lowers a pin; a row that
+appears fails the test; a row that is a difference the user ruled names its register row and stays. It replaces the scratch runs the audits
 of PR #372 and PR #380 could not repeat.
 
 Measured on `main` at `230dcb6b` (both of those PRs in):
@@ -23,7 +24,7 @@ Measured on `main` at `230dcb6b` (both of those PRs in):
 | `TestRelationalCompilationFromGrammar` | 124 | 95 | 19 | 7 | 3 |
 | `TestMilestonedPropertyUsageInFunctionExpresions` | 48 | 35 | 0 | 13 | 0 |
 | `TestPersistenceCompilationFromGrammar` | 12 | 3 | 9 | 0 | 0 |
-| (no test class recorded) | 11 | 3 | 8 | 0 | 0 |
+| (no test recorded) | 11 | 3 | 8 | 0 | 0 |
 | `TestRelationalFunctionHandler` | 10 | 2 | 0 | 8 | 0 |
 | `TestRelationalMapperCompilationFromGrammar` | 9 | 2 | 7 | 0 | 0 |
 | `TestDataCompilationFromGrammar` | 8 | 2 | 6 | 0 | 0 |
@@ -31,14 +32,21 @@ Measured on `main` at `230dcb6b` (both of those PRs in):
 | `TestRelationFunctions` | 99 | 94 | 5 | 0 | 0 |
 | `TestAggregationAwareCompilationFromGrammar` | 9 | 5 | 4 | 0 | 0 |
 | `TestRelationFunctionMappingCompilation` | 32 | 28 | 4 | 0 | 0 |
-| ten more classes | 79 | 68 | 9 | 2 | 0 |
-| **all 25** | **940** | **723** | **145** | **67** | **5** |
+| eleven more classes | 79 | 68 | 10 | 1 | 0 |
+| **all 24, and the 11 texts with no test recorded** | **940** | **723** | **145** | **67** | **5** |
 
 **The 46 and the 13 are the two mapping classes' rows** (27 + 19 missing checks; 3 + 7 turned away and 3 crashes).
-The other 23 classes hold 99 more missing checks and 59 more valid models turned away, most of them outside
-mappings: a service's own tests and executions (37), functions lite does not have yet (the TDS and `olapGroupBy`
-family, a relational function handler's), a milestoned property's forms, persistence, data elements, function tests,
-and duplicates legend-engine only warns on (a class's property, an enumeration's value) where lite refuses.
+The rest of the ledger holds 99 more missing checks, 57 more valid models turned away and 2 crashes on models
+legend-engine refuses (an association with one property), outside mappings: a service's own tests and executions
+(37 and 5), functions lite does not have yet (about 27: the TDS and `olapGroupBy` family, a relational function
+handler's), a milestoned class's generated properties (13), persistence (13), an element declared twice (8),
+data elements, function tests, unit types and graph fetch trees.
+
+**Three of the 67 are no work: the user ruled them.** A class's property or an enumeration's value declared twice
+is refused by lite at every door, where legend-engine warns (register row `S395`, 2026-11-21). The ledger marks
+them with their register row and the test counts them apart (64 turned away, 3 ruled). The first audit of PR #382
+found them: the ledger had called every row a defect. A search of the register by each group's words and by
+concept found no other row a ruling covers; a row is checked against the register again before it is worked.
 
 Two things the wider run showed about the measure itself:
 
@@ -99,7 +107,7 @@ The 13 valid models:
 | Group (cases) | legend-engine | Pure | Why lite turns it away | Size |
 |---|---|---|---|---|
 | A view's column mapped twice (3, the 500s) | keeps the first, warns | compiles one, refuses two ("Multiple columns named") | `RelationType`'s unique names, thrown past the door | S, and a ruling |
-| A quoted table name with dots (1) | schema and table stay apart | compiles | the model re-joins them and `TableIndex` splits at the first dot | S for whole-name-first; L to carry the pair |
+| A quoted table name with dots (1) | schema and table stay apart, each name with its quotes | compiles | the model re-joins them into one bare string, and some twenty places split it again, at the first dot or the last | M to L (section 5) |
 | A view's filter from another database (1) | looks in the named database's own filters | (refuses for another reason) | a model error in the view lift | S, with cause 2 |
 | `array_size` in a view (3) | no dynafunction name is checked | no grammar | lite lacks the function, and cause 2 | none beyond cause 2; L as a feature |
 | Unit types (3) | each unit a type; four functions | compiles one | lite has no unit types | L |
@@ -112,3 +120,26 @@ The run that passed the fourth audit of PR #372, made repeatable: (1) probes of 
 the real engine first (each group's list is in the research; they become the fix's tests); (2) `CompileParityTest`
 on the fix: its group's rows gone, no row new; (3) lite's own suites and the stress corpus's models, for a model
 that newly fails; (4) the JVM and wasm compile times beside `main`'s (the user's rule).
+
+## 5. Probes run so far (the real engine and `main`, 2026-12-19)
+
+**A quoted name with dots** (14 models). It is wider than the one case, and no small fix is right:
+
+- legend-engine compiles, and lite refuses ("Can't find table"): the case itself; a quoted schema with a dot
+  (`"s.1".T`); the name in a join, in a view's column and in a filter.
+- **One shape binds the wrong table without a word:** with a top-level table `"a.b"` beside `Schema a ( Table b )`,
+  a set on `"a.b"` compiles in lite and reads schema `a`'s `b`.
+- legend-engine keeps a name's quotes and compares exactly: `a."b"` does not find a table declared `b`. Lite
+  strips quotes and finds it (a missing check that is in none of legend-engine's tests).
+- The cause is cause 1 again. Both doors keep schema and table apart; the model joins them into one bare string
+  (`MappingFromProtocol.tableName`, `RelOpFromProtocol`), and that string is split again in some twenty places
+  across the index, the normalizer, the resolver, the lowering, lineage and the test-data generator, at the first
+  dot in some and the last in others. Looking the whole name up before splitting only moves the wrong binding.
+  The fix is one spelling and one splitter (`RelationalIdentifier.parts`), or the pair carried: its own PR, with a
+  query run on a database, not a line in a bugs PR.
+
+**A class that writes `Any` as its supertype** (14 models: `extends Any` and its full path). legend-engine compiles
+every one. Lite answered a 500 wherever such a class has a relational set, a subclass has one, `Any` stands beside
+another supertype, or a line names its property by its edge point ("class unresolved on a hierarchy walk"). The
+knowledge layer's loud walks asked the index for `Any`, which is no class of a model. Fixed in the PR after this
+one.

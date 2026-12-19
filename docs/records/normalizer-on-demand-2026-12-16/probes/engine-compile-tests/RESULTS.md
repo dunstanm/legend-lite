@@ -8,7 +8,7 @@ since is the last section.
 checks what legend-engine checks. Its own compile tests are the list of what it checks.
 
 **The measure is a test since 2026-12-19, and wider:** `CompileParityTest` (`//parser-equivalence:parser_parity`)
-runs legend-engine on every model its compile tests compile, in all 25 of its compile test classes, beside lite on
+runs legend-engine on every model its compile tests compile, in all 24 of its compile test classes, beside lite on
 each push, and `docs/compile-parity-ledger.tsv` holds what differs, row for row. This page is the first run, by
 hand, of the two mapping classes; [HOMEWORK.md](HOMEWORK.md) has the wider numbers, the causes the cases share and
 each group's rule.

@@ -1,13 +1,17 @@
 # COMPILE PARITY LEDGER: where lite's legend-engine route answers a model otherwise than legend-engine's compiler does.
 # The models are the ones legend-engine's own compile tests compile (the fixture snapshot's compile rows); the measure
-# is CompileParityTest (in //parser-equivalence:parser_parity), which runs legend-engine itself on each, and this file
-# is its result, byte for byte. Three kinds: missing-check (legend-engine refuses the model, lite compiles it),
-# turned-away (legend-engine compiles it, lite refuses it), crash (lite answers a 5xx or throws).
-# Every row is a defect to fix, none a ruling: a fix removes its rows (the test fails until it does), and a row that
-# appears is a new difference from legend-engine, brought to the user unmerged. The differences lite keeps on purpose
-# are docs/register/'s rows; a row here that turns out to be one moves there, on the user's word.
-# To regenerate after a fix: run the test and copy its output compile-parity-ledger.tsv below this header.
-# id	kind	legend-engine's test	legend-engine's answer
+# is CompileParityTest (in //parser-equivalence:parser_parity), which runs legend-engine itself on each and compares
+# the verdict alone (compiles or refuses), and these rows are its result, row for row in its order (by test, then id).
+# Three kinds: missing-check (legend-engine refuses the model, lite compiles it), turned-away (legend-engine compiles
+# it, lite refuses it), crash (lite answers a 5xx or throws, whatever legend-engine answers).
+# A row with a fifth column is a difference the user ruled: the column names its row of docs/register/ (S395: lite
+# refuses a property or an enumeration value declared twice, where legend-engine warns). It stays, and is no work.
+# Any other row nobody has ruled: a defect to fix, or a difference still to bring to the user. A fix removes its rows
+# (the test fails until it does). A row that appears is a new difference from legend-engine, brought to the user
+# unmerged: it is fixed, or the user rules it and the row names its register row.
+# To regenerate after a fix: run the test and replace the rows below this header with its output file,
+# compile-parity-ledger.tsv (the output has no header; it keeps each row's fifth column).
+# id	kind	legend-engine's test	legend-engine's answer	the register row that rules it, if any
 engine-fixture#07f095f76d2e	missing-check	?	COMPILATION error at [4:1-36:1]: Duplicated element 'test::MyPersistence'
 engine-fixture#17387a48e3a7	missing-check	?	COMPILATION error at [5:1-8:1]: Duplicated element 'anything::class'
 engine-fixture#8373b87e4059	missing-check	?	COMPILATION error at [5:1-27:1]: Duplicated element 'anything::class'
@@ -40,8 +44,8 @@ engine-fixture#94562353c50d	turned-away	TestDomainCompilationFromGrammar#testCom
 engine-fixture#a6005dfe48ad	turned-away	TestDomainCompilationFromGrammar#testCompilationOfNativeFunctions	compiles
 engine-fixture#abf977f054c1	turned-away	TestDomainCompilationFromGrammar#testCompilationOfNativeFunctions	compiles
 engine-fixture#4e43d0d46ea2	turned-away	TestDomainCompilationFromGrammar#testComplexConstraint	compiles
-engine-fixture#c73624934f4c	turned-away	TestDomainCompilationFromGrammar#testDuplicateClassPropertyWarning	compiles
-engine-fixture#9377eaafa4d8	turned-away	TestDomainCompilationFromGrammar#testDuplicateEnumValueWarning	compiles
+engine-fixture#c73624934f4c	turned-away	TestDomainCompilationFromGrammar#testDuplicateClassPropertyWarning	compiles	S395
+engine-fixture#9377eaafa4d8	turned-away	TestDomainCompilationFromGrammar#testDuplicateEnumValueWarning	compiles	S395
 engine-fixture#e1f1e3091af3	missing-check	TestDomainCompilationFromGrammar#testElementDefinitionWithoutPackage	COMPILATION error at [1:1-3:1]: Element package is required
 engine-fixture#2096e8ee9f51	crash	TestDomainCompilationFromGrammar#testFaultyAssociation	COMPILATION error at [1:1-4:1]: Expected 2 properties for an association 'test::FaultyAssociation'
 engine-fixture#5e9071c30059	crash	TestDomainCompilationFromGrammar#testFaultyAssociation	COMPILATION error at [1:1-6:1]: Expected 2 properties for an association 'test::FaultyAssociation'
@@ -60,7 +64,7 @@ engine-fixture#db87262c4f4b	turned-away	TestDomainCompilationFromGrammar#testOla
 engine-fixture#dbc4ea900258	turned-away	TestDomainCompilationFromGrammar#testOlapGroupByTDS	compiles
 engine-fixture#e81edde37139	turned-away	TestDomainCompilationFromGrammar#testOlapGroupByTDS	compiles
 engine-fixture#ed951122c607	turned-away	TestDomainCompilationFromGrammar#testOlapGroupByTDS	compiles
-engine-fixture#02d6c85886f1	turned-away	TestDomainCompilationFromGrammar#testPartialCompilationDuplicateAssociationPropertyWarningAndDuplicateClassPropertyWarning	compiles
+engine-fixture#02d6c85886f1	turned-away	TestDomainCompilationFromGrammar#testPartialCompilationDuplicateAssociationPropertyWarningAndDuplicateClassPropertyWarning	compiles	S395
 engine-fixture#d9f203a6f8a7	turned-away	TestDomainCompilationFromGrammar#testProjectInferenceWithClass	compiles
 engine-fixture#0129816e831a	turned-away	TestDomainCompilationFromGrammar#testProjectWithSubsetColInferenceWithClass	compiles
 engine-fixture#fb4557295869	missing-check	TestDomainCompilationFromGrammar#testSuperTypeDuplication	COMPILATION error at [5:1-8:1]: Duplicated super type 'test::A' in class 'test::B'
