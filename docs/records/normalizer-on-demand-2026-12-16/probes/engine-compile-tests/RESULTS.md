@@ -264,9 +264,13 @@ the rule. Where legend-pure reads the text:
   [BEFORE_AFTER_RELATIONAL.md](BEFORE_AFTER_RELATIONAL.md). Not built, each as on `main`: an XStore mapping's line
   naming no end of its association is refused in lite's own sentence; a join type on an association mapping's
   first join compiles in legend-pure's edition too, where legend-pure's grammar reads none there (legend-engine
-  compiles it). Found by its audit, on `main` as here: a class that extends a class the model does not have, or
-  extends `Any` by name, fails inside lite (an IllegalStateException on the hierarchy walk) where its mapping is
-  checked, before the model's own refusal of the class is reached.
+  compiles it). Found by its audits, and for the crashes' fix, not built here: lite's walks up a class hierarchy
+  fail inside (an IllegalStateException) on a supertype the model does not hold. A class that extends `Any` by name
+  is valid Pure and compiles while nothing climbs from it; on `main` it fails where it is mapped and a line's check
+  climbs. After this PR it also fails where a mapping line names, by its edge point, a property whose class extends
+  `Any` by name and has no set: a model that compiled before (the second audit's should-fix). A class that extends
+  a class the model does not have fails the same way where its mapping is checked. The fix is the knowledge layer's:
+  its walks treat `Any` as the top every class has.
 
 **Found by the audits of PR #372, and closed in it.** One cause ran through all three: the model's list of a
 mapping's sets is not the list the mapping writes, and each rule chose a list.
