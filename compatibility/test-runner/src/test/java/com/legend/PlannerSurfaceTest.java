@@ -250,6 +250,10 @@ class PlannerSurfaceTest {
                     VALUE, "scale", VALUE)),
             door("frameLoad", p("request", REQUEST), fields("databaseType", NAME, "held", DATA_REFERENCE, "as", NAME,
                     "live", OPTION, "schema", NAME, "relation", NAME)),
+            // 2026-11-16 (claude/deephaven-3-browser, the merge of main 4dfbb5b7; the desk roadmap's C0, the user's go of
+            // 2026-11-14): a dataset's three landing plans, its batch by the name the host holds it under -- never a row
+            door("ingestPlans", p("request", REQUEST), fields("databaseType", NAME, "model", MODEL_TEXT, "database", NAME,
+                    "schema", NAME, "table", NAME, "held", DATA_REFERENCE, "deployment", NAME)),
             door("databaseFromCatalog", p("catalogJson", REQUEST), fields(with(CATALOG, "databaseType", NAME, "path",
                     DATA_REFERENCE, "body", INTERNAL))),
             door("tableModel", p("tableJson", REQUEST), fields(with(CATALOG, "databaseType", NAME, "tables",
@@ -711,6 +715,7 @@ class PlannerSurfaceTest {
             Map.entry("remoteMountOrError", "remoteMount"), Map.entry("snapStreamOrError", "snapStream"),
             Map.entry("snapCopyOrError", "snapCopy"), Map.entry("outputPlanOrError", "outputPlan"),
             Map.entry("authoredOrError", "authored"), Map.entry("synthesizeOrError", "synthesize"),
+            Map.entry("ingestPlansOrError", "ingestPlans"), // 2026-11-16, the merge of main 4dfbb5b7 (C0's ingest plans)
             Map.entry("databaseFromCatalogOrError", "databaseFromCatalog"),
             Map.entry("tableModelOrError", "tableModel"), Map.entry("catalogColumnsSqlOrError", "catalogColumnsSql"),
             Map.entry("sessionSetupOrError", "sessionSetup"), Map.entry("hostOperationsOrError", "hostOperations"),
@@ -735,6 +740,7 @@ class PlannerSurfaceTest {
             Map.entry("lite_remote_mount", "remoteMount"), Map.entry("lite_snap_stream", "snapStream"),
             Map.entry("lite_snap_copy", "snapCopy"), Map.entry("lite_output_plan", "outputPlan"),
             Map.entry("lite_synthesize", "synthesize"), Map.entry("lite_frame_load", "frameLoad"),
+            Map.entry("lite_ingest_plans", "ingestPlans"), // 2026-11-16, the merge of main 4dfbb5b7 (C0's ingest plans)
             Map.entry("lite_database_from_catalog", "databaseFromCatalog"),
             Map.entry("lite_table_model", "tableModel"), Map.entry("lite_catalog_columns_sql", "catalogColumnsSql"),
             Map.entry("lite_session_setup", "sessionSetup"), Map.entry("lite_host_operations", "hostOperations"),
@@ -1343,6 +1349,7 @@ class PlannerSurfaceTest {
             Map.entry("snapCopy", List.of("lite_snap_copy", "request")),
             Map.entry("outputPlan", List.of("lite_output_plan", "request")),
             Map.entry("synthesize", List.of("lite_synthesize", "request")),
+            Map.entry("ingestPlans", List.of("lite_ingest_plans", "request")), // 2026-11-16 (C0's ingest plans)
             Map.entry("sessionSetup", List.of("lite_session_setup", "databaseType")),
             Map.entry("projectData", List.of("lite_project_data", "model", "databaseType")),
             Map.entry("hostOperations", List.of("lite_host_operations", "databaseType", "operations")),

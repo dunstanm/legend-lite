@@ -154,3 +154,23 @@ auditor, who may raise the tier, says as a must-fix that the effort was too litt
 The tier is unchanged: still the highest of the PR's paths, a floor (the amendment of 2026-12-10). The gate
 (`tools/ci/audit_gate.py`) checks that a record's tier is at least the paths' and that its effort is one it knows;
 it no longer holds the effort to the tier's.
+
+## Amended (2026-12-18): the auditor's model, and what a third round means
+
+**Signed off:** the user, 2026-12-18: "Audits make sure run as opus not fable, add that to agents.md and change third
+audit instead of wait for me to step back and think architecturally/design and find/fix root cause instead of patching
+third audit usually means we are just patching instead of finding real problem and fixing".
+
+**The auditor's model.** The author runs every audit on Opus, never on Fable, whatever model the session itself runs
+on. Nothing checks it (the record line names no model): it is on the author.
+
+**A third round.** Section 2's "a third audit round is needed" is struck from the escalations: a third round no longer
+waits for the user. When a PR's audit has run twice and a third round is needed, the author stops patching: it steps
+back, thinks about the architecture and the design, finds the root cause of what the rounds found, and fixes that.
+The third round reads that fix. What the root cause changes still goes to the user where section 2 says so (the work
+drifting from its design, a test's answer moving, a new difference from upstream).
+
+**Why.** In the user's words, a third round "usually means we are just patching instead of finding real problem and
+fixing". On 2026-12-18 the lakehouse (#341) took four rounds, the last two over records of the user's answers, and
+`ema` (#337) failed its second round on what the fix of its first round's finding left behind (lite's names yielding
+to a class as well as to a function, #352).

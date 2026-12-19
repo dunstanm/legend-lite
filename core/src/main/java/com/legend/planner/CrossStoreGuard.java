@@ -76,6 +76,21 @@ public final class CrossStoreGuard {
             throw new com.legend.error.NotImplementedException("the query reads " + unbound + ", which runtime '"
                     + runtimeFqn + "' does not bind to a connection");
         }
+        // a store bound to a connection no query runs on (a topic store's brokers, a drop location, a simulated
+        // source) is refused by name: the session's target is decided among the runtime's other connections
+        // (Compiler.executesOn), so its tables would be read from another store's database (PR #339's audit,
+        // 2026-12-18: such a query answered a DuckDB table of the topic's name)
+        for (var e : conns.entrySet()) {
+            var conn = ctx.findConnection(e.getValue());
+            if (conn.isPresent() && !com.legend.database.Databases.answersQueries(conn.get().databaseType())) {
+                String store = e.getKey().contains("#") ? e.getKey().substring(0, e.getKey().indexOf('#'))
+                        : e.getKey();
+                throw new com.legend.error.NotImplementedException("the query reads " + store + ", which runtime '"
+                        + runtimeFqn + "' binds to connection '" + e.getValue() + "', a "
+                        + conn.get().databaseType() + " connection: no query runs on it (its rows are queried"
+                        + " where an ingest lands them)");
+            }
+        }
         var distinct = new TreeSet<>(conns.values());
         if (distinct.size() > 1) {
             throw new com.legend.error.NotImplementedException(

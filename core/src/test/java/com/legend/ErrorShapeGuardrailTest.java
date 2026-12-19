@@ -55,7 +55,11 @@ class ErrorShapeGuardrailTest {
             // never rescues (catching DataError alone left the turns after any other failure locked)
             Map.entry("SystemDatabase.java", 1),
             Map.entry("ClassSources.java", 1),
-            Map.entry("Compiler.java", 2),
+            // Compiler.java's 2 -> SpecCompiler.java (2026-12-18, the fourth audit of PR #336, M1: the compile
+            // check's driver is the type-checker's, SpecCompiler.checkEveryBody, so that the edition's say never
+            // leaves it). The same two catches, the same boundary: the check never throws, and walls a body's
+            // signature and its typing whatever they raise. Moved, none added; Compiler.java holds none now
+            Map.entry("SpecCompiler.java", 2),
             Map.entry("FunctionCompiler.java", 1),
             // (HandleStore.java's 2, the D5 carrier's tunnel: gone 2026-12-13 with the class, PR #276's step 6 -- the
             // one keeper, exec.Keeper, keeps the in-memory databases it kept, with no carrier and no broad catch)

@@ -94,6 +94,31 @@ class OwnCorpusConformanceTest {
             // no such mapping-element parser, by design on our side
             return "LITE-DESIGN-inline-association";
         }
+        if (text.contains("###Lakehouse") || text.contains("###DataProduct")) {
+            // the desk's data products, 2026-10-29 (REVIEWED): Legend's
+            // ###Lakehouse Ingest, whose grammar is closed, read by lite's
+            // own (OWN_CORPUS_DECISIONS §16) -- a section the engine's
+            // public grammar has no parser for; since 2026-11-15 (REVIEWED)
+            // also Legend's ###DataProduct, lite's grammar for Studio's
+            // dataProduct (data-product-shape), which the pinned engine has none for
+            return "LITE-DESIGN-lakehouse";
+        }
+        if (msg.contains("Unknown database type 'Kafka'")) {
+            // lite's own Kafka connection, outside a ###Lakehouse text
+            // (2026-12-10 on claude/deephaven-3-browser; on main
+            // 2026-12-18) -- declared with the ingests that read topics
+            // (OWN_CORPUS_DECISIONS §16), a connection type the engine's
+            // DatabaseType enum lacks
+            return "LITE-DESIGN-lakehouse";
+        }
+        if (msg.contains("Unknown database type 'Deephaven'")) {
+            // a Deephaven server as a database of lite's (2026-10-22 on
+            // claude/deephaven-3-browser; on main 2026-12-18, phase 2 of
+            // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit;
+            // OWN_CORPUS_DECISIONS §15) -- a connection type the engine's
+            // DatabaseType enum lacks, as SQLite's
+            return "LITE-DESIGN-deephaven-backend";
+        }
         if (msg.contains("Unknown database type 'SQLite'")) {
             // the SQLite execution backend (BACKEND_PORTABILITY) — a lite
             // connection type the engine's DatabaseType enum lacks
@@ -315,6 +340,28 @@ class OwnCorpusConformanceTest {
                 // 0 -> 1 (IQ island, 2026-10-14, REVIEWED): the model whose
                 // function is an #IQ{...}# island (IqIslandRoundTripTest)
                 Map.entry("LITE-DESIGN-iq-island", 1),
+                // 0 -> 1 (2026-12-18, the lakehouse's connections: PureV1ApiTest's
+                // Kafka connection, lite's own), 1 -> 2 (2026-12-18, PR #339's
+                // audit: the model of planner/SourceConnectionsInARuntimeTest, a
+                // runtime that binds a Kafka connection beside a database), then
+                // 2 -> 8 (2026-12-18, phase 1
+                // of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the lakehouse;
+                // each REVIEWED on claude/deephaven-3-browser, 2026-10-29 to
+                // 2026-12-10, where the count was 9 with the Deephaven
+                // targets' two models, which stay there): LakehouseIngestTest's
+                // two models, Legend's ###Lakehouse form and the desk's shapes;
+                // DeploymentPlannerTest's two, the in-tab deployment's and the
+                // data product's; IngestTopicsTest's and DuckDbIngestPlansTest's
+                // stores (OWN_CORPUS_DECISIONS §16)
+                Map.entry("LITE-DESIGN-lakehouse", 8),
+                // 0 -> 1 (2026-12-18, phase 2 of
+                // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit;
+                // REVIEWED on claude/deephaven-3-browser 2026-10-29):
+                // PureV1ApiTest's Deephaven connection, lite's own JSON read
+                // where the engine's routes refuse it
+                // (docs/ONE_CONNECTION_DESK_2026_10_28.md D1;
+                // OWN_CORPUS_DECISIONS §15)
+                Map.entry("LITE-DESIGN-deephaven-backend", 1),
                 // 20 -> 21 (2026-09-13, REVIEWED, composition step 1): the
                 // routed-navigate witness is a function-form mapping by design
                 Map.entry("LITE-DESIGN-mapping-as-function", 21),

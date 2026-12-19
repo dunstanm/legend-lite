@@ -583,6 +583,9 @@ test_suite(
         # the SDLC's compile check is lite's own (2026-11-26)
         "//sdlc-server:core_grammar_test",
         "//sdlc-server:git_repository_test",
+        # the versions a site releases (docs/ONE_CONNECTION_DESK_2026_10_28.md D5; on main 2026-12-18, phase 1 of
+        # docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md)
+        "//sdlc-server:released_versions_test",
     ],
 )
 

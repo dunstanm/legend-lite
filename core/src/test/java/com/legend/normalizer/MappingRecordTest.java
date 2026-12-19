@@ -190,8 +190,8 @@ class MappingRecordTest {
     void unknownMainTable() {
         // research R2's reference probes main-table, view-main and main-db (2026-12-17): legend-engine 4.145.0 refuses
         // each when it compiles the mapping ("Can't find table 'PERSONX' in schema 'default' and database 'DB'", the
-        // same for a view's name, "Can't find database 'w::NoSuchDB'"); until step 2b only typing the class function
-        // found them, on the compile route alone
+        // same for a view's name, "Can't find database 'w::NoSuchDB'"); until 2026-12-17 only typing the class
+        // function found them, on the compile route alone
         for (String[] c : List.of(
                 new String[] {"[w::DB] PERSONX", "Can't find table 'PERSONX'"},
                 new String[] {"[w::DB] PersonViewX", "Can't find table 'PersonViewX'"},
@@ -234,8 +234,8 @@ class MappingRecordTest {
         // ~src is $src's type in the user's code, resolved as the typer resolves any type, platform types included:
         // legend-engine's ClassMappingFirstPassBuilder resolves it with context.resolveType, which falls back to the
         // Pure system graph (the first audit of PR #332, M1: a record check by class and element missed Any and Pair,
-        // which main and legend-engine compile). Today typing the class function refuses an unknown one on the compile
-        // route; step 2b types the set's code in place (docs/records/normalizer-on-demand-2026-12-16/STEP2.md)
+        // which main and legend-engine compile). Typing the set's function refuses an unknown one on the compile
+        // route, where an M2M set's function is typed (docs/records/normalizer-on-demand-2026-12-16/STEP2.md)
         String text = """
                 Class w::Src { name: String[1]; }
                 Class w::Tgt { name: String[1]; }

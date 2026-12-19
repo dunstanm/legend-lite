@@ -35,8 +35,8 @@ import { pureType, type Plan, type PlanColumn } from '../../engine-client/src/re
 import { planParams } from '../../engine-client/src/plan-params.ts';
 import { declareSites } from '../../engine-client/src/declared-raises.ts';
 import type {
-  FileLoadRequest, HostOperation, ProjectDataStatements, RemoteMountRequest, SnapCopyRequest, SnapPull, SnapStreamRequest,
-  SynthesizeRequest,
+  FileLoadRequest, HostOperation, IngestPlans, IngestPlansRequest, ProjectDataStatements, RemoteMountRequest,
+  SnapCopyRequest, SnapPull, SnapStreamRequest, SynthesizeRequest,
 } from '../../engine-client/src/requests.ts';
 import { answer as answerOf, type PlannerModule } from '../../engine-client/src/legend/planner-answer.ts';
 import { callsLibrary, loadLibrary, withLibrary } from './pure-library.ts';
@@ -151,12 +151,14 @@ export interface TsNode {
  * data: payload from the statement's content by its digest, verified; any other slot refused by name: the tenets
  * audit's M3), its raise sites declared (declared-raises.ts). A plan a grid cannot run as its one statement is refused
  * by name, as the planner's text plan refused it (QueryPlan, beyondItsText): a program of steps, a value the program
- * wrote, a pivot whose keys are read first, a statement on the system catalog, a file: source's path.
+ * wrote, a pivot whose keys are read first, a statement on the system catalog, a file: source's path. A statement its
+ * database reads as a binary protocol (Deephaven's) carries its request, read here beside its text.
  */
 export function gridPlan(answer: string, subject: Lambda | string): Plan {
   const plan = (JSON.parse(answer) as { plan?: unknown }).plan as {
     readonly root?: { readonly _type?: string; readonly columns?: readonly { readonly name: string; readonly type: string }[];
-      readonly sql?: { readonly statement: string; readonly target?: { readonly database?: { readonly _type?: string } };
+      readonly sql?: { readonly statement: string; readonly request?: unknown;
+        readonly target?: { readonly database?: { readonly _type?: string } };
         readonly slots?: readonly { readonly binding: { readonly _type: string } }[] } };
   } | undefined;
   const root = plan?.root;
@@ -172,8 +174,11 @@ export function gridPlan(answer: string, subject: Lambda | string): Plan {
   // the raises its statement can send, worded by the planner (declared-raises.ts; phase D's option (D), 2026-11-15)
   declareSites(plan, 'a plan');
   const params = planParams(plan);
+  // the statement as its database reads it, where that is a binary protocol (relation-type.ts Plan.request, PlanJson
+  // v63: a Deephaven statement's request), carried unread for the session that sends it; its text stays the readable
+  // form
   return { sql: fromPlan(sql.statement), columns: root.columns!.map((c) => ({ name: c.name, type: pureType(c.type) })),
-    ...(params.length > 0 ? { params } : {}) };
+    ...(params.length > 0 ? { params } : {}), ...(sql.request != null ? { request: sql.request } : {}) };
 }
 
 /** `query/plan`'s answer (`{"plan":<PlanJson>}`, as the boundary writes it) as its plan's own text, its numbers' digits
@@ -752,6 +757,20 @@ export class LitePlanner implements Planner, TableModels, ModelWriter {
    */
   async synthesize(request: SynthesizeRequest): Promise<PlanText> {
     return planFromAnswer(decode(await this.#call({ kind: 'synthesize', request: JSON.stringify(request) }), `the rows made for ${request.table}`));
+  }
+
+  /**
+   * How a dataset's rows land, as plans (Boundary.ingestPlans: an ingest's make, land and keep, the desk roadmap's C0):
+   * each PlanJson's text the hosts' runner runs (runLoad), and the rows that arrive between two keeps -- never a row.
+   */
+  async ingestPlans(request: IngestPlansRequest): Promise<IngestPlans> {
+    const answer = JSON.parse(decode(await this.#call({ kind: 'ingestPlans', request: JSON.stringify(request) }),
+      `the landing of ${request.table}`)) as { readonly make: string; readonly land: string; readonly keep: string | null; readonly keepEvery: number | null };
+    return {
+      make: planFromAnswer(answer.make),
+      land: planFromAnswer(answer.land),
+      keep: answer.keep === null || answer.keepEvery === null ? null : { plan: planFromAnswer(answer.keep), every: answer.keepEvery },
+    };
   }
 
   /**

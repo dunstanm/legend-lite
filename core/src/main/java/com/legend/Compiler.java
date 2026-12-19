@@ -210,6 +210,7 @@ public final class Compiler {
             NormalizedModel own = new NormalizedModel(List.copyOf(layer.model().elements().subList(0, layer.own())),
                     layer.model().imports(), layer.model().legacySurfaces());
             java.util.Set<String> names = new java.util.LinkedHashSet<>();
+            java.util.Set<String> functions = new java.util.LinkedHashSet<>();
             java.util.Set<String> classes = new java.util.LinkedHashSet<>();
             for (com.legend.model.PackageableElement el : parsed.elements()) {
                 if (el instanceof com.legend.model.ClassDefinition) {
@@ -221,9 +222,13 @@ public final class Compiler {
                 if (el instanceof com.legend.model.FunctionDefinition fd) {
                     names.add(com.legend.model.SignatureMangle.mangle(fd));
                 }
+                if (el instanceof com.legend.model.Function) {
+                    functions.add(el.qualifiedName());
+                }
             }
             return new Library(own, PureModelContext.layerOf(checked),
-                    com.legend.compiler.NameUniverse.indexed(java.util.Collections.unmodifiableSet(names)),
+                    com.legend.compiler.NameUniverse.indexed(java.util.Collections.unmodifiableSet(names),
+                            java.util.Collections.unmodifiableSet(functions)),
                     java.util.Collections.unmodifiableSet(layer.adopted()), java.util.Collections.unmodifiableSet(classes));
         });
     }
@@ -569,8 +574,19 @@ public final class Compiler {
             java.util.Set<String> out = new java.util.HashSet<>(
                     com.legend.builtin.SystemMetamodel.elementFqns());
             out.addAll(com.legend.builtin.Prelude.elementFqns());
+            // which of them are functions (NameUniverse.isFunction)
+            java.util.Set<String> functions = new java.util.HashSet<>();
+            for (List<com.legend.model.PackageableElement> layer : List.of(
+                    com.legend.builtin.SystemMetamodel.elements(), com.legend.builtin.Prelude.elements())) {
+                for (com.legend.model.PackageableElement el : layer) {
+                    if (el instanceof com.legend.model.Function) {
+                        functions.add(el.qualifiedName());
+                    }
+                }
+            }
             return com.legend.compiler.NameUniverse.indexed(
-                    java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>(out)));
+                    java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>(out)),
+                    java.util.Collections.unmodifiableSet(functions));
         }
     }
 
@@ -693,7 +709,7 @@ public final class Compiler {
         return new Layer(new NormalizedModel(elements, user.model().imports(),
                 union(user.model().legacySurfaces(), lib == null ? sys.legacySurfaces()
                         : union(lib.model().legacySurfaces(), sys.legacySurfaces())),
-                user.model().expansions()), user.index(), adopted, graphs);
+                user.model().expansions(), user.model().records()), user.index(), adopted, graphs);
     }
 
     private static <V> java.util.Map<String, V> union(
@@ -859,6 +875,8 @@ public final class Compiler {
             }
         }
         for (var c : connections.entrySet()) {
+            // a source's type and its specification go together: the mismatch a model can write is refused by name
+            com.legend.database.Databases.requireItsSpecification(c.getValue());
             if (!c.getValue().rowMappers().isEmpty()) {
                 // upstream maps the tables a query on it reads (postprocessor.pure: tableMapperPostProcessor,
                 // relationalMapperPostProcessor); lite applies a connection element's mappers not yet, and reading
@@ -870,8 +888,18 @@ public final class Compiler {
                         + " tables as written, not as they map them");
             }
         }
+        // the connections a query runs on: a topic store's brokers, a drop location and a simulated source are where
+        // an ingest's rows come from, never a query's target (Databases.answersQueries), so a runtime that binds one
+        // beside a database still has one target; a query that reads a store bound to one is refused by name
+        // (CrossStoreGuard)
+        var queried = new java.util.LinkedHashMap<String, com.legend.model.ConnectionDefinition>();
+        connections.forEach((f, c) -> {
+            if (com.legend.database.Databases.answersQueries(c.databaseType())) {
+                queried.put(f, c);
+            }
+        });
         var types = new java.util.TreeMap<String, com.legend.model.ConnectionDefinition.DatabaseType>();
-        connections.forEach((f, c) -> types.put(f, c.databaseType()));
+        queried.forEach((f, c) -> types.put(f, c.databaseType()));
         var distinct = new java.util.TreeSet<>(types.values());
         if (distinct.size() > 1) {
             throw new com.legend.error.NotImplementedException("runtime '" + runtimeFqn + "' mixes databases "
@@ -879,10 +907,16 @@ public final class Compiler {
         }
         if (!distinct.isEmpty()) {
             return new com.legend.database.Target.Declared(distinct.first(),
-                    java.util.List.copyOf(connections.values()));
+                    java.util.List.copyOf(queried.values()));
         }
         if (modelData) {
             return new com.legend.database.Target.Platform();
+        }
+        if (!connections.isEmpty()) {
+            var sources = new java.util.TreeMap<String, com.legend.model.ConnectionDefinition.DatabaseType>();
+            connections.forEach((f, c) -> sources.put(f, c.databaseType()));
+            throw new com.legend.error.NotImplementedException("runtime '" + runtimeFqn + "' binds no connection a"
+                    + " query runs on: " + sources + " are where an ingest's rows come from, never a query's target");
         }
         throw new com.legend.error.NotImplementedException("runtime '" + runtimeFqn
                 + "' binds no connection: a query executes on a runtime's declared connection");
@@ -895,7 +929,7 @@ public final class Compiler {
             com.legend.model.ImportScope imports, ModelContext ctx) {
         return ((com.legend.protocol.spec.LambdaFunction) com.legend.compiler.NameResolver.resolveQueryIn(
                 new com.legend.protocol.spec.LambdaFunction(java.util.List.of(), statements), imports,
-                ctx.resolutionUniverse())).body();
+                com.legend.compiler.NameUniverse.of(ctx.resolutionUniverse(), ctx::isFunction))).body();
     }
 
     /** THE query front door: raw-space desugars (the relational
@@ -1010,10 +1044,10 @@ public final class Compiler {
     private static java.util.Map<String, RuntimeException> bodyFailures(ModelContext ctx,
             com.legend.compiler.spec.edition.Edition edition) {
         // a compile check is the door's: each body typed in the edition the door admits it in (lite's refuses a
-        // comparison across types in a body; a compatibility edition accepts it)
-        SpecCompiler specs = new SpecCompiler(ctx, edition);
-        java.util.Map<String, RuntimeException> walls = new java.util.LinkedHashMap<>();
-        // the MODULE's own bodies: the boot layer's (the system metamodel's
+        // comparison across types in a body; a compatibility edition accepts it). What the check covers of a
+        // mapping follows the edition too, and is the type-checker's alone to say (SpecCompiler.checkEveryBody,
+        // the compile check by edition, the design's amendment of 2026-12-18): this asks for the failures.
+        // The MODULE's own bodies: the boot layer's (the system metamodel's
         // functions, the prelude's lifted derived properties and constraints)
         // are compiled once per process and typed by the spec census
         // (SpecBodyCensusTest) — its failures are the census's rows, never a
@@ -1021,46 +1055,7 @@ public final class Compiler {
         // the boot layer's bodies are checked once at boot: skipped by ID (a
         // graph's other version at a boot name is the graph's, typed here;
         // Phase 3b item 1b — by name, every version at those names was skipped)
-        java.util.Set<com.legend.model.FunctionId> bootIds = boot().functionsById().keySet();
-        // every mapping expands first (the normalizer on demand): a gap of lite's is recorded and refused when the
-        // mapping is used; an expansion that raises the model's error anyway is its mapping's wall, and the others
-        // still expand -- this check never throws (docs/decisions/pipeline-and-entry-points.md). The record and the
-        // database's check (phase F) refuse the model's errors first, so a strict build meets none here (the second
-        // audit of PR #323, 2026-12-17, M1)
-        java.util.Set<String> fqns = null;
-        while (fqns == null) {
-            try {
-                fqns = ctx.functionFqns();
-            } catch (com.legend.error.LegendCompileException expansion) {
-                // by its mapping, where the expansion placed it; one with none under a key of its own, so a second
-                // never replaces the first
-                walls.put(expansion.element() != null ? expansion.element()
-                        : "<a mapping's expansion " + (walls.size() + 1) + ">", expansion);
-            }
-        }
-        for (String fqn : new java.util.TreeSet<>(fqns)) {
-            java.util.List<com.legend.compiler.element.TypedFunction> overloads;
-            try {
-                overloads = ctx.findFunction(fqn);
-            } catch (RuntimeException e) {
-                walls.put(fqn, e);
-                continue;
-            }
-            for (com.legend.compiler.element.TypedFunction tf : overloads) {
-                // a function generic over relations is typed at each call, over that call's tables
-                // (RelationGenerics, docs/SEMANTICS_REGISTER.md S112): its body has no check of its own
-                if (tf.body().isEmpty() || bootIds.contains(tf.id())
-                        || com.legend.compiler.spec.RelationGenerics.of(tf)) {
-                    continue;
-                }
-                try {
-                    specs.compile(tf);
-                } catch (RuntimeException e) {
-                    walls.put(tf.id().qualified(), e);
-                }
-            }
-        }
-        return walls;
+        return new SpecCompiler(ctx, edition).checkEveryBody(boot().functionsById().keySet(), bootFqns());
     }
 
     /**
@@ -1114,10 +1109,6 @@ public final class Compiler {
         ModelContext ctx;
         try {
             ctx = model.get();
-            // the whole model's check expands every mapping before it types a body, as phase E expanded them all
-            // before (the normalizer on demand): what an expansion raises is the model's failure, as it was; a gap of
-            // lite's fails nothing (the index refuses the mapping when a query needs it)
-            ctx.functionFqns();
         } catch (com.legend.error.LegendCompileException | com.legend.error.NotImplementedException e) {
             return java.util.List.of(e);
         }

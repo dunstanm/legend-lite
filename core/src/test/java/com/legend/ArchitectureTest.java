@@ -1187,7 +1187,16 @@ final class ArchitectureTest {
                     + "com.legend.planner.LoadPlanner$DeclaredTable, long, java.util.Map)", "planner.Boundary",
             "planner.Synthesize$Knob$Range#<init>(java.lang.String, java.lang.String, java.lang.Integer)",
             "planner.Boundary",
-            "planner.Synthesize$Knob$Values#<init>(java.util.List)", "planner.Boundary"
+            "planner.Synthesize$Knob$Values#<init>(java.util.List)", "planner.Boundary",
+            // the ingest plans' door on the boundary (claude/deephaven-3-browser, registered there 2026-11-15 when
+            // main's J1/T3 rule met it, docs/DEPLOYMENT_DESIGN_2026_11_14.md; on main 2026-12-18, phase 1 of
+            // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md): `ingestPlans`
+            "planner.IngestPlanner#plans(com.legend.sql.dialect.SqlDialect, com.legend.executionplan.DatabaseType, "
+                    + "com.legend.planner.LoadPlanner$DeclaredTable, java.lang.String, java.lang.String)", "planner.Boundary",
+            "planner.IngestPlanner$Plans#keep()", "planner.Boundary",
+            "planner.IngestPlanner$Plans#keepEvery()", "planner.Boundary",
+            "planner.IngestPlanner$Plans#land()", "planner.Boundary",
+            "planner.IngestPlanner$Plans#make()", "planner.Boundary"
             // W9's planner half (2026-11-16, docs/records/d-plan-2026-11-16.md): upstream's plan text moved to the edge,
             // reached as the step after inlining since 2026-12-03 (census C07b, planner.AfterInlining, installed only by
             // the doors that run legend-engine's and legend-pure's own tests). 2026-12-04, build 3 of the one-edition
@@ -1567,7 +1576,11 @@ final class ArchitectureTest {
                     // record)
             java.util.Map.entry("com.legend.normalizer.MappingNormalizer$LegacyExpansion", java.util.Set.of(
                     // places a residue's model error at its mapping, as a strict build places it
-                    "expand")),
+                    "expand",
+                    // 2026-12-18, the normalizer on demand, the compile route checks what legend-pure checks (the
+                    // design's amendment of that day): the compile route's twin of expand, for the functions written
+                    // in the user's Pure alone; it places the same residue's error at its mapping, as expand does
+                    "check")),
             java.util.Map.entry("com.legend.normalizer.JoinChainEmission", java.util.Set.of(
                     // the view lift's (E.5) hop, with no mapping; a mapping's raises an IllegalStateException
                     "emitJoinChain")),
