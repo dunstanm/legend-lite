@@ -8,7 +8,7 @@
 //   retention kept at the plan's cadence, so a day's tape never outgrows a tab. The engine knows no write mode. Every write marks its table changed: a version, one a write.
 //
 //   READERS. A grid's reader (live.ts LiveReader) runs its plans on a connection of its own; the results its landed view
-//   read are FOLLOWED: those read in the view followed last, or
+//   read are FOLLOWED, as the Deephaven reader's are (deephaven-engine.ts): those read in the view followed last, or
 //   since. Each result knows the tables its SQL names (read off the SQL: a word that is a declared table's name,
 //   over-approximated -- a column of the same name runs it again more often, never less) and their versions then.
 //

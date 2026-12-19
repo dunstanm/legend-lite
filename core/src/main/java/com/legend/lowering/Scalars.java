@@ -540,6 +540,8 @@ final class Scalars {
                 Map.entry(Pure.AT_STRING_GENERATION_GENERATE_GUID, SqlFn.GUID),
                 Map.entry(Pure.AT_HASH_HASH, SqlFn.HASH), Map.entry(Pure.AT_HASH_HASH_CODE, SqlFn.HASH),
                 Map.entry(Pure.AT_FLOW_COALESCE, SqlFn.COALESCE),
+                // orElse(maybe, dflt) is upstream's coalesce(maybe, dflt) (langExtension.pure:25)
+                Map.entry(Pure.AT_LANG_OR_ELSE, SqlFn.COALESCE),
                 // Temporal
                 Map.entry(Pure.AT_DATE_TODAY, SqlFn.TODAY), Map.entry(Pure.AT_DATE_NOW, SqlFn.NOW),
                 Map.entry(Pure.AT_MATH_RANDOM, SqlFn.RANDOM),

@@ -280,6 +280,8 @@ own_corpus.matched:src/test/java/com/legend/integration/MetamodelStoreSubstituti
 
 own_corpus.matched:src/test/java/com/legend/integration/MetamodelStoreTest.java	2
 
+own_corpus.matched:src/test/java/com/legend/integration/OrElseTest.java	4
+
 own_corpus.matched:src/test/java/com/legend/integration/PivotJoinColumnTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/integration/ProductRelationTextTest.java	1

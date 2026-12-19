@@ -42,10 +42,12 @@ final class ProtoRead {
      *  (engine-client/src/deephaven.ts, deephaven-requests.ts). The server's answer to a batch, one for each operation:
      *  the table made (its export's ticket, or its place in the batch), whether it was made, why not, and its columns,
      *  Arrow's schema message (DH16: checked against the store's declaration). And an export let go: the release of its
-     *  ticket. Not the ticket a read of rows names (DoGet): that is Arrow Flight's {@code Ticket}, whose definition is
-     *  not in Deephaven's protocol jar, which {@code DeephavenMessagesTest} reads, so no record checks it. Only the
-     *  session's test holds it (engine-client/test/deephaven-session.test.ts: the bytes the driver sends), written as
-     *  Deephaven's {@code Ticket}, which has the same shape (its {@code ticket}, field 1, the bytes). */
+     *  ticket; and, since phase 3's first unit (2026-12-18, the live reader), an export published under a shared name:
+     *  its ticket, and the shared ticket of the name. Not the ticket a read of rows names (DoGet): that is Arrow
+     *  Flight's {@code Ticket}, whose definition is not in Deephaven's protocol jar, which
+     *  {@code DeephavenMessagesTest} reads, so no record checks it. Only the session's test holds it
+     *  (engine-client/test/deephaven-session.test.ts: the bytes the driver sends), written as Deephaven's
+     *  {@code Ticket}, which has the same shape (its {@code ticket}, field 1, the bytes). */
     static final List<Message> SESSION = List.of(
             new Message("ExportedTableCreationResponse", fields(
                     new Field("resultId", 1, Kind.MESSAGE, "TableReference", Card.SINGLE),
@@ -55,7 +57,10 @@ final class ProtoRead {
                     new Field("isStatic", 5, Kind.BOOL, null, Card.SINGLE),
                     new Field("size", 6, Kind.SINT64, null, Card.SINGLE))),
             new Message("ReleaseRequest", fields(
-                    new Field("id", 1, Kind.MESSAGE, "Ticket", Card.SINGLE))));
+                    new Field("id", 1, Kind.MESSAGE, "Ticket", Card.SINGLE))),
+            new Message("PublishRequest", fields(
+                    new Field("sourceId", 1, Kind.MESSAGE, "Ticket", Card.SINGLE),
+                    new Field("resultId", 2, Kind.MESSAGE, "Ticket", Card.SINGLE))));
 
     /** {@code bytes}, a {@code type} in its protobuf form, in its JSON form. */
     static Json.Obj read(String type, byte[] bytes) {
