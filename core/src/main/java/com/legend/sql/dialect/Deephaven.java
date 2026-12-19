@@ -2005,6 +2005,13 @@ public final class Deephaven extends AnsiSqlRenderer {
         throw new DialectCapability("a data payload reached Deephaven: a server reads no rows a plan carries");
     }
 
+    /** {@inheritDoc} A Deephaven statement is its batch of table operations, written by the planner as the bytes the
+     *  server reads (docs/designs/2026-12-17-deephaven-statement-request.md). */
+    @Override
+    public boolean writesTableOperations() {
+        return true;
+    }
+
     /** {@inheritDoc} Refused by name: a plan loads no file into a Deephaven server. */
     @Override
     public CsvLoad csvLoad(com.legend.sql.SqlDml.LoadCsv load) {

@@ -16,6 +16,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -189,10 +190,30 @@ class DeephavenDialectTest {
         String query = "#>{risk::Ref.trades}#->groupBy(~[desk], ~[total:x|$x.notional:y|$y->sum()])->sort(~desk->ascending())";
         com.legend.executionplan.ExecutionPlan.Sql planned = Compiler.query(Compiler.compileModel(deephaven), query)
                 .plan("risk::RT").statement();
-        // the statement's text is what the dialect rendered: a Deephaven server's table operations, never SQL. The
-        // request a session sends for it (those operations as the bytes the server reads) is not in the plan yet: it
-        // lands with the plan's statement request (docs/designs/2026-12-18-deephaven-landing-phase-2.md, unit 2)
+        // the statement's text is what the dialect rendered, the readable form
+        // (docs/designs/2026-12-17-deephaven-statement-request.md) ...
         assertEquals(batch(query), planned.statement());
+        // ... and its request is that text's operations as the server reads them, the two held equal: the wire's own
+        // writing of the text (DeephavenRequests, whose test holds its bytes to the text's operations encoded)
+        com.legend.deephaven.DeephavenRequests.Statement written =
+                com.legend.deephaven.DeephavenRequests.of(planned.statement());
+        com.legend.executionplan.ExecutionPlan.Request request = planned.request();
+        assertEquals(Base64.getEncoder().encodeToString(written.bytes()), request.bytes());
+        assertEquals(written.identity(), request.identity());
+        assertEquals(written.operations(), request.answers());
+        assertEquals(written.exports().stream().map(e -> e.at() + ":" + e.op()).toList(),
+                request.exports().stream().map(e -> e.at() + ":" + e.op()).toList());
+        // the store's table the first operation reads, as its store declares it: what a session checks the answer by
+        assertEquals("trades", request.exports().get(0).declared().table());
+        // its target is any database's: what a session sends around it (letting a table go, reading its rows) is the
+        // driver's own, in no plan (the design's amendment, 2026-12-18); its database is one sent requests
+        assertTrue(planned.target().database().type().sentRequests(), planned.target().database().toString());
+        // a session that sends text has none for it: refused by name, never the text in the request's place
+        assertThrows(com.legend.error.NotImplementedException.class, planned::planned);
+        // and the plan's record holds the pairing: the same statement without its request is refused
+        assertThrows(IllegalArgumentException.class, () -> new com.legend.executionplan.ExecutionPlan.Sql(
+                planned.statement(), List.of(), planned.target(), null, List.of(), null, java.util.Map.of(),
+                planned.sites()));
     }
 
     /** A plan parameter is refused by name where the dialect meets it: a plan's values are not sent to a Deephaven
@@ -211,7 +232,43 @@ class DeephavenDialectTest {
                 refused.getMessage());
     }
 
-    /** A Deephaven statement declares the raise sites its dialect wrote, as every database's statement does. */
+    /** No statement of a database that is sent text carries a request: the same query on DuckDB (the
+     *  statement-request design's proof: one rule, both ways). */
+    @Test
+    void aQueryOnADatabaseSentTextCarriesNoRequest() {
+        String query = "#>{risk::Ref.trades}#->groupBy(~[desk], ~[total:x|$x.notional:y|$y->sum()])->sort(~desk->ascending())";
+        com.legend.executionplan.ExecutionPlan.Sql planned = Compiler.query(Compiler.compileModel(MODEL), query)
+                .plan("risk::RT").statement();
+        assertNull(planned.request());
+        assertFalse(planned.target().database().type().sentRequests(), planned.target().database().toString());
+        // and the plan's record holds the pairing: a request on a database sent text is refused by name
+        com.legend.executionplan.ExecutionPlan.Request other = new com.legend.executionplan.ExecutionPlan.Request(
+                "AAAAAAAA", List.of(new com.legend.executionplan.ExecutionPlan.Request.Export(0, 0, null)), 1,
+                "0".repeat(64));
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                () -> new com.legend.executionplan.ExecutionPlan.Sql(planned.statement(), planned.slots(),
+                        planned.target(), planned.tree(), planned.regions(), planned.stamp(), planned.content(),
+                        planned.sites(), other));
+        assertTrue(refused.getMessage().contains("is sent text"), refused.getMessage());
+    }
+
+    /** The dialect and the plan's database type say the same of every database: its statements are sent as requests
+     *  exactly where its dialect writes table operations (Deephaven's alone), so the planner, which asks the dialect,
+     *  and the plan's record, which asks the type, never disagree. */
+    @Test
+    void theDialectAndThePlansDatabaseTypeAgreeOnWhoIsSentRequests() {
+        List<com.legend.model.ConnectionDefinition.DatabaseType> types = new java.util.ArrayList<>(
+                com.legend.database.Databases.implemented());
+        types.addAll(com.legend.database.Databases.hostExecuted());
+        for (com.legend.model.ConnectionDefinition.DatabaseType type : types) {
+            assertEquals(com.legend.database.Databases.dialect(type).writesTableOperations(),
+                    com.legend.planner.ConnectionPlans.type(type).sentRequests(), type.name());
+        }
+        assertTrue(com.legend.executionplan.DatabaseType.Deephaven.sentRequests());
+    }
+
+    /** A Deephaven statement declares the raise sites its dialect wrote, as every database's statement does: its
+     *  text is what the dialect rendered, and its request is beside it, never in its place. */
     @Test
     void aDeephavenStatementDeclaresItsRaiseSites() {
         String deephaven = MODEL.replace("type: DuckDB;\n  specification: DuckDB { };\n  auth: Test;",
@@ -339,8 +396,9 @@ class DeephavenDialectTest {
     @Test
     void subtreesOfOneSizeAreNamedInTheOrderTheColumnsFirstWriteThem() {
         // PR #344's first review: the helpers' names are the same in every process -- four subtrees of one size, which
-        // a hash's order (an enum's hash is its identity, which varies from one JVM to the next) would name in some
-        // other order nearly every time
+        // a hash's order (an enum's hash is its identity, which varies from one JVM to the next) would name in another
+        // order: with a HashMap this test failed in its class and in its package, under each of the JVM's hash modes
+        // (PR #344's second review, 2026-12-19)
         String b = batch("#>{risk::Ref.trades}#->extend(~["
                 + "a:x|(($x.notional->toOne() * 2.0) + 1.0) * (($x.pnl->toOne() * 2.0) + 1.0),"
                 + " b:x|(($x.notional->toOne() * 2.0) + 1.0) - (($x.pnl->toOne() * 2.0) + 1.0),"

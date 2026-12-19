@@ -149,8 +149,8 @@ describe('every window DataCube writes plans on Deephaven', () => {
   const planned = async (query: Parameters<typeof planner.plan>[0], what: string, refused: string[]): Promise<void> => {
     try {
       const plan = await planner.plan(query);
-      // the statement's text is the dialect's operations
-      if (!plan.sql.startsWith('{"ops": [')) refused.push(`${what}: not Deephaven's operations: ${plan.sql}`);
+      // the statement's text is the dialect's operations, the readable form; a session sends its request
+      if (!plan.sql.startsWith('{"ops": [') || plan.request === undefined) refused.push(`${what}: not Deephaven's operations with their request: ${plan.sql}`);
     } catch (e) {
       refused.push(`${what}: ${String(e)}`);
     }
