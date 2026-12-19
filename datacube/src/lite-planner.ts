@@ -32,7 +32,7 @@ import { writerBodies } from '../../model-changes/src/wire.ts';
 import type { AssociationAction, ClassAction, DataSpaceAction, GridSource, ModelAnswer, ModelWriter } from './model-writer.ts';
 import type { PrintStyle } from './planner-types.ts';
 import { pureType, type Plan, type PlanColumn } from '../../engine-client/src/relation-type.ts';
-import { planParams } from '../../engine-client/src/plan-params.ts';
+import { statementParams } from '../../engine-client/src/plan-params.ts';
 import { declareSites } from '../../engine-client/src/declared-raises.ts';
 import type {
   FileLoadRequest, HostOperation, IngestPlans, IngestPlansRequest, ProjectDataStatements, RemoteMountRequest,
@@ -145,6 +145,17 @@ export interface TsNode {
   readonly [part: string]: unknown;
 }
 
+/** A node of a plan as a grid reads it (PlanJson): its kind, its columns, its statement, and a sequence's steps. */
+interface GridPlanNode {
+  readonly _type?: string;
+  readonly columns?: readonly { readonly name: string; readonly type: string }[];
+  readonly sql?: { readonly statement: string; readonly request?: unknown;
+    readonly target?: { readonly database?: { readonly _type?: string } };
+    readonly slots?: readonly { readonly parameter: string; readonly binding: { readonly _type: string; readonly digest?: string } }[];
+    readonly content?: Readonly<Record<string, string>> };
+  readonly steps?: readonly GridPlanNode[];
+}
+
 /**
  * A query's plan as a grid runs it (lite API v1's `query/plan` answer, `{plan}`: lite's execution plan, PlanJson): the
  * statement that answers, its columns, and the values it binds -- read ONCE here from the plan (plan-params.ts: each
@@ -153,18 +164,20 @@ export interface TsNode {
  * by name, as the planner's text plan refused it (QueryPlan, beyondItsText): a program of steps, a value the program
  * wrote, a pivot whose keys are read first, a statement on the system catalog, a file: source's path. A statement its
  * database reads as a binary protocol (Deephaven's) carries its request, carried here unread beside its text: the
- * session that sends it reads it (relation-type.ts Plan.request).
+ * session that sends it reads it (relation-type.ts Plan.request). So does each step of a Deephaven plan of steps -- a
+ * grid's base, a relation `let` kept as a statement of its own before the answer that reads it
+ * (docs/designs/2026-12-18-deephaven-landing-phase-5.md) -- carried unread for the session, which runs the plan whole
+ * (relation-type.ts Plan.steps): the one program of steps a grid runs.
  */
 export function gridPlan(answer: string, subject: Lambda | string): Plan {
-  const plan = (JSON.parse(answer) as { plan?: unknown }).plan as {
-    readonly root?: { readonly _type?: string; readonly columns?: readonly { readonly name: string; readonly type: string }[];
-      readonly sql?: { readonly statement: string; readonly request?: unknown;
-        readonly target?: { readonly database?: { readonly _type?: string } };
-        readonly slots?: readonly { readonly binding: { readonly _type: string } }[] } };
-  } | undefined;
-  const root = plan?.root;
+  const plan = (JSON.parse(answer) as { plan?: unknown }).plan as { readonly root?: GridPlanNode } | undefined;
+  let root = plan?.root;
   if (plan === undefined || root === undefined) throw new PlanError('the planner answered no plan', subject);
   const refused = (why: string): never => { throw new PlanError(`a grid runs a plan's one statement, and this query's plan ${why}`, subject); };
+  // a plan of steps whose every statement carries its request (Deephaven's: each step before the answer a table it
+  // reads): its answer, its last step, read here; its steps' requests carried unread
+  const steps = root.steps?.every((s) => s.sql?.request) ? root.steps : undefined;
+  if (steps) root = steps.at(-1)!;
   if (root._type === 'sequence') {
     refused('is a program of steps (a write, a statement\'s shared relations made as tables ahead of it, or a relation'
       + ' let kept as a table of its own on a database whose made tables keep themselves current)');
@@ -177,12 +190,13 @@ export function gridPlan(answer: string, subject: Lambda | string): Plan {
   if ((sql.slots ?? []).some((slot) => slot.binding._type === 'source')) refused('binds a file: source\'s path');
   // the raises its statement can send, worded by the planner (declared-raises.ts; phase D's option (D), 2026-11-15)
   declareSites(plan, 'a plan');
-  const params = planParams(plan);
+  const params = statementParams(sql);
   // the statement as its database reads it, where that is a binary protocol (relation-type.ts Plan.request, PlanJson
   // v63: a Deephaven statement's request), carried unread for the session that sends it; its text stays the readable
   // form
   return { sql: fromPlan(sql.statement), columns: root.columns!.map((c) => ({ name: c.name, type: pureType(c.type) })),
-    ...(params.length > 0 ? { params } : {}), ...(sql.request != null ? { request: sql.request } : {}) };
+    ...(params.length > 0 ? { params } : {}), ...(sql.request != null ? { request: sql.request } : {}),
+    ...(steps ? { steps: steps.slice(0, -1).map((s) => s.sql!.request) } : {}) };
 }
 
 /** `query/plan`'s answer (`{"plan":<PlanJson>}`, as the boundary writes it) as its plan's own text, its numbers' digits

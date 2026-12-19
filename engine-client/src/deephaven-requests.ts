@@ -25,14 +25,24 @@ export interface RequestExport {
   readonly declared?: DeclaredTable;
 }
 
-/** A statement as its database reads it (core's ExecutionPlan.Request, plan JSON v63; v64's `reads` refused by name in
- *  `statementRequest`): its bytes (base64), the tables it exports (the last its result), how many answers the server
- *  gives for it, and the name a session holds its result by (SHA-256 of the bytes, places zeroed). */
+/** A read of a table its session holds, made by an earlier step of the statement's plan (plan JSON v64: a kept relation
+ *  `let`, docs/designs/2026-12-18-deephaven-landing-phase-5.md): the place the session's number for that table is
+ *  written (four bytes, little-endian, as an export's), and the identity of the statement that made it. */
+export interface HeldRead {
+  readonly at: number;
+  readonly identity: string;
+}
+
+/** A statement as its database reads it (core's ExecutionPlan.Request, plan JSON v64): its bytes (base64), the tables
+ *  it exports (the last its result), how many answers the server gives for it, the name a session holds its result by
+ *  (SHA-256 of the bytes, places zeroed, then the identities of the tables it reads), and its reads of tables its
+ *  session holds (absent: it reads none). */
 export interface StatementRequest {
   readonly bytes: string;
   readonly exports: readonly RequestExport[];
   readonly answers: number;
   readonly identity: string;
+  readonly reads?: readonly HeldRead[];
 }
 
 /**
@@ -43,17 +53,23 @@ export interface StatementRequest {
  */
 export function statementRequest(request: unknown, what: string): StatementRequest | undefined {
   if (request === undefined || request === null) return undefined;
-  const r = request as Partial<StatementRequest> & { readonly reads?: unknown };
+  const r = request as Omit<Partial<StatementRequest>, 'reads'> & { readonly reads?: unknown };
   if (typeof r.bytes !== 'string' || !Array.isArray(r.exports) || r.exports.length === 0
     || typeof r.answers !== 'number' || typeof r.identity !== 'string') {
     throw new Error(`${what} carries a request that is not the planner's: its bytes, exports, answers and identity`);
   }
-  // a read of a table the session holds, made by an earlier step of the plan (plan JSON v64: a kept relation let,
-  // docs/designs/2026-12-18-deephaven-landing-phase-5.md): the session runs a plan's steps and fills those places from
-  // that phase's second unit on; until then refused by name, never sent with no number in its places
-  if (r.reads !== undefined) {
-    throw new Error(`${what} reads a table its session holds, made by an earlier step of its plan: this session runs`
-      + ' no plan of steps yet');
+  // its reads of tables the session holds, each made by an earlier step of the plan (plan JSON v64: a kept relation
+  // let, docs/designs/2026-12-18-deephaven-landing-phase-5.md, its second unit): as the planner writes them -- written
+  // only when there is one, each a place and the identity of the table it reads -- or refused by name, never sent with
+  // a place the session cannot fill
+  const isRead = (x: unknown): boolean => {
+    const read = x as Partial<HeldRead> | null;
+    return typeof read === 'object' && read !== null && Number.isInteger(read.at) && read.at! >= 0
+      && typeof read.identity === 'string' && /^[0-9a-f]{64}$/.test(read.identity);
+  };
+  if (r.reads !== undefined && !(Array.isArray(r.reads) && r.reads.length > 0 && r.reads.every(isRead))) {
+    throw new Error(`${what} carries reads that are not the planner's: each the place of a table its session holds and`
+      + ' that table\'s identity');
   }
   return r as StatementRequest;
 }

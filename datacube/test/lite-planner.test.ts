@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { PlanError } from '../src/planner.ts';
 import { fromElement, lambda, lit, toJson, type Lambda } from '../../pure-protocol/src/index.ts';
 import {
+  gridPlan,
   PlannerUnavailableError,
   LitePlanner,
 } from '../src/lite-planner.ts';
@@ -428,6 +429,48 @@ describe('LitePlanner', () => {
     const p = planner(() => 'SELECT 1');
     await assert.rejects(() => planText(p, 'g'),
       PlannerUnavailableError);
+  });
+});
+
+describe('gridPlan: a plan as a grid runs it', () => {
+  /** A Deephaven statement's request, as the plan carries it: here only its shape, the session reads it. */
+  const request = (identity: string, reads?: readonly { at: number; identity: string }[]) => ({ bytes: 'AAAA',
+    exports: [{ at: 0, op: 0 }], answers: 1, identity, ...(reads ? { reads } : {}) });
+  const target = { database: { _type: 'declared' } };
+  const planOf = (root: unknown): string => JSON.stringify({ plan: { format: 'legend-lite-plan', version: 64,
+    parameters: [], raises: [], root } });
+  const base = request('b'.repeat(64));
+  const answer = request('a'.repeat(64), [{ at: 1, identity: 'b'.repeat(64) }]);
+
+  // phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its second unit: a grid runs a Deephaven plan of steps whole
+  it('reads a Deephaven plan of steps: its answer, and each step\'s request carried unread for the session', () => {
+    const plan = gridPlan(planOf({ _type: 'sequence', steps: [
+      { _type: 'effect', sql: { statement: '{"ops": ["the base"]}', slots: [], target, request: base } },
+      { _type: 'tdsResult', shape: 'RELATION', columns: [{ name: 'id', type: 'Integer' }],
+        sql: { statement: '{"ops": ["the answer"]}', slots: [], target, request: answer } },
+    ] }), 'a query');
+    assert.deepEqual(plan, { sql: '{"ops": ["the answer"]}', columns: [{ name: 'id', type: 'Integer' }], request: answer,
+      steps: [base] });
+  });
+
+  it('refuses any other program of steps by name: a write, or a step that carries no request', () => {
+    const write = planOf({ _type: 'sequence', steps: [
+      { _type: 'update', sql: { statement: 'INSERT INTO t VALUES (1)', slots: [], target } },
+      { _type: 'tdsResult', shape: 'RELATION', columns: [], sql: { statement: 'SELECT 1', slots: [], target } },
+    ] });
+    assert.throws(() => gridPlan(write, 'a query'), (e: unknown) => e instanceof PlanError
+      && /a grid runs a plan's one statement, and this query's plan is a program of steps/.test(e.message));
+    // one step a Deephaven statement, another not: no plan a session runs whole
+    const mixed = planOf({ _type: 'sequence', steps: [
+      { _type: 'effect', sql: { statement: 'CREATE TABLE t (x INT)', slots: [], target } },
+      { _type: 'effect', sql: { statement: '{"ops": ["the base"]}', slots: [], target, request: base } },
+      { _type: 'tdsResult', shape: 'RELATION', columns: [], sql: { statement: 'x', slots: [], target, request: answer } },
+    ] });
+    assert.throws(() => gridPlan(mixed, 'a query'), /is a program of steps/);
+    // the answer of one statement, as before: no steps
+    const one = gridPlan(planOf({ _type: 'tdsResult', shape: 'RELATION', columns: [],
+      sql: { statement: 'SELECT 1', slots: [], target } }), 'a query');
+    assert.deepEqual(one, { sql: 'SELECT 1', columns: [] });
   });
 });
 

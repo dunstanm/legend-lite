@@ -79,9 +79,11 @@ try {
     failed = true;
   }
   // 80 from the landing's phase 3: the Deephaven line's 76, three of the engine a page is handed (unit 1) and one of a
-  // grid on a Deephaven runtime as DataCube routes it (unit 2), each written new (page.ts, at its end)
-  if (verdict.outcomes.length !== 80) {
-    console.log(`FAIL ${verdict.outcomes.length} checks ran, not 80`);
+  // grid on a Deephaven runtime as DataCube routes it (unit 2), each written new (page.ts, at its end). 86 from
+  // 2026-12-19, phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its second unit: the gate's server half, six
+  // checks (two grids over one base, the three gestures' budgets, a grid warmed, a result outliving its base)
+  if (verdict.outcomes.length !== 86) {
+    console.log(`FAIL ${verdict.outcomes.length} checks ran, not 86`);
     failed = true;
   }
   // WHAT AN OPERATOR FINDS (docs/DEEPHAVEN_TRADER_DEMOS_2026_10_24.md K5): the server hands a client only a reference

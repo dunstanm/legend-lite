@@ -11,9 +11,14 @@
 // one, and a status that is not a number, are refused by name. And, since the landing's phase 3 (its first unit,
 // 2026-12-18): a result is published for the live reader under a fresh shared name; a reader is told a result's export
 // before the server has answered, and may read or publish it then; the session counts what it keeps and what it made
-// again; and a session the server forgot is said once. A capturing stand-in for the server (deephaven-stand-in.ts; no
-// Deephaven here: the real-server lanes read one), under Node's run frame (frameKept): a send outside a run would be
-// refused by the session's own send.
+// again; and a session the server forgot is said once. And, since phase 5's second unit
+// (docs/designs/2026-12-18-deephaven-landing-phase-5.md, approach point 5): a plan's steps are made first, in order, and
+// each read of the answer is filled with the number the session holds that step's table under; a base is made once and
+// read by every plan over it; it stays held while a plan that reads it runs, and is let go past the keep once its
+// reader is made; a read of a table the session does not hold is refused by name, nothing sent; warming makes a plan's
+// steps and sends no answer; and the session counts the tables it made, its bases and its reads. A capturing stand-in
+// for the server (deephaven-stand-in.ts; no Deephaven here: the real-server lanes read one), under Node's run frame
+// (frameKept): a send outside a run would be refused by the session's own send.
 
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
@@ -27,7 +32,8 @@ import type { Plan } from '../src/relation-type.ts';
 import { frameKept, inRun } from '../src/run-frame.ts';
 import { WarehouseBinding, WarehouseEngine } from '../src/warehouse.ts';
 import {
-  answer, BATCH, DO_GET, plannedRead, PUBLISH, publishOf, RELEASE, releaseOf, ROWS, schema, server, ticketOf,
+  answer, BASE, BATCH, DO_GET, plannedOverBase, plannedRead, PUBLISH, publishOf, RELEASE, releaseOf, ROWS, schema, server,
+  ticketOf, type PlannedOverBase,
 } from './deephaven-stand-in.ts';
 import { unplanned } from './unplanned.ts';
 
@@ -364,10 +370,179 @@ describe('what a Deephaven session sends is the plan\'s', () => {
     assert.throws(() => statementRequest({ ...step, answers: '3' }, 'a statement'), refused);
     assert.throws(() => statementRequest({ ...step, identity: undefined }, 'a statement'), refused);
     assert.throws(() => statementRequest('bytes', 'a statement'), refused);
-    // one that reads a table its session holds (plan JSON v64's reads: a kept relation let's step), refused by name
-    // until the session runs a plan's steps (docs/designs/2026-12-18-deephaven-landing-phase-5.md, its unit 2)
-    assert.throws(() => statementRequest({ ...step, reads: [{ at: 3, identity: step.identity }] }, 'a statement'),
-      /a statement reads a table its session holds, made by an earlier step of its plan/);
+    // its reads of tables its session holds (plan JSON v64: a kept relation let's step), read as the planner writes
+    // them -- each a place and the identity of the table it reads, written only when there is one -- or refused by name
+    // (docs/designs/2026-12-18-deephaven-landing-phase-5.md, its second unit)
+    const reads = [{ at: 3, identity: step.identity }];
+    assert.deepEqual(statementRequest({ ...step, reads }, 'a statement'), { ...step, reads });
+    const unread = /a statement carries reads that are not the planner's: each the place of a table its session holds and that table's identity/;
+    assert.throws(() => statementRequest({ ...step, reads: [] }, 'a statement'), unread);
+    assert.throws(() => statementRequest({ ...step, reads: 'x' }, 'a statement'), unread);
+    assert.throws(() => statementRequest({ ...step, reads: [null] }, 'a statement'), unread);
+    assert.throws(() => statementRequest({ ...step, reads: [{ at: -1, identity: step.identity }] }, 'a statement'), unread);
+    assert.throws(() => statementRequest({ ...step, reads: [{ at: 1.5, identity: step.identity }] }, 'a statement'), unread);
+    assert.throws(() => statementRequest({ ...step, reads: [{ at: 3, identity: 'abc' }] }, 'a statement'), unread);
+    assert.throws(() => statementRequest({ ...step, reads: [{ at: 3 }] }, 'a statement'), unread);
+  });
+
+  describe('a plan of steps: a base made first, read by its answer', () => {
+    /** Two queries over one base (the stand-in's grid's: its source and a calculated column), and a third over a base
+     *  with one more calculated column. */
+    let fx: PlannedOverBase;
+    let eq: PlannedOverBase;
+    let wider: PlannedOverBase;
+    before(async () => {
+      fx = await plannedOverBase('FX');
+      eq = await plannedOverBase('EQ');
+      wider = await plannedOverBase('FX', `${BASE}->extend(~[small:x|$x.qty->toOne() < 5])`);
+      // one base, planned alone: the same step, by its identity, in both plans; each answer reads it by that identity
+      assert.equal(eq.base.identity, fx.base.identity);
+      assert.deepEqual(eq.steps, fx.steps);
+      for (const q of [fx, eq, wider]) assert.deepEqual(q.request.reads?.map((r) => r.identity), [q.base.identity]);
+      assert.notEqual(wider.base.identity, fx.base.identity);
+      // the answer's statement reads the table the session holds, by its identity: no store table read in it
+      assert.ok(fx.text.includes(`{"held": "${fx.base.identity}"}`), fx.text);
+      assert.ok(!fx.text.includes('ticket'), fx.text);
+    });
+
+    const open = async (step: () => StatementRequest, keep?: number) => {
+      const { sent, fetcher } = server(step);
+      const session = await DeephavenSession.open({ url: 'https://dh', signIn: { type: 'psk', token: 'k' } },
+        { fetch: fetcher, refreshMs: 1e9, ...(keep !== undefined ? { keep } : {}) });
+      return { sent, session, batches: () => sent.filter((r) => r.method === BATCH).map((r) => r.message) };
+    };
+
+    it('makes the steps first, in order, then sends the answer with each read filled with the base\'s number', async () => {
+      // the batches answered in the order the session must send them: the base, then the answer
+      const order = [fx.base, fx.request];
+      const { sent, session, batches } = await open(() => order.shift()!);
+      try {
+        const kept = await session.keepAlive({ request: fx.carried, steps: fx.steps });
+        assert.deepEqual(order, []);
+        const [base, answer, ...more] = batches();
+        assert.deepEqual(more, []);
+        // the base's request as any statement's: its export ids in its places (the store's read 1, the base 2)
+        assert.deepEqual(base, filled(fx.base.bytes, fx.base.exports.map((e, i) => ({ at: e.at, id: i + 1 }))));
+        // the answer's: its result's id (3) in its export's place, and the base's (2) in its read's
+        assert.equal(fx.request.exports.length, 1);
+        assert.deepEqual(answer, filled(fx.request.bytes, [{ at: fx.request.exports[0]!.at, id: 3 },
+          { at: fx.request.reads![0]!.at, id: 2 }]));
+        // only those places differ from the planner's bytes
+        const planned = Buffer.from(fx.request.bytes, 'base64');
+        const places = new Set([fx.request.exports[0]!.at, fx.request.reads![0]!.at].flatMap((at) => [at, at + 1, at + 2,
+          at + 3]));
+        for (let i = 0; i < planned.length; i++) {
+          if (!places.has(i)) assert.equal(answer![i], planned[i], `byte ${i}`);
+        }
+        // the base's store read, exported for its check alone, let go; the base and the answer kept
+        assert.deepEqual(sent.filter((r) => r.method === RELEASE).map((r) => r.message), [releaseOf(1)]);
+        assert.equal(kept.exportId, 3);
+        assert.equal(kept.ops, fx.base.answers + fx.request.answers);
+        assert.equal(kept.sent, fx.base.answers + fx.request.answers);
+        assert.deepEqual([session.made, session.bases, session.reads, session.kept, session.remade], [2, 1, 1, 2, 0]);
+        kept.release();
+      } finally {
+        await session.close();
+      }
+    });
+
+    it('makes a base once: a second plan over it reads the held base, and a plan whose answer it holds sends nothing', async () => {
+      const order = [fx.base, fx.request, eq.request, wider.base, wider.request];
+      const { session, batches } = await open(() => order.shift()!);
+      try {
+        const a = await session.keepAlive({ request: fx.carried, steps: fx.steps });
+        a.release();
+        // another query over the same base: its answer alone sent, its read filled with the base's number (2)
+        const b = await session.keepAlive({ request: eq.carried, steps: eq.steps });
+        assert.equal(batches().length, 3);
+        assert.deepEqual(batches()[2], filled(eq.request.bytes, [{ at: eq.request.exports[0]!.at, id: 4 },
+          { at: eq.request.reads![0]!.at, id: 2 }]));
+        assert.equal(b.sent, eq.request.answers);
+        assert.equal(b.ops, eq.base.answers + eq.request.answers);
+        b.release();
+        // the first query again: its answer held, nothing sent
+        const again = await session.keepAlive({ request: fx.carried, steps: fx.steps });
+        assert.equal(batches().length, 3);
+        assert.equal(again.exportId, a.exportId);
+        assert.equal(again.sent, 0);
+        again.release();
+        // a base with one more calculated column: a base of its own, made, and read by its answer
+        const c = await session.keepAlive({ request: wider.carried, steps: wider.steps });
+        assert.equal(batches().length, 5);
+        c.release();
+        assert.deepEqual([session.made, session.bases, session.reads, session.remade], [5, 2, 3, 0]);
+      } finally {
+        await session.close();
+      }
+    });
+
+    it('holds a base while a plan that reads it runs, and lets it go past the keep once its answer is made', async () => {
+      const order = [fx.base, fx.request, fx.base, eq.request];
+      const { sent, session } = await open(() => order.shift()!, 0);
+      try {
+        const kept = await session.keepAlive({ request: fx.carried, steps: fx.steps });
+        // a keep of none: the base let go by the driver's release once the answer that reads it is made -- never before
+        // its answer was sent -- and the answer kept for its reader; the result reads on (Deephaven keeps a table's
+        // sources alive for as long as the table lives)
+        const calls = sent.filter((r) => r.method === BATCH || r.method === RELEASE)
+          .map((r) => (r.method === BATCH ? 'batch' : `release ${Buffer.from(r.message).toString('hex')}`));
+        assert.deepEqual(calls, ['batch', `release ${Buffer.from(releaseOf(1)).toString('hex')}`, 'batch',
+          `release ${Buffer.from(releaseOf(2)).toString('hex')}`]);
+        assert.equal(session.kept, 1);
+        assert.equal(deephavenRows(await session.rows(kept.exportId), 4, 0).rowCount, 3);
+        // another plan over the base: made again, and counted so
+        const other = await session.keepAlive({ request: eq.carried, steps: eq.steps });
+        assert.deepEqual([session.made, session.bases, session.reads, session.remade], [4, 2, 2, 1]);
+        other.release();
+        kept.release();
+        assert.equal(session.kept, 0);
+      } finally {
+        await session.close();
+      }
+    });
+
+    it('refuses a read of a table the session does not hold, by name, and sends nothing', async () => {
+      const { sent, session } = await open(() => assert.fail('nothing is sent'));
+      try {
+        const before = sent.length;
+        // the answer with no step to make its base: refused by name, never sent with a place unfilled
+        await assert.rejects(session.keepAlive({ request: fx.carried }), (e: unknown) => e instanceof Error
+          && e.message === `the statement reads the table ${fx.base.identity}, which this Deephaven session does not`
+            + ' hold: a plan makes each table its statement reads by a step before it');
+        // a step that carries no request, or not the planner's: refused by name
+        await assert.rejects(session.keepAlive({ request: fx.carried, steps: [undefined] }),
+          /the plan's step 1 carries no request: a Deephaven session sends none but a request/);
+        await assert.rejects(session.keepAlive({ request: fx.carried, steps: [{ bytes: 'AA==' }] }),
+          /the plan's step 1 carries a request that is not the planner's/);
+        await assert.rejects(session.warm({ request: fx.carried, steps: [null] }), /the plan's step 1 carries no request/);
+        assert.equal(sent.length, before);
+        assert.deepEqual([session.made, session.kept], [0, 0]);
+      } finally {
+        await session.close();
+      }
+    });
+
+    it('warms a plan: its steps made, its answer neither sent nor read, and read once it is asked', async () => {
+      const order = [fx.base, fx.request];
+      const { sent, session, batches } = await open(() => order.shift()!);
+      try {
+        await session.warm({ request: fx.carried, steps: fx.steps });
+        assert.equal(batches().length, 1);
+        assert.equal(sent.filter((r) => r.method === DO_GET).length, 0);
+        assert.deepEqual([session.made, session.bases, session.reads, session.kept], [1, 1, 0, 1]);
+        // warmed again: held, nothing sent
+        await session.warm({ request: fx.carried, steps: fx.steps });
+        assert.equal(batches().length, 1);
+        // the view asked: its answer alone sent, reading the base warmed
+        const kept = await session.keepAlive({ request: fx.carried, steps: fx.steps });
+        assert.equal(batches().length, 2);
+        assert.equal(kept.sent, fx.request.answers);
+        assert.deepEqual([session.made, session.bases, session.reads, session.remade], [2, 1, 1, 0]);
+        kept.release();
+      } finally {
+        await session.close();
+      }
+    });
   });
 
   it('writes its own messages as Deephaven\'s definitions give them: the bytes it sends', async () => {
