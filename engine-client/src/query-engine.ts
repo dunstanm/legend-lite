@@ -61,7 +61,7 @@ export interface QueryEngine {
   /**
    * A WINDOW of a planned query's result, and the result's size: what a grid of more rows than a page holds asks for
    * (docs/DEEPHAVEN_PLAN_2026_10_22.md V1). An engine that keeps a result where it ran and follows part of it (a
-   * live server's viewport) has it; one without it is asked for the whole result (`execute`).
+   * Deephaven server's viewport) has it; one without it is asked for the whole result (`execute`).
    */
   executeWindow?(plan: Plan, epoch: number, window: ResultWindow, signal?: AbortSignal): Promise<WindowedResult>;
   /**

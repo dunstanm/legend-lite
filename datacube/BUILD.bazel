@@ -3012,6 +3012,80 @@ browser_test(
     },
 )
 
+# DEEPHAVEN FROM THE BROWSER (docs/DEEPHAVEN_PLAN_2026_10_22.md DH21, L3b, 2026-10-23; on `main` from phase 3's
+# unit 1 of docs/designs/2026-12-18-deephaven-landing-phase-3.md): a page served from a site that is not the
+# server's plans each query with //wasm:planner on a Deephaven runtime, sends it with the tab's sender
+# (engine-client/src/deephaven.ts) straight to the pinned Deephaven (@embedded_deephaven, HTTPS), and reads the rows
+# with the tab's live reader (deephaven-live.ts) -- answers worked out by hand from six seeded rows with nulls (ten of
+# them filters the server reads without compiling, DH25), DataCube's eighteen shapes created and answering, a
+# grouping over a ticking table ticking, a raise found in the server's log by its site, and a refusal in the server's
+# own words. In the pinned Chromium, as live_snap_test runs; the server is Java, so every platform Chromium runs on.
+# The page takes Deephaven's JS library from the test server itself, at run time (doors/deephaven-api.ts): the bundle
+# below holds none of it.
+esbuild_bundle(
+    name = "deephaven_page",
+    testonly = True,
+    srcs = [
+        "demo/deephaven/server-log.ts",
+        "test/deephaven/page.ts",
+        "//engine-client:engine_client",
+        "//engine-client:unplanned",
+    ],
+    outs = ["test/deephaven/deephaven.js"],
+    args = [
+        "test/deephaven/page.ts",
+        "--bundle",
+        "--format=esm",
+        "--target=es2022",
+        "--log-level=warning",
+        "--external:./wasm-gc-module-runtime.js",
+        "--outfile=test/deephaven/deephaven.js",
+    ],
+)
+
+# the test's Deephaven (//testing EmbeddedDeephaven): prints its URL and key once it has started, and runs until its
+# stdin closes. No application: the page seeds its six rows through the server's console
+legend_java_binary(
+    name = "deephaven_fixture",
+    testonly = True,
+    data = [
+        "@embedded_deephaven//:deephaven",
+        "@embedded_deephaven//:deephaven/DEEPHAVEN_ROOT",
+    ],
+    jvm_flags = ["-Dembedded.deephaven.root=$(rlocationpath @embedded_deephaven//:deephaven/DEEPHAVEN_ROOT)"],
+    main_class = "com.legend.testing.EmbeddedDeephaven",
+    runtime_deps = ["//testing"],
+)
+
+executable_of(
+    name = "deephaven_fixture_executable",
+    testonly = True,
+    binary = ":deephaven_fixture",
+)
+
+browser_test(
+    name = "deephaven_test",
+    size = "medium",
+    # manual, so a desk's `bazel test //...` starts no server: every pull request runs it in its lane's own job
+    # (//gates:deephaven), beside the corpus
+    tags = ["manual"],
+    data = [
+        "test/deephaven/deephaven.mjs",
+        # the binary for its runfiles (the server's jars and Java), its executable to start it by
+        ":deephaven_fixture",
+        ":deephaven_fixture_executable",
+        ":deephaven_page",
+        ":node_modules/playwright",
+        "//wasm:planner",
+    ],
+    entry_point = "test/deephaven/deephaven.mjs",
+    env = {
+        "DEEPHAVEN_FIXTURE": "$(rlocationpath :deephaven_fixture_executable)",
+        "DEEPHAVEN_PAGE": "$(rlocationpath :deephaven_page)",
+        "PLANNER": "$(rlocationpaths //wasm:planner)",
+    },
+)
+
 # `bazel run //datacube:install_browser [-- --with-deps]`: Playwright's own Chromium, at the version the lock file
 # pins, for a desk that runs the harnesses outside Bazel; no test needs it (every harness is a test on the Chromium
 # Bazel fetches, since L1b). Manual (2026-10-07).

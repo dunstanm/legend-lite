@@ -298,14 +298,15 @@ wins.
 
   **A runtime whose statements are not SQL text keeps the same rule, in one sentence** (Deephaven's table
   operations). The user's ruling of 2026-11-16 ("the one-sentence rule in place of a list of special acts";
-  `docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md` §2, on the Deephaven branch until it lands) read: *every request a runtime
+  `docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md` §2) read: *every request a runtime
   sends is one the plan declares; the runtime chooses only when.* Amended by the user on 2026-12-18 ("Yes write the
   amendment and then implement it": `docs/designs/2026-12-17-deephaven-statement-request.md`, its amendment), it
   reads: *a runtime sends only the plan's statements; its driver sends its protocol's own messages (sign in, keep
   alive, read, release, close), which decide no answer.* A statement is sent as the plan carries it: Deephaven's as its
   request, the bytes the planner wrote, its session's export ids written into the places the plan lists, as a `?` is
   bound. The driver chooses only when -- when a table's lifetime ends (its release), and how the caller takes the rows
-  (fetched once; followed live from the landing's phase 3) -- and its other duties are bookkeeping that decides no
+  (fetched once, or followed live: the result published under a shared name the live reader opens, a message of the
+  driver's own, since the landing's phase 3) -- and its other duties are bookkeeping that decides no
   answer: its session's handles, the tables it holds, waiting for a table another send is making, and the session's
   keep (a cache bound: letting a table go changes when the server works, never what an answer is). It is given no
   planner, encodes no statement, and reads no type to plan with. Code: the planner writes each statement's request

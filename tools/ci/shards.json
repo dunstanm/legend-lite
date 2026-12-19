@@ -1208,6 +1208,7 @@
     "//datacube:verify_page_test",
     "//datacube:verify_remote_test",
     "//datacube:warehouse_session_http_test",
+    "//engine-client:deephaven_engine_test",
     "//engine-client:deephaven_session_test",
     "//engine-client:duckdb_live_test",
     "//site:tools_build_test",
@@ -2036,7 +2037,8 @@
    "//wasm:zone_test"
   ],
   "deephaven": [
-   "//datacube:deephaven_corpus_test"
+   "//datacube:deephaven_corpus_test",
+   "//datacube:deephaven_test"
   ],
   "edge_net": [
    "//compatibility/test-runner:update_edge_cases_test",
@@ -2245,6 +2247,7 @@
   ],
   "ui": [
    "//engine-client:arrow_ipc_test",
+   "//engine-client:deephaven_engine_test",
    "//engine-client:deephaven_ipc_test",
    "//engine-client:deephaven_rows_test",
    "//engine-client:deephaven_session_test",
@@ -2322,6 +2325,7 @@
   "//datacube:run_on_test",
   "//datacube:runtime_connections_test",
   "//datacube:verify_live_desk_test",
+  "//engine-client:deephaven_engine_test",
   "//engine-client:deephaven_ipc_test",
   "//engine-client:deephaven_rows_test",
   "//engine-client:deephaven_session_test",

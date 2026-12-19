@@ -4,8 +4,9 @@
 // listed where a session writes its own numbers: an export's id, four bytes at a fixed place, so filling one moves
 // nothing. This reads the request a plan carries, fills those places and reads the server's answers; it encodes no
 // statement, plans nothing, and never reads a statement's text. What a session sends around its statements (a result's
-// rows read, a table let go) is its protocol's own, written by its driver (deephaven.ts), in no plan. On `main` with
-// unit 4 (#348), the browser's session, of phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md.
+// rows read, a table let go, a result published for the live reader) is its protocol's own, written by its driver
+// (deephaven.ts), in no plan. On `main` with unit 4 (#348), the browser's session, of phase 2 of
+// docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md.
 
 import { deephavenFields } from './deephaven-ipc.ts';
 

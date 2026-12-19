@@ -72,6 +72,13 @@ const COMPUTED_DOORS = new Map([
   ['engine-client/src/doors/warehouse.ts import(runtimeUrl)',
     "TeaVM's runtime for the warehouse's wire binding (vendor/warehouse/, //warehouse:sqlapi_page), loaded by its door:"
       + " the run side takes the loaded binding (2026-11-15, the C5-T fold-in)"],
+  // 2026-12-18, the Deephaven landing's phase 3, unit 1 (the engine and the live reader; on the Deephaven line since
+  // 2026-11-16): one entry up, 2 -> 3. The live reader follows results with Deephaven's own JS library, which the
+  // user's server serves at its own version and no artifact of lite's carries (the user, 2026-12-17: "For the live,
+  // I'm okay to start with 2 for now"); its door loads it, and the run side takes the loaded object.
+  ['engine-client/src/doors/deephaven-api.ts import(url)',
+    "Deephaven's JS library, served by the Deephaven server at its own version (never bundled: DH11), loaded by its"
+      + ' door from the server it reads: the run side takes the loaded library'],
 ]);
 
 /** The planner layers' computed specifiers, by module and door, with the reason each is allowed: the planner's own
