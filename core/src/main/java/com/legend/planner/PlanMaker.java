@@ -1096,9 +1096,9 @@ public final class PlanMaker {
     }
 
     /** A rendered statement as the plan's, on {@code target}, its raise sites planned ({@link #sites}), sent as its
-     *  request where its database reads a binary protocol ({@link BinaryRequests}: one road for every statement a
-     *  dialect renders, PR #347's audit, should-fix 1, 2026-12-19), else as its text. (Its unused {@code style}
-     *  parameter went with the edition's E0c, 2026-11-25.) */
+     *  request where its database reads a binary protocol ({@link BinaryRequests}: one road for every statement
+     *  {@code renderStatement} writes, PR #347's audit, should-fix 1, 2026-12-19), else as its text. (Its unused
+     *  {@code style} parameter went with the edition's E0c, 2026-11-25.) */
     private static ExecutionPlan.Sql sql(RenderedStatement rendered, SqlDialect dialect, ExecutionPlan.Target target,
             @Nullable SqlQuery tree) {
         // the statement stays what the dialect rendered, its raise sites with it; where its database reads a binary

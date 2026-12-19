@@ -94,8 +94,8 @@ A note of what `main` holds with this page, changing nothing decided above.
   `ipcStream`, which lays Arrow Flight's messages out as the stream, is in `deephaven-ipc.ts`: on the branch it was in
   the session's file, which lands with the browser driver (unit 4: `deephaven.ts` reads a result's rows through it).
   A followed table's rows (a live read's) stay on the branch until live reads land.
-- `deephaven-steps.ts` became `deephaven-requests.ts` on the branch (2026-12-18); it lands with the statement's
-  request and the driver.
+- `deephaven-steps.ts` became `deephaven-requests.ts` on the branch (2026-12-18). It landed with the driver, unit 4
+  (#348); the statement's request, unit 2 (#347), landed without it.
 - The pinned test server (`tools/deephaven/deephaven.bzl`), and so its move to 43.1 (decision 2), land with the
   real-server lanes, the phase's last unit (unit 5, #349), with the `deephaven` lane and the stress corpus on a real
   server (`//datacube:deephaven_corpus_test`), as `docs/designs/2026-12-18-deephaven-landing-phase-2.md` has it. The

@@ -131,6 +131,13 @@ export function deephavenAnswer(stream: Uint8Array): Answer {
       const loader = new Loader(sent.data, aligned(body));
       const values = new Vector([loader.dictionary(valueType, id)]);
       loader.done();
+      // Arrow's rule, as for a record batch: the dictionary's array holds the entries its batch declares (PR #346's
+      // audit, nit 2: until then read as its array held them)
+      const declared = Number(sent.data.length);
+      if (values.length !== declared) {
+        throw new Error(`a Deephaven answer's dictionary ${id} declares ${declared} entries,`
+          + ` where its array holds ${values.length}`);
+      }
       // Arrow's rule: a delta is added to the dictionary as it stands, any other batch replaces it
       const held = dictionaries.get(id);
       dictionaries.set(id, sent.isDelta && held !== undefined ? held.concat(values) : values);

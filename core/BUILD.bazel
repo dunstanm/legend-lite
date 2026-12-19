@@ -1398,9 +1398,10 @@ junit_test(
 )
 
 # THE DEEPHAVEN WIRE TABLE AGAINST DEEPHAVEN'S DEFINITIONS (docs/DEEPHAVEN_PLAN_2026_10_22.md DH11): every
-# message, field and enum value the planner writes, and the tests' table of the server's answer to a batch, which a
-# session reads (ProtoRead.SESSION, compiled here with its test), checked against the .proto files in Deephaven 43.1's
-# protocol jar (@deephaven_proto_jar, read as a zip, never on a classpath). Small and fast: it runs with the core tests.
+# message, field and enum value the planner writes, and the tests' table of the messages a session writes and reads
+# itself, the server's answer to a batch and an export's release (ProtoRead.SESSION, compiled here with its test),
+# checked against the .proto files in Deephaven 43.1's protocol jar (@deephaven_proto_jar, read as a zip, never on a
+# classpath). Small and fast: it runs with the core tests.
 junit_test(
     name = "deephaven_messages_test",
     memory_mb = 256,

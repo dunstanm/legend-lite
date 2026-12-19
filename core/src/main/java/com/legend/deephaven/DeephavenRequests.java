@@ -66,6 +66,9 @@ public final class DeephavenRequests {
 
     /** {@code batch}, the dialect's operations for one statement, as the server reads them. */
     public static Statement of(String batch) {
+        // the dialect's own text, each key written once: the shared reader keeps a repeated key's last value, so a key
+        // a dialect wrote twice would be sent as its text does not say (PR #366's audit, nit 5, 2026-12-19: only a
+        // dialect's defect reaches it, and refusing it is the shared reader's change, for every caller)
         Json.Obj request = Json.parseObject(batch);
         if (!request.has("ops") || !java.util.Set.of("ops", "declared").containsAll(request.fields().keySet())) {
             throw new IllegalArgumentException("a Deephaven batch is its operations and the tables they read, not "
@@ -87,7 +90,12 @@ public final class DeephavenRequests {
         Map<Integer, Json.Obj> declared = new LinkedHashMap<>();
         Json.Arr tables = request.getArrOr("declared", null);
         for (Json.Node n : tables == null ? List.<Json.Node>of() : tables.items()) {
-            Json.Obj d = (Json.Obj) n;
+            // a declared table, as each column below, refused by name when it is not an object (PR #366's audit, nit 4,
+            // 2026-12-19: until then a ClassCastException, as an operation was until PR #347's)
+            if (!(n instanceof Json.Obj d)) {
+                throw new IllegalArgumentException("a declared table is its operation, its name and its columns, not "
+                        + Json.toCompact(n));
+            }
             int op = d.getInt("op");
             if (op < 0 || op >= ops.size() || declared.put(op, d) != null) {
                 throw new IllegalArgumentException("a Deephaven batch declares the table of operation " + op
@@ -131,7 +139,10 @@ public final class DeephavenRequests {
         }
         List<Column> columns = new ArrayList<>();
         for (Json.Node n : d.getArr("columns").items()) {
-            Json.Obj c = (Json.Obj) n;
+            if (!(n instanceof Json.Obj c)) {
+                throw new IllegalArgumentException("a declared column is its name, its column, its type and its"
+                        + " declared type, not " + Json.toCompact(n));
+            }
             if (!java.util.Set.of("name", "column", "type", "declared").equals(c.fields().keySet())) {
                 throw new IllegalArgumentException("a declared column is its name, its column, its type and its"
                         + " declared type, not " + c.fields().keySet());
