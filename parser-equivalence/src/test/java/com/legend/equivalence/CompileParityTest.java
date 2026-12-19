@@ -66,7 +66,9 @@ final class CompileParityTest {
     private static final int TURNED_AWAY = 64;
 
     /** Models lite answers with a 5xx or a throw. Down-only. */
-    private static final int CRASHES = 5;
+    // 5 -> 3 (2026-12-19): an association of another number of properties than two is a compile error in
+    // legend-engine's words (testFaultyAssociation's two models), no longer an IllegalStateException of the door
+    private static final int CRASHES = 3;
 
     /** Rows that are a difference the user ruled, each naming its register row. A row more is a ruling more. */
     private static final int RULED = 3;

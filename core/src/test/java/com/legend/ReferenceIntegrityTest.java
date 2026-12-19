@@ -125,6 +125,15 @@ class ReferenceIntegrityTest {
     }
 
     @Test
+    void anAssociationOfAnotherNumberOfPropertiesThanTwoIsRefused() {
+        // the engine's words (AssociationCompilerExtension, its first pass); until 2026-12-19 an IllegalStateException
+        // of the model's door, which left legend-engine's routes as a 500 (compile parity's two crash rows)
+        refused("Association a::One\n{\n  x: String[1];\n}\n", "Expected 2 properties for an association 'a::One'");
+        refused("Association a::Three\n{\n  x: String[1];\n  y: String[1];\n  z: String[1];\n}\n",
+                "Expected 2 properties for an association 'a::Three'");
+    }
+
+    @Test
     void aSupertypesArgumentsAreItsParametersWhereWritten() {
         // legend-pure counts a supertype's arguments where they are written (lite's dialect); the engine's grammar
         // drops them and its compiler resolves a supertype by its path alone, so a bare generic supertype -- the

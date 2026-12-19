@@ -78,6 +78,11 @@
 # connection description (executionplan.Connection, ConnectionSpecification, AuthenticationSpec, DatabaseType; the planner
 # copies the model's, planner/ConnectionPlans) -- `execution_plan` and `exec` no longer reach `model` (exec opens a session
 # from the plan's copy alone; the model depends on no plan, invariant 6j).
+# 2026-12-19 (PR #384, the crash fixes after compile parity; no plan item: a fix): `model` reaches `error` -- the door
+# that reads an association refuses one of another number of properties than two as a compile error in the one
+# catalog's words (FromProtocol: a ModelException of CompileKind.ASSOCIATION_PROPERTIES), where it threw an
+# IllegalStateException that legend-engine's routes answered as a 500. ArchitectureTest.modelIsPureData has allowed
+# the edge all along ("model depends only on protocol/values/error and the JDK"); `error` reaches `base` alone.
 spi	
 cache	base
 values	base
@@ -86,7 +91,7 @@ diagnostics	base
 lexer	base
 sql	base
 protocol	base json values
-model	base protocol
+model	base error protocol
 parser	base error lexer protocol spi values
 door	base model parser protocol
 builtin	base door error model parser protocol

@@ -111,6 +111,30 @@ public final class KnowledgeLayer {
         return out;
     }
 
+    /** The class a hierarchy walk climbs to from a class that declares {@code supertype}, or null where there is
+     *  none to climb to: a head that names no class, and {@code Any}, the top every class has whether it writes it
+     *  or not ({@code Class A extends Any} is {@code Class A}) and no class of a model, so nothing a loud walk can
+     *  ask the index for. EVERY loud climb of this layer takes its step here: the three that walk names
+     *  ({@link #ancestorsBelow}, {@link #lineage}, {@link #resolutionOrder}) and the three that look a member up
+     *  ({@link #propertyType}, {@link #propertyDef}, {@link #derivedInline}). 2026-12-19: each asked the index for
+     *  Any, and a mapped class that wrote it failed the walk. */
+    private static @com.legend.base.Nullable String above(TypeExpression supertype) {
+        String fqn = TypeExpression.rawClassName(supertype);
+        return fqn == null || com.legend.compiler.element.type.PlatformTypes.ANY.equals(fqn) ? null : fqn;
+    }
+
+    /** {@link #superClassFqns} as a hierarchy walk climbs them ({@link #above}). */
+    private static List<String> superClassesBelowAny(ClassDefinition cd) {
+        List<String> out = new ArrayList<>(cd.superClasses().size());
+        for (TypeExpression sup : cd.superClasses()) {
+            String fqn = above(sup);
+            if (fqn != null) {
+                out.add(fqn);
+            }
+        }
+        return out;
+    }
+
     /** Whether {@code child} is {@code parent} or a (transitive) declared
      * subclass of it. An unknown class is nobody's subtype (the miss is
      * the answer: metamodel and protocol class names are not user
@@ -162,9 +186,9 @@ public final class KnowledgeLayer {
             if (cur.equals(cls)) {
                 // the starting class may be a name the index does not know
                 // (a metamodel probe): it contributes itself and nothing above
-                hierarchyClass(cur).ifPresent(cd -> work.addAll(superClassFqns(cd)));
+                hierarchyClass(cur).ifPresent(cd -> work.addAll(superClassesBelowAny(cd)));
             } else {
-                work.addAll(superClassFqns(superClass(cur)));
+                work.addAll(superClassesBelowAny(superClass(cur)));
             }
         }
         return out;
@@ -226,7 +250,7 @@ public final class KnowledgeLayer {
             }
             ClassDefinition cd = superClass(cur);
             out.add(cd);
-            work.addAll(superClassFqns(cd));
+            work.addAll(superClassesBelowAny(cd));
         }
         return out;
     }
@@ -252,7 +276,7 @@ public final class KnowledgeLayer {
             return List.of(cd);
         }
         List<ClassDefinition> supers = new ArrayList<>();
-        for (String sup : superClassFqns(cd)) {
+        for (String sup : superClassesBelowAny(cd)) {
             supers.add(superClass(sup));
         }
         List<java.util.ArrayDeque<ClassDefinition>> lists = new ArrayList<>();
@@ -348,7 +372,7 @@ public final class KnowledgeLayer {
         }
         java.util.Set<String> climbed = climbing(cd, visited);
         for (TypeExpression supType : cd.superClasses()) {
-            String sup = TypeExpression.rawClassName(supType);   // superClassFqns, read in place
+            String sup = above(supType);   // superClassesBelowAny, read in place
             if (sup == null) {
                 continue;
             }
@@ -397,7 +421,7 @@ public final class KnowledgeLayer {
         }
         java.util.Set<String> climbed = climbing(cd, visited);
         for (TypeExpression supType : cd.superClasses()) {
-            String sup = TypeExpression.rawClassName(supType);   // superClassFqns, read in place
+            String sup = above(supType);   // superClassesBelowAny, read in place
             if (sup == null) {
                 continue;
             }
@@ -443,7 +467,7 @@ public final class KnowledgeLayer {
         }
         java.util.Set<String> climbed = climbing(cd, visited);
         for (TypeExpression supType : cd.superClasses()) {
-            String sup = TypeExpression.rawClassName(supType);   // superClassFqns, read in place
+            String sup = above(supType);   // superClassesBelowAny, read in place
             if (sup == null) {
                 continue;
             }
