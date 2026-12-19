@@ -1,9 +1,12 @@
 # Deephaven's landing, phase 3: DataCube on Deephaven, cut from the branch onto `main` in units (2026-12-18)
 
-**Signed off:** not yet. What the user has said that this page rests on: of the landing plan
-(`docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`, whose phase 3 this page is), 2026-12-17: "Agree on everything let's do
-it"; of live reads, the same day: "For the live, I'm okay to start with 2 for now" (Deephaven's own JS library, with
-the follow-up of the plan's section 5 at the end). The decisions it still needs are listed under "Before the user".
+**Signed off:** the user, 2026-12-19: "3 - land yes, proof okay" (asked whether this phase lands as the two pull
+requests below, and whether its proof may be the tests this page names, with Run on pressed in a real page arriving with
+phase 4, which lands with it: the user, 2026-12-18, "Land together yes"). What the user has said that this page rests
+on: of the landing plan (`docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`, whose phase 3 this page is), 2026-12-17: "Agree on
+everything let's do it"; of live reads, the same day: "For the live, I'm okay to start with 2 for now" (Deephaven's own
+JS library, with the follow-up of the plan's section 5 at the end). Each question under "Before the user" carries its
+answer.
 
 ## The problem
 
@@ -84,22 +87,27 @@ grid's base kept once on the server (phase 5: a grid reads its base inline).
 
 ## Before the user
 
-1. **This page.** Is cutting phase 3 into these two units, in this order, the way to land it?
+1. **This page.** Is cutting phase 3 into these two units, in this order, the way to land it? **Answered**, the user,
+   2026-12-19: "3 - land yes".
 2. **The real-server tests that start the old risk demo wait for phase 4.** The cube, board, flat, walkthrough and
    record tests and three benches start the old risk demo's server script (the plan's section 6a, item 2). Recommended
    there: they move onto the market demo's tables in phase 4, and the risk demo is dropped then. So they are not in
-   this phase; its real-server proof is the two tests above.
+   this phase; its real-server proof is the two tests above. **Answered:** they move in phase 5 instead, which builds
+   what they test: phase 4's design, signed by the user on 2026-12-19 ("1-4 yes"), with phase 5's two moves no test
+   had yet (a change on the server through the market feed, and a market of 100,000 rows); the risk demo is deleted
+   only once every one of its tests passes on the market's tables (the same answer).
 3. **"Run on pressed in a real page" moves to phase 4.** The plan's table gives it as phase 3's proof, but the page
    that presses it on a Deephaven server (the desk test) starts its server through the Kafka door and the loader,
    which are phase 4's (the plan's section 6a, item 3). In this phase Run on's Deephaven choice is proven by
-   DataCube's own tests and by the desk's screens answering on the server. Recommended: yes.
+   DataCube's own tests and by the desk's screens answering on the server. Recommended: yes. **Answered**, the user,
+   2026-12-19: "proof okay".
 4. **A grid's rows through the Deephaven grids' code, on a real server, are proven by no test of this phase as the
    line has them.** Found while porting unit 1 (2026-12-18): on the line, every real-server test that runs a grid
    through `deephaven-grids.ts` starts the risk demo or the desk's loader (questions 2 and 3: phase 4); the corpus
    test's two halves send plans with the session. Unit 1 closes the engine's part of the gap with three checks of its
    own. Recommended: unit 2 adds one real-server check of a grid on a Deephaven runtime to the same test (a grid's
    host routed by its connection, its view followed), written new, so the routing is not on `main` unproven until
-   phase 4.
+   phase 4. **Answered**, the user, 2026-12-19: "proof okay".
 
 ## Tier and landing
 
