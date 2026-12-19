@@ -175,13 +175,17 @@ fixing". On 2026-12-18 the lakehouse (#341) took four rounds, the last two over 
 `ema` (#337) failed its second round on what the fix of its first round's finding left behind (lite's names yielding
 to a class as well as to a function, #352).
 
-## Amended (2026-12-19): a stacked PR is audited on its own commits
+## Amended (2026-12-19): a stacked PR is audited on its own commits, and on its whole diff before it lands
 
 **Signed off:** the user, 2026-12-19: "5 stacked yes", of the proposal to review stacked pull requests at the same
-time, each reviewer reading only its own commits.
+time, each reviewer reading only its own commits; then, after four audits of this amendment's first form failed, "7
+okay keep the parallel reviews small and tight and not crazy effort level", of the form below as it was put to them:
+"keep the parallel reviews, and add one review of each stacked pull request's whole change just before it lands, sized
+to what changed below it (a quick one when nothing did). There's nothing to track, so nothing to get wrong." Its
+downside, as put: "one extra review per stacked pull request. That's six for phases 3 and 4, most of them quick."
 
-The proposal, as it was put to them: "Today a pull request built on another unmerged one can't be reviewed until the
-one below merges. So phase 2's five units go through review one after another. With this change, each unit's review
+The proposal, as it was first put to them: "Today a pull request built on another unmerged one can't be reviewed until
+the one below merges. So phase 2's five units go through review one after another. With this change, each unit's review
 reads only its own commits, and all run at once." Its downsides, as put: "it changes the review rules. A reviewer may
 miss a problem that only shows when two units combine, and if a lower unit changes, the units above need their merge
 re-reviewed."
@@ -189,34 +193,28 @@ re-reviewed."
 **A stacked PR.** A PR whose branch holds commits of other open PRs (the PRs below it, one or several) is audited at
 once, on its own commits alone: those that neither `main` nor any PR below holds,
 `git rev-list --reverse <head> --not origin/main <the head of each open PR below>`, each read as the brief says a
-re-audit's are. The commits of a PR below are that PR's audit's, never this one's. Its first audit reads them beside
-each PR below at the head of it the audited commit holds, `git merge-base <audited commit> <that PR's head>`, and its
-report names each: the code this PR's commits were read beside. Its re-audits read the commits since the last one, as
-any PR's do, and name no head. The tier is still the highest of the PR's paths (section 4), and the record line is the
-same.
+re-audit's are, at an effort proportional to them: small and tight. The commits of a PR below are that PR's audit's,
+never this one's. Its re-audits read the commits since the last one, as any PR's do. The tier is still the highest of
+the PR's paths (section 4), and the record line is the same.
 
-**When it lands.** A stacked PR lands only on `main` (a PR based on a branch below is retargeted to `main` first), once
-every PR below it has landed or closed, and after a merge of `main` made since, so that its CI and its audits see the
-tree that lands. If each PR below landed at the head the first audit's report names, or at a later one that adds only
-what carries an audit (clean merges of `main`, Markdown outside the rules), and none rewrote its branch (a force push)
-after that head, its audits have read every commit it brings beside what it lands with, and the last one stands (a merge
-of `main` that resolved a conflict is re-audited, as any is). Otherwise (a PR below landed at another head, after a fix
-round or a merge that resolved a conflict, whether this PR merged it in or not; rewrote its branch; closed without
-landing; or was not below this PR then), this PR is audited once more on its whole diff against `main`,
-`git diff origin/main...<head>`, which is by then its own change alone, a closed PR's commits included: a first audit's
-read, at an effort proportional to what changed below it (a closed PR's commits count whole). Only that read lets a
-stacked PR land after a change below it; which commits changed below
-(`git rev-list --reverse <named head>..<landed head> --not <main before it landed>`, this flow landing a PR by a merge
-commit whose first parent is `main` before it) only says where to look first.
+**Before it lands.** A stacked PR lands only on `main` (a PR based on a branch below is retargeted to `main` first),
+once every PR below it has landed or closed, and after a merge of `main` made since, so that its CI and its audits see
+the tree that lands. Then it is audited once more, on its whole diff against `main`, `git diff origin/main...<head>`,
+which is by then its own change alone, a closed PR's commits included: a first audit's read, at an effort sized to what
+changed below it since its first audit (a quick one, low, when nothing did; a closed PR's commits count whole). Its
+landing stands on that audit, so nothing is kept of which head of a PR below an earlier audit read beside.
 
 **At landing the gate holds none of this.** `tools/ci/audit_gate.py` judges the commits since the audited one, and once
-a PR below has landed its commits are `main`'s, so a clean merge of `main` that brings them carries the last audit.
-Whether each PR below landed at the head the first audit's report names is on the author and the merging agent, as the
-auditor's model is, and the `independent audit` status does not show it.
+a PR below has landed its commits are `main`'s, so a clean merge of `main` that brings them carries the last audit. The
+audit of the whole diff before landing is on the author and the merging agent, and the `independent audit` status does
+not show which audit passed.
 
 **Why.** On 2026-12-19 phase 2 of the Deephaven landing was five PRs
-(`docs/designs/2026-12-18-deephaven-landing-phase-2.md`), four of them built on another's unmerged branch: units 2
-and 3 on unit 1, unit 4 on units 2 and 3, unit 5 on unit 4. Audited one after another, each waiting for the one below
-to land, the phase would take five audit cycles end to end; read at once, each on its own commits, one or two. Each
-PR's CI runs every lane over the tree it holds, and over the tree that lands once it merges `main` after the PRs
-below it land.
+(`docs/designs/2026-12-18-deephaven-landing-phase-2.md`), four of them built on another's unmerged branch: units 2 and 3
+on unit 1, unit 4 on units 2 and 3, unit 5 on unit 4. Audited one after another, each waiting for the one below to land,
+the phase would take five audit cycles end to end; read at once, each on its own commits, one or two. Each PR's CI runs
+every lane over the tree it holds, and over the tree that lands once it merges `main` after the PRs below it land. The
+first form of this amendment kept, for each stacked PR, the head of each PR below that its first audit read beside, and
+asked for the whole diff only when one of them changed; its four audits failed on that bookkeeping (a fix or a merge
+below that the record missed could land unread). The whole diff before landing reads all of it, at the cost of a quick
+audit when nothing changed.

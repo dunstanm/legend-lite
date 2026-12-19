@@ -314,14 +314,13 @@ with the user's words: [the ruling](docs/decisions/dev-loop-and-landing-2026-12-
    `docs/decisions/`, `docs/designs/`, `docs/register/` or a file `AGENTS.md` links) or are clean merges of `main`
    (the gate checks this); anything else after it (code, a workflow, a build file, a merge that resolved a conflict)
    is re-audited, that diff alone. **A PR stacked on other open PRs** is audited at once, on its own commits alone
-   (those neither `main` nor a PR below holds), its first report naming, for each PR below, the head they were read
-   beside; it lands only on `main`, after the PRs below it and a merge of `main` since, and if a PR below changed after
-   that first audit, or closed unlanded, it is audited once more, on its whole diff, before it lands (the user,
-   2026-12-19). **Before a third round, stop patching** (the user, 2026-12-18): a third round usually means the fixes
-   were patches and the real problem is still there. Step back, think about the architecture and the design, find the
-   root cause and fix that; the third round reads that fix, and it does not wait for the user. An audit's record line is
-   posted on the PR. In full: [the merge flow, amended 2026-12-11, 2026-12-18 and
-   2026-12-19](docs/decisions/merge-flow-2026-12-10.md).
+   (those neither `main` nor a PR below holds), small and tight; it lands only on `main`, after the PRs below it and a
+   merge of `main` since, and is then audited once more, on its whole diff, sized to what changed below it since its
+   first audit (a quick one when nothing did) (the user, 2026-12-19). **Before a third round, stop patching** (the user,
+   2026-12-18): a third round usually means the fixes were patches and the real problem is still there. Step back, think
+   about the architecture and the design, find the root cause and fix that; the third round reads that fix, and it does
+   not wait for the user. An audit's record line is posted on the PR. In full: [the merge flow, amended 2026-12-11,
+   2026-12-18 and 2026-12-19](docs/decisions/merge-flow-2026-12-10.md).
 6. **Bring to the user,** unmerged, every test whose answer moves (what a program or query is expected to answer
    changes, or a test is deleted or skipped; not a red test turning green, a pin going down or a revert PR) and every
    new difference from legend-engine, with its register row.
@@ -347,11 +346,10 @@ text: [pushing to main](docs/decisions/pushing-to-main.md).
 - **An agent merges its own PR when:** `gates green` holds through the merge queue; an independent audit at the PR's
   tier passed for the head commit, or for an earlier one with only Markdown commits outside the rules or clean merges of
   `main` after it (its record line on the PR); its design is signed off, or the auditor confirmed it needs none; and no
-  escalation is open. A stacked PR also needs every PR below it landed or closed, `main` merged since, and then, if a PR
-  below changed after its first audit or closed unlanded, a passing audit of its whole diff (step 5): the
-  `independent audit` status shows none of this. Someone else's PR needs the same and the user's approving review of its
-  head; agents never approve a PR. A landing of more than one change always goes through a PR; its CI is Linux, and the
-  nightly checks the other platforms.
+  escalation is open. A stacked PR also needs every PR below it landed or closed, `main` merged since, and then a
+  passing audit of its whole diff (step 5): the `independent audit` status does not show which audit passed. Someone
+  else's PR needs the same and the user's approving review of its head; agents never approve a PR. A landing of more
+  than one change always goes through a PR; its CI is Linux, and the nightly checks the other platforms.
 - **Until the user's switches** (the merge flow's section 6: a checks ruleset nobody bypasses, today's ruleset kept
   for the approval), every merge bypasses the ruleset: the merging agent checks the conditions by hand, reading the
   first as `gates green` on the PR's head (it reports on every PR: in about a minute for one that only adds or edits
