@@ -57,6 +57,12 @@ public interface ModelContext extends StoreLookups {
         return java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>(u));
     }
 
+    /** Whether {@code fqn}, a name of {@link #resolutionUniverse()}, is a FUNCTION (this context's or the
+     * platform's): the name's kind, answered from the symbol table with nothing compiled. A query's name resolution
+     * asks it of a name its scope found where lite has a function of its own by that name
+     * ({@code NameResolver.decide}). */
+    boolean isFunction(String fqn);
+
     /**
      * The raw parsed class declaration (stereotypes, tagged values) —
      * {@link TypedClass} deliberately drops annotations, but the store
@@ -310,6 +316,26 @@ public interface ModelContext extends StoreLookups {
      * eager-G compileAll mode enumerates over this. */
     default java.util.Set<String> functionFqns() {
         return java.util.Set.of();
+    }
+
+    /** The functions the model itself declares or lifts (its functions, derived properties, constraints, service
+     *  queries, views), expanding no mapping: a legacy mapping's generated functions are left out, whatever has been
+     *  expanded. The compile check types these, and a mapping's functions written in the user's Pure
+     *  ({@code MappingExpansion#check}). */
+    default java.util.Set<String> declaredFunctionFqns() {
+        return functionFqns();
+    }
+
+    /** This context's index, read by the compile check for each mapping's record, whose functions written in the
+     *  user's Pure it types and never indexes ({@code MappingExpansion#check}); empty for a context with none. */
+    default java.util.Optional<com.legend.compiler.ModelBuilder> index() {
+        return java.util.Optional.empty();
+    }
+
+    /** {@code f}'s signature typed in this context, {@code f} never indexed: the compile check's pieces, whose bodies
+     *  it then types (the normalizer on demand, step 2). */
+    default TypedFunction signatureOf(com.legend.model.Function f) {
+        throw new UnsupportedOperationException("no signatures typed in this context: " + f.qualifiedName());
     }
 
     /** The function FQNs a program can name: every user function but those phase E lifts, whose names carry the

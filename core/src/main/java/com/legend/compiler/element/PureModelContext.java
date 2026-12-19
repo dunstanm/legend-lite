@@ -204,6 +204,8 @@ public final class PureModelContext implements ModelContext {
         // the mappings whose expansion waits for the first lookup that needs it (the normalizer on demand,
         // docs/designs/2026-12-16-normalizer-on-demand.md): the index runs each at most once
         index.addExpansions(normalized.expansions());
+        // and every mapping's, run or waiting, for the compile route to read the functions it types from
+        index.addRecords(normalized.records());
         // the pre-Door-1 mapping surfaces ride as an ANALYSIS archive
         // (static lineage #44) — F+ compilation never reads them
         normalized.legacySurfaces().values()
@@ -364,6 +366,12 @@ public final class PureModelContext implements ModelContext {
     }
 
     @Override
+    public boolean isFunction(String fqn) {
+        return com.legend.compiler.NameResolver.platformUniverse().isFunction(fqn)
+                || !model.findFunction(fqn).isEmpty();
+    }
+
+    @Override
     public java.util.Set<String> elementFqns() {
         java.util.Set<String> out = new java.util.HashSet<>();
         model.classes().forEach(e -> out.add(e.qualifiedName()));
@@ -509,7 +517,7 @@ public final class PureModelContext implements ModelContext {
 
     /** The mappings this model has expanded so far, in the order it did (the normalizer on demand,
      *  docs/designs/2026-12-16-normalizer-on-demand.md: typing a query expands none, planning one expands the mappings
-     *  it reads, the compile check of every body expands them all). */
+     *  it reads, the compile check of every body expands none since the amendment of 2026-12-18). */
     public java.util.Set<String> expandedMappings() {
         return model.expandedMappings();
     }
@@ -912,6 +920,34 @@ public final class PureModelContext implements ModelContext {
         java.util.Set<String> out = new java.util.HashSet<>();
         model.functions().forEach(f -> out.add(f.qualifiedName()));
         return out;
+    }
+
+    @Override
+    public java.util.Set<String> declaredFunctionFqns() {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        model.functionsSoFar().forEach(f -> {
+            com.legend.model.FunctionDefinition.Synthesized s =
+                    f instanceof com.legend.model.FunctionDefinition fd ? fd.synthesizedFrom() : null;
+            // a legacy mapping's functions are its expansion's (written at a lookup that needs them), never the
+            // model's; a clean-sheet mapping's are the user's own Pure, lifted into the model where it is normalized
+            boolean expansions = s != null
+                    && (s.hat() == com.legend.model.SynthHat.CLASS || s.hat() == com.legend.model.SynthHat.ASSOC)
+                    && model.expandsOnDemand(s.ownerFqn());
+            if (!expansions) {
+                out.add(f.qualifiedName());
+            }
+        });
+        return out;
+    }
+
+    @Override
+    public java.util.Optional<ModelBuilder> index() {
+        return java.util.Optional.of(model);
+    }
+
+    @Override
+    public TypedFunction signatureOf(com.legend.model.Function f) {
+        return functions.compile(f);
     }
 
     @Override

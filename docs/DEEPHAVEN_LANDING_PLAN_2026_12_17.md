@@ -69,6 +69,10 @@ must plan the identical step).
      proof that the branch's generator, run over `main`'s sources with the desk's own additions switched off, writes
      `main`'s files byte for byte (run 2026-12-17: 23 of 23 files, with three switches, the record's last section).
      Until then every package lands green against `main`'s corpus unchanged.
+   - **Amended 2026-12-19, by the corpus unit's review (PR #343):** the pull request changes one shipped file,
+     `datacube/src/stress-markets.ts`, and, through the trading model, the released site's markets project, both of
+     which the corpus's own store requires. The user, asked whether both may change there: "7 yes accept". Its order
+     ("alone, last but one") is §6b's "7 - yes".
 4. **The reader.**
    - **Ordinary reads are lite's own**, over Deephaven's Apache 2.0 protocol only, in every runtime.
    - **Live reads use Deephaven's own JS library for now**, loaded at run time from the server the user brings, never
@@ -154,7 +158,7 @@ is settled where it says, and the ones marked "to the user" are not decided here
 
 The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger/UNSURE.md`.
 
-## 6b. Progress (2026-12-18)
+## 6b. Progress (2026-12-18, 2026-12-19)
 
 - **Phase 0 is done.** The branch is merged with `main`, its real-server lanes run in CI, the ledger assigns every
   file, and the three designs are written. The user, 2026-12-17: the reader's and the statement's signed ("1 okay",
@@ -216,6 +220,14 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   four of the same `substring` cause); "6 - fix" (a user's own function named as one of lite's invented names, `ema`
   among them and ten more on `main` already, can be taken by lite's: fixed first, in its own small pull request with
   its design, then ema lands).
+- **The user, 2026-12-19, of the corpus unit's review** (PR #343, its record
+  `docs/records/deephaven-corpus-2026-12-17/README.md`, "Before the user"): "6 okay" (asked whether `TF_TapeEma`, one
+  of the 26 new trader services, may land failing on H2, where lite's `ema` has no spelling by design: a third new
+  failing service, beside the two of "7 - yes"); "7 yes accept" (asked whether the pull request may change
+  `datacube/src/stress-markets.ts` and the released site's markets project, which ruling 3 said it would not: §4,
+  amended); "3,4,5 yes", one answer to a list of five, whose third item asked to record the seven services
+  legend-engine fails, each as a bug of legend-engine under the stress plan's rule 3, F95 new with a reproduction (its
+  fourth and fifth were PR #362's). The corpus landed the same day (`main` e62790bbcb), its second review passing.
 - **The lakehouse's review rounds.** A third round (the merge flow sends one to the user) was put to the user with
   the snapshot's question ("The rules also send a third review round to you, and this pull request needs one short
   one to record your answers."). It ran on the commits that record the answers and failed on one record: the row
@@ -228,14 +240,42 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   (`datacube/test/chart-echarts.test.ts`, `datacube/test/stress-markets.test.ts`) as its pull request describes
   them. Where the follow-up of §5a waits is still the user's to say; until it is built a snapshot into an appended
   table deletes the rows of the snapshot before it.
+- **The user, 2026-12-18, of the snapshot's follow-up:** "Snapshot follow up yes" (asked: "Snapshot history becomes a
+  follow-up right after phase 1 lands"). It waits for phase 1's last unit, the market demo (#345).
 - **The user, 2026-12-18, of the plan's new fields for Deephaven:** asked for each field set beside how a SQL
   database or MongoDB does the same thing, and for a clean-sheet design ("setup should not be in every plan, session
   stuff should not be on every plan"; then "Yes on clean sheet plan/fields"). Phase 2's statement unit (PR #347) and
   the units above it wait on that.
-- **Still before the user:** where the follow-up of §5a waits; phase 2's and phase 3's questions (their designs).
-  The two CodeQL alerts at `query/src/ui/dom.ts` are closed (PR #340, merged 2026-12-18: the builder appends by
-  `ParentNode.append`).
-- **Not started:** phase 2's packages on `main` (the statement's request is built on the branch), phases 3 to 5.
+- **The user, 2026-12-18, of phase 2's design:** "8 - yes", with its six questions answered
+  (`docs/designs/2026-12-18-deephaven-landing-phase-2.md`, its sign-off line). Its five units are draft pull requests:
+  the connection type and the dialect (#344); the statement's request (#347) and lite's own reader (#346), each on #344
+  alone; the browser's session (#348), on both; and the real-server lanes (#349), on #348.
+- **ema landed, 2026-12-19** (PR #337, `main` 4c73bb6a75), in four review rounds. The first two found refusals that
+  were internal errors and the name fix carried inside it, which landed first on its own (#352, then #361). Before
+  the third, the root cause was fixed: the reducer loop read ema's arguments by their kind, not their place, so each
+  is now checked by its place. The third found the rule written out by hand in five places, one leaving out the cast
+  the code keeps: the design now writes it once. The fourth passed; its should-fix (an `if` as the alpha) and three
+  nits are a follow-up pull request. Found on `main` by those reviews, each its own fix: a query's parameter in a
+  reducer's or a window function's constant place was dropped without a word (`joinStrings($s)` joined with nothing;
+  PR #362), and a reducer inside an addition was an internal error (`$y->sum() + 1`; PR #363).
+- **Still before the user** (2026-12-19): the designs of phases 3 to 5 and of querying data products; whether a
+  corpus service that calls a function of lite's own, which legend-engine does not have, may skip legend-engine's
+  check, reported NOT RUN (the stress plan's rule 3 as amended 2026-12-19; today `TF_TapeEma` alone, on `main` since
+  PR #343); whether lite sees a function with no package as Pure does, recording legend-engine's difference as a
+  register row; a simpler rule for reviewing stacked pull requests (#365); how #362 lands (lists of several counts or
+  sums refused by name on every database until a design computes them, refused only where a database computes a list
+  in a sub-query, or held). Answered 2026-12-19: a reducer's flag given by a query's parameter is to be refused by name
+  ("okay refuse"), in PR #362, still open. The two CodeQL alerts at `query/src/ui/dom.ts` are closed (PR #340, merged
+  2026-12-18: the builder appends by `ParentNode.append`).
+- **The user, 2026-12-19, of the market demo** (asked whether it may land with the 2,467 bytes, gzipped, that it adds
+  to what the grid page fetches at every start, under a budget of their own of 3,000 bytes, `DESK_OFFER_BUDGET` in
+  `datacube/test/bundle-budget.test.ts`): "Yes accept market demo".
+- **Landed 2026-12-19:** phase 2, its five units (#344, #347, #346, #348, #349) with their follow-ups (#366, #367,
+  and #369: the corpus test makes its cases itself, since the build step that made them ran a second build of core,
+  one the product job does not make); phase 1's corpus (#343, its records #368); and phase 1's market demo (#345), its
+  last unit: phase 1 is on `main`. The snapshot's follow-up (§5a) is next.
+- **Not yet on `main`:** phases 3 to 5, each built on draft pull requests, and querying data products (its design is
+  draft PR #355; built after phase 1).
 
 ## 7. Where the work comes back to the user
 

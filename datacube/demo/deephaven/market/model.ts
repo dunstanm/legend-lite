@@ -18,6 +18,14 @@ export const DESK_MODEL = (corpus: string, desk: string, environments: string): 
 /** The desk's data space (environments.pure). */
 export const DESK_SPACE = 'market::TradingDesk';
 
+/** The project the desk's three files are, a version the site releases (demo/releases/index.json, its trading model the
+ *  markets project's copy): every screen's saved query belongs to it (screens.ts `marketSource`), and the desk reads its
+ *  model from the model home by it (desk.ts). */
+export const MARKET_PROJECT = { groupId: 'org.finos.legend.lite.demo', artifactId: 'trader-screens', versionId: 'local' } as const;
+
+/** The desk among Open…'s Examples (`#example=trading-desk`). */
+export const DESK_ID = 'trading-desk';
+
 /** An execution context of the desk's data space: its name, and the runtime it runs on. */
 export interface DeskContext {
   readonly name: string;

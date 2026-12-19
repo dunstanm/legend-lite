@@ -310,7 +310,8 @@ public final class Deephaven extends AnsiSqlRenderer {
         // each scalar by name, no default (main's merge, 2026-12-10: SystemErrorShapeGuardrailTest's default-literal
         // count): a primitive column's sentinel, an object column's typed null, and the rest refused
         return switch (s) {
-            // a whole number is a long on Deephaven, whatever its store's width (D14, ruled 2026-12-11)
+            // a whole number is a long on Deephaven, whatever its store's width (the register's row
+            // deephaven-null-is-a-value, the user, 2026-12-11)
             case INTEGER, BIGINT -> "NULL_LONG";
             case DOUBLE -> "NULL_DOUBLE";
             case BOOLEAN -> "NULL_BOOLEAN";
@@ -1191,15 +1192,16 @@ public final class Deephaven extends AnsiSqlRenderer {
         }
         String text = (t.length() == 16 ? t + ":00" : t) + "Z";
         // Deephaven's instants are nanoseconds in a long, which end in 2262: a later one (an open record's end,
-        // 9999-12-31) is its latest (D15, ruled 2026-12-11: "put it in as latest date DeepHaven supports")
+        // 9999-12-31) is its latest (the register's row deephaven-instant-range, the user, 2026-12-11: "put it in as
+        // latest date DeepHaven supports")
         return java.time.Instant.parse(text).isAfter(LATEST_INSTANT) ? LATEST_INSTANT_TEXT : text;
     }
 
-    /** Deephaven's latest instant, 2262-04-11T23:47:15.999999999Z (D15): its instants are nanoseconds in a long, and it
+    /** Deephaven's latest instant, 2262-04-11T23:47:15.999999999Z: its instants are nanoseconds in a long, and it
      *  converts no instant of the second 9223372036, the long's last (measured on 42.7, 2026-12-11: "Numeric overflow
-     *  detected during conversion of 9223372036 to nanoseconds"). Reading it back as 9999-12-31 is the reader's, a
-     *  later unit of the landing (docs/designs/2026-12-18-deephaven-landing-phase-2.md, unit 3); the register's row is
-     *  deephaven-instant-range. */
+     *  detected during conversion of 9223372036 to nanoseconds"). No read turns it back to 9999-12-31: a reader shows
+     *  the instant Deephaven holds (the user, 2026-12-18: "I think I prefer to show the real value not fake it", and of
+     *  a live read: "Show real date yes"). The register's row is deephaven-instant-range. */
     static final java.time.Instant LATEST_INSTANT = java.time.Instant.ofEpochSecond(9_223_372_035L, 999_999_999);
 
     static final String LATEST_INSTANT_TEXT = "2262-04-11T23:47:15.999999999Z";
@@ -1232,7 +1234,8 @@ public final class Deephaven extends AnsiSqlRenderer {
                 : writer.expr(e, 0);
     }
 
-    /** A date literal's midnight in UTC as an instant's text, Deephaven's latest past its range (D15). */
+    /** A date literal's midnight in UTC as an instant's text, Deephaven's latest past its range (the register's row
+     *  deephaven-instant-range). */
     private static String midnight(SqlExpr.DateLit d) {
         return isoInstant(d.iso() + "T00:00:00");
     }
@@ -1674,7 +1677,7 @@ public final class Deephaven extends AnsiSqlRenderer {
      *  which is never reached. */
     private SqlWriter raise(SqlWriter writer, SqlExpr.Call c, SqlType.Scalar s) {
         String[] around = switch (s) {
-            case INTEGER -> new String[] {"parseLong(", ")"};   // a long (D14)
+            case INTEGER -> new String[] {"parseLong(", ")"};   // a long (the register's row deephaven-null-is-a-value)
             case BIGINT -> new String[] {"parseLong(", ")"};
             case DOUBLE -> new String[] {"((double) parseLong(", "))"};
             case BOOLEAN -> new String[] {"(parseLong(", ") == 0L)"};
@@ -1725,7 +1728,9 @@ public final class Deephaven extends AnsiSqlRenderer {
         String primitive = switch (target) {
             case DOUBLE -> "double";
             case BIGINT -> "long";
-            default -> throw new DialectCapability("a cast to " + target + " (from " + c.value().type()
+            // each other scalar by name, no default (invariant 3): a date, a date-time and a text returned above
+            case BOOLEAN, INTEGER, HUGEINT, VARCHAR, DATE, TIMESTAMP, TIMESTAMPTZ, TIME, JSON, TEMPORAL_TEXT,
+                    DECIMAL_TEXT -> throw new DialectCapability("a cast to " + target + " (from " + c.value().type()
                     + ") reached Deephaven: no shape yet");
         };
         if (target == SqlType.Scalar.DOUBLE && c.value().type() instanceof TypeFact.Typed from
@@ -1919,6 +1924,15 @@ public final class Deephaven extends AnsiSqlRenderer {
                 + " write step's (docs/DEEPHAVEN_PLAN_2026_10_22.md §6), not built yet");
     }
 
+    /** {@inheritDoc} Refused by name: a Deephaven server reads each statement's table operations as its request, and
+     *  a script is one text of several (PR #347's audit, should-fix 1, 2026-12-19: a test's effect reached the plan
+     *  record's defect). */
+    @Override
+    public String script(java.util.List<String> statements) {
+        throw new DialectCapability("a script of statements reached Deephaven: its server reads table operations as a"
+                + " request, not text");
+    }
+
     @Override
     protected String jsonKindName(com.legend.sql.JsonKind kind) {
         throw new DialectCapability("a JSON kind reached Deephaven, which holds no JSON");
@@ -1934,7 +1948,8 @@ public final class Deephaven extends AnsiSqlRenderer {
     protected String scalarTypeName(SqlType.Scalar s) {
         return switch (s) {
             case BOOLEAN -> "Boolean";
-            case INTEGER, BIGINT -> "long";   // a whole number is a long on Deephaven (D14, ruled 2026-12-11)
+            // a whole number is a long on Deephaven (the register's row deephaven-null-is-a-value)
+            case INTEGER, BIGINT -> "long";
             case DOUBLE -> "double";
             case VARCHAR -> "String";
             case DATE -> "java.time.LocalDate";
