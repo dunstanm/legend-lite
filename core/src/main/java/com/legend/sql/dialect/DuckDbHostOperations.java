@@ -257,7 +257,7 @@ final class DuckDbHostOperations implements HostOperations {
      *  values as text, the batch the table's largest plus one, the open batch id -- and, with a delete indicator, a
      *  last row it marks removing its key instead (lite's digest: register: batch-milestoned-digest). A whole set's
      *  second statement removes every key the source does not hold as a version: the insert first, so the batch is
-     *  the table's next and never starts again at 1. */
+     *  the table's next while it holds a row (an empty whole set empties the table, and its next landing is batch 1). */
     private static List<String> upsert(HostOperation.Upsert u) {
         String table = name(u.target());
         String latest = "(SELECT *, row_number() OVER (PARTITION BY " + String.join(", ", u.key().stream()
