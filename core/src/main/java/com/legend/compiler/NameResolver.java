@@ -178,16 +178,12 @@ public final class NameResolver {
     }
 
     /** {@link #resolve(ParsedModel, java.util.Map)} with {@code alsoKnown}
-     * FQNs in the universe — the BOOT LAYER's elements, which a graph's own
+     * FQNs in the universe — the BOOT LAYER's elements (and a library's), which a graph's own
      * elements reference by import exactly like each other's (they are not
-     * in the graph's parsed elements: they are prepared once per process). */
-    public static ParsedModel resolveAlongside(ParsedModel parsed, Set<String> alsoKnown,
-            java.util.@com.legend.base.Nullable Map<String, String> wallSink) {
-        return resolveAlongside(parsed, NameUniverse.of(alsoKnown), wallSink);
-    }
-
-    /** {@link #resolveAlongside(ParsedModel, Set, java.util.Map)} with the also-known names already a universe
-     *  (the boot layer's and a library's, indexed once). */
+     * in the graph's parsed elements: they are prepared once per process). The universe says which of its names are
+     * functions ({@link NameUniverse#isFunction}: a name lite invented yields to a function in a bare call's scope,
+     * docs/designs/2026-12-18-lite-names-yield.md); the overload that took a plain set of names is gone (PR #352's
+     * second audit, S1: it could not say, so such a call was refused). */
     public static ParsedModel resolveAlongside(ParsedModel parsed, NameUniverse alsoKnown,
             java.util.@com.legend.base.Nullable Map<String, String> wallSink) {
         com.legend.base.RunScope.planning("resolve a model's names (phase D)");
@@ -555,19 +551,14 @@ public final class NameResolver {
      * candidate universe READY — the model context's memoized union of its
      * element names and the platform's ({@code ModelContext.resolutionUniverse}),
      * or the normalizer's, built once per model — so a query pays no
-     * per-query set build (leg 6e). {@code universe} must be immutable. An
-     * unresolved bare name passes through and fails loudly in Phase G.
+     * per-query set build (leg 6e). {@code universe} must be immutable, and says which of its names are functions
+     * ({@code NameUniverse.of(ctx.resolutionUniverse(), ctx::isFunction)}: a name lite invented yields to a function
+     * in a bare call's scope; the overload over a plain set of names, which could not say, is gone: PR #352's second
+     * audit, S1). An unresolved bare name passes through and fails loudly in Phase G.
      * (The overload that took the model's FQNs and built platform ∪ model per
      * call was 13-15% of the DuckDB corpus lane, called per statement from the
      * normalizer — deleted 2026-09-26, step 3 homework.)
      */
-    public static ValueSpecification resolveQueryIn(ValueSpecification query,
-            ImportScope imports, Set<String> universe) {
-        return resolveQueryIn(query, imports, NameUniverse.of(universe));
-    }
-
-    /** {@link #resolveQueryIn(ValueSpecification, ImportScope, Set)} over a universe already indexed (the
-     *  normalizer's: the model's names and the platform's, once per model). */
     public static ValueSpecification resolveQueryIn(ValueSpecification query,
             ImportScope imports, NameUniverse universe) {
         com.legend.base.RunScope.planning("resolve a model's names (phase D)");
@@ -2327,12 +2318,8 @@ public final class NameResolver {
         }
 
         /** Prelude-aware scope — the {@code resolve(ParsedModel)} and
-         * query entries (the old withPrelude wiring, as a fallback tier). */
-        public static Scope preludeOf(ImportScope imports, Set<String> knownFqns) {
-            return preludeOf(imports, NameUniverse.of(knownFqns));
-        }
-
-        /** {@link #preludeOf(ImportScope, Set)} over a universe already made. */
+         * query entries (the old withPrelude wiring, as a fallback tier) — over a universe that says which of its
+         * names are functions (the overload over a plain set of names is gone: PR #352's second audit, S1). */
         public static Scope preludeOf(ImportScope imports, NameUniverse knownFqns) {
             return new Scope(imports, knownFqns, Set.of(), null, true, NameUniverse.EMPTY);
         }
