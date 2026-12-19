@@ -35,18 +35,20 @@ export function planOf(answer: string): DeephavenPlan {
 }
 
 /** The licence's warning, printed by every install (phase 4's design, question 1: the user, 2026-12-19, "put huge
- *  warnings in anywhere that defines input tables"): the loader makes the deployment's tables, each an input table,
- *  on the person's own server. The loader's top and its log say the same
- *  (core/src/main/deephaven/legend-loader.groovy), and docs/USING_DEEPHAVEN.md says more. */
+ *  warnings in anywhere that defines input tables"): the loader makes the deployment's tables on the person's own
+ *  server, source tables whose schemas the deployment's model defines, which the licence counts as input tables. The
+ *  loader's top and its log say the same (core/src/main/deephaven/legend-loader.groovy), and docs/USING_DEEPHAVEN.md
+ *  says more. */
 export function licenceNotice(deployment: string): string {
   return [
     '='.repeat(100),
     'WARNING -- DEEPHAVEN IS NOT APACHE 2.0. The Deephaven server is under the Deephaven Community License.',
     'As lite reads its section 4, a firm may run the server for its own use, but may not let a third party',
-    "define the schemas of the server's tables. This install has the server make the tables of deployment",
-    `${deployment} as its model defines them. Deploy only models your own firm defines, or get a commercial`,
-    'licence from Deephaven first. Lite checks none of this. Read the licence itself, which comes with the',
-    "server: this is lite's reading, not legal advice. More in docs/USING_DEEPHAVEN.md.",
+    "define the schemas of the server's input tables, which the licence says include source tables. This",
+    `install has the server make the tables of deployment ${deployment}: source tables whose schemas its`,
+    'model defines. Deploy only models your own firm defines, or get a commercial licence from Deephaven',
+    "first. Lite checks none of this. Read the licence itself, which comes with the server: this is lite's",
+    'reading, not legal advice. More in docs/USING_DEEPHAVEN.md.',
     '='.repeat(100),
   ].join('\n');
 }

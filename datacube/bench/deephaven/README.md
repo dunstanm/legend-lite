@@ -1,10 +1,10 @@
 # Deephaven: how fast a change, and a new view, reach the page
 
-> On `main` since 2026-12-18 (phase 4's fourth unit of `docs/designs/2026-12-18-deephaven-landing-phase-4.md`): the tick
-> and tree benchmarks, by hand, on phase 2's one test server (`:deephaven_fixture`, the benchmark's world its
-> application). The first-rows benchmark runs on the old risk demo's server script and moves with phase 5 (the design's
-> question 2); its section below is its record from the Deephaven branch (`claude/deephaven-3-browser`). Every result
-> here was measured on that branch, on Deephaven 42.7.
+> On `main` from phase 4's fourth unit (`docs/designs/2026-12-18-deephaven-landing-phase-4.md`): the tick and tree
+> benchmarks, by hand, on phase 2's one test server (`:deephaven_fixture`, the benchmark's world its application). The
+> first-rows benchmark runs on the old risk demo's server script and moves with phase 5 (the design's question 2); its
+> section below is its record from the Deephaven branch (`claude/deephaven-3-browser`). Every result here was measured
+> on that branch, on Deephaven 42.7.
 
 Three benchmarks, all manual: the tick benchmark (a change on the server to the page seeing it), the first-rows
 benchmark (a result the grid has not shown before, to its first rows in the page), and the tree benchmark (DataCube's
@@ -84,6 +84,7 @@ What it says:
 
 ## First rows: a new view
 
+On the Deephaven line only, until phase 5 moves it (see the note at the top):
 `bazel test //datacube:deephaven_first_bench --test_output=streamed` (manual; `--test_env=BENCH_TRIALS=20`,
 `--test_env=BENCH_CYCLES=100,20`). Over the risk demo's world (`demo/deephaven/risk.groovy`: 400 positions joined to
 books, instruments, ticking prices and fx, valued), each trial plans two new queries -- new by a literal no other trial

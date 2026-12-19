@@ -69,7 +69,7 @@ independent audit; all of them merge with phase 3's two, after phases 1 and 2.
    `deephaven_feed_test` (3), `deephaven_held_test`. With them, the licence's warnings (question 1's answer): at the
    loader's top and in the server's log each time it makes tables, printed by the install, and at the top of a page
    for the people who bring a server, `docs/USING_DEEPHAVEN.md`.
-4. **The desk on a real server.** The desk lane (`deephaven_desk_test`, 37 checks), its own job in the `deephaven`
+4. **The desk on a real server.** The desk lane (`deephaven_desk_test`, 36 checks), its own job in the `deephaven`
    lane so the run's wall time does not grow (541 s in the line's one CI round); the hand tool
    `//datacube:deephaven_desk`, fixed (on the line it throws on every run: two names its edit of 2026-11-15 left
    undeclared); the tick and tree benches, by hand.
@@ -80,12 +80,13 @@ independent audit; all of them merge with phase 3's two, after phases 1 and 2.
   never a query's own rows (`Deephaven.deliver` and `csvLoad` refuse them by name, on the line too). The phase 2
   design's record "refused by name until phase 4" says more than the line does: running a test's rows on Deephaven
   is the Java Deephaven runtime's step (`docs/DEPLOYMENT_DESIGN_2026_11_14.md` §15.7, item 2), after this plan.
-- **Input tables.** Their DDL landed with phase 2 (DH15); writing rows into them is not built on the line. Phase 4
-  adds only what question 1 decides: the licence's warnings.
+- **Deephaven's own input tables**, those phase 2's DDL writes (DH15): writing rows into them is not built on the
+  line, and phase 4 makes none. The licence's warnings (question 1) are about the tables the loader makes.
 - **The old risk demo's tests** (cube, board, flat, walkthrough, record, and three benches) drive pages built on the
-  shared base (`datacube/src/server-base.ts`, phase 5), and on the line its checks fail (cube 16 of 22, board 19 of
-  23) because the base is phase 5's build. They move with phase 5, whose proof they are ("Cube 22/22, board 23/23"),
-  onto the market demo's tables, and the risk demo is dropped then: question 2.
+  shared base (`datacube/src/server-base.ts`, phase 5), and on the line its checks fail (cube 16 of 22, board 20 of 23,
+  last run 2026-12-11: `docs/records/deephaven-handoff-2026-12-17.md` on the line) because the base is phase 5's build.
+  They move with phase 5, whose proof they are ("Cube 22/22, board 23/23"), onto the market demo's tables, and the risk
+  demo is deleted only once they all pass there: question 2.
 
 ## Before the user
 
@@ -97,15 +98,17 @@ independent audit; all of them merge with phase 3's two, after phases 1 and 2.
    licence (each user brings their own server), lite cannot tell whose model a project holds, so (a) would only be a
    box the deploying firm ticks, and a setting upstream does not have. Either way, Deephaven is asked in writing
    whether a program that calls a server's API, copying none of its code, is a derivative work (counsel's question).
-   **Answered** (b), the user, 2026-12-19: "Yes for license say so in documents, and put huge warnings in anywhere
-   that defines input tables?"; then "1-4 yes" to where. No user defines an input table: lite makes every table it
-   creates on Deephaven one (DH15, phase 2), and nothing writes rows into them. Lite defines tables on a user's server
-   in one place, the loader, so the warnings stand where it does: at the loader's top and in the server's log each
-   time it makes tables, printed by the install, and at the top of `docs/USING_DEEPHAVEN.md`, the page for the people
-   who bring a server. Not as the model is typed: lite's compiler has errors and no warnings, and a channel for them
-   would be a design of its own. Not in lite's own server's log either, as first proposed: lite's server plans no
-   deployment to Deephaven (the planner's `deephaven` request does, in the page and in the libraries, and the install
-   sends its plan), so the install's notice stands at that moment.
+   **Answered** (b), the user, 2026-12-19: "Yes for license say so in documents, and put huge warnings in anywhere that
+   defines input tables?"; then "1-4 yes" to where. The licence's input tables include "source tables, or other input
+   objects": every table lite's loader makes on a user's server is one, filled from a topic or a delivered file, its
+   schema the deployment's model's (not the input tables of phase 2's DDL, DH15, which nothing makes yet: this page
+   first said they were, and unit 3's first audit corrected it, 2026-12-19). Lite defines tables on a user's server in
+   one place, the loader, so the warnings stand where it does: at the loader's top and in the server's log each time it
+   makes tables, printed by the install, and at the top of `docs/USING_DEEPHAVEN.md`, the page for the people who bring
+   a server. Not as the model is typed: lite's compiler has errors and no warnings, and a channel for them would be a
+   design of its own. Not in lite's own server's log either, as first proposed: lite's server plans no deployment to
+   Deephaven (the planner's `deephaven` request does, in the page and in the libraries, and the install sends its plan),
+   so the install's notice stands at that moment (the user, 2026-12-19, answered: "License warning that's fine").
 2. **The old risk demo's tests move with phase 5**, not phase 4 (phase 3's question 2 recommended phase 4): they test
    the shared base, which phase 5 builds. Recommended: yes. **Answered**, the user, 2026-12-19: "1-4 yes", with phase
    5's design taking the two moves no test had (a change on the server through the market's feed, and a market of
