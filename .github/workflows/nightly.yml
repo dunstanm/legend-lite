@@ -1,13 +1,14 @@
 # THE NIGHTLY (the CI clean sheet, 2026-12-07; rebuilt simple, 2026-12-09: docs/records/ci-clean-sheet-2026-12-07/
 # NIGHTLY-SIMPLE.md, the design of record). Twice a day on main, 12 hours apart, each platform's suite runs afresh
-# (tools/ci/platform_suites.bzl: every lane on Linux x86-64; the others all but the heavy and browser lanes) -- each
-# test step builds from the cache first, then runs its tests with no cached result and uploads them
+# (tools/ci/platform_suites.bzl: every lane on Linux x86-64; the others all but the heavy, browser and Deephaven
+# lanes) -- each test step builds from the cache first, then runs its tests with no cached result and uploads them
 # (.bazelrc's test:nightly), so the PRs that follow find them in the cache -- with Linux x86's extra lanes (the
 # measurements and the scale tests, which PRs run only by the label run-heavy) and the cloud databases. Since 2026-12-10
 # the PR lanes hold the heavy correctness tests (CI where Bazel judges, PR 5), which Linux x86's map runs with every
 # other lane; since 2026-12-11 macOS's, Windows' and Linux arm64's maps run the lanes of //gates:lanes_every_platform,
-# every lane but those and the browser harnesses' (tools/ci/platform_suites.bzl; the user: "Yes keep heavy to Linux for
-# now"). PRS NEVER READ THE NIGHT: the cache is the one link between them.
+# every lane but those, the browser harnesses' and, since 2026-12-18, the Deephaven server's (tools/ci/
+# platform_suites.bzl; the user: "Yes keep heavy to Linux for now"). PRS NEVER READ THE NIGHT: the cache is the one
+# link between them.
 #
 # BAZEL JUDGES (CI where Bazel judges, 2026-12-10: docs/records/ci-bazel-judges-2026-12-10/PLAN.md): every test job is
 # Bazel's exit code. The known reds are not in any of them: gates/BUILD.bazel's known-red suites run in the two

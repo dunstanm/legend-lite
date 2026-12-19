@@ -107,6 +107,11 @@ public enum CompileKind implements ErrorCode {
      *  (legend-engine's, as {@link #JOIN_NO_TABLE}). */
     JOIN_UNDIRECTED_SELF("The system can only find one table in the join. Please use the '{target}' notation in order "
             + "to define a directed self join.", Raised.COMPILING),
+    /** A database's filter whose condition is a bare column or literal, not a condition: the filter, its database
+     *  (lite's words; legend-pure's parser and legend-engine's compiler both refuse one, each its own way: the
+     *  normalizer on demand, the design's amendment of 2026-12-18). */
+    FILTER_NOT_A_CONDITION("The filter '%1$s' of the database '%2$s' is not a condition: a filter compares, tests "
+            + "for null or calls a function", Raised.COMPILING),
     /** A database condition's schema the database and its includes do not declare: the schema, the database's name
      *  (legend-pure's DatabaseProcessor.findTableForAlias, checked before the table; the BE audit 3's S1, 2026-11-21:
      *  until then the table's sentence). */

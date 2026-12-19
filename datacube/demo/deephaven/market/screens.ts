@@ -4,9 +4,9 @@
 // tab) per view of the desk -- written by DataCube's own writers (writeCube, writePageOf), as the example pages are
 // (src/examples/). Every grid's source is a saved query over the one trading model's classes (the stress corpus's),
 // read through stress::AllMapping on an environment of the desk's data space; the database computes every value,
-// ticking. Since 2026-10-25 they are the trading desk's tabs (DESK, below: one page, a tab a screen), which DataCube's
-// app opens first under Open…'s Examples (desk.ts); the host of their own (traders.ts), which opened each as a page,
-// went 2026-10-26.
+// ticking. Since 2026-10-25 they are the trading desk's tabs (deskPage, below: one page, a tab a screen), which
+// DataCube's app lists first under Open…'s Examples (desk.ts: this module a chunk of its own, fetched when the desk is
+// opened); the host of their own (traders.ts), which opened each as a page, went 2026-10-26.
 
 import { element } from '../../../../pure-protocol/src/index.ts';
 import { CHART_VERSION, DEFAULT_OPTIONS, candleMeasures, type ChartOptions, type ChartSpec } from '../../../src/chart-spec.ts';
@@ -19,7 +19,7 @@ import {
 } from '../../../src/page-document.ts';
 import type { ColumnSpec, CubeSnapshot, FilterNode } from '../../../src/snapshot.ts';
 import { TreeState } from '../../../src/tree.ts';
-import { DESK_SPACE } from './model.ts';
+import { DESK_SPACE, MARKET_PROJECT } from './model.ts';
 
 /** A source's columns as the compiler types them: the host's planner, asked. */
 export type SourceTypes = (text: string) => Promise<readonly ColumnSpec[]>;
@@ -27,16 +27,6 @@ export type SourceTypes = (text: string) => Promise<readonly ColumnSpec[]>;
 /** The values of a query's first column, as the market has them now: what a page starts on -- a screen's first symbol,
  *  a watchlist's names -- each a default a person changes on the page. */
 export type MarketValues = (text: string) => Promise<readonly string[]>;
-
-export interface TraderPage {
-  readonly id: string;
-  /** Shown in the host's menu. */
-  readonly label: string;
-  /** What it shows. */
-  readonly about: string;
-  /** The page, written: its sources typed by `types`, what it starts on asked of the market by `values`. */
-  build(types: SourceTypes, values: MarketValues): Promise<PageDocument>;
-}
 
 /** The first of a query's values: a page's starting name. */
 async function firstOf(values: MarketValues, text: string): Promise<string> {
@@ -79,10 +69,6 @@ export const NEWS = 'market::screens::news()';
 export const WATCHLIST_START = 'market::screens::largestNames(5)';
 
 // ---------------------------------------------------------------- writing a page
-
-/** The project every screen's saved query belongs to: the one trading model, the desk's own and its environments
- *  (desk.ts). */
-export const MARKET_PROJECT = { groupId: 'org.finos.legend.lite.demo', artifactId: 'trader-screens', versionId: 'local' } as const;
 
 /** The source as a saved page writes it down: the query it is, its text, over the desk's data space (on the context the
  *  page runs on: src/run-on.ts, the data space's default until one is written), a saved query of the demo's own project
@@ -1050,7 +1036,8 @@ async function cryptoParts(types: SourceTypes): Promise<Parts> {
  * THE TRADING DESK (the user, 2026-10-25: "a real saved page just like charts in real datacube that opens like 8-10
  * tabs all with different realistic trading screens"): one page, ten tabs, each a screen of a trading floor -- the
  * market, a stock, the news, the order flow, crypto, the execution blotter, TCA, P&L and risk, options, FX -- every grid
- * a saved query over the one trading model, run on the market's Deephaven, ticking.
+ * a saved query over the one trading model, run on the data space's context the page names (environments.pure: the
+ * tab's DuckDB), ticking.
  */
 async function deskParts(types: SourceTypes, values: MarketValues): Promise<Parts> {
   const [map, ticker, news, flow, crypto, blotter, tca, pnl, options, fx] = await Promise.all([
@@ -1099,13 +1086,6 @@ async function deskParts(types: SourceTypes, values: MarketValues): Promise<Part
   };
 }
 
-/** The trading desk, as the app's Open… lists it (host.ts: first under Examples). */
-export const DESK: TraderPage = {
-  id: 'trading-desk',
-  label: 'Trading desk: ten screens, live on Deephaven',
-  about: 'A trading floor on one page, a tab a screen, every figure computed by the market\'s Deephaven and ticking: '
-    + 'the market map and movers; a stock from the open, its candles, quote, prints and news; a news terminal; the order '
-    + 'flow -- bought against sold, blocks, venues; a crypto desk on Coinbase\'s feed; the execution blotter; TCA and '
-    + 'markouts; P&L against limits; the options chain and its risk; FX rates, crosses and RFQs.',
-  build: pageOf(deskParts),
-};
+/** The trading desk's page, written: its sources typed by `types`, what it starts on asked of the market by `values`.
+ *  Open…'s Examples list it first, in desk.ts's words for the context it is written on. */
+export const deskPage: (types: SourceTypes, values: MarketValues) => Promise<PageDocument> = pageOf(deskParts);
