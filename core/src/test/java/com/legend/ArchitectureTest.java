@@ -1198,7 +1198,7 @@ final class ArchitectureTest {
             "planner.IngestPlanner$Plans#land()", "planner.Boundary",
             "planner.IngestPlanner$Plans#make()", "planner.Boundary",
             // the deployment program's `deephaven` door on the boundary (claude/deephaven-3-browser, registered there
-            // 2026-11-15, docs/DEPLOYMENT_DESIGN_2026_11_14.md; on main 2026-12-18, phase 4 of
+            // 2026-11-15, docs/DEPLOYMENT_DESIGN_2026_11_14.md; on main from phase 4 of
             // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, docs/designs/2026-12-18-deephaven-landing-phase-4.md unit 1):
             // its plan, validate, holds (the check on connect) and topics
             "planner.DeploymentPlanner#deephaven(com.legend.compiler.element.ModelContext, java.lang.String)",

@@ -608,6 +608,7 @@ meta::pure::functions::lang::letFunction	<T|m>(left:meta::pure::metamodel::type:
 meta::pure::functions::lang::match	<T,P|m,n,o>(var:meta::pure::metamodel::type::Any[*], functions:meta::pure::metamodel::function::Function<{meta::pure::metamodel::type::Nil[n],P[o]->T[m]}>[1..*], with:P[o]):T[m]	MATCH__ANY_MANY__FUNCTION_1_MANY__P_o	CORE_FN	CoreFn.MATCH	
 meta::pure::functions::lang::match	<T|m,n>(var:meta::pure::metamodel::type::Any[*], functions:meta::pure::metamodel::function::Function<{meta::pure::metamodel::type::Nil[n]->T[m]}>[1..*]):T[m]	MATCH__ANY_MANY__FUNCTION_1_MANY	CORE_FN	CoreFn.MATCH	
 meta::pure::functions::lang::mutateAdd	<T>(obj:T[1], property:meta::pure::metamodel::type::String[1], value:meta::pure::metamodel::type::Any[*]):T[1]	MUTATE_ADD__T_1__STRING_1__ANY_MANY	WALL	Pure.WALLED_NATIVES	
+meta::pure::functions::lang::orElse	<T>(maybe:T[0..1], dflt:T[1]):T[1]	OR_ELSE__T_0_1__T_1	SCALAR_RULE	Scalars.RULES	Scalars
 meta::pure::functions::lang::subType	<T|m>(source:meta::pure::metamodel::type::Any[m], object:T[1]):T[m]	SUB_TYPE__ANY_m__T_1	FAMILY	NativeFn.SubtypeForm	
 meta::pure::functions::lang::toMultiplicity	<T|z>(source:T[*], object:meta::pure::metamodel::type::Any[z]):T[z]	TO_MULTIPLICITY__T_MANY__ANY_Z	WALL	Pure.WALLED_NATIVES	
 meta::pure::functions::lang::whenSubType	<T>(source:meta::pure::metamodel::type::Any[*], object:T[1]):T[*]	WHEN_SUB_TYPE__ANY_MANY__T_1	FAMILY	NativeFn.SubtypeForm	

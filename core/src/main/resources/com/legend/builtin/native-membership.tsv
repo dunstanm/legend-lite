@@ -422,6 +422,7 @@ LET_FUNCTION__STRING_1__T_m	meta::pure::functions::lang::letFunction	meta::pure:
 MATCH__ANY_MANY__FUNCTION_1_MANY__P_o	meta::pure::functions::lang::match	meta::pure::functions::lang::match(meta::pure::metamodel::type::Any[*],meta::pure::metamodel::function::Function<{meta::pure::metamodel::type::Nil[n],P[o]->T[m]}>[1..*],P[o])
 MATCH__ANY_MANY__FUNCTION_1_MANY	meta::pure::functions::lang::match	meta::pure::functions::lang::match(meta::pure::metamodel::type::Any[*],meta::pure::metamodel::function::Function<{meta::pure::metamodel::type::Nil[n]->T[m]}>[1..*])
 MUTATE_ADD__T_1__STRING_1__ANY_MANY	meta::pure::functions::lang::mutateAdd	meta::pure::functions::lang::mutateAdd(T[1],meta::pure::metamodel::type::String[1],meta::pure::metamodel::type::Any[*])
+OR_ELSE__T_0_1__T_1	meta::pure::functions::lang::orElse	meta::pure::functions::lang::orElse(T[0..1],T[1])
 SUB_TYPE__ANY_m__T_1	meta::pure::functions::lang::subType	meta::pure::functions::lang::subType(meta::pure::metamodel::type::Any[m],T[1])
 TO_MULTIPLICITY__T_MANY__ANY_Z	meta::pure::functions::lang::toMultiplicity	meta::pure::functions::lang::toMultiplicity(T[*],meta::pure::metamodel::type::Any[z])
 WHEN_SUB_TYPE__ANY_MANY__T_1	meta::pure::functions::lang::whenSubType	meta::pure::functions::lang::whenSubType(meta::pure::metamodel::type::Any[*],T[1])
