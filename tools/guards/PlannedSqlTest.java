@@ -286,6 +286,12 @@ class PlannedSqlTest {
             // 2026-12-18, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md; on claude/deephaven-3-browser since 2026-11-14, D5 --
             // projects are the model home's released versions, whose index model-home.ts reads)
             Map.entry("depot-client/src/model-home.ts", List.of("fetch(url.href")),
+            // 2026-12-18 (phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the browser's session; measured on
+            // claude/deephaven-3-browser 2026-11-14): the Deephaven session's transport -- its sign-in and each
+            // gRPC-web call: a plan's statement, sent as its request, and its protocol's own messages, which decide no
+            // answer (a table's release, a read of rows: docs/designs/2026-12-17-deephaven-statement-request.md,
+            // amended 2026-12-18), the server's API and no SQL
+            Map.entry("engine-client/src/deephaven.ts", List.of("fetch(input")),
             Map.entry("datacube/src/services/python-host.ts", List.of("fetch(`${link.baseUrl}${path}`", "fetch(`${link.baseUrl}/${at}&version=${version}${as}`", "fetch(`${link.baseUrl}/${path}`", "fetch(`${link.baseUrl}/${path}`", "fetch(`${link.baseUrl}/plan-and-run.json`", "fetch(`${link.baseUrl}/version.json?${query}`", "fetch(input")),
             Map.entry("datacube/src/ui/timeseries-view.ts", List.of("fetch(", "fetch(", "fetch(", "fetch(")),
             Map.entry("depot-client/src/client.ts", List.of("fetch(`${this.#api}${path}`")),

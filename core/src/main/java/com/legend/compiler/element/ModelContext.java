@@ -318,6 +318,26 @@ public interface ModelContext extends StoreLookups {
         return java.util.Set.of();
     }
 
+    /** The functions the model itself declares or lifts (its functions, derived properties, constraints, service
+     *  queries, views), expanding no mapping: a legacy mapping's generated functions are left out, whatever has been
+     *  expanded. The compile check types these, and a mapping's functions written in the user's Pure
+     *  ({@code MappingExpansion#check}). */
+    default java.util.Set<String> declaredFunctionFqns() {
+        return functionFqns();
+    }
+
+    /** This context's index, read by the compile check for each mapping's record, whose functions written in the
+     *  user's Pure it types and never indexes ({@code MappingExpansion#check}); empty for a context with none. */
+    default java.util.Optional<com.legend.compiler.ModelBuilder> index() {
+        return java.util.Optional.empty();
+    }
+
+    /** {@code f}'s signature typed in this context, {@code f} never indexed: the compile check's pieces, whose bodies
+     *  it then types (the normalizer on demand, step 2). */
+    default TypedFunction signatureOf(com.legend.model.Function f) {
+        throw new UnsupportedOperationException("no signatures typed in this context: " + f.qualifiedName());
+    }
+
     /** The function FQNs a program can name: every user function but those phase E lifts, whose names carry the
      *  reserved {@code $} sigil (a mapping's realizing functions, a lifted body site's) -- what a package lists to a
      *  TypeScript island's words ({@code TsIslands}). Expands no mapping (the normalizer on demand,

@@ -1,0 +1,163 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.deephaven;
+
+import com.legend.json.Json;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * A DEEPHAVEN STATEMENT AS THE SERVER READS IT (docs/designs/2026-12-17-deephaven-statement-request.md, signed
+ * 2026-12-17, amended 2026-12-18; the Deephaven branch's run-side design of 2026-11-16, §4): the planner's side of the
+ * Deephaven road. The
+ * dialect writes a query's table operations as their JSON form ({@code DeephavenBatch}), which stays the statement's
+ * text; this writes them as the bytes the server reads -- the protocol's binary form, by the one message table
+ * ({@link DeephavenMessages}) -- with the places listed where a session writes the numbers only it knows: the id each
+ * exported table is held under, a four-byte number in a five-byte ticket ({@link DeephavenWire#exportTicket}), so
+ * filling one changes no length the encoder wrote. A session fills those places, sends the bytes as they are, checks
+ * the answer against the declared tables (DH16) and reads the rows: it encodes no statement and plans nothing.
+ *
+ * <p>{@link #of} writes a statement's {@link Statement}, a record of this package that the planner copies into the
+ * plan's own ({@code planner.BinaryRequests}; this package reaches no plan type, the WebAssembly planner carries it):
+ * its {@code BatchTableRequest}; each table it exports, in order, the last its result, with the place its id is
+ * written, the operation it is and, for a store's table read, that table as its store declares it (the check of
+ * DH16); how many operations it holds, each answered once; and its identity, SHA-256 of the bytes with every id place
+ * zeroed: the name a session holds the made table by. What a session sends around its statements (letting an export
+ * go, the ticket that reads one, publishing one) is its driver's own and in no plan (the design's amendment,
+ * 2026-12-18): the tab's driver writes them.
+ * (On the Deephaven branch until 2026-12-18 this was {@code DeephavenSteps}: it wrote a statement's request and the
+ * session's, and the dialect's JSON beside them, as one JSON document that was the statement's text -- a second plan
+ * inside the plan, which did not land.)
+ * Its first reader is the browser tab's session (engine-client/src/deephaven.ts, deephaven-requests.ts: the landing's
+ * phase 2, docs/designs/2026-12-18-deephaven-landing-phase-2.md, unit 4), which fills, sends and checks a statement's
+ * request; its driver writes the session's own messages (a result's rows read, a table let go), and nothing publishes
+ * until the live reader lands (phase 3).
+ */
+public final class DeephavenRequests {
+
+    private DeephavenRequests() {
+    }
+
+    /** A statement as the server reads it. */
+    public record Statement(byte[] bytes, List<Export> exports, int operations, String identity) {
+    }
+
+    /** One table a statement exports: the place of its id, its operation, and the store's table it reads, if one. */
+    public record Export(int at, int op, @com.legend.base.Nullable Table declared) {
+    }
+
+    /** A store's table as its store declares it. */
+    public record Table(String table, List<Column> columns) {
+    }
+
+    /** A declared column: its name in the made table, its name on the server, the Java type the server must hold it as
+     *  and the type its store declares. */
+    public record Column(String name, String column, String type, String declared) {
+    }
+
+    /** The high byte of every placeholder id: an id place is the only five-byte run {@code e, k, 0, 0, PLACEHOLDER}. */
+    private static final int PLACEHOLDER = 0x6c;
+
+    /** {@code batch}, the dialect's operations for one statement, as the server reads them. */
+    public static Statement of(String batch) {
+        Json.Obj request = Json.parseObject(batch);
+        if (!request.has("ops") || !java.util.Set.of("ops", "declared").containsAll(request.fields().keySet())) {
+            throw new IllegalArgumentException("a Deephaven batch is its operations and the tables they read, not "
+                    + request.fields().keySet());
+        }
+        List<Json.Obj> ops = new ArrayList<>();
+        for (Json.Node n : request.getArr("ops").items()) {
+            ops.add((Json.Obj) n);
+        }
+        if (ops.isEmpty()) {
+            throw new IllegalArgumentException("a Deephaven plan with no operations");
+        }
+        Map<Integer, Json.Obj> declared = new LinkedHashMap<>();
+        Json.Arr tables = request.getArrOr("declared", null);
+        for (Json.Node n : tables == null ? List.<Json.Node>of() : tables.items()) {
+            Json.Obj d = (Json.Obj) n;
+            int op = d.getInt("op");
+            if (op < 0 || op >= ops.size() || declared.put(op, d) != null) {
+                throw new IllegalArgumentException("a Deephaven batch declares the table of operation " + op
+                        + ", which it has not, or twice");
+            }
+        }
+        // each export: every operation that reads a store's table (its answer checked against the declaration), then
+        // the last, the statement's result, whether or not it is such a read -- each exported under a placeholder id of
+        // its own
+        int last = ops.size() - 1;
+        List<Integer> exported = new ArrayList<>();
+        for (int op : declared.keySet()) {
+            if (op != last) {
+                exported.add(op);
+            }
+        }
+        exported.add(last);
+        List<Json.Node> written = new ArrayList<>(ops);
+        for (int i = 0; i < exported.size(); i++) {
+            written.set(exported.get(i), DeephavenWire.exported(ops.get(exported.get(i)), placeholder(i)));
+        }
+        LinkedHashMap<String, Json.Node> fields = new LinkedHashMap<>();
+        fields.put("ops", new Json.Arr(written));
+        byte[] bytes = ProtoWire.write("BatchTableRequest", new Json.Obj(fields));
+        byte[] zeroed = bytes.clone();
+        List<Export> exports = new ArrayList<>();
+        for (int i = 0; i < exported.size(); i++) {
+            int at = place(bytes, placeholder(i), "export " + i + " of the statement");
+            java.util.Arrays.fill(zeroed, at, at + 4, (byte) 0);
+            Json.Obj d = declared.get(exported.get(i));
+            exports.add(new Export(at, exported.get(i), d == null ? null : table(d)));
+        }
+        return new Statement(bytes, List.copyOf(exports), ops.size(), com.legend.cache.Hash.of(zeroed).hex());
+    }
+
+    /** A declared table as the dialect wrote it: its {@code table} and each column's four facts, no other key. */
+    private static Table table(Json.Obj d) {
+        if (!java.util.Set.of("op", "table", "columns").equals(d.fields().keySet())) {
+            throw new IllegalArgumentException("a declared table is its operation, its name and its columns, not "
+                    + d.fields().keySet());
+        }
+        List<Column> columns = new ArrayList<>();
+        for (Json.Node n : d.getArr("columns").items()) {
+            Json.Obj c = (Json.Obj) n;
+            if (!java.util.Set.of("name", "column", "type", "declared").equals(c.fields().keySet())) {
+                throw new IllegalArgumentException("a declared column is its name, its column, its type and its"
+                        + " declared type, not " + c.fields().keySet());
+            }
+            columns.add(new Column(c.getString("name"), c.getString("column"), c.getString("type"),
+                    c.getString("declared")));
+        }
+        return new Table(d.getString("table"), List.copyOf(columns));
+    }
+
+    /** The placeholder id of the {@code i}-th id place: positive, its high byte {@link #PLACEHOLDER}. */
+    private static int placeholder(int i) {
+        if (i < 0 || i > 0xffff) {
+            throw new IllegalArgumentException("a Deephaven statement exports at most 65536 tables, not " + (i + 1));
+        }
+        return PLACEHOLDER << 24 | i;
+    }
+
+    /** Where {@code id}'s four bytes stand in {@code bytes}, after its ticket's {@code e}: found exactly once, or
+     *  refused by name (a place that could be mistaken is no place). */
+    private static int place(byte[] bytes, int id, String what) {
+        byte[] ticket = DeephavenWire.exportTicket(id);
+        int found = -1;
+        for (int i = 0; i + ticket.length <= bytes.length; i++) {
+            if (java.util.Arrays.equals(bytes, i, i + ticket.length, ticket, 0, ticket.length)) {
+                if (found >= 0) {
+                    throw new IllegalStateException(what + "'s place is not one: its ticket stands twice in the bytes");
+                }
+                found = i + 1;
+            }
+        }
+        if (found < 0) {
+            throw new IllegalStateException(what + "'s ticket is not in the bytes written");
+        }
+        return found;
+    }
+}
