@@ -405,6 +405,23 @@ class EngineMappingRulesTest {
         assertTrue(e.getMessage().contains("Can't find class mapping 'nope' in mapping 'p::M'"), e.getMessage());
     }
 
+    @Test
+    @DisplayName("a class mapping id shared with a set the model does not keep is taken twice")
+    void anIdSharedWithASetTheModelDoesNotKeepIsRefused() {
+        // legend-engine, run on this model: "Duplicated class mappings found with ID 'per' in mapping 'p::M'"
+        ModelException e = refused(with(XSTORE_TO_A_SERVICE_STORE, "*p::Firm[firm]: ServiceStore",
+                "*p::Firm[per]: ServiceStore", """
+                  p::PF: XStore
+                  {
+                    firm[per, firm]: $this.firmId == $that.id,
+                    employees[firm, per]: $this.id == $that.firmId
+                  }
+                """, ""));
+        assertEquals(CompileKind.DUPLICATE_CLASS_MAPPING_IDS, e.kind(), e.getMessage());
+        assertTrue(e.getMessage().contains("Duplicated class mappings found with ID 'per' in mapping 'p::M'"),
+                e.getMessage());
+    }
+
     // ---- an M2M property's enumeration mapping (testMappingIncludes, call 2)
 
     private static final String ENUMERATION_MAPPING_OF_A_PROPERTY = """

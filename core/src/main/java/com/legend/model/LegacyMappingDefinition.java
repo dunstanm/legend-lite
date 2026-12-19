@@ -48,9 +48,8 @@ import java.util.Objects;
  *                             values to enum members
  * @param writtenSets          the head of EVERY class mapping the mapping writes, in the order written: what
  *                             the rules about a mapping's sets read (how many sets a class has, how many roots,
- *                             whether an id is one the mapping writes; the rule that no id is taken twice still
- *                             reads the model's list, and so misses an id shared with a set the model does not
- *                             keep). {@code classMappings} is the model's working list, which is not
+ *                             which ids exist, and that none is taken twice). {@code classMappings} is the
+ *                             model's working list, which is not
  *                             that list: the reader skips sets (a merge Operation, another store's class mapping, a
  *                             relational set that names no database) and lite adds its own (a JSON source's)
  */

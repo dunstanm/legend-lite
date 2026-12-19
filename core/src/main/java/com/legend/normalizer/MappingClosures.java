@@ -268,37 +268,45 @@ final class MappingClosures {
             }
         }
 
-        /** Set ids taken by more than one DISTINCT set across this mapping's
-         * closure (an include's includes first, then its own; then this
-         * mapping's own), each with the two mappings — the engine's
-         * {@code collectAndValidateClassMappingIds} (R5). */
+        /** Set ids taken by more than one set across this mapping's closure (an include's includes first, then
+         * its own; then this mapping's own), each with the two mappings: the engine's
+         * {@code collectAndValidateClassMappingIds} (R5). The ids are those of the sets AS WRITTEN
+         * ({@link LegacyMappingDefinition#writtenSets}: upstream counts every class mapping, the ones the model does
+         * not keep among them, so an id a relational set shares with a ServiceStore set is taken twice), and of the
+         * sets lite adds for a runtime's JSON connections, which are sets of the mapping too. */
         List<String> duplicateIds() {
             Map<String, String> owner = new LinkedHashMap<>();
-            Map<String, ClassMapping> first = new LinkedHashMap<>();
             List<String> dups = new ArrayList<>();
             Set<String> seen = new HashSet<>();
-            walkIds(fqn, owner, first, dups, seen);
+            walkIds(fqn, owner, dups, seen);
             return dups;
         }
 
-        private void walkIds(String mappingFqn, Map<String, String> owner,
-                Map<String, ClassMapping> first, List<String> dups, Set<String> seen) {
+        private void walkIds(String mappingFqn, Map<String, String> owner, List<String> dups, Set<String> seen) {
             if (!seen.add(mappingFqn)) {
                 return;
             }
-            LegacyMappingDefinition md = surfaceOf(mappingFqn).orElseThrow(() -> missingMapping(mappingFqn));
-            for (MappingInclude inc : md.includes()) {
-                walkIds(inc.mappingPath(), owner, first, dups, seen);
+            LegacyMappingDefinition authored = model.findLegacyMapping(mappingFqn)
+                    .orElseThrow(() -> missingMapping(mappingFqn));
+            for (MappingInclude inc : authored.includes()) {
+                walkIds(inc.mappingPath(), owner, dups, seen);
+            }
+            List<String> ids = new ArrayList<>();
+            for (LegacyMappingDefinition.WrittenSet set : authored.writtenSets()) {
+                ids.add(set.id());
+            }
+            // the surface is the authored mapping's sets and then the ones lite adds
+            List<ClassMapping> surface = surface(authored).classMappings();
+            for (ClassMapping added : surface.subList(authored.classMappings().size(), surface.size())) {
+                ids.add(ResolvedMapping.idOf(added));
             }
             Set<String> own = new HashSet<>();
-            for (ClassMapping cm : md.classMappings()) {
-                String id = ResolvedMapping.idOf(cm);
+            for (String id : ids) {
                 String prev = owner.get(id);
-                if (prev != null && !prev.equals(mappingFqn) && first.get(id) != cm) {
+                if (prev != null && !prev.equals(mappingFqn)) {
                     dups.add(id + " (" + prev + ", " + mappingFqn + ")");
                 } else if (prev == null) {
                     owner.put(id, mappingFqn);
-                    first.put(id, cm);
                 }
                 if (!own.add(id)) {
                     dups.add(id + " (twice in " + mappingFqn + ")");

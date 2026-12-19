@@ -240,10 +240,16 @@ the rule. Where legend-pure reads the text:
   ServiceStore set by its id (the real engine on such a model, 2026-12-19: compiles; with an unknown id, "Can't find
   class mapping 'nope' in mapping 'p::M'").
 
-**Not built yet, found by the second audit of PR #372:** a class mapping id shared by a set the model keeps and one it
-does not (`*p::Firm[x]: ServiceStore` beside `*p::Person[x]: Relational`) compiles, on `main` as after #372, where
-legend-engine refuses it ("Duplicated class mappings found with ID 'x'"): the rule that no id is taken twice still
-reads the model's list of sets, not the written ones.
+**Found by the second audit of PR #372, and closed in it:** a class mapping id shared by a set the model keeps and one
+it does not (`*p::Firm[per]: ServiceStore` beside `*p::Person[per]: Relational`) compiled on `main`, where
+legend-engine refuses it ("Duplicated class mappings found with ID 'per' in mapping 'p::M'", run 2026-12-19). The
+rule that no id is taken twice read the model's list of sets; it reads the written ones, as the root count and the
+XStore lines' ids do.
+
+**Found the same way, not built:** an Operation union that names a set the model does not keep (a ServiceStore set,
+a merge Operation's) is refused as naming no class mapping ("Can't find class mapping 'firm' in mapping 'p::M'"), on
+`main` as after #372, where legend-engine compiles it (run 2026-12-19). Accepting it needs lite's own refusal where a
+query reads that union: it joins the valid models lite turns away, above.
 
 ## Files
 

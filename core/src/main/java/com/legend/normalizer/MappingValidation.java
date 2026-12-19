@@ -105,8 +105,7 @@ final class MappingValidation {
                         kind = source.getClass();
                     } else if (kind != source.getClass()) {
                         throw new ModelException(LegendCompileException.Phase.MODEL,
-                                com.legend.error.CompileKind.ENUMERATION_MAPPING_SOURCE_TYPES,
-                                List.of(com.legend.model.SetId.of(em.mappingId(), em.enumName()), md.qualifiedName()),
+                                com.legend.error.CompileKind.ENUMERATION_MAPPING_SOURCE_TYPES, List.of(),
                                 md.qualifiedName());
                     }
                 }
