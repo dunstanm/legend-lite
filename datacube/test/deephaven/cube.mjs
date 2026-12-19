@@ -44,8 +44,11 @@ const THE_DESK = 'FX e-Trading';
 const MOVED = 'DESK-FX';
 
 // the market world behind the door, its own pace, no feed of a real exchange's (its coins simulated), no morning on its
-// tape; the desk's deployment installed and the server started on it
-const server = await startDeskServer(startDeephaven, { feed: 'off', morning: 0 });
+// tape; the desk's deployment installed and the server started on it. Its rows are written every 100 ms (`flushMs`; the
+// market's own is 250 ms), so the grid's base changes ten times a second, as the risk demo's did (risk.groovy re-priced
+// an instrument every tenth of a second): the ticking below runs about 50 times in its five seconds, as the line's test
+// did, not about 20 (2026-12-19, phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its third unit)
+const server = await startDeskServer(startDeephaven, { feed: 'off', morning: 0, flushMs: 100 });
 const config = await server.next('on starting');
 const site = await serveDemo(config);
 const feed = server.desk.feed;
