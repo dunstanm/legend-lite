@@ -3080,7 +3080,8 @@ esbuild_bundle(
 )
 
 # the test's Deephaven (//testing EmbeddedDeephaven): prints its URL and key once it has started, and runs until its
-# stdin closes. No application: the page seeds its six rows through the server's console
+# stdin closes. No application unless one is given (`--app=<file>`: the door, market and feed lanes run the desk's
+# deployment installed beside lite's loader); the page's test seeds its six rows through the server's console
 legend_java_binary(
     name = "deephaven_fixture",
     testonly = True,
@@ -3118,6 +3119,185 @@ browser_test(
     env = {
         "DEEPHAVEN_FIXTURE": "$(rlocationpath :deephaven_fixture_executable)",
         "DEEPHAVEN_PAGE": "$(rlocationpath :deephaven_page)",
+        "PLANNER": "$(rlocationpaths //wasm:planner)",
+    },
+)
+
+# THE DESK'S DEEPHAVEN (docs/DEPLOYMENT_DESIGN_2026_11_14.md step 6; on main from phase 4's third unit of
+# docs/designs/2026-12-18-deephaven-landing-phase-4.md): the test's Deephaven above (:deephaven_fixture), its
+# application the desk's deployment installed beside lite's loader (demo/deephaven/market/on-deephaven.ts writes it; the
+# caller names it with the fixture's --app argument). No world runs in it: the market world publishes behind lite's
+# Kafka door (demo/market-sim/door/) and the loader makes every table from the plan. The Deephaven line's two copies of
+# the fixture (its market's and its door's) are not ported: each lane here starts the one fixture with its own
+# application. What a test's driver needs to start the desk's Deephaven (test/deephaven/desk-server.ts): the world, the
+# door, the install, the planner in Node, lite's loader
+_DESK_SERVER_DATA = glob([
+    "demo/market-sim/**/*.ts",
+    "demo/deephaven/market/*.ts",
+]) + [
+    "demo/deephaven/install.ts",
+    "test/deephaven/desk-server.ts",
+    ":src",
+    "//core:deephaven_loader",
+    "//engine-client:engine_client",
+    "//pure-protocol:typescript_sources",
+]
+
+esbuild_bundle(
+    name = "deephaven_market_page",
+    testonly = True,
+    srcs = [
+        "demo/deephaven/market/model.ts",
+        "test/deephaven/market-page.ts",
+        # planned as the product plans (held-plan.ts: lite API v1's query/plan over a held model, read by gridPlan)
+        "test/deephaven/held-plan.ts",
+        ":planner",
+        "//engine-client:engine_client",
+        "//engine-client:unplanned",
+    ],
+    outs = ["test/deephaven/market.js"],
+    args = [
+        "test/deephaven/market-page.ts",
+        "--bundle",
+        "--format=esm",
+        "--target=es2022",
+        "--log-level=warning",
+        # the planner's runtime, served beside the page
+        "--external:./wasm-gc-module-runtime.js",
+        "--outfile=test/deephaven/market.js",
+    ],
+)
+
+# THE MARKET WORLD, CHECKED (docs/DEEPHAVEN_TRADER_DEMOS_2026_10_24.md K2, DH28): the market world behind the door, the
+# desk's deployment installed on the test's Deephaven, and a page in the pinned Chromium that plans each question over
+# the trading model on the desk's Deephaven runtime and reads its rows as DataCube's engine does -- the check on connect
+# first. Manual: every pull request runs it in the `deephaven` lane's own job (//gates:deephaven)
+browser_test(
+    name = "deephaven_market_test",
+    size = "medium",
+    tags = ["manual"],
+    data = _DESK_SERVER_DATA + [
+        "demo/deephaven/market/environments.mjs",
+        "demo/deephaven/market/environments.pure",
+        "demo/deephaven/market/market.pure",
+        "demo/deephaven/site.mjs",
+        "test/deephaven/market.mjs",
+        ":deephaven_fixture",
+        ":deephaven_fixture_executable",
+        ":deephaven_market_page",
+        ":node_modules/playwright",
+        "//scripts/corpus:trading_model",
+        "//wasm:planner",
+    ],
+    entry_point = "test/deephaven/market.mjs",
+    wasm = True,
+    env = {
+        "DEEPHAVEN_FIXTURE": "$(rlocationpath :deephaven_fixture_executable)",
+        "DESK_LOADER": "$(rlocationpath //core:deephaven_loader)",
+        "ENVIRONMENTS_PURE": "$(rlocationpath demo/deephaven/market/environments.pure)",
+        "MARKET_PAGE": "$(rlocationpath :deephaven_market_page)",
+        "MARKET_PURE": "$(rlocationpath demo/deephaven/market/market.pure)",
+        "TRADING_MODEL": "$(rlocationpath //scripts/corpus:trading_model)",
+        "PLANNER": "$(rlocationpaths //wasm:planner)",
+    },
+)
+
+# THE DESK'S STREAM TABLES ON DEEPHAVEN, MADE BY THE PLATFORM (docs/DESK_DATA_ROADMAP_2026_10_29.md B1's and B2's
+# done-when): the market world behind the door (demo/market-sim/door, the desk model's topics), and the test's Deephaven
+# running lite's loader over the plan the planner renders for the desk's deployment (the test installs it as the
+# server's application, a check beside it: test/deephaven/door/check.groovy) -- each table typed as its store declares
+# it, every row read once. Manual, as the market lane is
+node_test(
+    name = "deephaven_door_test",
+    size = "medium",
+    tags = ["manual"],
+    data = glob([
+        "demo/market-sim/**/*.ts",
+        "demo/deephaven/market/*.ts",
+    ]) + [
+        "demo/deephaven/install.ts",
+        "demo/deephaven/market/environments.pure",
+        "demo/deephaven/market/market.pure",
+        "test/catalog-builder.ts",
+        "test/deephaven/door/check.groovy",
+        "test/host/node.ts",
+        "test/lite-compiler.ts",
+        "//core:deephaven_loader",
+        ":deephaven_fixture",
+        ":deephaven_fixture_executable",
+        ":src",
+        "//engine-client:engine_client",
+        "//pure-protocol:typescript_sources",
+        "//scripts/corpus:trading_model",
+    ],
+    entry_point = "test/deephaven/door-world.test.ts",
+    env = {
+        "DEEPHAVEN_FIXTURE": "$(rlocationpath :deephaven_fixture_executable)",
+        "DOOR_CHECK": "$(rlocationpath test/deephaven/door/check.groovy)",
+        "DOOR_LOADER": "$(rlocationpath //core:deephaven_loader)",
+        "ENVIRONMENTS_PURE": "$(rlocationpath demo/deephaven/market/environments.pure)",
+        "MARKET_PURE": "$(rlocationpath demo/deephaven/market/market.pure)",
+        "TRADING_MODEL": "$(rlocationpath //scripts/corpus:trading_model)",
+    },
+    wasm = True,
+)
+
+# THE MARKET WORLD'S FEED, MISBEHAVING (the line's docs/DEEPHAVEN_START_HERE.md, claude/deephaven-3-browser, the desk
+# under load, 5): the world's feed pointed at a fake one on the loopback (test/deephaven/fake-feed.mjs) that sends each
+# message in parts, one that is not JSON and a price that is not a number, then goes quiet in the middle of a message;
+# read as the market lane reads the world.
+esbuild_bundle(
+    name = "deephaven_feed_page",
+    testonly = True,
+    srcs = [
+        "demo/deephaven/market/model.ts",
+        "test/deephaven/feed-page.ts",
+        # planned as the product plans (held-plan.ts: lite API v1's query/plan over a held model, read by gridPlan)
+        "test/deephaven/held-plan.ts",
+        ":planner",
+        "//engine-client:engine_client",
+        "//engine-client:unplanned",
+    ],
+    outs = ["test/deephaven/feed.js"],
+    args = [
+        "test/deephaven/feed-page.ts",
+        "--bundle",
+        "--format=esm",
+        "--target=es2022",
+        "--log-level=warning",
+        # the planner's runtime, served beside the page
+        "--external:./wasm-gc-module-runtime.js",
+        "--outfile=test/deephaven/feed.js",
+    ],
+)
+
+browser_test(
+    name = "deephaven_feed_test",
+    size = "medium",
+    tags = ["manual"],
+    data = _DESK_SERVER_DATA + [
+        "demo/deephaven/market/environments.mjs",
+        "demo/deephaven/market/environments.pure",
+        "demo/deephaven/market/market.pure",
+        "demo/deephaven/site.mjs",
+        "test/deephaven/fake-feed.mjs",
+        "test/deephaven/feed.mjs",
+        ":deephaven_feed_page",
+        ":deephaven_fixture",
+        ":deephaven_fixture_executable",
+        ":node_modules/playwright",
+        "//scripts/corpus:trading_model",
+        "//wasm:planner",
+    ],
+    entry_point = "test/deephaven/feed.mjs",
+    wasm = True,
+    env = {
+        "DEEPHAVEN_FIXTURE": "$(rlocationpath :deephaven_fixture_executable)",
+        "DESK_LOADER": "$(rlocationpath //core:deephaven_loader)",
+        "ENVIRONMENTS_PURE": "$(rlocationpath demo/deephaven/market/environments.pure)",
+        "FEED_PAGE": "$(rlocationpath :deephaven_feed_page)",
+        "MARKET_PURE": "$(rlocationpath demo/deephaven/market/market.pure)",
+        "TRADING_MODEL": "$(rlocationpath //scripts/corpus:trading_model)",
         "PLANNER": "$(rlocationpaths //wasm:planner)",
     },
 )
