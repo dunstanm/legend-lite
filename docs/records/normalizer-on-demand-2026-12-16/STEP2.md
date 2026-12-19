@@ -31,7 +31,11 @@
      the platform primitive it is based on does (legend-engine's core_relational Pure, which legend-pure compiles,
      maps one; the reference lane's body and the census's now type); an enumeration mapping of an enumeration
      nothing declares is refused, as legend-engine refuses it ("Can't find enumeration 'w::NoSuchEnum'"), the
-     prelude's and the native catalog's found.
+     prelude's and the native catalog's found. Both move an answer on a user's model (the first compiled in lite
+     and is refused now; the second was refused and answers now), and were brought to the user, 2026-12-19: "Yes
+     land", asked "May I land PR #333 with these two changes: an enumeration mapping of an undeclared enumeration
+     is refused when the model is built, and a column mapped to a user-declared primitive converts as its base
+     type and answers?".
    - **A union naming a member set no mapping has** (legend-engine refuses it: "Can't find class mapping 'nope' in
      mapping 'w::M'"): lite's strict build and compile route refuse it in those words already; a module build refuses
      the union and then answers the class from its other, non-root set. Goes to binding once (step 4): the refused root
