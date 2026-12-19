@@ -64,7 +64,18 @@ C_LANES = {"browser", "checks", "corpora", "datacube", "ui"}
 # Its tests packed into the late shards
 # instead measured 9.5 min against 9.7, within a run's noise, for two more jobs at the peak: the user, 2026-12-08,
 # "revert the warehouse split"
-WHOLE_LANES = {"warehouse": False}
+WHOLE_LANES = {"warehouse": False, "deephaven": False}
+# (deephaven, 2026-12-18, phase 2's unit 5 of docs/designs/2026-12-18-deephaven-landing-phase-2.md: the real-server
+# tests in a job of their own, so the pinned server, a 270 MB download, is started by one job; with the C toolchain, as
+# the product job builds core, which the job's generator reads: WHOLE_LANE_WAITS)
+# A WHOLE LANE'S CHOSEN WAIT: a whole lane's job -> the build stage's jobs it waits for though its tests read none of
+# their pieces. A whole lane's job is late, and a late job that names no job waits for every job of the stage
+# (stage_wait.py), the last of which ends about 84 s after the product job (tools/ci/builds.json: 356 s against 272).
+# The Deephaven lane's test reads no piece of the stage (its first audit, 2026-12-19, took out of its data the planner
+# its page never loads): its job waits for the product job, which builds core with the C toolchain as this job does, so
+# the job's generator reads core from the cache. So placed, it ended 62 s before the run's last job (the PR's run of
+# f710e70397, 2026-12-19): the user, 2026-12-18, "17 we need to get it in to PR CI without increasing wall time"
+WHOLE_LANE_WAITS = {"deephaven": ("product",)}
 # A WHOLE LANE'S PARTS (CI where Bazel judges, PR 6, 2026-12-11; the user, 2026-12-11: "Let's do the PR to bring PR
 # under 10 min"): lane -> {a job's key: the packages whose tests it runs}, each a job of its own beside the lane's,
 # which keeps the rest and its extra steps (gates-run.yml: its images where no build stage built them, its launch check,
@@ -201,8 +212,8 @@ def build(lanes, times, count, cpus=None, split=None, late=None, count_late=0, n
                 if part:
                     parts.append((key, part))
             for key, targets in [(lane, rest)] + parts:
-                # a whole lane waits for the build jobs its tests read (knob 1, 2026-12-08)
-                waits = sorted({k for t in targets for k in needs.get(t, ())})
+                # a whole lane waits for the build jobs its tests read (knob 1, 2026-12-08), and for those named for it
+                waits = sorted({k for t in targets for k in needs.get(t, ())} | set(WHOLE_LANE_WAITS.get(key, ())))
                 jobs.append({"key": key, "lane": lane, "noc": noc, "targets": targets if parts else ["//gates:" + lane],
                              "est_s": None, "waits_for": waits})
     # a pool's load is its measured time over its parallelism: the C pool's shards run fewer tests at once

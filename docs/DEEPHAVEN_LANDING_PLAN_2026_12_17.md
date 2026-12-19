@@ -26,7 +26,9 @@ shared datasets and loading data". A feature is removed only after it is discuss
 - **A ledger of the whole branch** (§3). Every file the branch changes is assigned to a package of a phase. The work is
   done when the branch's difference from `main` is empty.
 - **Real-server lanes in CI from the start:** on the branch's pull request first, then on every pull request to `main`
-  once the dialect lands, after a few trial nights.
+  once the dialect lands, after a few trial nights. *Amended 2026-12-18*, the user, asked how many trial nights: "17
+  we need to get it in to PR CI without increasing wall time": every pull request runs the first real-server test
+  from its landing (phase 2's unit 5), in a job of its own beside the others, and no trial nights come first.
 - **Port or build, said per package.** Ported code is cut from the branch. Built code gets a one-page design in
   `docs/designs/`, signed by the user before the work starts.
 - **Nothing ruled out lands.** Deephaven's steps packed into one statement's text (the run-side document's "drift"), and
