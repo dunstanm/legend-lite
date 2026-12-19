@@ -81,6 +81,23 @@ _ENGINE_API = [
 _RUN = [
     "src/arrow-ipc.ts",
     "src/connection-settings.ts",
+    # lite's own reader of a Deephaven server's ordinary answer (2026-12-17 on claude/deephaven-3-browser; on main
+    # with unit 3 (#346), the reader's, of phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md): Arrow Flight's
+    # messages laid out as a stream and its columns found (deephaven-ipc.ts: the run-end encoded and dictionary-encoded
+    # columns Deephaven writes from 43, which the apache-arrow library does not read), and the rows typed by the plan
+    # (deephaven-rows.ts). Run modules that send nothing: the session below reads a result's rows with them
+    "src/deephaven-ipc.ts",
+    # the planner's request as a session fills and reads it (2026-11-17 on claude/deephaven-3-browser; on main with
+    # unit 4 (#348), the browser's session, of phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md) -- the places
+    # filled, the answers read, the declared tables checked (DH16); it encodes no statement
+    # (docs/designs/2026-12-17-deephaven-statement-request.md, amended 2026-12-18)
+    "src/deephaven-requests.ts",
+    "src/deephaven-rows.ts",
+    # the same unit: the tab's Deephaven session, a run module -- it signs in, sends a plan's request with its places
+    # filled, and writes its protocol's own messages (a result's rows read, a table let go); given no planner, it asks
+    # none. No page opens one until the engine a connection chooses lands (phase 3): its callers are its witness and the
+    # real-server lanes' pages
+    "src/deephaven.ts",
     # 2026-11-16 (claude/deephaven-3-browser; on main 2026-12-18): the live DuckDB engine, a run module -- it takes its
     # statements
     "src/duckdb-live.ts",
@@ -470,6 +487,69 @@ node_test(
     entry_point = "test/arrow-ipc.test.ts",
 )
 
+# a Deephaven server's rows (deephaven-rows.ts, docs/DEEPHAVEN_PLAN_2026_10_22.md DH23): an answer a 42.7 server sent,
+# recorded, laid out and read as a planned query's result -- no server here
+node_test(
+    name = "deephaven_rows_test",
+    size = "small",
+    data = [
+        ":engine_client",
+        ":node_modules/apache-arrow",
+        "test/deephaven/doget-answer.hex",
+        # 2026-11-17: the test's plan is typed by name (test/unplanned.ts), as its siblings' are
+        "test/unplanned.ts",
+    ],
+    entry_point = "test/deephaven-rows.test.ts",
+    env = {"DOGET_ANSWER": "$(rlocationpath test/deephaven/doget-answer.hex)"},
+)
+
+# lite's own loader of a Deephaven answer's Arrow stream (deephaven-ipc.ts; its design,
+# docs/designs/2026-12-17-deephaven-answer-loader.md): the 42.7 answer against the Arrow library's reader, three
+# answers a 43.1 server sent -- run-end encoded and dictionary-encoded columns, which the library does not read --
+# against the values pyarrow reads (the .json beside each .hex), and what it refuses -- no server here
+node_test(
+    name = "deephaven_ipc_test",
+    size = "small",
+    data = [
+        ":engine_client",
+        ":node_modules/apache-arrow",
+        "test/deephaven/doget-answer.hex",
+    ] + ["test/deephaven/answer-43-%s.%s" % (answer, kind) for answer in [
+        "dictionaries",
+        "runs",
+        "runs-of-dictionary",
+    ] for kind in [
+        "hex",
+        "json",
+    ]],
+    entry_point = "test/deephaven-ipc.test.ts",
+    env = {
+        "ANSWER_43_DICTIONARIES": "$(rlocationpath test/deephaven/answer-43-dictionaries.hex)",
+        "ANSWER_43_RUNS": "$(rlocationpath test/deephaven/answer-43-runs.hex)",
+        "ANSWER_43_RUNS_OF_DICTIONARY": "$(rlocationpath test/deephaven/answer-43-runs-of-dictionary.hex)",
+        "DOGET_ANSWER": "$(rlocationpath test/deephaven/doget-answer.hex)",
+    },
+)
+
+# WHAT A DEEPHAVEN SESSION SENDS IS THE PLAN'S (deephaven.ts, deephaven-requests.ts;
+# docs/designs/2026-12-17-deephaven-statement-request.md; on main with unit 4 (#348), the browser's session): a
+# capturing stand-in for the server, the planner's plan of a read, the bytes sent compared with the plan's, a recorded
+# answer's rows read back, and the text engines' refusal of a plan that carries a request -- no server here
+node_test(
+    name = "deephaven_session_test",
+    size = "small",
+    data = [
+        "test/deephaven/doget-answer.hex",
+        "test/planner.ts",
+        "test/unplanned.ts",
+        ":engine_client",
+        ":node_modules/apache-arrow",
+    ],
+    entry_point = "test/deephaven-session.test.ts",
+    env = {"DOGET_ANSWER": "$(rlocationpath test/deephaven/doget-answer.hex)"},
+    wasm = True,
+)
+
 # DuckDB in a Node test (src/node-require.ts startNodeDuckDb): the pinned extensions only, none fetched (node_test gives
 # a test that takes DuckDB-WASM the pinned files)
 node_test(
@@ -707,6 +787,10 @@ test_suite(
     name = "tests",
     tests = [
         ":arrow_ipc_test",
+        # lite's own reader of a Deephaven answer (2026-12-18, phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md)
+        ":deephaven_ipc_test",
+        ":deephaven_rows_test",
+        ":deephaven_session_test",
         ":duckdb_live_test",
         # the engine module, opt-in (K2), and lite API v1's server binding: found in no lane by CI's lane guard on PR #118
         # (PR #118 fix round, 2026-11-18)

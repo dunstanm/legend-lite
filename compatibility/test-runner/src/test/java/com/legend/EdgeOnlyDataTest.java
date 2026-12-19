@@ -127,14 +127,13 @@ class EdgeOnlyDataTest {
             // request.md, signed by the user 2026-12-17: "2 okay", amended 2026-12-18; phase 2's unit 2,
             // docs/designs/2026-12-18-deephaven-landing-phase-2.md): the bytes a session of Deephaven sends for a
             // statement, the places it writes its ids in, and the store's tables it checks the answer against. Their
-            // one reader is a session of that database. The first is the tab's, TypeScript, the phase's unit 4 (built
-            // on the Deephaven branch: its session fills, sends and checks them, held by its session test and seven
-            // real-server lanes); until it lands the tab carries them unread (engine-client/src/relation-type.ts,
-            // Plan.request). This measure of Java readers sees neither: Java has no Deephaven session (exec.Connectors:
-            // Unbuilt; ExecutionPlan.Sql.planned() refuses such a statement by name). Each row leaves when a Java
-            // session reads its piece. The user's word, asked as the phase 2 design's question 2 ("why 21 fields?"),
-            // is the amendment: the session's own ten pieces left the plan for the driver, and these 11, the
-            // statement's own, are plan data the tab's session reads.
+            // one reader is a session of that database. The first is the tab's, TypeScript (2026-12-18, the phase's
+            // unit 4: engine-client/src/deephaven.ts fills, sends and checks them through deephaven-requests.ts, held
+            // by //engine-client:deephaven_session_test). This measure of Java readers sees none of it: Java has no
+            // Deephaven session (exec.Connectors: Unbuilt; ExecutionPlan.Sql.planned() refuses such a statement by
+            // name). Each row leaves when a Java session reads its piece. The user's word, asked as the phase 2
+            // design's question 2 ("why 21 fields?"), is the amendment: the session's own ten pieces left the plan
+            // for the driver, and these 11, the statement's own, are plan data the tab's session reads.
             Map.entry("component com.legend.executionplan.ExecutionPlan$Request#answers: by none",
                     "RULED (2026-12-18, the statement design as amended; the user, 2026-12-18, the request cut from 21 pieces to the statement's own 11 with the tab its one reader, \"Yes write the amendment and then implement it\"): a Deephaven request, read by the tab's session; no Java session yet"),
             Map.entry("component com.legend.executionplan.ExecutionPlan$Request#bytes: by none",

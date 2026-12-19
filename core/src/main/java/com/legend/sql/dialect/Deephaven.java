@@ -1924,6 +1924,15 @@ public final class Deephaven extends AnsiSqlRenderer {
                 + " write step's (docs/DEEPHAVEN_PLAN_2026_10_22.md §6), not built yet");
     }
 
+    /** {@inheritDoc} Refused by name: a Deephaven server reads each statement's table operations as its request, and
+     *  a script is one text of several (PR #347's audit, should-fix 1, 2026-12-19: a test's effect reached the plan
+     *  record's defect). */
+    @Override
+    public String script(java.util.List<String> statements) {
+        throw new DialectCapability("a script of statements reached Deephaven: its server reads table operations as a"
+                + " request, not text");
+    }
+
     @Override
     protected String jsonKindName(com.legend.sql.JsonKind kind) {
         throw new DialectCapability("a JSON kind reached Deephaven, which holds no JSON");

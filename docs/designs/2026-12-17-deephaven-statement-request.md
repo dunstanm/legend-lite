@@ -179,29 +179,37 @@ record; this one says what `main` holds after the unit, and what waits.
 **`main` never held the steps document.** "What goes away" above is the branch's: `DeephavenSteps`, its format name
 and the tab's reader of it were never on `main`, and do not land.
 
-**What waits for unit 4, the tab's session:**
+**What unit 4 brings, the tab's session** (built 2026-12-18, a pull request of its own):
 
-- The typed shape of a request in TypeScript, its one reader, and the session that fills, sends and checks a request
-  (on the branch: `deephaven-requests.ts`, `deephaven.ts`), with the witness that what a session sends is the plan's
-  bytes. Until then nothing on `main` reads the request's 11 pieces; `EdgeOnlyDataTest` lists them as ruled by the
-  user, plan data the tab's session reads (the amendment; until then 21 pieces, pending the user's word).
-- The session's own messages, written by the tab's driver (the amendment): its release request and its fetch ticket,
-  held to the bytes the real-server lanes proved.
-- The refusal by name, in the tab's engines that send text, of a plan that carries a request, with about 150 bytes
-  on each of the three pages' download budgets (the user, 2026-12-18: "If the right thing to do is raise by 150 bytes
-  I'm okay"). No budget moves in this unit. Until unit 4 the tab has no engine of a Deephaven connection, and its
-  plan runner refuses, by name, a plan of another database's type than its session's.
-- The one-sentence rule for a runtime whose requests are not SQL text (the branch's paragraph of
+- The typed shape of a statement's request in TypeScript and its one reader (`deephaven-requests.ts`), and the
+  session that fills, sends and checks a request (`deephaven.ts`), with the witness that what a session sends is the
+  plan's bytes (`engine-client/test/deephaven-session.test.ts`). It reads every one of the request's 11 pieces;
+  `EdgeOnlyDataTest` lists them as ruled by the user, plan data the tab's session reads (the amendment; until then 21
+  pieces, pending the user's word): that guard measures Java's readers.
+- The session's own messages, written by the tab's driver (the amendment): its release request and the ticket a read
+  of rows names, held by the witness to the bytes Deephaven's definitions give (the release's fields held to them by
+  `DeephavenMessagesTest`, through the tests' `ProtoRead.SESSION`).
+- The refusal by name, in the tab's engines that send text, of a plan that carries a request
+  (`query-engine.ts` `sentAsText`, read by the tab's DuckDB and the warehouse engine where each sends a plan's
+  statement). The design's proof line "no other statement has one ... where the tab reads it" now holds in the tab.
+  Measured gzipped, with and without it, on the amended unit (2026-12-18): 58 bytes of the grid page, 2 of the
+  engine page, nothing of the notebook's module. No budget moved; the 150 bytes the user accepted (2026-12-18: "If
+  the right thing to do is raise by 150 bytes I'm okay") were not needed.
+- The one-sentence rule for a runtime whose statements are not SQL text (the branch's paragraph of
   `docs/TENET_CHARTER.md` A3 and its amendment of the invariants, the user's ruling of 2026-11-16, worded as the
-  amendment below has it): it lands with the runtime it rules.
+  amendment below has it), with the runtime it rules.
+- No page opens a session yet. The tab has no engine of a Deephaven connection until phase 3, and its plan runner
+  refuses, by name, a plan of another database's type than its session's.
 
-**What waits for later phases:** the held tables' export of the WebAssembly planner (a held table's read handed as
-its request: the deployment's Deephaven half, phase 4), so `PlanJson`'s two writers of a request are private until
-then; the base (phase 5).
+**What waits for later phases:** the engine a connection chooses, the live reader (its driver writes the publish
+request), the session's counts and its signing in again (phase 3: cut from the session unit 4 lands, each with its
+caller); the
+held tables' export of the WebAssembly planner (a held table's read handed as its request: the deployment's Deephaven
+half, phase 4), so `PlanJson`'s two writers of a request are private until then; the base (phase 5).
 
 **The wire library's unread half** (the phase 2 design's question 3: `DeephavenWire.batch`, `keys`, `send`,
-`stored`, `created`, `made`, and `ArrowSchema`): this unit gave none of them a reader. They are removed in a commit
-of their own, pending the user's answer.
+`stored`, `created`, `made`, and `ArrowSchema`): this unit gave none of them a reader. They are removed in commits of
+their own, on the user's answer 3 (the phase 2 design: "10 okay").
 
 **The proof on `main`:** `DeephavenRequestsTest`; `DeephavenDialectTest` (a statement's text and its request held
 equal; its raise sites declared; a database sent text has no request, and the plan's records refuse the other

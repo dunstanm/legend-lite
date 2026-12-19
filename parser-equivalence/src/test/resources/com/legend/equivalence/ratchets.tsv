@@ -258,7 +258,7 @@ own_corpus.matched:src/test/java/com/legend/integration/JsonM2MIntegrationTest.j
 
 own_corpus.matched:src/test/java/com/legend/integration/JsonMappingIntegrationTest.java	36
 
-own_corpus.matched:src/test/java/com/legend/integration/LegendLiteGapTest.java	25
+own_corpus.matched:src/test/java/com/legend/integration/LegendLiteGapTest.java	26
 
 own_corpus.matched:src/test/java/com/legend/integration/LetSharingTest.java	2
 
@@ -370,6 +370,10 @@ own_corpus.matched:src/test/java/com/legend/normalizer/MainTableInferenceTest.ja
 
 own_corpus.matched:src/test/java/com/legend/normalizer/MappedInClosureTest.java	9
 
+own_corpus.matched:src/test/java/com/legend/normalizer/MappingCheckedAsPureTest.java	22
+
+own_corpus.matched:src/test/java/com/legend/normalizer/MappingCheckedByEditionTest.java	6
+
 own_corpus.matched:src/test/java/com/legend/normalizer/MappingClosuresTest.java	11
 
 own_corpus.matched:src/test/java/com/legend/normalizer/MappingNormalizerTest.java	392
@@ -377,6 +381,8 @@ own_corpus.matched:src/test/java/com/legend/normalizer/MappingNormalizerTest.jav
 own_corpus.matched:src/test/java/com/legend/normalizer/MappingRecordTest.java	19
 
 own_corpus.matched:src/test/java/com/legend/normalizer/ModelNormalizerTest.java	11
+
+own_corpus.matched:src/test/java/com/legend/normalizer/RefusalInvariantTest.java	11
 
 own_corpus.matched:src/test/java/com/legend/normalizer/ValidationLineTest.java	7
 

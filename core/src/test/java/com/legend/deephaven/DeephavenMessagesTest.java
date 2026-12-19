@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Lite's Deephaven field tables against Deephaven's own definitions (docs/DEEPHAVEN_PLAN_2026_10_22.md DH11): every
- * message and enum the planner's table lists, and every message of the tests' table of a session's own
+ * message and enum the planner's table lists, and the server's answer to a batch, the tests' own table
  * ({@code ProtoRead.SESSION}), read from the {@code .proto} files in the pinned server's protocol jar (a test
  * input, never on a classpath), with each field's number, kind, the type it holds and its cardinality as the
  * definition declares them. A row held wrong (the browser check's: a table reference's offset is a zigzag
@@ -44,7 +44,7 @@ class DeephavenMessagesTest {
     void everyRowIsAsDeephavensDefinitionsDeclareIt() throws IOException {
         Definitions defs = Definitions.read(Runfile.property("deephaven.proto.jar"));
         int fields = 0;
-        // the planner's table, and the messages a session writes and reads itself (ProtoRead.SESSION: the tests' side)
+        // the planner's table, and the server's answer to a batch (ProtoRead.SESSION: the tests' side)
         List<Message> messages = new ArrayList<>(DeephavenMessages.all());
         messages.addAll(ProtoRead.SESSION);
         for (Message m : messages) {

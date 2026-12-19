@@ -7,8 +7,8 @@ sign off."). What else the user has said that this page rests on: of the landing
 it"; the same day, of the two designs it builds: "1 okay" (lite's own reader) and "2 okay" (a statement's request
 beside its text), the second amended 2026-12-18 ("Yes write the amendment and then implement it": the session's own
 messages are the driver's, not the plan's); of the pages' download growth in unit 4, 2026-12-18: "If the right thing
-to do is raise by 150 bytes I'm okay". The user's answers to the page's other questions are under "The user's
-answers".
+to do is raise by 150 bytes I'm okay" (as built, no budget moved: unit 4 below). The user's answers to the page's other
+questions are under "The user's answers".
 
 ## The problem
 
@@ -61,12 +61,28 @@ reader of an answer) are built to designs of their own.
    not this unit's: on the branch only a live read does it (a followed table's values, phase 3), and an ordinary
    answer shows the instant as Deephaven holds it, as the user ruled (answer 6 below).
 4. **The browser driver:** the tab's session, which signs in, fills a request's places, sends it, checks each made
-   table against its store's declaration and reads the rows, writing its protocol's own messages itself (sign in, keep
-   alive, read a table, let it go, close; the statement design's amendment); and the browser's SQL engines' refusal by
-   name of a plan
-   that carries a request, at about 150 bytes of each of the three pages' download budgets (accepted, above). Until
-   this unit a tab asked for a grid on a Deephaven runtime refuses its plan by name, as it does any plan of a database
-   other than its own ("a plan of a Deephaven database is not run on this DuckDB one", `plan-runner.ts`).
+   table against its store's declaration and reads the rows with unit 3's reader, writing its protocol's own messages
+   itself (sign in, keep alive, read a table, let it go, close; the statement design's amendment); and the refusal,
+   by name, of a plan that carries a request by the browser's engines that send text. As built (2026-12-18):
+   - **What it adds is the session, and no page opens one yet.** A tab asked for a grid on a Deephaven runtime still
+     refuses its plan by name, as it does any plan of a database other than its own ("a plan of a Deephaven database
+     is not run on this DuckDB one", `plan-runner.ts`): the engine a connection chooses is phase 3. This corrects the
+     signed text, "Until this unit a tab asked for a grid on a Deephaven runtime refuses its plan by name": a grid runs
+     on Deephaven only with DataCube on Deephaven, which is phase 3 (this page's "What it will not do", and the landing
+     plan's phase 3, "The engine chosen by the connection"), not this unit. Until then the session's callers are its
+     witness (`engine-client/test/deephaven-session.test.ts`: what it sends is the plan's bytes, byte for byte, and
+     its own messages the bytes Deephaven's definitions give) and unit 5's real-server pages.
+   - **Cut from the branch's session, each for the phase that calls it:** publishing a result under a shared name (a
+     message of the live reader's driver), a read begun while its table is made, the engine's counts, and signing in
+     again when the server forgets a session (all phase 3: the engine and the live reader). Two pieces nothing on the
+     branch read are not brought (a kept result's columns, the session's `ping`).
+   - **The refusal costs 58 bytes on the grid page, 2 on the engine page and nothing on the notebook's module**
+     (measured gzipped on the amended unit, with and without it: grid 450,562 to 450,620 of 450,700; engine 435,077
+     to 435,079 of 435,250; the notebook's module 464,140 to 464,137 of 464,300). No budget moved; the 150 bytes the
+     user accepted were not needed.
+   - **The one-sentence rule for a runtime whose statements are not SQL text** (the user's ruling of 2026-11-16, as
+     amended 2026-12-18) lands with the runtime it rules: a paragraph of `docs/TENET_CHARTER.md` A3 and an amendment
+     of `docs/decisions/the-invariants.md` (answer 7 below).
 5. **The real-server lanes:** the pinned 43.1 server as a test fixture, the `deephaven` lane, and the stress corpus on
    a real server. On every pull request after a few trial nights (the plan's section 2).
 
@@ -86,12 +102,17 @@ table; an `ema` over any frame but the running one; a server-side session (`Conn
 - Each unit's pull request: `gates green`, and the checks its commit message names.
 - Unit 1: `DeephavenDialectTest`, `DeephavenConnectionTest`, `DeephavenWireTest`, `DeephavenMessagesTest`, and
   DataCube's `window-columns` test (every window DataCube writes plans on a Deephaven runtime, the median refused).
+- Unit 4: `engine-client/test/deephaven-session.test.ts` over a capturing stand-in for the server, no server here:
+  the bytes sent are the plan's but for the places it lists; a table held is not made again, and one let go past the
+  keep is, by the release the driver writes; a table held otherwise than its store declares is refused by name; a
+  recorded answer's rows are read by the ticket the driver writes; the session's own messages are the bytes
+  Deephaven's definitions give; the engines that send text refuse a plan that carries a request, and send nothing.
 - Unit 5: the stress corpus's services on a real 43.1 server, as the branch's lanes pass them.
 
 ## The user's answers (2026-12-18)
 
-Asked as the six questions this page put "before the user", in the round of 2026-12-18 (questions 8 to 14 of that
-round):
+Asked as the eight questions this page put "before the user", in the round of 2026-12-18 (that round's questions 8
+to 12 and 14 to 16):
 
 1. **This page, five units in this order:** "8 - yes" (the sign-off above).
 2. **The 21 pieces of a request (unit 2):** "9 - why 21 fields? What do they all do? Do we need all?". Answered by the
@@ -106,6 +127,14 @@ round):
 6. **An open record's end, read back (unit 3 found it):** "14 I think I prefer to show the real value not fake it".
    An ordinary read shows the instant Deephaven holds (2262-04-11T23:47:15.999999); nothing turns it back. A live
    read's turn-back (phase 3) was the same question: "Show real date yes" (the user, 2026-12-18), so no read does.
+7. **The rule's two paragraphs (unit 4):** "15 okay" (asked: "the two paragraphs stand, and that document lands with
+   phase 3"). The same day the statement design's amendment ("Yes write the amendment and then implement it") reworded
+   the rule they record: a runtime sends only the plan's statements; its driver sends its protocol's own messages
+   (sign in, keep alive, read, release, close), which decide no answer. Unit 4 lands the two paragraphs in that
+   wording, the 2026-11-16 sentence kept as what it amends; the run-side document lands with phase 3.
+8. **The publish request, unread until phase 3 (units 2 and 4):** "16 okay" (asked: "leave it declared, so the
+   plan's format changes once"). Overtaken the same day by the amendment: no session request is in the plan, the
+   publish request included; the live reader's driver writes it (phase 3), and the plan's format does not move for it.
 
 ## Tier and landing
 
