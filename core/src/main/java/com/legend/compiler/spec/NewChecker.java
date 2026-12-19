@@ -120,6 +120,16 @@ final class NewChecker {
         }
     }
 
+    /** A property's refusal in a relational set function's constructor: written in the property's place, typed as
+     *  the property is declared, and told to the function's compile ({@link Env#refused}). */
+    private static com.legend.compiler.spec.typed.TypedRefusal refusal(String name, NewInstance ni, Property prop,
+            RuntimeException refused, Env env) {
+        com.legend.compiler.spec.typed.TypedRefusal refusal = new com.legend.compiler.spec.typed.TypedRefusal(
+                name, ni.className(), refused, new ExprType(prop.type(), prop.multiplicity()));
+        env.refused(refusal);
+        return refusal;
+    }
+
     static TypedSpec check(Typer t, NewInstance ni, Env env) {
         TypedSpec json = JsonChecker.newInstance(t, ni, env);
         if (json != null) {
@@ -152,39 +162,28 @@ final class NewChecker {
                             : java.util.Optional.empty())
                     .orElseThrow(() ->
                     new TypeInferenceException("class '" + ni.className() + "' has no property '" + name + "'"));
-            TypedSpec value = t.synthRecordField(key.value(), env);
+            TypedSpec value;
             try {
-                t.kernel().unify(prop.type(), value.info().type(), new Bindings());   // value must conform
-            } catch (TypeInferenceException e) {
-                String v = String.valueOf(key.value());
-                throw new TypeInferenceException("property '" + name + "' of '"
-                        + ni.className() + "': " + e.getMessage()
-                        + " (value: " + (v.length() > 400 ? v.substring(0, 400) : v)
-                        + ")");
-            }
-            // Multiplicity conformance: FULL subsumption, exactly real
-            // pure's NewValidator (Multiplicity.subsumes) — the declared
-            // range must contain the value's range, so even [0..1] into a
-            // [1] property is a static error and the writer must spell
-            // ->toOne(). Synthesized mapping bodies conform by EMISSION:
-            // MappingNormalizer wraps store reads bound to [1] properties
-            // in toOne(...) rather than this checker weakening — the
-            // hand-written surface stays pure-compatible. EXCEPTION:
-            // navigate() values — statically T[*] by design; conformance
-            // is the mapping resolver's question.
-            if (!(value instanceof com.legend.compiler.spec.typed.TypedNavigate)
-                    && prop.multiplicity() instanceof Multiplicity.Bounded declared
-                    && value.info().multiplicity() instanceof Multiplicity.Bounded actual) {
-                boolean lowOk = actual.lower() >= declared.lower();
-                boolean highOk = declared.upper() == null
-                        || (actual.upper() != null && actual.upper() <= declared.upper());
-                if (!lowOk || !highOk) {
-                    throw new TypeInferenceException("property '" + name + "' of '"
-                            + ni.className() + "' declares multiplicity " + declared
-                            + " but the value has " + actual);
+                value = conforming(t, ni, name, prop, key, env);
+            } catch (TypeInferenceException | com.legend.error.NotImplementedException refused) {
+                // a RELATIONAL SET FUNCTION's constructor (Env#setFunction): the value the typer refuses is left in
+                // its place as a refusal, typed as the property is declared -- the refusal lands on its property, at
+                // use (the normalizer on demand; the user's ruling of 2026-12-17, register
+                // relational-mapping-type-at-compile); a body the user wrote as Pure is refused whole
+                if (!env.setFunction()) {
+                    throw refused;
                 }
+                value = refusal(name, ni, prop, refused, env);
             }
-            properties.put(name, value);
+            if (properties.put(name, value) != null && env.setFunction()) {
+                // a RELATIONAL SET FUNCTION binds a property once, in its constructor and in an embedded
+                // mapping's. A second binding is its mapping's second line of a data type's property (the
+                // expansion writes one for nothing else), and no one value is the property's: refused, as a
+                // value the property cannot hold is, where a query reads it. A constructor the user wrote keeps
+                // its last binding, as before
+                properties.put(name, refusal(name, ni, prop, new TypeInferenceException("property '" + name
+                        + "' of '" + ni.className() + "' has two mappings, and a property takes one"), env));
+            }
         });
         // MISSING-REQUIRED validation (Part-1 fix, 2026-08-26 — real
         // pure's NewValidator:132 rejects at COMPILE time; our lowering
@@ -263,6 +262,45 @@ final class NewChecker {
         }
         return new TypedNewInstance(ni.className(), properties,
                 new ExprType(new Type.ClassType(ni.className()), Multiplicity.Bounded.ONE), com.legend.compiler.spec.typed.Evaluation.of(ni));
+    }
+
+    /** The value of {@code name}, typed and checked against its declared property {@code prop}: its type must conform
+     *  and its multiplicity fit (engine {@code NewValidator}). */
+    private static TypedSpec conforming(Typer t, NewInstance ni, String name, Property prop,
+            com.legend.protocol.spec.KeyExpression key, Env env) {
+        TypedSpec value = t.synthRecordField(key.value(), env);
+        try {
+            t.kernel().unify(prop.type(), value.info().type(), new Bindings());   // value must conform
+        } catch (TypeInferenceException e) {
+            String v = String.valueOf(key.value());
+            throw new TypeInferenceException("property '" + name + "' of '"
+                    + ni.className() + "': " + e.getMessage()
+                    + " (value: " + (v.length() > 400 ? v.substring(0, 400) : v)
+                    + ")");
+        }
+        // Multiplicity conformance: FULL subsumption, exactly real
+        // pure's NewValidator (Multiplicity.subsumes) — the declared
+        // range must contain the value's range, so even [0..1] into a
+        // [1] property is a static error and the writer must spell
+        // ->toOne(). Synthesized mapping bodies conform by EMISSION:
+        // MappingNormalizer wraps store reads bound to [1] properties
+        // in toOne(...) rather than this checker weakening — the
+        // hand-written surface stays pure-compatible. EXCEPTION:
+        // navigate() values — statically T[*] by design; conformance
+        // is the mapping resolver's question.
+        if (!(value instanceof com.legend.compiler.spec.typed.TypedNavigate)
+                && prop.multiplicity() instanceof Multiplicity.Bounded declared
+                && value.info().multiplicity() instanceof Multiplicity.Bounded actual) {
+            boolean lowOk = actual.lower() >= declared.lower();
+            boolean highOk = declared.upper() == null
+                    || (actual.upper() != null && actual.upper() <= declared.upper());
+            if (!lowOk || !highOk) {
+                throw new TypeInferenceException("property '" + name + "' of '"
+                        + ni.className() + "' declares multiplicity " + declared
+                        + " but the value has " + actual);
+            }
+        }
+        return value;
     }
 
     /** The property a copy key names — a DOTTED key walks the navigation

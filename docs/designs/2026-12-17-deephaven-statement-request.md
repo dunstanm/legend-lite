@@ -172,7 +172,9 @@ record; this one says what `main` holds after the unit, and what waits.
 - The planner's half: `planner.BinaryRequests`, the wire's `DeephavenRequests` (a statement's request alone), and the
   dialect's one question (`SqlDialect.writesTableOperations`).
 - The refusals by name: Java's (`ExecutionPlan.Sql.planned()`), Python's (`statement_params`), and a text plan's
-  (`QueryPlan.beyondItsText`).
+  (`QueryPlan.beyondItsText`); and the planner's, since PR #347's audit (should-fix 1): a statement written only as text
+  on a database sent requests (`PlanMaker.text`), an execution's stamp on one (`ExecutionPlan.Sql.stamped`), and a
+  script of statements on Deephaven (`Deephaven.script`).
 - The tab carries a plan's request unread (`Plan.request` in `engine-client/src/relation-type.ts`: the plan's own
   value, with no typed shape and no reader; until the amendment a carried record of two, `plan-request.ts`).
 
@@ -208,8 +210,8 @@ held tables' export of the WebAssembly planner (a held table's read handed as it
 half, phase 4), so `PlanJson`'s two writers of a request are private until then; the base (phase 5).
 
 **The wire library's unread half** (the phase 2 design's question 3: `DeephavenWire.batch`, `keys`, `send`,
-`stored`, `created`, `made`, and `ArrowSchema`): this unit gave none of them a reader. They are removed in a commit
-of their own, pending the user's answer.
+`stored`, `created`, `made`, and `ArrowSchema`): this unit gave none of them a reader. They are removed in commits of
+their own, on the user's answer 3 (the phase 2 design: "10 okay").
 
 **The proof on `main`:** `DeephavenRequestsTest`; `DeephavenDialectTest` (a statement's text and its request held
 equal; its raise sites declared; a database sent text has no request, and the plan's records refuse the other

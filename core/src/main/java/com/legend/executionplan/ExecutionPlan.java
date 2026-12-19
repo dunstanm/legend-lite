@@ -847,8 +847,14 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
             this(statement, slots, target, tree, List.of());
         }
 
-        /** This statement, its own execution-trace stamp bound under {@code name}. */
+        /** This statement, its own execution-trace stamp bound under {@code name}: refused by name for a statement sent
+         *  as its request, which binds nothing (PR #347's audit, should-fix 1, 2026-12-19: a frame's run on Deephaven
+         *  reached the record's defect). */
         public Sql stamped(String name) {
+            if (request != null) {
+                throw new com.legend.error.NotImplementedException("an execution's stamp on " + target.database().type()
+                        + ": its statement is sent as its request, which binds no stamp");
+            }
             return new Sql(statement, slots, target, tree, regions, name, content, sites, request);
         }
 

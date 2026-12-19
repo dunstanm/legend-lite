@@ -133,9 +133,11 @@ def _csv_cell(v) -> str:
 
 def open_version(c: Corpus, name: str, row: dict) -> list:
     """A batch milestoned table's row as one open version (docs/DEPLOYMENT_DESIGN_2026_11_14.md §5): its three columns'
-    values (``_LAKE``) -- the digest of its own values' text, the first batch, the open batch id."""
+    values (``_LAKE``) -- the digest of its own values' text, the first batch, the open batch id. The text is the row's
+    CSV line as the database reads it, never the Pure literal it travels in (whose quotes are escaped): the digest
+    datacube/src/stress-markets.ts writes for its rows."""
     text = ",".join(_csv_cell(row.get(col)) for col in c.tables[name].columns)
-    return [hashlib.sha256(_pure_str(text).encode("utf-8")).hexdigest(), 1, OPEN_BATCH_ID]
+    return [hashlib.sha256(text.encode("utf-8")).hexdigest(), 1, OPEN_BATCH_ID]
 
 
 def data_element(c: Corpus, tables: dict[str, list[dict]]) -> str:
