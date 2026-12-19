@@ -253,16 +253,26 @@ final class StressOnDeephaven {
             table.put("table", t.table());
             List<Object> columns = new ArrayList<>();
             for (String name : names) {
-                columns.add(Map.of("name", name, "kind", kinds.getOrDefault(name, "String")));
+                columns.add(column(name, kinds.getOrDefault(name, "String")));
             }
             // the declared columns the CSV leaves out: every one, null
             def.ifPresent(d -> d.columns().stream().filter(col -> !names.contains(col.name()))
-                    .forEach(col -> columns.add(Map.of("name", col.name(), "kind", kind(col.dataType())))));
+                    .forEach(col -> columns.add(column(col.name(), kind(col.dataType())))));
             table.put("columns", columns);
             table.put("rows", load != null ? load.rows() : List.of());
             out.add(table);
         }
         return out;
+    }
+
+    /** A table's column as tables.json writes it, its name then its kind: in that order on every run (goal G10; a
+     *  {@code Map.of}'s order is the JVM's, which changed the file, and so the test's inputs, from one run to the next:
+     *  PR #349's first audit, S2, 2026-12-19). */
+    private static Map<String, Object> column(String name, String kind) {
+        Map<String, Object> column = new LinkedHashMap<>();
+        column.put("name", name);
+        column.put("kind", kind);
+        return column;
     }
 
     /** A declared column's Deephaven kind: the column type its values are held in (the Deephaven dialect's DDL). */
@@ -363,8 +373,13 @@ final class StressOnDeephaven {
                 without.size(), cases.size());
         buckets.entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
                 .forEach(b -> System.out.printf("[deephaven] FAIL %5d  %s%n", b.getValue(), b.getKey()));
-        Files.writeString(out.resolve("deephaven-counts.json"), Json.toCompact(Map.of("pass", pass.size(),
-                "fail", fail.size(), "without", without.size(), "tests", cases.size())));
+        // in this order on every run, as tables.json's columns (column, above)
+        Map<String, Object> counts = new LinkedHashMap<>();
+        counts.put("pass", pass.size());
+        counts.put("fail", fail.size());
+        counts.put("without", without.size());
+        counts.put("tests", cases.size());
+        Files.writeString(out.resolve("deephaven-counts.json"), Json.toCompact(counts));
         return 0;
     }
 

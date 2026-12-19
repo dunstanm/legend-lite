@@ -702,10 +702,9 @@ test_suite(
 # stress corpus on the server against the oracle, held to its floor; the Deephaven branch's other six come with the
 # phases that land what they prove. Every pull request runs it, in a job of its own beside the others
 # (tools/ci/shards.py WHOLE_LANES): the user, 2026-12-18, of the trial nights first planned, "17 we need to get it in to
-# PR CI without increasing wall time". The job waits for the product job and is analysed as the product is, with the C
-# toolchain, so it reads the product's WebAssembly planner from the cache (with --config=no-c it compiled the planner
-# again: two of its five minutes, measured 2026-12-18). Linux x86-64 only, as `browser` is (`lanes_every_platform`
-# leaves it out).
+# PR CI without increasing wall time". Its test reads no piece of the build stage: the job waits for the product job by
+# choice (tools/ci/shards.py WHOLE_LANE_WAITS, which says why) and is analysed as the product is, with the C toolchain,
+# so its generator reads core from the cache. Linux x86-64 only, as `browser` is (`lanes_every_platform` leaves it out).
 test_suite(
     name = "deephaven",
     tags = ["manual"],

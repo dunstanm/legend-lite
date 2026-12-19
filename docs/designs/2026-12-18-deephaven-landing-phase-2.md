@@ -105,10 +105,13 @@ reader of an answer) are built to designs of their own.
    - **CI: a lane of every pull request, in a job of its own** (answer 9 below). `//gates:deephaven` holds the test
      and is a lane of `//gates:lanes` kept whole (`tools/ci/shards.py`'s `WHOLE_LANES`): one job beside the others,
      after the product job, on Linux x86-64 alone (`//gates:lanes_every_platform` leaves it out, as it leaves
-     `browser`); the night runs it the same way. The job is analysed as the product is, with the C toolchain, so it
-     reads the product's WebAssembly planner from the cache: first built without the C toolchain, the job compiled the
-     planner again, two of its five minutes (the trial run under `run-heavy`, 2026-12-18). It analyses its test while
-     it waits for the product job, as every late job does.
+     `browser`); the night runs it the same way. Its test reads no piece of the build stage, so the job's wait is
+     chosen (`tools/ci/shards.py`'s `WHOLE_LANE_WAITS`): the product job, which builds core with the C toolchain, as
+     the job is analysed, so the job's generator reads core from the cache; a late job naming no job waits for the
+     whole stage, about 84 s longer. (First built without the C toolchain, the job compiled the WebAssembly planner
+     again, two of its five minutes, in the trial run under `run-heavy`, 2026-12-18; the planner was in the test's
+     data, though its page never loads it, until the unit's audit took it out.) It analyses its test while it waits
+     for the product job, as every late job does.
    - **The server's archive is fetched from CI's download cache** (answer 10 below). Every job's downloads go through
      BuildBuddy's remote downloader, which keeps each pinned file by its sha256: Deephaven's GitHub release is asked
      once, and every job after reads the cache. Two other jobs fetch the archive too, though they start no server: the
@@ -174,7 +177,8 @@ Asked as the ten questions this page put "before the user", in the round of 2026
    (asked: "How many green nights before it runs on every pull request?"). Built so: a lane of every pull request in a
    job of its own, beside the other jobs. In the trial run the job ended 415 s into the run (300 s of its own, after a
    product job the cache answered); on a change to core the product job is ready after about 272 s
-   (`tools/ci/builds.json`), and the job's test takes about 150 s, so it should end within the run's longest jobs (this pull request's runs measure it).
+   (`tools/ci/builds.json`), and the job's test takes about 150 s, so it should end within the run's longest jobs. On
+   the unit's run of f710e70397 (2026-12-19) it ended 62 s before the run's last job.
 10. **The server's archive during the trial (unit 5):** "18 can we make sure it's cached once upfront or not a good
     idea?" (asked: accept the download in the jobs that only analyse the test, or a build flag). Cached once: CI's
     downloads all go through BuildBuddy's cache, so GitHub is asked for the archive once and every job reads it from

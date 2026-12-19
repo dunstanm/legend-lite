@@ -61,11 +61,13 @@ const pass = async (name, cases, tables, out) => {
       '/corpus.html': ['text/html', '<!doctype html><meta charset="utf-8"><title>The corpus on Deephaven</title>'
         + '<script type="module" src="corpus.js"></script>'],
       '/corpus.js': ['text/javascript', readFileSync(runfileFromEnv('CORPUS_PAGE'))],
-      '/wasm-gc-module-runtime.js': ['text/javascript', readFileSync(runfileNamed('PLANNER', 'wasm-gc-module-runtime.js'))],
-      '/classes.wasm': ['application/wasm', readFileSync(runfileNamed('PLANNER', 'classes.wasm'))],
       '/config.json': ['application/json', JSON.stringify({ url: config.url, psk: config.psk })],
     };
-    // the page's own origin, not the server's, served for real on the loopback (test/deephaven/deephaven.mjs says why)
+    // the page's own origin, not the server's (http, another port), so every call to Deephaven is cross-origin, as
+    // DataCube's are. Served for real, on the loopback: a page Playwright routes counts as a PUBLIC site, and Chrome
+    // keeps a public site's page from a loopback address without the person's permission (its Local Network Access
+    // rule, measured on the pinned Chromium: "Permission was denied for this request to access the `loopback` address
+    // space")
     site = createServer((req, res) => {
       const path = new URL(req.url, 'http://page').pathname;
       if (path === '/cases.json') {

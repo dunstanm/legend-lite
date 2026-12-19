@@ -2923,8 +2923,6 @@ esbuild_bundle(
         "--format=esm",
         "--target=es2022",
         "--log-level=warning",
-        # the planner's runtime, served beside the page
-        "--external:./wasm-gc-module-runtime.js",
         "--outfile=test/deephaven/corpus.js",
     ],
 )
@@ -2948,7 +2946,6 @@ browser_test(
         ":deephaven_corpus_page",
         ":node_modules/playwright",
         "//compatibility/test-runner:stress_deephaven",
-        "//wasm:planner",
     ],
     entry_point = "test/deephaven/corpus.mjs",
     env = {
@@ -2958,7 +2955,6 @@ browser_test(
         # cases.json and tables.json
         "CASES": "$(rlocationpaths :deephaven_corpus_cases)",
         "JUDGE": "$(rlocationpath //compatibility/test-runner:stress_deephaven)",
-        "PLANNER": "$(rlocationpaths //wasm:planner)",
     },
 )
 
