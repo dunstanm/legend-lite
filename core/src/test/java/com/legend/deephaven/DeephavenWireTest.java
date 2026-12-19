@@ -107,7 +107,7 @@ class DeephavenWireTest {
         DeephavenRequests.Statement request = DeephavenRequests.of(plan);
         DeephavenRequests.Table trades = request.exports().get(0).declared();
         assertEquals("trades", Objects.requireNonNull(trades).table());
-        // a store's INTEGER is a long on Deephaven (D14, ruled 2026-12-11)
+        // a store's INTEGER is a long on Deephaven (the register's row deephaven-null-is-a-value)
         assertEquals(new DeephavenRequests.Column("t0__id", "id", "long", "INTEGER"), trades.columns().get(0));
         for (int i = 1; i < request.exports().size(); i++) {
             assertEquals(null, request.exports().get(i).declared(), "only a store table's read is declared");

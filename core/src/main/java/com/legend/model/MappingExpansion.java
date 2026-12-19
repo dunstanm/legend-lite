@@ -46,4 +46,43 @@ public interface MappingExpansion {
             functions = List.copyOf(functions);
         }
     }
+
+    /**
+     * The mapping's functions written in the user's Pure, for a compile check that types them without expanding the
+     * mapping (the normalizer on demand, the design's amendment of 2026-12-18,
+     * {@code docs/designs/2026-12-16-normalizer-on-demand.md}): the function {@link #expand} writes for each set and
+     * association whose code is the user's Pure -- an M2M set, a relation-function set, an association joined over
+     * Pure -- as it writes it, never indexed, and expanding nothing. A relational set, a union or an inheritance of
+     * sets, and an association mapped through joins are written in the relational language: their names are the
+     * record's, checked where the model is built, and their functions are typed when a query first reads them, or
+     * by a check that expands the mapping. A set or an association lite cannot expand yet is left out: a gap,
+     * refused when a query needs it.
+     */
+    Checked check();
+
+    /**
+     * The mapping's first refusal under LEGEND-PURE'S STRUCTURE RULES for a relational mapping, over the mapping as
+     * it is written, or null: a property mapped once; an enumeration property mapped through an enumeration mapping;
+     * a data type's property on no bare join; a class's property by a join; a class mapping's filter's join from
+     * its table. legend-engine compiles a mapping that breaks them, so they are no part of the model's build: the
+     * record answers when it is asked, and takes nothing from who asks. The type-checker asks, where its edition's
+     * compile check holds them (the compile check by edition, the design's amendment of 2026-12-18).
+     */
+    @com.legend.base.Nullable Refusal structure();
+
+    /** A mapping's refusal, and the class whose mapping it is of. */
+    record Refusal(String mappedClass, RuntimeException failure) {
+        public Refusal {
+            Objects.requireNonNull(mappedClass, "mappedClass");
+            Objects.requireNonNull(failure, "failure");
+        }
+    }
+
+    /** What the check reads: the functions to type, and the model error writing them raised, if one did (the
+     *  expansion's first, as a strict build's expansion raises it). */
+    record Checked(List<FunctionDefinition> functions, @com.legend.base.Nullable RuntimeException failure) {
+        public Checked {
+            functions = List.copyOf(functions);
+        }
+    }
 }

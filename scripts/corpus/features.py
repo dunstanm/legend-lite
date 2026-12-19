@@ -14,9 +14,13 @@ failure names the feature. Each window, aggregate and frame is evaluated by orac
 query whose answer an order would decide (a tie in a window's order, two quotes at the winning instant) is refused by the
 oracle, and the queries below are written so that none is.
 
-Not here, with the reason: an exponential moving average and a tick-to-tick delta (no Pure function names either);
-`now()`-relative windows (the corpus never reads the clock -- they are a fixed instant here, and the live ones are tested
-on the live tape); `joinStrings` per group (the concatenation's order is the database's).
+Not here, with the reason: a tick-to-tick delta (no Pure function names one); `now()`-relative windows (the corpus never
+reads the clock -- they are a fixed instant here, and the live ones are tested on the live tape); `joinStrings` per
+group (the concatenation's order is the database's).
+
+The exponential moving average is here, as lite's own `ema` (TF_TapeEma; docs/register/ema-moving-average.md: Pure
+has none). legend-engine cannot compile it, so the engine's feed leaves that one service out by name
+(quarantine.LITE_ONLY); lite spells it on DuckDB and refuses it by name on H2 (docs/designs/2026-12-11-ema.md).
 """
 from __future__ import annotations
 

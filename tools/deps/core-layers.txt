@@ -71,7 +71,8 @@
 # a program that writes from its plan (ConnectionResolver.RUNNER: the plan made, run by PlanRunner, its answer's SQL reported).
 # 2026-12-18 (phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit; on claude/deephaven-3-browser since
 # 2026-10-23, docs/DEEPHAVEN_PLAN_2026_10_22.md DH11, DH22): `deephaven_wire`, the messages lite writes to a Deephaven
-# server and reads back. It reaches `base`, `json` and `cache` -- its SHA-256 (cache/Sha256.java), a request's
+# server; it reads none back (since the phase's unit 2, the tests' decoder reads the bytes it writes: the phase 2
+# design's answer 3). It reaches `base`, `json` and `cache` -- its SHA-256 (cache/Sha256.java), a request's
 # identity. The planner reaches it since the phase's unit 2 (the plan's statement request, below).
 # 2026-11-08 (docs/PLAN_AS_DATA_2026_11_07.md 2.6, the design's step 7): the plan holds its own FAITHFUL copy of the
 # connection description (executionplan.Connection, ConnectionSpecification, AuthenticationSpec, DatabaseType; the planner

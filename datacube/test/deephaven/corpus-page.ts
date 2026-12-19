@@ -8,7 +8,6 @@
 import { DeephavenSession, type DeephavenServer } from '../../../engine-client/src/deephaven.ts';
 import { byPosition, deephavenRows } from '../../../engine-client/src/deephaven-rows.ts';
 import { relationColumns, type Plan } from '../../../engine-client/src/relation-type.ts';
-// @ts-ignore the module's runtime, served beside the page from //wasm:planner
 import { unplanned } from '../../../engine-client/test/unplanned.ts';
 
 interface Case {
@@ -39,8 +38,8 @@ try {
     signIn: { type: 'io.deephaven.authentication.psk.PskAuthenticationHandler', token: config.psk },
   };
   const cases = (await (await fetch('cases.json')).json() as Case[]).filter((c) => c.sql !== undefined);
-  // the cases' plans are the planner's, made before the page (core's DeephavenCorpusCases): the session takes no
-  // planner of its own
+  // the cases' plans are the planner's, made before the page (compatibility's StressOnDeephaven, `cases`): the session
+  // takes no planner of its own
   const session = await DeephavenSession.open(server);
 
   let pending: unknown[] = [];

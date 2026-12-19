@@ -54,7 +54,10 @@ record SharedSubtrees(int minNodes, Set<SqlExpr> read) {
     /** The subtrees of {@code exprs} (a select's columns, in order) worth computing once, smallest first: a helper reads
      *  the helpers inside it by their names. */
     List<SqlExpr> shared(List<SqlExpr> exprs) {
-        Map<SqlExpr, Integer> count = new HashMap<>();
+        // in first-seen order: candidates the same size keep it through the stable sorts below, so the helpers' names
+        // (__e0, __e1) are the same in every process (a HashMap's order follows identity hashes, which vary from one
+        // JVM to the next: PR #344's first review; NoSaltedIterationOrderTest's rule, G10)
+        Map<SqlExpr, Integer> count = new java.util.LinkedHashMap<>();
         Set<SqlExpr> always = new HashSet<>();
         for (SqlExpr e : exprs) {
             countIn(e, count);

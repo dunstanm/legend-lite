@@ -152,6 +152,36 @@ public final class EditionRules {
         };
     }
 
+    /** What a compile check holds of a relational mapping, beyond its names and the structure both upstream
+     *  compilers refuse, which the model's build holds in every edition ({@link #mappingChecks}). */
+    public enum MappingChecks {
+        /** Nothing more: legend-engine 4.145.0 compiles each of the 19 mappings legend-pure refuses by its
+         *  structure rules, and types none. */
+        NAMES,
+        /** legend-pure's structure rules, which its compiler makes and legend-engine's does not; it types no
+         *  relational mapping (legend-pure 5.99.0 over the record's 87 mappings,
+         *  docs/records/normalizer-on-demand-2026-12-16/FOLLOW_PURE.md). */
+        STRUCTURE,
+        /** legend-pure's structure rules, and every function written in the relational mapping language typed:
+         *  lite's own. */
+        STRUCTURE_AND_TYPES
+    }
+
+    /** THE CHECKS OF A RELATIONAL MAPPING A COMPILE CHECK OF {@code edition}'s CODE MAKES (the normalizer on
+     *  demand, amended 2026-12-18; the user that day: "Agreed on all, including lite query time refusal in engine
+     *  mode"; register {@code relational-mapping-type-at-compile}): lite's every one; legend-pure's its structure
+     *  rules; legend-engine's none. What an edition does not check is refused when a query first reads it. Asked by
+     *  the type-checker's compile check ({@code SpecCompiler.checkEveryBody}) and by nothing else: the answer
+     *  leaves the type-checker as failures, never as a value another layer branches on. The three are written
+     *  here, the one place an edition's difference is: no row of the edge's, so no call into a hook. */
+    public static MappingChecks mappingChecks(Edition edition) {
+        return switch (edition) {
+            case LITE -> MappingChecks.STRUCTURE_AND_TYPES;
+            case PURE -> MappingChecks.STRUCTURE;
+            case ENGINE -> MappingChecks.NAMES;
+        };
+    }
+
     /** The format a test-data generator written in {@code edition}'s code writes a timestamp in (C13, the one-edition
      *  program's L7, 2026-12-03): lite's the product's text of a date-time, the other editions' as their rows say. */
     public static java.util.List<com.legend.sql.DateFmt> generatedTimestampText(Edition edition) {

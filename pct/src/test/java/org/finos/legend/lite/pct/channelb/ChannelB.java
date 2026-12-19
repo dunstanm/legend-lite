@@ -310,7 +310,7 @@ public final class ChannelB {
         return imports == null
                 ? NameResolver.resolveQuery(lambda)
                 : NameResolver.resolveQueryIn(lambda, imports,
-                        ctx.resolutionUniverse());
+                        com.legend.compiler.NameUniverse.of(ctx.resolutionUniverse(), ctx::isFunction));
     }
 
     /** A test body handed to a planning-only caller in place of its run (A10's proof, 2026-11-30): its test, the

@@ -553,6 +553,9 @@ test_suite(
         "//datacube:verify_flow_test",
         "//datacube:verify_join_test",
         "//datacube:verify_layout_test",
+        # the trading desk on DataCube's static site, the market in the tab's own DuckDB (2026-12-18, phase 1 of
+        # docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the market demo)
+        "//datacube:verify_live_desk_test",
         "//datacube:verify_page_test",
         "//datacube:verify_remote_test",
         "//datacube:verify_upload_test",
@@ -702,10 +705,13 @@ test_suite(
 # the stress corpus on the server against the oracle, held to its floor; and, since phase 3's unit 1, Deephaven from the
 # browser. The Deephaven branch's other five come with the phases that land what they prove. Every pull request runs
 # them, in a job of their own beside the others (tools/ci/shards.py WHOLE_LANES): the user, 2026-12-18, of the trial
-# nights first planned, "17 we need to get it in to PR CI without increasing wall time". The job waits for the product
-# job and is analysed as the product is, with the C toolchain, so it reads the product's WebAssembly planner from the
-# cache (with --config=no-c it compiled the planner again: two of its five minutes, measured 2026-12-18). Linux x86-64
-# only, as `browser` is (`lanes_every_platform` leaves it out).
+# nights first planned, "17 we need to get it in to PR CI without increasing wall time". The corpus test reads no piece
+# of the build stage: the job waits for the product job by choice (tools/ci/shards.py WHOLE_LANE_WAITS, which says why)
+# and is analysed as the product is, with the C toolchain, so its tests read core from the cache, and the browser's test
+# the WebAssembly planner, a piece of the stage it needs the product job for (with --config=no-c the job compiled the
+# planner again: two of its five minutes, measured 2026-12-18). The tests' own code (the stress suites' tool, which
+# makes the cases and judges them, and the test libraries under it) the job builds where the cache has no copy, as
+# every lane builds its tests' code. Linux x86-64 only, as `browser` is (`lanes_every_platform` leaves it out).
 test_suite(
     name = "deephaven",
     tags = ["manual"],
@@ -831,6 +837,9 @@ test_suite(
         # #TS at scale (docs/TS_DECISIONS_2026_11_07.md item 7, 2026-11-07): manual, its numbers printed
         "//core:ts_scale_measure",
         "//core:ts_scale_measure_postgres",
+        # the market simulator's measure in the tab's DuckDB (docs/DUCKDB_LIVE_2026_10_25.md §2, stage A; 2026-12-18,
+        # phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md): by hand
+        "//datacube:market_measure",
         # the DataCube model design's measurement (docs/DATACUBE_MODEL_DESIGN_2026_10_10.md §11, 2026-10-10): manual
         "//datacube:model_scale_measure",
         # the timeseries SQL's measurement (docs/DATACUBE_TIMESERIES_DESIGN_2026_10_25.md, the SQL's size, 2026-10-30):
@@ -1160,6 +1169,7 @@ test_suite(
         "//core:iq_corpus_test",
         "//core:pg_regress_corpus_test",
         "//core:product_raise_probe",
+        "//datacube:market_measure",
         "//scripts/corpus:engine_stress",
         # the shrink-only check, here because heavy_dispatch lists every manual member of //gates:heavy by hand (the CI
         # clean sheet, 2026-12-07, phase 1b); it runs in //gates:local and gate.yml's shrink-only job, never dispatched
