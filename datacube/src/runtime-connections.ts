@@ -87,7 +87,9 @@ function connectionOf(elements: readonly unknown[], runtime: string, store: stri
   const keyVaultReference = auth['keyVaultReference'];
   if (typeof host !== 'string') throw new Error(`${path || store}: a Deephaven server names no host`);
   if (typeof port !== 'number') throw new Error(`${path || store}: a Deephaven server names no port`);
-  if (typeof useTls !== 'boolean') throw new Error(`${path || store}: a Deephaven server says not whether it uses TLS`);
+  if (typeof useTls !== 'boolean') {
+    throw new Error(`${path || store}: a Deephaven server does not say whether it uses TLS`);
+  }
   if (typeof keyVaultReference !== 'string') {
     throw new Error(`${path || store}: a Deephaven server's key names no vault reference`);
   }
