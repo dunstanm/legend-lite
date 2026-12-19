@@ -287,6 +287,14 @@ async function main(): Promise<void> {
 
   /** Each chart on the page watched as it draws: its values, its value axis, and its time from its grid's tick. */
   const watchCharts = async (): Promise<void> => {
+    /** A draw of `chart` counted: its values and its value axis as drawn. */
+    const drew = (chart: NonNullable<ReturnType<typeof getInstanceByDom>>, c: ShownChart): void => {
+      c.drawn++;
+      const series = (chart.getOption() as { series?: { data?: unknown[] }[] }).series ?? [];
+      c.values = (series[0]?.data ?? []).map((d) => (Array.isArray(d) ? d[d.length - 1] : (d as { value?: unknown })?.value ?? d));
+      const axis = drawnExtent(chart, 'yAxis', 0);
+      if (axis && axis.length === 2) keep2(c.axes, [axis[0]!, axis[1]!]);
+    };
     const watch = (): boolean => {
       let all = true;
       for (const [id, c] of Object.entries(shown.charts)) {
@@ -298,15 +306,13 @@ async function main(): Promise<void> {
         }
         if (watched.has(chart)) continue;
         watched.add(chart);
-        // drawn before it was watched (its first draw finished first): counted, so `settled` sees it
+        // drawn before it was watched (its first draw finished first): counted, its values and axis with it, so
+        // `settled` sees it and a page opened while its ticks are paused has them (2026-12-19, phase 5's third unit:
+        // counted alone, a board opened again with its ticks paused waited for values no draw would bring)
         const option = chart.getOption() as { series?: { data?: unknown[] }[] } | undefined;
-        if ((option?.series?.[0]?.data?.length ?? 0) > 0) c.drawn++;
+        if ((option?.series?.[0]?.data?.length ?? 0) > 0) drew(chart, c);
         chart.on('finished', () => {
-          c.drawn++;
-          const series = (chart.getOption() as { series?: { data?: unknown[] }[] }).series ?? [];
-          c.values = (series[0]?.data ?? []).map((d) => (Array.isArray(d) ? d[d.length - 1] : (d as { value?: unknown })?.value ?? d));
-          const axis = drawnExtent(chart, 'yAxis', 0);
-          if (axis && axis.length === 2) keep2(c.axes, [axis[0]!, axis[1]!]);
+          drew(chart, c);
           const since = tickedAt.get(c.grid);
           if (since === undefined) return;
           c.draws++;
