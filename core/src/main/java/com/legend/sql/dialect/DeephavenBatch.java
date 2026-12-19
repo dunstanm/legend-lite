@@ -1791,10 +1791,11 @@ final class DeephavenBatch {
      *  SQL's ASOF LEFT JOIN does. A right row whose key or as-of value may be null is filtered out first, as DuckDB's
      *  as-of join and the corpus's oracle match no null. The server orders a null before every value, which
      *  {@code raj} would take, so a left as-of value that may be null is, for {@code raj}: a date-time's null read as
-     *  the latest instant the server converts, which matches nothing under the strict comparison ({@code l < r}), as
-     *  SQL's null does; refused by name under {@code l <= r}, where a right row at that instant (an open record's end)
-     *  would match it; and refused by name for a value of another type. Anything beyond the equalities and the one
-     *  comparison is refused by name. */
+     *  the latest instant the server converts, which under the strict comparison ({@code l < r}) matches no instant
+     *  lite writes, as SQL's null matches nothing (only one in the long's last 0.85 s, past what the server converts,
+     *  could follow it); refused by name under {@code l <= r}, where a right row at that instant (an open record's
+     *  end) would match it; and refused by name for a value of another type. Anything beyond the equalities and the
+     *  one comparison is refused by name. */
     private int asOf(SqlSource.Join j, int left, int right, Map<String, Map<String, String>> before,
             List<String> rightColumns, Deephaven.Scope scope) {
         List<String> exact = new ArrayList<>();
