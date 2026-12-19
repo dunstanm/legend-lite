@@ -5,7 +5,7 @@
 reference functions	12380
 our functions	16426
 our bodies typed	17544
-our bodies FAILED	968
+our bodies FAILED	967
 our sources DROPPED	10
 functions in both	11938
 reference only	442

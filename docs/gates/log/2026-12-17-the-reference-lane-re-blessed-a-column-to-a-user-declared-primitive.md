@@ -16,6 +16,12 @@ is.
 |---|---|---|---|
 | our bodies FAILED | 969 | 968 | `simpleRelationalMapping$class$...Interaction_ExtendedPrimitives` types |
 
+**2026-12-19, merged onto `main`:** `main`'s own count had moved from 969 to 968 in between, by another change's
+body (`38783b6ec5`, a name lite invented yielding to a function of the name), so on the merged tree this change's
+one body takes the line from 968 to 967, re-blessed again (`bazel run //spec:update_reference_lane`). The same one
+line of the list is gone and no other line moved.
+
 No other line moved. The manifest census of the same world (`//spec:manifest_world_census`, its core_relational
 report, run at the PR's head) counts 934 failing bodies, under its ceiling of 935 (PR #323's count), and that class
-function is not among them.
+function is not among them. On the merged tree (2026-12-19) it counts 925, `main`'s other changes having
+moved it, and that class function is still not among them.
