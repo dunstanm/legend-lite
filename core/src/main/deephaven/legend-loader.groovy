@@ -1,3 +1,13 @@
+// =====================================================================================================================
+// WARNING -- DEEPHAVEN IS NOT APACHE 2.0. The Deephaven server this loader runs on is under the Deephaven Community
+// License. As lite reads its section 4, a firm may run the server for its own use, but may not let a third party define
+// the schemas of the server's tables. This loader makes tables on your server as your deployment's model defines them
+// (each one an input table: docs/DEEPHAVEN_PLAN_2026_10_22.md DH15). Deploy only models your own firm defines, or get a
+// commercial licence from Deephaven first. Lite checks none of this. Read the licence itself, which comes with the
+// server: this is lite's reading of it, not legal advice. More in docs/USING_DEEPHAVEN.md. (Phase 4's design, its
+// question 1: the user, 2026-12-19.)
+// =====================================================================================================================
+//
 // THE LEGEND LOADER, version 1 (docs/DEPLOYMENT_DESIGN_2026_11_14.md §9): fixed and versioned, shipped with
 // legend-lite, never generated. A Deephaven server runs it at start; it reads one deployment's plan -- data the planner
 // rendered (com.legend.sql.dialect.DeephavenLoad), named by the environment's LEGEND_DEEPHAVEN_PLAN -- and makes each
@@ -40,6 +50,12 @@ def csv = [
     'long': Parsers.LONG,
     'java.lang.Boolean': Parsers.BOOLEAN, 'java.time.Instant': Parsers.DATETIME,
 ]
+// the licence's warning (this file's top), in the server's log each time the loader makes tables
+println('WARNING (legend-lite): Deephaven is under the Deephaven Community License, not Apache 2.0. As lite '
+        + "reads its section 4, a third party may not define the schemas of this server's tables. The Legend loader "
+        + 'is making the tables of deployment ' + plan.deployment + ' as its model defines them: deploy only models '
+        + 'your own firm defines, or get a commercial licence from Deephaven first. Lite checks none of this '
+        + '(docs/USING_DEEPHAVEN.md).')
 plan.tables.each { t ->
     def keep = t.keep
     def table

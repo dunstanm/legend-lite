@@ -5,7 +5,7 @@
 // declaration as every read is (DH16). Every table is tried; one missing or held otherwise refuses the whole, naming
 // each and why. This decides nothing about a table: the planner wrote what is read, the server answers it.
 //
-// On `main` since 2026-12-18 (phase 4 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its third unit), as the Deephaven
+// On `main` from phase 4 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md (its third unit), as the Deephaven
 // line (claude/deephaven-3-browser) has it but for each read's request: there a held table carried its statement's
 // request and its target's session requests, both; here it carries its statement's one request, as the statement
 // design amended has it (docs/designs/2026-12-17-deephaven-statement-request.md: what a session sends around its
