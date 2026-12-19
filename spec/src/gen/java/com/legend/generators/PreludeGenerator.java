@@ -802,8 +802,8 @@ public final class PreludeGenerator {
         // names something outside the module is a generator error here,
         // never a boot failure later (COMPILE_EVERYTHING: strict at boot)
         Map<String, String> resolveWalls = new LinkedHashMap<>();
-        NameResolver.resolveAlongside(whole,
-                com.legend.builtin.SystemMetamodel.elementFqns(), resolveWalls);
+        NameResolver.resolveAlongside(whole, com.legend.compiler.NameUniverse.indexed(
+                com.legend.builtin.SystemMetamodel.elementFqns(), systemFunctionFqns()), resolveWalls);
         if (!resolveWalls.isEmpty()) {
             throw new IllegalStateException("prelude generator: the module does not resolve"
                     + " against the boot names (" + resolveWalls.size() + "): " + resolveWalls);
@@ -908,7 +908,11 @@ public final class PreludeGenerator {
                                 + " parse (a parser gap to fix, never a hand copy): " + parseWalls);
                     }
                     Map<String, String> walls = new LinkedHashMap<>();
-                    ParsedModel r = NameResolver.resolveAlongside(parsed, knownFqns, walls);
+                    // the known names' functions are the system layer's alone: the rest are the spec index's and the
+                    // corpus's classes, enumerations and profiles (DECL_HEADER, DECL, m3.pure's declarations) and the
+                    // hand-declared native classes and enumerations (handDeclaredFqns)
+                    ParsedModel r = NameResolver.resolveAlongside(parsed,
+                            com.legend.compiler.NameUniverse.of(knownFqns, systemFunctionFqns()::contains), walls);
                     // a pulled FILE also carries functions (never emitted): only a
                     // wanted class/enum that fails to resolve is a generator error
                     Map<String, String> shapeWalls = new LinkedHashMap<>();
@@ -1656,6 +1660,18 @@ public final class PreludeGenerator {
 
     /** The FQNs {@code Pure.java} declares by hand ({@code native Class …}
      * and {@code Enum …} text), read from the source file. */
+    /** Which of the system layer's names are functions: a name-resolution universe says which of its names are
+     *  functions (NameUniverse.isFunction: a name lite invented yields to a function in a bare call's scope). */
+    static Set<String> systemFunctionFqns() {
+        Set<String> out = new LinkedHashSet<>();
+        for (PackageableElement e : com.legend.builtin.SystemMetamodel.elements()) {
+            if (e instanceof com.legend.model.Function) {
+                out.add(e.qualifiedName());
+            }
+        }
+        return out;
+    }
+
     static Set<String> handDeclaredFqns(SourceTree core) throws IOException {
         String src = core.read("com/legend/builtin/Pure.java");
         Set<String> out = new LinkedHashSet<>();

@@ -40,10 +40,22 @@ a divergence that is not a row is a defect. This removes one; it adds no row and
 
 **A name lite invented never joins a function the caller's scope already sees.** In `NameResolver.decide`, where the
 platform's tiers are merged into a bare call whose own tiers (the package, the imports, the core group) found a
-function, a tier in `meta::legend::lite::` is left out. One `if`. A bare call's tiers match an element of any kind,
-where legend-pure pools functions alone (`function_getFunctionsForName`); so the lists of names the resolver reads
-say which of their names are functions, and a class, an enumeration, a store or a profile of the name takes no call
-(the first audit's finding: the `if` alone also gave way to them). No new mechanism:
+function, a tier in `meta::legend::lite::` is left out: one `if`. The `if` must tell a function from a class of the
+same name. A bare call's tiers match an element of any kind, where legend-pure pools functions alone
+(`function_getFunctionsForName`), and the `if` alone also gave way to a class, an enumeration, a store or a profile of
+the name (the first audit's finding). So the resolver's lists of names, which held names only, also say which of their
+names are functions:
+
+- `NameUniverse`: a layer of names carries its function names, and `isFunction(name)` answers from them. A list made
+  without them (a plain set of names) refuses the question, naming the name, rather than guess; every list the
+  resolver reads with the platform's tiers on is made with them (the entries that took a plain set are gone, the
+  second audit's S1).
+- `ModelContext.isFunction(fqn)`: a compiled model's answer, for the universe a query is resolved in.
+- The places that build those lists pass their function names: the library and boot layers (`Compiler`), a model's
+  own elements (`NameResolver.knownFqns`), the normalizer's (`SynthesizedNames`), a query's (`Compiler.resolveNames`),
+  the PCT runner's (`ChannelB`) and the prelude generator's.
+
+The resolution is otherwise as it was: no new tier, and no new rule of precedence. What it means for a call:
 
 - a bare call with no function of that name in scope is lite's, as today;
 - a bare call with a function of that name in scope is that function, whatever its signature: if its signature does
@@ -51,6 +63,9 @@ say which of their names are functions, and a class, an enumeration, a store or 
 - a bare call beside a class, an enumeration, a store or a profile of that name, and no function of it, is lite's, as
   today;
 - lite's function is still reachable from such a scope by its full name (`meta::legend::lite::hasSameElements(...)`);
+- an import of lite's own package (`import meta::legend::lite::*;`) makes lite's function one of the scope's own: it
+  and the user's function are then both candidates and their signatures pick (a tie goes to lite's native, as for any
+  native), as today;
 - upstream's own platform names pool as they do today (upstream pools them).
 
 ## What it will not do
@@ -62,14 +77,15 @@ say which of their names are functions, and a class, an enumeration, a store or 
   function with one of lite's names and calls that name bare changes, and it changes to upstream's meaning.
 - Call a user's function in the root package bare. Upstream adds Root to every bare call's packages; lite has never
   called a root-package function bare (a difference older than this page, so lite's function keeps a bare call a
-  user's root-package function of its name would take upstream). A follow-up of its own.
+  user's root-package function of its name would take upstream). A follow-up of its own: lite calls such a function
+  bare as upstream does, or the difference gets a register row, on the user's word.
 
 ## The proof
 
 - `compiler/LiteNamesYieldTest`, run on DuckDB, where the user's function answers `false` for two lists lite's answers
   `true` for: the user's own package under two signatures that fit the call as well as lite's does (lite's answer
-  before) and one that fits it better (the user's before too, kept so); through an import (the one case upstream
-  compiles as written; lite's before); a signature that does not fit (a compile error naming the user's function,
+  before) and one that fits it better (the user's before too, kept so); through an import (a case upstream
+  compiles as written, as is the class beside an imported function, below; lite's before); a signature that does not fit (a compile error naming the user's function,
   never lite's answer); lite's by its full name from the same scope; a scope with no such function (lite's, as before);
   a class, an enumeration, a store and a profile of the name (lite's, as before); and a class of the name beside an
   imported function of it (the function's).
@@ -85,3 +101,9 @@ say which of their names are functions, and a class, an enumeration, a store or 
 Tier 2 (`core/`, `docs/designs/`). One PR: the fix, its test, this page, the re-blessed reference lane with its gates
 log entry, and the parser sweep's counts for the new test. Nothing but the per-push lanes is needed. PR #337 (`ema`)
 lands after it, with the same cases for `ema`.
+
+**Amended (2026-12-19), by PR #352's follow-up after its second audit:** the approach above now says what was added
+(the function names in the resolver's lists, `ModelContext.isFunction`, and the refusal of a list made without them),
+where it said "One `if`" and "No new mechanism" (the audit's S2); the entries that took a plain set of names are
+removed and their callers pass function names (S1); and the cases upstream compiles as written, and an import of
+lite's own package, are stated (its nits). The meaning is unchanged.
