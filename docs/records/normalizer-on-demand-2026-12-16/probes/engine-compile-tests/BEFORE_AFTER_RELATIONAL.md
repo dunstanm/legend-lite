@@ -1,17 +1,22 @@
 # Before and after the relational rules (the PR stacked on #372): every answer that moves, from a run
 
-**Run 2026-12-19.** Each of legend-engine's 340 compile cases (this folder's `RESULTS.md`), the 56 models of
-`BEFORE_AFTER.md` and 35 more written for these rules went through two builds of lite: PR #372's head
-(`f16ff7bf0f`) and this branch. Each model was asked three ways, as in `BEFORE_AFTER.md`, and legend-engine
-4.145.0 itself answered each of the 91 models. The 35 are built from `EngineRelationalRulesTest`'s models.
+**Run 2026-12-19.** Two builds of lite answered the same models: PR #372's head (`f16ff7bf0f`) and this
+branch. The models: legend-engine's 340 compile cases (this folder's `RESULTS.md`), each asked three ways
+(lite's Studio compile route as text, the same route as the PMCD JSON legend-engine wrote for the 338 cases
+that have one, and the model's own build, `Compiler.compileModel`); and 91 models written for the rules, each
+asked two ways (the text route and the model's own build): the 56 of `BEFORE_AFTER.md` and 35 more, built
+from `EngineRelationalRulesTest`'s models by the change each row names. legend-engine 4.145.0 itself compiled
+each of the 91, from the same text. The harness that asks lite is `harness/LiteDiff.java.txt`; legend-engine
+was run by `harness/EngineJsonBench.java.txt`, on the classpath of the engine runner this record's
+`RESULTS.md` used. The 91 models and the script that wrote the tables below were scratch files of the run and
+are not in the repository.
 
-- **1200 answers** on each build, of 431 models; **50 differ**, of 23 models.
+- **1200 answers** on each build, of 431 models; **48 differ**, of 22 models.
 - **43 go from "compiles" to "refused"**, and legend-engine refuses every one of those models.
 - **None goes from "refused" to "compiles"**, and no model legend-engine compiles is newly refused.
-- The other 7 are refused on both builds and change their sentence.
-- **Every sentence that moves is legend-engine's whole sentence for that model**, but for one model it compiles
-  and lite refuses on both builds (the first note under the tables). None of the 56 models of `BEFORE_AFTER.md`
-  moves.
+- The other 5 are refused on both builds and change their sentence.
+- **Every sentence that moves is legend-engine's whole sentence for that model.** None of the 56 models of
+  `BEFORE_AFTER.md` moves.
 
 ## The 35 models (the text route; the model's own build agrees on every row)
 
@@ -64,14 +69,14 @@ A row in bold moved. "The same" repeats the row above it.
 | a line inside the embedded mapping naming a property whose class is milestoned | compiles | compiles | compiles |
 | the same, by its edge point (`deskAllVersions`) | compiles | compiles | compiles |
 | the edge point of a property whose class is not milestoned (`firstNameAllVersions`) | refused: "Can't find property 'firstNameAllVersions' in [Person, Any]" | compiles | **refused: "Can't find property 'firstNameAllVersions' in [Person, Any]"** |
-| a line of a set naming a milestoned class's property by its edge point | compiles | refused: "PropertyMapping 'deskAllVersions' references property not declared on class 'm..." | **refused: "Can't find property 'deskAllVersions' in [Person, Any]"** |
+| a line of a set naming a milestoned class's property by its edge point | compiles | refused: "PropertyMapping 'deskAllVersions' references property not declared on class 'm..." | refused: "PropertyMapping 'deskAllVersions' references property not declared on class 'm..." |
 | a line of an AggregationAware view's set | refused: "Can't find property 'bookNome' in [TradeFact, Any]" | compiles | **refused: "Can't find property 'bookNome' in [TradeFact, Any]"** |
 
 What the tables show beside the moves:
 
 - **A line of a set naming a milestoned class's property by its edge point is refused, where legend-engine
-  compiles it:** as on `main`, in a new sentence. Inside an embedded mapping, and on an association mapping's
-  line, the edge point compiles, as on `main` and on legend-engine.
+  compiles it:** as on `main`, in lite's own sentence as before. Inside an embedded mapping, and on an
+  association mapping's line, the edge point compiles, as on `main` and on legend-engine.
 - **An XStore mapping's line naming no end of its association** is refused on both builds in lite's own
   sentence, where legend-engine says "Can't find property 'nope' in association".
 - A typed first join on an association mapping's line compiles, as on legend-engine: it holds the rule of a

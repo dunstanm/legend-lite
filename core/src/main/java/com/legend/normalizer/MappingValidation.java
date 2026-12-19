@@ -338,22 +338,55 @@ final class MappingValidation {
         return MissProbe.knownMiss(model.knowledge().hierarchyClass(rcm.className()));
     }
 
-    /** THE BUILD'S RULES of a set's lines: every property mapping names a property its class declares or inherits
-     * (engine parity: property lookup walks generalizations), and an embedded mapping is on a property of a class
-     * ({@link MappingReferences#embedded}: both upstream compilers refuse one that is not; a JSON-source set reads
-     * its class's properties, nothing else). Legend-pure's other shape rules are {@link #structure}'s. */
+    /**
+     * THE BUILD'S RULES of a set's lines, in the order of legend-engine's two passes over them.
+     *
+     * <p>First the names ({@link #lineNames}), of the set and then of each view of an AggregationAware mapping (a
+     * view is a relational set of the class too; until 2026-12-19 a view's lines were not read here): every
+     * property mapping names a property its class declares or inherits, and an embedded mapping is on a property
+     * of a class, each line inside it naming a property of that class ({@link MappingReferences#embedded}).
+     *
+     * <p>Then the joins, of the set and of each view: no line's first join is written with a join type
+     * ({@link MappingReferences#firstJoinUntyped}). A mapping with both mistakes is refused for the name, as
+     * legend-engine refuses it.
+     *
+     * <p>Legend-pure's other shape rules are {@link #structure}'s.
+     */
     private static void validatePmNames(ClassMapping.Relational rcm, ModelBuilder model,
             LegacyMappingDefinition md) {
         ClassDefinition cd = mappedClass(rcm, model);
         if (cd == null) return;
+        List<ClassMapping.AggregateView> views = rcm.aggregation() == null ? List.of() : rcm.aggregation().views();
+        lineNames(rcm, cd, false, model, md);
+        for (ClassMapping.AggregateView view : views) {
+            lineNames(view.set(), cd, true, model, md);
+        }
+        firstJoins(rcm, md);
+        for (ClassMapping.AggregateView view : views) {
+            firstJoins(view.set(), md);
+        }
+    }
+
+    /** Every line of {@code rcm} names a property of {@code cd}, and an embedded mapping's lines one of its class
+     *  (a JSON-source set reads its class's properties, nothing else). {@code view}: {@code rcm} is a view's set. */
+    private static void lineNames(ClassMapping.Relational rcm, ClassDefinition cd, boolean view, ModelBuilder model,
+            LegacyMappingDefinition md) {
         boolean shaped = rcm.sourceUrl() == null;
         for (PropertyMapping pm : rcm.propertyMappings()) {
-            if (shaped) {
-                MappingReferences.firstJoinUntyped(pm, md.qualifiedName());
-            }
             if (pm instanceof PropertyMapping.LocalProperty) continue;
             com.legend.protocol.TypeExpression type = model.knowledge().propertyType(cd, pm.propertyName());
             if (type == null) {
+                if (MappingReferences.edgePoint(pm.propertyName(), cd, model)) {
+                    // a milestoned class's property named by its edge point (deskAllVersions): legend-engine
+                    // compiles the line, and lite does not carry one on a set's line yet (a valid model it turns
+                    // away, the record's list). Each as it was: a view's line, never read, compiles; a set's line
+                    // is refused in lite's own words, never in legend-engine's sentence for a model it compiles
+                    if (view) continue;
+                    throw new ModelException(LegendCompileException.Phase.MODEL,
+                            "PropertyMapping '" + pm.propertyName() + "' references property "
+                          + "not declared on class '" + rcm.className() + "'; mapping="
+                          + md.qualifiedName());
+                }
                 // legend-engine's sentence, as for a line inside an embedded mapping (lite's own until 2026-12-19:
                 // "PropertyMapping 'x' references property not declared on class")
                 throw MappingReferences.missingProperty(pm.propertyName(), cd, md.qualifiedName(), model);
@@ -362,13 +395,15 @@ final class MappingValidation {
                 MappingReferences.embedded(pm, named, rcm.className(), md.qualifiedName(), model);
             }
         }
-        // an AggregationAware mapping's views are relational sets of the class too, and legend-engine holds each to
-        // the same rules (run on the real engine, 2026-12-19: a typed first join and an unknown property in a view's
-        // set are refused in the same sentences); until then a view's lines were not read here
-        if (rcm.aggregation() != null) {
-            for (ClassMapping.AggregateView view : rcm.aggregation().views()) {
-                validatePmNames(view.set(), model, md);
-            }
+    }
+
+    /** No line of {@code rcm} writes a join type on its first join (a JSON-source set has no joins). */
+    private static void firstJoins(ClassMapping.Relational rcm, LegacyMappingDefinition md) {
+        if (rcm.sourceUrl() != null) {
+            return;
+        }
+        for (PropertyMapping pm : rcm.propertyMappings()) {
+            MappingReferences.firstJoinUntyped(pm, md.qualifiedName());
         }
     }
 

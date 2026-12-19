@@ -45,9 +45,9 @@ final class M2mRouteGuards {
         if (tgt == null || declared.test(pb.propertyName())) {
             return pb.propertyName();
         }
-        if (pb.propertyName().endsWith("AllVersions")) {
+        if (pb.propertyName().endsWith(MilestoningFacts.EDGE_POINT)) {
             String base = pb.propertyName().substring(0,
-                    pb.propertyName().length() - "AllVersions".length());
+                    pb.propertyName().length() - MilestoningFacts.EDGE_POINT.length());
             if (declared.test(base)) {
                 return base;
             }

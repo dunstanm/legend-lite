@@ -282,9 +282,11 @@ final class MappingReferences {
     }
 
     /**
-     * THE BUILD'S RULE of a line's shape, which both upstream compilers hold: an embedded mapping, or one otherwise
-     * a join, is on a property of a class, itself and each one inside it. Every other shape rule is legend-pure's
-     * alone ({@link #shapes}).
+     * THE BUILD'S RULES of an embedded mapping, which both upstream compilers hold: an embedded mapping, or one
+     * otherwise a join, is on a property of a class, itself and each one inside it; and every line inside it names
+     * a property that class declares or inherits, or the edge point of one whose class is milestoned
+     * ({@link #missingProperty}, {@link #edgePoint}). Every other shape rule is legend-pure's alone
+     * ({@link #shapes}).
      */
     static void embedded(PropertyMapping pm, TypeExpression.NameRef type, String owner, String mapping,
             ModelBuilder model) {
@@ -388,115 +390,29 @@ final class MappingReferences {
      *  ({@code MappingValidation.validatePmNames}) and a line inside an embedded mapping ({@link #embedded}). */
     static ModelException missingProperty(String property, ClassDefinition cd, String mapping, ModelBuilder model) {
         StringBuilder names = new StringBuilder();
-        for (ClassDefinition each : resolutionOrder(cd, model)) {
+        for (ClassDefinition each : model.knowledge().resolutionOrder(cd.qualifiedName())) {
             names.append(MappingNormalizer.simpleTypeName(each.qualifiedName())).append(", ");
         }
         return new ModelException(LegendCompileException.Phase.MODEL, CompileKind.MISSING_PROPERTY_IN_HIERARCHY,
                 List.of(property, names.append("Any").toString()), mapping);
     }
 
-    /** What legend-pure spells a milestoned class's property for all its versions: {@code <property>AllVersions}. */
-    private static final String EDGE_POINT = "AllVersions";
-
     /** Whether {@code name} is the edge point of a property of {@code cd} whose class is milestoned: legend-pure
      *  generates {@code <property>AllVersions} for one, and a mapping line may name it as it may name the property
      *  (legend-engine's {@code HelperModelBuilder.getPropertyOrResolvedEdgePointProperty}; run on the real engine,
      *  2026-12-19). */
-    private static boolean edgePoint(String name, ClassDefinition cd, ModelBuilder model) {
-        return name.endsWith(EDGE_POINT)
-                && model.knowledge().propertyType(cd, name.substring(0, name.length() - EDGE_POINT.length()))
+    static boolean edgePoint(String name, ClassDefinition cd, ModelBuilder model) {
+        return name.endsWith(MilestoningFacts.EDGE_POINT)
+                && model.knowledge().propertyType(cd,
+                        name.substring(0, name.length() - MilestoningFacts.EDGE_POINT.length()))
                         instanceof TypeExpression.NameRef type
                 && milestoned(type.name(), model);
     }
 
-    /** Whether the class {@code fqn} or one it extends carries a milestoning stereotype; false for a name that is no
-     *  class of the model. */
+    /** Whether {@code fqn} is a class of the model that is milestoned ({@link MilestoningFacts#isTemporal}, which
+     *  is asked of classes alone: a property's type may be a primitive or an enumeration). */
     private static boolean milestoned(String fqn, ModelBuilder model) {
-        return model.knowledge().hierarchyClass(fqn).filter(cd -> milestoned(cd, model)).isPresent();
-    }
-
-    private static boolean milestoned(ClassDefinition cd, ModelBuilder model) {
-        for (ClassDefinition each : resolutionOrder(cd, model)) {
-            for (var stereotype : each.stereotypes()) {
-                if (com.legend.compiler.element.MilestoningStrategy.ofStereotypeOrNull(stereotype.profileName(),
-                        stereotype.stereotypeName()) != null) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    /**
-     * {@code cd} and the classes it extends in legend-pure's generalization resolution order, the C3 linearization
-     * ({@code Type.getGeneralizationResolutionOrder}, {@code C3Linearization.merge} at the pin): the class, then the
-     * merge of each supertype's own order and the list of the supertypes, taking at each step the first head that
-     * stands in no other list after its head. {@code Any}, which ends every such order, is not a class of the model
-     * and is left to the caller. A supertype the model does not have adds nothing (the class is refused for it where
-     * classes are checked), and a hierarchy with no such order (legend-pure refuses it) is listed as far as it
-     * goes, then in the order met.
-     */
-    private static List<ClassDefinition> resolutionOrder(ClassDefinition cd, ModelBuilder model) {
-        return resolutionOrder(cd, model, new HashSet<>());
-    }
-
-    /** {@code above}: the classes the walk is inside, so that a class that extends itself ends the walk. */
-    private static List<ClassDefinition> resolutionOrder(ClassDefinition cd, ModelBuilder model, Set<String> above) {
-        if (!above.add(cd.qualifiedName())) {
-            return List.of(cd);
-        }
-        List<ClassDefinition> supers = new ArrayList<>();
-        for (String sup : com.legend.compiler.KnowledgeLayer.superClassFqns(cd)) {
-            model.knowledge().hierarchyClass(sup).ifPresent(supers::add);
-        }
-        List<java.util.ArrayDeque<ClassDefinition>> lists = new ArrayList<>();
-        lists.add(new java.util.ArrayDeque<>(List.of(cd)));
-        for (ClassDefinition sup : supers) {
-            lists.add(new java.util.ArrayDeque<>(resolutionOrder(sup, model, above)));
-        }
-        if (!supers.isEmpty()) {
-            lists.add(new java.util.ArrayDeque<>(supers));
-        }
-        above.remove(cd.qualifiedName());
-        List<ClassDefinition> order = new ArrayList<>();
-        Set<String> listed = new HashSet<>();
-        while (!lists.isEmpty()) {
-            ClassDefinition next = null;
-            for (java.util.ArrayDeque<ClassDefinition> list : lists) {
-                ClassDefinition head = list.getFirst();
-                if (lists.stream().noneMatch(other -> other != list && afterHead(other, head))) {
-                    next = head;
-                    break;
-                }
-            }
-            if (next == null) {
-                // no head is free: the hierarchy has no such order
-                next = lists.get(0).getFirst();
-            }
-            String fqn = next.qualifiedName();
-            if (listed.add(fqn)) {
-                order.add(next);
-            }
-            for (java.util.ArrayDeque<ClassDefinition> list : lists) {
-                if (list.getFirst().qualifiedName().equals(fqn)) {
-                    list.removeFirst();
-                }
-            }
-            lists.removeIf(java.util.ArrayDeque::isEmpty);
-        }
-        return order;
-    }
-
-    /** Whether {@code c} stands in {@code list} after its head. */
-    private static boolean afterHead(java.util.ArrayDeque<ClassDefinition> list, ClassDefinition c) {
-        java.util.Iterator<ClassDefinition> rest = list.iterator();
-        rest.next();
-        while (rest.hasNext()) {
-            if (rest.next().qualifiedName().equals(c.qualifiedName())) {
-                return true;
-            }
-        }
-        return false;
+        return model.knowledge().hierarchyClass(fqn).isPresent() && MilestoningFacts.isTemporal(fqn, model);
     }
 
     /** {@link #shapes}'s rules for one property mapping, its property's declared type in hand. {@code seen}: the
@@ -1368,7 +1284,8 @@ final class MappingReferences {
             return true;
         }
         String target = TypeExpression.rawClassName(end.targetClass());
-        return target != null && line.equals(end.propertyName() + EDGE_POINT) && milestoned(target, model);
+        return target != null && line.equals(end.propertyName() + MilestoningFacts.EDGE_POINT)
+                && milestoned(target, model);
     }
 
     /** The predicate path's steps over the FIRST line (a multi-hop or routed line's joins are the injected ends',

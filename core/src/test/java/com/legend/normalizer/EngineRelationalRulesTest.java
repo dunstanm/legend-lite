@@ -372,6 +372,47 @@ class EngineRelationalRulesTest {
                 e.getMessage());
     }
 
+    @Test
+    @DisplayName("a set's line naming a milestoned property by its edge point is refused as before, in lite's words")
+    void aSetLineNamingAnEdgePointIsRefusedAsBefore() {
+        // legend-engine compiles the line; lite carries no edge point on a set's line yet (a valid model it turns
+        // away), and says so in its own sentence, never in legend-engine's for a model it compiles
+        ModelException e = refused(with(MILESTONED_END,
+                "    legalName: [model::relational::tests::dbInc]firmTable.LEGALNAME,",
+                "    legalName: [model::relational::tests::dbInc]firmTable.LEGALNAME,\n"
+                        + "    firmAllVersions: [model::relational::tests::dbInc]firmTable.LEGALNAME,",
+                "Class model::LegalEntity\n{\n  legalName: String[1];\n}",
+                "Class model::LegalEntity\n{\n  legalName: String[1];\n  firm: model::Firm[0..1];\n}"));
+        assertTrue(e.getMessage().contains("PropertyMapping 'firmAllVersions' references property not declared on"
+                + " class 'model::Firm'"), e.getMessage());
+    }
+
+    @Test
+    @DisplayName("a typed first join on an otherwise mapping's join is refused; untyped, it compiles")
+    void aTypedFirstJoinOnAnOtherwiseJoinIsRefused() {
+        String otherwise = with(FIRM, "personTable.FIRSTNAME\n    )\n", "personTable.FIRSTNAME\n    )"
+                + " Otherwise ([model_Person]: [model::relational::tests::dbInc]@Firm_Person)\n");
+        assertNotNull(Compiler.compileModel(otherwise));
+        ModelException e = refused(with(otherwise, "]: [model::relational::tests::dbInc]@Firm_Person)",
+                "]: [model::relational::tests::dbInc](INNER) @Firm_Person)"));
+        assertEquals(CompileKind.FIRST_JOIN_TYPED, e.kind(), e.getMessage());
+    }
+
+    @Test
+    @DisplayName("a mapping with both mistakes is refused for the name, as legend-engine's first pass refuses it")
+    void theNameIsRefusedBeforeTheJoin() {
+        ModelException e = refused(with(FIRM,
+                "    legalName: [model::relational::tests::dbInc]firmTable.LEGALNAME,",
+                "    legalNome: [model::relational::tests::dbInc](INNER) @Firm_Person| personTable.FIRSTNAME,"));
+        assertEquals(CompileKind.MISSING_PROPERTY_IN_HIERARCHY, e.kind(), e.getMessage());
+        // and a typed join on a line before the unknown name's
+        ModelException before = refused(with(FIRM,
+                "    legalName: [model::relational::tests::dbInc]firmTable.LEGALNAME,",
+                "    legalName: [model::relational::tests::dbInc](INNER) @Firm_Person| personTable.FIRSTNAME,\n"
+                        + "    legalNome: [model::relational::tests::dbInc]firmTable.LEGALNAME,"));
+        assertEquals(CompileKind.MISSING_PROPERTY_IN_HIERARCHY, before.kind(), before.getMessage());
+    }
+
     // ---- an AggregationAware mapping's views (the real engine, 2026-12-19)
 
     private static final String AGGREGATION_AWARE = """

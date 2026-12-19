@@ -197,8 +197,9 @@ Probes beside the tests, on both compilers, to see what group I is: a Pure set W
   models: an included mapping's unnamed set of the class; another class's set named `p_Firm`; a runtime that lists
   a mapping and its include, binding a class neither maps.
 - A line of a relational set naming a milestoned class's property by its edge point (`deskAllVersions`, the name
-  legend-pure generates for all its versions). Lite (400): `Can't find property 'deskAllVersions' in [Person, Any]`.
-  Inside an embedded mapping, and on an association mapping's line, the edge point compiles.
+  legend-pure generates for all its versions). Lite (400): `PropertyMapping 'deskAllVersions' references property
+  not declared on class 'model::Person'`. Inside an embedded mapping, on an association mapping's line and in an
+  AggregationAware view's set, the edge point compiles.
 
 ## Both refuse (48 cases); 9 where lite's message names a different cause
 
@@ -260,8 +261,12 @@ the rule. Where legend-pure reads the text:
   line of a set naming a property its class does not have says the same sentence, legend-engine's (lite's own
   until then), its supertypes listed in legend-pure's resolution order. A milestoned class's property may be named
   by its edge point where it could be before. Every answer it moves:
-  [BEFORE_AFTER_RELATIONAL.md](BEFORE_AFTER_RELATIONAL.md). Not built, as on `main`: an XStore mapping's line naming
-  no end of its association is refused in lite's own sentence.
+  [BEFORE_AFTER_RELATIONAL.md](BEFORE_AFTER_RELATIONAL.md). Not built, each as on `main`: an XStore mapping's line
+  naming no end of its association is refused in lite's own sentence; a join type on an association mapping's
+  first join compiles in legend-pure's edition too, where legend-pure's grammar reads none there (legend-engine
+  compiles it). Found by its audit, on `main` as here: a class that extends a class the model does not have, or
+  extends `Any` by name, fails inside lite (an IllegalStateException on the hierarchy walk) where its mapping is
+  checked, before the model's own refusal of the class is reached.
 
 **Found by the audits of PR #372, and closed in it.** One cause ran through all three: the model's list of a
 mapping's sets is not the list the mapping writes, and each rule chose a list.
@@ -298,7 +303,7 @@ above that legend-engine refuses and lite accepted are refused after it (0138, 0
 - `BEFORE_AFTER.md`: `main` against PR #372's head on the 340 cases and 56 models of the rules about a mapping's sets,
   with legend-engine's own answer for each of the 56 (`harness/LiteDiff.java.txt`).
 - `BEFORE_AFTER_RELATIONAL.md`: PR #372's head against the PR stacked on it, on the 340 cases, those 56 models and 35
-  of the relational rules, with legend-engine's own answer for each.
+  of the relational rules, with legend-engine's own answer for each (`harness/EngineJsonBench.java.txt` asks it).
 - `harness/`: the recording stand-in for the tests' base class (`TestCompilationFromGrammar.java.txt`), the runners
   (`RunEngineTests`, `EngineProbe`, `PureProbe`, `LiteProbe`, `LiteEditions`, each a `.java.txt`), `classify.py` and
   `report.py`. The tests themselves are legend-engine's, read from its tag `legend-engine-4.145.0`
