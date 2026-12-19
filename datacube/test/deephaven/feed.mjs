@@ -1,10 +1,11 @@
-// THE MARKET WORLD'S FEED, MISBEHAVING (//datacube:deephaven_feed_test; docs/DEEPHAVEN_START_HERE.md, the desk under
-// load, 5), run in the pinned Chromium. Node drives: a fake feed on the loopback (fake-feed.mjs) that sends each message
-// in parts, a message that is not JSON, and a price that is not a number; the market world behind lite's Kafka door with
-// its feed pointed there, and the pinned Deephaven on the desk's deployment (desk-server.ts); and the market lane's way of reading the world (feed-page.ts). The world reads the feed
-// live, skipping and counting what it cannot read or place, its equities ticking through it. Then the feed goes quiet in
-// the middle of a message, as a laptop's sleep leaves it: the world asks again on a new socket -- the quiet one let go
-// first, one socket at a time -- and reads it whole, nothing spliced.
+// THE MARKET WORLD'S FEED, MISBEHAVING (//datacube:deephaven_feed_test; the line's docs/DEEPHAVEN_START_HERE.md, on
+// claude/deephaven-3-browser, the desk under load, 5), run in the pinned Chromium. Node drives: a fake feed on the
+// loopback (fake-feed.mjs) that sends each message in parts, a message that is not JSON, and a price that is not a
+// number; the market world behind lite's Kafka door with its feed pointed there, and the pinned Deephaven on the desk's
+// deployment (desk-server.ts); and the market lane's way of reading the world (feed-page.ts). The world reads the feed
+// live, skipping and counting what it cannot read or place, its equities ticking through it. Then the feed goes quiet
+// in the middle of a message, as a laptop's sleep leaves it: the world asks again on a new socket -- the quiet one let
+// go first, one socket at a time -- and reads it whole, nothing spliced.
 
 // first: points Playwright at the Chromium Bazel fetched
 import '../../../tools/browser/pinned-chromium.mjs';

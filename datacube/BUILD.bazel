@@ -3081,7 +3081,8 @@ esbuild_bundle(
 )
 
 # the test's Deephaven (//testing EmbeddedDeephaven): prints its URL and key once it has started, and runs until its
-# stdin closes. No application: the page seeds its six rows through the server's console
+# stdin closes. No application unless one is given (`--app=<file>`: the door, market and feed lanes run the desk's
+# deployment installed beside lite's loader); the page's test seeds its six rows through the server's console
 legend_java_binary(
     name = "deephaven_fixture",
     testonly = True,
@@ -3123,14 +3124,14 @@ browser_test(
     },
 )
 
-# THE DESK'S DEEPHAVEN (docs/DEPLOYMENT_DESIGN_2026_11_14.md step 6; on main 2026-12-18, phase 4's third unit of
-# docs/designs/2026-12-18-deephaven-landing-phase-4.md): the test's Deephaven above (:deephaven_fixture), its application
-# the desk's deployment installed beside lite's loader (demo/deephaven/market/on-deephaven.ts writes it; the caller names
-# it with the fixture's --app argument). No world runs in it: the market world publishes behind lite's Kafka door
-# (demo/market-sim/door/) and the loader makes every table from the plan. The Deephaven line's two copies of the
-# fixture (its market's and its door's) are not ported: each lane here starts the one fixture with its own application.
-# What a test's driver needs to start the desk's Deephaven (test/deephaven/desk-server.ts): the world, the door, the
-# install, the planner in Node, lite's loader
+# THE DESK'S DEEPHAVEN (docs/DEPLOYMENT_DESIGN_2026_11_14.md step 6; on main from phase 4's third unit of
+# docs/designs/2026-12-18-deephaven-landing-phase-4.md): the test's Deephaven above (:deephaven_fixture), its
+# application the desk's deployment installed beside lite's loader (demo/deephaven/market/on-deephaven.ts writes it; the
+# caller names it with the fixture's --app argument). No world runs in it: the market world publishes behind lite's
+# Kafka door (demo/market-sim/door/) and the loader makes every table from the plan. The Deephaven line's two copies of
+# the fixture (its market's and its door's) are not ported: each lane here starts the one fixture with its own
+# application. What a test's driver needs to start the desk's Deephaven (test/deephaven/desk-server.ts): the world, the
+# door, the install, the planner in Node, lite's loader
 _DESK_SERVER_DATA = glob([
     "demo/market-sim/**/*.ts",
     "demo/deephaven/market/*.ts",
@@ -3242,9 +3243,10 @@ node_test(
     wasm = True,
 )
 
-# THE MARKET WORLD'S FEED, MISBEHAVING (docs/DEEPHAVEN_START_HERE.md, the desk under load, 5): the world's feed pointed
-# at a fake one on the loopback (test/deephaven/fake-feed.mjs) that sends each message in parts, one that is not JSON and
-# a price that is not a number, then goes quiet in the middle of a message; read as the market lane reads the world.
+# THE MARKET WORLD'S FEED, MISBEHAVING (the line's docs/DEEPHAVEN_START_HERE.md, claude/deephaven-3-browser, the desk
+# under load, 5): the world's feed pointed at a fake one on the loopback (test/deephaven/fake-feed.mjs) that sends each
+# message in parts, one that is not JSON and a price that is not a number, then goes quiet in the middle of a message;
+# read as the market lane reads the world.
 esbuild_bundle(
     name = "deephaven_feed_page",
     testonly = True,
