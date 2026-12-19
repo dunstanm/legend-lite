@@ -19,9 +19,12 @@ import java.util.Map;
  * the server created. It sends nothing: how the bytes travel is the sender's.
  *
  * <p>No sender is on {@code main} yet (docs/designs/2026-12-18-deephaven-landing-phase-2.md): this library lands ahead
- * of its readers. The plan's statement request, the phase's next unit, reads {@link #exported}, {@link #doGet},
- * {@link #publish}, {@link #releaseExport} and the tickets; {@link #batch}, {@link #keys}, {@link #send},
- * {@link #stored}, {@link #created} and {@link #made} are read by this package's tests alone.
+ * of its readers, and only this package's tests read it until the phase's next unit. That unit, the plan's statement
+ * request, reads {@link #exported} and {@link #exportTicket} and removes the rest: {@link #batch}, {@link #keys},
+ * {@link #send}, {@link #stored}, {@link #created} and {@link #made}, which built and checked a whole send on the
+ * Deephaven branch (the design's answer 3), and {@link #doGet}, {@link #publish}, {@link #releaseExport} and
+ * {@link #sharedTicket}, which write a session's own messages: those are the driver's, in no plan (the statement
+ * design, as amended 2026-12-18).
  */
 public final class DeephavenWire {
 
