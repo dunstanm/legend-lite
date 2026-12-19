@@ -1,6 +1,9 @@
 # Deephaven's landing, phase 5: a grid's base made once on the server and read by every grid over it (2026-12-18)
 
-**Signed off:** not yet. What it rests on: the landing plan (`docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`, the user,
+**Signed off:** the user, 2026-12-19: "5 yes for reads", to this page as put, with its one new piece of plan data
+(`reads`); and the same day "1-4 yes", whose second item adds the two moves of the risk demo that no market test makes
+and deletes the risk demo only once its every test passes on the market's tables (the lanes' section, below). What it
+rests on: the landing plan (`docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`, the user,
 2026-12-17: "Agree on everything let's do it"), whose phase 5 is "a grid's base kept once on the server and read by
 every grid over it; a grid runs the whole plan", a build as ruled 2026-11-16, proven by "Cube 22/22, board 23/23, the
 gesture budgets". It replaces the design of the base's identity written in phase 0 (on the Deephaven line,
@@ -90,17 +93,33 @@ Phase 5's first commit is the guard test, and nothing else is built until it pas
 
 The cube, board, flat, walkthrough and record tests, and the first-rows, network and session benches, run on the line
 on the old risk demo's server script (`risk.groovy`, `risk.ts`). They move onto the market demo's tables, loaded by
-phase 4's loader, and the risk demo is dropped (the landing plan's §6a, item 2; phase 4's question 2). The cube's and
-board's base checks read the session's counts (bases made, reads, tables made again), not `server-base.ts`, which is
-not ported. On the line, the flat test runs on every pull request and the rest by hand. The cube and board tests join
-every pull request's `deephaven` lane once they pass, in a job of their own if they would make the run longer (as the
-desk's did in phase 4). The benches stay by hand.
+phase 4's loader (the landing plan's §6a, item 2; phase 4's question 2). The cube's and board's base checks read the
+session's counts (bases made, reads, tables made again), not `server-base.ts`, which is not ported. On the line, the
+flat test runs on every pull request and the rest by hand. The cube and board tests join every pull request's
+`deephaven` lane once they pass, in a job of their own if they would make the run longer (as the desk's did in phase
+4). The benches stay by hand.
+
+Two things the risk demo's tests do have no counterpart on the market demo yet, and are built with the move (the user,
+2026-12-19: "I don't want to lose any demo functionality"; then "1-4 yes", item 2):
+
+- **A change made on the server while a grid shows it.** The cube test moves the FX desk's EMEA book to APAC in the
+  risk script's input table, and a pivot by region shows APAC appear (`docs/DEEPHAVEN_PLAN_2026_10_22.md` P1, DH27).
+  On the market demo the change comes as a market's would, through its feed: a row published on the feed's topic,
+  which phase 4's loader ingests into the server's table, moves a book to another region; the pivot shows the new
+  value with no query sent again.
+- **A world of 100,000 positions.** The board and flat tests and the session bench start the risk script with 100,000
+  positions over 2,000 instruments, every one re-priced ten times a second (`DEMO_POSITIONS`, `DEMO_INSTRUMENTS`,
+  `DEMO_STORM`). The market simulator takes the same three settings, so those tests run the market's world at that
+  size.
+
+**The risk demo is deleted only once every one of its tests passes on the market's tables.** Until then both run, and
+no test is deleted, skipped or loosened to get there; a test that cannot move comes back to the user first.
 
 ## What it will not do
 
 - **No base shared across sessions or people.** One tab's session shares a base among its grids. A dataset shared by
-  everyone and lasting is something the model's author declares and deploys (a materialized view, phase 4's deployment
-  to the server).
+  everyone and lasting is something the model's author declares and deploys: a materialized view, phase 6, with a
+  design of its own after this phase (the user, 2026-12-19: "1-4 yes", item 3).
 - **No kept table on a SQL database:** a copy there is frozen, not current.
 - **No guessing:** the planner keeps only what a query names by a `let`.
 
@@ -112,12 +131,17 @@ desk's did in phase 4). The benches stay by hand.
 2. **The tab runs the whole plan** (`engine-client`, `datacube`): the steps in order, the held base, the reads; DataCube
    writes the base as a `let`. Proof: the session's tests with no server, and `deephaven_test` on the real server
    (a base made once, read by two grids).
-3. **The lanes on the market demo:** the five tests and three benches moved, the risk demo dropped. Proof: cube 22/22,
-   board 23/23, the gesture budgets.
+3. **The lanes on the market demo:** the five tests and three benches moved, with the two moves above (a change
+   through the market's feed, a world of 100,000 positions); the risk demo deleted only once all of them pass. Proof:
+   cube 22/22, board 23/23, the gesture budgets.
 
 ## Before the user
 
-1. **This page**, and its one new piece of plan data (`reads`, approach point 3). Recommended: yes.
+1. **This page**, and its one new piece of plan data (`reads`, approach point 3). Recommended: yes. **Answered**, the
+   user, 2026-12-19: "5 yes for reads".
+2. **The risk demo's two moves no market test makes, and when it is deleted** (the user's question, 2026-12-19: "is
+   there anything we lose with soloing old risk demo?"). Recommended: build both with the move, and delete the risk
+   demo only once all its tests pass on the market's tables. **Answered**, the user, 2026-12-19: "1-4 yes".
 
 ## Tier and landing
 
