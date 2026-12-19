@@ -44,9 +44,12 @@ shared datasets and loading data". A feature is removed only after it is discuss
 | 3. DataCube on Deephaven | The engine chosen by the connection, grids, windows, live; the data space's Deephaven context runs | Port | The desk's 23 screens equal DuckDB's; Run on pressed in a real page |
 | 4. Loading data into Deephaven | Deployment to Deephaven, the loader, topics, check on connect, input tables, the market demo from models | Port; build D8's setting | The market, feed and door lanes |
 | 5. Shared datasets | A grid's base kept once on the server and read by every grid over it; a grid runs the whole plan | Build, as ruled 2026-11-16 | Cube 22/22, board 23/23, the gesture budgets |
+| 6. Materialized views | A dataset shared by everyone and lasting, which the model's author declares and deploys to the server | Build; a design of its own, after phase 5 | What its design names |
 
 Phases 1 and 2 run in parallel, then 3, then 4 and 5 in parallel. Between phases 3 and 5 a grid reads its base inline,
-which the branch's lanes already pass.
+which the branch's lanes already pass. Phase 6 was added on 2026-12-19 (the user: "1-4 yes", its third item): what
+phase 5 shares lives in one tab's session, and a dataset everyone reads is the model's to declare, so it is a phase,
+with its own design, after phase 5.
 
 **The ledger** is `docs/records/deephaven-landing-ledger/` (phase 0): one row a file of the branch's difference from
 `main`, its phase and package, checked by a script that fails on a file with no row.
@@ -266,7 +269,7 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   sums refused by name on every database until a design computes them, refused only where a database computes a list
   in a sub-query, or held). Answered 2026-12-19: a reducer's flag given by a query's parameter is to be refused by name
   ("okay refuse"), in PR #362, still open. The two CodeQL alerts at `query/src/ui/dom.ts` are closed (PR #340, merged
-  2026-12-18: the builder appends by `ParentNode.append`).
+  2026-12-18: the builder appends by `ParentNode.append`). Answered since, the same day: below.
 - **The user, 2026-12-19, of the market demo** (asked whether it may land with the 2,467 bytes, gzipped, that it adds
   to what the grid page fetches at every start, under a budget of their own of 3,000 bytes, `DESK_OFFER_BUDGET` in
   `datacube/test/bundle-budget.test.ts`): "Yes accept market demo".
@@ -274,8 +277,27 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   and #369: the corpus test makes its cases itself, since the build step that made them ran a second build of core,
   one the product job does not make); phase 1's corpus (#343, its records #368); and phase 1's market demo (#345), its
   last unit: phase 1 is on `main`. The snapshot's follow-up (§5a) is next.
-- **Not yet on `main`:** phases 3 to 5, each built on draft pull requests, and querying data products (its design is
-  draft PR #355; built after phase 1).
+- **The user, 2026-12-19, of the designs and the questions above:** "3 - land yes, proof okay" (phase 3's design); "5
+  yes for reads" (phase 5's, with its one new piece of plan data, `reads`); "2 - A yes" (querying data products: a
+  product lists the runtimes it may be queried on); "5 stacked yes", then "7 okay keep the parallel reviews small and
+  tight and not crazy effort level" (#365, landed the same day, `main` 98c7c2bdbd: a stacked pull request is audited on
+  its own commits, and on its whole diff before it lands). Then "1-4 yes" to four items: (1) phase 4's design, with
+  Deephaven's licence said in the documentation and warnings wherever lite makes tables on a user's server (the loader's
+  top and its log, the install, and a page for the people who bring a server, `docs/USING_DEEPHAVEN.md`, all in phase
+  4's third unit, #358; lite's own server plans no deployment to Deephaven, so the install's notice stands where its log
+  was first proposed); (2) the two moves of the risk demo that no market test makes, added to phase 5's design (a change
+  on the server through the market's feed, a world of 100,000 positions), and the risk demo deleted only once its every
+  test passes on the market's tables; (3) phase 6, above; (4) in the engine edition, functions with no package follow
+  legend-engine, refused, and a built-in function wins over an imported one, where "6 okay" had answered the lite and
+  pure editions (as Pure: one register row).
+- **The user, 2026-12-19, of the grid page's budget in phase 4** (its first unit measured 452,101 against 452,100: the
+  page asks its planner about a Deephaven server by one new request, 43 bytes): "Bump the download limits if needed".
+  The grid page's budget is 452,200; no other budget was over.
+- **Still before the user** (2026-12-19, evening): whether `TF_TapeEma` may skip legend-engine's check, reported NOT
+  RUN (recommended: yes); and how #362 lands (recommended: lists of several counts or sums refused by name on every
+  database, then a design that computes them).
+- **Not yet on `main`:** phases 3 to 5, each built on draft pull requests (phase 3's two passed their audits; phase
+  4's four are being audited), phase 6, and querying data products (its design is draft PR #355; built after phase 1).
 
 ## 7. Where the work comes back to the user
 
