@@ -20,7 +20,7 @@
 import { UI_LOCALE } from './locale.ts';
 import { Table, tableFromIPC, type RecordBatch } from 'apache-arrow';
 
-import { QueryError, typedByPlan, type RawTable } from './engine.ts';
+import { QueryError, sentAsText, typedByPlan, type RawTable } from './engine.ts';
 import type { Plan } from './relation-type.ts';
 import { toRawTable, type ArrowishTable } from './duckdb.ts';
 import { hostOf, type Receipt } from './receipt.ts';
@@ -321,7 +321,7 @@ export class WarehouseEngine implements LiveWarehouse {
    * cancelled on the server.
    */
   async execute(plan: Plan, epoch: number, signal?: AbortSignal): Promise<ResultTable> {
-    return typedByPlan(await this.run(plan.sql, epoch, signal, plan.params), plan);
+    return typedByPlan(await this.run(sentAsText(plan), epoch, signal, plan.params), plan);
   }
 
   /** A planned query's rows chunk by chunk, as the server wrote them (its Arrow chunks). */
@@ -331,9 +331,10 @@ export class WarehouseEngine implements LiveWarehouse {
     onChunk: (chunk: ResultTable) => void,
     signal?: AbortSignal,
   ): Promise<void> {
+    const sql = sentAsText(plan);
     const started = performance.now();
     try {
-      for await (const bytes of this.arrowChunks(plan.sql, signal, undefined, plan.params)) {
+      for await (const bytes of this.arrowChunks(sql, signal, undefined, plan.params)) {
         const table = tableFromIPC(bytes) as unknown as ArrowishTable;
         onChunk(typedByPlan(toRawTable(table, epoch, performance.now() - started), plan));
       }
