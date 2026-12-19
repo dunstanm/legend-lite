@@ -74,6 +74,14 @@ for name, (firm, union) in {
     'u1_union_member_two_joins': (lines("firm[f1]: " + A, "firm[f1]: " + B, "firm[f2]: " + A), True),
     'u2_union_member_same_join_twice': (lines("firm[f1]: " + A, "firm[f1]: " + A, "firm[f2]: " + A), True),
     'u3_union_unrouted_two_joins': (lines("firm: " + A, "firm: " + B), True),
+    # the two lines with a line to another set between them (after the sixth audit of PR #336)
+    'n1_union_member_same_join_twice_a_line_between':
+        (lines("firm[f1]: " + A, "firm[f2]: " + A, "firm[f1]: " + A), True),
+    'n2_union_member_two_joins_a_line_between':
+        (lines("firm[f1]: " + A, "firm[f2]: " + A, "firm[f1]: " + B), True),
+    'n3_unrouted_two_joins_a_line_between': (lines("firm: " + A, "firm[f2]: " + A, "firm: " + B), False),
+    'n4_embedded_twice_a_line_between':
+        (lines("firm ( legal: [w::DB] PERSON.NAME )", "firm[f2]: " + A, "firm ( legal: [w::DB] PERSON.K )"), False),
 }.items():
     text = swap(BASE, TWO_LINES, firm)
     if union:

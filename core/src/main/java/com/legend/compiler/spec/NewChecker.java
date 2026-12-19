@@ -170,27 +170,19 @@ final class NewChecker {
                 // its place as a refusal, typed as the property is declared -- the refusal lands on its property, at
                 // use (the normalizer on demand; the user's ruling of 2026-12-17, register
                 // relational-mapping-type-at-compile); a body the user wrote as Pure is refused whole
-                // a set refused whole is no property's refusal: an embedded mapping's is its set's
-                if (!env.setFunction() || refused instanceof com.legend.error.SetNotSupportedException) {
+                if (!env.setFunction()) {
                     throw refused;
                 }
                 value = refusal(name, ni, prop, refused, env);
             }
             if (properties.put(name, value) != null && env.setFunction()) {
                 // a RELATIONAL SET FUNCTION binds a property once, in its constructor and in an embedded
-                // mapping's. A second binding is its mapping's second mapping of the property (the expansion
-                // writes one where legend-pure's count refuses the mapping), and no one value is the property's.
-                // A DATA TYPE'S property is read through this binding alone: refused here, as a value the
-                // property cannot hold is, where a query reads it. A CLASS'S is read through its join and its
-                // routes too, which no refusal on a binding reaches: its set is refused whole
-                // (SetNotSupportedException). A constructor the user wrote keeps its last binding, as before
-                String twice = "property '" + name + "' of '" + ni.className()
-                        + "' has two mappings, and a property takes one";
-                if (prop.type() instanceof Type.ClassType) {
-                    throw new com.legend.error.SetNotSupportedException(twice
-                            + ": two mappings of a class's property are not supported");
-                }
-                properties.put(name, refusal(name, ni, prop, new TypeInferenceException(twice), env));
+                // mapping's. A second binding is its mapping's second line of a data type's property (the
+                // expansion writes one for nothing else), and no one value is the property's: refused, as a
+                // value the property cannot hold is, where a query reads it. A constructor the user wrote keeps
+                // its last binding, as before
+                properties.put(name, refusal(name, ni, prop, new TypeInferenceException("property '" + name
+                        + "' of '" + ni.className() + "' has two mappings, and a property takes one"), env));
             }
         });
         // MISSING-REQUIRED validation (Part-1 fix, 2026-08-26 — real

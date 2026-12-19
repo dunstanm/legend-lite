@@ -101,7 +101,7 @@ asked by the type-checker, which runs the check: `SpecCompiler.checkEveryBody`):
 In every edition a relational set's function is typed when a query first reads its set, and what the typer refuses
 there is refused on its property, a query that does not read the property answering. Some refusals are wider than
 the property, each pinned by name (`RefusalInvariantTest.LOUDER_THAN_NEEDED`, the list of record): a join's or a
-filter's condition, and a class's property mapped twice, are the whole set's; a union's member's is the union's
+filter's condition is the whole set's; a union's member's is the union's
 class's; an association mapping's is both its directions'; a set a property is routed to is read whole; and a
 `~distinct` set's column of another table is refused where the set lists its columns. The user, 2026-12-18: "Agreed on all, including lite query time refusal in engine
 mode", asked "Do you want this as the decision: engine mode checks what legend-engine checks, pure mode what

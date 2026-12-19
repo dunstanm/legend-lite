@@ -2160,46 +2160,44 @@ public final class MappingNormalizer {
 
         Map<String, KeyExpression> fields = new LinkedHashMap<>();
         Map<String, KeyExpression> again = Map.of();
-        MappingReferences.Within within = new MappingReferences.Within(rcm, "");
         for (PropertyMapping pm : rcm.propertyMappings()) {
             if (p.droppedRoutedProps.contains(pm.propertyName())) {
                 continue;   // dropped route: no binding (loud at demand)
             }
             CtorField cf = translatePmToField(pm, rowBind, tableScope, mainTable, p,
-                    rcm.className(), md, model, !rcm.groupBy().isEmpty(), within);
-            again = putField(fields, again, rcm.propertyMappings(), pm, cf, rcm.className(), within, model);
+                    rcm.className(), md, model, !rcm.groupBy().isEmpty());
+            again = putField(fields, again, rcm.propertyMappings(), pm, cf, rcm.className(), model);
         }
         return new RelationalParts(p.expr, rowBind, fields, again);
     }
 
     /**
-     * One line's field into a set's or an embedded mapping's constructor.
+     * One line's field into a set's or an embedded mapping's constructor: a later line of a property replaces the
+     * field, as before (a property routed to two sets, or embedded and joined, is one field).
      *
-     * <p>A PROPERTY MAPPED TWICE, by legend-pure's count (the record's, {@link MappingReferences#mappedAgain}: a
-     * data type's property with two lines, or a class's joined twice to one set, or embedded twice), is BOUND A
-     * SECOND TIME, as the mapping has it ({@code again}), and the type-checker refuses a property a set's function
-     * binds twice ({@code NewChecker}): a data type's where a query reads it, any other query answering; a
-     * class's with its whole set, which every query that reads the set is refused by (a navigation is read
-     * through its join and its routes besides its binding). Never answered: legend-pure refuses such a mapping;
-     * legend-engine 4.145.0 compiles it and reads it one way or another by where the lines stand (a data type's:
-     * the query refused; a class's: the last line's join alone, either join's rows, no row, or an error: the
-     * record's section 12); lite read the first line or the last, or each row twice, until 2026-12-18. A line the
-     * count allows (a property routed to two sets, or embedded and joined) replaces the field as before.
+     * <p>But A DATA TYPE'S PROPERTY WITH TWO LINES ({@link MappingReferences#dataTypeMappedAgain}), which is BOUND A
+     * SECOND TIME, as the mapping has it ({@code again}): the type-checker refuses a property a set's function
+     * binds twice where a query reads it ({@code NewChecker}), and any other query answers. Legend-engine 4.145.0
+     * refuses such a query too ("DataType properties must have exactly one mapping per set",
+     * {@code core/pure/router/store/builder.pure}); lite answered it with the last line until 2026-12-18. A data
+     * type's property is read through its binding and nothing else, so the refusal reaches every reader of it.
      *
-     * <p>The set's function is written and bound as any other, so no reader finds the set missing. (Two ways that
-     * made something missing were tried and dropped. Leaving the property out of the set: a union reads a member
-     * with no navigation as one that does not map the property, and answers its rows short, the fifth audit of
-     * PR #336. Withholding the set's function: a class with a second set is then answered from that one.)
+     * <p>A CLASS'S property with two lines to one set is not refused here, and is answered as before this change
+     * (the first line's join; in a set that extends another, the last's; in a union's member, each row twice):
+     * neither upstream's answer, found and measured (the record's section 12), and a change of its own. It is a
+     * navigation, read through its join's slot and its routes besides its binding; three ways of refusing it in
+     * this change each answered wrongly somewhere or went by legend-pure's count, which misses two lines with
+     * another between. Step 4 keeps a property's refusal on the pipeline for every reader to raise.
      *
      * <p>{@code lines}: the constructor's lines, read again only where a field is named a second time. Returns
      * {@code again}, made on its first second binding: nearly every constructor has none.
      */
     private static Map<String, KeyExpression> putField(Map<String, KeyExpression> fields,
             Map<String, KeyExpression> again, List<PropertyMapping> lines, PropertyMapping pm, CtorField cf,
-            String ownerClassFqn, MappingReferences.Within within, ModelBuilder model) {
+            String ownerClassFqn, ModelBuilder model) {
         KeyExpression key = new KeyExpression(cf.value(), false, cf.isLocal());
         if (fields.put(cf.name(), key) == null
-                || !MappingReferences.mappedAgain(lines, pm, ownerClassFqn, within, model)) {
+                || !MappingReferences.dataTypeMappedAgain(lines, pm, ownerClassFqn, model)) {
             return again;
         }
         Map<String, KeyExpression> more = again.isEmpty() ? new LinkedHashMap<>() : again;
@@ -2345,10 +2343,7 @@ public final class MappingNormalizer {
                                                String defaultTable, Pipeline pipeline,
                                                String ownerClassFqn, ResolvedMapping md,
                                                ModelBuilder model,
-                                               boolean underGroupBy,
-                                               MappingReferences.Within within) {
-        // {@code within}: the set or embedded mapping {@code pm} is a line of (what an embedded mapping inside it
-        // is counted in: MappingReferences.mappedAgain).
+                                               boolean underGroupBy) {
         // Under ~groupBy, every PM (key-matching or aggregate) reads
         // from the post-groupBy row by its own property name (the
         // groupBy/agg ColSpec was named after the PM).
@@ -2411,13 +2406,13 @@ public final class MappingNormalizer {
             }
             case PropertyMapping.LocalProperty lp -> {
                 CtorField inner = translatePmToField(lp.body(), rowBind, tableScope,
-                        defaultTable, pipeline, ownerClassFqn, md, model, false, within);
+                        defaultTable, pipeline, ownerClassFqn, md, model, false);
                 yield new CtorField(lp.propertyName(), inner.value(), true);
             }
             case PropertyMapping.Embedded emb -> new CtorField(emb.propertyName(),
                     materializeEmbedded(emb.propertyName(), emb.propertyMappings(),
                             rowBind, tableScope, defaultTable, pipeline,
-                            ownerClassFqn, md, model, null, within.in(emb.propertyName())),
+                            ownerClassFqn, md, model, null),
                     false);
             case PropertyMapping.InlineEmbedded ie -> new CtorField(ie.propertyName(),
                     materializeInlineEmbedded(ie, rowBind, tableScope, defaultTable,
@@ -2425,7 +2420,7 @@ public final class MappingNormalizer {
                     false);
             case PropertyMapping.OtherwiseEmbedded oe -> new CtorField(oe.propertyName(),
                     materializeOtherwiseEmbedded(oe, rowBind, tableScope, defaultTable,
-                            pipeline, ownerClassFqn, md, model, within),
+                            pipeline, ownerClassFqn, md, model),
                     false);
         };
     }
@@ -2441,15 +2436,12 @@ public final class MappingNormalizer {
      * only cycle is through Inline set references, guarded by set id in
      * {@link #materializeInlineEmbedded} on the pipeline (the old
      * class-keyed stack was handed a fresh set by every caller and could
-     * never fire — audit 2026-09-15 P0-3). {@code within}: the embedded
-     * mapping {@code subPms} are the lines of (an Inline splice: the
-     * referenced set). */
+     * never fire — audit 2026-09-15 P0-3). */
     private static ValueSpecification materializeEmbedded(
             String propName, List<PropertyMapping> subPms, Variable rowBind,
             Map<String, ValueSpecification> tableScope, String defaultTable,
             Pipeline pipeline, String ownerClassFqn, ResolvedMapping md,
-            ModelBuilder model, @com.legend.base.Nullable String innerOverride,
-            MappingReferences.Within within) {
+            ModelBuilder model, @com.legend.base.Nullable String innerOverride) {
         // the record refuses an unknown owner and a non-class property first (MappingReferences)
         ClassDefinition owner = MissProbe.knownMiss(model.knowledge().hierarchyClass(ownerClassFqn));
         if (owner == null) {
@@ -2480,8 +2472,8 @@ public final class MappingNormalizer {
                       + md.qualifiedName());
             }
             CtorField cf = translatePmToField(sub, rowBind, tableScope,
-                    defaultTable, pipeline, innerFqn, md, model, false, within);
-            again = putField(fields, again, subPms, sub, cf, innerFqn, within, model);
+                    defaultTable, pipeline, innerFqn, md, model, false);
+            again = putField(fields, again, subPms, sub, cf, innerFqn, model);
         }
         return buildNewInstanceToOne(innerFqn, fields, again, model);
     }
@@ -2498,10 +2490,10 @@ public final class MappingNormalizer {
             PropertyMapping.OtherwiseEmbedded oe, Variable rowBind,
             Map<String, ValueSpecification> tableScope, String defaultTable,
             Pipeline pipeline, String ownerClassFqn, ResolvedMapping md,
-            ModelBuilder model, MappingReferences.Within within) {
+            ModelBuilder model) {
         ValueSpecification partial = materializeEmbedded(oe.propertyName(),
                 oe.embedded(), rowBind, tableScope, defaultTable, pipeline,
-                ownerClassFqn, md, model, null, within.in(oe.propertyName()));
+                ownerClassFqn, md, model, null);
         ValueSpecification fallback = new AppliedProperty(rowBind, oe.propertyName());
         return Calls.exact(Pure.Lite.OTHERWISE, List.of(partial, fallback));
     }
@@ -2564,8 +2556,7 @@ public final class MappingNormalizer {
         try {
             return materializeEmbedded(ie.propertyName(),
                     referenced.propertyMappings(), rowBind, tableScope, defaultTable,
-                    pipeline, ownerClassFqn, md, model, referenced.className(),
-                    new MappingReferences.Within(referenced, ""));
+                    pipeline, ownerClassFqn, md, model, referenced.className());
         } finally {
             pipeline.inlineStack.remove(ie.setId());
         }

@@ -456,38 +456,40 @@ final class MappingReferences {
     }
 
     /**
-     * Whether {@code pm} is one mapping too many of its property by legend-pure's count ({@link #once}), among
-     * {@code lines}: the lines of one set or embedded mapping as the expansion synthesizes them, {@code pm} one of
-     * them. THE EXPANSION'S QUESTION, of a line whose property a line before it has mapped: the record refuses such
-     * a mapping where an edition's compile check asks ({@code MappingExpansion.structure}), and on every route the
-     * set's function binds the property twice, which the type-checker refuses where a query reads the property
-     * ({@code NewChecker}). One count, so the two cannot differ on a set's own lines. A set that extends another
-     * is counted here over the lines it synthesizes from: its parents' lines it does not replace, then its own.
+     * Whether {@code pm} is a second line of a DATA TYPE'S property among {@code lines}, the lines of one set or
+     * embedded mapping as the expansion synthesizes them, {@code pm} one of them. THE EXPANSION'S QUESTION, of a
+     * line whose property a line before it has mapped: a data type's property is read through its binding and
+     * nothing else, so no one of two lines is its value, whichever lines they are and wherever they stand
+     * (legend-engine refuses a query that reads one: "DataType properties must have exactly one mapping per set").
+     * It is not legend-pure's count ({@link #once}), which the compile check asks and which goes by the line of
+     * the property just before: that one is legend-pure's verdict on the mapping, and this is whether lite can
+     * read the property. A class's property with two lines is no part of it (a navigation, read through its join
+     * and its routes besides its binding: the normalizer on demand, the record's section 12).
      */
-    static boolean mappedAgain(List<PropertyMapping> lines, PropertyMapping pm, String owner, Within within,
+    static boolean dataTypeMappedAgain(List<PropertyMapping> lines, PropertyMapping pm, String owner,
             ModelBuilder model) {
         if (pm instanceof PropertyMapping.LocalProperty) {
             return false;
         }
-        PropertyMapping before = null;
+        boolean before = false;
         for (PropertyMapping line : lines) {
             if (line == pm) {
                 break;
             }
             if (!(line instanceof PropertyMapping.LocalProperty) && line.propertyName().equals(pm.propertyName())) {
-                before = line;
+                before = true;
+                break;
             }
         }
-        if (before == null) {
-            return false;
-        }
+        return before && dataTypeProperty(owner, pm.propertyName(), model);
+    }
+
+    /** Whether {@code property} of {@code owner} is a data type's: declared of a primitive, an enumeration, or a
+     *  type no mapping maps as a class ({@link #mappableClass}). A property or a class the model lacks is none. */
+    static boolean dataTypeProperty(String owner, String property, ModelBuilder model) {
         ClassDefinition oc = linesClass(owner, model);
-        if (oc == null
-                || !(model.knowledge().propertyType(oc, pm.propertyName()) instanceof TypeExpression.NameRef type)) {
-            return false;
-        }
-        return countedTwice(before, pm, type.name(),
-                model.findEnum(type.name()).isEmpty() && mappableClass(type.name(), model), within);
+        return oc != null && model.knowledge().propertyType(oc, property) instanceof TypeExpression.NameRef type
+                && !(model.findEnum(type.name()).isEmpty() && mappableClass(type.name(), model));
     }
 
     /** {@link #once} of each of a set's own lines ({@code written}: the set as written, before the record holds its
