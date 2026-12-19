@@ -81,13 +81,17 @@ function connectionOf(elements: readonly unknown[], runtime: string, store: stri
   if (!isObject(auth) || auth['_type'] !== 'preSharedKey') {
     throw new Error(`${path || store}: a Deephaven server's sign-in is a key by vault reference (PreSharedKey)`);
   }
-  return {
-    store, connection: path, databaseType,
-    deephaven: {
-      host: String(spec['host']), port: Number(spec['port']), useTls: spec['useTls'] === true,
-      keyVaultReference: String(auth['keyVaultReference']),
-    },
-  };
+  // lite's own JSON (protocol/ConnectionEmitters.java), whose grammar needs each: one missing is refused by name, never
+  // read as "undefined", NaN or false (PR #354's second audit, its second nit)
+  const { host, port, useTls } = spec;
+  const keyVaultReference = auth['keyVaultReference'];
+  if (typeof host !== 'string') throw new Error(`${path || store}: a Deephaven server names no host`);
+  if (typeof port !== 'number') throw new Error(`${path || store}: a Deephaven server names no port`);
+  if (typeof useTls !== 'boolean') throw new Error(`${path || store}: a Deephaven server says not whether it uses TLS`);
+  if (typeof keyVaultReference !== 'string') {
+    throw new Error(`${path || store}: a Deephaven server's key names no vault reference`);
+  }
+  return { store, connection: path, databaseType, deephaven: { host, port, useTls, keyVaultReference } };
 }
 
 /** Where a runtime's grids run: a Deephaven server -- every connection of it the same server's -- or the tab. A runtime

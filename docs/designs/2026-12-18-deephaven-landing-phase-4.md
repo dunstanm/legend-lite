@@ -110,6 +110,13 @@ independent audit; all of them merge with phase 3's two, after phases 1 and 2.
    the shared base, which phase 5 builds. Recommended: yes. **Answered**, the user, 2026-12-19: "1-4 yes", with phase
    5's design taking the two moves no test had (a change on the server through the market's feed, and a market of
    100,000 rows) and the risk demo deleted only once every one of its tests passes on the market's tables.
+3. **The grid page's budget** (found in unit 1's CI, 2026-12-19). The page asks its planner about a Deephaven server
+   (a deployment's load plan, its topics, what a server holds when a grid connects) by one new request of the
+   planner's protocol, `deephaven`: 43 bytes of the page every user downloads first, which measured 452,101 against
+   its budget of 452,100. Units 2 to 4 add nothing to it. Recommended: raise it to 452,200, against moving the request
+   into the code fetched when a model names a server (a second way for the page to reach its planner, to save 43
+   bytes). **Answered**, the user, 2026-12-19: "Bump the download limits if needed": 452,200, with a dated note
+   (`datacube/test/bundle-budget.test.ts`); the other pages' budgets hold.
 
 ## Tier and landing
 

@@ -107,7 +107,10 @@ export function followedTable(rows: FollowedRows, plan: Plan, epoch: number, ela
  *  ruled 2026-12-11; `Deephaven.LATEST_INSTANT`), is shown as itself, as an ordinary answer's reader shows it: the
  *  user, 2026-12-18, "Show real date yes" (register row deephaven-instant-range). */
 function instantText(nanos: bigint): string {
-  return timestampText(nanos / 1000n);
+  // the microsecond at or before it, as the Arrow rows' reader floors it (duckdb.ts): a bigint's `/` rounds toward
+  // zero, which would move an instant before the epoch later (-1 ns read as the epoch itself; PR #350's audit, M1)
+  const micros = nanos / 1000n;
+  return timestampText(nanos % 1000n < 0n ? micros - 1n : micros);
 }
 
 /**

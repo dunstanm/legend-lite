@@ -296,7 +296,8 @@ export class DeephavenSession {
 
   /** Publishes the session's export `exportId` -- a result it keeps alive -- under a fresh name, for another session
    *  to open (deephaven-live.ts): the name lives as long as the export does (measured on Deephaven 42.7,
-   *  2026-10-23), and a reader that opened it keeps its own copy, so an export is published once, and asked again
+   *  2026-10-23; on the pinned 43.1 the real-server test opens each name while its export lives, and measures no
+   *  end), and a reader that opened it keeps its own copy, so an export is published once, and asked again
    *  answers the same name. It may be asked as soon as the export is named, before the server has made it: the
    *  server publishes it once it has (N1: a round trip less before a view is followed). The request is a message of
    *  the session's own (`publishOf`): it decides no answer. */
