@@ -53,8 +53,9 @@ with its own design, after phase 5.
 
 **Two units of their own after phase 1**, neither the Deephaven line's (the user, 2026-12-18), each from its own
 design: querying a data product, its model access group and its access points, from a query, Query and DataCube
-(`docs/designs/2026-12-18-querying-data-products.md`; "Data product yes", its design signed 2026-12-19: "2 - A yes");
-and a snapshot that keeps history (§5a; "Snapshot follow up yes").
+(`docs/designs/2026-12-18-querying-data-products.md`; "Data product yes", its design signed 2026-12-19: "2 - A yes",
+its question answered again the same day, "Dataproducts yes", once its upstream fact was corrected; on `main` with
+#355); and a snapshot that keeps history (§5a; "Snapshot follow up yes").
 
 **The ledger** is `docs/records/deephaven-landing-ledger/` (phase 0): one row a file of the branch's difference from
 `main`, its phase and package, checked by a script that fails on a file with no row.
@@ -291,9 +292,10 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   last unit: phase 1 is on `main`. The snapshot's follow-up (§5a) is next.
 - **The user, 2026-12-19, of the designs and the questions above:** "3 - land yes, proof okay" (phase 3's design); "5
   yes for reads" (phase 5's, with its one new piece of plan data, `reads`); "2 - A yes" (querying data products: a
-  product lists the runtimes it may be queried on); "5 stacked yes", then "7 okay keep the parallel reviews small and
-  tight and not crazy effort level" (#365, landed the same day, `main` 98c7c2bdbd: a stacked pull request is audited on
-  its own commits, and on its whole diff before it lands).
+  product lists the runtimes it may be queried on, "as legend-studio's products do"; they do not, so the question went
+  back, below); "5 stacked yes", then "7 okay keep the parallel reviews small and tight and not crazy effort level"
+  (#365, landed the same day, `main` 98c7c2bdbd: a stacked pull request is audited on its own commits, and on its whole
+  diff before it lands).
 - **The user, 2026-12-19: "1-4 yes"**, to four items:
   - (1) phase 4's design, as put to them: Deephaven's licence said in the documentation, with warnings in the docs,
     the loader, its install step and lite's server log. The design puts them where lite makes tables on a user's
@@ -310,11 +312,20 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   unit (#356) measured the page at 452,101 bytes against the 452,100 of phase 3's #354 (whose own raise from `main`'s
   451,700 the user gave on 2026-12-18): the page asks its planner about a Deephaven server by one new request, 43 bytes.
   On #356 the budget is 452,200; `main`'s stays 451,700 until phases 3 and 4 land. No other budget was over.
-- **Still before the user** (2026-12-19, evening): whether `TF_TapeEma` may skip legend-engine's check, reported NOT
-  RUN (recommended: yes); how #362 lands (recommended: lists of several counts or sums refused by name on every
-  database, then a design that computes them); and whether phase 4's licence warnings may leave out lite's own server
-  log, which never sees a deployment to Deephaven planned (recommended: yes; the install's notice stands at that
-  moment).
+- **The user's answers, 2026-12-19, evening**, to the three questions still before them and to a new one:
+  - `TF_TapeEma` skips legend-engine's check, reported NOT RUN with the register row it names (`ema-moving-average`):
+    the user asked "meaning it only works in lite mode? That's fine", and was told that legend-engine has no `ema`, so
+    only lite's suites check that service's answer (the stress plan's rule 3, as amended);
+  - phase 4's licence warnings leave out lite's own server log, which never sees a deployment to Deephaven planned:
+    "License warning that's fine";
+  - querying data products follows legend-studio: "Dataproducts yes". The design's first answer, "2 - A yes", had
+    rested on legend-studio's model groups carrying runtimes; read at `d0dd7ee` (2026-12-17) they carry none, as the
+    deployment design had found on 2026-11-15, and the Query app offers the project's runtimes instead. So the
+    product declares none, and opening a group or an access point offers the project's runtimes that can serve it, the
+    first by default and the others in Run on (the design, amended);
+  - how #362 lands is still before the user: they asked whether refusing lists of several counts or sums on every
+    database stops any test that passes today, and were told no (on `main` every such list is an internal error on
+    every database, and no test on `main` reads one; only #362's own new tests do).
 - **Landed 2026-12-19, together:** phase 3 (#350, #354) and phase 4 (#356, #357, #358, #359), in that order, each
   merged with `main` and audited on its whole difference before it landed (the stacked rule, #365), its CI green;
   `main` stayed green after each (`main` 95c2b3e254 after the last). With phase 4 the grid page's budget is 452,200 on
@@ -323,7 +334,7 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   Deephaven's own input tables of phase 2's DDL; the warnings stay where the signed answer put them.
 - **Landed the same day:** phase 5's design (#360, signed), after phases 3 and 4.
 - **Not yet on `main`:** phase 5's three units (its first, the kept base in the plan, is being built), phase 6, and
-  querying data products (its design, signed, lands with #355; its two pull requests are built after it).
+  querying data products' two pull requests (its design is on `main`, #355; the first, the accessor, is next).
 
 ## 7. Where the work comes back to the user
 
