@@ -168,6 +168,8 @@ public final class MappingNormalizer {
         Objects.requireNonNull(parsed, "parsed");
         Objects.requireNonNull(model, "model");
         List<com.legend.model.MappingExpansion> expansions = new ArrayList<>();
+        // every mapping's expansion, run now or waiting: the compile route reads the functions it types from it
+        List<com.legend.model.MappingExpansion> records = new ArrayList<>();
         List<PackageableElement> out = new ArrayList<>(parsed.elements().size());
         List<FunctionDefinition> lifted = new ArrayList<>();
         java.util.Map<String, LegacyMappingDefinition> legacySurfaces =
@@ -198,6 +200,7 @@ public final class MappingNormalizer {
                 LegacyExpansion expansion = new LegacyExpansion(pp, model,
                         resolvedStores.getOrDefault(md.qualifiedName(), java.util.Map.of()),
                         resolved, wallSink == null, names);
+                records.add(expansion);
                 if (wallSink == null) {
                     // expanded when first needed (the index runs it at most once)
                     expansions.add(expansion);
@@ -238,7 +241,7 @@ public final class MappingNormalizer {
         // (docs/CLEAN_SHEET_INVERSION.md §1) — appended after the
         // structural elements, never stored on the mapping record.
         out.addAll(names == null ? lifted : names.resolve(lifted));
-        return new NormalizedModel(out, parsed.imports(), legacySurfaces, expansions);
+        return new NormalizedModel(out, parsed.imports(), legacySurfaces, expansions, records);
     }
 
     /**
@@ -315,6 +318,27 @@ public final class MappingNormalizer {
                 throw ModelException.attributed(e, pp.qualifiedName());
             }
             return new Expanded(x.mapping(), names == null ? x.functions() : names.resolve(x.functions()));
+        }
+
+        @Override
+        public com.legend.model.MappingExpansion.@com.legend.base.Nullable Refusal structure() {
+            return MappingValidation.structure(pp, model);
+        }
+
+        @Override
+        public Checked check() {
+            MappingLedger ledger = new MappingLedger(MappingLedger.mappedInClosure(pp, resolved));
+            List<FunctionDefinition> functions;
+            try {
+                functions = withElement(pp.qualifiedName(), () -> checkedFunctions(pp, model, ledger));
+            } catch (ModelException e) {
+                return new Checked(List.of(), e.element() != null ? e : ModelException.attributed(e, pp.qualifiedName()));
+            }
+            RuntimeException failure = strict && !ledger.strictErrors.isEmpty() ? ledger.strictErrors.get(0) : null;
+            if (failure instanceof ModelException e && e.element() == null) {
+                failure = ModelException.attributed(e, pp.qualifiedName());
+            }
+            return new Checked(names == null ? functions : names.resolve(functions), failure);
         }
 
         Written write() {
@@ -574,6 +598,68 @@ public final class MappingNormalizer {
                 md.enumerationMappingsWithIncludes(),
                 resolvedStores,
                 ledger.facts(pp.surface()));
+    }
+
+    /**
+     * The functions of {@code pp}'s sets and associations whose code is the user's Pure, each as
+     * {@link #normalizeMapping} writes it (the compile route's check, {@link MappingExpansion#check}): an M2M set's, a
+     * relation-function set's, an association's joined over Pure (a cross-store's, a model join's). Chosen by the
+     * set's or the association's kind alone, a closed switch: a relational set, a union or an inheritance of sets,
+     * and an association mapped through joins hold the relational language, which the compile route does not type
+     * (legend-pure resolves its names and checks its structure, the record's work, and types none of it).
+     */
+    private static List<FunctionDefinition> checkedFunctions(ResolvedMapping pp, ModelBuilder model,
+            MappingLedger ledger) {
+        ResolvedMapping md = pp.expansionView();
+        Map<String, Long> mappingsPerClass = new HashMap<>();
+        for (ClassMapping cm : md.classMappings()) {
+            mappingsPerClass.merge(cm.className(), 1L, Long::sum);
+        }
+        List<FunctionDefinition> out = new ArrayList<>();
+        for (ClassMapping cm : md.classMappings()) {
+            boolean usersPure = switch (cm) {
+                case ClassMapping.Pure p -> true;
+                case ClassMapping.RelationFunction f -> true;
+                case ClassMapping.Relational r -> false;
+                case ClassMapping.Union u -> false;
+                case ClassMapping.Inheritance i -> false;
+            };
+            if (!usersPure || pp.invalidReason(cm) != null) {
+                continue;
+            }
+            boolean setDiscriminated = java.util.Objects.requireNonNull(mappingsPerClass.get(cm.className())) > 1
+                    && !cm.root();
+            try {
+                out.add(synthesizeClassMapping(md, cm, model, setDiscriminated, ledger));
+            } catch (NotImplementedException gap) {
+                // a gap of lite's: refused when a query needs the set
+            } catch (ModelException e) {
+                ledger.strictErrors.add(e);
+            }
+        }
+        List<AssociationMapping> associations = md.associationMappings();
+        for (int position = 0; position < associations.size(); position++) {
+            boolean usersPure = switch (associations.get(position)) {
+                case AssociationMapping.Cross x -> true;
+                case AssociationMapping.ModelJoin j -> true;
+                case AssociationMapping.Relational r -> false;
+            };
+            if (!usersPure || pp.invalidAssociationReason(position) != null) {
+                continue;
+            }
+            try {
+                FunctionDefinition fn = AssociationSynthesis.synthesizeAssociationMapping(md, associations.get(position),
+                        model, ledger);
+                if (fn != null) {
+                    out.add(fn);
+                }
+            } catch (NotImplementedException gap) {
+                // a gap of lite's: refused when a query navigates the association
+            } catch (ModelException e) {
+                ledger.strictErrors.add(e);
+            }
+        }
+        return out;
     }
 
     // ====================================================================
@@ -1338,12 +1424,9 @@ public final class MappingNormalizer {
             ClassMapping.Pure.PropertyBinding pb, @com.legend.base.Nullable ClassDefinition tgt,
             ResolvedMapping md, ModelBuilder model, MappingLedger ledger) {
         String innerFqn = m2mTargetClass(pb, tgt, model);
-        if (innerFqn == null) return pb.expression();
-        if (!ledger.isMapped(innerFqn)) {
-            // the record refuses it first (MappingReferences)
-            throw MappingReferences.missedByRecord(MappingReferences.m2mUnmappedClass(pb.propertyName(),
-                    java.util.Objects.requireNonNull(tgt).qualifiedName(), innerFqn, md.qualifiedName()));
-        }
+        // a primitive value, or an object of a class no set maps: the value as written, passed through (the typer
+        // checks its type against the property's: register m2m-passthrough-refused-at-build)
+        if (innerFqn == null || !ledger.isMapped(innerFqn)) return pb.expression();
         // audit 21a heads honored: the line's [targetSetId] route rides
         // the cast — the whole-$src graph child dispatches by it. No
         // recursion happens here (the cast DEFERS the child to the graph),
@@ -1872,9 +1955,10 @@ public final class MappingNormalizer {
     // Table-backed mapping  —  the main pipeline synthesis
     // ====================================================================
 
-    /** A synthesized relational body BEFORE its map terminal composes. */
+    /** A synthesized relational body BEFORE its map terminal composes. {@code again}: the second binding of each
+     *  property the set maps twice ({@link #putField}); empty for nearly every set. */
     record RelationalParts(ValueSpecification pipeline, Variable rowBind,
-                           Map<String, KeyExpression> fields) {
+                           Map<String, KeyExpression> fields, Map<String, KeyExpression> again) {
     }
 
     private static ValueSpecification synthTableBackedMapping(ResolvedMapping md,
@@ -1885,7 +1969,7 @@ public final class MappingNormalizer {
         RelationalParts parts = synthTableBackedParts(md, rcm, model, ledger, sourceOverride);
         return Calls.platform("map", List.of(parts.pipeline(),
                 new LambdaFunction(List.of(parts.rowBind()),
-                        List.of(buildNewInstanceToOne(rcm.className(), parts.fields(), model)))));
+                        List.of(buildNewInstanceToOne(rcm.className(), parts.fields(), parts.again(), model)))));
     }
 
     /**
@@ -2075,15 +2159,51 @@ public final class MappingNormalizer {
         seedAliasScope(tableScope, p, rowBind, mainTable);
 
         Map<String, KeyExpression> fields = new LinkedHashMap<>();
+        Map<String, KeyExpression> again = Map.of();
         for (PropertyMapping pm : rcm.propertyMappings()) {
             if (p.droppedRoutedProps.contains(pm.propertyName())) {
                 continue;   // dropped route: no binding (loud at demand)
             }
             CtorField cf = translatePmToField(pm, rowBind, tableScope, mainTable, p,
                     rcm.className(), md, model, !rcm.groupBy().isEmpty());
-            fields.put(cf.name(), new KeyExpression(cf.value(), false, cf.isLocal()));
+            again = putField(fields, again, rcm.propertyMappings(), pm, cf, rcm.className(), model);
         }
-        return new RelationalParts(p.expr, rowBind, fields);
+        return new RelationalParts(p.expr, rowBind, fields, again);
+    }
+
+    /**
+     * One line's field into a set's or an embedded mapping's constructor: a later line of a property replaces the
+     * field, as before (a property routed to two sets, or embedded and joined, is one field).
+     *
+     * <p>But A DATA TYPE'S PROPERTY WITH TWO LINES ({@link MappingReferences#dataTypeMappedAgain}), which is BOUND A
+     * SECOND TIME, as the mapping has it ({@code again}): the type-checker refuses a property a set's function
+     * binds twice where a query reads it ({@code NewChecker}), and any other query answers. Legend-engine 4.145.0
+     * refuses such a query too ("DataType properties must have exactly one mapping per set",
+     * {@code core/pure/router/store/builder.pure}); lite answered it with the last line until 2026-12-18. A data
+     * type's property is read through its binding and nothing else, so the refusal reaches every reader of it.
+     *
+     * <p>A CLASS'S property with two lines to one set is not refused here, and is answered as before this change
+     * (the first line's join; in a set that extends another, the last's; where the lines name a set that is not
+     * the root, a union's member among them, both lines' rows):
+     * neither upstream's answer, found and measured (the record's section 12), and a change of its own. It is a
+     * navigation, read through its join's slot and its routes besides its binding; three ways of refusing it in
+     * this change each answered wrongly somewhere or went by legend-pure's count, which misses two lines with
+     * another between. Step 4 keeps a property's refusal on the pipeline for every reader to raise.
+     *
+     * <p>{@code lines}: the constructor's lines, read again only where a field is named a second time. Returns
+     * {@code again}, made on its first second binding: nearly every constructor has none.
+     */
+    private static Map<String, KeyExpression> putField(Map<String, KeyExpression> fields,
+            Map<String, KeyExpression> again, List<PropertyMapping> lines, PropertyMapping pm, CtorField cf,
+            String ownerClassFqn, ModelBuilder model) {
+        KeyExpression key = new KeyExpression(cf.value(), false, cf.isLocal());
+        if (fields.put(cf.name(), key) == null
+                || !MappingReferences.dataTypeMappedAgain(lines, pm, ownerClassFqn, model)) {
+            return again;
+        }
+        Map<String, KeyExpression> more = again.isEmpty() ? new LinkedHashMap<>() : again;
+        more.put(cf.name(), key);
+        return more;
     }
 
     /** The MAIN-TABLE columns a property mapping reads into {@code sink};
@@ -2337,6 +2457,7 @@ public final class MappingNormalizer {
                     MappingReferences.embeddedNonClass(propName, ownerClassFqn, md.qualifiedName()));
         }
         Map<String, KeyExpression> fields = new LinkedHashMap<>();
+        Map<String, KeyExpression> again = Map.of();
         for (PropertyMapping sub : subPms) {
             // Join sub-PMs read the slot Pass 1 hoisted into the TOP
             // pipeline (the embedded instance shares the owner's row) —
@@ -2353,10 +2474,9 @@ public final class MappingNormalizer {
             }
             CtorField cf = translatePmToField(sub, rowBind, tableScope,
                     defaultTable, pipeline, innerFqn, md, model, false);
-            fields.put(cf.name(),
-                    new KeyExpression(cf.value(), false, cf.isLocal()));
+            again = putField(fields, again, subPms, sub, cf, innerFqn, model);
         }
-        return buildNewInstanceToOne(innerFqn, fields, model);
+        return buildNewInstanceToOne(innerFqn, fields, again, model);
     }
 
     // ====================================================================
@@ -2969,15 +3089,22 @@ public final class MappingNormalizer {
 
     private static ValueSpecification buildNewInstance(@com.legend.base.Nullable String classFqn,
                                                       Map<String, KeyExpression> fields) {
+        return buildNewInstance(classFqn, fields, Map.of());
+    }
+
+    /** {@code again}: a second binding of each property its set maps twice ({@link #putField}), after the first
+     *  bindings, in their order. */
+    private static ValueSpecification buildNewInstance(@com.legend.base.Nullable String classFqn,
+                                                      Map<String, KeyExpression> fields,
+                                                      Map<String, KeyExpression> again) {
         String fqnNN = java.util.Objects.requireNonNull(classFqn,
                 "instance construction without a target class");
+        List<com.legend.protocol.spec.NewInstance.KeyBinding> bindings = new ArrayList<>(fields.size() + again.size());
+        fields.forEach((name, key) -> bindings.add(new com.legend.protocol.spec.NewInstance.KeyBinding(name, key)));
+        again.forEach((name, key) -> bindings.add(new com.legend.protocol.spec.NewInstance.KeyBinding(name, key)));
         return Calls.platform("new", List.of(
                 new PackageableElementPtr(fqnNN),
-                new NewInstance(fqnNN, List.of(),
-                        fields.entrySet().stream().map(e ->
-                                new com.legend.protocol.spec.NewInstance
-                                        .KeyBinding(e.getKey(), e.getValue()))
-                                .toList())));
+                new NewInstance(fqnNN, List.of(), bindings)));
     }
 
     /**
@@ -3011,6 +3138,14 @@ public final class MappingNormalizer {
 
     static ValueSpecification buildNewInstanceToOne(@com.legend.base.Nullable String classFqn,
                                                             Map<String, KeyExpression> fields,
+                                                            ModelBuilder model) {
+        return buildNewInstanceToOne(classFqn, fields, Map.of(), model);
+    }
+
+    /** {@code again}: the second bindings ({@link #putField}), written as they are: no query reads one. */
+    private static ValueSpecification buildNewInstanceToOne(@com.legend.base.Nullable String classFqn,
+                                                            Map<String, KeyExpression> fields,
+                                                            Map<String, KeyExpression> again,
                                                             ModelBuilder model) {
         ClassDefinition cd = MissProbe.knownMiss(model.knowledge().hierarchyClass(classFqn));
         Map<String, KeyExpression> wrapped = new LinkedHashMap<>();
@@ -3055,7 +3190,7 @@ public final class MappingNormalizer {
                             key.isAdd(), key.isLocal())
                     : new KeyExpression(v, key.isAdd(), key.isLocal()));
         });
-        return buildNewInstance(classFqn, wrapped);
+        return buildNewInstance(classFqn, wrapped, again);
     }
 
     /** {@code case(cond,'true','false')} bound to a Boolean property

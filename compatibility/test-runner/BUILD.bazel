@@ -295,9 +295,8 @@ legend_java_binary(
 # store, its plan on a Deephaven runtime and its expectation (`cases OUT [DESK_MODEL DESK_ENVIRONMENTS DESK_ROWS]`:
 # cases.json, tables.json; with the trading desk's model, its screens too, each expecting DuckDB's answer -- phase 3's
 # unit 2, the same day), and the rows a Deephaven server answered judged as the stress suites judge them (`judge CASES
-# RESULTS OUT`). The browser test //datacube:deephaven_corpus_test sends the plans between the two (lite has no Java
-# sender to Deephaven); its cases are made in datacube (//datacube:deephaven_corpus_cases), beside the page that sends
-# them and the desk's model, which is datacube's.
+# RESULTS OUT`). The browser test //datacube:deephaven_corpus_test runs both, the cases at its start and the judge at
+# its end, and sends the plans between the two (lite has no Java sender to Deephaven).
 legend_java_binary(
     name = "stress_deephaven",
     testonly = True,

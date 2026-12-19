@@ -9,12 +9,13 @@ import java.util.Map;
 
 /**
  * THE MESSAGES the planner writes for a Deephaven server (docs/DEEPHAVEN_PLAN_2026_10_22.md DH11): each one's fields,
- * as Deephaven's protocol numbers and types them, and nothing the planner does not write. A session's own messages and
- * the server's answers are the tab's session's, held to the same definitions by the tests (ProtoRead.SESSION). A protocol's
- * facts, not Deephaven code: {@code DeephavenMessagesTest} checks every row against the {@code .proto} definitions
- * of the pinned server, so a number or a type held wrong (the measured case: a table reference's offset is a zigzag
- * {@code sint32}) fails a test, not a request. A message is named as its definition nests it
- * ({@code BatchTableRequest.Operation}), without the package.
+ * as Deephaven's protocol numbers and types them, and nothing the planner does not write. What the tab's session reads
+ * and writes by hand in Deephaven's own messages, the server's answer to a batch and an export's release, is held to
+ * the same definitions by the tests (ProtoRead.SESSION, which says why a read of rows is not: its ticket is Arrow
+ * Flight's); publishing is phase 3's. A protocol's facts, not Deephaven code: {@code DeephavenMessagesTest} checks
+ * every row against the {@code .proto} definitions of the pinned server, so a number or a type held wrong (the measured
+ * case: a table reference's offset is a zigzag {@code sint32}) fails a test, not a request. A message is named as its
+ * definition nests it ({@code BatchTableRequest.Operation}), without the package.
  */
 public final class DeephavenMessages {
 

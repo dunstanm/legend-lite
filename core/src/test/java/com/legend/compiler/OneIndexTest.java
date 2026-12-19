@@ -150,9 +150,12 @@ class OneIndexTest {
         MappingDefinition md = ctx.findMapping("w::M").orElseThrow();
         assertTrue(md.facts().poisons().isEmpty(), md.facts().poisons().toString());
         assertTrue(ctx.mappingPoison("w::M", "w::Person").isEmpty());
-        // an unmapped class-typed target is a USER-model error: a strict
-        // build rejects it (§6's line, step 6); a MODULE build stamps a
-        // per-class POISON under the class key, raised at use
+        // a binding to a property its class does not declare is a USER-model
+        // error: a strict build rejects it (§6's line, step 6); a MODULE build
+        // stamps a per-class POISON under the class key, raised at use (an
+        // unmapped class-typed target was this test's error until the
+        // normalizer on demand's amendment of 2026-12-18: a passthrough of
+        // the property's own class compiles, as legend-engine compiles it)
         ModelContext poisoned = Compiler.buildModule(Compiler.parseSources(List.of(
                 new Compiler.ModelSource("m.pure", """
                 Class w::Person { name: String[1]; firm: w::Firm[0..1]; }
@@ -165,12 +168,12 @@ class OneIndexTest {
                 )
                 ###Mapping
                 Mapping w::M2 (
-                  *w::Person : Pure { ~src w::Person name: $src.name, firm: $src.firm }
+                  *w::Person : Pure { ~src w::Person name: $src.name, nickname: $src.name }
                 )
                 """))).model()).context();
         String reason = poisoned.findMapping("w::M2").orElseThrow().facts().poisons()
                 .get(new com.legend.model.PoisonKey.ForClass("w::Person"));
-        assertTrue(reason != null && reason.contains("w::Firm"), String.valueOf(reason));
+        assertTrue(reason != null && reason.contains("nickname"), String.valueOf(reason));
         assertEquals(reason, poisoned.mappingPoison("w::M2", "w::Person").orElseThrow());
     }
 

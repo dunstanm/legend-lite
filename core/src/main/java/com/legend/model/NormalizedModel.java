@@ -40,19 +40,22 @@ import java.util.Map;
  *                       their compiled binding tables and realizing functions
  *                       are not in {@code elements}, and Phase F hands them to
  *                       the index, which runs each at most once
+ * @param records        every legacy mapping's expansion, run or waiting, in element order: what the compile
+ *                       route reads the functions it types from ({@link MappingExpansion#check})
  */
 public record NormalizedModel(List<PackageableElement> elements, ImportScope imports,
-        java.util.Map<String, LegacyMappingDefinition> legacySurfaces, List<MappingExpansion> expansions) {
+        java.util.Map<String, LegacyMappingDefinition> legacySurfaces, List<MappingExpansion> expansions,
+        List<MappingExpansion> records) {
 
     /** Without legacy surfaces (tests, mapping-free paths). */
     public NormalizedModel(List<PackageableElement> elements, ImportScope imports) {
         this(elements, imports, java.util.Map.of());
     }
 
-    /** Every mapping expanded already (a tolerant build's, a layer's, a test's). */
+    /** Every mapping expanded already, none for the check to read (a layer's, a test's). */
     public NormalizedModel(List<PackageableElement> elements, ImportScope imports,
             java.util.Map<String, LegacyMappingDefinition> legacySurfaces) {
-        this(elements, imports, legacySurfaces, List.of());
+        this(elements, imports, legacySurfaces, List.of(), List.of());
     }
 
     public NormalizedModel {
@@ -63,6 +66,7 @@ public record NormalizedModel(List<PackageableElement> elements, ImportScope imp
         legacySurfaces = legacySurfaces == null
                 ? java.util.Map.of() : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(legacySurfaces));
         expansions = expansions == null ? List.of() : List.copyOf(expansions);
+        records = records == null ? List.of() : List.copyOf(records);
     }
 
     /**
@@ -83,7 +87,7 @@ public record NormalizedModel(List<PackageableElement> elements, ImportScope imp
             functions.addAll(x.functions());
         }
         all.addAll(functions);
-        return new NormalizedModel(all, imports, legacySurfaces, List.of());
+        return new NormalizedModel(all, imports, legacySurfaces, List.of(), records);
     }
 
 }
