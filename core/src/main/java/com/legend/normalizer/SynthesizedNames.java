@@ -82,11 +82,16 @@ final class SynthesizedNames {
         NameUniverse u = universe;
         if (u == null) {
             Set<String> names = new HashSet<>();
+            // which of them are functions (NameUniverse.isFunction)
+            Set<String> functions = new HashSet<>();
             for (PackageableElement e : elements) {
                 names.add(e.qualifiedName());
+                if (e instanceof com.legend.model.Function) {
+                    functions.add(e.qualifiedName());
+                }
             }
             u = NameUniverse.union(NameResolver.platformUniverse(),
-                    NameUniverse.indexed(Collections.unmodifiableSet(names)));
+                    NameUniverse.indexed(Collections.unmodifiableSet(names), Collections.unmodifiableSet(functions)));
             universe = u;
         }
         return u;

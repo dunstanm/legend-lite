@@ -101,7 +101,14 @@ public final class PeRatchets {
             "own_corpus.rejected:src/test/java/com/legend/normalizer/MappingRecordTest.java 1 -> 2 (2026-12-17, PR #323,"
                     + " the second audit's M1(b)): a second model template, whose set's body is a %s the test fills per"
                     + " case, which the reference parser cannot read; the file's new view model matches"
-                    + " (own_corpus.matched 6 -> 9)");
+                    + " (own_corpus.matched 6 -> 9)",
+            "the Deephaven connection's test files' rejections, new on main (2026-12-18, phase 2 of"
+                    + " docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit; on claude/deephaven-3-browser since"
+                    + " 2026-10-22), each lite's own Deephaven connection with its PreSharedKey, which legend-engine"
+                    + " refuses (\"Unknown database type 'Deephaven'\"), kept on the user's word"
+                    + " (docs/OWN_CORPUS_DECISIONS.md §15 LITE-DESIGN-deephaven-backend):"
+                    + " DeephavenConnectionTest.java 0 -> 1;"
+                    + " src/test/java/com/legend/server/PureV1ApiTest.java 1 -> 2 (OwnDialectCensusTest's extension host)");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

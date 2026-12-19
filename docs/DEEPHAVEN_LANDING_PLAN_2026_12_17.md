@@ -160,7 +160,7 @@ is settled where it says, and the ones marked "to the user" are not decided here
 
 The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger/UNSURE.md`.
 
-## 6b. Progress (2026-12-18)
+## 6b. Progress (2026-12-18, 2026-12-19)
 
 - **Phase 0 is done.** The branch is merged with `main`, its real-server lanes run in CI, the ledger assigns every
   file, and the three designs are written. The user, 2026-12-17: the reader's and the statement's signed ("1 okay",
@@ -238,18 +238,36 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   database or MongoDB does the same thing, and for a clean-sheet design ("setup should not be in every plan, session
   stuff should not be on every plan"; then "Yes on clean sheet plan/fields"). Phase 2's statement unit (PR #347) and
   the units above it wait on that.
+- **The user, 2026-12-18, of phase 2's design:** "8 - yes", with its six questions answered
+  (`docs/designs/2026-12-18-deephaven-landing-phase-2.md`, its sign-off line). Its five units are draft pull requests:
+  the connection type and the dialect (#344); the statement's request (#347) and lite's own reader (#346), each on #344
+  alone; the browser's session (#348), on both; and the real-server lanes (#349), on #348.
 - **The user, 2026-12-18, of phase 3 and what follows phase 1:** "Land together yes" (phases 3 and 4, §3); "Budget is
   fine to raise" (the grid page 451,700 to 452,100 with DataCube on Deephaven, PR #354); "Show real date yes" (a live
   read shows Deephaven's latest instant as the server holds it, as an ordinary read does); "movingAvg yes" (the desk's
   one tolerance, within 1e-13); "Snapshot follow up yes" and "Data product yes" (§3, two units after phase 1); "PR 351
   okay" (the night's small-heap benchmark fix stays a parked draft).
-- **Still before the user:** phase 2's and phase 3's questions (their designs); the design for querying data
-  products. The two CodeQL alerts at `query/src/ui/dom.ts` are closed (PR #340, merged 2026-12-18: the builder
-  appends by `ParentNode.append`).
-- **Built, green and unmerged:** phase 2's five units (#344, #347, #346, #348, #349) and phase 3's two (#350, #354),
-  stacked on phase 1's last three: `ema` (#337, waiting on the name fix, #352), the corpus (#343) and the market demo
-  (#345).
-- **Not started:** phases 4 and 5; the two units after phase 1.
+- **ema landed, 2026-12-19** (PR #337, `main` 4c73bb6a75), in four review rounds. The first two found refusals that
+  were internal errors and the name fix carried inside it, which landed first on its own (#352, then #361). Before
+  the third, the root cause was fixed: the reducer loop read ema's arguments by their kind, not their place, so each
+  is now checked by its place. The third found the rule written out by hand in five places, one leaving out the cast
+  the code keeps: the design now writes it once. The fourth passed; its should-fix (an `if` as the alpha) and three
+  nits are a follow-up pull request. Found on `main` by those reviews, each its own fix: a query's parameter in a
+  reducer's or a window function's constant place was dropped without a word (`joinStrings($s)` joined with nothing;
+  PR #362), and a reducer inside an addition was an internal error (`$y->sum() + 1`; PR #363).
+- **Phase 2's first unit landed, 2026-12-19** (PR #344, `main` b0598378f6), in two review rounds: the first found the
+  shared helper columns named in another order from one process to the next, and an as-of join where a null
+  date-time could match an open record's end; both were fixed, with the round's notes. The statement's request
+  (#347) and lite's own reader (#346) are each on `main` alone now.
+- **Still before the user:** the designs of phases 3 to 5 and of querying data products; a reducer's flag given by a
+  query's parameter (PR #362's register row, `reducer-flag-from-a-parameter`), with the other questions of the review
+  rounds of the corpus (#343) and the reducers (#362, #363, #364); whether a short name is also looked up in the root
+  package, as Pure does (after #361). The two CodeQL alerts at `query/src/ui/dom.ts` are closed (PR #340, merged
+  2026-12-18: the builder appends by `ParentNode.append`).
+- **Not yet on `main`:** phase 1's corpus and market demo (#343, #345); phase 2's other four units (#347, #346, #348,
+  #349); phases 3 and 4, built on draft pull requests (#350, #354; #356 to #359); phase 5's design (#360), before the
+  user; the two units after phase 1, the data product's design (#355) before the user and the snapshot's follow-up
+  not started.
 
 ## 7. Where the work comes back to the user
 
