@@ -17,9 +17,9 @@ import java.util.LinkedHashMap;
  * and lists the place, so a session fills its own id in and encodes no statement. The functions that built and checked
  * a whole send here on the Deephaven branch ({@code batch}, {@code keys}, {@code send}, {@code stored},
  * {@code created}, {@code made}, and the reader of an Arrow schema) had no caller but their tests once the plan
- * carried the request's bytes, and did not land (2026-12-18, docs/designs/2026-12-18-deephaven-landing-phase-2.md,
- * answer 3). Nor did the three that wrote a session's own messages (the ticket a read of an export's rows names, the
- * requests that publish and release an export): they are the driver's, in no plan
+ * carried the request's bytes, and are gone (2026-12-18, docs/designs/2026-12-18-deephaven-landing-phase-2.md, answer
+ * 3), as are the three that wrote a session's own messages (the ticket a read of an export's rows names, the requests
+ * that publish and release an export): those are the driver's, in no plan
  * (docs/designs/2026-12-17-deephaven-statement-request.md, amended 2026-12-18).
  */
 public final class DeephavenWire {

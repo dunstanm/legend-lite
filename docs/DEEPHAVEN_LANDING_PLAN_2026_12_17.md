@@ -233,9 +233,9 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   stuff should not be on every plan"; then "Yes on clean sheet plan/fields"). Phase 2's statement unit (PR #347) and
   the units above it wait on that.
 - **The user, 2026-12-18, of phase 2's design:** "8 - yes", with its six questions answered
-  (`docs/designs/2026-12-18-deephaven-landing-phase-2.md`, its sign-off line). Its five units are draft pull requests,
-  each above the one before: the connection type and the dialect (#344), the statement's request (#347), lite's own
-  reader (#346), the browser's session (#348), the real-server lanes (#349).
+  (`docs/designs/2026-12-18-deephaven-landing-phase-2.md`, its sign-off line). Its five units are draft pull requests:
+  the connection type and the dialect (#344); the statement's request (#347) and lite's own reader (#346), each on #344
+  alone; the browser's session (#348), on both; and the real-server lanes (#349), on #348.
 - **ema landed, 2026-12-19** (PR #337, `main` 4c73bb6a75), in four review rounds. The first two found refusals that
   were internal errors and the name fix carried inside it, which landed first on its own (#352, then #361). Before
   the third, the root cause was fixed: the reducer loop read ema's arguments by their kind, not their place, so each

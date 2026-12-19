@@ -1408,7 +1408,7 @@ final class DeephavenBatch {
                 + " : " + value, null));
         String last = switch (k.type() instanceof com.legend.sql.TypeFact.Typed t
                 && t.type() instanceof com.legend.sql.SqlType.Scalar sc ? sc : com.legend.sql.SqlType.Scalar.JSON) {
-            // a whole number is a long on Deephaven (D14, ruled 2026-12-11)
+            // a whole number is a long on Deephaven (the register's row deephaven-null-is-a-value)
             case INTEGER, BIGINT -> r.fn() == SqlAgg.Fn.ARG_MIN ? "9223372036854775807L" : "NULL_LONG";
             case DOUBLE -> r.fn() == SqlAgg.Fn.ARG_MIN ? "1.7976931348623157E308" : "NULL_DOUBLE";
             default -> null;
@@ -1789,9 +1789,12 @@ final class DeephavenBatch {
      *  as-of value not after its own ({@code l >= r}, or {@code l > r} strictly), or {@code raj}, the least not before
      *  it ({@code l <= r}, {@code l < r}) -- among those whose keys equal its own; a left row with none keeps nulls, as
      *  SQL's ASOF LEFT JOIN does. A right row whose key or as-of value may be null is filtered out first, as DuckDB's
-     *  as-of join and the corpus's oracle match no null; a left as-of value that may be null is refused for {@code raj} (the server orders a null before
-     *  every value, which the reverse join would take). Anything beyond the equalities and the one comparison is
-     *  refused by name. */
+     *  as-of join and the corpus's oracle match no null. The server orders a null before every value, which
+     *  {@code raj} would take, so a left as-of value that may be null is, for {@code raj}: a date-time's null read as
+     *  the latest instant the server converts, which matches nothing under the strict comparison ({@code l < r}), as
+     *  SQL's null does; refused by name under {@code l <= r}, where a right row at that instant (an open record's end)
+     *  would match it; and refused by name for a value of another type. Anything beyond the equalities and the one
+     *  comparison is refused by name. */
     private int asOf(SqlSource.Join j, int left, int right, Map<String, Map<String, String>> before,
             List<String> rightColumns, Deephaven.Scope scope) {
         List<String> exact = new ArrayList<>();
@@ -1825,14 +1828,22 @@ final class DeephavenBatch {
                 String leftAt = sides.left();
                 if (reverse && sides.leftNullable()) {
                     // the server orders a null before every value, which the reverse join would match with the first
-                    // right row: a null time is matched as the last whole second the server converts instead (its
-                    // nanoseconds' range ends 2262-04-11T23:47:16.854775807Z; the very last overflows, measured on
-                    // 42.7), after which no row comes but one in that range's last 0.85 s (a helper column; the left's
-                    // own is as it was)
+                    // right row: a null time is matched as the latest instant the server converts instead
+                    // (Deephaven.LATEST_INSTANT; its nanoseconds' range ends 2262-04-11T23:47:16.854775807Z, and the
+                    // last second overflows, measured on 42.7), after which no row comes but one in that range's last
+                    // 0.85 s, so the strict comparison matches nothing (a helper column; the left's own is as it was).
+                    // A right row AT it -- an open record's end, which the dialect writes as it -- would match the
+                    // non-strict one, where SQL's null matches nothing: refused (PR #344's first review)
                     if (sides.leftType() != com.legend.sql.SqlType.Scalar.TIMESTAMP) {
                         throw new DialectCapability("an as-of join to the next row of a left value other than a"
                                 + " date-time that may be null reached Deephaven: the server orders a null first, which"
                                 + " its reverse as-of join would take");
+                    }
+                    if (!sides.op().equals("<")) {
+                        throw new DialectCapability("an as-of join to the next row at or after a left date-time that"
+                                + " may be null reached Deephaven: the server orders a null first, and the latest"
+                                + " instant that stands for it would match a right row at that instant (an open"
+                                + " record's end), where SQL's null matches nothing");
                     }
                     leftAt = helper("x");
                     left = view("updateView", left, List.of(new Spec(leftAt + " = isNull(" + sides.left()
@@ -2016,9 +2027,10 @@ final class DeephavenBatch {
         return switch (type) {
             case SqlDdl.ColumnType.Plain p -> switch (p.kind()) {
                 case BIT -> "java.lang.Boolean";
-                // Pure's widths, whatever the store declares (D14, ruled 2026-12-11: "simplify to long and double"):
-                // a column's null on Deephaven is its type's minimum, so a narrower column could not hold its own
-                // (the stress corpus: OCTET's -128, QUANTITY's -2147483648 read back as null)
+                // Pure's widths, whatever the store declares (the register's row deephaven-null-is-a-value, the user,
+                // 2026-12-11: "simplify to long and double"): a column's null on Deephaven is its type's minimum, so a
+                // narrower column could not hold its own (the stress corpus: OCTET's -128, QUANTITY's -2147483648 read
+                // back as null)
                 case TINYINT, SMALLINT, INTEGER, BIGINT -> "long";
                 case REAL, FLOAT, DOUBLE -> "double";
                 case DATE -> "java.time.LocalDate";
