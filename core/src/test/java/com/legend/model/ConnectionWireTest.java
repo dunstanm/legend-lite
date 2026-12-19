@@ -61,8 +61,15 @@ class ConnectionWireTest {
                 for (AuthenticationSpec auth : AUTHENTICATIONS) {
                     Target t = new Target(new Database.Declared(com.legend.planner.ConnectionPlans.of(new ConnectionDefinition("store::Conn", "store::DB",
                             type, spec, auth)), null), List.of(), List.of(), null, null, null);
+                    // a database that is sent requests is sent each statement as its own request, and no other
+                    // database's statement carries one (ExecutionPlan.Sql): the least request, its one operation
+                    // exported where its first four bytes are
+                    ExecutionPlan.Request request = !t.database().type().sentRequests() ? null
+                            : new ExecutionPlan.Request("AAAAAAAA", List.of(new ExecutionPlan.Request.Export(0, 0, null)),
+                                    1, "0".repeat(64));
                     ExecutionPlan plan = ExecutionPlan.reading(List.of(), new TdsResult(TdsResult.Shape.RELATION, List.of(),
-                            new Sql("select 1", List.of(), t, null)));
+                            new Sql("select 1", List.of(), t, null, List.of(), null, java.util.Map.of(), List.of(),
+                                    request)));
                     assertEquals(plan, PlanJson.read(PlanJson.write(plan)), type + " / " + spec + " / " + auth);
                 }
             }

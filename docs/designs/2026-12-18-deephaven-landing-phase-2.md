@@ -48,10 +48,12 @@ reader of an answer) are built to designs of their own.
 2. **The plan's statement request** (the statement design, as amended 2026-12-18; plan JSON version 63): a
    Deephaven statement keeps the dialect's text and gains its request, the bytes the server reads with the places a
    session fills. A target is as on `main`: what a session sends around its statements (letting a table go, reading
-   its rows) is the driver's own, in no plan. Proof: the plan's round trip and the planner's tests. It also settles
-   the wire library's functions no code of the branch has called since this was built there (`DeephavenWire.batch`,
-   `keys`, `send`, `stored`, `created`, `made`, and `ArrowSchema`, and since the amendment the three that wrote the
-   session's messages): each lands with a reader or is removed.
+   its rows) is the driver's own, in no plan. Java and Python refuse, by name, to send a statement that has a
+   request; the tab carries a plan's request unread until unit 4's session reads it. Proof: the plan's round trip and
+   the planner's tests. It also settles the wire library's functions no code of the branch has called since this was
+   built there (`DeephavenWire.batch`, `keys`, `send`, `stored`, `created`, `made`, and `ArrowSchema`, and since the
+   amendment the three that wrote the session's messages): each lands with a reader or is removed. As built
+   (2026-12-18): the unit gave none of them a reader, and removes them in commits of their own (answer 3 below).
 3. **Lite's own reader** (the reader's design): an ordinary answer read from Arrow Flight by lite's code, Deephaven
    43's run-end and dictionary encoded columns included, its rows named and typed by the plan by position. Proof: its
    tests over answers a 42.7 and a 43.1 server sent, no server here. It is stacked on unit 1 alone and reads nothing of
