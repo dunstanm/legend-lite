@@ -13,6 +13,7 @@
 # own_corpus.rejected:src/test/java/com/legend/normalizer/MappingRecordTest.java 0 -> 1 (2026-12-16, PR #323, the normalizer on demand, a new test file): its model template, whose property mapping and association join are %s the test fills per case, which the reference parser cannot read; its other 6 models match (own_corpus.matched 6)
 # own_corpus.rejected:src/test/java/com/legend/compiler/element/JoinShapeTest.java 0 -> 1 (2026-12-17, PR #323, the audit's M1, a new test file): its database template, whose join is a %s the test fills per case, which the reference parser cannot read; it has no other element
 # own_corpus.rejected:src/test/java/com/legend/normalizer/MappingRecordTest.java 1 -> 2 (2026-12-17, PR #323, the second audit's M1(b)): a second model template, whose set's body is a %s the test fills per case, which the reference parser cannot read; the file's new view model matches (own_corpus.matched 6 -> 9)
+# the Deephaven connection's test files' rejections, new on main (2026-12-18, phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit; on claude/deephaven-3-browser since 2026-10-22), each lite's own Deephaven connection with its PreSharedKey, which legend-engine refuses ("Unknown database type 'Deephaven'"), kept on the user's word (docs/OWN_CORPUS_DECISIONS.md §15 LITE-DESIGN-deephaven-backend): DeephavenConnectionTest.java 0 -> 1; src/test/java/com/legend/server/PureV1ApiTest.java 1 -> 2 (OwnDialectCensusTest's extension host)
 mutation.deck	950
 
 own_corpus.matched:src/test/java/com/legend/AssertVerdictSpliceTest.java	17
@@ -140,6 +141,8 @@ own_corpus.matched:src/test/java/com/legend/compiler/spec/TdsRowReceiverTest.jav
 own_corpus.matched:src/test/java/com/legend/compiler/spec/TypeCheckerTest.java	11
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/VarianceD4Test.java	3
+
+own_corpus.matched:src/test/java/com/legend/deephaven/DeephavenWireTest.java	6
 
 own_corpus.matched:src/test/java/com/legend/door/ModelFromTextTest.java	3
 
@@ -543,6 +546,8 @@ own_corpus.matched:src/test/java/com/legend/server/TestDataRoutesTest.java	19
 
 own_corpus.matched:src/test/java/com/legend/sql/dialect/CatalogModelTest.java	2
 
+own_corpus.matched:src/test/java/com/legend/sql/dialect/DeephavenDialectTest.java	13
+
 own_corpus.matched:src/test/java/com/legend/sql/dialect/EmaTest.java	26
 
 own_corpus.matched:src/test/java/com/legend/sql/dialect/EngineSeedRowTest.java	2
@@ -825,6 +830,8 @@ own_corpus.rejected:src/test/java/com/legend/parser/CleanSheetProtocolShapeTest.
 
 own_corpus.rejected:src/test/java/com/legend/parser/DataProductTest.java	1
 
+own_corpus.rejected:src/test/java/com/legend/parser/DeephavenConnectionTest.java	1
+
 own_corpus.rejected:src/test/java/com/legend/parser/DocumentationTest.java	3
 
 own_corpus.rejected:src/test/java/com/legend/parser/ElementParserTest.java	61
@@ -909,7 +916,7 @@ own_corpus.rejected:src/test/java/com/legend/server/PostgresArmTest.java	2
 
 own_corpus.rejected:src/test/java/com/legend/server/PureLspServerTest.java	2
 
-own_corpus.rejected:src/test/java/com/legend/server/PureV1ApiTest.java	1
+own_corpus.rejected:src/test/java/com/legend/server/PureV1ApiTest.java	2
 
 own_corpus.rejected:src/test/java/com/legend/server/ServerSourceFenceTest.java	1
 

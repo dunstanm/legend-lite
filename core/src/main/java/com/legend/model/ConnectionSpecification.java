@@ -18,6 +18,7 @@ public sealed interface ConnectionSpecification
                 ConnectionSpecification.Spanner,
                 ConnectionSpecification.Databricks,
                 ConnectionSpecification.BigQuery,
+                ConnectionSpecification.Deephaven,
                 ConnectionSpecification.Kafka,
                 ConnectionSpecification.Files,
                 ConnectionSpecification.Simulated {
@@ -140,6 +141,10 @@ public sealed interface ConnectionSpecification
     /** Engine's BigQuery datasource; carried for parse coverage. */
     record BigQuery(String projectId, String defaultDataset)
             implements ConnectionSpecification {}
+
+    /** A Deephaven server (lite's own, docs/DEEPHAVEN_PLAN_2026_10_22.md §4): its host, its gRPC port, and whether the
+     *  channel is TLS. Every field is written; none defaults (AGENTS invariant 4). */
+    record Deephaven(String host, int port, boolean useTls) implements ConnectionSpecification {}
 
     /** A cluster's brokers (lite's own, docs/DEEPHAVEN_TABLES_AND_SOURCES_2026_10_29.md §4.6): where its topics are,
      *  an Avro topic's schema registry (null: none); a topic's format is its ingest's read mode's

@@ -84,7 +84,9 @@ class OwnDialectCensusTest {
                     "ReferenceIntegrityTest.java",
                     // lite's own Kafka connection read as lite's own JSON (docs/ONE_CONNECTION_DESK_2026_10_28.md D1;
                     // on main 2026-12-18, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md), the declared extension
-                    // LITE-DESIGN-lakehouse (OWN_CORPUS_DECISIONS §16)
+                    // LITE-DESIGN-lakehouse (OWN_CORPUS_DECISIONS §16); and a Deephaven connection read the same way
+                    // (2026-12-18, phase 2 of that plan, its first unit), the declared extension
+                    // LITE-DESIGN-deephaven-backend (OWN_CORPUS_DECISIONS §15)
                     "PureV1ApiTest.java",
                     // a runtime that binds lite's own Kafka connection beside a database (2026-12-18, PR #339's audit:
                     // which connection a query runs on), the declared extension LITE-DESIGN-lakehouse
@@ -221,7 +223,10 @@ class OwnDialectCensusTest {
                     // 0 -> 1 (2026-12-18, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the lakehouse's
                     // connections; REVIEWED on claude/deephaven-3-browser 2026-12-10): its Kafka connection's model,
                     // lite's own (OWN_CORPUS_DECISIONS §16)
-                    java.util.Map.entry("PureV1ApiTest.java", 1),
+                    // 1 -> 2 (2026-12-18, phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit;
+                    // REVIEWED on claude/deephaven-3-browser 2026-10-29): its Deephaven connection's model, lite's own
+                    // (OWN_CORPUS_DECISIONS §15)
+                    java.util.Map.entry("PureV1ApiTest.java", 2),
                     // 0 -> 1 (2026-12-18, PR #339's audit): its one model, a runtime binding a Kafka connection beside
                     // a database (OWN_CORPUS_DECISIONS §16)
                     java.util.Map.entry("SourceConnectionsInARuntimeTest.java", 1),

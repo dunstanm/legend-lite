@@ -63,6 +63,8 @@ public final class ConnectionPlans {
                     x.hostname(), x.port(), x.protocol(), x.httpPath());
             case com.legend.model.ConnectionSpecification.BigQuery x -> new ConnectionSpecification.BigQuery(
                     x.projectId(), x.defaultDataset());
+            case com.legend.model.ConnectionSpecification.Deephaven x -> new ConnectionSpecification.Deephaven(
+                    x.host(), x.port(), x.useTls());
             // a topic store's brokers: no query runs on them, so no plan carries them (the desk roadmap's B2)
             case com.legend.model.ConnectionSpecification.Kafka x -> throw new IllegalArgumentException("a Kafka"
                     + " connection (" + x.bootstrapServers() + ") is a topic store's brokers: no plan runs on it");
@@ -97,6 +99,8 @@ public final class ConnectionPlans {
             case com.legend.model.AuthenticationSpec.GcpWorkloadIdentityFederation x ->
                     new AuthenticationSpec.GcpWorkloadIdentityFederation(x.serviceAccountEmail(),
                             x.additionalGcpScopes());
+            case com.legend.model.AuthenticationSpec.PreSharedKey x -> new AuthenticationSpec.PreSharedKey(
+                    x.keyVaultReference());
         };
     }
 }

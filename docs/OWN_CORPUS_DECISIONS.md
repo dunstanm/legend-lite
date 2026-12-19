@@ -349,11 +349,30 @@ ordinary Relation expression. Upstream has the `#SQL{...}#` island and no other 
 - **DECISION:** DECIDED: **KEEP** (the user's ask, 2026-10-13: the island is the tenth line). A row is added only with a
   test that exercises the island in a model, and pinned in both census tests in the same change.
 
-## 15. (Kept for LITE-DESIGN-deephaven-backend)
+## 15. LITE-DESIGN-deephaven-backend — declared 2026-10-22 (Deephaven)
 
-Declared 2026-10-22 on `claude/deephaven-3-browser`: `type: Deephaven` connections. It lands with the Deephaven
-connection, phase 2 of `docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`; the number is kept so that section 16's citations
-hold.
+A Deephaven server as a database of lite's (docs/DEEPHAVEN_PLAN_2026_10_22.md §4; on `main` 2026-12-18, phase 2 of
+`docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`): `type: Deephaven` in a `RelationalDatabaseConnection`, with two words of
+its own, the `Deephaven { host; port; useTls; }` specification and `PreSharedKey { keyVaultReference; }`
+authentication. legend-engine's `DatabaseType` has no Deephaven, and its grammar has neither word (its Deephaven
+extension's `DeephavenConnection` and `###Deephaven` store are another construct, carried as they are).
+
+| # | row | construct |
+|---|---|---|
+| (per the census) | parser/DeephavenConnectionTest | `type: Deephaven` connections, the `Deephaven` specification, `PreSharedKey` authentication |
+| 1 | server/PureV1ApiTest | a Deephaven connection model read as lite's own JSON (D1) |
+
+- **Surfaces:** LEGEND_LITE reads all three (the product surface); LEGEND_ENGINE refuses each by name at its token,
+  `type: Deephaven` in the engine's own words ("Unknown database type 'Deephaven'"), as SQLite's.
+- **JSON:** lite's own (the user, 2026-10-28, docs/ONE_CONNECTION_DESK_2026_10_28.md D1):
+  `{"_type": "deephaven", "host", "port", "useTls"}` and `{"_type": "preSharedKey", "keyVaultReference"}`, written as
+  legend's extensions write theirs and read back the same, on lite's surfaces (lite's own `model/elements`; a model
+  given as JSON). Backward compatibility still refuses: legend-engine's `grammarToJson/model` parses at the engine's
+  dialect and refuses each in the engine's words, its `jsonToGrammar/model` has no rule to print either and says so by
+  name.
+- **DECISION:** DECIDED: **KEEP** (the user, 2026-10-22: Deephaven is just another backend, and its connection is
+  modelled as its own, as Snowflake's is). A row is added only with a test that exercises the construct, and pinned in
+  both census tests in the same change.
 
 ## 16. LITE-DESIGN-lakehouse — declared 2026-10-29 (the desk's data products)
 

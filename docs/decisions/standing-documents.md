@@ -84,7 +84,7 @@ The row above stays as the record of the first plan. The row that replaces it as
 
 | Doc | What it is |
 |---|---|
-| `docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md` | **Start here for landing the Deephaven line** (`claude/deephaven-3-browser`, draft PR #204): every feature of that branch a real feature of `main`, in six phases, each ending with something working and a CI lane proving it; its rulings of 2026-12-17 and 2026-12-18, the four things questioned and their defaults, and the follow-up at the end. Phase 1's design is `docs/designs/2026-12-17-deephaven-landing-phase-1.md`. The plans it replaces or rests on (`docs/DEEPHAVEN_END_TO_END_PLAN_2026_12_10.md`, `docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md`) and its ledger stay on that branch until their phases land |
+| `docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md` | **Start here for landing the Deephaven line** (`claude/deephaven-3-browser`, draft PR #204): every feature of that branch a real feature of `main`, in six phases, each ending with something working and a CI lane proving it; its rulings of 2026-12-17 and 2026-12-18, the four things questioned and their defaults, and the follow-up at the end. Phase 1's design is `docs/designs/2026-12-17-deephaven-landing-phase-1.md`, phase 2's `docs/designs/2026-12-18-deephaven-landing-phase-2.md`. The plans it replaces or rests on (`docs/DEEPHAVEN_END_TO_END_PLAN_2026_12_10.md`, `docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md`) and its ledger stay on that branch until their phases land |
 
 Six documents came from that branch with phase 1's first ported unit, because its code cites them:
 `docs/DEPLOYMENT_DESIGN_2026_11_14.md`, `docs/DUCKDB_LIVE_2026_10_25.md`, `docs/ONE_CONNECTION_DESK_2026_10_28.md`,
