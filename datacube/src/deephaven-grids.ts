@@ -15,10 +15,12 @@
 // every engine and before the page's lens (cube.ts, runner.ts `letBased`), which the planner keeps on Deephaven as a
 // statement of its own: made once on the server's session, held while a plan that reads it runs, and read by every
 // query, grid and chart over it (deephaven.ts `keepAlive`), a page-filtered class grid's as any other's; a grid not
-// shown yet has its first view's base made the same way, once the sheet shown is drawn (`warmAhead`). The line's bases'
-// runner (server-base.ts), its model of declared bases and its "as written" are not ported. The check on connect --
-// what a server must hold when a runtime connects, asked of the deployments that land it there -- came with phase 4's
-// third unit (docs/designs/2026-12-18-deephaven-landing-phase-4.md).
+// shown yet has its first view's base made the same way, once the sheet shown is drawn (`warmAhead`) -- but a
+// page-filtered class grid's: warming knows no lens, so it makes the grid's unfiltered base, which none of its queries
+// reads (they read the filtered one). The line's bases' runner (server-base.ts), its model of declared bases and its
+// "as written" are not ported. The check on connect -- what a server must hold when a runtime connects, asked of the
+// deployments that land it there -- came with phase 4's third unit
+// (docs/designs/2026-12-18-deephaven-landing-phase-4.md).
 
 import type { PlannedSql } from '../../engine-client/src/planned-sql.ts';
 import { checkOnConnect, openDeephaven } from '../../engine-client/src/doors/deephaven.ts';

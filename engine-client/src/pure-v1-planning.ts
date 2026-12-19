@@ -25,7 +25,7 @@
 // the query (`->from(runtime)`), as it does in every relation query
 // upstream has.
 
-import { element, fn, lambda, readLambda, toJson, type Lambda } from '../../pure-protocol/src/index.ts';
+import { element, fn, lambda, readLambda, rewrite, toJson, type Lambda } from '../../pure-protocol/src/index.ts';
 import { parseExact as parseExactValues } from './values.ts';
 
 /** A server's JSON answer with its numbers exact (values.ts): a SyntaxError names the answer. */
@@ -98,8 +98,15 @@ export class PureV1Planning {
    * over a mapping, `->from(mapping, runtime)`.
    */
   fromRuntime(query: Lambda): Lambda {
-    const body = query.body[0];
-    if (query.body.length !== 1 || body === undefined || query.parameters.length > 0) {
+    // a grid's query, its base a `let` (DataCube writes one for every engine: datacube runner.ts letBased), spliced back
+    // into one expression -- [let base = V, R] as R, `$base` read as V but under a lambda naming its own `base`:
+    // upstream's cube routes take one relation expression; lite's own planner keeps or splices a `let` itself
+    const [first, read] = query.body;
+    const based = query.body.length === 2 && first?._type === 'func' && first.function === 'letFunction'
+      && first.parameters[0]?._type === 'string' && first.parameters[0].value === 'base' ? first.parameters[1] : undefined;
+    const body = based === undefined ? query.body[0] : rewrite(read!, (n) => (n._type === 'var' && n.name === 'base' ? based
+      : n._type === 'lambda' && n.parameters.some((p) => p.name === 'base') ? n : undefined));
+    if ((based === undefined && query.body.length !== 1) || body === undefined || query.parameters.length > 0) {
       throw this.fail('a cube query is one relation expression with no parameters', query);
     }
     const { mapping, runtime } = this.#options;
