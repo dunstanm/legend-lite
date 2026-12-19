@@ -964,7 +964,7 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   but for the kinds named above, each in the record's list of valid models lite turns away; the same model checked
   at lite's API is told its mistakes of shape and type.
 
-### 43. An enumeration mapping's source values of two kinds are refused however the model is stored (the normalizer on demand, 2026-12-19; posted to the user, not yet ruled; register `enumeration-mapping-source-types`)
+### 43. An enumeration mapping's source values of two kinds are refused however the model is stored (the normalizer on demand, 2026-12-19; ruled by the user, 2026-12-19; register `enumeration-mapping-source-types`)
 
 - **What you see:** a mapping whose enumeration mapping gives one enumeration's values source values of more than one
   kind (a text and a whole number, or either and another enumeration's value) does not compile: "Only one type of

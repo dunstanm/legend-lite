@@ -2868,7 +2868,7 @@ browser_test(
 )
 
 # the browser tests' guard bites (tools/browser/pinned-chromium.mjs): a page cannot reach extensions.duckdb.org, under
-# either of Playwright's launches; on every platform, a few seconds
+# each of Playwright's launches; on every platform, a few seconds
 browser_test(
     name = "browser_guard_test",
     data = [":node_modules/playwright"],
