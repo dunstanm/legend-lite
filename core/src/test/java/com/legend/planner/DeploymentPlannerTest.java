@@ -329,6 +329,24 @@ class DeploymentPlannerTest {
                 "t::OnDeephaven"));
     }
 
+    /** A column type no Deephaven column holds (a VARBINARY) is a server's refusal alone: a tab's own DuckDB holds
+     *  every declared type, so the tab's deployment of the same ingest validates and keeps its rows as before, and the
+     *  server's names the column (PR #356's first audit, M2). */
+    @Test
+    void aTypeNoDeephavenColumnHoldsIsTheServersRefusalAlone() {
+        String stores = STORES.replace("PX DOUBLE, DAY DATE)", "PX DOUBLE, DAY DATE, B VARBINARY(16))");
+        assertTrue(stores.contains("DAY DATE, B VARBINARY(16))"));
+        com.legend.compiler.element.ModelContext tab = Compiler.compileModel(stores + DEPLOYMENT);
+        assertEquals(List.of(), DeploymentPlanner.validate(tab, "t::InTabDeployment"));
+        assertEquals(500L, DeploymentPlanner.keptRows(tab, "t::InTabDeployment",
+                tab.findIngest("t::Feed").orElseThrow(), "TRADES"));
+        com.legend.compiler.element.ModelContext server = Compiler.compileModel(stores + ON_DEEPHAVEN);
+        assertEquals(List.of("the deployment t::OnDeephaven's ingest t::Feed: column TRADES.B is VARBINARY(16), which"
+                + " no Deephaven column holds yet"), DeploymentPlanner.validate(server, "t::OnDeephaven"));
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> DeploymentPlanner.deephaven(server,
+                "t::OnDeephaven")).getMessage().contains("column TRADES.B is VARBINARY(16)"));
+    }
+
     @Test
     void aDataProductDeployedToAServerLandsTheDatasetsItReads() {
         Map<String, Object> data = DeploymentPlanner.deephaven(Compiler.compileModel(STORES + PRODUCT + """
