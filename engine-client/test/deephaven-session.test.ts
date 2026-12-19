@@ -386,11 +386,26 @@ describe('what a Deephaven session sends is the plan\'s', () => {
     assert.throws(() => statementRequest('bytes', 'a statement'), refused);
   });
 
-  it('writes its own messages as Deephaven\'s definitions give them', () => {
-    // a release of export 7 and the ticket that reads it: the bytes core's encoder wrote from its table of the
-    // definitions until the amendment moved these messages to the driver (on the Deephaven branch, its real-server
-    // lanes sent both to a 43.1 server, and read rows by the ticket)
-    assert.equal(Buffer.from(releaseOf(7)).toString('hex'), '0a070a056507000000');
-    assert.equal(Buffer.from(ticketOf(7)).toString('hex'), '0a056507000000');
+  it('writes its own messages as Deephaven\'s definitions give them: the bytes it sends', async () => {
+    // a keep of none: the batch's two exports, the store's read and the result, each let go by the driver's release,
+    // and the result's rows read by its ticket
+    assert.equal(step.exports.length, 2);
+    const { sent, fetcher } = server(() => step);
+    const session = await DeephavenSession.open({ url: 'https://dh', signIn: { type: 'psk', token: 'k' } },
+      { fetch: fetcher, refreshMs: 1e9, keep: 0 });
+    try {
+      const kept = await session.keepAlive({ request: carried });
+      await session.rows(kept.exportId);
+      kept.release();
+    } finally {
+      await session.close();
+    }
+    const hex = (method: string): string[] => sent.filter((r) => r.method === method)
+      .map((r) => Buffer.from(r.message).toString('hex'));
+    // the releases of exports 1 and 2 and the ticket that reads 2, as the driver sent them: each as core's encoder
+    // wrote it from its table of the definitions until the amendment moved these messages to the driver (on the
+    // Deephaven branch, its real-server lanes sent both to a 43.1 server, and read rows by the ticket)
+    assert.deepEqual(hex(RELEASE), ['0a070a056501000000', '0a070a056502000000']);
+    assert.deepEqual(hex(DO_GET), ['0a056502000000']);
   });
 });
