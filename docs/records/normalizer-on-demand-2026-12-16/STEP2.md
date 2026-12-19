@@ -24,24 +24,56 @@
    gains the structure legend-pure checks; the compile route types the user's Pure (M2M and relation-function sets)
    and no function written in the relational language; a relational set is typed when a query first reads it, a
    refusal landing on its property; an M2M passthrough compiles (register: m2m-passthrough-refused-at-build).
-3. **Fidelity:** the differences the one-name probes and PR #332's audits found against legend-engine (an enumeration
-   mapping of an undeclared enumeration, which legend-engine refuses and lite lets through; a union naming a member set
-   no mapping has, which legend-engine refuses with "Can't find class mapping 'p1' in mapping 'w::M'" and lite drops; an
-   `Inline` set id no set has, which legend-engine compiles and lite refuses), and two PR #332's audits found (a bare
-   `~mainTable` name found only in a schema other than the default: lite looks in every schema, legend-engine only in
-   the default one; a column mapped to a property whose type is a user-declared primitive, such as `ExtendedString`,
-   which lite refuses and legend-engine compiles: lite converts a column to a platform primitive property's type, and is
-   to convert it to the platform primitive a declared one is based on), each settled with upstream's answer read, any
-   answer that moves brought to the user. And the twelve structure rules of legend-pure's the three-compiler probes
-   found lite looser on, on `main` as after step 2 ([FOLLOW_PURE.md](FOLLOW_PURE.md), section 6): a join chain landing
-   on a table other than its target set's, in a class mapping and in an association's; an association's join not
-   touching its source set's table; an association mapping naming a set or a property that is not there, mapping a
-   property to a column, or mapping one its class mapping maps too; an enumeration mapping's mixed source types; two
-   enumeration mappings with one id; a target set of another class than the property's; two sets and no root; a main
-   table written on a set that extends another. Two more the second audit of PR #336 found (FOLLOW_PURE.md, section
-   8): the join rule on a property routed to a named set, and an embedded mapping's written id in the count of a
-   property's mappings. And a Binding's own rules, which legend-engine checks at compile and lite does not
-   (FOLLOW_PURE.md, section 7): a Binding on a primitive property, and a class its Binding does not include.
+3. **Fidelity:** the five differences the one-name probes and PR #332's audits found against legend-engine, each run
+   through legend-engine 4.145.0's runner (2026-12-17, PR #333), each settled with upstream's answer read, any
+   answer that moves brought to the user:
+   - **Settled by PR #333:** a column mapped to a property of a user-declared primitive (`ExtendedString`) converts as
+     the platform primitive it is based on does (legend-engine's core_relational Pure, which legend-pure compiles,
+     maps one; the reference lane's body and the census's now type); an enumeration mapping of an enumeration
+     nothing declares is refused, as legend-engine refuses it ("Can't find enumeration 'w::NoSuchEnum'"), the
+     prelude's and the native catalog's found. Both move an answer on a user's model (the first compiled in lite
+     and is refused now; the second was refused and answers now), and were brought to the user, 2026-12-19: "Yes
+     land", asked "May I land PR #333 with these two changes: an enumeration mapping of an undeclared enumeration
+     is refused when the model is built, and a column mapped to a user-declared primitive converts as its base
+     type and answers?".
+   - **A union naming a member set no mapping has** (legend-engine refuses it: "Can't find class mapping 'nope' in
+     mapping 'w::M'"): lite's strict build and compile route refuse it in those words already; a module build refuses
+     the union and then answers the class from its other, non-root set. Goes to binding once (step 4): the refused root
+     a verdict the class-level lookup reads, where a class's poison cannot say it (a poison is also a note: legend-engine's
+     `XStore::inMemoryAndRelational::crossMapping2` keeps a class with one).
+   - **An `Inline` set id no set has** (legend-engine compiles it, a query not using the property answers, one using it
+     fails as it is planned: "Found too many or not enough matches [] for inline implementation Set Id [nope]"): lite
+     refuses the model. Goes to binding once (step 4), where a refusal the record makes lands on its property, at use
+     (PR #336 built that for what the typer refuses, a relational set's property; the check in place it was first
+     planned in, 2b, was withdrawn), which lets lite answer as legend-engine does.
+   - **A bare `~mainTable` name found only in a schema other than the default** (legend-engine refuses it: "Can't find
+     table 'PERSON' in schema 'default' and database 'DB'"). legend-engine's rule, read from the pinned 4.145.0
+     sources: a table written without its schema is the `default` schema's, set by the parser
+     (`RelationalParseTreeWalker.java:1017-1018`, "a minor inference for the schema name"), unless a scope names one:
+     a view declared inside a schema reads its bare names in that schema (`:217`), and a mapping's
+     `scope([DB] S.T)` block names its schema (`:1146-1175`, `:1193-1206`). The compiler then looks only in the
+     schemas of that name, in the database and its includes (`HelperRelationalBuilder.java:1599-1602`, `:284-293`,
+     `:295-335`): none found is "Can't find table 'T' in schema 'default' and database 'DB'" (`:290`), more than one
+     "The relation 'T' has been found N times in the schema 'default' of the database ..." (`:330-332`). Lite's one
+     lookup (`TableIndex.find`) reads a bare name as the default schema's table, then as any schema's: wider. Not
+     settled here, since the fix is more than narrowing that lookup: lite's own readers ask it for tables by their
+     bare names too (the platform's text names every system table with its schema, `metamodel.plans`,
+     `SystemMetamodel.java:242` onward, yet an instrumented run found those names asked for bare in every JVM), so
+     narrowed alone it would miss lite's own tables, and the same run's 49 names in the stress corpus and 50 in
+     legend-engine's core_relational world cannot tell a user's bare spelling from lite's own. A bare name is a
+     column's table and a join's too, not only a `~mainTable`. Goes to binding once (step 4): each table reference
+     bound once by legend-engine's rule, the readers reading the bound table, never a name; a model that compiles
+     today and is refused then is a moved answer, brought to the user with the list.
+   - **Beyond the five, each a new refusal and so a moved answer to bring to the user,** the twelve structure rules
+     of legend-pure's that the three-compiler probes found lite looser on, on `main` as after step 2 ([FOLLOW_PURE.md](FOLLOW_PURE.md), section 6): a join chain landing
+     on a table other than its target set's, in a class mapping and in an association's; an association's join not
+     touching its source set's table; an association mapping naming a set or a property that is not there, mapping a
+     property to a column, or mapping one its class mapping maps too; an enumeration mapping's mixed source types; two
+     enumeration mappings with one id; a target set of another class than the property's; two sets and no root; a main
+     table written on a set that extends another. Two more the second audit of PR #336 found (FOLLOW_PURE.md, section
+     8): the join rule on a property routed to a named set, and an embedded mapping's written id in the count of a
+     property's mappings. And a Binding's own rules, which legend-engine checks at compile and lite does not
+     (FOLLOW_PURE.md, section 7): a Binding on a primitive property, and a class its Binding does not include.
 4. **Binding once:** each name resolved once, for the check and the expansion to read, with a refused set's refusal
    landing on the property that uses it, at use. A join written as a property of its class mapping is the case step 2
    leaves: an unknown function in its condition refuses every query on the class, where legend-engine answers one
@@ -69,7 +101,7 @@ absence, which changes what lookups and queries resolve to, and its two audits f
   mechanism. On 47 probe models against legend-engine 4.145.0: M2M answers as today with M2M sets still typed; lost
   and refused by legend-engine, a non-Boolean store filter and the unknown main table; lost and compiled by
   legend-engine, the six relational shapes below. 25 one-name probes against legend-engine: the record missed the four
-  names of step 1 above; the three differences of step 3; every other name, both refuse.
+  names of step 1 above; three of the differences of step 3; every other name, both refuse.
 - **R3, binding once, prototyped** (a set by id with its record's verdict): 11 call sites, flagged by the compiler;
   valid models unchanged. A refusal thrown when a set's class function is written refuses every query on the class, so
   it must land on the property that uses the set, at use.
@@ -80,7 +112,7 @@ absence, which changes what lookups and queries resolve to, and its two audits f
   `transpose` (a function lite lacks), 2 in a union lite writes, 1 Integer column (`ID INT`) mapped to a property of
   type `ExtendedString`, a user-declared primitive based on String (`simpleRelationalMapping`'s
   `Interaction_ExtendedPrimitives.id`): lite's edition refuses it too ("expected String, got Integer"), since lite
-  converts a column to a platform primitive's type and not yet to a declared one's (step 3 above); 3 M2M. None is one of
+  converted a column to a platform primitive's type and not to a declared one's until PR #333 (step 3 above); 3 M2M. None is one of
   the six.
 
 ## The relational question
