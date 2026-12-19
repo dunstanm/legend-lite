@@ -389,8 +389,7 @@ final class MappingReferences {
     static ModelException missingProperty(String property, ClassDefinition cd, String mapping, ModelBuilder model) {
         StringBuilder names = new StringBuilder();
         for (ClassDefinition each : resolutionOrder(cd, model)) {
-            String fqn = each.qualifiedName();
-            names.append(fqn.substring(fqn.lastIndexOf(':') + 1)).append(", ");
+            names.append(MappingNormalizer.simpleTypeName(each.qualifiedName())).append(", ");
         }
         return new ModelException(LegendCompileException.Phase.MODEL, CompileKind.MISSING_PROPERTY_IN_HIERARCHY,
                 List.of(property, names.append("Any").toString()), mapping);
