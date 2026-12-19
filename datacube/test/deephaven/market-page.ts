@@ -183,12 +183,12 @@ try {
       : `crypto: ${JSON.stringify(crypto)}`;
   });
 
-  await check(`every name is an instrument: ${equities} equities and 8 coins, in eleven sectors and crypto`, async () => {
+  await check(`every name is an instrument: ${equities} equities, 8 coins and 10 pairs, in eleven sectors, crypto and FX`, async () => {
     // the listed options are instruments too (the derivatives desk's, K11): counted by the options' own check
     const kinds = await rows(`${INSTRUMENT}->filter(x|$x.assetClass != 'OPTION')->project(~[kind:x|$x.assetClass, id:x|$x.instrumentId,`
       + ` sector:x|$x.sector.name])->groupBy(~[kind], ~[n:x|$x.id:y|$y->count(), s:x|$x.sector:y|$y->distinct()->count()])`
       + `->sort(~kind->ascending())`);
-    return JSON.stringify(kinds) === JSON.stringify([['CRYPTO', 8, 1], ['EQUITY', equities, 11]]) ? null
+    return JSON.stringify(kinds) === JSON.stringify([['CRYPTO', 8, 1], ['EQUITY', equities, 11], ['FX', 10, 1]]) ? null
       : `kinds and their sectors: ${JSON.stringify(kinds)}`;
   });
 
@@ -200,11 +200,12 @@ try {
     return all === equities && bad === 0 ? null : `${bad} of ${all} equities miss their sector, listing or capitalisation`;
   });
 
-  await check('every name is quoted, its bid under its ask', async () => {
+  await check('every name, pair and listed option is quoted, its bid under its ask', async () => {
     const quoted = await number(`${QUOTE}->project(~[id:x|$x.quoteId])->groupBy(~[], ~[n:x|$x.id:y|$y->count()])`);
     const crossed = await number(`${QUOTE}->filter(x|($x.bid <= 0.0) || ($x.ask <= $x.bid))->project(~[id:x|$x.quoteId])`
       + `->groupBy(~[], ~[n:x|$x.id:y|$y->count()])`);
-    return quoted === equities + 8 && crossed === 0 ? null : `${quoted} quoted, ${crossed} crossed`;
+    // the equities and coins, the FX desk's ten pairs, and the listed chain (four names, three expiries, nine strikes, calls and puts)
+    return quoted === equities + 8 + 10 + 4 * 3 * 9 * 2 && crossed === 0 ? null : `${quoted} quoted, ${crossed} crossed`;
   });
 
   await check('a quote carries the day so far: its last inside its low and high, its open too', async () => {
@@ -305,8 +306,8 @@ try {
   });
 
   await check('a quote ticks: the largest name\'s moves several times in two seconds', async () => {
-    const largest = String((await rows(`${EQUITY}->project(~[t:x|$x.ticker, cap:x|$x.marketCap])`
-      + `->sort(~cap->descending())->limit(1)->select(~[t])`))[0]?.[0]);
+    // the largest by its capitalisation in dollars, the model's ranking (a name listed abroad is capitalised in its own currency)
+    const largest = String((await rows('market::screens::largestNames(1)'))[0]?.[0]);
     const seen = new Set<string>();
     await rows(`${QUOTE}->filter(x|$x.instrument.ticker == '${largest}')->project(~[bid:x|$x.bid, ask:x|$x.ask,`
       + ` bsz:x|$x.bidSize, asz:x|$x.askSize])`, 2000, (now) => seen.add(JSON.stringify(now)));
@@ -315,13 +316,15 @@ try {
 
   // THE BANK'S OWN DAY (K9-K13): its desks, books, positions and limits; its orders worked into fills; its FX prices
   // and the clients' requests; the listed options -- each read through the corpus's classes
-  await check('the bank: six desks, ten books, eighteen traders, each book its desk\'s', async () => {
+  await check('the bank: eight desks in three regions, fourteen books, twenty-four traders, each book its desk\'s', async () => {
     const desks = await number('org::Desk.all()->project(~[d:x|$x.deskId])->groupBy(~[], ~[n:x|$x.d:y|$y->count()])');
+    const regions = await number('org::Desk.all()->project(~[r:x|$x.region])->groupBy(~[], ~[n:x|$x.r:y|$y->distinct()->count()])');
     const traders = await number('org::Trader.all()->project(~[t:x|$x.traderId, d:x|$x.desk.deskId])'
       + '->filter(x|$x.d->isNotEmpty())->groupBy(~[], ~[n:x|$x.t:y|$y->count()])');
     const books = await number('positions::Book.all()->project(~[b:x|$x.bookId, d:x|$x.desk.name])'
       + '->filter(x|$x.d->isNotEmpty())->groupBy(~[], ~[n:x|$x.b:y|$y->count()])');
-    return desks === 6 && traders === 18 && books === 10 ? null : `${desks} desks, ${traders} traders, ${books} books`;
+    return desks === 8 && regions === 3 && traders === 24 && books === 14 ? null
+      : `${desks} desks in ${regions} regions, ${traders} traders, ${books} books`;
   });
 
   await check('every position is its book\'s, on an instrument the world lists, its value its quantity at its price', async () => {
@@ -336,7 +339,7 @@ try {
   await check('each desk that holds positions has a day\'s loss limit and a gross limit', async () => {
     const limits = await rows('risk::RiskLimit.all()->project(~[d:x|$x.desk.deskId, t:x|$x.limitType, a:x|$x.limitAmount])'
       + '->groupBy(~[t], ~[n:x|$x.d:y|$y->distinct()->count(), least:x|$x.a:y|$y->min()])->sort(~t->ascending())');
-    return JSON.stringify(limits.map((r) => [r[0], r[1]])) === JSON.stringify([['DAY_LOSS', 5], ['GROSS_NOTIONAL', 5]])
+    return JSON.stringify(limits.map((r) => [r[0], r[1]])) === JSON.stringify([['DAY_LOSS', 8], ['GROSS_NOTIONAL', 8]])
       && limits.every((r) => Number(r[2]) > 0) ? null : `the limits: ${JSON.stringify(limits)}`;
   });
 

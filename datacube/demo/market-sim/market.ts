@@ -26,12 +26,12 @@ export interface MarketSettings {
   /** equities (100): each an instrument, the risk demo's DEMO_INSTRUMENTS (phase 5 of
    *  docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its third unit: its world of 2,000) */
   readonly names?: number;
-  /** the bank's positions at the prior close: absent, each book's own (about 270); a number, that many over the books
-   *  whose instruments the market prices, the equities' and the coins' (bank.ts), the risk demo's DEMO_POSITIONS (phase
-   *  5's third unit: its world of 100,000) */
+  /** the bank's positions at the prior close: absent, each book's own (about 290); a number, that many over every book,
+   *  each holding what its desk trades -- its names, the coins, the listed options, the pairs (bank.ts) -- the risk demo's
+   *  DEMO_POSITIONS (phase 5's third unit: its world of 100,000) */
   readonly positions?: number;
-  /** true: every name re-priced ten times a second, its quote published at least every 100 ms whatever its pace -- the
-   *  risk demo's DEMO_STORM (phase 5's third unit); false, each name at its own pace (the default) */
+  /** true: every name, pair and listed option re-priced ten times a second, its quote published at least every 100 ms
+   *  whatever its pace -- the risk demo's DEMO_STORM (phase 5's third unit); false, each at its own pace (the default) */
   readonly storm?: boolean;
   /** quote updates a second over all equities (2000) */
   readonly quotes?: number;
@@ -174,6 +174,7 @@ export class MarketWorld {
       { orders: settings.orders ?? 0.8, rfqs: settings.rfqs ?? 2 }, settings.positions);
     const simulator = new Simulator(random, equities, SECTORS.length, quotes, trades);
     simulator.storm = settings.storm ?? false;
+    bank.day.storm = simulator.storm;
     // the newswire on its own random, so the prices' draws are the simulation's as they were
     const newsroom = new Newsroom(new JavaRandom(seed + 2), equities, coins, GICS.map((g) => `SEC-${g}`), news);
     simulator.news = newsroom;
@@ -188,7 +189,8 @@ export class MarketWorld {
     });
 
     // the reference, written once
-    for (const rows of [exchanges(), sectors(equities, coins, today), instruments([...equities, ...coins], bank.options),
+    for (const rows of [exchanges(), sectors(equities, coins, bank.day.pairs.length, today),
+      instruments([...equities, ...coins], bank.options, bank.day.pairs),
       equityRows(equities, new JavaRandom(seed + 1), today), ...bank.tables]) {
       await world.#write(rows);
     }
@@ -208,7 +210,7 @@ export class MarketWorld {
     }
     // a coin's activity on its own scale: the simulator's rates are the equities'; coins quote and trade a tenth as often
     for (const c of coins) c.weight /= 10;
-    bank.day.opening(now, world.#day);
+    bank.day.opening(now, world.#day, world.#market.quotes);
     world.#say(false);
     await world.flush();
     if (settings.timer !== false) {
@@ -242,7 +244,7 @@ export class MarketWorld {
     }
     if (now - this.#lastBankBeat >= 100) {
       this.#lastBankBeat = now;
-      this.bank.day.beat(now, this.#day);
+      this.bank.day.beat(now, this.#day, this.#market.quotes);
     }
     this.#say(live);
   }
