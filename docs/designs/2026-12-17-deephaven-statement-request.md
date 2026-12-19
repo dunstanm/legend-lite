@@ -200,8 +200,8 @@ its request: the deployment's Deephaven half, phase 4), so `PlanJson`'s two writ
 then; the base (phase 5).
 
 **The wire library's unread half** (the phase 2 design's question 3: `DeephavenWire.batch`, `keys`, `send`,
-`stored`, `created`, `made`, and `ArrowSchema`): this unit gave none of them a reader. They are removed in a commit
-of their own, pending the user's answer.
+`stored`, `created`, `made`, and `ArrowSchema`): this unit gave none of them a reader. They are removed in commits of
+their own, on the user's answer 3 (the phase 2 design: "10 okay").
 
 **The proof on `main`:** `DeephavenRequestsTest`; `DeephavenDialectTest` (a statement's text and its request held
 equal; its raise sites declared; a database sent text has no request, and the plan's records refuse the other
