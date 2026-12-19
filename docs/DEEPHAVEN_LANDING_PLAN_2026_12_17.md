@@ -281,18 +281,22 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   yes for reads" (phase 5's, with its one new piece of plan data, `reads`); "2 - A yes" (querying data products: a
   product lists the runtimes it may be queried on); "5 stacked yes", then "7 okay keep the parallel reviews small and
   tight and not crazy effort level" (#365, landed the same day, `main` 98c7c2bdbd: a stacked pull request is audited on
-  its own commits, and on its whole diff before it lands). Then "1-4 yes" to four items: (1) phase 4's design, with
-  Deephaven's licence said in the documentation and warnings wherever lite makes tables on a user's server (the loader's
-  top and its log, the install, and a page for the people who bring a server, `docs/USING_DEEPHAVEN.md`, all in phase
-  4's third unit, #358; lite's own server plans no deployment to Deephaven, so the install's notice stands where its log
-  was first proposed); (2) the two moves of the risk demo that no market test makes, added to phase 5's design (a change
-  on the server through the market's feed, a world of 100,000 positions), and the risk demo deleted only once its every
-  test passes on the market's tables; (3) phase 6, above; (4) in the engine edition, functions with no package follow
-  legend-engine, refused, and a built-in function wins over an imported one, where "6 okay" had answered the lite and
-  pure editions (as Pure: one register row).
-- **The user, 2026-12-19, of the grid page's budget in phase 4** (its first unit measured 452,101 against 452,100: the
-  page asks its planner about a Deephaven server by one new request, 43 bytes): "Bump the download limits if needed".
-  The grid page's budget is 452,200; no other budget was over.
+  its own commits, and on its whole diff before it lands).
+- **The user, 2026-12-19: "1-4 yes"**, to four items:
+  - (1) phase 4's design, with Deephaven's licence said in the documentation and warnings wherever lite makes tables on
+    a user's server: the loader's top and its log, the install, and a page for the people who bring a server,
+    `docs/USING_DEEPHAVEN.md`, all in phase 4's third unit, #358. Lite's own server plans no deployment to Deephaven, so
+    the install's notice stands where its log was first proposed;
+  - (2) the two moves of the risk demo that no market test makes, added to phase 5's design (a change on the server
+    through the market's feed, a world of 100,000 positions), and the risk demo deleted only once its every test passes
+    on the market's tables;
+  - (3) phase 6, materialized views (§3);
+  - (4) in the engine edition, functions with no package follow legend-engine, refused, and a built-in function wins
+    over an imported one; "6 okay" had answered the lite and pure editions (as Pure), with one register row.
+- **The user, 2026-12-19, of the grid page's budget in phase 4:** "Bump the download limits if needed". Phase 4's first
+  unit (#356) measured the page at 452,101 bytes against the 452,100 of phase 3's #354 (whose own raise from `main`'s
+  451,700 the user gave on 2026-12-18): the page asks its planner about a Deephaven server by one new request, 43 bytes.
+  On #356 the budget is 452,200; `main`'s stays 451,700 until phases 3 and 4 land. No other budget was over.
 - **Still before the user** (2026-12-19, evening): whether `TF_TapeEma` may skip legend-engine's check, reported NOT
   RUN (recommended: yes); and how #362 lands (recommended: lists of several counts or sums refused by name on every
   database, then a design that computes them).
