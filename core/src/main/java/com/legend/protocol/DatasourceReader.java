@@ -26,6 +26,7 @@ final class DatasourceReader {
             Map.entry("duckDB", DatasourceReader::duckDb),
             // lite's own backends (docs/ONE_CONNECTION_DESK_2026_10_28.md D1): what lite's emitter writes for them
             Map.entry("sqlite", DatasourceReader::sqlite),
+            Map.entry("deephaven", DatasourceReader::deephaven),
             Map.entry("kafka", DatasourceReader::kafka),
             Map.entry("files", DatasourceReader::files),
             Map.entry("simulated", DatasourceReader::simulated),
@@ -88,6 +89,23 @@ final class DatasourceReader {
             }
         }
         return new Protocol.PSQLiteSpec(path, pos);
+    }
+
+    private static Protocol.PDatasourceSpec deephaven(Fields w) {
+        String host = null;
+        Long port = null;
+        Boolean useTls = null;
+        SourceInfo pos = null;
+        for (String k; (k = w.next()) != null; ) {
+            switch (k) {
+                case "host" -> host = w.str();
+                case "port" -> port = w.lng();
+                case "useTls" -> useTls = w.bool();
+                case "sourceInformation" -> pos = w.span();
+                default -> throw w.unknown();
+            }
+        }
+        return new Protocol.PDeephavenSpec(w.need(host, "host"), w.need(port, "port"), w.need(useTls, "useTls"), pos);
     }
 
     private static Protocol.PDatasourceSpec kafka(Fields w) {

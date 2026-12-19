@@ -736,17 +736,36 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
      * D's Phase 2, raises as SITES, 2026-11-16; the kinds alone since the D-P1 audit's MUST 1): the token {@code LG#<n>}
      * its text raises is site {@code n} here, read back at run ({@code exec.RaisedErrors}), never out of the text --
      * the plan's declared raises ({@code PlanJson.raises}) are theirs.
+     * {@code request}: the statement as its database reads it, where that is a binary protocol and not the text
+     * ({@link Request}: Deephaven's; docs/designs/2026-12-17-deephaven-statement-request.md, plan JSON v63); null for
+     * every other database, as the target's database type says ({@link DatabaseType#sentRequests}, checked here). Such
+     * a statement's text is still what its dialect rendered -- the readable form, with its
+     * raise sites -- and no session sends it: the database's own session sends the request, and a session that sends
+     * text refuses the statement by name ({@link #planned}). It binds no parameter and holds no region (a place of a
+     * request is a session's number, never a typed value).
      */
     public record Sql(String statement, List<Slot> slots, Target target,
             com.legend.sql.@com.legend.base.Nullable SqlQuery tree, List<Region> regions,
             @com.legend.base.Nullable String stamp, java.util.Map<String, String> content,
-            List<Site> sites) {
+            List<Site> sites, @com.legend.base.Nullable Request request) {
         public Sql {
             sites = Site.numbered(sites);
             Objects.requireNonNull(statement, "statement");
             slots = List.copyOf(slots);
             Objects.requireNonNull(target, "target");
             regions = List.copyOf(regions);
+            if (request != null && (!slots.isEmpty() || !regions.isEmpty() || stamp != null)) {
+                throw new IllegalArgumentException("a statement sent as its request binds no parameter, holds no region"
+                        + " and mints no stamp");
+            }
+            if ((request != null) != target.database().type().sentRequests()) {
+                // one rule, both ways: a database that reads a binary protocol is sent each statement as its request,
+                // and no other database's statement carries one
+                throw new IllegalArgumentException(request == null
+                        ? "a statement of a database that is sent requests carries its own request, and this one has none"
+                        : "a statement carries a request, and its database (" + target.database().type()
+                                + ") is sent text");
+            }
             Region.check(statement.length(), slots, regions, s -> s.binding() instanceof Binding.Key);
             content = java.util.Collections.unmodifiableMap(new java.util.TreeMap<>(content));
             java.util.Set<String> named = new java.util.TreeSet<>();
@@ -767,6 +786,13 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
         /** The statement, as the plan holds it: what a session sends ({@link PlannedSql}). A statement with per-key
          *  regions is sent as the runner's keyed expansion writes it, never as this. */
         public PlannedSql planned() {
+            if (request != null) {
+                // never the text in the request's place: Java has no session of such a database (the user,
+                // 2026-11-16: Java right after the tab)
+                throw new com.legend.error.NotImplementedException("this statement is sent as its request (a database"
+                        + " that reads a binary protocol), which a session of that database sends; a session that"
+                        + " sends a statement's text has none for it");
+            }
             return PlannedSql.fromPlan(statement, sites);
         }
 
@@ -783,6 +809,13 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
             }
         }
 
+        /** A statement its database reads as its text: every database's but one that reads a binary protocol. */
+        public Sql(String statement, List<Slot> slots, Target target,
+                com.legend.sql.@com.legend.base.Nullable SqlQuery tree, List<Region> regions,
+                @com.legend.base.Nullable String stamp, java.util.Map<String, String> content, List<Site> sites) {
+            this(statement, slots, target, tree, regions, stamp, content, sites, null);
+        }
+
         /** A statement whose render wrote no raise (a setup's, a session's, a probe's). */
         public Sql(String statement, List<Slot> slots, Target target,
                 com.legend.sql.@com.legend.base.Nullable SqlQuery tree, List<Region> regions,
@@ -792,7 +825,7 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
 
         /** This statement, sending the raise sites {@code planned} (its render's, planned). */
         public Sql raising(List<Site> planned) {
-            return new Sql(statement, slots, target, tree, regions, stamp, content, planned);
+            return new Sql(statement, slots, target, tree, regions, stamp, content, planned, request);
         }
 
         /** A statement binding no payload. */
@@ -816,18 +849,87 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
 
         /** This statement, its own execution-trace stamp bound under {@code name}. */
         public Sql stamped(String name) {
-            return new Sql(statement, slots, target, tree, regions, name, content, sites);
+            return new Sql(statement, slots, target, tree, regions, name, content, sites, request);
         }
 
         /** This statement minting no stamp. */
         public Sql unstamped() {
-            return new Sql(statement, slots, target, tree, regions, null, content, sites);
+            return new Sql(statement, slots, target, tree, regions, null, content, sites, request);
         }
 
         /** A statement of no slot and no tree, final for {@code target}: a schema probe's, a setup's, a session
          *  statement's (the doors, 2026-10-29: every statement a body or a seed sends is a plan statement). */
         public static Sql of(String statement, Target target) {
             return new Sql(statement, List.of(), target, null, List.of());
+        }
+    }
+
+    /**
+     * A STATEMENT AS ITS DATABASE READS IT, where that is a binary protocol and not the statement's text
+     * (docs/designs/2026-12-17-deephaven-statement-request.md, signed 2026-12-17; the user, 2026-11-16: "the planner
+     * writes the exact bytes and no runtime encodes"): Deephaven's, one {@code BatchTableRequest}. A session of the
+     * database writes its own numbers into the places listed, sends the bytes as they are, and reads the answers; it
+     * encodes no statement and plans nothing (its driver writes only its protocol's own messages, which decide no
+     * answer: the design's amendment, 2026-12-18). FACTS, no words.
+     *
+     * @param bytes    the request, in base64, as the planner's encoder wrote it
+     * @param exports  each table the request exports, in order, the last the statement's result: the place the session
+     *                 writes the number it holds that table under ({@code at}: four bytes, little-endian, so filling one
+     *                 moves nothing), the operation it is ({@code op}), and, for a read of a store's table, that table as
+     *                 its store declares it ({@code declared}: what a session checks the server's answer against)
+     * @param answers  how many answers the server gives for it: one an operation
+     * @param identity SHA-256 of the bytes with every place zeroed: the name a session holds the made table by, the
+     *                 same for the same operations whatever numbers a session wrote
+     */
+    public record Request(String bytes, List<Export> exports, int answers, String identity) {
+        public Request {
+            Objects.requireNonNull(bytes, "bytes");
+            exports = List.copyOf(exports);
+            Objects.requireNonNull(identity, "identity");
+            int length = java.util.Base64.getDecoder().decode(bytes).length;
+            if (exports.isEmpty() || answers < 1 || exports.get(exports.size() - 1).op() != answers - 1) {
+                throw new IllegalArgumentException("a request exports its result last, its last operation: "
+                        + exports.size() + " exports of " + answers + " operations");
+            }
+            java.util.Set<Integer> places = new java.util.HashSet<>();
+            java.util.Set<Integer> operations = new java.util.HashSet<>();
+            for (Export e : exports) {
+                if (e.at() < 0 || e.at() + 4 > length || e.op() < 0 || e.op() >= answers) {
+                    throw new IllegalArgumentException("a request's export is a place in its " + length
+                            + " bytes and one of its " + answers + " operations: " + e.at() + ", " + e.op());
+                }
+                if (!places.add(e.at()) || !operations.add(e.op())) {
+                    throw new IllegalArgumentException("a request exports an operation once, at a place of its own");
+                }
+            }
+            if (!identity.matches("[0-9a-f]{64}")) {
+                throw new IllegalArgumentException("a request's identity is a SHA-256 in hex: " + identity);
+            }
+        }
+
+        /** One table a request exports: where the session's number goes, which operation it is, and the store's
+         *  table it reads, where it reads one. */
+        public record Export(int at, int op, @com.legend.base.Nullable Declared declared) {
+        }
+
+        /** A store's table as its store declares it, read by an operation: its name on the server and its columns. */
+        public record Declared(String table, List<DeclaredColumn> columns) {
+            public Declared {
+                Objects.requireNonNull(table, "table");
+                columns = List.copyOf(columns);
+            }
+        }
+
+        /** One declared column: its name in the made table, its name on the server, the type the server must hold it
+         *  as (the database's own spelling: {@code int}, {@code java.lang.String}), and the type its store declares
+         *  ({@code VARCHAR(16)}). */
+        public record DeclaredColumn(String name, String column, String type, String declared) {
+            public DeclaredColumn {
+                Objects.requireNonNull(name, "name");
+                Objects.requireNonNull(column, "column");
+                Objects.requireNonNull(type, "type");
+                Objects.requireNonNull(declared, "declared");
+            }
         }
     }
 
