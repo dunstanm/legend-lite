@@ -83,6 +83,8 @@ own_corpus.matched:src/test/java/com/legend/compiler/KnowledgeLayerTest.java	14
 
 own_corpus.matched:src/test/java/com/legend/compiler/LeniencyD6Test.java	20
 
+own_corpus.matched:src/test/java/com/legend/compiler/LiteNamesYieldTest.java	27
+
 own_corpus.matched:src/test/java/com/legend/compiler/ModelBuilderTest.java	27
 
 own_corpus.matched:src/test/java/com/legend/compiler/NameResolutionContractTest.java	19
@@ -547,7 +549,7 @@ own_corpus.matched:src/test/java/com/legend/sql/dialect/CatalogModelTest.java	2
 
 own_corpus.matched:src/test/java/com/legend/sql/dialect/DeephavenDialectTest.java	13
 
-own_corpus.matched:src/test/java/com/legend/sql/dialect/EmaTest.java	12
+own_corpus.matched:src/test/java/com/legend/sql/dialect/EmaTest.java	26
 
 own_corpus.matched:src/test/java/com/legend/sql/dialect/EngineSeedRowTest.java	2
 

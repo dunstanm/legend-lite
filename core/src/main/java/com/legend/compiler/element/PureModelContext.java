@@ -364,6 +364,12 @@ public final class PureModelContext implements ModelContext {
     }
 
     @Override
+    public boolean isFunction(String fqn) {
+        return com.legend.compiler.NameResolver.platformUniverse().isFunction(fqn)
+                || !model.findFunction(fqn).isEmpty();
+    }
+
+    @Override
     public java.util.Set<String> elementFqns() {
         java.util.Set<String> out = new java.util.HashSet<>();
         model.classes().forEach(e -> out.add(e.qualifiedName()));

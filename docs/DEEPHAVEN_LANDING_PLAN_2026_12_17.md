@@ -93,6 +93,17 @@ After phase 5, one page for the user answering:
 - Can Python load Deephaven's client from the server at run time, as the browser does?
 - What licence do Deephaven's client libraries carry by then?
 
+## 5a. A second follow-up: a snapshot that keeps history (the user, 2026-12-18)
+
+"snapshot should update all the open rows to closed and then insert new to keep history similar to type 2 dimensions,
+if thats not easy we can do as follow up". On `main` a snapshot replaces the table (an appended one emptied first), so
+the rows of the snapshot before are gone. Keeping them is the history tier's landing
+(`docs/DEPLOYMENT_DESIGN_2026_11_14.md` §5): every open row closed, the new set inserted as open, readers filtered to
+the open rows, for a keyed table and an appended one. **No phase of this plan builds it,** and the ruled order
+(§15.7 of that design, 2026-11-16; the end-to-end plan's D13) puts the lake and history last of the phases after this
+plan: after the Java Deephaven runtime, materialized views, data products served and production readiness. Whether it
+waits there or is built sooner, as a unit of its own, is the user's to say (asked 2026-12-18).
+
 ## 6. Four things questioned, and their defaults
 
 The user agreed to these on 2026-12-17. Each is settled in its own package, and comes back to the user only if the
@@ -100,8 +111,8 @@ evidence there goes against the default.
 
 - **`schedule=` on an ingest** is parsed and nothing runs it. Default: refused by name until a scheduler exists.
   - **As built in the stack, 2026-12-18:** the word stays as the declaration that makes an ingest a pull, and a
-    deployment that would have to run one on a live target refuses it by name (phase 1's signed design, which says
-    so). It reaches `main` with the lakehouse's unit.
+    deployment that would have to land one refuses it by name (phase 1's signed design, which says so). It reaches
+    `main` with the lakehouse's unit.
 - **Parameters on Deephaven** are half-built: the dialect has the code and the planner refuses every parameterised
   plan. Default: finished in phase 2 if the desk's screens need them; otherwise the unused half is removed. No dead
   half lands.
@@ -143,7 +154,7 @@ is settled where it says, and the ones marked "to the user" are not decided here
 
 The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger/UNSURE.md`.
 
-## 6b. Progress (2026-12-18)
+## 6b. Progress (2026-12-18, 2026-12-19)
 
 - **Phase 0 is done.** The branch is merged with `main`, its real-server lanes run in CI, the ledger assigns every
   file, and the three designs are written. The user, 2026-12-17: the reader's and the statement's signed ("1 okay",
@@ -159,19 +170,17 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   from the branch onto `main`, nothing of Deephaven's in it. Oldest first: `ema` (with its measurements,
   `docs/records/ema-forms-2026-12-17/`); the designs its code cites; the lakehouse's connections; the lakehouse; the
   tab's machinery; the compiler's key widened through a join, with its own test; the stress corpus; the market demo.
-  The stack was `gates green` at 021065ff55 (2026-12-17; what lands is judged by each unit's own pull request); its
-  packages were not each judged alone, and the lakehouse's is half of the
-  ingest plans' door (the door lands whole, with its browser client). Cut alone for landing, the connections' unit
-  was red on its first run for want of its share of the parser-equivalence declarations, added since (PR #339). The
-  trading desk runs in the tab on the stack (`//datacube:verify_live_desk_test`: ten tabs drawn and ticking, nothing
-  asked of the network).
+  The stack was `gates green` at 021065ff55 (2026-12-18; what lands is judged by each unit's own pull request); its
+  packages were not each judged alone, and the lakehouse's is half of the ingest plans' door (the door lands whole,
+  with its browser client). Cut alone for landing, the connections' unit was red on its first run for want of its
+  share of the parser-equivalence declarations, added since (PR #339). The trading desk runs in the tab on the stack
+  (`//datacube:verify_live_desk_test`: ten tabs drawn and ticking, nothing asked of the network).
 - **What phase 1 found.** The corpus lands before the market demo, whose model reads the corpus's trading model:
-  ruling 3's "alone and last" would become "alone, last but one" (before the user). The compiler's fix was inside the
+  ruling 3's "alone and last" becomes "alone, last but one" (ruled since: below). The compiler's fix was inside the
   tab's package on the branch and is its own package: without it 1,046 of the corpus's services are refused, and it
-  changes no answer of
-  `main`'s corpus (5,696 pass and 379 fail either way). The corpus answers on `main`'s product as on the branch,
-  service for service (5,809 pass, 381 fail); its two new failures (`TF_TradeScalars`, `TF_PrintScalars`) join
-  `main`'s own substring bucket (`docs/records/deephaven-corpus-2026-12-17/README.md`).
+  changes no answer of `main`'s corpus (5,696 pass and 379 fail either way). The corpus answers on `main`'s product as
+  on the branch, service for service (5,809 pass, 381 fail); its two new failures (`TF_TradeScalars`,
+  `TF_PrintScalars`) join `main`'s own substring bucket (`docs/records/deephaven-corpus-2026-12-17/README.md`).
 - **The user, 2026-12-18:** "Land the slow ema yes", "Accept the page growth yes" (the grid page 440,700 to 451,700,
   the engine page 426,250 to 435,250, a notebook's cube 454,600 to 464,300), "Branches and draft PRs yes". Phase 1
   lands as six units, a pull request each, in the order of `docs/designs/2026-12-17-deephaven-landing-phase-1.md`.
@@ -179,16 +188,68 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   heap on `main` (1,988 MB of 2,048 live after a full collection), and ran out on the connections' pull request: its
   own fix, PR #342, 2 GB to 3 GB. A `Snapshot`'s landing never replaced the whole set, on the branch or in the cut
   (the deployment design's §5, ruled 2026-11-15): fixed in the lakehouse's unit, with a test that lands two snapshots.
-  The corpus's trader services call `ema`, so the order is ema, the corpus, the market demo.
-- **Still before the user:** the corpus before the market demo, with its two new failing services; the Kafka
-  connection's register row (kafka-connection: the type never had one on the branch); a user's own function named as
-  one of lite's invented names (`ema` among them, ten more on `main` already) can be taken by lite's (PR #337's
-  review; the fix is small, in the name resolver, and needs its own design); from the lakehouse's review (PR #341),
-  five existing grid and chart tests whose expected texts move with the tab's machinery, a seventh document of the
-  branch with the standing-documents note that names it, and the `ingest-column-types` row, which cites no ruling;
-  and phase 2's two questions above. The two CodeQL alerts at `query/src/ui/dom.ts` are closed (PR #340, merged 2026-12-18: the builder appends by
+  One of the corpus's trader services calls `ema`, so ema lands before the corpus; the corpus before the market demo
+  is ruled since (below).
+- **The user, 2026-12-18, of the Kafka connection's register row** (kafka-connection: the type never had one on the
+  branch): "1 yes". The connections' unit lands on it.
+- **The user, 2026-12-18, of the lakehouse's review** (PR #341): "2 yes", asked: "Five existing tests expect
+  different text. The tab's machinery lets a grid and a chart say more (periods down to seconds, a colour key, an
+  hour grain), so five tests' expected refusal texts and one fixture change. No query's answer changes. Recommended:
+  yes." What moved, test by test, is in that pull request's description; two of the five move something the question
+  did not name (a chart threshold's colour pieces, each bounded where the first was open below; the markets
+  project's files read from the releases index, not the page's configuration), told to the user with this round. "3
+  yes" (a seventh document of the branch lands, `docs/DEEPHAVEN_TRADER_DEMOS_2026_10_24.md`, which the chart and
+  grid code cites). "4 yes" (the `ingest-column-types` row, which cited no ruling: confirmed, and recorded in the
+  row).
+- **The user, 2026-12-18, of a snapshot read into a table** (asked of an appended table, which the branch appended
+  to and the cut empties first): "snapshot should update all the open rows to closed and then insert new to keep
+  history similar to type 2 dimensions, if thats not easy we can do as follow up". It is the history tier's landing,
+  which the deployment design's §5 has for a keyed dataset ("every open row closed, the whole snapshot inserted as a
+  new batch"), and the user's words now give it to an appended table too. It is not built: a dataset that keeps
+  versions is refused by name on a live target, an appended table has no version columns to close, and every reader
+  of such a table needs the open-version filter. So it is a follow-up (§5a), built with the history tier
+  (`docs/DEPLOYMENT_DESIGN_2026_11_14.md` §5's history column; §15.7: the lake and history last, a phase of their
+  own). Until then a snapshot on a live target replaces the table (the ruling of 2026-11-15), an appended one
+  emptied first, as this unit lands it; the row batch-milestoned-digest says so.
+- **The user, 2026-12-18, of the order and of ema's name:** "7 - yes" (the corpus lands before the market demo, with
+  its two failing services, `TF_TradeScalars` and `TF_PrintScalars`, which land failing and are fixed with `main`'s
+  four of the same `substring` cause); "6 - fix" (a user's own function named as one of lite's invented names, `ema`
+  among them and ten more on `main` already, can be taken by lite's: fixed first, in its own small pull request with
+  its design, then ema lands).
+- **The lakehouse's review rounds.** A third round (the merge flow sends one to the user) was put to the user with
+  the snapshot's question ("The rules also send a third review round to you, and this pull request needs one short
+  one to record your answers."). It ran on the commits that record the answers and failed on one record: the row
+  batch-milestoned-digest still said the snapshot was before the user. Fixed, with its other notes; the round that
+  reads the fix is a fourth, before the user.
+- **The user, 2026-12-18, of landing the lakehouse:** "Land lakehouse if it's ready" (asked: "May I merge pull
+  request 341 (the lakehouse)", with, listed beside it as what the merge needed, "Does "2 yes" cover the two tests it
+  did not name (the chart threshold's colour bands, the markets test's files)? The lakehouse merge needs this one.").
+  It is the word for the fourth review round, which passed, and the unit lands with those two tests
+  (`datacube/test/chart-echarts.test.ts`, `datacube/test/stress-markets.test.ts`) as its pull request describes
+  them. Where the follow-up of §5a waits is still the user's to say; until it is built a snapshot into an appended
+  table deletes the rows of the snapshot before it.
+- **The user, 2026-12-18, of the plan's new fields for Deephaven:** asked for each field set beside how a SQL
+  database or MongoDB does the same thing, and for a clean-sheet design ("setup should not be in every plan, session
+  stuff should not be on every plan"; then "Yes on clean sheet plan/fields"). Phase 2's statement unit (PR #347) and
+  the units above it wait on that.
+- **The user, 2026-12-18, of phase 2's design:** "8 - yes", with its six questions answered
+  (`docs/designs/2026-12-18-deephaven-landing-phase-2.md`, its sign-off line). Its five units are draft pull requests,
+  each above the one before: the connection type and the dialect (#344), the statement's request (#347), lite's own
+  reader (#346), the browser's session (#348), the real-server lanes (#349).
+- **ema landed, 2026-12-19** (PR #337, `main` 4c73bb6a75), in four review rounds. The first two found refusals that
+  were internal errors and the name fix carried inside it, which landed first on its own (#352, then #361). Before
+  the third, the root cause was fixed: the reducer loop read ema's arguments by their kind, not their place, so each
+  is now checked by its place. The third found the rule written out by hand in five places, one leaving out the cast
+  the code keeps: the design now writes it once. The fourth passed; its should-fix (an `if` as the alpha) and three
+  nits are a follow-up pull request. Found on `main` by those reviews, each its own fix: a query's parameter in a
+  reducer's or a window function's constant place was dropped without a word (`joinStrings($s)` joined with nothing;
+  PR #362), and a reducer inside an addition was an internal error (`$y->sum() + 1`; PR #363).
+- **Still before the user:** where the follow-up of §5a waits; a reducer's flag given by a query's parameter (PR
+  #362's register row, `reducer-flag-from-a-parameter`); the questions of phases 3 to 5 (their designs). The two
+  CodeQL alerts at `query/src/ui/dom.ts` are closed (PR #340, merged 2026-12-18: the builder appends by
   `ParentNode.append`).
-- **Not started:** phase 2's packages on `main` (the statement's request is built on the branch), phases 3 to 5.
+- **Not yet on `main`:** phase 1's corpus and market demo (#343, #345), phase 2's five units, and phases 3 to 5, each
+  built on draft pull requests.
 
 ## 7. Where the work comes back to the user
 
@@ -198,4 +259,4 @@ The list of `AGENTS.md` ("Escalate to the user, unmerged") and, for this plan:
   base;
 - a test's answer that would move, or a new difference from legend-engine, with its register row;
 - a feature this plan would drop or change;
-- the follow-up of §5.
+- the follow-ups of §5 and §5a.
