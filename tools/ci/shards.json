@@ -1383,6 +1383,7 @@
     "//datacube:deephaven_corpus_test",
     "//datacube:deephaven_door_test",
     "//datacube:deephaven_feed_test",
+    "//datacube:deephaven_flat_test",
     "//datacube:deephaven_market_test",
     "//datacube:deephaven_test"
    ],
@@ -2060,6 +2061,7 @@
    "//datacube:deephaven_desk_test",
    "//datacube:deephaven_door_test",
    "//datacube:deephaven_feed_test",
+   "//datacube:deephaven_flat_test",
    "//datacube:deephaven_market_test",
    "//datacube:deephaven_test"
   ],
