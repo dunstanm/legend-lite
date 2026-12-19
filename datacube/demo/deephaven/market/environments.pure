@@ -6,8 +6,9 @@
 // Another environment is another context here, its own named connections: no address is typed in or substituted.
 // TWO ENVIRONMENTS: the tab's own, and a Deephaven server's. Each lands the desk's tables by its own deployment: the
 // tab's from the world simulated in it; the server's from the topics on the Kafka door's brokers and the positions' drop
-// location, its plan data for lite's fixed loader -- and a runtime that connects to the server finds there every table
-// its deployment lands, or is refused naming each one that is not (phase 4 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md).
+// location, its plan data for lite's fixed loader -- and a runtime that connects to the server is to find there every
+// table its deployment lands, or be refused naming each one that is not (phase 4 of
+// docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md: the door is its unit 2, the loader and the check on connect its unit 3).
 
 ###Connection
 // IN THIS TAB: the tab's own DuckDB, the market's tables made in it and kept live by the Market data source
@@ -90,8 +91,8 @@ Runtime market::DeephavenRuntime
 // desk's streams, the masters' reference data (each change a record of its keyed topic, §11) and the world's status,
 // each read from its topic on the door's brokers, and the start-of-day positions from their drop location; an appended
 // table every row (a trader's day: the server keeps every trade), a milestoned one its current version a key. Rendered
-// as data for lite's fixed loader (the planner's DeploymentPlanner; core/src/main/deephaven/legend-loader.groovy),
-// applied when the server starts
+// as data (the planner's DeploymentPlanner) for lite's fixed loader to apply when the server starts (phase 4's unit 3
+// of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md)
 Deployment market::DeskOnDeephaven
 {
   deploys: [ marketdata::MarketDataFeed, marketdata::NewsFeed, trading::OrderFlowFeed, products::SecurityMasterLoad,

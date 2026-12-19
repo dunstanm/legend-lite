@@ -9,5 +9,11 @@ import type { DhModule } from '../deephaven-live.ts';
  *  caller that reads more of it names it (a test's console, `M`). */
 export async function deephavenApi<M = DhModule>(serverUrl: string): Promise<M> {
   const url = `${serverUrl}/jsapi/dh-core.js`;
-  return ((await import(/* @vite-ignore */ url)) as { default: M }).default;
+  try {
+    return ((await import(/* @vite-ignore */ url)) as { default: M }).default;
+  } catch (e) {
+    // refused by name (docs/designs/2026-12-18-deephaven-landing-phase-3.md): the browser's own words name a URL only
+    throw new Error(`could not load the JS library of the Deephaven server at ${serverUrl} (/jsapi/dh-core.js), so the `
+      + `tab cannot follow a result on it (${e instanceof Error ? e.message : String(e)})`);
+  }
 }

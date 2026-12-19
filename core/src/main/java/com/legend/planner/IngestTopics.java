@@ -24,9 +24,9 @@ import java.util.regex.Pattern;
  * its dataset lands) and the one B2's generated program subscribes by. All of it is the model's: the topic is the
  * topic store's table the dataset reads ({@code |#>{tickerplant::Topics."tp.us-equities.trades.v3"}#}), or, for a
  * dataset whose columns are written out, the ingest's own topic -- its path, a dot for each {@code ::}, then the
- * dataset ({@code market.WorldStatus.world}); its columns are the landing table's, in its order, each with the Java
- * type a Deephaven column holds it as (DH16), the milestoning columns the landing adds left out (a record carries
- * none); a batch milestoned dataset is a compacted topic, keyed by the dataset's key, its deletes marked by the
+ * dataset ({@code market.WorldStatus.world}); its columns are the landing table's, in its order, each with the type
+ * the table declares it as, the milestoning columns the landing adds left out (a record carries none); a batch
+ * milestoned dataset is a compacted topic, keyed by the dataset's key, its deletes marked by the
  * ingest's delete indicator; an appended one keeps its retention. Pulled and filed datasets are not topics (B3). A
  * topic name Kafka cannot take is refused by name.
  */
@@ -38,8 +38,10 @@ public final class IngestTopics {
     /** Kafka's topic names: letters, digits, dots, underscores and hyphens, at most 249. */
     private static final Pattern TOPIC = Pattern.compile("[A-Za-z0-9._-]{1,249}");
 
-    /** A column of a topic's records: its name, and the Java type a Deephaven column holds it as. */
-    public record Column(String name, String type) {
+    /** A column of a topic's records: its name, and the type its landing table declares it as. Only a Deephaven
+     *  server's road maps that to the Java type a Deephaven column holds it as (DH16: {@code Deephaven.columnJavaType},
+     *  refusing a type none holds); a tab's own DuckDB lands every declared type, so a tab's deployment never asks. */
+    public record Column(String name, com.legend.sql.SqlDdl.ColumnType type) {
     }
 
     /**
@@ -58,9 +60,10 @@ public final class IngestTopics {
         }
     }
 
-    /** The topics {@code database}'s streams read, in its includes' order, each dataset's in its ingest's: what lite's
-     *  Kafka door serves and the market world's feed writes, asked through the planner's {@code deephaven} door
-     *  ({@code topics}); a deployment reads each ingest's ({@link #ofIngest}). */
+    /** The topics {@code database}'s streams read, in its includes' order, each dataset's in its ingest's, asked through
+     *  the planner's {@code deephaven} door ({@code topics}): what lite's Kafka door serves and the market world's feed
+     *  writes (both phase 4's unit 2, docs/designs/2026-12-18-deephaven-landing-phase-4.md); a deployment reads each
+     *  ingest's ({@link #ofIngest}). */
     public static List<Topic> of(ModelContext ctx, String database) {
         if (ctx.findDatabase(database).isEmpty()) {
             throw new IllegalArgumentException("the topics of " + database + ": the model declares no such Database");
@@ -148,9 +151,7 @@ public final class IngestTopics {
         List<String> lake = List.of(com.legend.protocol.IngestWords.LAKE_DIGEST,
                 com.legend.protocol.IngestWords.LAKE_IN_ID, com.legend.protocol.IngestWords.LAKE_OUT_ID);
         List<Column> columns = table.columns().stream().filter(c -> !lake.contains(c.name())).map(c -> new Column(c.name(),
-                com.legend.sql.dialect.Deephaven.columnJavaType(
-                        com.legend.compiler.element.StoreCompiler.declaredType(c.dataType()), d.name() + "." + c.name())))
-                .toList();
+                com.legend.compiler.element.StoreCompiler.declaredType(c.dataType()))).toList();
         String mode = ingest.writeModeOf(d);
         boolean keyed = "batch_milestoned".equals(mode);
         if (!keyed && !"append_only".equals(mode)) {

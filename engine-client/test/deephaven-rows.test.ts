@@ -148,6 +148,17 @@ describe("a followed table's rows (Deephaven's JS library)", () => {
     assert.throws(() => followedValue(wrapped('soon'), 'Date', 't'), /'t' \(Date\) holds object soon/);
   });
 
+  it('an instant before the epoch: the microsecond at or before it, the same as the Arrow rows of it', () => {
+    // -1 ns is in 1969's last microsecond; -1000 ns is that microsecond exactly; -1500 ns is in the one before (PR
+    // #350's audit, M1: truncated toward the epoch, -1 ns was read as the epoch itself once a view was followed)
+    const nanos = [-1n, -1000n, -1500n];
+    const shown = ['1969-12-31T23:59:59.999999', '1969-12-31T23:59:59.999999', '1969-12-31T23:59:59.999998'];
+    assert.deepEqual(deephavenRows(instants(nanos), 0, 0).columns[0]?.values, shown);
+    for (const type of ['DateTime', 'Date']) {
+      assert.deepEqual(nanos.map((n) => followedValue(wrapped(String(n)), type, 't')), shown);
+    }
+  });
+
   it("Deephaven's latest instant, where lite wrote an open record's end, is shown as the server holds it", () => {
     // as an ordinary answer's reader shows it: the user, 2026-12-18, "Show real date yes" (deephaven-instant-range)
     assert.equal(followedValue(wrapped('9223372035999999999'), 'DateTime', 'thru'), '2262-04-11T23:47:15.999999');

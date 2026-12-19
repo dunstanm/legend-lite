@@ -587,8 +587,14 @@ function startup(bundle = join(DEMO, 'bundle.js'), outputs: ReadonlyMap<string, 
  *  430: about 280 the bundler's (the warehouse session's end written as a file of its own), about 80 the page's own
  *  lines (the key vault read, the planner's module handed to the routing, the grids' chunk fetched), about 70 helpers
  *  of two shared modules. Measured 452,039 on Linux; 452,058 over the market demo, its screens a chunk of their own
- *  (2026-12-19). */
-const BUDGET = 452_100;
+ *  (2026-12-19).
+ *  452,100 -> 452,200 (2026-12-19, phase 4's unit 1, a deployment's plan for a Deephaven server,
+ *  docs/designs/2026-12-18-deephaven-landing-phase-4.md; the user that day: "Bump the download limits if needed"). The
+ *  page asks its planner about a Deephaven server -- a deployment's load plan, its topics, what a server holds when a
+ *  grid connects -- by one request of the planner's protocol (`deephaven`: LitePlanner.deephaven and the tab's answer
+ *  to it, planner-answer.ts), 43 bytes; phase 4's other units add nothing to this page. Measured 452,101 on Linux,
+ *  1 byte over the budget before. */
+const BUDGET = 452_200;
 
 /** THE TRADING DESK's offer (demo/market-sim/local-host.ts, with deephaven/market/desk.ts and model.ts), a chunk of its
  *  own that the grid page fetches beside DuckDB's start (demo/boot.ts), outside BUDGET, which walks the page's static
