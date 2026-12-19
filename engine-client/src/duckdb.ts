@@ -227,8 +227,13 @@ export function decoderFor(type: unknown): Decode {
   const unit = /<(SECOND|MILLISECOND|MICROSECOND|NANOSECOND)/.exec(name)?.[1];
   const toMicros = (raw: unknown): bigint => {
     const n = BigInt(raw as bigint | number);
-    return unit === 'SECOND' ? n * 1_000_000n : unit === 'MILLISECOND' ? n * 1000n
-      : unit === 'NANOSECOND' ? n / 1000n : n;
+    if (unit === 'NANOSECOND') {
+      // the microsecond at or before it, as timestampText floors a second: a bigint's `/` rounds toward zero, which
+      // would move an instant before the epoch later (-1 ns read as the epoch itself)
+      const micros = n / 1000n;
+      return n % 1000n < 0n ? micros - 1n : micros;
+    }
+    return unit === 'SECOND' ? n * 1_000_000n : unit === 'MILLISECOND' ? n * 1000n : n;
   };
   if (/^Timestamp</.test(name)) return nonNull((v, r) => timestampText(toMicros(rawAt(v, r))));
   if (/^Time(32|64)</.test(name)) return nonNull((v, r) => timeText(toMicros(rawAt(v, r))));
