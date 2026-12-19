@@ -84,7 +84,7 @@ describe('what a runtime runs on', () => {
     const { useTls: _t, ...noTls } = full;
     assert.throws(() => runtimeConnections(of(noHost), 'p::R'), /p::Bad: a Deephaven server names no host/);
     assert.throws(() => runtimeConnections(of(noPort), 'p::R'), /p::Bad: a Deephaven server names no port/);
-    assert.throws(() => runtimeConnections(of(noTls), 'p::R'), /p::Bad: a Deephaven server says not whether it uses/);
+    assert.throws(() => runtimeConnections(of(noTls), 'p::R'), /p::Bad: a Deephaven server does not say whether it/);
     assert.throws(() => runtimeConnections(of(full, { _type: 'preSharedKey' }), 'p::R'), /names no vault reference/);
     assert.equal(runtimeConnections(of(full), 'p::R')[0]?.deephaven?.port, 1);
   });
