@@ -5,8 +5,8 @@
 // environments.pure, the runtime's two connections on DuckDB) live (src/live-in-tab.ts). DataCube's grids on that
 // context then follow it, each its own reader; the desk (deephaven/market/desk.ts) serves it.
 //
-// LAZY: the page fetches only the desk's offer at its start -- this module, desk.ts and model.ts, a small chunk
-// (demo/boot.ts) -- and starts nothing. The desk's screens are fetched when it is opened (desk.ts), and the market
+// LAZY: the page fetches only the desk's offer at its start -- this module, desk.ts, model.ts and src/run-on.ts, a small
+// chunk (demo/boot.ts) -- and starts nothing. The desk's screens are fetched when it is opened (desk.ts), and the market
 // starts when a grid on the tab's context first reads its rows (the desk opened from Open…'s Examples, or a saved page
 // of it): the desk's model held by a module of its own, its tables made by the planner's statements, the world's code
 // fetched and begun.

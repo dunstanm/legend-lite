@@ -2983,21 +2983,17 @@ browser_test(
     size = "enormous",
     tags = ["manual"],
     data = _HARNESS_HELPERS + [
-        "demo/deephaven/market/market.pure",
         "demo/index.html",
         "demo/market-sim/measure/measure.html",
         "demo/market-sim/measure/measure.mjs",
         ":market_measure_bundle",
         ":node_modules/playwright",
         ":site",
-        "//scripts/corpus:trading_model",
     ],
     entry_point = "demo/market-sim/measure/measure.mjs",
     env = _SITE_ENV | {
-        "MARKET_PURE": "$(rlocationpath demo/deephaven/market/market.pure)",
         "MEASURE_BUNDLE": "$(rlocationpath :market_measure_bundle)",
         "MEASURE_PAGE": "$(rlocationpath demo/market-sim/measure/measure.html)",
-        "TRADING_MODEL": "$(rlocationpath //scripts/corpus:trading_model)",
     },
 )
 

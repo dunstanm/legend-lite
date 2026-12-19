@@ -35,7 +35,10 @@ try {
   // the trading model (2.4 MB), which two released projects name -- the markets project and the desk's -- read once,
   // at the markets project's path, as the model home opens (depot-client/src/model-home.ts releasedVersions)
   const tradingModel = [];
-  page.on('request', (r) => { if (new URL(r.url()).pathname.endsWith('/trading-model.pure')) tradingModel.push(new URL(r.url()).pathname); });
+  page.on('request', (r) => {
+    const path = new URL(r.url()).pathname; // portable: an HTTP path, counted and reported
+    if (path.endsWith('/trading-model.pure')) tradingModel.push(path);
+  });
   const started = Date.now();
   await page.goto(DESK);
 
