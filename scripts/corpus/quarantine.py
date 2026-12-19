@@ -25,6 +25,15 @@ broken in one engine and correct in the other, so each harness carries its own l
 from __future__ import annotations
 
 # testable fqn -> (finding id, one-line reason)
+#
+# F6, the fan-out battery (94-fanout-services.pure). F5_TraderChildCounts was deliberately NOT quarantined until
+# 2026-12-19: the only one of the seven whose data held no childless entity, it passed, and so showed that the others
+# fail on the empty case specifically, not because aggregate projections are broken in general. The trading desk's
+# data (PR #343) gave it one: the spines pass copies trader TRD-002 as TRD-002-SP1 for the desk's new chains (an
+# order's trader, a request's dealer), and the copy has no trades and no daily P&L. legend-engine answers 1 for both
+# of the copy's counts, where 0 is right, and every other cell as expected (run 50434189139 of engine-verdict.yml; the
+# whole answer, with --dump, at the same pin), so it joins the others. The other four traders' counts in its own answer
+# are the control now.
 ENGINE_QUARANTINE: dict[str, tuple[str, str]] = {
     f"stress::{name}": ("F6", "count() over an empty to-many returns 1, not 0")
     for name in (
@@ -33,6 +42,7 @@ ENGINE_QUARANTINE: dict[str, tuple[str, str]] = {
         "F2_BookChildCounts",
         "F3_DeskChildCounts",
         "F4_SectorInstrumentCounts",
+        "F5_TraderChildCounts",
         "F6_PositionGreeksCounts",
     )
 }
@@ -347,6 +357,27 @@ for _svc in ("stress::SJ_Fee", "stress::SD_Fee"):
     ENGINE_QUARANTINE[_svc] = ("F90", "extractFromSemiStructured to DECIMAL: H2 rounds to a whole number, DuckDB "
                                       "answers the JSON text")
 
+# The trading desk's services (99-trader-services.pure, written by features.py; PR #343), each with the reference
+# evaluator's answer and failing on legend-engine 4.145.0 in its whole verdict of 2026-12-19 (engine-verdict.yml, run
+# 50434189139) for a recorded reason. The user, 2026-12-19: "3,4,5 yes", to recording these failures as known
+# legend-engine bugs (and F5_TraderChildCounts, F6, above).
+#
+# F77 -- each counts over a window, over a whole partition (TF_TradeBookTotals) or in a rows or time-range frame (the
+# other three), and the count is written as a grouped COUNT with no OVER, so DuckDB refuses the statement: "column ...
+# must appear in the GROUP BY clause". Minimized in repro/window-count/.
+ENGINE_QUARANTINE.update({
+    f"stress::{name}": ("F77", "a window count is written without OVER")
+    for name in ("TF_TradeBookTotals", "TF_TradeMoving", "TF_TradeLastFifteenMinutes", "TF_TapeRollingFiveMinutes")
+})
+# F80 -- its twoBack, lag($r, 2), is the previous row's price in all twenty rows; its running sums, row number, lag,
+# lead and first are as expected. Minimized in repro/lag-offset/.
+ENGINE_QUARANTINE["stress::TF_TradeRunning"] = ("F80", "lag with an offset of 2 answers the previous row")
+# F95 -- minBy and maxBy over a rowMapper whose key is computed, toEpochValue of the trade's time, are written with the
+# key alone, and DuckDB refuses min_by(BIGINT). Over two columns they pass (TF_TapeCandles, VG_MinByName,
+# VG_MaxByName). Minimized in repro/minby-computed-argument/.
+ENGINE_QUARANTINE["stress::TF_InstrumentVwap"] = ("F95", "minBy over a rowMapper with a computed key is written with "
+                                                         "the key alone: min_by(BIGINT)")
+
 # F29 -- a graph fetch returning exactly ONE row serializes `values` as a bare OBJECT
 # rather than a one-element ARRAY. Two rows produce an array from the same query shape, the
 # same mapping and the same serialization format, so the JSON TYPE of `values` depends on
@@ -451,11 +482,6 @@ def stale_keys(testables) -> list[str]:
             for where, entries in (("ENGINE_QUARANTINE", ENGINE_QUARANTINE), ("HANGS", HANGS),
                                    ("LITE_ONLY", LITE_ONLY), ("LITE_QUARANTINE", LITE_QUARANTINE))
             for name, entry in sorted(entries.items()) if name not in known]
-
-# stress::F5_TraderChildCounts is deliberately NOT quarantined. It is the only fan-out
-# service whose data contains no childless entity, and it passes. Keeping it in the green
-# set is what proves the other six fail because of the empty case specifically, rather
-# than because aggregate projections are broken in general.
 
 
 def check_f24(c, tables) -> list[str]:
