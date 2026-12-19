@@ -638,10 +638,16 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
             // mapping alone)
             if (roots > 1 || !idsDistinct) {
                 if (roots != 1) {
+                    // the sentence's numbers are the mapping's, of the sets as written (a merge Operation beside
+                    // two starred sets is three sets to upstream), never this index's
+                    long written = md.writtenSets().stream()
+                            .filter(w -> w.className().equals(e.getKey())).count();
+                    long writtenRoots = md.writtenSets().stream()
+                            .filter(w -> w.root() && w.className().equals(e.getKey())).count();
                     throw new com.legend.error.ModelException(
                             com.legend.error.LegendCompileException.Phase.NORMALIZE,
                             com.legend.error.CompileKind.CLASS_MAPPING_ROOTS,
-                            java.util.List.of(e.getKey(), String.valueOf(e.getValue().size()), String.valueOf(roots)),
+                            java.util.List.of(e.getKey(), String.valueOf(written), String.valueOf(writtenRoots)),
                             md.qualifiedName());
                 }
                 throw new com.legend.error.ModelException(

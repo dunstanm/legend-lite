@@ -910,10 +910,12 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   does not start at its table, a column its property's type cannot be read from, a formula of another type than its
   property, a function nothing defines.
 - **At legend-engine's routes (`pure/v1`, Studio's) lite compiles what legend-engine compiles:** each of those.
-  It differs in what it has not built yet: it compiles six shapes legend-engine refuses (an enumeration mapping of
-  mixed source types, an association mapping's unknown property, a class with sets and no root, an enumeration
-  mapping's id twice, a routed property's join that leaves its table, an embedded mapping's id used twice), and it
-  refuses one legend-engine compiles, an M2M set's filter that is not Boolean.
+  It differs in what it has not built yet: it compiles three shapes legend-engine refuses (an association mapping's
+  unknown property, a routed property's join that leaves its table, an embedded mapping's id used twice), and it
+  refuses one legend-engine compiles, an M2M set's filter that is not Boolean. (Six shapes until 2026-12-19: an
+  enumeration mapping of mixed source types, a class with several sets and not one root, and an enumeration mapping's
+  id used twice are refused now, on every door, as legend-engine refuses them; the first of the three in every stored
+  form, section 43.)
 - **At lite's own doors (its API's `model/check`, the SDLC's compile) lite checks more:** legend-pure's structure
   rules (the first five of the list above, by the mapping's shape, naming the property or the join) and every
   relational set's types (the last three). A property is "mapped twice" by legend-pure's count: two lines of a

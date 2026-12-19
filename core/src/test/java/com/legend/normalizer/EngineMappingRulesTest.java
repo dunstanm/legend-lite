@@ -164,6 +164,20 @@ class EngineMappingRulesTest {
         assertEquals(CompileKind.CLASS_MAPPING_ROOTS, e.kind(), e.getMessage());
         assertTrue(e.getMessage().contains("'surface::MergeTgt' is mapped by 3 set implementations and has 0"
                 + " roots."), e.getMessage());
+        // the numbers are the written sets' wherever the refusal is raised: the two relational sets starred beside
+        // the unstarred merge Operation are three sets and two roots (the builder refuses the two roots it holds)
+        ModelException two = refused(with(MERGE, "*surface::MergeTgt[mgRoot]", "surface::MergeTgt[mgRoot]",
+                "   surface::MergeTgt[mgA]: Relational", "   *surface::MergeTgt[mgA]: Relational",
+                "   surface::MergeTgt[mgB]: Relational", "   *surface::MergeTgt[mgB]: Relational"));
+        assertEquals(CompileKind.CLASS_MAPPING_ROOTS, two.kind(), two.getMessage());
+        assertTrue(two.getMessage().contains("'surface::MergeTgt' is mapped by 3 set implementations and has 2"
+                + " roots."), two.getMessage());
+        // a kept root and the starred merge Operation: two roots, of which the model keeps one
+        ModelException both = refused(with(MERGE, "   surface::MergeTgt[mgA]: Relational",
+                "   *surface::MergeTgt[mgA]: Relational"));
+        assertEquals(CompileKind.CLASS_MAPPING_ROOTS, both.kind(), both.getMessage());
+        assertTrue(both.getMessage().contains("'surface::MergeTgt' is mapped by 3 set implementations and has 2"
+                + " roots."), both.getMessage());
     }
 
     @Test

@@ -48,7 +48,9 @@ import java.util.Objects;
  *                             values to enum members
  * @param writtenSets          the head of EVERY class mapping the mapping writes, in the order written: what
  *                             the rules about a mapping's sets read (how many sets a class has, how many roots,
- *                             which ids exist). {@code classMappings} is the model's working list, which is not
+ *                             whether an id is one the mapping writes; the rule that no id is taken twice still
+ *                             reads the model's list, and so misses an id shared with a set the model does not
+ *                             keep). {@code classMappings} is the model's working list, which is not
  *                             that list: the reader skips sets (a merge Operation, another store's class mapping, a
  *                             relational set that names no database) and lite adds its own (a JSON source's)
  */
@@ -67,7 +69,8 @@ public record LegacyMappingDefinition(
      * operation's set, and an XStore line may name a ServiceStore set by its id).
      *
      * @param className the class it maps
-     * @param setId     its id as written, or null where it writes none
+     * @param setId     its id as the reader holds it: the one written, or null where it writes none (an
+     *                  AggregationAware set's is the default the reader derives, written or not)
      * @param root      whether it is starred
      */
     public record WrittenSet(String className, @com.legend.base.Nullable String setId, boolean root) {
