@@ -72,7 +72,7 @@ describe('the trading desk\'s model', () => {
     assert.equal(plan.kind, 'legend.deephaven.load');
     assert.equal(plan.deployment, DESK_ON_DEEPHAVEN);
     // the start of the day delivered as files at the positions' drop location; every other table its topic's, on the
-    // Kafka door's brokers
+    // market's brokers (in tests, lite's own Kafka door: phase 4's unit 2)
     assert.deepEqual(plan.tables.filter((t) => t.source.kind === 'file').map((t) => [t.name, t.source.url]), [
       ['POSITION', 'file:///tmp/legend-desk/positions/POSITION.csv'], ['BOOK', 'file:///tmp/legend-desk/positions/BOOK.csv']]);
     const topics = plan.tables.filter((t) => t.source.kind === 'topic');

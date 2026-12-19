@@ -438,9 +438,9 @@ describe('a Deephaven server as the tab\'s engine', () => {
       await engine.close();
     }
   });
-  it("refuses a live read where the server's library is not served, or names no end of a connection", async () => {
-    // a server that serves no library at /jsapi/dh-core.js (the design: refused by name, never another reader): here
-    // Node's own refusal of the URL stands for the browser's failed fetch
+  it("refuses a live read where the server's library cannot be loaded, or names no end of a connection", async () => {
+    // a library the tab could not load from /jsapi/dh-core.js (the design: refused by name, never another reader):
+    // here a URL nothing serves, Node's own refusal of it standing for the browser's failed fetch
     await assert.rejects(deephavenApi('http://127.0.0.1:9'), (e: unknown) => e instanceof Error
       && e.message.startsWith('could not load the JS library of the Deephaven server at http://127.0.0.1:9 '
         + '(/jsapi/dh-core.js)'));

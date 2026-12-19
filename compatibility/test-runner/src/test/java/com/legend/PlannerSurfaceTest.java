@@ -255,7 +255,7 @@ class PlannerSurfaceTest {
             door("ingestPlans", p("request", REQUEST), fields("databaseType", NAME, "model", MODEL_TEXT, "database", NAME,
                     "schema", NAME, "table", NAME, "held", DATA_REFERENCE, "deployment", NAME)),
             // 2026-11-17 on the Deephaven line (docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md §8, the user's go of 2026-11-16);
-            // on main 2026-12-18, phase 4 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md: a Deephaven server's planning
+            // on main from phase 4 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md: a Deephaven server's planning
             // alone -- its topics, a deployment's plan and validation, what a runtime's servers hold -- each operation
             // closed by only(...); what a session sends is its runtime's, from the plans, never asked here
             new Door("deephaven", List.of(p("op", OPTION), p("argsJson", REQUEST)), new TreeMap<>(fields("model",

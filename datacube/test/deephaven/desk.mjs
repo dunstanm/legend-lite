@@ -1,10 +1,10 @@
 // THE TRADING DESK, CHECKED (//datacube:deephaven_desk_test; docs/DEEPHAVEN_TRADER_DEMOS_2026_10_24.md, the trading
-// desk), in the pinned Chromium. Node only drives: it starts the market world behind lite's Kafka door (a small one, its
-// crypto feed refused so the world simulates it) and the pinned Deephaven on the desk's deployment (desk-server.ts) and serves DataCube's own site with its config.json naming that
-// server (demo/deephaven/market/desk-site.mjs). DataCube's page opens on the trading desk (`#example=trading-desk`), as
-// Open…'s Examples open it: its ten tabs, each a screen; on each, every grid shows rows and every chart draws, and the
-// tab ticks (what it shows changes as the market does). Open…'s Examples list the desk first. A screenshot of each tab
-// is the test's output.
+// desk), in the pinned Chromium. Node only drives: it starts the market world behind lite's Kafka door (a small one,
+// its crypto feed refused so the world simulates it) and the pinned Deephaven on the desk's deployment (desk-server.ts)
+// and serves DataCube's own site with its config.json naming that server (demo/deephaven/market/desk-site.mjs).
+// DataCube's page opens on the trading desk (`#example=trading-desk`), as Open…'s Examples open it: its ten tabs, each
+// a screen; on each, every grid shows rows and every chart draws, and the tab ticks (what it shows changes as the
+// market does). Open…'s Examples list the desk first. A screenshot of each tab is the test's output.
 
 // first: points Playwright at the Chromium Bazel fetched
 import '../../../tools/browser/pinned-chromium.mjs';
@@ -84,8 +84,9 @@ try {
   // THE SCREENS' INTERACTIONS, as a person makes them on the desk (moved here from the trader screens' own test,
   // 2026-10-26: the desk is the one demo, its screens' host retired) -- each grid's rows read from the page the harness
   // holds (datacube-app.ts `__dataPage`: hidden columns too), the server's own counts from DataCube's Deephaven grids
-  // (src/deephaven-grids.ts `__deephavenGrids`). A chart is read by what it says and what its page keeps: the window a span draws is chart-echarts'
-  // own test's (a span of time: the latest that many seconds, a window ending at the latest mark)
+  // (src/deephaven-grids.ts `__deephavenGrids`). A chart is read by what it says and what its page keeps: the window a
+  // span draws is chart-echarts' own test's (a span of time: the latest that many seconds, a window ending at the
+  // latest mark)
   const showTab = (name) => page.locator(`.dc-sheet-tab:has(.dc-sheet-label:text-is("${name}"))`).first().click();
   /** A grid's rows as its view has them now, every column; null before its first view. */
   const rowsOf = (tile) => page.evaluate((t) => {

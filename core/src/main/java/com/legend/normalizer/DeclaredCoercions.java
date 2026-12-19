@@ -70,7 +70,13 @@ final class DeclaredCoercions {
      * The declared property type's PLATFORM primitive simple name, or null
      * for class/enum-typed and shadowed names. Identified exactly: the bare
      * spelling (not shadowed by a user class — {@code m::Number} must never
-     * coerce) or the full platform FQN. Suffix-matching is the banned idiom.
+     * coerce), the full platform FQN, or a user-declared primitive's base
+     * ({@code Primitive w::ExtInt extends Integer} reads as {@code Integer},
+     * an extension of an extension chased): a declared primitive's property
+     * converts exactly as its base's does, whatever the base (a String's
+     * text cast, an Integer's or a Float's numeric handling, a DateTime over
+     * a DATE cast, an expression's castAsDeclared to the base). Suffix-matching
+     * is the banned idiom.
      */
     private static @com.legend.base.Nullable String declaredPlatformKind(String propName,
             @com.legend.base.Nullable String ownerClassFqn, ModelBuilder model) {
@@ -83,6 +89,15 @@ final class DeclaredCoercions {
         String name = t instanceof TypeExpression.NameRef nr ? nr.name() : null;
         if (name == null) {
             return null;
+        }
+        // a user-declared primitive (Primitive w::ExtendedString extends String) converts as the platform primitive
+        // it is based on, the type-checker's reading of it (ModelBuilder.findPrimitiveExtension, which chases an
+        // extension of an extension): legend-engine's core_relational Pure, which legend-pure compiles, maps an INT
+        // column to one (Interaction_ExtendedPrimitives.id), and until 2026-12-17 lite refused it, the column
+        // uncast (PR #332's second audit, S1)
+        java.util.Optional<com.legend.compiler.element.type.Type.Primitive> base = model.findPrimitiveExtension(name);
+        if (base.isPresent()) {
+            return base.get().typeName();
         }
         if (!name.contains("::") && model.knowledge().hierarchyClass(name).isEmpty()) {
             return name;

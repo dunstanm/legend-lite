@@ -1,7 +1,8 @@
-// THE MARKET WORLD'S FEED, READ (//datacube:deephaven_feed_test; docs/DEEPHAVEN_START_HERE.md, the desk under load, 5):
-// the page holds the trading model with the WebAssembly planner, as the market lane's page does (market-page.ts), and
-// answers the driver (feed.mjs), which runs a fake feed beside the server: what the world says of its crypto, and the
-// coins' prints by venue. The driver makes the feed misbehave and judges.
+// THE MARKET WORLD'S FEED, READ (//datacube:deephaven_feed_test; the line's docs/DEEPHAVEN_START_HERE.md, on
+// claude/deephaven-3-browser, the desk under load, 5): the page holds the trading model with the WebAssembly planner,
+// as the market lane's page does (market-page.ts), and answers the driver (feed.mjs), which runs a fake feed beside the
+// server: what the world says of its crypto, and the coins' prints by venue. The driver makes the feed misbehave and
+// judges.
 
 import { DeephavenSession, type DeephavenServer } from '../../../engine-client/src/deephaven.ts';
 import { LiveClient, type Followed, type FollowedRows } from '../../../engine-client/src/deephaven-live.ts';
