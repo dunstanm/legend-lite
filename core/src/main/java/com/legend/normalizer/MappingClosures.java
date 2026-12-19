@@ -50,6 +50,8 @@ final class MappingClosures {
 
     private final ModelBuilder model;
     private final Map<String, LegacyMappingDefinition> surfaces = new HashMap<>();
+    /** How many of a surface's sets are the authored mapping's: the ones after them are lite's own. */
+    private final Map<String, Integer> authoredSets = new HashMap<>();
     private final Map<String, Closure> closures = new HashMap<>();
 
     /** An include naming a mapping the model has not: the model's error, in legend-engine's words
@@ -87,6 +89,7 @@ final class MappingClosures {
         if (s == null) {
             s = withJsonIdentitySets(authored);
             surfaces.put(authored.qualifiedName(), s);
+            authoredSets.put(authored.qualifiedName(), authored.classMappings().size());
         }
         return s;
     }
@@ -286,18 +289,18 @@ final class MappingClosures {
             if (!seen.add(mappingFqn)) {
                 return;
             }
-            LegacyMappingDefinition authored = model.findLegacyMapping(mappingFqn)
-                    .orElseThrow(() -> missingMapping(mappingFqn));
-            for (MappingInclude inc : authored.includes()) {
+            LegacyMappingDefinition md = surfaceOf(mappingFqn).orElseThrow(() -> missingMapping(mappingFqn));
+            for (MappingInclude inc : md.includes()) {
                 walkIds(inc.mappingPath(), owner, dups, seen);
             }
             List<String> ids = new ArrayList<>();
-            for (LegacyMappingDefinition.WrittenSet set : authored.writtenSets()) {
+            for (LegacyMappingDefinition.WrittenSet set : md.writtenSets()) {
                 ids.add(set.id());
             }
             // the surface is the authored mapping's sets and then the ones lite adds
-            List<ClassMapping> surface = surface(authored).classMappings();
-            for (ClassMapping added : surface.subList(authored.classMappings().size(), surface.size())) {
+            List<ClassMapping> surface = md.classMappings();
+            for (ClassMapping added : surface.subList(
+                    java.util.Objects.requireNonNull(authoredSets.get(mappingFqn)), surface.size())) {
                 ids.add(ResolvedMapping.idOf(added));
             }
             Set<String> own = new HashSet<>();
