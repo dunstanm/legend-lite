@@ -11,15 +11,17 @@
 // one, and a status that is not a number, are refused by name. And, since the landing's phase 3 (its first unit,
 // 2026-12-18): a result is published for the live reader under a fresh shared name; a reader is told a result's export
 // before the server has answered, and may read or publish it then; the session counts what it keeps and what it made
-// again; and a session the server forgot is said once. A capturing stand-in for the server (deephaven-stand-in.ts; no
-// Deephaven here: the real-server lanes read one), under Node's run frame (frameKept): a send outside a run would be
-// refused by the session's own send.
+// again; and a session the server forgot is said once. And (2026-12-19) a batch's answer short of the statement's
+// operations, one for an export the statement did not make, and one that leaves an export unanswered are each refused
+// by name (`made`, read alone). A capturing stand-in for the server (deephaven-stand-in.ts; no Deephaven here: the
+// real-server lanes read one), under Node's run frame (frameKept): a send outside a run would be refused by the
+// session's own send.
 
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
 
 import { DeephavenMismatch, DeephavenRefused, DeephavenSession } from '../src/deephaven.ts';
-import { filled, statementRequest, type StatementRequest } from '../src/deephaven-requests.ts';
+import { filled, made, statementRequest, type StatementRequest } from '../src/deephaven-requests.ts';
 import { deephavenRows } from '../src/deephaven-rows.ts';
 import { DuckDbEngine, type ArrowishConnection } from '../src/duckdb.ts';
 import { QueryError } from '../src/engine.ts';
@@ -27,7 +29,8 @@ import type { Plan } from '../src/relation-type.ts';
 import { frameKept, inRun } from '../src/run-frame.ts';
 import { WarehouseBinding, WarehouseEngine } from '../src/warehouse.ts';
 import {
-  answer, BATCH, DO_GET, plannedRead, PUBLISH, publishOf, RELEASE, releaseOf, ROWS, schema, server, ticketOf,
+  answer, BATCH, DO_GET, exportTicket, lengthDelimited, plannedRead, PUBLISH, publishOf, RELEASE, releaseOf, ROWS,
+  schema, server, ticketOf,
 } from './deephaven-stand-in.ts';
 import { unplanned } from './unplanned.ts';
 
@@ -390,5 +393,42 @@ describe('what a Deephaven session sends is the plan\'s', () => {
     // and the stand-in's builder of the publish of export 7 under the name abc (phase 3: the live reader's), as core's
     // encoder wrote it, which the publishing case above holds the driver's bytes to
     assert.equal(Buffer.from(publishOf(7, 'abc')).toString('hex'), '0a070a05650700000012070a05682f616263');
+  });
+});
+
+// A BATCH'S ANSWER, READ AGAINST THE STATEMENT'S REQUEST (deephaven-requests.ts `made`, read alone; 2026-12-19): the
+// server answers once for every operation of the batch, an exported one naming its export and any other its place in
+// the batch; an answer short of the statement's operations, one for an export the statement did not make, and one that
+// leaves an export unanswered are each refused by name, the words the session refuses the batch with (deephaven.ts).
+describe('a batch\'s answer, read against the statement\'s request', () => {
+  // a statement of three operations, the first and the last exported, as 1 and 2 (made reads only its operations and
+  // its exports)
+  const statement: StatementRequest = {
+    bytes: '', exports: [{ at: 0, op: 0 }, { at: 4, op: 2 }], answers: 3, identity: '',
+  };
+  /** An operation's answer (`ExportedTableCreationResponse`: result_id 1, success 2), made as the export `id`. */
+  const exported = (id: number): Uint8Array =>
+    Uint8Array.from([...lengthDelimited(1, lengthDelimited(1, lengthDelimited(1, exportTicket(id)))), 0x10, 0x01]);
+  /** An operation's answer, made and named by its place `op` in the batch (a `TableReference`'s batch_offset, 2). */
+  const placed = (op: number): Uint8Array =>
+    Uint8Array.from([...lengthDelimited(1, Uint8Array.from([0x10, op * 2])), 0x10, 0x01]);
+
+  it('reads a whole answer as every table made, and refuses, by name, one short of the statement\'s operations', () => {
+    assert.deepEqual(made([exported(1), placed(1), exported(2)], statement, [1, 2]), { refused: null, mismatch: null });
+    // both exports answered, the operation between them not
+    assert.deepEqual(made([exported(1), exported(2)], statement, [1, 2]),
+      { refused: "the server answered 2 of the statement's 3 operations", mismatch: null });
+  });
+
+  it('refuses, by name, an answer for an export the statement did not make', () => {
+    // the operation between the exports answered as an export of 9
+    assert.deepEqual(made([exported(1), exported(9), exported(2)], statement, [1, 2]),
+      { refused: 'the server answered for export 9, which the statement did not make', mismatch: null });
+  });
+
+  it('refuses, by name, an answer that leaves one of the statement\'s exports unanswered', () => {
+    // the last operation answered by its place in the batch, never as export 2
+    assert.deepEqual(made([exported(1), placed(1), placed(2)], statement, [1, 2]),
+      { refused: 'the server did not answer for export 2', mismatch: null });
   });
 });
