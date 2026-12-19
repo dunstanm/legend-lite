@@ -348,16 +348,26 @@ final class MappingValidation {
         if (cd == null) return;
         boolean shaped = rcm.sourceUrl() == null;
         for (PropertyMapping pm : rcm.propertyMappings()) {
+            if (shaped) {
+                MappingReferences.firstJoinUntyped(pm, md.qualifiedName());
+            }
             if (pm instanceof PropertyMapping.LocalProperty) continue;
             com.legend.protocol.TypeExpression type = model.knowledge().propertyType(cd, pm.propertyName());
             if (type == null) {
-                throw new ModelException(LegendCompileException.Phase.MODEL,
-                        "PropertyMapping '" + pm.propertyName() + "' references property "
-                      + "not declared on class '" + rcm.className() + "'; mapping="
-                      + md.qualifiedName());
+                // legend-engine's sentence, as for a line inside an embedded mapping (lite's own until 2026-12-19:
+                // "PropertyMapping 'x' references property not declared on class")
+                throw MappingReferences.missingProperty(pm.propertyName(), cd, md.qualifiedName(), model);
             }
             if (shaped && type instanceof com.legend.protocol.TypeExpression.NameRef named) {
                 MappingReferences.embedded(pm, named, rcm.className(), md.qualifiedName(), model);
+            }
+        }
+        // an AggregationAware mapping's views are relational sets of the class too, and legend-engine holds each to
+        // the same rules (run on the real engine, 2026-12-19: a typed first join and an unknown property in a view's
+        // set are refused in the same sentences); until then a view's lines were not read here
+        if (rcm.aggregation() != null) {
+            for (ClassMapping.AggregateView view : rcm.aggregation().views()) {
+                validatePmNames(view.set(), model, md);
             }
         }
     }

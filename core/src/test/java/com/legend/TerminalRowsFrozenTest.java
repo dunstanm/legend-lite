@@ -52,7 +52,10 @@ class TerminalRowsFrozenTest {
             Map.entry("error/AssertKind.java | Should not be identical to | 1 | RULED", ASSERT_CATALOG),
             Map.entry("error/AssertKind.java | does not contain | 1 | RULED", ASSERT_CATALOG),
             Map.entry("error/AssertKind.java | should not equal | 2 | RULED", ASSERT_CATALOG),
-            Map.entry("error/CompileKind.java | Can't find | 6 | RULED", ONE_CATALOG),
+            // (6 -> 8, 2026-12-19, the normalizer on demand's fidelity: MISSING_ASSOCIATION_PROPERTY and
+            // MISSING_PROPERTY_IN_HIERARCHY, legend-engine's sentences for two checks lite was missing; for the
+            // user's word, asked with the pull request that adds them)
+            Map.entry("error/CompileKind.java | Can't find | 8 | RULED", ONE_CATALOG),
             Map.entry("error/CompileKind.java | Default values are supported only | 1 | RULED", ONE_CATALOG),
             Map.entry("error/CompileKind.java | Duplicated class mappings | 1 | RULED", ONE_CATALOG),
             Map.entry("error/CompileKind.java | Duplicated element | 1 | RULED", ONE_CATALOG),

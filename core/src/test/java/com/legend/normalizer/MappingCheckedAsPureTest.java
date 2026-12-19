@@ -130,7 +130,7 @@ class MappingCheckedAsPureTest {
                     "firm: [w::DB] @PersonFirm",
                     "firm: [w::DB] @NoJoin"),
             new Probe("n4_unknown_property", "a property the class does not have",
-                    true, "PropertyMapping 'nome' references property not declared on class 'w::Person'",
+                    true, "Can't find property 'nome' in [Person, Any]",
                     "name: [w::DB] PERSON.NAME,",
                     "name: [w::DB] PERSON.NAME,\n"
                         + "    nome: [w::DB] PERSON.NAME,"),
@@ -401,9 +401,10 @@ class MappingCheckedAsPureTest {
                     "    kind: EnumerationMapping KM: [w::DB] PERSON.K\n",
                     "firm[w_Person, w_Firm]: [w::DB] @PersonFirm",
                     "firm[nope, w_Firm]: [w::DB] @PersonFirm"),
+            // refused since 2026-12-19, in legend-engine's words (the model's error, on every edition)
             new Probe("a4_association_unknown_property",
                     "an association mapping of a property the association does not have",
-                    true, null,
+                    true, "Can't find property 'nome' in association 'w::PersonFirm'",
                     "  *w::Firm: Relational\n"
                         + "  {\n"
                         + "    ~mainTable [w::DB] FIRM\n"
@@ -853,7 +854,6 @@ class MappingCheckedAsPureTest {
             "r7_target_set_wrong_class",
             "a2_association_not_connected",
             "a3_association_unknown_set",
-            "a4_association_unknown_property",
             "a5_association_and_class_both",
             "a6_association_to_column",
             "a7_association_wrong_target_table",

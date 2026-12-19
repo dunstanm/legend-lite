@@ -160,7 +160,11 @@ class CompatSpellingGuardTest {
             // the ruling (TerminalRowsFrozenTest); a site still spells no sentence of its own (it raises a kind)
             // (5 -> 6, 2026-11-21, the BE audit 2's S2: the mapping's inconsistent databases say legend-pure's "Can't find
             // the main table" sentence, until then lite's own prose in normalizer/MappingNormalizer.java; for the user's word)
-            "error/CompileKind.java | Can't find  | 6 | RULED",
+            // (6 -> 8, 2026-12-19, the normalizer on demand's fidelity: legend-engine's "Can't find property 'x' in
+            // association 'A'" and "Can't find property 'x' in [Person, Any]", the sentences of two checks its own
+            // compile tests showed lite missing, MISSING_ASSOCIATION_PROPERTY and MISSING_PROPERTY_IN_HIERARCHY; for
+            // the user's word, asked with the pull request that adds them)
+            "error/CompileKind.java | Can't find  | 8 | RULED",
             "error/CompileKind.java | Default values are supported only | 1 | RULED",
             "error/CompileKind.java | Duplicated class mappings | 1 | RULED",
             "error/CompileKind.java | Duplicated element | 1 | RULED",

@@ -56,8 +56,8 @@ class MappingCheckedByEditionTest {
     private static final Set<String> LOOSER_THAN_ENGINE = Set.of(
             // 2026-12-19: r5 (an enumeration mapping's mixed source values), s4 (two sets and no root) and s8 (an
             // enumeration mapping id taken twice) left: the model's errors now, as both upstream compilers refuse them
-            "a4_association_unknown_property", "k1_routed_join_not_from_table",
-            "d11_embedded_with_id_then_join_same_id");
+            // and a4 (an association mapping's line of a property the association does not have), the same day
+            "k1_routed_join_not_from_table", "d11_embedded_with_id_then_join_same_id");
 
     /** Where lite refuses, in legend-engine's edition, what legend-engine compiles: an M2M set's filter that is no
      *  Boolean, the user's Pure, which every edition types (legend-pure refuses it too). */

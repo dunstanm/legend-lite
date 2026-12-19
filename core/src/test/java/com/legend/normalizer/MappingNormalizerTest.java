@@ -4188,7 +4188,7 @@ class MappingNormalizerTest {
     void invalidSetStaysWalledAcrossMultiHopInjection() {
         NormalizedModel normalized = normalizeViaPipeline(invalidSetWithTwoHopAssociation());
         String reasons = String.join(" ;; ", poisonsOf(normalized).values());
-        assertTrue(reasons.contains("'nope'") && reasons.contains("model::P"),
+        assertTrue(reasons.contains("'nope'") && reasons.contains("[P, Any]"),
                 () -> "Expected model::P's recorded reason to survive the injection; got: " + reasons);
         var md = canonicalMapping(normalized, "my::M");
         assertTrue(md.classBindings().stream().noneMatch(cb -> cb.classFqn().equals("model::P")),
@@ -4657,8 +4657,8 @@ class MappingNormalizerTest {
         String exMsg = poisonReasons(parsed);
         assertTrue(exMsg.contains("bogus"),
                 () -> "Expected error to name the offending PM; got: " + exMsg);
-        assertTrue(exMsg.contains("not declared"),
-                () -> "Expected 'not declared' diagnostic; got: " + exMsg);
+        assertTrue(exMsg.contains("Can't find property 'bogus' in [Person, Any]"),
+                () -> "Expected legend-engine's sentence for a property the class does not have; got: " + exMsg);
     }
 
     // ====================================================================

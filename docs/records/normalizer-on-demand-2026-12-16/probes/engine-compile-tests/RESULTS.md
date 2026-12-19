@@ -188,7 +188,7 @@ Probes beside the tests, on both compilers, to see what group I is: a Pure set W
 - case 307, `Mapping.testModelToModelMappingWithUnitTypeProperties` call 2. Lite (400): `[6:2] Unknown type: 'test::Mass~Kilogram' is not a known primitive, class, or enum`.
 - case 308, `Mapping.testModelToModelMappingWithUnitTypeProperties` call 3. Lite (400): `[6:2] Unknown type: 'test::Mass~Kilogram' is not a known primitive, class, or enum`.
 
-### Found by the probes of PR #372, not among the 340 cases (4 models; each as on `main`, legend-engine run on each)
+### Found by the probes of PR #372 and of the PR stacked on it, not among the 340 cases (5 models; each as on `main`, legend-engine run on each)
 
 - An Operation union that names a ServiceStore set, which the model does not keep. Lite (400): `Can't find class
   mapping 'firm' in mapping 'p::M'`.
@@ -196,6 +196,9 @@ Probes beside the tests, on both compilers, to see what group I is: a Pure set W
   the model keeps has that id, lite (400): `Duplicated class mappings found with ID 'p_Firm' in mapping 'p::M'`. Three
   models: an included mapping's unnamed set of the class; another class's set named `p_Firm`; a runtime that lists
   a mapping and its include, binding a class neither maps.
+- A line of a relational set naming a milestoned class's property by its edge point (`deskAllVersions`, the name
+  legend-pure generates for all its versions). Lite (400): `Can't find property 'deskAllVersions' in [Person, Any]`.
+  Inside an embedded mapping, and on an association mapping's line, the edge point compiles.
 
 ## Both refuse (48 cases); 9 where lite's message names a different cause
 
@@ -249,6 +252,17 @@ the rule. Where legend-pure reads the text:
   ServiceStore set by its id (the real engine on such a model, 2026-12-19: compiles; with an unknown id, "Can't find
   class mapping 'nope' in mapping 'p::M'").
 
+- The PR stacked on #372 (branch `claude/engine-mode-checks-2`): E (a join type on a property's first join) and F
+  (an association mapping's line, and a line inside an embedded mapping, naming a property that is not there), each
+  in legend-engine's sentence; three more of the 61 cases are refused after it (0037, 0041, 0049). The rules hold
+  wherever legend-engine holds them (run on it, 2026-12-19: a function's argument, a local property, a line inside
+  an embedded mapping, an AggregationAware mapping's main set and its views; not an association mapping's line). A
+  line of a set naming a property its class does not have says the same sentence, legend-engine's (lite's own
+  until then), its supertypes listed in legend-pure's resolution order. A milestoned class's property may be named
+  by its edge point where it could be before. Every answer it moves:
+  [BEFORE_AFTER_RELATIONAL.md](BEFORE_AFTER_RELATIONAL.md). Not built, as on `main`: an XStore mapping's line naming
+  no end of its association is refused in lite's own sentence.
+
 **Found by the audits of PR #372, and closed in it.** One cause ran through all three: the model's list of a
 mapping's sets is not the list the mapping writes, and each rule chose a list.
 - A class mapping id shared by a set the model keeps and one it does not (`*p::Firm[per]: ServiceStore` beside
@@ -283,6 +297,8 @@ above that legend-engine refuses and lite accepted are refused after it (0138, 0
 - `pure-verdicts.tsv`: legend-pure's verdict on the 74 cases where the two disagree.
 - `BEFORE_AFTER.md`: `main` against PR #372's head on the 340 cases and 56 models of the rules about a mapping's sets,
   with legend-engine's own answer for each of the 56 (`harness/LiteDiff.java.txt`).
+- `BEFORE_AFTER_RELATIONAL.md`: PR #372's head against the PR stacked on it, on the 340 cases, those 56 models and 35
+  of the relational rules, with legend-engine's own answer for each.
 - `harness/`: the recording stand-in for the tests' base class (`TestCompilationFromGrammar.java.txt`), the runners
   (`RunEngineTests`, `EngineProbe`, `PureProbe`, `LiteProbe`, `LiteEditions`, each a `.java.txt`), `classify.py` and
   `report.py`. The tests themselves are legend-engine's, read from its tag `legend-engine-4.145.0`

@@ -78,6 +78,19 @@ public enum CompileKind implements ErrorCode {
      *  "Only one source Type is allowed for an Enumeration Mapping"; 2026-12-19). */
     ENUMERATION_MAPPING_SOURCE_TYPES("Only one type of source value (integer, string or an enum) is allowed for"
             + " enumeration mapping", Raised.COMPILING),
+    /** A property mapping whose first join is written with a join type: the property, the mapping (legend-engine's
+     *  HelperRelationalBuilder.validatePropertyMappings, HelperRelationalBuilder.java:1933 at the pin; legend-pure's
+     *  grammar reads no join type there; 2026-12-19, the engine's own compile tests). */
+    FIRST_JOIN_TYPED("Do not support specifying join type for the first join in the classMapping.", Raised.COMPILING),
+    /** An association mapping's line naming a property its association does not have: the property, the association
+     *  (legend-engine's HelperRelationalBuilder, HelperRelationalBuilder.java:1720 at the pin; legend-pure: "The
+     *  property 'x' is unknown in the Element"; 2026-12-19). */
+    MISSING_ASSOCIATION_PROPERTY("Can't find property '%1$s' in association '%2$s'", Raised.COMPILING),
+    /** A mapping line, of a set or inside an embedded mapping, naming a property its class neither declares nor
+     *  inherits: the property, then the class and its supertypes by name in legend-pure's resolution order, then Any
+     *  (legend-engine's HelperModelBuilder.getAppliedProperty, HelperModelBuilder.java:516 at the pin; 2026-12-19).
+     *  */
+    MISSING_PROPERTY_IN_HIERARCHY("Can't find property '%1$s' in [%2$s]", Raised.COMPILING),
     /** A class a mapping maps by several sets of which not exactly one is the root: the class, how many sets, how many
      *  roots (legend-engine's MappingCompilerExtension, MappingCompilerExtension.java:162 at the pin; legend-pure
      *  refuses it too, in nearly the same words; 2026-12-19: until then two sets and no root loaded). */
