@@ -210,6 +210,7 @@ public final class Compiler {
             NormalizedModel own = new NormalizedModel(List.copyOf(layer.model().elements().subList(0, layer.own())),
                     layer.model().imports(), layer.model().legacySurfaces());
             java.util.Set<String> names = new java.util.LinkedHashSet<>();
+            java.util.Set<String> functions = new java.util.LinkedHashSet<>();
             java.util.Set<String> classes = new java.util.LinkedHashSet<>();
             for (com.legend.model.PackageableElement el : parsed.elements()) {
                 if (el instanceof com.legend.model.ClassDefinition) {
@@ -221,9 +222,13 @@ public final class Compiler {
                 if (el instanceof com.legend.model.FunctionDefinition fd) {
                     names.add(com.legend.model.SignatureMangle.mangle(fd));
                 }
+                if (el instanceof com.legend.model.Function) {
+                    functions.add(el.qualifiedName());
+                }
             }
             return new Library(own, PureModelContext.layerOf(checked),
-                    com.legend.compiler.NameUniverse.indexed(java.util.Collections.unmodifiableSet(names)),
+                    com.legend.compiler.NameUniverse.indexed(java.util.Collections.unmodifiableSet(names),
+                            java.util.Collections.unmodifiableSet(functions)),
                     java.util.Collections.unmodifiableSet(layer.adopted()), java.util.Collections.unmodifiableSet(classes));
         });
     }
@@ -569,8 +574,19 @@ public final class Compiler {
             java.util.Set<String> out = new java.util.HashSet<>(
                     com.legend.builtin.SystemMetamodel.elementFqns());
             out.addAll(com.legend.builtin.Prelude.elementFqns());
+            // which of them are functions (NameUniverse.isFunction)
+            java.util.Set<String> functions = new java.util.HashSet<>();
+            for (List<com.legend.model.PackageableElement> layer : List.of(
+                    com.legend.builtin.SystemMetamodel.elements(), com.legend.builtin.Prelude.elements())) {
+                for (com.legend.model.PackageableElement el : layer) {
+                    if (el instanceof com.legend.model.Function) {
+                        functions.add(el.qualifiedName());
+                    }
+                }
+            }
             return com.legend.compiler.NameUniverse.indexed(
-                    java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>(out)));
+                    java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>(out)),
+                    java.util.Collections.unmodifiableSet(functions));
         }
     }
 
@@ -913,7 +929,7 @@ public final class Compiler {
             com.legend.model.ImportScope imports, ModelContext ctx) {
         return ((com.legend.protocol.spec.LambdaFunction) com.legend.compiler.NameResolver.resolveQueryIn(
                 new com.legend.protocol.spec.LambdaFunction(java.util.List.of(), statements), imports,
-                ctx.resolutionUniverse())).body();
+                com.legend.compiler.NameUniverse.of(ctx.resolutionUniverse(), ctx::isFunction))).body();
     }
 
     /** THE query front door: raw-space desugars (the relational

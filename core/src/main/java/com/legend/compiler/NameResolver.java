@@ -304,7 +304,8 @@ public final class NameResolver {
 
     private static final Set<String> PLATFORM_NAMES = platformNames();
 
-    private static final NameUniverse PLATFORM_FQNS = NameUniverse.indexed(PLATFORM_NAMES);
+    private static final NameUniverse PLATFORM_FQNS =
+            NameUniverse.indexed(PLATFORM_NAMES, computePlatformFunctionFqns());
 
     /** A FUNCTION's element name upstream IS its signature id
      * ({@code and_Boolean_1__Boolean_1__Boolean_1_}; legend-pure
@@ -393,13 +394,17 @@ public final class NameResolver {
      *  platform's layer shared). */
     private static NameUniverse knownFqns(List<PackageableElement> elements) {
         Set<String> known = new HashSet<>();
+        // which of the names are functions: a bare call's tiers match an element of any kind, and decide asks
+        Set<String> functions = new HashSet<>();
         for (PackageableElement el : elements) {
             known.add(el.qualifiedName());
             if (el instanceof com.legend.model.Function f) {
                 known.add(com.legend.model.SignatureMangle.mangle(f));
+                functions.add(el.qualifiedName());
             }
         }
-        return NameUniverse.union(NameUniverse.indexed(java.util.Collections.unmodifiableSet(known)), PLATFORM_FQNS);
+        return NameUniverse.union(NameUniverse.indexed(java.util.Collections.unmodifiableSet(known),
+                java.util.Collections.unmodifiableSet(functions)), PLATFORM_FQNS);
     }
 
     private static PackageableElement resolveElement(
@@ -597,16 +602,23 @@ public final class NameResolver {
      *  Typer unions their overloads (real pure's function matching collects across imports; signature picks). The
      *  platform prelude JOINS the union rather than being shadowed: real pure has no user/platform tiering for
      *  function matching — legend-pure's platform schema(db, name) coexists with core_relational's relation::
-     *  schema(rel) and the call's shape picks (the global corpus compile made both visible at once). THE RECORD
+     *  schema(rel) and the call's shape picks (the global corpus compile made both visible at once). One exception:
+     *  a name lite invented ({@code meta::legend::lite::}) does not join a FUNCTION the scope's tiers found, since
+     *  upstream has no such function to pool; beside a class, an enumeration, a store or a profile of that name,
+     *  which is no function, it joins as ever (docs/designs/2026-12-18-lite-names-yield.md). {@code known} is the
+     *  scope's universe, which says which of {@code matches} are functions. THE RECORD
      *  (L7 "resolve once", step 2; the ledger's PARK-5): for a bare call the tiers left bare, the platform's names
      *  at the call's arity are recorded, once ({@code ResolvedNames.referents} computed exactly this list at every
      *  read before); an ambiguous call's record already holds the platform's names through the merge; a bare name
      *  the tiers qualified to ONE function keeps that name. */
-    private static CallNames decide(String name, List<String> matches, boolean prelude, int arity) {
+    private static CallNames decide(String name, List<String> matches, boolean prelude, int arity,
+            NameUniverse known) {
         boolean captured = !(matches.size() == 1 && matches.get(0).equals(name));
         boolean bare = !name.contains("::");
         if (captured && prelude && bare) {
             List<String> merged = null;
+            // whether the scope's own tiers found a FUNCTION of the name: asked once, and only for a name lite has
+            Boolean scopesFunction = null;
             for (var tier : BareNames.catalogTiered(name)) {
                 if (tier.getValue().isEmpty()) {
                     continue;
@@ -614,6 +626,25 @@ public final class NameResolver {
                 // every native at a tier's FQN is named by it (the catalog files each native under its own name):
                 // the tier adds that one name
                 String nfq = tier.getKey().fqn();
+                // a name lite invented (meta::legend::lite::) never joins a function the caller's scope already sees:
+                // upstream has no such function, so there the call is the scope's own, and it is here too. Lite's is
+                // called by its full name from such a scope (docs/designs/2026-12-18-lite-names-yield.md). A match
+                // that is no function (a class of the name) takes no call, so lite's joins beside it
+                if (nfq.startsWith(Pure.Lite.PKG)) {
+                    if (scopesFunction == null) {
+                        scopesFunction = false;
+                        for (String m : matches) {
+                            // lite's own name among the matches (its package imported) is the call's, not a rival
+                            if (!m.startsWith(Pure.Lite.PKG) && known.isFunction(m)) {
+                                scopesFunction = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (scopesFunction) {
+                        continue;
+                    }
+                }
                 // the probe records what the tier ADDS: an FQN the resolver's own tiers (imports, own package,
                 // core group) already put on the node is theirs, not this one's
                 if (!matches.contains(nfq) && com.legend.builtin.DecisionProbe.INSTALLED != null) {
@@ -649,7 +680,8 @@ public final class NameResolver {
         if (hit != null) {
             return hit;
         }
-        CallNames made = decide(name, resolveCallCandidates(name, QUERY_SCOPE), true, arity);
+        CallNames made = decide(name, resolveCallCandidates(name, QUERY_SCOPE), true, arity,
+                QUERY_SCOPE.knownFqns());
         if (made.found()) {
             // a trivial answer (a full name, or a bare name nothing declares) is not kept: the table holds only
             // what the platform's tables say, and a long-lived process cannot grow it with spellings
@@ -1992,7 +2024,7 @@ public final class NameResolver {
                     yield again == af.parameters() ? af : af.withParameters(again);
                 }
                 CallNames named = decide(af.function(), resolveCallCandidates(af.function(), scope),
-                        scope.prelude(), af.parameters().size());
+                        scope.prelude(), af.parameters().size(), scope.knownFqns());
                 String fn = named.function();
                 List<String> candidates = named.referents();
                 refuseCompilersOwn(fn, candidates);
