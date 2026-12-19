@@ -146,9 +146,10 @@ so the generators write every committed file here too. Then every service's suit
   "legend-engine's verdict") passes 12 of them and the six mapping tests. The other seven, the six `GG_` trees and
   `VC_MapSumTrades`, fail there as `main`'s quarantine records (F24, F82).
 - **On H2** (CI: the nightly on `main` at `0b38cc9cc3` against this pull request's run at `de1ec7651d`): 5,607 pass and
-  468 fail before, 5,721 and 469 after. All 468 still fail. The one new failure is `TF_TapeEma`: lite's `ema` has no
-  H2 spelling, by design (`docs/designs/2026-12-11-ema.md`). `TF_TradeScalars` and `TF_PrintScalars` pass on H2. It
-  was a question for the user (below), ruled 2026-12-19: it lands failing on H2.
+  468 fail before, 5,721 and 469 after (5,722 and 468 as it landed: "As it landed", below). All 468 still fail. The one
+  new failure is `TF_TapeEma`: lite's `ema` has no H2 spelling, by design (`docs/designs/2026-12-11-ema.md`).
+  `TF_TradeScalars` and `TF_PrintScalars` pass on H2. It was a question for the user (below), ruled 2026-12-19: it lands
+  failing on H2.
 - `StressServiceSuitesTest.MIN_PASS` (5,614) is not moved by this package.
 
 ## legend-engine's verdict (2026-12-19)
@@ -219,14 +220,15 @@ engine's JVM again and again (other sessions held most of the machine's 14.3 GB)
 
 **Rule 3, done (2026-12-19).** The stress plan's rule 3 says a new service that fails on legend-engine is quarantined
 against a finding, or the oracle is fixed (`docs/STRESS_CORPUS_PLAN_2026_10_19.md`). The user, 2026-12-19: "3,4,5
-yes", to recording the seven failures as known legend-engine bugs and writing up the new `minBy`/`maxBy` bug with a
-reproduction.
+yes", one answer to a list of five, whose third item asked to record the seven failures as known legend-engine bugs
+and write up the new `minBy`/`maxBy` bug with a reproduction (its fourth and fifth were PR #362's).
 
 - All seven are in `ENGINE_QUARANTINE` (`scripts/corpus/quarantine.py`), each against its finding: four F77, one F80,
   one F6 and one F95.
 - `TF_TapeEma` is not among them. It is exempted, not quarantined: it calls lite's own `ema`, which legend-engine does
   not have, so it is not run there (`quarantine.LITE_ONLY`, naming the register row `ema-moving-average`) and reports
-  NOT RUN. Rule 3 says so since 2026-12-19 (PR #343's second review).
+  NOT RUN. Rule 3 says so since 2026-12-19, as PR #343's second review asked; the user has not ruled the exemption
+  as such, and it is before them (the landing plan's §6b).
 - F95 is new in `docs/UPSTREAM_FINDINGS.md`, minimized in `scripts/corpus/repro/minby-computed-argument/` and run on
   legend-engine at the pin: `MinByColumns` passes; `MinByEpoch`, `MaxByEpoch` and `MinByDoubledValue` error. F6, F77
   and F80 name their new services.

@@ -47,9 +47,10 @@ independent audit. The units, in landing order:
    native library, Python and the browser's client): `###Lakehouse` ingests and deployments, `###DataProduct`; an
    ingest's plans; a deployment's checks for a tab; live tables in the tab's DuckDB with the grids, charts and feeds
    that follow them; "Run on"; released versions; windowed reads as an optional capability no engine has yet.
-5. **The stress corpus,** alone, changing no product file: the desk's tables, joins, day and 26 trader services.
-   (As it landed, 2026-12-19: it changes `datacube/src/stress-markets.ts` and the released site's markets project, the
-   user's "7 yes accept"; the amendment under "The rulings it rests on".)
+5. **The stress corpus,** alone: the desk's tables, joins, day and 26 trader services. As it landed (2026-12-19), it
+   changes one shipped file, `datacube/src/stress-markets.ts`, and the released site's markets project, where the
+   signed text said "changing no product file": the user's "7 yes accept", the amendment under "The rulings it rests
+   on".
 6. **The market demo:** the trading desk as an example of DataCube's, its market simulated in the tab and landed in
    the tab's DuckDB by the model's own ingests and deployment.
 
