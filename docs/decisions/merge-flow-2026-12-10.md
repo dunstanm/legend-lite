@@ -174,3 +174,34 @@ drifting from its design, a test's answer moving, a new difference from upstream
 fixing". On 2026-12-18 the lakehouse (#341) took four rounds, the last two over records of the user's answers, and
 `ema` (#337) failed its second round on what the fix of its first round's finding left behind (lite's names yielding
 to a class as well as to a function, #352).
+
+## Amended (2026-12-19): a stacked PR is audited on its own commits
+
+**Signed off:** the user, 2026-12-19: "5 stacked yes", of the proposal to review stacked pull requests at the same
+time, each reviewer reading only its own commits.
+
+The proposal, as it was put to them: "Today a pull request built on another unmerged one can't be reviewed until the
+one below merges. So phase 2's five units go through review one after another. With this change, each unit's review
+reads only its own commits, and all run at once." Its downsides, as put: "it changes the review rules. A reviewer may
+miss a problem that only shows when two units combine, and if a lower unit changes, the units above need their merge
+re-reviewed."
+
+**A stacked PR.** A PR whose branch holds the commits of another open PR (the PR below it) is audited at once, on its
+own commits alone: the change is `git diff <base> <head>`, where `<base>` is `git merge-tree --write-tree <M> <L>`,
+`<M>` the last commit of `main` the PR merged and `<L>` the head of the PR below that it merged. The commits of the PR
+below are that PR's audit's, never this one's. The tier is still the highest of the PR's paths (section 4), and the
+record line is the same.
+
+**It lands after the PRs below it.** A stacked PR merges only once every PR below it has landed, and its merge of
+`main` after that is clean (the amendment of 2026-12-11); section 3's conditions are otherwise unchanged.
+
+**When a PR below changes after the audit** (its own fix round, a merge that resolved a conflict), the merge that brings
+the change into the stacked PR is re-audited, that merge alone (`git show --remerge-diff <merge>`), whether it merges
+the lower PR's branch or `main` after the lower PR landed. A PR below that lands as the stacked PR's audit read it
+changes nothing: the stacked PR's merge of `main` is then a clean merge like any other, and carries the audit forward.
+The gate cannot tell the two apart, so the second is on the author, as the auditor's model is.
+
+**Why.** On 2026-12-19 phase 2 of the Deephaven landing was five PRs, each built on the one before
+(`docs/designs/2026-12-18-deephaven-landing-phase-2.md`). Audited one after another, each waiting for the one below
+to land, the phase took five audit cycles end to end; read at once, each on its own commits, it takes one or two. The
+combined tree still runs every lane in each PR's CI.

@@ -2,8 +2,11 @@
 
 Every audit of a PR starts from this text. The author fills in its seven fields in `{...}`, and adds nothing else: no
 conclusion of its own, no reading of the diff, no "the tricky part is". The fields: `{number}` the PR; `{sha}` its head;
-`{change}` what to read (`git diff origin/main...{sha}` for a first audit; for a re-audit, the commits the gate judges,
-`git rev-list --reverse <audited>..{sha} --not origin/main` (a side branch's commits included, `main`'s own left out),
+`{change}` what to read (`git diff origin/main...{sha}` for a first audit; for a first audit of a PR stacked on
+another open PR, its own commits alone, `git diff <base> {sha}` with `<base>` git's merge of the commit of `main` and
+the head of the PR below that it merged (the merge flow, amended 2026-12-19); for a re-audit, the commits the gate
+judges, `git rev-list --reverse <audited>..{sha} --not origin/main` (a side branch's commits included, `main`'s own
+left out, and for a stacked PR the commits of the PR below left out too),
 less those that carry the last audit forward: each commit by `git show <commit>`, each merge of two parents by `git show
 --remerge-diff <merge>` (plain `git show` hides a merge's hunks that equal one parent), a merge of more by `git diff
 <merge>^1 <merge>`; a commit of Markdown outside the rules and a clean merge of `main` carry it (the merge flow, amended

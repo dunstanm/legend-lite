@@ -313,11 +313,13 @@ with the user's words: [the ruling](docs/decisions/dev-loop-and-landing-2026-12-
    later commits that touch only Markdown outside the rules (tier 0 by `tools/ci/tiers.py`: never `AGENTS.md`,
    `docs/decisions/`, `docs/designs/`, `docs/register/` or a file `AGENTS.md` links) or are clean merges of `main`
    (the gate checks this); anything else after it (code, a workflow, a build file, a merge that resolved a conflict)
-   is re-audited, that diff alone. **Before a third round, stop patching** (the user, 2026-12-18): a third round
+   is re-audited, that diff alone. **A PR stacked on another open PR** is audited at once, on its own commits alone,
+   and lands after the PRs below it; a change below it after its audit brings its merge of that change back to audit
+   (the user, 2026-12-19). **Before a third round, stop patching** (the user, 2026-12-18): a third round
    usually means the fixes were patches and the real problem is still there. Step back, think about the architecture
    and the design, find the root cause and fix that; the third round reads that fix, and it does not wait for the
-   user. An audit's record line is posted on the PR. In full: [the merge flow, amended 2026-12-11 and
-   2026-12-18](docs/decisions/merge-flow-2026-12-10.md).
+   user. An audit's record line is posted on the PR. In full: [the merge flow, amended 2026-12-11, 2026-12-18 and
+   2026-12-19](docs/decisions/merge-flow-2026-12-10.md).
 6. **Bring to the user,** unmerged, every test whose answer moves (what a program or query is expected to answer
    changes, or a test is deleted or skipped; not a red test turning green, a pin going down or a revert PR) and every
    new difference from legend-engine, with its register row.
