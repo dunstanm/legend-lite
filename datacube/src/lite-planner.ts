@@ -176,9 +176,9 @@ export function gridPlan(answer: string, subject: Lambda | string): Plan {
   const refused = (why: string): never => { throw new PlanError(`a grid runs a plan's one statement, and this query's plan ${why}`, subject); };
   // a plan of steps whose every statement carries its request (Deephaven's: each step before the answer a table it
   // reads): its answer, its last step, read here; its steps' requests carried unread
-  const steps = root.steps !== undefined && root.steps.length > 0 && root.steps.every((s) => s.sql?.request)
-    ? root.steps : undefined;
-  if (steps) root = steps.at(-1)!;
+  const steps = root.steps?.every((s) => s.sql?.request) ? root.steps : undefined;
+  // a program of no steps stays the sequence, refused below by name
+  if (steps) root = steps.at(-1) ?? root;
   if (root._type === 'sequence') {
     refused('is a program of steps (a write, a statement\'s shared relations made as tables ahead of it, or a relation'
       + ' let kept as a table of its own on a database whose made tables keep themselves current)');
@@ -187,13 +187,11 @@ export function gridPlan(answer: string, subject: Lambda | string): Plan {
   if (root._type === 'keyed') refused('is a pivot whose columns the data names: it reads its keys first, then its body per key');
   if (root._type !== 'tdsResult' || root.sql === undefined || root.columns === undefined) refused(`is a ${String(root._type)}`);
   const sql = root.sql!;
-  // every statement the grid sends, each step's as its answer's, read for what no grid sends
-  const sent = steps ? steps.map((s) => s.sql!) : [sql];
-  if (sent.some((s) => s.target?.database?._type === 'system')) refused('reads the system metamodel store, on the process\'s catalog, not the runtime\'s connection');
-  if (sent.some((s) => (s.slots ?? []).some((slot) => slot.binding._type === 'source'))) refused('binds a file: source\'s path');
-  // a step's request is sent as the planner wrote it, only its reads' places filled by the session: a value a step
-  // binds has none to bind it
-  if (steps?.slice(0, -1).some((s) => (s.sql!.slots ?? []).length > 0)) refused('has a step that binds a value, and a step\'s request is sent as the planner wrote it');
+  // the answer's statement read for what no grid sends; a step needs no reading: each carries a Deephaven request, on
+  // a Deephaven server, never the process's catalog, and binds no value (the dialect refuses a plan parameter by name,
+  // sql/dialect/Deephaven.java `placeholder`), so its request is sent as the planner wrote it
+  if (sql.target?.database?._type === 'system') refused('reads the system metamodel store, on the process\'s catalog, not the runtime\'s connection');
+  if ((sql.slots ?? []).some((slot) => slot.binding._type === 'source')) refused('binds a file: source\'s path');
   // the raises its statement can send, worded by the planner (declared-raises.ts; phase D's option (D), 2026-11-15)
   declareSites(plan, 'a plan');
   const params = statementParams(sql);

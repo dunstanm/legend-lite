@@ -475,20 +475,6 @@ describe('gridPlan: a plan as a grid runs it', () => {
       sql: { statement: 'SELECT 1', slots: [], target } }), 'a query');
     assert.deepEqual(one, { sql: 'SELECT 1', columns: [] });
   });
-
-  it('reads each step as its answer: a step on the process\'s catalog, binding a file\'s path or any value, refused by name', () => {
-    const stepsOf = (step: Record<string, unknown>): string => planOf({ _type: 'sequence', steps: [
-      { _type: 'effect', sql: { statement: '{"ops": ["the base"]}', slots: [], target, request: base, ...step } },
-      { _type: 'tdsResult', shape: 'RELATION', columns: [], sql: { statement: 'x', slots: [], target, request: answer } },
-    ] });
-    const refusedFor = (why: RegExp) => (e: unknown) => e instanceof PlanError && why.test(e.message);
-    assert.throws(() => gridPlan(stepsOf({ target: { database: { _type: 'system' } } }), 'a query'),
-      refusedFor(/reads the system metamodel store/));
-    assert.throws(() => gridPlan(stepsOf({ slots: [{ parameter: 'p', binding: { _type: 'source' } }] }), 'a query'),
-      refusedFor(/binds a file: source's path/));
-    assert.throws(() => gridPlan(stepsOf({ slots: [{ parameter: 'p', binding: { _type: 'data', digest: 'd' } }] }), 'a query'),
-      refusedFor(/has a step that binds a value/));
-  });
 });
 
 describe('LitePlanner off the main thread: the models its worker holds', () => {

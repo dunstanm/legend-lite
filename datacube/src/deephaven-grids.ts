@@ -15,9 +15,10 @@
 // writes (`letBased`), which the planner keeps on Deephaven as a statement of its own: made once on the server's
 // session, held while a plan that reads it runs, and read by every query, grid and chart over it (deephaven.ts
 // `keepAlive`) -- but a query the page lens rewrote (a page filter on a class grid), whose base is no longer the
-// grid's: it finds no base to read as a `let`, and is sent with its base in it, not kept (the let is written here, after
-// the lens, never by DataCube for every engine: the phase's design and its record); a grid not shown yet has its first view's base made the same way, once the sheet shown is drawn
-// (`warmAhead`). The line's bases' runner (server-base.ts), its model of declared bases and its "as written" are not
+// grid's: it finds no base to read as a `let`, and is sent with its base in it, not kept (the let is written here,
+// after the lens, never by DataCube for every engine: the phase's design and its record); a grid not shown yet has its
+// first view's base made the same way, once the sheet shown is drawn (`warmAhead`). The line's bases' runner
+// (server-base.ts), its model of declared bases and its "as written" are not
 // ported. The check on connect -- what a server must hold when a runtime connects, asked of the deployments that land
 // it there -- came with phase 4's third unit (docs/designs/2026-12-18-deephaven-landing-phase-4.md).
 
