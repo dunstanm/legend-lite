@@ -927,7 +927,11 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   union that names another store's set, a set that has the id of the one lite adds for a class a runtime binds
   through a JSON connection, and a line of a set naming a milestoned class's property by the name legend-pure
   generates for all its versions (`deskAllVersions`). Both lists:
-  `docs/records/normalizer-on-demand-2026-12-16/probes/engine-compile-tests/RESULTS.md`.
+  `docs/records/normalizer-on-demand-2026-12-16/probes/engine-compile-tests/RESULTS.md`. Since 2026-12-19 every
+  model legend-engine's own compile tests compile (25 test classes, not the mapping ones alone) is asked of lite on
+  each push beside legend-engine itself, and every model the two answer differently is a row of
+  `docs/compile-parity-ledger.tsv`: a defect to fix, none a ruling. Outside mappings the rows are mostly a
+  service's own tests and executions, which lite does not check yet, and functions it does not have yet.
 - **At lite's own doors (its API's `model/check`, the SDLC's compile) lite checks more:** legend-pure's structure
   rules (the first five of the list above, by the mapping's shape, naming the property or the join) and every
   relational set's types (the last three). A property is "mapped twice" by legend-pure's count: two lines of a
