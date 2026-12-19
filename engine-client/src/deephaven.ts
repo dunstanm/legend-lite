@@ -293,6 +293,8 @@ export class DeephavenSession {
         throw new DeephavenRefused(name, 13, 'the answer ended inside a frame');
       }
       const length = new DataView(bytes.buffer, bytes.byteOffset + at + 1, 4).getUint32(0);
+      // a frame whose message runs past the answer's end: refused, never read short
+      if (at + 5 + length > bytes.length) throw new DeephavenRefused(name, 13, 'the answer ended inside a frame');
       const frame = bytes.slice(at + 5, at + 5 + length);
       at += 5 + length;
       if (flag & 0x80) {
@@ -304,7 +306,17 @@ export class DeephavenSession {
       }
     }
     if (status === null) throw new DeephavenRefused(name, 13, 'the answer carried no status');
-    if (status !== '0') throw new DeephavenRefused(name, Number(status), decodeURIComponent(why));
+    if (status !== '0') {
+      let words: string;
+      try {
+        words = decodeURIComponent(why);
+      } catch {
+        // gRPC percent-encodes a status's message: one that is not is refused by name, as sent, never shown decoded
+        throw new DeephavenRefused(name, Number(status),
+          `its message is not percent-encoded, as gRPC sends one: ${why}`);
+      }
+      throw new DeephavenRefused(name, Number(status), words);
+    }
     return messages;
   }
 }

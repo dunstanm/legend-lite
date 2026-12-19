@@ -7,8 +7,9 @@
 // table held otherwise than its store declares is refused by name (DH16), and a batch whose answer lite cannot read
 // lets every export it made go; a result's rows are read by lite's own reader; a plan whose statement carries no
 // request is refused by name, its text never sent -- and an engine that sends text refuses, by name, a plan that
-// carries one. A capturing stand-in for the server (no Deephaven here: the real-server lanes read one), under Node's
-// run frame (frameKept): a send outside a run would be refused by the session's own send.
+// carries one; an answer that ends inside a frame, and a refusal whose message is not percent-encoded as gRPC sends
+// one, are refused by name. A capturing stand-in for the server (no Deephaven here: the real-server lanes read one),
+// under Node's run frame (frameKept): a send outside a run would be refused by the session's own send.
 
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
@@ -17,7 +18,7 @@ import { readFileSync } from 'node:fs';
 
 import { Field, Int32, Schema, Table, Utf8, tableToIPC } from 'apache-arrow';
 
-import { DeephavenMismatch, DeephavenSession } from '../src/deephaven.ts';
+import { DeephavenMismatch, DeephavenRefused, DeephavenSession } from '../src/deephaven.ts';
 import { filled, statementRequest, type StatementRequest } from '../src/deephaven-requests.ts';
 import { deephavenRows } from '../src/deephaven-rows.ts';
 import { DuckDbEngine, type ArrowishConnection } from '../src/duckdb.ts';
@@ -117,18 +118,20 @@ function made(id: number, header: Uint8Array): Uint8Array {
   return Uint8Array.from([...lengthDelimited(1, reference), 0x10, 0x01, ...lengthDelimited(4, header)]);
 }
 
-/** A gRPC-web answer: each message framed, then the status trailer. */
-function answer(messages: readonly Uint8Array[]): Response {
+/** A gRPC-web answer: each message framed, then the status trailer, its lines `status` (status 0, unless told
+ *  otherwise); `cut`, the trailer's frame declaring a byte more than the answer holds. */
+function answer(messages: readonly Uint8Array[],
+  told: { readonly status?: string; readonly cut?: boolean } = {}): Response {
   const parts: number[] = [];
   for (const m of messages) {
     const head = new Uint8Array(5);
     new DataView(head.buffer).setUint32(1, m.length);
     parts.push(...head, ...m);
   }
-  const trailer = new TextEncoder().encode('grpc-status: 0\r\n');
+  const trailer = new TextEncoder().encode(told.status ?? 'grpc-status: 0\r\n');
   const head = new Uint8Array(5);
   head[0] = 0x80;
-  new DataView(head.buffer).setUint32(1, trailer.length);
+  new DataView(head.buffer).setUint32(1, trailer.length + (told.cut === true ? 1 : 0));
   parts.push(...head, ...trailer);
   return new Response(Uint8Array.from(parts), { status: 200, headers: { authorization: 'Bearer t' } });
 }
@@ -348,6 +351,38 @@ describe('what a Deephaven session sends is the plan\'s', () => {
     assert.deepEqual(rows.columns[0], { name: 'x', values: [0, 1, 2] });
     kept.release();
     await session.close();
+  });
+
+  it('refuses, by name, an answer that ends inside a frame: never read short', async () => {
+    const { fetcher } = server(() => step);
+    // a read of rows answered with its last frame, the status's, declaring a byte more than the answer holds
+    const cut = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
+      (String(input).endsWith(DO_GET) ? answer(ROWS, { cut: true }) : fetcher(input, init))) as typeof fetch;
+    const session = await DeephavenSession.open({ url: 'https://dh', signIn: { type: 'psk', token: 'k' } },
+      { fetch: cut, refreshMs: 1e9 });
+    try {
+      const kept = await session.keepAlive({ request: carried });
+      await assert.rejects(session.rows(kept.exportId), (e: unknown) => e instanceof DeephavenRefused
+        && e.message === 'Deephaven refused DoGet (status 13): the answer ended inside a frame');
+      kept.release();
+    } finally {
+      await session.close();
+    }
+  });
+
+  it('refuses, by name, a refusal whose message is not percent-encoded, as gRPC sends one', async () => {
+    // the sign-in refused, its message as gRPC sends one (percent-encoded): its words, decoded
+    const refusing = (message: string) => (async (): Promise<Response> =>
+      answer([], { status: `grpc-status: 16\r\ngrpc-message: ${message}\r\n` })) as typeof fetch;
+    const signIn = { url: 'https://dh', signIn: { type: 'psk', token: 'k' } };
+    await assert.rejects(DeephavenSession.open(signIn, { fetch: refusing('no%20such%20key'), refreshMs: 1e9 }),
+      (e: unknown) => e instanceof DeephavenRefused && e.status === 16
+        && e.message === 'Deephaven refused GetConfigurationConstants (status 16): no such key');
+    // a percent sign with no two hex digits after it: refused by name, its status kept, its message as sent
+    const notEncoded = 'Deephaven refused GetConfigurationConstants (status 16): its message is not percent-encoded,'
+      + ' as gRPC sends one: no%2such key';
+    await assert.rejects(DeephavenSession.open(signIn, { fetch: refusing('no%2such key'), refreshMs: 1e9 }),
+      (e: unknown) => e instanceof DeephavenRefused && e.status === 16 && e.message === notEncoded);
   });
 
   it('an engine that sends text refuses, by name, a plan that carries a request, and sends nothing', async () => {
