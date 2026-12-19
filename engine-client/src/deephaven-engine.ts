@@ -15,10 +15,14 @@
 // On `main` from the landing's phase 3, its first unit (docs/designs/2026-12-18-deephaven-landing-phase-3.md), as
 // the Deephaven line (claude/deephaven-3-browser) has it but for the tables a server shares between its sessions (the
 // shared base: phase 5). The check of what a server holds when a runtime connects (`holds`, deephaven-held.ts) came
-// with phase 4's third unit (docs/designs/2026-12-18-deephaven-landing-phase-4.md).
+// with phase 4's third unit (docs/designs/2026-12-18-deephaven-landing-phase-4.md); a grid's base made once in the
+// session and read by every query over it -- a plan's steps, made first (deephaven.ts `keepAlive`), a grid not shown
+// warmed (`warm`), and the counts of each -- with phase 5's second unit
+// (docs/designs/2026-12-18-deephaven-landing-phase-5.md). No base is shared between sessions (that design's "What it
+// will not do").
 
 import type {
-  DeephavenServer, DeephavenSessionOptions, KeptResult,
+  DeephavenServer, DeephavenSessionOptions, KeptResult, SentPlan,
 } from './deephaven.ts';
 import { DeephavenSession } from './deephaven.ts';
 import { checkHeld, type HeldTable } from './deephaven-held.ts';
@@ -49,6 +53,11 @@ export interface DeephavenCounts {
   /** Tables the session made again after letting them go (deephaven.ts `remade`), and keeps alive now (`kept`). */
   readonly remade: number;
   readonly kept: number;
+  /** Tables the session made, each a statement sent (deephaven.ts `made`); of them, a plan's steps made ahead of its
+   *  answer -- a grid's base (`bases`) -- and the statements that read a table the session holds (`reads`). */
+  readonly made: number;
+  readonly bases: number;
+  readonly reads: number;
   /** Sessions signed in again (`reconnect`). */
   readonly reconnects: number;
 }
@@ -99,7 +108,11 @@ interface Counts {
   sent: number;
   fetched: number;
   live: number;
+  /** The sessions' own counts, of the sessions a reconnect let go of (the session's now added when they are read). */
   remade: number;
+  made: number;
+  bases: number;
+  reads: number;
   reconnects: number;
 }
 
@@ -125,7 +138,8 @@ export class DeephavenEngine implements QueryEngine {
   /** The whole results followed, by their text, each for the readers that read it. */
   readonly #whole = new Map<string, SharedFollowing>();
   readonly #readers = new Set<DeephavenReader>();
-  readonly #counts: Counts = { queries: 0, planned: 0, sent: 0, fetched: 0, live: 0, remade: 0, reconnects: 0 };
+  readonly #counts: Counts = { queries: 0, planned: 0, sent: 0, fetched: 0, live: 0, remade: 0, made: 0, bases: 0, reads: 0,
+    reconnects: 0 };
   readonly #core: EngineCore;
   /** The reader of a page of one grid: the engine's own `execute`, `follow` and `onLive`. */
   readonly #own: DeephavenReader;
@@ -172,9 +186,11 @@ export class DeephavenEngine implements QueryEngine {
   get counts(): DeephavenCounts {
     let windows = 0;
     for (const r of this.#readers) windows += r.windowsFollowed;
+    const session = this.#session;
     return {
-      ...this.#counts, following: this.#whole.size + windows, remade: this.#counts.remade + this.#session.remade,
-      kept: this.#session.kept,
+      ...this.#counts, following: this.#whole.size + windows, remade: this.#counts.remade + session.remade,
+      kept: session.kept, made: this.#counts.made + session.made, bases: this.#counts.bases + session.bases,
+      reads: this.#counts.reads + session.reads,
     };
   }
 
@@ -296,6 +312,15 @@ export class DeephavenEngine implements QueryEngine {
   }
 
   /**
+   * `plan`'s steps made on the server, its answer neither sent nor read (deephaven.ts `warm`): a grid not shown yet has
+   * its first view's base made ahead, so the view, once asked, reads what is made (the phase 5 design's approach
+   * point 5).
+   */
+  warm(plan: SentPlan): Promise<void> {
+    return this.#session.warm(plan);
+  }
+
+  /**
    * Each of `tables` read on the server once (deephaven-held.ts: what a runtime's server must hold when it connects,
    * docs/DEPLOYMENT_DESIGN_2026_11_14.md §9): each made and let go, its columns checked against its store (DH16); any
    * missing or held otherwise refuses the whole, naming each (`DeephavenNotHeld`).
@@ -340,6 +365,9 @@ export class DeephavenEngine implements QueryEngine {
     this.#live = null;
     live?.then((l) => l.close(), () => { /* it never opened */ });
     this.#counts.remade += old.remade;
+    this.#counts.made += old.made;
+    this.#counts.bases += old.bases;
+    this.#counts.reads += old.reads;
     this.#session = session;
     this.#counts.reconnects++;
     old.close().catch(() => { /* the server it was on is gone */ });

@@ -11,6 +11,8 @@ import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.Type;
+import com.legend.compiler.spec.typed.FreeVars;
+import com.legend.compiler.spec.typed.TypedHeldTable;
 import com.legend.compiler.spec.typed.TypedLet;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.database.Databases;
@@ -216,12 +218,11 @@ public final class PlanMaker {
      * one). A let nothing reads is dissolved, as on every database: no table is made that no statement reads.
      */
     static Set<Integer> keptLets(List<TypedSpec> body) {
-        Set<String> read = new HashSet<>(com.legend.compiler.spec.typed.FreeVars.ofBodyReadingTrees(
-                body.subList(body.size() - 1, body.size())));
-        Set<Integer> kept = new java.util.TreeSet<>();
+        Set<String> read = new HashSet<>(FreeVars.ofBodyReadingTrees(body.subList(body.size() - 1, body.size())));
+        Set<Integer> kept = new HashSet<>();
         for (int i = body.size() - 2; i >= 0; i--) {
             if (body.get(i) instanceof TypedLet let && read.remove(let.name())) {
-                read.addAll(com.legend.compiler.spec.typed.FreeVars.ofBodyReadingTrees(List.of(let.value())));
+                read.addAll(FreeVars.ofBodyReadingTrees(List.of(let.value())));
                 if (Type.isRelation(let.value().info().type())) {
                     kept.add(i);
                 }
@@ -241,8 +242,8 @@ public final class PlanMaker {
      * the lets before it, never from what reads it, so no column a reader prunes and no filter it pushes down reaches
      * it, and one value plans one statement, one identity, in every query that reads it. Each is a step sent for the
      * table it makes (an effect), and the let is bound, for the lets and the statement after it, to a read of the table
-     * the session holds under that statement's identity ({@link com.legend.compiler.spec.typed.TypedHeldTable}: the
-     * MIR's {@code SqlSource.Held}, which the answer's request reads by its {@code reads}).
+     * the session holds under that statement's identity ({@link TypedHeldTable}: the MIR's {@code SqlSource.Held},
+     * which the answer's request reads by its {@code reads}).
      */
     private static Kept kept(TypedQuery query, String runtime, List<SqlExpr.PlanParam> slots, Set<Feature> features,
             Set<Integer> places, boolean projectDatabase) {

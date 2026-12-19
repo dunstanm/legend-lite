@@ -905,21 +905,24 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                 throw new IllegalArgumentException("a request exports its result last, its last operation: "
                         + exports.size() + " exports of " + answers + " operations");
             }
-            java.util.Set<Integer> places = new java.util.HashSet<>();
+            // each place four bytes of its own, overlapping no other (PR #377's audit, 2026-12-19: until then only a
+            // place that started where another started was refused, and one that started inside another was taken)
+            java.util.NavigableSet<Integer> places = new java.util.TreeSet<>();
             java.util.Set<Integer> operations = new java.util.HashSet<>();
             for (Export e : exports) {
                 if (e.at() < 0 || e.at() + 4 > length || e.op() < 0 || e.op() >= answers) {
                     throw new IllegalArgumentException("a request's export is a place in its " + length
                             + " bytes and one of its " + answers + " operations: " + e.at() + ", " + e.op());
                 }
-                if (!places.add(e.at()) || !operations.add(e.op())) {
-                    throw new IllegalArgumentException("a request exports an operation once, at a place of its own");
+                if (!took(places, e.at()) || !operations.add(e.op())) {
+                    throw new IllegalArgumentException("a request exports an operation once, at a place of its own"
+                            + " (four bytes no other place overlaps): " + e.at() + ", " + e.op());
                 }
             }
             for (Read r : reads) {
-                if (r.at() < 0 || r.at() + 4 > length || !places.add(r.at())) {
+                if (r.at() < 0 || r.at() + 4 > length || !took(places, r.at())) {
                     throw new IllegalArgumentException("a request's read of a held table is a place of its own in its "
-                            + length + " bytes: " + r.at());
+                            + length + " bytes (four bytes no other place overlaps): " + r.at());
                 }
             }
             if (!identity.matches("[0-9a-f]{64}")) {
@@ -930,6 +933,12 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
         /** A request that reads no table its session holds. */
         public Request(String bytes, List<Export> exports, int answers, String identity) {
             this(bytes, exports, answers, identity, List.of());
+        }
+
+        /** The four bytes at {@code at} taken beside {@code places}, the places taken so far: false where they overlap
+         *  one of them (two places overlap where they start fewer than four bytes apart). */
+        private static boolean took(java.util.NavigableSet<Integer> places, int at) {
+            return places.subSet(at - 3, true, at + 3, true).isEmpty() && places.add(at);
         }
 
         /** One table a request exports: where the session's number goes, which operation it is, and the store's

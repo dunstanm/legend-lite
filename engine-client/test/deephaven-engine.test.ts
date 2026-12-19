@@ -2,22 +2,25 @@
 // plan's rows read from the server and typed by the plan; a view followed -- its result published by the plan's
 // declared request and opened by that name with Deephaven's JS library -- and then answered from its live rows, with
 // nothing sent; a change said to the grid that follows it, and to no other; a window followed by a viewport; a server
-// that forgot the session, or closed the live connection, said as the live side's end; and signing in again. A
-// capturing stand-in for the server (deephaven-stand-in.ts) and a stand-in for the library, which holds only what the
-// live reader names of it (deephaven-live.ts `DhModule`): no Deephaven and no copy of its library here -- the
-// real-server lanes read both.
+// that forgot the session, or closed the live connection, said as the live side's end; and signing in again. Since
+// phase 5's second unit (docs/designs/2026-12-18-deephaven-landing-phase-5.md): a plan of steps run whole, its base made
+// once for every grid over it and counted, and a grid not shown warmed. A capturing stand-in for the server
+// (deephaven-stand-in.ts) and a stand-in for the library, which holds only what the live reader names of it
+// (deephaven-live.ts `DhModule`): no Deephaven and no copy of its library here -- the real-server lanes read both.
 
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
 
-import { Int64, Table, Utf8, tableToIPC, vectorFromArray } from 'apache-arrow';
+import { Bool, Int64, Table, Utf8, tableToIPC, vectorFromArray } from 'apache-arrow';
 
 import { DeephavenEngine, type LiveEvent } from '../src/deephaven-engine.ts';
 import type { DhModule } from '../src/deephaven-live.ts';
 import { deephavenApi } from '../src/doors/deephaven-api.ts';
 import { QueryError } from '../src/engine.ts';
 import { pureType, type Plan } from '../src/relation-type.ts';
-import { BATCH, DO_GET, plannedRead, PUBLISH, publishOf, server, ticketOf, type PlannedRead } from './deephaven-stand-in.ts';
+import {
+  BATCH, DO_GET, plannedOverBase, plannedRead, PUBLISH, publishOf, server, ticketOf, type PlannedRead,
+} from './deephaven-stand-in.ts';
 import { unplanned } from './unplanned.ts';
 
 const SERVER = { url: 'https://dh', signIn: { type: 'psk', token: 'k' } };
@@ -66,6 +69,13 @@ function flightData(stream: Uint8Array): Uint8Array[] {
 const SERVED = flightData(tableToIPC(new Table({
   id: vectorFromArray([1n, 2n, 3n], new Int64()),
   desk: vectorFromArray(['FX', 'FX', 'FX'], new Utf8()),
+}), 'stream'));
+
+/** The rows a read of an answer over the base is answered with: its three columns, a long, a String and a Boolean. */
+const SERVED_OVER_BASE = flightData(tableToIPC(new Table({
+  id: vectorFromArray([1n, 2n], new Int64()),
+  desk: vectorFromArray(['FX', 'FX'], new Utf8()),
+  big: vectorFromArray([true, false], new Bool()),
 }), 'stream'));
 
 /** A listener of the library's: handed an event whose detail is its own to read (a subscription's its rows, a
@@ -239,13 +249,13 @@ describe('a Deephaven server as the tab\'s engine', () => {
       assert.equal(count(sent, DO_GET), 1);
       const answers = read.request.answers;
       assert.deepEqual(engine.counts, { queries: 1, planned: answers, sent: answers, fetched: 1, live: 0, following: 0,
-        remade: 0, kept: 1, reconnects: 0 });
+        remade: 0, kept: 1, made: 1, bases: 0, reads: 0, reconnects: 0 });
       // the same plan again, no view followed: its table is the session's (nothing made), its rows read again
       await engine.execute(plan, 2);
       assert.equal(count(sent, BATCH), 1);
       assert.equal(count(sent, DO_GET), 2);
       assert.deepEqual({ ...engine.counts }, { queries: 2, planned: 2 * answers, sent: answers, fetched: 2, live: 0,
-        following: 0, remade: 0, kept: 1, reconnects: 0 });
+        following: 0, remade: 0, kept: 1, made: 1, bases: 0, reads: 0, reconnects: 0 });
       // a Deephaven server runs plans: SQL text is refused by name, and nothing is sent
       const before = sent.length;
       await assert.rejects(engine.run('select 1'), (e: unknown) => e instanceof QueryError
@@ -320,6 +330,41 @@ describe('a Deephaven server as the tab\'s engine', () => {
       await engine.close();
     }
     assert.equal(lib.disconnected(), 1);
+  });
+
+  it('runs a plan of steps whole: a base made once for two grids, counted, and a grid not shown warmed', async () => {
+    const fx = await plannedOverBase('FX');
+    const eq = await plannedOverBase('EQ');
+    const typed = (q: typeof fx): Plan => ({ sql: unplanned(q.text),
+      columns: q.columns.map((c) => ({ name: c.name, type: pureType(c.type) })), request: q.carried, steps: q.steps });
+    // the batches answered in the order the engine sends them: the base, warmed; then each grid's answer
+    const order = [fx.base, fx.request, eq.request];
+    const { sent, fetcher } = server(() => order.shift()!, { rows: SERVED_OVER_BASE });
+    const lib = library();
+    const engine = await DeephavenEngine.open(SERVER, { fetch: fetcher, refreshMs: 1e9, live: lib.module });
+    try {
+      // a grid not shown yet: its first view's base made, its answer neither sent nor read
+      await engine.warm(typed(fx));
+      assert.equal(count(sent, BATCH), 1);
+      assert.equal(count(sent, DO_GET), 0);
+      // two grids over the base: each answer sent alone, reading the base the session holds
+      const [a, b] = [engine.reader(), engine.reader()];
+      assert.deepEqual((await a.execute(typed(fx), 1)).columns.map((c) => c.name), ['id', 'desk', 'big']);
+      await b.execute(typed(eq), 1);
+      assert.equal(count(sent, BATCH), 3);
+      assert.equal(count(sent, DO_GET), 2);
+      const c = engine.counts;
+      assert.deepEqual([c.made, c.bases, c.reads, c.remade, c.queries, c.fetched], [3, 1, 2, 0, 2, 2]);
+      // each query's operations its steps' and its answer's; those sent its answer's alone, the base made ahead
+      assert.equal(c.planned, 2 * fx.base.answers + fx.request.answers + eq.request.answers);
+      assert.equal(c.sent, fx.request.answers + eq.request.answers);
+      // signed in again: the old session's counts kept, the new one's added to them
+      await engine.reconnect();
+      const again = engine.counts;
+      assert.deepEqual([again.made, again.bases, again.reads, again.remade, again.kept], [3, 1, 2, 0, 0]);
+    } finally {
+      await engine.close();
+    }
   });
 
   it('follows each grid\'s own view, a result two grids read by one subscription', async () => {

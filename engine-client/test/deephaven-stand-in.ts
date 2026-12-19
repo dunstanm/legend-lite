@@ -1,8 +1,10 @@
 // A STAND-IN FOR A DEEPHAVEN SERVER, and a planned read to send it (2026-12-18, the landing's phase 3, unit 1: taken
 // out of deephaven-session.test.ts, which it was written in, for the engine's test beside it). A capturing fetch that
 // answers a batch as the server answers one, a read of rows with rows it is given, and every other call with nothing;
-// the query planned by lite's own planner, as lite's API v1 plans one; and the session's own messages, built from
-// Deephaven's definitions, not from the driver's code. No Deephaven here: the real-server lanes read one.
+// the query planned by lite's own planner, as lite's API v1 plans one -- and, since phase 5's second unit
+// (docs/designs/2026-12-18-deephaven-landing-phase-5.md), a query over a base written as a `let`, the base a step of
+// its own; and the session's own messages, built from Deephaven's definitions, not from the driver's code. No Deephaven
+// here: the real-server lanes read one.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -170,20 +172,60 @@ export interface PlannedRead {
   readonly columns: readonly Column[];
 }
 
-/** `MODEL`'s trades of one desk (FX, unless told another), their id and desk, planned as lite's API v1 plans a query
- *  (query/parse, then query/plan): its answer's one statement. */
-export async function plannedRead(desk = 'FX'): Promise<PlannedRead> {
+/** A plan's root as lite's API v1 answers it: a typed result's statement, or a sequence of steps before one. */
+interface PlannedRoot {
+  readonly _type: string;
+  readonly columns: { readonly name: string; readonly type: string }[];
+  readonly sql: { statement: string; request?: unknown; sites?: unknown; target: object };
+  readonly steps?: readonly PlannedRoot[];
+}
+
+/** `text`, a query over `MODEL`, planned as lite's API v1 plans one (query/parse, then query/plan): its plan's root. */
+async function plannedRoot(text: string): Promise<PlannedRoot> {
   const m = await loadPlannerModule() as unknown as {
     exports: { queryParseOrError(request: string): string; queryPlanOrError(request: string): string } };
-  const parsed = m.exports.queryParseOrError(JSON.stringify({
-    text: `#>{risk::Ref.trades}#->filter(x|$x.desk == '${desk}')->select(~[id, desk])` }));
+  const parsed = m.exports.queryParseOrError(JSON.stringify({ text }));
   assert.ok(parsed.startsWith('OK\n'), parsed);
   const query = (JSON.parse(parsed.slice(3)) as { query: unknown }).query;
   const a = m.exports.queryPlanOrError(JSON.stringify({ model: MODEL, query, runtime: 'risk::RT' }));
   assert.ok(a.startsWith('OK\n'), a);
-  const root = (JSON.parse(a.slice(3)) as { plan: { root: { _type: string;
-    columns: { readonly name: string; readonly type: string }[];
-    sql: { statement: string; request?: unknown; sites?: unknown; target: object } } } }).plan.root;
+  return (JSON.parse(a.slice(3)) as { plan: { root: PlannedRoot } }).plan.root;
+}
+
+/** The base the stand-in's grids read (a grid's base: its source and a calculated column), as DataCube writes it. */
+export const BASE = '#>{risk::Ref.trades}#->extend(~[big:x|$x.qty->toOne() > 10])';
+
+/** A plan of a query over a base written as a `let` (docs/designs/2026-12-18-deephaven-landing-phase-5.md): its
+ *  answer's statement, read after its steps -- the base, made first -- each request as the plan carries it (unread) and
+ *  as the session reads it. */
+export interface PlannedOverBase {
+  readonly text: string;
+  readonly carried: unknown;
+  readonly request: StatementRequest;
+  readonly steps: readonly unknown[];
+  readonly base: StatementRequest;
+  readonly columns: readonly Column[];
+}
+
+/** The base's trades of one desk (FX, unless told another), their id, desk and size, planned with the base written as
+ *  a `let` (`{| let base = <BASE>; $base->... }`, as DataCube writes a grid's query on Deephaven): the base a step of
+ *  its own, then the answer that reads it. `base`, another base, where told. */
+export async function plannedOverBase(desk = 'FX', base = BASE): Promise<PlannedOverBase> {
+  const root = await plannedRoot(`{| let base = ${base}; $base->filter(x|$x.desk == '${desk}')->select(~[id, desk, big]); }`);
+  assert.equal(root._type, 'sequence');
+  const [step, answer, ...more] = root.steps!;
+  assert.deepEqual(more, []);
+  assert.equal(step!._type, 'effect');
+  assert.equal(answer!._type, 'tdsResult');
+  return { text: answer!.sql.statement, carried: answer!.sql.request,
+    request: statementRequest(answer!.sql.request, "the plan's statement")!, steps: [step!.sql.request],
+    base: statementRequest(step!.sql.request, "the plan's step")!, columns: answer!.columns };
+}
+
+/** `MODEL`'s trades of one desk (FX, unless told another), their id and desk, planned as lite's API v1 plans a query
+ *  (query/parse, then query/plan): its answer's one statement. */
+export async function plannedRead(desk = 'FX'): Promise<PlannedRead> {
+  const root = await plannedRoot(`#>{risk::Ref.trades}#->filter(x|$x.desk == '${desk}')->select(~[id, desk])`);
   assert.equal(root._type, 'tdsResult');
   // the plan carries the statement's request and nothing of the session's own (the statement design's amendment)
   assert.equal('requests' in root.sql.target, false);

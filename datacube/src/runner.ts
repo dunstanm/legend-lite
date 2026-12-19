@@ -142,7 +142,7 @@ export function lensed(runner: QueryRunner, lens: QueryLens): QueryRunner {
 }
 
 /** Whether two parts of a query are the same, part for part (the order a reader wrote an object's keys in aside). */
-function sameSpec(a: unknown, b: unknown): boolean {
+export function sameSpec(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (a instanceof ExactNumber || b instanceof ExactNumber) {
     return a instanceof ExactNumber && b instanceof ExactNumber && a.text === b.text;
@@ -157,8 +157,9 @@ function sameSpec(a: unknown, b: unknown): boolean {
     && ka.every((k) => sameSpec((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
 }
 
-/** `node` with every part the same as `live` (sameSpec) read as `copy` instead. */
-function rebase<T>(node: T, live: ValueSpecification, copy: ValueSpecification): T {
+/** `node` with every part the same as `live` (sameSpec) read as `copy` instead: a snapped grid's copy (`rebased`), and a
+ *  grid's base on Deephaven read as the `let` its query writes it as (deephaven-grids.ts `letBased`). */
+export function rebase<T>(node: T, live: ValueSpecification, copy: ValueSpecification): T {
   const walk = (n: unknown): unknown => {
     if (sameSpec(n, live)) return copy;
     if (Array.isArray(n)) return n.map(walk);

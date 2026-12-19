@@ -9,6 +9,7 @@ import com.legend.executionplan.ExecutionPlan;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -17,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -205,5 +207,60 @@ class KeptBaseTest {
                     baseOf(planned(WIDER, shape.getValue()), shape.getKey() + ", one more calculated column"),
                     shape.getKey());
         }
+    }
+
+    /** A kept let read by another kept let is two steps, chained: the base made first, then the let over it, which
+     *  reads the base by its identity, then the answer, which reads the let over the base by its own. The base is the
+     *  table every query over it makes: planned alone, from its value (PR #377's audit's probe, 2026-12-19, pinned). */
+    @Test
+    void aKeptLetReadByAnotherKeptLetIsTwoStepsChained() {
+        ExecutionPlan plan = Compiler.query(CTX, "{| let base = " + BASE + "; let wide = $base->extend(~[mvk:x|$x.mv"
+                + " / 1000.0]); $wide->select(~[desk, mvk])->groupBy(~[desk], ~[mvk:x|$x.mvk:y|$y->sum()])"
+                + "->sort([~desk->ascending()])->limit(1001); }").executionPlan("risk::RT");
+        ExecutionPlan.Sequence steps = assertInstanceOf(ExecutionPlan.Sequence.class, plan.root());
+        assertEquals(3, steps.steps().size(), "the base, the let over it, then the answer");
+        ExecutionPlan.Request base = assertInstanceOf(ExecutionPlan.Effect.class, steps.steps().get(0)).sql().request();
+        ExecutionPlan.Request wide = assertInstanceOf(ExecutionPlan.Effect.class, steps.steps().get(1)).sql().request();
+        assertNotNull(base, "the base a Deephaven statement with its request");
+        assertNotNull(wide, "the let over the base a Deephaven statement with its request");
+        assertTrue(base.reads().isEmpty(), "the base reads no held table");
+        assertEquals(List.of(base.identity()), identities(wide),
+                "the let over the base reads the base, by its identity");
+        assertEquals(List.of(wide.identity()), identities(answerOf(plan, "the chain")),
+                "the answer reads the let over the base, by its identity, and never the base");
+        assertNotEquals(base.identity(), wide.identity(), "two tables, two identities");
+        assertEquals(baseOf(planned(BASE, SHAPES.get("the desks")), "the desks"), base.identity(),
+                "the base the table a query reading it alone makes");
+    }
+
+    /** A base read twice -- a self-join -- is made once and read twice: the answer's request holds two reads, at two
+     *  places, of one identity, the base's (PR #377's audit's probe, 2026-12-19, pinned). */
+    @Test
+    void aBaseReadTwiceIsMadeOnceAndReadTwice() {
+        ExecutionPlan plan = planned(BASE, "$base->select(~[id, desk])->join($base->select(~[qty, mv]),"
+                + " meta::pure::functions::relation::JoinKind.INNER, {a, b | $a.id == $b.qty})");
+        String base = baseOf(plan, "a self-join");
+        ExecutionPlan.Request answer = answerOf(plan, "a self-join");
+        assertEquals(List.of(base, base), identities(answer), "two reads of the one base");
+        assertNotEquals(answer.reads().get(0).at(), answer.reads().get(1).at(), "each read a place of its own");
+        assertEquals(baseOf(planned(BASE, SHAPES.get("the desks")), "the desks"), base,
+                "the base the table a query reading it once makes");
+    }
+
+    /** A query reading a kept base plans as steps, so it has no text plan: refused by name for its own reason, a
+     *  relation let kept as a table of its own, never a write or shared relations its query does not have (PR #377's
+     *  audit's should-fix 2, 2026-12-19). */
+    @Test
+    void aQueryReadingAKeptBaseIsNoTextPlanForItsOwnReason() {
+        var refused = assertThrows(com.legend.error.NotImplementedException.class, () -> Compiler.query(CTX,
+                "{| let base = " + BASE + "; " + SHAPES.get("the desks") + "; }").plan("risk::RT"));
+        assertTrue(refused.getMessage().contains("is a program of steps (a write, a statement's shared relations"
+                + " made as tables ahead of it, or a relation let kept as a table of its own on a database whose made"
+                + " tables keep themselves current): run the execution plan"), refused.getMessage());
+    }
+
+    /** The identities of the held tables {@code request} reads, in the order its places stand. */
+    private static List<String> identities(ExecutionPlan.Request request) {
+        return request.reads().stream().map(ExecutionPlan.Request.Read::identity).toList();
     }
 }

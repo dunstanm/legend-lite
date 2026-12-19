@@ -51,6 +51,12 @@ export interface Plan {
    *  `sentAsText`). No page opens such a session until the engine a connection chooses (phase 3), and until then the
    *  plan runner refuses, by name, a plan of another database's type than its session's (plan-runner.ts checkTarget). */
   readonly request?: unknown;
+  /** The requests of the statements its database makes before this one, in the plan's order: each a table the
+   *  statement reads, made ahead of it -- a grid's base, a relation `let` a Deephaven plan keeps as a step of its own
+   *  (PlanJson v64; docs/designs/2026-12-18-deephaven-landing-phase-5.md). CARRIED UNREAD, as `request` is: the session
+   *  that sends the plan reads them, makes each table it does not hold, and fills the statement's `reads` with the
+   *  numbers it holds them under (deephaven.ts `keepAlive`). Absent for a plan of one statement. */
+  readonly steps?: readonly unknown[];
 }
 
 /**
