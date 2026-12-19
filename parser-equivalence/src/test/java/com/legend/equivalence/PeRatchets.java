@@ -123,7 +123,13 @@ public final class PeRatchets {
                     + " src/test/java/com/legend/planner/DeploymentPlannerTest.java 2 -> 3 (its server's models: a"
                     + " Deephaven connection, §15, a Deployment to it and lite's own Files connection, §16);"
                     + " src/test/java/com/legend/planner/BoundaryRequestsAreClosedTest.java 0 -> 1 (the deephaven door's"
-                    + " model: a Deployment, lite's own Kafka connection, §16, and a Deephaven connection, §15)");
+                    + " model: a Deployment, lite's own Kafka connection, §16, and a Deephaven connection, §15)",
+            "own_corpus.rejected:src/test/java/com/legend/planner/KeptBaseTest.java 0 -> 1, a new test file (2026-12-19,"
+                    + " phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit: the kept base's guard, a"
+                    + " grid's base planned as a step of its own): its model, lite's own Deephaven connection with its"
+                    + " PreSharedKey, which legend-engine refuses (\"Unknown database type 'Deephaven'\"), kept on the"
+                    + " user's word (docs/OWN_CORPUS_DECISIONS.md §15 LITE-DESIGN-deephaven-backend), declared an"
+                    + " extension host (OwnDialectCensusTest); it has no other element");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {
