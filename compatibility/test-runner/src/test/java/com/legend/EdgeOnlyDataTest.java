@@ -140,8 +140,9 @@ class EdgeOnlyDataTest {
                     "RULED (2026-12-18, the statement design as amended; the user, 2026-12-18, the request cut from 21 pieces to the statement's own 11 with the tab its one reader, \"Yes write the amendment and then implement it\"): a Deephaven request, read by the tab's session; no Java session yet"),
             Map.entry("component com.legend.executionplan.ExecutionPlan$Request#exports: by none",
                     "RULED (2026-12-18, the statement design as amended; the user, 2026-12-18, the request cut from 21 pieces to the statement's own 11 with the tab its one reader, \"Yes write the amendment and then implement it\"): a Deephaven request, read by the tab's session; no Java session yet"),
-            Map.entry("component com.legend.executionplan.ExecutionPlan$Request#identity: by none",
-                    "RULED (2026-12-18, the statement design as amended; the user, 2026-12-18, the request cut from 21 pieces to the statement's own 11 with the tab its one reader, \"Yes write the amendment and then implement it\"): a Deephaven request, read by the tab's session; no Java session yet"),
+            // (Request#identity's row left 2026-12-19, phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first
+            // unit: the planner reads a kept relation let's statement's identity, the name its readers read that table
+            // by -- PlanMaker.kept, a product use)
             Map.entry("component com.legend.executionplan.ExecutionPlan$Request$Declared#columns: by none",
                     "RULED (2026-12-18, the statement design as amended; the user, 2026-12-18, the request cut from 21 pieces to the statement's own 11 with the tab its one reader, \"Yes write the amendment and then implement it\"): a Deephaven request, read by the tab's session; no Java session yet"),
             Map.entry("component com.legend.executionplan.ExecutionPlan$Request$Declared#table: by none",
@@ -156,6 +157,17 @@ class EdgeOnlyDataTest {
                     "RULED (2026-12-18, the statement design as amended; the user, 2026-12-18, the request cut from 21 pieces to the statement's own 11 with the tab its one reader, \"Yes write the amendment and then implement it\"): a Deephaven request, read by the tab's session; no Java session yet"),
             Map.entry("component com.legend.executionplan.ExecutionPlan$Request$Export#declared: by none",
                     "RULED (2026-12-18, the statement design as amended; the user, 2026-12-18, the request cut from 21 pieces to the statement's own 11 with the tab its one reader, \"Yes write the amendment and then implement it\"): a Deephaven request, read by the tab's session; no Java session yet"),
+            // A REQUEST'S READS OF A TABLE ITS SESSION HOLDS
+            // (2026-12-19, phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit: plan JSON v64's one new
+            // piece of plan data, docs/designs/2026-12-18-deephaven-landing-phase-5.md): each place in a Deephaven
+            // request's bytes where a session writes the number it holds a kept relation let's table under, and that
+            // table's identity. Their one reader is the tab's session, from the phase's unit 2; Java has no Deephaven
+            // session, as for the request's other pieces above. (Each read's place is read by the request's own check,
+            // that every place stands inside its bytes and apart: a product use, so no row.)
+            Map.entry("component com.legend.executionplan.ExecutionPlan$Request#reads: by none",
+                    "RULED (2026-12-19, phase 5 of the Deephaven landing, its first unit; the user, 2026-12-19, its one new piece of plan data put to them, \"5 yes for reads\"): a Deephaven request's reads of a table its session holds, read by the tab's session from the phase's unit 2; no Java session yet"),
+            Map.entry("component com.legend.executionplan.ExecutionPlan$Request$Read#identity: by none",
+                    "RULED (2026-12-19, phase 5 of the Deephaven landing, its first unit; the user, 2026-12-19, its one new piece of plan data put to them, \"5 yes for reads\"): a Deephaven request's reads of a table its session holds, read by the tab's session from the phase's unit 2; no Java session yet"),
             // the user's pending proposal A
             Map.entry("component com.legend.executionplan.ExecutionPlan$Sql#tree: by none",
                     "RULED_PENDING (2026-11-18): the user's proposal A -- drop the unread MIR tree from run plans (G11)"),

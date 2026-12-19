@@ -884,28 +884,45 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
      *                 moves nothing), the operation it is ({@code op}), and, for a read of a store's table, that table as
      *                 its store declares it ({@code declared}: what a session checks the server's answer against)
      * @param answers  how many answers the server gives for it: one an operation
-     * @param identity SHA-256 of the bytes with every place zeroed: the name a session holds the made table by, the
-     *                 same for the same operations whatever numbers a session wrote
+     * @param identity SHA-256 of the bytes with every place zeroed, followed by the identities of the tables it reads
+     *                 ({@code reads}, in order): the name a session holds the made table by, the same for the same
+     *                 operations over the same tables whatever numbers a session wrote
+     * @param reads    each read of a table its session holds, made by an earlier step of the plan (a kept relation let:
+     *                 docs/designs/2026-12-18-deephaven-landing-phase-5.md, its one new piece of plan data, the user,
+     *                 2026-12-19: "5 yes for reads"), in the order its places stand in the bytes: the place the
+     *                 session writes the number it holds that table under ({@code at}: four bytes, little-endian, as an
+     *                 export's), and the identity of the statement that made it ({@code identity}: its request's).
+     *                 Empty where it reads none
      */
-    public record Request(String bytes, List<Export> exports, int answers, String identity) {
+    public record Request(String bytes, List<Export> exports, int answers, String identity, List<Read> reads) {
         public Request {
             Objects.requireNonNull(bytes, "bytes");
             exports = List.copyOf(exports);
             Objects.requireNonNull(identity, "identity");
+            reads = List.copyOf(reads);
             int length = java.util.Base64.getDecoder().decode(bytes).length;
             if (exports.isEmpty() || answers < 1 || exports.get(exports.size() - 1).op() != answers - 1) {
                 throw new IllegalArgumentException("a request exports its result last, its last operation: "
                         + exports.size() + " exports of " + answers + " operations");
             }
-            java.util.Set<Integer> places = new java.util.HashSet<>();
+            // each place four bytes of its own, overlapping no other (PR #377's audit, 2026-12-19: until then only a
+            // place that started where another started was refused, and one that started inside another was taken)
+            java.util.NavigableSet<Integer> places = new java.util.TreeSet<>();
             java.util.Set<Integer> operations = new java.util.HashSet<>();
             for (Export e : exports) {
                 if (e.at() < 0 || e.at() + 4 > length || e.op() < 0 || e.op() >= answers) {
                     throw new IllegalArgumentException("a request's export is a place in its " + length
                             + " bytes and one of its " + answers + " operations: " + e.at() + ", " + e.op());
                 }
-                if (!places.add(e.at()) || !operations.add(e.op())) {
-                    throw new IllegalArgumentException("a request exports an operation once, at a place of its own");
+                if (!took(places, e.at()) || !operations.add(e.op())) {
+                    throw new IllegalArgumentException("a request exports an operation once, at a place of its own"
+                            + " (four bytes no other place overlaps): " + e.at() + ", " + e.op());
+                }
+            }
+            for (Read r : reads) {
+                if (r.at() < 0 || r.at() + 4 > length || !took(places, r.at())) {
+                    throw new IllegalArgumentException("a request's read of a held table is a place of its own in its "
+                            + length + " bytes (four bytes no other place overlaps): " + r.at());
                 }
             }
             if (!identity.matches("[0-9a-f]{64}")) {
@@ -913,9 +930,31 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
             }
         }
 
+        /** A request that reads no table its session holds. */
+        public Request(String bytes, List<Export> exports, int answers, String identity) {
+            this(bytes, exports, answers, identity, List.of());
+        }
+
+        /** The four bytes at {@code at} taken beside {@code places}, the places taken so far: false where they overlap
+         *  one of them (two places overlap where they start fewer than four bytes apart). */
+        private static boolean took(java.util.NavigableSet<Integer> places, int at) {
+            return places.subSet(at - 3, true, at + 3, true).isEmpty() && places.add(at);
+        }
+
         /** One table a request exports: where the session's number goes, which operation it is, and the store's
          *  table it reads, where it reads one. */
         public record Export(int at, int op, @com.legend.base.Nullable Declared declared) {
+        }
+
+        /** One read of a table the request's session holds: where the session writes the number it holds the table
+         *  under, and the identity of the statement that made it, an earlier step of the plan. */
+        public record Read(int at, String identity) {
+            public Read {
+                Objects.requireNonNull(identity, "identity");
+                if (!identity.matches("[0-9a-f]{64}")) {
+                    throw new IllegalArgumentException("a held table's identity is a SHA-256 in hex: " + identity);
+                }
+            }
         }
 
         /** A store's table as its store declares it, read by an operation: its name on the server and its columns. */

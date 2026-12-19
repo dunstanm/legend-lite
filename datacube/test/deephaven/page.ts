@@ -15,6 +15,7 @@
 // risk demo or the desk's loader, which are the landing's phase 4.
 
 import { DeephavenSession, type DeephavenServer } from '../../../engine-client/src/deephaven.ts';
+import type { DeephavenCounts } from '../../../engine-client/src/deephaven-engine.ts';
 import { LiveClient, type Followed, type FollowedRows } from '../../../engine-client/src/deephaven-live.ts';
 import { deephavenApi } from '../../../engine-client/src/doors/deephaven-api.ts';
 import { openDeephaven } from '../../../engine-client/src/doors/deephaven.ts';
@@ -25,9 +26,16 @@ import { openServerLog } from '../../demo/deephaven/server-log.ts';
 // @ts-ignore the module's runtime, served beside the page from //wasm:planner
 import { load } from './wasm-gc-module-runtime.js';
 import { unplanned } from '../../../engine-client/test/unplanned.ts';
-import { LitePlanner } from '../../src/lite-planner.ts';
+import { CubeApp } from '../../src/app.ts';
+import type { GridRows, LiveGrid } from '../../src/app/services.ts';
+import type { GridCommand } from '../../src/grid-commands.ts';
+import { LitePlanner, gridPlan } from '../../src/lite-planner.ts';
+import { filteredByClass } from '../../src/page-filters.ts';
+import { sourceWithDerived } from '../../src/query.ts';
+import { letBased } from '../../src/runner.ts';
+import type { Lambda } from '../../../pure-protocol/src/index.ts';
 import { RuntimeEngines } from '../../src/runtime-engines.ts';
-import type { CubeSnapshot } from '../../src/snapshot.ts';
+import type { ColumnSpec, CubeSnapshot, DerivedColumn } from '../../src/snapshot.ts';
 
 /** The part of Deephaven's JS library the seeding uses: a console session of the test server's. */
 interface SeedingClient {
@@ -65,6 +73,26 @@ Database risk::Ref
   Table books (bid INTEGER PRIMARY KEY, lim DECIMAL(18,2), used DECIMAL(18,2) NOT NULL)
   Table quotes (qid INTEGER PRIMARY KEY, qsym VARCHAR(8), qtm TIMESTAMP NOT NULL, bid DOUBLE)
 )
+###Pure
+Class risk::Trade
+{
+  id: Integer[1];
+  region: String[0..1];
+  desk: String[0..1];
+  notional: Float[0..1];
+}
+###Mapping
+Mapping risk::M
+(
+  risk::Trade: Relational
+  {
+    ~mainTable [risk::Ref]trades
+    id: [risk::Ref]trades.id,
+    region: [risk::Ref]trades.region,
+    desk: [risk::Ref]trades.desk,
+    notional: [risk::Ref]trades.notional
+  }
+)
 ###Connection
 RelationalDatabaseConnection risk::Conn
 {
@@ -76,7 +104,7 @@ RelationalDatabaseConnection risk::Conn
 ###Runtime
 Runtime risk::RT
 {
-  mappings: [];
+  mappings: [risk::M];
   connections: [ risk::Ref: [ c: risk::Conn ] ];
 }`;
 
@@ -456,6 +484,29 @@ const byRow = (rows: FollowedRows): unknown[][] =>
 const plain = (v: unknown): unknown => (v !== null && typeof v === 'object' && 'asNumber' in v
   ? (v as { asNumber(): number }).asNumber() : v);
 
+/** The counts of a grid's server, as the grids' harness hands them (deephaven-grids.ts `__deephavenGrids`). */
+type GridCounts = DeephavenCounts;
+
+/** A grid's source, its query's text: its snapshot's source, its columns typed by the planner, no calculated column and
+ *  no grouping (epoch aside). */
+async function sourceOf(lite: LitePlanner, text: string): Promise<Omit<CubeSnapshot, 'epoch'>> {
+  const parsed = await lite.parse(`|${text}`);
+  const query = parsed.body[0];
+  if (query === undefined) throw new Error(`the source ${text} parsed to no expression`);
+  // its columns as a grid shows them: a dimension each, but an id counted and a notional summed
+  const columns: ColumnSpec[] = (await lite.relationType(parsed)).map((c) => (c.name === 'id' ? { name: c.name, type: c.type, aggregate: 'count' }
+    : c.name === 'notional' ? { name: c.name, type: c.type, aggregate: 'sum' } : { name: c.name, type: c.type, kind: 'dimension' }));
+  return { source: { query }, columns, derived: [], rows: [], pivotOn: [], sorts: [] };
+}
+
+/** A grid of DataCube's app over `live` (services.ts LiveGrid), its views followed, as the app's page makes one
+ *  (app/datacube-app.ts): in a box of its own on the page. */
+function cubeOn(live: LiveGrid, snapshot: CubeSnapshot): CubeApp {
+  const box = document.body.appendChild(document.createElement('div'));
+  box.style.cssText = 'position: relative; width: 1000px; height: 400px;';
+  return new CubeApp(box, snapshot, { runner: live.runner, onView: (view) => live.rows.viewed(view.snapshot.epoch) });
+}
+
 async function check(name: string, run: () => Promise<string | null>): Promise<void> {
   try {
     const wrong = await run();
@@ -477,13 +528,14 @@ try {
     queryParseOrError(request: string): string;
     queryPlanOrError(request: string): string;
   };
+  /** The module's answer, or its refusal thrown. */
+  const ok = (answer: string): string => {
+    if (!answer.startsWith('OK\n')) throw new Error(`the planner refused it: ${answer.replace(/\n/g, ' | ')}`);
+    return answer.slice(3);
+  };
   /** A query's text planned by the module, as lite's API v1 plans one (query/parse, then query/plan): its answer's
    *  statement and columns, as DataCube's planner reads a grid's plan (lite-planner.ts readPlan); a refusal thrown. */
   const planText = (model: string, text: string, runtime: string): { sql: string; columns: Plan['columns']; request?: Plan['request'] } => {
-    const ok = (answer: string): string => {
-      if (!answer.startsWith('OK\n')) throw new Error(`the planner refused it: ${answer.replace(/\n/g, ' | ')}`);
-      return answer.slice(3);
-    };
     const query = (JSON.parse(ok(exports.queryParseOrError(JSON.stringify({ text })))) as { query: unknown }).query;
     const root = (JSON.parse(ok(exports.queryPlanOrError(JSON.stringify({ model, query, runtime })))) as {
       plan: { root?: { _type?: string; sql?: { statement: string; request?: unknown };
@@ -510,6 +562,12 @@ try {
   const planned = (query: string): Plan => {
     const body = planText(model, query, 'risk::RT');
     return { sql: unplanned(body.sql), columns: body.columns, ...(body.request !== undefined ? { request: body.request } : {}) };
+  };
+  /** A query's plan as a grid reads it (lite-planner.ts `gridPlan`): a plan of steps too -- a relation `let` kept as a
+   *  statement of its own before the answer that reads it (phase 5) -- its steps' requests carried for the session. */
+  const plannedWhole = (text: string): Plan => {
+    const query = (JSON.parse(ok(exports.queryParseOrError(JSON.stringify({ text })))) as { query: unknown }).query;
+    return gridPlan(ok(exports.queryPlanOrError(JSON.stringify({ model, query, runtime: 'risk::RT' }))), text);
   };
   const live = await LiveClient.open(server, (why) => { verdict.setupError ??= `the live reader ended: ${why}`; },
     deephavenApi(server.url));
@@ -727,13 +785,18 @@ try {
     const lite = new LitePlanner({ model, runtime: 'risk::RT', assetBaseUrl: './', cache: false });
     const engines = new RuntimeEngines({
       module: lite, vault: { 'deephaven.psk': config.psk }, served: new Map(),
-      deephaven: () => import('../../src/deephaven-grids.ts'),
+      deephaven: () => import('../../src/deephaven-grids.ts'), baseOf: sourceWithDerived,
     });
     const routed = (await engines.read(await lite.modelElements(model)))(model, 'risk::RT');
     // the grids' code hangs its harness's counts beside this page's verdict (deephaven-grids.ts, for the app's harness)
-    const harness = (window as unknown as { __deephavenGrids: { counts(): Promise<{ fetched: number; live: number; following: number }> } }).__deephavenGrids;
+    const harness = (window as unknown as { __deephavenGrids: { counts(): Promise<GridCounts> } }).__deephavenGrids;
     if (routed?.runner === undefined || routed.live === undefined) return 'the runtime was not routed to its server';
-    const at = (epoch: number): CubeSnapshot => ({ epoch }) as CubeSnapshot;
+    // the grid's snapshot: its source the trades, at the view's epoch; each query sent as the grid's cube sends it, its
+    // base a `let` (since phase 5's second unit, for every engine: cube.ts, runner.ts `letBased`), the base kept on the
+    // server as a step
+    const trades = await sourceOf(lite, T);
+    const at = (epoch: number): CubeSnapshot => ({ ...trades, epoch });
+    const based = (q: Lambda): Lambda => letBased(q, sourceWithDerived(at(0)).node);
     const grid = routed.live();
     try {
       // told each change of what it follows, as the app's grid is (the app runs the grid again at each: CubeApp.tick)
@@ -742,10 +805,12 @@ try {
       grid.rows.onChange({ tick: () => { ticks++; return undefined; }, refresh: () => { refreshed++; } });
       const k = KNOWN[0]!;
       const query = await lite.parse(`|${k.query}`);
-      const fetched = rowsOf((await grid.runner.run(query, at(1))).rows);
+      const fetched = rowsOf((await grid.runner.run(based(query), at(1))).rows);
       if (JSON.stringify(fetched) !== JSON.stringify(k.rows)) return `fetched ${JSON.stringify(fetched)}`;
       const first = await harness.counts();
       if (first.fetched !== 1 || first.live !== 0) return `counts after the first read ${JSON.stringify(first)}`;
+      // its base, the trades, made on the server as a step of its own, and read by the answer (phase 5's second unit)
+      if (first.bases !== 1 || first.reads !== 1) return `the base after the first read: ${JSON.stringify(first)}`;
       // its view landed: what it read is followed from now (asked of the reader, never awaited by the app). The grid
       // is told when the followed rows are in the page, as it is told every change after: a read from then on is
       // answered from them, nothing fetched
@@ -754,13 +819,13 @@ try {
         if (Date.now() > until) return `not told its followed rows in 10 s: counts ${JSON.stringify(await harness.counts())}`;
         await new Promise((r) => setTimeout(r, 20));
       }
-      const followed = rowsOf((await grid.runner.run(query, at(2))).rows);
+      const followed = rowsOf((await grid.runner.run(based(query), at(2))).rows);
       if (JSON.stringify(followed) !== JSON.stringify(k.rows)) return `followed ${JSON.stringify(followed)}`;
       const second = await harness.counts();
       if (second.fetched !== 1 || second.live !== 1 || second.following !== 1) return `counts after the followed read ${JSON.stringify(second)}`;
       // a window of the same grid's rows, by its runner (a flat grid's viewport)
       const flat = await lite.parse(`|${T}->select(~[id, region])->sort(~id->ascending())`);
-      const window = await grid.runner.window?.(flat, at(2), { offset: 4, count: 2 });
+      const window = await grid.runner.window?.(based(flat), at(2), { offset: 4, count: 2 });
       const windowed = window === undefined ? 'no window' : [window.total, window.offset, rowsOf(window.rows).map((r) => r[0])];
       if (JSON.stringify(windowed) !== JSON.stringify([6, 4, [5, 6]])) return `a window answered ${JSON.stringify(windowed)}`;
       // a ticking result: the grid is told each change
@@ -774,6 +839,179 @@ try {
     } finally {
       grid.rows.close();
       lite.dispose();
+    }
+  });
+  // PHASE 5'S GATE, ITS SERVER HALF (docs/designs/2026-12-18-deephaven-landing-phase-5.md, "The gate", second bullet;
+  // phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its second unit, 2026-12-19): grids of DataCube's app on the
+  // server, each query's base -- its source and calculated columns -- a `let` the planner keeps on Deephaven as a step
+  // of its own (DataCube writes it for every engine: cube.ts, runner.ts `letBased`). Two grids over one base: the base made once and read by every query of
+  // both, none inlining it (the session's counts: bases made, reads, tables made again); the gestures timed against
+  // their budgets, a regroup and a filter within 250 ms, closing a group within 150 ms with nothing sent
+  /** DataCube's routing of a grid on the test's runtime, as the check above makes it: its rows and its server's counts. */
+  const routing = async (lite: LitePlanner): Promise<{ rows: GridRows; counts: () => Promise<GridCounts> }> => {
+    const engines = new RuntimeEngines({
+      module: lite, vault: { 'deephaven.psk': config.psk }, served: new Map(),
+      deephaven: () => import('../../src/deephaven-grids.ts'), baseOf: sourceWithDerived,
+    });
+    const rows = (await engines.read(await lite.modelElements(model)))(model, 'risk::RT');
+    if (rows?.runner === undefined || rows.live === undefined) throw new Error('the runtime was not routed to its server');
+    // this routing's grids' harness, as it hangs it now (each routing's grids hang their own)
+    const harness = (window as unknown as { __deephavenGrids: { counts(): Promise<GridCounts> } }).__deephavenGrids;
+    return { rows, counts: () => harness.counts() };
+  };
+  /** The trades as a class's rows (risk::M): a class grid's source, the page's filter on its class. */
+  const CLASS = 'risk::Trade.all()->project(~[id: x|$x.id, region: x|$x.region, desk: x|$x.desk, notional: x|$x.notional])';
+  /** The book with its instruments: the grids' source, whose join the base makes once. */
+  const BOOK = `${T}->join(#>{risk::Ref.instrument}#, meta::pure::functions::relation::JoinKind.LEFT, {a, b | $a.instrument == $b.iid})`;
+  /** A calculated column of the row, as the column editor adds one: the person's expression, parsed. */
+  const calculated = async (lite: LitePlanner, name: string, text: string): Promise<DerivedColumn> =>
+    ({ name, lambda: await lite.parse(text), kind: 'measure', aggregate: 'sum' });
+  /** Each gesture's time to its view and what it sent, measured by the two grids' check (null: not measured). */
+  const gestures: Record<'closed' | 'regroup' | 'filter', { ms: number; sent: number } | null> = { closed: null, regroup: null, filter: null };
+  // the two grids, opened and the first taken through the gestures; the server's counts at the end, or what failed
+  const together = await (async (): Promise<GridCounts> => {
+    const lite = new LitePlanner({ model, runtime: 'risk::RT', assetBaseUrl: './', cache: false });
+    const { rows, counts } = await routing(lite);
+    const book = { ...await sourceOf(lite, BOOK), derived: [await calculated(lite, 'tenx', 'x|$x.id * 10')] };
+    const grids = [rows.live!(), rows.live!()];
+    const apps: CubeApp[] = [];
+    try {
+      // the first grid by desk and sector, the second by region: one source, one calculated column, so one base
+      const [a, b] = [cubeOn(grids[0]!, { ...book, rows: ['desk', 'sector'], epoch: 1 }),
+        cubeOn(grids[1]!, { ...book, rows: ['region'], epoch: 1 })];
+      apps.push(a, b);
+      await Promise.all([a.open(), b.open()]);
+      // a gesture of the first grid, as the screen's chevrons, zones and filter editor make it (grid-commands.ts): its
+      // time to the view, and the operations it sent to the server
+      const gesture = async (what: string, commands: readonly GridCommand[]): Promise<{ ms: number; sent: number }> => {
+        const before = await counts();
+        const started = performance.now();
+        const refused = await a.edit(commands, what);
+        const ms = performance.now() - started;
+        if (refused !== null) throw new Error(`the ${what} was refused: ${refused}`);
+        return { ms, sent: (await counts()).sent - before.sent };
+      };
+      await gesture('expand', [{ kind: 'open', path: ['FX'], open: true }]);
+      // closed again: the tree as it was, every result its rows read held by the session already
+      gestures.closed = await gesture('collapse', [{ kind: 'open', path: ['FX'], open: false }]);
+      // regrouped by what neither grid reads (the second grid's region alone answers a regroup to region first, nothing
+      // sent): its view made on the server, over the base it holds
+      gestures.regroup = await gesture('regroup', [{ kind: 'group', rows: ['ccy', 'region'] }, { kind: 'pivot', columns: [] }]);
+      gestures.filter = await gesture('filter',
+        [{ kind: 'filter', filter: { kind: 'condition', column: 'desk', operator: 'equal', value: 'FX' } }]);
+      return await counts();
+    } finally {
+      // let go as the app's page lets a grid go (app/datacube-app.ts `onDispose`): the grid, then its live rows
+      for (const app of apps) app.dispose();
+      for (const grid of grids) grid.rows.close();
+      lite.dispose();
+    }
+  })().catch((e: unknown) => (e instanceof Error ? e : new Error(String(e))));
+  const counted = together instanceof Error ? 'not measured'
+    : `${together.made} tables made: ${together.bases} the base, ${together.reads} reading it, ${together.remade} made again`;
+  await check(`two grids over one base: the base made once on the server, read by every query of both, none inlining it (${counted})`, async () => {
+    if (together instanceof Error) throw together;
+    const c = together;
+    // every table made but the base an answer, and every answer read the base: none inlined it
+    return c.bases === 1 && c.reads === c.made - c.bases && c.reads > 0 && c.remade === 0 ? null : JSON.stringify(c);
+  });
+  // each gesture's time to its view against its budget: closing a group sends nothing, a regroup and a filter each a
+  // query the server makes, so neither is timed by a table it held already
+  const timed = (g: { ms: number; sent: number } | null, budget: number, nothingSent = false): string | null =>
+    (g === null ? 'not measured: the two grids\' check failed before it'
+      : g.ms > budget ? `${g.ms.toFixed(0)} ms to the view, past its ${budget} ms budget`
+        : nothingSent !== (g.sent === 0) ? `${g.sent} operations sent` : null);
+  const ms = (g: { ms: number; sent: number } | null): string => (g === null ? 'not measured' : `${g.ms.toFixed(0)} ms, ${g.sent} sent`);
+  await check(`closing a group shows the view within 150 ms, nothing sent (${ms(gestures.closed)})`, async () => timed(gestures.closed, 150, true));
+  await check(`a regroup shows the view within 250 ms (${ms(gestures.regroup)})`, async () => timed(gestures.regroup, 250));
+  await check(`a filter shows the view within 250 ms (${ms(gestures.filter)})`, async () => timed(gestures.filter, 250));
+  // WARMING (approach point 5): a grid not shown yet has its first view's base made the same way, once the sheet shown
+  // is drawn (deephaven-grids.ts `warmAhead`: its first view landed, then two seconds) -- so its first view makes none
+  await check('a grid not shown yet has its first view\'s base made ahead, and its first view makes none', async () => {
+    const lite = new LitePlanner({ model, runtime: 'risk::RT', assetBaseUrl: './', cache: false });
+    const { rows, counts } = await routing(lite);
+    const book = await sourceOf(lite, BOOK);
+    const [hidden, drawn] = [rows.live!(), rows.live!()];
+    const apps: CubeApp[] = [];
+    try {
+      // the grid not shown: the book alone, a base of its own, made ahead as the app's page asks (LiveGrid.warm)
+      const later = { ...book, rows: ['region'], epoch: 1 };
+      if (hidden.warm === undefined) return 'a grid on Deephaven warms nothing';
+      hidden.warm(later);
+      // the grid shown: the book with a calculated column, drawn
+      const shown = cubeOn(drawn, { ...book, derived: [await calculated(lite, 'tenx', 'x|$x.id * 10')], rows: ['desk'], epoch: 1 });
+      apps.push(shown);
+      await shown.open();
+      for (const until = Date.now() + 20_000; (await counts()).bases < 2;) {
+        if (Date.now() > until) return `the hidden grid's base not made in 20 s: ${JSON.stringify(await counts())}`;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      const warmed = await counts();
+      // its sheet shown: its first view reads the base made ahead
+      const opened = cubeOn(hidden, later);
+      apps.push(opened);
+      await opened.open();
+      const after = await counts();
+      return warmed.bases === 2 && after.bases === 2 && after.made > warmed.made && after.reads === after.made - after.bases
+        && after.remade === 0 ? null : `warmed ${JSON.stringify(warmed)}, then ${JSON.stringify(after)}`;
+    } finally {
+      for (const app of apps) app.dispose();
+      hidden.rows.close();
+      drawn.rows.close();
+      lite.dispose();
+    }
+  });
+  // A PAGE'S FILTER ON A CLASS GRID (the gate's first bullet's page filter): DataCube writes the grid's base as a `let`
+  // before the page's lens, which rewrites the class it reads (cube.ts), so the filtered base is the `let`: made once
+  // and read by every query of the grid's gestures, none inlining it
+  await check('a class grid with a page filter: two gestures, its filtered base made once and read by every query', async () => {
+    const lite = new LitePlanner({ model, runtime: 'risk::RT', assetBaseUrl: './', cache: false });
+    const { rows, counts } = await routing(lite);
+    const where = (await lite.parse("x|$x.region == 'EMEA'")).body[0]!;
+    const grid = rows.live!();
+    const app = cubeOn(grid, { ...await sourceOf(lite, CLASS), rows: ['region', 'desk'], epoch: 1 });
+    try {
+      // the page's filter on the class, as a dashboard's page gives its grid (page-filters.ts gridLens), before it opens
+      await app.setLens((query) => filteredByClass(query, 'risk::Trade', where), false);
+      await app.open();
+      // EMEA's desks opened, then the grid regrouped by desk alone: each a query the server makes over the base it holds
+      const gestures: GridCommand[][] = [[{ kind: 'open', path: ['EMEA'], open: true }], [{ kind: 'group', rows: ['desk'] }]];
+      for (const commands of gestures) {
+        const refused = await app.edit(commands, 'a gesture');
+        if (refused !== null) return `a gesture was refused: ${refused}`;
+      }
+      const c = await counts();
+      return c.bases === 1 && c.reads === c.made - c.bases && c.reads > 2 && c.remade === 0 ? null : JSON.stringify(c);
+    } finally {
+      app.dispose();
+      grid.rows.close();
+      lite.dispose();
+    }
+  });
+  // A RESULT OUTLIVES ITS BASE (the gate's second bullet): Deephaven keeps a table's sources alive for as long as the
+  // table lives, so a result read after its base was let go still ticks -- a session that keeps nothing it is not
+  // reading, its base let go once the answer is made
+  await check('a result read after its base was released still ticks', async () => {
+    const lean = await DeephavenSession.open(server, { keep: 0 });
+    try {
+      const plan = plannedWhole('{| let base = #>{risk::Ref.ticks}#->extend(~[px2:x|$x.px->toOne() * 2.0]);'
+        + ' $base->groupBy(~[sym], ~[total:x|$x.px2:y|$y->sum()])->sort(~sym->ascending()); }');
+      if (plan.steps?.length !== 1) return `the plan has ${plan.steps?.length ?? 0} steps before its answer, not the base's one`;
+      const kept = await lean.keepAlive(plan);
+      // the base made and read, then let go: the session holds the answer alone
+      if (lean.bases !== 1 || lean.reads !== 1 || lean.kept !== 1) return `bases ${lean.bases}, reads ${lean.reads}, kept ${lean.kept}`;
+      const seen: string[] = [];
+      const followed = await live.follow(await lean.publishKept(kept.exportId),
+        (rows) => seen.push(JSON.stringify(byRow(rows).map((r) => r.map(plain)))),
+        (e) => { seen.push(`failed: ${e.message}`); }, 200);
+      await new Promise((r) => setTimeout(r, 3000));
+      followed.close();
+      kept.release();
+      const distinct = new Set(seen).size;
+      return seen.length >= 5 && distinct >= 3 && !seen.some((x) => x.startsWith('failed'))
+        ? null : `${seen.length} updates, ${distinct} distinct, in 3 s: ${seen.slice(-3).join(' | ')}`;
+    } finally {
+      await lean.close();
     }
   });
   live.close();

@@ -18,6 +18,7 @@ public sealed interface TypedSpec permits
         TypedRawSqlRelation,
         TypedCatalogGrid,
         TypedFrameRef,
+        TypedHeldTable,
         TypedPlannedValue,
         TypedTableSwap,
         TypedDeactivate,

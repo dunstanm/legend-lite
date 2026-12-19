@@ -105,6 +105,13 @@ export type GridRows =
 export interface LiveGrid {
   readonly runner: PlanAndRun;
   readonly rows: LiveRows;
+  /**
+   * The grid made and not read yet, `snapshot` its state: what its first view reads, for its host to make ready on its
+   * server when it sees fit, no row read (a Deephaven server's: the grid's base made, docs/designs/2026-12-18-deephaven-
+   * landing-phase-5.md) -- a page's sheets not shown made once the sheet shown is drawn, so a sheet, when opened, reads
+   * what is made. Absent: nothing to make ahead.
+   */
+  readonly warm?: (snapshot: CubeSnapshot) => void;
 }
 
 /**

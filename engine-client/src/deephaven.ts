@@ -7,9 +7,10 @@
 // this writes its session's export ids into the places the plan lists, sends, reads the answers and checks them against
 // the declared tables (DH16). Its own messages are written here: it signs in and keeps the session alive, reads a
 // result's rows by its export's ticket, publishes a result under a shared name, lets a table go and closes. It never
-// reads a statement's text, and it has no loop: one statement, one request. It is given no planner, so it can ask none,
-// and it encodes no statement. It chooses only when: a table let go when nothing reads it (the keep, a cache bound), and
-// how the caller takes the rows (fetch once, or follow live). Over Deephaven's browser protocol -- gRPC-web: each
+// reads a statement's text: one statement, one request, and a plan's steps -- the tables its answer reads, a grid's
+// base (docs/designs/2026-12-18-deephaven-landing-phase-5.md) -- each a statement of their own, made first, in order.
+// It is given no planner, so it can ask none, and it encodes no statement. It chooses only when: a table let go when
+// nothing reads it (the keep, a cache bound), and how the caller takes the rows (fetch once, or follow live). Over Deephaven's browser protocol -- gRPC-web: each
 // message a 5-byte frame, the status in a trailer frame, over HTTP/2, which a browser speaks only over HTTPS. Every send
 // is a run's (run-frame.ts inRun).
 //
@@ -19,7 +20,8 @@
 // deephaven-engine.ts, docs/designs/2026-12-18-deephaven-landing-phase-3.md). As the Deephaven line
 // (claude/deephaven-3-browser) has it but for what nothing there reads (a kept result's columns, a refresh on demand).
 // Its callers: the engine (deephaven-engine.ts), its witness (test/deephaven-session.test.ts) and the real-server
-// lanes' pages.
+// lanes' pages. A plan's steps, the held tables its answer reads and the counts of each came with phase 5's second unit
+// (docs/designs/2026-12-18-deephaven-landing-phase-5.md, approach point 5).
 
 import { made as readAnswer, filled, statementRequest, type StatementRequest } from './deephaven-requests.ts';
 import { ipcStream } from './deephaven-ipc.ts';
@@ -59,10 +61,18 @@ export class DeephavenRefused extends Error {
  */
 export interface KeptResult {
   readonly exportId: number;
-  /** The plan's operations, and those sent to make it: none when the session kept it alive already. */
+  /** The plan's operations, its steps' with its answer's, and those sent to make it: none when the session kept it
+   *  alive already. */
   readonly ops: number;
   readonly sent: number;
   release(): void;
+}
+
+/** A plan as the session runs it: its answer's request, and the requests of the steps before it -- each a table the
+ *  answer reads (relation-type.ts `Plan.steps`) -- carried unread to here. */
+export interface SentPlan {
+  readonly request?: unknown;
+  readonly steps?: readonly unknown[];
 }
 
 /** A table the server made otherwise than its store declares (DH16, decided strict): refused by name, never read as if
@@ -116,8 +126,13 @@ export class DeephavenSession {
   private readonly making = new Map<string, Promise<void>>();
   private clock = 0;
   /** Every table the session has made, by identity, and how many of them it made again after letting them go. */
-  private readonly made = new Set<string>();
+  private readonly everMade = new Set<string>();
   private madeAgain = 0;
+  /** The tables it made, each a statement sent; of them, the steps of a plan made ahead of its answer (a grid's base),
+   *  and the statements that read a table it holds. */
+  private madeCount = 0;
+  private basesMade = 0;
+  private readsSent = 0;
   /** The name each export is published under (`publishKept`), as it is asked: one name an export, for as long as it
    *  lives. */
   private readonly published = new Map<number, Promise<string>>();
@@ -167,27 +182,60 @@ export class DeephavenSession {
    * refused by name: this session never sends a statement's text. `onSent` is told the result's export as soon as its
    * request is written, before the server has made it: a read of it then waits for it on the server, so a reader asks
    * while it is made (G1).
+   *
+   * THE WHOLE PLAN (docs/designs/2026-12-18-deephaven-landing-phase-5.md, approach point 5): where its answer is made
+   * now, the plan's steps are made first, in order, on this session -- each a table the answer reads, a grid's base,
+   * made only if the session does not hold its identity -- and each stays held while the answer is made; each of the
+   * answer's reads is then filled with the number the session holds its table under.
    */
-  keepAlive(plan: { readonly request?: unknown }, onSent?: (exportId: number) => void): Promise<KeptResult> {
+  keepAlive(plan: SentPlan, onSent?: (exportId: number) => void): Promise<KeptResult> {
     this.open();
     return inRun('a Deephaven plan', async () => {
-      // the request read here, where it is sent (deephaven-requests.ts): the planner's shape, or refused by name
+      // the requests read here, where they are sent (deephaven-requests.ts): the planner's shape, or refused by name
       const statement = statementRequest(plan.request, "the plan's statement");
       if (statement === undefined) throw new Error("a Deephaven session sends a statement's request, and this plan's statement carries none");
-      return this.run(statement, onSent);
+      return this.run(this.steps(plan), statement, onSent);
     });
   }
 
-  private async run(statement: StatementRequest, onSent?: (exportId: number) => void): Promise<KeptResult> {
+  /**
+   * WARMING (the phase 5 design's approach point 5): `plan`'s steps made, in order, as `keepAlive` makes them -- each
+   * table the session does not hold made, then kept as any idle table is -- and its answer neither sent nor read. A
+   * grid not shown yet has its first view's base made this way, so the view, once asked, reads what is made.
+   */
+  warm(plan: SentPlan): Promise<void> {
+    this.open();
+    return inRun("a Deephaven plan's steps", async () => {
+      const held: Kept[] = [];
+      try {
+        for (const step of this.steps(plan)) held.push((await this.step(step)).table);
+      } finally {
+        this.unpin(held);
+      }
+    });
+  }
+
+  /** `plan`'s steps, each read as its statement is (deephaven-requests.ts): a step that carries no request refused by
+   *  name, never skipped. */
+  private steps(plan: SentPlan): readonly StatementRequest[] {
+    return (plan.steps ?? []).map((s, i) => {
+      const step = statementRequest(s, `the plan's step ${i + 1}`);
+      if (step === undefined) throw new Error(`the plan's step ${i + 1} carries no request: a Deephaven session sends none but a request`);
+      return step;
+    });
+  }
+
+  private async run(steps: readonly StatementRequest[], statement: StatementRequest,
+    onSent?: (exportId: number) => void): Promise<KeptResult> {
     // pinned by make, until its reader lets it go
-    const made = await this.make(statement, onSent);
+    const made = await this.make(statement, onSent, steps);
     const result = made.table;
     let released = false;
     this.letGo();
     return {
       exportId: result.exportId,
-      ops: statement.answers,
-      sent: made.sent ? statement.answers : 0,
+      ops: steps.reduce((n, s) => n + s.answers, statement.answers),
+      sent: made.sent,
       release: () => {
         if (released) return;
         released = true;
@@ -198,12 +246,32 @@ export class DeephavenSession {
     };
   }
 
-  /** A statement's table, pinned for its reader: the one the session keeps under its identity, or made now. Pinned in
-   *  the turn it is found or made, so a release before its reader resumes cannot let it go. A reader is told its
-   *  export (`onSent`) before the server has answered, so it may read or publish it then (phase 3). */
-  private async make(statement: StatementRequest, onSent?: (exportId: number) => void): Promise<{
+  /** A step's table, pinned until the statement that reads it is made: counted a base where the session made it. */
+  private async step(step: StatementRequest): Promise<{ readonly table: Kept; readonly sent: number }> {
+    const made = await this.make(step);
+    if (made.sent > 0) this.basesMade++;
+    return made;
+  }
+
+  /** `held` let go of by what read them: each read now (the least recently read is let go first), then let go past
+   *  `keep` where nothing else pins it. */
+  private unpin(held: readonly Kept[]): void {
+    for (const t of held) {
+      t.pins--;
+      t.used = ++this.clock;
+    }
+    this.letGo();
+  }
+
+  /** A statement's table, pinned for its reader: the one the session keeps under its identity, or made now -- `steps`
+   *  first, the tables it reads, each made where the session does not hold it, and each held until it is made. Pinned
+   *  in the turn it is found or made, so a release before its reader resumes cannot let it go. A reader is told its
+   *  export (`onSent`) before the server has answered, so it may read or publish it then (phase 3). What it sent: its
+   *  operations and its steps', none when the session held it. */
+  private async make(statement: StatementRequest, onSent?: (exportId: number) => void,
+    steps: readonly StatementRequest[] = []): Promise<{
     readonly table: Kept;
-    readonly sent: boolean;
+    readonly sent: number;
   }> {
     for (;;) {
       const making = this.making.get(statement.identity);
@@ -214,14 +282,34 @@ export class DeephavenSession {
     if (held !== undefined) {
       held.pins++;
       onSent?.(held.exportId);
-      return { table: held, sent: false };
+      return { table: held, sent: 0 };
     }
     let done!: () => void;
     const making = new Promise<void>((resolve) => { done = resolve; });
     this.making.set(statement.identity, making);
+    // the tables it reads, pinned while it is made: its steps', and each it reads that the session holds already
+    const pinned: Kept[] = [];
     try {
+      let sent = 0;
+      for (const step of steps) {
+        const made = await this.step(step);
+        pinned.push(made.table);
+        sent += made.sent;
+      }
+      // each read's place filled with the number the session holds its table under; a table it does not hold refused
+      // by name, nothing sent
+      const reads = (statement.reads ?? []).map((r) => {
+        const table = this.tables.get(r.identity);
+        if (table === undefined) {
+          throw new Error(`the statement reads the table ${r.identity}, which this Deephaven session does not hold: a`
+            + ' plan makes each table its statement reads by a step before it');
+        }
+        table.pins++;
+        pinned.push(table);
+        return { at: r.at, id: table.exportId };
+      });
       const ids = statement.exports.map(() => this.nextExport++);
-      const request = filled(statement.bytes, statement.exports.map((e, i) => ({ at: e.at, id: ids[i]! })));
+      const request = filled(statement.bytes, [...statement.exports.map((e, i) => ({ at: e.at, id: ids[i]! })), ...reads]);
       const result = ids[ids.length - 1]!;
       this.exported.add(result);
       onSent?.(result);
@@ -246,11 +334,16 @@ export class DeephavenSession {
       }
       const table: Kept = { exportId: result, pins: 1, used: ++this.clock };
       this.tables.set(statement.identity, table);
-      if (this.made.has(statement.identity)) this.madeAgain++;
-      this.made.add(statement.identity);
-      return { table, sent: true };
+      if (this.everMade.has(statement.identity)) this.madeAgain++;
+      this.everMade.add(statement.identity);
+      this.madeCount++;
+      if (reads.length > 0) this.readsSent++;
+      return { table, sent: sent + statement.answers };
     } finally {
       if (this.making.get(statement.identity) === making) this.making.delete(statement.identity);
+      // what it read let go of now it is made, or could not be: a result reads on without them (Deephaven keeps a
+      // table's sources alive for as long as the table lives)
+      this.unpin(pinned);
       done();
     }
   }
@@ -258,6 +351,22 @@ export class DeephavenSession {
   /** How many tables the session made again after letting them go (past `keep`): none while it keeps every one. */
   get remade(): number {
     return this.madeAgain;
+  }
+
+  /** How many tables the session made, each a statement sent: a plan's steps, its answers, a check's reads. */
+  get made(): number {
+    return this.madeCount;
+  }
+
+  /** How many of them were a plan's steps, made ahead of the answer that reads them: a grid's base, made once while the
+   *  session holds it. */
+  get bases(): number {
+    return this.basesMade;
+  }
+
+  /** How many of them read a table the session holds, made by a step (each read's place filled with its number). */
+  get reads(): number {
+    return this.readsSent;
   }
 
   /** How many tables the session keeps alive now, read or idle: each one the server keeps current. */

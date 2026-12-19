@@ -370,7 +370,13 @@ class OwnCorpusConformanceTest {
                 // where the engine's routes refuse it
                 // (docs/ONE_CONNECTION_DESK_2026_10_28.md D1;
                 // OWN_CORPUS_DECISIONS §15)
-                Map.entry("LITE-DESIGN-deephaven-backend", 1),
+                // 1 -> 2 (2026-12-19, phase 5 of
+                // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit:
+                // KeptBaseTest's model, a grid's base planned on a Deephaven
+                // connection, lite's own; its host declared in
+                // OwnDialectCensusTest; the user's standing word of
+                // 2026-11-24, "parser bumps are always okay")
+                Map.entry("LITE-DESIGN-deephaven-backend", 2),
                 // 20 -> 21 (2026-09-13, REVIEWED, composition step 1): the
                 // routed-navigate witness is a function-form mapping by design
                 Map.entry("LITE-DESIGN-mapping-as-function", 21),

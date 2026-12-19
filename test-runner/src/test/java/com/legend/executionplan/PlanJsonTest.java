@@ -272,8 +272,10 @@ class PlanJsonTest {
         // 60 since 2026-11-21: a site carries no where, the plan's text components no prose (stage B's BE); 61 since
         // 2026-11-25: no raise record carries words as data, CONSTRAINT_UNEVALUABLE went (B2b's S7a); 62 since 2026-12-10:
         // the typed SQL tree's listElements source (the heavy-failures program's C3); 63 since 2026-12-18: a statement's
-        // request (docs/designs/2026-12-17-deephaven-statement-request.md, amended the same day)
-        assertTrue(json.startsWith("{\"format\":\"legend-lite-plan\",\"version\":63,"), json);
+        // request (docs/designs/2026-12-17-deephaven-statement-request.md, amended the same day); 64 since 2026-12-19: a
+        // request's reads of a table its session holds, and the tree's held source (phase 5 of the Deephaven landing,
+        // its first unit: docs/designs/2026-12-18-deephaven-landing-phase-5.md)
+        assertTrue(json.startsWith("{\"format\":\"legend-lite-plan\",\"version\":64,"), json);
     }
 
     /** A target on a database that is sent requests, with nothing else said: found by asking each type, so the test
@@ -322,6 +324,75 @@ class PlanJsonTest {
                 "\"loads\":[],\"requests\":{}")));
     }
 
+    /** A REQUEST THAT READS A TABLE ITS SESSION HOLDS ROUND-TRIPS (v64, 2026-12-19: phase 5 of the Deephaven landing,
+     *  its first unit, docs/designs/2026-12-18-deephaven-landing-phase-5.md): each read, the place the session writes
+     *  the number it holds the table under and that table's identity, written after the identity and read back as it
+     *  was; a request that reads none writes no {@code reads}, and an empty one is no spelling the planner writes. Its
+     *  record holds each read's place inside its bytes and apart from every other place. */
+    @Test
+    void aRequestsReadsOfAHeldTableRoundTrip() {
+        ExecutionPlan.Request request = new ExecutionPlan.Request("AAAAAAAAAAAAAAAAAAAAAAAA",
+                List.of(new ExecutionPlan.Request.Export(10, 1, null)), 2, "ab".repeat(32),
+                List.of(new ExecutionPlan.Request.Read(2, "cd".repeat(32))));
+        Sql sent = new Sql("{\"ops\": []}", List.of(), sentRequests(), null, List.of(), null, java.util.Map.of(),
+                List.of(), request);
+        ExecutionPlan plan = ExecutionPlan.reading(List.of(), new TdsResult(TdsResult.Shape.RELATION, List.of(), sent));
+        String json = PlanJson.write(plan);
+        assertTrue(json.contains("\"answers\":2,\"identity\":\"" + "ab".repeat(32) + "\",\"reads\":[{\"at\":2,"
+                + "\"identity\":\"" + "cd".repeat(32) + "\"}]}"), json);
+        assertEquals(plan, PlanJson.read(json));
+        assertEquals(json, PlanJson.write(PlanJson.read(json)));
+        var empty = assertThrows(IllegalArgumentException.class, () -> PlanJson.read(json.replace(
+                "\"reads\":[{\"at\":2,\"identity\":\"" + "cd".repeat(32) + "\"}]", "\"reads\":[]")));
+        assertTrue(empty.getMessage().contains("a request that reads no held table carries no reads"),
+                empty.getMessage());
+        var other = assertThrows(IllegalArgumentException.class, () -> PlanJson.read(json.replace("{\"at\":2,",
+                "{\"at\":2,\"op\":0,")));
+        assertTrue(other.getMessage().contains("a request's read of a held table has no key op"), other.getMessage());
+        // a read's place outside the bytes, or at an export's place; an identity that is no SHA-256
+        assertThrows(IllegalArgumentException.class, () -> new ExecutionPlan.Request("AAAAAAAAAAA=",
+                List.of(new ExecutionPlan.Request.Export(1, 0, null)), 1, "0".repeat(64),
+                List.of(new ExecutionPlan.Request.Read(5, "0".repeat(64)))));
+        assertThrows(IllegalArgumentException.class, () -> new ExecutionPlan.Request("AAAAAAAAAAA=",
+                List.of(new ExecutionPlan.Request.Export(1, 0, null)), 1, "0".repeat(64),
+                List.of(new ExecutionPlan.Request.Read(1, "0".repeat(64)))));
+        assertThrows(IllegalArgumentException.class, () -> new ExecutionPlan.Request.Read(1, "none"));
+    }
+
+    /** A REQUEST'S PLACES NEVER OVERLAP (PR #377's audit, 2026-12-19): each place is four bytes the session writes a
+     *  number into, so a place that starts inside another would have one number written over the other. An export's
+     *  place overlapping another export's is refused by name, and so is a read's overlapping an export's or another
+     *  read's; places side by side, four bytes apart, are each a place of its own. */
+    @Test
+    void aRequestsPlacesNeverOverlap() {
+        String bytes = "AAAAAAAAAAAAAAAAAAAAAAAA"; // eighteen bytes
+        String identity = "ab".repeat(32);
+        // side by side: 2 to 5, 6 to 9, 10 to 13, 14 to 17
+        ExecutionPlan.Request sideBySide = new ExecutionPlan.Request(bytes,
+                List.of(new ExecutionPlan.Request.Export(2, 0, null), new ExecutionPlan.Request.Export(6, 1, null)), 2,
+                identity, List.of(new ExecutionPlan.Request.Read(10, identity), new ExecutionPlan.Request.Read(14,
+                        identity)));
+        assertEquals(2, sideBySide.reads().size());
+        // an export at 5, inside the one at 2 (2 to 5): refused, where only one at 2 was until the audit
+        var exports = assertThrows(IllegalArgumentException.class, () -> new ExecutionPlan.Request(bytes,
+                List.of(new ExecutionPlan.Request.Export(2, 0, null), new ExecutionPlan.Request.Export(5, 1, null)), 2,
+                identity));
+        assertTrue(exports.getMessage().contains("a request exports an operation once, at a place of its own (four"
+                + " bytes no other place overlaps): 5, 1"), exports.getMessage());
+        // a read at 3, whose four bytes run into the export at 6
+        var read = assertThrows(IllegalArgumentException.class, () -> new ExecutionPlan.Request(bytes,
+                List.of(new ExecutionPlan.Request.Export(6, 0, null)), 1, identity,
+                List.of(new ExecutionPlan.Request.Read(3, identity))));
+        assertTrue(read.getMessage().contains("a request's read of a held table is a place of its own in its 18 bytes"
+                + " (four bytes no other place overlaps): 3"), read.getMessage());
+        // a read at 12, inside the read at 10
+        var reads = assertThrows(IllegalArgumentException.class, () -> new ExecutionPlan.Request(bytes,
+                List.of(new ExecutionPlan.Request.Export(2, 0, null)), 1, identity,
+                List.of(new ExecutionPlan.Request.Read(10, identity), new ExecutionPlan.Request.Read(12, identity))));
+        assertTrue(reads.getMessage().contains("a request's read of a held table is a place of its own in its 18 bytes"
+                + " (four bytes no other place overlaps): 12"), reads.getMessage());
+    }
+
     /** THE PLAN'S RECORDS HOLD THE PAIRING (the statement-request design's proof): a statement carries a request exactly
      *  when its database is one sent requests ({@code DatabaseType.sentRequests}); a request's exports are places
      *  inside its bytes, the last its last operation; a statement sent as its request is never handed out as text. */
@@ -353,17 +424,18 @@ class PlanJsonTest {
      *  (a site's where, a load's and a payload's prose) never read as a v60 one (stage B's BE, 2026-11-21); a v60 plan
      *  (a raise record's words as data, CONSTRAINT_UNEVALUABLE) never read as a v61 one (B2b's S7a, 2026-11-25); a v61
      *  plan (no listElements source) never read as a v62 one (C3, 2026-12-10); a v62 plan (no statement's request)
-     *  never read as a v63 one (the statement-request design, 2026-12-18). */
+     *  never read as a v63 one (the statement-request design, 2026-12-18); a v63 plan (no request's reads of a held
+     *  table) never read as a v64 one (phase 5 of the Deephaven landing, its first unit, 2026-12-19). */
     @Test
     void aV55PlanIsRefusedByItsVersion() {
         Target t = target(new ConnectionSpecification.InMemory(), new AuthenticationSpec.TestAuth());
         String json = PlanJson.write(ExecutionPlan.reading(List.of(), new TdsResult(TdsResult.Shape.RELATION, List.of(),
                 new Sql("select 1", List.of(), t, null))));
-        for (int old : List.of(55, 56, 57, 58, 59, 60, 61, 62)) {
-            String older = json.replace("\"version\":63,", "\"version\":" + old + ",");
+        for (int old : List.of(55, 56, 57, 58, 59, 60, 61, 62, 63)) {
+            String older = json.replace("\"version\":64,", "\"version\":" + old + ",");
             assertTrue(!older.equals(json), json);
             var refused = assertThrows(IllegalArgumentException.class, () -> PlanJson.read(older));
-            assertTrue(refused.getMessage().contains("not a legend-lite-plan v63 plan (format legend-lite-plan, version "
+            assertTrue(refused.getMessage().contains("not a legend-lite-plan v64 plan (format legend-lite-plan, version "
                     + old + ")"), refused.getMessage());
         }
     }
@@ -385,7 +457,7 @@ class PlanJsonTest {
     void anotherFormatIsRefusedByName() {
         var refused = assertThrows(IllegalArgumentException.class,
                 () -> PlanJson.read("{\"_type\":\"simple\",\"rootExecutionNode\":{}}"));
-        assertTrue(refused.getMessage().contains("not a legend-lite-plan v63 plan"), refused.getMessage());
+        assertTrue(refused.getMessage().contains("not a legend-lite-plan v64 plan"), refused.getMessage());
     }
 
     /**

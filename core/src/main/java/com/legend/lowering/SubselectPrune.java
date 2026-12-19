@@ -184,6 +184,7 @@ public final class SubselectPrune {
             }
             case SqlSource.Table t -> r.starred().add(t.alias());
             case SqlSource.Cte c -> r.starred().add(c.alias());
+            case SqlSource.Held h -> r.starred().add(h.alias());
             case SqlSource.SourceUrl u -> r.starred().add(u.alias());
             case SqlSource.Subselect sub -> r.starred().add(sub.alias());
             case SqlSource.Values v -> r.starred().add(v.alias());
@@ -210,6 +211,8 @@ public final class SubselectPrune {
                 if (r.subqueryDepth()[0] > 0) {
                     r.cteInSubquery().add(c.name());
                 }
+            }
+            case SqlSource.Held h -> {
             }
             case SqlSource.SourceUrl u -> {
             }
@@ -562,6 +565,7 @@ public final class SubselectPrune {
                 List<OutputCol> kept = r.cteKept().get(c.name());
                 yield kept == null ? c : new SqlSource.Cte(c.name(), c.alias(), kept);
             }
+            case SqlSource.Held h -> h;   // a table its session holds: its columns are its own step's
             case SqlSource.SourceUrl u -> u;
             case SqlSource.RawSql raw -> raw;   // carried text: a leaf
             case SqlSource.GridReport g -> g;   // a leaf

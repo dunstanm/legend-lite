@@ -807,6 +807,7 @@ final class Fold {
                     && le.outputs().stream().anyMatch(o -> o.name().equals(c.name()));
             case SqlSource.Table t -> t.alias().equals(c.table());
             case SqlSource.Cte ct -> ct.alias().equals(c.table());
+            case SqlSource.Held h -> h.alias().equals(c.table());
             case SqlSource.Subselect sub -> sub.alias().equals(c.table());
             case SqlSource.SourceUrl u -> u.alias().equals(c.table());
             case SqlSource.Pivot p -> p.alias().equals(c.table());
@@ -1142,6 +1143,7 @@ final class Fold {
             case SqlSource.Dual d -> null;
             case SqlSource.Table t -> stamped(t.alias(), t.outputs(), column);
             case SqlSource.Cte ct -> stamped(ct.alias(), ct.outputs(), column);
+            case SqlSource.Held h -> stamped(h.alias(), h.outputs(), column);
             // LATE-BOUND grid (P3-2 single-query): an undemanded raw
             // grid skipped the schema probe, so its outputs are empty
             // BY DESIGN — the trust-name rule applies (pivot's

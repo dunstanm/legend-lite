@@ -1560,6 +1560,9 @@ public final class Lowerer {
                     unswapped(fr, "a planned frame"));
             // a relation read over a reloaded slice's rows (B2d.2): each table it reads by its typed reference swapped
             case com.legend.compiler.spec.typed.TypedTableSwap ts -> overSlice(ts);
+            // a table the session holds, made by an earlier step (a kept relation let, phase 5 of the Deephaven landing)
+            case com.legend.compiler.spec.typed.TypedHeldTable h -> SqlSelect.starOf(new SqlSource.Held(
+                    unswapped(h, "a table its session holds").identity(), nextAlias(), h.columns()));
 
             case TypedFilter f -> filter(f);
 

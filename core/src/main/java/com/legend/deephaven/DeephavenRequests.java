@@ -25,10 +25,12 @@ import java.util.Map;
  * plan's own ({@code planner.BinaryRequests}; this package reaches no plan type, the WebAssembly planner carries it):
  * its {@code BatchTableRequest}; each table it exports, in order, the last its result, with the place its id is
  * written, the operation it is and, for a store's table read, that table as its store declares it (the check of
- * DH16); how many operations it holds, each answered once; and its identity, SHA-256 of the bytes with every id place
- * zeroed: the name a session holds the made table by. What a session sends around its statements (letting an export
- * go, the ticket that reads one, publishing one) is its driver's own and in no plan (the design's amendment,
- * 2026-12-18): the tab's driver writes them.
+ * DH16); each read of a table the sending session holds, made by an earlier statement of the plan (a kept relation let,
+ * phase 5: docs/designs/2026-12-18-deephaven-landing-phase-5.md), with the place its number is written and that table's
+ * identity; how many operations it holds, each answered once; and its identity, SHA-256 of the bytes with every id
+ * place zeroed, followed by the identities of the tables it reads: the name a session holds the made table by. What a
+ * session sends around its statements (letting an export go, the ticket that reads one, publishing one) is its
+ * driver's own and in no plan (the design's amendment, 2026-12-18): the tab's driver writes them.
  * (On the Deephaven branch until 2026-12-18 this was {@code DeephavenSteps}: it wrote a statement's request and the
  * session's, and the dialect's JSON beside them, as one JSON document that was the statement's text -- a second plan
  * inside the plan, which did not land.)
@@ -44,7 +46,13 @@ public final class DeephavenRequests {
     }
 
     /** A statement as the server reads it. */
-    public record Statement(byte[] bytes, List<Export> exports, int operations, String identity) {
+    public record Statement(byte[] bytes, List<Export> exports, List<Read> reads, int operations, String identity) {
+    }
+
+    /** One read of a table the sending session holds, made by an earlier statement of the plan (a kept relation let,
+     *  docs/designs/2026-12-18-deephaven-landing-phase-5.md): the place where the session writes the number it holds
+     *  that table under, and the identity of the statement that made it. */
+    public record Read(int at, String identity) {
     }
 
     /** One table a statement exports: the place of its id, its operation, and the store's table it reads, if one. */
@@ -65,6 +73,10 @@ public final class DeephavenRequests {
      *  or refuses by name. */
     private static final int PLACEHOLDER = 0x6c;
 
+    /** The high byte of every read's placeholder id, as {@link #PLACEHOLDER} an export's: the {@code k}-th read of a
+     *  table the session holds is the ticket {@code e, k & 0xff, k >>> 8, 0, HELD}. */
+    private static final int HELD = 0x72;
+
     /** {@code batch}, the dialect's operations for one statement, as the server reads them. */
     public static Statement of(String batch) {
         // the dialect's own text, each key written once: the shared reader keeps a repeated key's last value, so a key
@@ -76,11 +88,14 @@ public final class DeephavenRequests {
                     + request.fields().keySet());
         }
         List<Json.Obj> ops = new ArrayList<>();
+        List<String> held = new ArrayList<>();
         for (Json.Node n : request.getArr("ops").items()) {
             // each operation one request naming no result of its own, and reading only operations before it: refused by
             // name otherwise, as the parser refused them until PR #347 (its audit's should-fix 2, 2026-12-19), so the
-            // statement's text and its request say one thing
-            Json.Obj op = DeephavenWire.operation(n);
+            // statement's text and its request say one thing; each read of a table the session holds written as the
+            // ticket of a placeholder id of its own (heldRead)
+            Json.Obj op = ProtoWire.withReferences("BatchTableRequest.Operation", DeephavenWire.operation(n),
+                    ref -> heldRead(ref, held));
             int at = ops.size();
             ProtoWire.references("BatchTableRequest.Operation", op, ref -> before(ref, at));
             ops.add(op);
@@ -129,7 +144,48 @@ public final class DeephavenRequests {
             Json.Obj d = declared.get(exported.get(i));
             exports.add(new Export(at, exported.get(i), d == null ? null : table(d)));
         }
-        return new Statement(bytes, List.copyOf(exports), ops.size(), com.legend.cache.Hash.of(zeroed).hex());
+        List<Read> reads = new ArrayList<>();
+        for (int k = 0; k < held.size(); k++) {
+            int at = place(bytes, heldPlaceholder(k), "read " + k + " of a held table");
+            java.util.Arrays.fill(zeroed, at, at + 4, (byte) 0);
+            reads.add(new Read(at, held.get(k)));
+        }
+        // its identity: the bytes with every place zeroed, followed by the identities of the tables it reads, in the
+        // order their places stand in the bytes (the phase 5 design's point 4): two statements over two different
+        // held tables never share one, and a statement that reads none is named as before
+        java.io.ByteArrayOutputStream named = new java.io.ByteArrayOutputStream();
+        named.write(zeroed, 0, zeroed.length);
+        for (Read r : reads) {
+            byte[] identity = r.identity().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            named.write(identity, 0, identity.length);
+        }
+        return new Statement(bytes, List.copyOf(exports), List.copyOf(reads), ops.size(),
+                com.legend.cache.Hash.of(named.toByteArray()).hex());
+    }
+
+    /** {@code ref}, a table reference of an operation: a read of a table the session holds, the dialect's own key
+     *  ({@code {"held": identity}}, never the protocol's), as the ticket of a placeholder id of its own, its identity
+     *  noted in {@code held} in the order the reads are written; any other reference as it is. One that names no
+     *  identity, or anything beside it, is refused by name. */
+    private static Json.Obj heldRead(Json.Obj ref, List<String> held) {
+        if (!ref.has("held")) {
+            return ref;
+        }
+        if (ref.fields().size() != 1 || !(ref.get("held") instanceof Json.Str identity)
+                || !identity.value().matches("[0-9a-f]{64}")) {
+            throw new IllegalArgumentException("a read of a table the session holds names that table's identity, a"
+                    + " SHA-256 in hex, and nothing beside it: " + Json.toCompact(ref));
+        }
+        held.add(identity.value());
+        return DeephavenWire.exportReference(heldPlaceholder(held.size() - 1));
+    }
+
+    /** The placeholder id of the {@code k}-th read of a held table: positive, its high byte {@link #HELD}. */
+    private static int heldPlaceholder(int k) {
+        if (k < 0 || k > 0xffff) {
+            throw new IllegalArgumentException("a Deephaven statement reads at most 65536 held tables, not " + (k + 1));
+        }
+        return HELD << 24 | k;
     }
 
     /** A declared table as the dialect wrote it: its {@code table} and each column's four facts, no other key. */
