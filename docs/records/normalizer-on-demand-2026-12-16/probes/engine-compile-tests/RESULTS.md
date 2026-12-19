@@ -7,6 +7,12 @@ since is the last section.
 **Why:** the compile check follows the code's edition (the design's amendment of 2026-12-18): legend-engine's edition
 checks what legend-engine checks. Its own compile tests are the list of what it checks.
 
+**The measure is a test since 2026-12-19, and wider:** `CompileParityTest` (`//parser-equivalence:parser_parity`)
+runs legend-engine on every model its compile tests compile, in all 24 of its compile test classes, beside lite on
+each push, and `docs/compile-parity-ledger.tsv` holds what differs, row for row. This page is the first run, by
+hand, of the two mapping classes; [HOMEWORK.md](HOMEWORK.md) has the wider numbers, the causes the cases share and
+each group's rule.
+
 ## What was run
 
 - The tests: `TestRelationalCompilationFromGrammar.java` and `TestMappingCompilationFromGrammar.java` of `finos/legend-engine`, tag `legend-engine-4.145.0`, compiled unchanged against a recording stand-in for their base class (`engtests-harness/.../TestCompilationFromGrammar.java`), which writes down each `test(...)` call and compiles the model with the real engine exactly as the real base class does (parse, re-serialize where no error is expected, `Compiler.compile(..., DeploymentMode.TEST, ...)`). The two resource files two tests read (`localCrossStoreJoins.pure`, `localCrossStoreJoinsWMilestoning.pure`) come from the same tag.

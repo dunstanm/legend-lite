@@ -927,7 +927,14 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   union that names another store's set, a set that has the id of the one lite adds for a class a runtime binds
   through a JSON connection, and a line of a set naming a milestoned class's property by the name legend-pure
   generates for all its versions (`deskAllVersions`). Both lists:
-  `docs/records/normalizer-on-demand-2026-12-16/probes/engine-compile-tests/RESULTS.md`.
+  `docs/records/normalizer-on-demand-2026-12-16/probes/engine-compile-tests/RESULTS.md`. Since 2026-12-19 every
+  model legend-engine's own compile tests compile (24 test classes, not the mapping ones alone) is asked of lite on
+  each push beside legend-engine itself, and every model the two give another verdict is a row of
+  `docs/compile-parity-ledger.tsv`. A row that names a register row is a difference kept on purpose (a property
+  or an enumeration value declared twice, which lite refuses and legend-engine warns on: `S395`); any other is
+  not ruled, a defect to fix or a difference still to bring to the user. Outside mappings those rows are, among
+  others: a service's own tests and executions, which lite does not check yet; functions lite does not have yet;
+  a milestoned class's generated properties; persistence; and an element declared twice, which lite compiles.
 - **At lite's own doors (its API's `model/check`, the SDLC's compile) lite checks more:** legend-pure's structure
   rules (the first five of the list above, by the mapping's shape, naming the property or the join) and every
   relational set's types (the last three). A property is "mapped twice" by legend-pure's count: two lines of a
