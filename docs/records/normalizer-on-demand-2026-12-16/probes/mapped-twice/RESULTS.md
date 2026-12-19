@@ -69,13 +69,16 @@ The controls (`y0`, `y0b`, `u0`, `x0`, `e0`: one line each) answer the same rows
   (`RelationalInstanceSetImplementationValidator.validatePropertyMappings`), so two lines to one set with a line
   to another set between them compile (`n1`, `n2`, `n3`).
 - **lite on `main` had another reading for each:** the first line's join where legend-engine reads the last's,
-  each row twice in a union's member, the last line's value of a data type's.
+  both lines' rows where the lines name a set that is not the root (a union's member: each row twice for a line
+  written twice), the last line's value of a data type's.
 - **This build refuses a data type's property with two lines where a query reads it,** naming it, and any other
   query answers, as legend-engine refuses it (`x4`, `e3`, the probe `s2`). The count is lite's own: any two lines
   of the property in the set.
 - **This build does not refuse a class's property mapped twice at the query: it answers as `main` does, which is
-  neither upstream's answer. A known fault, pinned by name**
-  (`MappingCheckedByEditionTest.aClassPropertyMappedTwiceIsStillAnswered`). PR #336 built the refusal three ways
+  neither upstream's answer. A known fault, pinned by name** (`MappingCheckedByEditionTest`:
+  `aClassPropertyMappedTwiceIsStillAnswered` for the person's own lines, the `y`, `u`, `n` and `x` rows and a
+  property embedded twice; `aClassPropertyMappedTwiceBeyondItsOwnSetIsStillAnswered` for `e1`, `e2` and a union's
+  member reached through routes). PR #336 built the refusal three ways
   and an audit failed each (the record's section 12): on the binding, which a filter asking whether the firm
   exists and a union do not read; by leaving the property out of its set, which a union reached through routes
   read as a member that does not map it; and on the whole set, sound for every reader but counted as legend-pure
@@ -95,6 +98,8 @@ The controls (`y0`, `y0b`, `u0`, `x0`, `e0`: one line each) answer the same rows
 - `x1`, above: the extends merge by property and set named.
 - A class's property mapped twice, above: every row of the table marked "other rows", and `u2`'s and `n1`'s rows
   twice.
+- A union of a member that joins a class and a member that embeds it reads the joining member's as NULL (the
+  sixth audit of PR #336, its own run; not one of these models).
 - A class's root set the expansion withholds, for a shape it does not read, is answered from the class's other
   set where it has one (found while a withheld set was tried as this rule's refusal: `x1` and `x6` answered the
   parent's join).

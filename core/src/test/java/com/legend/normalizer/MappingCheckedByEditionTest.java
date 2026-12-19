@@ -356,8 +356,9 @@ class MappingCheckedByEditionTest {
     @DisplayName("A KNOWN FAULT, pinned: a class's property joined twice to one set is answered by one line or the other, as before this change")
     void aClassPropertyMappedTwiceIsStillAnswered() {
         // NOT WHAT EITHER UPSTREAM ANSWERS, and no part of this change. Lite reads the first line's join where
-        // legend-engine reads the last's, the last's in a set that extends another, and each row twice in a
-        // union's member (the record's section 12: 28 models on legend-pure, legend-engine and main). Three ways
+        // legend-engine reads the last's, the last's in a set that extends another, and both lines' rows where
+        // the lines name a set that is not the root, a union's member among them (the record's section 12: 28
+        // models on legend-pure, legend-engine and main). Three ways
         // of refusing it were built in PR #336 and each failed an audit: a navigation is read through its join's
         // slot and its routes besides its binding, and lite has no refusal on a property that every one of those
         // readers raises (the design's step 4). What stands: the compile check tells it wherever legend-pure's
@@ -451,22 +452,97 @@ class MappingCheckedByEditionTest {
         assertAnswers("the child's one line", replaces, List.of(NAMES, AGES));
     }
 
-    /** The clean model with the firm's address a class of its own, on a table of its own, and a join to it from
-     *  the person's table (for a firm embedded in the person's row). */
-    private static String withAddress(String personSets) {
+    /** The clean model with the firm's address a class of its own, on a table of its own, and joins to it from the
+     *  person's table (for a firm embedded in the person's row) and from the firm's. */
+    private static String withAddress(String personSets, String firmSets) {
         String model = MappingCheckedAsPureTest.MODEL;
         String firm = "Class w::Firm { legal: String[0..1]; }\n";
+        String table = "  Table FIRM (ID INTEGER PRIMARY KEY, LEGAL VARCHAR(200))\n";
         String join = "  Join PersonFirm(PERSON.FIRM_ID = FIRM.ID)\n";
-        assertTrue(model.contains(firm) && model.contains(join) && model.contains(PERSON_SET)
-                && model.contains(FIRM_SET), "the clean model");
+        assertTrue(model.contains(firm) && model.contains(table) && model.contains(join)
+                && model.contains(PERSON_SET) && model.contains(FIRM_SET), "the clean model");
         return model
                 .replace(firm, "Class w::Addr { city: String[0..1]; }\n"
                         + "Class w::Firm { legal: String[0..1]; addr: w::Addr[0..1]; }\n")
-                .replace(join, join + "  Table ADDR (ID INTEGER PRIMARY KEY, CITY VARCHAR(200))\n"
-                        + "  Join PersonAddr(PERSON.FIRM_ID = ADDR.ID)\n")
+                .replace(table, "  Table FIRM (ID INTEGER PRIMARY KEY, LEGAL VARCHAR(200), ADDR_ID INTEGER)\n"
+                        + "  Table ADDR (ID INTEGER PRIMARY KEY, CITY VARCHAR(200))\n")
+                .replace(join, join + "  Join PersonAddr(PERSON.FIRM_ID = ADDR.ID)\n"
+                        + "  Join PersonAddrByAge(PERSON.AGE = ADDR.ID)\n"
+                        + "  Join FirmAddr(FIRM.ADDR_ID = ADDR.ID)\n  Join FirmAddrById(FIRM.ID = ADDR.ID)\n")
                 .replace(PERSON_SET, personSets)
-                .replace(FIRM_SET, FIRM_SET + "  *w::Addr: Relational\n  {\n    ~mainTable [w::DB] ADDR\n"
+                .replace(FIRM_SET, firmSets + "  *w::Addr: Relational\n  {\n    ~mainTable [w::DB] ADDR\n"
                         + "    city: [w::DB] ADDR.CITY\n  }\n");
+    }
+
+    private static final String CITIES = "|w::Person.all()->project(~[city: p|$p.firm.addr.city])->from(w::M, w::RT)";
+    private static final String GRAPH_OF_CITIES = "|w::Person.all()->graphFetch(#{w::Person{name, firm{legal,"
+            + " addr{city}}}}#)->serialize(#{w::Person{name, firm{legal, addr{city}}}}#)->from(w::M, w::RT)";
+
+    @Test
+    @DisplayName("A KNOWN FAULT, pinned: a class's property joined twice inside an embedded mapping, or in a union's member reached through routes, is answered too")
+    void aClassPropertyMappedTwiceBeyondItsOwnSetIsStillAnswered() {
+        // the placements beyond the person's own lines (the seventh audit of PR #336, S1): the probes' e1 and e2,
+        // and the fifth audit's shapes, a union's member that joins its address twice, reached through the person's
+        // routes to the members and through an association's own mapping. Each answers as on main, and leaves
+        // with aClassPropertyMappedTwiceIsStillAnswered
+        String legal = "legal: [w::DB] PERSON.NAME";
+        String addr = "addr: [w::DB] @PersonAddr";
+        for (String second : List.of("addr: [w::DB] @PersonAddrByAge", addr)) {
+            String model = withAddress(person("firm ( " + legal + ", " + addr + ", " + second + " )"), FIRM_SET);
+            assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, Edition.ENGINE), second);
+            List<String> pure = MappingCheckedAsPureTest.compileRoute(model, Edition.PURE);
+            assertEquals(1, pure.size(), second + ": " + pure);
+            assertTrue(pure.get(0).contains("Duplicate mappings found for the property 'addr' in the embedded"
+                    + " mapping for 'firm'"), pure.get(0));
+            assertAnswers(second, model, List.of(CITIES, GRAPH_OF_CITIES, LEGALS, AGES, FIRMS));
+        }
+        String routed = person("firm[f1]: " + JOIN_A, "firm[f2]: " + JOIN_A);
+        String firmAddr = "addr: [w::DB] @FirmAddr";
+        List<String> throughTheMembers = List.of(CITIES, LEGALS, GRAPH_OF_CITIES, FIRMS, AGES);
+        String clean = withAddress(routed,
+                UNION_OF_F1_F2 + firmSet("w::Firm[f1]", firmAddr) + firmSet("w::Firm[f2]", firmAddr));
+        for (Edition edition : Edition.values()) {
+            assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(clean, edition), String.valueOf(edition));
+        }
+        assertAnswers("the clean model", clean, throughTheMembers);
+        java.util.Map<String, String> members = new java.util.LinkedHashMap<>();
+        members.put("two joins", firmSet("w::Firm[f1]", firmAddr, "addr: [w::DB] @FirmAddrById"));
+        members.put("one join twice", firmSet("w::Firm[f1]", firmAddr, firmAddr));
+        members.put("embedded twice", firmSet("w::Firm[f1]", "addr ( city: [w::DB] FIRM.LEGAL )",
+                "addr ( city: [w::DB] FIRM.LEGAL )"));
+        members.forEach((how, f1) -> {
+            String model = withAddress(routed, UNION_OF_F1_F2 + f1 + firmSet("w::Firm[f2]", firmAddr));
+            assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, Edition.ENGINE), how);
+            assertEquals(1, MappingCheckedAsPureTest.compileRoute(model, Edition.PURE).size(), how);
+            assertAnswers(how, model, throughTheMembers);
+        });
+        // the same members reached by an association's own mapping, a line to each
+        String association = "  w::PersonFirm: Relational\n  {\n    AssociationMapping\n    (\n"
+                + "      firm[w_Person, f1]: " + JOIN_A + ",\n      firm[w_Person, f2]: " + JOIN_A + "\n    )\n  }\n";
+        String unmapped = PERSON_SET.replace(",\n    firm: [w::DB] @PersonFirm\n", "\n");
+        assertTrue(!unmapped.equals(PERSON_SET), "the person's set without its firm");
+        String byAssociation = withAddress(unmapped, UNION_OF_F1_F2
+                + firmSet("w::Firm[f1]", firmAddr, "addr: [w::DB] @FirmAddrById") + firmSet("w::Firm[f2]", firmAddr)
+                + association);
+        assertAnswers("by an association mapping", byAssociation, List.of(CITIES, LEGALS, GRAPH_OF_CITIES, AGES));
+    }
+
+    @Test
+    @DisplayName("the read back from the firm, which a line of the person's does not map, is refused whether the person's set has one line for its firm or two")
+    void theReadBackFromTheFirmIsRefusedWithOneLineOrTwo() {
+        // a line of the person's does not map the association's other direction: legend-engine refuses the read
+        // ("The system can't find a mapping for the property 'w::Firm.staff'", the probes), and so does lite, on
+        // main too, with one line and with two in either order (each run on main, 2026-12-19). The forward read
+        // goes by the first line's join (aClassPropertyMappedTwiceIsStillAnswered). The fifth audit of PR #336
+        // (its S5) reported a model of its own where main plans the first line's join for this read: not this one
+        String staff = "|w::Firm.all()->project(~[n: f|$f.staff.name])->from(w::M, w::RT)";
+        for (List<String> lines : List.of(List.of("firm: " + JOIN_A), List.of("firm: " + JOIN_A, "firm: " + JOIN_B),
+                List.of("firm: " + JOIN_B, "firm: " + JOIN_A))) {
+            String model = placed(person(lines.toArray(String[]::new)), FIRM_SET);
+            assertRefused(String.valueOf(lines), model, List.of(staff),
+                    "association 'w::PersonFirm' is not mapped in mapping 'w::M'");
+            assertAnswers(String.valueOf(lines), model, List.of(LEGALS, FIRMS));
+        }
     }
 
     @Test
@@ -476,16 +552,16 @@ class MappingCheckedByEditionTest {
         // that reads the legal, and the address through the join answers (run 2026-12-18, probe e3)
         String legal = "legal: [w::DB] PERSON.NAME";
         String addr = "addr: [w::DB] @PersonAddr";
-        String cities = "|w::Person.all()->project(~[city: p|$p.firm.addr.city])->from(w::M, w::RT)";
-        String clean = withAddress(person("firm ( " + legal + ", " + addr + " )"));
+        String clean = withAddress(person("firm ( " + legal + ", " + addr + " )"), FIRM_SET);
         for (Edition edition : Edition.values()) {
             assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(clean, edition), String.valueOf(edition));
         }
-        assertAnswers("the clean model", clean, List.of(LEGALS, cities, AGES));
-        String model = withAddress(person("firm ( " + legal + ", legal: [w::DB] PERSON.BORN_TEXT, " + addr + " )"));
+        assertAnswers("the clean model", clean, List.of(LEGALS, CITIES, AGES));
+        String model = withAddress(person("firm ( " + legal + ", legal: [w::DB] PERSON.BORN_TEXT, " + addr + " )"),
+                FIRM_SET);
         assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, Edition.ENGINE));
         assertEquals(1, MappingCheckedAsPureTest.compileRoute(model, Edition.PURE).size());
-        assertAnswers("the embedded legal", model, List.of(AGES, cities));
+        assertAnswers("the embedded legal", model, List.of(AGES, CITIES));
         assertRefused("the embedded legal", model, List.of(LEGALS), twoMappings("legal", "w::Firm"));
     }
 

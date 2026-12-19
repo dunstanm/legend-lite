@@ -68,6 +68,10 @@ class FallbackLedgerTest {
             // shape rules (MappingReferences.shapes) walk a set's property mappings beneath its class, and a class the
             // model lacks is refused by its name elsewhere, so there is nothing to walk beneath it -- the same miss
             // the structural walk beside it takes as its answer (5 -> 6)
+            // 2026-12-19, PR #336's seventh audit, a nit: that one site (linesClass) also answers whether a property
+            // is a data type's (MappingReferences.dataTypeProperty), for the extends merge and the expansion's second
+            // binding: a class the model lacks is no data type's property there, and is refused by its name
+            // elsewhere. The count does not move
             Map.entry("MappingReferences.java", 6),
             Map.entry("MappingValidation.java", 2),
             Map.entry("MissProbe.java", 1),

@@ -332,7 +332,7 @@ and that amendment's "what moves". The evidence, every number:
   is the union's class's, through a route to the member too; an
   association mapping's is both its directions'; a set a property is routed to is read whole; and a `~distinct`
   set's column of another table is refused where the set lists its columns.
-- **In lite's edition against `main`:** every error `main` reports, and eleven more of the 88 probes, each a rule an
+- **In lite's edition against `main`:** every error `main` reports, and eleven more of the 87 probes, each a rule an
   upstream holds: a property mapped twice (five shapes), a join chain that leaves the table it reached (five), a
   store filter that is not a condition (one). None lost.
 - **Where an upstream's edition is not its upstream,** each probe pinned by name (`MappingCheckedByEditionTest`),
@@ -350,8 +350,8 @@ and that amendment's "what moves". The evidence, every number:
   legend-engine compiles every one, refuses a query that reads a data type's property with two lines ("Found 2
   property mappings"), and has no one reading of a class's (the last line's join alone, or either join's rows, or
   no row for a union's member, or both joins' rows in a projection and the last's in a graph of one mapping, or
-  an error); `main` reads the first line's join where legend-engine reads the last's, each row twice in a union's
-  member, and the last line's value of a data type's.
+  an error); `main` reads the first line's join where legend-engine reads the last's, both lines' rows where the
+  lines name a set that is not the root, and the last line's value of a data type's.
   - **A data type's property:** the expansion binds it a second time, as the mapping has it, and the type-checker
     refuses a property a set's function binds twice (`NewChecker`). The query that reads it is refused, naming it
     ("property 'legal' of 'w::Firm' has two mappings, and a property takes one"), and any other query answers, as
@@ -370,10 +370,14 @@ and that amendment's "what moves". The evidence, every number:
     on the property that every reader raises (step 4): a change of its own, with its evidence and the user's
     ruling on what it refuses.
   - **Until then,** a class's property joined twice to one set is answered as `main` answers it, which is neither
-    upstream's answer: the first line's join, the last line's in a set that extends another, each row twice in a
-    union's member. The compile check tells it in lite's and legend-pure's editions wherever legend-pure's count
-    does. Every placement is pinned by name as a known fault
-    (`MappingCheckedByEditionTest.aClassPropertyMappedTwiceIsStillAnswered`), to leave when the refusal lands.
+    upstream's answer: the first line's join where the lines name no set, or the root set; both lines' rows where
+    they name a set that is not the root, a union's member among them (a line written twice: each row twice);
+    the last line's in a set that extends another. The compile check tells it in lite's and legend-pure's
+    editions wherever legend-pure's count does. The placements run are pinned by name as a known fault, to leave
+    when the refusal lands (`MappingCheckedByEditionTest.aClassPropertyMappedTwiceIsStillAnswered`: thirteen of
+    the person's own lines, the parent's line beside the child's, a property embedded twice;
+    `aClassPropertyMappedTwiceBeyondItsOwnSetIsStillAnswered`: inside an embedded mapping, and in a union's
+    member reached through the person's routes and through an association's own mapping).
 - **Speed, measured on the build** (the record, section 11; the benchmark model, `main` at `882b7d5a` against the
   branch with it merged, paired runs): legend-engine's compile route runs 2.4 times faster in Chromium
   (766 to 311 ms from PMCD, 821 to 350 ms from text) and in Node (1,000 to 422 ms, 1,125 to 480 ms), and 2.0 times
@@ -396,8 +400,9 @@ and that amendment's "what moves". The evidence, every number:
 - **Kept from drifting by:** `MappingCheckedByEditionTest` (each upstream edition against its upstream's verdict on
   the 87 probes; which editions' checks expand a mapping; a view's set under the five rules; a data type's
   property with two lines of each kind, in every pair and both orders, side by side and apart, through a set that
-  extends another and inside an embedded mapping; a class's property mapped twice in each placement, pinned as
-  the known fault it is); `MappingCheckedAsPureTest` in lite's edition (legend-pure's verdict and lite's types
+  extends another and inside an embedded mapping; a class's property mapped twice in the placements named
+  above, pinned as the known fault it is; the read back from the firm, refused with one line or two);
+  `MappingCheckedAsPureTest` in lite's edition (legend-pure's verdict and lite's types
   besides; a refused class mapping hides no other's error); `RefusalInvariantTest`, four breaks of two lines for
   a data type's property (on the set, a property of many values, on the set navigated to, in an embedded
   mapping), sixteen breaks in all on thirteen kinds of class mapping (the thirteenth a union's member read

@@ -679,8 +679,9 @@ after the sixth audit, and asked of legend-engine 4.145.0, of lite on `main` and
   rows (a set that is not the root); no firm for the rows of one member (a union's member, two joins); the firm
   once (a union's member, one join twice); an error (a class mapped by a union, no set named); and inside an
   embedded mapping both joins' rows in a projection and the last join's alone in a graph of the same mapping.
-- **lite on `main`** reads the first line's join where legend-engine reads the last's (other rows), each row twice
-  in a union's member, and the last line's value of a data type's property (a wrong answer).
+- **lite on `main`** reads the first line's join where legend-engine reads the last's (other rows), both lines'
+  rows where the lines name a set that is not the root (a union's member: each row twice for a line written
+  twice), and the last line's value of a data type's property (a wrong answer).
 
 ### A refusal for a class's property, built three ways, and why none stands
 
@@ -725,10 +726,13 @@ built as its own, with its own evidence and the user's ruling on what it refuses
   `MappingPrePass.mergeLine`). A property of many values the same (its whole set was refused in an earlier
   build). On `main` the last line's value answered: a wrong answer.
 - **A class's property mapped twice is answered as on `main`,** which is neither upstream's answer: the first
-  line's join where legend-engine reads the last's, the last line's in a set that extends another, each row twice
-  in a union's member. A defect this change leaves standing, pinned by name
-  (`MappingCheckedByEditionTest.aClassPropertyMappedTwiceIsStillAnswered`: thirteen placements and the parent's
-  line beside the child's).
+  line's join where the lines name no set, or the root set (legend-engine reads the last's); both lines' rows
+  where they name a set that is not the root, a union's member among them (a line written twice: each row
+  twice); the last line's in a set that extends another. A defect this change leaves standing, pinned by name
+  (`MappingCheckedByEditionTest.aClassPropertyMappedTwiceIsStillAnswered`: thirteen placements of the person's
+  own lines, the parent's line beside the child's, a property embedded twice;
+  `aClassPropertyMappedTwiceBeyondItsOwnSetIsStillAnswered`, after the seventh audit: inside an embedded mapping,
+  and in a union's member reached through the person's routes and through an association's own mapping).
 - **The compile check,** in lite's and legend-pure's editions, refuses both where legend-pure's count does
   (`MappingReferences.once`), as section 11 built it.
 
@@ -813,4 +817,4 @@ read, `d4b689e4`: the compile route 2.4 times faster in Chromium and in Node, li
 - A class's root set the expansion withholds, for a shape it does not read, is answered from the class's other
   set where it has one.
 - A union of a member that joins a class and a member that embeds it reads the joining member's as NULL (the
-  sixth audit).
+  sixth audit's own run; not run again here).

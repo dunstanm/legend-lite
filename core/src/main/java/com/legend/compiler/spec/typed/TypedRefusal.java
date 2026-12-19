@@ -18,7 +18,7 @@ import java.util.List;
  * ({@code resolver.StoreEscapees}, the store-only nodes' post-condition), before anything is planned: the refusal
  * lands on its property, at use. A relational set's function is typed when a query first reads its set, in every
  * edition; on the compile route in lite's edition alone, which reports each refusal there as the model's error
- * ({@code Compiler.bodyFailures}: the compile check by edition, the design's amendment of 2026-12-18). A call lite
+ * ({@code SpecCompiler.checkEveryBody}: the compile check by edition, the design's amendment of 2026-12-18). A call lite
  * does not know ({@link #unsupported}) is refused as not supported, since it may be a function lite lacks.
  *
  * <p>Only the typer writes one, for a relational set function's constructor ({@code compiler.spec.NewChecker} under

@@ -2183,7 +2183,8 @@ public final class MappingNormalizer {
      * type's property is read through its binding and nothing else, so the refusal reaches every reader of it.
      *
      * <p>A CLASS'S property with two lines to one set is not refused here, and is answered as before this change
-     * (the first line's join; in a set that extends another, the last's; in a union's member, each row twice):
+     * (the first line's join; in a set that extends another, the last's; where the lines name a set that is not
+     * the root, a union's member among them, both lines' rows):
      * neither upstream's answer, found and measured (the record's section 12), and a change of its own. It is a
      * navigation, read through its join's slot and its routes besides its binding; three ways of refusing it in
      * this change each answered wrongly somewhere or went by legend-pure's count, which misses two lines with

@@ -418,8 +418,8 @@ final class MappingReferences {
 
     /** What a run of property mappings are the lines of: a set, or an embedded mapping in it ({@code path}: each
      *  embedding property from the set down, {@code _}-led; empty for the set's own). Its id, as legend-pure gives an
-     *  embedded mapping one, is asked only where a property has two lines: this is made for every set on every
-     *  route, and a default id is a string to build. */
+     *  embedded mapping one, is asked only where a property has two lines: this is made for every set the
+     *  structure rules read ({@link #onceEach}), and a default id is a string to build. */
     record Within(ClassMapping set, String path) {
         String id() {
             return ResolvedMapping.idOf(set) + path;
