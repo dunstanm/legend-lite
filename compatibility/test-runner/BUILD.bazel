@@ -292,10 +292,11 @@ legend_java_binary(
 
 # THE STRESS CORPUS ON DEEPHAVEN (docs/DEEPHAVEN_TRADER_DEMOS_2026_10_24.md, task 15; on `main` since 2026-12-18, phase
 # 2's unit 5 of docs/designs/2026-12-18-deephaven-landing-phase-2.md): every stress:: service test over the corpus's
-# store, its plan on a Deephaven runtime and its expectation (`cases OUT`: cases.json, tables.json), and the rows a
-# Deephaven server answered judged as the stress suites judge them (`judge CASES RESULTS OUT`). The browser test
-# //datacube:deephaven_corpus_test runs both, the cases at its start and the judge at its end, and sends the plans
-# between the two (lite has no Java sender to Deephaven).
+# store, its plan on a Deephaven runtime and its expectation (`cases OUT [DESK_MODEL DESK_ENVIRONMENTS DESK_ROWS]`:
+# cases.json, tables.json; with the trading desk's model, its screens too, each expecting DuckDB's answer -- phase 3's
+# unit 2, the same day), and the rows a Deephaven server answered judged as the stress suites judge them (`judge CASES
+# RESULTS OUT`). The browser test //datacube:deephaven_corpus_test runs both, the cases at its start and the judge at
+# its end, and sends the plans between the two (lite has no Java sender to Deephaven).
 legend_java_binary(
     name = "stress_deephaven",
     testonly = True,

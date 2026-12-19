@@ -204,6 +204,9 @@ export interface Engine {
    * module, loaded when first asked, beside a planner on a server (planners.ts).
    */
   readonly tables: TableModels;
+  /** legend-lite's module in this tab, the same as `tables`: what plans a query on a Deephaven server (its wire is the
+   *  module's, DH11), whichever planner the page chose. */
+  readonly module: LitePlanner;
   /**
    * legend-lite's planner in this tab for a project's own database (a saved query opened by name; C5): the statements
    * that make, fill and drop it (engine-client's project-data.ts) -- the same module as `tables`.

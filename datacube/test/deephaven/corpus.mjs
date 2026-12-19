@@ -6,9 +6,11 @@
 // one JSON line a test, and hands them to the same tool's judge (`judge`): each answer's rows against the test's
 // expectation, as the stress suites judge DuckDB's and H2's. The count of passes is held to its floor.
 //
-// The trading desk's screens over the same tables, each against DuckDB's answer to the same call, are the second half
-// of this lane on the Deephaven branch (claude/deephaven-3-browser): they need the desk's data space on a Deephaven
-// context, which is phase 3 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md.
+// THEN THE TRADING DESK'S SCREENS (2026-10-27; on `main` from phase 3's unit 2 of
+// docs/designs/2026-12-18-deephaven-landing-phase-3.md): a server of their own holding the corpus's tables with the
+// desk's rows added (desk-tables.json; test/deephaven/desk-rows.csv), each screen's plan on Deephaven sent as the
+// corpus's are, its expectation what DuckDB answers to the same call over the same rows (desk-cases.json) -- every one
+// held to passing.
 
 // first: points Playwright at the Chromium Bazel fetched
 import '../../../tools/browser/pinned-chromium.mjs';
@@ -137,13 +139,19 @@ const pass = async (name, cases, tables, out) => {
  * the machine that runs the build (Bazel's exec configuration), a second build of core and all below it that the
  * product job, the one this lane's CI job waits for, does not make; the judge's own binary, run here, is built on core
  * as the product job builds it. Into the test's scratch folder (outside Bazel, the system's), never its outputs:
- * cases.json is about 100 MB. Answers the folder, or null where the tool failed (said).
+ * cases.json is about 100 MB. With the desk's model, its data space's contexts and its rows, the desk's screens too
+ * (desk-cases.json, desk-tables.json), each expecting what DuckDB answers to the same call. Answers the folder, or null
+ * where the tool failed (said).
  */
 const made = () => {
   const folder = join(process.env.TEST_TMPDIR ?? tmpdir(), 'corpus-cases');
   mkdirSync(folder, { recursive: true });
   const started = Date.now();
-  const tool = spawnSync(runfileFromEnv('TOOL'), ['cases', folder], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  const tool = spawnSync(runfileFromEnv('TOOL'), [
+    // DuckDB's library by its path in the runfiles: the tool's own flag names it from where `bazel run` starts it
+    `--jvm_flag=-Dlegend.duckdb.library=${runfileFromEnv('DUCKDB_LIBRARY')}`,
+    'cases', folder, runfileFromEnv('DESK_MODEL'), runfileFromEnv('DESK_ENVIRONMENTS'), runfileFromEnv('DESK_ROWS'),
+  ], { encoding: 'utf8', maxBuffer: 1 << 26 });
   process.stdout.write(tool.stdout);
   process.stderr.write(tool.stderr);
   if (tool.status !== 0) {
@@ -165,5 +173,16 @@ if (corpus === null) {
 } else {
   console.log(`ok   ${corpus.pass} of ${corpus.tests} corpus tests answer on Deephaven as the oracle does (the floor ${FLOOR}); `
     + `${corpus.fail} do not, ${corpus.without} have no plan on it`);
+}
+const deskOut = join(outputs, 'desk');
+const desk = cases === null ? null : await pass('the desk', join(cases, 'desk-cases.json'), join(cases, 'desk-tables.json'), deskOut);
+if (desk === null) {
+  failed = true;
+} else if (desk.pass !== desk.tests) {
+  console.log(`FAIL ${desk.tests - desk.pass} of the desk's ${desk.tests} screens answer otherwise on Deephaven than on DuckDB:`);
+  for (const line of readFileSync(join(deskOut, 'deephaven-fail.txt'), 'utf8').split('\n').filter(Boolean)) console.log(`     ${line.slice(0, 400)}`);
+  failed = true;
+} else {
+  console.log(`ok   every one of the desk's ${desk.tests} screens answers on Deephaven what DuckDB answers to the same call${desk.known ? ` (${desk.known} an EMA's last digits apart: plan D16)` : ''}`);
 }
 process.exit(failed ? 1 : 0);

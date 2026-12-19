@@ -13,6 +13,7 @@ import type { ProjectDataSource } from '../../../engine-client/src/planner-sourc
 import type { QueriesModule, QueryReader } from '../../../query-store/src/index.ts';
 import type { Planner } from '../cube.ts';
 import type { TableModels } from '../infer.ts';
+import type { LitePlanner } from '../lite-planner.ts';
 import type { LiveSource } from '../live-in-tab.ts';
 import { writesModels, type ModelWriter } from '../model-writer.ts';
 import type { ModelOptions } from '../planner.ts';
@@ -46,6 +47,9 @@ export interface TabPlanner {
   readonly planner: Planner;
   readonly label: string;
   readonly tables: TableModels;
+  /** legend-lite's module in this tab, the same as `tables`: what plans a query on a Deephaven server (its wire is the
+   *  module's, DH11), whichever planner the page chose. */
+  readonly module: LitePlanner;
   /** legend-lite's planner for a project's own database (C5, engine-client's project-data.ts). */
   readonly projects: ProjectDataSource;
   /** A timeseries series' #TS text, read by legend-lite's module (A3 step 3): the same module as `tables`. */
@@ -66,6 +70,8 @@ export interface TabConfig {
   readonly depot?: { readonly sdlc: string; readonly releases?: string };
   /** Where the page's WebAssembly is served (page-config.ts `vendor`). */
   readonly vendor: string;
+  /** The page's vault: a server's key by the vault reference its connection names (page-config.ts `vault`). */
+  readonly vault: Readonly<Record<string, string>>;
 }
 
 export interface BrowserServicesOptions {
@@ -144,11 +150,12 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
  * WHERE A GRID'S ROWS RUN, by its runtime's connections (docs/ONE_CONNECTION_DESK_2026_10_28.md step 5), as the page
  * reads its models: a model's elements read by the page's compiler once for the model read latest (the trading desk's
  * 2.3 MB: every saved query of its project asks for them) and, from them, what each of its runtimes runs on, kept for
- * every model read (runtime-engines.ts: a chunk of its own, fetched with the first model read). A runtime a source
- * has made live in this tab (`live.serve`) follows the live engine; any other is planned here and run on this tab's
- * DuckDB -- a model the page has not read among them, which is one the page wrote itself (a file's, a join's, a
- * flow's), on the tab's DuckDB as its connection says. A runtime's options (`how`: a saved query's mapping and
- * enumerations) reach the tab's planner; the live engine's planner holds the model as its source's start held it.
+ * every model read (runtime-engines.ts: a chunk of its own, fetched with the first model read). A runtime on a
+ * Deephaven server runs there; one a source has made live in this tab (`live.serve`) follows the live engine; any other
+ * is planned here and run on this tab's DuckDB -- a model the page has not read among them, which is one the page wrote
+ * itself (a file's, a join's, a flow's), on the tab's DuckDB as its connection says. A runtime's options (`how`: a saved
+ * query's mapping and enumerations) reach the tab's planner; the live engines' planners hold the model as their
+ * source's start or the server's first grid held it (as before step 5).
  */
 function tabEngines(o: BrowserServicesOptions): {
   elements(model: string): Promise<unknown[]>;
@@ -161,8 +168,12 @@ function tabEngines(o: BrowserServicesOptions): {
   let engines: Promise<RuntimeEngines> | undefined;
   const read = async (model: string): Promise<unknown[]> => {
     const [elements, at] = await Promise.all([o.planner.models.elements(model),
-      engines ??= lazily(() => import('../runtime-engines.ts')).then((m) => new m.RuntimeEngines({ served }))]);
-    known.set(model, at.read(elements));
+      engines ??= lazily(() => import('../runtime-engines.ts')).then((m) =>
+        new m.RuntimeEngines({
+          module: o.planner.module, vault: o.config.vault, served,
+          deephaven: () => lazily(() => import('../deephaven-grids.ts')),
+        }))]);
+    known.set(model, await at.read(elements));
     return elements;
   };
   return {

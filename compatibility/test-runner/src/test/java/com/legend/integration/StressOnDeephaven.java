@@ -3,8 +3,11 @@ package com.legend.integration;
 import com.legend.Compiler;
 import com.legend.compiler.element.ModelContext;
 import com.legend.json.Json;
+import com.legend.model.AuthenticationSpec;
 import com.legend.model.ConnectionDefinition;
+import com.legend.model.ConnectionSpecification;
 import com.legend.model.DataDefinition;
+import com.legend.model.DatabaseDefinition;
 import com.legend.model.ImportScope;
 import com.legend.model.RelationalDataType;
 import com.legend.model.RuntimeDefinition;
@@ -60,19 +63,28 @@ final class StressOnDeephaven {
 
     public static void main(String[] args) throws Exception {
         if (args.length == 2 && args[0].equals("cases")) {
-            cases(Path.of(args[1]));
+            cases(Path.of(args[1]), null, null);
+        } else if (args.length == 5 && args[0].equals("cases")) {
+            cases(Path.of(args[1]), Files.readString(Path.of(args[2])) + "\n" + Files.readString(Path.of(args[3])),
+                    Files.readString(Path.of(args[4])));
         } else if (args.length == 4 && args[0].equals("judge")) {
             System.exit(judge(Path.of(args[1]), Path.of(args[2]), Path.of(args[3])));
         } else {
-            throw new IllegalArgumentException("usage: cases OUT | judge CASES RESULTS OUT");
+            throw new IllegalArgumentException(
+                    "usage: cases OUT [DESK_MODEL DESK_ENVIRONMENTS DESK_ROWS] | judge CASES RESULTS OUT");
         }
     }
 
     // ---- CASES ------------------------------------------------------------------------------------------------------
 
-    static void cases(Path out) throws Exception {
+    static void cases(Path out, @com.legend.base.Nullable String desk, @com.legend.base.Nullable String deskRows)
+            throws Exception {
         Files.createDirectories(out);
-        var module = Compiler.parseSources(StressCorpus.sources(List.of()));
+        List<Compiler.ModelSource> sources = new ArrayList<>(StressCorpus.sources(List.of()));
+        if (desk != null) {
+            sources.add(new Compiler.ModelSource("market.pure", desk));
+        }
+        var module = Compiler.parseSources(sources);
         ModelContext ctx = Compiler.buildModel(module.model());
         List<ServiceDefinition> services = module.model().elements().stream()
                 .filter(el -> el instanceof ServiceDefinition svc && svc.qualifiedName().startsWith("stress::")
@@ -147,9 +159,78 @@ final class StressOnDeephaven {
         }
         Files.writeString(out.resolve("cases.json"), Json.toCompact(cases), StandardCharsets.UTF_8);
         Files.writeString(out.resolve("tables.json"), Json.toCompact(tables(ctx, seed(ctx))), StandardCharsets.UTF_8);
+        if (desk != null && deskRows != null) {
+            List<Protocol.PRelationalCsvTable> rows = withRows(seed(ctx), deskRows);
+            Files.writeString(out.resolve("desk-cases.json"), Json.toCompact(deskCases(ctx, rows)), StandardCharsets.UTF_8);
+            Files.writeString(out.resolve("desk-tables.json"), Json.toCompact(tables(ctx, rows)), StandardCharsets.UTF_8);
+        }
         System.out.printf("[deephaven] %d tests, %d planned on Deephaven; without a plan:%n", cases.size(), planned);
         without.entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
                 .forEach(e -> System.out.printf("[deephaven]   %5d  %s%n", e.getValue(), e.getKey()));
+    }
+
+    // ---- THE DESK'S SCREENS ------------------------------------------------------------------------------------------
+
+    /**
+     * THE TRADING DESK'S SCREENS ON BOTH TARGETS (2026-10-27; the user: "no code difference between duckdb vs DeepHaven?
+     * Is it all abstracted by legend query?"): each screen as the desk calls it (datacube/demo/deephaven/market/
+     * screens.ts, its arguments the desk's: EMA_ALPHA, OPTION_RATE, BLOCK_SHARES and BLOCK_NOTIONAL, the watchlist's
+     * five and the stock's one), over the corpus's tables -- planned on a Deephaven runtime as every corpus test is,
+     * its expectation the rows the same call answers on DuckDB through the same runtime's mappings, serialized as the
+     * stress suites serialize a DuckDB answer. The same model, the same query; only the target differs.
+     *
+     * <p>Over the corpus's tables with a few rows of the desk's added (datacube/test/deephaven/desk-rows.csv: its limits,
+     * option positions, FX crosses and answered quotes, which the corpus's seed does not hold, so six screens answered
+     * no rows), held by a server of their own: the corpus's expectations are over its seed alone. The trading model's
+     * rule (DH34) puts what the screens need into the corpus through its generators and its oracle; these rows are this
+     * check's input, beside it until they are. Nothing here holds a screen to answering rows: one that answers none on
+     * both targets passes, as it did for those six before the desk's rows were added.
+     */
+    static final List<String> SCREENS = List.of("watchlist()", "tape()", "day()", "stock(0.1)", "largestNames(1)",
+            "largestNames(5)", "marketMap()", "news()", "flow(10000.0, 1000000.0)", "blocks(10000.0, 1000000.0)",
+            "positionsLive()", "dayLossLimits()", "grossLimits()", "deskLimits(0.8)", "fills()", "orders()",
+            "optionChain(0.05)", "optionBook(0.05)", "fxRates()", "fxCrosses()", "rfqs()", "rfqsAnswered()",
+            "markouts()");
+
+    /** The runtime of the desk's data space each target's twin is made from (its mappings): its "In this tab" context's
+     *  (datacube/demo/deephaven/market/environments.pure) -- each twin binds the corpus's store itself. */
+    static final String DESK_RUNTIME = "market::InTabRuntime";
+
+    /** Each screen's case (above): its plan on Deephaven and the reference's rows over `rows` as its expectation. */
+    private static List<Object> deskCases(ModelContext ctx, List<Protocol.PRelationalCsvTable> rows) throws Exception {
+        ModelContext on = onDeephaven(ctx, DESK_RUNTIME);
+        ModelContext duck = onReference(ctx, DESK_RUNTIME, rows);
+        List<Object> cases = new ArrayList<>();
+        try (com.legend.exec.Sessions.Session session = com.legend.testbackend.TestBackends.platform().openSession()) {
+            for (String screen : SCREENS) {
+                String query = "|market::screens::" + screen;
+                Map<String, Object> c = new LinkedHashMap<>();
+                c.put("id", DESK + query);
+                ValueSpecification parsed = Compiler.parseQuery(query);
+                com.legend.plan.QueryPlan plan = Compiler.queryResolved(on,
+                        Compiler.resolveQuery(body(parsed), new ImportScope(List.of()), on)).plan(DESK_RUNTIME + DEEPHAVEN);
+                // the reference's rows as legend-engine's PURE_TDSOBJECT (objects keyed by column), what the desk's
+                // cases expect: the product's run on the twin, its answer written by the result library's writer
+                java.io.StringWriter answer = new java.io.StringWriter();
+                com.legend.Execution.run(Compiler.queryResolved(duck,
+                                Compiler.resolveQuery(body(parsed), new ImportScope(List.of()), duck)),
+                        DESK_RUNTIME + REFERENCE,
+                        com.legend.exec.SessionSource.given(session), com.legend.exec.PlanSessions.of(session),
+                        com.legend.exec.ProductRun.Establish.DECLARED_SETUP,
+                        new com.legend.result.Output.Rows(new com.legend.compat.TdsObjectsWriter(answer,
+                                com.legend.executionplan.ExecutionPlan.TdsResult.Shape.RELATION)));
+                if (!(com.legend.sql.Json.parse(answer.toString()) instanceof List<?> answered)) {
+                    throw new IllegalStateException(query + " answered no rows on the reference: " + answer);
+                }
+                sent(c, plan);
+                c.put("type", com.legend.edge.UpstreamRelationType.of(plan.rootType()));
+                c.put("enumerations", List.of());
+                c.put("expected", List.of(com.legend.sql.Json.canonical(answered)));
+                System.out.printf("[deephaven] %s: %d rows on the reference%n", query, answered.size());
+                cases.add(c);
+            }
+        }
+        return cases;
     }
 
     /** The corpus's test data: its tables' CSV. */
@@ -173,8 +254,84 @@ final class StressOnDeephaven {
                 + " (legend-lite loads a relational store's CSV rows alone; census M17)");
     }
 
-    /** The Deephaven server a twin is bound to, written as a model writes a connection, so the database it names is
-     *  the connection's own. */
+    /**
+     * `tables` with `rows` added: the corpus's CSV form, a block a table ({@code schema}, {@code table}, a header, its
+     * rows; blocks between lines of {@code -}), its header naming the columns its rows give -- each written in the
+     * table's own order, a column it does not name empty (null). A table or a column the corpus does not have is refused.
+     */
+    static List<Protocol.PRelationalCsvTable> withRows(List<Protocol.PRelationalCsvTable> tables, String rows) {
+        Map<String, List<String[]>> added = new LinkedHashMap<>();
+        Map<String, String[]> headers = new LinkedHashMap<>();
+        for (String block : rows.strip().split("\n-\n")) {
+            String[] lines = block.strip().split("\n");
+            String key = lines[0].strip() + "." + lines[1].strip();
+            headers.put(key, lines[2].split(",", -1));
+            List<String[]> values = added.computeIfAbsent(key, k -> new ArrayList<>());
+            for (int i = 3; i < lines.length; i++) {
+                values.add(lines[i].split(",", -1));
+            }
+        }
+        List<Protocol.PRelationalCsvTable> out = new ArrayList<>();
+        for (Protocol.PRelationalCsvTable t : tables) {
+            String key = t.schema() + "." + t.table();
+            String[] header = headers.remove(key);
+            if (header == null) {
+                out.add(t);
+                continue;
+            }
+            String values = java.util.Objects.requireNonNull(t.values());
+            List<String> columns = List.of(values.split("\n", 2)[0].split(","));
+            StringBuilder csv = new StringBuilder(values.endsWith("\n") ? values : values + "\n");
+            for (String[] row : added.get(key)) {
+                String[] line = new String[columns.size()];
+                java.util.Arrays.fill(line, "");
+                for (int i = 0; i < header.length; i++) {
+                    int at = columns.indexOf(header[i]);
+                    if (at < 0) {
+                        throw new IllegalArgumentException(key + " has no column " + header[i]);
+                    }
+                    line[at] = row[i];
+                }
+                csv.append(String.join(",", line)).append('\n');
+            }
+            out.add(new Protocol.PRelationalCsvTable(t.schema(), t.table(), csv.toString(), t.sourceInformation()));
+        }
+        if (!headers.isEmpty()) {
+            throw new IllegalArgumentException("the corpus has no table " + headers.keySet());
+        }
+        return out;
+    }
+
+    /** A desk case's id begins so: the lane holds every one of them to passing, beside the corpus's floor. */
+    static final String DESK = "desk / ";
+
+    /** What a runtime's reference twin is named (the platform's test backend, TestBackends.platform()): the runtime's,
+     *  suffixed. */
+    static final String REFERENCE = "$reference";
+
+    /** The model with `runtime`'s reference twin beside it: its mappings, the corpus's store bound to the test
+     *  backend's session seeded with `tables` as the stress suites seed one (ServiceTestRunner's test runtime). */
+    private static ModelContext onReference(ModelContext ctx, String runtime, List<Protocol.PRelationalCsvTable> tables) {
+        RuntimeDefinition r = ctx.findRuntime(runtime).orElseThrow();
+        StringBuilder seed = new StringBuilder();
+        for (Protocol.PRelationalCsvTable t : tables) {
+            if (seed.length() > 0) {
+                seed.append("\n-\n");
+            }
+            seed.append(t.schema()).append('\n').append(t.table()).append('\n')
+                    .append(java.util.Objects.requireNonNull(t.values()));
+        }
+        String name = runtime + REFERENCE;
+        ConnectionDefinition conn = new ConnectionDefinition(name + "$conn", STORE,
+                com.legend.testbackend.TestBackends.platform().type(),
+                ConnectionSpecification.carryingTestData(seed.toString()), new AuthenticationSpec.TestAuth());
+        RuntimeDefinition twin = new RuntimeDefinition(name, r.mappings(), Map.of(STORE, List.of(conn.qualifiedName())),
+                List.of(), List.of(), new LinkedHashMap<>(r.connectionIds()));
+        return ((com.legend.compiler.element.PureModelContext) ctx).withExecutionOverlay(twin, conn);
+    }
+
+    /** The Deephaven server a twin is bound to, written as the model writes a connection (the desk's
+     *  environments.pure), so the database it names is the connection's own. */
     private static final ConnectionDefinition SERVER = Compiler.compileModel("""
             ###Relational
             Database %s ( )
@@ -333,6 +490,7 @@ final class StressOnDeephaven {
         List<String> pass = new ArrayList<>();
         List<String> fail = new ArrayList<>();
         List<String> without = new ArrayList<>();
+        List<String> known = new ArrayList<>();
         Map<String, Integer> buckets = new TreeMap<>();
         for (var e : cases.entrySet()) {
             String id = e.getKey();
@@ -353,6 +511,11 @@ final class StressOnDeephaven {
                 for (Json.Node x : ((Json.Arr) c.get("expected")).items()) {
                     Object expected = com.legend.sql.Json.parse(((Json.Str) x).value());
                     String diff = com.legend.compat.EqualToJson.diff(expected, actual);
+                    String column = EMA_COLUMNS.get(id);
+                    if (diff != null && column != null && lastDigits(expected, actual, column) == null) {
+                        known.add(id + " :: " + diff);
+                        diff = null;
+                    }
                     if (diff != null) {
                         verdict = "matchesOracle: " + diff;
                         break;
@@ -373,14 +536,80 @@ final class StressOnDeephaven {
                 without.size(), cases.size());
         buckets.entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
                 .forEach(b -> System.out.printf("[deephaven] FAIL %5d  %s%n", b.getValue(), b.getKey()));
+        known.forEach(k -> System.out.printf("[deephaven] passed, an EMA's last digits apart (plan D16): %s%n",
+                k.substring(0, Math.min(k.length(), 300))));
         // in this order on every run, as tables.json's columns (column, above)
         Map<String, Object> counts = new LinkedHashMap<>();
         counts.put("pass", pass.size());
         counts.put("fail", fail.size());
         counts.put("without", without.size());
         counts.put("tests", cases.size());
+        counts.put("known", known.size());
         Files.writeString(out.resolve("deephaven-counts.json"), Json.toCompact(counts));
         return 0;
+    }
+
+    /**
+     * THE EMA'S LAST DIGITS (plan D16, ruled 2026-12-11, the user: "Register row is good if small deviation"; register
+     * row ema-moving-average): a desk screen's column that Deephaven's tick-decayed EMA computes can differ from DuckDB's
+     * fold in its last digits. Such a screen passes when every other column is equal, as everywhere, and each of the
+     * column's values is within {@link #LAST_DIGITS} of DuckDB's, relatively: the deviation the user accepted, held
+     * small (measured on 42.7: one unit in the last place; the simulated bound, 2.6e-15). Named screen by screen.
+     */
+    static final Map<String, String> EMA_COLUMNS = Map.of(DESK + "|market::screens::stock(0.1)", "ema");
+
+    /** The relative difference an EMA's value may have on Deephaven (D16): about forty times the bound measured. */
+    static final double LAST_DIGITS = 1e-13;
+
+    /** Null when {@code actual}'s rows are {@code expected}'s, every column equal but {@code column}, whose values are
+     *  within {@link #LAST_DIGITS} of each other; else how they differ. Rows are matched in any order, as
+     *  {@code EqualToJson} matches them everywhere else. */
+    static @com.legend.base.Nullable String lastDigits(Object expected, Object actual, String column) {
+        if (!(expected instanceof List<?> e) || !(actual instanceof List<?> a) || e.size() != a.size()) {
+            return "the rows differ in number";
+        }
+        List<Map<String, Object>> rest = new ArrayList<>();
+        for (Object r : a) {
+            rest.add(without((Map<?, ?>) r, column));
+        }
+        for (Object r : e) {
+            Map<?, ?> row = (Map<?, ?>) r;
+            Map<String, Object> others = without(row, column);
+            int at = -1;
+            for (int i = 0; i < rest.size() && at < 0; i++) {
+                if (rest.get(i) != null && com.legend.compat.EqualToJson.diff(others, rest.get(i)) == null) {
+                    at = i;
+                }
+            }
+            if (at < 0) {
+                return "no row equals " + others + " beside its " + column;
+            }
+            rest.set(at, null);
+            Object x = row.get(column);
+            Object y = ((Map<?, ?>) a.get(at)).get(column);
+            if (x == null || y == null) {
+                if (x != y) {
+                    return column + " " + x + " against " + y;
+                }
+                continue;
+            }
+            double ex = ((Number) x).doubleValue();
+            double got = ((Number) y).doubleValue();
+            if (!(Math.abs(got - ex) <= LAST_DIGITS * Math.abs(ex))) {
+                return column + " " + ex + " against " + got + ", more than its last digits apart";
+            }
+        }
+        return null;
+    }
+
+    private static Map<String, Object> without(Map<?, ?> row, String column) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        row.forEach((k, v) -> {
+            if (!column.equals(k)) {
+                out.put((String) k, v);
+            }
+        });
+        return out;
     }
 
     /** An answer's rows as a tabular result serializes them: a list of rows, each a column's name to its value. */
