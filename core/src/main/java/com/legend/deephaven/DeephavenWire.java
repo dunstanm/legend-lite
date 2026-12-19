@@ -27,9 +27,24 @@ public final class DeephavenWire {
     private DeephavenWire() {
     }
 
-    /** {@code op} with its result exported as {@code exportId}. */
+    /** {@code n} as one Deephaven operation: an object of exactly one key, the operation's name, whose body is a
+     *  message that names no result of its own (the sender's) -- each refused by name, so the statement's readable text
+     *  and its bytes say one thing, never a key dropped or a result written over (the parser's refusals until PR #347,
+     *  restored on its audit's should-fix 2, 2026-12-19; invariant 4). */
+    static Json.Obj operation(Json.Node n) {
+        if (!(n instanceof Json.Obj op) || op.fields().size() != 1
+                || !(op.fields().values().iterator().next() instanceof Json.Obj body)) {
+            throw new IllegalArgumentException("a Deephaven operation is one request, not " + Json.toCompact(n));
+        }
+        if (body.has("resultId")) {
+            throw new IllegalArgumentException("a Deephaven plan names no result of its own: its sender does");
+        }
+        return op;
+    }
+
+    /** {@code op}, one operation ({@link #operation}), with its result exported as {@code exportId}. */
     static Json.Obj exported(Json.Obj op, int exportId) {
-        String name = op.fields().keySet().iterator().next();
+        String name = operation(op).fields().keySet().iterator().next();
         LinkedHashMap<String, Json.Node> body = new LinkedHashMap<>(op.getObj(name).fields());
         body.put("resultId", ticket(exportTicket(exportId)));
         LinkedHashMap<String, Json.Node> wrapped = new LinkedHashMap<>();

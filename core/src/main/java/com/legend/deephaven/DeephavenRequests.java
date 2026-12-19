@@ -57,7 +57,9 @@ public final class DeephavenRequests {
     public record Column(String name, String column, String type, String declared) {
     }
 
-    /** The high byte of every placeholder id: an id place is the only five-byte run {@code e, k, 0, 0, PLACEHOLDER}. */
+    /** The high byte of every placeholder id: the {@code i}-th id place is the ticket {@code e, i & 0xff, i >>> 8, 0,
+     *  PLACEHOLDER} (the id little-endian, {@code i} below 65536), which {@link #place} finds exactly once in the bytes
+     *  or refuses by name. */
     private static final int PLACEHOLDER = 0x6c;
 
     /** {@code batch}, the dialect's operations for one statement, as the server reads them. */
@@ -69,7 +71,13 @@ public final class DeephavenRequests {
         }
         List<Json.Obj> ops = new ArrayList<>();
         for (Json.Node n : request.getArr("ops").items()) {
-            ops.add((Json.Obj) n);
+            // each operation one request naming no result of its own, and reading only operations before it: refused by
+            // name otherwise, as the parser refused them until PR #347 (its audit's should-fix 2, 2026-12-19), so the
+            // statement's text and its request say one thing
+            Json.Obj op = DeephavenWire.operation(n);
+            int at = ops.size();
+            ProtoWire.references("BatchTableRequest.Operation", op, ref -> before(ref, at));
+            ops.add(op);
         }
         if (ops.isEmpty()) {
             throw new IllegalArgumentException("a Deephaven plan with no operations");
@@ -130,6 +138,23 @@ public final class DeephavenRequests {
                     c.getString("declared")));
         }
         return new Table(d.getString("table"), List.copyOf(columns));
+    }
+
+    /** A table reference {@code ref} of the operation at {@code at}: where it reads an operation by its place in the
+     *  batch, an earlier one, or refused by name. */
+    private static void before(Json.Obj ref, int at) {
+        if (!ref.has("batchOffset")) {
+            return;
+        }
+        if (!(ref.get("batchOffset") instanceof Json.Num n) || !n.isInteger()) {
+            throw new IllegalArgumentException("Deephaven operation " + at + " reads by a batch offset that is not a"
+                    + " number: " + Json.toCompact(ref));
+        }
+        long j = n.longValue();
+        if (j < 0 || j >= at) {
+            throw new IllegalArgumentException("Deephaven operation " + at + " reads operation " + j
+                    + ", which is not before it");
+        }
     }
 
     /** The placeholder id of the {@code i}-th id place: positive, its high byte {@link #PLACEHOLDER}. */
