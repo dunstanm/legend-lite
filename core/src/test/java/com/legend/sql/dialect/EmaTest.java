@@ -208,15 +208,17 @@ class EmaTest {
     }
 
     /** The window's order is the fold's: distinct() before ema would fold values that have none, and was dropped
-     *  silently (PR #244's re-audit, M2: 10, 20, 10, 2 answered the plain fold's 12.5 and 7.25). Refused by name. */
+     *  silently (PR #244's re-audit, M2: 10, 20, 10, 2 answered the plain fold's 12.5 and 7.25). Refused by name, as
+     *  is any other expression over the window's values before the fold (PR #337's third round: its values are
+     *  checked by their place, the window's own, bare or cast). */
     @Test
     void aDistinctEmaIsRefusedByName() {
         ModelException distinct = assertThrows(ModelException.class, () -> run("|#>{local::DB.t}#->extend(over(~sym,"
                 + " ~seq->ascending(), rows(unbounded(), 0)), ~[e:{p,w,r|$r.px}:y|$y->distinct()->ema(0.5)])"));
-        assertTrue(distinct.getMessage().contains("distinct() or a sort before it has no meaning there"),
+        assertTrue(distinct.getMessage().contains("any other expression over them before it is refused"),
                 distinct.getMessage());
-        // a sort in any spelling likewise (PR #337's audit, M2: an internal exception each until then); each written
-        // whole, as above
+        // a sort in any spelling likewise (PR #337's audit, M2: an internal exception each until then), and a map, a
+        // filter and a take (its third round); each written whole, as above
         String sorted = """
                 |#>{local::DB.t}#->extend(over(~sym, ~seq->ascending(), rows(unbounded(), 0)),
                     ~[e:{p,w,r|$r.px}:y|$y->sort()->ema(0.5)])
@@ -229,9 +231,21 @@ class EmaTest {
                 |#>{local::DB.t}#->extend(over(~sym, ~seq->ascending(), rows(unbounded(), 0)),
                     ~[e:{p,w,r|$r.px}:y|$y->reverse()->ema(0.5)])
                 """;
-        for (String query : List.of(sorted, sortedBy, reversed)) {
+        String mapped = """
+                |#>{local::DB.t}#->extend(over(~sym, ~seq->ascending(), rows(unbounded(), 0)),
+                    ~[e:{p,w,r|$r.px}:y|$y->map(v|$v * 2.0)->ema(0.5)])
+                """;
+        String filtered = """
+                |#>{local::DB.t}#->extend(over(~sym, ~seq->ascending(), rows(unbounded(), 0)),
+                    ~[e:{p,w,r|$r.px}:y|$y->filter(v|$v > 9.0)->ema(0.5)])
+                """;
+        String taken = """
+                |#>{local::DB.t}#->extend(over(~sym, ~seq->ascending(), rows(unbounded(), 0)),
+                    ~[e:{p,w,r|$r.px}:y|$y->take(2)->ema(0.5)])
+                """;
+        for (String query : List.of(sorted, sortedBy, reversed, mapped, filtered, taken)) {
             ModelException refused = assertThrows(ModelException.class, () -> run(query.strip()), query);
-            assertTrue(refused.getMessage().contains("distinct() or a sort before it has no meaning there"),
+            assertTrue(refused.getMessage().contains("any other expression over them before it is refused"),
                     refused.getMessage());
         }
     }
