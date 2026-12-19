@@ -129,6 +129,9 @@ evidence there goes against the default.
     table, its join and the wire's refusal of that table are gone. The branch's real-server lanes are the proof.
 - **The old risk demo's server script** calls Deephaven's internal classes. Default: dropped if the market demo
   replaced it.
+  - **Answered 2026-12-19** (the user: "1-4 yes", its second item): it is deleted in phase 5, and only once every one of
+    its tests passes on the market demo's tables (phase 5's design,
+    `docs/designs/2026-12-18-deephaven-landing-phase-5.md`).
 - **DuckDB's shared-subtrees pass** conflicts with the lean SQL design `main` signed since
   (`docs/designs/2026-12-15-ts-lean-sql-three-homes.md`). Default: re-measured; it lands only if the desk still needs
   it, in a form that design allows.
@@ -145,7 +148,10 @@ is settled where it says, and the ones marked "to the user" are not decided here
    files move to phase 1, and the desk's data space lands with the tab's context and gains Deephaven's in phase 3.
 2. **The old risk demo is not replaced** (§6's third item). The cube, board, flat, walkthrough and record lanes and
    three benches start it, and phase 5's proof runs on it. Recommended: those lanes move onto the market demo's tables
-   in phase 4, and the risk demo is dropped then. To the user if a lane cannot move.
+   in phase 4, and the risk demo is dropped then. To the user if a lane cannot move. **Answered 2026-12-19** (the user:
+   "1-4 yes", its second item): the lanes move in phase 5, with the two things no market test does yet (a change made
+   through the market's feed while a grid shows it, and a world of 100,000 positions), and the risk demo is deleted
+   only once their every test passes there.
 3. **Three lanes prove a later phase than the table gives them.** The Deephaven desk lane starts its server through
    the Kafka door and the loader, so it is phase 4's proof. Phase 3's proof is the corpus lane's second half (the
    desk's screens equal DuckDB's). `//datacube:deephaven_test` reads with the live reader, so it runs from phase 3.
@@ -303,8 +309,15 @@ The rows the ledger was least sure of are `docs/records/deephaven-landing-ledger
   database, then a design that computes them); and whether phase 4's licence warnings may leave out lite's own server
   log, which never sees a deployment to Deephaven planned (recommended: yes; the install's notice stands at that
   moment).
-- **Not yet on `main`:** phases 3 to 5, each built on draft pull requests (phase 3's two passed their audits; phase
-  4's four are being audited), phase 6, and querying data products (its design is draft PR #355; built after phase 1).
+- **Landed 2026-12-19, together:** phase 3 (#350, #354) and phase 4 (#356, #357, #358, #359), in that order, each
+  merged with `main` and audited on its whole difference before it landed (the stacked rule, #365), its CI green;
+  `main` stayed green after each (`main` 95c2b3e254 after the last). With phase 4 the grid page's budget is 452,200 on
+  `main`. Phase 4's design corrected one premise of its first question after the user signed it, and the user was told
+  the same day: the loader's tables are the source tables the licence counts among input tables (its section 4), not
+  Deephaven's own input tables of phase 2's DDL; the warnings stay where the signed answer put them.
+- **Landed the same day:** phase 5's design (#360, signed), after phases 3 and 4.
+- **Not yet on `main`:** phase 5's three units (its first, the kept base in the plan, is being built), phase 6, and
+  querying data products (its design is draft PR #355; built after phase 1).
 
 ## 7. Where the work comes back to the user
 
