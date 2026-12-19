@@ -561,7 +561,8 @@ final class StressOnDeephaven {
     static final double LAST_DIGITS = 1e-13;
 
     /** Null when {@code actual}'s rows are {@code expected}'s, every column equal but {@code column}, whose values are
-     *  within {@link #LAST_DIGITS} of each other; else how they differ. */
+     *  within {@link #LAST_DIGITS} of each other; else how they differ. Rows are matched in any order, as
+     *  {@code EqualToJson} matches them everywhere else. */
     static @com.legend.base.Nullable String lastDigits(Object expected, Object actual, String column) {
         if (!(expected instanceof List<?> e) || !(actual instanceof List<?> a) || e.size() != a.size()) {
             return "the rows differ in number";

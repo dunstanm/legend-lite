@@ -730,10 +730,8 @@ try {
       deephaven: () => import('../../src/deephaven-grids.ts'),
     });
     const routed = (await engines.read(await lite.modelElements(model)))(model, 'risk::RT');
-    // the grids' code hangs its harness's counts where this page hangs its verdict (deephaven-grids.ts, for the
-    // app's harness): taken, and the verdict put back before anything awaits
-    const harness = (window as unknown as { __deephaven: { counts(): Promise<{ fetched: number; live: number; following: number }> } }).__deephaven;
-    (window as unknown as { __deephaven: typeof verdict }).__deephaven = verdict;
+    // the grids' code hangs its harness's counts beside this page's verdict (deephaven-grids.ts, for the app's harness)
+    const harness = (window as unknown as { __deephavenGrids: { counts(): Promise<{ fetched: number; live: number; following: number }> } }).__deephavenGrids;
     if (routed?.runner === undefined || routed.live === undefined) return 'the runtime was not routed to its server';
     const at = (epoch: number): CubeSnapshot => ({ epoch }) as CubeSnapshot;
     const grid = routed.live();
