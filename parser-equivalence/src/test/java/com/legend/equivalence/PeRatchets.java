@@ -108,7 +108,13 @@ public final class PeRatchets {
                     + " refuses (\"Unknown database type 'Deephaven'\"), kept on the user's word"
                     + " (docs/OWN_CORPUS_DECISIONS.md §15 LITE-DESIGN-deephaven-backend):"
                     + " DeephavenConnectionTest.java 0 -> 1;"
-                    + " src/test/java/com/legend/server/PureV1ApiTest.java 1 -> 2 (OwnDialectCensusTest's extension host)");
+                    + " src/test/java/com/legend/server/PureV1ApiTest.java 1 -> 2 (OwnDialectCensusTest's extension host)",
+            "own_corpus.rejected:src/test/java/com/legend/integration/StressOnDeephaven.java 0 -> 1, a new file on main"
+                    + " (2026-12-18, phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its unit 5: the stress corpus"
+                    + " on a real Deephaven server; on claude/deephaven-3-browser since 2026-10-25): the runtime it"
+                    + " plans the corpus's services on, lite's own Deephaven connection with its PreSharedKey, which"
+                    + " legend-engine refuses (\"Unknown database type 'Deephaven'\"), kept on the user's word"
+                    + " (docs/OWN_CORPUS_DECISIONS.md §15 LITE-DESIGN-deephaven-backend); it has no other element");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

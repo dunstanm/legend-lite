@@ -410,6 +410,11 @@ _NEXT_LINK_FILE = "src/share/link-%s.ts" % _NEXT_LINK_VERSION
 
 _EXTRA_ENV = {
     "warehouse-session-http": {"SQLAPI_PAGE": "$(rlocationpath //warehouse:sqlapi_page_dir)"},
+    "desk-model": {
+        "ENVIRONMENTS_PURE": "$(rlocationpath demo/deephaven/market/environments.pure)",
+        "MARKET_PURE": "$(rlocationpath demo/deephaven/market/market.pure)",
+        "TRADING_MODEL": "$(rlocationpath //scripts/corpus:trading_model)",
+    },
     # the markets project as the site releases it (:markets_project, demo/releases/index.json): the one trading model and
     # the markets sample's days as its Data -- the timeseries over its classes (docs/DATACUBE_TIMESERIES_DESIGN_2026_10_25.md
     # §11, Phase 6)
@@ -542,6 +547,17 @@ _EXTRA_DATA = {
         "//studio:src",
     ],
     "warehouse-session-http": ["//warehouse:sqlapi_page_dir"],
+    # the trading desk's three model files' sources -- the corpus, the desk's own, the connections' writer -- and the
+    # screens that name its functions, with the page's writers they import (:src: the generated list follows a test's
+    # imports under src/ only, not through demo/)
+    "desk-model": [
+        "demo/deephaven/market/environments.pure",
+        "demo/deephaven/market/market.pure",
+        "demo/deephaven/market/model.ts",
+        "demo/deephaven/market/screens.ts",
+        ":src",
+        "//scripts/corpus:trading_model",
+    ],
     # the demo's model, whose TRADES the sample's plan fills (src/sample-trades.ts, SYNTHESIZE)
     "sample-trades": ["demo/trades.pure"],
     "stress-markets": [
@@ -706,6 +722,9 @@ _WASM_TESTS = [
     "parity-screen",
     # the start's trades read in as the sample file a saved start page rebuilds, by the tab's own ingest (2026-10-23)
     "sample-trades",
+    # the trading desk's model: every screen's source a function of it, each planned in the tab, no server (2026-10-27;
+    # on main 2026-12-18, the tab's context alone: docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, phase 1)
+    "desk-model",
 ]
 
 # The jsdom tests that drive a whole page through many gestures, each opening grids: past `small`'s 60 s on CI's
@@ -1096,6 +1115,26 @@ node_test(
     wasm = True,
 )
 
+# THE MARKET WORLD IN THE TAB (demo/market-sim, docs/DUCKDB_LIVE_2026_10_25.md L2): Java's random exactly, every table's
+# shape the trading model's declaration, a world run on the test's own clock -- no server, no feed
+filegroup(
+    name = "market_sim",
+    srcs = glob(["demo/market-sim/*.ts"]),
+)
+
+node_test(
+    name = "market_sim_test",
+    size = "small",
+    data = [
+        ":market_sim",
+        ":src_base",
+        "//engine-client:engine_client",
+        "//scripts/corpus:trading_model",
+    ],
+    entry_point = "test/market-sim/market-sim.test.ts",
+    env = {"TRADING_MODEL": "$(rlocationpath //scripts/corpus:trading_model)"},
+)
+
 # A MEASUREMENT, not a test (docs/DATACUBE_TIMESERIES_DESIGN_2026_10_25.md §5.6): the SQL a timeseries tile's queries
 # plan to -- its bytes, its CASEs copied, its windows -- and DuckDB's time to run it. Manual: `bazel test
 # //datacube:timeseries_sql_measure --test_output=all` prints its numbers; each query's SQL is in its undeclared outputs.
@@ -1148,6 +1187,7 @@ node_test(
 test_suite(
     name = "tests",
     tests = [t[len("test/"):-len(".test.ts")].replace("-", "_") + "_test" for t in _TESTS] + [
+        ":market_sim_test",
         ":typecheck_test",
         ":pivot_rows_test",
         ":json_read_test",
@@ -2425,6 +2465,23 @@ copy_to_directory(
     root_paths = ["query/demo/models"],
 )
 
+# THE TRADING DESK'S PROJECT (demo/deephaven/market/desk.ts; docs/DUCKDB_LIVE_2026_10_25.md L3,
+# docs/ONE_CONNECTION_DESK_2026_10_28.md D5): a version the site releases -- the one trading model, the desk's own and
+# its environments -- read with the others when the model home opens. Its trading model is the markets project's copy
+# (demo/releases/index.json names it there), which the model home reads once for both: no second copy of 2.4 MB.
+copy_file(
+    name = "site_market_model",
+    src = "demo/deephaven/market/market.pure",
+    out = "demo/releases/trader-screens/market.pure",
+)
+
+# the desk's environments: its data space's context, the tab's DuckDB (docs/ONE_CONNECTION_DESK_2026_10_28.md D2)
+copy_file(
+    name = "site_environments",
+    src = "demo/deephaven/market/environments.pure",
+    out = "demo/releases/trader-screens/environments.pure",
+)
+
 # Everything a browser fetches: pages, styles, models, bundles, runtimes.
 filegroup(
     name = "site",
@@ -2440,6 +2497,8 @@ filegroup(
         ":markets_project",
         ":planner_worker",
         ":projects",
+        ":site_environments",
+        ":site_market_model",
         ":vendor",
         ":widget",
         ":widget_loader",
@@ -2567,6 +2626,9 @@ node_test(
 # (the same scripts; as tests they drive the Chromium Bazel fetches, by hand Playwright's own, installed once with
 # :install_browser). Several need a live engine as well (the script says which) and are tools only.
 _HARNESS_HELPERS = [
+    # the trading desk's tabs' checks: the desk in the tab's (verify-live-desk), and a Deephaven server's desk's when
+    # that lands (docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, phase 3)
+    "demo/desk-tabs.mjs",
     "demo/engine-cases.mjs",
     # the one module every harness shares: its server, the site root, outputs and temp paths, checks (P4-01)
     "demo/harness.mjs",
@@ -2602,6 +2664,7 @@ _HARNESSES = [
     "verify-flow",
     "verify-join",
     "verify-layout",
+    "verify-live-desk",
     "verify-page",
     "verify-picker",
     "verify-real-data",
@@ -2631,6 +2694,9 @@ _BROWSER_TESTS = {
     # Join… (docs/DATACUBE_MODEL_DESIGN_2026_10_10.md §17.5): two files joined, what it will do said first, saved and reopened
     "verify-join": "large",
     "verify-layout": "large",
+    # the trading desk on DataCube's static site, the market run in the tab's own DuckDB (docs/DUCKDB_LIVE_2026_10_25.md
+    # L3-L4): its ten tabs drawn and ticking, nothing asked of the network
+    "verify-live-desk": "large",
     "verify-page": "large",
     "verify-upload": "large",
     "verify-wasm-browser": "large",
@@ -2864,6 +2930,88 @@ legend_java_binary(
     deps = ["//testing"],
 )
 
+# THE STRESS CORPUS ON A REAL DEEPHAVEN SERVER, AGAINST THE ORACLE (docs/DEEPHAVEN_TRADER_DEMOS_2026_10_24.md, task 15;
+# on `main` since 2026-12-18, phase 2's unit 5 of docs/designs/2026-12-18-deephaven-landing-phase-2.md): the pinned
+# Deephaven Community server (@embedded_deephaven, tools/deephaven: test input only, a 270 MB download) holding the
+# corpus's tables (test/deephaven/corpus/, test only: lite loads no rows into Deephaven before the landing's phase 4),
+# every corpus test's plan on a Deephaven runtime sent to it from a real browser page (the tab's own session and
+# reader, engine-client's deephaven.ts and deephaven-rows.ts), and the answers judged by the stress suites' own judge,
+# the passes held to their floor (test/deephaven/corpus.mjs). One tool makes the cases at the test's start and judges
+# the answers at its end (//compatibility/test-runner:stress_deephaven, `cases` then `judge`): a step of the test, not a
+# build step, whose tool Bazel builds for the machine that runs the build (its exec configuration), a second build of
+# core that the product job, the one the lane's CI job waits for, does not make (phase 2's follow-up, 2026-12-19). The
+# Deephaven branch's second half, the trading desk's screens against DuckDB's answers, comes with the desk's Deephaven
+# context (phase 3).
+legend_java_binary(
+    name = "deephaven_corpus_fixture",
+    testonly = True,
+    data = [
+        "test/deephaven/corpus/corpus.app",
+        "test/deephaven/corpus/corpus.groovy",
+        "@embedded_deephaven//:deephaven",
+        "@embedded_deephaven//:deephaven/DEEPHAVEN_ROOT",
+    ],
+    jvm_flags = [
+        "-Dembedded.deephaven.root=$(rlocationpath @embedded_deephaven//:deephaven/DEEPHAVEN_ROOT)",
+    ],
+    main_class = "com.legend.testing.EmbeddedDeephaven",
+    runtime_deps = ["//testing"],
+)
+
+executable_of(
+    name = "deephaven_corpus_fixture_executable",
+    testonly = True,
+    binary = ":deephaven_corpus_fixture",
+)
+
+esbuild_bundle(
+    name = "deephaven_corpus_page",
+    testonly = True,
+    srcs = [
+        "test/deephaven/corpus-page.ts",
+        "//engine-client:engine_client",
+        "//engine-client:unplanned",
+    ],
+    outs = ["test/deephaven/corpus.js"],
+    args = [
+        "test/deephaven/corpus-page.ts",
+        "--bundle",
+        "--format=esm",
+        "--target=es2022",
+        "--log-level=warning",
+        "--outfile=test/deephaven/corpus.js",
+    ],
+)
+
+browser_test(
+    name = "deephaven_corpus_test",
+    size = "enormous",
+    # manual, so a desk's `bazel test //...` starts no server: every pull request runs it in its lane's own job
+    # (//gates:deephaven)
+    tags = ["manual"],
+    data = [
+        "demo/deephaven/site.mjs",
+        "test/deephaven/corpus.mjs",
+        # its script beside it: the server reads it from the app's own folder, and a browser test's copy of the app
+        # (rules_js copies its data into bazel-bin) is the one the starter gives (--app)
+        "test/deephaven/corpus/corpus.app",
+        "test/deephaven/corpus/corpus.groovy",
+        ":deephaven_corpus_fixture",
+        ":deephaven_corpus_fixture_executable",
+        ":deephaven_corpus_page",
+        ":node_modules/playwright",
+        "//compatibility/test-runner:stress_deephaven",
+    ],
+    entry_point = "test/deephaven/corpus.mjs",
+    env = {
+        "CORPUS_FIXTURE": "$(rlocationpath :deephaven_corpus_fixture_executable)",
+        "CORPUS_APP": "$(rlocationpath test/deephaven/corpus/corpus.app)",
+        "CORPUS_PAGE": "$(rlocationpath :deephaven_corpus_page)",
+        # the stress suites' tool: the cases at the test's start, their judge at its end
+        "TOOL": "$(rlocationpath //compatibility/test-runner:stress_deephaven)",
+    },
+)
+
 # `bazel run //datacube:install_browser [-- --with-deps]`: Playwright's own Chromium, at the version the lock file
 # pins, for a desk that runs the harnesses outside Bazel; no test needs it (every harness is a test on the Chromium
 # Bazel fetches, since L1b). Manual (2026-10-07).
@@ -2884,6 +3032,51 @@ build_test(
         ":serve",
         ":verify_app",
     ],
+)
+
+# THE LIVE DUCKDB MEASURED (docs/DUCKDB_LIVE_2026_10_25.md §2, stage A): the measuring page -- the market world in the
+# tab's DuckDB, the live engine, the saved desk's tiles' first-view queries as the app builds them -- served beside
+# DataCube's own site and run in the pinned Chromium once for each tape size; its report judged against the budgets
+# stated before it ran, and written to the outputs (market-measure.json). Manual: a measurement, not a check (minutes).
+esbuild_bundle(
+    name = "market_measure_bundle",
+    testonly = True,
+    srcs = glob([
+        "demo/market-sim/**/*.ts",
+        "demo/deephaven/market/*.ts",
+    ]) + [
+        ":node_modules/echarts",
+        ":src",
+    ],
+    outs = ["demo/market-sim/measure/market-measure.js"],
+    args = [
+        "demo/market-sim/measure/measure.ts",
+        "--bundle",
+        "--format=esm",
+        "--target=es2022",
+        "--log-level=warning",
+        "--external:./wasm-gc-module-runtime.js",
+        "--outfile=demo/market-sim/measure/market-measure.js",
+    ],
+)
+
+browser_test(
+    name = "market_measure",
+    size = "enormous",
+    tags = ["manual"],
+    data = _HARNESS_HELPERS + [
+        "demo/index.html",
+        "demo/market-sim/measure/measure.html",
+        "demo/market-sim/measure/measure.mjs",
+        ":market_measure_bundle",
+        ":node_modules/playwright",
+        ":site",
+    ],
+    entry_point = "demo/market-sim/measure/measure.mjs",
+    env = _SITE_ENV | {
+        "MEASURE_BUNDLE": "$(rlocationpath :market_measure_bundle)",
+        "MEASURE_PAGE": "$(rlocationpath demo/market-sim/measure/measure.html)",
+    },
 )
 
 guards_package()

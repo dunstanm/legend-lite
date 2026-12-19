@@ -246,7 +246,9 @@ export function decoderFor(type: unknown): Decode {
  * top-level cell of that type is read (decoderFor): a decimal its exact text, never the unscaled integer its row view
  * hands out; a date its day and a timestamp its text, never the epoch milliseconds the row view hands out; a 64-bit
  * integer its digits. A nested timestamp keeps the milliseconds the row view keeps (its raw storage is the child
- * vector's). The phase 3 audit, 2026-10-27: a nested decimal crossed mis-scaled and a nested date failed to parse.
+ * vector's), the millisecond at or before it, as a top-level one floors (PR #346's audit, nit 3: truncated toward the
+ * epoch, -1 ns read as the epoch itself). The phase 3 audit, 2026-10-27: a nested decimal crossed mis-scaled and a
+ * nested date failed to parse.
  */
 function nestedJson(value: unknown, type: unknown): string {
   if (value === null || value === undefined) return 'null';
@@ -257,7 +259,7 @@ function nestedJson(value: unknown, type: unknown): string {
     return typeof exact === 'string' ? JSON.stringify(exact) : String(exact);
   }
   if (/^Date(32|64)</.test(name)) return JSON.stringify(dayText(Math.floor(Number(value) / 86_400_000)));
-  if (/^Timestamp</.test(name)) return JSON.stringify(timestampText(BigInt(Math.trunc(Number(value))) * 1000n));
+  if (/^Timestamp</.test(name)) return JSON.stringify(timestampText(BigInt(Math.floor(Number(value))) * 1000n));
   const children = t.children ?? [];
   if (/^Struct</.test(name)) {
     const row = typeof (value as { toJSON?: unknown }).toJSON === 'function'

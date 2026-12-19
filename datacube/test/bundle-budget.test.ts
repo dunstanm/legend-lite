@@ -574,8 +574,23 @@ function startup(bundle = join(DEMO, 'bundle.js'), outputs: ReadonlyMap<string, 
  *  in the tab's DuckDB and the grids and charts that follow them, Run on, the released versions, the model's home and
  *  the ingest plans' client; phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md. The same bytes awaited the user's
  *  word on the Deephaven line, whose note of 2026-12-10 read "this total awaits the user's word"; the user,
- *  2026-12-18, of these budgets as measured: "Accept the page growth yes"). Measured 450,547 on Linux. */
-const BUDGET = 450_700;
+ *  2026-12-18, of these budgets as measured: "Accept the page growth yes"). Measured 450,547 on Linux.
+ *  450,700 -> 451,700 (2026-12-18, the market demo, phase 1's last unit: the page's boot offers the trading desk
+ *  where it plans in the tab -- the planner's class named at the start, the desk's chunk asked beside DuckDB's; the
+ *  user's word of that day covers it, the grid page asked as 440,700 to 451,700: "Accept the page growth yes"; the
+ *  Deephaven line's own total was 452,100). Measured 451,555 on Linux; 451,644 once the desk's screens were a chunk of
+ *  their own (2026-12-19). The desk's chunk, a dynamic import, is not in this count: it has a budget of its own
+ *  (DESK_OFFER_BUDGET). */
+const BUDGET = 451_700;
+
+/** THE TRADING DESK's offer (demo/market-sim/local-host.ts, with deephaven/market/desk.ts and model.ts), a chunk of its
+ *  own that the grid page fetches beside DuckDB's start (demo/boot.ts), outside BUDGET, which walks the page's static
+ *  imports alone. Set 2026-12-19 at its first measure (PR #345's first audit, S3: the desk's screens, 11,095 bytes, had
+ *  been in that chunk, fetched at every start; they are now a chunk of their own, fetched when the desk is opened, as
+ *  its market's world is when its market starts). Measured 2,467. The user, 2026-12-19, asked whether the market demo
+ *  lands with these 2,467 bytes fetched at every start of the grid page, under this budget of their own: "Yes accept
+ *  market demo". */
+const DESK_OFFER_BUDGET = 3_000;
 
 /** The engine page's (demo/engine.html: DataCube on Python's engine, which runs its queries) startup download,
  *  gzipped: no DuckDB-WASM and no compiler. Set 2026-10-08 at its first measure (288,876 bytes) and the app's headroom
@@ -1477,6 +1492,22 @@ describe('the page loads ECharts only when a chart draws', () => {
     const example = sized('src/examples/charts-dashboard.ts');
     assert.ok(form > 0 && form <= FORM_BUDGET, `the options form is ${form.toLocaleString()} bytes gzipped (budget ${FORM_BUDGET.toLocaleString()})`);
     assert.ok(example > 0 && example <= EXAMPLE_BUDGET, `the example page is ${example.toLocaleString()} bytes gzipped (budget ${EXAMPLE_BUDGET.toLocaleString()})`);
+  });
+
+  it(`the trading desk's offer fetches at most ${DESK_OFFER_BUDGET.toLocaleString()} bytes, gzipped, its screens and its market's world not with it`, () => {
+    const start = new Set(startup());
+    const offer = chunksOf().filter((f) => holds(f, 'demo/market-sim/local-host.ts'));
+    assert.equal(offer.length, 1, `the desk's offer is in ${offer.length} chunks`);
+    assert.ok(!start.has(offer[0]!), 'the desk\'s offer is among the files the page loads at startup');
+    // what the offer fetches beyond the start: its chunk and what that imports statically
+    const fetched = startup(offer[0]).filter((f) => !start.has(f));
+    for (const f of [...start, ...fetched]) {
+      assert.ok(!holds(f, 'demo/deephaven/market/screens.ts') && !holds(f, 'demo/market-sim/live-market.ts'),
+        `${f} carries the desk's screens or its market's world`);
+    }
+    assert.ok(chunksOf().some((f) => holds(f, 'demo/deephaven/market/screens.ts')), 'the desk\'s screens are a chunk of the bundle');
+    const size = fetched.reduce((sum, f) => sum + gzipSync(readFileSync(f)).length, 0);
+    assert.ok(size > 0 && size <= DESK_OFFER_BUDGET, `the desk's offer fetches ${size.toLocaleString()} bytes gzipped, over its budget of ${DESK_OFFER_BUDGET.toLocaleString()}`);
   });
 
   it(`a grid-only page downloads at most ${BUDGET.toLocaleString()} bytes of script, gzipped`, () => {

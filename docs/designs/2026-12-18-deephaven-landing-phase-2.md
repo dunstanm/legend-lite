@@ -84,7 +84,45 @@ reader of an answer) are built to designs of their own.
      amended 2026-12-18) lands with the runtime it rules: a paragraph of `docs/TENET_CHARTER.md` A3 and an amendment
      of `docs/decisions/the-invariants.md` (answer 7 below).
 5. **The real-server lanes:** the pinned 43.1 server as a test fixture, the `deephaven` lane, and the stress corpus on
-   a real server. On every pull request after a few trial nights (the plan's section 2).
+   a real server. On every pull request from the unit's landing (answer 9 below; the plan's section 2 said after a few
+   trial nights). As built (2026-12-18):
+   - **One test, the stress corpus's services on the pinned server** (`//datacube:deephaven_corpus_test`). The
+     corpus's own generator plans every service test on a Deephaven runtime over the corpus's store
+     (`StressOnDeephaven`, compatibility's test code); a page in the pinned Chromium sends each plan's request with
+     unit 4's session and reads its rows with unit 3's reader; the stress suites' own judge compares each answer with
+     the test's expectation. Measured on the 43.1 server: 4,936 of 6,202 pass, which is the test's floor; 17 of the
+     4,953 that plan differ; 1,249 have no plan on Deephaven, each counted with its reason; the server refused none.
+     These are the branch's numbers, and the same 17 by name. Of the 17, the branch's record of 2026-12-11 says 16
+     fail the same way on DuckDB and `TF_TapeEma` is the `ema` register row's last digits; that was not run again
+     here.
+   - **How the tables reach the server: the fixture's start script, test input.** The generator writes the corpus's
+     test data (402 tables: each its declared columns and its rows' text) to a file; the server's start script
+     (`datacube/test/deephaven/corpus/corpus.groovy`) reads it and makes each table with Deephaven's public
+     `TableTools`. No product path loads data into a server (phase 4).
+   - **Cut from the branch's test:** its second half, the trading desk's 23 screens on Deephaven against DuckDB's
+     answers (phase 3: it needs the desk's data space on a Deephaven context). The branch's six other real-server
+     tests come with the phases that land what they prove.
+   - **CI: a lane of every pull request, in a job of its own** (answer 9 below). `//gates:deephaven` holds the test
+     and is a lane of `//gates:lanes` kept whole (`tools/ci/shards.py`'s `WHOLE_LANES`): one job beside the others,
+     after the product job, on Linux x86-64 alone (`//gates:lanes_every_platform` leaves it out, as it leaves
+     `browser`); the night runs it the same way. Its test reads no piece of the build stage, so the job's wait is
+     chosen (`tools/ci/shards.py`'s `WHOLE_LANE_WAITS`): the product job, which builds core with the C toolchain, as
+     the job is analysed, so the job's test reads core from the cache; a late job naming no job waits for the whole
+     stage, about 84 s longer. The test makes the corpus's cases itself, with the tool that judges them (phase 2's
+     follow-up, 2026-12-19): as a build step, the tool was a second build of core, built for the machine that runs the
+     build (Bazel's exec configuration), which the product job does not make, so the job would have compiled core
+     again on every change to it. (First built without the C toolchain, the job compiled the WebAssembly planner
+     again, two of its five minutes, in the trial run under `run-heavy`, 2026-12-18; the planner was in the test's
+     data, though its page never loads it, until the unit's audit took it out.) It analyses its test while it waits
+     for the product job, as every late job does.
+   - **The server's archive is fetched from CI's download cache** (answer 10 below). Every job's downloads go through
+     BuildBuddy's remote downloader, which keeps each pinned file by its sha256: Deephaven's GitHub release is asked
+     once, and every job after reads the cache. Two other jobs fetch the archive too, though they start no server: the
+     shard that checks the shard maps (`//tools/ci:shards_test`, whose queries load every lane test's inputs), while it
+     waits for the product job anyway, and the product's checks, which analyse every target. In the trial run the
+     real-server job's whole analysis, the archive included, took 18 s. Stopping the two would take a build flag, and
+     a flag set for some jobs and not others gives their builds different outputs (the C toolchain's flag above did
+     exactly that), so no flag is added.
 
 **Refused by name throughout the phase:** a plan parameter and a data payload (a plan's values are not sent to a
 server); a file's load; the time now; a window with no shape yet (a moving median); a named schema and a temporary
@@ -107,12 +145,15 @@ table; an `ema` over any frame but the running one; a server-side session (`Conn
   keep is, by the release the driver writes; a table held otherwise than its store declares is refused by name; a
   recorded answer's rows are read by the ticket the driver writes; the session's own messages are the bytes
   Deephaven's definitions give; the engines that send text refuse a plan that carries a request, and send nothing.
-- Unit 5: the stress corpus's services on a real 43.1 server, as the branch's lanes pass them.
+- Unit 5: the stress corpus's services on a real 43.1 server, as the branch's lanes pass them:
+  `bazel test //datacube:deephaven_corpus_test`, which holds the count of passes to its floor (4,936) and writes the
+  failing and the unplanned tests by name; in CI, the lane's own job on every pull request, and
+  `//tools/ci:shards_test` and `//tools/ci:heavy_groups_test` over the new lane.
 
 ## The user's answers (2026-12-18)
 
-Asked as the eight questions this page put "before the user", in the round of 2026-12-18 (that round's questions 8
-to 12 and 14 to 16):
+Asked as the ten questions this page put "before the user", in the round of 2026-12-18 (that round's questions 8 to
+12 and 14 to 18):
 
 1. **This page, five units in this order:** "8 - yes" (the sign-off above).
 2. **The 21 pieces of a request (unit 2):** "9 - why 21 fields? What do they all do? Do we need all?". Answered by the
@@ -135,10 +176,21 @@ to 12 and 14 to 16):
 8. **The publish request, unread until phase 3 (units 2 and 4):** "16 okay" (asked: "leave it declared, so the
    plan's format changes once"). Overtaken the same day by the amendment: no session request is in the plan, the
    publish request included; the live reader's driver writes it (phase 3), and the plan's format does not move for it.
+9. **The real-server test, the night first (unit 5):** "17 we need to get it in to PR CI without increasing wall time"
+   (asked: "How many green nights before it runs on every pull request?"). Built so: a lane of every pull request in a
+   job of its own, beside the other jobs. In the trial run the job ended 415 s into the run (300 s of its own, after a
+   product job the cache answered); on a change to core the product job is ready after about 272 s
+   (`tools/ci/builds.json`), and the job's test takes about 150 s, so it should end within the run's longest jobs. On
+   the unit's run of f710e70397 (2026-12-19) it ended 62 s before the run's last job.
+10. **The server's archive during the trial (unit 5):** "18 can we make sure it's cached once upfront or not a good
+    idea?" (asked: accept the download in the jobs that only analyse the test, or a build flag). Cached once: CI's
+    downloads all go through BuildBuddy's cache, so GitHub is asked for the archive once and every job reads it from
+    there. Stopping the two jobs that only analyse it from fetching it is not worth a build flag (unit 5's bullet
+    above says why).
 
 ## Tier and landing
 
 Tier 2 (`core/`, the build, the guards, CI in unit 5). Five pull requests off `main`, one a unit, each audited at
 xhigh at most and merged by the merge flow. Unit 1 follows phase 1's `ema` and lakehouse units (its dialect writes
-`ema`, and its connection joins theirs); units 2 to 5 follow in order. Unit 5 needs trial nights before its lane gates
-a pull request.
+`ema`, and its connection joins theirs); units 2 to 5 follow in order. Unit 5's test runs on every pull request, as a
+job of its own (answer 9).
