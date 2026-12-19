@@ -12,7 +12,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 
-import { Dictionary, Int32, makeData, Table, tableFromIPC, tableToIPC, Utf8, Vector, vectorFromArray } from 'apache-arrow';
+import {
+  Dictionary, Field, Int32, List, makeData, SparseUnion, Struct, Table, tableFromIPC, tableToIPC, Utf8, Vector,
+  vectorFromArray,
+} from 'apache-arrow';
 
 import { deephavenAnswer, deephavenFields, ipcStream } from '../src/deephaven-ipc.ts';
 import type { ArrowishVector } from '../src/duckdb.ts';
@@ -25,6 +28,17 @@ const recorded = (env: string): Uint8Array => bytesOf(readFileSync(runfileFromEn
 const split = (stream: Uint8Array): [Uint8Array, Uint8Array] => {
   const length = new DataView(stream.buffer, stream.byteOffset).getInt32(4, true);
   return [stream.subarray(0, 8 + length), stream.subarray(8 + length)];
+};
+/** A stream's first message's flatbuffer, by the flatbuffer format's own rules: where an offset points (`to`), where a
+ *  table holds its field `i` (`field`, through the table's vtable; Message.fbs and Schema.fbs number the fields), and
+ *  the message's header (Message.header, its field 2: a schema or a record batch). Enough to change one value of a
+ *  stream the library wrote into one its writer will not write. */
+const flatbuffer = (bytes: Uint8Array) => {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const to = (at: number): number => at + view.getUint32(at, true);
+  const field = (table: number, i: number): number =>
+    table + view.getUint16(table - view.getInt32(table, true) + 4 + 2 * i, true);
+  return { view, to, field, header: to(field(to(8), 2)) };
 };
 
 /** A value as the fixtures write it: a 64-bit integer as its digits (JSON holds no such number), any other as it is. */
@@ -110,8 +124,65 @@ describe("a Deephaven answer's Arrow stream, read by lite's own loader", () => {
     assert.throws(() => deephavenAnswer(new Uint8Array([0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0])), /holds no schema/);
     assert.throws(() => deephavenAnswer(new Uint8Array([...schema, ...schema, ...rest])), /holds two schemas/);
     assert.throws(() => deephavenAnswer(rest), /rows before its schema/);
-    // a batch of another schema: the rows of the answer with dictionaries, after this one's schema
+    // a batch of another schema: the rows of the answer with dictionaries, after this one's schema, the first of them
+    // a dictionary no column of this schema reads
     assert.throws(() => deephavenAnswer(new Uint8Array([...schema, ...split(recorded('ANSWER_43_RUNS_OF_DICTIONARY'))[1]])),
-      /which no column of its schema reads|declares \d+ arrays/);
+      /a Deephaven answer holds the dictionary 0, which no column of its schema reads/);
+  });
+
+  // each refusal the design names, in streams the library's own writer wrote (one value changed where it writes none)
+
+  it('a union: refused by name', () => {
+    const union = makeData({
+      type: new SparseUnion([0, 1], [new Field('i', new Int32()), new Field('s', new Utf8())]), length: 2, nullCount: 0,
+      typeIds: Int8Array.from([0, 1]),
+      children: [vectorFromArray([7, 0], new Int32()).data[0]!, vectorFromArray(['', 'x'], new Utf8()).data[0]!],
+    });
+    assert.throws(() => deephavenAnswer(tableToIPC(new Table({ u: new Vector([union]) }), 'stream')),
+      /the Deephaven column 'u' is Union<Int32 \| Utf8>, a layout the tab does not read/);
+  });
+
+  it('a dictionary-encoded column inside a struct or a list: refused by name', () => {
+    // the column `places` makes, as a struct's field and as a list's items
+    const entries = places(vectorFromArray(['a', 'b'], new Utf8()), [1, 0]).getChildAt(0)!.data[0]!;
+    const inStruct = makeData({
+      type: new Struct([new Field('s', entries.type)]), length: 2, nullCount: 0, children: [entries],
+    });
+    const inList = makeData({
+      type: new List(new Field('s', entries.type)), length: 1, nullCount: 0, valueOffsets: Int32Array.from([0, 2]),
+      child: entries,
+    });
+    const refused = /the Deephaven column 'o' is Dictionary<Int32, Utf8>, a layout the tab does not read/;
+    assert.throws(() => deephavenAnswer(tableToIPC(new Table({ o: new Vector([inStruct]) }), 'stream')), refused);
+    assert.throws(() => deephavenAnswer(tableToIPC(new Table({ o: new Vector([inList]) }), 'stream')), refused);
+  });
+
+  it('a run-end encoded column inside another: refused by name', () => {
+    // a struct holding a struct of a run's ends and values, the inner one then named run-end encoded (Schema.fbs `Type`:
+    // Struct_ 13 to RunEndEncoded 22), which the library's writer will not write
+    const runs = makeData({
+      type: new Struct([new Field('ends', new Int32()), new Field('values', new Utf8())]), length: 1, nullCount: 0,
+      children: [vectorFromArray([1], new Int32()).data[0]!, vectorFromArray(['x'], new Utf8()).data[0]!],
+    });
+    const outer = makeData({ type: new Struct([new Field('r', runs.type)]), length: 1, nullCount: 0, children: [runs] });
+    const stream = tableToIPC(new Table({ o: new Vector([outer]) }), 'stream');
+    const { to, field, header } = flatbuffer(stream);
+    const o = to(to(field(header, 1)) + 4);   // Schema.fields, its first
+    const r = to(to(field(o, 5)) + 4);        // Field.children, its first
+    const typeType = field(r, 2);             // Field.type_type
+    assert.equal(stream[typeType], 13, 'the inner field is a struct');
+    stream[typeType] = 22;
+    assert.throws(() => deephavenAnswer(stream),
+      /a Deephaven answer holds a run-end encoded column inside another, which the tab does not read/);
+  });
+
+  it("a batch whose arrays and buffers are not its schema's: refused by name, never read as far as they agree", () => {
+    // a two-column batch after a one-column schema
+    const one = tableToIPC(new Table({ a: vectorFromArray([1, 2], new Int32()) }), 'stream');
+    const two = tableToIPC(new Table({
+      a: vectorFromArray([1, 2], new Int32()), b: vectorFromArray([3, 4], new Int32()),
+    }), 'stream');
+    assert.throws(() => deephavenAnswer(new Uint8Array([...split(one)[0], ...split(two)[1]])),
+      /a Deephaven answer's batch declares 2 arrays and 4 buffers, where its schema reads 1 and 2/);
   });
 });
