@@ -187,21 +187,33 @@ miss a problem that only shows when two units combine, and if a lower unit chang
 re-reviewed."
 
 **A stacked PR.** A PR whose branch holds the commits of another open PR (the PR below it) is audited at once, on its
-own commits alone: the change is `git diff <base> <head>`, where `<base>` is `git merge-tree --write-tree <M> <L>`,
-`<M>` the last commit of `main` the PR merged and `<L>` the head of the PR below that it merged. The commits of the PR
-below are that PR's audit's, never this one's. The tier is still the highest of the PR's paths (section 4), and the
-record line is the same.
+own commits alone: the change is `git diff <base> <head>`, where `<base>` is the first line of `git merge-tree
+--write-tree <M> <L>` (the tree of git's merge of the two), `<M>` the last commit of `main` the PR merged and `<L>` the
+head of the PR below that it merged. The commits of the PR below are that PR's audit's, never this one's. The tier is
+still the highest of the PR's paths (section 4), and the record line is the same.
 
-**It lands after the PRs below it.** A stacked PR merges only once every PR below it has landed, and its merge of
-`main` after that is clean (the amendment of 2026-12-11); section 3's conditions are otherwise unchanged.
+**A change below it is re-audited against its own commits.** When the PR below changes after this PR's audit (a fix
+round, a merge that resolved a conflict) and the change comes into this PR, by a merge of the lower PR's branch or by a
+merge of `main` after the lower PR landed, that merge does not carry the audit forward, however clean it is. The
+re-audit reads what changed below beside this PR's own commits: `git diff <base then> <base now>`, the change below;
+`git diff <base now> <head>`, this PR's own commits on it; and `git show --remerge-diff <merge>`, any resolution.
+`<base then>` and `<base now>` are computed as above, from the merges the last audit read and from the head.
 
-**When a PR below changes after the audit** (its own fix round, a merge that resolved a conflict), the merge that brings
-the change into the stacked PR is re-audited, that merge alone (`git show --remerge-diff <merge>`), whether it merges
-the lower PR's branch or `main` after the lower PR landed. A PR below that lands as the stacked PR's audit read it
-changes nothing: the stacked PR's merge of `main` is then a clean merge like any other, and carries the audit forward.
-The gate cannot tell the two apart, so the second is on the author, as the auditor's model is.
+**A PR below that closes without landing** (folded into this one, say) makes its commits this PR's own: this PR is
+audited again, whole (`git diff origin/main...<head>`).
 
-**Why.** On 2026-12-19 phase 2 of the Deephaven landing was five PRs, each built on the one before
-(`docs/designs/2026-12-18-deephaven-landing-phase-2.md`). Audited one after another, each waiting for the one below
-to land, the phase took five audit cycles end to end; read at once, each on its own commits, it takes one or two. The
-combined tree still runs every lane in each PR's CI.
+**It lands after the PRs below it.** A stacked PR merges only once every PR below it has landed. Its merge of `main`
+after that carries the audit forward, as any clean merge of `main` does (the amendment of 2026-12-11), only when each
+PR below landed as this PR's last audit read it; otherwise that merge is re-audited as above. Section 3's conditions
+are otherwise unchanged.
+
+**The gate holds none of this.** `tools/ci/audit_gate.py` cannot tell a merge that brings in a change below from any
+other clean merge: once the PRs below have landed their commits are `main`'s, and for a PR whose base is the branch
+below, a merge of that branch is a clean merge of its base. The re-audit is on the author and the merging agent, as
+the auditor's model is, and the `independent audit` status does not show it.
+
+**Why.** On 2026-12-19 phase 2 of the Deephaven landing was five PRs
+(`docs/designs/2026-12-18-deephaven-landing-phase-2.md`), four of them built on another's unmerged branch: units 2
+and 3 on unit 1, unit 4 on units 2 and 3, unit 5 on unit 4. Audited one after another, each waiting for the one below
+to land, the phase would take five audit cycles end to end; read at once, each on its own commits, one or two. Each
+PR's CI still runs every lane over the combined tree.
