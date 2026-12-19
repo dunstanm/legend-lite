@@ -123,7 +123,7 @@ to 12 and 14 to 16):
 5. **Data handed to a Deephaven query (unit 1):** "12 okay". Refused by name until phase 4 loads data into a server.
 6. **An open record's end, read back (unit 3 found it):** "14 I think I prefer to show the real value not fake it".
    An ordinary read shows the instant Deephaven holds (2262-04-11T23:47:15.999999); nothing turns it back. A live
-   read's turn-back (phase 3) is the same question, before the user.
+   read's turn-back (phase 3) was the same question: "Show real date yes" (the user, 2026-12-18), so no read does.
 7. **The rule's two paragraphs (unit 4):** "15 okay" (asked: "the two paragraphs stand, and that document lands with
    phase 3"). The same day the statement design's amendment ("Yes write the amendment and then implement it") reworded
    the rule they record: a runtime sends only the plan's statements; its driver sends its protocol's own messages
