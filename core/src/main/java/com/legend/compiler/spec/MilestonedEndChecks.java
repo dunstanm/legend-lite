@@ -21,43 +21,56 @@ import java.util.List;
  */
 final class MilestonedEndChecks {
 
-    private MilestonedEndChecks() {
+    private final SpecCompiler specs;
+    private final @com.legend.base.Nullable ModelBuilder model;
+    /** Of each class a read here reached, whether it is milestoned: asked once a compile check, not once a read
+     *  ({@link com.legend.compiler.element.Temporal#strategyOf} climbs the class's hierarchy). */
+    private final java.util.Map<String, Boolean> milestoned = new java.util.HashMap<>();
+
+    /** The rule as one compile check reads it, over {@code specs}' model. */
+    MilestonedEndChecks(SpecCompiler specs) {
+        this.specs = specs;
+        this.model = specs.ctx().index().orElse(null);
     }
 
     /** Refuse the first read in {@code body} the rule refuses. */
-    static void check(List<TypedSpec> body, SpecCompiler specs) {
-        ModelBuilder model = specs.ctx().index().orElse(null);
+    void check(List<TypedSpec> body) {
         if (model == null) {
             return;
         }
         for (TypedSpec spec : body) {
-            walk(spec, model, specs);
+            walk(spec, model);
         }
     }
 
-    private static void walk(TypedSpec spec, ModelBuilder model, SpecCompiler specs) {
+    private void walk(TypedSpec spec, ModelBuilder model) {
         if (spec instanceof TypedPropertyAccess access
                 && access.source().info().type() instanceof Type.ClassType owner
                 && access.info().type() instanceof Type.ClassType target
-                && com.legend.compiler.element.Temporal.strategyOf(specs.ctx(), target.fqn()) != null) {
+                && milestoned(target.fqn())) {
             AssociationDefinition association = model.findAssociationOf(owner.fqn(), access.property()).orElse(null);
-            if (association != null && !otherEndMilestoned(association, access.property(), specs)) {
+            if (association != null && !otherEndMilestoned(association, access.property())) {
                 throw new ModelException(LegendCompileException.Phase.TYPE, CompileKind.MILESTONED_END_NO_DATE,
                         List.of(access.property()));
             }
         }
         for (TypedSpec child : spec.children()) {
-            walk(child, model, specs);
+            walk(child, model);
         }
     }
 
+    private boolean milestoned(String classFqn) {
+        return milestoned.computeIfAbsent(classFqn,
+                fqn -> com.legend.compiler.element.Temporal.strategyOf(specs.ctx(), fqn) != null);
+    }
+
     /** Whether {@code association} has a milestoned end other than {@code property}. */
-    private static boolean otherEndMilestoned(AssociationDefinition association, String property, SpecCompiler specs) {
+    private boolean otherEndMilestoned(AssociationDefinition association, String property) {
         for (AssociationDefinition.AssociationEndDefinition end : List.of(association.property1(),
                 association.property2())) {
             if (!end.propertyName().equals(property)
                     && end.targetClass() instanceof com.legend.protocol.TypeExpression.NameRef nr
-                    && com.legend.compiler.element.Temporal.strategyOf(specs.ctx(), nr.name()) != null) {
+                    && milestoned(nr.name())) {
                 return true;
             }
         }

@@ -25,10 +25,11 @@ final class M2mChecks {
     }
 
     /** Refuse the mapping's first property that breaks the rule, its refusal the mapping's. {@code engineOnlyToo}:
-     *  whether this edition holds the cases legend-pure compiles. {@code typedWithoutRefusal}: of a function's path,
+     *  whether this edition holds the cases legend-pure compiles, and with them legend-engine's rule of a milestoned
+     *  association end ({@code ends}, the compile check's). {@code typedWithoutRefusal}: of a function's path,
      *  whether the compile check typed it with nothing refused, so its set's plain values are not typed again
      *  ({@link MappingExpansion#propertyTypings}). */
-    static void check(MappingExpansion record, SpecCompiler specs, boolean engineOnlyToo,
+    static void check(MappingExpansion record, SpecCompiler specs, boolean engineOnlyToo, MilestonedEndChecks ends,
             java.util.function.Predicate<String> typedWithoutRefusal) {
         for (MappingExpansion.PropertyTyping typing : record.propertyTypings(typedWithoutRefusal)) {
             if (typing.engineOnly() && !engineOnlyToo) {
@@ -40,7 +41,7 @@ final class M2mChecks {
                 typed = body.get(body.size() - 1).info();
                 if (engineOnlyToo) {
                     // legend-engine's refusal of a milestoned association end read with no date
-                    MilestonedEndChecks.check(body, specs);
+                    ends.check(body);
                 }
             } catch (LegendCompileException e) {
                 throw ModelException.attributed(e, record.mappingFqn());

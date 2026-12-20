@@ -8,7 +8,6 @@ import com.legend.error.ModelException;
 import com.legend.model.FunctionDefinition;
 import com.legend.protocol.Protocol;
 
-import java.util.List;
 
 /**
  * A function's tests' parameter values as legend-engine's FunctionValidator checks them (at the pin), held by the
@@ -37,8 +36,7 @@ final class FunctionTestChecks {
             for (Protocol.PTestSuite suite : fd.testSuites()) {
                 for (Protocol.PFunctionTest test : suite.tests()) {
                     for (Protocol.PTestParam value : test.parameters()) {
-                        List<com.legend.compiler.spec.typed.TypedSpec> body = specs.typeQueryBody(value.value());
-                        ExprType type = body.get(body.size() - 1).info();
+                        ExprType type = specs.typeTestValue(value.value());
                         for (TypedParameter parameter : typed.parameters()) {
                             if (parameter.name().equals(value.name())) {
                                 ServiceChecks.requireConforms(parameter, type, specs);

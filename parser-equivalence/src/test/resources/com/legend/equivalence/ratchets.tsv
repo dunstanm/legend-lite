@@ -116,7 +116,7 @@ own_corpus.matched:src/test/java/com/legend/compiler/spec/AmbiguousOverloadMessa
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/CaptureStressTest.java	1
 
-own_corpus.matched:src/test/java/com/legend/compiler/spec/CompileFunctionTest.java	38
+own_corpus.matched:src/test/java/com/legend/compiler/spec/CompileFunctionTest.java	40
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/ExactIntegerFoldTest.java	1
 
@@ -205,6 +205,8 @@ own_corpus.matched:src/test/java/com/legend/exec/ExecutorTest.java	3
 own_corpus.matched:src/test/java/com/legend/exec/InterimEdgeSitesTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/exec/KeptDatabaseIdleCloseTest.java	11
+
+own_corpus.matched:src/test/java/com/legend/exec/LegacyOlapGroupByRowsTest.java	1
 
 own_corpus.matched:src/test/java/com/legend/exec/LiteralChannelTest.java	3
 
@@ -374,6 +376,8 @@ own_corpus.matched:src/test/java/com/legend/normalizer/AssociationSetIdTest.java
 
 own_corpus.matched:src/test/java/com/legend/normalizer/AssociationViewJoinTest.java	7
 
+own_corpus.matched:src/test/java/com/legend/normalizer/CompileCheckGateByEditionTest.java	4
+
 own_corpus.matched:src/test/java/com/legend/normalizer/ConstraintMessageByEditionTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/normalizer/EngineArrayRulesTest.java	5
@@ -386,7 +390,7 @@ own_corpus.matched:src/test/java/com/legend/normalizer/IncludeRulesTest.java	29
 
 own_corpus.matched:src/test/java/com/legend/normalizer/LegacyCleanSheetConvergenceTest.java	14
 
-own_corpus.matched:src/test/java/com/legend/normalizer/LegacyTdsByEditionTest.java	19
+own_corpus.matched:src/test/java/com/legend/normalizer/LegacyTdsByEditionTest.java	26
 
 own_corpus.matched:src/test/java/com/legend/normalizer/MainTableInferenceTest.java	7
 
@@ -851,6 +855,8 @@ own_corpus.rejected:src/test/java/com/legend/lowering/LowerRelationDuckDbTest.ja
 own_corpus.rejected:src/test/java/com/legend/model/RelationFunctionDescriptorTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/model/SignatureMangleTest.java	1
+
+own_corpus.rejected:src/test/java/com/legend/normalizer/ConstraintMessageByEditionTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/normalizer/LegacyCleanSheetConvergenceTest.java	4
 

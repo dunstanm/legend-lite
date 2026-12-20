@@ -150,7 +150,7 @@ final class NewChecker {
                 properties.put(name, t.synthRecordField(key.value(), env));
                 return;
             }
-            Property prop = t.model().findProperty(ni.className(), name)
+            java.util.Optional<Property> declared = t.model().findProperty(ni.className(), name)
                     // the SYNTHETIC milestoned sweep KEY (<base>AllVersions
                     // on a temporal-class end — real pure GENERATES it;
                     // same base-name rule as GraphFetchChecker): the ctor
@@ -159,12 +159,11 @@ final class NewChecker {
                             ? t.model().findProperty(ni.className(),
                                     name.substring(0, name.length()
                                             - "AllVersions".length()))
-                            : java.util.Optional.empty())
-                    // a temporal class's GENERATED date (businessDate, processingDate, milestoning): real pure adds
-                    // it to the class, so a constructor may set it (^Classification(businessDate=$bd), legend-engine's
-                    // TestMilestonedPropertyUsageInFunctionExpresions); the one registry, Temporal.generatedMember
-                    .or(() -> generated(t, ni.className(), name))
-                    .orElseThrow(() ->
+                            : java.util.Optional.empty());
+            // a temporal class's GENERATED date (businessDate, processingDate, milestoning): real pure adds it to the
+            // class, so a constructor may set it (^Classification(businessDate=$bd), legend-engine's
+            // TestMilestonedPropertyUsageInFunctionExpresions); the one registry, Temporal.generatedMember
+            Property prop = declared.or(() -> generated(t, ni.className(), name)).orElseThrow(() ->
                     new TypeInferenceException("class '" + ni.className() + "' has no property '" + name + "'"));
             TypedSpec value;
             try {
@@ -178,6 +177,17 @@ final class NewChecker {
                     throw refused;
                 }
                 value = refusal(name, ni, prop, refused, env);
+            }
+            if (declared.isEmpty()) {
+                // the generated date's value is typed as any other; lite's instances carry the properties their class
+                // declares (ClassLayouts), so the value is left in its place as a refusal: the model compiles (a gap
+                // of lite's fails no compile, docs/decisions/check-what-is-asked.md), and a query that builds the
+                // instance is refused where it is resolved (resolver.StoreEscapees), never a struct without the field
+                value = new com.legend.compiler.spec.typed.TypedRefusal(name, ni.className(),
+                        new com.legend.error.NotImplementedException("a temporal class's generated date '" + name
+                                + "' set by a constructor of '" + ni.className() + "' is not supported yet: lite's"
+                                + " instances carry the properties their class declares"),
+                        new ExprType(prop.type(), prop.multiplicity()));
             }
             if (properties.put(name, value) != null && env.setFunction()) {
                 // a RELATIONAL SET FUNCTION binds a property once, in its constructor and in an embedded

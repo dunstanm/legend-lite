@@ -37,7 +37,7 @@ final class ServiceChecks {
             List<Protocol.PLegacyServiceTest.PLegacyAssert> asserts = new java.util.ArrayList<>(legacy.asserts());
             legacy.keyedTests().forEach(k -> asserts.addAll(k.asserts()));
             for (Protocol.PLegacyServiceTest.PLegacyAssert a : asserts) {
-                a.parametersValues().forEach(v -> specs.typeQueryBody(v));
+                a.parametersValues().forEach(v -> specs.typeTestValue(v));
                 parameterTypes(a.assertion(), specs);
             }
         }
@@ -49,7 +49,7 @@ final class ServiceChecks {
                         continue;
                     }
                     for (Protocol.PServiceTestSuite.PSuiteParam value : test.parameters()) {
-                        ExprType typed = last(specs.typeQueryBody(value.value()));
+                        ExprType typed = specs.typeTestValue(value.value());
                         TypedParameter parameter = query == null ? null : query.parameters().stream()
                                 .filter(p -> p.name().equals(value.name())).findFirst().orElse(null);
                         if (parameter != null) {

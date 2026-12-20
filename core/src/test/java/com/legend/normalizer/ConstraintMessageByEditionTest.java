@@ -109,4 +109,32 @@ class ConstraintMessageByEditionTest {
             assertTrue(failures.get(0).contains("nope"), edition + ": " + failures);
         }
     }
+    @Test
+    @DisplayName("a query evaluates the constraint only in a checked graph fetch: that one is refused, the others answer")
+    void onlyTheQueryThatEvaluatesTheConstraintIsRefused() {
+        // PR #407's first audit, S1: the query the register row names, planned (a relational class over DuckDB)
+        String model = MappingCheckedAsPureTest.MODEL.replace("Class w::Person {", """
+                Class w::Person
+                [
+                  c1
+                  (
+                    ~function: $this.name->isNotEmpty()
+                    ~message: $this.name + ' is ' + $this.age
+                  )
+                ]
+                {""");
+        assertTrue(model.contains("~message: $this.name"), "the model holds the constraint");
+        assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, Edition.ENGINE));
+        com.legend.compiler.element.PureModelContext ctx =
+                (com.legend.compiler.element.PureModelContext) com.legend.Compiler.compileModel(model);
+        String tree = "#{w::Person{name}}#";
+        RuntimeException refused = assertThrows(RuntimeException.class, () -> com.legend.Compiler.query(ctx,
+                "|w::Person.all()->graphFetchChecked(" + tree + ")->serialize(" + tree + ")->from(w::M, w::RT)")
+                .plan("w::RT"));
+        assertTrue(String.valueOf(refused.getMessage()).contains("w::Person$constraintMsg$c1"), refused.getMessage());
+        for (String answers : List.of("|w::Person.all()->project(~[name: p|$p.name])->from(w::M, w::RT)",
+                "|w::Person.all()->graphFetch(" + tree + ")->serialize(" + tree + ")->from(w::M, w::RT)")) {
+            com.legend.Compiler.query(ctx, answers).plan("w::RT");
+        }
+    }
 }

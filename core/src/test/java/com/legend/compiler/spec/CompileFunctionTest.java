@@ -113,6 +113,37 @@ class CompileFunctionTest {
     }
 
     @Test
+    void aQueryThatBuildsATemporalClasssGeneratedDateIsRefusedWhereItIsResolved() {
+        // PR #407's first audit, M5: lite's instances carry the properties their class declares, so a constructor's
+        // generated date is a refusal in its place: refused where the query is resolved, never a struct without the
+        // field (DuckDB: "Could not find key "businessdate" in struct"), and no compile error (a gap of lite's)
+        ModelContext ctx = Compiler.compileModel(
+                "Class <<temporal.businesstemporal>> t::Tm { name: String[0..1]; }");
+        String two = "[^t::Tm(businessDate=%2020-01-01, name='a'), ^t::Tm(businessDate=%2021-01-01, name='b')]";
+        String one = "^t::Tm(businessDate=%2020-01-01, name='a')";
+        for (String query : java.util.List.of("|" + two + "->filter(x|$x.businessDate > %2020-06-01).name",
+                "|" + two + "->map(x|$x.businessDate)", "|" + one, "|" + one + ".businessDate")) {
+            com.legend.error.NotImplementedException refused = assertThrows(
+                    com.legend.error.NotImplementedException.class, () -> Compiler.query(ctx, query).plan(null));
+            assertTrue(refused.getMessage().contains("generated date 'businessDate'"), refused.getMessage());
+        }
+        // a query that reads only the declared property is not refused for the date: it is resolved, and stops only
+        // at the runtime this test does not give
+        RuntimeException name = assertThrows(RuntimeException.class,
+                () -> Compiler.query(ctx, "|" + one + ".name").plan(null));
+        assertTrue(name instanceof com.legend.error.MappingResolutionException, name.toString());
+    }
+
+    @Test
+    void aQueryThatNeedsAGraphFetchTreeAsAValueIsRefusedWhereItIsResolved() {
+        // PR #407's first audit, S3: the tree types as a value, and a query that needs it meets lite's gap
+        ModelContext ctx = Compiler.compileModel("Class t::A { name: String[1]; }");
+        com.legend.error.NotImplementedException refused = assertThrows(com.legend.error.NotImplementedException.class,
+                () -> Compiler.query(ctx, "|#{t::A{name}}#").plan(null));
+        assertTrue(refused.getMessage().contains("read as a value is not supported yet"), refused.getMessage());
+    }
+
+    @Test
     void producesTypedFunctionBody() {
         CompiledFunction cf = compile(
                 "function test::add(a: Integer[1], b: Integer[1]): Integer[1] { $a + $b }", "test::add");

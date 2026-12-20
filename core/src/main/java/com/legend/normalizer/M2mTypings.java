@@ -66,16 +66,20 @@ final class M2mTypings {
                 if (pb.local()) {
                     continue;
                 }
-                // the expansion's own reading of the value: a class another set maps is handed on to that set, any
-                // other value taken as written (MappingNormalizer.m2mPropertyValue)
-                String routedTo = MappingNormalizer.m2mTargetClass(pb, target, model);
-                if (typed && (routedTo == null || !mapped.contains(routedTo))) {
+                TypeExpression type = model.knowledge().propertyType(target, pb.propertyName());
+                if (type == null) {
+                    // a property the class does not have: the record's own refusal
                     continue;
                 }
-                TypeExpression type = model.knowledge().propertyType(target, pb.propertyName());
+                // the expansion's own reading of the value: a class another set maps is handed on to that set, any
+                // other value taken as written (MappingNormalizer.m2mPropertyValue, its target class read off the
+                // same declared type)
+                if (typed && !(type instanceof TypeExpression.NameRef nr && mapped.contains(nr.name())
+                        && model.knowledge().hierarchyClass(nr.name()).isPresent())) {
+                    continue;
+                }
                 Multiplicity declared = multiplicity(target, pb.propertyName(), model);
-                if (type == null || declared == null) {
-                    // a property the class does not have: the record's own refusal
+                if (declared == null) {
                     continue;
                 }
                 String head = head(type);

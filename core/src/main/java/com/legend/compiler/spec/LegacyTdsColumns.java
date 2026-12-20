@@ -52,9 +52,20 @@ final class LegacyTdsColumns {
             return e;
         }
         String column = r.values().get(0);
-        Set<String> written = new java.util.HashSet<>();
-        strings(legacy, written);
-        if (!written.contains(column) && !written.contains(TdsDesugars.stripQuotes(column))) {
+        // the column is the call's own where the call names it by a string in its own arguments, after its source
+        // (its column names, its specs, a getter in its lambdas), and no column read by name there mentions it (a
+        // row's property, a column spec: a relation's own read, refused by its own rule). Its source, the first
+        // argument, is never the call's: a Relation's $r.nope == 'nope' there is the Relation's error, and a class's
+        // $p.age there reads no column at all
+        Set<String> named = new java.util.HashSet<>();
+        Set<String> read = new java.util.HashSet<>();
+        List<ValueSpecification> arguments = legacy.parameters();
+        for (int i = 1; i < arguments.size(); i++) {
+            strings(arguments.get(i), named);
+            mentions(arguments.get(i), read);
+        }
+        String bare = TdsDesugars.stripQuotes(column);
+        if (!(named.contains(column) || named.contains(bare)) || read.contains(column) || read.contains(bare)) {
             return e;
         }
         return new TypeInferenceException(CompileKind.LEGACY_TDS_COLUMN, List.of(column, r.values().get(1)));
@@ -69,6 +80,20 @@ final class LegacyTdsColumns {
         }
         for (ValueSpecification child : vs.children()) {
             strings(child, into);
+        }
+    }
+
+    /** The columns {@code vs} reads by name anywhere: a property read ({@code $r.nope}) and a column spec
+     *  ({@code ~nope}), as written and with their quotes stripped. */
+    private static void mentions(ValueSpecification vs, Set<String> into) {
+        String name = vs instanceof com.legend.protocol.spec.AppliedProperty p ? p.property()
+                : vs instanceof com.legend.protocol.spec.ColSpec c ? c.name() : null;
+        if (name != null) {
+            into.add(name);
+            into.add(TdsDesugars.stripQuotes(name));
+        }
+        for (ValueSpecification child : vs.children()) {
+            mentions(child, into);
         }
     }
 }

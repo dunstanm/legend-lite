@@ -239,4 +239,45 @@ class LegacyTdsByEditionTest {
             assertTrue(failures.get(0).contains("xname"), edition + ": " + failures);
         }
     }
+    @Test
+    @DisplayName("a TDS a function or a parameter is declared to return concatenates by position on every edition")
+    void aDeclaredTdsConcatenatesByPosition() {
+        // the design: "a legacy TDS call, or a function or parameter declared TabularDataSet, is a TDS" (PR #407's
+        // first audit, M3: a user function's TDS was taken for a Relation, refused by name on the upstream editions)
+        // (a parameter declared TabularDataSet is lite's TabularDataSet class, no Relation, on main as here: it never
+        // meets the rule of two Relations, and concatenating it with a legacy TDS value is a gap of its own)
+        String model = CLASS + """
+                function t::src1(): meta::pure::tds::TabularDataSet[1] { t::A.all()->project([col(a|$a.name, 'x')]) }
+                function t::src2(): meta::pure::tds::TabularDataSet[1] { t::A.all()->project([col(a|$a.name, 'y')]) }
+                function t::k(): meta::pure::tds::TabularDataSet[1] { t::src1()->concatenate(t::src2()) }
+                function t::i(b: Boolean[1]): meta::pure::tds::TabularDataSet[1]
+                { if($b, |t::src1(), |t::src2())->concatenate(t::src2()) }
+                """;
+        for (Edition edition : List.of(Edition.LITE, Edition.ENGINE, Edition.PURE)) {
+            assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, edition), edition.toString());
+        }
+        // two Relations still meet by name on the upstream editions
+        for (Edition edition : UPSTREAMS) {
+            assertEquals(1, MappingCheckedAsPureTest.compileRoute(RELATIONS_BY_NAME, edition).size(), edition + "");
+        }
+    }
+
+    @Test
+    @DisplayName("a Relation's unknown column is a compile error on every edition, beside any legacy call")
+    void aRelationsUnknownColumnIsNoLegacyColumn() {
+        // PR #407's first audit, M4: the legacy conversion read the strings of a call's source, so a source's
+        // $r.nope == 'nope' became a legacy TDS column (raised at run) under union and paginated
+        String model = """
+                ###Relational
+                Database t::DB ( Table T1 (id INTEGER, name VARCHAR(20)) )
+                ###Pure
+                function t::u(): Any[*] { #>{t::DB.T1}#->filter(r|$r.nope == 'nope')->union(#>{t::DB.T1}#) }
+                function t::g(): Any[*] { #>{t::DB.T1}#->filter(r|$r.nope == 'nope')->paginated(1, 2) }
+                """;
+        for (Edition edition : List.of(Edition.LITE, Edition.ENGINE, Edition.PURE)) {
+            List<String> failures = MappingCheckedAsPureTest.compileRoute(model, edition);
+            assertEquals(2, failures.size(), edition + ": " + failures);
+            assertTrue(failures.stream().allMatch(f -> f.contains("nope")), edition + ": " + failures);
+        }
+    }
 }
