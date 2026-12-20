@@ -21,6 +21,9 @@ public final class Main {
     public static void main(String[] args) throws IOException {
         // before the first line is logged: a record on one line, unless whoever runs the server configured logging
         Logs.oneLine();
+        // a server database's connections kept between requests by Commons Pool (SPIKE, 2026-12-20,
+        // docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling): installed before the first request
+        com.legend.server.pool.CommonsConnectionPool.install(com.legend.server.pool.CommonsConnectionPool.Settings.DEFAULT);
         LegendHttpServer.launch(args, JettyTransport.MAKER);
     }
 }

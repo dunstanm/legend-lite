@@ -251,4 +251,5 @@ server_lib	base compiler compiler_element_type database error execution executio
 # server's one transport and the shipped server's main. It reaches `server_lib` (the transport contract it adapts, and
 # the server it starts) and base, and it is the ONE library that reaches the server's five jars (tools/deps' SERVER_JARS:
 # CoreClosureTest holds them out of //core:core and the planners' closures); no layer reaches it.
-jetty_transport	@@+product_jars+jetty_http//jar:jar @@+product_jars+jetty_io//jar:jar @@+product_jars+jetty_server//jar:jar @@+product_jars+jetty_util//jar:jar @@+product_jars+slf4j_api//jar:jar base server_lib
+jetty_transport	@@+product_jars+jetty_http//jar:jar @@+product_jars+jetty_io//jar:jar @@+product_jars+jetty_server//jar:jar @@+product_jars+jetty_util//jar:jar @@+product_jars+slf4j_api//jar:jar base commons_pool server_lib
+commons_pool	@@+product_jars+commons_pool2//jar:jar base error exec

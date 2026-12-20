@@ -134,6 +134,10 @@ class ErrorShapeGuardrailTest {
             // Executor.java's one (the rollback below) moved to Sessions.java with inTransaction, 2026-10-27 (the result
             // boundary program's phase 5, the legacy executor deleted): the same catch, rethrown unchanged
             Map.entry("Sessions.java", 1),
+            // 0 -> 1 (SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling): the
+            // core's unpooled give-back closes a connection after the request's answer is produced; a close's
+            // failure, checked or not, is dropped, since a give-back never fails the request. No value is made.
+            Map.entry("ConnectionPool.java", 1),
             Map.entry("StaticFold.java", 1),
             // 3 -> 4 (2026-08-28 V7 batch 1): the dual channel's decline
             // tunnel — a production-route probe failure becomes a COUNTED

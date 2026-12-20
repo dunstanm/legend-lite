@@ -803,7 +803,7 @@ public final class Sessions {
      *  that {@code writes}: where the connector keeps its files ({@link DatabaseConnector#keepsFiles}, the serving
      *  path's D27), a session on the file held open across sessions ({@link Keeper}), read-only where it only
      *  reads; where the connector's connections are pooled ({@link DatabaseConnector#pooled}: the serving path's step
-     *  6, pooling), a connection from the server database's pool ({@link Keeper#borrow}), set up by {@code opening},
+     *  6, pooling), a connection from the server database's pool ({@link ConnectionPool#borrow}), set up by {@code opening},
      *  its target's session statements, as it was opened, and given back when the session closes; else a connection
      *  opened for this session alone, on which the target's session statements run as before. */
     static Session open(Opening.Url url, DatabaseConnector connector,
@@ -875,15 +875,16 @@ public final class Sessions {
         }
     }
 
-    /** A session on a connection from the pool of the server database {@code url} reaches ({@link Keeper#borrow}),
+    /** A session on a connection from the pool of the server database {@code url} reaches ({@link ConnectionPool#borrow}),
      *  among those opened as {@code connector}'s identity ({@link DatabaseConnector#identity}) with {@code opening}:
      *  one the pool opens is set up by them as it is opened, outside any transaction, so they hold for its life and
      *  are not sent on it again ({@link SessionState#openedWith}). */
     static Session pooled(String url, DatabaseConnector connector,
             java.util.List<com.legend.executionplan.PlannedSql> opening) throws SQLException {
         java.util.List<String> texts = opening.stream().map(com.legend.executionplan.PlannedSql::text).toList();
-        Session session = new OnPooled(Keeper.borrow(url, connector.identity(), texts,
-                () -> openedForPool(url, connector, opening)));
+        Session session = new OnPooled(ConnectionPool.inUse().borrow(
+                new ConnectionPool.Key(url, connector.identity(), texts), () -> openedForPool(url, connector, opening),
+                com.legend.base.RunScope.waitControl()));
         session.state().connectionOpenedWith(texts);
         return session;
     }
@@ -914,16 +915,16 @@ public final class Sessions {
         }
     }
 
-    /** A session on a server database's pooled connection (the serving path's step 6, pooling; {@link Keeper#borrow}):
+    /** A session on a server database's pooled connection (the serving path's step 6, pooling; {@link ConnectionPool#borrow}):
      *  its state its own, as a fresh session's, and the connection given back when the session closes: its open
      *  transaction rolled back ({@link JdbcStatements#endTransaction}), and nothing else sent, since a request leaves
      *  nothing on it but its transaction; closed instead where that failed, or where a program sent SQL of its own on
      *  it ({@link SessionState#sentProgramsOwnSql}). */
     private static final class OnPooled extends Session {
-        private final Keeper.Borrowed borrowed;
+        private final ConnectionPool.Lent borrowed;
         private final Jdbc session;
 
-        OnPooled(Keeper.Borrowed borrowed) {
+        OnPooled(ConnectionPool.Lent borrowed) {
             this.borrowed = borrowed;
             this.session = new Jdbc(borrowed.connection(), false, null);
         }

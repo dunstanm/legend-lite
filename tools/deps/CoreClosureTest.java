@@ -51,9 +51,12 @@ class CoreClosureTest {
      * are the shipped server's ({@code //core:server}) and no other artifact's: one library names them
      * ({@code //core:jetty_transport}, their one user in tools/deps/jars_table.bzl), core reaches none
      * ({@link #coreReachesNoJarAtAll}), and no planner does ({@link #noPlannerReachesTheServersJars}). A sixth jar
-     * here is a design change: it is the user's word, not an edit.
+     * here is a design change: it is the user's word, not an edit. (SPIKE, 2026-12-20: Commons Pool, the server's
+     * connection pool, docs/designs/2026-12-20-commons-pool.md, a sixth jar proposed by the contributor on a scratch
+     * branch, awaiting the owner's ruling; it lands only on his word.)
      */
     private static final List<String> SERVER_JARS = List.of(
+            "commons_pool2",
             "jetty_http",
             "jetty_io",
             "jetty_server",

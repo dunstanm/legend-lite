@@ -195,6 +195,15 @@ JARS = {
         sha256 = "7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439",
         users = ["core:jetty_transport"],
     ),
+    # THE SERVER'S CONNECTION POOL (SPIKE, 2026-12-20: docs/designs/2026-12-20-commons-pool.md, proposed by the
+    # contributor, awaiting the owner's ruling): Apache Commons Pool 2.13.1, one jar, no required dependency (its POM's
+    # cglib and asm are optional, for proxies lite does not use). Apache-2.0. Its sha256 computed from the jar whose
+    # sha1 matched Maven Central's published one, 2026-12-20 (Central publishes no sha256 for it).
+    "commons_pool2": struct(
+        coordinate = "org.apache.commons:commons-pool2:2.13.1",
+        sha256 = "f77a5060d6936a9144023584232f9de3f2248f1abfe156e9d31795f18770674f",
+        users = ["core:commons_pool"],
+    ),
 }
 
 # The canonical repository name's marker: +product_jars+<name> (the extension's repositories).

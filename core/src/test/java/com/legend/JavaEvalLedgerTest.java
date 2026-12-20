@@ -642,6 +642,11 @@ class JavaEvalLedgerTest {
                     // it keeps a server database's pooled connections too (lent in the order asked, closed when
                     // dead, idle or past their lifetime): no value there either
                     "Keeper.java",
+                    // SPIKE, 2026-12-20 (docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling): a server
+                    // database's connections as exec takes them, the seam a pooling library fills in the server; the
+                    // core's own opens one a session (by the session's opener) and closes it when given back. It
+                    // counts connections; nothing is sent, evaluated, produced or compared
+                    "ConnectionPool.java",
                     // the dialect program's Phase 5 (2026-10-16, docs/DIALECT_LEAK_CENSUS_AND_PLAN_2026_10_12.md):
                     // each database's sessions in a connector of its own -- its driver's product name, the URL a
                     // declared connection opens, its private in-memory instance -- and Connectors the one place

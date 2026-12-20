@@ -143,6 +143,13 @@ class OneWaitGuardTest {
         r.put("core/src/main/java/com/legend/server/QueryLog.java", row("the log's own writer thread takes lines from"
                 + " its queue (no request's thread); sync() is a test's and the capture's, bounded at a minute; close()"
                 + " joins the writer at the server's stop", "LinkedBlockingQueue", "CountDownLatch", "await", "join()"));
+        // SPIKE, 2026-12-20 (docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling): a request's wait for
+        // a pooled connection is the library's (Commons Pool's borrowObject, bounded by the run's busy wait and ended
+        // by its stop's interrupt, confined to the wait), the design's departure (c) from exec.Wait; the one primitive
+        // here is the Waiter's lock, held to set or read two flags, never across a wait or a driver call
+        r.put("core/src/main/pool/com/legend/server/pool/CommonsConnectionPool.java", row("a borrow's waiter: whether"
+                + " its thread is in a driver, and whether its run's stop came; held for a flag, never across a wait",
+                "synchronized"));
         r.put("core/src/main/jetty/com/legend/server/jetty/Runs.java", row("a run's stop: the scheduled stop's own"
                 + " fields under a monitor that calls nothing blocking; a virtual thread of the server's that asks the"
                 + " database to cancel again, at most four times; the scheduler's thread joined for 5 s at the"

@@ -176,7 +176,7 @@ public interface DatabaseConnector {
      *  design, the database contract's "who is asking": nothing kept or pooled is lent from one identity to another):
      *  the user its {@link #serverAccess} names, or none of its own, the process's, where it names none. A declared
      *  connection carries no credential today ({@code Sessions.openingFor} refuses one), so every connector answers
-     *  none; a pool's key holds the answer ({@link Keeper#borrow}), so two identities never share a pool when one
+     *  none; a pool's key holds the answer ({@link ConnectionPool#borrow}), so two identities never share a pool when one
      *  does. */
     default String identity() {
         String user = serverAccess().getProperty("user");
@@ -184,7 +184,7 @@ public interface DatabaseConnector {
     }
 
     /** Whether a connection to a SERVER database this connector opens by URL is kept in a pool between requests
-     *  ({@link Keeper#borrow}; the serving path's step 6, pooling): where a request leaves nothing on its connection but
+     *  ({@link ConnectionPool#borrow}; the serving path's step 6, pooling): where a request leaves nothing on its connection but
      *  what its transaction held, and its target's session statements hold once run as the connection opens. No, by
      *  default: a connection opened for each session and closed after it. */
     default boolean pooled() {

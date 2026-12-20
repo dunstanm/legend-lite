@@ -2104,9 +2104,11 @@ class SystemArchitectureTest {
             // DuckDB's connector while the counter stood there, PR #276's step 8; the serving path's phase 6,
             // 2026-12-15, reads it from the keeper, so the row names where the field is)
             java.util.Map.entry("com.legend.exec.Keeper.SPILLS", StaticKind.RESOURCE),
-            // 2026-12-13, PR #276's step 6 (the pool for server databases): each server database's pool of connections,
-            // by its URL, its idle ones and how many are open
-            java.util.Map.entry("com.legend.exec.Keeper.POOLS", StaticKind.RESOURCE),
+            // (Keeper.POOLS, PR #276's step 6, left 2026-12-20: SPIKE, docs/designs/2026-12-20-commons-pool.md, awaiting
+            // the owner's ruling) a server database's connections as exec takes them: the pool in use (the core's own,
+            // unpooled, until the server installs a library's) and the core's own, which counts the connections it lent
+            java.util.Map.entry("com.legend.exec.ConnectionPool$Installed.POOL", StaticKind.RESOURCE),
+            java.util.Map.entry("com.legend.exec.ConnectionPool$Installed.UNPOOLED", StaticKind.RESOURCE),
             java.util.Map.entry("com.legend.base.EngineShare.WAYS", StaticKind.RESOURCE),
             // the boot model compiled once; a bare name's referents and a built call's names over the platform's tables
             java.util.Map.entry("com.legend.Compiler.BOOT", StaticKind.CACHE),
