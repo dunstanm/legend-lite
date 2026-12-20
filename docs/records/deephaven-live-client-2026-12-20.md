@@ -1,9 +1,10 @@
 # A live client of our own, or Deephaven's? (2026-12-20)
 
-The landing plan's follow-up at the end (`docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md` §5) asked four questions. The user
-asked them on 2026-12-17: "let's put a follow-up at the end to revist if we can build our own live JS push mechanism
-clean-room from apache 2 protocol or we just keep deephaven one forever for JS/Python/Java and make users download from
-DeepHaven directly for python and java - I wonder for python if it can also be dynamic from server".
+The user asked on 2026-12-17 for a follow-up at the end: "let's put a follow-up at the end to revist if we can build
+our own live JS push mechanism clean-room from apache 2 protocol or we just keep deephaven one forever for
+JS/Python/Java and make users download from DeepHaven directly for python and java - I wonder for python if it can
+also be dynamic from server". The landing plan (`docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md` §5) wrote it as four
+questions.
 
 The answers come from licence metadata, the jars' lists of files and public documentation, read on 2026-12-20, and from
 lite's own code. No Deephaven source was read for this page.
@@ -12,7 +13,7 @@ lite's own code. No Deephaven source was read for this page.
 
 | Part | Licence | Where it says so |
 |---|---|---|
-| The protocol definitions, `deephaven-proto-backplane-grpc` 43.1 and 43.3 | Apache 2.0, since 42.9 | the NOTICE in both jars: "Licensed under the Apache License, Version 2.0"; `MODULE.bazel`'s note on `@deephaven_proto_jar` |
+| The protocol definitions, `deephaven-proto-backplane-grpc` 43.1 and 43.3 | Apache 2.0, since 42.9 | the NOTICE in both jars: "Licensed under the Apache License, Version 2.0"; the jar's POMs (42.8 the Community License, 42.9 Apache 2.0) |
 | Java helpers for Arrow Flight, `deephaven-proto-backplane-grpc-flight` 43.1 and 43.3 (another jar, despite the name) | Deephaven Community License 1.0 | the NOTICE in both jars |
 | Barrage, the streaming format over Arrow Flight | Apache 2.0 | github.com/deephaven/barrage, its LICENSE |
 | The Python client, `pydeephaven` 43.3 | Apache 2.0 | pypi.org/pypi/pydeephaven/json: `"license":"Apache-2.0"` |
@@ -43,17 +44,22 @@ point to prove first.
   - the update messages, which carry rows added, removed, shifted and modified;
   - the wire format of a row set.
 
-  The Python, C++ and Go clients are Apache 2.0 and implement subscriptions, so they may be read as a reference. Only
-  the JS and Java clients may not be read.
+  The question asks for a client written from this material alone, without reading Deephaven's own client code (the
+  user: "clean-room from apache 2 protocol"), and the documentation is enough. It gives the order in which an update
+  is applied and the wire formats of a row set and of a shift. This answer reads no client's code. For the record, of
+  Deephaven's clients only the C++ one implements subscriptions; the Python ticking client wraps it, and the Go client
+  has none.
 - **The point to prove first: how a page holds a subscription.** `DoExchange` is a two-way stream, and a page speaks
   gRPC-web, which carries only one-way streams from the server: grpc-web's README lists unary and server streaming,
   and says client and two-way streaming are not supported. Lite's own browser code works within that today, since
-  reading a table needs no two-way stream. Barrage's documentation does not say how a page subscribes. The Apache 2.0
-  protocol jar lists generated classes named `BrowserFlight`, so Deephaven has a variant for pages, but its eleven
-  `.proto` files do not include it and nothing public documents it. So the work starts with a small proof: follow one
-  ticking table from lite's own code, from the Apache 2.0 material alone. If that fails, the other road is lite's Java
-  server holding the subscription (Arrow's Flight library and Barrage's format are Apache 2.0) and passing the updates
-  to the page. That adds a hop, and the live stream then runs through lite's server.
+  reading a table needs no two-way stream. The Apache 2.0 protocol files show Deephaven's pattern for a page: a
+  two-way stream split into an `Open…` server stream and `Next…` single calls (`console.proto` and `object.proto`:
+  "browser's can't do bidirectional streams without websockets"). For Barrage's subscription, the jar holds generated
+  classes named `BrowserFlight` but no `.proto` file, and Barrage's documentation does not say how a page subscribes.
+  So the work starts with a small proof: follow one ticking table from lite's own code, from the Apache 2.0 material
+  alone. If that fails, the other road is lite's Java server holding the subscription (Arrow's Flight library and
+  Barrage's format are Apache 2.0) and passing the updates to the page. That adds a hop, a Java reader of Deephaven
+  that lite does not have today, and the live stream then runs through lite's server.
 - **Half of it is built.** Lite's browser code already speaks Deephaven's protocol with its own code
   (`engine-client/src/deephaven.ts`, `deephaven-ipc.ts`, `deephaven-rows.ts`, about 1,240 lines). It signs in, keeps
   the session alive, makes and lets go tables, and reads rows as Arrow with lite's own decoders. Only following a
@@ -67,14 +73,14 @@ point to prove first.
   - tests against the real server, whose lanes CI already runs.
 
   An estimate, not a measurement, if the proof succeeds: one to two thousand lines of TypeScript and their tests, about
-  the size of the session code above. Most of the risk is in applying updates in order (shifts, then removes, adds and
-  modifies), which the Apache 2.0 clients show.
+  the size of the session code above. Most of the risk is in applying each update in order: removes, then shifts, then
+  adds, then modifies (Barrage's Concepts page, "Update Model").
 
 **2. Or do the three runtimes keep Deephaven's own clients?** It differs by runtime.
 - **Python:** Deephaven's own client is Apache 2.0. Lite may use it, and so may users, with no licence step.
 - **Java:** Deephaven's client is under its Community License, so lite cannot link it. A user who wants it downloads it
-  from Maven Central. Lite's Java side needs no live client today: it plans and reads (DoGet), and live push happens in
-  the browser.
+  from Maven Central. Lite's Java side needs no live client today: it only plans. The browser reads (DoGet) and follows
+  live.
 - **The browser:** today it loads Deephaven's JS from the user's own server at run time and never bundles it. That was
   ruled on 2026-12-17 ("For the live, I'm okay to start with 2 for now").
 
@@ -83,7 +89,8 @@ to. The documentation shows one client served by the server, the JS API at `/jsa
 The Python client is Apache 2.0 and installs from PyPI.
 
 **4. What licence do Deephaven's client libraries carry by then?**
-- **Apache 2.0:** the Python, Go, C++ and R clients, and the protocol definitions (since 42.9, 2026-11-11).
+- **Apache 2.0:** the protocol definitions since 42.9 (their POMs), the Python clients since 43.0 (PyPI), and the Go,
+  C++ and R clients.
 - **The Deephaven Community License:** the Java client, and the JS API that a page runs.
 
 No public announcement was found of the Java or JS client moving to Apache 2.0.
@@ -91,7 +98,8 @@ No public announcement was found of the Java or JS client moving to Apache 2.0.
 ## Recommendation
 
 - **Keep the browser as it is for now.** It loads Deephaven's JS from the user's own server, and it works.
-- **Put "a live JS client of our own" on phase 7's list, starting with the proof above.** If the proof succeeds, it is
+- **Put "a live JS client of our own" on the landing plan's list of what is still open, starting with the proof
+  above.** If the proof succeeds, it is
   moderate in size, and it removes the last piece of Deephaven Community code that a lite page runs. Build it only when
   that matters (a user who cannot allow it, or a need of the desk's), or drop it if Deephaven moves its JS API to
   Apache 2.0.
