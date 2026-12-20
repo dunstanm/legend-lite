@@ -116,7 +116,9 @@ final class CompileParityTest {
     // 63 -> 59 (2026-12-20, a legacy TDS by edition): a column a legacy TDS call names by a string, which
     // legend-engine checks when the query runs, is no compile error on legend-engine's and legend-pure's editions
     // (testGroupByTDS 1, testOlapGroupByTDS 3)
-    private static final int TURNED_AWAY = 59;
+    // 59 -> 47 (2026-12-20): a constructor sets a temporal class's generated dates, ^Classification(businessDate=$bd)
+    // (TestMilestonedPropertyUsageInFunctionExpresions, 12 models)
+    private static final int TURNED_AWAY = 47;
 
     /** Models lite answers with a 5xx or a throw. Down-only. */
     // 5 -> 3 (2026-12-19): an association of another number of properties than two is a compile error in

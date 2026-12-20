@@ -116,7 +116,7 @@ own_corpus.matched:src/test/java/com/legend/compiler/spec/AmbiguousOverloadMessa
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/CaptureStressTest.java	1
 
-own_corpus.matched:src/test/java/com/legend/compiler/spec/CompileFunctionTest.java	17
+own_corpus.matched:src/test/java/com/legend/compiler/spec/CompileFunctionTest.java	25
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/ExactIntegerFoldTest.java	1
 
