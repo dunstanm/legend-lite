@@ -245,6 +245,8 @@ public final class PureComposer {
             // TDSRelationAccessorGrammarComposerExtension)
             case SqlIsland si -> si.opening() + si.sql() + "}#";
             case TdsLiteral tl -> "#TDS{" + tl.tdsString() + "}#";
+            // an access point's read, as legend-cube's IRPrinter writes it (#P{${path.join('.')}}#)
+            case com.legend.protocol.spec.DataProductAccessor dp -> "#P{" + dp.product() + "." + dp.accessPoint() + "}#";
             case GqlIsland gi -> throw refused("no composer rule for classInstance type 'GQL' -- add the rule, do not"
                     + " drop it");
             // a quote/eval carrier's wire face is its original call

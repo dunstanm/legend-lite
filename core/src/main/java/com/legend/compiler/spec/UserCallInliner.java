@@ -100,6 +100,14 @@ public final class UserCallInliner {
     public Map<String, TypedSpec> queryLets() {
         return queryLets;
     }
+
+    /** The data products' access points the inlined bodies read ({@code #P{product.accessPoint}#}), in the order first
+     *  met: what the planner serves on the runtime it decides ({@code planner.DataProducts.served}). */
+    private final List<com.legend.compiler.spec.typed.TypedAccessPointRead.Served> accessPointsRead = new ArrayList<>();
+
+    public List<com.legend.compiler.spec.typed.TypedAccessPointRead.Served> accessPointsRead() {
+        return List.copyOf(accessPointsRead);
+    }
     /** Inside a postprocessor-CONFIG property: user calls STAND
      * (extraction reads them structurally); variables still substitute. */
     private boolean configMode;
@@ -1766,6 +1774,18 @@ public final class UserCallInliner {
                 yield src == pa.source() ? pa
                         : new com.legend.compiler.spec.typed.TypedPropertyAccess(
                                 src, pa.property(), pa.info());
+            }
+
+            // #P{product.accessPoint}#: the access point's function applied, inlined as any call is; the read
+            // recorded for the planner, which serves an access point with a target only on a runtime of that engine
+            case com.legend.compiler.spec.typed.TypedAccessPointRead read -> {
+                com.legend.compiler.spec.typed.TypedAccessPointRead.Served served =
+                        new com.legend.compiler.spec.typed.TypedAccessPointRead.Served(read.product(),
+                                read.accessPoint(), read.target());
+                if (!accessPointsRead.contains(served)) {
+                    accessPointsRead.add(served);
+                }
+                yield rewrite(read.body());
             }
 
             case TypedEval ev -> {

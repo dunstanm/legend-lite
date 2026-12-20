@@ -1955,6 +1955,8 @@ public final class NameResolver {
             // (compiler/spec/SqlIslands)
             case com.legend.protocol.spec.SqlIsland si -> si;
             case com.legend.protocol.spec.GqlIsland gi -> gi;
+            // an access point's read: its product's name resolves as any element's (as a store's name in #>{db.t}#)
+            case com.legend.protocol.spec.DataProductAccessor dp -> dp.withProduct(resolveName(dp.product(), scope));
             // a TDS literal dissolves into its desugared tds(...) call
             case com.legend.protocol.spec.TdsLiteral tl ->
                     resolveVs(tl.desugared(), scope);

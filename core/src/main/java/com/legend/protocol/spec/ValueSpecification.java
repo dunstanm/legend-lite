@@ -57,6 +57,7 @@ public sealed interface ValueSpecification permits
         PathLiteral,
         SqlIsland,
         GqlIsland,
+        DataProductAccessor,
         TdsLiteral,
         CString,
         CByteArray,
@@ -111,6 +112,7 @@ public sealed interface ValueSpecification permits
             case TypeAnnotation ignored -> java.util.List.of();
             case SqlIsland ignored -> java.util.List.of();
             case GqlIsland ignored2 -> java.util.List.of();
+            case DataProductAccessor ignored3 -> java.util.List.of();
             case TdsLiteral tl -> java.util.List.of(tl.desugared());
             case AppliedFunction af -> af.parameters();
             case AppliedProperty ap -> java.util.List.of(ap.receiver());
@@ -170,6 +172,7 @@ public sealed interface ValueSpecification permits
             case TypeAnnotation ignored -> this;
             case SqlIsland ignored -> this;
             case GqlIsland ignored2 -> this;
+            case DataProductAccessor ignored3 -> this;
             case TdsLiteral tl -> new TdsLiteral(tl.tdsString(),
                     (AppliedFunction) cs.get(0), tl.pos());
             case AppliedFunction af -> af.withParameters(cs);

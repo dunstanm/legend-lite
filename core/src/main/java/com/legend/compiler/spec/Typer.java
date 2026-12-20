@@ -110,6 +110,44 @@ final class Typer {
     private final Overloads overloads;
     /** The arguments of the generic calls being inlined, each by its own node, as their calls typed them. */
     private final java.util.IdentityHashMap<ValueSpecification, TypedSpec> pretyped = new java.util.IdentityHashMap<>();
+    /** The access points whose functions are being typed, outermost first ({@link AccessPointReads}): one read again
+     *  inside its own function is refused by name. */
+    private final java.util.ArrayDeque<String> accessPointsTyping = new java.util.ArrayDeque<>();
+
+    /**
+     * {@code #P{product.accessPoint}#} typed ({@link AccessPointReads}): the access point's function -- a lambda that
+     * takes nothing -- typed when a query first reads it, as a function's body is typed on demand: in the product's
+     * own edition (its package's, as {@link #inEditionOf} types a function's), as a body the query reaches, in an
+     * environment of its own (the query's variables are not the function's); one being typed already, read again inside
+     * its own function, refused by name. Typed here, by the typer's own code, as every body is.
+     */
+    private TypedSpec accessPointRead(com.legend.protocol.spec.DataProductAccessor read) {
+        com.legend.protocol.Protocol.PLakehouseAccessPoint point = AccessPointReads.find(ctx, read);
+        String name = AccessPointReads.name(read);
+        if (accessPointsTyping.contains(name)) {
+            List<String> path = new ArrayList<>(accessPointsTyping);
+            java.util.Collections.reverse(path);
+            path.add(name);
+            throw new TypeInferenceException("the access point " + name + " reads itself ("
+                    + String.join(" -> ", path) + "): an access point's function cannot read its own access point");
+        }
+        LambdaFunction fn = point.func();
+        accessPointsTyping.push(name);
+        try {
+            TypedSpec body = inEdition(editions.of(read.product()), () -> comparing(Compared.BODY, name, () -> {
+                if (fn.body().size() == 1) {
+                    return synth(fn.body().get(0), Env.empty());
+                }
+                // its lets folded into the value as an evaluated lambda's are (EvalChecker), else the body typed whole
+                LambdaFunction folded = SourceSubst.inlineLets(fn);
+                return folded != null && folded.body().size() == 1 ? synth(folded.body().get(0), Env.empty())
+                        : synthBody(fn, Env.empty());
+            }));
+            return AccessPointReads.read(read, point, body);
+        } finally {
+            accessPointsTyping.pop();
+        }
+    }
 
     /** Whether {@code vs} is a node a call typed already ({@link #withPretyped}): the static fold keeps it as it is. */
     boolean pretyped(ValueSpecification vs) {
@@ -596,6 +634,8 @@ final class Typer {
             // comparison there), so its comparisons are the database's, never marked (B3 step 5, 2026-11-25)
             case com.legend.protocol.spec.SqlIsland si -> comparing(Compared.UNREAD,
                     () -> synth(SqlIslands.desugar(si, this, ctx, env), env));
+            // #P{product.accessPoint}#: the access point's function, typed when a query first reads it
+            case com.legend.protocol.spec.DataProductAccessor dp -> accessPointRead(dp);
             case com.legend.protocol.spec.GqlIsland gi ->
                     throw new com.legend.error.NotImplementedException(
                             "#GQL{...}# expression islands are not compilable"

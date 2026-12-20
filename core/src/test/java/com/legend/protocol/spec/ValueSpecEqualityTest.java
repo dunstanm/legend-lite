@@ -64,6 +64,7 @@ class ValueSpecEqualityTest {
                 p -> TdsLiteral.of("a\n1", p),
                 p -> new SqlIsland("select 1", p),
                 p -> new GqlIsland(new Gql.Document(java.util.List.of()), p),
+                p -> new DataProductAccessor("a::Product", "daily", p),
                 p -> new CByteArray("YQ==", p),
                 p -> new QuotedTreeCall(call, new CInteger(2L), p),
                 p -> new QuotedGrammarCall(call, java.util.List.of(fn), p));

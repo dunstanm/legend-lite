@@ -62,6 +62,7 @@ final class SpecIslandReader {
      *  ({@link OlderSpecReader#KINDS}). */
     private static final Map<String, Kind> CLASS_INSTANCES = withOlderKinds(Map.of(
             ">", new Kind("table reference", SpecIslandReader::tableReference),
+            "P", new Kind("data product accessor", SpecIslandReader::dataProductAccessor),
             "rootGraphFetchTree", new Kind("graph fetch tree", SpecIslandReader::graphFetchTree),
             "colSpec", new Kind("colSpec", SpecIslandReader::colSpec),
             "colSpecArray", new Kind("colSpecArray", SpecIslandReader::colSpecArray),
@@ -225,6 +226,36 @@ final class SpecIslandReader {
             return AppliedFunction.tableReference(p.get(0), p.size() == 1 ? null
                     : String.join(".", p.subList(1, p.size())), pos);
         };
+    }
+
+    /**
+     * {@code #P{product.accessPoint}#}: legend-studio's {@code V1_DataProductAccessor} ({@code
+     * dataProductAccessorModelSchema}, read at {@code d0dd7ee}), its {@code path} the product's full name then the
+     * access point's id, its {@code parameters} empty: an access point read with parameters is refused by name, as the
+     * parser refuses one (lite's access points take none). The span is the instance's alone.
+     */
+    private static Spanned dataProductAccessor(Fields w) {
+        List<String> path = null;
+        boolean parameters = false;
+        for (String k; (k = w.next()) != null; ) {
+            switch (k) {
+                case "path" -> path = w.strings();
+                case "parameters" -> {
+                    if (w.count() != 0) {
+                        throw Fields.refuse("an access point read with parameters (lite's access points take none)");
+                    }
+                    w.emptyArray();
+                    parameters = true;
+                }
+                default -> throw w.unknown();
+            }
+        }
+        List<String> p = w.need(path, "path");
+        w.need(parameters, "parameters");
+        if (p.size() != 2) {
+            throw Fields.refuse("a data product accessor's path is the product and the access point, not " + p);
+        }
+        return pos -> new com.legend.protocol.spec.DataProductAccessor(p.get(0), p.get(1), pos);
     }
 
     static void sameSpan(@com.legend.base.Nullable SourceInfo outer, @com.legend.base.Nullable SourceInfo inner,

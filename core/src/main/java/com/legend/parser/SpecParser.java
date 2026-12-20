@@ -3345,6 +3345,23 @@ public final class SpecParser implements TokenStreamCursor {
             // Engine convention (ProbeWireShapes "burn zoo 2" tref): the classInstance
             // spans the whole #>{...}# literal.
             case ">" -> parseTableReference(contentText, spanOf(islandStart, pos - 1));
+            // #P{product.accessPoint}#: a data product's access point read as a relation (legend-studio's accessor
+            // kind P; docs/designs/2026-12-18-querying-data-products.md, item 1). legend-pure's legacy graph fetch
+            // rooted at a class named P (#P{name}#, the default arm's, at the platform door alone) holds a tree of
+            // properties, never a name with a '.', so it parses as it did
+            case "P" -> {
+                com.legend.protocol.spec.DataProductAccessor read =
+                        parseDataProductAccessor(contentText, spanOf(islandStart, pos - 1));
+                if (read != null) {
+                    yield read;
+                }
+                if (!dialect().refusesPlatformDialect()) {
+                    yield parseGraphFetchTree(tokens.start(islandStart) + 1,
+                            tokens.start(pos - 1) + 1, islandStart);
+                }
+                throw TokenStreamCursor.throwAt(tokens, islandStart, "'#P{" + contentText + "}#' is no access"
+                        + " point's read: a data product's access point is read as #P{product.accessPoint}#");
+            }
             // #GQL{ query {...} }# — the graphQL extension: the island
             // content parses from the RAW SOURCE SLICE (the token
             // reconstruction drops the spacing GraphQL names need) into
@@ -3378,6 +3395,46 @@ public final class SpecParser implements TokenStreamCursor {
         };
 
         return result;
+    }
+
+    /**
+     * {@code #P{product.accessPoint}#}'s content, read: the product's name (simple or qualified with {@code ::}), a
+     * {@code .}, the access point's id, and nothing else -- else null (no access point's read). An access point read
+     * with parameters, {@code #P{product.accessPoint(...)}#} (legend-studio writes one for an access point that takes
+     * them), is refused by name: lite's access points take none.
+     */
+    private static com.legend.protocol.spec.@com.legend.base.Nullable DataProductAccessor parseDataProductAccessor(
+            String content, com.legend.protocol.SourceInfo span) {
+        int dot = content.indexOf('.');
+        if (dot < 0 || !isTypeNameShaped(content.substring(0, dot)) || content.substring(0, dot).endsWith(":")) {
+            return null;
+        }
+        String product = content.substring(0, dot);
+        String rest = content.substring(dot + 1);
+        int open = rest.indexOf('(');
+        String id = open < 0 ? rest : rest.substring(0, open).trim();
+        if (!isIdentifier(id)) {
+            return null;
+        }
+        if (open >= 0) {
+            throw new ParseException("the access point read '#P{" + content + "}#' passes parameters, which lite's"
+                    + " access points take none of: it is read as #P{" + product + "." + id + "}#",
+                    span.startLine(), span.startColumn());
+        }
+        return new com.legend.protocol.spec.DataProductAccessor(product, id, span);
+    }
+
+    /** An identifier: a letter or {@code _}, then letters, digits and {@code _}. */
+    private static boolean isIdentifier(String s) {
+        if (s.isEmpty() || !(Character.isLetter(s.charAt(0)) || s.charAt(0) == '_')) {
+            return false;
+        }
+        for (int i = 1; i < s.length(); i++) {
+            if (!Character.isLetterOrDigit(s.charAt(i)) && s.charAt(i) != '_') {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

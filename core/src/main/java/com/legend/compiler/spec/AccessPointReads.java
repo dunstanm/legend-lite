@@ -1,0 +1,81 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.compiler.spec;
+
+import com.legend.compiler.element.ModelContext;
+import com.legend.compiler.element.type.ExprType;
+import com.legend.compiler.element.type.Type;
+import com.legend.compiler.spec.typed.TypedAccessPointRead;
+import com.legend.compiler.spec.typed.TypedEval;
+import com.legend.compiler.spec.typed.TypedLambda;
+import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.error.TypeInferenceException;
+import com.legend.model.DataProductDefinition;
+import com.legend.protocol.Protocol;
+import com.legend.protocol.spec.DataProductAccessor;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * {@code #P{product.accessPoint}#}, a data product's access point read as a relation
+ * (docs/designs/2026-12-18-querying-data-products.md, item 1): the product found by its full name, the access point
+ * by its id in any of its groups ({@link #find}); its function typed by the typer when a query first reads it, as a
+ * function's body is typed on demand (AGENTS.md invariant 6; {@code Typer.accessPointRead}); and the read made of it
+ * ({@link #read}): that function's relation, the function applied to nothing, which phase G&frac12; inlines as it
+ * inlines any call ({@link TypedAccessPointRead}), its type the function's relation type. What the function reads
+ * ({@code #>{db.table}#} over the ingest's database) lowers as it does in any query.
+ */
+final class AccessPointReads {
+
+    private AccessPointReads() {
+    }
+
+    /** The access point's name as a refusal says it: {@code product.accessPoint}. */
+    static String name(DataProductAccessor read) {
+        return read.product() + "." + read.accessPoint();
+    }
+
+    /** The access point {@code read} names: an unknown product, an unknown access point (naming the product's) and a
+     *  function that takes parameters refused by name. */
+    static Protocol.PLakehouseAccessPoint find(ModelContext ctx, DataProductAccessor read) {
+        DataProductDefinition product = ctx.findDataProduct(read.product()).orElseThrow(() ->
+                new TypeInferenceException("#P{" + name(read) + "}# reads the data product " + read.product()
+                        + ", which the model does not declare"));
+        Protocol.PLakehouseAccessPoint point = null;
+        List<String> ids = new ArrayList<>();
+        for (Protocol.PAccessPointGroup g : product.dataProduct().accessPointGroups()) {
+            for (Protocol.PLakehouseAccessPoint ap : g.accessPoints()) {
+                ids.add(ap.id());
+                if (ap.id().equals(read.accessPoint())) {
+                    point = ap;
+                }
+            }
+        }
+        if (point == null) {
+            throw new TypeInferenceException("the data product " + read.product() + " has no access point '"
+                    + read.accessPoint() + "': its access points are " + ids);
+        }
+        if (!point.func().parameters().isEmpty()) {
+            throw new TypeInferenceException("the access point " + name(read) + "'s function takes parameters, which"
+                    + " #P{" + name(read) + "}# passes none of");
+        }
+        return point;
+    }
+
+    /** The read of {@code point}, whose function's body the typer typed as {@code body}: a function returning other
+     *  than a relation refused by name. */
+    static TypedSpec read(DataProductAccessor read, Protocol.PLakehouseAccessPoint point, TypedSpec body) {
+        if (!Type.isRelation(body.info().type())) {
+            throw new TypeInferenceException("the access point " + name(read) + "'s function returns "
+                    + body.info().type().typeName() + ", not a relation: #P{" + name(read) + "}# reads a relation");
+        }
+        TypedEval applied = new TypedEval(new TypedLambda(List.of(), List.of(body),
+                ExprType.one(new Type.FunctionType(List.of(),
+                        new Type.Param(body.info().type(), body.info().multiplicity())))),
+                List.of(), body.info());
+        return new TypedAccessPointRead(read.product(), read.accessPoint(), point.targetEnvironment(), applied,
+                body.info());
+    }
+}

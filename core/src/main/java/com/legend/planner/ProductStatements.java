@@ -164,6 +164,8 @@ public final class ProductStatements {
         // then every store the statement touches must be bound to it (C3b)
         Compiler.executesOn(ctx, runtime);
         CrossStoreGuard.check(body, ctx, runtime);
+        // the data products' access points it reads, each with a target served only on a runtime of that engine
+        DataProducts.served(ctx, inlined.accessPoints(), runtime);
         // one session per statement: none reads the system metamodel store beside a user store (the walk's route
         // refuses it alike, SystemRoutes.of)
         Set<String> stores = SystemRoutes.stores(body);
@@ -213,7 +215,8 @@ public final class ProductStatements {
 
     /** A statement inlined (Phase G½): its body, the lets the inliner consumed (in the order it met them), and what
      *  it read of the program's frames. */
-    private record Inlined(List<TypedSpec> body, Map<String, TypedSpec> lets, ProgramFrames.Reads reads) {
+    private record Inlined(List<TypedSpec> body, Map<String, TypedSpec> lets, ProgramFrames.Reads reads,
+            List<com.legend.compiler.spec.typed.TypedAccessPointRead.Served> accessPoints) {
     }
 
     /** {@code statements} inlined with the splice hook {@code first} records into; inlined again, its frames read as
@@ -230,7 +233,7 @@ public final class ProductStatements {
             body = wholeResult(inliner.inlineBody(new ArrayList<>(statements), mark, stamp), recorder);
         }
         return new Inlined(body, Collections.unmodifiableMap(new LinkedHashMap<>(inliner.queryLets())),
-                recorder.reads());
+                recorder.reads(), inliner.accessPointsRead());
     }
 
     /**

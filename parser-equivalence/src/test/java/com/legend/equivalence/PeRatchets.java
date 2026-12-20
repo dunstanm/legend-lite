@@ -134,7 +134,14 @@ public final class PeRatchets {
                     + " grid's base planned as a step of its own): its model, lite's own Deephaven connection with its"
                     + " PreSharedKey, which legend-engine refuses (\"Unknown database type 'Deephaven'\"), kept on the"
                     + " user's word (docs/OWN_CORPUS_DECISIONS.md §15 LITE-DESIGN-deephaven-backend), declared an"
-                    + " extension host (OwnDialectCensusTest); it has no other element");
+                    + " extension host (OwnDialectCensusTest); it has no other element",
+            "own_corpus.rejected:src/test/java/com/legend/parser/DataProductAccessorTest.java 0 -> 1, a new test file"
+                    + " (2026-12-20, the first pull request of docs/designs/2026-12-18-querying-data-products.md: a"
+                    + " data product's access point read as a relation, #P{product.accessPoint}#): its model template,"
+                    + " whose empty connection is a %s the test fills from its backend and which declares a"
+                    + " ###DataProduct with access points reading #P{...}#, which the reference parser cannot read"
+                    + " (legend-engine 4.145.0 has no data product grammar and no P accessor; register:"
+                    + " data-product-shape); it has no other element");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

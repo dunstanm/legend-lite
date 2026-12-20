@@ -212,6 +212,8 @@ public final class BodyPlanner {
         var inliner = new UserCallInliner(specs, hook);
         List<TypedSpec> body = new ArrayList<>(inliner.inlineBody(single, null, true));
         env.queryLets().putAll(inliner.queryLets());
+        // the data products' access points it reads, each with a target served only on a runtime of that engine
+        DataProducts.served(env.ctx(), inliner.accessPointsRead(), env.runtimeFqn());
         return body;
     }
 
