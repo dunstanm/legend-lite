@@ -81,10 +81,12 @@ export type Failure = (message: string, subject: Lambda | string) => Error;
  * lite's own planner keeps or splices a `let` itself. Any other query as it is.
  */
 function letSpliced(query: Lambda): Lambda {
-  const [first, read] = query.body;
-  const base = query.body.length === 2 && first?._type === 'func' && first.function === 'letFunction'
+  const [first, read, ...more] = query.body;
+  const base = more.length === 0 && first?._type === 'func' && first.function === 'letFunction'
     && first.parameters[0]?._type === 'string' && first.parameters[0].value === 'base' ? first.parameters[1] : undefined;
-  return base === undefined ? query : { ...query, body: [rewrite(read!, (n) => (n._type === 'var' && n.name === 'base'
+  // two statements, the first the `let`: anything else as it is
+  if (base === undefined || read === undefined) return query;
+  return { ...query, body: [rewrite(read, (n) => (n._type === 'var' && n.name === 'base'
     ? base : n._type === 'lambda' && n.parameters.some((p) => p.name === 'base') ? n : undefined))] };
 }
 
@@ -115,6 +117,8 @@ export class PureV1Planning {
     const spliced = letSpliced(query);
     const body = spliced.body[0];
     if (spliced.body.length !== 1 || body === undefined || query.parameters.length > 0) {
+      // the refusal names the query as its caller asked it, not the splice: a failure carries what was asked (Failure),
+      // and the splice is this client's own rewrite, which a caller never wrote and could not find in its grid
       throw this.fail('a cube query is one relation expression with no parameters', query);
     }
     const { mapping, runtime } = this.#options;

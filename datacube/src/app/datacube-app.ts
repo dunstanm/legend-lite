@@ -467,7 +467,7 @@ export async function openDataCube(o: OpenDataCube): Promise<DataCubeApp> {
           waitingOpens.set(id, shown);
           // its server's part made ahead, when its host sees fit (LiveGrid.warm) -- not a copy's, nor the same grid made
           // again by an undo: each starts where a grid already is
-          if (!start) ticking.warm?.(snap);
+          if (!start) ticking.warm?.(() => created.toWarm(snap));
           queueMicrotask(shown);
         }
       }
