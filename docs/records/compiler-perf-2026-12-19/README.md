@@ -22,10 +22,10 @@ about three and a half years older than Chromium 158's.
   tier-up, not lite's code. One small request at load (a 42 KB model, about 450 ms in the background) halves it.
 - **Measured and not taken:** Binaryen's `wasm-opt` (no gain open-world; closed-world breaks the module), and scanning a
   `char[]` copy of the text (the copy costs what it saves).
-- **A bound model is not the speed fix it looked like** (2026-12-20, below): answering the middle's lookups from bound
-  tables, measured in place, saved at most 8 ms in Chromium and cost more to build. Rebuilding the whole middle is not
-  measured; by the in-place timers' marks it could save at most about 35 ms in Chromium (about 9% of a compile from
-  JSON), and the marks overstated where the swap tested them.
+- **A bound model's lookups are not a speed fix; a rebuild of the middle is not measured** (2026-12-20, below):
+  answering the middle's lookups from bound tables, measured in place, saved 5 to 8 ms in Chromium, less than the bound
+  model cost to build. The step timings put what a rebuild would save between a net loss and about 64 ms in Chromium
+  (every step it removes or shrinks gone whole, about 17% of a compile from JSON); only a rebuilt step would place it.
 
 ## The numbers reproduced (`main` at `ba622783`)
 
@@ -257,11 +257,13 @@ optimizations?", then "Also measure it in wasm please". The index was dropped; t
   class and main table, each property mapping's property (through the member table) and columns (through the table),
   its joins and its target sets. After binding nothing is looked up by a name.
 - **Exact:** every reference the spike binds resolves (it leaves a join's 5 `{target}` columns aside), and every answer
-  is today's (`scripts/bindspike/results/`): 1,525 elements; 13,717 member entries and 9,444
-  property references against `KnowledgeLayer.propertyType`, 12,632 column references against `KnowledgeLayer.column`;
-  no mismatch (734 tables, 54 views, 7,420 columns, 1,114 joins; 892 mapping sets, 2,205 joins).
-- **Measured** (the JVM: four alternating processes, each the median of 60 runs after 20; Chromium 158: three fresh
-  pages of 60 runs, the warm half's mean, the pages' median; the door, 6.8 and 23.1 ms, is outside both sides):
+  is today's (`BindSpike verify`: `scripts/bindspike/results/verify.txt`): 1,525 elements; 13,717 member entries and
+  9,444 property references against `KnowledgeLayer.propertyType`, 12,632 column references against
+  `KnowledgeLayer.column`; no mismatch (734 tables, 54 views, 7,420 columns, 1,114 joins; 892 mapping sets, 2,205
+  joins).
+- **Measured** (the JVM: four alternating processes, each the median of 60 runs after 20, by `run2.sh`; Chromium 158:
+  three fresh pages of 60 runs, the warm half's mean, the pages' median, by `WasmBench`'s `bindspike` export; the
+  outputs in `scripts/bindspike/results/`; the door, 6.8 and 23.1 ms, is outside both sides):
 
 | | JVM | allocated | Chromium |
 |---|---|---|---|
@@ -295,14 +297,16 @@ optimizations?", then "Also measure it in wasm please". The index was dropped; t
 The user, 2026-12-20, before anything was built: "We've gotten excited about these speed ups before and then
 implemented and then realized it wasn't the thing we rebuilt that was taking the te at all ... do we know if all that
 has to stay? Are there any spikes we should do before?" This spike measured today's code with the change in place, on a
-local branch never pushed (its patch, its raw outputs and the scripts that print these tables: `scripts/inplace/`),
-against a bar set before it ran: compile from JSON at least 10% faster in Chromium from the swap alone.
+local branch never pushed (`scripts/inplace/`: its patch; its runs' outputs and answer checks in `results/`; the
+scripts that print these tables), against a bar set before it ran: compile from JSON at least 10% faster in Chromium
+from the swap alone.
 
 - **Every step of the middle, timed in place** (the JVM: four processes of 40 runs, fine timers; Chromium 158: three
   fresh pages of 60 runs, the warm half, coarse timers, since a clock read costs about 5 µs in wasm; "≈" splits a
   Chromium whole by the JVM's shares). Its JVM wholes run higher than the side-by-side spike's for the same span (the
-  model's compile 76.2 against 57.6 ms: its timers' own cost and a newer `main`, not separated); only their shares are
-  used, to split Chromium's wholes. Each step is marked from its code: R, a bound model removes it (lookups by name,
+  model's compile 76.2 against 57.6 ms), a gap this record does not explain and within its run-to-run noise (the
+  side-by-side harness read that compile at 88.7 ms on a later run); the JVM column compares within this spike only.
+  Each step is marked from its code: R, a bound model removes it (lookups by name,
   copies made only to look things up); S, it shrinks to comparisons of ids; K, kept (work the pipeline needs).
 
 | Step | JVM ms | Chromium ms | Mark |
@@ -350,27 +354,27 @@ against a bar set before it ran: compile from JSON at least 10% faster in Chromi
 | jsonToGrammar (no change reaches it) | 71, 69 | 180, 183 | 1.007 | 16 of 30 |
 
 - **The bar is not met:** no route moved beyond noise. That measures the lookups, not a rebuild. The swap reached three
-  R steps (implicit operations, the sets' checks, `checkColumns`: 18.0 ms in Chromium), and they kept 11.0 of it with
-  their lookups answered (4.56 to 3.49, 6.32 to 2.81, 7.07 to 4.68 ms). It did not reach five: name resolution's rewrite
-  of the declarations (≈21.1), the index (1.7), store qualification (0.5), F's annotations (≈2.0) and its graph edges
-  (4.1), about 29.4 ms in Chromium.
-- **A rebuild's ceiling, estimated and not measured:** if a bound model removed every R step whole, for binding's own
-  12.5 ms (the side-by-side spike), the middle would lose about 35 ms in Chromium (47.3 less 12.5), about 9% of a
-  compile from JSON, before the S steps (≈29.4) shrink. The marks are a reading of the code, and where the swap tested
-  them they overstated: the three steps it reached kept 11 of their 18 ms.
-- **What the middle's time is:** mostly work done once a request on every element: E's records and synthesis (about
-  13 ms on the JVM, 23 in Chromium), phase F's `Type`s for every property and signature (about 6 and 20; F's classes
-  run 3.5 times their JVM time in Chromium), the bodies' names (about 4 and 11, moving into typing if moved at all). No
-  step of the middle type-checks a body.
+  R steps (implicit operations, the sets' checks, `checkColumns`: 18.0 ms in Chromium), which kept 11.0 of it with only
+  their lookups answered (4.56 to 3.49, 6.32 to 2.81, 7.07 to 4.68 ms); what a rebuild would keep of them is not
+  measured. It did not reach five: name resolution's rewrite of the declarations (≈21.1), the index (1.7), store
+  qualification (0.5), F's annotations (≈2.0) and its graph edges (4.1), about 29.4 ms in Chromium.
+- **What a rebuild would save, not measured:** the step timings bound it. At the bottom, the lookups alone: 5 to 8
+  ms in Chromium, less than binding's own 12.5 ms (the side-by-side spike), a net loss. At the top, every step marked R
+  or S gone whole (47.3 and ≈29.4 ms) for binding's 12.5: about 64 ms in Chromium, about 17% of a compile from JSON.
+  Where it falls depends on what the steps keep of their walks, copies and comparisons when written over bound tables,
+  which only a rebuilt step would show.
+- **Where the middle's time is:** the largest kept parts are E's records and synthesis (about 13 ms on the JVM, 23 in
+  Chromium), phase F's `Type`s for every property and signature (about 6 and 20; F's classes run 3.5 times their JVM
+  time in Chromium) and the bodies' names (about 4 and 11, moving into typing if moved at all). No step of the middle
+  type-checks a body.
 - **Nor hidden temporaries:** with the JVM's escape analysis off (`-XX:-DoEscapeAnalysis`; the door through F on
-  `main` at `cd91f220`, 20 runs then the median of 40, one process each: `results/escape-analysis.txt`), the middle
-  allocates 52.1 MB against 45.7 and runs no slower, so the JVM is not faster for removing short-lived objects that
-  wasm keeps. Lite's class library already answers an immutable list's `List.copyOf` as it is.
-- **So:** answering the middle's lookups from bound tables is not a speed fix, measured. A rebuild of the middle could
-  save at most about 35 ms in Chromium, by an estimate that overstated where it was tested, for six PRs through the
-  normalizer and phase F; it is not being started for speed. The method that caught the first estimate is this
-  record's from now on: a change is measured in place, by removal, on the compile route too, against a bar set before
-  it runs.
+  `main` at `cd91f220`, 20 runs then the median of 40, one process each: `scripts/inplace/results/escape-analysis.txt`),
+  the middle allocates 52.1 MB against 45.7 and runs no slower, so the JVM is not faster for removing short-lived
+  objects that wasm keeps. Lite's class library already answers an immutable list's `List.copyOf` as it is.
+- **So:** answering the middle's lookups from bound tables is not a speed fix (measured). What a rebuild of the middle
+  would save is not measured: the step timings put it between a net loss and about 64 ms in Chromium, and only a
+  rebuilt step would place it. The method that caught the first estimate is this record's from now on: a change is
+  measured in place, by removal, on the compile route too, against a bar set before it runs.
 
 ## The ranked list
 
