@@ -144,6 +144,11 @@ fixes and the merge together). What it took, beyond the conflicts' text:
 - **The guard rows:** main renamed P0's `LiteV1Planning.writer` (Arrow's) to `LiteV1Planning.opened` (step 7), so
   `TypedRows.writer`, which rode that key, has a row of its own again.
 
+**Merged again (2026-12-20), main bea07f212e:** a clean merge, no conflict, main's 486 commits since 719158d702. Nothing
+of the streaming changed on main in between (its server and result packages are as they were), and the three ledgers'
+files are byte for byte what they were, so the numbers at the top stand. The merge brings TeaVM's heap at 3 GB (#342),
+which the red CI below ran out of at 2 GB.
+
 ## The guard files (PROPOSED, awaiting the owner's word, each with its dated note)
 
 - `JavaEvalLedgerTest`: `result/TypedRowsWriter.java` listed.
@@ -252,4 +257,19 @@ Checked against the design of record (2026-12-14), which keeps the first design'
   (Arrow's pin is 25 since phase 6); the proof table; what another client sees while a kept database is held; the
   design of record named; the "two batches" wording; the plan's row 9; the spike's README. Should-fix 5, the PROPOSED
   markers, waits on the owner's rulings.
+- **The audit's fourth round** (low, on 36c121942b, the third round's fixes alone): pass, no must-fix, posted on the
+  pull request. Its one open question, the pins' Linux readings, is answered there from the CI log (1,078, 1,541 and
+  2,342).
+- **CI on 36c121942b** (run 49939811810): red, by the same failure as on 9ab80a2fa1. `generators_corpus_h2` ran out of
+  TeaVM's 2 GB heap; shards 25 to 27 and 32 stopped at "wait for the build stage" and ran no test, on this run as on the
+  one before. So the DataCube, UI, browser and `edge_net` tests had not run in CI on this branch with main's layers
+  until the run on the second merge.
+- **The second merge of main** (2026-12-20, on main bea07f212e), macOS arm64: `//core:core_tests` (every package),
+  `//core:core_edge_tests`, `//core:guardrails`, `//core:census`, `//compatibility/test-runner:tests` (the ledgers among
+  them) and its guardrails, `//test-runner:guardrails`, `//tools/deps/...`, `//tools/ci/...` (the shard maps among
+  them), `//tools/guards/...`, `//wasm:engine_routes_test` and `//engine-client:lite_api_server_test`: 70 passed, 2
+  skipped as incompatible with macOS (`//tools/guards:classpath_test`, `//tools/guards:markdown_inputs_test`);
+  `//wasm:engine_planner` compiled by TeaVM in its 3 GB; the PR card (JSON 1,053 and 1,504, Arrow 74 and 137; a planted
+  eight copies of the JSON answer 2,306, past the limit), so no pin moves; the capped heap 3 of 3; the timing card
+  (JSON's first byte 3, Arrow's 13); `tools/guards/shrink_only.py --worktree` passed (61 pins in 27 files).
 - **Not measured here:** the database lanes, the other platforms (the nightly's); the timing card on Linux x86_64.
