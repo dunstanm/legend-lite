@@ -26,6 +26,10 @@ final class StoreEscapees {
             // normalizer on demand; a query that does not read it answers)
             throw refused.atUse();
         }
+        if (n instanceof com.legend.compiler.spec.typed.TypedGraphTreeValue tree) {
+            // a graph-fetch tree written as a value, which this query needs: a gap of lite's, at use
+            throw tree.gap();
+        }
         if (n instanceof com.legend.compiler.spec.typed.TypedNativeCall nc
                 && (com.legend.compiler.element.type.PlatformTypes
                         .EXECUTION_PLAN.equals(nc.callee().qualifiedName())

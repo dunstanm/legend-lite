@@ -454,7 +454,15 @@ public enum CompileKind implements ErrorCode {
             Raised.COMPILING),
     /** A Data element's table more than one Database declares: the element, the table, the Databases (lite's own). */
     DATA_TABLE_DECLARED_TWICE("the Data element %1$s fills %2$s, which more than one Database declares %3$s",
-            Raised.COMPILING);
+            Raised.COMPILING),
+    /** A root graph-fetch tree with two subtype trees of one class: the class as written (legend-engine's
+     *  HelperValueSpecificationBuilder.buildRootGraphFetchTree, checked before the tree's class is resolved). */
+    GRAPH_TREE_SUBTYPE_REPEATED("There are multiple subTypeTrees having subType %1$s, Only one is allowed",
+            Raised.COMPILING),
+    /** A root graph-fetch tree's subtype tree naming a property the root level names, each by its alias, else its
+     *  name: that identifier (legend-engine's HelperValueSpecificationBuilder.buildRootGraphFetchTree). */
+    GRAPH_TREE_SUBTYPE_PROPERTY_AT_ROOT("Property \"%1$s\" is present at root level hence should not be specified at"
+            + " subType level", Raised.COMPILING);
 
     private final String sentence;
     private final Raised raised;

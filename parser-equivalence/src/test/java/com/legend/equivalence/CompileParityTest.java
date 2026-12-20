@@ -124,7 +124,10 @@ final class CompileParityTest {
     // rank a model's function resolves to its modern namesake; testOlapGroupByTDS 9), and projectWithColumnSubset's
     // bare forms with its subset's check raised at run (testProjectWithSubsetColInferenceWithClass 1)
     // 35 -> 34 (2026-12-20): Binary is legend-engine's name for Byte (testCompilationOfBinaryType)
-    private static final int TURNED_AWAY = 34;
+    // 34 -> 30 (2026-12-20): a graph-fetch tree written as a value is a RootGraphFetchTree, its root's subtype trees
+    // under legend-engine's two rules (testCompilationForGraphFetchTreeWithSubTypeTreeAtRootLevel 3,
+    // testGraphFetchTreeWithQualifierCompilation 1)
+    private static final int TURNED_AWAY = 30;
 
     /** Models lite answers with a 5xx or a throw. Down-only. */
     // 5 -> 3 (2026-12-19): an association of another number of properties than two is a compile error in

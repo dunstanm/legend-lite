@@ -35,6 +35,48 @@ class CompileFunctionTest {
     }
 
     @Test
+    void aGraphFetchTreeWrittenAsAValueIsARootGraphFetchTree() {
+        // legend-engine's testCompilationForGraphFetchTreeWithSubTypeTreeAtRootLevel: a function returning a tree
+        String model = """
+                Class test::Address { zipCode: String[1]; }
+                Class test::Street extends test::Address { street: String[1]; }
+                function test::tree(): Any[*] { #{ test::Address { zipCode, ->subType(@test::Street) { street } } }# }
+                function test::bad(): Any[*] { #{ test::Address { nope } }# }
+                """;
+        assertEquals(new Type.GenericType("meta::pure::graphFetch::RootGraphFetchTree",
+                java.util.List.of(new Type.ClassType("test::Address")), java.util.List.of()),
+                compile(model, "test::tree").result().info().type());
+        // its nodes are validated as a tree argument's are
+        RuntimeException bad = assertThrows(RuntimeException.class, () -> compile(model, "test::bad"));
+        assertTrue(bad.getMessage().contains("nope"), bad.getMessage());
+    }
+
+    @Test
+    void aRootTreesSubtypeTreesFollowLegendEnginesTwoRules() {
+        // legend-engine's buildRootGraphFetchTree: one subtype tree a class, and none naming (by alias, else name) a
+        // property the root level names; a property tree's own ->subType is not a root's subtype tree
+        String model = """
+                Class test::Address { zipCode: String[1]; name: String[1]; }
+                Class test::Street extends test::Address { street: String[1]; }
+                Class test::Road extends test::Address { lanes: Integer[1]; }
+                function test::twice(): Any[*]
+                { #{ test::Address { zipCode, ->subType(@test::Street) { street }, ->subType(@test::Street) { name } } }# }
+                function test::named(): Any[*] { #{ test::Address { name, ->subType(@test::Street) { name } } }# }
+                function test::aliased(): Any[*]
+                { #{ test::Address { 'alias':name, ->subType(@test::Street) { 'alias':zipCode } } }# }
+                function test::fine(): Any[*]
+                { #{ test::Address { 'n':name, ->subType(@test::Street) { name }, ->subType(@test::Road) { lanes } } }# }
+                """;
+        assertEquals("There are multiple subTypeTrees having subType test::Street, Only one is allowed",
+                assertThrows(com.legend.error.ModelException.class, () -> compile(model, "test::twice")).getMessage());
+        assertEquals("Property \"name\" is present at root level hence should not be specified at subType level",
+                assertThrows(com.legend.error.ModelException.class, () -> compile(model, "test::named")).getMessage());
+        assertEquals("Property \"alias\" is present at root level hence should not be specified at subType level",
+                assertThrows(com.legend.error.ModelException.class, () -> compile(model, "test::aliased")).getMessage());
+        compile(model, "test::fine");
+    }
+
+    @Test
     void binaryIsLegendEnginesNameForByte() {
         // legend-engine's compiler indexes the bare name Binary as Byte (testCompilationOfBinaryType)
         CompiledFunction cf = compile("""

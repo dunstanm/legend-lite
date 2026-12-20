@@ -5,19 +5,19 @@
 reference functions	12380
 our functions	16425
 our bodies typed	17543
-our bodies FAILED	966
+our bodies FAILED	957
 our sources DROPPED	10
 functions in both	11937
 reference only	443
 ours only	4488
-reference typed, we FAILED	782
+reference typed, we FAILED	776
 
 == buckets
-AGREE	80093
+AGREE	80163
 OVERLOAD	70
 PACKAGE	18
 DRIFT	0
-ABSENT	80926
+ABSENT	80933
 PROPERTY_AS_CALL	0
 EXTRA	18507
 
@@ -39,7 +39,6 @@ meta::core::runtime::getRuntimeWithModelQueryConnection_Class_1__Binding_1__Byte
 meta::core::runtime::getRuntimeWithModelQueryConnection_Class_1__Binding_1__String_1__Runtime_1_
 meta::core::runtime::getRuntimeWithModelQueryConnection_Class_1__String_1__Byte_MANY__Runtime_1_
 meta::core::runtime::getRuntimeWithModelQueryConnection_Class_1__String_1__String_1__Runtime_1_
-meta::external::format::json::contract::jsonSchemaFormatContract__ExternalFormatContract_1_
 meta::external::format::json::executionPlan::test::association::testAssociationWithSchema__Boolean_1_
 meta::external::format::json::executionPlan::test::association::testAssociation__Boolean_1_
 meta::external::format::json::executionPlan::test::constraints::testInternalizeWithCheckedOnASuperClass__Boolean_1_
@@ -403,7 +402,6 @@ meta::pure::constraints::functions::tests::testCreateConstraintFailureMessage__B
 meta::pure::constraints::functions::tests::testEvaluateConstraintMessage__Boolean_1_
 meta::pure::constraints::functions::tests::testEvaluateConstraint__Boolean_1_
 meta::pure::constraints::functions::util::extractPropertyValues_Property_MANY__Any_1__Pair_MANY_
-meta::pure::dataQuality::defaultDefectTree__RootGraphFetchTree_1_
 meta::pure::executionPlan::MultiExecutionContext$prop$allContexts_MultiExecutionContext_1__ExecutionContext_MANY_
 meta::pure::executionPlan::buildVariableTemplateString_String_1__Any_1__Type_1__Runtime_1__Extension_MANY__String_1_
 meta::pure::executionPlan::nodeFromConnection_Connection_1__RootGraphFetchTree_$0_1$__Boolean_1__Boolean_1__Extension_MANY__Function_$1_MANY$__ExecutionNode_1_
@@ -425,12 +423,6 @@ meta::pure::executionPlan::platformBinding::typeInfo::getGeneralizations_Type_1_
 meta::pure::executionPlan::platformBinding::typeInfo::getSpecializations_Type_1__Class_MANY_
 meta::pure::executionPlan::platformBinding::typeInfo::tests::testAddingConstraintsAddsEnum__Boolean_1_
 meta::pure::executionPlan::platformBinding::typeInfo::tests::testAddingConstraintsProperties__Boolean_1_
-meta::pure::executionPlan::platformBinding::typeInfo::tests::testClassDependenciesViaProperties__Boolean_1_
-meta::pure::executionPlan::platformBinding::typeInfo::tests::testEnumDependenciesViaProperties__Boolean_1_
-meta::pure::executionPlan::platformBinding::typeInfo::tests::testGraphAddsInheritesOnlyOnce__Boolean_1_
-meta::pure::executionPlan::platformBinding::typeInfo::tests::testGraphIncludesOnlySpecifiedAssociations__Boolean_1_
-meta::pure::executionPlan::platformBinding::typeInfo::tests::testGraphIncludesOnlySpecifiedClassProperties__Boolean_1_
-meta::pure::executionPlan::platformBinding::typeInfo::tests::testGraphMergesForTrees__Boolean_1_
 meta::pure::executionPlan::platformBinding::typeInfo::typeInfoFromTree_TypeInfoSet_1__GraphFetchTree_1__TypeInfoSet_1_
 meta::pure::executionPlan::processNode_ExecutionNode_1__Mapping_1__Runtime_1__Pair_MANY__Extension_MANY__Result_1_
 meta::pure::executionPlan::tests::assertPlanGenerationForOptionalParameter_DatabaseType_1__String_1__Extension_MANY__Boolean_1_
@@ -544,7 +536,6 @@ meta::pure::mapping::modelToModel::test::alloy::autoMapping::testComplexTypePass
 meta::pure::mapping::modelToModel::test::alloy::autoMapping::testComplexTypePassThroughWithSubType__Boolean_1_
 meta::pure::mapping::modelToModel::test::alloy::autoMapping::testComplexTypePassThroughWithoutAnyOtherProperty__Boolean_1_
 meta::pure::mapping::modelToModel::test::alloy::autoMapping::testMultipleComplexTypePassThrough__Boolean_1_
-meta::pure::mapping::modelToModel::test::alloy::constraints::_B$constraint$0__B_1__Boolean_1_
 meta::pure::mapping::modelToModel::test::alloy::constraints::_C$constraint$0__C_1__Boolean_1_
 meta::pure::mapping::modelToModel::test::alloy::filterGraphFetch::FilterOnEnum__Boolean_1_
 meta::pure::mapping::modelToModel::test::alloy::filterGraphFetch::filterOnAssociationChecked__Boolean_1_
@@ -1170,7 +1161,7 @@ ABSENT	length			4
 ABSENT	lenientPathToElement			1
 ABSENT	lessThan			4
 ABSENT	lessThanEqual			4
-ABSENT	letFunction			20556
+ABSENT	letFunction			20562
 ABSENT	limit			37
 ABSENT	list			264
 ABSENT	literal			1
@@ -1180,7 +1171,7 @@ ABSENT	log			1
 ABSENT	log10			1
 ABSENT	mainTable			2
 ABSENT	makeString			20
-ABSENT	map			10351
+ABSENT	map			10352
 ABSENT	match			1631
 ABSENT	maxBy			2
 ABSENT	meta::alloy::service::execution::schemaAndTableSetup			2

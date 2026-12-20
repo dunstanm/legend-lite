@@ -62,7 +62,7 @@ public sealed interface TypedSpec permits
         TypedWrite, TypedStoreWrite,
         TypedFold,
         TypedNavigate,
-        TypedGraphFetch,
+        TypedGraphFetch, TypedGraphTreeValue,
         TypedNewInstanceCast,
         TypedSerialize,
         TypedSerializeGraph,
