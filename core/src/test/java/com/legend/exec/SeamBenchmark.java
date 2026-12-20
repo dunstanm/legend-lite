@@ -474,8 +474,8 @@ final class SeamBenchmark {
      * sets up its database, measures the path as the test's JVM would ({@link SeamBenchmark#measure}), prints its
      * line, and ends at once, closing nothing. The test's JVM prints that line as path 5's.
      *
-     * <p>An OutOfMemoryError that ends the child's measuring before its line is out (the path's own, or a second one
-     * after it) ends the child with {@link #RAN_OUT}, and the test's JVM records it as path 5's outcome, {@code
+     * <p>An OutOfMemoryError that ends the child's measuring before its line is out (one after the path's own, which
+     * {@link SeamBenchmark#measure} catches and prints) ends the child with {@link #RAN_OUT}, and the test's JVM records it as path 5's outcome, {@code
      * OutOfMemoryError}, as the harness records the path's own; the numbers it could not print are {@code -}. Anything
      * else fails the test: a child that does not start, outlasts {@link #BOUND}, ends any other way (an uncaught error
      * is 1, its stack on the test's log), or prints anything but its one line.
