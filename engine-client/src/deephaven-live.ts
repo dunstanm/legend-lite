@@ -196,7 +196,12 @@ export class LiveClient {
    * message for the cycle the fetch read. Its second update is of a cycle the server ended since, so the viewport is
    * closed there, its word then kept as the size until the server says one (a `sizechanged` since the close); from then
    * on `size` is the server's, as its size messages leave it (a table growing and one shrinking a row each 200 ms, read
-   * 30 ms after each of 39 updates over 4 s: never behind, #387).
+   * 30 ms after each of 39 updates over 4 s: never behind, #387). Two limits (PR #401's audit): a table that never sends
+   * a second update (a static one, or perhaps one whose cycles only modify rows, which a viewport of no columns may not
+   * hear) keeps its own viewport open until the window closes, the state that overloaded the desk at about 25 (#401's
+   * desk run showed no such load: Options drawn in 24.6 s, the night before 23.6 s); and the kept size goes only at a
+   * `sizechanged`, which 43.1 says only when the size changes, so a table that lands on exactly the kept size after the
+   * close keeps it until its size next changes.
    */
   async followWindow(name: string, window: ResultWindow, onRows: (rows: WindowRows) => void,
     onFailed: (error: Error) => void, intervalMs = 10): Promise<FollowedWindow> {
