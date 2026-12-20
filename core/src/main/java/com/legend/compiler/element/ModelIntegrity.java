@@ -581,17 +581,29 @@ final class ModelIntegrity {
                         com.legend.error.CompileKind.MISSING, List.of("database", include));
             }
         }
+        // each operation's names first, then legend-engine's rules of an array operation, which read a column's type
         for (var j : db.joins()) {
             checkStoreRefs(db, model, j.operation(), "join '" + j.name() + "'");
+            com.legend.compiler.RelationalArrayRules.check(j.operation(), db.qualifiedName(), model);
             checkJoinTables(db, j);
         }
         for (var f : db.filters()) {
             checkStoreRefs(db, model, f.condition(), "filter '" + f.name() + "'");
+            com.legend.compiler.RelationalArrayRules.check(f.condition(), db.qualifiedName(), model);
             checkFilterIsACondition(db, f);
         }
         for (var f : db.multiGrainFilters()) {
             checkStoreRefs(db, model, f.condition(),
                     "multigrain filter '" + f.name() + "'");
+            com.legend.compiler.RelationalArrayRules.check(f.condition(), db.qualifiedName(), model);
+        }
+        for (var view : model.viewsOf(db.qualifiedName())) {
+            for (var column : view.definition().columnMappings()) {
+                com.legend.compiler.RelationalArrayRules.check(column.expression(), db.qualifiedName(), model);
+            }
+            for (var key : view.definition().groupByColumns()) {
+                com.legend.compiler.RelationalArrayRules.check(key, db.qualifiedName(), model);
+            }
         }
         for (var td : db.tables()) {
             checkMilestoningColumnTypes(db, td);

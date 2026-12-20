@@ -428,6 +428,9 @@ final class RelOpTranslator {
         };
     }
 
+    private static final String ARRAY_LAMBDA_PENDING = "a lambda over an array (array_filter, array_transform, "
+            + "array_reduce) is not supported by this platform yet";
+
     /** Arm group 2 of the relational-op dispatch (sequential order
      * preserved — the split is at an arm boundary). */
     private static ValueSpecification translateTail(RelationalOperation op,
@@ -645,6 +648,11 @@ final class RelOpTranslator {
                             .toList());
             case RelationalOperation.JoinNavigation jn -> joinNavigation(jn,
                     tableScope, targetVarOrNull, rowBindOrNull, pipeline);
+            // a lambda over an array and its parameter: read and checked (com.legend.compiler.RelationalArrayRules),
+            // written as no Pure yet. A gap of lite's, as every shape the translator cannot write (until 2026-12-19
+            // one fell to the arm below, a failure inside lite)
+            case RelationalOperation.Lambda ignored -> throw gap(pipeline.expandsMapping(), ARRAY_LAMBDA_PENDING);
+            case RelationalOperation.LambdaParam ignored -> throw gap(pipeline.expandsMapping(), ARRAY_LAMBDA_PENDING);
             // group-1 types never reach here (their arms matched above);
             // javac still needs coverage over the sealed hierarchy
             default -> throw new IllegalStateException(

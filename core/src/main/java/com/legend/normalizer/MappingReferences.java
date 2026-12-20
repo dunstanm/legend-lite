@@ -1391,10 +1391,10 @@ final class MappingReferences {
         }
         // the clauses' columns too, which legend-engine resolves as a property mapping's (the audit of PR #323, M3)
         for (RelationalOperation key : rcm.groupBy()) {
-            columnRefs("~groupBy", key, mainDb, model, mapping);
+            operation("~groupBy", key, mainDb, model, mapping);
         }
         for (RelationalOperation key : rcm.primaryKey()) {
-            columnRefs("~primaryKey", key, mainDb, model, mapping);
+            operation("~primaryKey", key, mainDb, model, mapping);
         }
     }
 
@@ -1405,11 +1405,11 @@ final class MappingReferences {
                     mapping);
             case PropertyMapping.EnumeratedColumn ec -> column(ec.propertyName(), ec.database(), ec.table(),
                     ec.column(), model, mapping);
-            case PropertyMapping.Expression e -> columnRefs(e.propertyName(), e.expression(), mainDb, model, mapping);
+            case PropertyMapping.Expression e -> operation(e.propertyName(), e.expression(), mainDb, model, mapping);
             case PropertyMapping.EnumeratedExpression ee ->
-                    columnRefs(ee.propertyName(), ee.expression(), mainDb, model, mapping);
+                    operation(ee.propertyName(), ee.expression(), mainDb, model, mapping);
             case PropertyMapping.JoinTerminalColumn jtc ->
-                    columnRefs(jtc.propertyName(), jtc.terminalColumn(), jtc.database(), model, mapping);
+                    operation(jtc.propertyName(), jtc.terminalColumn(), jtc.database(), model, mapping);
             case PropertyMapping.LocalProperty lp -> columns(lp.body(), mainDb, model, mapping);
             case PropertyMapping.Embedded emb -> {
                 for (PropertyMapping sub : emb.propertyMappings()) {
@@ -1427,6 +1427,14 @@ final class MappingReferences {
             case PropertyMapping.InlineEmbedded ignored -> {
             }
         }
+    }
+
+    /** An operation a set writes: the columns it reads, then legend-engine's rules of an array operation
+     *  ({@link com.legend.compiler.RelationalArrayRules}), which read a column's declared type. */
+    private static void operation(String property, RelationalOperation op, @com.legend.base.Nullable String db,
+            ModelBuilder model, String mapping) {
+        columnRefs(property, op, db, model, mapping);
+        com.legend.compiler.RelationalArrayRules.check(op, db, model);
     }
 
     /** Every column an operation reads, a join navigation's terminal among them: the terminal is read in the
