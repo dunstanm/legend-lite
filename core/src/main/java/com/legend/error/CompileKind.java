@@ -129,6 +129,12 @@ public enum CompileKind implements ErrorCode {
      *  the BE audit 2's S1, 2026-11-21: legend-engine compiles the model with a warning, "Found duplicated property",
      *  which lite said until then). */
     DUPLICATE_PROPERTY("Property conflict on class %1$s: property '%2$s' defined more than once", Raised.COMPILING),
+    /** A class declaring one derived (qualified) property twice with one signature, its name, parameters and type:
+     *  the class's name, the property (legend-pure's ClassValidator:199; legend-engine compiles it with no warning, its
+     *  ClassValidator:52 "TODO: check for derived properties as well?"). Refused on every edition: S395, the user,
+     *  2026-12-20, "Yes fail on duplicate derived properties everywhere". */
+    DUPLICATE_QUALIFIED_PROPERTY("Property conflict on class %1$s: qualified property '%2$s' defined more than once",
+            Raised.COMPILING),
     /** A default value on an optional property: the property (J10 of the edge audit, 2026-11-17; legend-pure's
      *  PropertyValidator). */
     DEFAULT_ON_OPTIONAL("Default values are supported only for mandatory fields, and property '%1$s' is optional.",

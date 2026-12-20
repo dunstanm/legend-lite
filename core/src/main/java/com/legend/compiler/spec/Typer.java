@@ -1376,6 +1376,12 @@ final class Typer {
             return new TypedPackageableRef(ref.fullPath(), ExprType.one(
                     new Type.ClassType("meta::relational::metamodel::Database")));
         }
+        // A BINDING reference (an external format's ###ExternalFormat Binding) is a value of legend-engine's Binding
+        // class (meta::external::format::shared::binding::Binding), the argument internalize and externalize take
+        if (ctx.isBinding(ref.fullPath())) {
+            return new TypedPackageableRef(ref.fullPath(), ExprType.one(
+                    new Type.ClassType(com.legend.compiler.element.type.PlatformTypes.BINDING)));
+        }
         // A MAPPING reference is a value of the mapping metaclass (real m3:
         // meta::pure::mapping::Mapping) — corpus helpers dispatch on it
         // (getModelChainRuntime(m:Mapping[1]); the Database precedent

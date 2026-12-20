@@ -53,7 +53,7 @@ own_corpus.matched:src/test/java/com/legend/PipelineStageFailureTest.java	7
 
 own_corpus.matched:src/test/java/com/legend/PlanOnJavaBase.java	5
 
-own_corpus.matched:src/test/java/com/legend/PlanStyleFacetsTest.java	15
+own_corpus.matched:src/test/java/com/legend/PlanStyleFacetsTest.java	16
 
 own_corpus.matched:src/test/java/com/legend/PlatformPureTest.java	1
 
@@ -87,7 +87,7 @@ own_corpus.matched:src/test/java/com/legend/compiler/InternalNativeCallTest.java
 
 own_corpus.matched:src/test/java/com/legend/compiler/KnowledgeLayerTest.java	14
 
-own_corpus.matched:src/test/java/com/legend/compiler/LeniencyD6Test.java	20
+own_corpus.matched:src/test/java/com/legend/compiler/LeniencyD6Test.java	21
 
 own_corpus.matched:src/test/java/com/legend/compiler/LiteNamesYieldTest.java	27
 
@@ -117,7 +117,7 @@ own_corpus.matched:src/test/java/com/legend/compiler/spec/AmbiguousOverloadMessa
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/CaptureStressTest.java	1
 
-own_corpus.matched:src/test/java/com/legend/compiler/spec/CompileFunctionTest.java	40
+own_corpus.matched:src/test/java/com/legend/compiler/spec/CompileFunctionTest.java	45
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/ExactIntegerFoldTest.java	1
 

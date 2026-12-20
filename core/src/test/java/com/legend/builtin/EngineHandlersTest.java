@@ -49,21 +49,26 @@ class EngineHandlersTest {
     }
 
     /** The registry is read WHOLE (audit 2026-09-25: a stale or half-read registry must not pass): every row of the
-     *  generated engine-handlers.tsv -- upstream's (name, id) pairs, parsed here on its own -- is a name and an id the
-     *  API reports, and each id is either one the platform declares (its name then has an FQN) or one it does not
-     *  (in undeclaredIds). The names the file does not hold are the platform's own surface. Computed from the file,
+     *  generated engine-handlers.tsv -- upstream's (name, id, source) rows, parsed here on its own -- is a name and an
+     *  id the API reports, and each id is either one the platform declares (its name then has an FQN) or one it does
+     *  not (in undeclaredIds, a Handlers.java row, or undeclaredExtensionIds, a compiler extension's). The names the
+     *  file does not hold are the platform's own surface. Computed from the file,
      *  not pinned by hand (Bazel workplan P2-16): the file is //core:update_generated's, so only a bump moves it. */
     @Test
     void theApiReportsEveryRowOfTheRegistry() throws java.io.IOException {
         java.util.Map<String, java.util.Set<String>> ids = new java.util.TreeMap<>();
+        java.util.Set<String> extensionIds = new java.util.HashSet<>();
         try (java.io.InputStream in = EngineHandlers.class.getResourceAsStream("/com/legend/builtin/engine-handlers.tsv")) {
             for (String line : new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).split("\n")) {
                 if (line.isBlank() || line.startsWith("#") || line.startsWith("name\t")) {   // comments; the column header
                     continue;
                 }
                 String[] c = line.split("\t", -1);
-                assertEquals(2, c.length, "a row is a name and an id: " + line);
+                assertEquals(3, c.length, "a row is a name, an id and the file that registers it: " + line);
                 ids.computeIfAbsent(c[0], k -> new java.util.TreeSet<>()).add(c[1]);
+                if (!c[2].equals("Handlers")) {
+                    extensionIds.add(c[1]);
+                }
             }
         }
         assertTrue(ids.size() > 300, "engine-handlers.tsv lists " + ids.size() + " names: the registry is not being read");
@@ -75,6 +80,10 @@ class EngineHandlersTest {
         assertTrue(Pure.LITE_SURFACE.containsAll(onlyApi), "names in the API beyond the file are the platform's own"
                 + " surface: " + onlyApi);
         java.util.Set<String> undeclared = new java.util.HashSet<>(EngineHandlers.undeclaredIds());
+        java.util.Set<String> undeclaredByExtensions = new java.util.HashSet<>(EngineHandlers.undeclaredExtensionIds());
+        assertTrue(extensionIds.containsAll(undeclaredByExtensions) && java.util.Collections.disjoint(
+                extensionIds, undeclared), "each undeclared id is counted in its own source's census");
+        undeclared.addAll(undeclaredByExtensions);
         for (String name : ids.keySet()) {
             assertTrue(EngineHandlers.idsOf(name).containsAll(ids.get(name)), "ids of " + name);
             if (!Pure.LITE_SURFACE.contains(name)) {
@@ -82,7 +91,8 @@ class EngineHandlersTest {
             }
             for (String id : ids.get(name)) {
                 assertTrue(undeclared.contains(id) || !EngineHandlers.fqnsOf(name).isEmpty(),
-                        id + " is neither declared (an FQN under " + name + ") nor in undeclaredIds");
+                        id + " is neither declared (an FQN under " + name + ") nor in undeclaredIds or"
+                                + " undeclaredExtensionIds");
             }
         }
     }

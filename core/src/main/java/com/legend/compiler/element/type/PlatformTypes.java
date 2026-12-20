@@ -493,6 +493,9 @@ public final class PlatformTypes {
      * {@code runtimeValue} is the Runtime): what a runtime reference types as
      * — from(T[m], PackageableRuntime[1]) takes it as declared (batch 5). */
     public static final String PACKAGEABLE_RUNTIME = "meta::pure::runtime::PackageableRuntime";
+    /** An {@code ###ExternalFormat} Binding ELEMENT: what a binding reference types as (internalize and externalize
+     *  take one). */
+    public static final String BINDING = "meta::external::format::shared::binding::Binding";
     public static final String CONNECTION_STORE = "meta::core::runtime::ConnectionStore";
     public static final String WITH_CHAINED_MAPPINGS = "meta::pure::mapping::withChainedMappings";
     public static final String MODEL_CHAIN_CONNECTION =

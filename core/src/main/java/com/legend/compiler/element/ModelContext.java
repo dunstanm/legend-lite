@@ -378,6 +378,10 @@ public interface ModelContext extends StoreLookups {
         return false;
     }
 
+    /** Is {@code fqn} an external format's Binding element? (Typed as legend-engine's Binding class in value
+     *  position, the argument internalize and externalize take — see Typer.classReference.) */
+    boolean isBinding(String fqn);
+
     /**
      * The full store TABLE DEFINITION (columns with relational data types)
      * — the K-native {@code dropAndCreateTableInDb} renders DDL from it;

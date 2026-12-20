@@ -1315,6 +1315,22 @@ final class ModelIntegrity {
         for (Function f : model.functionsSoFar().filter(fresh).toList()) {
             com.legend.model.FunctionId key = com.legend.model.FunctionId.of(f);
             if (priorKeys.contains(key) || !seen.add(key)) {
+                com.legend.model.FunctionDefinition.Synthesized lifted =
+                        f instanceof com.legend.model.FunctionDefinition fd ? fd.synthesizedFrom() : null;
+                if (lifted != null && lifted.hat() == com.legend.model.SynthHat.PROP) {
+                    // a class's derived property declared twice with one signature (the id spells its parameters
+                    // and its type, as legend-pure's FunctionDescriptor does): legend-pure's ClassValidator, its
+                    // class refused, on every edition (S395; the user, 2026-12-20: "Yes fail on duplicate derived
+                    // properties everywhere")
+                    withElement(lifted.ownerFqn(), () -> {
+                        throw new com.legend.error.ModelException(
+                                com.legend.error.LegendCompileException.Phase.MODEL,
+                                com.legend.error.CompileKind.DUPLICATE_QUALIFIED_PROPERTY,
+                                List.of(com.legend.protocol.Protocol.splitFqn(lifted.ownerFqn())[1],
+                                        lifted.memberName()));
+                    }, wallSink);
+                    continue;
+                }
                 withElement(key.qualified(), () -> {
                     throw new com.legend.error.ModelException(
                             com.legend.error.LegendCompileException.Phase.MODEL,

@@ -133,7 +133,17 @@ final class CompileParityTest {
     // 28 -> 27 (2026-12-20): an association line's chain that does not start at its source set's table is legend-pure's
     // rule alone, kept off legend-engine's edition (testAssociationAndComplexPropertyCompilerErrors; register
     // association-chain-by-edition)
-    private static final int TURNED_AWAY = 27;
+    // 27 -> 12 (2026-12-20, the user: "1 yes", to declaring the upstream functions lite lacks by their signatures,
+    // their bodies withheld): the TDS extensions, the URL codec and the external format's internalize and externalize
+    // are declared, refused where a query reaches one; a bare call finds legend-engine's compiler extensions' handlers
+    // (the relational extension's columnValueDifference, ...), and a Binding element is a value
+    // (TestRelationalFunctionHandler 8, testBindingServices 5, testCompilationOfNativeFunctions 2)
+    // 12 -> 7 (2026-12-20, the user: "2 yes", to parking units as a known gap): a unit-typed property's five models
+    // are ruled, register unit-typed-properties (RULED 4 -> 9)
+    // 7 -> 6 (2026-12-20, the user: "Yes fail on duplicate derived properties everywhere"): a class's derived property
+    // declared twice with one signature is refused on every edition in legend-pure's words, register S395
+    // (testTDSContainsWithLambdaInferenceWithClass; RULED 9 -> 10)
+    private static final int TURNED_AWAY = 6;
 
     /** Models lite answers with a 5xx or a throw. Down-only. */
     // 5 -> 3 (2026-12-19): an association of another number of properties than two is a compile error in
@@ -145,7 +155,12 @@ final class CompileParityTest {
     // both", to a design that said: "in engine mode, once a function hits a legacy TDS column typo, the rest of that
     // function isn't checked at compile. A second error there ... shows up at the first query instead"):
     // testGroupByTDS's getwFloat after its unknown 'prodName', register legacy-tds-column-at-compile
-    private static final int RULED = 4;   // 3 -> 4 (2026-12-20): the note above
+    // 4 -> 9 (2026-12-20, the user: "2 yes", to parking units as a known gap): a property typed by a measure's unit
+    // (testClassWithUnitTypeProperty, testClassWithNonConvertibleUnitTypeProperty,
+    // testModelToModelMappingWithUnitTypeProperties 3), register unit-typed-properties
+    // 9 -> 10 (2026-12-20, the user: "Yes fail on duplicate derived properties everywhere"): a class declaring its
+    // derived property z twice with one signature (testTDSContainsWithLambdaInferenceWithClass), register S395
+    private static final int RULED = 10;
 
     /** The fewest models judged: a harvest that lost its compile tests fails here, never reads as parity. */
     private static final int JUDGED_FLOOR = 900;

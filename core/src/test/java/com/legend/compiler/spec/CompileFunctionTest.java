@@ -144,6 +144,46 @@ class CompileFunctionTest {
     }
 
     @Test
+    void anUpstreamFunctionDeclaredWithoutItsBodyCompilesAndIsRefusedWhereAQueryReachesIt() {
+        // the user, 2026-12-20 ("1 yes"): legend-engine's functions lite does not run are declared by their
+        // signatures, their bodies withheld. A bare call finds one as legend-engine's compiler extensions register it
+        // (the relational extension's columnValueDifference, the external format's internalize and externalize), a
+        // Binding element is a value of legend-engine's Binding class, and the first query that reaches the function
+        // meets lite's gap: no compile error (legend-engine's edition, installed with the compatibility edge, is held
+        // by the compile parity ledger: TestRelationalFunctionHandler's and testBindingServices's rows)
+        String model = """
+                Class t::Firm { name: String[1]; }
+                function t::diff(a: meta::pure::tds::TabularDataSet[1], b: meta::pure::tds::TabularDataSet[1]):
+                    meta::pure::tds::TabularDataSet[1]
+                {
+                  $a->columnValueDifference($b, ['k'], ['v'])
+                }
+                function t::roundTrip(data: String[1]): String[1]
+                {
+                  t::Firm->internalize(t::B1, $data)->externalize(t::B1, #{t::Firm{name}}#)
+                }
+                function t::count(data: String[1]): Integer[1]
+                {
+                  t::Firm->internalize(t::B1, $data)->size()
+                }
+                ###ExternalFormat
+                Binding t::B1
+                {
+                  contentType: 'application/json';
+                  modelIncludes: [ t::Firm ];
+                }
+                """;
+        assertEquals(java.util.List.of(), Compiler.compileFailures(model, com.legend.parser.GrammarLevel.LEGEND_ENGINE,
+                com.legend.compiler.spec.edition.Edition.LITE).stream().map(Throwable::getMessage).toList());
+        ModelContext ctx = Compiler.compileModel(com.legend.testbackend.StorelessRuntime.with(model,
+                com.legend.database.Databases.PLATFORM), com.legend.parser.GrammarLevel.LEGEND_ENGINE);
+        com.legend.error.NotImplementedException refused = assertThrows(com.legend.error.NotImplementedException.class,
+                () -> Compiler.query(ctx, "|t::count('{}')").plan(com.legend.testbackend.StorelessRuntime.RUNTIME));
+        assertTrue(refused.getMessage().contains("'meta::external::format::shared::functions::internalize' is declared"
+                + " by the spec and not implemented by the platform"), refused.getMessage());
+    }
+
+    @Test
     void producesTypedFunctionBody() {
         CompiledFunction cf = compile(
                 "function test::add(a: Integer[1], b: Integer[1]): Integer[1] { $a + $b }", "test::add");
