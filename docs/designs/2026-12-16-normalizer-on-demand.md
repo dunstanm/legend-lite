@@ -460,7 +460,9 @@ store view is checked as its edition checks one, as a mapping has been since 202
 
 The last row changes the ruling of 2026-09-22 (a view that walls fails the build) for a gap of lite's alone: a
 view's own error (it expands through itself, reads two tables no join connects, names a filter no database has)
-still fails every build. The first two rows are checked when the model is built, on every route.
+still fails every build. The first two rows are checked when the model is built, on every route. "Compiles" is the
+whole model: a function that names such a view compiles too, the view keeping its declared columns, and only what
+needs its rows meets the refusal (register `views-by-edition`).
 
 **2026-12-20, the user: "Okay"** (asked, with the table above before them: "Is the table above the reading of
 "views follow the edition" you want, so that PR #386 can land?"). The table is the ruling.

@@ -980,3 +980,20 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   form (`"sourceValues": ["4", 4]`, no `_type` on each value) it compiles it; its code marks that as a check still to
   write. legend-pure refuses it however it is written, and lite follows legend-pure.
 - **What to do:** give the enumeration mapping source values of one kind.
+
+### 44. A store view is checked by its code's edition, and a view lite cannot read is refused at the first query (the normalizer on demand, 2026-12-20; ruled by the user, 2026-12-19 and 2026-12-20; register `views-by-edition`)
+
+- **What you see:** a database whose view has a column lite cannot read compiles, as it does in legend-engine: a
+  column calling a function nothing declares, one whose arguments are of the wrong type, or one lite has no SQL for
+  yet (`array_size`, a lambda over an array). A function that names the view compiles too. The first query that
+  needs the view's rows, by its name or through a mapping on it, is refused, and the refusal names the view and says
+  why ("the view 'V' of model::DB is not supported: ...").
+- **legend-engine** compiles the same database and goes on to plan the query.
+- **What is the same:** a view's column naming a table or a column the database has not, a join or a filter it has
+  not, or columns that read two tables no join connects, is refused when the model compiles, as legend-engine
+  refuses it. A view that maps one column name twice compiles on legend-engine's routes, and the name's first
+  mapping is the column, as in legend-engine. (On lite's own routes, and legend-pure's, that view is refused:
+  "Multiple columns named 'x' found in view V", legend-pure's rule.)
+- **What to do:** nothing to compile. To query such a view, write the column with functions lite has; lite's own
+  compile check (`model/check`) reports a view's column it cannot type when the model is compiled.
+

@@ -218,19 +218,28 @@ amendment of that day has the table). What the build showed, through `CompilePar
   of lite's and no longer the model's error. The two `...Rejects...` models stay refused, now in legend-engine's
   sentence (PR #385's rules), where they were refused for lite's gap.
 - **No test of lite's own expected the old strictness**: lite's suites pass unchanged.
-- **Three things the build found:**
-  1. A query that names a walled view (`#>{db.V}#`) was told "unknown table 'V'": the index now holds a view's
-     gap, and the query is refused in the lift's words ("the view 'V' of model::DB is not supported: ...").
+- **Four things the build and its first audit found:**
+  1. A view lite cannot lift needs its shape kept. A query that named one (`#>{db.V}#`) was told "unknown table
+     'V'", and the first fix refused a function naming it at compile, on every edition, where legend-engine
+     compiles (the first audit's M1; it also kept the gap in the index, which phase E does not write to: M2). The
+     view keeps its lifted function, as its declared columns and the gap. What reads the columns is typed, and the
+     query that needs the rows is refused in the lift's words ("the view 'V' of model::DB is not supported: ...").
   2. `extractFromSemiStructured` written with two arguments, or a type that is no string, failed inside lite (an
      `IllegalStateException` of the translator). It is a gap, as the engine compiles it.
   3. Naming the lifted view functions through the index's function list expanded every mapping on the compile
      route. They are named through the index's views.
+  4. A name's second mapping is still read by the root-table rule: legend-engine refuses `x: T.NAME, x: T2.LABEL`
+     as a view of two root tables, whichever comes first (run 2026-12-20, after the audit's S3). Lite reads it so.
+     A `PRIMARY KEY` on a second mapping compiles in the engine, and marks the name, so its first mapping, in both.
 - **Left as it is, a defect for its own fix:** a view where ONE column reads two tables no join connects
   (`x: concat(T.NAME, T2.LABEL)`, and with the two the other way round). Both upstream compilers compile it (run
   on both, 2026-12-20), and both refuse two columns that each read another table. Lite refuses both shapes
   ("references multiple root tables"), so the first is a valid model it turns away; fact 4 above is the same
   shape with a lambda. In none of legend-engine's tests, so in no row of the ledger. Its fix needs the upstreams'
   rule for a view's root table read and probed first, and lite's lift of such a column is a gap either way.
+- **Older than this, found by the audit, for its own fix:** a view column `x: @T_T2 | T3.LABEL`, whose join does
+  not reach the table it reads, compiles in both upstream compilers and in lite, and lite plans it reading T2's
+  `LABEL` for T3's without a word.
 - **A view's unknown table is still refused in lite's words** ("references multiple root tables [T, NOPE]"): the
   lift meets the root-table rule before the name check runs. Both upstreams say "Can't find table".
 

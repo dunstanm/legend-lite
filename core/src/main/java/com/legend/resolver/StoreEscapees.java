@@ -10,7 +10,8 @@ import com.legend.compiler.spec.typed.TypedSpec;
  * {@code TypedUserCall} survives store resolution — a RESOLVER-phase
  * gap named as such, with its ancestry path — and no
  * {@code TypedRefusal}: a mapping's refused property a query reads is
- * refused here, at use. */
+ * refused here, at use, and so is a call to a store view lite could not
+ * lift yet. */
 final class StoreEscapees {
 
     private StoreEscapees() {
@@ -61,6 +62,12 @@ final class StoreEscapees {
             // a SUBSUMED engine program (Subsumed.java): a typed opaque value
             // by decision, never an unresolved call
             return;
+        }
+        if (n instanceof com.legend.compiler.spec.typed.TypedUserCall uc
+                && com.legend.compiler.spec.typed.TypedViewRelation.gapOf(uc.callee()) != null) {
+            // a store view lite could not lift yet, which this query reads by name: its call stood (the inliner had
+            // no body to put in its place), and the view's gap is said here, at use
+            throw com.legend.compiler.spec.typed.TypedViewRelation.gapOf(uc.callee());
         }
         if (n instanceof com.legend.compiler.spec.typed.TypedUserCall uc) {
             throw new com.legend.error.NotImplementedException(

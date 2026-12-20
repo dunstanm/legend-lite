@@ -155,16 +155,29 @@ public record FunctionDefinition(
      * @param memberName original member name (derived property / constraint / mapped class / association / route)
      * @param relationalLanguage whether the body is the relational mapping language's translation
      *                   ({@link #ofRelationalLanguage})
+     * @param gap        why lite could not write the body, where it could not ({@link #withGap}); null for a body
+     *                   that was written
      */
     public record Synthesized(SynthHat hat, String ownerFqn, String memberName,
-                              @com.legend.base.Nullable String forwardProperty, boolean relationalLanguage) {
+                              @com.legend.base.Nullable String forwardProperty, boolean relationalLanguage,
+                              @com.legend.base.Nullable String gap) {
         public Synthesized(SynthHat hat, String ownerFqn, String memberName) {
-            this(hat, ownerFqn, memberName, null, false);
+            this(hat, ownerFqn, memberName, null, false, null);
         }
 
         public Synthesized(SynthHat hat, String ownerFqn, String memberName,
                            @com.legend.base.Nullable String forwardProperty) {
-            this(hat, ownerFqn, memberName, forwardProperty, false);
+            this(hat, ownerFqn, memberName, forwardProperty, false, null);
+        }
+
+        /** This provenance for a body lite COULD NOT WRITE yet: {@code gap} says why, in the words of the step that
+         *  met it. Its function is its declared signature and no body: what reads the signature (the type-checker,
+         *  where a function or a query names it) is answered, and what needs the body meets the gap. A store view's
+         *  lift is the one writer (views follow the edition, 2026-12-19: both upstream compilers compile a view
+         *  whatever its columns' expressions, so a view lite cannot lift fails no build). */
+        public Synthesized withGap(String gap) {
+            return new Synthesized(hat, ownerFqn, memberName, forwardProperty, relationalLanguage,
+                    Objects.requireNonNull(gap, "gap"));
         }
 
         /** This provenance for a body that is the RELATIONAL MAPPING LANGUAGE's translation (a relational class
@@ -174,7 +187,7 @@ public record FunctionDefinition(
          *  step 4, 2026-11-26; the plan's "one change must come first"). A body of Pure (a model-to-model mapping's
          *  transforms, a cross-store association's condition, a derived property) is not one. */
         public Synthesized ofRelationalLanguage() {
-            return new Synthesized(hat, ownerFqn, memberName, forwardProperty, true);
+            return new Synthesized(hat, ownerFqn, memberName, forwardProperty, true, gap);
         }
 
         /** THE FORWARD END of a self-association mapped through ONE join

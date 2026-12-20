@@ -46,7 +46,9 @@ import java.util.Set;
  * a lambda over an array) is a gap of lite's, and fails no build: both upstream compilers compile such a view,
  * neither looking inside a column's expression, so the gap is met where a mapping or a query reads the view, as a
  * mapping's gap is (views follow the edition, the user, 2026-12-19; until then the ruling of 2026-09-22 made every
- * wall of a view fail the build).
+ * wall of a view fail the build). Such a view keeps its lifted function, as its declared signature and the gap
+ * ({@code FunctionDefinition.Synthesized#withGap}): a function or a query that names the view is typed by the
+ * signature, and the query that needs its rows is refused with the gap.
  */
 final class LiftedViews {
 
@@ -79,13 +81,13 @@ final class LiftedViews {
      *  computed once. Throws the view's own wall when it cannot be expanded
      *  (the same exception at every site, the lift's or a mapping's). */
     ValueSpecification body(DatabaseDefinition.ViewDefinition view) {
-        FunctionDefinition fn = functions.get(view);
-        if (fn != null) {
-            return fn.body().get(0);
-        }
         RuntimeException wall = walls.get(view);
         if (wall != null) {
             throw wall;
+        }
+        FunctionDefinition fn = functions.get(view);
+        if (fn != null) {
+            return fn.body().get(0);
         }
         ModelBuilder.ViewLift owner = owners.get(view);
         if (owner == null) {
@@ -97,26 +99,39 @@ final class LiftedViews {
                     "view '" + owner.spelling() + "' expands through itself (cyclic"
                     + " view-on-view chain); store=" + owner.ownerDb());
         }
+        // THE signature, from store facts (ViewSignatures): the body is emitted to conform to it, and the compiler
+        // checks that it does
+        com.legend.compiler.element.type.Type.RelationType signature = null;
         try {
-            // THE signature, from store facts (ViewSignatures): the body is
-            // emitted to conform to it, and the compiler checks that it does
-            com.legend.compiler.element.type.Type.RelationType signature =
-                    com.legend.compiler.element.ViewSignatures.of(model, owner.ownerDb(), view);
+            signature = com.legend.compiler.element.ViewSignatures.of(model, owner.ownerDb(), view);
             ValueSpecification body = ViewRelation.viewRelationExpr(
                     view, owner.spelling(), owner.ownerDb(), model, null, this, signature);
-            functions.put(view, new FunctionDefinition(
-                    owner.fqn(), List.of(), List.of(), List.of(),
-                    spell(signature),
-                    Multiplicity.Concrete.PURE_ONE, List.of(body), List.of(), List.of())
-                    .withSynthesizedFrom(new FunctionDefinition.Synthesized(
-                            SynthHat.VIEW, owner.ownerDb(), view.name()).ofRelationalLanguage()));
+            functions.put(view, function(owner, view, signature, List.of(body), null));
             return body;
-        } catch (ModelException | NotImplementedException e) {
+        } catch (NotImplementedException gap) {
+            walls.put(view, gap);
+            if (signature != null) {
+                // a shape lite cannot write yet: the view keeps its function, its signature alone, which carries the
+                // gap to whatever needs the view's rows
+                functions.put(view, function(owner, view, signature, List.of(), String.valueOf(gap.getMessage())));
+            }
+            throw gap;
+        } catch (ModelException e) {
             walls.put(view, e);
             throw e;
         } finally {
             expanding.remove(view);
         }
+    }
+
+    private static FunctionDefinition function(ModelBuilder.ViewLift owner, DatabaseDefinition.ViewDefinition view,
+            com.legend.compiler.element.type.Type.RelationType signature, List<ValueSpecification> body,
+            @com.legend.base.Nullable String gap) {
+        FunctionDefinition.Synthesized from =
+                new FunctionDefinition.Synthesized(SynthHat.VIEW, owner.ownerDb(), view.name()).ofRelationalLanguage();
+        return new FunctionDefinition(owner.fqn(), List.of(), List.of(), List.of(), spell(signature),
+                Multiplicity.Concrete.PURE_ONE, body, List.of(), List.of())
+                .withSynthesizedFrom(gap == null ? from : from.withGap(gap));
     }
 
     /** A relation type spelled as the declaration a user would write:
@@ -153,10 +168,8 @@ final class LiftedViews {
             try {
                 body(v);
             } catch (NotImplementedException gap) {
-                // kept in walls by body(), which a mapping that reads the view meets; the index holds it for the
-                // query that names the view
-                model.addViewGap(java.util.Objects.requireNonNull(owners.get(v), "registered view"),
-                        String.valueOf(gap.getMessage()));
+                // kept by body(): the view's wall, which a mapping that reads the view meets in its expansion, and
+                // its function's gap, which a query that names the view meets
             } catch (ModelException e) {
                 if (wallSink == null) {
                     throw e;
@@ -168,7 +181,8 @@ final class LiftedViews {
         }
     }
 
-    /** The lifted functions, in declaration order (walled views absent). */
+    /** The lifted functions, in declaration order: a view lite could not lift yet among them, as its signature and
+     *  its gap; a view with an error of its own absent. */
     List<FunctionDefinition> functions() {
         List<FunctionDefinition> out = new ArrayList<>(functions.size());
         for (DatabaseDefinition.ViewDefinition v : order) {

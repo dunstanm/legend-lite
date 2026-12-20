@@ -48,6 +48,14 @@ class ViewsByEditionTest {
                id: Integer[0..1];
                name: String[0..1];
             }
+            function model::byName(): Any[*]
+            {
+               #>{model::DB.V}#->select(~[x])
+            }
+            function model::byClass(): Any[*]
+            {
+               model::A.all()->project(~[n: a|$a.name])->from(model::M, model::RT)
+            }
             ###Relational
             Database model::DB
             (
@@ -151,6 +159,20 @@ class ViewsByEditionTest {
     }
 
     @Test
+    @DisplayName("a function that names such a view compiles on every edition, as legend-engine compiles it: the "
+            + "view has its declared columns, and only what needs its rows meets the gap")
+    void aFunctionThatNamesItCompiles() {
+        // the model's two functions: one names the view, one reads it through the mapping
+        assertTrue(MODEL.contains("#>{model::DB.V}#->select(~[x])"));
+        assertTrue(MODEL.contains("model::A.all()->project(~[n: a|$a.name])->from(model::M, model::RT)"));
+        String model = view(GAP);
+        assertDoesNotThrow(() -> Compiler.compileModel(model));
+        for (Edition edition : Edition.values()) {
+            assertEquals(List.of(), check(model, edition), edition.toString());
+        }
+    }
+
+    @Test
     @DisplayName("the query that reads such a view is refused with the gap: through its mapping, and by its name")
     void theQueryThatReadsItMeetsTheGap() {
         MappingResolutionException byClass =
@@ -224,6 +246,15 @@ class ViewsByEditionTest {
             assertEquals(1, failures.size(), edition + ": " + failures);
             assertTrue(failures.get(0).contains(sentence), edition + ": " + failures);
         }
+    }
+
+    @Test
+    @DisplayName("a name's second mapping is still read by the root-table rule, as legend-engine reads it: one that "
+            + "reads another table makes a view of two root tables")
+    void aRepeatedMappingOfAnotherTableIsTwoRootTables() {
+        ModelException e = assertThrows(ModelException.class,
+                () -> Compiler.compileModel(unreadView("      x: T.NAME,\n      x: T2.LABEL")));
+        assertTrue(e.getMessage().contains("references multiple root tables"), e.getMessage());
     }
 
     @Test

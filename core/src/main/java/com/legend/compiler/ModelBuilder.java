@@ -1049,21 +1049,6 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         }
     }
 
-    /** The views lite cannot lift yet, by the lifted function's name ({@link ViewLift#fqn}): each view's gap, in the
-     *  lift's words. */
-    private final java.util.Map<String, String> viewGaps = new java.util.HashMap<>();
-
-    /** Hand the index a view the lift (phase E.5) could not write: a gap of lite's, which fails no build and is
-     *  said where a query names the view (a mapping that reads the view meets the same gap in its expansion). */
-    public void addViewGap(ViewLift view, String gap) {
-        viewGaps.putIfAbsent(view.fqn(), gap);
-    }
-
-    /** Why lite cannot lift the view reached as {@code viewName} from {@code dbFqn}; empty for a view it lifted. */
-    public Optional<String> viewGap(String dbFqn, String viewName) {
-        return viewLift(dbFqn, viewName).map(lift -> viewGaps.get(lift.fqn()));
-    }
-
     /** Every legacy mapping's expansion, run or waiting, in element order. */
     public java.util.Collection<com.legend.model.MappingExpansion> records() {
         return Collections.unmodifiableCollection(records.values());
@@ -1461,6 +1446,13 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     public String viewMainTable(String dbFqn, ViewDefinition view) {
         Set<String> tables = new LinkedHashSet<>();
         for (ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
+            if (!vc.expression().navigatesJoin()) {
+                tables.addAll(vc.expression().tables());
+            }
+        }
+        // a name's later mapping is read by no query, and by this rule as legend-engine reads it: `x: T.A, x: T2.B`
+        // is a view of two root tables there (run 2026-12-20)
+        for (ViewDefinition.ViewColumnMapping vc : view.repeated()) {
             if (!vc.expression().navigatesJoin()) {
                 tables.addAll(vc.expression().tables());
             }

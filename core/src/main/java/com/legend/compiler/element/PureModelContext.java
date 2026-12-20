@@ -828,11 +828,6 @@ public final class PureModelContext implements ModelContext {
     }
 
     @Override
-    public Optional<String> findViewGap(String dbFqn, String name) {
-        return model.viewGap(dbFqn, name);
-    }
-
-    @Override
     public Optional<Type.RelationType> findTable(String dbFqn, String name) {
         Objects.requireNonNull(dbFqn, "dbFqn");
         Objects.requireNonNull(name, "name");

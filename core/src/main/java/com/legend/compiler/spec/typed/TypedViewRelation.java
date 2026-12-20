@@ -63,6 +63,21 @@ public record TypedViewRelation(String view, TypedSpec body, ExprType info)
         return fd.synthesizedFrom().memberName();
     }
 
+    /** The refusal of whatever needs the rows of a view lite could not lift yet ({@code Synthesized#withGap}): the
+     *  view named as not supported, in the lift's words; null for a view that was lifted and for every other
+     *  function. ONE reader of the gap. */
+    public static com.legend.error.@com.legend.base.Nullable NotImplementedException gapOf(TypedFunction fn) {
+        if (!(fn.definition() instanceof FunctionDefinition fd)) {
+            return null;
+        }
+        FunctionDefinition.Synthesized from = fd.synthesizedFrom();
+        if (from == null || from.hat() != SynthHat.VIEW || from.gap() == null) {
+            return null;
+        }
+        return new com.legend.error.NotImplementedException("the view '" + from.memberName() + "' of "
+                + from.ownerFqn() + " is not supported: " + from.gap());
+    }
+
     /** THE one mint: the lifted view {@code fn}'s relation, its compiled
      *  (or inlined) {@code body} named by the view. */
     public static TypedViewRelation of(TypedFunction fn, TypedSpec body) {
