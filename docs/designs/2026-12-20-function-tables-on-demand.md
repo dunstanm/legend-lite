@@ -37,7 +37,8 @@ pipeline and no fallback, and nothing held between requests before the parser, t
   mapping's, written when the mapping is expanded on demand) was in neither table, and the inliner reads that absence.
   A table answered when asked answers as of the moment it was made: the index records the functions it meets after a
   table's first question (`ModelBuilder.functionsMet`), and nothing before one, so a request whose tables nobody asks
-  pays nothing.
+  pays nothing. The index's own order cannot serve: it keeps its functions by name and by id, not in the order it met
+  them all, so "met before the moment" is not in it.
 
 ## What it will not do
 
@@ -53,9 +54,9 @@ pipeline and no fallback, and nothing held between requests before the parser, t
   `AskedTables` in the unit tests (hand-made tables and two compiled models, the moment included), by `NormBench
   verify-tables` on the benchmark model (3,096 ids, 2,645 names), and by the first audit's run over the repository's
   310 models (448,305 ids, none differing).
-- Measured (`docs/records/compiler-perf-2026-12-19/`, "The function tables answered when asked"): in Chromium, compile
-  about 2.5% faster, a lambda that calls a model function 2 to 4%, lite's `model/check` 1 to 6%; the routes that ask no
-  table flat.
+- Measured (`docs/records/compiler-perf-2026-12-19/`, "The function tables answered when asked"): in Chromium, as it
+  lands, compile from JSON 1 to 2% faster and from text about 5% (the version before it: 2.6 and 2.7%), a lambda that
+  calls a model function 2 to 4%, lite's `model/check` 1 to 6%; the routes that ask no table flat.
 
 ## Tier and landing
 

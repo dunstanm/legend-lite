@@ -62,9 +62,10 @@ import java.util.stream.Stream;
  * ({@link #functionsMet}, 2026-12-20), which each later expansion writes
  * to. So an instance is shared across
  * threads only once nothing waits ({@link #expandAll}; the boot and library
- * layers are built expanded, {@code Compiler.Layer.expanded}) or under a
- * lock (a held model's, {@code HeldModels.with}): the fourth audit of
- * PR #323, S1, and the audits of PR #330.
+ * layers are built expanded, {@code Compiler.Layer.expanded}) and its tables
+ * have taken their moment, or under a lock (a held model's,
+ * {@code HeldModels.with}): the fourth audit of PR #323, S1, the audits of
+ * PR #330, and the second audit of PR #398.
  *
  * <h2>Storage layout</h2>
  * Matches engine: every {@link PackageableElement} kind gets its own

@@ -33,9 +33,9 @@ import java.util.Optional;
  *
  * <p>One-shot and immutable after construction modulo the memo caches; the
  * backing {@link ModelBuilder} is written only where its own lookups expand a
- * waiting mapping and where this context's function tables first ask it for a
- * moment ({@link ModelBuilder#functionsMet}). Not thread-safe (plain maps); a
- * single compile is single-threaded.
+ * waiting mapping or rebuild its two lazy indexes, and where this context's
+ * function tables first ask it for a moment ({@link ModelBuilder#functionsMet}).
+ * Not thread-safe (plain maps); a single compile is single-threaded.
  */
 public final class PureModelContext implements ModelContext {
 
