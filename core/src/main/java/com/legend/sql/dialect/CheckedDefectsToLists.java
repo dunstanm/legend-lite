@@ -15,14 +15,14 @@ import java.util.List;
  * lowering emits the semantic node, this strategy owns the idiom):
  * <ul>
  *   <li>defects = own ++ per child: to-many —
- *       {@code flatten(list_transform(elements(env), (e, i) ->
- *       list_transform(elements(e->defects), d -> prefixed(d, path, i-1))))}
+ *       {@code flatten(list_transform(elements(env), lambda e, i:
+ *       list_transform(elements(e->defects), lambda d: prefixed(d, path, i-1))))}
  *       (DuckDB's lambda index is 1-based; the engine's is 0-based);
  *       to-one — {@code coalesce(list_transform(elements(env->defects),
- *       d -> prefixed(d, path, null)), [])};</li>
+ *       lambda d: prefixed(d, path, null)), [])};</li>
  *   <li>prefixed(d) = {@code json_merge_patch(d, {path: [nodes…] ++
  *       d->path})} — RFC 7386 replaces the array;</li>
- *   <li>child value = {@code to_json(list_transform(elements(env), e ->
+ *   <li>child value = {@code to_json(list_transform(elements(env), lambda e:
  *       e->value))} for a to-many, {@code env->value} for a to-one.</li>
  * </ul>
  */
