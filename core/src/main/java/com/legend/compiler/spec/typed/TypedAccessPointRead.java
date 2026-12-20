@@ -10,7 +10,7 @@ import java.util.List;
 /**
  * A data product's access point read as a relation, {@code #P{product.accessPoint}#}, typed
  * (docs/designs/2026-12-18-querying-data-products.md, item 1): the access point's function applied to nothing,
- * {@code body} -- its lambda typed when a query first reads it, in an {@link TypedEval} -- its relation the read's.
+ * {@code body} -- its lambda typed at the read, in an {@link TypedEval} -- its relation the read's.
  * Phase G&frac12; inlines the read as it inlines any call ({@code UserCallInliner}): the node dissolves into its
  * relation there, the access point recorded as read for the planner, which serves one with a target only on a runtime
  * of that engine. No node of this kind survives G&frac12;.

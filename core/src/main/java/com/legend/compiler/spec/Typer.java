@@ -116,7 +116,7 @@ final class Typer {
 
     /**
      * {@code #P{product.accessPoint}#} typed ({@link AccessPointReads}): the access point's function -- a lambda that
-     * takes nothing -- typed when a query first reads it, as a function's body is typed on demand: in the product's
+     * takes nothing -- typed at each read, as a function's body is typed on demand: in the product's
      * own edition (its package's, as {@link #inEditionOf} types a function's), as a body the query reaches, in an
      * environment of its own (the query's variables are not the function's); one being typed already, read again inside
      * its own function, refused by name. Typed here, by the typer's own code, as every body is.
@@ -634,7 +634,7 @@ final class Typer {
             // comparison there), so its comparisons are the database's, never marked (B3 step 5, 2026-11-25)
             case com.legend.protocol.spec.SqlIsland si -> comparing(Compared.UNREAD,
                     () -> synth(SqlIslands.desugar(si, this, ctx, env), env));
-            // #P{product.accessPoint}#: the access point's function, typed when a query first reads it
+            // #P{product.accessPoint}#: the access point's function, typed at each read
             case com.legend.protocol.spec.DataProductAccessor dp -> accessPointRead(dp);
             case com.legend.protocol.spec.GqlIsland gi ->
                     throw new com.legend.error.NotImplementedException(

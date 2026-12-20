@@ -108,6 +108,10 @@ public final class UserCallInliner {
     public List<com.legend.compiler.spec.typed.TypedAccessPointRead.Served> accessPointsRead() {
         return List.copyOf(accessPointsRead);
     }
+
+    /** The access points being dissolved, outermost first: one met again inside its own function, through a function
+     *  of the model the typer could not follow it into, refused by name, as the typer refuses a direct self-read. */
+    private final java.util.ArrayDeque<String> accessPointsDissolving = new java.util.ArrayDeque<>();
     /** Inside a postprocessor-CONFIG property: user calls STAND
      * (extraction reads them structurally); variables still substitute. */
     private boolean configMode;
@@ -1785,7 +1789,21 @@ public final class UserCallInliner {
                 if (!accessPointsRead.contains(served)) {
                     accessPointsRead.add(served);
                 }
-                yield rewrite(read.body());
+                String name = read.product() + "." + read.accessPoint();
+                if (accessPointsDissolving.contains(name)) {
+                    List<String> path = new ArrayList<>(accessPointsDissolving);
+                    java.util.Collections.reverse(path);
+                    path.add(name);
+                    throw new TypeInferenceException("the access point " + name + " reads itself ("
+                            + String.join(" -> ", path) + "): an access point's function cannot read its own access"
+                            + " point");
+                }
+                accessPointsDissolving.push(name);
+                try {
+                    yield rewrite(read.body());
+                } finally {
+                    accessPointsDissolving.pop();
+                }
             }
 
             case TypedEval ev -> {

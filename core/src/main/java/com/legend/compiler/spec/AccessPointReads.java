@@ -21,13 +21,13 @@ import java.util.List;
 /**
  * {@code #P{product.accessPoint}#}, a data product's access point read as a relation
  * (docs/designs/2026-12-18-querying-data-products.md, item 1): the product found by its full name, the access point
- * by its id in any of its groups ({@link #find}); its function typed by the typer when a query first reads it, as a
+ * by its id in any of its groups ({@link #find}); its function typed by the typer at each read, as a
  * function's body is typed on demand (AGENTS.md invariant 6; {@code Typer.accessPointRead}); and the read made of it
  * ({@link #read}): that function's relation, the function applied to nothing, which phase G&frac12; inlines as it
  * inlines any call ({@link TypedAccessPointRead}), its type the function's relation type. What the function reads
  * ({@code #>{db.table}#} over the ingest's database) lowers as it does in any query.
  */
-final class AccessPointReads {
+public final class AccessPointReads {
 
     private AccessPointReads() {
     }
@@ -37,31 +37,57 @@ final class AccessPointReads {
         return read.product() + "." + read.accessPoint();
     }
 
-    /** The access point {@code read} names: an unknown product, an unknown access point (naming the product's) and a
-     *  function that takes parameters refused by name. */
+    /** The access point {@code read} names, refused by name where {@link #lookup} names a problem. */
     static Protocol.PLakehouseAccessPoint find(ModelContext ctx, DataProductAccessor read) {
-        DataProductDefinition product = ctx.findDataProduct(read.product()).orElseThrow(() ->
-                new TypeInferenceException("#P{" + name(read) + "}# reads the data product " + read.product()
-                        + ", which the model does not declare"));
+        Found found = lookup(ctx, read);
+        Protocol.PLakehouseAccessPoint point = found.point();
+        if (point == null) {
+            throw new TypeInferenceException(java.util.Objects.requireNonNull(found.problem()));
+        }
+        return point;
+    }
+
+    /** What {@link #lookup} found: the access point, or the problem that names why there is none. */
+    public record Found(Protocol.@com.legend.base.Nullable PLakehouseAccessPoint point,
+            @com.legend.base.Nullable String problem) {
+    }
+
+    /** The access point {@code read} names, looked up the one way a query's read and a deployment's scan
+     *  ({@code planner.DataProducts}) both take: an unknown product, an unknown access point (naming the product's), an
+     *  id two groups hold (naming both) and a function that takes parameters each a problem named. */
+    public static Found lookup(ModelContext ctx, DataProductAccessor read) {
+        java.util.Optional<DataProductDefinition> product = ctx.findDataProduct(read.product());
+        if (product.isEmpty()) {
+            return new Found(null, "#P{" + name(read) + "}# reads the data product " + read.product()
+                    + ", which the model does not declare");
+        }
         Protocol.PLakehouseAccessPoint point = null;
+        String group = null;
         List<String> ids = new ArrayList<>();
-        for (Protocol.PAccessPointGroup g : product.dataProduct().accessPointGroups()) {
+        for (Protocol.PAccessPointGroup g : product.get().dataProduct().accessPointGroups()) {
             for (Protocol.PLakehouseAccessPoint ap : g.accessPoints()) {
                 ids.add(ap.id());
-                if (ap.id().equals(read.accessPoint())) {
-                    point = ap;
+                if (!ap.id().equals(read.accessPoint())) {
+                    continue;
                 }
+                if (point != null) {
+                    return new Found(null, "the data product " + read.product() + " holds two access points '"
+                            + read.accessPoint() + "', in its groups '" + group + "' and '" + g.id() + "': #P{"
+                            + name(read) + "}# names no one access point");
+                }
+                point = ap;
+                group = g.id();
             }
         }
         if (point == null) {
-            throw new TypeInferenceException("the data product " + read.product() + " has no access point '"
+            return new Found(null, "the data product " + read.product() + " has no access point '"
                     + read.accessPoint() + "': its access points are " + ids);
         }
         if (!point.func().parameters().isEmpty()) {
-            throw new TypeInferenceException("the access point " + name(read) + "'s function takes parameters, which"
+            return new Found(null, "the access point " + name(read) + "'s function takes parameters, which"
                     + " #P{" + name(read) + "}# passes none of");
         }
-        return point;
+        return new Found(point, null);
     }
 
     /** The read of {@code point}, whose function's body the typer typed as {@code body}: a function returning other

@@ -4,11 +4,13 @@
 package com.legend.planner;
 
 import com.legend.compiler.element.ModelContext;
+import com.legend.compiler.spec.AccessPointReads;
 import com.legend.model.DataProductDefinition;
 import com.legend.model.IngestDefinition;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.protocol.Protocol;
 import com.legend.protocol.spec.AppliedFunction;
+import com.legend.protocol.spec.DataProductAccessor;
 import com.legend.protocol.spec.ValueSpecification;
 
 import java.util.ArrayDeque;
@@ -26,7 +28,8 @@ import java.util.Set;
  * upstream's deploy artifact's {@code dependencyDatasets} (legend-studio {@code V1_DataProductArtifact.ts}) -- each
  * an ingest's dataset: the tables its model groups' mappings map their classes onto (each relational class binding's
  * main table, through the mapping's includes, as the compiled mapping stamps it), and the tables its access points' functions read
- * ({@code #>{db.table}#}), each found among the ingests its store includes. A table no ingest makes is named, never
+ * ({@code #>{db.table}#}, written there or read through another access point, {@code #P{product.accessPoint}#}), each
+ * found among the ingests its store includes. A table no ingest makes is named, never
  * passed over: nothing would land it.
  */
 public final class DataProducts {
@@ -51,7 +54,7 @@ public final class DataProducts {
             }
             for (Protocol.PLakehouseAccessPoint ap : g.accessPoints()) {
                 List<IngestDefinition.TableRead> reads = new ArrayList<>();
-                scan(ctx, ap.func(), reads, new HashSet<>());
+                scan(ctx, ap.func(), reads, new HashSet<>(Set.of(product.qualifiedName() + "." + ap.id())), unlanded);
                 for (IngestDefinition.TableRead r : reads) {
                     land(ctx, r.database(), r.table(), out, unlanded);
                 }
@@ -111,21 +114,34 @@ public final class DataProducts {
     }
 
     /** Every table a function reads ({@code #>{db.table}#}), in order: wherever the read is written (the one walk
-     *  every reader of a specification shares, {@link ValueSpecification#children}), and through the functions of the
-     *  model it calls, each entered once. */
+     *  every reader of a specification shares, {@link ValueSpecification#children}), through the functions of the
+     *  model it calls and through the access points it reads ({@code #P{product.accessPoint}#}, found as a query's
+     *  read finds them, {@code AccessPointReads.lookup}, a problem it names added to {@code unlanded}), each entered
+     *  once (an access point by {@code product.accessPoint}). */
     private static void scan(ModelContext ctx, ValueSpecification v, List<IngestDefinition.TableRead> out,
-            Set<String> entered) {
+            Set<String> entered, List<String> unlanded) {
         if (v instanceof AppliedFunction f) {
             IngestDefinition.TableRead r = IngestDefinition.tableRead(f);
             if (r != null) {
                 out.add(r);
             } else if (entered.add(f.function())) {
                 for (com.legend.model.FunctionDefinition called : ctx.findFunctionDefinitions(f.function())) {
-                    called.body().forEach(b -> scan(ctx, b, out, entered));
+                    called.body().forEach(b -> scan(ctx, b, out, entered, unlanded));
+                }
+            }
+        } else if (v instanceof DataProductAccessor read && entered.add(read.product() + "." + read.accessPoint())) {
+            AccessPointReads.Found found = AccessPointReads.lookup(ctx, read);
+            Protocol.PLakehouseAccessPoint point = found.point();
+            if (point != null) {
+                scan(ctx, point.func(), out, entered, unlanded);
+            } else {
+                String what = "#P{" + read.product() + "." + read.accessPoint() + "}#, refused: " + found.problem();
+                if (!unlanded.contains(what)) {
+                    unlanded.add(what);
                 }
             }
         }
-        v.children().forEach(c -> scan(ctx, c, out, entered));
+        v.children().forEach(c -> scan(ctx, c, out, entered, unlanded));
     }
 
     /**

@@ -232,7 +232,7 @@ final class SpecIslandReader {
      * {@code #P{product.accessPoint}#}: legend-studio's {@code V1_DataProductAccessor} ({@code
      * dataProductAccessorModelSchema}, read at {@code d0dd7ee}), its {@code path} the product's full name then the
      * access point's id, its {@code parameters} empty: an access point read with parameters is refused by name, as the
-     * parser refuses one (lite's access points take none). The span is the instance's alone.
+     * parser refuses one (a read passes none). The span is the instance's alone.
      */
     private static Spanned dataProductAccessor(Fields w) {
         List<String> path = null;
@@ -242,7 +242,7 @@ final class SpecIslandReader {
                 case "path" -> path = w.strings();
                 case "parameters" -> {
                     if (w.count() != 0) {
-                        throw Fields.refuse("an access point read with parameters (lite's access points take none)");
+                        throw Fields.refuse("an access point read with parameters (a read passes none)");
                     }
                     w.emptyArray();
                     parameters = true;

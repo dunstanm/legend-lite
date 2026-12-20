@@ -29,7 +29,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * data-product-shape): parsed at every door, legend-pure's legacy graph fetch rooted at a class named {@code P}
  * unchanged at the platform door; compiled and run on DuckDB, its rows its function's and a query on it composed as on
  * the function's relation, in the same SQL; an access point with a target served only on a runtime of that engine;
- * what is no access point's read refused by name; legend-studio's JSON read and written back byte for byte.
+ * what is no access point's read refused by name; legend-studio's JSON read, and the engine's form of it written back
+ * byte for byte (Studio's {@code multiplicity} key, [1], is read and not written back).
  */
 class DataProductAccessorTest {
 
@@ -47,6 +48,12 @@ class DataProductAccessorTest {
               auth: DefaultH2;
             }
             RelationalDatabaseConnection m::Empty { store: m::DB; %s }
+
+            ###Pure
+            function m::viaF(): meta::pure::metamodel::relation::Relation<Any>[1]
+            {
+              #P{m::Product.loop}#
+            }
 
             ###Runtime
             Runtime m::RT { mappings: []; connections: [ m::DB: [ c: m::Conn ] ]; }
@@ -66,7 +73,12 @@ class DataProductAccessorTest {
                 odd [
                   notARelation: LH(|1),
                   itself: LH(|#P{m::Product.itself}#->limit(1)),
-                  composed: LH(|#P{m::Product.everyone}#->select(~[ID]))
+                  composed: LH(|#P{m::Product.everyone}#->select(~[ID])),
+                  loop: LH(|m::viaF()->limit(1)),
+                  x: LH(|#>{m::DB.T}#->filter(r|$r.N > 5))
+                ],
+                again [
+                  x: LH(|#>{m::DB.T}#->filter(r|$r.N > 1))
                 ]
               ]
             }
@@ -131,7 +143,7 @@ class DataProductAccessorTest {
                         + e.getMessage());
             }
         }
-        // legend-studio writes an access point that takes parameters with them: lite's take none, at every door
+        // legend-studio writes an access point that takes parameters with them: a read passes none, at every door
         for (GrammarLevel door : GrammarLevel.values()) {
             ParseException e = assertThrows(ParseException.class,
                     () -> SpecParser.parse("#P{a::Product.daily(1, 'x')}#", door));
@@ -165,7 +177,7 @@ class DataProductAccessorTest {
         RuntimeException read = assertThrows(RuntimeException.class, () -> run("|#P{m::Product.everyone}#", false));
         assertEquals(direct.getClass(), read.getClass());
         assertEquals(direct.getMessage(), read.getMessage());
-        assertTrue(read.getMessage().contains("T"), read.getMessage());
+        assertTrue(read.getMessage().contains("Table with name T does not exist"), read.getMessage());
     }
 
     @Test
@@ -183,11 +195,16 @@ class DataProductAccessorTest {
         says(refusal("|#P{m::Product.nope}#"), "m::Product", "'nope'", "everyone", "onDuckDb", "composed");
         says(refusal("|#P{m::Product.notARelation}#"), "m::Product.notARelation", "not a relation");
         says(refusal("|#P{m::Product.itself}#"), "m::Product.itself", "reads itself");
+        // read again through a function of the model, refused by name where phase G½ meets it inside itself
+        says(refusal("|#P{m::Product.loop}#"), "m::Product.loop", "reads itself");
+        // an id two groups hold names no one access point: both groups named, never the last taken
+        says(refusal("|#P{m::Product.x}#"), "m::Product", "'x'", "'odd'", "'again'", "names no one access point");
     }
 
     /** legend-studio's JSON ({@code V1_DataProductAccessor}: a classInstance of type P, its path the product's full
-     *  name then the access point's id, its parameters), read and written back byte for byte; printed as legend-cube's
-     *  IRPrinter writes it. */
+     *  name then the access point's id, its parameters), read, and the engine's form (no {@code multiplicity} key)
+     *  written back byte for byte: Studio's {@code multiplicity} [1] is read and not written back; printed as
+     *  legend-cube's IRPrinter writes it. */
     @Test
     void legendStudiosJsonReadsAndWritesBack() {
         String json = "{\"_type\":\"lambda\",\"body\":[{\"_type\":\"classInstance\",\"type\":\"P\",\"value\":"
@@ -196,6 +213,11 @@ class DataProductAccessorTest {
         assertEquals(new DataProductAccessor("demo::Product", "trades", null),
                 ProtocolReader.lambda(json).body().get(0));
         assertEquals("|#P{demo::Product.trades}#", PureComposer.lambda(json, PureComposer.Style.STANDARD));
+        // Studio's own JSON, its multiplicity [1] on the classInstance, read as the same read
+        String studio = json.replace("\"type\":\"P\",", "\"multiplicity\":{\"lowerBound\":1,\"upperBound\":1},"
+                + "\"type\":\"P\",");
+        assertEquals(new DataProductAccessor("demo::Product", "trades", null),
+                ProtocolReader.lambda(studio).body().get(0));
         // text to JSON and back, its spans kept
         String parsed = ProtocolEmitter.emitLambda(SpecParser.parseLambda("|#P{demo::Product.trades}#->limit(11)"));
         assertTrue(parsed.contains("\"type\":\"P\",\"value\":{\"path\":[\"demo::Product\",\"trades\"],"

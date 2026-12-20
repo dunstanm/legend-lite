@@ -82,6 +82,14 @@ public record PlanEnv(ModelContext ctx, @Nullable String runtimeFqn,
      *  body's accumulator -- the SQL-text replay's made-up plan-parameter values, which an appeal's rows are planned under
      *  (G10, 2026-11-16: the body's map took them, and a later read of the body's plan text resolved its parameter by
      *  them, on whichever arm ran after). */
+    /** A statement's inlining (phase G½) taken in: the lets the inliner consumed, into the body's accumulator, and
+     *  the data products' access points it read ({@code #P{product.accessPoint}#}), each with a target served only on
+     *  a runtime of that engine ({@link DataProducts#served}). */
+    public void inlined(com.legend.compiler.spec.UserCallInliner inliner) {
+        queryLets.putAll(inliner.queryLets());
+        DataProducts.served(ctx, inliner.accessPointsRead(), runtimeFqn);
+    }
+
     /** This environment with a copy of its query lets of its own (a planning that adds lets leaves this one's alone). */
     public PlanEnv withOwnQueryLets() {
         return withQueryLets(new LinkedHashMap<>(queryLets));

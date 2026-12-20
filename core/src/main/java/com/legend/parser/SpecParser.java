@@ -3401,7 +3401,7 @@ public final class SpecParser implements TokenStreamCursor {
      * {@code #P{product.accessPoint}#}'s content, read: the product's name (simple or qualified with {@code ::}), a
      * {@code .}, the access point's id, and nothing else -- else null (no access point's read). An access point read
      * with parameters, {@code #P{product.accessPoint(...)}#} (legend-studio writes one for an access point that takes
-     * them), is refused by name: lite's access points take none.
+     * them), is refused by name: a read passes none.
      */
     private static com.legend.protocol.spec.@com.legend.base.Nullable DataProductAccessor parseDataProductAccessor(
             String content, com.legend.protocol.SourceInfo span) {
@@ -3417,8 +3417,8 @@ public final class SpecParser implements TokenStreamCursor {
             return null;
         }
         if (open >= 0) {
-            throw new ParseException("the access point read '#P{" + content + "}#' passes parameters, which lite's"
-                    + " access points take none of: it is read as #P{" + product + "." + id + "}#",
+            throw new ParseException("the access point read '#P{" + content + "}#' passes parameters, and a read"
+                    + " passes none: it is read as #P{" + product + "." + id + "}#",
                     span.startLine(), span.startColumn());
         }
         return new com.legend.protocol.spec.DataProductAccessor(product, id, span);

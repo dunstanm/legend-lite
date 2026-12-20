@@ -193,6 +193,40 @@ class DeploymentPlannerTest {
         }
     }
 
+    /** An access point read inside another's function ({@code #P{product.accessPoint}#}, docs/designs/
+     *  2026-12-18-querying-data-products.md) reads what that one's function reads: a table an ingest makes is landed,
+     *  one no ingest makes is named, as when the read is written directly; an access point the model lacks is named. */
+    @Test
+    void aDeployedDataProductLandsWhatItReadsThroughAnotherAccessPoint() {
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(STORES + OTHER + PRODUCT.replace(
+                "LH(|#>{t::DB.TRADES}#)", "LH(|#P{t::Other.trades}#)") + deploysTheProduct());
+        assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::InTabDeployment"));
+        assertEquals(500L, DeploymentPlanner.keptRows(ctx, "t::InTabDeployment",
+                ctx.findIngest("t::Feed").orElseThrow(), "TRADES"));
+        List<String> named = DeploymentPlanner.validate(Compiler.compileModel(STORES + OTHER + PRODUCT.replace(
+                "LH(|#>{t::DB.TRADES}#)", "LH(|#P{t::Other.sec}#)") + deploysTheProduct()), "t::InTabDeployment");
+        assertTrue(named.stream().anyMatch(p -> p.contains("data product t::Product reads the table SECURITY of t::Ref,"
+                + " which no ingest makes")), named.toString());
+        List<String> missing = DeploymentPlanner.validate(Compiler.compileModel(STORES + OTHER + PRODUCT.replace(
+                "LH(|#>{t::DB.TRADES}#)", "LH(|#P{t::Other.nope}#)") + deploysTheProduct()), "t::InTabDeployment");
+        assertTrue(missing.stream().anyMatch(p -> p.contains("data product t::Product reads #P{t::Other.nope}#,"
+                + " refused: the data product t::Other has no access point 'nope'")), missing.toString());
+    }
+
+    /** A product the deployment does not deploy, whose access points another's functions read. */
+    private static final String OTHER = """
+            ###DataProduct
+            DataProduct t::Other
+            {
+              accessPoints: [
+                g [
+                  trades: LH(|#>{t::DB.TRADES}#),
+                  sec: LH(|#>{t::Ref.SECURITY}#)
+                ]
+              ]
+            }
+            """;
+
     /** A function of the model that reads a table no ingest makes: an access point that calls it reads that table. */
     private static final String SECURITIES = """
             ###Pure
