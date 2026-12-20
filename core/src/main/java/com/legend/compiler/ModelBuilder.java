@@ -56,8 +56,11 @@ import java.util.stream.Stream;
  * a lookup may still write: {@link #findMapping}, a lifted function's
  * lookup and the listings of functions and mappings ({@link #functions},
  * {@link #mappings}) run a legacy mapping's waiting expansion and index its
- * products (the normalizer on demand, 2026-12-16), and the two lazy indexes
- * rebuild on first read after a batch. So an instance is shared across
+ * products (the normalizer on demand, 2026-12-16), the two lazy indexes
+ * rebuild on first read after a batch, and a model's function tables' first
+ * question starts the record of the functions the index meets from then on
+ * ({@link #functionsMet}, 2026-12-20), which each later expansion writes
+ * to. So an instance is shared across
  * threads only once nothing waits ({@link #expandAll}; the boot and library
  * layers are built expanded, {@code Compiler.Layer.expanded}) or under a
  * lock (a held model's, {@code HeldModels.with}): the fourth audit of
@@ -769,7 +772,7 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
      *  mapping's expansion writes) costs a request nothing until a table asks. */
     private java.util.@com.legend.base.Nullable IdentityHashMap<Function, Integer> metLate;
 
-    /** A moment {@link #functionsSoFar(int)} and the lookups beside it answer as of: now. The first one asked starts
+    /** A moment {@link #functionsMetBefore} and the lookups beside it answer as of: now. The first one asked starts
      *  the record of the functions met after it. */
     public int functionsMet() {
         java.util.IdentityHashMap<Function, Integer> late = metLate;
@@ -782,7 +785,7 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
 
     /** {@link #functionsSoFar()} as of the moment {@code met} ({@link #functionsMet}): the functions met before it,
      *  expanding nothing. */
-    public List<Function> functionsSoFar(int met) {
+    public List<Function> functionsMetBefore(int met) {
         List<Function> out = new ArrayList<>();
         functionsSoFar().forEach(f -> {
             if (metBefore(f, met)) {

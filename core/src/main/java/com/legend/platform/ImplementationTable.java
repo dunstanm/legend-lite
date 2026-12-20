@@ -47,10 +47,10 @@ import java.util.Set;
  * <p>A table is built whole ({@link #build}): a value, as the lowering's table over the catalog alone is. A model's
  * table is answered when asked ({@link #asked}): its row for an id is the whole table's, decided for that id the first
  * time it is asked and kept. Both decide a row by one rule ({@link #decide}) from the registrations' rules ({@link
- * Rules}, derived when a table is made: 0.08 ms); a compile asks about the few bodies its calls reach (72 of a
- * 1,570-element model's 3,096 declarations), where the whole table cost a request 6 to 11 ms (2026-12-20, {@code
- * docs/records/compiler-perf-2026-12-19}). What only the whole table answers ({@link #rows}, {@link #dangling}, {@link
- * #conflicts}, {@link #memberWalls}) builds it, once.
+ * Rules}, derived when a table is made: 0.08 ms); a compile asks about the few bodies its calls reach (72 of the
+ * 3,096 a 1,570-element model's table holds, all 72 the model's own), where the whole table cost a request 6 to 11 ms
+ * (2026-12-20, {@code docs/designs/2026-12-20-function-tables-on-demand.md}). What only the whole table answers ({@link
+ * #rows}, {@link #dangling}, {@link #conflicts}, {@link #memberWalls}) builds it, once.
  */
 public abstract sealed class ImplementationTable permits ImplementationTable.Whole, ImplementationTable.Asked {
 

@@ -36,11 +36,12 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>A table is built whole from its declarations ({@link #of}): a value, as the catalog's is ({@link #catalog}, built
  * once a process). A model's table is answered when asked ({@link #asked}), over the catalog's table and the model's
- * declarations: each answer -- one id's declaration, one name's overloads -- is the whole table's, worked out for that
- * id or name the first time it is asked and kept. A compile asks a model's table about the few functions its bodies
- * call (72 of the 3,096 a 1,570-element model declares), and the whole table cost a request 6 to 11 ms (2026-12-20,
- * {@code docs/records/compiler-perf-2026-12-19}). What only the whole table answers ({@link #ids}, {@link #size},
- * {@link #duplicates}) builds it, once.
+ * declarations: each answer -- one id's declaration, one name's overloads -- is that of the whole table over the
+ * catalog's declarations, one per id (the catalog declares each id once), then the model's, worked out for that id or
+ * name the first time it is asked and kept. A compile asks a model's table about the few functions its bodies call (72
+ * of the 3,096 a 1,570-element model's table holds: 1,028 the catalog's, 2,068 the model's and the platform's Pure),
+ * and the whole table cost a request 6 to 11 ms (2026-12-20, {@code docs/designs/2026-12-20-function-tables-on-demand.md}).
+ * What only the whole table answers ({@link #ids}, {@link #size}, {@link #duplicates}) builds it, once.
  */
 public abstract sealed class DeclarationTable permits DeclarationTable.Whole, DeclarationTable.Asked {
 
@@ -178,7 +179,8 @@ public abstract sealed class DeclarationTable permits DeclarationTable.Whole, De
     }
 
     /** A table answered when asked: each id's and each name's answer worked out the first time it is asked, as the
-     *  whole table over the catalog's declarations, then the model's, answers it. */
+     *  whole table over the catalog's declarations, one per id (its kept ones: a catalog's own duplicates, which the
+     *  natives' catalog has none of, are not met again), then the model's, answers it. */
     private static final class Asked extends DeclarationTable {
 
         private final DeclarationTable catalog;

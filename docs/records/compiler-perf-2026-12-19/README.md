@@ -186,9 +186,10 @@ table / Do we need to see how hard it would be to get rid of all strings". What 
 - **Exact:** on the benchmark model every id and name answers as the whole tables do (`NormBench verify-tables`); the
   unit tests hold the same over hand-made tables and two compiled models (`AskedTables`).
 - **Why on demand:** the tenets' test (`docs/TENETS.md`): no compile-time check read a model table's whole reports, and
-  the whole build cost every request 6 to 11 ms for rows nobody asked. The user, 2026-12-20: "Do the on demand". It is
-  approach 3 of the typer's design (#325, `docs/designs/2026-12-16-typer-hotspots.md` on its branch), which was waiting
-  for the user's word on eager or on demand.
+  the whole build cost every request 6 to 11 ms for rows nobody asked. The design, signed off by the user's "Do the on
+  demand" (2026-12-20): `docs/designs/2026-12-20-function-tables-on-demand.md`. It answers the question approach 3 of
+  the typer's design left to the user (#325, `docs/designs/2026-12-16-typer-hotspots.md` on its branch: eager or on
+  demand), done its own way: a model's whole views still build its whole table, when asked.
 - **Measured** (`main` at `15ccffc6` against the change; the time on `main` over the change's, the pairs' median, and
   in how many pairs the change was faster; above 1 the change is faster). Chromium: the change as it lands, two runs of
   40 pairs in a noisy hour, and the version before it, a 30-pair and a 40-pair run in a quiet one; the JVM: the version

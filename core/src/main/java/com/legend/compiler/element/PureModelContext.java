@@ -32,8 +32,10 @@ import java.util.Optional;
  * </ul>
  *
  * <p>One-shot and immutable after construction modulo the memo caches; the
- * backing {@link ModelBuilder} is read-only. Not thread-safe (plain maps);
- * a single compile is single-threaded.
+ * backing {@link ModelBuilder} is written only where its own lookups expand a
+ * waiting mapping and where this context's function tables first ask it for a
+ * moment ({@link ModelBuilder#functionsMet}). Not thread-safe (plain maps); a
+ * single compile is single-threaded.
  */
 public final class PureModelContext implements ModelContext {
 
@@ -731,7 +733,7 @@ public final class PureModelContext implements ModelContext {
 
         @Override
         public List<? extends com.legend.model.Function> all() {
-            return index.functionsSoFar(met);
+            return index.functionsMetBefore(met);
         }
     }
 
