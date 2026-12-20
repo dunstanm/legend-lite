@@ -109,6 +109,14 @@ final class TableReferenceChecker {
                         lifted.get(), List.of(), new ExprType(
                                 lifted.get().returnType(), lifted.get().returnMultiplicity()));
             }
+            // a view lite cannot lift yet: its model compiled (neither upstream compiler looks inside a view's column),
+            // and the query that names it is refused here, in the lift's words, as a mapping that reads it is in its
+            // expansion (views follow the edition, 2026-12-19)
+            java.util.Optional<String> gap = t.model().findViewGap(dbRef.fullPath(), viewName);
+            if (gap.isPresent()) {
+                throw new com.legend.error.NotImplementedException("the view '" + viewName + "' of "
+                        + dbRef.fullPath() + " is not supported: " + gap.get());
+            }
             if (!t.model().isDatabase(dbRef.fullPath())) {
                 // the database itself is missing: said so, not as one of its tables. legend-engine words a mapping's
                 // table reference so (HelperRelationalBuilder.getDatabase: "Can't find database"), but a query's

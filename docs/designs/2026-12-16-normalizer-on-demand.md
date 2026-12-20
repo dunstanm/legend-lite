@@ -441,3 +441,27 @@ day:
    whose class the Binding does not include.
 
 Not ruled, and not in this change: a class's property mapped twice (above), which is answered as on `main`.
+
+**2026-12-19, the user: "Views - is that what pure does as well?  I think views and everything else should follow
+it's edition just like everything else"** (asked, as the first of three items: "**Views.** Your ruling of 2026-09-22
+makes a view lite cannot expand fail the whole model. legend-engine compiles such models. I recommend it becomes a
+refusal where a query or mapping reads the view, as mappings have been since 2026-12-16. That fixes four of the 13
+with no feature work."; their question is answered by a run of 15 views through both upstream compilers:
+[HOMEWORK.md](../records/normalizer-on-demand-2026-12-16/probes/engine-compile-tests/HOMEWORK.md), section 5). A
+store view is checked as its edition checks one, as a mapping has been since 2026-12-18:
+
+| | legend-engine's edition | legend-pure's | lite's |
+|---|---|---|---|
+| a view's names (a column's table and column, its joins, its filter) and its one root table | refused | refused | refused |
+| legend-engine's rules of an array operation (PR #385; legend-pure has no such grammar) | refused | refused | refused |
+| a column name mapped twice (legend-pure: "Multiple columns named 'x' found in view V") | compiles, the name's first mapping read | refused | refused |
+| a column's expression the typer refuses (an undeclared function, a wrong argument type) | compiles; refused by the query or mapping that reads the view | the same | refused at compile |
+| a view lite cannot lift yet (a function with no lowering, a lambda over an array) | compiles; the query or mapping that reads the view meets the gap | the same | the same |
+
+The last row changes the ruling of 2026-09-22 (a view that walls fails the build) for a gap of lite's alone: a
+view's own error (it expands through itself, reads two tables no join connects, names a filter no database has)
+still fails every build. The first two rows are checked when the model is built, on every route.
+
+**The table is the author's reading of "follow its edition", put to the user on 2026-12-19 and not yet answered:**
+the pull request that builds it (views follow the edition) lands on their confirmation of it.
+

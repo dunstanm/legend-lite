@@ -318,6 +318,12 @@ public interface ModelContext extends StoreLookups {
      *  one view lookup. */
     Optional<TypedFunction> findViewFunction(String dbFqn, String name);
 
+    /** Why the view reached as {@code name} from {@code dbFqn} has no lifted function, where lite cannot lift it
+     *  yet (a gap of lite's, which fails no build: said where a query names the view); empty for any other name. */
+    default Optional<String> findViewGap(String dbFqn, String name) {
+        return Optional.empty();
+    }
+
     /** Every USER function FQN in the model (natives excluded) — the
      * eager-G compileAll mode enumerates over this. */
     default java.util.Set<String> functionFqns() {

@@ -448,6 +448,8 @@ public final class SpecCompiler {
      *   <li>lite's alone: every mapping expanded and every function typed, a relational set's among them, each
      *       property the typer refuses there reported ({@link TypedRefusal}); but the functions of a class mapping
      *       the structure rules refused, whose line the typer would refuse again in its own words.</li>
+     *   <li>lite's alone, too: a store view's lifted function (a view's columns are written in the relational
+     *       language, which neither upstream compiler types).</li>
      * </ul>
      * {@code bootIds}, {@code boot}: the boot layer's functions and names, typed once at boot and no part of a
      * model's check.
@@ -497,6 +499,24 @@ public final class SpecCompiler {
                 }
             }
         });
+        // legend-pure's rule of a view, its edition's and lite's: a column name is mapped once (legend-engine compiles
+        // such a view and reads the name's first mapping, which is the model's working list)
+        if (structure) {
+            ctx.index().ifPresent(index -> index.databases().forEach(db -> {
+                if (boot.contains(db.qualifiedName())) {
+                    return;
+                }
+                for (com.legend.compiler.ModelBuilder.IndexedView view : index.viewsOf(db.qualifiedName())) {
+                    if (!view.definition().repeated().isEmpty()) {
+                        mappingFailures.putIfAbsent(db.qualifiedName(), new com.legend.error.ModelException(
+                                com.legend.error.LegendCompileException.Phase.MODEL,
+                                com.legend.error.CompileKind.VIEW_COLUMN_REPEATED,
+                                List.of(view.definition().repeated().get(0).name(), view.definition().name()),
+                                db.qualifiedName()));
+                    }
+                }
+            }));
+        }
         // the functions of the class mapping a structure refusal is of are not typed besides (the same line would
         // be refused again, in the typer's words); the mapping's other class mappings are
         java.util.Set<String> ofRefusedClasses = new java.util.HashSet<>();
@@ -509,7 +529,17 @@ public final class SpecCompiler {
                 }
             }));
         }
+        // a store view's lifted function is typed here on lite's edition alone: neither upstream compiler looks inside
+        // a view's column, so on their editions a column the typer refuses is refused where a query or a mapping
+        // reads the view (views follow the edition, the user, 2026-12-19)
+        java.util.Set<String> views = new java.util.HashSet<>();
+        if (!everyFunction) {
+            // named by the index's views, never by its functions, which would expand every mapping to list them
+            ctx.index().ifPresent(index -> index.databases().forEach(db ->
+                    index.viewsOf(db.qualifiedName()).forEach(view -> views.add(view.lift().fqn()))));
+        }
         java.util.TreeSet<String> ordered = new java.util.TreeSet<>(fqns);
+        ordered.removeAll(views);
         ordered.addAll(written.keySet());
         ordered.addAll(mappingFailures.keySet());
         for (String fqn : ordered) {

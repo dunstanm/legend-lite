@@ -146,6 +146,10 @@ public enum CompileKind implements ErrorCode {
      *  normalizer on demand, the design's amendment of 2026-12-18). */
     FILTER_NOT_A_CONDITION("The filter '%1$s' of the database '%2$s' is not a condition: a filter compares, tests "
             + "for null or calls a function", Raised.COMPILING),
+    /** A view that maps one column name twice: the name, the view (legend-pure's ViewProcessor; legend-engine
+     *  compiles such a view and reads the first mapping of the name, so the rule is legend-pure's edition's and
+     *  lite's: views follow the edition, the user, 2026-12-19). */
+    VIEW_COLUMN_REPEATED("Multiple columns named '%1$s' found in view %2$s", Raised.COMPILING),
     /** An array lambda ({@code array_filter}, {@code array_transform}, {@code array_reduce}) whose collection is a
      *  column not declared SEMISTRUCTURED: the column, {@code ?} for a join's {@code {target}} column (legend-engine's
      *  HelperRelationalBuilder.resolveArrayElementType at the pin, 4.145.0, as every array-lambda kind here: the

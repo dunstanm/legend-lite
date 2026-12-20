@@ -38,10 +38,15 @@ import java.util.Set;
  * of the same phase (T4.1 invariant 5: the normalizer never writes into the
  * model index). Bodies are memoized on demand with an identity cycle guard
  * (a view expanding through itself is loud); {@link #liftAll} makes the
- * lift eager, like E.2–E.4. A view whose translation walls keeps its wall:
- * under a wall sink it is a walled element, under the strict entry it
- * fails the build (USER RULING 2026-09-22: strict), and a mapping that
- * later reads it meets the same wall at its own site.
+ * lift eager, like E.2–E.4.
+ *
+ * <p>A VIEW THAT CANNOT BE LIFTED KEEPS ITS WALL, one of two kinds. The view's own error (it expands through
+ * itself, reads two tables no join connects, names a filter no database has) is the model's: recorded under a wall
+ * sink, and under the strict entry it fails the build. A shape lite cannot write yet (a function with no lowering,
+ * a lambda over an array) is a gap of lite's, and fails no build: both upstream compilers compile such a view,
+ * neither looking inside a column's expression, so the gap is met where a mapping or a query reads the view, as a
+ * mapping's gap is (views follow the edition, the user, 2026-12-19; until then the ruling of 2026-09-22 made every
+ * wall of a view fail the build).
  */
 final class LiftedViews {
 
@@ -140,13 +145,19 @@ final class LiftedViews {
                 List.of(new TypeExpression.RelationType(cols)), List.of(), null);
     }
 
-    /** E.5, eager like E.2–E.4: every view lifted; a wall recorded under the
-     *  lifted FQN when a sink exists, thrown under the strict entry. */
+    /** E.5, eager like E.2–E.4: every view lifted. The view's own error is recorded under the lifted FQN when a
+     *  sink exists and thrown under the strict entry; a gap of lite's stays the view's wall and is neither
+     *  ({@link #body} throws it again where the view is read). */
     void liftAll(java.util.@com.legend.base.Nullable Map<String, String> wallSink) {
         for (DatabaseDefinition.ViewDefinition v : order) {
             try {
                 body(v);
-            } catch (ModelException | NotImplementedException e) {
+            } catch (NotImplementedException gap) {
+                // kept in walls by body(), which a mapping that reads the view meets; the index holds it for the
+                // query that names the view
+                model.addViewGap(java.util.Objects.requireNonNull(owners.get(v), "registered view"),
+                        String.valueOf(gap.getMessage()));
+            } catch (ModelException e) {
                 if (wallSink == null) {
                     throw e;
                 }

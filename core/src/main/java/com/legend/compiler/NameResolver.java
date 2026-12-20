@@ -1498,9 +1498,10 @@ public final class NameResolver {
         FilterMapping filter = resolveFilterMapping(v.filter(), scope);
         List<RelationalOperation> groupBy = resolveRelOpList(v.groupByColumns(), scope);
         List<ViewColumnMapping> cols = resolveViewColumns(v.columnMappings(), scope);
+        List<ViewColumnMapping> repeated = resolveViewColumns(v.repeated(), scope);
         return (filter == v.filter() && groupBy == v.groupByColumns()
-                && cols == v.columnMappings()) ? v
-                : new ViewDefinition(v.name(), filter, groupBy, v.distinct(), cols);
+                && cols == v.columnMappings() && repeated == v.repeated()) ? v
+                : new ViewDefinition(v.name(), filter, groupBy, v.distinct(), cols, repeated);
     }
 
     private static ViewColumnMapping resolveViewColumn(ViewColumnMapping c, Scope scope) {

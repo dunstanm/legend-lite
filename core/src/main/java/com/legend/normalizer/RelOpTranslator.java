@@ -105,19 +105,17 @@ final class RelOpTranslator {
         }
     }
 
-    /** A shape lite cannot translate: in a mapping's expansion a gap of lite's, refused when a query needs the
-     *  mapping (the normalizer on demand, 2026-12-16; register S1); in the view lift (E.5), which runs on every route,
-     *  the model error it was before. */
-    static RuntimeException gap(boolean inMapping, String reason) {
-        return inMapping ? new NotImplementedException(reason)
-                : new ModelException(LegendCompileException.Phase.NORMALIZE, reason);
+    /** A shape lite cannot translate yet: a gap of lite's, never the model's error. A mapping's expansion is refused
+     *  with it when a query needs the mapping (the normalizer on demand, 2026-12-16; register S1); a view's lift
+     *  keeps it as the view's wall, met where a mapping or a query reads the view (views follow the edition,
+     *  2026-12-19: until then a view's gap was a model error, failing every build of the model). */
+    static NotImplementedException gap(String reason) {
+        return new NotImplementedException(reason);
     }
 
-    static void collectTablesIn(RelationalOperation op, Set<String> sink, boolean inMapping) {
+    static void collectTablesIn(RelationalOperation op, Set<String> sink) {
         if (op.navigatesJoin()) {
-            // in a mapping, a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16); the
-            // view lift (E.5), which runs on every route, keeps its model error
-            throw gap(inMapping, "JoinNavigation inside expression");
+            throw gap("JoinNavigation inside expression");
         }
         sink.addAll(op.tables());
     }
@@ -135,8 +133,7 @@ final class RelOpTranslator {
             // lite's, refused when a query needs it (the normalizer on demand, 2026-12-16)
             String reason = "No row variable in scope for table '" + table
                   + "'; available=" + tableScope.keySet();
-            throw pipeline.expandsMapping() ? new NotImplementedException(reason)
-                    : new ModelException(LegendCompileException.Phase.NORMALIZE, reason);
+            throw gap(reason);
         }
         return new AppliedProperty(base, column);
     }
@@ -217,7 +214,7 @@ final class RelOpTranslator {
             // trailing [] array suffix have no scalar pure type here: LOUD,
             // never guessed (in a mapping, a gap of lite's, refused when a query needs it: the normalizer on demand,
             // 2026-12-16; the view lift keeps its model error)
-            default -> throw gap(pipeline.expandsMapping(),
+            default -> throw gap(
                     "Unsupported SQL type '" + sqlType
                             + "' in extractFromSemiStructured (the engine's scalar list is"
                             + " BOOLEAN, CHAR, VARCHAR, STRING, INTEGER, DECIMAL, FLOAT,"
@@ -235,7 +232,7 @@ final class RelOpTranslator {
     private static RuntimeException ambiguousTableRef(String table, String column, PipelineView pipeline) {
         // in a mapping, a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16); the view
         // lift keeps its model error
-        return gap(pipeline.expandsMapping(),
+        return gap(
                 "Ambiguous column reference '" + table + "." + column + "': the join "
               + "chain reaches table '" + table + "' through more than one path, so a "
               + "bare column reference cannot identify which sub-row is meant. Pin the "
@@ -263,8 +260,7 @@ final class RelOpTranslator {
                     // 2026-12-16); the view lift (E.5) keeps its own error
                     String reason = "ColumnRef references table '" + refTable
                           + "' not in scope; available=" + tableScope.keySet();
-                    throw pipeline.expandsMapping() ? new NotImplementedException(reason)
-                            : new ModelException(LegendCompileException.Phase.NORMALIZE, reason);
+                    throw gap(reason);
                 }
                 yield new AppliedProperty(path, ref.column());
             }
@@ -477,6 +473,12 @@ final class RelOpTranslator {
                                             rowBindOrNull, pipeline))),
                             new TypeAnnotation.Named(
                                     new TypeExpression.NameRef(pureTypeFor(sqlType, pipeline)))));
+            // extractFromSemiStructured written any other way (two arguments, a type that is no string): legend-engine
+            // compiles it, and lite writes no Pure for it yet. A gap (until 2026-12-19 it fell to dynaFnName below: a
+            // failure inside lite, which failed a whole model where a view wrote it)
+            case RelationalOperation.FunctionCall call when dyna(call) == DynaFn.EXTRACT_FROM_SEMI_STRUCTURED ->
+                    throw gap("extractFromSemiStructured is written here with other arguments than a value, a path"
+                            + " and a type's name; that shape is not supported by this platform yet");
             // Dynafunction spellings with no same-named pure native:
             // isNull/isNotNull ARE isEmpty/isNotEmpty on [0..1] values;
             // group(x) is parenthesization; if's branches must be THUNKS
@@ -651,8 +653,8 @@ final class RelOpTranslator {
             // a lambda over an array and its parameter: read and checked (com.legend.compiler.RelationalArrayRules),
             // written as no Pure yet. A gap of lite's, as every shape the translator cannot write (until 2026-12-19
             // one fell to the arm below, a failure inside lite)
-            case RelationalOperation.Lambda ignored -> throw gap(pipeline.expandsMapping(), ARRAY_LAMBDA_PENDING);
-            case RelationalOperation.LambdaParam ignored -> throw gap(pipeline.expandsMapping(), ARRAY_LAMBDA_PENDING);
+            case RelationalOperation.Lambda ignored -> throw gap(ARRAY_LAMBDA_PENDING);
+            case RelationalOperation.LambdaParam ignored -> throw gap(ARRAY_LAMBDA_PENDING);
             // group-1 types never reach here (their arms matched above);
             // javac still needs coverage over the sealed hierarchy
             default -> throw new IllegalStateException(
@@ -672,7 +674,7 @@ final class RelOpTranslator {
         if (rowBindOrNull == null || !pipeline.hasSlots()) {
             // in a mapping, a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16); the
             // view lift keeps its model error
-            throw gap(pipeline.expandsMapping(),
+            throw gap(
                     "Nested JoinNavigation in scope without pipeline; "
                   + "JoinNav inside association predicates or join "
                   + "conditions is not supported.");
@@ -734,7 +736,7 @@ final class RelOpTranslator {
         if (value instanceof Boolean b) return new CBoolean(b);
         // in a mapping, a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16); the view
         // lift keeps its model error
-        throw gap(pipeline.expandsMapping(), "Unsupported literal type: "
+        throw gap("Unsupported literal type: "
                 + (value == null ? "null" : value.getClass().getName()));
     }
 

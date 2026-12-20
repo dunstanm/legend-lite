@@ -36,6 +36,9 @@ Measured on `main` at `230dcb6b` (both of those PRs in):
 | **all 24, and the 11 texts with no test recorded** | **940** | **723** | **145** | **67** | **5** |
 
 **The 46 and the 13 are the two mapping classes' rows** (27 + 19 missing checks; 3 + 7 turned away and 3 crashes).
+(As measured on `main` at 230dcb6b. Since: PR #384 took two crashes on models outside the two classes, and views
+following the edition took the relational class's 3 crashes and 4 of its 7 turned away: 60 turned away and no
+crash remain in the ledger.)
 The rest of the ledger holds 99 more missing checks, 57 more valid models turned away and 2 crashes on models
 legend-engine refuses (an association with one property), outside mappings: a service's own tests and executions
 (37 and 5), functions lite does not have yet (about 27: the TDS and `olapGroupBy` family, a relational function
@@ -183,10 +186,11 @@ lambda over an array (`array_filter`, `array_transform`, `array_reduce`), a lamb
 - **Lite read none of it.** On `main` all 104 compiled, the 63 legend-engine refuses among them, and a query
   that read a line with a lambda failed inside lite (the translator had no arm for one).
 - **Lite holds them now** (`RelationalArrayRules`, called where a database's and a mapping's names are checked):
-  104 of 104 the same verdict, and the same sentence wherever legend-engine has one. (A line that breaks a rule and
-  also names a column its table has not is refused by both. Lite names the column; the engine names whichever
-  its one left-to-right walk meets first, the rule where the lambda is written before the column. Lite checks an
-  operation's names before its rules. Found by the PR's audit and then run on the engine, both orders.) Four it refuses with no
+  104 of 104 the same verdict, and the same sentence wherever legend-engine has one. (A line that
+  breaks a rule and also names a column its table has not is refused by both. Lite names the column; the engine
+  names whichever its one left-to-right walk meets first, the rule where the lambda is written before the column.
+  Lite checks an operation's names before its rules. Found by the PR's audit and then run on the engine in both
+  orders: the last two rows of `array-rules.tsv`.) Four it refuses with no
   sentence (a lambda where its compiler expects none); lite refuses those in its own words. A line the rules pass
   compiles and is a gap of lite's at the first query that reads it, as any shape the translator cannot write.
 - **Four facts the engine's source does not show, each read off the running engine:**
@@ -202,9 +206,33 @@ lambda over an array (`array_filter`, `array_transform`, `array_reduce`), a lamb
      list: an unbound `$z` there compiles.
   4. A view whose column reads a second table only inside an array lambda compiles, though a view of two root
      tables is refused: the root-table check does not look inside a lambda. For the views fix to weigh.
-- **A view's lambda still stops at the view's wall on `main`** ("not supported by this platform yet"), a refusal of
-  the whole model until views follow the edition; the rules are already called on a view's columns, and reach the
-  `[*]` rules today (a view lite could lift with a wrong `[*]` type compiled before).
+- **A view's lambda stopped at the view's wall** ("not supported by this platform yet"), a refusal of the whole
+  model, until views followed the edition (below).
+
+**Views follow the edition** (built 2026-12-20 on the user's answer of 2026-12-19, section 6; the design's
+amendment of that day has the table). What the build showed, through `CompileParityTest` and the probes above:
+
+- **Seven rows leave the ledger and none is new** (crashes 3 to 0, valid models turned away 64 to 60): the three
+  views that map a column name twice compile on legend-engine's route, which reads the name's first mapping; the
+  three `testArrayFilterLambdaOver...` views and `testFilterFromNonIncludedDatabase` compile, their views a gap
+  of lite's and no longer the model's error. The two `...Rejects...` models stay refused, now in legend-engine's
+  sentence (PR #385's rules), where they were refused for lite's gap.
+- **No test of lite's own expected the old strictness**: lite's suites pass unchanged.
+- **Three things the build found:**
+  1. A query that names a walled view (`#>{db.V}#`) was told "unknown table 'V'": the index now holds a view's
+     gap, and the query is refused in the lift's words ("the view 'V' of model::DB is not supported: ...").
+  2. `extractFromSemiStructured` written with two arguments, or a type that is no string, failed inside lite (an
+     `IllegalStateException` of the translator). It is a gap, as the engine compiles it.
+  3. Naming the lifted view functions through the index's function list expanded every mapping on the compile
+     route. They are named through the index's views.
+- **Left as it is, a defect for its own fix:** a view where ONE column reads two tables no join connects
+  (`x: concat(T.NAME, T2.LABEL)`, and with the two the other way round). Both upstream compilers compile it (run
+  on both, 2026-12-20), and both refuse two columns that each read another table. Lite refuses both shapes
+  ("references multiple root tables"), so the first is a valid model it turns away; fact 4 above is the same
+  shape with a lambda. In none of legend-engine's tests, so in no row of the ledger. Its fix needs the upstreams'
+  rule for a view's root table read and probed first, and lite's lift of such a column is a gap either way.
+- **A view's unknown table is still refused in lite's words** ("references multiple root tables [T, NOPE]"): the
+  lift meets the root-table rule before the name check runs. Both upstreams say "Can't find table".
 
 ## 6. The user's rulings for the series (2026-12-19)
 

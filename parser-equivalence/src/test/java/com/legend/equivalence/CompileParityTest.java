@@ -63,12 +63,18 @@ final class CompileParityTest {
     private static final int MISSING_CHECKS = 145;
 
     /** Models legend-engine compiles and lite refuses, no ruling. Down-only. */
-    private static final int TURNED_AWAY = 64;
+    // 64 -> 60 (2026-12-20, views follow the edition): a view lite cannot lift yet fails no build (the three
+    // testArrayFilterLambdaOver... models, whose view writes a lambda over an array), and a view's filter taken from
+    // another database compiles (testFilterFromNonIncludedDatabase)
+    private static final int TURNED_AWAY = 60;
 
     /** Models lite answers with a 5xx or a throw. Down-only. */
     // 5 -> 3 (2026-12-19): an association of another number of properties than two is a compile error in
     // legend-engine's words (testFaultyAssociation's two models), no longer an IllegalStateException of the door
-    private static final int CRASHES = 3;
+    // 3 -> 0 (2026-12-20, views follow the edition): a view that maps one column name twice compiles on
+    // legend-engine's route, which reads the name's first mapping as legend-engine does (the three
+    // ...DuplicateColumnMapping... models were an IllegalArgumentException of the view's signature)
+    private static final int CRASHES = 0;
 
     /** Rows that are a difference the user ruled, each naming its register row. A row more is a ruling more. */
     private static final int RULED = 3;
