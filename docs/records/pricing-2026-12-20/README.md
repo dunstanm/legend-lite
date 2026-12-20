@@ -69,7 +69,7 @@ the warm half alone.
 |---|---|---|
 | 61 bumped scenarios of 1,000 swaps. Before, each scenario searched its own segments with a range join; after, the search ran once, as the static half. | 190 s | 117 ms |
 | The cashflows of 100,000 swaps (before), and their distinct (leg, start, end) date tuples over 8,400 payment dates (after) | 6.5 million | 10,500 |
-| 61 full revaluations of that book on DuckDB 2.0.1, cashflow by cashflow (before) and tuple by tuple (after). The two agree to 4e-8 of the largest delta. | 4.4 s | 168 ms |
+| 61 full revaluations of that book on DuckDB 2.0.1, cashflow by cashflow (before) and tuple by tuple (after). The two agree to 3e-9 of the largest delta. | 4.4 s | 168 ms |
 
 ## Cashflows come from trade terms, relationally
 
