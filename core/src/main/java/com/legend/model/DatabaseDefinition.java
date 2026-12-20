@@ -151,9 +151,17 @@ public record DatabaseDefinition(
          * declared infinity date — the engine REQUIRES the latter for
          * {@code %latest} fetches (milestoning.pure getInfinityDate assert),
          * so it must be captured, never defaulted.
+         *
+         * @param columns every column the clauses name, in the order written (a clause's own: from then thru, in
+         *                then out, a snapshot's date). The table must declare each, and both upstream compilers
+         *                check them in this order; the two slots alone lose it, and lose a dimension written twice
          */
         public record Milestoning(@com.legend.base.Nullable Business business,
-                @com.legend.base.Nullable Processing processing) {
+                @com.legend.base.Nullable Processing processing, List<String> columns) {
+
+            public Milestoning {
+                columns = List.copyOf(columns);
+            }
 
             /** {@code business(BUS_FROM=.., BUS_THRU=.. [,THRU_IS_INCLUSIVE=..][,INFINITY_DATE=..])} or {@code business(BUS_SNAPSHOT_DATE=..)}. */
             public record Business(@com.legend.base.Nullable String from, @com.legend.base.Nullable String thru,
