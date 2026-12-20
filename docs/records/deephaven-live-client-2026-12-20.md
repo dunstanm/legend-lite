@@ -7,9 +7,9 @@ also be dynamic from server". The landing plan (`docs/DEEPHAVEN_LANDING_PLAN_202
 questions.
 
 The answers come from licence files and metadata (NOTICE files, POMs, PyPI, npm), the jars' lists of files, the Apache
-2.0 protocol jar's `.proto` files and public documentation (Barrage's and grpc-web's), read on 2026-12-20 unless a row
-says otherwise, and from lite's own code. No Deephaven client or server code was read for this page. Each claim names
-its source beside it, and what the four questions do not need is left out.
+2.0 protocol jar's `.proto` files, public documentation (Barrage's and grpc-web's) and one web search, read on
+2026-12-20 unless a row says otherwise, and from lite's own code and documents. No Deephaven client or server code was
+read for this page. Each claim names its source beside it, and what the four questions do not need is left out.
 
 ## What each part of Deephaven is licensed under, at 43.3 (released 2026-12-17)
 
@@ -20,7 +20,7 @@ its source beside it, and what the four questions do not need is left out.
 | Barrage, the streaming format over Arrow Flight | Apache 2.0 | github.com/deephaven/barrage, its LICENSE |
 | The Python client, `pydeephaven` 43.3 | Apache 2.0 | pypi.org/pypi/pydeephaven/json: `"license":"Apache-2.0"` |
 | The Python ticking client, `pydeephaven-ticking` 43.3 | Apache 2.0 | its PyPI page: "Apache Software License (Apache-2.0)" |
-| The Go, C++ and R clients | Apache 2.0 | each client's own LICENSE in deephaven-core, read on 2026-12-10 (`docs/DEEPHAVEN_END_TO_END_PLAN_2026_12_10.md`) |
+| The Go, C++ and R clients | Apache 2.0 | each client's own LICENSE in deephaven-core, read on 2026-12-10, a week before 43.3 (`docs/DEEPHAVEN_END_TO_END_PLAN_2026_12_10.md`) |
 | The JS API's TypeScript types, `@deephaven/jsapi-types` 43.3.0 | Apache 2.0 (types only, no running code) | registry.npmjs.org: `"license":"Apache-2.0"` |
 | The JS API itself, `dh-core.js`, served by the server | Deephaven Community License 1.0 | the NOTICE in `deephaven-web-43.1.jar`: "Licensed under the Deephaven Community License Agreement 1.0" |
 | The Java client, `deephaven-java-client-session` and `-barrage` 43.3 | Deephaven Community License 1.0 | their POMs on Maven Central |
@@ -80,13 +80,15 @@ point to prove first.
 **2. Or do the three runtimes keep Deephaven's own clients?** It differs by runtime.
 - **Python:** Deephaven's own client is Apache 2.0. Lite may use it, and so may users, with no licence step.
 - **Java:** Deephaven's client is under its Community License, so lite cannot link it. A user who wants it downloads it
-  from Maven Central. Lite's Java side needs no live client today: it only plans. The browser reads (DoGet) and follows
+  from Maven Central. Lite's Java side needs no live client today: it only plans, and has no connector for Deephaven
+  (`core/src/main/java/com/legend/exec/Connectors.java` makes it `Unbuilt`). The browser reads (DoGet) and follows
   live.
 - **The browser:** today it loads Deephaven's JS from the user's own server at run time and never bundles it. That was
   ruled on 2026-12-17 ("For the live, I'm okay to start with 2 for now").
 
 **3. Can Python load Deephaven's client from the server at run time, as the browser does?** No such way was found, and
-none is needed. The one client found served by the server is the JS API, at `/jsapi/dh-core.js`, which lite's page loads
+none is needed. The server's web jar (`deephaven-web-43.1.jar`, by its list of files) holds `jsapi/`, `ide/` and
+`iframe/` and no Python file, and lite's page loads the JS API from `/jsapi/dh-core.js`
 (`engine-client/src/doors/deephaven-api.ts`). The Python client is Apache 2.0 and installs from PyPI (the table above).
 
 **4. What licence do Deephaven's client libraries carry by then?**
@@ -94,7 +96,8 @@ none is needed. The one client found served by the server is the JS API, at `/js
   C++ and R clients (their LICENSE files).
 - **The Deephaven Community License:** the Java client, and the JS API that a page runs.
 
-No public announcement was found of the Java or JS client moving to Apache 2.0.
+One web search on 2026-12-20 ("Deephaven client libraries license change Apache 2.0 pydeephaven java client 2026")
+found no announcement of the Java or JS client moving to Apache 2.0.
 
 ## Recommendation
 
