@@ -218,6 +218,20 @@ public enum CompileKind implements ErrorCode {
             Raised.COMPILING),
     /** The same, of a feature the configuration disables: the feature (legend-engine's shorter sentence there). */
     GENERATION_FEATURE_UNKNOWN_DISABLED("Unknown relational generation feature: %1$s", Raised.COMPILING),
+    /** A relational mapper that maps one schema or table twice in one list: the keys mapped twice, joined by ", " in
+     *  the order written ({@code db.schema} or {@code db.schema.table}, the database as written: legend-engine's
+     *  RelationalCompilerExtension.checkForDuplicates at the pin, which lists them in its hash map's order). */
+    RELATIONAL_MAPPER_DUPLICATES("Found duplicated mappers for [%1$s]", Raised.COMPILING),
+    /** A relational mapper's schema its database does not declare itself (a database mapper's or a schema mapper's),
+     *  or that neither it nor a database it includes declares (a table mapper's): the schema, the database's name
+     *  (legend-engine's HelperRelationalBuilder.getSchema and getAllTablesInSchema at the pin). */
+    RELATIONAL_MAPPER_SCHEMA_MISSING("Can't find schema '%1$s' in database '%2$s'", Raised.COMPILING),
+    /** A relational mapper's table that no schema of that name declares, in its database or one it includes (a view
+     *  is no table here): the table, the schema (legend-engine's RelationalCompilerExtension.processTableMapper). */
+    RELATIONAL_MAPPER_TABLE_MISSING("Can't find %1$s table in %2$s schema.", Raised.COMPILING),
+    /** A connection's {@code relationalMapper} post-processor that names one mapper twice: the paths named twice,
+     *  joined by ", " in the order written (legend-engine's RelationalCompilerExtension at the pin). */
+    CONNECTION_RELATIONAL_MAPPER_DUPLICATES("Found duplicated relational mapper(s) [%1$s]", Raised.COMPILING),
     /** An element with no package: legend-engine's PureModelContextDataValidator at the pin, which legend-pure does
      *  not hold (it compiles an element of the root package), so a rule of legend-engine's edition and lite's
      *  ({@code compiler.element.EngineRules}). */
@@ -225,6 +239,77 @@ public enum CompileKind implements ErrorCode {
     /** A class that names one supertype twice: the supertype, the class (legend-engine's ClassCompilerExtension at
      *  the pin; legend-pure compiles such a class, so a rule of legend-engine's edition and lite's). */
     DUPLICATED_SUPER_TYPE("Duplicated super type '%1$s' in class '%2$s'", Raised.COMPILING),
+    /** An M2M property mapping whose expression's type is not in the class hierarchy of the type it maps to: the
+     *  mapping, the property, the expression's type, the type (legend-engine's ClassMappingThirdPassBuilder at the
+     *  pin; compiler.spec.M2mChecks). */
+    M2M_PROPERTY_TYPE("Error in class mapping '%1$s' for property '%2$s' - Type error: '%3$s' is not in the class"
+            + " hierarchy of '%4$s'", Raised.COMPILING),
+    /** An M2M property mapping whose expression's multiplicity the property's does not subsume: the mapping, the
+     *  property, the property's multiplicity, the expression's. */
+    M2M_PROPERTY_MULTIPLICITY("Error in class mapping '%1$s' for property '%2$s' - Multiplicity error: %3$s doesn't"
+            + " subsume %4$s", Raised.COMPILING),
+    // a service's rules: legend-engine's ServiceCompilerExtensionImpl and HelperServiceBuilder at the pin, its words
+    // (legend-pure has no service, so every edition holds them; compiler.element.ModelIntegrity, and the typer's
+    // compile check for the rules that type a value)
+    /** A service that writes both an ownership model and a list of owners. */
+    SERVICE_OWNERSHIP_AND_OWNERS("Cannot use both ownership model and explicit owners list.", Raised.COMPILING),
+    /** A multi execution with an empty executions block, or none and no {@code from} call to give its key. */
+    SERVICE_MULTI_EXECUTION_EMPTY("Service multi execution must not be empty", Raised.COMPILING),
+    /** A multi execution that names one key twice: the key. */
+    SERVICE_EXECUTION_KEY_TWICE("Execution parameter with key '%1$s' already existed", Raised.COMPILING),
+    /** A legacy test of the other execution's kind (a single test of a multi execution, or the reverse). */
+    SERVICE_TEST_EXECUTION_MISMATCH("Test does not match execution type", Raised.COMPILING),
+    /** A legacy multi execution test with no keyed test. */
+    SERVICE_MULTI_TEST_EMPTY("Service multi execution test must not be empty", Raised.COMPILING),
+    /** A legacy multi execution test that names one key twice: the key. */
+    SERVICE_TEST_KEY_TWICE("Service test with key '%1$s' already existed", Raised.COMPILING),
+    /** A legacy multi execution test's keys no execution has: the keys, joined by "', '" in the order written
+     *  (legend-engine lists them in its hash set's order). */
+    SERVICE_TEST_KEYS_WITHOUT_EXECUTION("Test(s) with key '%1$s' do not have a corresponding execution",
+            Raised.COMPILING),
+    /** Test suites that share an id: the ids written more than once, joined by ",". */
+    SERVICE_TEST_SUITE_IDS_TWICE("Multiple testSuites found with ids : '%1$s'", Raised.COMPILING),
+    /** A test suite with no test. */
+    SERVICE_TEST_SUITE_EMPTY("Service TestSuites should have at least 1 test", Raised.COMPILING),
+    /** A suite's tests that share an id: the ids, joined by ",". */
+    SERVICE_TEST_IDS_TWICE("Multiple tests found with ids : '%1$s'", Raised.COMPILING),
+    /** A service test with no assertion. */
+    SERVICE_TEST_NO_ASSERT("Service Tests should have at least 1 assert", Raised.COMPILING),
+    /** A test's assertions that share an id: the ids, joined by ",". */
+    SERVICE_ASSERTION_IDS_TWICE("Multiple assertions found with ids : '%1$s'", Raised.COMPILING),
+    /** A suite's data that writes both a connections block and a serviceTestData block. */
+    SERVICE_TEST_DATA_BOTH("Service test data cannot have both 'connections' and 'serviceTestData' blocks populated;"
+            + " use one or the other.", Raised.COMPILING),
+    /** A test of a single execution that names keys. */
+    SERVICE_TEST_KEYS_ON_SINGLE("Service Test cannot have keys for SingleExecution Tests", Raised.COMPILING),
+    /** A test that gives no value for a parameter of the query that requires one: the parameter. */
+    SERVICE_PARAMETER_VALUE_REQUIRED("Parameter value required for parameter: '%1$s'", Raised.COMPILING),
+    /** A test's value for a parameter whose type is not the value's or a supertype of it: the parameter, the
+     *  value's type, the parameter's (legend-engine's HelperModelBuilder.checkCompatibility). */
+    SERVICE_PARAMETER_VALUE_TYPE("Parameter value type does not match with parameter type for parameter: '%1$s' -"
+            + " Type error: '%2$s' is not a subtype of '%3$s'", Raised.COMPILING),
+    /** A test's value for a parameter whose multiplicity does not subsume the value's: the parameter, the
+     *  parameter's multiplicity, the value's. */
+    SERVICE_PARAMETER_VALUE_MULTIPLICITY("Parameter value type does not match with parameter type for parameter:"
+            + " '%1$s' - Multiplicity error: %2$s doesn't subsume %3$s", Raised.COMPILING),
+    /** Post validations whose assertions share an id: the ids, joined by ",". */
+    SERVICE_POST_VALIDATION_IDS_TWICE("Multiple post validation assertions found with ids : '%1$s'",
+            Raised.COMPILING),
+    /** A post validation whose parameters are not the query's, by count (a multi execution's counts its key): the
+     *  validation's count, the query's. */
+    SERVICE_POST_VALIDATION_PARAMETER_COUNT("Post validation parameter count '%1$s' does not match with service"
+            + " parameter count '%2$s'", Raised.COMPILING),
+    /** A post validation assertion whose function takes other than one parameter. */
+    SERVICE_POST_VALIDATION_ONE_PARAMETER("Post validation assertion function expects 1 parameter", Raised.COMPILING),
+    /** A post validation assertion whose parameter is not the query's result, by type and multiplicity: the
+     *  parameter's, the query's (each printed as legend-engine prints a type and multiplicity). */
+    SERVICE_POST_VALIDATION_TYPE("Post validation assertion function parameter type '%1$s' does not match with"
+            + " service execution return type '%2$s'", Raised.COMPILING),
+    /** An execution environment's execution that writes both a runtime and runtime components. */
+    EXECUTION_ENVIRONMENT_RUNTIME_AND_COMPONENTS("Cannot use both runtime and runtime components", Raised.COMPILING),
+    /** An execution environment's runtime components whose binding is no binding: why (legend-engine's words follow
+     *  its own run of Pure's pathToElement, whose execution trace lite does not print). */
+    EXECUTION_ENVIRONMENT_BINDING("Cannot resolve binding. Error: %1$s", Raised.COMPILING),
     /** A database condition's schema the database and its includes do not declare: the schema, the database's name
      *  (legend-pure's DatabaseProcessor.findTableForAlias, checked before the table; the BE audit 3's S1, 2026-11-21:
      *  until then the table's sentence). */

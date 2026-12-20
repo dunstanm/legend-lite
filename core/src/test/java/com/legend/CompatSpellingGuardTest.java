@@ -166,13 +166,22 @@ class CompatSpellingGuardTest {
             // user, 2026-12-19: "Yes land both, then we fix the 46 and 13 but do the right homework and spikes to
             // get them done", asked: "May I land PR #372 and then PR #380, each with its moved answers, with register
             // row enumeration-mapping-source-types accepted and the "Can't find" guard row moved from 6 to 8?")
-            "error/CompileKind.java | Can't find  | 8 | RULED",
+            // (8 -> 10, 2026-12-20, legend-engine's checks on its edition, the relational mapper's: "Can't find schema
+            // 'x' in database 'y'" and "Can't find x table in y schema.", RELATIONAL_MAPPER_SCHEMA_MISSING and
+            // RELATIONAL_MAPPER_TABLE_MISSING, legend-engine's own sentences where legend-pure has no such element;
+            // for the user's word)
+            "error/CompileKind.java | Can't find  | 10 | RULED",
             "error/CompileKind.java | Default values are supported only | 1 | RULED",
             "error/CompileKind.java | Duplicated class mappings | 1 | RULED",
             "error/CompileKind.java | Duplicated element | 1 | RULED",
             "error/CompileKind.java | Duplicated mapping include | 1 | RULED",
             // ("error/CompileKind.java | Found duplicated  | 2 | RULED": gone 2026-11-21, the BE audit 2's S1 -- the two
             // duplicates say legend-pure's sentences, which this register's list does not spell)
+            // (back, 2026-12-20, legend-engine's checks on its edition: a relational mapper's schema or table mapped
+            // twice and a connection's relational mapper named twice, RELATIONAL_MAPPER_DUPLICATES and
+            // CONNECTION_RELATIONAL_MAPPER_DUPLICATES, legend-engine's own sentences where legend-pure has no such
+            // element; for the user's word)
+            "error/CompileKind.java | Found duplicated  | 2 | RULED",
             "error/CompileKind.java | Invalid supertype | 1 | RULED",
             "error/CompileKind.java | Invalid window frame boundary | 2 | RULED",
             "error/CompileKind.java | arguments count ( | 1 | RULED",

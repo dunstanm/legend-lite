@@ -163,10 +163,18 @@ final class ModelIntegrity {
                 requireMapping(mapping, model);
             }
         }, wallSink));
-        model.connections().filter(fresh).forEach(cd -> withElement(cd.qualifiedName(),
-                () -> checkGenerationFeatures(cd), wallSink));
+        model.connections().filter(fresh).forEach(cd -> withElement(cd.qualifiedName(), () -> {
+            checkGenerationFeatures(cd);
+            checkRelationalMapperRefs(cd, model);
+        }, wallSink));
+        // a relational mapper's pointers (legend-engine's RelationalCompilerExtension, its third pass); legend-pure has
+        // no such element, so the rule holds on every edition
+        model.relationalMappers().stream().filter(fresh).forEach(rm -> withElement(rm.qualifiedName(),
+                () -> checkRelationalMapper(rm, model), wallSink));
         model.services().filter(fresh).forEach(sv -> withElement(sv.qualifiedName(),
                 () -> checkService(sv, model), wallSink));
+        model.executionEnvironments().stream().filter(fresh).forEach(ee -> withElement(ee.qualifiedName(),
+                () -> checkExecutionEnvironment(ee, model), wallSink));
         model.dataSpaces().filter(fresh).forEach(ds -> withElement(ds.qualifiedName(), () -> {
             for (com.legend.model.DataSpaceDefinition.ExecutionContext ec : ds.executionContexts()) {
                 requireMapping(ec.mapping(), model);
@@ -179,6 +187,14 @@ final class ModelIntegrity {
     private static void checkRuntime(com.legend.model.RuntimeDefinition rt, ModelBuilder model) {
         for (String mapping : rt.mappings()) {
             requireMapping(mapping, model);
+        }
+        // a Json model connection written in place names a class (its other inline connections are the index's,
+        // checked as connections)
+        for (com.legend.model.JsonModelConnection json : rt.jsonConnections()) {
+            if (model.findClass(json.className()).isEmpty()) {
+                throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                        com.legend.error.CompileKind.MISSING, List.of("class", json.className()));
+            }
         }
         for (java.util.Map.Entry<String, List<String>> binding : rt.connectionBindings().entrySet()) {
             requireStore(binding.getKey(), model);
@@ -223,13 +239,401 @@ final class ModelIntegrity {
         }
     }
 
+    /** A connection's {@code relationalMapper} post-processors: none names one mapper twice, by the path as written,
+     *  and each names a relational mapper (legend-engine's RelationalCompilerExtension and
+     *  HelperRelationalDatabaseConnectionBuilder at the pin, after the connection's generation features; its own
+     *  words but for a path that names another kind of element, which it crashes on). */
+    private static void checkRelationalMapperRefs(com.legend.model.ConnectionDefinition cd, ModelBuilder model) {
+        for (List<com.legend.model.RelationalMapperDefinition.Ref> mappers : cd.relationalMappers()) {
+            List<String> twice = namedTwice(mappers.stream()
+                    .map(com.legend.model.RelationalMapperDefinition.Ref::written).toList());
+            if (!twice.isEmpty()) {
+                throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                        com.legend.error.CompileKind.CONNECTION_RELATIONAL_MAPPER_DUPLICATES,
+                        List.of(String.join(", ", twice)));
+            }
+            for (com.legend.model.RelationalMapperDefinition.Ref mapper : mappers) {
+                if (!model.isRelationalMapper(mapper.path())) {
+                    throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                            com.legend.error.CompileKind.MISSING, List.of(model.hasElement(mapper.path())
+                                    ? "relational mapper" : "the packageable element", mapper.path()));
+                }
+            }
+        }
+    }
+
+    /** A relational mapper, in legend-engine's order (RelationalCompilerExtension's third pass at the pin): no schema
+     *  mapped twice among its database mappers, none among its schema mappers, no table among its table mappers (by
+     *  the database as written); then each database mapper's and each schema mapper's schema is one its database
+     *  declares itself, and each table mapper's table is a table (no view) of a schema of that name in its database
+     *  or one it includes. */
+    private static void checkRelationalMapper(com.legend.model.RelationalMapperDefinition rm, ModelBuilder model) {
+        for (List<String> keys : List.of(
+                rm.databaseMappers().stream().flatMap(List::stream)
+                        .map(com.legend.model.RelationalMapperDefinition.SchemaPointer::key).toList(),
+                rm.schemaMappers().stream()
+                        .map(com.legend.model.RelationalMapperDefinition.SchemaPointer::key).toList(),
+                rm.tableMappers().stream()
+                        .map(com.legend.model.RelationalMapperDefinition.TablePointer::key).toList())) {
+            List<String> twice = namedTwice(keys);
+            if (!twice.isEmpty()) {
+                throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                        com.legend.error.CompileKind.RELATIONAL_MAPPER_DUPLICATES, List.of(String.join(", ", twice)));
+            }
+        }
+        List<com.legend.model.RelationalMapperDefinition.SchemaPointer> schemas = new java.util.ArrayList<>();
+        rm.databaseMappers().forEach(schemas::addAll);
+        schemas.addAll(rm.schemaMappers());
+        for (com.legend.model.RelationalMapperDefinition.SchemaPointer p : schemas) {
+            com.legend.model.DatabaseDefinition db = mapperDatabase(p.database(), model);
+            if (!db.declaresSchema(p.schema())) {
+                throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                        com.legend.error.CompileKind.RELATIONAL_MAPPER_SCHEMA_MISSING,
+                        List.of(p.schema(), com.legend.protocol.Protocol.splitFqn(db.qualifiedName())[1]));
+            }
+        }
+        for (com.legend.model.RelationalMapperDefinition.TablePointer p : rm.tableMappers()) {
+            com.legend.model.DatabaseDefinition db = mapperDatabase(p.database(), model);
+            boolean schemaFound = "default".equals(p.schema());
+            boolean tableFound = false;
+            for (com.legend.model.DatabaseDefinition each : includeClosure(db, model)) {
+                if (each.declaresSchema(p.schema())) {
+                    schemaFound = true;
+                    tableFound |= schemaTables(each, p.schema()).stream().anyMatch(t -> t.name().equals(p.table()));
+                }
+            }
+            if (!schemaFound) {
+                throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                        com.legend.error.CompileKind.RELATIONAL_MAPPER_SCHEMA_MISSING,
+                        List.of(p.schema(), com.legend.protocol.Protocol.splitFqn(db.qualifiedName())[1]));
+            }
+            if (!tableFound) {
+                throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                        com.legend.error.CompileKind.RELATIONAL_MAPPER_TABLE_MISSING, List.of(p.table(), p.schema()));
+            }
+        }
+    }
+
+    /** The keys {@code keys} holds more than once, each once, in the order first written. */
+    private static List<String> namedTwice(List<String> keys) {
+        java.util.Map<String, Integer> counts = new java.util.LinkedHashMap<>();
+        for (String key : keys) {
+            counts.merge(key, 1, Integer::sum);
+        }
+        return counts.entrySet().stream().filter(e -> e.getValue() > 1).map(java.util.Map.Entry::getKey).toList();
+    }
+
+    /** The database a relational mapper's pointer names, or legend-engine's refusal ("Can't find database"). */
+    private static com.legend.model.DatabaseDefinition mapperDatabase(String path, ModelBuilder model) {
+        return model.findDatabase(path).orElseThrow(() -> new com.legend.error.ModelException(
+                com.legend.error.LegendCompileException.Phase.MODEL, com.legend.error.CompileKind.MISSING,
+                List.of("database", path)));
+    }
+
+    /** The tables (no view, no tabular function) {@code db}'s schemas named {@code schema} declare. */
+    private static List<com.legend.model.DatabaseDefinition.TableDefinition> schemaTables(
+            com.legend.model.DatabaseDefinition db, String schema) {
+        List<com.legend.model.DatabaseDefinition.TableDefinition> out = new java.util.ArrayList<>();
+        if ("default".equals(schema)) {
+            out.addAll(db.defaultSchemaTables());
+        }
+        for (com.legend.model.DatabaseDefinition.SchemaDefinition s : db.schemas()) {
+            if (s.name().equals(schema)) {
+                out.addAll(s.tables());
+            }
+        }
+        return out;
+    }
+
+    /** {@code db} and every database it includes, each once, {@code db} first. */
+    private static List<com.legend.model.DatabaseDefinition> includeClosure(com.legend.model.DatabaseDefinition db,
+            ModelBuilder model) {
+        List<com.legend.model.DatabaseDefinition> out = new java.util.ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        java.util.ArrayDeque<com.legend.model.DatabaseDefinition> todo = new java.util.ArrayDeque<>(List.of(db));
+        while (!todo.isEmpty()) {
+            com.legend.model.DatabaseDefinition next = todo.removeFirst();
+            if (!seen.add(next.qualifiedName())) {
+                continue;
+            }
+            out.add(next);
+            for (String include : next.includes()) {
+                model.findDatabase(include).ifPresent(todo::addLast);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * A service, by legend-engine's rules in its order (ServiceCompilerExtensionImpl and HelperServiceBuilder at the
+     * pin; legend-pure has no service, so the rules hold on every edition): its owners, its annotations, its
+     * execution's mapping and runtime, its legacy test, its test suites and its post validations. What types a value
+     * (a test's parameter value against the query's parameter, a post validation's parameter against the query's
+     * result, a legacy test's assertion) is the type-checker's, in its compile check ({@code ServiceChecks}).
+     */
     private static void checkService(com.legend.model.ServiceDefinition sv, ModelBuilder model) {
-        requireMapping(sv.mappingRef(), model);
-        requireRuntime(sv.runtimeRef(), model);
-        if (sv.multiExecution() != null) {
-            for (com.legend.model.ServiceDefinition.KeyedExecution kx : sv.multiExecution().executions()) {
+        com.legend.model.ServiceDefinition.Checked checked = sv.checked();
+        if (!sv.owners().isEmpty() && checked.ownership()) {
+            throw modelError(com.legend.error.CompileKind.SERVICE_OWNERSHIP_AND_OWNERS);
+        }
+        requireAnnotations(checked.stereotypes(), checked.taggedValues(), model);
+        // the execution: a single one's mapping and runtime where it writes both; a multi one's keyed executions
+        com.legend.model.ServiceDefinition.MultiExecution multi = sv.multiExecution();
+        if (multi == null) {
+            if (sv.mappingRef() != null && (sv.runtimeRef() != null || checked.embeddedRuntime() != null)) {
+                requireMapping(sv.mappingRef(), model);
+                requireRuntime(sv.runtimeRef(), model);
+                if (checked.embeddedRuntime() != null) {
+                    checkRuntimeInPlace(checked.embeddedRuntime(), model);
+                }
+            }
+        } else {
+            if (multi.executions() == null ? !callsFrom(sv.functionBody()) : multi.executions().isEmpty()) {
+                throw modelError(com.legend.error.CompileKind.SERVICE_MULTI_EXECUTION_EMPTY);
+            }
+            java.util.Set<String> keys = new java.util.HashSet<>();
+            for (com.legend.model.ServiceDefinition.KeyedExecution kx
+                    : multi.executions() == null ? List.<com.legend.model.ServiceDefinition.KeyedExecution>of()
+                            : multi.executions()) {
                 requireMapping(kx.mapping(), model);
                 requireRuntime(kx.runtime(), model);
+                if (kx.embeddedRuntime() != null) {
+                    checkRuntimeInPlace(kx.embeddedRuntime(), model);
+                }
+                if (!keys.add(kx.keyValue())) {
+                    throw modelError(com.legend.error.CompileKind.SERVICE_EXECUTION_KEY_TWICE, kx.keyValue());
+                }
+            }
+        }
+        if (sv.test() != null) {
+            checkLegacyTest(sv.test(), multi);
+        }
+        List<com.legend.protocol.spec.Variable> parameters = sv.functionBody()
+                instanceof com.legend.protocol.spec.LambdaFunction lf ? lf.parameters() : List.of();
+        if (sv.testSuites() != null) {
+            List<String> twice = writtenTwice(sv.testSuites().stream()
+                    .map(com.legend.protocol.Protocol.PServiceTestSuite::id).toList());
+            if (!twice.isEmpty()) {
+                throw modelError(com.legend.error.CompileKind.SERVICE_TEST_SUITE_IDS_TWICE, String.join(",", twice));
+            }
+            for (com.legend.protocol.Protocol.PServiceTestSuite suite : sv.testSuites()) {
+                checkTestSuite(suite, multi == null, parameters);
+            }
+        }
+        List<com.legend.protocol.Protocol.PPostValidation> validations = checked.postValidations();
+        if (!validations.isEmpty()) {
+            List<String> twice = writtenTwice(validations.stream().flatMap(v -> v.assertions().stream())
+                    .map(com.legend.protocol.Protocol.PPostValidationAssertion::id).toList());
+            if (!twice.isEmpty()) {
+                throw modelError(com.legend.error.CompileKind.SERVICE_POST_VALIDATION_IDS_TWICE,
+                        String.join(",", twice));
+            }
+            // a multi execution's validations take its key besides the query's parameters
+            int expected = parameters.size() + (multi == null ? 0 : 1);
+            for (com.legend.protocol.Protocol.PPostValidation v : validations) {
+                if (v.parameters().size() != expected) {
+                    throw modelError(com.legend.error.CompileKind.SERVICE_POST_VALIDATION_PARAMETER_COUNT,
+                            String.valueOf(v.parameters().size()), String.valueOf(expected));
+                }
+            }
+            for (com.legend.protocol.Protocol.PPostValidation v : validations) {
+                for (com.legend.protocol.Protocol.PPostValidationAssertion a : v.assertions()) {
+                    if (!(a.assertion() instanceof com.legend.protocol.spec.LambdaFunction lf)
+                            || lf.parameters().size() != 1) {
+                        throw modelError(com.legend.error.CompileKind.SERVICE_POST_VALIDATION_ONE_PARAMETER);
+                    }
+                }
+            }
+        }
+    }
+
+    /** A legacy {@code test:} block against the execution it tests (HelperServiceBuilder.processServiceTest). */
+    private static void checkLegacyTest(com.legend.protocol.Protocol.PLegacyServiceTest test,
+            com.legend.model.ServiceDefinition.@com.legend.base.Nullable MultiExecution multi) {
+        if ("Single".equals(test.kind()) != (multi == null)) {
+            throw modelError(com.legend.error.CompileKind.SERVICE_TEST_EXECUTION_MISMATCH);
+        }
+        if (multi == null) {
+            return;
+        }
+        if (test.keyedTests().isEmpty()) {
+            throw modelError(com.legend.error.CompileKind.SERVICE_MULTI_TEST_EMPTY);
+        }
+        java.util.Set<String> keys = new java.util.LinkedHashSet<>();
+        for (com.legend.protocol.Protocol.PLegacyServiceTest.PKeyedLegacyTest keyed : test.keyedTests()) {
+            if (!keys.add(keyed.key())) {
+                throw modelError(com.legend.error.CompileKind.SERVICE_TEST_KEY_TWICE, keyed.key());
+            }
+        }
+        java.util.Set<String> executions = new java.util.HashSet<>();
+        if (multi.executions() != null) {
+            multi.executions().forEach(kx -> executions.add(kx.keyValue()));
+        }
+        List<String> without = keys.stream().filter(k -> !executions.contains(k)).toList();
+        if (!without.isEmpty()) {
+            throw modelError(com.legend.error.CompileKind.SERVICE_TEST_KEYS_WITHOUT_EXECUTION,
+                    String.join("', '", without));
+        }
+    }
+
+    /** A test suite (the service's TestFirstPassBuilder, then each test against the execution): at least one test,
+     *  no id twice; each test's assertions, at least one and no id twice; the suite's data; then a single
+     *  execution's tests name no key and give each parameter the query requires a value. */
+    private static void checkTestSuite(com.legend.protocol.Protocol.PServiceTestSuite suite, boolean single,
+            List<com.legend.protocol.spec.Variable> parameters) {
+        if (suite.tests().isEmpty()) {
+            throw modelError(com.legend.error.CompileKind.SERVICE_TEST_SUITE_EMPTY);
+        }
+        List<String> twice = writtenTwice(suite.tests().stream()
+                .map(com.legend.protocol.Protocol.PServiceTestSuite.PSuiteTest::id).toList());
+        if (!twice.isEmpty()) {
+            throw modelError(com.legend.error.CompileKind.SERVICE_TEST_IDS_TWICE, String.join(",", twice));
+        }
+        for (com.legend.protocol.Protocol.PServiceTestSuite.PSuiteTest test : suite.tests()) {
+            if (test.assertions().isEmpty()) {
+                throw modelError(com.legend.error.CompileKind.SERVICE_TEST_NO_ASSERT);
+            }
+            List<String> asserts = writtenTwice(test.assertions().stream()
+                    .map(com.legend.protocol.Protocol.PTestAssertion::id).toList());
+            if (!asserts.isEmpty()) {
+                throw modelError(com.legend.error.CompileKind.SERVICE_ASSERTION_IDS_TWICE, String.join(",", asserts));
+            }
+        }
+        com.legend.protocol.Protocol.PServiceTestSuite.PSuiteData data = suite.testData();
+        if (data != null && !data.connectionsTestData().isEmpty() && data.serviceTestData() != null
+                && !data.serviceTestData().isEmpty()) {
+            throw modelError(com.legend.error.CompileKind.SERVICE_TEST_DATA_BOTH);
+        }
+        for (com.legend.protocol.Protocol.PServiceTestSuite.PSuiteTest test : suite.tests()) {
+            if (single && !test.keys().isEmpty()) {
+                throw modelError(com.legend.error.CompileKind.SERVICE_TEST_KEYS_ON_SINGLE);
+            }
+            for (com.legend.protocol.spec.Variable parameter : parameters) {
+                boolean given = test.parameters() != null
+                        && test.parameters().stream().anyMatch(v -> v.name().equals(parameter.name()));
+                if (!given && parameter.multiplicity() instanceof com.legend.protocol.Multiplicity.Concrete m
+                        && m.lowerBound() != 0) {
+                    throw modelError(com.legend.error.CompileKind.SERVICE_PARAMETER_VALUE_REQUIRED, parameter.name());
+                }
+            }
+        }
+    }
+
+    /** Whether {@code query} calls {@code from} with two arguments (meta::pure::mapping::from(T[m],
+     *  SingleExecutionParameters[1]), legend-engine's isFromFunctionPresent: where a multi execution writes no
+     *  executions, the key is the execution environment's that call reads). */
+    private static boolean callsFrom(com.legend.protocol.spec.ValueSpecification query) {
+        if (query instanceof com.legend.protocol.spec.AppliedFunction af && af.parameters().size() == 2
+                && (af.function().equals("from") || af.function().equals("meta::pure::mapping::from"))) {
+            return true;
+        }
+        for (com.legend.protocol.spec.ValueSpecification child : query.children()) {
+            if (callsFrom(child)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The ids {@code ids} holds more than once, each once, in the order first written. */
+    private static List<String> writtenTwice(List<String> ids) {
+        return namedTwice(ids);
+    }
+
+    /** A model error of {@code kind}, its operands {@code operands}. */
+    private static com.legend.error.ModelException modelError(com.legend.error.CompileKind kind, String... operands) {
+        return new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL, kind,
+                List.of(operands));
+    }
+
+    /** A runtime written in place (a service's execution, a keyed execution's), which no index holds: its mappings,
+     *  its stores and connections (an inline one its own), and each inline connection's names (legend-engine's
+     *  HelperRuntimeBuilder.buildEngineRuntime). */
+    private static void checkRuntimeInPlace(com.legend.model.RuntimeDefinition rt, ModelBuilder model) {
+        for (String mapping : rt.mappings()) {
+            requireMapping(mapping, model);
+        }
+        java.util.Set<String> inline = new java.util.HashSet<>();
+        rt.inlineConnections().forEach(c -> inline.add(c.qualifiedName()));
+        for (java.util.Map.Entry<String, List<String>> binding : rt.connectionBindings().entrySet()) {
+            requireStore(binding.getKey(), model);
+            for (String connection : binding.getValue()) {
+                if (!inline.contains(connection) && model.findConnection(connection).isEmpty()
+                        && !model.isModelConnection(connection) && !model.hasElement(connection)) {
+                    throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                            com.legend.error.CompileKind.MISSING, List.of("connection", connection));
+                }
+            }
+        }
+        checkInlineConnections(rt, model);
+    }
+
+    /** A runtime's connections written in place: a model connection's class (Json, Xml), a chain's mappings, a
+     *  relational one's generation features and relational mappers. */
+    private static void checkInlineConnections(com.legend.model.RuntimeDefinition rt, ModelBuilder model) {
+        for (com.legend.model.JsonModelConnection json : rt.jsonConnections()) {
+            if (model.findClass(json.className()).isEmpty()) {
+                throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                        com.legend.error.CompileKind.MISSING, List.of("class", json.className()));
+            }
+        }
+        for (com.legend.model.PackageableElement c : rt.inlineConnections()) {
+            switch (c) {
+                case com.legend.model.ModelConnectionDefinition mc -> {
+                    if (model.findClass(mc.className()).isEmpty()) {
+                        throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                                com.legend.error.CompileKind.MISSING, List.of("class", mc.className()));
+                    }
+                }
+                case com.legend.model.ModelChainConnectionDefinition mcc -> {
+                    for (String mapping : mcc.mappings()) {
+                        requireMapping(mapping, model);
+                    }
+                }
+                case com.legend.model.ConnectionDefinition cd -> {
+                    checkGenerationFeatures(cd);
+                    checkRelationalMapperRefs(cd, model);
+                }
+                default -> {
+                    // a connection of a kind lite carries by name only (ServiceStore, Deephaven, Elasticsearch)
+                }
+            }
+        }
+    }
+
+    /** An execution environment's executions (HelperServiceBuilder.processExecutionParameters at the pin): each one's
+     *  mapping; a runtime or runtime components, not both; the runtime, or the components' binding, runtime and
+     *  class. */
+    private static void checkExecutionEnvironment(com.legend.model.ExecutionEnvironmentDefinition ee,
+            ModelBuilder model) {
+        for (com.legend.model.ServiceDefinition.KeyedExecution kx : ee.executions()) {
+            requireMapping(kx.mapping(), model);
+            boolean runtime = kx.runtime() != null || kx.embeddedRuntime() != null;
+            if (runtime && kx.components() != null) {
+                throw modelError(com.legend.error.CompileKind.EXECUTION_ENVIRONMENT_RUNTIME_AND_COMPONENTS);
+            }
+            if (runtime) {
+                requireRuntime(kx.runtime(), model);
+                if (kx.embeddedRuntime() != null) {
+                    checkRuntimeInPlace(kx.embeddedRuntime(), model);
+                }
+                continue;
+            }
+            com.legend.model.ServiceDefinition.RuntimeComponents c = kx.components();
+            if (c == null) {
+                continue;
+            }
+            if (!model.hasElement(c.binding())) {
+                throw modelError(com.legend.error.CompileKind.EXECUTION_ENVIRONMENT_BINDING,
+                        "'" + c.binding() + "' is not a valid PackageableElement");
+            }
+            if (!model.isBinding(c.binding())) {
+                throw modelError(com.legend.error.CompileKind.EXECUTION_ENVIRONMENT_BINDING, "provide a valid Binding");
+            }
+            requireRuntime(c.runtime(), model);
+            if (model.findClass(c.clazz()).isEmpty()) {
+                throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                        com.legend.error.CompileKind.MISSING, List.of("class", c.clazz()));
             }
         }
     }

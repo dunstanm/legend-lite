@@ -435,22 +435,9 @@ public final class NameResolver {
             case RuntimeDefinition rd -> resolveRuntime(rd, scope);
             case ServiceDefinition sd -> resolveService(sd, scope);
             case com.legend.model.ExecutionEnvironmentDefinition ee -> {
-                java.util.List<ServiceDefinition.KeyedExecution> ks =
-                        new java.util.ArrayList<>(ee.executions().size());
-                boolean changed = false;
-                for (ServiceDefinition.KeyedExecution k : ee.executions()) {
-                    String m = k.mapping() == null ? null
-                            : resolveName(k.mapping(), scope);
-                    String r = k.runtime() == null ? null
-                            : resolveName(k.runtime(), scope);
-                    changed |= !Objects.equals(m, k.mapping())
-                            || !Objects.equals(r, k.runtime());
-                    ks.add(new ServiceDefinition.KeyedExecution(
-                            k.keyValue(), m, r));
-                }
-                yield changed ? new com.legend.model
-                        .ExecutionEnvironmentDefinition(ee.qualifiedName(), ks)
-                        : ee;
+                List<ServiceDefinition.KeyedExecution> ks = resolveKeyedExecutions(ee.executions(), scope);
+                yield ks.equals(ee.executions()) ? ee
+                        : new com.legend.model.ExecutionEnvironmentDefinition(ee.qualifiedName(), ks);
             }
             case ConnectionDefinition cd -> resolveConnection(cd, scope);
             case com.legend.model.DataSpaceDefinition ds ->
@@ -508,6 +495,8 @@ public final class NameResolver {
             case com.legend.model.FunctionActivatorDefinition fa -> fa;
             // generic keyed elements carry field values as written
             case com.legend.model.GenericSectionElementDefinition ge -> ge;
+            // a relational mapper's pointers name databases, resolved as any store's name is
+            case com.legend.model.RelationalMapperDefinition rm -> rm.withDatabases(n -> resolveName(n, scope));
             // The canonical (binding-table) MappingDefinition is produced
             // directly by Door 1 (clean-sheet text), so it reaches the resolver
             // and its binding FQNs must be resolved like any other element's.
@@ -1550,8 +1539,6 @@ public final class NameResolver {
     private static RuntimeDefinition resolveRuntime(
             RuntimeDefinition rd, Scope scope) {
         List<String> mappings = resolveFqnList(rd.mappings(), scope);
-        // jsonConnections (List<JsonModelConnection>) carry only literal
-        // JSON payloads; no element FQN inside the public record shape.
         Map<String, List<String>> bindings = new java.util.LinkedHashMap<>();
         boolean bindingsChanged = false;
         for (Map.Entry<String, List<String>> e
@@ -1569,13 +1556,17 @@ public final class NameResolver {
             inlineChanged |= r != el;
             inline.add(r);
         }
-        if (mappings == rd.mappings() && !bindingsChanged && !inlineChanged) {
+        // a Json model connection written in place names its class as any element does
+        List<com.legend.model.JsonModelConnection> json = rd.jsonConnections().stream()
+                .map(j -> new com.legend.model.JsonModelConnection(resolveName(j.className(), scope), j.url()))
+                .toList();
+        if (mappings == rd.mappings() && !bindingsChanged && !inlineChanged && json.equals(rd.jsonConnections())) {
             return rd;
         }
         Map<String, String> ids = new java.util.LinkedHashMap<>();
         rd.connectionIds().forEach((id, store) -> ids.put(id, resolveName(store, scope)));
         return new RuntimeDefinition(rd.qualifiedName(), mappings, bindings,
-                rd.jsonConnections(), inline, ids);
+                json, inline, ids);
     }
 
     private static ServiceDefinition resolveService(
@@ -1586,33 +1577,70 @@ public final class NameResolver {
         String runtimeRef = sd.runtimeRef() == null
                 ? null : resolveName(sd.runtimeRef(), scope);
         ServiceDefinition.MultiExecution multi = sd.multiExecution();
-        if (multi != null) {
-            java.util.List<ServiceDefinition.KeyedExecution> ks =
-                    new java.util.ArrayList<>(multi.executions().size());
-            boolean changed = false;
-            for (ServiceDefinition.KeyedExecution k : multi.executions()) {
-                String m = k.mapping() == null ? null
-                        : resolveName(k.mapping(), scope);
-                String r = k.runtime() == null ? null
-                        : resolveName(k.runtime(), scope);
-                changed |= !Objects.equals(m, k.mapping())
-                        || !Objects.equals(r, k.runtime());
-                ks.add(new ServiceDefinition.KeyedExecution(k.keyValue(), m, r));
-            }
-            if (changed) {
-                multi = new ServiceDefinition.MultiExecution(multi.key(), ks);
-            }
+        if (multi != null && multi.executions() != null) {
+            multi = new ServiceDefinition.MultiExecution(multi.key(),
+                    resolveKeyedExecutions(multi.executions(), scope));
         }
-        if (body == sd.functionBody()
-                && Objects.equals(mappingRef, sd.mappingRef())
-                && Objects.equals(runtimeRef, sd.runtimeRef())
-                && multi == sd.multiExecution()) {
-            return sd;
-        }
-        return new ServiceDefinition(sd.qualifiedName(), sd.pattern(), nn(body),
+        ServiceDefinition.Checked c = sd.checked();
+        ServiceDefinition.Checked checked = new ServiceDefinition.Checked(resolveStereotypes(c.stereotypes(), scope),
+                resolveTaggedValues(c.taggedValues(), scope), c.ownership(),
+                c.embeddedRuntime() == null ? null : resolveRuntime(c.embeddedRuntime(), scope),
+                c.postValidations().stream().map(v -> new com.legend.protocol.Protocol.PPostValidation(v.description(),
+                        v.parameters().stream().map(x -> nn(resolveVs(x, scope))).toList(),
+                        v.assertions().stream().map(a -> new com.legend.protocol.Protocol.PPostValidationAssertion(
+                                a.id(), nn(resolveVs(a.assertion(), scope)), a.sourceInformation())).toList(),
+                        v.sourceInformation())).toList());
+        // a test's parameter values and a legacy test's asserts name types, enumerations and functions too: resolved
+        // so the type-checker's check of them reads full paths
+        List<com.legend.protocol.Protocol.PServiceTestSuite> suites = sd.testSuites() == null ? null
+                : sd.testSuites().stream().map(suite -> new com.legend.protocol.Protocol.PServiceTestSuite(suite.id(),
+                        suite.doc(), suite.testData(), suite.tests().stream().map(t ->
+                                new com.legend.protocol.Protocol.PServiceTestSuite.PSuiteTest(t.id(), t.doc(),
+                                        t.serializationFormat(), t.keys(), t.parameters() == null ? null
+                                        : t.parameters().stream().map(param ->
+                                                new com.legend.protocol.Protocol.PServiceTestSuite.PSuiteParam(
+                                                        param.name(), nn(resolveVs(param.value(), scope))))
+                                                .toList(),
+                                        t.assertions(), t.sourceInformation())).toList(),
+                        suite.sourceInformation())).toList();
+        com.legend.protocol.Protocol.PLegacyServiceTest test = sd.test() == null ? null
+                : new com.legend.protocol.Protocol.PLegacyServiceTest(sd.test().kind(), sd.test().data(),
+                        resolveAsserts(sd.test().asserts(), scope),
+                        sd.test().keyedTests().stream().map(k ->
+                                new com.legend.protocol.Protocol.PLegacyServiceTest.PKeyedLegacyTest(k.key(), k.data(),
+                                        resolveAsserts(k.asserts(), scope), k.sourceInformation())).toList(),
+                        sd.test().sourceInformation());
+        ServiceDefinition resolved = new ServiceDefinition(sd.qualifiedName(), sd.pattern(), nn(body),
                 sd.documentation(), mappingRef, runtimeRef,
-                sd.testSuites(), sd.owners(), sd.autoActivateUpdates(),
-                multi, sd.test());
+                suites, sd.owners(), sd.autoActivateUpdates(),
+                multi, test, checked);
+        // the same element where nothing it names moved (its identity is what the index keys on)
+        return resolved.equals(sd) ? sd : resolved;
+    }
+
+    /** A legacy test's asserts, each parameter value and assert lambda resolved. */
+    private static List<com.legend.protocol.Protocol.PLegacyServiceTest.PLegacyAssert> resolveAsserts(
+            List<com.legend.protocol.Protocol.PLegacyServiceTest.PLegacyAssert> asserts, Scope scope) {
+        return asserts.stream().map(a -> new com.legend.protocol.Protocol.PLegacyServiceTest.PLegacyAssert(
+                a.parametersValues().stream().map(v -> nn(resolveVs(v, scope))).toList(),
+                nn(resolveVs(a.assertion(), scope)), a.sourceInformation())).toList();
+    }
+
+    /** Keyed executions (a multi execution's, an execution environment's): each mapping, runtime, runtime written in
+     *  place and runtime components resolved. */
+    private static List<ServiceDefinition.KeyedExecution> resolveKeyedExecutions(
+            List<ServiceDefinition.KeyedExecution> executions, Scope scope) {
+        List<ServiceDefinition.KeyedExecution> ks = new java.util.ArrayList<>(executions.size());
+        for (ServiceDefinition.KeyedExecution k : executions) {
+            ServiceDefinition.RuntimeComponents c = k.components();
+            ks.add(new ServiceDefinition.KeyedExecution(k.keyValue(),
+                    k.mapping() == null ? null : resolveName(k.mapping(), scope),
+                    k.runtime() == null ? null : resolveName(k.runtime(), scope),
+                    k.embeddedRuntime() == null ? null : resolveRuntime(k.embeddedRuntime(), scope),
+                    c == null ? null : new ServiceDefinition.RuntimeComponents(resolveName(c.binding(), scope),
+                            resolveName(c.clazz(), scope), resolveName(c.runtime(), scope))));
+        }
+        return ks;
     }
 
     /** An ingest's names are in its datasets' functions (the store a read names); its written columns' types are
@@ -1726,11 +1754,15 @@ public final class NameResolver {
             ConnectionDefinition cd, Scope scope) {
         String store = cd.storeName() == null
                 ? null : resolveName(cd.storeName(), scope);
-        if (Objects.equals(store, cd.storeName())) return cd;
+        List<List<com.legend.model.RelationalMapperDefinition.Ref>> mappers = cd.relationalMappers().stream()
+                .map(list -> list.stream().map(r -> new com.legend.model.RelationalMapperDefinition.Ref(r.written(),
+                        resolveName(r.written(), scope))).toList())
+                .toList();
+        if (Objects.equals(store, cd.storeName()) && mappers.equals(cd.relationalMappers())) return cd;
         // its data kept: the name an object reference gives it is where it was declared (2026-12-06)
         return new ConnectionDefinition(cd.qualifiedName(), store, cd.databaseType(),
                 cd.specification(), cd.authentication(), cd.rowMappers(), cd.data(), cd.queryTimeOutInSeconds(),
-                cd.generationFeatures());
+                cd.generationFeatures(), mappers);
     }
 
     // =================================================================

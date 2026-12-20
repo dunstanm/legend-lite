@@ -221,7 +221,16 @@ public final class ModelFromProtocol {
             case Protocol.PSchemaSet s -> carried("ExternalFormat", "SchemaSet", s.qualifiedName());
             case Protocol.PBinding b -> carried("ExternalFormat", "Binding", b.qualifiedName());
             case Protocol.PServiceStoreDefinition s -> carried("ServiceStore", "ServiceStore", s.qualifiedName());
-            case Protocol.PRelationalMapper m -> carried("QueryPostProcessor", "RelationalMapper", m.qualifiedName());
+            // the schemas and tables a relational mapper renames, by pointer (checked only: lite renames nothing yet)
+            case Protocol.PRelationalMapper m -> new RelationalMapperDefinition(m.qualifiedName(),
+                    m.databaseMappers().stream().map(d -> d.schemas().stream().map(p ->
+                            new RelationalMapperDefinition.SchemaPointer(p.database(), p.database(), p.schema()))
+                            .toList()).toList(),
+                    m.schemaMappers().stream().map(sm -> new RelationalMapperDefinition.SchemaPointer(
+                            sm.from().database(), sm.from().database(), sm.from().schema())).toList(),
+                    m.tableMappers().stream().map(tm -> new RelationalMapperDefinition.TablePointer(
+                            tm.from().database(), tm.from().database(), tm.from().schema(), tm.from().table()))
+                            .toList());
             // legend-lite's own records (no wire carries them; only its parser makes them)
             case Protocol.PNativeFunction n -> new NativeFunctionDefinition(n.qualifiedName(), n.typeParams(),
                     n.multParams(), FromProtocol.toFunctionParams(n.parameters()), n.returnType(), n.returnMultiplicity(),

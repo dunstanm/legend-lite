@@ -504,6 +504,30 @@ public final class SpecCompiler {
             ctx.index().ifPresent(index -> com.legend.compiler.element.EngineRules.check(index, boot)
                     .forEach(mappingFailures::putIfAbsent));
         }
+        // an M2M mapping's property mappings as legend-engine's third pass checks them: every edition, but the cases
+        // legend-pure compiles (an enumeration mapping's source values, a union's members) where it does not hold them
+        boolean engineOnlyToo = com.legend.compiler.spec.edition.EditionRules.upstreamRules(typer.edition())
+                != com.legend.compiler.spec.edition.EditionRules.UpstreamRules.LEGEND_PURES;
+        ctx.index().ifPresent(index -> {
+            for (com.legend.model.MappingExpansion record : index.records()) {
+                if (!boot.contains(record.mappingFqn())) {
+                    RuntimeException refused = M2mChecks.check(record, this, engineOnlyToo);
+                    if (refused != null) {
+                        mappingFailures.putIfAbsent(record.mappingFqn(), refused);
+                    }
+                }
+            }
+        });
+        // a service's rules that type a value (legend-engine's; legend-pure has no service, so every edition holds
+        // them): its tests' parameter values, its legacy test's assertions, its post validations (ServiceChecks)
+        ctx.index().ifPresent(index -> index.services().forEach(sv -> {
+            if (!boot.contains(sv.qualifiedName())) {
+                RuntimeException refused = ServiceChecks.check(sv, this);
+                if (refused != null) {
+                    mappingFailures.putIfAbsent(sv.qualifiedName(), refused);
+                }
+            }
+        }));
         // the functions of the class mapping a structure refusal is of are not typed besides (the same line would
         // be refused again, in the typer's words); the mapping's other class mappings are
         java.util.Set<String> ofRefusedClasses = new java.util.HashSet<>();
@@ -571,6 +595,17 @@ public final class SpecCompiler {
      *  there ({@link CrossTypeRule#answersAKeptComparisonByItsTypes}). */
     boolean keptForItsTypes(TypedSpec comparison) {
         return typer.keptForItsTypes(comparison);
+    }
+
+    /** Whether a value of {@code actual} may stand where {@code declared} is written: the typer's own conformance (a
+     *  subtype; a type variable binds), as legend-engine's isGenericCompatibleWith asks it. */
+    boolean conforms(com.legend.compiler.element.type.Type declared, com.legend.compiler.element.type.Type actual) {
+        try {
+            typer.kernel().unify(declared, actual, new Bindings());
+            return true;
+        } catch (TypeInferenceException e) {
+            return false;
+        }
     }
 
     /** A lambda parameter's declared type and multiplicity, as {@link #typeQueryBody} puts it in scope. */

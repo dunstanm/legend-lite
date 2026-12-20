@@ -57,7 +57,11 @@ class TerminalRowsFrozenTest {
             // 2026-12-19: "Yes land both, then we fix the 46 and 13 but do the right homework and spikes to get them
             // done", asked: "May I land PR #372 and then PR #380, each with its moved answers, with register row
             // enumeration-mapping-source-types accepted and the "Can't find" guard row moved from 6 to 8?")
-            Map.entry("error/CompileKind.java | Can't find | 8 | RULED", ONE_CATALOG),
+            // (8 -> 10, and "Found duplicated" back at 2, 2026-12-20, legend-engine's checks on its edition: the
+            // relational mapper's and a connection's relational mappers', legend-engine's own sentences where
+            // legend-pure has no such element; for the user's word)
+            Map.entry("error/CompileKind.java | Can't find | 10 | RULED", ONE_CATALOG),
+            Map.entry("error/CompileKind.java | Found duplicated | 2 | RULED", ONE_CATALOG),
             Map.entry("error/CompileKind.java | Default values are supported only | 1 | RULED", ONE_CATALOG),
             Map.entry("error/CompileKind.java | Duplicated class mappings | 1 | RULED", ONE_CATALOG),
             Map.entry("error/CompileKind.java | Duplicated element | 1 | RULED", ONE_CATALOG),

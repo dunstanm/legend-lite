@@ -134,7 +134,12 @@ public final class PeRatchets {
                     + " grid's base planned as a step of its own): its model, lite's own Deephaven connection with its"
                     + " PreSharedKey, which legend-engine refuses (\"Unknown database type 'Deephaven'\"), kept on the"
                     + " user's word (docs/OWN_CORPUS_DECISIONS.md §15 LITE-DESIGN-deephaven-backend), declared an"
-                    + " extension host (OwnDialectCensusTest); it has no other element");
+                    + " extension host (OwnDialectCensusTest); it has no other element",
+            "own_corpus.rejected:src/test/java/com/legend/testdatagen/TestDataPlannerTest.java 2 -> 4 (2026-12-20,"
+                    + " legend-engine's checks on its edition: an element's path used twice is refused, so the test's"
+                    + " connection, which shared t::C with a class, is t::Conn): two of its models the corpus skipped"
+                    + " for the shared path are read now, and their connection, a %s the test fills per database, the"
+                    + " reference parser cannot read, as TsEwmaFormsTest's");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

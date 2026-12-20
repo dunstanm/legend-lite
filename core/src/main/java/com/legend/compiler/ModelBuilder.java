@@ -204,6 +204,17 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
             modelConnections = new java.util.LinkedHashMap<>();
     private final Map<String, com.legend.model.ModelChainConnectionDefinition>
             modelChainConnections = new java.util.LinkedHashMap<>();
+    /** The execution environments ({@code ###Service}), in registration order: checked by the model's integrity
+     *  pass. */
+    private final Map<String, com.legend.model.ExecutionEnvironmentDefinition>
+            executionEnvironments = new java.util.LinkedHashMap<>();
+    /** The elements a section carries by kind and name ({@link com.legend.model.GenericSectionElementDefinition}):
+     *  each one's kind, by path (a runtime component's binding is one of kind Binding). */
+    private final Map<String, String> sectionElementKinds = new java.util.HashMap<>();
+    /** The relational mappers ({@code ###QueryPostProcessor}), in registration order: checked by the model's
+     *  integrity pass, applied by nothing yet. */
+    private final Map<String, com.legend.model.RelationalMapperDefinition>
+            relationalMappers = new java.util.LinkedHashMap<>();
     /** Foreign-flavor connections (ServiceStore/Deephaven/Mongo) — defined,
      *  carrying no database type; dialect selection skips them. */
     private final java.util.Set<String> foreignConnections =
@@ -447,6 +458,11 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
                         modelConnections.put(mc.qualifiedName(), mc);
                 case com.legend.model.ModelChainConnectionDefinition mcc ->
                         modelChainConnections.put(mcc.qualifiedName(), mcc);
+                case com.legend.model.RelationalMapperDefinition rm -> relationalMappers.put(rm.qualifiedName(), rm);
+                case com.legend.model.ExecutionEnvironmentDefinition ee ->
+                        executionEnvironments.put(ee.qualifiedName(), ee);
+                case com.legend.model.GenericSectionElementDefinition ge ->
+                        sectionElementKinds.put(ge.qualifiedName(), ge.kind());
                 case FunctionDefinition fd -> appendFunction(fd);
                 case NativeFunctionDefinition nfd -> appendFunction(nfd);
                 default -> { /* phase 2 or phase 3b */ }
@@ -495,6 +511,9 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
                     modelConnections.get(mc.qualifiedName()) == mc;
             case com.legend.model.ModelChainConnectionDefinition mcc ->
                     modelChainConnections.get(mcc.qualifiedName()) == mcc;
+            case com.legend.model.RelationalMapperDefinition rm -> relationalMappers.get(rm.qualifiedName()) == rm;
+            case com.legend.model.ExecutionEnvironmentDefinition ee ->
+                    executionEnvironments.get(ee.qualifiedName()) == ee;
             // the pre-E clean-sheet surface is Phase E's input only; the
             // index holds nothing for it
             case com.legend.model.CleanSheetMappingDefinition cs -> true;
@@ -1323,7 +1342,7 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
                 continue;
             }
             if ("default".equals(schema)) {
-                if (declares(db.defaultSchemaTables(), db.defaultSchemaViews(), defaultFunctions(db), table)) {
+                if (declares(db.defaultSchemaTables(), db.defaultSchemaViews(), db.defaultSchemaFunctions(), table)) {
                     count++;
                 }
             } else {
@@ -1358,20 +1377,6 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         return false;
     }
 
-    private static List<DatabaseDefinition.TableDefinition> defaultFunctions(DatabaseDefinition db) {
-        java.util.Set<Object> owned = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        for (DatabaseDefinition.SchemaDefinition s : db.schemas()) {
-            owned.addAll(s.tabularFunctions());
-        }
-        List<DatabaseDefinition.TableDefinition> out = new ArrayList<>();
-        for (DatabaseDefinition.TableDefinition f : db.tabularFunctions()) {
-            if (!owned.contains(f)) {
-                out.add(f);
-            }
-        }
-        return out;
-    }
-
     /** The named Json and Xml model connections, in registration order. */
     public java.util.Collection<com.legend.model.ModelConnectionDefinition> modelConnections() {
         return Collections.unmodifiableCollection(modelConnections.values());
@@ -1380,6 +1385,26 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     /** The named model chain connections, in registration order. */
     public java.util.Collection<com.legend.model.ModelChainConnectionDefinition> modelChainConnections() {
         return Collections.unmodifiableCollection(modelChainConnections.values());
+    }
+
+    /** The relational mappers, in registration order. */
+    public java.util.Collection<com.legend.model.RelationalMapperDefinition> relationalMappers() {
+        return Collections.unmodifiableCollection(relationalMappers.values());
+    }
+
+    /** Whether {@code fqn} names a relational mapper. */
+    public boolean isRelationalMapper(String fqn) {
+        return relationalMappers.containsKey(fqn);
+    }
+
+    /** The execution environments, in registration order. */
+    public java.util.Collection<com.legend.model.ExecutionEnvironmentDefinition> executionEnvironments() {
+        return Collections.unmodifiableCollection(executionEnvironments.values());
+    }
+
+    /** Whether {@code fqn} names a binding ({@code ###ExternalFormat}). */
+    public boolean isBinding(String fqn) {
+        return "Binding".equals(sectionElementKinds.get(fqn));
     }
 
     /** Whether {@code fqn} names a MODEL-store connection (Json/Xml/

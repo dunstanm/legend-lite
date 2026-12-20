@@ -326,6 +326,11 @@ public final class MappingNormalizer {
         }
 
         @Override
+        public List<com.legend.model.MappingExpansion.PropertyTyping> propertyTypings() {
+            return M2mTypings.of(pp, model);
+        }
+
+        @Override
         public Checked check() {
             MappingLedger ledger = new MappingLedger(MappingLedger.mappedInClosure(pp, resolved));
             List<FunctionDefinition> functions;

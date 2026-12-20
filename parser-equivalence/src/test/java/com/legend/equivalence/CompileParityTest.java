@@ -67,10 +67,20 @@ final class CompileParityTest {
     // edition and lite's); an association's ends classes and never Any; a model connection's class and a chain's
     // mappings; the annotations on a database's elements; a runtime's one connection a store; a relation found more
     // than once through a database's includes; a connection's generation features
-    private static final int MISSING_CHECKS = 113;
+    // 113 -> 106 (2026-12-20, the second group): a relational mapper's rules (no schema or table mapped twice in one
+    // list, each database a database, each schema and table one it declares) and a connection's relational mappers
+    // (none named twice, each a relational mapper); legend-pure has no such element, so held on every edition
+    // 106 -> 69 (2026-12-20, the third group): a service's rules in legend-engine's order (owners, annotations, the
+    // execution's mapping and runtime, a runtime written in place, a multi execution's keys, a legacy test against its
+    // execution, test suites and their tests and assertions, a test's parameter values against the query's, post
+    // validations) and an execution environment's (mapping, runtime or components, binding, class); legend-pure has
+    // no service, so held on every edition
+    private static final int MISSING_CHECKS = 69;
 
     /** Models legend-engine compiles and lite refuses, no ruling. Down-only. */
-    private static final int TURNED_AWAY = 64;
+    // 64 -> 63 (2026-12-20): a Json model connection written in a runtime names its class through the section's
+    // imports (testRuntimeWithImport)
+    private static final int TURNED_AWAY = 63;
 
     /** Models lite answers with a 5xx or a throw. Down-only. */
     // 5 -> 3 (2026-12-19): an association of another number of properties than two is a compile error in

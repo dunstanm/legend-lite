@@ -78,6 +78,34 @@ public interface MappingExpansion {
         }
     }
 
+    /**
+     * Each property an M2M set of the mapping maps (its own sets, in order), as legend-engine's third pass checks it
+     * (ClassMappingThirdPassBuilder at the pin), over the mapping as it is written, expanding nothing: the type-checker
+     * types each expression and compares it ({@code compiler.spec.M2mChecks}), on every edition but where
+     * {@link PropertyTyping#engineOnly()} says legend-pure compiles the case.
+     */
+    List<PropertyTyping> propertyTypings();
+
+    /**
+     * One M2M property mapping as legend-engine's third pass checks it: the expression, typed with {@code $src} the
+     * set's source class (no {@code $src} where the set declares none), is in the class hierarchy of each of
+     * {@code types} (a class or an enumeration by path, a primitive by name: the property's type; a class-typed
+     * property's, the source class of each set its class mapping resolves to; an enumeration mapping's, the type of
+     * its first source value), and its multiplicity is subsumed by {@code multiplicity} (the property's, or [*] where
+     * it is exploded). {@code engineOnly}: a case legend-pure compiles (an enumeration mapping's source values, a
+     * class mapping that is a union of sets), held on legend-engine's edition and lite's.
+     */
+    record PropertyTyping(String property, @com.legend.base.Nullable String sourceClass,
+            com.legend.protocol.spec.ValueSpecification expression, List<String> types,
+            com.legend.protocol.Multiplicity multiplicity, boolean engineOnly) {
+        public PropertyTyping {
+            Objects.requireNonNull(property, "property");
+            Objects.requireNonNull(expression, "expression");
+            types = List.copyOf(types);
+            Objects.requireNonNull(multiplicity, "multiplicity");
+        }
+    }
+
     /** What the check reads: the functions to type, and the model error writing them raised, if one did (the
      *  expansion's first, as a strict build's expansion raises it). */
     record Checked(List<FunctionDefinition> functions, @com.legend.base.Nullable RuntimeException failure) {

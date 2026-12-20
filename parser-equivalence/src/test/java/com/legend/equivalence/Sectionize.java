@@ -43,6 +43,7 @@ final class Sectionize {
             case com.legend.model.GenericSectionElementDefinition g ->
                     g.section();
             case com.legend.model.OpaqueElementDefinition o -> o.sectionName();
+            case com.legend.model.RelationalMapperDefinition r -> "QueryPostProcessor";
             case com.legend.model.PersistenceDefinition p -> "Persistence";
             case com.legend.model.PersistenceContextDefinition p ->
                     "Persistence";

@@ -124,6 +124,35 @@ public record DatabaseDefinition(
         return List.copyOf(out);
     }
 
+    /** The tabular functions declared outside every schema block (the "default" schema's), as
+     *  {@link #defaultSchemaTables()} reads its tables. */
+    public List<TableDefinition> defaultSchemaFunctions() {
+        java.util.Set<Object> owned = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (SchemaDefinition s : schemas) {
+            owned.addAll(s.tabularFunctions());
+        }
+        List<TableDefinition> out = new java.util.ArrayList<>();
+        for (TableDefinition f : tabularFunctions) {
+            if (!owned.contains(f)) {
+                out.add(f);
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    /** Whether this database declares a schema {@code schema} itself: a schema block of that name, or "default" where
+     *  it declares a relation outside every schema block (legend-engine's parser makes the default schema only then,
+     *  RelationalParseTreeWalker at the pin). */
+    public boolean declaresSchema(String schema) {
+        for (SchemaDefinition s : schemas) {
+            if (s.name().equals(schema)) {
+                return true;
+            }
+        }
+        return "default".equals(schema) && !(defaultSchemaTables().isEmpty() && defaultSchemaViews().isEmpty()
+                && defaultSchemaFunctions().isEmpty());
+    }
+
     /** A named schema containing tables and views. */
     public record SchemaDefinition(
             String name,

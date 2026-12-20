@@ -43,6 +43,7 @@ public sealed interface PackageableElement
                 PersistenceContextDefinition,
                 FunctionActivatorDefinition,
                 GenericSectionElementDefinition,
+                RelationalMapperDefinition,
                 DatabaseDefinition,
                 IngestDefinition,
                 DeploymentDefinition,

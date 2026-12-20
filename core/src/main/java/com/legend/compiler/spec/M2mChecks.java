@@ -1,0 +1,124 @@
+package com.legend.compiler.spec;
+
+import com.legend.compiler.element.type.ExprType;
+import com.legend.compiler.element.type.Multiplicity;
+import com.legend.compiler.element.type.PlatformTypes;
+import com.legend.compiler.element.type.Type;
+import com.legend.error.CompileKind;
+import com.legend.error.LegendCompileException;
+import com.legend.error.ModelException;
+import com.legend.model.MappingExpansion;
+import com.legend.protocol.TypeExpression;
+import com.legend.protocol.spec.LambdaFunction;
+import com.legend.protocol.spec.Variable;
+
+import java.util.List;
+
+/**
+ * An M2M mapping's property mappings as legend-engine's third pass checks them (ClassMappingThirdPassBuilder at the
+ * pin), held by the type-checker's compile check ({@link SpecCompiler#checkEveryBody}): each expression, typed with
+ * {@code $src} the set's source class, is in the class hierarchy of each type the mapping's record names for it
+ * ({@link MappingExpansion#propertyTypings()}: the same type, a subtype or a supertype), and the property's
+ * multiplicity subsumes its own. legend-pure holds the rule but where {@link MappingExpansion.PropertyTyping#engineOnly}
+ * says it compiles the case, so every edition holds it, but legend-pure's those.
+ */
+final class M2mChecks {
+
+    private M2mChecks() {
+    }
+
+    /** The mapping's first refusal, or null. {@code engineOnlyToo}: whether this edition holds the cases legend-pure
+     *  compiles. */
+    static @com.legend.base.Nullable RuntimeException check(MappingExpansion record, SpecCompiler specs,
+            boolean engineOnlyToo) {
+        for (MappingExpansion.PropertyTyping typing : record.propertyTypings()) {
+            if (typing.engineOnly() && !engineOnlyToo) {
+                continue;
+            }
+            ExprType typed;
+            try {
+                List<Variable> src = typing.sourceClass() == null ? List.of()
+                        : List.of(new Variable("src", new TypeExpression.NameRef(typing.sourceClass()),
+                                new com.legend.protocol.Multiplicity.Concrete(1, 1)));
+                List<com.legend.compiler.spec.typed.TypedSpec> body = specs.typeQueryBody(
+                        new LambdaFunction(src, List.of(typing.expression())));
+                typed = body.get(body.size() - 1).info();
+            } catch (LegendCompileException e) {
+                return ModelException.attributed(e, record.mappingFqn());
+            }
+            String actual = rawPath(typed.type());
+            for (String expected : typing.types()) {
+                String expectedPath = primitiveName(expected);
+                if (actual != null && !inHierarchy(actual, expectedPath, specs)) {
+                    return new ModelException(LegendCompileException.Phase.MAPPING, CompileKind.M2M_PROPERTY_TYPE,
+                            List.of(record.mappingFqn(), typing.property(), actual, expectedPath),
+                            record.mappingFqn());
+                }
+            }
+            Multiplicity declared = Multiplicity.from(typing.multiplicity());
+            if (declared instanceof Multiplicity.Bounded d && typed.multiplicity() instanceof Multiplicity.Bounded a
+                    && !(a.lower() >= d.lower() && (d.upper() == null || (a.upper() != null
+                            && a.upper() <= d.upper())))) {
+                return new ModelException(LegendCompileException.Phase.MAPPING, CompileKind.M2M_PROPERTY_MULTIPLICITY,
+                        List.of(record.mappingFqn(), typing.property(), d.text(), a.text()), record.mappingFqn());
+            }
+        }
+        return null;
+    }
+
+    /** A type's raw path as legend-engine's getTypeFullPath prints it: a primitive by its name, a class or an
+     *  enumeration by its path; null for a type no path names (a function, a relation). */
+    private static @com.legend.base.Nullable String rawPath(Type t) {
+        return switch (t) {
+            case Type.Primitive p -> p.typeName();
+            case Type.ClassType c -> primitiveName(c.fqn());
+            case Type.EnumType e -> e.fqn();
+            case Type.GenericType g -> primitiveName(g.rawFqn());
+            default -> null;
+        };
+    }
+
+    /** A primitive's path as its name (legend-engine prints {@code String}, never its package). */
+    private static String primitiveName(String path) {
+        String name = com.legend.protocol.Protocol.splitFqn(path)[1];
+        return primitive(name) != null && (path.equals(name)
+                || path.equals(com.legend.builtin.Pure.TYPE_PKG + "::" + name)) ? name : path;
+    }
+
+    /** The primitive named {@code name}, or null. */
+    private static Type.@com.legend.base.Nullable Primitive primitive(String name) {
+        for (Type.Primitive p : Type.Primitive.values()) {
+            if (p.typeName().equals(name)) {
+                return p;
+            }
+        }
+        return null;
+    }
+
+    /** Pure's generalizations among the primitives: each number is a Number, each date a Date. */
+    private static boolean primitiveSubtype(Type.Primitive child, Type.Primitive parent) {
+        return child == parent
+                || parent == Type.Primitive.NUMBER && child.isNumeric()
+                || parent == Type.Primitive.DATE && (child == Type.Primitive.STRICT_DATE
+                        || child == Type.Primitive.DATE_TIME || child == Type.Primitive.LATEST_DATE);
+    }
+
+    /** Whether {@code actual} and {@code expected} are one type, or either a subtype of the other (Pure's
+     *  Type.subTypeOf: a primitive's generalizations, a class's, Any above all and Nil below). */
+    private static boolean inHierarchy(String actual, String expected, SpecCompiler specs) {
+        return actual.equals(expected) || subtype(actual, expected, specs) || subtype(expected, actual, specs);
+    }
+
+    private static boolean subtype(String child, String parent, SpecCompiler specs) {
+        if ("Any".equals(parent) || PlatformTypes.ANY.equals(parent) || "Nil".equals(child)
+                || PlatformTypes.NIL.equals(child)) {
+            return true;
+        }
+        Type.Primitive c = primitive(child);
+        Type.Primitive p = primitive(parent);
+        if (c != null && p != null) {
+            return primitiveSubtype(c, p);
+        }
+        return c == null && p == null && specs.ctx().isSubtype(child, parent);
+    }
+}

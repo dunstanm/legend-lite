@@ -145,53 +145,8 @@ engine-fixture#f38c9091c6b3	turned-away	TestRelationalFunctionHandler#testCompil
 engine-fixture#9452384acf7f	turned-away	TestRelationalFunctionHandler#testCompile_iqrClassify	compiles
 engine-fixture#66c3c241a1df	turned-away	TestRelationalFunctionHandler#testCompile_zScore	compiles
 engine-fixture#7579b7ef7260	turned-away	TestRelationalFunctionHandler#testRowValueDifferenceCompile	compiles
-engine-fixture#1b8fe3e27487	missing-check	TestRelationalMapperCompilationFromGrammar#testDuplicatedDatabaseMapper	COMPILATION error at [20:1-29:1]: Error in 'test::testMapper': Found duplicated mappers for [test::OrganizationsDB.Org, test::OrganizationsDB.Product]
-engine-fixture#e77a73b6f401	missing-check	TestRelationalMapperCompilationFromGrammar#testDuplicatedRelationalMapperOnConnection	COMPILATION error at [37:1-52:1]: Error in 'test::MapperConnection': Found duplicated relational mapper(s) [test::testMapper]
-engine-fixture#02a961f4534a	missing-check	TestRelationalMapperCompilationFromGrammar#testDuplicatedSchemaMapper	COMPILATION error at [20:1-28:1]: Error in 'test::testMapper': Found duplicated mappers for [test::OrganizationsDB.Org]
-engine-fixture#cbb3634d986c	missing-check	TestRelationalMapperCompilationFromGrammar#testDuplicatedTableMapper	COMPILATION error at [20:1-27:1]: Error in 'test::testMapper': Found duplicated mappers for [test::OrganizationsDB.Product.Product]
-engine-fixture#9e3e63f9e50e	missing-check	TestRelationalMapperCompilationFromGrammar#testInvalidDatabase	COMPILATION error at [24:8-26]: Can't find database 'test::OrgDB'
-engine-fixture#d2bd2e49dce2	missing-check	TestRelationalMapperCompilationFromGrammar#testInvalidSchema	COMPILATION error at [20:1-26:1]: Error in 'test::testMapper': Can't find schema 'Productt' in database 'OrganizationsDB'
-engine-fixture#a4a1b27d8daf	missing-check	TestRelationalMapperCompilationFromGrammar#testInvalidTable	 at [20:1-26:1]: Error in 'test::testMapper': Can't find Productt table in Product schema.
-engine-fixture#9e16fa3797fe	turned-away	TestRuntimeCompilationFromGrammar#testRuntimeWithImport	compiles
 engine-fixture#99d37edf67b9	turned-away	TestServiceCompilationFromGrammar#testBindingServices	compiles
 engine-fixture#abdd20180075	turned-away	TestServiceCompilationFromGrammar#testBindingServices	compiles
 engine-fixture#c1073e682218	turned-away	TestServiceCompilationFromGrammar#testBindingServices	compiles
 engine-fixture#e3d97d043c29	turned-away	TestServiceCompilationFromGrammar#testBindingServices	compiles
 engine-fixture#eea7d5100ca6	turned-away	TestServiceCompilationFromGrammar#testBindingServices	compiles
-engine-fixture#3bb7b1c1a5c7	missing-check	TestServiceCompilationFromGrammar#testExecutionEnvironmentCompilation	COMPILATION error at [20:1-45:1]: Error in 'test::executionEnvironment': Cannot resolve binding. Error: Execution error at (resource:/platform/pure/essential/meta/graph/pathToElement.pure line:44 column:12), "'test::bind' is not a valid PackageableElement: could not find 'test' in Root"
-engine-fixture#47851b85f902	missing-check	TestServiceCompilationFromGrammar#testExecutionEnvironmentCompilation	COMPILATION error at [27:16-31]: Can't find runtime 'test::myRuntime1'
-engine-fixture#aaad3b9bbe85	missing-check	TestServiceCompilationFromGrammar#testExecutionEnvironmentCompilation	COMPILATION error at [32:5-42:5]: Cannot use both runtime and runtime components
-engine-fixture#b5378d96db4b	missing-check	TestServiceCompilationFromGrammar#testExecutionEnvironmentCompilation	COMPILATION error at [8:16-31]: Can't find mapping 'test::myMapping1'
-engine-fixture#4d5da4c3449a	missing-check	TestServiceCompilationFromGrammar#testFaultyAnnotations	COMPILATION error at [4:11-19]: Can't find the profile 'NoProfile'
-engine-fixture#8605e6e0f103	missing-check	TestServiceCompilationFromGrammar#testFaultyAnnotations	COMPILATION error at [4:11-19]: Can't find the profile 'NoProfile'
-engine-fixture#27b7e9ede4ed	missing-check	TestServiceCompilationFromGrammar#testOwnershipGrammarCompilation	COMPILATION error at [20:1-33:1]: Cannot use both ownership model and explicit owners list.
-engine-fixture#52fe2faa002c	missing-check	TestServiceCompilationFromGrammar#testOwnershipGrammarCompilation	COMPILATION error at [20:1-33:1]: Cannot use both ownership model and explicit owners list.
-engine-fixture#5bb864f8765a	missing-check	TestServiceCompilationFromGrammar#testServiceTestParameters	COMPILATION error at [38:23-36]: Can't find enumeration 'Enum'
-engine-fixture#00611d6b461f	missing-check	TestServiceCompilationFromGrammar#testServiceTestSuiteCompilationErrorMessages	COMPILATION error at [123:9-141:9]: Parameter value type does not match with parameter type for parameter: 'param' - Type error: 'Integer' is not a subtype of 'String'
-engine-fixture#245dc4034fbd	missing-check	TestServiceCompilationFromGrammar#testServiceTestSuiteCompilationErrorMessages	COMPILATION error at [123:9-141:9]: Parameter value required for parameter: 'param'
-engine-fixture#3c602e15ae6b	missing-check	TestServiceCompilationFromGrammar#testServiceTestSuiteCompilationErrorMessages	COMPILATION error at [123:9-141:9]: Parameter value type does not match with parameter type for parameter: 'param' - Type error: 'Integer' is not a subtype of 'String'
-engine-fixture#417233d9632e	missing-check	TestServiceCompilationFromGrammar#testServiceTestSuiteCompilationErrorMessages	COMPILATION error at [123:9-141:9]: Parameter value type does not match with parameter type for parameter: 'param' - Multiplicity error: [0..1] doesn't subsume [2]
-engine-fixture#4e9b2aecbae0	missing-check	TestServiceCompilationFromGrammar#testServiceTestSuiteCompilationErrorMessages	COMPILATION error at [123:9-141:9]: Parameter value type does not match with parameter type for parameter: 'param' - Type error: 'Integer' is not a subtype of 'String'
-engine-fixture#5e5a21cebc80	missing-check	TestServiceCompilationFromGrammar#testServiceTestSuiteCompilationErrorMessages	COMPILATION error at [88:1-151:1]: Multiple testSuites found with ids : 'testSuite1'
-engine-fixture#72356b4e1734	missing-check	TestServiceCompilationFromGrammar#testServiceTestSuiteCompilationErrorMessages	COMPILATION error at [106:5-143:5]: Multiple tests found with ids : 'test1'
-engine-fixture#98710e08ce19	missing-check	TestServiceCompilationFromGrammar#testServiceTestSuiteCompilationErrorMessages	COMPILATION error at [122:9-127:9]: Service Tests should have at least 1 assert
-engine-fixture#b85297874fa7	missing-check	TestServiceCompilationFromGrammar#testServiceTestSuiteCompilationErrorMessages	COMPILATION error at [106:5-123:5]: Service TestSuites should have at least 1 test
-engine-fixture#d6714b6aec2a	missing-check	TestServiceCompilationFromGrammar#testServiceTestSuiteCompilationErrorMessages	COMPILATION error at [110:9-135:9]: Multiple assertions found with ids : 'assert1'
-engine-fixture#e2df66c3b299	missing-check	TestServiceCompilationFromGrammar#testServiceTestSuiteCompilationErrorMessages	COMPILATION error at [123:9-141:9]: Parameter value type does not match with parameter type for parameter: 'param' - Multiplicity error: [1] doesn't subsume [2]
-engine-fixture#05ce123a6dbf	missing-check	TestServiceCompilationFromGrammar#testServiceWithMultiExecution	COMPILATION error at [35:5-39:5]: Execution parameter with key 'PROD' already existed
-engine-fixture#2db7fe68c8fd	missing-check	TestServiceCompilationFromGrammar#testServiceWithMultiExecution	COMPILATION error at [41:9-44:3]: Test does not match execution type
-engine-fixture#3674001cdde6	missing-check	TestServiceCompilationFromGrammar#testServiceWithMultiExecution	COMPILATION error at [50:30-42]: Can't find type 'Result'
-engine-fixture#381aba810ce6	missing-check	TestServiceCompilationFromGrammar#testServiceWithMultiExecution	COMPILATION error at [36:9-38:3]: Service multi execution test must not be empty
-engine-fixture#6bbc301e70ce	missing-check	TestServiceCompilationFromGrammar#testServiceWithMultiExecution	COMPILATION error at [36:9-50:3]: Test(s) with key 'PROD', 'INT' do not have a corresponding execution
-engine-fixture#76e55e0e30ec	missing-check	TestServiceCompilationFromGrammar#testServiceWithMultiExecution	COMPILATION error at [29:14-32:3]: Service multi execution must not be empty
-engine-fixture#b9fbddd7a350	missing-check	TestServiceCompilationFromGrammar#testServiceWithMultiExecution	COMPILATION error at [26:14-30:3]: Service multi execution must not be empty
-engine-fixture#f49d10be0957	missing-check	TestServiceCompilationFromGrammar#testServiceWithMultiExecution	COMPILATION error at [47:5-50:5]: Service test with key 'QA' already existed
-engine-fixture#03b83f7cae76	missing-check	TestServiceCompilationFromGrammar#testServiceWithPostValidation	 at [20:1-45:1]: Error in 'test::Service': Post validation parameter count '0' does not match with service parameter count '1'
-engine-fixture#51f3a777e00a	missing-check	TestServiceCompilationFromGrammar#testServiceWithPostValidation	 at [20:1-43:1]: Error in 'test::Service': Post validation assertion function parameter type 'Integer[1]' does not match with service execution return type 'TabularDataSet[1]'
-engine-fixture#71505ee95817	missing-check	TestServiceCompilationFromGrammar#testServiceWithPostValidation	COMPILATION error at [20:1-45:1]: Multiple post validation assertions found with ids : 'testAssert'
-engine-fixture#c9a5df800875	missing-check	TestServiceCompilationFromGrammar#testServiceWithPostValidation	 at [20:1-43:1]: Error in 'test::Service': Post validation assertion function expects 1 parameter
-engine-fixture#07c66742bd3a	missing-check	TestServiceCompilationFromGrammar#testServiceWithSingleExecution	COMPILATION error at [32:9-34:3]: Test does not match execution type
-engine-fixture#75430f5cee06	missing-check	TestServiceCompilationFromGrammar#testServiceWithSingleExecution	COMPILATION error at [36:16-32]: Can't find connection 'test::connection2'
-engine-fixture#8927cba0338b	missing-check	TestServiceCompilationFromGrammar#testServiceWithSingleExecution	COMPILATION error at [37:20-32]: Can't find type 'Result'
-engine-fixture#97b30e8ad815	missing-check	TestServiceCompilationFromGrammar#testServiceWithSingleExecution	COMPILATION error at [30:57-73]: Can't find connection 'test::connection2'
-engine-fixture#e930898ccd40	missing-check	TestServiceCompilationFromGrammar#testServiceWithSingleExecution	COMPILATION error at [40:22-33]: Can't find class 'test::class2'

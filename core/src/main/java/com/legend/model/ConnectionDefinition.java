@@ -35,6 +35,9 @@ import java.util.Objects;
  *                       declares none: a bound on the time of a run that reaches it, from the run's start (the serving
  *                       path's follow-up, ruled by the user 2026-12-13, "1 - B yes"; register row
  *                       {@code connection-query-timeout-bounds-the-run}); kept as written, its meaning exec's
+ * @param generationFeatures the features its query generation configuration names, checked only
+ * @param relationalMappers each {@code relationalMapper} post-processor's mappers, checked only (lite applies none:
+ *                       {@code rowMappers} names the post-processor, and a query on the connection is refused)
  */
 public record ConnectionDefinition(
         String qualifiedName,
@@ -45,7 +48,8 @@ public record ConnectionDefinition(
         List<String> rowMappers,
         ConnectionData data,
         @com.legend.base.Nullable Long queryTimeOutInSeconds,
-        GenerationFeatures generationFeatures) implements PackageableElement {
+        GenerationFeatures generationFeatures,
+        List<List<RelationalMapperDefinition.Ref>> relationalMappers) implements PackageableElement {
 
     public ConnectionDefinition {
         Objects.requireNonNull(qualifiedName, "Qualified name cannot be null");
@@ -55,10 +59,22 @@ public record ConnectionDefinition(
         rowMappers = List.copyOf(rowMappers);
         Objects.requireNonNull(data, "data");
         Objects.requireNonNull(generationFeatures, "generationFeatures");
+        relationalMappers = relationalMappers.stream().map(List::copyOf).toList();
     }
 
     /** {@link #ConnectionDefinition(String, String, DatabaseType, ConnectionSpecification, AuthenticationSpec, List,
-     *  ConnectionData, Long, GenerationFeatures)} with no query generation configuration. */
+     *  ConnectionData, Long, GenerationFeatures, List)} with no {@code relationalMapper} post-processor. */
+    public ConnectionDefinition(String qualifiedName, @com.legend.base.Nullable String storeName,
+            DatabaseType databaseType, ConnectionSpecification specification, AuthenticationSpec authentication,
+            List<String> rowMappers, ConnectionData data, @com.legend.base.Nullable Long queryTimeOutInSeconds,
+            GenerationFeatures generationFeatures) {
+        this(qualifiedName, storeName, databaseType, specification, authentication, rowMappers, data,
+                queryTimeOutInSeconds, generationFeatures, List.of());
+    }
+
+    /** {@link #ConnectionDefinition(String, String, DatabaseType, ConnectionSpecification, AuthenticationSpec, List,
+     *  ConnectionData, Long, GenerationFeatures, List)} with no query generation configuration and no
+     *  {@code relationalMapper} post-processor. */
     public ConnectionDefinition(String qualifiedName, @com.legend.base.Nullable String storeName,
             DatabaseType databaseType, ConnectionSpecification specification, AuthenticationSpec authentication,
             List<String> rowMappers, ConnectionData data, @com.legend.base.Nullable Long queryTimeOutInSeconds) {
@@ -104,7 +120,7 @@ public record ConnectionDefinition(
     /** This connection with a door's {@code data} (an overlay of the door's model, never the model's text). */
     public ConnectionDefinition withData(ConnectionData data) {
         return new ConnectionDefinition(qualifiedName, storeName, databaseType, specification, authentication,
-                rowMappers, data, queryTimeOutInSeconds, generationFeatures);
+                rowMappers, data, queryTimeOutInSeconds, generationFeatures, relationalMappers);
     }
 
     /** A connection that declares no post-processor that maps its tables (the common form). */
