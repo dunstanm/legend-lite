@@ -412,8 +412,8 @@ public final class InferenceKernel {
                 for (Type.Column c : actualRow.columns()) {
                     Type.Column found = byName.get(stripColQ(c.name()));
                     if (found == null) {
-                        throw new TypeInferenceException("unknown column '" + c.name() + "' in "
-                                + schema.typeName());
+                        throw new TypeInferenceException(com.legend.error.CompileKind.COLUMN_UNKNOWN,
+                                List.of(c.name(), schema.typeName()));
                     }
                     selected.add(found);
                 }

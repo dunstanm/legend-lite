@@ -40,8 +40,17 @@ final class SortChecker {
 
     static TypedSpec check(Typer t, AppliedFunction af, Env env) {
         AppliedFunction byMeta = columnsMetaSortToModern(t, af, env);
-        AppliedFunction normalized = legacyStringSortToModern(
-                byMeta == null ? af : byMeta);
+        AppliedFunction written = byMeta == null ? af : byMeta;
+        AppliedFunction normalized = legacyStringSortToModern(written);
+        if (normalized != written) {
+            // a legacy TDS sort names its columns by strings: a missing one is a legacy TDS's (LegacyTdsColumns)
+            return LegacyTdsColumns.typed(written, () -> sorted(t, normalized, env));
+        }
+        return sorted(t, normalized, env);
+    }
+
+    /** The sort {@code normalized}, any legacy spelling rewritten already. */
+    private static TypedSpec sorted(Typer t, AppliedFunction normalized, Env env) {
         if (!isRelationSortShape(normalized)) {
             return t.applyGeneric(normalized, env);   // collection sort rides the generic path
         }

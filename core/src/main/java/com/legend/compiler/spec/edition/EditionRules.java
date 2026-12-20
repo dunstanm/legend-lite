@@ -200,6 +200,28 @@ public final class EditionRules {
         };
     }
 
+    /** How two Relations' columns meet in a {@code concatenate}, in {@code edition}'s code. */
+    public enum Concatenation {
+        /** Position by position, the right's columns taking the left's names: lite's (the user's ruling of 2026-09-05,
+         *  batch 72a). */
+        BY_POSITION,
+        /** Position by position, a column whose name differs from the left's refused: legend-engine's (its concatenate
+         *  handler calls legend-pure's {@code _RelationType.canConcatenate}) and legend-pure's. */
+        BY_NAME
+    }
+
+    /** HOW TWO RELATIONS CONCATENATE in {@code edition}'s code (a legacy TDS by edition,
+     *  {@code docs/designs/2026-12-20-legacy-tds-by-edition.md}; the user, 2026-12-20: "Concat yes", and "Go ahead
+     *  with both"): lite's by position, legend-engine's and legend-pure's by name. A legacy TDS's {@code concatenate}
+     *  is no Relation's: both upstreams leave its columns untyped, so it unites by position in every edition. Register
+     *  {@code concatenate-by-edition}. */
+    public static Concatenation concatenation(Edition edition) {
+        return switch (edition) {
+            case LITE -> Concatenation.BY_POSITION;
+            case PURE, ENGINE -> Concatenation.BY_NAME;
+        };
+    }
+
     /** Whose rules of a model a compile check of an edition's code holds, beyond the rules both upstream compilers
      *  hold, which the model's build holds on every edition. */
     public enum UpstreamRules {

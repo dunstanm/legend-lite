@@ -105,12 +105,18 @@ final class CompileParityTest {
     // no other milestoned end (legend-engine's MilestoningDatePropagationHelper, its own: its edition and lite's). The
     // one left is concatenate's (lite's ruled rule unites two relations by position, 2026-09-05; both upstreams refuse
     // other column names), the user's to rule
-    private static final int MISSING_CHECKS = 1;
+    // 1 -> 0 (2026-12-20, a legacy TDS by edition, docs/designs/2026-12-20-legacy-tds-by-edition.md, the user that
+    // day: "Concat yes", "Go ahead with both"): two Relations concatenate by name on legend-engine's and legend-pure's
+    // editions (testConcatenateError). One row of testGroupByTDS is the design's limit, the user's ruling (RULED)
+    private static final int MISSING_CHECKS = 0;
 
     /** Models legend-engine compiles and lite refuses, no ruling. Down-only. */
     // 64 -> 63 (2026-12-20): a Json model connection written in a runtime names its class through the section's
     // imports (testRuntimeWithImport)
-    private static final int TURNED_AWAY = 63;
+    // 63 -> 59 (2026-12-20, a legacy TDS by edition): a column a legacy TDS call names by a string, which
+    // legend-engine checks when the query runs, is no compile error on legend-engine's and legend-pure's editions
+    // (testGroupByTDS 1, testOlapGroupByTDS 3)
+    private static final int TURNED_AWAY = 59;
 
     /** Models lite answers with a 5xx or a throw. Down-only. */
     // 5 -> 3 (2026-12-19): an association of another number of properties than two is a compile error in
@@ -118,7 +124,11 @@ final class CompileParityTest {
     private static final int CRASHES = 3;
 
     /** Rows that are a difference the user ruled, each naming its register row. A row more is a ruling more. */
-    private static final int RULED = 3;
+    // 3 -> 4 (2026-12-20): the limit of a legacy TDS by edition, signed off by the user that day ("Go ahead with
+    // both", to a design that said: "in engine mode, once a function hits a legacy TDS column typo, the rest of that
+    // function isn't checked at compile. A second error there ... shows up at the first query instead"):
+    // testGroupByTDS's getwFloat after its unknown 'prodName', register legacy-tds-column-at-compile
+    private static final int RULED = 4;
 
     /** The fewest models judged: a harvest that lost its compile tests fails here, never reads as parity. */
     private static final int JUDGED_FLOOR = 900;

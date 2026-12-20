@@ -51,7 +51,9 @@ final class GroupByChecker {
             return check(t, legacyToModern(t, af, env), env);   // desugar, then the modern path
         }
         if (af.parameters().size() == 3 && isTdsLegacyShape(af)) {
-            return check(t, tdsLegacyToModern(af), env);
+            // a legacy TDS groupBy names its key columns by strings: a missing one is a legacy TDS's (LegacyTdsColumns)
+            AppliedFunction legacy = af;
+            return LegacyTdsColumns.typed(legacy, () -> check(t, tdsLegacyToModern(legacy), env));
         }
         if (af.parameters().size() == 2 && af.parameters().get(1) instanceof LambdaFunction) {
             // the COLLECTION groupBy (legend-pure collection/map/groupBy.pure:

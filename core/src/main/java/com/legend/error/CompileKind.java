@@ -42,6 +42,20 @@ public enum CompileKind implements ErrorCode {
     TYPE_ARGUMENTS_COUNT("Wrong %1$s arguments count (%2$s) for type: %3$s", Raised.COMPILING),
     /** A type given another number of type variables than it declares: the number given, the type as declared. */
     TYPE_VARIABLES_COUNT("Wrong type variables count (%1$s) for type: %2$s", Raised.COMPILING),
+    /** A column spec naming a column its relation does not have: the name, the relation's columns as lite prints
+     *  them. Both upstreams refuse it at compile for a Relation, whose columns are its type's (legend-pure's
+     *  {@code _RelationType} column lookup). */
+    COLUMN_UNKNOWN("unknown column '%1$s' in %2$s", Raised.COMPILING),
+    /** A row's read of a column its relation does not have: the name, the relation's columns (an operand the sentence
+     *  does not print, kept for {@link #LEGACY_TDS_COLUMN}). */
+    ROW_COLUMN_UNKNOWN("relation has no column '%1$s'", Raised.COMPILING),
+    /** A column a LEGACY TDS call names by a string ({@code groupBy}, {@code olapGroupBy}, {@code sort}, {@code join},
+     *  {@code restrict}, {@code renameColumns}, a row's getter) that the table does not have: the name, the table's
+     *  columns. legend-engine's {@code TabularDataSet} has no column types (its {@code tds.pure} functions take each
+     *  column's name as a {@code String}), so it raises this only when the query runs; lite types a legacy TDS's
+     *  columns ({@code docs/TDS_ERASURE_DESIGN_2026_09_11.md}) and meets it while typing, a compile error in lite's
+     *  edition alone ({@code docs/designs/2026-12-20-legacy-tds-by-edition.md}). */
+    LEGACY_TDS_COLUMN("unknown column '%1$s' in %2$s", Raised.RUNNING),
     /** A row's cell read at an offset the row does not have: the offset, the row's size. legend-pure raises it at run
      *  (its {@code at} native, {@code natives/essentials/collection/index/At.java}). */
     ELEMENT_AT_OFFSET("The system is trying to get an element at offset %1$s where the collection is of size %2$s",

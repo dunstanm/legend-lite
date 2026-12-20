@@ -54,12 +54,22 @@ final class JoinChecker {
         if (af.function().contains("::")) {
             af = Calls.platform("join", af.parameters());
         }
-        af = resolveLetBoundArgs(af, env);
-        TypedSpec shared = sharedKeyLegacyJoin(t, af, env);
+        AppliedFunction written = resolveLetBoundArgs(af, env);
+        // a legacy TDS join names its key columns, and its condition's getters their columns, by strings: a missing
+        // one is a legacy TDS's (LegacyTdsColumns)
+        TypedSpec shared = LegacyTdsColumns.typed(written, () -> sharedKeyLegacyJoin(t, written, env));
         if (shared != null) {
             return shared;
         }
-        af = tdsLegacyToModern(af);
+        AppliedFunction modern = tdsLegacyToModern(written);
+        if (modern != written) {
+            return LegacyTdsColumns.typed(written, () -> joined(t, modern, env, liteSlotSpelling));
+        }
+        return joined(t, modern, env, liteSlotSpelling);
+    }
+
+    /** The join {@code af}, any legacy spelling rewritten already. */
+    private static TypedSpec joined(Typer t, AppliedFunction af, Env env, boolean liteSlotSpelling) {
         if (af.parameters().size() == 3 && liteSlotSpelling) {
             return slot(t, af, env);
         }
@@ -237,14 +247,16 @@ final class JoinChecker {
      * {@code join(tds2, kind, 'lhsCol', 'rhsCol')} becomes the modern
      * condition lambda {@code {a,b|$a.lhsCol == $b.rhsCol}}.
      */
+    /** Whether {@code kind} is the legacy TDS's {@code JoinType} (not the relation API's {@code JoinKind}). EXACT
+     *  identification: the FQN, or the bare import spelling -- a suffix match would also capture a user enum named
+     *  {@code ...::JoinType}. */
+    static boolean legacyJoinType(EnumValue kind) {
+        return kind.fullPath().equals("meta::relational::metamodel::join::JoinType") || kind.fullPath().equals("JoinType");
+    }
+
     private static AppliedFunction tdsLegacyToModern(AppliedFunction af) {
         List<ValueSpecification> ps = af.parameters();
-        if (ps.size() < 3 || !(ps.get(2) instanceof EnumValue kind)
-                // EXACT identification: the FQN, or the bare import
-                // spelling — a suffix match would also capture a user enum
-                // named ...::JoinType
-                || !(kind.fullPath().equals("meta::relational::metamodel::join::JoinType")
-                        || kind.fullPath().equals("JoinType"))) {
+        if (ps.size() < 3 || !(ps.get(2) instanceof EnumValue kind) || !legacyJoinType(kind)) {
             return af;
         }
         String mapped = switch (kind.value()) {
@@ -295,9 +307,7 @@ final class JoinChecker {
     private static @com.legend.base.Nullable TypedSpec sharedKeyLegacyJoin(Typer t, AppliedFunction af, Env env) {
         List<ValueSpecification> ps = af.parameters();
         if ((ps.size() != 4 && ps.size() != 5)
-                || !(ps.get(2) instanceof EnumValue kind)
-                || !(kind.fullPath().equals("meta::relational::metamodel::join::JoinType")
-                        || kind.fullPath().equals("JoinType"))) {
+                || !(ps.get(2) instanceof EnumValue kind) || !legacyJoinType(kind)) {
             return null;
         }
         List<String> keys = columnNames(ps.get(3));

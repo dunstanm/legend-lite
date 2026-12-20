@@ -792,7 +792,8 @@ final class Typer {
                 && af.parameters().get(1) instanceof CString name) {
             return synth(new ColSpec(name.value(), fn, null), env);
         }
-        TypedSpec tdsSchema = desugars.tdsSchemaDesugars(af, env);
+        // a legacy TDS call names its columns by strings: a missing one is a legacy TDS's (LegacyTdsColumns)
+        TypedSpec tdsSchema = LegacyTdsColumns.typed(af, () -> desugars.tdsSchemaDesugars(af, env));
         if (tdsSchema != null) {
             return tdsSchema;
         }
@@ -811,7 +812,8 @@ final class Typer {
             TypedSpec grecv = synth(af.parameters().get(0), env);
             if (tdsReceiver(grecv.info().type())) {
                 if (TdsDesugars.literalColName(af.parameters().get(1)) != null) {
-                    return rowCellRead(af, env, getter.get());   // the FOLD: the row's column
+                    // the FOLD: the row's column
+                    return LegacyTdsColumns.typed(af, () -> rowCellRead(af, env, getter.get()));
                 }
                 // a NON-literal column name: the call to the lifted qualified
                 // property stands (typed by its declaration; RowGetters lowers it
@@ -819,7 +821,7 @@ final class Typer {
                 return liftedAccessorCall(getter.get(), grecv, synth(af.parameters().get(1), env));
             }
         }
-        TypedSpec tdsGetter = desugars.tdsGetterDesugars(af, env);
+        TypedSpec tdsGetter = LegacyTdsColumns.typed(af, () -> desugars.tdsGetterDesugars(af, env));
         if (tdsGetter != null) {
             return tdsGetter;
         }
@@ -827,21 +829,9 @@ final class Typer {
         if (rowCell != null) {
             return rowCell;
         }
-        // restrict(['c1','c2']) — the legacy TDS column-subset select
-        if ((com.legend.builtin.TdsLegacy.RESTRICT.matches(af) || com.legend.builtin.TdsLegacy.RESTRICT_DISTINCT.matches(af))
-                && af.parameters().size() == 2) {
-            List<ValueSpecification> cols = af.parameters().get(1) instanceof PureCollection c
-                    ? c.values() : List.of(af.parameters().get(1));
-            if (!cols.isEmpty() && cols.stream().allMatch(v -> v instanceof CString)) {
-                List<ColSpec> specs = cols.stream()
-                        .map(v -> new ColSpec(TdsDesugars.stripQuotes(((CString) v).value()), null, null))
-                        .toList();
-                AppliedFunction select = Calls.platform("select",
-                        List.of(af.parameters().get(0),
-                                new com.legend.protocol.spec.ColSpecArray(specs)));
-                return synth(com.legend.builtin.TdsLegacy.RESTRICT_DISTINCT.matches(af)
-                        ? Calls.platform("distinct", List.of(select)) : select, env);
-            }
+        TypedSpec restricted = restrict(af, env);
+        if (restricted != null) {
+            return restricted;
         }
         if (com.legend.builtin.NativeFn.TyperForm.EXTRACT_ENUM_VALUE.matches(af.function())
                 && af.parameters().size() == 2) {
@@ -1029,6 +1019,28 @@ final class Typer {
             }
         }
         return applyGeneric(af, env);
+    }
+
+    /** {@code restrict(['c1', 'c2'])} and {@code restrictDistinct}: the legacy TDS column-subset select, typed as the
+     *  relation's {@code select} (and {@code distinct}); null for any other call. */
+    private @com.legend.base.Nullable TypedSpec restrict(AppliedFunction af, Env env) {
+        boolean distinct = com.legend.builtin.TdsLegacy.RESTRICT_DISTINCT.matches(af);
+        boolean plain = !distinct && com.legend.builtin.TdsLegacy.RESTRICT.matches(af);
+        if (!(distinct || plain) || af.parameters().size() != 2) {
+            return null;
+        }
+        List<ValueSpecification> cols = af.parameters().get(1) instanceof PureCollection c
+                ? c.values() : List.of(af.parameters().get(1));
+        if (cols.isEmpty() || !cols.stream().allMatch(v -> v instanceof CString)) {
+            return null;
+        }
+        List<ColSpec> specs = cols.stream()
+                .map(v -> new ColSpec(TdsDesugars.stripQuotes(((CString) v).value()), null, null))
+                .toList();
+        AppliedFunction select = Calls.platform("select",
+                List.of(af.parameters().get(0), new com.legend.protocol.spec.ColSpecArray(specs)));
+        AppliedFunction restricted = distinct ? Calls.platform("distinct", List.of(select)) : select;
+        return LegacyTdsColumns.typed(af, () -> synth(restricted, env));
     }
 
     /** The parser's property-form calls on a class pointer ({@code Person.all($x)}): the getAll family, not
@@ -2073,8 +2085,8 @@ final class Typer {
         if (rel.isLateBound()) {
             return Type.RelationType.trustedColumn(name);
         }
-        throw new TypeInferenceException(
-                "relation has no column '" + name + "'");
+        throw new TypeInferenceException(com.legend.error.CompileKind.ROW_COLUMN_UNKNOWN,
+                List.of(name, rel.typeName()));
     }
 
     /** A row's column: {@code $row.col}, and {@code read(row, ~col)} (S114, ReadChecker), which is the same read.

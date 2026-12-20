@@ -622,9 +622,16 @@ public final class SpecCompiler {
                         }
                     }
                 } catch (RuntimeException e) {
+                    refusedAny = true;
+                    if (!everyFunction && raisedAtRun(e)) {
+                        // an error this edition's upstream raises only when the expression runs (a legacy TDS's
+                        // column named by a string, ...): no compile error where the edition does not type every
+                        // body in full; the first query that reaches it is refused (docs/decisions/
+                        // check-what-is-asked.md)
+                        continue;
+                    }
                     walls.put(tf.id().qualified(), e);
                     typerRefused(tf, refusedMappings);
-                    refusedAny = true;
                 }
             }
             if (typedAny && !refusedAny) {
@@ -654,6 +661,13 @@ public final class SpecCompiler {
         } catch (com.legend.error.LegendCompileException e) {
             into.putIfAbsent(key, e);
         }
+    }
+
+    /** Whether {@code e} is an error upstream raises when the expression runs, not when the program compiles
+     *  ({@link com.legend.error.CompileKind#atRun}), read off its record's code whatever frames it passed through. */
+    private static boolean raisedAtRun(RuntimeException e) {
+        return e instanceof com.legend.error.LegendError le && le.record() != null
+                && le.record().code() instanceof com.legend.error.CompileKind k && k.atRun();
     }
 
     /** Note {@code tf}'s mapping, where the typer refused a function a mapping's expansion wrote. */
