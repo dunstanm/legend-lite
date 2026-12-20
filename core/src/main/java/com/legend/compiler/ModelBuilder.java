@@ -1344,57 +1344,6 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         return Optional.ofNullable(idGet(connections, symbols.resolveId(fqn)));
     }
 
-    /** How many schema blocks of {@code dbFqn} and the databases it includes (each database once) declare a relation
-     *  {@code table} (a table, a view or a tabular function) in the schema {@code schema}, "default" for the top level:
-     *  legend-engine's findRelation, which refuses a reference that finds more than one. */
-    public int relationCount(String dbFqn, String schema, String table) {
-        int count = 0;
-        java.util.Set<String> seen = new java.util.HashSet<>();
-        java.util.ArrayDeque<String> todo = new java.util.ArrayDeque<>(List.of(dbFqn));
-        while (!todo.isEmpty()) {
-            String next = todo.removeFirst();
-            if (!seen.add(next)) {
-                continue;
-            }
-            DatabaseDefinition db = findDatabase(next).orElse(null);
-            if (db == null) {
-                continue;
-            }
-            if ("default".equals(schema)) {
-                if (declares(db.defaultSchemaTables(), db.defaultSchemaViews(), db.defaultSchemaFunctions(), table)) {
-                    count++;
-                }
-            } else {
-                for (DatabaseDefinition.SchemaDefinition s : db.schemas()) {
-                    if (s.name().equals(schema) && declares(s.tables(), s.views(), s.tabularFunctions(), table)) {
-                        count++;
-                    }
-                }
-            }
-            todo.addAll(db.includes());
-        }
-        return count;
-    }
-
-    private static boolean declares(List<DatabaseDefinition.TableDefinition> tables, List<ViewDefinition> views,
-            List<DatabaseDefinition.TableDefinition> functions, String name) {
-        for (DatabaseDefinition.TableDefinition t : tables) {
-            if (t.name().equals(name)) {
-                return true;
-            }
-        }
-        for (ViewDefinition v : views) {
-            if (v.name().equals(name)) {
-                return true;
-            }
-        }
-        for (DatabaseDefinition.TableDefinition f : functions) {
-            if (f.name().equals(name)) {
-                return true;
-            }
-        }
-        return false;
-    }
 
     /** The named Json and Xml model connections, in registration order. */
     public java.util.Collection<com.legend.model.ModelConnectionDefinition> modelConnections() {

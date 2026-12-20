@@ -80,6 +80,12 @@ public final class EngineRules {
 
     private static @com.legend.base.Nullable ModelException relationFoundTwice(ModelBuilder model,
             com.legend.model.DatabaseDefinition db) {
+        // each closure's relations counted once (a database's own and its includes'), by schema and name; a reference
+        // is looked up in the closure of the database it names. Where the own closure declares no relation twice, a
+        // reference naming no other database finds none twice, and is not looked up
+        Map<String, Map<String, Integer>> closures = new java.util.HashMap<>();
+        Map<String, Integer> own = closureRelations(model, db.qualifiedName(), closures);
+        boolean twiceSomewhere = own.values().stream().anyMatch(n -> n > 1);
         List<com.legend.model.RelationalOperation> ops = new java.util.ArrayList<>();
         db.joins().forEach(j -> ops.add(j.operation()));
         db.filters().forEach(f -> ops.add(f.condition()));
@@ -90,21 +96,71 @@ public final class EngineRules {
         }
         for (com.legend.model.RelationalOperation op : ops) {
             for (com.legend.model.RelationalOperation o : op.descendants()) {
-                if (o instanceof com.legend.model.RelationalOperation.ColumnRef cr) {
-                    String target = cr.databaseName() != null ? cr.databaseName() : db.qualifiedName();
-                    int dot = cr.table().lastIndexOf('.');
-                    String schema = dot < 0 ? "default" : cr.table().substring(0, dot);
-                    String table = dot < 0 ? cr.table() : cr.table().substring(dot + 1);
-                    int found = model.relationCount(target, schema, table);
-                    if (found > 1) {
-                        return new ModelException(LegendCompileException.Phase.MODEL,
-                                CompileKind.RELATION_FOUND_MORE_THAN_ONCE,
-                                List.of(table, String.valueOf(found), schema, target), db.qualifiedName());
-                    }
+                if (!(o instanceof com.legend.model.RelationalOperation.ColumnRef cr)) {
+                    continue;
+                }
+                if (cr.databaseName() == null && !twiceSomewhere) {
+                    continue;
+                }
+                String target = cr.databaseName() != null ? cr.databaseName() : db.qualifiedName();
+                int dot = cr.table().lastIndexOf('.');
+                String schema = dot < 0 ? "default" : cr.table().substring(0, dot);
+                String table = dot < 0 ? cr.table() : cr.table().substring(dot + 1);
+                int found = closureRelations(model, target, closures).getOrDefault(relationKey(schema, table), 0);
+                if (found > 1) {
+                    return new ModelException(LegendCompileException.Phase.MODEL,
+                            CompileKind.RELATION_FOUND_MORE_THAN_ONCE,
+                            List.of(table, String.valueOf(found), schema, target), db.qualifiedName());
                 }
             }
         }
         return null;
+    }
+
+    /** How many of {@code dbFqn}'s closure (it and the databases it includes, each once) declare each relation (a
+     *  table, a view or a tabular function), by schema and name ({@link #relationKey}): the top level once a
+     *  database, each schema block once (legend-engine's findRelation, which refuses a reference that finds more
+     *  than one). Computed once a database per check. */
+    private static Map<String, Integer> closureRelations(ModelBuilder model, String dbFqn,
+            Map<String, Map<String, Integer>> closures) {
+        Map<String, Integer> known = closures.get(dbFqn);
+        if (known != null) {
+            return known;
+        }
+        Map<String, Integer> counts = new java.util.HashMap<>();
+        Set<String> seen = new HashSet<>();
+        java.util.ArrayDeque<String> todo = new java.util.ArrayDeque<>();
+        todo.add(dbFqn);
+        while (!todo.isEmpty()) {
+            String next = todo.removeFirst();
+            if (!seen.add(next)) {
+                continue;
+            }
+            com.legend.model.DatabaseDefinition d = model.findDatabase(next).orElse(null);
+            if (d == null) {
+                continue;
+            }
+            Set<String> topLevel = new HashSet<>();
+            d.defaultSchemaTables().forEach(t -> topLevel.add(t.name()));
+            d.defaultSchemaViews().forEach(v -> topLevel.add(v.name()));
+            d.defaultSchemaFunctions().forEach(f -> topLevel.add(f.name()));
+            topLevel.forEach(name -> counts.merge(relationKey("default", name), 1, Integer::sum));
+            for (com.legend.model.DatabaseDefinition.SchemaDefinition schema : d.schemas()) {
+                Set<String> names = new HashSet<>();
+                schema.tables().forEach(t -> names.add(t.name()));
+                schema.views().forEach(v -> names.add(v.name()));
+                schema.tabularFunctions().forEach(f -> names.add(f.name()));
+                names.forEach(name -> counts.merge(relationKey(schema.name(), name), 1, Integer::sum));
+            }
+            todo.addAll(d.includes());
+        }
+        closures.put(dbFqn, counts);
+        return counts;
+    }
+
+    /** A relation's key in a closure's counts: its schema and its name. */
+    private static String relationKey(String schema, String name) {
+        return schema + "\u0000" + name;
     }
 
     private static @com.legend.base.Nullable String superTypeTwice(ClassDefinition cd) {
