@@ -1371,6 +1371,9 @@ junit_test(
 
 junit_test(
     name = "seam_benchmark",
+    # the scheduler counts this one heap: while H2's path 5 runs, a second JVM at the same 2 GB runs beside it
+    # (SeamBenchmark.Apart; docs/records/heavy-failures-2026-12-10/D2-root-cause.md section 7), plain H2's path 5
+    # peaking there at 1976 MB (2026-12-20)
     memory_mb = 2048,
     size = "enormous",
     jvm_flags = ["-Duser.timezone=GMT"],
@@ -1389,6 +1392,8 @@ junit_test(
 
 junit_test(
     name = "seam_benchmark_small_heap",
+    # the scheduler counts this one heap: while H2's path 5 runs, a second JVM at the same 256 MB runs beside it
+    # (SeamBenchmark.Apart; docs/records/heavy-failures-2026-12-10/D2-root-cause.md section 7)
     memory_mb = 256,
     size = "enormous",
     jvm_flags = [

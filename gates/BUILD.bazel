@@ -701,26 +701,38 @@ test_suite(
 # DEEPHAVEN'S REAL SERVER (2026-12-18, phase 2's unit 5 of docs/designs/2026-12-18-deephaven-landing-phase-2.md;
 # docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md ruling 2, the user, 2026-12-17, to "real-server lanes run in CI": "Yes on
 # 1-2-3"): the tests that start the pinned Deephaven Community server (tools/deephaven: test input only, fetched by
-# Bazel, a 270 MB download) and drive it from a real browser page, with no server of lite's between. Six tests today:
+# Bazel, a 270 MB download) and drive it from a real browser page, with no server of lite's between. Nine tests today:
 # the stress corpus on the server against the oracle, held to its floor; since phase 3's unit 1, Deephaven from the
 # browser; since phase 4's third unit, the server's tables made at its start by lite's loader from a deployment's plan,
-# the market world read on them, and its feed misbehaving; and since phase 4's fourth unit, the trading desk in
-# DataCube on that server. The Deephaven branch's seventh, the flat grid, comes with phase 5, which lands what it
-# proves. Every pull request runs them, in a job of their own beside the others (tools/ci/shards.py WHOLE_LANES), the
-# desk in a second job, a part of the lane (WHOLE_LANE_PARTS: its longest test): the user, 2026-12-18, of the trial
-# nights first planned, "17 we need to get it in to PR CI without increasing wall time". The corpus test reads no piece
-# of the build stage: the lane's job waits for the product job by choice (tools/ci/shards.py WHOLE_LANE_WAITS, which
-# says why) and both jobs are analysed as the product is, with the C toolchain, so their tests read core from the
+# the market world read on them, and its feed misbehaving; since phase 4's fourth unit, the trading desk in DataCube on
+# that server; and since phase 5's third unit, the Deephaven branch's seventh, the flat grid, on the market world, and
+# (2026-12-19, phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its third unit) the cube's and the board's tests,
+# their base checks passing on the session's counts (phase 5's second unit), out of //gates:heavy, which keeps the
+# benches and hand tools. Every pull request runs them, in a job of their own beside the others (tools/ci/shards.py
+# WHOLE_LANES), the desk in a second job, a part of the lane (WHOLE_LANE_PARTS: its longest test), and the cube and the
+# board in a third, a part of their own, where each runs alone, one after the other (Bazel's "exclusive", as datacube's
+# timed browser test does: each judges budgets of time on screen): the user, 2026-12-18, of the trial nights first
+# planned, "17 we need to get it in to PR CI without increasing wall time". The corpus test reads no
+# piece of the build stage: the lane's job waits for the product job by choice (tools/ci/shards.py WHOLE_LANE_WAITS,
+# which says why) and its jobs are analysed as the product is, with the C toolchain, so their tests read core from the
 # cache, and the browser's tests the WebAssembly planner, a piece of the stage they need the product job for (with
 # --config=no-c the job compiled the planner again: two of its five minutes, measured 2026-12-18). The tests' own code
-# (the stress suites' tool, which makes the cases and judges them, and the test libraries under it) the jobs build
-# where the cache has no copy, as every lane builds its tests' code. Linux x86-64 only, as `browser` is
+# (the stress suites' tool, which makes the cases and judges them, and the test libraries under it) the jobs build where
+# the cache has no copy, as every lane builds its tests' code. Linux x86-64 only, as `browser` is
 # (`lanes_every_platform` leaves it out).
 test_suite(
     name = "deephaven",
     tags = ["manual"],
     tests = [
+        # DataCube's page of several grids and charts on the market world at its big size, and its cube page: each
+        # grid's base made once in the session and read by every query, a desk moved to another region through the
+        # market's feed while a pivot shows it, every grid and chart following its ticks, each gesture and tick within
+        # its budget (2026-12-19, phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its third unit: by hand until
+        # their base checks passed, and the cube's until the user ruled its tick's budget, "Okay", the same day; their
+        # own job, tools/ci/shards.py WHOLE_LANE_PARTS)
+        "//datacube:deephaven_board_test",
         "//datacube:deephaven_corpus_test",
+        "//datacube:deephaven_cube_test",
         # the trading desk in DataCube on the desk's deployment: every tab's grids and charts, ticking; saved, opened
         # again, opened with the tab's DuckDB, and the server restarted under it (2026-12-18, phase 4's fourth unit of
         # docs/designs/2026-12-18-deephaven-landing-phase-4.md)
@@ -731,6 +743,10 @@ test_suite(
         "//datacube:deephaven_door_test",
         # the same unit: the market world's feed misbehaving, read on the desk's deployment
         "//datacube:deephaven_feed_test",
+        # a flat grid of 100,000 ticking positions read by a window: the market world at the risk demo's big size, on
+        # the desk's deployment (2026-12-19, phase 5's third unit of
+        # docs/designs/2026-12-18-deephaven-landing-phase-5.md)
+        "//datacube:deephaven_flat_test",
         # the same unit: the market world on the desk's deployment, its 25 checks, the check on connect first
         "//datacube:deephaven_market_test",
         # Deephaven from the browser, on the same server (2026-12-18, phase 3's unit 1 of
@@ -853,11 +869,22 @@ test_suite(
         # #TS at scale (docs/TS_DECISIONS_2026_11_07.md item 7, 2026-11-07): manual, its numbers printed
         "//core:ts_scale_measure",
         "//core:ts_scale_measure_postgres",
+        # the first-rows, network and session benchmarks and the hand tools (the walk-through, the recording) on the
+        # market world (2026-12-19, phase 5's third unit of docs/designs/2026-12-18-deephaven-landing-phase-5.md), and
+        # the flat grid's tick budget judged (the lane's deephaven_flat_test says the time, a shared CI runner's frame
+        # being several times a quiet machine's): by hand
+        "//datacube:deephaven_first_bench",
+        "//datacube:deephaven_flat_measure",
+        "//datacube:deephaven_network_bench",
+        "//datacube:deephaven_record",
+        "//datacube:deephaven_session_bench",
         # the Deephaven server's tick and tree benchmarks (datacube/bench/deephaven/README.md; 2026-12-18, phase 4's
         # fourth unit of docs/designs/2026-12-18-deephaven-landing-phase-4.md): each needs the pinned Deephaven server
         # (a 270 MB download) and prints its numbers; by hand
         "//datacube:deephaven_tick_bench",
         "//datacube:deephaven_tree_bench",
+        # the walk-through (phase 5's third unit): by hand
+        "//datacube:deephaven_walkthrough",
         # the market simulator's measure in the tab's DuckDB (docs/DUCKDB_LIVE_2026_10_25.md §2, stage A; 2026-12-18,
         # phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md): by hand
         "//datacube:market_measure",
@@ -1190,8 +1217,17 @@ test_suite(
         "//core:iq_corpus_test",
         "//core:pg_regress_corpus_test",
         "//core:product_raise_probe",
+        # the Deephaven server's benches and hand tools (phase 5's third unit of
+        # docs/designs/2026-12-18-deephaven-landing-phase-5.md, 2026-12-19: the cube's and the board's tests left for the
+        # `deephaven` lane once their base checks passed and the user ruled their ticks' budgets): by hand
+        "//datacube:deephaven_first_bench",
+        "//datacube:deephaven_flat_measure",
+        "//datacube:deephaven_network_bench",
+        "//datacube:deephaven_record",
+        "//datacube:deephaven_session_bench",
         "//datacube:deephaven_tick_bench",
         "//datacube:deephaven_tree_bench",
+        "//datacube:deephaven_walkthrough",
         "//datacube:market_measure",
         "//scripts/corpus:engine_stress",
         # the shrink-only check, here because heavy_dispatch lists every manual member of //gates:heavy by hand (the CI

@@ -60,7 +60,9 @@ import org.junit.jupiter.api.Test;
 final class CompileParityTest {
 
     /** Models legend-engine refuses and lite compiles, no ruling. Down-only. */
-    private static final int MISSING_CHECKS = 145;
+    // 145 -> 139 (2026-12-20): a table's milestoning names columns the table declares, the model's error as both
+    // upstream compilers hold it (testMissingColumnOnMilestoning's six models)
+    private static final int MISSING_CHECKS = 139;
 
     /** Models legend-engine compiles and lite refuses, no ruling. Down-only. */
     // 64 -> 60 (2026-12-20, views follow the edition): a view lite cannot lift yet fails no build (the three

@@ -581,6 +581,11 @@ final class ModelIntegrity {
                         com.legend.error.CompileKind.MISSING, List.of("database", include));
             }
         }
+        // a table's own declaration first, as both upstream compilers build a database's tables before its joins
+        for (var td : db.tables()) {
+            checkMilestoningColumns(td);
+            checkMilestoningColumnTypes(db, td);
+        }
         // each operation's names first, then legend-engine's rules of an array operation, which read a column's type
         for (var j : db.joins()) {
             checkStoreRefs(db, model, j.operation(), "join '" + j.name() + "'");
@@ -598,9 +603,6 @@ final class ModelIntegrity {
             com.legend.compiler.RelationalArrayRules.check(f.condition(), db.qualifiedName(), model);
         }
         // a view's own errors are its record's (ViewRecord), read by the view's lift before this phase
-        for (var td : db.tables()) {
-            checkMilestoningColumnTypes(db, td);
-        }
     }
 
     /**
@@ -679,6 +681,29 @@ final class ModelIntegrity {
         }
     }
 
+    /** A milestoning clause's column the table does not declare, the first as written: the model's error, as both
+     *  upstream compilers refuse it, a mapping reading the table or not. Until 2026-12-20 lite read a milestoning
+     *  name as a column of its table whether the table declared it or not. A column declared in quotes is none a
+     *  clause can name: both compilers keep a declaration's quotes in the column's name, and a clause writes a bare
+     *  identifier (their parsers refuse a quoted one), so {@code "FROM_Z" DATE} with {@code BUS_FROM = FROM_Z} is
+     *  refused by both (run 2026-12-20, after the audit's second nit). */
+    private static void checkMilestoningColumns(com.legend.model.DatabaseDefinition.TableDefinition td) {
+        var m = td.milestoning();
+        if (m == null) {
+            return;
+        }
+        for (String name : m.columns()) {
+            boolean declared = false;
+            for (var c : td.columns()) {
+                declared |= c.name().equals(name) && !c.quoted();
+            }
+            if (!declared) {
+                throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                        com.legend.error.CompileKind.MILESTONING_COLUMN_MISSING, List.of(name));
+            }
+        }
+    }
+
     /**
      * A milestoning date column must hold a date: one declared OTHER or DISTINCT is a String READ AS
      * TEXT (StoreCompiler.columnType), and comparing dates as text is silently wrong -- refused, by name
@@ -690,6 +715,8 @@ final class ModelIntegrity {
         if (m == null) {
             return;
         }
+        // the two slots, which are what plans a temporal query: where a dimension is written twice its first clause
+        // is compared by nothing, and both upstream compilers compile a milestoning column that is no date
         var b = m.business();
         var p = m.processing();
         for (String mc : new String[] {
@@ -779,28 +806,14 @@ final class ModelIntegrity {
                 || db.get().includes().stream().anyMatch(inc -> schemaDeclared(model, inc, name, seen)));
     }
 
-    /** Declared columns + milestoning-declared temporal columns, by bare name
-     * (a reference and a declaration both keep the bare name; quoting is a
-     * spelling — model.RelationalIdentifier). */
+    /** A column the table declares, by bare name (a reference and a declaration both keep the bare name; quoting
+     * is a spelling — model.RelationalIdentifier). A milestoning clause's name is no column of its own: it is held
+     * to the declarations too ({@link #checkMilestoningColumns}). */
     private static boolean hasColumn(
             com.legend.model.DatabaseDefinition.TableDefinition td, String name) {
         for (var c : td.columns()) {
             if (c.name().equals(name)) {
                 return true;
-            }
-        }
-        var m = td.milestoning();
-        if (m != null) {
-            var b = m.business();
-            var p = m.processing();
-            for (String mc : new String[] {
-                    b == null ? null : b.from(), b == null ? null : b.thru(),
-                    b == null ? null : b.snapshotDate(),
-                    p == null ? null : p.in(), p == null ? null : p.out(),
-                    p == null ? null : p.snapshotDate()}) {
-                if (name.equals(mc)) {
-                    return true;
-                }
             }
         }
         return false;

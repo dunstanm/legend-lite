@@ -29,13 +29,18 @@ function plannerOver(model: string): LitePlanner {
 
 /** How the pinned Deephaven is started (demo/deephaven/site.mjs startDeephaven, which the driver hands in). */
 export type StartDeephaven = (o: { readonly quiet: boolean; readonly fixture: string; readonly env: Readonly<Record<string, string>>;
-  readonly args: readonly string[] }) => { next(what: string): Promise<{ url: string; psk: string }>; restart(): void;
-  stop(): Promise<void> };
+  readonly args: readonly string[] }) => { next(what: string): Promise<{ url: string; psk: string }>; readonly pid?: number;
+  restart(): void; stop(): Promise<void> };
 
 export interface DeskServer {
   readonly desk: DeskOnDeephaven;
+  /** The planner over the desk's model, in this thread: a test plans a query as a page plans it, to read its statement
+   *  (test/deephaven/cube.mjs: the operations the positions source plans to). */
+  readonly planner: LitePlanner;
   /** The fixture's next JSON line (its address and key, at start and after a restart). */
   next(what: string): Promise<{ url: string; psk: string }>;
+  /** The fixture's process: the server runs in it or under it (the session benchmark reads their CPU). */
+  readonly pid: number | undefined;
   restart(): void;
   stop(): Promise<void>;
 }
@@ -45,14 +50,17 @@ export interface DeskServer {
 export async function startDeskServer(startDeephaven: StartDeephaven, settings: MarketSettings,
   o: { readonly args?: readonly string[]; readonly after?: readonly string[] } = {}): Promise<DeskServer> {
   const model = deskModel();
+  const planner = plannerOver(model);
   const dir = join(process.env['TEST_TMPDIR'] ?? tmpdir(), 'desk');
-  const desk = await startDeskOnDeephaven({ model, planner: plannerOver(model), dir, loader: runfileFromEnv('DESK_LOADER'),
+  const desk = await startDeskOnDeephaven({ model, planner, dir, loader: runfileFromEnv('DESK_LOADER'),
     settings, ...(o.after ? { after: o.after } : {}) });
   const server = startDeephaven({ quiet: true, fixture: 'DEEPHAVEN_FIXTURE', env: desk.installed.env,
     args: [`--app=${desk.installed.app}`, ...(o.args ?? [])] });
   return {
     desk,
+    planner,
     next: (what) => server.next(what),
+    pid: server.pid,
     restart: () => server.restart(),
     stop: async () => {
       await server.stop();

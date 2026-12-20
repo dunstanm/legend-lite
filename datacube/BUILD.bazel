@@ -1239,6 +1239,8 @@ typescript.tsc_test(
     data = glob([
         "src/**/*.ts",
         "test/**/*.ts",
+        # the first-rows benchmark's page (bench/deephaven/first-page.ts; phase 5's third unit)
+        "bench/**/*.ts",
         "demo/**/*.ts",
         "tools/**/*.ts",
     ]) + [
@@ -3433,6 +3435,272 @@ browser_test(
         "TICK_APP": "$(rlocationpath bench/deephaven/tick.app)",
         "TREE_PAGE": "$(rlocationpath bench/deephaven/tree-page.mjs)",
     },
+)
+
+# THE CUBE PAGE AND THE PAGE OF GRIDS ON THE DESK'S DEEPHAVEN (docs/DEEPHAVEN_PLAN_2026_10_22.md D0, DH23, DH24, V2, V3;
+# on main from phase 5's third unit of docs/designs/2026-12-18-deephaven-landing-phase-5.md): DataCube's own app over
+# the market world's positions (demo/deephaven/positions.ts), planned in the tab on the desk's Deephaven runtime and
+# run by engine-client's DeephavenEngine; every result on screen followed live, and a change to one re-runs the cube
+# from the live rows. The Deephaven line's pages read its risk demo's server script (risk.groovy, not ported); these
+# read the tables lite's loader made from the desk's deployment, the market world behind lite's Kafka door
+# (test/deephaven/desk-server.ts). They are the engine's test benches: the trading desk (:deephaven_desk) is the one
+# demo.
+esbuild_bundle(
+    name = "deephaven_cube_bundle",
+    testonly = True,
+    srcs = [
+        "demo/deephaven/cube.ts",
+        "demo/deephaven/market/model.ts",
+        "demo/deephaven/positions.ts",
+        "demo/deephaven/server-log.ts",
+        ":src",
+        "//engine-client:engine_client",
+    ],
+    outs = ["demo/deephaven/cube.js"],
+    args = [
+        "demo/deephaven/cube.ts",
+        "--bundle",
+        "--format=esm",
+        "--target=es2022",
+        "--log-level=warning",
+        "--outfile=demo/deephaven/cube.js",
+    ],
+)
+
+# the page of several grids and charts over the same server (V2, V3): DataCube's own page, each grid its own reader
+esbuild_bundle(
+    name = "deephaven_board_bundle",
+    testonly = True,
+    srcs = [
+        "demo/deephaven/board.ts",
+        "demo/deephaven/market/model.ts",
+        "demo/deephaven/positions.ts",
+        ":node_modules/echarts",
+        ":src",
+        "//engine-client:engine_client",
+    ],
+    outs = ["demo/deephaven/board.js"],
+    args = [
+        "demo/deephaven/board.ts",
+        "--bundle",
+        "--format=esm",
+        "--target=es2022",
+        "--log-level=warning",
+        "--outfile=demo/deephaven/board.js",
+    ],
+)
+
+# DataCube's styles, as its pages load them (demo/engine.html)
+filegroup(
+    name = "deephaven_cube_styles",
+    testonly = True,
+    srcs = [
+        "src/app.css",
+        "src/grid/grid.css",
+        "src/theme.css",
+    ],
+)
+
+# What a driver of the pages needs: the desk's Deephaven started as the other desk lanes start it (_DESK_SERVER_DATA),
+# the pages and their styles served beside the planner's module and the desk's model (demo/deephaven/site.mjs serveDemo:
+# its environments this site's copy, market/environments.mjs), and what a test expects of the world's positions
+# (test/deephaven/market-positions.ts) and of the positions source's plan (demo/deephaven/positions.ts, planned in the
+# test's own thread: test/deephaven/cube.mjs)
+_DEEPHAVEN_DEMO_DATA = _DESK_SERVER_DATA + [
+    "demo/deephaven/board.html",
+    "demo/deephaven/cube.html",
+    "demo/deephaven/market/environments.mjs",
+    "demo/deephaven/market/environments.pure",
+    "demo/deephaven/market/market.pure",
+    "demo/deephaven/positions.ts",
+    "demo/deephaven/site.mjs",
+    "test/deephaven/market-positions.ts",
+    ":deephaven_board_bundle",
+    ":deephaven_cube_bundle",
+    ":deephaven_cube_styles",
+    # the binary for its runfiles (the server's jars and Java), its executable to start it by
+    ":deephaven_fixture",
+    ":deephaven_fixture_executable",
+    ":node_modules/playwright",
+    "//scripts/corpus:trading_model",
+    "//wasm:planner",
+]
+
+_DEEPHAVEN_DEMO_ENV = {
+    "BOARD_BUNDLE": "$(rlocationpath :deephaven_board_bundle)",
+    "BOARD_PAGE": "$(rlocationpath demo/deephaven/board.html)",
+    "CUBE_BUNDLE": "$(rlocationpath :deephaven_cube_bundle)",
+    "CUBE_PAGE": "$(rlocationpath demo/deephaven/cube.html)",
+    "CUBE_STYLES": "$(rlocationpaths :deephaven_cube_styles)",
+    "DEEPHAVEN_FIXTURE": "$(rlocationpath :deephaven_fixture_executable)",
+    "DESK_LOADER": "$(rlocationpath //core:deephaven_loader)",
+    "ENVIRONMENTS_PURE": "$(rlocationpath demo/deephaven/market/environments.pure)",
+    "MARKET_PURE": "$(rlocationpath demo/deephaven/market/market.pure)",
+    "PLANNER": "$(rlocationpaths //wasm:planner)",
+    "TRADING_MODEL": "$(rlocationpath //scripts/corpus:trading_model)",
+}
+
+# DataCube's own app on Deephaven, in the pinned Chromium (DH23, DH24): its tree's positions are the world's; a regroup,
+# a pivot and a filter each send only their own operations, the source's read from the base the session holds (its
+# counts: phase 5's second unit); a pivot's columns keep their names; a row the desks' topic carries moves a desk (its
+# one book) to another region and the pivot by region shows it at a tick, no gesture made; a tick re-runs it from the
+# live rows with nothing sent or fetched; and it comes back by itself after Deephaven restarts. Screenshots of each are
+# its outputs.
+# Manual: every pull request runs it in the `deephaven` lane (//gates:deephaven), in a job of its own with the board's
+# (tools/ci/shards.py WHOLE_LANE_PARTS) -- by hand until its base checks passed and the user ruled its tick's budget
+# (2026-12-19, phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its third unit). Measured alone (Bazel's
+# "exclusive", as _TIMED_BROWSER_TESTS are): its gestures' and its tick's budgets measure the page, not a runner it
+# shares.
+browser_test(
+    name = "deephaven_cube_test",
+    size = "medium",
+    tags = [
+        "exclusive",
+        "manual",
+    ],
+    data = _DEEPHAVEN_DEMO_DATA + ["test/deephaven/cube.mjs"],
+    entry_point = "test/deephaven/cube.mjs",
+    env = _DEEPHAVEN_DEMO_ENV,
+    wasm = True,
+)
+
+# A FLAT GRID OF A BIG BOOK, TICKING (docs/DEEPHAVEN_PLAN_2026_10_22.md V1, DH27): the cube page over 100,000 positions
+# over 2,000 names and the market's coins, every price re-quoted ten times a second, turned into a flat grid of every
+# position read by a window -- the rows on screen, followed by a viewport. Checks the book's size, the rows' order, a
+# tick re-run with nothing sent and its time on screen, and a scroll half way down; says each one's time. Manual: every
+# pull request runs it in the `deephaven` lane (//gates:deephaven), where it judges every answer and SAYS a tick's time
+# on screen; the time's budget is judged by the measurement below, by hand, on a machine doing nothing else (the line's
+# first run in CI, 2026-12-17: every answer right, a tick drawn in 36 to 73 ms on a shared runner against the 15 ms
+# budget).
+browser_test(
+    name = "deephaven_flat_test",
+    size = "medium",
+    tags = ["manual"],
+    data = _DEEPHAVEN_DEMO_DATA + ["test/deephaven/flat.mjs"],
+    entry_point = "test/deephaven/flat.mjs",
+    env = _DEEPHAVEN_DEMO_ENV,
+    wasm = True,
+)
+
+# A MEASUREMENT, by hand (//gates:heavy_dispatch): the same page, its tick's budget judged.
+browser_test(
+    name = "deephaven_flat_measure",
+    size = "medium",
+    tags = ["manual"],
+    data = _DEEPHAVEN_DEMO_DATA + ["test/deephaven/flat.mjs"],
+    entry_point = "test/deephaven/flat.mjs",
+    env = _DEEPHAVEN_DEMO_ENV | {"TICK_BUDGET": "judged"},
+    wasm = True,
+)
+
+# A DATACUBE PAGE OF SEVERAL GRIDS AND CHARTS, TICKING (docs/DEEPHAVEN_PLAN_2026_10_22.md V2, V3, DH27): DataCube's own
+# page over the same big world -- the book flat, the desks and the sectors pivoted, a chart on each pivoted grid, every
+# grid its own reader over one engine. Checks one base for the three grids (the session's counts: phase 5's second
+# unit), the pivots' columns, and every grid and chart drawn again at each tick with nothing sent, each within its
+# budget. Manual: every pull request runs it in the `deephaven` lane (//gates:deephaven), in a job of its own with the
+# cube's (tools/ci/shards.py WHOLE_LANE_PARTS) -- by hand until its base checks passed (2026-12-19, phase 5 of
+# docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its third unit). Measured alone (Bazel's "exclusive", as
+# _TIMED_BROWSER_TESTS are): its ticks' budgets measure the page, not a runner it shares.
+browser_test(
+    name = "deephaven_board_test",
+    size = "medium",
+    tags = [
+        "exclusive",
+        "manual",
+    ],
+    data = _DEEPHAVEN_DEMO_DATA + ["test/deephaven/board.mjs"],
+    entry_point = "test/deephaven/board.mjs",
+    env = _DEEPHAVEN_DEMO_ENV,
+    wasm = True,
+)
+
+# THE SINGLE-USER WALK-THROUGH (docs/DEEPHAVEN_PLAN_2026_10_22.md A1): both pages driven as a person drives them
+# (clicks, keys, the page's menu, a server restart), each step timed and screenshotted, every error collected.
+# Manual: `bazel test //datacube:deephaven_walkthrough --test_output=streamed` (//gates:heavy_dispatch).
+browser_test(
+    name = "deephaven_walkthrough",
+    size = "large",
+    tags = ["manual"],
+    data = _DEEPHAVEN_DEMO_DATA + ["test/deephaven/walkthrough.mjs"],
+    entry_point = "test/deephaven/walkthrough.mjs",
+    env = _DEEPHAVEN_DEMO_ENV,
+    wasm = True,
+)
+
+# THE PAGES RECORDED TICKING (a hand tool, manual): the cube page and the page of grids, eight seconds each, as
+# screencast frames and their times under the outputs, for ffmpeg (test/deephaven/record.mjs says how).
+browser_test(
+    name = "deephaven_record",
+    size = "large",
+    tags = ["manual"],
+    data = _DEEPHAVEN_DEMO_DATA + ["test/deephaven/record.mjs"],
+    entry_point = "test/deephaven/record.mjs",
+    env = _DEEPHAVEN_DEMO_ENV,
+    wasm = True,
+)
+
+# THE FIRST-ROWS BENCHMARK (bench/deephaven/README.md, 2026-10-23): a result the grid has not shown before, read whole
+# by Arrow Flight's DoGet (how DeephavenEngine.execute reads it) or published and subscribed by Deephaven's JS library
+# (how DeephavenEngine.follow reads it after) -- which reaches the page first, over the cube's source on the desk's
+# Deephaven at a 100 and a 20 ms cycle. Manual: `bazel test //datacube:deephaven_first_bench --test_output=streamed`.
+esbuild_bundle(
+    name = "deephaven_first_page",
+    testonly = True,
+    srcs = [
+        "bench/deephaven/first-page.ts",
+        "demo/deephaven/market/model.ts",
+        "demo/deephaven/positions.ts",
+        ":src",
+        "//engine-client:engine_client",
+    ],
+    outs = ["bench/deephaven/first.js"],
+    args = [
+        "bench/deephaven/first-page.ts",
+        "--bundle",
+        "--format=esm",
+        "--target=es2022",
+        "--log-level=warning",
+        "--outfile=bench/deephaven/first.js",
+    ],
+)
+
+browser_test(
+    name = "deephaven_first_bench",
+    size = "large",
+    tags = ["manual"],
+    data = _DEEPHAVEN_DEMO_DATA + [
+        "bench/deephaven/first-bench.mjs",
+        ":deephaven_first_page",
+    ],
+    entry_point = "bench/deephaven/first-bench.mjs",
+    env = _DEEPHAVEN_DEMO_ENV | {"FIRST_PAGE": "$(rlocationpath :deephaven_first_page)"},
+    wasm = True,
+)
+
+# THE NETWORK BENCHMARK (docs/DEEPHAVEN_PLAN_2026_10_22.md N1): the cube page over a link with a round trip of its own
+# (a delaying TCP proxy between the browser and the server): the page's start, each gesture and its requests, a tick.
+# Manual: `bazel test //datacube:deephaven_network_bench --test_output=streamed` (BENCH_RTTS: the round trips, ms).
+browser_test(
+    name = "deephaven_network_bench",
+    size = "large",
+    tags = ["manual"],
+    data = _DEEPHAVEN_DEMO_DATA + ["bench/deephaven/network-bench.mjs"],
+    entry_point = "bench/deephaven/network-bench.mjs",
+    env = _DEEPHAVEN_DEMO_ENV,
+    wasm = True,
+)
+
+# A LONG SESSION'S COST ON THE SERVER (docs/DEEPHAVEN_PLAN_2026_10_22.md A1): the big world, the server's CPU and the
+# page's ticks on the first view, after many distinct views (the session's kept tables), and on a fresh page.
+# Manual: `bazel test //datacube:deephaven_session_bench --test_output=streamed`.
+browser_test(
+    name = "deephaven_session_bench",
+    size = "large",
+    tags = ["manual"],
+    data = _DEEPHAVEN_DEMO_DATA + ["bench/deephaven/session-bench.mjs"],
+    entry_point = "bench/deephaven/session-bench.mjs",
+    env = _DEEPHAVEN_DEMO_ENV,
+    wasm = True,
 )
 
 # `bazel run //datacube:install_browser [-- --with-deps]`: Playwright's own Chromium, at the version the lock file

@@ -301,6 +301,12 @@ class PlannedSqlTest {
             // (2026-12-18, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the market demo; on claude/deephaven-3-browser since 2026-11-14, measured):
             // stage A's measurement's own released model files
             Map.entry("datacube/demo/market-sim/measure/measure.ts", List.of("fetch(f")),
+            // 2026-12-19 (phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its third unit; the Deephaven line pinned
+            // its cube's and board's reads of their config on 2026-11-14): the Deephaven test benches' one module that
+            // reads their site -- the page's config.json (the test server's address and key) and the desk's model files
+            // -- the site's own assets, no SQL. page-config.ts's pageConfig does not fit: it reads the DataCube pages'
+            // deployment keys alone, none of them a Deephaven server
+            Map.entry("datacube/demo/deephaven/positions.ts", List.of("fetch('config.json'", "fetch(file")),
             Map.entry("datacube/src/headless/calls.ts", List.of("fetch(method: string")),
             Map.entry("datacube/src/headless/host-tables.ts", List.of("fetch('/warehouse.json'")),
             Map.entry("datacube/src/headless/host.ts", List.of("fetch(init?.method ?? 'GET'")),

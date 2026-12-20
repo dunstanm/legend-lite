@@ -146,6 +146,62 @@ final class Text {
         return out.toString();
     }
 
+    /** String.join over a list and a sequence's range appended to a builder, from the corpus: a join of none, one and
+     *  several, a null among them, the delimiters lite writes; a string's, a builder's and another sequence's range
+     *  appended (2026-12-20: both copy their characters at once in the module). */
+    static String stringJoin() {
+        Out out = new Out();
+        Rng r = new Rng(29);
+        String[] delimiters = {"", ",", ", ", "\n", "\n\n", "::", "\ud83d\ude00"};
+        for (int round = 0; round < 400; round++) {
+            List<CharSequence> parts = new ArrayList<>();
+            for (int n = r.below(6); n > 0; n--) {
+                int k = r.below(10);
+                String s = CORPUS[r.below(CORPUS.length)];
+                parts.add(k == 0 ? null : k == 1 ? new StringBuilder(s) : s);
+            }
+            String delimiter = delimiters[r.below(delimiters.length)];
+            String joined = String.join(delimiter, parts);
+            out.add("join " + round, joined.length() + " " + joined);
+        }
+        for (int round = 0; round < 400; round++) {
+            StringBuilder b = new StringBuilder(r.below(4));
+            for (int step = 0; step < 6; step++) {
+                String s = CORPUS[r.below(CORPUS.length)];
+                int start = r.below(s.length() + 1);
+                int end = start + r.below(s.length() - start + 1);
+                int k = r.below(3);
+                CharSequence from = k == 0 ? s : k == 1 ? new StringBuilder(s) : new Chars(s);
+                b.append(from, start, end);
+            }
+            out.add("append " + round, b.length() + " " + b);
+        }
+        return out.toString();
+    }
+
+    /** A character sequence that is neither a string nor a builder. */
+    private record Chars(String text) implements CharSequence {
+        @Override
+        public int length() {
+            return text.length();
+        }
+
+        @Override
+        public char charAt(int index) {
+            return text.charAt(index);
+        }
+
+        @Override
+        public CharSequence subSequence(int start, int end) {
+            return new Chars(text.substring(start, end));
+        }
+
+        @Override
+        public String toString() {
+            return text;
+        }
+    }
+
     /** {@code a.equals(b)} and {@code b.equals(a)}, appended as {@code T} or {@code F}, after computing neither hash
      *  ({@code computed} 0), {@code a}'s (1), {@code b}'s (2) or both (3); answers the hashes computed, combined. */
     private static int equalsBothWays(String a, String b, int computed, StringBuilder answers) {

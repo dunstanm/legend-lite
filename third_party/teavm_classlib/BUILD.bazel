@@ -2,13 +2,14 @@
 # eight of TeaVM 0.15.0's own classes (Apache 2.0: their headers kept, a notice of each change added; four number
 # conversions, the string builder's among them; TCollections and TAbstractMap with TeaVM's own later fixes of their
 # lookups ported; TList, whose copyOf no longer copies an immutable list, lite's own change; the string builder's
-# appends of a string, a character, an object and a boolean, lite's own change too; and TString, whose equals compares
-# in one loop over the two strings' characters, lite's own change) and one new one, ExactDecimal, written from the
+# appends of a string, a character, an object, a boolean and a sequence's range, lite's own change too; and TString,
+# whose equals compares in one loop over the two strings' characters and whose join copies each element once, lite's
+# own change) and one new one, ExactDecimal, written from the
 # Java SE specification and the published algorithms under the clean-room rule. teavm_wasm (//tools/teavm) puts this
 # jar ahead of TeaVM's own on the compiler's class path, so these classes are the ones every module compiles.
-# README.md says what changed and why; each class goes when a TeaVM release carries its fix, but for lite's own three
-# changes, TList's, the builder's appends and String's equals, which stay and are re-ported at a bump until TeaVM takes
-# them.
+# README.md says what changed and why; each class goes when a TeaVM release carries its fix, but for lite's own
+# changes, TList's, the builder's appends and String's equals and join, which stay and are re-ported at a bump until
+# TeaVM takes them.
 
 load("//tools/guards:defs.bzl", "guards_package")
 load("//tools/java:defs.bzl", "legend_java_library")

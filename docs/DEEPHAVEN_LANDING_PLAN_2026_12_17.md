@@ -345,3 +345,60 @@ The list of `AGENTS.md` ("Escalate to the user, unmerged") and, for this plan:
 - a test's answer that would move, or a new difference from legend-engine, with its register row;
 - a feature this plan would drop or change;
 - the follow-ups of §5 and §5a.
+
+## Close-out (2026-12-20)
+
+What landed on `main`, by phase (each a pull request, merged through the gates):
+
+- **Phase 1** (the lakehouse and the market demo): #337 ema, #338 two sibling hops, #339 connections, #340 the element
+  builder, #341 the lakehouse and the tab's machinery, #342 the compiler's heap, #343 the stress corpus, #345 the
+  market demo, #352 and #361 lite's names yield.
+- **Phase 2** (the real wire): #344 the dialect, #346 lite's own reader, #347 the statement request, #348 the
+  browser's session, #349 the real-server lanes on every PR; follow-ups #366 to #369.
+- **Phase 3**: #350 the engine and the live reader, #354 DataCube on Deephaven.
+- **Phase 4** (loading data): #356 the plan, #357 the Kafka door, #358 the loader, #359 the trading desk; follow-ups
+  #374, #375.
+- **Phase 5**: #360 the design, #379 a grid's base a `let` and the tab, #381 the enriched market world, #383 the risk
+  demo lanes and benches; #378 fixed what the inventory found missing.
+- **Live reader**: #387 and #389, the right row count after a reopen.
+- **Data products**: #355, the querying design and the answers of 2026-12-18.
+
+The user's rulings of 2026-12-19 and 2026-12-20:
+
+- Landing unit 3: "Yes, get it done".
+- The market enrichment: "Yes on 381".
+- Dropping DuckDB shared subtrees: "Yes".
+- The grid timing budgets: "Yes keep 12ms/50ms".
+- The board's limit on CI, 75 ms, where 50 ms stays its target and a reading past it says so in the test's log (#401,
+  2026-12-20): "for board, does 75ms do the trick? If not 100ms is okay".
+- Keeping Deephaven's deprecated setViewport once per table (Deephaven 43.3 has the same race): "Ok".
+
+**2026-12-20, the close-out's last day:**
+
+- **Landed:**
+  - #390, the old branch's records and the start page;
+  - #391, a class sort reversed;
+  - #392's follow-ups, reverted and re-landed as #395;
+  - #401, the Deephaven checks made reliable on slow CI machines;
+  - #351, the nightly benchmark's memory test;
+  - #402, the review items of #401 and #351, and the session test from 24 s to 4 s;
+  - #406, this section and the live-client page.
+- **§5's follow-up is answered** in `docs/records/deephaven-live-client-2026-12-20.md`. A page keeps loading
+  Deephaven's JS from the user's own server. A live JS client of lite's own starts with a proof, if it is ever needed.
+- **Parked, unmerged.** None of these is Deephaven's. The user, 2026-12-20: "they have absolutely nothing to do why
+  closing DeepHaven or with CI", and "we've already put way too much energy into this".
+  - #362, lists of totals in a reduce body. Its last review failed on two findings: a generated file out of date,
+    fixed at a28d407f03 (CI green, not yet reviewed), and what it told the user. Its findings are on the PR.
+  - #393, a positional cut before a to-many projection, with the older #214. Its last review failed. Its findings are
+    on the PR.
+  - The rule for functions with no package: approved 2026-12-19, not built.
+- **Closed:** #204, the old Deephaven line's CI check, and #209, the six-slice design.
+
+**Still open:**
+- Phase 6, on hold: the design #396 and the `#P` core #397. It takes up querying data products
+  (`docs/designs/2026-12-18-querying-data-products.md`; the user, 2026-12-20: "#i, #p, matview, all the lakehouse
+  bits we have not implemented"), materialized views and `#I{...}#`.
+- Snapshot history (§5a).
+- A live JS client of lite's own, starting with a proof, if it is ever needed
+  (`docs/records/deephaven-live-client-2026-12-20.md`).
+- The grids' tick budgets, 12 ms and 50 ms: the nightly's readings are read as they come in.

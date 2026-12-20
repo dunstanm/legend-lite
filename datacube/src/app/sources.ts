@@ -52,7 +52,7 @@ import type { GridMaker } from '../page/page-app.ts';
 import type { PageModelRef } from '../page-model.ts';
 import type { ModelOptions } from '../planner.ts';
 import { inferFormat, type S3Credentials } from '../remote.ts';
-import { localHost, type PlanAndRun, type QueryRunner } from '../runner.ts';
+import { letBased, localHost, type PlanAndRun, type QueryRunner } from '../runner.ts';
 import { SAMPLES, sampleById, sampleFileName, type Sample } from '../samples.ts';
 import { sameValue, type CubeSnapshot } from '../snapshot.ts';
 import { sourceColumns } from '../source-columns.ts';
@@ -1294,7 +1294,10 @@ export function pageSources(d: SourcesOf): PageSources {
       // Both branches take the grid's own road, a door that plans, then runs typed by the plan (runner.ts planAndRun) --
       // the runner's branch did before C5-T, the other ran its statement untyped until then (C5-T, 2026-11-15; the
       // audit's nit): so a class's probe refuses only what its grid's first query would, at open, by the class's name.
-      const first = lambda([], from(source).limit(1).node);
+      // Its base a `let`, as its grid's queries write theirs (runner.ts `letBased`): on Deephaven the class's rows made
+      // once on the server, read by the probe and then by the grid's first view (a page's filter on the class aside,
+      // which rewrites the grid's base and not the probe's); elsewhere spliced, the same query
+      const first = letBased(lambda([], from(source).limit(1).node), from(source).node);
       try {
         if (rows.runner) await rows.runner.host.planAndRun(first, 0);
         else await localHost(rows.planner, rows.engine).planAndRun(first, 0);

@@ -9,10 +9,11 @@
 // On `main` from the landing's phase 3, unit 1, as the Deephaven line has it but for two things: the
 // library the seeding uses is loaded by its door (doors/deephaven-api.ts: the one place lite loads it), where the line
 // loaded it here a second time; and three checks at the end drive the engine a page is handed (deephaven-engine.ts,
-// through doors/deephaven.ts), whose real-server proof on the line was the risk demo's pages, which land later.
+// through doors/deephaven.ts), whose real-server proof on the line was the risk demo's pages: on `main` they are the
+// market demo's since phase 5's third unit (demo/deephaven/cube.ts, board.ts), and the risk demo itself does not land.
 // Since phase 3's unit 2, the same day, one more, written new: a grid on a Deephaven runtime as DataCube routes it
 // (src/runtime-engines.ts, src/deephaven-grids.ts) -- on the line every real-server test of that code starts the
-// risk demo or the desk's loader, which are the landing's phase 4.
+// risk demo or the desk's loader, the loader the landing's phase 4.
 
 import { DeephavenSession, type DeephavenServer } from '../../../engine-client/src/deephaven.ts';
 import type { DeephavenCounts } from '../../../engine-client/src/deephaven-engine.ts';
@@ -785,7 +786,7 @@ try {
     const lite = new LitePlanner({ model, runtime: 'risk::RT', assetBaseUrl: './', cache: false });
     const engines = new RuntimeEngines({
       module: lite, vault: { 'deephaven.psk': config.psk }, served: new Map(),
-      deephaven: () => import('../../src/deephaven-grids.ts'), baseOf: sourceWithDerived,
+      deephaven: () => import('../../src/deephaven-grids.ts'),
     });
     const routed = (await engines.read(await lite.modelElements(model)))(model, 'risk::RT');
     // the grids' code hangs its harness's counts beside this page's verdict (deephaven-grids.ts, for the app's harness)
@@ -851,7 +852,7 @@ try {
   const routing = async (lite: LitePlanner): Promise<{ rows: GridRows; counts: () => Promise<GridCounts> }> => {
     const engines = new RuntimeEngines({
       module: lite, vault: { 'deephaven.psk': config.psk }, served: new Map(),
-      deephaven: () => import('../../src/deephaven-grids.ts'), baseOf: sourceWithDerived,
+      deephaven: () => import('../../src/deephaven-grids.ts'),
     });
     const rows = (await engines.read(await lite.modelElements(model)))(model, 'risk::RT');
     if (rows?.runner === undefined || rows.live === undefined) throw new Error('the runtime was not routed to its server');
@@ -934,10 +935,13 @@ try {
     const [hidden, drawn] = [rows.live!(), rows.live!()];
     const apps: CubeApp[] = [];
     try {
-      // the grid not shown: the book alone, a base of its own, made ahead as the app's page asks (LiveGrid.warm)
+      // the grid not shown: the book alone, a base of its own, made ahead as the app's page asks (LiveGrid.warm: its
+      // base as its grid sends it, app/datacube-app.ts)
       const later = { ...book, rows: ['region'], epoch: 1 };
       if (hidden.warm === undefined) return 'a grid on Deephaven warms nothing';
-      hidden.warm(later);
+      const opened = cubeOn(hidden, later);
+      apps.push(opened);
+      hidden.warm(() => opened.toWarm(later));
       // the grid shown: the book with a calculated column, drawn
       const shown = cubeOn(drawn, { ...book, derived: [await calculated(lite, 'tenx', 'x|$x.id * 10')], rows: ['desk'], epoch: 1 });
       apps.push(shown);
@@ -948,8 +952,6 @@ try {
       }
       const warmed = await counts();
       // its sheet shown: its first view reads the base made ahead
-      const opened = cubeOn(hidden, later);
-      apps.push(opened);
       await opened.open();
       const after = await counts();
       return warmed.bases === 2 && after.bases === 2 && after.made > warmed.made && after.reads === after.made - after.bases
@@ -985,6 +987,42 @@ try {
     } finally {
       app.dispose();
       grid.rows.close();
+      lite.dispose();
+    }
+  });
+  // WARMING THROUGH THE PAGE'S LENS (the phase 5 audits' follow-up, 2026-12-20): a page-filtered class grid not shown
+  // yet has its base made ahead as its queries send it -- the filtered base, the page's filter set after the grid was
+  // made, as the app's page sets it (page-app.ts `#maker`) -- so its first view makes no base of its own
+  await check('a page-filtered class grid not shown yet has its filtered base made ahead, and its first view makes none', async () => {
+    const lite = new LitePlanner({ model, runtime: 'risk::RT', assetBaseUrl: './', cache: false });
+    const { rows, counts } = await routing(lite);
+    const where = (await lite.parse("x|$x.region == 'EMEA'")).body[0]!;
+    const [hidden, drawn] = [rows.live!(), rows.live!()];
+    const apps: CubeApp[] = [];
+    try {
+      const later = { ...await sourceOf(lite, CLASS), rows: ['desk'], epoch: 1 };
+      if (hidden.warm === undefined) return 'a grid on Deephaven warms nothing';
+      const opened = cubeOn(hidden, later);
+      apps.push(opened);
+      hidden.warm(() => opened.toWarm(later));
+      await opened.setLens((query) => filteredByClass(query, 'risk::Trade', where), false);
+      // the grid shown: the trades, a base of their own, drawn
+      const shown = cubeOn(drawn, { ...await sourceOf(lite, T), rows: ['region'], epoch: 1 });
+      apps.push(shown);
+      await shown.open();
+      for (const until = Date.now() + 20_000; (await counts()).bases < 2;) {
+        if (Date.now() > until) return `the hidden grid's base not made in 20 s: ${JSON.stringify(await counts())}`;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      const warmed = await counts();
+      await opened.open();
+      const after = await counts();
+      return warmed.bases === 2 && after.bases === 2 && after.made > warmed.made && after.reads === after.made - after.bases
+        && after.remade === 0 ? null : `warmed ${JSON.stringify(warmed)}, then ${JSON.stringify(after)}`;
+    } finally {
+      for (const app of apps) app.dispose();
+      hidden.rows.close();
+      drawn.rows.close();
       lite.dispose();
     }
   });

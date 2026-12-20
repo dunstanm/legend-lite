@@ -693,6 +693,9 @@ export class DeephavenReader implements QueryEngine {
           this.changed();
         }
       }, (error) => {
+        // a window let go hears no more, as a shared following does not: a failure after its stop (a wait the library
+        // ends with the table) is no tab's to read
+        if (f.stopped) return;
         const waiting = w.waiting.splice(0);
         for (const r of waiting) r.reject(error);
         // a tick's update the library could not place: said, never a window that stopped moving unsaid

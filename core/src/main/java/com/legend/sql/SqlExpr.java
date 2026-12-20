@@ -1776,7 +1776,7 @@ public sealed interface SqlExpr
         }
     }
 
-    /** A lambda for DuckDB list functions: {@code x -> body} / {@code (a, x) -> body}. */
+    /** A lambda for DuckDB list functions: {@code lambda x: body} / {@code lambda a, x: body}. */
     record Lambda(List<String> params, SqlExpr body,
             TypeFact type) implements SqlExpr {
         /** M1 leaf default — parameter typing is M2 (a lambda is not a
