@@ -127,14 +127,15 @@ the path has run out of memory in cannot be relied on to go on.
 
 **The fix** (`SeamBenchmark.Apart`, test code only): H2's path 5 runs in a JVM of its own, which no error of it
 outlives. The test's JVM starts it from its own Java, class path and maximum heap (its `-Xmx`, read, never written down:
-256 MB in the small-heap run, 2 GB in the other) and its clock, locale, encoding, temporary folder and the two of the
-benchmark's switches its measuring reads (`seam.heap`, `seam.jfr`; `seam.crc` and `seam.sample` are not passed, and
-touch no path 5). While it runs, the target holds two heaps of that size where Bazel's scheduler counts one (its
-`memory_mb`, `tools/junit/defs.bzl`): 512 MB in the small-heap run, 4 GB in the other; each target says so beside its
-`memory_mb`. The child opens its database from the URL the H2 test hands in, sets it up with that test's statements
-(lazy execution where the test's connection has it, the same `bench` of the same rows), measures the path as the harness
-does in a test's JVM (`SeamBenchmark.measure`), prints its line and ends at once, closing nothing. The test's JVM prints
-that line as path 5's. Where an `OutOfMemoryError` ends the child's measuring before its line is out (one after the
+256 MB in the small-heap run, 2 GB in the other) and its clock, locale, encoding, temporary folder and two of the
+benchmark's switches: `seam.jfr`, which the measuring reads, and `seam.heap`, which only the test's JVM reads (passed,
+it changes nothing; `seam.crc` and `seam.sample` are not passed, and touch no path 5). While it runs, the target holds
+two heaps of that size where Bazel's scheduler counts one (its `memory_mb`, `tools/junit/defs.bzl`): 512 MB in the
+small-heap run, 4 GB in the other; each target says so beside its `memory_mb`. The child opens its database from the URL
+the H2 test hands in, sets it up with that test's statements (lazy execution where the test's connection has it, the
+same `bench` of the same rows), measures the path as the harness does in a test's JVM (`SeamBenchmark.measure`), prints
+its line and ends at once, closing nothing. The test's JVM prints that line as path 5's. Where an `OutOfMemoryError`
+ends the child's measuring before its line is out (one in `measure`'s preamble, before the path runs, or one after the
 path's own, which `measure` catches and prints), the child ends with its own exit code (99), and the test's JVM records
 path 5's outcome as `OutOfMemoryError`, its time and peak `-` (the child could not print them). Anything else fails the
 test by name: a child that does not start, outlasts ten minutes, ends any other way, or prints anything but its one
