@@ -396,7 +396,11 @@ final class TdsDesugars {
             overArgs.add(new PureCollection(sortKeys));
         }
         if (overArgs.isEmpty()) {
-            return null;
+            // neither a partition nor a sort (upstream's olapGroupBy(tds, operation, name)): the whole TDS is the
+            // window, upstream's string-list over with nothing in it
+            for (int k = 0; k < 3; k++) {
+                overArgs.add(new PureCollection(List.of()));
+            }
         }
         Variable p = new Variable("_olp");
         Variable w = new Variable("_olw");
@@ -418,14 +422,21 @@ final class TdsDesugars {
                     ? inner
                     : op instanceof LambdaFunction direct ? direct : null;
             String rankFn = rankLam == null ? null : legacyRankName(rankLam);
-            if (rankFn == null) {
+            if (rankFn != null) {
+                List<ValueSpecification> rankArgs = rankFn.equals("rowNumber")
+                        ? List.of(p, r) : List.of(p, w, r);
+                col = new ColSpec(outName.value(),
+                        new LambdaFunction(List.of(p, w, r), List.of(
+                                Calls.platform(rankFn, rankArgs))), null);
+            } else if (rankLam != null && legacyRowCount(rankLam)) {
+                // y|$y->count() (bare, or in func(...)): the window's rows counted, as upstream's SQL counts them
+                // (a TdsOlapRank, typed Integer), each row mapped to a value no null is
+                col = new ColSpec(outName.value(),
+                        new LambdaFunction(List.of(p, w, r), List.of(new com.legend.protocol.spec.CInteger(1L))),
+                        rankLam);
+            } else {
                 return null;
             }
-            List<ValueSpecification> rankArgs = rankFn.equals("rowNumber")
-                    ? List.of(p, r) : List.of(p, w, r);
-            col = new ColSpec(outName.value(),
-                    new LambdaFunction(List.of(p, w, r), List.of(
-                            Calls.platform(rankFn, rankArgs))), null);
         }
         return Calls.platform("extend", List.of(ps.get(0),
                 Calls.platform("over", overArgs), col));
@@ -444,6 +455,17 @@ final class TdsDesugars {
         return fqn.substring(fqn.lastIndexOf("::") + 2);
     }
 
+    /** Whether {@code lam} is {@code y|$y->count()}: the rows its window holds, counted. */
+    private static boolean legacyRowCount(LambdaFunction lam) {
+        return lam.parameters().size() == 1 && lam.body().size() == 1
+                && lam.body().get(0) instanceof AppliedFunction call
+                && call.parameters().size() == 1
+                && call.parameters().get(0) instanceof Variable v
+                && v.name().equals(lam.parameters().get(0).name())
+                && com.legend.compiler.ResolvedNames.names(call,
+                        com.legend.compiler.element.type.PlatformTypes.COUNT);
+    }
+
     /** The modern window-function name behind a legacy rank lambda
      * ({@code x|$x->rank()}); null for anything unrecognized. */
     private static @com.legend.base.Nullable String legacyRankName(LambdaFunction lam) {
@@ -456,14 +478,20 @@ final class TdsDesugars {
         }
         // the legacy olap rank (upstream math::olap, a TDS-era spelling the
         // resolver has no catalog row for) maps to the modern window function
-        // of the same name; averageRank has none (null — loud downstream)
-        if (com.legend.builtin.TdsLegacy.OLAP_RANK.matches(call)) {
+        // of the same name; averageRank has none (null — loud downstream). A
+        // model's function resolves the bare name to the modern namesake (the one
+        // the catalog declares), which takes three arguments: over the lambda's one
+        // row argument here, it can only be the olap rank
+        if (com.legend.builtin.TdsLegacy.OLAP_RANK.matches(call)
+                || com.legend.compiler.ResolvedNames.names(call, com.legend.compiler.element.type.PlatformTypes.RANK)) {
             return modernName(com.legend.compiler.element.type.PlatformTypes.RANK);
         }
-        if (com.legend.builtin.TdsLegacy.OLAP_DENSE_RANK.matches(call)) {
+        if (com.legend.builtin.TdsLegacy.OLAP_DENSE_RANK.matches(call) || com.legend.compiler.ResolvedNames.names(call,
+                com.legend.compiler.element.type.PlatformTypes.DENSE_RANK)) {
             return modernName(com.legend.compiler.element.type.PlatformTypes.DENSE_RANK);
         }
-        if (com.legend.builtin.TdsLegacy.OLAP_ROW_NUMBER.matches(call)) {
+        if (com.legend.builtin.TdsLegacy.OLAP_ROW_NUMBER.matches(call) || com.legend.compiler.ResolvedNames.names(call,
+                com.legend.compiler.element.type.PlatformTypes.ROW_NUMBER)) {
             return modernName(com.legend.compiler.element.type.PlatformTypes.ROW_NUMBER);
         }
         return null;
@@ -574,18 +602,22 @@ final class TdsDesugars {
 
     /** {@code projectWithColumnSubset} as plain {@code project} over the
      * subset-named columns (subset-list order, engine parity); null when the
-     * shape is not the static legacy spelling — the generic path stays loud. */
+     * shape is not the static legacy spelling — the generic path stays loud.
+     * Upstream's two signatures (tds.pure): {@code (set, columnSpecifications[*], columnList[*])} and
+     * {@code (set, functions[*], ids[*], columnList[*])}, a single column spec, function or id written bare. A subset
+     * name the projection has not is upstream's assertion when the query runs: such a call is the whole projection
+     * restricted to the subset, so the projection's own errors are found first and the subset's is a legacy TDS's
+     * column ({@link com.legend.error.CompileKind#LEGACY_TDS_COLUMN}, raised at run). */
     private static @com.legend.base.Nullable AppliedFunction projectWithColumnSubsetDesugar(AppliedFunction af) {
         List<ValueSpecification> ps = af.parameters();
         java.util.LinkedHashMap<String, LambdaFunction> byName = new java.util.LinkedHashMap<>();
         List<String> subset;
-        if (ps.size() == 3 && ps.get(1) instanceof PureCollection cols
-                && ps.get(2) instanceof PureCollection subs) {
+        if (ps.size() == 3 && ps.get(2) instanceof PureCollection subs) {
             subset = literalStrings(subs);
             if (subset == null) {
                 return null;
             }
-            for (ValueSpecification v : cols.values()) {
+            for (ValueSpecification v : listed(ps.get(1)).values()) {
                 if (v instanceof AppliedFunction cf && com.legend.builtin.TdsLegacy.COL.matches(cf)
                         && cf.parameters().size() == 2
                         && cf.parameters().get(0) instanceof LambdaFunction fn
@@ -597,11 +629,10 @@ final class TdsDesugars {
                     return null;
                 }
             }
-        } else if (ps.size() == 4 && ps.get(1) instanceof PureCollection lams
-                && ps.get(2) instanceof PureCollection allNames
-                && ps.get(3) instanceof PureCollection subs) {
+        } else if (ps.size() == 4 && ps.get(3) instanceof PureCollection subs) {
+            PureCollection lams = listed(ps.get(1));
             subset = literalStrings(subs);
-            List<String> names = literalStrings(allNames);
+            List<String> names = literalStrings(listed(ps.get(2)));
             if (subset == null || names == null
                     || names.size() != lams.values().size()
                     || !lams.values().stream().allMatch(v -> v instanceof LambdaFunction)) {
@@ -613,18 +644,30 @@ final class TdsDesugars {
         } else {
             return null;
         }
+        if (!byName.keySet().containsAll(subset)) {
+            List<ValueSpecification> allNames = new ArrayList<>(byName.size());
+            byName.keySet().forEach(n -> allNames.add(new CString(n)));
+            List<ValueSpecification> subsetNames = new ArrayList<>(subset.size());
+            subset.forEach(n -> subsetNames.add(new CString(n)));
+            return Calls.exact(com.legend.builtin.TdsLegacy.RESTRICT.fqn(), List.of(
+                    Calls.platform("project", List.of(ps.get(0),
+                            new PureCollection(new ArrayList<>(byName.values())), new PureCollection(allNames))),
+                    new PureCollection(subsetNames)));
+        }
         List<ValueSpecification> outLams = new ArrayList<>(subset.size());
         List<ValueSpecification> outNames = new ArrayList<>(subset.size());
         for (String s : subset) {
-            LambdaFunction fn = byName.get(s);
-            if (fn == null) {
-                return null;
-            }
-            outLams.add(fn);
+            outLams.add(byName.get(s));
             outNames.add(new CString(s));
         }
         return Calls.platform("project", List.of(ps.get(0),
                 new PureCollection(outLams), new PureCollection(outNames)));
+    }
+
+    /** {@code v} as a list: a collection as written, a single value (upstream's {@code [*]} parameter written bare)
+     *  as a list of it. */
+    private static PureCollection listed(ValueSpecification v) {
+        return v instanceof PureCollection c ? c : new PureCollection(List.of(v));
     }
 
     private static @com.legend.base.Nullable List<String> literalStrings(PureCollection c) {

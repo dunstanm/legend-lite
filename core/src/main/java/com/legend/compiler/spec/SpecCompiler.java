@@ -666,8 +666,14 @@ public final class SpecCompiler {
     /** Whether {@code e} is an error upstream raises when the expression runs, not when the program compiles
      *  ({@link com.legend.error.CompileKind#atRun}), read off its record's code whatever frames it passed through. */
     private static boolean raisedAtRun(RuntimeException e) {
-        return e instanceof com.legend.error.LegendError le && le.record() != null
-                && le.record().code() instanceof com.legend.error.CompileKind k && k.atRun();
+        // the first error of the chain that states a record decides: the kernel's "in call to ..., argument n"
+        // re-raises a refusal with no record of its own and the refusal as its cause
+        for (Throwable c = e; c != null; c = c.getCause()) {
+            if (c instanceof com.legend.error.LegendError le && le.record() != null) {
+                return le.record().code() instanceof com.legend.error.CompileKind k && k.atRun();
+            }
+        }
+        return false;
     }
 
     /** Note {@code tf}'s mapping, where the typer refused a function a mapping's expansion wrote. */

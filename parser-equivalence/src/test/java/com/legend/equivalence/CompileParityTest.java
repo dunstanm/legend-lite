@@ -120,7 +120,10 @@ final class CompileParityTest {
     // (TestMilestonedPropertyUsageInFunctionExpresions, 12 models)
     // 47 -> 45 (2026-12-20, the user: "Yes update project to do what they do in upstream editions"): a legacy project's
     // functions and names zip on the upstream editions (testProjectInferenceWithClass, and a milestoning test's project)
-    private static final int TURNED_AWAY = 45;
+    // 45 -> 35 (2026-12-20): upstream's olapGroupBy forms (a window of the whole TDS, a row count as the operation, a
+    // rank a model's function resolves to its modern namesake; testOlapGroupByTDS 9), and projectWithColumnSubset's
+    // bare forms with its subset's check raised at run (testProjectWithSubsetColInferenceWithClass 1)
+    private static final int TURNED_AWAY = 35;
 
     /** Models lite answers with a 5xx or a throw. Down-only. */
     // 5 -> 3 (2026-12-19): an association of another number of properties than two is a compile error in

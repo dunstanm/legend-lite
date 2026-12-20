@@ -146,4 +146,97 @@ class LegacyTdsByEditionTest {
             }
         }
     }
+
+    /** A store, a mapping and a runtime for legacy TDS queries that plan. */
+    private static final String STORE = """
+            ###Pure
+            Class t::P { name: String[1]; age: Integer[1]; }
+            ###Relational
+            Database t::DB ( Table P (NAME VARCHAR(20), AGE INTEGER) )
+            ###Mapping
+            Mapping t::M ( t::P: Relational { ~mainTable [t::DB]P name: [t::DB]P.NAME, age: [t::DB]P.AGE } )
+            ###Connection
+            RelationalDatabaseConnection t::Conn { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+            ###Runtime
+            Runtime t::RT { mappings: [t::M]; connections: [ t::DB: [ c0: t::Conn ] ]; }
+            """;
+
+    private static final String TDS = "t::P.all()->project([p|$p.name, p|$p.age], ['name', 'age'])";
+
+    /** Upstream's olapGroupBy forms lite had no rewrite for (legend-engine's testOlapGroupByTDS): a window of the
+     *  whole TDS, and a row count as the operation, bare or in func(...). */
+    private static final List<String> OLAP_FORMS = List.of(
+            "->olapGroupBy(y|$y->count(), 'c')",
+            "->olapGroupBy(func(y|$y->count()), 'c')",
+            "->olapGroupBy(func('age', y|$y->min()), 'c')",
+            "->olapGroupBy(asc('age'), y|$y->count(), 'c')",
+            "->olapGroupBy(['name'], desc('age'), y|$y->count(), 'c')",
+            "->olapGroupBy(['name'], desc('age'), func(y|$y->count()), 'c')",
+            "->olapGroupBy(['name'], y|$y->rank(), 'c')",
+            "->olapGroupBy(desc('age'), func(y|$y->denseRank()), 'c')");
+
+    @Test
+    @DisplayName("upstream's olapGroupBy forms compile on every edition and plan a window")
+    void olapGroupByForms() {
+        StringBuilder functions = new StringBuilder();
+        for (int k = 0; k < OLAP_FORMS.size(); k++) {
+            functions.append("function t::o").append(k).append("(): meta::pure::tds::TabularDataSet[1] { ")
+                    .append(TDS).append(OLAP_FORMS.get(k)).append(" }\n");
+        }
+        String model = STORE + "###Pure\n" + functions;
+        for (Edition edition : List.of(Edition.LITE, Edition.ENGINE, Edition.PURE)) {
+            assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, edition), edition.toString());
+        }
+        ModelContext ctx = com.legend.Compiler.compileModel(STORE);
+        String whole = com.legend.Compiler.query(ctx, "|" + TDS + OLAP_FORMS.get(0) + "->from(t::M, t::RT)")
+                .plan("t::RT").sql().toLowerCase(java.util.Locale.ROOT).replaceAll("\\s+", " ");
+        assertTrue(whole.contains("count(") && whole.contains("over ()"), whole);
+        String partitioned = com.legend.Compiler.query(ctx, "|" + TDS + OLAP_FORMS.get(5) + "->from(t::M, t::RT)")
+                .plan("t::RT").sql().toLowerCase(java.util.Locale.ROOT).replaceAll("\\s+", " ");
+        assertTrue(partitioned.contains("count(") && partitioned.contains("partition by")
+                && partitioned.contains("order by"), partitioned);
+    }
+
+    /** projectWithColumnSubset whose subset names a column the projection has not (legend-engine's
+     *  testProjectWithSubsetColInferenceWithClass), in upstream's four spellings. */
+    private static final String SUBSET = CLASS + """
+            function t::s1(): meta::pure::tds::TabularDataSet[1]
+            { t::A.all()->projectWithColumnSubset([col(a|$a.name, 'a')], ['a', 'b']) }
+            function t::s2(): meta::pure::tds::TabularDataSet[1]
+            { t::A.all()->projectWithColumnSubset(col(a|$a.name, 'a'), ['a', 'b']) }
+            function t::s3(): meta::pure::tds::TabularDataSet[1]
+            { t::A.all()->projectWithColumnSubset([a|$a.name], 'a', ['a', 'b']) }
+            function t::s4(): meta::pure::tds::TabularDataSet[1]
+            { t::A.all()->projectWithColumnSubset(a|$a.name, 'a', ['a', 'b']) }
+            function t::ok(): meta::pure::tds::TabularDataSet[1]
+            { t::A.all()->projectWithColumnSubset(a|$a.name, 'a', ['a']) }
+            """;
+
+    @Test
+    @DisplayName("a subset column the projection has not is refused at compile on lite's edition, at the first query "
+            + "on the upstreams' (legend-engine asserts it when the query runs); the projection's own errors first")
+    void aSubsetColumnTheProjectionHasNotIsRaisedAtRun() {
+        List<String> lite = MappingCheckedAsPureTest.compileRoute(SUBSET, Edition.LITE);
+        assertEquals(4, lite.size(), lite.toString());
+        assertTrue(lite.stream().allMatch(f -> f.contains("unknown column 'b'")), lite.toString());
+        for (Edition edition : UPSTREAMS) {
+            assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(SUBSET, edition), edition.toString());
+        }
+        ModelContext ctx = com.legend.Compiler.compileModel(SUBSET);
+        LegendCompileException refused = assertThrows(LegendCompileException.class,
+                () -> new SpecCompiler(ctx, Edition.ENGINE).compile(ctx.findFunction("t::s4").get(0)));
+        assertTrue(refused.record() != null && refused.record().code() == CompileKind.LEGACY_TDS_COLUMN,
+                refused.getMessage());
+        // a projected function reading a property its class has not: legend-engine's compile error, on every edition,
+        // found before the subset's (testProjectWithSubsetColInferenceWithClass's refused models)
+        String unknownProperty = CLASS + """
+                function t::u(): meta::pure::tds::TabularDataSet[1]
+                { t::A.all()->projectWithColumnSubset(a|$a.xname, 'a', ['a', 'b']) }
+                """;
+        for (Edition edition : List.of(Edition.LITE, Edition.ENGINE, Edition.PURE)) {
+            List<String> failures = MappingCheckedAsPureTest.compileRoute(unknownProperty, edition);
+            assertEquals(1, failures.size(), edition + ": " + failures);
+            assertTrue(failures.get(0).contains("xname"), edition + ": " + failures);
+        }
+    }
 }
