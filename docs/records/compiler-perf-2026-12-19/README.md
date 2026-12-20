@@ -207,6 +207,32 @@ table / Do we need to see how hard it would be to get rid of all strings". What 
   object and a boxed place each): `|1`, which asks no table, came out 1 to 2% slower in all three of its runs. The
   index now records only the functions it meets after a table's first question, and `|1` is flat.
 
+## Text in and out (2026-12-20, #399)
+
+- **What changed.** Lite's class library joins over a list as the JDK does (each element copied once into a result of
+  their exact length, where a builder of 16 characters grew by copying and took each element a character at a time),
+  and appends a character sequence's range by copying a string's or a builder's characters at once. The lexer reserves
+  a token for every 6 characters, not 3: model text runs 7 to 21 characters a token (the benchmark 9.4; 338,334 tokens
+  where 1,055,868 were reserved), code-dense text about 3 (the timeseries library 3.2); its line table is one pass.
+- **Measured** (`main` at `2be367d2` against the change; Chromium, two runs of 30 pairs, the time on `main` over the
+  change's): jsonToGrammar 1.122 and 1.139 (faster in 23 and 29 of 30 pairs, 205 to 185 ms); compile from text 1.058
+  and 1.038; the JSON routes flat (0.992 to 1.010). The lexer's part alone measured no time change in Chromium (the text
+  route 1.017 and 0.984); on the JVM, tokenizing the benchmark text allocates 20.0 MB on `main` and 13.6 MB after, the
+  text's whole parse into the model 62.4 and 57.8 MB.
+- **Measured and not taken, the same day:**
+  - the JSON read over a `char[]` copy of the request: the copy (`new char[]` and `getChars`) costs 14.0 ms in wasm and
+    a pass over it 18.0, against 35.0 for a pass with `charAt`: about 3 ms a pass, for 19 MB more garbage a request;
+  - the readers' keys matched by identity: the parser's string table seeded with the 551 literals the readers switch on
+    (keys and `_type`s), for at most the 1.9% of compile `String.equals` takes in wasm: a hand-kept list; and interning
+    the keys instead would grow a process-wide pool with each request's strings;
+  - name resolution's copies: it already gives back every unchanged element as itself (all 455 associations, 55
+    databases, 54 of 55 mappings, 51 enumerations); its 6.4 MB a request is the classes' and functions' bodies, whose
+    bare function names it qualifies (901 of 906 classes, all 44 functions);
+  - the platform's own functions' signatures typed once a process: under 1.7% of the JVM's compile is the function
+    compiler, the platform's share of it smaller still, for a cache of the process to register;
+  - compile errors without a Java stack (#329's): the benchmark model compiles clean, and no exception's cost shows in
+    its profiles (0.0%); it pays where bodies fail.
+
 ## The ranked list
 
 Each change is exact: the same answers, the same refusals. Sizes are the profiles' upper bounds unless measured.
@@ -215,7 +241,7 @@ Each change is exact: the same answers, the same refusals. Sizes are the profile
 |---|---|---|---|---|
 | 1 | Warm the engine module at load, in its worker, with one small request | `engine-client` (the host) | the user's word: a new mechanism | the first request 45 to 55% faster (measured) |
 | 2 | The JSON read's reader layer: the readers' per-object costs (a `Fields`, a list copied, a lambda), the string table seeded with the readers' keys so a switch matches by identity | `json/`, `core/.../protocol/` | this program | the layer is 33 ms of the read's 76 in wasm, 14 of 45 on the JVM; the scanner's own loops measured 2% (spike 3) |
-| 3 | jsonToGrammar's composers writing into one builder, not joins of joins (each character copied once per level today) | `core/.../protocol/*Composer` | this program | the copies and the builders' growth are 18% of the route in wasm; the class library's own fix measured 3% (spike 3) |
+| 3 | ~~jsonToGrammar's composers writing into one builder~~: done in the class library instead, `String.join` and a range's append copied once (above) | `third_party/teavm_classlib/` | this program | measured: jsonToGrammar 12 to 14% faster in Chromium |
 | 4 | ~~The platform's part of the function tables built once a process~~: done another way, a model's tables answered when asked (above) | `compiler/element/PureModelContext`, `platform/` | this program | measured: about 2% of compile and 2 to 4% of a lambda that calls a function, in Chromium |
 | 5 | The typer's own costs: ids spelled once, fewer copies and streams, the named hot spots | `core/.../compiler/spec/` (not `checkEveryBody`), `model/SignatureMangle` | this program | the checks are 24% of compile and 63% of `model/check` in wasm: a tenth to a fifth of that |
 | 6 | The class library where lite's code leans on it: immutable lists iterated without dispatch (TeaVM's class); in the core, fewer string-keyed lookups and copies at the sites the profiles name | `third_party/teavm_classlib/`, the sites | this program | it is 31% of compile in wasm and 42% on the JVM: a few percent a site |
