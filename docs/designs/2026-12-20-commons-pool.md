@@ -180,8 +180,9 @@ kind is (a database, connections), never by who is asking, so it is no flag by t
 - **Named in-memory databases** (`PlanSessions.NAMED`): many sessions at once, no turn (proposal 2).
 - **Files** stay on the keeper.
 - **MongoDB and the HTTP warehouses** stay as they are; with this seam each would declare its own `Kind`.
-- **CI lanes:** `//core:commons_connection_pool_test` and `//core:pooled_kept_database_test` are in no lane of
-  `//gates:lanes` yet, and `tools/ci/shards.json` is not regenerated. A pull request would add both to `//gates:core`.
+- **Measured shard times:** `//core:commons_connection_pool_test` and `//core:pooled_kept_database_test` are in
+  `//gates:core`, placed by hand beside `//core:server_pool_postgres_test` in the four shard maps and listed as
+  unmeasured; the next repack times them.
 
 ## Evidence (the spike, 2026-12-20)
 
@@ -226,6 +227,6 @@ kind is (a database, connections), never by who is asking, so it is no flag by t
   - out of their registers: `Keeper.POOLS`, `PlanSessions.SHARED` and `PROJECTS` (constants now), `Keeper.java`'s JDBC
     row and `KeeperTest.java`'s holder row. Neither `ConnectionPool` nor `CommonsConnectionPool` has a JDBC row: both
     hold no JDBC.
-- **Not run:** CI on this branch, `run-heavy`, the other platforms, MySQL and MariaDB, the cloud lanes, and the
-  test runner's and compatibility's suites. The in-process servers the tests start (`LegendHttpServer` without `Main`)
+- **Not run locally:** `run-heavy`, the other platforms, MySQL and MariaDB, the cloud lanes, and the test runner's
+  and compatibility's suites (the pull request's CI runs every per-push lane). The in-process servers the tests start (`LegendHttpServer` without `Main`)
   take the core's own path.
