@@ -98,8 +98,18 @@ WHOLE_LANE_WAITS = {"deephaven": ("product",)}
 # increasing wall time"): on the Deephaven branch's first CI run the lane's seven tests in one job, four at a time on one
 # runner, took 857 s -- the desk 541 s of them -- and ended six minutes after every other job; a part is named by its
 # test's label, a prefix as a package's is.
+# The cube's and the board's tests, a third job (2026-12-19, phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its
+# third unit: they joined the lane once their base checks passed and the user ruled their ticks' budgets, "in a job of
+# their own if they would make the run longer", docs/designs/2026-12-18-deephaven-landing-phase-5.md): each judges
+# budgets of time on screen, so each runs alone (Bazel's "exclusive", datacube/BUILD.bazel), and an exclusive test in
+# the lane's job runs after every other, so after its corpus test (448 s of the 857) rather than beside it; a job of
+# their own, two tests one after the other of about 35 and 55 s alone on a quiet four-core machine, ends long before the
+# desk's 541 s (the same user's word)
 WHOLE_LANE_PARTS = {
-    "deephaven": {"deephaven_desk": ("//datacube:deephaven_desk_test",)},
+    "deephaven": {
+        "deephaven_desk": ("//datacube:deephaven_desk_test",),
+        "deephaven_grids": ("//datacube:deephaven_board_test", "//datacube:deephaven_cube_test"),
+    },
     "warehouse": {"warehouse_datacube": ("//datacube:",)},
 }
 

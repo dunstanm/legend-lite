@@ -9,10 +9,11 @@
 // On `main` from the landing's phase 3, unit 1, as the Deephaven line has it but for two things: the
 // library the seeding uses is loaded by its door (doors/deephaven-api.ts: the one place lite loads it), where the line
 // loaded it here a second time; and three checks at the end drive the engine a page is handed (deephaven-engine.ts,
-// through doors/deephaven.ts), whose real-server proof on the line was the risk demo's pages, which land later.
+// through doors/deephaven.ts), whose real-server proof on the line was the risk demo's pages: on `main` they are the
+// market demo's since phase 5's third unit (demo/deephaven/cube.ts, board.ts), and the risk demo itself does not land.
 // Since phase 3's unit 2, the same day, one more, written new: a grid on a Deephaven runtime as DataCube routes it
 // (src/runtime-engines.ts, src/deephaven-grids.ts) -- on the line every real-server test of that code starts the
-// risk demo or the desk's loader, which are the landing's phase 4.
+// risk demo or the desk's loader, the loader the landing's phase 4.
 
 import { DeephavenSession, type DeephavenServer } from '../../../engine-client/src/deephaven.ts';
 import type { DeephavenCounts } from '../../../engine-client/src/deephaven-engine.ts';

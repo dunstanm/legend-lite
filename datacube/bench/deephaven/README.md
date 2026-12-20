@@ -2,9 +2,12 @@
 
 > On `main` from phase 4's fourth unit (`docs/designs/2026-12-18-deephaven-landing-phase-4.md`): the tick and tree
 > benchmarks, by hand, on phase 2's one test server (`:deephaven_fixture`, the benchmark's world its application). The
-> first-rows benchmark runs on the old risk demo's server script and moves with phase 5 (the design's question 2); its
-> section below is its record from the Deephaven branch (`claude/deephaven-3-browser`). Every result here was measured
-> on that branch, on Deephaven 42.7.
+> first-rows benchmark, and the cube page's network and session benchmarks (`//datacube:deephaven_network_bench`,
+> `//datacube:deephaven_session_bench`), came with phase 5's third unit
+> (`docs/designs/2026-12-18-deephaven-landing-phase-5.md`): by hand, on the market world behind lite's Kafka door, the
+> desk's deployment on the same server (`test/deephaven/desk-server.ts`), where the Deephaven branch
+> (`claude/deephaven-3-browser`) ran them on the risk demo's server script. Every result here was measured on that
+> branch, on Deephaven 42.7.
 
 Three benchmarks, all manual: the tick benchmark (a change on the server to the page seeing it), the first-rows
 benchmark (a result the grid has not shown before, to its first rows in the page), and the tree benchmark (DataCube's
@@ -84,15 +87,16 @@ What it says:
 
 ## First rows: a new view
 
-On the Deephaven line only, until phase 5 moves it (see the note at the top):
 `bazel test //datacube:deephaven_first_bench --test_output=streamed` (manual; `--test_env=BENCH_TRIALS=20`,
-`--test_env=BENCH_CYCLES=100,20`). Over the risk demo's world (`demo/deephaven/risk.groovy`: 400 positions joined to
-books, instruments, ticking prices and fx, valued), each trial plans two new queries -- new by a literal no other trial
-has -- and reads one's first rows each way: **`doGet`**, Arrow Flight's DoGet of the session's export, as
-`DeephavenEngine.execute` reads a view; **`subscribe`**, the result published and subscribed with Deephaven's JS
-library, as `DeephavenEngine.follow` reads it after. Two results, a grid level (4 desks) and a flat page (400 rows);
-`warm`, over the source the session keeps alive (a regroup's or a filter's case), and `cold`, every join made again.
-Planning is outside the clock. Steps are p50s: `make` is the batch that makes the table, the rest each way's own.
+`--test_env=BENCH_CYCLES=100,20`). Over the cube's source (`demo/deephaven/positions.ts`: the market world's positions
+joined to their books, desks and instruments and to the live quotes, valued; on the Deephaven line, where the results
+below were measured, the risk demo's world, `risk.groovy`: 400 positions joined to books, instruments, ticking prices
+and fx, valued), each trial plans two new queries -- new by a literal no other trial has -- and reads one's first rows
+each way: **`doGet`**, Arrow Flight's DoGet of the session's export, as `DeephavenEngine.execute` reads a view;
+**`subscribe`**, the result published and subscribed with Deephaven's JS library, as `DeephavenEngine.follow` reads it
+after. Two results, a grid level (the desks: 4 on the line) and a flat page (500 rows at most: 400 on the line); `warm`,
+over the source the session keeps alive (a regroup's or a filter's case), and `cold`, every join made again. Planning
+is outside the clock. Steps are p50s: `make` is the batch that makes the table, the rest each way's own.
 
 Results (2026-10-23, the container's 4 cores, Deephaven 42.7, headless Chromium), ms, a 100 ms cycle (a 20 ms cycle
 within a few ms of it):
