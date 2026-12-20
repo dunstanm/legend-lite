@@ -169,10 +169,12 @@ class CompatSpellingGuardTest {
             // (8 -> 10, 2026-12-20, legend-engine's checks on its edition, the relational mapper's: "Can't find schema
             // 'x' in database 'y'" and "Can't find x table in y schema.", RELATIONAL_MAPPER_SCHEMA_MISSING and
             // RELATIONAL_MAPPER_TABLE_MISSING, legend-engine's own sentences where legend-pure has no such element;
-            // for the user's word)
+            // the user's word, 2026-12-20: "Errors yes")
             // (10 -> 11, 2026-12-20, legend-engine's checks on its edition, a persistence's: "Can't find property 'x'
             // in class 'y'", MISSING_OWNED_PROPERTY, legend-engine's getOwnedProperty sentence, which a multi-flat
-            // target shape's part raises where legend-pure has no such element; for the user's word)
+            // target shape's part raises where legend-pure has no such element; the user's word, 2026-12-20: "Errors yes")
+            // (asked, 2026-12-20: "The new checks use "Can't find ..." in 3 more places (8 -> 11) and bring back
+            // "Found duplicated ..." (2 places). Can I add them?")
             "error/CompileKind.java | Can't find  | 11 | RULED",
             "error/CompileKind.java | Default values are supported only | 1 | RULED",
             "error/CompileKind.java | Duplicated class mappings | 1 | RULED",
@@ -183,7 +185,7 @@ class CompatSpellingGuardTest {
             // (back, 2026-12-20, legend-engine's checks on its edition: a relational mapper's schema or table mapped
             // twice and a connection's relational mapper named twice, RELATIONAL_MAPPER_DUPLICATES and
             // CONNECTION_RELATIONAL_MAPPER_DUPLICATES, legend-engine's own sentences where legend-pure has no such
-            // element; for the user's word)
+            // element; the user's word, 2026-12-20: "Errors yes")
             "error/CompileKind.java | Found duplicated  | 2 | RULED",
             "error/CompileKind.java | Invalid supertype | 1 | RULED",
             "error/CompileKind.java | Invalid window frame boundary | 2 | RULED",

@@ -566,6 +566,9 @@ public final class SpecCompiler {
         }
         // the mappings a function of whose the typer refused
         java.util.Set<String> refusedMappings = new java.util.HashSet<>();
+        // the functions typed here with nothing refused in them: an M2M set's checked each value it takes as written
+        // against its property, so the third pass's rule is not typed again for those (MappingExpansion.propertyTypings)
+        java.util.Set<String> typedWithoutRefusal = new java.util.HashSet<>();
         java.util.TreeSet<String> ordered = new java.util.TreeSet<>(fqns);
         ordered.addAll(written.keySet());
         ordered.addAll(mappingFailures.keySet());
@@ -589,6 +592,8 @@ public final class SpecCompiler {
                 walls.put(fqn, e);
                 continue;
             }
+            boolean typedAny = false;
+            boolean refusedAny = false;
             for (TypedFunction tf : overloads) {
                 // a function generic over relations is typed at each call, over that call's tables
                 // (RelationGenerics, docs/SEMANTICS_REGISTER.md S112): its body has no check of its own
@@ -604,18 +609,26 @@ public final class SpecCompiler {
                     if (!refused.isEmpty()) {
                         walls.put(tf.id().qualified(), refused.get(0).error());
                         typerRefused(tf, refusedMappings);
-                    } else if (engineOnlyToo) {
-                        // legend-engine's rule of in() and the quantified comparisons over a relation, and of a
-                        // milestoned association end read with no date
-                        refusalOf(tf.id().qualified(), walls, () -> {
-                            RelationQuantifierChecks.check(compiled.body(), this);
-                            MilestonedEndChecks.check(compiled.body(), this);
-                        });
+                        refusedAny = true;
+                    } else {
+                        typedAny = true;
+                        if (engineOnlyToo) {
+                            // legend-engine's rule of in() and the quantified comparisons over a relation, and of a
+                            // milestoned association end read with no date
+                            refusalOf(tf.id().qualified(), walls, () -> {
+                                RelationQuantifierChecks.check(compiled.body(), this);
+                                MilestonedEndChecks.check(compiled.body(), this);
+                            });
+                        }
                     }
                 } catch (RuntimeException e) {
                     walls.put(tf.id().qualified(), e);
                     typerRefused(tf, refusedMappings);
+                    refusedAny = true;
                 }
+            }
+            if (typedAny && !refusedAny) {
+                typedWithoutRefusal.add(fqn);
             }
         }
         // an M2M mapping's property mappings as legend-engine's third pass checks them, where the typer did not refuse
@@ -625,7 +638,8 @@ public final class SpecCompiler {
             for (com.legend.model.MappingExpansion record : index.records()) {
                 if (!boot.contains(record.mappingFqn()) && !walls.containsKey(record.mappingFqn())
                         && !refusedMappings.contains(record.mappingFqn())) {
-                    refusalOf(record.mappingFqn(), walls, () -> M2mChecks.check(record, this, engineOnlyToo));
+                    refusalOf(record.mappingFqn(), walls,
+                            () -> M2mChecks.check(record, this, engineOnlyToo, typedWithoutRefusal::contains));
                 }
             }
         });

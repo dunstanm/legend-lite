@@ -326,8 +326,9 @@ public final class MappingNormalizer {
         }
 
         @Override
-        public List<com.legend.model.MappingExpansion.PropertyTyping> propertyTypings() {
-            return M2mTypings.of(pp, model);
+        public List<com.legend.model.MappingExpansion.PropertyTyping> propertyTypings(
+                java.util.function.Predicate<String> typedWithoutRefusal) {
+            return M2mTypings.of(pp, model, MappingLedger.mappedInClosure(pp, resolved), typedWithoutRefusal);
         }
 
         @Override
@@ -417,10 +418,7 @@ public final class MappingNormalizer {
         // only — .all() dispatches to the root; non-root sets await the H5
         // set-ID dispatch story (ModelBuilder's R2 already guaranteed the
         // one-root shape).
-        Map<String, Long> mappingsPerClass = new HashMap<>();
-        for (ClassMapping cm : md.classMappings()) {
-            mappingsPerClass.merge(cm.className(), 1L, Long::sum);
-        }
+        Map<String, Long> mappingsPerClass = setsPerClass(md);
         List<MappingDefinition.ClassBinding> classBindings =
                 new ArrayList<>(md.classMappings().size());
         Set<String> unionRooted = new HashSet<>();
@@ -438,7 +436,7 @@ public final class MappingNormalizer {
             }
         }
         for (ClassMapping cm : md.classMappings()) {
-            if (java.util.Objects.requireNonNull(mappingsPerClass.get(cm.className())) > 1 && !cm.root()) {
+            if (setDiscriminated(mappingsPerClass, cm)) {
                 boolean unionMember = unionRooted.contains(cm.className());
                 // EVERY non-root set realizes as its own function and binds
                 // by set id (legacy routes as composition, §11 leg 1): a
@@ -631,10 +629,7 @@ public final class MappingNormalizer {
     private static List<FunctionDefinition> checkedFunctions(ResolvedMapping pp, ModelBuilder model,
             MappingLedger ledger) {
         ResolvedMapping md = pp.expansionView();
-        Map<String, Long> mappingsPerClass = new HashMap<>();
-        for (ClassMapping cm : md.classMappings()) {
-            mappingsPerClass.merge(cm.className(), 1L, Long::sum);
-        }
+        Map<String, Long> mappingsPerClass = setsPerClass(md);
         List<FunctionDefinition> out = new ArrayList<>();
         for (ClassMapping cm : md.classMappings()) {
             boolean usersPure = switch (cm) {
@@ -647,10 +642,8 @@ public final class MappingNormalizer {
             if (!usersPure || pp.invalidReason(cm) != null) {
                 continue;
             }
-            boolean setDiscriminated = java.util.Objects.requireNonNull(mappingsPerClass.get(cm.className())) > 1
-                    && !cm.root();
             try {
-                out.add(synthesizeClassMapping(md, cm, model, setDiscriminated, ledger));
+                out.add(synthesizeClassMapping(md, cm, model, setDiscriminated(mappingsPerClass, cm), ledger));
             } catch (NotImplementedException gap) {
                 // a gap of lite's: refused when a query needs the set
             } catch (ModelException e) {
@@ -999,6 +992,30 @@ public final class MappingNormalizer {
         return cm instanceof ClassMapping.Relational ? from.ofRelationalLanguage() : from;
     }
 
+    /** How many sets each class has in {@code md}, a mapping's expansion view. */
+    static Map<String, Long> setsPerClass(ResolvedMapping md) {
+        Map<String, Long> perClass = new HashMap<>();
+        for (ClassMapping cm : md.classMappings()) {
+            perClass.merge(cm.className(), 1L, Long::sum);
+        }
+        return perClass;
+    }
+
+    /** Whether {@code cm} is written as a function of its own set, not its class's: its class has more sets than one
+     *  ({@link #setsPerClass}) and it is not the root. The expansion and the compile check's functions name a set
+     *  alike by it. */
+    static boolean setDiscriminated(Map<String, Long> setsPerClass, ClassMapping cm) {
+        return java.util.Objects.requireNonNull(setsPerClass.get(cm.className())) > 1 && !cm.root();
+    }
+
+    /** The path of the function {@link #synthesizeClassMapping} writes {@code cm} as, a set of the mapping
+     *  {@code mappingFqn}: its class's, or its own set's where it is {@link #setDiscriminated}. */
+    static String classFunctionFqn(String mappingFqn, ClassMapping cm, boolean setDiscriminated) {
+        return setDiscriminated
+                ? SynthFqn.mappingClassSet(mappingFqn, cm.className(), ResolvedMapping.idOf(cm))
+                : SynthFqn.mappingClass(mappingFqn, cm.className());
+    }
+
     static FunctionDefinition synthesizeClassMapping(ResolvedMapping md,
                                                             ClassMapping cm,
                                                             ModelBuilder model,
@@ -1017,10 +1034,7 @@ public final class MappingNormalizer {
             case ClassMapping.RelationFunction rf -> synthRelationFunction(md, rf, model);
         };
         return new FunctionDefinition(
-                setDiscriminated
-                        ? SynthFqn.mappingClassSet(md.qualifiedName(),
-                                cm.className(), ResolvedMapping.idOf(cm))
-                        : SynthFqn.mappingClass(md.qualifiedName(), cm.className()),
+                classFunctionFqn(md.qualifiedName(), cm, setDiscriminated),
                 List.of(), List.of(), List.of(),
                 new TypeExpression.NameRef(cm.className()),
                 Multiplicity.Concrete.ZERO_MANY,

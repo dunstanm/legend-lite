@@ -15,7 +15,7 @@ import java.util.List;
  * An M2M mapping's property mappings as legend-engine's third pass checks them (ClassMappingThirdPassBuilder at the
  * pin), held by the type-checker's compile check ({@link SpecCompiler#checkEveryBody}): each expression, typed with
  * {@code $src} the set's source class, is in the class hierarchy of each type the mapping's record names for it
- * ({@link MappingExpansion#propertyTypings()}: the same type, a subtype or a supertype), and the property's
+ * ({@link MappingExpansion#propertyTypings}: the same type, a subtype or a supertype), and the property's
  * multiplicity subsumes its own. legend-pure holds the rule but where {@link MappingExpansion.PropertyTyping#engineOnly}
  * says it compiles the case, so every edition holds it, but legend-pure's those.
  */
@@ -25,9 +25,12 @@ final class M2mChecks {
     }
 
     /** Refuse the mapping's first property that breaks the rule, its refusal the mapping's. {@code engineOnlyToo}:
-     *  whether this edition holds the cases legend-pure compiles. */
-    static void check(MappingExpansion record, SpecCompiler specs, boolean engineOnlyToo) {
-        for (MappingExpansion.PropertyTyping typing : record.propertyTypings()) {
+     *  whether this edition holds the cases legend-pure compiles. {@code typedWithoutRefusal}: of a function's path,
+     *  whether the compile check typed it with nothing refused, so its set's plain values are not typed again
+     *  ({@link MappingExpansion#propertyTypings}). */
+    static void check(MappingExpansion record, SpecCompiler specs, boolean engineOnlyToo,
+            java.util.function.Predicate<String> typedWithoutRefusal) {
+        for (MappingExpansion.PropertyTyping typing : record.propertyTypings(typedWithoutRefusal)) {
             if (typing.engineOnly() && !engineOnlyToo) {
                 continue;
             }

@@ -82,9 +82,15 @@ public interface MappingExpansion {
      * Each property an M2M set of the mapping maps (its own sets, in order), as legend-engine's third pass checks it
      * (ClassMappingThirdPassBuilder at the pin), over the mapping as it is written, expanding nothing: the type-checker
      * types each expression and compares it ({@code compiler.spec.M2mChecks}), on every edition but where
-     * {@link PropertyTyping#engineOnly()} says legend-pure compiles the case.
+     * {@link PropertyTyping#engineOnly()} says legend-pure compiles the case. {@code typedWithoutRefusal} says, of a
+     * function's path, whether the compile check typed that function and refused nothing in it: where it says so of
+     * the function a set is written as, each property whose value that function takes as written is left out, since
+     * typing the function checked the value against its property (its type a subtype of the property's, its
+     * multiplicity subsumed: stricter than the third pass's rule, so the rule holds), and the expression is typed
+     * once. A property routed to another mapped set, whose value the function hands on to that set unchecked, and
+     * every property of a set no typed function is written for, are listed.
      */
-    List<PropertyTyping> propertyTypings();
+    List<PropertyTyping> propertyTypings(java.util.function.Predicate<String> typedWithoutRefusal);
 
     /**
      * One M2M property mapping as legend-engine's third pass checks it: {@code program}, the expression as a lambda

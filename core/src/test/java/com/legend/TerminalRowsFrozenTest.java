@@ -59,9 +59,11 @@ class TerminalRowsFrozenTest {
             // enumeration-mapping-source-types accepted and the "Can't find" guard row moved from 6 to 8?")
             // (8 -> 10, and "Found duplicated" back at 2, 2026-12-20, legend-engine's checks on its edition: the
             // relational mapper's and a connection's relational mappers', legend-engine's own sentences where
-            // legend-pure has no such element; for the user's word)
+            // legend-pure has no such element; the user's word, 2026-12-20: "Errors yes")
             // (10 -> 11, 2026-12-20, legend-engine's checks on its edition: a persistence's multi-flat part's property,
-            // MISSING_OWNED_PROPERTY, legend-engine's getOwnedProperty sentence; for the user's word)
+            // MISSING_OWNED_PROPERTY, legend-engine's getOwnedProperty sentence; the user's word, 2026-12-20: "Errors yes")
+            // (asked, 2026-12-20: "The new checks use "Can't find ..." in 3 more places (8 -> 11) and bring back
+            // "Found duplicated ..." (2 places). Can I add them?")
             Map.entry("error/CompileKind.java | Can't find | 11 | RULED", ONE_CATALOG),
             Map.entry("error/CompileKind.java | Found duplicated | 2 | RULED", ONE_CATALOG),
             Map.entry("error/CompileKind.java | Default values are supported only | 1 | RULED", ONE_CATALOG),

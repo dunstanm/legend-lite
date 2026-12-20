@@ -34,25 +34,42 @@ final class M2mTypings {
     private static final Multiplicity ONE = new Multiplicity.Concrete(1, 1);
     private static final Multiplicity MANY = new Multiplicity.Concrete(0, null);
 
-    static List<PropertyTyping> of(ResolvedMapping pp, ModelBuilder model) {
+    /** {@code mapped}: the classes the mapping's closure maps (the expansion's own reading, {@link MappingLedger});
+     *  {@code typedWithoutRefusal}: of a function's path, whether the compile check typed it and refused nothing in it
+     *  ({@link com.legend.model.MappingExpansion#propertyTypings}). */
+    static List<PropertyTyping> of(ResolvedMapping pp, ModelBuilder model, java.util.Set<String> mapped,
+            java.util.function.Predicate<String> typedWithoutRefusal) {
         List<PropertyTyping> out = new ArrayList<>();
-        // the Pure sets, and the sets of each AggregationAware view whose main mapping is Pure (legend-engine types
-        // a view's set as it types any set)
-        List<ClassMapping.Pure> sets = new ArrayList<>();
+        // each Pure set with the function the expansion writes it as, and the sets of each AggregationAware view whose
+        // main mapping is Pure, which no function of their own is written for (legend-engine types a view's set as
+        // it types any set)
+        ResolvedMapping view = pp.expansionView();
+        java.util.Map<String, Long> setsPerClass = MappingNormalizer.setsPerClass(view);
+        List<SetWritten> sets = new ArrayList<>();
         for (ClassMapping cm : pp.classMappings()) {
             if (cm instanceof ClassMapping.Pure pcm) {
-                sets.add(pcm);
-                pcm.aggregateViews().forEach(v -> sets.add(v.set()));
+                sets.add(new SetWritten(pcm, MappingNormalizer.classFunctionFqn(view.qualifiedName(), pcm,
+                        MappingNormalizer.setDiscriminated(setsPerClass, pcm))));
+                pcm.aggregateViews().forEach(v -> sets.add(new SetWritten(v.set(), null)));
             }
         }
-        for (ClassMapping.Pure pcm : sets) {
+        for (SetWritten written : sets) {
+            ClassMapping.Pure pcm = written.set();
             // a class the model lacks is refused by its name elsewhere: nothing to type beneath it
             ClassDefinition target = MissProbe.knownMiss(model.knowledge().hierarchyClass(pcm.className()));
             if (target == null) {
                 continue;
             }
+            // the set's function typed with no refusal: each value it takes as written was checked there
+            boolean typed = written.function() != null && typedWithoutRefusal.test(written.function());
             for (ClassMapping.Pure.PropertyBinding pb : pcm.propertyBindings()) {
                 if (pb.local()) {
+                    continue;
+                }
+                // the expansion's own reading of the value: a class another set maps is handed on to that set, any
+                // other value taken as written (MappingNormalizer.m2mPropertyValue)
+                String routedTo = MappingNormalizer.m2mTargetClass(pb, target, model);
+                if (typed && (routedTo == null || !mapped.contains(routedTo))) {
                     continue;
                 }
                 TypeExpression type = model.knowledge().propertyType(target, pb.propertyName());
@@ -82,6 +99,11 @@ final class M2mTypings {
             }
         }
         return out;
+    }
+
+    /** An M2M set and the path of the function the expansion writes it as; null for an AggregationAware view's set,
+     *  which no function of its own is written for. */
+    private record SetWritten(ClassMapping.Pure set, @com.legend.base.Nullable String function) {
     }
 
     /** {@code expression} as a lambda over {@code $src}, of {@code source} (of no parameter where the set declares
