@@ -58,7 +58,8 @@ interface DhIde {
 
 interface DhTable {
   readonly columns: readonly DhColumn[];
-  /** How many rows the table has now: kept current while a subscription follows it. */
+  /** How many rows the table has: as the fetch read it, then as each update cycle leaves it (the library's size
+   *  messages, and the table's own viewport's updates, `setViewport`). */
   readonly size: number;
   createSubscription(options: { readonly columns: readonly DhColumn[]; readonly updateIntervalMs: number }): DhSubscription;
   createViewportSubscription(options: {
@@ -66,6 +67,10 @@ interface DhTable {
     readonly rows: DhRangeSet;
     readonly updateIntervalMs: number;
   }): DhViewportSubscription;
+  /** The table's own viewport (closed with the table): its rows `first` to `last`, its `columns`. */
+  setViewport(first: number, last: number, columns: readonly DhColumn[], updateIntervalMs: number): unknown;
+  /** Resolved the next time the table says `name`. */
+  nextEvent(name: string): Promise<unknown>;
   addEventListener(name: string, listener: (e: { readonly detail: unknown }) => void): () => void;
   close(): void;
 }
@@ -166,6 +171,13 @@ export class LiveClient {
    * server sends the window's rows only, so an update costs what a grid shows, whatever the table's size. `move`
    * changes the window; the next update carries the new one's rows. An update the library sends without its place or
    * the table's size is `onFailed`, never read as a window it is not.
+   *
+   * THE SIZE (2026-12-20, Deephaven 43.1): a fetch can read the table's size in the middle of the server's update
+   * cycle, so a ticking table says part of its rows (the board's reopen: 65,201 of 100,000; a heavy sort fetched 600
+   * times: 0, 33 times) until its next cycle's size message; the viewport subscription says no size of its own, and its
+   * first rows came before that message twice in those 33. The table's own viewport (`setViewport`), one row and no
+   * column, sets `size` as an update cycle left it before its first update is said (all 33), so the window's rows wait
+   * for that update; the rows still come by the viewport subscription, a list column's values as lists.
    */
   async followWindow(name: string, window: ResultWindow, onRows: (rows: WindowRows) => void,
     onFailed: (error: Error) => void, intervalMs = 10): Promise<FollowedWindow> {
@@ -174,15 +186,20 @@ export class LiveClient {
     const names = columns.map((c) => c.name);
     const range = (w: ResultWindow): DhRangeSet => this.#dh.RangeSet.ofRange(w.offset, w.offset + Math.max(1, w.count) - 1);
     const subscription = table.createViewportSubscription({ columns, rows: range(window), updateIntervalMs: intervalMs });
+    const sized = table.nextEvent(this.#dh.Table.EVENT_UPDATED);
+    table.setViewport(0, 0, [], intervalMs);
     this.#failures(name, [table, subscription], onFailed);
     subscription.addEventListener(this.#dh.Table.EVENT_UPDATED, (e) => {
       const { offset, rows } = e.detail;
-      const total = table.size;
-      if (typeof offset !== 'number' || typeof total !== 'number') {
-        onFailed(new Error(`Deephaven's viewport update said no place (${String(offset)}) or no size (${String(total)})`));
-        return;
-      }
-      onRows({ columns: names, values: columns.map((c) => rows.map((r) => r.get(c))), offset, total });
+      const values = columns.map((c) => rows.map((r) => r.get(c)));
+      void sized.then(() => {
+        const total = table.size;
+        if (typeof offset !== 'number' || typeof total !== 'number') {
+          onFailed(new Error(`Deephaven's viewport update said no place (${String(offset)}) or no size (${String(total)})`));
+          return;
+        }
+        onRows({ columns: names, values, offset, total });
+      });
     });
     return {
       move: (w) => { subscription.update({ rows: range(w), columns }); },
