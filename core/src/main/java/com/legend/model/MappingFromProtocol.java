@@ -545,7 +545,12 @@ public final class MappingFromProtocol {
         }
         return new ClassMapping.RelationFunction.Col(pm.property(), pm.column(),
                 pm.localMappingProperty() != null, pm.enumMappingId(), nested,
-                pm.inlineSetId(), pm.expr());
+                pm.inlineSetId(), pm.expr(), pm.localMappingProperty() == null ? null
+                        : new ClassMapping.Pure.LocalType(pm.localMappingProperty().type(),
+                                new com.legend.protocol.Multiplicity.Concrete(
+                                        (int) pm.localMappingProperty().lowerBound(),
+                                        pm.localMappingProperty().upperBound() == null ? null
+                                                : pm.localMappingProperty().upperBound().intValue())));
     }
 
     private static AssociationMapping associationMapping(Protocol.PAssociationMapping am) {

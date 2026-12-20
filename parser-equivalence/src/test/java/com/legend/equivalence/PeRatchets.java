@@ -139,7 +139,11 @@ public final class PeRatchets {
                     + " legend-engine's checks on its edition: an element's path used twice is refused, so the test's"
                     + " connection, which shared t::C with a class, is t::Conn): two of its models the corpus skipped"
                     + " for the shared path are read now, and their connection, a %s the test fills per database, the"
-                    + " reference parser cannot read, as TsEwmaFormsTest's");
+                    + " reference parser cannot read, as TsEwmaFormsTest's",
+            "own_corpus.matched:src/test/java/com/legend/integration/EmbeddedDataKindsTest.java 10 -> 9 (2026-12-20,"
+                    + " legend-engine's checks on its edition: a data element whose data is a reference to another,"
+                    + " which legend-engine refuses (\"Cannot use Data element reference in a Data element\"), left the"
+                    + " test's model)");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

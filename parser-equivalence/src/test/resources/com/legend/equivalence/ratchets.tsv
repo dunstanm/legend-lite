@@ -19,6 +19,7 @@
 # the Deephaven server's deployment tests' rejections (2026-12-18, phase 4 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit, PR #356: a deployment's plan for a Deephaven server; on claude/deephaven-3-browser since 2026-11-15), each lite's own declared grammar that legend-engine refuses, kept on the user's word (docs/OWN_CORPUS_DECISIONS.md §15 LITE-DESIGN-deephaven-backend, §16 LITE-DESIGN-lakehouse): src/test/java/com/legend/planner/DeploymentPlannerTest.java 2 -> 3 (its server's models: a Deephaven connection, §15, a Deployment to it and lite's own Files connection, §16); src/test/java/com/legend/planner/BoundaryRequestsAreClosedTest.java 0 -> 1 (the deephaven door's model: a Deployment, lite's own Kafka connection, §16, and a Deephaven connection, §15)
 # own_corpus.rejected:src/test/java/com/legend/planner/KeptBaseTest.java 0 -> 1, a new test file (2026-12-19, phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit: the kept base's guard, a grid's base planned as a step of its own): its model, lite's own Deephaven connection with its PreSharedKey, which legend-engine refuses ("Unknown database type 'Deephaven'"), kept on the user's word (docs/OWN_CORPUS_DECISIONS.md §15 LITE-DESIGN-deephaven-backend), declared an extension host (OwnDialectCensusTest); it has no other element
 # own_corpus.rejected:src/test/java/com/legend/testdatagen/TestDataPlannerTest.java 2 -> 4 (2026-12-20, legend-engine's checks on its edition: an element's path used twice is refused, so the test's connection, which shared t::C with a class, is t::Conn): two of its models the corpus skipped for the shared path are read now, and their connection, a %s the test fills per database, the reference parser cannot read, as TsEwmaFormsTest's
+# own_corpus.matched:src/test/java/com/legend/integration/EmbeddedDataKindsTest.java 10 -> 9 (2026-12-20, legend-engine's checks on its edition: a data element whose data is a reference to another, which legend-engine refuses ("Cannot use Data element reference in a Data element"), left the test's model)
 mutation.deck	950
 
 own_corpus.matched:src/test/java/com/legend/AssertVerdictSpliceTest.java	17
@@ -247,7 +248,7 @@ own_corpus.matched:src/test/java/com/legend/integration/EdgeCasesGoldenTest.java
 
 own_corpus.matched:src/test/java/com/legend/integration/EdgeSpellingHookTest.java	5
 
-own_corpus.matched:src/test/java/com/legend/integration/EmbeddedDataKindsTest.java	10
+own_corpus.matched:src/test/java/com/legend/integration/EmbeddedDataKindsTest.java	9
 
 own_corpus.matched:src/test/java/com/legend/integration/EnumIntegrationTest.java	43
 

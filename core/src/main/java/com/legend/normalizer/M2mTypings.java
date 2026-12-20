@@ -113,6 +113,13 @@ final class M2mTypings {
                         locals.putIfAbsent(pb.propertyName(), pb.localType());
                     }
                 }
+            } else if (cm instanceof ClassMapping.RelationFunction rf) {
+                // a relation function's mapping-local columns (+key: Integer[1]: KEY), the keys a ModelJoin joins on
+                for (ClassMapping.RelationFunction.Col c : rf.columns()) {
+                    if (c.local() && c.localType() != null) {
+                        locals.putIfAbsent(c.property(), c.localType());
+                    }
+                }
             }
             out.add(new com.legend.model.MappingExpansion.JoinSet(cm.className(), locals));
         }

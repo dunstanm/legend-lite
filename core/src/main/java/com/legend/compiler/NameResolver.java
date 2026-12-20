@@ -542,7 +542,8 @@ public final class NameResolver {
                     }
                 }
                 yield fields.equals(ge.fields()) ? ge : new com.legend.model.GenericSectionElementDefinition(
-                        ge.section(), ge.kind(), ge.qualifiedName(), java.util.Map.copyOf(fields), ge.bodySource());
+                        ge.section(), ge.kind(), ge.qualifiedName(), java.util.Collections.unmodifiableMap(fields),
+                        ge.bodySource());
             }
             case com.legend.model.GenericSectionElementDefinition ge -> ge;
             // a relational mapper's pointers name databases, resolved as any store's name is
@@ -2104,11 +2105,14 @@ public final class NameResolver {
         for (ClassMapping.RelationFunction.Col c : cols) {
             ValueSpecification expr = c.expr() == null ? null : resolveVs(c.expr(), scope);
             List<ClassMapping.RelationFunction.Col> embedded = resolveRelationCols(c.embedded(), scope);
-            if (expr == c.expr() && embedded == c.embedded()) {
+            ClassMapping.Pure.LocalType local = c.localType();
+            ClassMapping.Pure.LocalType resolvedLocal = local == null ? null
+                    : new ClassMapping.Pure.LocalType(resolveName(local.type(), scope), local.multiplicity());
+            if (expr == c.expr() && embedded == c.embedded() && java.util.Objects.equals(local, resolvedLocal)) {
                 out.add(c);
             } else {
                 out.add(new ClassMapping.RelationFunction.Col(c.property(), c.column(), c.local(), c.enumMappingId(),
-                        embedded, c.inlineSetId(), expr));
+                        embedded, c.inlineSetId(), expr, resolvedLocal));
                 changed = true;
             }
         }
