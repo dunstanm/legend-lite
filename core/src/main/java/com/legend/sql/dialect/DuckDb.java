@@ -1009,8 +1009,7 @@ public class DuckDb extends AnsiSqlRenderer {
                     + " two maps, a read of another query) stands inside a list's function, where DuckDB runs no"
                     + " sub-query: write it outside the function");
         }
-        return writer.append(l.params().size() == 1 ? l.params().get(0) : "(" + String.join(", ", l.params()) + ")")
-                .append(" -> ").expr(l.body(), 0);
+        return writer.append("lambda ").append(String.join(", ", l.params())).append(": ").expr(l.body(), 0);
     }
 
     private static boolean holdsASubquery(SqlExpr body) {
@@ -1227,7 +1226,7 @@ public class DuckDb extends AnsiSqlRenderer {
             case LIST_TAIL -> writer.expr(args.get(0), 8).append("[2:]");
             case LIST_INIT -> writer.expr(args.get(0), 8).append("[:-2]");
             case RANGE_FN -> writer.function("range", args);
-            case REPEAT_VALUE -> writer.append("list_transform(range(").expr(args.get(1), 0).append("), _i -> ")
+            case REPEAT_VALUE -> writer.append("list_transform(range(").expr(args.get(1), 0).append("), lambda _i: ")
                     .expr(args.get(0), 0).append(")");
             default -> throw new IllegalStateException("not a list call: " + fnName);
         };
@@ -1445,7 +1444,7 @@ public class DuckDb extends AnsiSqlRenderer {
                     .append(" but got ''' || json_type(").piece(json).append(") || '''') END)");
         }
         return writer.append("list_extract(list_transform([").piece(json)
-                .append("], __vj -> CASE WHEN json_type(__vj) = 'ARRAY' THEN CAST(json_extract(__vj,")
+                .append("], lambda __vj: CASE WHEN json_type(__vj) = 'ARRAY' THEN CAST(json_extract(__vj,")
                 .append(" '$[*]') AS JSON[]) WHEN __vj IS NULL OR json_type(__vj) = 'NULL' THEN NULL ELSE")
                 .append(" error('Expect variant that contains an ''ARRAY'', but got ''' || json_type(__vj) || '''')")
                 .append(" END), 1)");
