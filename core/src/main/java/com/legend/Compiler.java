@@ -430,9 +430,10 @@ public final class Compiler {
     }
 
     /**
-     * name-resolved elements &rarr; F1 knowledge (association qualified
-     * properties adopt into their owners) &rarr; THE ONE INDEX &rarr; Phase E
-     * over it. The only {@code ModelBuilder.from} in the compile path: both
+     * name-resolved elements &rarr; a mapping's included data spaces read as
+     * the mappings they name ({@code DataSpaceIncludes}) &rarr; F1 knowledge
+     * (association qualified properties adopt into their owners) &rarr; THE
+     * ONE INDEX &rarr; Phase E over it. The only {@code ModelBuilder.from} in the compile path: both
      * layers (boot, graph) enter here.
      */
     private static Layer normalizeLayer(ParsedModel resolved,
@@ -448,7 +449,10 @@ public final class Compiler {
     private static Layer normalizeLayer(ParsedModel resolved,
             java.util.@com.legend.base.Nullable Map<String, String> walls,
             List<com.legend.model.PackageableElement> below) {
-        ParsedModel adopted = KnowledgeLayer.adoptAssociationQualifiedProperties(resolved, walls);
+        // a mapping's include of a data space becomes an include of the mapping the data space names, before anything
+        // reads a mapping's includes from the index
+        ParsedModel included = com.legend.compiler.DataSpaceIncludes.resolve(resolved, below, walls);
+        ParsedModel adopted = KnowledgeLayer.adoptAssociationQualifiedProperties(included, walls);
         ModelBuilder index = ModelBuilder.from(adopted);
         // a name defined twice is refused before Phase E reads the index (the
         // engine's order; D6b's "element-identity first", 2026-10-11)

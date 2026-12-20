@@ -407,8 +407,14 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         // cannot collide with a user-writable name in findFunction.
         for (PackageableElement el : fresh) {
             switch (el) {
-                case LegacyMappingDefinition md -> ingestLegacyMapping(md);
-                case MappingDefinition md -> putAtId(mappings, intern(md.qualifiedName()), md);
+                case LegacyMappingDefinition md -> {
+                    requireNoDataSpaceInclude(md.qualifiedName(), md.includes());
+                    ingestLegacyMapping(md);
+                }
+                case MappingDefinition md -> {
+                    requireNoDataSpaceInclude(md.qualifiedName(), md.includes());
+                    putAtId(mappings, intern(md.qualifiedName()), md);
+                }
                 case ServiceDefinition sd -> putAtId(services, intern(sd.qualifiedName()), sd);
                 case com.legend.model.DataDefinition dd ->
                         putAtId(dataElements, intern(dd.qualifiedName()), dd);
@@ -601,6 +607,17 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
             cur = base;
         }
         return java.util.Optional.empty();
+    }
+
+    /** An include of a data space never reaches the index: {@code DataSpaceIncludes} reads it as the mapping it names
+     *  before the model is indexed, so one here is a path past that step. */
+    private static void requireNoDataSpaceInclude(String mapping, List<com.legend.model.MappingInclude> includes) {
+        for (com.legend.model.MappingInclude inc : includes) {
+            if (inc.namesDataSpace()) {
+                throw new IllegalStateException("the mapping " + mapping + " reached the index with its include of"
+                        + " the data space " + inc.mappingPath() + " unresolved (DataSpaceIncludes)");
+            }
+        }
     }
 
     private void ingestLegacyMapping(LegacyMappingDefinition md) {
