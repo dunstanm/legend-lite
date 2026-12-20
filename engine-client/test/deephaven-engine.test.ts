@@ -148,7 +148,7 @@ function library() {
   const subscriptions: Subscription[] = [];
   const connections: Listened[] = [];
   /** `fetched`: the size the next fetch reads, where it reads a table mid-cycle (null: the table's). */
-  const state = { disconnected: 0, size: 0, fetched: null as number | null };
+  const state = { disconnected: 0, size: 0, fetched: null as number | null, refused: null as Error | null };
   const columns = [{ name: 'id' }, { name: 'desk' }];
 
   /** A published table opened by its name: its size as its fetch read it, then as its own viewport's updates set it
@@ -183,6 +183,7 @@ function library() {
     }
 
     nextEvent(name: string): Promise<unknown> {
+      if (state.refused !== null) return Promise.reject(state.refused);
       return new Promise((resolve) => { this.addEventListener(name, resolve); });
     }
 
@@ -237,7 +238,9 @@ function library() {
   };
   /** The next fetch reads the table mid-cycle: `size` its rows, as such a fetch says. */
   const fetchedMidCycle = (size: number): void => { state.fetched = size; };
-  return { module, signedIn, opened, subscriptions, connections, tick, say, sized, fetchedMidCycle,
+  /** The library refuses the wait for a table's next update: `e`, as a library that times it out would. */
+  const refuseSize = (e: Error): void => { state.refused = e; };
+  return { module, signedIn, opened, subscriptions, connections, tick, say, sized, fetchedMidCycle, refuseSize,
     disconnected: () => state.disconnected };
 }
 
@@ -493,6 +496,38 @@ describe('a Deephaven server as the tab\'s engine', () => {
       assert.equal(window.offset, 0);
       assert.equal(window.total, 5);
       assert.deepEqual(window.rows.columns[0]!.values, [1, 2]);
+    } finally {
+      await engine.close();
+    }
+  });
+
+  it('refuses a window whose first view the library will not size', async () => {
+    // the wait for the table's own viewport refused (a library that times it out): said, never a view that waits unsaid
+    const { fetcher } = server(() => read.request, { rows: SERVED });
+    const lib = library();
+    const engine = await DeephavenEngine.open(SERVER, { fetch: fetcher, refreshMs: 1e9, live: lib.module });
+    try {
+      lib.refuseSize(new Error('timed out'));
+      await assert.rejects(engine.executeWindow(plan, 1, { offset: 0, count: 2 }),
+        /the Deephaven server said no size of the table .*timed out/);
+    } finally {
+      await engine.close();
+    }
+  });
+
+  it('refuses a window whose table fails while its first view waits for the table\'s own viewport', async () => {
+    // the first view waits for the table's own viewport to say a cycle (above): a failure in that wait is said, never a
+    // first view that waits unsaid, and the rows held for it show nothing
+    const { fetcher } = server(() => read.request, { rows: SERVED });
+    const lib = library();
+    const engine = await DeephavenEngine.open(SERVER, { fetch: fetcher, refreshMs: 1e9, live: lib.module });
+    try {
+      const first = engine.executeWindow(plan, 1, { offset: 0, count: 2 });
+      await until(() => lib.subscriptions.length === 1, 'the window followed with the library');
+      const s = lib.subscriptions[0]!;
+      lib.say(s, [[1n, 'FX'], [2n, 'FX']], 0);
+      s.table.say('requestfailed', 'a formula failed');
+      await assert.rejects(first, /the Deephaven server failed the table .*a formula failed/);
     } finally {
       await engine.close();
     }

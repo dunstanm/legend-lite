@@ -188,11 +188,19 @@ export class LiveClient {
     const subscription = table.createViewportSubscription({ columns, rows: range(window), updateIntervalMs: intervalMs });
     const sized = table.nextEvent(this.#dh.Table.EVENT_UPDATED);
     table.setViewport(0, 0, [], intervalMs);
-    this.#failures(name, [table, subscription], onFailed);
+    const fail = this.#failures(name, [table, subscription], onFailed);
+    // the wait for the table's own viewport refused (a library that times it out, or ends it with the table) is said once,
+    // as a failure is, never a first view that waits unsaid; the rows held before it show nothing
+    const held = sized.then(() => true, (e: unknown) => {
+      fail(new Error(`the Deephaven server said no size of the table ${name}: ${String(e)}`));
+      return false;
+    });
     subscription.addEventListener(this.#dh.Table.EVENT_UPDATED, (e) => {
       const { offset, rows } = e.detail;
       const values = columns.map((c) => rows.map((r) => r.get(c)));
-      void sized.then(() => {
+      // rows held for the table's first cycle all read its size as that cycle left it: the last of them is the view
+      void held.then((isSized) => {
+        if (!isSized) return;
         const total = table.size;
         if (typeof offset !== 'number' || typeof total !== 'number') {
           onFailed(new Error(`Deephaven's viewport update said no place (${String(offset)}) or no size (${String(total)})`));
@@ -218,14 +226,18 @@ export class LiveClient {
    *  platform's runtime error fails the server's snapshot) -- is said once, by the library's `requestfailed` on the table
    *  or its subscription: never a following that waits unsaid for rows that will not come (the library, unheard, only
    *  logs it to the console). The server keeps its reason in its log, under the reference the library hands over. */
-  #failures(name: string, sources: readonly DhFailures[], onFailed: (error: Error) => void): void {
+  #failures(name: string, sources: readonly DhFailures[], onFailed: (error: Error) => void): (error: Error) => void {
     let said = false;
+    const fail = (error: Error): void => {
+      if (said) return;
+      said = true;
+      onFailed(error);
+    };
     for (const source of sources) {
       source.addEventListener(this.#dh.Table.EVENT_REQUEST_FAILED, (e) => {
-        if (said) return;
-        said = true;
-        onFailed(new Error(`the Deephaven server failed the table ${name}: ${String(e.detail)}`));
+        fail(new Error(`the Deephaven server failed the table ${name}: ${String(e.detail)}`));
       });
     }
+    return fail;
   }
 }
