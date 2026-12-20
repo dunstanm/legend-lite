@@ -704,12 +704,35 @@ public final class PureModelContext implements ModelContext {
         com.legend.platform.DeclarationTable d = declarations;
         if (d == null) {
             // the declarations indexed so far, expanding nothing: a mapping's realizing function, which nothing
-            // registers a rule for, is a body whether or not it has a row (ImplementationTable.rowOf, the inliner)
-            d = com.legend.platform.DeclarationTable.of(java.util.stream.Stream.concat(
-                    com.legend.builtin.Pure.all().stream(), model.functionsSoFar()).toList());
+            // registers a rule for, is a body whether or not it has a row (ImplementationTable.rowOf, the inliner).
+            // Answered when asked, as of now: a compile asks about the few functions its bodies call, and building
+            // the table whole cost a request 6 to 11 ms (2026-12-20, docs/records/compiler-perf-2026-12-19)
+            d = com.legend.platform.DeclarationTable.asked(com.legend.platform.DeclarationTable.catalog(),
+                    new IndexedDeclarations(model, model.functionsMet()));
             declarations = d;
         }
         return d;
+    }
+
+    /** A model's declarations as its table reads them, after the catalog's: the index's met before {@code met}, in
+     *  the order a whole table built at that moment meets them. */
+    private record IndexedDeclarations(ModelBuilder index, int met)
+            implements com.legend.platform.DeclarationTable.Source {
+
+        @Override
+        public List<? extends com.legend.model.Function> withId(com.legend.model.FunctionId id) {
+            return index.functionsWithId(id.qualified(), met);
+        }
+
+        @Override
+        public List<? extends com.legend.model.Function> at(String fqn) {
+            return index.functionsAt(fqn, met);
+        }
+
+        @Override
+        public List<? extends com.legend.model.Function> all() {
+            return index.functionsSoFar(met);
+        }
     }
 
     @Override
@@ -719,7 +742,7 @@ public final class PureModelContext implements ModelContext {
         }
         com.legend.platform.ImplementationTable t = implementations;
         if (t == null) {
-            t = com.legend.platform.ImplementationTable.build(declarations(), registrations);
+            t = com.legend.platform.ImplementationTable.asked(declarations(), registrations);
             implementations = t;
         }
         return t;
