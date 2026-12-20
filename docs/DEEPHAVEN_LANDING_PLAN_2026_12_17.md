@@ -371,8 +371,8 @@ The user's rulings of 2026-12-19 and 2026-12-20:
 - The grid timing budgets: "Yes keep 12ms/50ms".
 - Keeping Deephaven's deprecated setViewport once per table (Deephaven 43.3 has the same race): "Ok".
 
-Paused: querying data products (`docs/designs/2026-12-18-querying-data-products.md`), #362 (reducer arguments) and
-#351 (the benchmark harness).
+Paused: #362 (reducer arguments) and #351 (the benchmark harness).
 
-Still open: phase 6 (materialized views), snapshot history (§5a), the live push follow-up, and the follow-ups PR
-(`claude/deephaven-followups-p5`).
+Still open: phase 6, which takes up querying data products (`docs/designs/2026-12-18-querying-data-products.md`, the
+user, 2026-12-20: "#i, #p, matview, all the lakehouse bits we have not implemented"), materialized views and
+`#I{...}#`; snapshot history (§5a); the live push follow-up; and the follow-ups PR (`claude/deephaven-followups-p5`).
