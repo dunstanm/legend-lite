@@ -44,8 +44,8 @@ shared datasets and loading data". A feature is removed only after it is discuss
 | 3. DataCube on Deephaven | The engine chosen by the connection, grids, windows, live; the data space's Deephaven context runs | Port | The desk's 23 screens equal DuckDB's; Run on pressed in a real page |
 | 4. Loading data into Deephaven | Deployment to Deephaven, the loader, topics, check on connect, input tables, the market demo from models | Port; build D8's setting | The market, feed and door lanes |
 | 5. Shared datasets | A grid's base kept once on the server and read by every grid over it; a grid runs the whole plan | Build, as ruled 2026-11-16 | Cube 22/22, board 23/23, the gesture budgets |
-| 6. `#I{}`, `#P{}` and materialized views | A dataset shared by everyone and lasting, which the model's author declares and deploys to the server; `#I{}` and `#P{}` read; each end to end: the tab, Deephaven, DataCube, Query | Build: `docs/designs/2026-12-20-deephaven-landing-phase-6.md`, seven units | What its design names |
-| 7. The rest of the Lakehouse | Snapshot history, incremental views and `\|incoming`, `\|metadata`, `i()` and `p()`, business-temporal data and retention, scheduled pulls, regular databases as targets, a product's extras, `\|milestoned` and views with parameters; each refused by name until then | Build; a design of its own, after phase 6 | What its design names |
+| 6. `#I{}`, `#P{}` and materialized views | A dataset shared by everyone and lasting, which the model's author declares and deploys to the server; `#I{}` and `#P{}` read; each end to end: the tab, Deephaven, DataCube, Query | Build: `docs/designs/2026-12-20-deephaven-landing-phase-6.md`, eight units | What its design names |
+| 7. The rest of the Lakehouse | Snapshot history, incremental views and `\|incoming` and `\|incomingMilestoned`, `\|metadata`, `i()` and `p()`, business-temporal data and time-based retention, scheduled pulls, regular databases as targets, a product's extras, `\|milestoned` and views with parameters; each refused by name until then | Build; a design of its own, after phase 6 | What its design names |
 
 Phases 1 and 2 run in parallel, then 3, then 4 and 5 in parallel. Between phases 3 and 5 a grid reads its base inline,
 which the branch's lanes already pass. Phase 6 was added on 2026-12-19 (the user: "1-4 yes", its third item): what
@@ -58,7 +58,9 @@ rest of the Lakehouse, each piece refused by name until it is built.
 design: querying a data product, its model access group and its access points, from a query, Query and DataCube
 (`docs/designs/2026-12-18-querying-data-products.md`; "Data product yes", its design signed 2026-12-19: "2 - A yes",
 its question answered again the same day, "Dataproducts yes", once its upstream fact was corrected; on `main` with
-#355); and a snapshot that keeps history (§5a; "Snapshot follow up yes").
+#355); and a snapshot that keeps history (§5a; "Snapshot follow up yes"). **Since 2026-12-20** the first is built in
+phase 6, its two pull requests that phase's first two units, and the second is part of phase 7 (the user's "Yes",
+`docs/designs/2026-12-20-deephaven-landing-phase-6.md`).
 
 **The ledger** is `docs/records/deephaven-landing-ledger/` (phase 0): one row a file of the branch's difference from
 `main`, its phase and package, checked by a script that fails on a file with no row.
@@ -380,6 +382,7 @@ Paused: #362 (reducer arguments) and #351 (the benchmark harness).
 Still open: phase 6, which takes up querying data products (`docs/designs/2026-12-18-querying-data-products.md`, the
 user, 2026-12-20: "#i, #p, matview, all the lakehouse bits we have not implemented"), materialized views and
 `#I{...}#`, from its design (`docs/designs/2026-12-20-deephaven-landing-phase-6.md`); phase 7, the rest of the Lakehouse,
-snapshot history (§5a) among it; the live push follow-up; the phase 5 follow-ups, re-landed by #395 after #394 reverted
-#392 (main's board run read over its budget on a slow machine; the board page reaches none of #392's code); and
+snapshot history (§5a) among it; the live push follow-up; the phase 5 follow-ups, #392, reverted by #394 when main's
+board run read over its budget on a slow machine (the board page reaches none of #392's code), and re-landed by #395
+once the board test is reliable on slow machines; and
 take or slice before a to-many projection (#393).
