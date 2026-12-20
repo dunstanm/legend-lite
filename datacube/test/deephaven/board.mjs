@@ -25,7 +25,8 @@ import { marketPositions, tally } from './market-positions.ts';
 
 const outputs = process.env.TEST_UNDECLARED_OUTPUTS_DIR ?? process.env.TEST_TMPDIR ?? '.';
 const POSITIONS = 100_000;
-/** A grid's or a chart's tick on screen within this many ms of its rows (p50); see `budget`. 25 ms until 2026-12-19,
+/** A grid's or a chart's tick on screen within this many ms of its rows (p50): the target, which `budget` notes a reading
+ *  past (CI's limit is TICK_BUDGET_MS). 25 ms until 2026-12-19,
  *  when the user ruled 50 ("And let's make the 25ms to be 50ms?", then "Okay" to "Set the cube's tick budget to 12 ms
  *  and the board's to 50 ms, measure both 5 times on CI first, and come back to you only if CI gets close to or goes
  *  over them"): on the market world at its big size the pivoted grids read 18 to 21 ms alone on a quiet machine, the
@@ -34,7 +35,7 @@ const TICK_TARGET_MS = 50;
 /** CI's limit, 75 ms since 2026-12-20, where 50 ms stays the target (TICK_TARGET_MS): over 18 CI runs of 2026-12-19 and
  *  12-20 the same code read 22 to 31 ms (p50, its slowest tile) on CI's usual machines and 38 to 55 ms on its slow ones,
  *  where Bazel's retry runs on the same slow machine (main went red at 51.3 and 55.1 ms with nothing wrong). The user:
- *  "for board, does 75ms do the trick? If not 100ms is okay". A reading past the target says so, for the nightly. */
+ *  "for board, does 75ms do the trick? If not 100ms is okay". A reading past the target passes and says so in the test's log. */
 const TICK_BUDGET_MS = 75;
 
 // the big world: no feed of a real exchange's (its coins simulated), no morning on its tape
@@ -106,7 +107,8 @@ try {
   // THE BUDGET: measured 2026-10-23 in the pinned Chromium on the risk demo's world, three grids and two charts ticking
   // ten times a second on one page: the book 4.7 ms, the pivoted grids 10.9 to 12.6, the charts 7.3 to 7.8 (p50), each
   // grid's own run 1.2 to 2 ms of it -- the rest is the browser drawing five live tiles on the page's one thread; twice
-  // the slowest p50, 25 ms, until the user's ruling of 2026-12-19 (TICK_BUDGET_MS)
+  // the slowest p50, 25 ms, until the user's ruling of 2026-12-19 (TICK_TARGET_MS); CI's limit since 2026-12-20,
+  // TICK_BUDGET_MS
   const budget = (xs, what) => {
     const p50 = quantile(xs, 0.5);
     if (xs.length > 0 && p50 <= TICK_BUDGET_MS) ok(`${what}: ${xs.length} ticks, on screen ${f1(p50)} ms after its rows (p95 ${f1(quantile(xs, 0.95))}), within its ${TICK_BUDGET_MS} ms budget${p50 > TICK_TARGET_MS ? `, past its ${TICK_TARGET_MS} ms target` : ''}`);

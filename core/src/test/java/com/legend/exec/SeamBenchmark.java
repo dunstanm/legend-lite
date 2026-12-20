@@ -474,11 +474,12 @@ final class SeamBenchmark {
      * sets up its database, measures the path as the test's JVM would ({@link SeamBenchmark#measure}), prints its
      * line, and ends at once, closing nothing. The test's JVM prints that line as path 5's.
      *
-     * <p>An OutOfMemoryError that ends the child's measuring before its line is out (the path's own, or a second one
-     * after it) ends the child with {@link #RAN_OUT}, and the test's JVM records it as path 5's outcome, {@code
-     * OutOfMemoryError}, as the harness records the path's own; the numbers it could not print are {@code -}. Anything
-     * else fails the test: a child that does not start, outlasts {@link #BOUND}, ends any other way (an uncaught error
-     * is 1, its stack on the test's log), or prints anything but its one line.
+     * <p>An OutOfMemoryError that ends the child's measuring before its line is out (one in
+     * {@link SeamBenchmark#measure}'s preamble, before the path runs, or one after the path's own, which it catches and
+     * prints) ends the child with {@link #RAN_OUT}, and the test's JVM records it as path 5's outcome,
+     * {@code OutOfMemoryError}, as the harness records the path's own; the numbers it could not print are {@code -}.
+     * Anything else fails the test: a child that does not start, outlasts {@link #BOUND}, ends any other way (an
+     * uncaught error is 1, its stack on the test's log), or prints anything but its one line.
      */
     static final class Apart {
 
@@ -493,8 +494,9 @@ final class SeamBenchmark {
         static final java.time.Duration BOUND = java.time.Duration.ofMinutes(10);
 
         /** The test JVM's settings the child is started with, each where the test's JVM has it: the clock, the locale
-         *  and the encoding (tools/junit/defs.bzl), the test's own temporary folder (tools/junit/JUnitMain), and the
-         *  benchmark's own that its measuring reads. */
+         *  and the encoding (tools/junit/defs.bzl), the test's own temporary folder (tools/junit/JUnitMain), and two of
+         *  the benchmark's switches: {@code seam.jfr}, which the measuring reads, and {@code seam.heap}, which only the
+         *  test's JVM reads (passed, it changes nothing). */
         static final List<String> PROPERTIES = List.of("user.timezone", "user.language", "user.country",
                 "file.encoding", "java.io.tmpdir", "seam.heap", "seam.jfr");
 
