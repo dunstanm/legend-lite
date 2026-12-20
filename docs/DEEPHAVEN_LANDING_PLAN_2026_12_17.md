@@ -373,8 +373,32 @@ The user's rulings of 2026-12-19 and 2026-12-20:
   2026-12-20): "for board, does 75ms do the trick? If not 100ms is okay".
 - Keeping Deephaven's deprecated setViewport once per table (Deephaven 43.3 has the same race): "Ok".
 
-In flight: #362 (reducer arguments). Landed: #351 (the benchmark harness), 2026-12-20, `main` d0671f4395.
+**2026-12-20, the close-out's last day:**
 
-Still open: phase 6, which takes up querying data products (`docs/designs/2026-12-18-querying-data-products.md`, the
-user, 2026-12-20: "#i, #p, matview, all the lakehouse bits we have not implemented"), materialized views and
-`#I{...}#`; snapshot history (§5a); the live push follow-up; and the follow-ups PR (`claude/deephaven-followups-p5`).
+- **Landed:**
+  - #390, the old branch's records and the start page;
+  - #391, a class sort reversed;
+  - #392's follow-ups, reverted and re-landed as #395;
+  - #401, the Deephaven checks made reliable on slow CI machines;
+  - #351, the nightly benchmark's memory test;
+  - #402, the review items of #401 and #351, and the session test from 24 s to 4 s;
+  - #406, this section and the live-client page.
+- **§5's follow-up is answered** in `docs/records/deephaven-live-client-2026-12-20.md`. A page keeps loading
+  Deephaven's JS from the user's own server. A live JS client of lite's own starts with a proof, if it is ever needed.
+- **Parked, unmerged.** None of these is Deephaven's. The user, 2026-12-20: "they have absolutely nothing to do why
+  closing DeepHaven or with CI", and "we've already put way too much energy into this".
+  - #362, lists of totals in a reduce body. Its last review failed on two findings: a generated file out of date,
+    fixed at a28d407f03 (CI green, not yet reviewed), and what it told the user. Its findings are on the PR.
+  - #393, a positional cut before a to-many projection, with the older #214. Its last review failed. Its findings are
+    on the PR.
+  - The rule for functions with no package: approved 2026-12-19, not built.
+- **Closed:** #204, the old Deephaven line's CI check, and #209, the six-slice design.
+
+**Still open:**
+- Phase 6, on hold: the design #396 and the `#P` core #397. It takes up querying data products
+  (`docs/designs/2026-12-18-querying-data-products.md`; the user, 2026-12-20: "#i, #p, matview, all the lakehouse
+  bits we have not implemented"), materialized views and `#I{...}#`.
+- Snapshot history (§5a).
+- A live JS client of lite's own, starting with a proof, if it is ever needed
+  (`docs/records/deephaven-live-client-2026-12-20.md`).
+- The grids' tick budgets, 12 ms and 50 ms: the nightly's readings are read as they come in.
