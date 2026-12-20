@@ -103,11 +103,19 @@ interface Range {
   readonly last: number;
 }
 
-/** A table the stand-in library opened: the size it says, and its own viewport's rows and how many columns (null
- *  until asked). */
+/** A table's own viewport, as the stand-in library opened it: its rows, how many columns, and whether its handle
+ *  closed it. */
+interface OwnViewport {
+  readonly first: number;
+  readonly last: number;
+  readonly columns: number;
+  closed: boolean;
+}
+
+/** A table the stand-in library opened: the size it says, and its own viewport (null until asked). */
 type OpenedTable = Listened & {
   size: number;
-  readonly viewport: { readonly first: number; readonly last: number; readonly columns: number } | null;
+  readonly viewport: OwnViewport | null;
 };
 
 /** A subscription the stand-in library made: the published name it follows, its viewport's rows (null: every row),
@@ -152,12 +160,12 @@ function library() {
   const columns = [{ name: 'id' }, { name: 'desk' }];
 
   /** A published table opened by its name: its size as its fetch read it, then as its own viewport's updates set it
-   *  (`viewport`: its rows and how many columns, null until asked). */
+   *  (`viewport`: null until asked). */
   class Shared extends Listened {
     readonly columns = columns;
     readonly name: string;
     size: number;
-    viewport: { readonly first: number; readonly last: number; readonly columns: number } | null = null;
+    viewport: OwnViewport | null = null;
 
     constructor(name: string) {
       super();
@@ -178,8 +186,10 @@ function library() {
       return s;
     }
 
-    setViewport(first: number, last: number, viewed: readonly unknown[]): void {
-      this.viewport = { first, last, columns: viewed.length };
+    setViewport(first: number, last: number, viewed: readonly unknown[]): { close(): void } {
+      const viewport: OwnViewport = { first, last, columns: viewed.length, closed: false };
+      this.viewport = viewport;
+      return { close: () => { viewport.closed = true; } };
     }
 
     nextEvent(name: string): Promise<unknown> {
@@ -484,18 +494,19 @@ describe('a Deephaven server as the tab\'s engine', () => {
       await until(() => lib.subscriptions.length === 1, 'the window followed with the library');
       const s = lib.subscriptions[0]!;
       // the table's own viewport asked, one row and no column: its updates set the size
-      assert.deepEqual(s.table.viewport, { first: 0, last: 0, columns: 0 });
+      assert.deepEqual(s.table.viewport, { first: 0, last: 0, columns: 0, closed: false });
       assert.equal(s.table.size, 3);
       // the window's rows before the table's own viewport has said a cycle: held, not shown with the fetch's 3
       lib.say(s, [[1n, 'FX'], [2n, 'FX']], 0);
       for (let i = 0; i < 5; i++) await new Promise((resolve) => { setTimeout(resolve, 1); });
       assert.equal(shown, false);
-      // the cycle said: the first view, its rows and the table's 5
+      // the cycle said: the first view, its rows and the table's 5; the table's own viewport closed, its one update had
       lib.sized(s, 5);
       const window = await first;
       assert.equal(window.offset, 0);
       assert.equal(window.total, 5);
       assert.deepEqual(window.rows.columns[0]!.values, [1, 2]);
+      assert.equal(s.table.viewport!.closed, true);
     } finally {
       await engine.close();
     }
@@ -510,6 +521,8 @@ describe('a Deephaven server as the tab\'s engine', () => {
       lib.refuseSize(new Error('timed out'));
       await assert.rejects(engine.executeWindow(plan, 1, { offset: 0, count: 2 }),
         /the Deephaven server said no size of the table .*timed out/);
+      // the table's own viewport closed with the refusal
+      assert.equal(lib.subscriptions[0]!.table.viewport!.closed, true);
     } finally {
       await engine.close();
     }
@@ -531,6 +544,8 @@ describe('a Deephaven server as the tab\'s engine', () => {
     } finally {
       await engine.close();
     }
+    // its first update never came: the table's own viewport closed with the window
+    assert.equal(lib.subscriptions[0]!.table.viewport!.closed, true);
   });
 
   it('says the live side ended when the server forgot the session or closed the live connection, and signs in again', async () => {

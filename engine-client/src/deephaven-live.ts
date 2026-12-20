@@ -67,8 +67,8 @@ interface DhTable {
     readonly rows: DhRangeSet;
     readonly updateIntervalMs: number;
   }): DhViewportSubscription;
-  /** The table's own viewport (closed with the table): its rows `first` to `last`, its `columns`. */
-  setViewport(first: number, last: number, columns: readonly DhColumn[], updateIntervalMs: number): unknown;
+  /** The table's own viewport: its rows `first` to `last`, its `columns`; closed by its handle, or with the table. */
+  setViewport(first: number, last: number, columns: readonly DhColumn[], updateIntervalMs: number): { close(): void };
   /** Resolved the next time the table says `name`. */
   nextEvent(name: string): Promise<unknown>;
   addEventListener(name: string, listener: (e: { readonly detail: unknown }) => void): () => void;
@@ -177,7 +177,10 @@ export class LiveClient {
    * times: 0, 33 times) until its next cycle's size message; the viewport subscription says no size of its own, and its
    * first rows came before that message twice in those 33. The table's own viewport (`setViewport`), one row and no
    * column, sets `size` as an update cycle left it before its first update is said (all 33), so the window's rows wait
-   * for that update; the rows still come by the viewport subscription, a list column's values as lists.
+   * for that update; the rows still come by the viewport subscription, a list column's values as lists. That viewport
+   * is closed at its first update: kept open, the desk's followed tables' viewports, about 25, overloaded the server
+   * (PR #387's CI); closed, `size` follows each cycle by the library's size messages (a table growing and one
+   * shrinking a row each 200 ms, read 30 ms after each of 39 updates over 4 s: never behind).
    */
   async followWindow(name: string, window: ResultWindow, onRows: (rows: WindowRows) => void,
     onFailed: (error: Error) => void, intervalMs = 10): Promise<FollowedWindow> {
@@ -187,11 +190,20 @@ export class LiveClient {
     const range = (w: ResultWindow): DhRangeSet => this.#dh.RangeSet.ofRange(w.offset, w.offset + Math.max(1, w.count) - 1);
     const subscription = table.createViewportSubscription({ columns, rows: range(window), updateIntervalMs: intervalMs });
     const sized = table.nextEvent(this.#dh.Table.EVENT_UPDATED);
-    table.setViewport(0, 0, [], intervalMs);
+    let own: { close(): void } | null = table.setViewport(0, 0, [], intervalMs);
+    const shut = (): void => {
+      own?.close();
+      own = null;
+    };
     const fail = this.#failures(name, [table, subscription], onFailed);
     // the wait for the table's own viewport refused (a library that times it out, or ends it with the table) is said once,
-    // as a failure is, never a first view that waits unsaid; the rows held before it show nothing
-    const held = sized.then(() => true, (e: unknown) => {
+    // as a failure is, never a first view that waits unsaid; the rows held before it show nothing. Either way the
+    // viewport has done what it was for, and is closed
+    const held = sized.then(() => {
+      shut();
+      return true;
+    }, (e: unknown) => {
+      shut();
       fail(new Error(`the Deephaven server said no size of the table ${name}: ${String(e)}`));
       return false;
     });
@@ -212,6 +224,8 @@ export class LiveClient {
     return {
       move: (w) => { subscription.update({ rows: range(w), columns }); },
       close: () => {
+        // the table's own viewport, if its first update has not come
+        shut();
         subscription.close();
         table.close();
       },
