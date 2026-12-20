@@ -22,7 +22,8 @@ package org.teavm.classlib.java.lang;
  *  same licence. Lite's own change, 2026-12-15, not offered upstream yet: append(String) copies the string's
  *  characters at once (String.getChars) and append(char) stores its one character, at the end with nothing to move,
  *  where both went through the general insert a character at a time; append(TObject) and append(boolean) append their
- *  text so.
+ *  text so. And 2026-12-20: append of a character sequence's range copies a string's or a builder's characters at
+ *  once, any other sequence's one by one, at the end with nothing to move.
  */
 import java.util.Arrays;
 import org.teavm.classlib.impl.text.DoubleAnalyzer;
@@ -621,7 +622,25 @@ class TAbstractStringBuilder implements TSerializable, TCharSequence {
     }
 
     protected TAbstractStringBuilder append(TCharSequence s, int start, int end) {
-        return insert(length, s, start, end);
+        // insert(length, s, start, end) with nothing after the end to move: a string's or a builder's characters
+        // copied at once, any other sequence's one by one (lite's own change, 2026-12-20)
+        if (start > end || end > s.length() || start < 0) {
+            throw new TIndexOutOfBoundsException();
+        }
+        int n = end - start;
+        ensureCapacity(length + n);
+        Object chars = s;
+        if (chars instanceof String string) {
+            string.getChars(start, end, buffer, length);
+        } else if (chars instanceof TAbstractStringBuilder builder) {
+            System.arraycopy(builder.buffer, start, buffer, length, n);
+        } else {
+            for (int i = start; i < end; ++i) {
+                buffer[length + i - start] = s.charAt(i);
+            }
+        }
+        length += n;
+        return this;
     }
 
     protected TAbstractStringBuilder insert(int index, TCharSequence s, int start, int end) {
