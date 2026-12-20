@@ -128,7 +128,7 @@ final class CompileParityTest {
     // both", to a design that said: "in engine mode, once a function hits a legacy TDS column typo, the rest of that
     // function isn't checked at compile. A second error there ... shows up at the first query instead"):
     // testGroupByTDS's getwFloat after its unknown 'prodName', register legacy-tds-column-at-compile
-    private static final int RULED = 4;
+    private static final int RULED = 4;   // 3 -> 4 (2026-12-20): the note above
 
     /** The fewest models judged: a harvest that lost its compile tests fails here, never reads as parity. */
     private static final int JUDGED_FLOOR = 900;
