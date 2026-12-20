@@ -501,6 +501,9 @@ public final class SpecCompiler {
         // same answer as the mapping checks'): legend-engine's own on its edition and lite's
         boolean engineOnlyToo = mappings.upstreamRules()
                 != com.legend.compiler.spec.edition.EditionRules.UpstreamRules.LEGEND_PURES;
+        // and legend-pure's own on its edition and lite's
+        boolean pureOnlyToo = mappings.upstreamRules()
+                != com.legend.compiler.spec.edition.EditionRules.UpstreamRules.LEGEND_ENGINES;
         if (engineOnlyToo) {
             ctx.index().ifPresent(index -> com.legend.compiler.element.EngineRules.check(index, boot)
                     .forEach(mappingFailures::putIfAbsent));
@@ -630,6 +633,13 @@ public final class SpecCompiler {
                         // check-what-is-asked.md)
                         continue;
                     }
+                    if (!pureOnlyToo && constraintMessage(tf)) {
+                        // a constraint's message that does not compile: legend-pure's rule alone. legend-engine
+                        // compiles the model with a warning and keeps no message for the constraint
+                        // (HelperModelBuilder.processConstraints); the first query that evaluates the constraint is
+                        // refused, the message's error its refusal (register constraint-message-by-edition)
+                        continue;
+                    }
                     walls.put(tf.id().qualified(), e);
                     typerRefused(tf, refusedMappings);
                 }
@@ -651,6 +661,12 @@ public final class SpecCompiler {
             }
         });
         return walls;
+    }
+
+    /** Whether {@code tf} is the message function of a class's or a function's constraint ({@code ~message}). */
+    private static boolean constraintMessage(TypedFunction tf) {
+        return tf.definition() instanceof com.legend.model.FunctionDefinition fd && fd.synthesizedFrom() != null
+                && fd.synthesizedFrom().hat() == com.legend.model.SynthHat.CONSTRAINT_MSG;
     }
 
     /** Run {@code check}, a rule of the compile check, and keep its refusal under {@code key}, the element it is of

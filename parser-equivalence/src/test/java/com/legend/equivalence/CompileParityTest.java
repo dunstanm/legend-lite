@@ -127,7 +127,10 @@ final class CompileParityTest {
     // 34 -> 30 (2026-12-20): a graph-fetch tree written as a value is a RootGraphFetchTree, its root's subtype trees
     // under legend-engine's two rules (testCompilationForGraphFetchTreeWithSubTypeTreeAtRootLevel 3,
     // testGraphFetchTreeWithQualifierCompilation 1)
-    private static final int TURNED_AWAY = 30;
+    // 30 -> 28 (2026-12-20): a constraint's message that does not compile is legend-pure's error alone, kept off
+    // legend-engine's edition (testFunctionWithExpressionInParameter, testComplexConstraint; register
+    // constraint-message-by-edition)
+    private static final int TURNED_AWAY = 28;
 
     /** Models lite answers with a 5xx or a throw. Down-only. */
     // 5 -> 3 (2026-12-19): an association of another number of properties than two is a compile error in

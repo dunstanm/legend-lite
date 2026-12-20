@@ -374,6 +374,8 @@ own_corpus.matched:src/test/java/com/legend/normalizer/AssociationSetIdTest.java
 
 own_corpus.matched:src/test/java/com/legend/normalizer/AssociationViewJoinTest.java	7
 
+own_corpus.matched:src/test/java/com/legend/normalizer/ConstraintMessageByEditionTest.java	3
+
 own_corpus.matched:src/test/java/com/legend/normalizer/EngineArrayRulesTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/normalizer/EngineMappingRulesTest.java	43

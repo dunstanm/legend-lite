@@ -38,6 +38,8 @@ EDGE_TEST_SRCS = [
     "src/test/java/com/legend/normalizer/EngineArrayRulesByEditionTest.java",
     # a legacy TDS by edition (2026-12-20): its string-named columns and concatenate on each edition's compile check
     "src/test/java/com/legend/normalizer/LegacyTdsByEditionTest.java",
+    # a constraint's message by edition (2026-12-20): legend-pure's compile error alone
+    "src/test/java/com/legend/normalizer/ConstraintMessageByEditionTest.java",
     # L4 (2026-12-02, census C08): the texts only legend-pure writes, admitted by the code's edition
     "src/test/java/com/legend/edge/PureOnlyTextsEditionTest.java",
     # build 3 of the one-edition program's commit Y (2026-12-04, RULED by the user 2026-12-04, "F fine" (piece 1's batch 1, A6: commit Y stays)): legend-engine's plan handle,
