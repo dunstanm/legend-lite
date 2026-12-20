@@ -264,9 +264,10 @@ What the answers settle, and what they leave to confirm:
   ("Yes on landing"). Anything else that moves is brought to the user.
 - **Views follow the edition** ("views and everything else should follow it's edition just like everything else").
   The user did not take item 1 as written (a refusal where the view is read, on every edition), and said nothing
-  of lite's own edition. **The author's reading, not yet the user's word:** names and the one root table, which
-  both upstreams refuse, on every edition; legend-pure's rule of a column name mapped twice on legend-pure's
-  edition and lite's, legend-engine's edition keeping the first as legend-engine does; what is inside a column's
-  expression typed at compile on lite's edition alone, and refused where a query or a mapping reads the view on
-  the others. It changes the strict lift of 2026-09-22 on two editions, so it goes to the user as the design's
-  amendment, with the PR that builds it, before that PR lands.
+  of lite's own edition. The author's reading went back to them as a table by edition, built as PR #386: names and
+  the one root table, which both upstreams refuse, on every edition; legend-pure's rule of a column name mapped
+  twice on legend-pure's edition and lite's, legend-engine's edition keeping the first as legend-engine does; what
+  is inside a column's expression typed at compile on lite's edition alone, and refused where a query or a mapping
+  reads the view on the others; a view lite cannot lift yet failing no build. Asked "Is the table above the
+  reading of "views follow the edition" you want, so that PR #386 can land?", **the user, 2026-12-20: "Okay"**
+  (the design's amendment has the table and these words).

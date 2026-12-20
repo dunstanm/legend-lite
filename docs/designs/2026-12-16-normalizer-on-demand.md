@@ -462,6 +462,6 @@ The last row changes the ruling of 2026-09-22 (a view that walls fails the build
 view's own error (it expands through itself, reads two tables no join connects, names a filter no database has)
 still fails every build. The first two rows are checked when the model is built, on every route.
 
-**The table is the author's reading of "follow its edition", put to the user on 2026-12-19 and not yet answered:**
-the pull request that builds it (views follow the edition) lands on their confirmation of it.
+**2026-12-20, the user: "Okay"** (asked, with the table above before them: "Is the table above the reading of
+"views follow the edition" you want, so that PR #386 can land?"). The table is the ruling.
 
