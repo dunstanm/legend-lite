@@ -160,6 +160,10 @@ final class NewChecker {
                                     name.substring(0, name.length()
                                             - "AllVersions".length()))
                             : java.util.Optional.empty())
+                    // a temporal class's GENERATED date (businessDate, processingDate, milestoning): real pure adds
+                    // it to the class, so a constructor may set it (^Classification(businessDate=$bd), legend-engine's
+                    // TestMilestonedPropertyUsageInFunctionExpresions); the one registry, Temporal.generatedMember
+                    .or(() -> generated(t, ni.className(), name))
                     .orElseThrow(() ->
                     new TypeInferenceException("class '" + ni.className() + "' has no property '" + name + "'"));
             TypedSpec value;
@@ -266,6 +270,13 @@ final class NewChecker {
 
     /** The value of {@code name}, typed and checked against its declared property {@code prop}: its type must conform
      *  and its multiplicity fit (engine {@code NewValidator}). */
+    /** A temporal class's generated member {@code name}, as a property a constructor sets; empty for any other. */
+    private static java.util.Optional<Property> generated(Typer t, String classFqn, String name) {
+        ExprType member = com.legend.compiler.element.Temporal.generatedMember(t.model(), classFqn, name);
+        return member == null ? java.util.Optional.empty()
+                : java.util.Optional.of(new Property.Stored(name, member.type(), member.multiplicity(), false, false));
+    }
+
     private static TypedSpec conforming(Typer t, NewInstance ni, String name, Property prop,
             com.legend.protocol.spec.KeyExpression key, Env env) {
         TypedSpec value = t.synthRecordField(key.value(), env);

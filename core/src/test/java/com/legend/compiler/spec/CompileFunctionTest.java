@@ -35,6 +35,32 @@ class CompileFunctionTest {
     }
 
     @Test
+    void aConstructorSetsATemporalClasssGeneratedDates() {
+        // real pure adds businessDate (and processingDate) to a temporal class, so a constructor may set it: legend-engine's
+        // TestMilestonedPropertyUsageInFunctionExpresions, whose models construct ^Classification(businessDate=$bd)
+        String model = """
+                Class <<temporal.businesstemporal>> test::Classification { name: String[0..1]; }
+                Class <<temporal.bitemporal>> test::Both { name: String[0..1]; }
+                Class test::Plain { name: String[0..1]; }
+                function test::biz(bd: Date[1]): test::Classification[1] { ^test::Classification(businessDate=$bd) }
+                function test::both(bd: Date[1], pd: Date[1]): test::Both[1]
+                { ^test::Both(businessDate=$bd, processingDate=$pd) }
+                function test::wrong(): test::Classification[1] { ^test::Classification(businessDate='x') }
+                function test::bizOnly(pd: Date[1]): test::Classification[1] { ^test::Classification(processingDate=$pd) }
+                function test::plain(bd: Date[1]): test::Plain[1] { ^test::Plain(businessDate=$bd) }
+                """;
+        assertEquals(new Type.ClassType("test::Classification"), compile(model, "test::biz").result().info().type());
+        assertEquals(new Type.ClassType("test::Both"), compile(model, "test::both").result().info().type());
+        // typed as the generated member is: a Date, on a class of that milestoning only
+        assertThrows(TypeInferenceException.class, () -> compile(model, "test::wrong"));
+        TypeInferenceException notGenerated =
+                assertThrows(TypeInferenceException.class, () -> compile(model, "test::bizOnly"));
+        assertTrue(notGenerated.getMessage().contains("has no property 'processingDate'"), notGenerated.getMessage());
+        TypeInferenceException plain = assertThrows(TypeInferenceException.class, () -> compile(model, "test::plain"));
+        assertTrue(plain.getMessage().contains("has no property 'businessDate'"), plain.getMessage());
+    }
+
+    @Test
     void producesTypedFunctionBody() {
         CompiledFunction cf = compile(
                 "function test::add(a: Integer[1], b: Integer[1]): Integer[1] { $a + $b }", "test::add");
