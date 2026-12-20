@@ -1110,12 +1110,6 @@ export class CubeApp {
     return { ...whole, rows: max !== undefined && rows.rowCount > max ? takeRows(rows, max) : rows };
   }
 
-  /** The base of `snapshot`'s first view as its queries send it, the page's lens set now (cube.ts `toWarm`): what
-   *  its server makes ahead (services.ts LiveGrid.warm). */
-  toWarm(snapshot: CubeSnapshot): Lambda {
-    return this.#controller.toWarm(snapshot);
-  }
-
   /** A query as the compiler prints it (the debug window's): reads, changes nothing. */
   printQuery(query: Lambda, style: PrintStyle): Promise<string> {
     return this.#controller.print(query, style);

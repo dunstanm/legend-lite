@@ -83,10 +83,9 @@ try {
   // 2026-12-19, phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its second unit: the gate's server half, six
   // checks (two grids over one base, the three gestures' budgets, a grid warmed, a result outliving its base); 87 the
   // same day, the gate's page filter: a class grid with a page filter, its filtered base made once (DataCube writing a
-  // grid's base as a `let` for every database, before the page's lens); 88 from 2026-12-20, the phase 5 audits'
-  // follow-up (claude/deephaven-followups-p5): a page-filtered class grid warmed through its page's lens
-  if (verdict.outcomes.length !== 88) {
-    console.log(`FAIL ${verdict.outcomes.length} checks ran, not 88`);
+  // grid's base as a `let` for every database, before the page's lens)
+  if (verdict.outcomes.length !== 87) {
+    console.log(`FAIL ${verdict.outcomes.length} checks ran, not 87`);
     failed = true;
   }
   // WHAT AN OPERATOR FINDS (docs/DEEPHAVEN_TRADER_DEMOS_2026_10_24.md K5): the server hands a client only a reference
