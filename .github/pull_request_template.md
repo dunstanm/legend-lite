@@ -28,7 +28,7 @@ Design:
 ## Independent review
 
 <!-- An audit from tools/ci/AUDIT_BRIEF.md at an effort proportional to the change (at most the tier's), by an agent or
-a person who wrote none of it. Its
+a person who wrote none of it: it hunts wrong answers, failures and fixes of a symptom, never wording. Its
 report is posted on the PR as a comment starting with its record line:
 independent-audit sha=<head> tier=<n> effort=<e> verdict=pass design=<docs/designs/....md|docs/decisions/....md|none:<kind>>
 A new push needs a new record for its sha (the fix's diff alone, re-audited with the earlier reports), unless every

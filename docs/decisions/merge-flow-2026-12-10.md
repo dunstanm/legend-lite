@@ -221,3 +221,35 @@ first form of this amendment kept, for each stacked PR, the head of each PR belo
 asked for the whole diff only when one of them changed; its four audits failed on that bookkeeping (a fix or a merge
 below that the record missed could land unread). The whole diff before landing reads all of it, at the cost of a quick
 audit when nothing changed.
+
+## Amended (2026-12-20): an audit hunts wrong answers and root causes, not wording
+
+**Signed off:** the user, 2026-12-20: "We need to fix our audit instructions and template to focus lot lot less on
+wording and doc changes/fixes, and lot more on correctness and root cause - can we do that before we send this for
+review".
+
+**What an audit looks for.** The brief (`tools/ci/AUDIT_BRIEF.md`) sends the auditor to the code and the tests: wrong
+answers (the inputs, databases, platforms, doors and editions the tests skip); failures (a crash, a hang, a leak, a
+race, data lost, an error swallowed); and, for every failure the change fixes or works around, its cause, wherever it
+lies, and whether the change removes it or only hides what a test saw (a special case, a retry, a fallback, a weaker
+assertion, a skipped test, an expected value rewritten to match, a moved pin, a switched-off setting). The auditor runs
+what it can (a focused test, a probe of its own) before it argues.
+
+**The classes are said once, and ordered.** Which finding is a must-fix, which a should-fix and which none is said in
+one place, the brief's classes: an ordered list, each finding in the first class that fits it, so that no input has
+two. The brief's other sections and this amendment point there and never restate it; where an earlier amendment names
+a finding's class (that of 2026-12-12, for an effort too little), the brief's list carries it and governs.
+
+The rest of the merge flow stands: the design question, the tier, the effort, the re-audit, the record line and
+`tools/ci/audit_gate.py`, which reads that line alone.
+
+**Why.** The brief asked for "a doc that says something false" and allowed five nits, and rounds went there: on
+2026-12-11 the four rounds of #223 went on wording fixes, merges of `main` and a recorded approval (the amendment of
+that day). On 2026-12-20 the second audit of the DuckDB 2.0.1 upgrade (#405) found every DuckDB plan carrying
+`SET disabled_optimizers='projection_pullup'` and the size pins it raised, and proposed re-pinning them and correcting a
+comment and the design. It was the user who asked whether session state had gone into the plan again; the fix of that
+cause moved the setting to where each database opens, and every pin went back to `main`'s. The classes are said once
+because the first two audits of this amendment (#409) each found one common input given two classes, by two statements
+of them in different places, and the verdict then turned on which the auditor read; they are ordered because the third
+found that stating them once was not enough while two of them could hold together, and that the rule scoping every
+class to the change had been lost in the gathering.
