@@ -143,7 +143,12 @@ public final class PeRatchets {
             "own_corpus.matched:src/test/java/com/legend/integration/EmbeddedDataKindsTest.java 10 -> 9 (2026-12-20,"
                     + " legend-engine's checks on its edition: a data element whose data is a reference to another,"
                     + " which legend-engine refuses (\"Cannot use Data element reference in a Data element\"), left the"
-                    + " test's model)");
+                    + " test's model)",
+            "own_corpus.rejected:src/test/java/com/legend/normalizer/ConstraintMessageByEditionTest.java 0 -> 1"
+                    + " (2026-12-20, PR #407's first audit, S1: the constraint message's refusal at query): the new"
+                    + " text block is no model of its own but the head of a class with its constraint, ending at the"
+                    + " class's brace, which the test splices into MappingCheckedAsPureTest's model; the reference"
+                    + " parser reads no fragment");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

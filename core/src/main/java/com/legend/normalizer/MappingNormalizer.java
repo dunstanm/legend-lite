@@ -327,8 +327,9 @@ public final class MappingNormalizer {
 
         @Override
         public List<com.legend.model.MappingExpansion.PropertyTyping> propertyTypings(
-                java.util.function.Predicate<String> typedWithoutRefusal) {
-            return M2mTypings.of(pp, model, MappingLedger.mappedInClosure(pp, resolved), typedWithoutRefusal);
+                java.util.function.Predicate<String> typedWithoutRefusal,
+                java.util.function.BiPredicate<String, String> routedThere) {
+            return M2mTypings.of(pp, model, typedWithoutRefusal, routedThere);
         }
 
         @Override

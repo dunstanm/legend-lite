@@ -27,24 +27,32 @@ final class M2mChecks {
     /** Refuse the mapping's first property that breaks the rule, its refusal the mapping's. {@code engineOnlyToo}:
      *  whether this edition holds the cases legend-pure compiles, and with them legend-engine's rule of a milestoned
      *  association end ({@code ends}, the compile check's). {@code typedWithoutRefusal}: of a function's path,
-     *  whether the compile check typed it with nothing refused, so its set's plain values are not typed again
-     *  ({@link MappingExpansion#propertyTypings}). */
+     *  whether the compile check typed it with nothing refused, so its set's values are not typed again
+     *  ({@link MappingExpansion#propertyTypings}); {@code routed}: of such a function, the values its typed body hands
+     *  on to another set, by property ({@link #routedValues}). */
     static void check(MappingExpansion record, SpecCompiler specs, boolean engineOnlyToo, MilestonedEndChecks ends,
-            java.util.function.Predicate<String> typedWithoutRefusal) {
-        for (MappingExpansion.PropertyTyping typing : record.propertyTypings(typedWithoutRefusal)) {
+            java.util.function.Predicate<String> typedWithoutRefusal,
+            java.util.function.Function<String, java.util.Map<String, ExprType>> routed) {
+        for (MappingExpansion.PropertyTyping typing : record.propertyTypings(typedWithoutRefusal,
+                (function, property) -> routed.apply(function).containsKey(property))) {
             if (typing.engineOnly() && !engineOnlyToo) {
                 continue;
             }
             ExprType typed;
-            try {
-                List<com.legend.compiler.spec.typed.TypedSpec> body = specs.typeQueryBody(typing.program());
-                typed = body.get(body.size() - 1).info();
-                if (engineOnlyToo) {
-                    // legend-engine's refusal of a milestoned association end read with no date
-                    ends.check(body);
+            if (typing.typedIn() != null) {
+                // typed where its set's function was, its milestoned ends read there (SpecCompiler.checkEveryBody)
+                typed = java.util.Objects.requireNonNull(routed.apply(typing.typedIn()).get(typing.property()));
+            } else {
+                try {
+                    List<com.legend.compiler.spec.typed.TypedSpec> body = specs.typeQueryBody(typing.program());
+                    typed = body.get(body.size() - 1).info();
+                    if (engineOnlyToo) {
+                        // legend-engine's refusal of a milestoned association end read with no date
+                        ends.check(body);
+                    }
+                } catch (LegendCompileException e) {
+                    throw ModelException.attributed(e, record.mappingFqn());
                 }
-            } catch (LegendCompileException e) {
-                throw ModelException.attributed(e, record.mappingFqn());
             }
             String actual = rawPath(typed.type());
             for (String expected : typing.types()) {
@@ -63,6 +71,25 @@ final class M2mChecks {
                         List.of(record.mappingFqn(), typing.property(), d.text(), a.text()), record.mappingFqn());
             }
         }
+    }
+
+    /** The values an M2M set's typed function hands on to another set, by property: the type of each mapping cast's
+     *  source in the constructor the set's function is written as (MappingNormalizer.synthM2M,
+     *  {@code map(source, src | ^Class(...))}), as the function's typing typed it. */
+    static java.util.Map<String, ExprType> routedValues(List<com.legend.compiler.spec.typed.TypedSpec> body) {
+        if (body.size() == 1 && body.get(0) instanceof com.legend.compiler.spec.typed.TypedMap map
+                && !map.mapper().body().isEmpty()
+                && map.mapper().body().get(map.mapper().body().size() - 1)
+                        instanceof com.legend.compiler.spec.typed.TypedNewInstance constructed) {
+            java.util.Map<String, ExprType> out = new java.util.HashMap<>();
+            constructed.properties().forEach((property, value) -> {
+                if (value instanceof com.legend.compiler.spec.typed.TypedNewInstanceCast cast) {
+                    out.put(property, cast.source().info());
+                }
+            });
+            return out;
+        }
+        throw new IllegalStateException("type-checker bug: an M2M set's function typed as no map of a constructor");
     }
 
     /** A type's raw path as legend-engine's getTypeFullPath prints it: a primitive by its name, a class or an

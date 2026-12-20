@@ -22,6 +22,8 @@ import java.util.List;
 final class MilestonedEndChecks {
 
     private final SpecCompiler specs;
+    /** The model, or null where it has no class with a milestoning stereotype: no class is milestoned then (one is
+     *  through its own stereotype or an ancestor's), and no read is the rule's, so no body is walked for it. */
     private final @com.legend.base.Nullable ModelBuilder model;
     /** Of each class a read here reached, whether it is milestoned: asked once a compile check, not once a read
      *  ({@link com.legend.compiler.element.Temporal#strategyOf} climbs the class's hierarchy). */
@@ -30,7 +32,10 @@ final class MilestonedEndChecks {
     /** The rule as one compile check reads it, over {@code specs}' model. */
     MilestonedEndChecks(SpecCompiler specs) {
         this.specs = specs;
-        this.model = specs.ctx().index().orElse(null);
+        ModelBuilder index = specs.ctx().index().orElse(null);
+        this.model = index != null && index.classes().anyMatch(cd -> cd.stereotypes().stream().anyMatch(st ->
+                com.legend.compiler.element.MilestoningStrategy.ofStereotypeOrNull(st.profileName(),
+                        st.stereotypeName()) != null)) ? index : null;
     }
 
     /** Refuse the first read in {@code body} the rule refuses. */

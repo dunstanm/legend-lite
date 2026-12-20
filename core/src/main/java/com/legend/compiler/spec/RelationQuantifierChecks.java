@@ -30,7 +30,9 @@ final class RelationQuantifierChecks {
     }
 
     private static void walk(TypedSpec spec, SpecCompiler specs) {
-        if (spec instanceof TypedNativeCall call && call.args().size() == 2) {
+        // a call of two arguments whose second is a relation, the only calls the rule is of, before its callee is asked
+        if (spec instanceof TypedNativeCall call && call.args().size() == 2
+                && Type.relationSchema(call.args().get(1).info().type()) != null) {
             var member = com.legend.builtin.NativeFn.RelationQuantifier.of(call.callee().id());
             if (member.isPresent() && member.get() != com.legend.builtin.NativeFn.RelationQuantifier.EXISTS) {
                 rule(call, specs);

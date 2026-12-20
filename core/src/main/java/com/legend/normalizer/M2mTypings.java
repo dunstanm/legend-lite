@@ -34,11 +34,12 @@ final class M2mTypings {
     private static final Multiplicity ONE = new Multiplicity.Concrete(1, 1);
     private static final Multiplicity MANY = new Multiplicity.Concrete(0, null);
 
-    /** {@code mapped}: the classes the mapping's closure maps (the expansion's own reading, {@link MappingLedger});
-     *  {@code typedWithoutRefusal}: of a function's path, whether the compile check typed it and refused nothing in it
-     *  ({@link com.legend.model.MappingExpansion#propertyTypings}). */
-    static List<PropertyTyping> of(ResolvedMapping pp, ModelBuilder model, java.util.Set<String> mapped,
-            java.util.function.Predicate<String> typedWithoutRefusal) {
+    /** {@code typedWithoutRefusal}: of a function's path, whether the compile check typed it and refused nothing in
+     *  it; {@code routedThere}: of such a function and a property, whether its typed body hands the property's value
+     *  on to another set ({@link com.legend.model.MappingExpansion#propertyTypings}). */
+    static List<PropertyTyping> of(ResolvedMapping pp, ModelBuilder model,
+            java.util.function.Predicate<String> typedWithoutRefusal,
+            java.util.function.BiPredicate<String, String> routedThere) {
         List<PropertyTyping> out = new ArrayList<>();
         // each Pure set with the function the expansion writes it as, and the sets of each AggregationAware view whose
         // main mapping is Pure, which no function of their own is written for (legend-engine types a view's set as
@@ -60,22 +61,17 @@ final class M2mTypings {
             if (target == null) {
                 continue;
             }
-            // the set's function typed with no refusal: each value it takes as written was checked there
-            boolean typed = written.function() != null && typedWithoutRefusal.test(written.function());
+            // the set's function typed with no refusal: each value it takes as written was checked there, and each
+            // it hands on to another set (MappingNormalizer.m2mPropertyValue) was typed there, read from that typing
+            String typedIn = written.function() != null && typedWithoutRefusal.test(written.function())
+                    ? written.function() : null;
             for (ClassMapping.Pure.PropertyBinding pb : pcm.propertyBindings()) {
-                if (pb.local()) {
+                if (pb.local() || typedIn != null && !routedThere.test(typedIn, pb.propertyName())) {
                     continue;
                 }
                 TypeExpression type = model.knowledge().propertyType(target, pb.propertyName());
                 if (type == null) {
                     // a property the class does not have: the record's own refusal
-                    continue;
-                }
-                // the expansion's own reading of the value: a class another set maps is handed on to that set, any
-                // other value taken as written (MappingNormalizer.m2mPropertyValue, its target class read off the
-                // same declared type)
-                if (typed && !(type instanceof TypeExpression.NameRef nr && mapped.contains(nr.name())
-                        && model.knowledge().hierarchyClass(nr.name()).isPresent())) {
                     continue;
                 }
                 Multiplicity declared = multiplicity(target, pb.propertyName(), model);
@@ -99,7 +95,7 @@ final class M2mTypings {
                     types.add(head);
                 }
                 out.add(new PropertyTyping(pb.propertyName(), overSource(pcm.sourceClass(), pb.expression()), types,
-                        pb.explode() ? MANY : declared, engineOnly));
+                        pb.explode() ? MANY : declared, engineOnly, typedIn));
             }
         }
         return out;

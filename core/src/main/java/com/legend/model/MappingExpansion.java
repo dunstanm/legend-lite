@@ -87,10 +87,13 @@ public interface MappingExpansion {
      * the function a set is written as, each property whose value that function takes as written is left out, since
      * typing the function checked the value against its property (its type a subtype of the property's, its
      * multiplicity subsumed: stricter than the third pass's rule, so the rule holds), and the expression is typed
-     * once. A property routed to another mapped set, whose value the function hands on to that set unchecked, and
-     * every property of a set no typed function is written for, are listed.
+     * once. A property that function hands on to another mapped set unchecked ({@code routedThere}, of the function's
+     * path and the property: whether its typed body hands the property's value on) is listed with the function, its
+     * value's type read from that typing ({@link PropertyTyping#typedIn}); every property of a set no typed function
+     * is written for is listed, its program typed by the check.
      */
-    List<PropertyTyping> propertyTypings(java.util.function.Predicate<String> typedWithoutRefusal);
+    List<PropertyTyping> propertyTypings(java.util.function.Predicate<String> typedWithoutRefusal,
+            java.util.function.BiPredicate<String, String> routedThere);
 
     /**
      * One M2M property mapping as legend-engine's third pass checks it: {@code program}, the expression as a lambda
@@ -100,10 +103,12 @@ public interface MappingExpansion {
      * class mapping resolves to; an enumeration mapping's, the type of its first source value), and its multiplicity
      * is subsumed by {@code multiplicity} (the property's, or [*] where it is exploded). {@code engineOnly}: a case
      * legend-pure compiles (an enumeration mapping's source values, a class mapping that is a union of sets), held on
-     * legend-engine's edition and lite's.
+     * legend-engine's edition and lite's. {@code typedIn}: the path of the set's function whose typing typed the value
+     * already, read from there and not typed again; null where the check types {@code program}.
      */
     record PropertyTyping(String property, com.legend.protocol.spec.LambdaFunction program, List<String> types,
-            com.legend.protocol.Multiplicity multiplicity, boolean engineOnly) {
+            com.legend.protocol.Multiplicity multiplicity, boolean engineOnly,
+            @com.legend.base.Nullable String typedIn) {
         public PropertyTyping {
             Objects.requireNonNull(property, "property");
             Objects.requireNonNull(program, "program");
