@@ -224,7 +224,47 @@ public final class FromProtocol {
             }
         }
         return new DatabaseDefinition(db.qualifiedName(), includes, schemas,
-                flatTables, flatViews, flatFunctions, joins, filters, multiGrain);
+                flatTables, flatViews, flatFunctions, joins, filters, multiGrain, storeAnnotations(db));
+    }
+
+    /** The stereotypes and tagged values on a database's elements, in the order legend-engine reads them
+     *  ({@link DatabaseDefinition.StoreAnnotation}): the database's stereotypes; each schema as written, then its
+     *  tables and each table's columns (the first of a name); then every schema's views. */
+    private static List<DatabaseDefinition.StoreAnnotation> storeAnnotations(Protocol.PDatabase db) {
+        List<DatabaseDefinition.StoreAnnotation> out = new java.util.ArrayList<>();
+        if (!db.stereotypes().isEmpty()) {
+            out.add(new DatabaseDefinition.StoreAnnotation(DatabaseDefinition.StoreAnnotation.Site.DATABASE,
+                    db.qualifiedName(), stereotypes(db.stereotypes()), List.of()));
+        }
+        for (Protocol.PDbSchema s : db.schemas()) {
+            annotate(out, DatabaseDefinition.StoreAnnotation.Site.SCHEMA, s.name(), s.stereotypes(), s.taggedValues());
+            for (Protocol.PDbTable t : s.tables()) {
+                annotate(out, DatabaseDefinition.StoreAnnotation.Site.TABLE, t.name(), t.stereotypes(),
+                        t.taggedValues());
+                java.util.Set<String> names = new java.util.HashSet<>();
+                for (Protocol.PDbColumn c : t.columns()) {
+                    if (names.add(c.name())) {
+                        annotate(out, DatabaseDefinition.StoreAnnotation.Site.COLUMN, t.name() + "." + c.name(),
+                                c.stereotypes(), c.taggedValues());
+                    }
+                }
+            }
+        }
+        for (Protocol.PDbSchema s : db.schemas()) {
+            for (Protocol.PDbView v : s.views()) {
+                annotate(out, DatabaseDefinition.StoreAnnotation.Site.VIEW, v.name(), v.stereotypes(),
+                        v.taggedValues());
+            }
+        }
+        return out;
+    }
+
+    private static void annotate(List<DatabaseDefinition.StoreAnnotation> out,
+            DatabaseDefinition.StoreAnnotation.Site site, String name, List<Protocol.PStereotype> st,
+            List<Protocol.PTaggedValue> tv) {
+        if (!st.isEmpty() || !tv.isEmpty()) {
+            out.add(new DatabaseDefinition.StoreAnnotation(site, name, stereotypes(st), taggedValues(tv)));
+        }
     }
 
     /** A table, its name bare and its quoting remembered (its own, and its schema's: {@code schemaQuoted}). */
@@ -519,7 +559,8 @@ public final class FromProtocol {
                             // are not, as before (found 2026-12-13; ruled the same day, the plan's D38: fixed in a PR of its own)
                             cd = new ConnectionDefinition(synth, store,
                                     cd.databaseType(), cd.specification(),
-                                    cd.authentication(), List.of(), cd.data(), cd.queryTimeOutInSeconds());
+                                    cd.authentication(), List.of(), cd.data(), cd.queryTimeOutInSeconds(),
+                                    cd.generationFeatures());
                         }
                         // named in an object reference where the runtime writes it (2026-12-06, register S362)
                         inline.add(cd.withData(ConnectionData.declared(
@@ -869,8 +910,17 @@ public final class FromProtocol {
         }
         // its query timeout as declared, a bound on a run that reaches it (the serving path's follow-up, ruled by the
         // user 2026-12-13: "1 - B yes"); what it means is exec's (PlanRunner.bound)
+        List<String> enabled = new java.util.ArrayList<>();
+        List<String> disabled = new java.util.ArrayList<>();
+        if (r.queryGenerationConfigs() != null) {
+            for (Protocol.PGenerationFeaturesConfig g : r.queryGenerationConfigs()) {
+                enabled.addAll(g.enabled());
+                disabled.addAll(g.disabled());
+            }
+        }
         return new ConnectionDefinition(qualifiedName, r.element(), type, spec,
-                auth, rowMappers, ConnectionData.declared(qualifiedName), r.queryTimeOutInSeconds());
+                auth, rowMappers, ConnectionData.declared(qualifiedName), r.queryTimeOutInSeconds(),
+                new ConnectionDefinition.GenerationFeatures(enabled, disabled));
     }
 
     /** A Deephaven server's port, which is a TCP port; any other number refused by name. */

@@ -12,29 +12,16 @@
 # To regenerate after a fix: run the test and replace the rows below this header with its output file,
 # compile-parity-ledger.tsv (the output has no header; it keeps each row's fifth column).
 # id	kind	legend-engine's test	legend-engine's answer	the register row that rules it, if any
-engine-fixture#07f095f76d2e	missing-check	?	COMPILATION error at [4:1-36:1]: Duplicated element 'test::MyPersistence'
-engine-fixture#17387a48e3a7	missing-check	?	COMPILATION error at [5:1-8:1]: Duplicated element 'anything::class'
-engine-fixture#8373b87e4059	missing-check	?	COMPILATION error at [5:1-27:1]: Duplicated element 'anything::class'
-engine-fixture#8c6ea90a0d8d	missing-check	?	COMPILATION error at [3:1-7:5]: Duplicated element 'model::element'
-engine-fixture#a8ef5fe28d90	missing-check	?	COMPILATION error at [7:1-29:1]: Duplicated element 'test::TestPersistence'
-engine-fixture#c84b34a14412	missing-check	?	COMPILATION error at [5:1-7:1]: Duplicated element 'anything::somethingelse'
-engine-fixture#d58b91f895c3	missing-check	?	COMPILATION error at [5:1-9:1]: Duplicated element 'anything::class'
-engine-fixture#f51578c75f09	missing-check	?	COMPILATION error at [5:1-8:1]: Duplicated element 'test::TestPersistenceContext'
 engine-fixture#84d9cb7dcd6a	missing-check	TestAggregationAwareCompilationFromGrammar#lambda$testAggregationAwareMappingErrorInAggregateViewModelOperationAggregateFunction$5	COMPILATION error at [45:61-69]: Function does not exist 'summation(Float[*])'
 engine-fixture#5bdb771b1f79	missing-check	TestAggregationAwareCompilationFromGrammar#lambda$testAggregationAwareMappingErrorInAggregateViewModelOperationGroupByFunction$4	COMPILATION error at [42:19-39]: Can't find property 'salesDate_NonExistent' in class 'test::Sales'
 engine-fixture#e11c0a7988f2	missing-check	TestAggregationAwareCompilationFromGrammar#lambda$testAggregationAwareMappingErrorInAggregateViewProperty$3	COMPILATION error at [51:11-31]: Can't find property 'salesDate_NonExistent' in [Sales, Any]
 engine-fixture#fb2102a13de0	missing-check	TestAggregationAwareCompilationFromGrammar#lambda$testAggregationAwareMappingErrorInAggregateViewTarget$2	COMPILATION error at [51:30-50]: Can't find property 'salesDate_NonExistent' in class 'test::Sales_By_Date'
-engine-fixture#e32e6b6a16d2	missing-check	TestConnectionCompilationFromGrammar#testJsonModelConnection	COMPILATION error at [4:11-25]: Can't find class 'test::someClass'
-engine-fixture#dcb6c2515ebf	missing-check	TestConnectionCompilationFromGrammar#testModelChainConnection	COMPILATION error at [4:3-32]: Can't find mapping 'test::someMapping'
-engine-fixture#8bb6e3e3a91f	missing-check	TestConnectionCompilationFromGrammar#testXmlModelConnection	COMPILATION error at [4:11-25]: Can't find class 'test::someClass'
 engine-fixture#ee64875085ca	missing-check	TestDataCompilationFromGrammar#testCannotUseReferenceInADataElement	COMPILATION error at [4:3-7:4]: Cannot use Data element reference in a Data element
 engine-fixture#7f4ba7c22f1e	missing-check	TestDataCompilationFromGrammar#testEmbeddedDataWithDataResolverFailure	COMPILATION error at [2:1-16:1]: Data element cannot have both embedded data and data resolvers
 engine-fixture#1109e88117c7	missing-check	TestDataCompilationFromGrammar#testInCorrectModelStoreData	COMPILATION error at [29:1-66:1]: Error in 'meta::data::MyData': Instance types does not align with associated type 'my::Address'
 engine-fixture#2257a0719126	missing-check	TestDataCompilationFromGrammar#testInCorrectModelStoreData	COMPILATION error at [5:5-10:10]: Can't find class 'my::PersonMissing'
 engine-fixture#6516a1386d88	missing-check	TestDataCompilationFromGrammar#testInCorrectModelStoreData	COMPILATION error at [29:1-54:1]: Error in 'meta::data::MyData': Instance types does not align with associated type 'my::Person'
 engine-fixture#ecbd4595f4ac	missing-check	TestDataCompilationFromGrammar#testRelationElementsDataDuplicateAccessors	COMPILATION error at [11:5-12:28]: Duplicated relation element path: 'default.PersonTable'
-engine-fixture#4c03fba04595	missing-check	TestDomainCompilationFromGrammar#testAssociationWithImport	COMPILATION error at [12:3-69]: Can't find class 'String'
-engine-fixture#d41ffd9c7629	missing-check	TestDomainCompilationFromGrammar#testBlockAny	COMPILATION error at [5:1-9:1]: Associations to Any are not allowed. Found in 'my::association'
 engine-fixture#c87738d7df97	turned-away	TestDomainCompilationFromGrammar#testClassWithNonConvertibleUnitTypeProperty	compiles
 engine-fixture#d9331e2ce5d9	turned-away	TestDomainCompilationFromGrammar#testClassWithUnitTypeProperty	compiles
 engine-fixture#24aa22d21473	turned-away	TestDomainCompilationFromGrammar#testCompilationForGraphFetchTreeWithSubTypeTreeAtRootLevel	compiles
@@ -46,7 +33,6 @@ engine-fixture#abf977f054c1	turned-away	TestDomainCompilationFromGrammar#testCom
 engine-fixture#4e43d0d46ea2	turned-away	TestDomainCompilationFromGrammar#testComplexConstraint	compiles
 engine-fixture#c73624934f4c	turned-away	TestDomainCompilationFromGrammar#testDuplicateClassPropertyWarning	compiles	S395
 engine-fixture#9377eaafa4d8	turned-away	TestDomainCompilationFromGrammar#testDuplicateEnumValueWarning	compiles	S395
-engine-fixture#e1f1e3091af3	missing-check	TestDomainCompilationFromGrammar#testElementDefinitionWithoutPackage	COMPILATION error at [1:1-3:1]: Element package is required
 engine-fixture#2b2443a6c3c0	turned-away	TestDomainCompilationFromGrammar#testFunctionWithExpressionInParameter	compiles
 engine-fixture#dc34f37749dc	turned-away	TestDomainCompilationFromGrammar#testGraphFetchTreeWithQualifierCompilation	compiles
 engine-fixture#a9d115b700a8	turned-away	TestDomainCompilationFromGrammar#testGroupByTDS	compiles
@@ -65,7 +51,6 @@ engine-fixture#ed951122c607	turned-away	TestDomainCompilationFromGrammar#testOla
 engine-fixture#02d6c85886f1	turned-away	TestDomainCompilationFromGrammar#testPartialCompilationDuplicateAssociationPropertyWarningAndDuplicateClassPropertyWarning	compiles	S395
 engine-fixture#d9f203a6f8a7	turned-away	TestDomainCompilationFromGrammar#testProjectInferenceWithClass	compiles
 engine-fixture#0129816e831a	turned-away	TestDomainCompilationFromGrammar#testProjectWithSubsetColInferenceWithClass	compiles
-engine-fixture#fb4557295869	missing-check	TestDomainCompilationFromGrammar#testSuperTypeDuplication	COMPILATION error at [5:1-8:1]: Duplicated super type 'test::A' in class 'test::B'
 engine-fixture#b7e2c8f21b68	turned-away	TestDomainCompilationFromGrammar#testTDSContainsWithLambdaInferenceWithClass	compiles
 engine-fixture#3976a7aada4c	missing-check	TestFunctionCompilationFromGrammar#testFunctionTest	COMPILATION error at [6:3-10:3]: Multiple tests found with ids : 'testDuplicate'
 engine-fixture#4fd4b3634768	missing-check	TestFunctionCompilationFromGrammar#testFunctionTest	COMPILATION error at [6:3-51]: Parameter value required for parameter: 'whoops'
@@ -143,26 +128,15 @@ engine-fixture#7ef4ab74a52d	turned-away	TestRelationalCompilationFromGrammar#tes
 engine-fixture#a646842558a0	turned-away	TestRelationalCompilationFromGrammar#testArrayFilterLambdaOverSemiStructuredColumn	compiles
 engine-fixture#1175dc944fe7	turned-away	TestRelationalCompilationFromGrammar#testArrayFilterLambdaOverSemiStructuredWithoutArraySuffix	compiles
 engine-fixture#131035071e91	turned-away	TestRelationalCompilationFromGrammar#testAssociationAndComplexPropertyCompilerErrors	compiles
-engine-fixture#9fb8cc6cb8b9	missing-check	TestRelationalCompilationFromGrammar#testColumnStereotype	COMPILATION error at [12:49-53]: Can't find stereotype 'type3' in profile 'meta::pure::profiles::storeType'
-engine-fixture#b411deab0492	missing-check	TestRelationalCompilationFromGrammar#testDatabaseStereotype	COMPILATION error at [8:44-48]: Can't find stereotype 'type3' in profile 'meta::pure::profiles::storeType'
 engine-fixture#bddab3240ba9	crash	TestRelationalCompilationFromGrammar#testDuplicateColumnMappingInView	compiles
 engine-fixture#f1a739ff734e	turned-away	TestRelationalCompilationFromGrammar#testFilterFromNonIncludedDatabase	compiles
-engine-fixture#749f5ef62a9a	missing-check	TestRelationalCompilationFromGrammar#testForMultipleRelationalConnections	COMPILATION error at [89:1-107:1]: Found 2 connections against store [dbInc] under a single runtime.
-engine-fixture#720ccd390cdb	missing-check	TestRelationalCompilationFromGrammar#testForRelationalRuntimeErrors	COMPILATION error at [90:1-107:1]: Found 2 connections against store [dbInc] under a single runtime.
 engine-fixture#eb9e4a2af771	turned-away	TestRelationalCompilationFromGrammar#testRelationalMappingForTableNameInQuotesWithDots	compiles
 engine-fixture#bfa0a99dd76e	missing-check	TestRelationalCompilationFromGrammar#testRelationalPropertyMappingWithBindingTransformer	COMPILATION error at [47:12-73]: Class: simple::Person should be included in modelUnit for binding: simple::TestBinding
 engine-fixture#ef270545df5f	missing-check	TestRelationalCompilationFromGrammar#testRelationalPropertyMappingWithBindingTransformer	COMPILATION error at [46:8-68]: Binding transformer can be used with complex properties only. Property 'age' return type is 'Integer'
-engine-fixture#45e37667688f	missing-check	TestRelationalCompilationFromGrammar#testSchemaStereotype	COMPILATION error at [10:44-48]: Can't find stereotype 'type3' in profile 'meta::pure::profiles::storeType'
-engine-fixture#b9c12c703286	missing-check	TestRelationalCompilationFromGrammar#testTableReferencesWithDuplicatedSchemaNames	COMPILATION error at [19:22-34]: The relation 'Firm' has been found 2 times in the schema 'mySchema' of the database 'store::relational::db'
-engine-fixture#e8015881939f	missing-check	TestRelationalCompilationFromGrammar#testTableReferencesWithDuplicatedSchemaNames	COMPILATION error at [34:44-56]: The relation 'Firm' has been found 2 times in the schema 'mySchema' of the database 'store::relational::db1'
-engine-fixture#1404d09fd059	missing-check	TestRelationalCompilationFromGrammar#testTableStereotype	COMPILATION error at [10:43-47]: Can't find stereotype 'type3' in profile 'meta::pure::profiles::storeType'
-engine-fixture#085119bad3f8	missing-check	TestRelationalCompilationFromGrammar#testTaggedValues	COMPILATION error at [10:37-43]: Can't find tag 'unknown' in profile 'meta::pure::profiles::doc'
 engine-fixture#5547cd02cf15	missing-check	TestRelationalCompilationFromGrammar#testTestMappingError	COMPILATION error at [99:9-242]: The store 'test::DB' can't be found.
 engine-fixture#69233665167b	crash	TestRelationalCompilationFromGrammar#testTwoViewsWithDuplicateColumnMappings	compiles
 engine-fixture#ff2029c095af	turned-away	TestRelationalCompilationFromGrammar#testValidRelationFunctionMappingWithBinding	compiles
-engine-fixture#2bfd80604bdd	missing-check	TestRelationalCompilationFromGrammar#testViewStereotype	COMPILATION error at [15:42-46]: Can't find stereotype 'type3' in profile 'meta::pure::profiles::storeType'
 engine-fixture#94a65e0e20c4	crash	TestRelationalCompilationFromGrammar#testViewWithMultipleDuplicateColumnMappings	compiles
-engine-fixture#e0835acd03dc	missing-check	TestRelationalConnectionCompilationRoundtrip#testConnectionWithQueryGenerationConfigs	COMPILATION error at [80:5-83:5]: Unknown relational generation feature: FEAT_1. Known features are: [REMOVE_UNION_OR_JOINS, USE_DB_NATIVE_IMPLICIT_NULL_ORDERING]
 engine-fixture#ed6c91328dd5	turned-away	TestRelationalFunctionHandler#testColumnValueDifferenceCompile	compiles
 engine-fixture#e71b521e5502	turned-away	TestRelationalFunctionHandler#testCompile_columnValueDifference1	compiles
 engine-fixture#2d452f7a4935	turned-away	TestRelationalFunctionHandler#testCompile_columnValueDifference2	compiles

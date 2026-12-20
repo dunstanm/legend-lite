@@ -44,7 +44,8 @@ public record ConnectionDefinition(
         AuthenticationSpec authentication,
         List<String> rowMappers,
         ConnectionData data,
-        @com.legend.base.Nullable Long queryTimeOutInSeconds) implements PackageableElement {
+        @com.legend.base.Nullable Long queryTimeOutInSeconds,
+        GenerationFeatures generationFeatures) implements PackageableElement {
 
     public ConnectionDefinition {
         Objects.requireNonNull(qualifiedName, "Qualified name cannot be null");
@@ -53,6 +54,33 @@ public record ConnectionDefinition(
         Objects.requireNonNull(authentication, "Authentication cannot be null");
         rowMappers = List.copyOf(rowMappers);
         Objects.requireNonNull(data, "data");
+        Objects.requireNonNull(generationFeatures, "generationFeatures");
+    }
+
+    /** {@link #ConnectionDefinition(String, String, DatabaseType, ConnectionSpecification, AuthenticationSpec, List,
+     *  ConnectionData, Long, GenerationFeatures)} with no query generation configuration. */
+    public ConnectionDefinition(String qualifiedName, @com.legend.base.Nullable String storeName,
+            DatabaseType databaseType, ConnectionSpecification specification, AuthenticationSpec authentication,
+            List<String> rowMappers, ConnectionData data, @com.legend.base.Nullable Long queryTimeOutInSeconds) {
+        this(qualifiedName, storeName, databaseType, specification, authentication, rowMappers, data,
+                queryTimeOutInSeconds, GenerationFeatures.NONE);
+    }
+
+    /** The features a relational connection's {@code queryGenerationConfigs} enable and disable, by name, as written.
+     *  Lite generates its SQL its own way and reads none of them; the model's check holds that each is one
+     *  legend-engine knows ({@link #KNOWN}). */
+    public record GenerationFeatures(List<String> enabled, List<String> disabled) {
+        /** legend-engine's knownGenerationFeatures() at the pin, 4.145.0, in its order (read off the running engine's
+         *  refusal of an unknown one, 2026-12-20). */
+        public static final List<String> KNOWN = List.of("REMOVE_UNION_OR_JOINS",
+                "USE_DB_NATIVE_IMPLICIT_NULL_ORDERING");
+
+        public static final GenerationFeatures NONE = new GenerationFeatures(List.of(), List.of());
+
+        public GenerationFeatures {
+            enabled = List.copyOf(enabled);
+            disabled = List.copyOf(disabled);
+        }
     }
 
     /** A connection the model declares as an element, with the post-processors that map its tables: named in an object
@@ -76,7 +104,7 @@ public record ConnectionDefinition(
     /** This connection with a door's {@code data} (an overlay of the door's model, never the model's text). */
     public ConnectionDefinition withData(ConnectionData data) {
         return new ConnectionDefinition(qualifiedName, storeName, databaseType, specification, authentication,
-                rowMappers, data, queryTimeOutInSeconds);
+                rowMappers, data, queryTimeOutInSeconds, generationFeatures);
     }
 
     /** A connection that declares no post-processor that maps its tables (the common form). */

@@ -497,6 +497,13 @@ public final class SpecCompiler {
                 }
             }
         });
+        // the rules only one upstream compiler holds, where this edition holds them (EditionRules.upstreamRules):
+        // legend-engine's own on its edition and lite's
+        if (com.legend.compiler.spec.edition.EditionRules.upstreamRules(typer.edition())
+                != com.legend.compiler.spec.edition.EditionRules.UpstreamRules.LEGEND_PURES) {
+            ctx.index().ifPresent(index -> com.legend.compiler.element.EngineRules.check(index, boot)
+                    .forEach(mappingFailures::putIfAbsent));
+        }
         // the functions of the class mapping a structure refusal is of are not typed besides (the same line would
         // be refused again, in the typer's words); the mapping's other class mappings are
         java.util.Set<String> ofRefusedClasses = new java.util.HashSet<>();

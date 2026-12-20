@@ -182,6 +182,33 @@ public final class EditionRules {
         };
     }
 
+    /** Whose rules of a model a compile check of an edition's code holds, beyond the rules both upstream compilers
+     *  hold, which the model's build holds on every edition. */
+    public enum UpstreamRules {
+        /** legend-engine's own: the rules legend-engine 4.145.0 holds of a model legend-pure 5.99.0 compiles. */
+        LEGEND_ENGINES,
+        /** legend-pure's own: the rules legend-pure holds of a model legend-engine compiles. */
+        LEGEND_PURES,
+        /** Both upstreams' own rules: lite's. */
+        BOTH
+    }
+
+    /** THE RULES ONLY ONE UPSTREAM COMPILER HOLDS, AND WHICH EDITION HOLDS THEM (the user, 2026-12-19: "Yes on rules only
+     *  1 upstream holds, do the right editions where they exist", answering "I recommend each is held on that
+     *  upstream's edition and on lite's own, so Studio's route never refuses what legend-engine compiles. Where
+     *  legend-pure has no such construct (a Binding on a mapping line, mapping tests, runtimes), legend-engine's rule
+     *  holds everywhere."): legend-engine's own on its edition and lite's, legend-pure's own on its edition and lite's.
+     *  A rule both hold, or one the other upstream has no grammar for, is the model's on every edition and is no row
+     *  here. Asked by the type-checker's compile check ({@code SpecCompiler.checkEveryBody}) and by nothing else, as
+     *  {@link #mappingChecks} is. */
+    public static UpstreamRules upstreamRules(Edition edition) {
+        return switch (edition) {
+            case LITE -> UpstreamRules.BOTH;
+            case PURE -> UpstreamRules.LEGEND_PURES;
+            case ENGINE -> UpstreamRules.LEGEND_ENGINES;
+        };
+    }
+
     /** The format a test-data generator written in {@code edition}'s code writes a timestamp in (C13, the one-edition
      *  program's L7, 2026-12-03): lite's the product's text of a date-time, the other editions' as their rows say. */
     public static java.util.List<com.legend.sql.DateFmt> generatedTimestampText(Edition edition) {

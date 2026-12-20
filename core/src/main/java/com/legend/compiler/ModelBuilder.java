@@ -201,9 +201,9 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
      *  execution semantics (cross-baking a POINTED-AT model connection)
      *  arrive with the Runtime migration. */
     private final Map<String, com.legend.model.ModelConnectionDefinition>
-            modelConnections = new HashMap<>();
+            modelConnections = new java.util.LinkedHashMap<>();
     private final Map<String, com.legend.model.ModelChainConnectionDefinition>
-            modelChainConnections = new HashMap<>();
+            modelChainConnections = new java.util.LinkedHashMap<>();
     /** Foreign-flavor connections (ServiceStore/Deephaven/Mongo) — defined,
      *  carrying no database type; dialect selection skips them. */
     private final java.util.Set<String> foreignConnections =
@@ -321,8 +321,32 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         Objects.requireNonNull(model, "model");
         ModelBuilder mb = new ModelBuilder(model.imports(),
                 model.elementImports());
+        mb.notePaths(model.elements());
         mb.add(model.elements());
         return mb;
+    }
+
+    /**
+     * legend-engine's rule of a model's elements (PureModelContextDataValidator at the pin): no two elements have one
+     * path, whatever their kinds, a function's path being its signature (ModelIntegrity's duplicate signatures). A
+     * class and a runtime, a service, a connection, a Data element or a persistence of one name are a duplicate as
+     * two classes are: legend-pure refuses two elements of one path too, and has no grammar for the others. The
+     * model's own elements alone, as they were parsed: what a later batch adds of the same path (a compiled mapping
+     * for its legacy definition) is the same element. Until 2026-12-20 the kinds the index's shared namespace held
+     * (classes, associations, enumerations, profiles, measures, databases) were the only ones compared.
+     */
+    private void notePaths(List<PackageableElement> elements) {
+        java.util.Set<String> paths = new java.util.HashSet<>(elements.size() * 2);
+        for (PackageableElement el : elements) {
+            if (!(el instanceof Function) && !paths.add(el.qualifiedName())) {
+                duplicateElements.add(el.qualifiedName());
+            }
+        }
+    }
+
+    /** Every element's path, in registration order, the boot layer's among them where it joined this index. */
+    public Stream<String> elementPaths() {
+        return elementOrder.stream().map(symbols::nameOf);
     }
 
     /**
@@ -1280,6 +1304,82 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     /** O(1). Returns {@link ConnectionDefinition} for {@code fqn}, if any. */
     public Optional<ConnectionDefinition> findConnection(String fqn) {
         return Optional.ofNullable(idGet(connections, symbols.resolveId(fqn)));
+    }
+
+    /** How many schema blocks of {@code dbFqn} and the databases it includes (each database once) declare a relation
+     *  {@code table} (a table, a view or a tabular function) in the schema {@code schema}, "default" for the top level:
+     *  legend-engine's findRelation, which refuses a reference that finds more than one. */
+    public int relationCount(String dbFqn, String schema, String table) {
+        int count = 0;
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        java.util.ArrayDeque<String> todo = new java.util.ArrayDeque<>(List.of(dbFqn));
+        while (!todo.isEmpty()) {
+            String next = todo.removeFirst();
+            if (!seen.add(next)) {
+                continue;
+            }
+            DatabaseDefinition db = findDatabase(next).orElse(null);
+            if (db == null) {
+                continue;
+            }
+            if ("default".equals(schema)) {
+                if (declares(db.defaultSchemaTables(), db.defaultSchemaViews(), defaultFunctions(db), table)) {
+                    count++;
+                }
+            } else {
+                for (DatabaseDefinition.SchemaDefinition s : db.schemas()) {
+                    if (s.name().equals(schema) && declares(s.tables(), s.views(), s.tabularFunctions(), table)) {
+                        count++;
+                    }
+                }
+            }
+            todo.addAll(db.includes());
+        }
+        return count;
+    }
+
+    private static boolean declares(List<DatabaseDefinition.TableDefinition> tables, List<ViewDefinition> views,
+            List<DatabaseDefinition.TableDefinition> functions, String name) {
+        for (DatabaseDefinition.TableDefinition t : tables) {
+            if (t.name().equals(name)) {
+                return true;
+            }
+        }
+        for (ViewDefinition v : views) {
+            if (v.name().equals(name)) {
+                return true;
+            }
+        }
+        for (DatabaseDefinition.TableDefinition f : functions) {
+            if (f.name().equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<DatabaseDefinition.TableDefinition> defaultFunctions(DatabaseDefinition db) {
+        java.util.Set<Object> owned = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (DatabaseDefinition.SchemaDefinition s : db.schemas()) {
+            owned.addAll(s.tabularFunctions());
+        }
+        List<DatabaseDefinition.TableDefinition> out = new ArrayList<>();
+        for (DatabaseDefinition.TableDefinition f : db.tabularFunctions()) {
+            if (!owned.contains(f)) {
+                out.add(f);
+            }
+        }
+        return out;
+    }
+
+    /** The named Json and Xml model connections, in registration order. */
+    public java.util.Collection<com.legend.model.ModelConnectionDefinition> modelConnections() {
+        return Collections.unmodifiableCollection(modelConnections.values());
+    }
+
+    /** The named model chain connections, in registration order. */
+    public java.util.Collection<com.legend.model.ModelChainConnectionDefinition> modelChainConnections() {
+        return Collections.unmodifiableCollection(modelChainConnections.values());
     }
 
     /** Whether {@code fqn} names a MODEL-store connection (Json/Xml/

@@ -42,7 +42,34 @@ public record DatabaseDefinition(
         List<TableDefinition> tabularFunctions,
         List<JoinDefinition> joins,
         List<FilterDefinition> filters,
-        List<FilterDefinition> multiGrainFilters) implements PackageableElement {
+        List<FilterDefinition> multiGrainFilters,
+        List<StoreAnnotation> annotations) implements PackageableElement {
+
+    /** A database whose store elements carry no stereotype or tagged value. */
+    public DatabaseDefinition(String qualifiedName, List<String> includes, List<SchemaDefinition> schemas,
+            List<TableDefinition> tables, List<ViewDefinition> views, List<TableDefinition> tabularFunctions,
+            List<JoinDefinition> joins, List<FilterDefinition> filters, List<FilterDefinition> multiGrainFilters) {
+        this(qualifiedName, includes, schemas, tables, views, tabularFunctions, joins, filters, multiGrainFilters,
+                List.of());
+    }
+
+    /** The stereotypes and tagged values written on a database's elements, as legend-engine reads them when it
+     *  compiles the database (RelationalCompilerExtension and HelperRelationalBuilder at the pin): the database's
+     *  stereotypes (not its tagged values), each schema's, each table's and each of its columns' (the first column of
+     *  a name; a later one is dropped with a warning), each view's; never a tabular function's, a join's or a
+     *  filter's. In that order, an element written with none left out. Lite reads them for the model's check alone. */
+    public record StoreAnnotation(Site site, String name, List<StereotypeApplication> stereotypes,
+            List<TaggedValue> taggedValues) {
+        public StoreAnnotation {
+            Objects.requireNonNull(site, "site");
+            Objects.requireNonNull(name, "name");
+            stereotypes = List.copyOf(stereotypes);
+            taggedValues = List.copyOf(taggedValues);
+        }
+
+        /** What a store annotation is written on. */
+        public enum Site { DATABASE, SCHEMA, TABLE, COLUMN, VIEW }
+    }
 
     public DatabaseDefinition {
         Objects.requireNonNull(qualifiedName, "Qualified name cannot be null");
@@ -54,6 +81,7 @@ public record DatabaseDefinition(
         joins             = joins             == null ? List.of() : List.copyOf(joins);
         filters           = filters           == null ? List.of() : List.copyOf(filters);
         multiGrainFilters = multiGrainFilters == null ? List.of() : List.copyOf(multiGrainFilters);
+        annotations       = annotations       == null ? List.of() : List.copyOf(annotations);
     }
 
     /** The tables of the synthetic {@code default} schema. The flat

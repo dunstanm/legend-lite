@@ -93,6 +93,25 @@ final class ModelIntegrity {
             classifier.classify(a.property2().targetClass(), List.of());
             classifier.requireArguments(a.property1().targetClass(), List.of());
             classifier.requireArguments(a.property2().targetClass(), List.of());
+            // each end is a class, and neither is Any (legend-engine's AssociationCompilerExtension, its second pass:
+            // context.resolveClass of each end, then "Associations to Any are not allowed"; legend-pure refuses both
+            // too, an end that is no class in its own words, Any by its rule of repositories)
+            for (com.legend.protocol.TypeExpression end : List.of(a.property1().targetClass(),
+                    a.property2().targetClass())) {
+                String head = TypeClassifier.headFqn(end);
+                if (!(classifier.findType(head).orElse(null)
+                        instanceof com.legend.compiler.element.type.Type.ClassType)) {
+                    throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                            com.legend.error.CompileKind.MISSING, List.of("class", head));
+                }
+            }
+            if (TypeClassifier.headFqn(a.property1().targetClass()).equals(
+                    com.legend.compiler.element.type.PlatformTypes.ANY)
+                    || TypeClassifier.headFqn(a.property2().targetClass()).equals(
+                            com.legend.compiler.element.type.PlatformTypes.ANY)) {
+                throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                        com.legend.error.CompileKind.ASSOCIATION_TO_ANY, List.of(a.qualifiedName()));
+            }
             requireAnnotations(a.stereotypes(), a.taggedValues(), model);
             requireAnnotations(a.property1().stereotypes(), a.property1().taggedValues(), model);
             requireAnnotations(a.property2().stereotypes(), a.property2().taggedValues(), model);
@@ -130,6 +149,22 @@ final class ModelIntegrity {
         // 2026-10-21, the independent audit: lite refused it)
         model.runtimes().filter(fresh).forEach(rt -> withElement(rt.qualifiedName(),
                 () -> checkRuntime(rt, model), wallSink));
+        // a model connection's class and a model chain connection's mappings, as legend-engine resolves them
+        // (HelperConnectionBuilder: context.resolveClass, context.resolveMapping, its own words); legend-pure has no
+        // such grammar, so the rule holds on every edition
+        model.modelConnections().stream().filter(fresh).forEach(mc -> withElement(mc.qualifiedName(), () -> {
+            if (model.findClass(mc.className()).isEmpty()) {
+                throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                        com.legend.error.CompileKind.MISSING, List.of("class", mc.className()));
+            }
+        }, wallSink));
+        model.modelChainConnections().stream().filter(fresh).forEach(mcc -> withElement(mcc.qualifiedName(), () -> {
+            for (String mapping : mcc.mappings()) {
+                requireMapping(mapping, model);
+            }
+        }, wallSink));
+        model.connections().filter(fresh).forEach(cd -> withElement(cd.qualifiedName(),
+                () -> checkGenerationFeatures(cd), wallSink));
         model.services().filter(fresh).forEach(sv -> withElement(sv.qualifiedName(),
                 () -> checkService(sv, model), wallSink));
         model.dataSpaces().filter(fresh).forEach(ds -> withElement(ds.qualifiedName(), () -> {
@@ -155,6 +190,37 @@ final class ModelIntegrity {
                 }
             }
         }
+        // one connection a store, but the model store's (HelperRuntimeBuilder.buildEngineRuntime at the pin, once every
+        // connection is built, from connections: and from connectionStores: alike; legend-pure has no runtime grammar)
+        for (java.util.Map.Entry<String, List<String>> binding : rt.connectionBindings().entrySet()) {
+            if (binding.getValue().size() > 1 && !"ModelStore".equals(binding.getKey())) {
+                throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                        com.legend.error.CompileKind.RUNTIME_STORE_CONNECTIONS, List.of(
+                                String.valueOf(binding.getValue().size()),
+                                com.legend.protocol.Protocol.splitFqn(binding.getKey())[1]));
+            }
+        }
+    }
+
+    /** The features a relational connection's query generation configuration enables or disables, each one
+     *  legend-engine knows (HelperRelationalDatabaseConnectionBuilder at the pin, its words; the features its
+     *  knownGenerationFeatures() lists, read off the running engine, 2026-12-20). legend-pure has no connection
+     *  grammar, so the rule holds on every edition. */
+    private static void checkGenerationFeatures(com.legend.model.ConnectionDefinition cd) {
+        com.legend.model.ConnectionDefinition.GenerationFeatures features = cd.generationFeatures();
+        for (String feature : features.enabled()) {
+            if (!com.legend.model.ConnectionDefinition.GenerationFeatures.KNOWN.contains(feature)) {
+                throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                        com.legend.error.CompileKind.GENERATION_FEATURE_UNKNOWN, List.of(feature,
+                                String.join(", ", com.legend.model.ConnectionDefinition.GenerationFeatures.KNOWN)));
+            }
+        }
+        for (String feature : features.disabled()) {
+            if (!com.legend.model.ConnectionDefinition.GenerationFeatures.KNOWN.contains(feature)) {
+                throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                        com.legend.error.CompileKind.GENERATION_FEATURE_UNKNOWN_DISABLED, List.of(feature));
+            }
+        }
     }
 
     private static void checkService(com.legend.model.ServiceDefinition sv, ModelBuilder model) {
@@ -174,7 +240,7 @@ final class ModelIntegrity {
      * by the prelude) are the model's like any other (2026-10-21; before, no annotation was checked, and a bare
      * {@code temporal} stood for the platform's profile unresolved).
      */
-    private static void requireAnnotations(List<com.legend.model.StereotypeApplication> stereotypes,
+    static void requireAnnotations(List<com.legend.model.StereotypeApplication> stereotypes,
             List<com.legend.model.TaggedValue> taggedValues, ModelBuilder model) {
         for (com.legend.model.StereotypeApplication st : stereotypes) {
             if (!profile(st.profileName(), model).stereotypes().contains(st.stereotypeName())) {
@@ -585,6 +651,15 @@ final class ModelIntegrity {
         for (var td : db.tables()) {
             checkMilestoningColumns(td);
             checkMilestoningColumnTypes(db, td);
+        }
+        // the stereotypes and tagged values on its store elements, as legend-engine resolves them when it compiles
+        // the database (DatabaseDefinition.StoreAnnotation): legend-pure refuses a database's too, and has no grammar
+        // for a schema's, a table's or a view's. A column's is legend-engine's own rule (legend-pure compiles a
+        // column's stereotype), held where its edition's rules are (EngineRules)
+        for (var annotation : db.annotations()) {
+            if (annotation.site() != com.legend.model.DatabaseDefinition.StoreAnnotation.Site.COLUMN) {
+                requireAnnotations(annotation.stereotypes(), annotation.taggedValues(), model);
+            }
         }
         // each operation's names first, then legend-engine's rules of an array operation, which read a column's type
         for (var j : db.joins()) {

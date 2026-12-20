@@ -62,7 +62,12 @@ final class CompileParityTest {
     /** Models legend-engine refuses and lite compiles, no ruling. Down-only. */
     // 145 -> 139 (2026-12-20): a table's milestoning names columns the table declares, the model's error as both
     // upstream compilers hold it (testMissingColumnOnMilestoning's six models)
-    private static final int MISSING_CHECKS = 139;
+    // 139 -> 113 (2026-12-20, legend-engine's checks on its edition, the first group): an element's path used twice
+    // whatever its kind; an element with no package and a supertype named twice (legend-engine's own rules, held on its
+    // edition and lite's); an association's ends classes and never Any; a model connection's class and a chain's
+    // mappings; the annotations on a database's elements; a runtime's one connection a store; a relation found more
+    // than once through a database's includes; a connection's generation features
+    private static final int MISSING_CHECKS = 113;
 
     /** Models legend-engine compiles and lite refuses, no ruling. Down-only. */
     private static final int TURNED_AWAY = 64;

@@ -1476,12 +1476,19 @@ public final class NameResolver {
         List<JoinDefinition> joins = resolveJoins(db.joins(), scope);
         List<FilterDefinition> filters = resolveFilters(db.filters(), scope);
         List<FilterDefinition> multiGrain = resolveFilters(db.multiGrainFilters(), scope);
+        List<DatabaseDefinition.StoreAnnotation> annotations = resolveList(db.annotations(), (a, sc) -> {
+            List<StereotypeApplication> st = resolveStereotypes(a.stereotypes(), sc);
+            List<TaggedValue> tv = resolveTaggedValues(a.taggedValues(), sc);
+            return st == a.stereotypes() && tv == a.taggedValues() ? a
+                    : new DatabaseDefinition.StoreAnnotation(a.site(), a.name(), st, tv);
+        }, scope);
         if (includes == db.includes() && schemas == db.schemas() && views == db.views()
-                && joins == db.joins() && filters == db.filters() && multiGrain == db.multiGrainFilters()) {
+                && joins == db.joins() && filters == db.filters() && multiGrain == db.multiGrainFilters()
+                && annotations == db.annotations()) {
             return db;
         }
         return new DatabaseDefinition(db.qualifiedName(), includes, schemas,
-                tables, views, db.tabularFunctions(), joins, filters, multiGrain);
+                tables, views, db.tabularFunctions(), joins, filters, multiGrain, annotations);
     }
 
     private static SchemaDefinition resolveSchema(SchemaDefinition s, Scope scope,
@@ -1722,7 +1729,8 @@ public final class NameResolver {
         if (Objects.equals(store, cd.storeName())) return cd;
         // its data kept: the name an object reference gives it is where it was declared (2026-12-06)
         return new ConnectionDefinition(cd.qualifiedName(), store, cd.databaseType(),
-                cd.specification(), cd.authentication(), cd.rowMappers(), cd.data(), cd.queryTimeOutInSeconds());
+                cd.specification(), cd.authentication(), cd.rowMappers(), cd.data(), cd.queryTimeOutInSeconds(),
+                cd.generationFeatures());
     }
 
     // =================================================================

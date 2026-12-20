@@ -32,6 +32,9 @@ public enum CompileKind implements ErrorCode {
      *  AssociationCompilerExtension, its first pass; raised where the element is read into the model, which holds an
      *  association as its two ends). */
     ASSOCIATION_PROPERTIES("Expected 2 properties for an association '%1$s'", Raised.COMPILING),
+    /** An association one of whose ends is Any: the association (legend-engine's AssociationCompilerExtension at the
+     *  pin; legend-pure refuses it too, by its rule of repositories). */
+    ASSOCIATION_TO_ANY("Associations to Any are not allowed. Found in '%1$s'", Raised.COMPILING),
     /** A class extending a type that is not a class: the class's name, the supertype. */
     INVALID_SUPERTYPE("Invalid supertype: '%1$s' cannot extend '%2$s' as it is not a class.", Raised.COMPILING),
     /** A generic type given another number of arguments than it declares: the arguments' kind (type, multiplicity),
@@ -198,6 +201,30 @@ public enum CompileKind implements ErrorCode {
      *  clause's columns in its own; legend-pure refuses the same table, "Column: x not found in Table: T". Run
      *  through both, 26 tables, 2026-12-20). */
     MILESTONING_COLUMN_MISSING("Milestone column '%1$s' not found on table definition", Raised.COMPILING),
+    /** A runtime that binds a store, other than the model store, to more than one connection: the count, the
+     *  store's name (legend-engine's HelperRuntimeBuilder at the pin; legend-pure has no runtime grammar). */
+    RUNTIME_STORE_CONNECTIONS("Found %1$s connections against store [%2$s] under a single runtime.",
+            Raised.COMPILING),
+    /** A reference to a relation (a table, a view, a tabular function) of a schema that the database and the
+     *  databases it includes declare more than once, each schema block counted: the relation, the count, the schema,
+     *  the database referenced (legend-engine's HelperRelationalBuilder.findRelation at the pin, its own rule:
+     *  legend-pure compiles such a reference, so a rule of legend-engine's edition and lite's). */
+    RELATION_FOUND_MORE_THAN_ONCE("The relation '%1$s' has been found %2$s times in the schema '%3$s' of the"
+            + " database '%4$s'", Raised.COMPILING),
+    /** A relational connection whose query generation configuration enables a feature legend-engine does not know:
+     *  the feature, the known ones joined by ", " (HelperRelationalDatabaseConnectionBuilder at the pin;
+     *  legend-pure has no connection grammar). */
+    GENERATION_FEATURE_UNKNOWN("Unknown relational generation feature: %1$s. Known features are: [%2$s]",
+            Raised.COMPILING),
+    /** The same, of a feature the configuration disables: the feature (legend-engine's shorter sentence there). */
+    GENERATION_FEATURE_UNKNOWN_DISABLED("Unknown relational generation feature: %1$s", Raised.COMPILING),
+    /** An element with no package: legend-engine's PureModelContextDataValidator at the pin, which legend-pure does
+     *  not hold (it compiles an element of the root package), so a rule of legend-engine's edition and lite's
+     *  ({@code compiler.element.EngineRules}). */
+    ELEMENT_PACKAGE_REQUIRED("Element package is required", Raised.COMPILING),
+    /** A class that names one supertype twice: the supertype, the class (legend-engine's ClassCompilerExtension at
+     *  the pin; legend-pure compiles such a class, so a rule of legend-engine's edition and lite's). */
+    DUPLICATED_SUPER_TYPE("Duplicated super type '%1$s' in class '%2$s'", Raised.COMPILING),
     /** A database condition's schema the database and its includes do not declare: the schema, the database's name
      *  (legend-pure's DatabaseProcessor.findTableForAlias, checked before the table; the BE audit 3's S1, 2026-11-21:
      *  until then the table's sentence). */

@@ -101,6 +101,8 @@ class LegendLiteGapTest {
         //   orElse                -> docs/UPSTREAM_FINDINGS.md F7 (TypeInference, on use)
         //   isNotEmpty over [0..1] -> F8 (null-strict whitelist, on use)
         accepts("ModelChainConnection", """
+                ###Mapping
+                Mapping demo::M ()
                 ###Connection
                 ModelChainConnection demo::C { mappings: [ demo::M ]; }
                 """);
