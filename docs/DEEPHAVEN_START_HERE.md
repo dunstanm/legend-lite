@@ -10,10 +10,11 @@ start. It is under the Deephaven Community License, not lite's licence; nothing 
 
 ## Where to read next
 
-- `docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`: the six phases, what landed and how (its close-out is at the end).
+- `docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`: the phases, what landed and how (its close-out is at the end).
 - `docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md`: the run side, how a plan reaches the server and its rows come back.
 - The phase designs in `docs/designs/` whose names contain "deephaven": the answer loader, the statement request,
-  the base identity (superseded), and landing phases 1 to 5.
+  the base identity (superseded), and landing phases 1 to 6 (phase 6: `#I{}`, `#P{}` and materialized views, with
+  phase 7, the rest of the Lakehouse, listed).
 
 ## The demos
 
