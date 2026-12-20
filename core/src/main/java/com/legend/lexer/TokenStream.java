@@ -177,19 +177,18 @@ public final class TokenStream {
     private int[] lineStarts() {
         int[] ls = lineStarts;
         if (ls == null) {
-            int lines = 1;
-            for (int i = 0, n = source.length(); i < n; i++) {
-                if (source.charAt(i) == '\n') {
-                    lines++;
+            // one pass, the text searching for each newline itself: two passes of charAt over a model's text (one to
+            // count, one to fill) were a measured share of parsing it in the browser's module (2026-12-20,
+            // docs/records/compiler-perf-2026-12-19)
+            int[] at = new int[Math.max(16, source.length() / 32)];
+            int n = 1;   // at[0] == 0: the first line starts at the text's start
+            for (int nl = source.indexOf('\n'); nl >= 0; nl = source.indexOf('\n', nl + 1)) {
+                if (n == at.length) {
+                    at = java.util.Arrays.copyOf(at, n * 2);
                 }
+                at[n++] = nl + 1;
             }
-            ls = new int[lines];
-            int k = 1;
-            for (int i = 0, n = source.length(); i < n; i++) {
-                if (source.charAt(i) == '\n') {
-                    ls[k++] = i + 1;
-                }
-            }
+            ls = n == at.length ? at : java.util.Arrays.copyOf(at, n);
             lineStarts = ls;
         }
         return ls;

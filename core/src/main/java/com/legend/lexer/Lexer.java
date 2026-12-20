@@ -139,8 +139,10 @@ public final class Lexer {
         this.source = source;
         this.pos = from;
         this.length = to;
-        // Heuristic: ~3.5 chars per token on average for Pure source.
-        int estimated = Math.max(INITIAL_CAPACITY, (to - from) / 3);
+        // A token every 6 characters: model text runs 7 to 21 characters a token (the 1,570-element benchmark model
+        // 9.4), code-dense text about 3 (the timeseries library 3.2), which grows once; a third reserved three times
+        // the benchmark's tokens, zero-filled for nothing (2026-12-20, docs/records/compiler-perf-2026-12-19)
+        int estimated = Math.max(INITIAL_CAPACITY, (to - from) / 6);
         this.types = new int[estimated];
         this.starts = new int[estimated];
         this.ends = new int[estimated];
