@@ -345,3 +345,34 @@ The list of `AGENTS.md` ("Escalate to the user, unmerged") and, for this plan:
 - a test's answer that would move, or a new difference from legend-engine, with its register row;
 - a feature this plan would drop or change;
 - the follow-ups of §5 and §5a.
+
+## Close-out (2026-12-20)
+
+What landed on `main`, by phase (each a pull request, merged through the gates):
+
+- **Phase 1** (the lakehouse and the market demo): #337 ema, #338 two sibling hops, #339 connections, #340 the element
+  builder, #341 the lakehouse and the tab's machinery, #342 the compiler's heap, #343 the stress corpus, #345 the
+  market demo, #352 and #361 lite's names yield.
+- **Phase 2** (the real wire): #344 the dialect, #346 lite's own reader, #347 the statement request, #348 the
+  browser's session, #349 the real-server lanes on every PR; follow-ups #366 to #369.
+- **Phase 3**: #350 the engine and the live reader, #354 DataCube on Deephaven.
+- **Phase 4** (loading data): #356 the plan, #357 the Kafka door, #358 the loader, #359 the trading desk; follow-ups
+  #374, #375.
+- **Phase 5**: #360 the design, #379 a grid's base a `let` and the tab, #381 the enriched market world, #383 the risk
+  demo lanes and benches; #378 fixed what the inventory found missing.
+- **Live reader**: #387 and #389, the right row count after a reopen.
+- **Data products**: #355, the querying design and the answers of 2026-12-18.
+
+The user's rulings of 2026-12-19 and 2026-12-20:
+
+- Landing unit 3: "Yes, get it done".
+- The market enrichment: "Yes on 381".
+- Dropping DuckDB shared subtrees: "Yes".
+- The grid timing budgets: "Yes keep 12ms/50ms".
+- Keeping Deephaven's deprecated setViewport once per table (Deephaven 43.3 has the same race): "Ok".
+
+Paused: #362 (reducer arguments) and #351 (the benchmark harness).
+
+Still open: phase 6, which takes up querying data products (`docs/designs/2026-12-18-querying-data-products.md`, the
+user, 2026-12-20: "#i, #p, matview, all the lakehouse bits we have not implemented"), materialized views and
+`#I{...}#`; snapshot history (§5a); the live push follow-up; and the follow-ups PR (`claude/deephaven-followups-p5`).
