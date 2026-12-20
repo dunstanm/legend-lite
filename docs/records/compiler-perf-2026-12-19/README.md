@@ -233,9 +233,62 @@ table / Do we need to see how hard it would be to get rid of all strings". What 
   - compile errors without a Java stack (#329's): the benchmark model compiles clean, and no exception's cost shows in
     its profiles (0.0%); it pays where bodies fail.
 
+## The bound model, measured (2026-12-20)
+
+The user, 2026-12-20, on a property index this session was about to add beside the classes: "it does sort of feel like
+yet another cache if it's not how we store classes? What is the right clean sheet expert way to do all of these
+optimizations?", then "Also measure it in wasm please". The index was dropped; the spike measures the clean way instead.
+
+- **Why a site at a time does not pay.** The lookups by name are spread thin (no site over about 2%; a flattened
+  property table saves under a point, above), and each fix adds a table keyed by a name beside records that cannot
+  answer: a cache in all but name. A class has four shapes a request (the JSON record, the door's, name resolution's
+  copy of 901 of the 906 classes, phase F's `TypedClass`), and "property p of class C" two implementations,
+  `KnowledgeLayer.propertyType` (E) and `PureModelContext.findProperty` (F), which search in different orders (a
+  class's association ends before its superclasses in one, after them in the other).
+- **The spike** (`scripts/bindspike/`; the wasm module compiles the same `Bind.java` in `WasmBench`'s package): from
+  the door's output, one pass gives every element a dense id and a second binds every name in the declarations and
+  mappings once. A class gets its superclasses, its property types, its association ends and its member table (its own
+  properties, its association ends, then each superclass's, in `propertyType`'s order). A database gets its includes,
+  schemas, tables and views, each table's columns, and its joins and filters. A mapping gets its includes, each set's
+  class and main table, each property mapping's property (through the member table) and columns (through the table),
+  its joins and its target sets. After binding nothing is looked up by a name.
+- **Exact:** every reference binds and every answer is today's: 1,525 elements; 13,717 member entries and 9,444
+  property references against `KnowledgeLayer.propertyType`, 12,632 column references against `KnowledgeLayer.column`;
+  no mismatch (734 tables, 54 views, 7,420 columns, 1,114 joins; 892 mapping sets, 2,205 joins).
+- **Measured** (the JVM: four alternating processes, each the median of 60 runs after 20; Chromium 158: three fresh
+  pages of 60 runs, the warm half's mean, the pages' median; the door, 6.8 and 23.1 ms, is outside both sides):
+
+| | JVM | allocated | Chromium |
+|---|---|---|---|
+| today: name resolution | 8.2 ms | 5.8 MB | 26.5 ms |
+| today: adoption and the index | 1.4 | 0.9 | 2.7 |
+| today: the normalizer (E) | 25.4 | 26.1 | 69.6 |
+| today: phase F and its gate (the whole compile less the door through E) | 15.9 | | 30.9 |
+| **today, the door's output through phase F** | **50.9** | **45.5** | **128.5** |
+| bound: the ids | 0.2 | 0.1 | 0.2 |
+| bound: the classes | 2.3 | 0.8 | 2.9 |
+| bound: the stores | 2.0 | 0.5 | 2.7 |
+| bound: the mappings | 4.0 | 0.3 | 6.7 |
+| **bound, all** | **8.4** | **1.8** | **12.5** |
+
+- **What today's span does beyond binding** (the compile route's JVM profile): name resolution rewrites the names in
+  901 classes' bodies and all 44 functions' (a copy; bound, a body's names are bound when the typer types it). E
+  rebuilds records (include surfaces, extends flattened, implicit inheritance, store references qualified, implicit
+  operations: 6.2% of the compile and most of its 23.7 MB); it checks the mappings' shapes (a class-typed property
+  needs a join, a property mapped twice, a join from the main table, an inline set a subtype: comparisons of ids once
+  bound); and it lifts derived properties, constraints, defaults and views into functions (1.4%). Phase F types each
+  class, checks generic arity, annotations, databases and function signatures, and spells duplicate signatures (9.9% in
+  all). Under lookups, hash maps and strings: 56% of E, 42% of F, 14% of name resolution.
+- **What it says.** Counting all of today's other time as work a bound model must still do, the bound middle costs at
+  most about 36 ms on the JVM against 51; most of that time is copies a bound model does not make, and the estimate is
+  13 to 15 ms, three to four times faster. In Chromium the gap is wider: the binder runs at 1.5 times its JVM time
+  there, today's middle at 2.5. The design: `docs/designs/2026-12-20-the-bound-model.md`.
+
 ## The ranked list
 
-Each change is exact: the same answers, the same refusals. Sizes are the profiles' upper bounds unless measured.
+Each change is exact: the same answers, the same refusals. Sizes are the profiles' upper bounds unless measured. Since
+the bound-model spike (above), rows 7 and 8, and the lookups by name in rows 5 and 6, are one change, the bound model,
+not a site at a time.
 
 | # | Change | Where | Lane | Size |
 |---|---|---|---|---|
