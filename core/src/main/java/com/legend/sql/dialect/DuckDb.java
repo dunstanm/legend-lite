@@ -445,6 +445,9 @@ public class DuckDb extends AnsiSqlRenderer {
         m.put("UHUGEINT", "not yet decided");
         m.put("TIME_NS", "not yet decided");
         m.put("VARIANT", "not yet decided");
+        // DuckDB 2's (2.0.1, 2026-12-20): a zoned timestamp in nanoseconds, and a STRUCT whose fields have no names
+        m.put("TIMESTAMPTZ_NS", "not yet decided");
+        m.put("TUPLE", "not yet decided");
         m.put("NULL", "a column of no type");
         m.put("TYPE", "a type, not a value");
         return java.util.Collections.unmodifiableMap(m);
@@ -463,9 +466,9 @@ public class DuckDb extends AnsiSqlRenderer {
             "like", "limit", "map", "natural", "not", "notnull", "null", "offset", "on", "only", "or", "order",
             "outer", "overlaps", "pivot", "pivot_longer", "pivot_wider", "placing", "positional", "primary",
             "qualify", "references", "returning", "right", "select", "semi", "show", "similar", "some", "struct",
-            "summarize", "symmetric", "table", "tablesample", "then", "to", "trailing", "true", "try_cast", "union",
-            "unique", "unpack", "unpivot", "update", "using", "values", "variadic", "verbose", "when", "where",
-            "window", "with"));
+            "summarize", "symmetric", "table", "tablesample", "then", "to", "trailing", "true", "try_cast", "tuple",
+            "union", "unique", "unpack", "unpivot", "update", "using", "values", "variadic", "verbose", "when",
+            "where", "window", "with"));
 
     public static final CarrierStrategies.Caps CAPS = new CarrierStrategies.Caps(true, true, true, true);
 
@@ -678,6 +681,10 @@ public class DuckDb extends AnsiSqlRenderer {
             case MAP_KEYS -> writer.function("map_keys", c.args());
             case MAP_VALUES -> writer.function("map_values", c.args());
             case MAP_CONCAT -> writer.function("map_concat", c.args());
+            // a start further before the end than the text is long reaches only SUBSTRING_AS_GIVEN (SubstringClamp
+            // raises on SUBSTRING): DuckDB 2 counts the length from it on every path, where DuckDB 1's ASCII path, for
+            // a stored column of ASCII text alone, moved it to the text's start first (register:
+            // duckdb-2-substr-start-before-the-text)
             case SUBSTRING, SUBSTRING_AS_GIVEN -> writer.function("substr", c.args());
             case STRPOS -> writer.function("strpos", c.args());
             case STARTS_WITH -> writer.function("starts_with", c.args());
@@ -967,14 +974,14 @@ public class DuckDb extends AnsiSqlRenderer {
      *  frame's values as a list, folded in its order -- {@code list_reduce} starts at the first, then
      *  {@code alpha * v + (1 - alpha) * acc}, a null skipped (the fold so far kept), a NaN carried as arithmetic
      *  carries it; a frame of no rows, or of nulls only, is null. The values as doubles: a fold's accumulator is
-     *  its list's element type (measured 1.4.4, and 1.5.6, the pin, 2026-12-18: a fold of [1, 2] by halves answers the
-     *  INTEGER 2). The frame is the query's own, whole: every row folds every value its frame holds. Every other window
-     *  call as the base writes it.
+     *  its list's element type (measured 1.4.4, and 1.5.6, the pin then, 2026-12-18: a fold of [1, 2] by halves
+     *  answers the INTEGER 2). The frame is the query's own, whole: every row folds every value its frame holds. Every
+     *  other window call as the base writes it.
      *
      *  <p>Its cost is the frame's: a running frame (from the partition's start) folds each row's whole history, so a
      *  partition of n rows costs about n^2 / 2 steps and as many values held -- measured 2026-12-11, DuckDB 1.5.6 (the
-     *  pin): 25,000 prints over 100 names (the largest 3,944) 0.21 s; one name's 4,000 prints 0.25 s, 10,000 1.1 s,
-     *  20,000 5.1 s, 40,000 DuckDB's own "Out of Memory Error" under a 3 GB limit. A bounded frame
+     *  pin then): 25,000 prints over 100 names (the largest 3,944) 0.21 s; one name's 4,000 prints 0.25 s, 10,000
+     *  1.1 s, 20,000 5.1 s, 40,000 DuckDB's own "Out of Memory Error" under a 3 GB limit. A bounded frame
      *  ({@code rows(-421, 0)}: the last 422 values) costs its length a row (one name's 100,000 prints 0.72 s), and
      *  means what it says (register: ema-moving-average). */
     @Override
@@ -1261,7 +1268,9 @@ public class DuckDb extends AnsiSqlRenderer {
                     .append(" % " + twice + " <> 0 THEN ").piece(rounded).append(" - sign(").piece(x).append(") * "
                             + u + " ELSE ").piece(rounded).append(" END)");
         }
-        // round_even is a 2-arg macro — bare round(x) means precision 0.
+        // ROUND_EVEN takes its places (DuckDB 1's was a 2-argument macro), so a bare round(x) is to 0 places. Since
+        // 2.0.1 it rounds a double's exact binary value (2.675 to 2 places is 2.67, DuckDB 1's 2.68): the database's
+        // own answer, register duckdb-2-round-of-a-double
         return a.size() == 1
                 ? writer.append("ROUND_EVEN(").expr(a.get(0), 0).append(", 0)")
                 : writer.function("ROUND_EVEN", a);
@@ -1633,8 +1642,9 @@ public class DuckDb extends AnsiSqlRenderer {
     }
 
     // the probe plan's facts (2026-10-20): measured 2026-10-20: 70,000 columns answered, no limit met; setTransactionIsolation refused, every transaction a snapshot
-    /** None: DuckDB aborts a transaction on a run-time error and has NO savepoint (measured on 1.5.6, the
-     *  test-is-the-product plan's M3a: {@code SAVEPOINT} is a parser error, the JDBC call unsupported), so a fused
+    /** None: DuckDB aborts a transaction on a failing statement and has NO savepoint (measured on 1.5.6, the
+     *  test-is-the-product plan's M3a: {@code SAVEPOINT} is a parser error, the JDBC call unsupported; since 2.0.1 a
+     *  parse or a bind error aborts it too, where 1.5 aborted only at run time, measured 2026-12-20), so a fused
      *  verdict statement it rejects inside a transaction cannot fall back to the verdicts' own wrappers -- a named
      *  limit (M3a counted 0 such rejections in the corpora). */
     @Override

@@ -33,7 +33,11 @@ you need legend-engine's answer.
     over the arguments as given, and its own position function;
   - `substr`, and `substring` under legend-engine's corrected option, are sent as the database's SUBSTRING over
     `start + 1` and `end - start`, as legend-engine's processSubstr writes them;
-  - so out of range the answer is the database's too, cut short as legend-engine's is (`'FX'->substr(1, 3)` is `'X'`);
+  - so out of range the answer is the database's too, cut short as legend-engine's is (`'FX'->substr(1, 3)` is `'X'`),
+    but for a start further before the text than the text is long: DuckDB 2 counts the length from that start, where
+    legend-engine's DuckDB 1.3 first moved it to the text's first character for a stored column of ASCII text alone
+    (the SQL `substr(desk, -7, 2)` of `Credit` is `C` on lite, `Cr` on legend-engine:
+    `docs/register/duckdb-2-substr-start-before-the-text.md`);
   - on any other database such a request is refused by name until legend-engine's answer is checked there;
   - a host-side `let`, which legend-engine computes before the query, keeps Pure's meaning;
   - an M2M chain's transforms, a `~func` mapping and a graph fetch tree's qualified property are refused by name: the
@@ -980,3 +984,16 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   form (`"sourceValues": ["4", 4]`, no `_type` on each value) it compiles it; its code marks that as a check still to
   write. legend-pure refuses it however it is written, and lite follows legend-pure.
 - **What to do:** give the enumeration mapping source values of one kind.
+
+### 44. `round` to places and `divide` with a scale on DuckDB, which since DuckDB 2 rounds a double by its exact value (DuckDB 2.0.1, #405, 2026-12-20; ruled by the user, register `duckdb-2-round-of-a-double`)
+- **You write**, in a query sent to DuckDB: `$t.price->round(2)` over the value `1.115`, or `-3.1415d->divide(0.1d, 2)`.
+- **legend-engine**, on its DuckDB (1.3.0), answers `1.12` and `-31.42`: DuckDB 1 rounds a double to places as
+  `round(x * 10^s) / 10^s`, computed in doubles. Pure answers the same two.
+- **Lite, on DuckDB 2.0.1, answers `1.11` and `-31.41`** at legend-engine's door and on its own route: DuckDB 2 rounds
+  the double's exact binary value, and `1.115` is `1.11499999...`. It sends DuckDB its own ROUND, as legend-engine
+  does (S422), and computes a Decimal divided with a scale in doubles on every database.
+- **Why:** the database computes the value. No setting gives DuckDB 1's rounding back, and the user ruled against
+  imitating it in SQL ("In general I don't want to customize anything in databases", 2026-12-20). PCT's
+  `testDecimalDivide` is a known failure on DuckDB until the exact decimal division, the next change, which answers
+  `-31.42` on every database.
+- **Register:** `duckdb-2-round-of-a-double`.

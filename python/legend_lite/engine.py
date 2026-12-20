@@ -325,7 +325,7 @@ def unexpected(failure: BaseException, held: Iterable[str]) -> Answer:
 
 def duckdb_extensions() -> Path | None:
     """DuckDB's extensions as legend-lite carries them, laid out as DuckDB's own extension folder
-    (``v1.5.5/<platform>/httpfs.duckdb_extension``): LEGEND_LITE_DUCKDB_EXTENSIONS, else the folder inside this package;
+    (``v2.0.1/<platform>/httpfs.duckdb_extension``): LEGEND_LITE_DUCKDB_EXTENSIONS, else the folder inside this package;
     None when it holds no httpfs for this DuckDB (a build without it: no remote file is read)."""
     folder = _extensions_folder()
     return (

@@ -16,11 +16,12 @@
 //
 // Run: bazel run //datacube:torture   (needs `bazel run //core:server`)
 import { readFileSync } from 'node:fs';
-
-import { engineClientRequire } from '../../engine-client/src/node-require.ts';
 import path from 'node:path';
 
 import { DuckDbEngine } from '../../engine-client/src/duckdb.ts';
+import { startNodeDuckDb } from '../../engine-client/test/node-database.ts';
+import { runfilesFromEnv } from '../../tools/js/runfiles.mts';
+import { LitePlanner } from '../src/lite-planner.ts';
 import { levelWithValues } from '../src/plan.ts';
 import { PlanError } from '../src/planner.ts';
 import { UpstreamPlanner } from '../src/edge/upstream-planner.ts';
@@ -95,13 +96,16 @@ const SRC = accessor('torture::DB', 'WEIRD');
 
 /** The WEIRD table as torture.pure declares it, in a DuckDB here, holding weird rows. */
 async function weirdTable() {
-  const duckdb = engineClientRequire('@duckdb/duckdb-wasm/blocking');
-  const dist = path.dirname(engineClientRequire.resolve('@duckdb/duckdb-wasm/blocking'));
-  const db = await duckdb.createDuckDB({
-    mvp: { mainModule: path.join(dist, 'duckdb-mvp.wasm'), mainWorker: path.join(dist, 'duckdb-node-mvp.worker.cjs') },
-    eh: { mainModule: path.join(dist, 'duckdb-eh.wasm'), mainWorker: path.join(dist, 'duckdb-node-eh.worker.cjs') },
-  }, new duckdb.VoidLogger(), duckdb.NODE_RUNTIME);
-  await db.instantiate();
+  // set up as the tab's database (engine-client's startNodeDuckDb: DuckDB 2.0.1's projection_pullup off, which loses rows
+  // of lite's SQL on DuckDB's defaults; #405's audit 4, 2026-12-20), by legend-lite's own planner of no model: the
+  // engine's API plans no host's operations
+  const setUp = new LitePlanner({
+    model: '',
+    runtime: '',
+    assetBaseUrl: new URL('./vendor/', import.meta.url).href,
+    cache: false,
+  });
+  const db = await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'), setUp);
   const engine = new DuckDbEngine(db.connect());
   await engine.run(`CREATE TABLE WEIRD (plain VARCHAR, "with space" VARCHAR, "quo'te" VARCHAR,
     "Ünïcødé" VARCHAR, "select" VARCHAR, nulls VARCHAR, n_int INTEGER, n_float DOUBLE,
