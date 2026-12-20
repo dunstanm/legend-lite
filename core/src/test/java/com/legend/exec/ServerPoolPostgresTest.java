@@ -28,6 +28,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -99,7 +100,7 @@ class ServerPoolPostgresTest {
     }
 
     private static Sessions.Session borrow(String url) throws SQLException {
-        return Sessions.pooled(url, PostgresConnector.INSTANCE, OPENING);
+        return Sessions.pooled(url, PostgresConnector.INSTANCE, Sessions.SERVER_CONNECTIONS, OPENING);
     }
 
     private static int backend(Connection c) throws SQLException {
@@ -173,7 +174,7 @@ class ServerPoolPostgresTest {
             }
             // given back with its transaction open
         }
-        assertEquals(1, pool.open(url));
+        assertEquals(1, pool.open(Sessions.SERVER_CONNECTIONS, url));
         try (Sessions.Session b = borrow(url)) {
             Connection c = b.connection();
             assertEquals("0", one(c, "SELECT count(*) FROM kept_rows"), "the open transaction rolled back");
@@ -192,7 +193,7 @@ class ServerPoolPostgresTest {
             b.state().programsOwnSqlSent();
             run(b.connection(), "SET statement_timeout = 1234");
         }
-        assertEquals(0, pool.open(url));
+        assertEquals(0, pool.open(Sessions.SERVER_CONNECTIONS, url));
         try (Sessions.Session b = borrow(url)) {
             assertNotEquals(first, backend(b.connection()));
             assertEquals("0", one(b.connection(), "SHOW statement_timeout"));
@@ -221,11 +222,11 @@ class ServerPoolPostgresTest {
                     connections: [ store::PgDB: [ environment: store::PgConn ] ];
                 }
                 """.formatted(postgres.connectionBody());
-        Set<String> before = new HashSet<>(pool.urls());
+        Set<String> before = new HashSet<>(pool.firsts(Sessions.SERVER_CONNECTIONS));
         String answered = com.legend.testing.Lean.service(model, "#SQL{select 41 + 1 as answer}#", "test::PgRuntime")
                 .rows().toString();
         assertEquals("[[42]]", answered);
-        Set<String> urls = new HashSet<>(pool.urls());
+        Set<String> urls = new HashSet<>(pool.firsts(Sessions.SERVER_CONNECTIONS));
         urls.removeAll(before);
         assertEquals(1, urls.size(), "the query's connection pooled: " + urls);
         String url = urls.iterator().next();
@@ -233,7 +234,7 @@ class ServerPoolPostgresTest {
         assertEquals("[[42]]", com.legend.testing.Lean.service(model, "#SQL{select 41 + 1 as answer}#",
                 "test::PgRuntime").rows().toString());
         assertEquals(setUps, StatementOrigin.counted(StatementOrigin.SESSION), "no setup sent on a pooled connection");
-        assertEquals(1, pool.open(url));
+        assertEquals(1, pool.open(Sessions.SERVER_CONNECTIONS, url));
         try (Sessions.Session b = borrow(url)) {
             assertEquals(AS_OPENED, leftOn(b.connection()));
         }
@@ -278,7 +279,7 @@ class ServerPoolPostgresTest {
                 }
             }
         }
-        assertEquals(1, pool.open(url));
+        assertEquals(1, pool.open(Sessions.SERVER_CONNECTIONS, url));
     }
 
     @Test
@@ -297,7 +298,7 @@ class ServerPoolPostgresTest {
             assertNotEquals(killed, backend(b.connection()));
             assertEquals("UTC", one(b.connection(), "SHOW TimeZone"), "the new one set up as it opened");
         }
-        assertEquals(1, pool.open(url), "the dead one closed, one open");
+        assertEquals(1, pool.open(Sessions.SERVER_CONNECTIONS, url), "the dead one closed, one open");
     }
 
     @Test
@@ -328,7 +329,7 @@ class ServerPoolPostgresTest {
         try (Sessions.Session b = borrow(url)) {
             first = backend(b.connection());
         }
-        assertEquals(0, pool.open(url));
+        assertEquals(0, pool.open(Sessions.SERVER_CONNECTIONS, url));
         try (Sessions.Session b = borrow(url)) {
             assertNotEquals(first, backend(b.connection()));
         }
@@ -342,12 +343,12 @@ class ServerPoolPostgresTest {
         try (Sessions.Session b = borrow(url)) {
             assertEquals("1", one(b.connection(), "SELECT 1"));
         }
-        assertEquals(1, pool.open(url));
+        assertEquals(1, pool.open(Sessions.SERVER_CONNECTIONS, url));
         pool.evict();
-        assertEquals(1, pool.open(url), "not idle for the idle close");
+        assertEquals(1, pool.open(Sessions.SERVER_CONNECTIONS, url), "not idle for the idle close");
         Thread.sleep(400);
         pool.evict();
-        assertEquals(0, pool.open(url));
+        assertEquals(0, pool.open(Sessions.SERVER_CONNECTIONS, url));
     }
 
     /** A borrow waiting for a full pool, its run naming no busy wait (it waits its turn), ends when its run is
@@ -376,7 +377,7 @@ class ServerPoolPostgresTest {
             assertTrue(!Thread.currentThread().isInterrupted(), "no interrupt carried out of the wait");
             assertEquals("1", one(held.connection(), "SELECT 1"));
         }
-        assertEquals(1, pool.open(url));
+        assertEquals(1, pool.open(Sessions.SERVER_CONNECTIONS, url));
     }
 
     /** A stop that comes while the borrow is in the driver, opening a connection, does not interrupt it (a driver's
@@ -387,7 +388,7 @@ class ServerPoolPostgresTest {
         String url = database();
         com.legend.base.RunControl control = new com.legend.base.RunControl();
         java.util.concurrent.atomic.AtomicBoolean interruptedInDriver = new java.util.concurrent.atomic.AtomicBoolean();
-        ConnectionPool.Opener slow = () -> {
+        ConnectionPool.Opener<Connection, SQLException> slow = () -> {
             try {
                 Thread.sleep(300);   // stands for a connect's round trips; a sleep fails on an interrupt
             } catch (InterruptedException e) {
@@ -404,12 +405,12 @@ class ServerPoolPostgresTest {
             }
             control.stop(com.legend.base.RunControl.Reason.GONE);
         });
-        ConnectionPool.Lent lent = pool.borrow(new ConnectionPool.Key(url, "", List.of()), slow, control);
+        ConnectionPool.Lent<Connection> lent = pool.borrow(Sessions.SERVER_CONNECTIONS, ConnectionPool.Key.of(url, List.of("")), slow, control);
         stopper.join();
         try {
             assertTrue(!interruptedInDriver.get(), "the driver's open was not interrupted");
             assertTrue(!Thread.currentThread().isInterrupted(), "no interrupt carried out of the borrow");
-            assertEquals("1", one(lent.connection(), "SELECT 1"));
+            assertEquals("1", one(lent.held(), "SELECT 1"));
         } finally {
             lent.giveBack(true);
         }
@@ -448,16 +449,16 @@ class ServerPoolPostgresTest {
     void aCloseThatFailsAsAConnectionIsGivenBackFailsNothing() throws SQLException {
         String url = database();
         java.util.concurrent.atomic.AtomicInteger closes = new java.util.concurrent.atomic.AtomicInteger();
-        ConnectionPool.Key key = new ConnectionPool.Key(url, "", List.of());
-        ConnectionPool.Lent lent = pool.borrow(key, () -> closeFailing(DriverManager.getConnection(url,
+        ConnectionPool.Key key = ConnectionPool.Key.of(url, List.of(""));
+        ConnectionPool.Lent<Connection> lent = pool.<Connection, SQLException>borrow(Sessions.SERVER_CONNECTIONS, key, () -> closeFailing(DriverManager.getConnection(url,
                 PostgresConnector.INSTANCE.serverAccess()), closes), null);
-        assertEquals(1, pool.open(url));
+        assertEquals(1, pool.open(Sessions.SERVER_CONNECTIONS, url));
         lent.giveBack(false);
         assertEquals(1, closes.get(), "closed");
-        assertEquals(0, pool.open(url), "its count freed");
-        ConnectionPool.Lent next = pool.borrow(key, () -> DriverManager.getConnection(url,
+        assertEquals(0, pool.open(Sessions.SERVER_CONNECTIONS, url), "its count freed");
+        ConnectionPool.Lent<Connection> next = pool.<Connection, SQLException>borrow(Sessions.SERVER_CONNECTIONS, key, () -> DriverManager.getConnection(url,
                 PostgresConnector.INSTANCE.serverAccess()), null);
-        assertEquals("1", one(next.connection(), "SELECT 1"));
+        assertEquals("1", one(next.held(), "SELECT 1"));
         next.giveBack(true);
     }
 
@@ -493,12 +494,12 @@ class ServerPoolPostgresTest {
         try (Sessions.Session s = Sessions.open(opening, PostgresConnector.INSTANCE, null, false, OPENING)) {
             assertEquals(first, backend(s.connection()));
         }
-        assertEquals(1, pool.open(url));
+        assertEquals(1, pool.open(Sessions.SERVER_CONNECTIONS, url));
         try (Sessions.Session s = Sessions.open(opening, PostgresConnector.INSTANCE, null, false,
                 PlannedSql.allFromPlan(List.of("SET TimeZone='Asia/Tokyo'")))) {
             assertNotEquals(first, backend(s.connection()), "another setup, another pool");
             assertEquals("Asia/Tokyo", one(s.connection(), "SHOW TimeZone"));
         }
-        assertEquals(2, pool.open(url));
+        assertEquals(2, pool.open(Sessions.SERVER_CONNECTIONS, url));
     }
 }

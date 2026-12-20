@@ -90,9 +90,10 @@ public final class PlanSessions {
     }
 
     /** The sessions kept by a target's content: a platform database or a held in-memory one, set up once, kept by the
-     *  one keeper ({@link Keeper}: closed when idle and made again, the serving path's step 6). */
-    private static final Keeper.Databases<Sessions.Session> SHARED = new Keeper.Databases<>(Sessions::closed,
-            Sessions.Session::close);
+     *  pool in use (SPIKE, 2026-12-20, {@link ConnectionPool}: the core's own keeps them in the one keeper, closed when
+     *  idle and made again, the serving path's step 6). */
+    private static final ConnectionPool.Kind<Sessions.Session> SHARED = Sessions.keptDatabases(
+            "a plan's kept database");
 
     /** The named in-memory databases kept alive by a keeper session (the session that opened them): closing it lets
      *  the database go once no session joined to it is open. */
@@ -316,8 +317,8 @@ public final class PlanSessions {
             // it reaches the runner through a caller's source with a system opener (M10a), never the shared one
             case ExecutionPlan.Database.System s -> throw new IllegalStateException("a target naming the graph's system"
                     + " database on " + s.type() + " opens through its holder's sessions source, not the shared one");
-            case ExecutionPlan.Database.Platform p -> Sessions.lent(SHARED.lend(key,
-                            () -> setUpOpened(Sessions.openPrivate(p.type(), target.settings()), target)));
+            case ExecutionPlan.Database.Platform p -> Sessions.lent(SHARED, key,
+                            () -> setUpOpened(Sessions.openPrivate(p.type(), target.settings()), target));
             case ExecutionPlan.Database.Declared d -> {
                 DatabaseConnector connector = Connectors.of(d.connection().databaseType());
                 if (connector.ownSessions()) {
@@ -325,8 +326,8 @@ public final class PlanSessions {
                     yield connector.open(d.connection());
                 }
                 yield switch (Sessions.openingFor(d.connection())) {
-                    case Sessions.Opening.Held h -> Sessions.lent(SHARED.lend(key,
-                                    () -> setUpOpened(Sessions.openHeld(h, target.settings()), target)));
+                    case Sessions.Opening.Held h -> Sessions.lent(SHARED, key,
+                                    () -> setUpOpened(Sessions.openHeld(h, target.settings()), target));
                     case Sessions.Opening.Named n -> {
                         String usersName = n.name();
                         if (usersName != null) {
@@ -393,9 +394,10 @@ public final class PlanSessions {
     }
 
     /** The projects' own databases (C5), kept by their identity: made once, then reused, closed when idle and made
-     *  again by the one keeper ({@link Keeper}; the serving path's step 6). */
-    private static final Keeper.Databases<Sessions.Session> PROJECTS = new Keeper.Databases<>(Sessions::closed,
-            Sessions.Session::close);
+     *  again by the pool in use (SPIKE, 2026-12-20, {@link ConnectionPool}; the core's own keeps them in the one keeper,
+     *  the serving path's step 6). */
+    private static final ConnectionPool.Kind<Sessions.Session> PROJECTS = Sessions.keptDatabases(
+            "a project's database");
 
     /** The server's session source: each plan's target opened as a project's own database ({@link #projectDatabase})
      *  -- a declared connection by {@code Sessions}' opening, the platform's engine for a runtime binding only model
@@ -431,8 +433,8 @@ public final class PlanSessions {
             case ExecutionPlan.Database.System s -> throw new IllegalStateException("a target naming the graph's system"
                     + " database on " + s.type() + " opens through its holder's sessions source, not a project's");
             // a kept session serves one request at a time (§3 rule 4, A4): the view holds its lock until closed
-            case ExecutionPlan.Database.Platform p -> Sessions.lent(PROJECTS.lend(key,
-                    () -> made(Sessions.openPrivate(p.type(), target.settings()), target)));
+            case ExecutionPlan.Database.Platform p -> Sessions.lent(PROJECTS, key,
+                    () -> made(Sessions.openPrivate(p.type(), target.settings()), target));
             case ExecutionPlan.Database.Declared d -> {
                 DatabaseConnector connector = Connectors.of(d.connection().databaseType());
                 if (connector.ownSessions()) {
@@ -460,12 +462,12 @@ public final class PlanSessions {
                         // made with openKept, so closing it lets the database go (PR #217's ask 5: with openNamed
                         // it outlived its session, so a keeper that closed it freed nothing), and a name of its own
                         // each make, so one made again starts empty
-                        yield Sessions.lent(PROJECTS.lend(key, () -> made(Sessions.openKept(n, "c_"
+                        yield Sessions.lent(PROJECTS, key, () -> made(Sessions.openKept(n, "c_"
                                 + key.hex().substring(0, 16) + "_" + ATTEMPTS.incrementAndGet(), target.settings()),
-                                target)));
+                                target));
                     }
-                    case Sessions.Opening.Held h -> Sessions.lent(PROJECTS.lend(key,
-                            () -> made(Sessions.openHeld(h, target.settings()), target)));
+                    case Sessions.Opening.Held h -> Sessions.lent(PROJECTS, key,
+                            () -> made(Sessions.openHeld(h, target.settings()), target));
                 };
             }
         };

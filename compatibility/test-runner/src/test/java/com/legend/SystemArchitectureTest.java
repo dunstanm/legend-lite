@@ -2079,10 +2079,10 @@ class SystemArchitectureTest {
             // (the exec-id item, C4): it now holds the id the run's DOOR minted and passed in (RunScope.enter(id)), read
             // three calls deep by the statements' stamps and the trace; it mints none (execMakesNoValueOfItsOwn)
             java.util.Map.entry("com.legend.base.RunScope.EXECUTION", StaticKind.RUN_GUARD),
-            // the databases the process keeps: the server's project databases, the plans' own and named ones
-            java.util.Map.entry("com.legend.exec.PlanSessions.SHARED", StaticKind.RESOURCE),
+            // the databases the process keeps: the plans' named ones (the server's project databases and the plans' own
+            // left 2026-12-20, SPIKE, docs/designs/2026-12-20-commons-pool.md: each is a kind now, a constant, kept by
+            // the pool in use, ConnectionPool$Installed below)
             java.util.Map.entry("com.legend.exec.PlanSessions.NAMED", StaticKind.RESOURCE),
-            java.util.Map.entry("com.legend.exec.PlanSessions.PROJECTS", StaticKind.RESOURCE),
             java.util.Map.entry("com.legend.exec.PlanSessions.ATTEMPTS", StaticKind.RESOURCE),
             // the current system database of each engine, leased per run (hole 2)
             java.util.Map.entry("com.legend.exec.SystemDatabase.CURRENT", StaticKind.RESOURCE),
@@ -2105,10 +2105,11 @@ class SystemArchitectureTest {
             // 2026-12-15, reads it from the keeper, so the row names where the field is)
             java.util.Map.entry("com.legend.exec.Keeper.SPILLS", StaticKind.RESOURCE),
             // (Keeper.POOLS, PR #276's step 6, left 2026-12-20: SPIKE, docs/designs/2026-12-20-commons-pool.md, awaiting
-            // the owner's ruling) a server database's connections as exec takes them: the pool in use (the core's own,
-            // unpooled, until the server installs a library's) and the core's own, which counts the connections it lent
+            // the owner's ruling) what exec keeps open across requests, as it takes it: the pool in use (the core's own
+            // until the server installs a library's) and the core's own, which counts the connections it lent and holds
+            // the keeper's in-memory databases of each kind
             java.util.Map.entry("com.legend.exec.ConnectionPool$Installed.POOL", StaticKind.RESOURCE),
-            java.util.Map.entry("com.legend.exec.ConnectionPool$Installed.UNPOOLED", StaticKind.RESOURCE),
+            java.util.Map.entry("com.legend.exec.ConnectionPool$Installed.OWN", StaticKind.RESOURCE),
             java.util.Map.entry("com.legend.base.EngineShare.WAYS", StaticKind.RESOURCE),
             // the boot model compiled once; a bare name's referents and a built call's names over the platform's tables
             java.util.Map.entry("com.legend.Compiler.BOOT", StaticKind.CACHE),

@@ -15,31 +15,41 @@ import org.apache.commons.pool2.impl.EvictionPolicy;
 import org.apache.commons.pool2.impl.GenericKeyedObjectPool;
 import org.apache.commons.pool2.impl.GenericKeyedObjectPoolConfig;
 
-import java.sql.Connection;
-import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.NoSuchElementException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * THE SHIPPED SERVER'S CONNECTION POOL (SPIKE, 2026-12-20: docs/designs/2026-12-20-commons-pool.md, proposed by the
- * contributor, awaiting the owner's ruling): Apache Commons Pool's {@link GenericKeyedObjectPool}, one pool of
- * connections per {@link ConnectionPool.Key}, installed by the server's main ({@link ConnectionPool#use}). The library
- * keeps the counts, the idle connections (the most recently given back lent first), the waiting borrowers (in the order
- * they asked) and the evictor thread; this class says how a connection is opened, checked and closed
- * ({@link Connections}), which is the per-connector contract a pool needs.
+ * THE SHIPPED SERVER'S POOL (SPIKE, 2026-12-20: docs/designs/2026-12-20-commons-pool.md, proposed by the contributor,
+ * awaiting the owner's ruling): Apache Commons Pool's {@link GenericKeyedObjectPool}, one for each
+ * {@link ConnectionPool.Kind} exec borrows, installed by the server's main ({@link ConnectionPool#use}). The library
+ * keeps the counts, the idle things (the most recently given back lent first), the waiting borrowers (in the order they
+ * asked) and the evictor; the kind says how a thing is checked and closed, and the borrower's opener how it is opened.
+ * This class knows no JDBC: a server database's connections and an in-memory database are two kinds of one pool.
  *
- * <p>Its rules are those the keeper's pool had (docs/designs/2026-12-13-server-database-pool.md): at most
- * {@link Settings#connections} a key, lent and idle together; one idle past {@link Settings#idle} closed by the evictor;
- * one past {@link Settings#lifetime} closed when it comes back or found idle; one idle longer than
- * {@link #ALIVE_WITHOUT_CHECK} asked whether it is alive before it is lent, a dead one closed and the next one lent or
- * opened in its place; no bound across keys ({@code maxTotal} -1: at a bound the library closes others' idle
- * connections for a borrower whose own key is full).
+ * <p><b>What the library pools is a place, not the thing</b> ({@link Slot}): the library makes an empty place, cheaply,
+ * and the borrower opens the thing into it on its own thread, after the library's wait, inside its run (an in-memory
+ * database's make runs its loads, which need the run). A thing given back not to be kept is closed and its place given
+ * back empty, for the next borrower to open again. So the library never opens a thing itself, on any thread: it is
+ * never asked to replace one ({@code invalidateObject} is not called, and {@code reuseCapacityOnReturn} is off), and a
+ * give-back never opens another key's thing on the thread giving back.
+ *
+ * <p>The rules, by the kind's shape: a {@link ConnectionPool.Shape#DATABASE} one a key, lent one request at a time (the
+ * borrow is the request's turn), alive where it answers so, never closed for its age; a
+ * {@link ConnectionPool.Shape#CONNECTIONS} up to {@link Settings#connections} a key, each closed past
+ * {@link Settings#lifetime} when it comes back or is found idle, and asked whether it is alive only when idle longer than
+ * {@link #ALIVE_WITHOUT_CHECK}. Either: one idle past {@link Settings#idle} closed by the evictor; a dead one closed and
+ * opened again by its borrower; no bound across keys ({@code maxTotal} -1: at a bound the library closes others' idle
+ * things for a borrower whose own key is full).
  */
 public final class CommonsConnectionPool implements ConnectionPool {
 
-    /** How many connections a key holds, how long one stays idle, how long one serves, and how often the evictor runs. */
+    /** How many connections a key holds, how long a thing stays idle, how long a connection serves, and how often the
+     *  evictor runs (none: zero). */
     public record Settings(int connections, Duration idle, Duration lifetime, Duration evictEvery) {
 
         /** The keeper's limits: 8 connections a key, 10 minutes idle, 30 minutes a connection, evicted every minute. */
@@ -57,33 +67,11 @@ public final class CommonsConnectionPool implements ConnectionPool {
     /** How long a connection given back is lent again without asking whether it is alive (HikariCP's 500 ms). */
     static final Duration ALIVE_WITHOUT_CHECK = Duration.ofMillis(500);
 
-    /** How long the ask whether a connection is alive waits, in JDBC's whole seconds. */
-    private static final int ALIVE_CHECK_SECONDS = 1;
-
     private final Settings settings;
-    private final GenericKeyedObjectPool<Opening, Opened> pool;
+    private final ConcurrentHashMap<Kind<?>, Pooled<?>> pools = new ConcurrentHashMap<>();
 
     public CommonsConnectionPool(Settings settings) {
         this.settings = settings;
-        GenericKeyedObjectPoolConfig<Opened> config = new GenericKeyedObjectPoolConfig<>();
-        config.setMaxTotalPerKey(settings.connections());
-        config.setMaxIdlePerKey(settings.connections());
-        config.setMinIdlePerKey(0);
-        config.setMaxTotal(-1);
-        config.setBlockWhenExhausted(true);
-        config.setFairness(true);
-        config.setLifo(true);
-        config.setTestOnBorrow(true);
-        config.setTestOnCreate(false);
-        config.setTestOnReturn(false);
-        config.setTestWhileIdle(false);
-        config.setMinEvictableIdleDuration(settings.idle());
-        config.setNumTestsPerEvictionRun(-1);
-        config.setEvictionPolicy(new Expired(settings.lifetime()));
-        config.setTimeBetweenEvictionRuns(settings.evictEvery().isZero() ? Duration.ofMillis(-1)
-                : settings.evictEvery());
-        config.setJmxEnabled(false);
-        this.pool = new GenericKeyedObjectPool<>(new Connections(settings.lifetime()), config);
     }
 
     /** A pool with {@code settings} installed as the one exec borrows from ({@link ConnectionPool#use}): the server's
@@ -95,131 +83,290 @@ public final class CommonsConnectionPool implements ConnectionPool {
     }
 
     @Override
-    public Lent borrow(Key key, Opener opener, @Nullable RunControl control) throws SQLException {
-        Opening opening = new Opening(key, opener, new Waiter(control));
-        Duration busy = control == null ? null : control.busy();
-        Opened opened = borrowed(opening, busy, control);
-        AtomicBoolean out = new AtomicBoolean(true);
-        return new Lent() {
-            @Override
-            public Connection connection() {
-                return opened.connection();
-            }
-
-            @Override
-            public void giveBack(boolean reusable) {
-                if (out.compareAndSet(true, false)) {
-                    givenBack(opening, opened, reusable && !opened.expired(Instant.now(), settings.lifetime()));
-                }
-            }
-        };
-    }
-
-    /**
-     * The borrow, waiting at most {@code busy} (none: until one comes back) and stopped with {@code control}: the
-     * library's wait ends only when a connection comes back, at its timeout or by an interrupt, so the control's stop
-     * interrupts this thread while it waits in the library, and never while it is in a driver ({@link Waiter}: a
-     * driver's NIO channel closes on an interrupt); its watch is closed under the control's lock before the interrupt
-     * is cleared, so none reaches the thread after the borrow. An interrupt from elsewhere does not end the wait; it
-     * is kept.
-     */
-    private Opened borrowed(Opening opening, @Nullable Duration busy, @Nullable RunControl control)
-            throws SQLException {
-        boolean interruptedBefore = Thread.interrupted();
-        long until = busy == null ? 0L : System.nanoTime() + busy.toNanos();
-        try {
-            while (true) {
-                Duration wait = busy == null ? Duration.ofMillis(-1)
-                        : Duration.ofNanos(Math.max(0L, until - System.nanoTime()));
-                RunControl.Watch stops = control == null ? null : control.watch(opening.waiter());
-                try {
-                    return pool.borrowObject(opening, wait);
-                } catch (InterruptedException e) {
-                    // the control's stop, or an interrupt from elsewhere: told apart below, the watch closed
-                } catch (NoSuchElementException e) {
-                    throw new com.legend.error.Busy("every connection of the database this request reads is in"
-                            + " other requests' use (" + settings.connections() + "), and was not free within "
-                            + (busy == null ? 0 : busy.toMillis()) + " ms: ask again", busy == null ? Duration.ZERO
-                            : busy);
-                } catch (SQLException | RuntimeException e) {
-                    throw e;
-                } catch (Exception e) {
-                    throw new IllegalStateException("the pool's borrow failed", e);
-                } finally {
-                    // no interrupt arrives once the watch is closed (under the control's lock): one that arrived after
-                    // the borrow is cleared here, before the thread reaches a driver
-                    if (stops != null) {
-                        stops.close();
-                    }
-                    if (Thread.interrupted()) {
-                        interruptedBefore |= control == null || !control.stopDue();
-                    }
-                }
-                if (control != null && control.stopDue()) {
-                    control.check();
-                }
-                interruptedBefore = true;
-            }
-        } finally {
-            if (interruptedBefore) {
-                Thread.currentThread().interrupt();
-            }
-        }
-    }
-
-    /** {@code opened} kept for the key's next borrower where {@code keeps}, else closed and its count freed; any
-     *  failure dropped: a give-back never fails the request, whose answer is produced by now. */
-    private void givenBack(Opening opening, Opened opened, boolean keeps) {
-        try {
-            if (keeps) {
-                pool.returnObject(opening, opened);
-            } else {
-                pool.invalidateObject(opening, opened);
-            }
-        } catch (Exception e) {
-            // dropped: the library frees the connection's count in its own finally; the connection is forgotten
-        }
+    public <T, X extends Exception> Lent<T> borrow(Kind<T> kind, Key key, Opener<T, X> opener,
+            @Nullable RunControl control) throws X {
+        return pooled(kind).borrow(key, opener, control);
     }
 
     @Override
-    public int open(String url) {
-        int open = 0;
-        for (Opening key : pool.getKeys()) {
-            if (key.key().url().equals(url)) {
-                open += pool.getNumActive(key) + pool.getNumIdle(key);
-            }
-        }
-        return open;
+    public int open(Kind<?> kind, String first) {
+        Pooled<?> pooled = pools.get(kind);
+        return pooled == null ? 0 : pooled.open(first);
     }
 
-    /** The URLs of the server databases with a connection open: a test's. */
-    public java.util.Set<String> urls() {
-        java.util.Set<String> urls = new java.util.TreeSet<>();
-        for (Opening key : pool.getKeys()) {
-            if (pool.getNumActive(key) + pool.getNumIdle(key) > 0) {
-                urls.add(key.key().url());
-            }
-        }
-        return urls;
+    /** The first parts of the keys of {@code kind} with a thing open: a test's. */
+    public java.util.Set<String> firsts(Kind<?> kind) {
+        Pooled<?> pooled = pools.get(kind);
+        return pooled == null ? java.util.Set.of() : pooled.firsts();
     }
 
-    /** The evictor's run, now: a test's. */
+    /** Every evictor's run, now: a test's. */
     public void evict() throws Exception {
-        pool.evict();
+        for (Pooled<?> pooled : pools.values()) {
+            pooled.pool.evict();
+        }
     }
 
-    /** Every connection closed, and no more lent: the server's stop, and a test's. */
+    /** Everything closed, and no more lent: the server's stop, and a test's. */
     public void close() {
-        pool.close();
+        pools.values().forEach(Pooled::closed);
     }
 
-    /** A key as the library holds it: equal by its {@link Key} alone, carrying the opener and the waiter of the borrow
-     *  that made it (the library calls the factory with the borrow's own key; with another borrow's only where it
-     *  opens a connection for a waiter on the thread giving one back, where {@link Waiter} does nothing). */
-    record Opening(Key key, Opener opener, Waiter waiter) {
+    @SuppressWarnings("unchecked")
+    private <T> Pooled<T> pooled(Kind<T> kind) {
+        return (Pooled<T>) pools.computeIfAbsent(kind, k -> new Pooled<>(kind, settings));
+    }
+
+    /** One kind's library pool, and how many of its things each key has open. */
+    private static final class Pooled<T> {
+        private final Kind<T> kind;
+        private final Settings settings;
+        private final @Nullable Duration lifetime;
+        private final GenericKeyedObjectPool<Borrowing, Slot<T>> pool;
+        private final ConcurrentHashMap<Key, AtomicInteger> open = new ConcurrentHashMap<>();
+
+        Pooled(Kind<T> kind, Settings settings) {
+            this.kind = kind;
+            this.settings = settings;
+            boolean connections = kind.shape() == Shape.CONNECTIONS;
+            this.lifetime = connections ? settings.lifetime() : null;
+            int perKey = connections ? settings.connections() : 1;
+            GenericKeyedObjectPoolConfig<Slot<T>> config = new GenericKeyedObjectPoolConfig<>();
+            config.setMaxTotalPerKey(perKey);
+            config.setMaxIdlePerKey(perKey);
+            config.setMinIdlePerKey(0);
+            config.setMaxTotal(-1);
+            config.setBlockWhenExhausted(true);
+            config.setFairness(true);
+            config.setLifo(true);
+            config.setTestOnBorrow(true);
+            config.setTestOnCreate(false);
+            config.setTestOnReturn(false);
+            config.setTestWhileIdle(false);
+            // the library opens nothing: a place freed is not filled for a waiter on the thread that freed it
+            config.setReuseCapacityOnReturn(false);
+            config.setReuseCapacityOnMaintenance(false);
+            config.setMinEvictableIdleDuration(settings.idle());
+            config.setNumTestsPerEvictionRun(-1);
+            config.setEvictionPolicy(new Expired<>(lifetime));
+            config.setTimeBetweenEvictionRuns(settings.evictEvery().isZero() ? Duration.ofMillis(-1)
+                    : settings.evictEvery());
+            config.setJmxEnabled(false);
+            this.pool = new GenericKeyedObjectPool<>(new Places(), config);
+        }
+
+        <X extends Exception> Lent<T> borrow(Key key, Opener<T, X> opener, @Nullable RunControl control) throws X {
+            Borrowing borrowing = new Borrowing(key, new Waiter());
+            Duration busy = control == null ? null : control.busy();
+            Slot<T> slot = borrowed(borrowing, busy, control);
+            boolean lent = false;
+            try {
+                if (borrowing.waiter().stopped() && control != null) {
+                    control.check();   // the stop came as the wait ended: the place goes back as it is
+                }
+                Opened<T> opened = slot.opened();
+                if (opened == null) {
+                    // opened here, on the borrower's thread, inside its run, after the library's wait
+                    opened = new Opened<>(opener.open(), Instant.now());
+                    slot.fill(opened);
+                    open.computeIfAbsent(key, k -> new AtomicInteger()).incrementAndGet();
+                }
+                T held = opened.held();
+                lent = true;
+                AtomicBoolean out = new AtomicBoolean(true);
+                return new Lent<>() {
+                    @Override
+                    public T held() {
+                        return held;
+                    }
+
+                    @Override
+                    public void giveBack(boolean reusable) {
+                        if (out.compareAndSet(true, false)) {
+                            givenBack(borrowing, slot, reusable);
+                        }
+                    }
+                };
+            } finally {
+                if (!lent) {
+                    givenBack(borrowing, slot, true);   // a failed open leaves the place empty
+                }
+            }
+        }
+
+        /**
+         * The borrow of a place, waiting at most {@code busy} (none: until one comes back) and stopped with
+         * {@code control}: the library's wait ends only when a place comes back, at its timeout or by an interrupt, so
+         * the control's stop interrupts this thread while it waits in the library, and never while it is in an alive
+         * check or a close ({@link Waiter}: a driver's NIO channel closes on an interrupt); its watch is closed under
+         * the control's lock before the interrupt is cleared, so none reaches the thread after the borrow. An interrupt
+         * from elsewhere does not end the wait; it is kept.
+         */
+        private Slot<T> borrowed(Borrowing borrowing, @Nullable Duration busy, @Nullable RunControl control) {
+            boolean interruptedBefore = Thread.interrupted();
+            long until = busy == null ? 0L : System.nanoTime() + busy.toNanos();
+            try {
+                while (true) {
+                    Duration wait = busy == null ? Duration.ofMillis(-1)
+                            : Duration.ofNanos(Math.max(0L, until - System.nanoTime()));
+                    RunControl.Watch stops = control == null ? null : control.watch(borrowing.waiter());
+                    try {
+                        return pool.borrowObject(borrowing, wait);
+                    } catch (InterruptedException e) {
+                        // the control's stop, or an interrupt from elsewhere: told apart below, the watch closed
+                    } catch (NoSuchElementException e) {
+                        throw busy(busy);
+                    } catch (RuntimeException e) {
+                        throw e;
+                    } catch (Exception e) {
+                        throw new IllegalStateException("the pool's borrow failed", e);
+                    } finally {
+                        // no interrupt arrives once the watch is closed (under the control's lock): one that arrived
+                        // after the borrow is cleared here, before the thread reaches a driver
+                        if (stops != null) {
+                            stops.close();
+                        }
+                        if (Thread.interrupted()) {
+                            interruptedBefore |= control == null || !control.stopDue();
+                        }
+                    }
+                    if (control != null && control.stopDue()) {
+                        control.check();
+                    }
+                    interruptedBefore = true;
+                }
+            } finally {
+                if (interruptedBefore) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
+
+        private com.legend.error.Busy busy(@Nullable Duration busy) {
+            // the keeper's words for a database, and the keeper pool's for connections
+            String what = kind.shape() == Shape.DATABASE ? "the database this request reads is in another request's use"
+                    : "every " + kind.name() + " is in other requests' use (" + settings.connections() + ")";
+            return new com.legend.error.Busy(what + ", and was not free within " + (busy == null ? 0 : busy.toMillis())
+                    + " ms: ask again", busy == null ? Duration.ZERO : busy);
+        }
+
+        /** {@code slot} given back: what it holds kept for the key's next borrower where {@code keeps} and within its
+         *  lifetime, else closed (on this thread, no stop's interrupt can reach it now) and the place given back empty;
+         *  any failure dropped: a give-back never fails the request, whose answer is produced by now. */
+        private void givenBack(Borrowing borrowing, Slot<T> slot, boolean keeps) {
+            Opened<T> opened = slot.opened();
+            if (opened != null && (!keeps || opened.expired(Instant.now(), lifetime))) {
+                emptied(borrowing.key(), slot, null);
+            }
+            try {
+                pool.returnObject(borrowing, slot);
+            } catch (Exception e) {
+                // dropped: the place is the library's to forget
+            }
+        }
+
+        /** {@code slot}'s thing closed, its close's failure dropped, and its key's count taken down; in an alive check
+         *  or an evictor's close, marked as a driver's work for {@code waiter} (none: off any borrow's wait). */
+        private void emptied(Key key, Slot<T> slot, @Nullable Waiter waiter) {
+            Opened<T> opened = slot.empty();
+            if (opened == null) {
+                return;
+            }
+            AtomicInteger count = open.get(key);
+            if (count != null) {
+                count.decrementAndGet();
+            }
+            Waiter.inDriver(waiter, () -> {
+                try {
+                    kind.closer().close(opened.held());
+                } catch (Exception e) {
+                    // dropped: the thing is forgotten either way
+                }
+            });
+        }
+
+        int open(String first) {
+            int sum = 0;
+            for (var entry : open.entrySet()) {
+                if (entry.getKey().parts().get(0).equals(first)) {
+                    sum += entry.getValue().get();
+                }
+            }
+            return sum;
+        }
+
+        java.util.Set<String> firsts() {
+            java.util.Set<String> firsts = new java.util.TreeSet<>();
+            for (var entry : open.entrySet()) {
+                if (entry.getValue().get() > 0) {
+                    firsts.add(entry.getKey().parts().get(0));
+                }
+            }
+            return firsts;
+        }
+
+        void closed() {
+            pool.close();
+        }
+
+        /**
+         * The library's factory: a place made empty (no I/O, no thread's run needed); lent where empty, or where what
+         * it holds is within its lifetime and alive (asked, for a connection, only when idle longer than
+         * {@link #ALIVE_WITHOUT_CHECK}; not asked once the borrower's run was stopped, which gives it back at its next
+         * statement); emptied, and lent empty for its borrower to open again, where it is not; its thing closed when
+         * the library drops the place (the evictor's).
+         */
+        private final class Places extends BaseKeyedPooledObjectFactory<Borrowing, Slot<T>> {
+
+            @Override
+            public Slot<T> create(Borrowing key) {
+                return new Slot<>();
+            }
+
+            @Override
+            public PooledObject<Slot<T>> wrap(Slot<T> slot) {
+                return new DefaultPooledObject<>(slot);
+            }
+
+            @Override
+            public boolean validateObject(Borrowing key, PooledObject<Slot<T>> p) {
+                Slot<T> slot = p.getObject();
+                Opened<T> opened = slot.opened();
+                if (opened == null) {
+                    return true;
+                }
+                if (opened.expired(Instant.now(), lifetime)) {
+                    emptied(key.key(), slot, key.waiter());
+                    return true;
+                }
+                if (key.waiter().stopped()) {
+                    return true;
+                }
+                if (kind.shape() == Shape.CONNECTIONS && p.getIdleDuration().compareTo(ALIVE_WITHOUT_CHECK) < 0) {
+                    return true;
+                }
+                AtomicBoolean alive = new AtomicBoolean();
+                Waiter.inDriver(key.waiter(), () -> alive.set(kind.alive().alive(opened.held())));
+                if (!alive.get()) {
+                    emptied(key.key(), slot, key.waiter());
+                }
+                return true;
+            }
+
+            @Override
+            public void destroyObject(Borrowing key, PooledObject<Slot<T>> p) {
+                emptied(key.key(), p.getObject(), key.waiter());
+            }
+        }
+    }
+
+    /** A key as the library holds it: equal by its {@link Key} alone, carrying the waiter of the borrow that passed it
+     *  (the library calls the factory with the borrow's own key; the evictor with the one the library stored, off
+     *  that borrow's thread, where {@link Waiter} does nothing). */
+    record Borrowing(Key key, Waiter waiter) {
         @Override
         public boolean equals(Object other) {
-            return other instanceof Opening o && o.key.equals(key);
+            return other instanceof Borrowing b && b.key.equals(key);
         }
 
         @Override
@@ -228,24 +375,44 @@ public final class CommonsConnectionPool implements ConnectionPool {
         }
     }
 
+    /** A place in the library's pool: empty, or holding a thing and when it was opened. Read and changed by the one
+     *  thread the library lends it to, or by the evictor while the library holds it for eviction. */
+    static final class Slot<T> {
+        private final AtomicReference<@Nullable Opened<T>> opened = new AtomicReference<>();
+
+        @Nullable Opened<T> opened() {
+            return opened.get();
+        }
+
+        void fill(Opened<T> thing) {
+            opened.set(thing);
+        }
+
+        @Nullable Opened<T> empty() {
+            return opened.getAndSet(null);
+        }
+    }
+
+    /** A thing and when it was opened. */
+    record Opened<T>(T held, Instant born) {
+        /** Whether it served {@code lifetime} by {@code now} (none: never). */
+        boolean expired(Instant now, @Nullable Duration lifetime) {
+            return lifetime != null && Duration.between(born, now).compareTo(lifetime) >= 0;
+        }
+    }
+
     /**
      * A borrow's thread as its run's stop sees it: interrupted by the stop ({@link #cancel}) only while it is not in a
-     * driver. The factory marks the thread in a driver around each open, alive check and close it makes on the
-     * borrow's thread ({@link #inDriver}), under this object's lock, so a stop's check and the thread's entry never
-     * cross. Once the stop came the borrow waits no more: a stop's interrupt that came just before an entry is cleared
-     * there, a stop that came while the thread was in a driver interrupts it as it leaves (so the library's next wait
-     * ends at once), an open the stop came before is refused (the run's {@link RunControl.Stopped}), and an idle
-     * connection is lent without its alive check (the run stops at its next statement and gives it back).
+     * driver. The factory marks the thread in a driver around each alive check and close it makes on the borrow's
+     * thread ({@link #inDriver}), under this object's lock, so a stop's check and the thread's entry never cross. Once
+     * the stop came the borrow waits no more: a stop's interrupt that came just before an entry is cleared there, a
+     * stop that came while the thread was in a driver interrupts it as it leaves (so the library's next wait ends at
+     * once), and an idle thing is lent without its alive check (the borrow then gives it back and stops).
      */
     static final class Waiter implements RunControl.Cancel {
         private final Thread thread = Thread.currentThread();
-        private final @Nullable RunControl control;
         private boolean inDriver;
         private boolean stopped;
-
-        Waiter(@Nullable RunControl control) {
-            this.control = control;
-        }
 
         @Override
         public synchronized void cancel() {
@@ -260,118 +427,45 @@ public final class CommonsConnectionPool implements ConnectionPool {
             return stopped;
         }
 
-        /** {@code call} run as a driver's work: on the borrow's own thread, no stop's interrupt reaches it. */
-        <T> T inDriver(DriverCall<T> call) throws SQLException {
-            if (Thread.currentThread() != thread) {
-                return call.run();
+        /** {@code call} run as a driver's work: on {@code waiter}'s borrowing thread, no stop's interrupt reaches it;
+         *  elsewhere (no waiter, another thread) run as it is. */
+        static void inDriver(@Nullable Waiter waiter, Runnable call) {
+            if (waiter == null || Thread.currentThread() != waiter.thread) {
+                call.run();
+                return;
             }
-            synchronized (this) {
-                if (stopped) {
+            synchronized (waiter) {
+                if (waiter.stopped) {
                     Thread.interrupted();   // the stop's, made before the thread came here: cleared before the driver
                 }
-                inDriver = true;
+                waiter.inDriver = true;
             }
             try {
-                return call.run();
+                call.run();
             } finally {
-                synchronized (this) {
-                    inDriver = false;
-                    if (stopped) {
-                        thread.interrupt();   // the stop came: the library's next wait, if any, ends at once
+                synchronized (waiter) {
+                    waiter.inDriver = false;
+                    if (waiter.stopped) {
+                        waiter.thread.interrupt();   // the stop came: the library's next wait, if any, ends at once
                     }
                 }
             }
         }
-
-        /** Refuses an open on the borrow's thread once the run's stop came: its {@link RunControl.Stopped}. */
-        void refuseOpenAfterStop() {
-            if (Thread.currentThread() == thread && stopped() && control != null) {
-                Thread.interrupted();   // the stop's: not carried into the run's stop
-                control.check();
-            }
-        }
     }
 
-    /** One call into a driver. */
-    @FunctionalInterface
-    interface DriverCall<T> {
-        T run() throws SQLException;
-    }
+    /** The evictor's rule: a thing idle past the idle close, or past its lifetime (none: never), is closed. */
+    private static final class Expired<T> implements EvictionPolicy<Slot<T>> {
+        private final @Nullable Duration lifetime;
 
-    /** A pooled connection and when it was opened. */
-    record Opened(Connection connection, Instant born) {
-        boolean expired(Instant now, Duration lifetime) {
-            return Duration.between(born, now).compareTo(lifetime) >= 0;
-        }
-    }
-
-    /**
-     * How a connection is opened, checked and closed: the factory the library calls. Opened by the borrow's
-     * {@link Opener}; lent where it is within its lifetime and, idle longer than {@link #ALIVE_WITHOUT_CHECK}, answers
-     * that it is alive; closed with a close's failure dropped.
-     */
-    private static final class Connections extends BaseKeyedPooledObjectFactory<Opening, Opened> {
-        private final Duration lifetime;
-
-        Connections(Duration lifetime) {
+        Expired(@Nullable Duration lifetime) {
             this.lifetime = lifetime;
         }
 
         @Override
-        public Opened create(Opening key) throws SQLException {
-            key.waiter().refuseOpenAfterStop();
-            return key.waiter().inDriver(() -> new Opened(key.opener().open(), Instant.now()));
-        }
-
-        @Override
-        public PooledObject<Opened> wrap(Opened opened) {
-            return new DefaultPooledObject<>(opened);
-        }
-
-        @Override
-        public boolean validateObject(Opening key, PooledObject<Opened> p) {
-            if (p.getLastReturnInstant().equals(p.getCreateInstant())) {
-                return true;   // opened for this borrow, never given back: lent as it is
-            }
-            Opened opened = p.getObject();
-            if (opened.expired(Instant.now(), lifetime)) {
-                return false;
-            }
-            if (p.getIdleDuration().compareTo(ALIVE_WITHOUT_CHECK) < 0 || key.waiter().stopped()) {
-                return true;   // just given back; or the run's stop came: lent unchecked, the run gives it back
-            }
-            try {
-                return key.waiter().inDriver(() -> opened.connection().isValid(ALIVE_CHECK_SECONDS));
-            } catch (SQLException e) {
-                return false;
-            }
-        }
-
-        @Override
-        public void destroyObject(Opening key, PooledObject<Opened> p) {
-            try {
-                key.waiter().inDriver(() -> {
-                    p.getObject().connection().close();
-                    return Boolean.TRUE;
-                });
-            } catch (SQLException e) {
-                // dropped: the connection is forgotten either way
-            }
-        }
-    }
-
-    /** The evictor's rule: a connection idle past the idle close, or past its lifetime, is closed. */
-    private static final class Expired implements EvictionPolicy<Opened> {
-        private final Duration lifetime;
-
-        Expired(Duration lifetime) {
-            this.lifetime = lifetime;
-        }
-
-        @Override
-        public boolean evict(EvictionConfig config, PooledObject<Opened> underTest, int idleCount) {
+        public boolean evict(EvictionConfig config, PooledObject<Slot<T>> underTest, int idleCount) {
+            Opened<T> opened = underTest.getObject().opened();
             return underTest.getIdleDuration().compareTo(config.getIdleEvictDuration()) > 0
-                    || underTest.getObject().expired(Instant.now(), lifetime);
+                    || opened != null && opened.expired(Instant.now(), lifetime);
         }
     }
 }

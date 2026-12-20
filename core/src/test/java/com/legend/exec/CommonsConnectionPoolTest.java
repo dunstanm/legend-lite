@@ -3,15 +3,22 @@
 
 package com.legend.exec;
 
+import com.legend.base.RunControl;
 import com.legend.base.RunScope;
 import com.legend.server.pool.CommonsConnectionPool;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -21,11 +28,17 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * THE SHIPPED SERVER'S CONNECTION POOL (SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md, awaiting the
- * owner's ruling): Commons Pool's keyed pool ({@link CommonsConnectionPool}) on the in-process database its JDBC driver
- * reads ({@code TestBackends.byDriver}): the keeper's pool's cases, moved from KeeperTest with the pool they test. A
- * pool is its key's (URL, identity, setup); a dead idle connection is replaced; waiters are served in the order they
- * asked, and one past its busy wait is refused. Its cases on PostgreSQL: ServerPoolPostgresTest.
+ * THE SHIPPED SERVER'S POOL (SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling):
+ * Commons Pool's keyed pool ({@link CommonsConnectionPool}), which knows no JDBC, on three kinds:
+ * <ul>
+ *   <li>a server database's JDBC connections ({@link Sessions#SERVER_CONNECTIONS}), on the in-process database its
+ *       JDBC driver reads ({@code TestBackends.byDriver}): the keeper pool's cases, moved from KeeperTest;</li>
+ *   <li>a source of no JDBC at all ({@link Handle}), as connections: the pool reuses, checks and closes it by its kind
+ *       alone;</li>
+ *   <li>the same source as in-memory databases (one a key, lent one request at a time): the keeper's in-memory cases,
+ *       as the pool keeps them.</li>
+ * </ul>
+ * Its connection cases on a server database: ServerPoolPostgresTest.
  */
 class CommonsConnectionPoolTest {
 
@@ -34,9 +47,8 @@ class CommonsConnectionPoolTest {
 
     @BeforeEach
     void pooled() {
-        pool = new CommonsConnectionPool(new CommonsConnectionPool.Settings(
-                CommonsConnectionPool.Settings.DEFAULT.connections(), CommonsConnectionPool.Settings.DEFAULT.idle(),
-                CommonsConnectionPool.Settings.DEFAULT.lifetime(), Duration.ZERO));
+        pool = new CommonsConnectionPool(settings(CommonsConnectionPool.Settings.DEFAULT.connections(),
+                CommonsConnectionPool.Settings.DEFAULT.idle()));
         was = ConnectionPool.use(pool);
     }
 
@@ -46,10 +58,35 @@ class CommonsConnectionPoolTest {
         ConnectionPool.use(was);
     }
 
+    private static CommonsConnectionPool.Settings settings(int connections, Duration idle) {
+        return new CommonsConnectionPool.Settings(connections, idle, CommonsConnectionPool.Settings.DEFAULT.lifetime(),
+                Duration.ZERO);
+    }
+
+    private void repooled(CommonsConnectionPool.Settings settings) {
+        pool.close();
+        pool = new CommonsConnectionPool(settings);
+        ConnectionPool.use(pool);
+    }
+
     /** A pool's name no other test's pool has: the pool reads a URL only as a key (the opener opens). */
     private static String poolUrl(String name) {
         return "CommonsConnectionPoolTest's pool " + name + " " + System.nanoTime();
     }
+
+    private static ConnectionPool.Key key(String url, String identity, List<String> opening) {
+        List<String> rest = new ArrayList<>();
+        rest.add(identity);
+        rest.addAll(opening);
+        return ConnectionPool.Key.of(url, rest);
+    }
+
+    private static final ConnectionPool.Kind<Connection> JDBC = Sessions.SERVER_CONNECTIONS;
+
+    private static final ConnectionPool.Opener<Connection, SQLException> IN_PROCESS =
+            () -> com.legend.testbackend.TestBackends.byDriver().open();
+
+    // ------------------------------------------------------------------------- a server database's JDBC connections
 
     /** A pool is its database's URL, the identity its connections open as and their setup: a connection opened as
      *  one identity is never lent to another (the end-to-end design's database contract, "who is asking"), each is
@@ -57,23 +94,23 @@ class CommonsConnectionPoolTest {
     @Test
     void aConnectionOfOneIdentityIsNeverLentToAnother() throws Exception {
         String url = poolUrl("identity");
-        ConnectionPool.Opener opener = () -> com.legend.testbackend.TestBackends.byDriver().open();
-        ConnectionPool.Lent alice = pool.borrow(new ConnectionPool.Key(url, "alice", List.of()), opener, RunScope.waitControl());
-        java.sql.Connection alices = alice.connection();
+        ConnectionPool.Lent<Connection> alice = pool.borrow(JDBC, key(url, "alice", List.of()), IN_PROCESS,
+                RunScope.waitControl());
+        Connection alices = alice.held();
         alice.giveBack(true);
-        ConnectionPool.Lent bob = pool.borrow(new ConnectionPool.Key(url, "bob", List.of()), opener, RunScope.waitControl());
+        ConnectionPool.Lent<Connection> bob = pool.borrow(JDBC, key(url, "bob", List.of()), IN_PROCESS, RunScope.waitControl());
         try {
-            assertNotSame(alices, bob.connection(), "bob is not lent the connection alice's request opened");
-            assertEquals(2, pool.open(url), "a pool an identity");
-            ConnectionPool.Lent again = pool.borrow(new ConnectionPool.Key(url, "alice", List.of()), opener, RunScope.waitControl());
+            assertNotSame(alices, bob.held(), "bob is not lent the connection alice's request opened");
+            assertEquals(2, pool.open(JDBC, url), "a pool an identity");
+            ConnectionPool.Lent<Connection> again = pool.borrow(JDBC, key(url, "alice", List.of()), IN_PROCESS,
+                    RunScope.waitControl());
             try {
-                assertSame(alices, again.connection(), "alice is lent her own again");
-                // (a setup any database takes: the pool's stand-in is whichever in-process database is read by its
-                // JDBC driver, TestBackends.byDriver, since the serving path's phase 6, 2026-12-15)
-                ConnectionPool.Lent other = pool.borrow(new ConnectionPool.Key(url, "alice", List.of("SELECT 1")), opener, RunScope.waitControl());
+                assertSame(alices, again.held(), "alice is lent her own again");
+                ConnectionPool.Lent<Connection> other = pool.borrow(JDBC, key(url, "alice", List.of("SELECT 1")), IN_PROCESS,
+                        RunScope.waitControl());
                 try {
-                    assertNotSame(alices, other.connection());
-                    assertEquals(3, pool.open(url), "and a pool a setup");
+                    assertNotSame(alices, other.held());
+                    assertEquals(3, pool.open(JDBC, url), "and a pool a setup");
                 } finally {
                     other.giveBack(false);
                 }
@@ -83,7 +120,7 @@ class CommonsConnectionPoolTest {
         } finally {
             bob.giveBack(false);
         }
-        assertEquals(0, pool.open(url), "each given back to be closed: no place taken");
+        assertEquals(0, pool.open(JDBC, url), "each given back to be closed: no place taken");
         assertTrue(alices.isClosed());
     }
 
@@ -92,21 +129,20 @@ class CommonsConnectionPoolTest {
     @Test
     void aDeadIdleConnectionIsReplacedInItsPlace() throws Exception {
         String url = poolUrl("dead");
-        ConnectionPool.Opener opener = () -> com.legend.testbackend.TestBackends.byDriver().open();
-        ConnectionPool.Lent first = pool.borrow(new ConnectionPool.Key(url, "", List.of()), opener, RunScope.waitControl());
-        java.sql.Connection dead = first.connection();
+        ConnectionPool.Lent<Connection> first = pool.borrow(JDBC, key(url, "", List.of()), IN_PROCESS, RunScope.waitControl());
+        Connection dead = first.held();
         first.giveBack(true);
         dead.close();              // behind the pool's back: a database restarted, a connection killed
         Thread.sleep(600);         // past the half second a connection just given back is lent unasked
-        ConnectionPool.Lent next = pool.borrow(new ConnectionPool.Key(url, "", List.of()), opener, RunScope.waitControl());
+        ConnectionPool.Lent<Connection> next = pool.borrow(JDBC, key(url, "", List.of()), IN_PROCESS, RunScope.waitControl());
         try {
-            assertNotSame(dead, next.connection());
-            assertFalse(next.connection().isClosed());
-            assertEquals(1, pool.open(url), "the dead one's place is the new one's");
+            assertNotSame(dead, next.held());
+            assertFalse(next.held().isClosed());
+            assertEquals(1, pool.open(JDBC, url), "the dead one's place is the new one's");
         } finally {
             next.giveBack(false);
         }
-        assertEquals(0, pool.open(url));
+        assertEquals(0, pool.open(JDBC, url));
     }
 
     /** While every place of a pool is taken, the requests that wait are served in the order they asked, each as a
@@ -115,134 +151,319 @@ class CommonsConnectionPoolTest {
     @Test
     void aFullPoolServesItsWaitersInTheOrderTheyAsked_andRefusesOnePastTheBusyWait() throws Exception {
         String url = poolUrl("full");
-        ConnectionPool.Opener opener = () -> com.legend.testbackend.TestBackends.byDriver().open();
-        pool.close();
-        pool = new CommonsConnectionPool(new CommonsConnectionPool.Settings(1,
-                CommonsConnectionPool.Settings.DEFAULT.idle(), CommonsConnectionPool.Settings.DEFAULT.lifetime(),
-                Duration.ZERO));
-        ConnectionPool.use(pool);
-        {
-            ConnectionPool.Lent held = pool.borrow(new ConnectionPool.Key(url, "", List.of()), opener, RunScope.waitControl());
-            List<Integer> served = java.util.Collections.synchronizedList(new ArrayList<>());
-            List<Thread> waiters = new ArrayList<>();
-            for (int i = 0; i < 4; i++) {
-                int n = i;
-                Thread t = Thread.ofPlatform().start(() -> {
-                    try {
-                        ConnectionPool.Lent b = pool.borrow(new ConnectionPool.Key(url, "", List.of()), opener, RunScope.waitControl());
-                        served.add(n);
-                        Thread.sleep(50);
-                        b.giveBack(true);
-                    } catch (Exception e) {
-                        served.add(-1);
-                    }
-                });
-                waiters.add(t);
-                // each asks once the one before it waits, so the order asked is 0, 1, 2, 3 on any runner (the
-                // audit of layer 4, 2026-12-15: a sleep between them ordered nothing a loaded runner kept)
-                long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
-                // (the library's wait with no busy wait is untimed: WAITING)
-                while (t.getState() != Thread.State.WAITING && t.getState() != Thread.State.TIMED_WAITING) {
-                    assertTrue(System.nanoTime() < deadline, "waiter " + n + " never waited: " + t.getState());
-                    Thread.sleep(1);
+        repooled(settings(1, CommonsConnectionPool.Settings.DEFAULT.idle()));
+        ConnectionPool.Lent<Connection> held = pool.borrow(JDBC, key(url, "", List.of()), IN_PROCESS, RunScope.waitControl());
+        List<Integer> served = Collections.synchronizedList(new ArrayList<>());
+        List<Thread> waiters = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            int n = i;
+            Thread t = Thread.ofPlatform().start(() -> {
+                try {
+                    ConnectionPool.Lent<Connection> b = pool.borrow(JDBC, key(url, "", List.of()), IN_PROCESS,
+                            RunScope.waitControl());
+                    served.add(n);
+                    Thread.sleep(50);
+                    b.giveBack(true);
+                } catch (Exception e) {
+                    served.add(-1);
                 }
-            }
-            assertTrue(served.isEmpty(), "none is served while the one connection is lent: " + served);
-            held.giveBack(true);
-            for (Thread t : waiters) {
-                t.join(10_000);
-            }
-            assertEquals(List.of(0, 1, 2, 3), served, "served in the order they asked");
-            // one place, lent: a request whose door named a wait before busy is refused once it has waited it
-            ConnectionPool.Lent lent = pool.borrow(new ConnectionPool.Key(url, "", List.of()), opener, RunScope.waitControl());
-            try (var serving = com.legend.base.RunScope.serving(
-                    new com.legend.base.RunControl().busyAfter(Duration.ofMillis(200)))) {
-                com.legend.error.Busy busy = assertThrows(com.legend.error.Busy.class,
-                        () -> pool.borrow(new ConnectionPool.Key(url, "", List.of()), opener, RunScope.waitControl()));
-                assertEquals(Duration.ofMillis(200), busy.retryAfter());
-                assertTrue(busy.getMessage().contains("in other requests' use (1)"), busy.getMessage());
-            } finally {
-                lent.giveBack(false);
-            }
-            assertEquals(0, pool.open(url));
+            });
+            waiters.add(t);
+            awaitWaiting(t);   // each asks once the one before it waits, so the order asked is 0, 1, 2, 3
         }
+        assertTrue(served.isEmpty(), "none is served while the one connection is lent: " + served);
+        held.giveBack(true);
+        for (Thread t : waiters) {
+            t.join(10_000);
+        }
+        assertEquals(List.of(0, 1, 2, 3), served, "served in the order they asked");
+        ConnectionPool.Lent<Connection> lent = pool.borrow(JDBC, key(url, "", List.of()), IN_PROCESS, RunScope.waitControl());
+        try (var serving = RunScope.serving(new RunControl().busyAfter(Duration.ofMillis(200)))) {
+            com.legend.error.Busy busy = assertThrows(com.legend.error.Busy.class,
+                    () -> pool.borrow(JDBC, key(url, "", List.of()), IN_PROCESS, RunScope.waitControl()));
+            assertEquals(Duration.ofMillis(200), busy.retryAfter());
+            assertTrue(busy.getMessage().contains("in other requests' use (1)"), busy.getMessage());
+        } finally {
+            lent.giveBack(false);
+        }
+        assertEquals(0, pool.open(JDBC, url));
     }
 
     /** A run's stop that comes while the borrow is in a driver's alive check (which then finds the idle connection
      *  dead) ends the borrow with the run's stop: no connection is opened after the stop, and the thread carries no
-     *  interrupt out (SPIKE, 2026-12-20: the stop's interrupt is held off while the thread is in a driver, and sent as
-     *  it leaves, so the borrow waits no more). */
+     *  interrupt out (the stop's interrupt is held off while the thread is in a driver, and sent as it leaves, so the
+     *  borrow waits no more). */
     @Test
     void aStopDuringAnAliveCheckEndsTheBorrowWithoutOpeningAnother() throws Exception {
         String url = poolUrl("stop-in-check");
-        java.util.concurrent.atomic.AtomicInteger opens = new java.util.concurrent.atomic.AtomicInteger();
-        ConnectionPool.Opener opener = () -> {
+        AtomicInteger opens = new AtomicInteger();
+        ConnectionPool.Opener<Connection, SQLException> opener = () -> {
             opens.incrementAndGet();
             return slowDeadCheck(com.legend.testbackend.TestBackends.byDriver().open());
         };
-        ConnectionPool.Key key = new ConnectionPool.Key(url, "", List.of());
-        pool.borrow(key, opener, null).giveBack(true);
+        ConnectionPool.Key key = key(url, "", List.of());
+        pool.borrow(JDBC, key, opener, null).giveBack(true);
         Thread.sleep(600);   // past the half second a connection given back is lent unasked
-        com.legend.base.RunControl control = new com.legend.base.RunControl();
-        Thread stopper = Thread.ofPlatform().start(() -> {
-            try {
-                Thread.sleep(100);
-            } catch (InterruptedException e) {
-                return;
-            }
-            control.stop(com.legend.base.RunControl.Reason.GONE);
-        });
-        assertThrows(com.legend.base.RunControl.Stopped.class, () -> pool.borrow(key, opener, control));
+        RunControl control = new RunControl();
+        Thread stopper = stopsAfter(control, 100);
+        assertThrows(RunControl.Stopped.class, () -> pool.borrow(JDBC, key, opener, control));
         stopper.join();
         assertEquals(1, opens.get(), "no connection opened after the stop");
         assertFalse(Thread.currentThread().isInterrupted(), "no interrupt carried out of the borrow");
-        assertEquals(0, pool.open(url), "the dead one closed");
+        assertEquals(0, pool.open(JDBC, url), "the dead one closed");
     }
 
-    /** A connection closed as it is given back while another request waits for the key is replaced for the waiter by
-     *  the library ({@code reuseCapacity}), opened on the thread giving one back (the design's departure (e)). */
+    /** A connection closed as it is given back while another request waits for its key: the waiter is lent the
+     *  emptied place and opens a connection into it on its own thread; the library opens nothing on the thread giving
+     *  back (no {@code invalidateObject}, no capacity reused on return). */
     @Test
-    void aConnectionClosedWhileAnotherWaitsIsReplacedOnTheGivingThread() throws Exception {
-        pool.close();
-        pool = new CommonsConnectionPool(new CommonsConnectionPool.Settings(1,
-                CommonsConnectionPool.Settings.DEFAULT.idle(), CommonsConnectionPool.Settings.DEFAULT.lifetime(),
-                Duration.ZERO));
-        ConnectionPool.use(pool);
+    void aConnectionClosedWhileAnotherWaitsIsOpenedAgainByTheWaiterOnItsOwnThread() throws Exception {
+        repooled(settings(1, CommonsConnectionPool.Settings.DEFAULT.idle()));
         String url = poolUrl("replaced");
-        List<Thread> openedOn = java.util.Collections.synchronizedList(new ArrayList<>());
-        ConnectionPool.Opener opener = () -> {
+        List<Thread> openedOn = Collections.synchronizedList(new ArrayList<>());
+        ConnectionPool.Opener<Connection, SQLException> opener = () -> {
             openedOn.add(Thread.currentThread());
             return com.legend.testbackend.TestBackends.byDriver().open();
         };
-        ConnectionPool.Key key = new ConnectionPool.Key(url, "", List.of());
-        ConnectionPool.Lent held = pool.borrow(key, opener, null);
-        java.util.concurrent.atomic.AtomicBoolean served = new java.util.concurrent.atomic.AtomicBoolean();
+        ConnectionPool.Key key = key(url, "", List.of());
+        ConnectionPool.Lent<Connection> held = pool.borrow(JDBC, key, opener, null);
+        AtomicReference<Thread> waiterThread = new AtomicReference<>();
         Thread waiter = Thread.ofPlatform().start(() -> {
+            waiterThread.set(Thread.currentThread());
             try {
-                ConnectionPool.Lent b = pool.borrow(key, opener, null);
-                served.set(!b.connection().isClosed());
+                ConnectionPool.Lent<Connection> b = pool.borrow(JDBC, key, opener, null);
                 b.giveBack(false);
-            } catch (java.sql.SQLException e) {
+            } catch (SQLException e) {
                 throw new IllegalStateException(e);
             }
         });
-        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
-        while (waiter.getState() != Thread.State.WAITING) {
-            assertTrue(System.nanoTime() < deadline, "the waiter never waited: " + waiter.getState());
-            Thread.sleep(1);
-        }
+        awaitWaiting(waiter);
         held.giveBack(false);
         waiter.join(10_000);
-        assertTrue(served.get(), "the waiter was lent an open connection");
         assertEquals(2, openedOn.size());
-        assertSame(Thread.currentThread(), openedOn.get(1), "its replacement opened on the thread giving one back");
-        assertEquals(0, pool.open(url));
+        assertSame(waiterThread.get(), openedOn.get(1), "the waiter opened its own connection");
+        assertEquals(0, pool.open(JDBC, url));
+    }
+
+    // ------------------------------------------------------------------------- a source of no JDBC
+
+    /** A thing of a source that is not JDBC: open until closed, alive until killed; who opened it and on what
+     *  thread. */
+    static final class Handle {
+        final int number;
+        final Thread openedOn = Thread.currentThread();
+        volatile boolean closed;
+        volatile boolean killed;
+
+        Handle(int number) {
+            this.number = number;
+        }
+    }
+
+    /** Opens numbered handles, counting them. */
+    static final class Handles implements ConnectionPool.Opener<Handle, RuntimeException> {
+        final AtomicInteger opened = new AtomicInteger();
+
+        @Override
+        public Handle open() {
+            return new Handle(opened.incrementAndGet());
+        }
+    }
+
+    private static final ConnectionPool.Kind<Handle> HANDLES = new ConnectionPool.Kind<>("handle",
+            ConnectionPool.Shape.CONNECTIONS, h -> !h.killed && !h.closed, h -> h.closed = true);
+
+    /** The pool keeps a source it knows only by its kind: a handle given back is lent again, one given back not to be
+     *  kept is closed, one found dead is closed and its borrower opens another, and the evictor closes one idle past
+     *  the idle close. */
+    @Test
+    void aSourceThatIsNotJdbcIsKeptByItsKindAlone() throws Exception {
+        repooled(settings(8, Duration.ofMillis(300)));
+        Handles handles = new Handles();
+        ConnectionPool.Key key = ConnectionPool.Key.of("handles", List.of());
+        ConnectionPool.Lent<Handle> first = pool.borrow(HANDLES, key, handles, null);
+        Handle one = first.held();
+        first.giveBack(true);
+        ConnectionPool.Lent<Handle> again = pool.borrow(HANDLES, key, handles, null);
+        assertSame(one, again.held(), "a handle given back is lent again");
+        again.giveBack(false);
+        assertTrue(one.closed, "given back not to be kept: closed");
+        ConnectionPool.Lent<Handle> second = pool.borrow(HANDLES, key, handles, null);
+        Handle two = second.held();
+        assertEquals(2, two.number, "its place opened again by the borrower");
+        second.giveBack(true);
+        two.killed = true;
+        Thread.sleep(600);   // past the half second a thing given back is lent unasked
+        ConnectionPool.Lent<Handle> third = pool.borrow(HANDLES, key, handles, null);
+        assertTrue(two.closed, "found dead: closed");
+        assertEquals(3, third.held().number);
+        Handle three = third.held();
+        third.giveBack(true);
+        assertEquals(1, pool.open(HANDLES, "handles"));
+        Thread.sleep(400);   // past the idle close
+        pool.evict();
+        assertTrue(three.closed, "idle past the idle close: closed by the evictor");
+        assertEquals(0, pool.open(HANDLES, "handles"));
+    }
+
+    // ------------------------------------------------------------------------- in-memory databases, a pool of one
+
+    private static final ConnectionPool.Kind<Handle> DATABASES = new ConnectionPool.Kind<>("database",
+            ConnectionPool.Shape.DATABASE, h -> !h.killed && !h.closed, h -> h.closed = true);
+
+    /** A database is made once, by the first request, on its thread; a request that comes while it is made, or while
+     *  it is lent, waits its turn and is lent the same one (the borrow is the turn: one request at a time); another
+     *  key's request is not held up. */
+    @Test
+    void aDatabaseIsMadeOnceAndLentOneRequestAtATime() throws Exception {
+        java.util.concurrent.CountDownLatch making = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        AtomicInteger makes = new AtomicInteger();
+        ConnectionPool.Opener<Handle, RuntimeException> slowMake = () -> {
+            making.countDown();
+            try {
+                release.await();
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+            return new Handle(makes.incrementAndGet());
+        };
+        ConnectionPool.Key key = ConnectionPool.Key.of("db", List.of());
+        AtomicReference<Handle> firsts = new AtomicReference<>();
+        Thread maker = Thread.ofPlatform().start(() -> {
+            ConnectionPool.Lent<Handle> lent = pool.borrow(DATABASES, key, slowMake, null);
+            firsts.set(lent.held());
+            lent.giveBack(true);
+        });
+        making.await();
+        AtomicReference<Handle> seconds = new AtomicReference<>();
+        Thread second = Thread.ofPlatform().start(() -> {
+            ConnectionPool.Lent<Handle> lent = pool.borrow(DATABASES, key, slowMake, null);
+            seconds.set(lent.held());
+            lent.giveBack(true);
+        });
+        awaitWaiting(second);
+        // another key is made and lent meanwhile
+        ConnectionPool.Lent<Handle> other = pool.borrow(DATABASES, ConnectionPool.Key.of("other", List.of()),
+                new Handles(), null);
+        other.giveBack(true);
+        release.countDown();
+        maker.join(10_000);
+        second.join(10_000);
+        assertEquals(1, makes.get(), "made once");
+        assertSame(firsts.get(), seconds.get(), "the waiter lent the one made");
+        assertEquals(firsts.get().openedOn, maker, "made on its first request's thread");
+    }
+
+    /** A make that fails leaves no database: the request that waited makes it in its turn, on its own thread. */
+    @Test
+    void aMakeThatFailsIsItsMakers_andTheRequestThatWaitedMakesItInItsTurn() throws Exception {
+        java.util.concurrent.CountDownLatch making = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch fail = new java.util.concurrent.CountDownLatch(1);
+        ConnectionPool.Key key = ConnectionPool.Key.of("failing", List.of());
+        Thread maker = Thread.ofPlatform().start(() -> assertThrows(IllegalStateException.class,
+                () -> pool.borrow(DATABASES, key, () -> {
+                    making.countDown();
+                    fail.await();
+                    throw new IllegalStateException("a load refused");
+                }, null)));
+        making.await();
+        AtomicReference<Handle> made = new AtomicReference<>();
+        Thread waiter = Thread.ofPlatform().start(() -> {
+            ConnectionPool.Lent<Handle> lent = pool.borrow(DATABASES, key, new Handles(), null);
+            made.set(lent.held());
+            lent.giveBack(true);
+        });
+        awaitWaiting(waiter);
+        fail.countDown();
+        maker.join(10_000);
+        waiter.join(10_000);
+        assertEquals(waiter, made.get().openedOn, "the waiter made it, on its own thread");
+        assertEquals(1, pool.open(DATABASES, "failing"));
+    }
+
+    /** A database given back spoiled (a load stopped part-way) is closed, and the next request makes it again; one
+     *  found dead is closed and made again; one idle past the idle close is closed by the evictor, and one lent never
+     *  is. */
+    @Test
+    void aSpoiledOrDeadDatabaseIsMadeAgain_anIdleOneClosed_aLentOneNever() throws Exception {
+        repooled(settings(8, Duration.ofMillis(300)));
+        Handles handles = new Handles();
+        ConnectionPool.Key key = ConnectionPool.Key.of("kept", List.of());
+        ConnectionPool.Lent<Handle> first = pool.borrow(DATABASES, key, handles, null);
+        Handle one = first.held();
+        first.giveBack(false);
+        assertTrue(one.closed, "spoiled: closed as it is given back");
+        ConnectionPool.Lent<Handle> second = pool.borrow(DATABASES, key, handles, null);
+        Handle two = second.held();
+        assertEquals(2, two.number, "made again");
+        second.giveBack(true);
+        two.killed = true;
+        ConnectionPool.Lent<Handle> third = pool.borrow(DATABASES, key, handles, null);
+        Handle three = third.held();
+        assertTrue(two.closed, "found dead: closed");
+        assertEquals(3, three.number, "and made again");
+        Thread.sleep(400);   // lent past the idle close
+        pool.evict();
+        assertFalse(three.closed, "a lent one is never closed");
+        third.giveBack(true);
+        Thread.sleep(400);   // idle past the idle close
+        pool.evict();
+        assertTrue(three.closed, "an idle one is closed by the evictor");
+        assertEquals(0, pool.open(DATABASES, "kept"));
+    }
+
+    /** A request for a database another request holds is refused busy past its door's wait, in the keeper's words; a
+     *  request whose run is stopped while it waits ends with its stop and carries no interrupt out. */
+    @Test
+    void aWaitForADatabaseEndsBusyOrStopped() throws Exception {
+        ConnectionPool.Key key = ConnectionPool.Key.of("held", List.of());
+        ConnectionPool.Lent<Handle> held = pool.borrow(DATABASES, key, new Handles(), null);
+        try {
+            try (var serving = RunScope.serving(new RunControl().busyAfter(Duration.ofMillis(200)))) {
+                com.legend.error.Busy busy = assertThrows(com.legend.error.Busy.class,
+                        () -> pool.borrow(DATABASES, key, new Handles(), RunScope.waitControl()));
+                assertTrue(busy.getMessage().startsWith("the database this request reads is in another request's use"),
+                        busy.getMessage());
+            }
+            RunControl control = new RunControl();
+            Thread stopper = stopsAfter(control, 200);
+            long started = System.nanoTime();
+            assertThrows(RunControl.Stopped.class, () -> pool.borrow(DATABASES, key, new Handles(), control));
+            stopper.join();
+            assertTrue(System.nanoTime() - started < TimeUnit.SECONDS.toNanos(5), "ended by the stop");
+            assertFalse(Thread.currentThread().isInterrupted(), "no interrupt carried out of the borrow");
+        } finally {
+            held.giveBack(true);
+        }
+    }
+
+    // ------------------------------------------------------------------------- helpers
+
+    private static Thread stopsAfter(RunControl control, long millis) {
+        return Thread.ofPlatform().start(() -> {
+            try {
+                Thread.sleep(millis);
+            } catch (InterruptedException e) {
+                return;
+            }
+            control.stop(RunControl.Reason.GONE);
+        });
+    }
+
+    /** Waits until {@code t} waits in the library (untimed with no busy wait: WAITING). */
+    private static void awaitWaiting(Thread t) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (t.getState() != Thread.State.WAITING && t.getState() != Thread.State.TIMED_WAITING) {
+            assertTrue(System.nanoTime() < deadline, t.getName() + " never waited: " + t.getState());
+            Thread.sleep(1);
+        }
     }
 
     /** {@code real}, whose alive check takes 300 ms and answers dead: a connection gone quiet. */
-    private static java.sql.Connection slowDeadCheck(java.sql.Connection real) {
-        return (java.sql.Connection) java.lang.reflect.Proxy.newProxyInstance(
-                CommonsConnectionPoolTest.class.getClassLoader(), new Class<?>[] {java.sql.Connection.class},
+    private static Connection slowDeadCheck(Connection real) {
+        return (Connection) java.lang.reflect.Proxy.newProxyInstance(
+                CommonsConnectionPoolTest.class.getClassLoader(), new Class<?>[] {Connection.class},
                 (proxy, method, args) -> {
                     if (method.getName().equals("isValid")) {
                         Thread.sleep(300);   // fails on an interrupt: none may reach it

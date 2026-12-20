@@ -184,9 +184,10 @@ public interface DatabaseConnector {
     }
 
     /** Whether a connection to a SERVER database this connector opens by URL is kept in a pool between requests
-     *  ({@link ConnectionPool#borrow}; the serving path's step 6, pooling): where a request leaves nothing on its connection but
-     *  what its transaction held, and its target's session statements hold once run as the connection opens. No, by
-     *  default: a connection opened for each session and closed after it. */
+     *  ({@link ConnectionPool#borrow}, as {@link Sessions#SERVER_CONNECTIONS}; the serving path's step 6, pooling):
+     *  where a request leaves nothing on its connection but what its transaction held, and its target's session
+     *  statements hold once run as the connection opens. No, by default: a connection opened for each session and
+     *  closed after it. */
     default boolean pooled() {
         return false;
     }

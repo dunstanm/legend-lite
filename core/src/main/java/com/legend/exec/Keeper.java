@@ -45,14 +45,16 @@ import java.util.function.UnaryOperator;
  *   <li><b>An in-memory database</b> ({@link Databases#lend}): a project's, a plan's own or a named one, made once from
  *       its target's loads by the first request that needs it and lent to each after it; one closed is made again
  *       from the same loads by the next request that needs it (they are what its key names, so it holds what it held:
- *       PlanSessions.projectKey). A request on a kept in-memory database takes its turn on it ({@link Sessions#lent}),
- *       one at a time, and waits for it at most the wait its run's caller named, then is answered busy (D13:
+ *       PlanSessions.projectKey). A request on a kept in-memory database takes its turn on it (the core's own pool's,
+ *       {@link ConnectionPool.Own}: SPIKE, 2026-12-20, where the shipped server's pool keeps it instead), one at a
+ *       time, and waits for it at most the wait its run's caller named, then is answered busy (D13:
  *       {@code RunControl.busyAfter}, which lite's own HTTP door says; a run that names none waits its turn).</li>
  *  </ul>
  *
  * <p>A server database's connections are not the keeper's (SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md,
  * awaiting the owner's ruling): exec borrows them from the {@link ConnectionPool} in use, the shipped server's a
- * pooling library's.
+ * pooling library's. A project's and a plan's own in-memory databases are borrowed from it too: the core's own keeps
+ * them here ({@link ConnectionPool.Own}), and the shipped server's in its library; the named ones stay here.
  *
  * <p>Nothing here retries (invariant 4): an open the driver refuses is the run's failure, as it was. It opens and
  * closes connections and counts who uses them; it sends no statement, and no value is evaluated, produced or compared.
@@ -511,13 +513,19 @@ final class Keeper {
          * is never closed.
          */
         Loan<T> lend(com.legend.cache.Hash key, Supplier<T> make) {
+            return lend(key.hex(), make);
+        }
+
+        /** {@link #lend(com.legend.cache.Hash, Supplier)} by a key's text (the core's own pool's,
+         *  {@link ConnectionPool.Own}). */
+        Loan<T> lend(String key, Supplier<T> make) {
             for (;;) {
                 AtomicBoolean makes = new AtomicBoolean();
                 Kept<T> k = entries.change(() -> {
-                    Kept<T> found = byKey.get(key.hex());
+                    Kept<T> found = byKey.get(key);
                     if (found == null) {
-                        found = new Kept<>(this, key.hex());
-                        byKey.put(key.hex(), found);
+                        found = new Kept<>(this, key);
+                        byKey.put(key, found);
                         makes.set(true);
                     }
                     found.loans++;
@@ -654,11 +662,13 @@ final class Keeper {
 
     /** A kept database of one kind: its make, waited for on {@link #making} by the requests that came while it was
      *  being made and set once ({@link #made}: null until then); the loans out on it (its maker's among them) and when
-     *  its last loan came back ({@link System#nanoTime}), both guarded by its kind's entries. */
+     *  its last loan came back ({@link System#nanoTime}), both guarded by its kind's entries; and the turn its loans
+     *  take on it where they are served one at a time ({@link ConnectionPool.Own}). */
     private static final class Kept<T> {
         final Databases<T> kind;
         final String key;
         final Wait making = new Wait();
+        final Wait.Turn turn = new Wait.Turn();
         final AtomicReference<@Nullable Made<T>> made = new AtomicReference<>();
         private int loans;
         private long idleSince = System.nanoTime();
@@ -682,6 +692,11 @@ final class Keeper {
 
         T held() {
             return held;
+        }
+
+        /** The turn on what is kept, which a loan served one request at a time takes ({@link ConnectionPool.Own}). */
+        Wait.Turn turn() {
+            return kept.turn;
         }
 
         /** What is kept no longer lent: a request's load on it failed part-way (stopped, or refused), so it may not

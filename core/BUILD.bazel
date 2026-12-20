@@ -738,6 +738,7 @@ legend_java_library(
             "src/test/java/com/legend/exec/ServerPoolPostgresTest.java",
             # the shipped server's pool, on its own target with the pool's module (SPIKE, 2026-12-20)
             "src/test/java/com/legend/exec/CommonsConnectionPoolTest.java",
+            "src/test/java/com/legend/exec/PooledKeptDatabaseTest.java",
             # the legend-engine door's test-data route on Postgres is :pure_meaning_postgres_test's alone (A3, 2026-11-20)
             "src/test/java/com/legend/edge/PureMeaningPostgresTest.java",
             "src/test/java/com/legend/integration/SqlParityTest.java",
@@ -1711,6 +1712,25 @@ junit_test(
         ":commons_pool",
         ":core",
         ":test_backends",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+    ],
+)
+
+# SPIKE (2026-12-20, docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling): a project's in-memory
+# database kept by the shipped server's pool, lite's own query run as the server runs it (testing/Lean)
+junit_test(
+    name = "pooled_kept_database_test",
+    memory_mb = 768,
+    size = "medium",
+    srcs = ["src/test/java/com/legend/exec/PooledKeptDatabaseTest.java"],
+    select = ["--select-class=com.legend.exec.PooledKeptDatabaseTest"],
+    runtime_deps = [":drivers"],
+    deps = [
+        ":commons_pool",
+        ":core",
+        ":test_backends",
+        ":test_cases",
+        "//testing",
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",
     ],
 )

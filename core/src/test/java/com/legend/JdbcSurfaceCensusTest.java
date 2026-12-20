@@ -213,20 +213,8 @@ class JdbcSurfaceCensusTest {
                     Act.OPENS, Act.TRANSACTS, Act.CLOSES),
             // (Keeper.java's row left 2026-12-20, SPIKE, docs/designs/2026-12-20-commons-pool.md: its file holder is
             // DuckDB's C library, and a server database's pool, its one JDBC, is a library's in the server now)
-            row("core/src/main/pool/com/legend/server/pool/CommonsConnectionPool.java",
-                    "the shipped server's connection pool (SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md,"
-                    + " awaiting the owner's ruling): Commons Pool's factory asks a kept connection whether it is"
-                    + " alive (isValid) before it is lent and closes one dead, idle, past its lifetime or not reusable;"
-                    + " it opens none (the borrowing session's opener does) and sends nothing. DECODES is the"
-                    + " spelling of the library's PooledObject.getObject() (the pooled connection), declared"
-                    + " 2026-12-20 rather than respelled: no result set is read here",
-                    Act.DECODES, Act.CLOSES),
-            row("core/src/main/java/com/legend/exec/ConnectionPool.java",
-                    "a server database's connections as exec takes them (SPIKE, 2026-12-20,"
-                    + " docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling): the core's own, unpooled,"
-                    + " closes a session's connection when it is given back; it opens none (the session's opener does)"
-                    + " and sends nothing",
-                    Act.CLOSES),
+            // (the pool's seam, exec's ConnectionPool, and the shipped server's, CommonsConnectionPool, hold no JDBC:
+            // what is kept is checked and closed by its kind, a connection's named by Sessions, 2026-12-20, SPIKE)
             row("core/src/main/java/com/legend/exec/Connectors.java",
                     "which database a session is on, the driver's product name (the dialect program's Phase 5,"
                     + " 2026-10-16); the connectors found by ServiceLoader",
