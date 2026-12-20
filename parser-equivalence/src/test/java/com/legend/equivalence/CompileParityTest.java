@@ -130,7 +130,10 @@ final class CompileParityTest {
     // 30 -> 28 (2026-12-20): a constraint's message that does not compile is legend-pure's error alone, kept off
     // legend-engine's edition (testFunctionWithExpressionInParameter, testComplexConstraint; register
     // constraint-message-by-edition)
-    private static final int TURNED_AWAY = 28;
+    // 28 -> 27 (2026-12-20): an association line's chain that does not start at its source set's table is legend-pure's
+    // rule alone, kept off legend-engine's edition (testAssociationAndComplexPropertyCompilerErrors; register
+    // association-chain-by-edition)
+    private static final int TURNED_AWAY = 27;
 
     /** Models lite answers with a 5xx or a throw. Down-only. */
     // 5 -> 3 (2026-12-19): an association of another number of properties than two is a compile error in

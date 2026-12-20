@@ -350,9 +350,11 @@ class MappingCheckedAsPureTest {
                     "    kind: EnumerationMapping KM: [w::DB] PERSON.K,\n"
                         + "    firm: [w::DB] @PersonFirm\n",
                     "    kind: EnumerationMapping KM: [w::DB] PERSON.K\n"),
+            // refused since 2026-12-20, on legend-pure's edition and lite's (MappingReferences
+            // .associationChainsFromTheirTables); legend-engine's compiles it, as legend-engine does
             new Probe("a2_association_not_connected",
                     "an association mapped through a join that does not touch its source set's table",
-                    true, null,
+                    true, "the join 'Other' does not join the table 'PERSON'",
                     "  *w::Firm: Relational\n"
                         + "  {\n"
                         + "    ~mainTable [w::DB] FIRM\n"
@@ -852,7 +854,7 @@ class MappingCheckedAsPureTest {
     static final Set<String> LOOSER_THAN_PURE = Set.of(
             "r2_chain_wrong_target",
             "r7_target_set_wrong_class",
-            "a2_association_not_connected",
+            // a2_association_not_connected left 2026-12-20: an association line's chain from its source set's table
             "a3_association_unknown_set",
             "a5_association_and_class_both",
             "a6_association_to_column",

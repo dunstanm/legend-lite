@@ -666,6 +666,51 @@ final class MappingReferences {
         }
     }
 
+    /** An association line through joins: its property and its chain. */
+    private record AssociationLine(String property, List<JoinChainElement> joins) {
+    }
+
+    /**
+     * Legend-pure's rule of an association mapping's line through joins, like {@link #filterJoinFromItsTable} a
+     * structure rule legend-pure holds and legend-engine does not: the line's chain starts at its source set's table
+     * (legend-pure's RelationalAssociationImplementationValidator and JoinTreeNodeValidation refuse the mapping;
+     * legend-engine's RelationalValidator records a warning, "the join ... does not contain the source table", and
+     * compiles it, testAssociationAndComplexPropertyCompilerErrors). The first refusal, with the class whose property
+     * the line maps, or none. Asked with the structure rules ({@code MappingExpansion.structure}); the joins' names
+     * are the record's, checked where the model is built.
+     */
+    static com.legend.model.MappingExpansion.@com.legend.base.Nullable Refusal associationChainsFromTheirTables(
+            ResolvedMapping md, ModelBuilder model) {
+        for (AssociationMapping am : md.raw().associationMappings()) {
+            if (!(am instanceof AssociationMapping.Relational rel)) {
+                continue;
+            }
+            // an association the model does not have is refused by its name where the model is built
+            AssociationDefinition ad = MissProbe.knownMiss(AssociationSynthesis.resolveAssociation(model, md, am));
+            if (ad == null) {
+                continue;
+            }
+            for (AssociationPropertyMapping line : rel.propertyMappings()) {
+                String owner = AssociationSynthesis.associationOwnerClass(ad, line.body().propertyName());
+                ClassMapping source = line.sourceSetId() != null ? md.set(line.sourceSetId())
+                        : owner == null ? null : md.roots().get(owner);
+                if (!(line.body() instanceof PropertyMapping.Join join) || join.joins().isEmpty()
+                        || !(source instanceof ClassMapping.Relational rcm) || rcm.sourceUrl() != null) {
+                    continue;
+                }
+                LegacyMappingDefinition.TableReference main = rcm.mainTable() != null ? rcm.mainTable()
+                        : MappingNormalizer.inferMainTable(rcm, model);
+                try {
+                    new RelationalWalk(rcm, main, md, model, Set.of()).associationChainFromItsTable(join);
+                } catch (ModelException e) {
+                    return new com.legend.model.MappingExpansion.Refusal(rcm.className(),
+                            e.element() != null ? e : ModelException.attributed(e, md.qualifiedName()));
+                }
+            }
+        }
+        return null;
+    }
+
     /** Legend-pure's rule of a set's filter, with {@link #shapes} the fifth of its structure rules: a filter through
      *  joins that does not start at the set's table is refused (legend-engine compiles it). Asked with them
      *  ({@code MappingExpansion.structure}); the chain's names are the record's, checked where the model is built. */
@@ -871,6 +916,9 @@ final class MappingReferences {
          *  say (per arm, or from the navigation's route list), in the expansion alone. */
         private Set<String> routedProps = Set.of();
 
+        /** The closure's association lines through joins, by property and chain. */
+        private final Set<AssociationLine> associationLines = new HashSet<>();
+
         RelationalWalk(ClassMapping.Relational rcm,
                 LegacyMappingDefinition.@com.legend.base.Nullable TableReference main, ResolvedMapping md,
                 ModelBuilder model, Set<String> mapped) {
@@ -881,12 +929,35 @@ final class MappingReferences {
             this.mapped = mapped;
             this.mainTable = main == null ? null : MappingNormalizer.canonicalTable(main.table());
             this.mainDb = main == null ? null : main.database();
+            for (LegacyMappingDefinition m : md.closure()) {
+                for (AssociationMapping am : m.associationMappings()) {
+                    if (am instanceof AssociationMapping.Relational rel) {
+                        for (AssociationPropertyMapping line : rel.propertyMappings()) {
+                            if (line.body() instanceof PropertyMapping.Join lj) {
+                                associationLines.add(new AssociationLine(lj.propertyName(), lj.joins()));
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         /** {@link MappingReferences#filterJoinFromItsTable}: the filter's chain, each hop from
          *  the table it has reached. */
         void filterChainFromItsTable(FilterMapping.JoinMediated jm) {
             chain(jm.joins(), jm.sourceDb(), null, mainTable, true, true);
+        }
+
+        /** {@link MappingReferences#associationChainsFromTheirTables}: an association line's chain, each hop from
+         *  the table it has reached, the first from this set's. */
+        void associationChainFromItsTable(PropertyMapping.Join line) {
+            chain(line.joins(), line.database(), line.propertyName(), mainTable, true, true);
+        }
+
+        /** Whether {@code j} is a line of an association mapping of the closure, which the expansion's view injects
+         *  into its source set (AssociationSynthesis.injectMultiHopAssociationPMs). */
+        private boolean associationLine(PropertyMapping.Join j) {
+            return associationLines.contains(new AssociationLine(j.propertyName(), j.joins()));
         }
 
         void run() {
@@ -1089,8 +1160,10 @@ final class MappingReferences {
          *  where the expansion descends. */
         private void structural(PropertyMapping pm, String owner, Set<String> splicing) {
             switch (pm) {
+                // a line an association mapping injected: that its chain starts at the set's table is legend-pure's
+                // rule alone, an edition's check (associationChainsFromTheirTables)
                 case PropertyMapping.Join j -> chain(j.joins(), j.database(), j.propertyName(), mainTable,
-                        !routedProps.contains(j.propertyName()), true);
+                        !routedProps.contains(j.propertyName()), !associationLine(j));
                 case PropertyMapping.JoinTerminalColumn jtc ->
                         chain(jtc.joins(), jtc.database(), null, mainTable, true, true);
                 case PropertyMapping.LocalProperty lp -> structural(lp.body(), owner, splicing);

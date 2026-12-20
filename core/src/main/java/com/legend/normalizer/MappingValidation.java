@@ -298,7 +298,8 @@ final class MappingValidation {
                         e.element() != null ? e : ModelException.attributed(e, md.qualifiedName()));
             }
         }
-        return null;
+        // then its association mappings' lines through joins
+        return MappingReferences.associationChainsFromTheirTables(r, model);
     }
 
     /** {@link #structure} of one set. */

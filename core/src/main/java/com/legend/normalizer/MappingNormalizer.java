@@ -3072,7 +3072,7 @@ public final class MappingNormalizer {
         }
         Set<String> tables = new LinkedHashSet<>();
         RelOpTranslator.collectTablesIn(cond, tables, inMapping);
-        tables.remove(sourceTable);
+        boolean readsSource = tables.remove(sourceTable);
         if (tables.size() == 1) return tables.iterator().next();
         if (tables.isEmpty()) {
             // in a mapping, lite's own rewriting's: a declared join naming one table and no {target}, or none, is
@@ -3083,6 +3083,15 @@ public final class MappingNormalizer {
             throw RelOpTranslator.gap(inMapping, "Join '" + joinName + "' reads no table other than its source '"
                   + sourceTable + "' once its views are resolved, and has no {target} marker; owner=" + ownerLabel
                   + ", hop " + hopIndex + ", mapping=" + mappingFqn);
+        }
+        if (sourceTable != null && !readsSource) {
+            // a hop whose join does not read the table its chain has reached: legend-pure refuses the mapping, and
+            // legend-engine refuses it but in an association mapping's line, which it compiles with a warning; the
+            // editions that compile it refuse a query that reaches it here
+            // (a caller names its mapping as written, or as the owner a view names, "mapping=..." or "store=...")
+            throw new NotImplementedException("Mapping error: the join '" + joinName + "' does not join the table '"
+                    + sourceTable + "', which its chain has reached; PM='" + ownerLabel + "', hop " + hopIndex + ", "
+                    + (mappingFqn.contains("=") ? mappingFqn : "mapping=" + mappingFqn));
         }
         throw new NotImplementedException(
                 "Join '" + joinName + "' references multiple non-source tables "

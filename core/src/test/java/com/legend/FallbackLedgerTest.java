@@ -79,7 +79,11 @@ class FallbackLedgerTest {
             // is a data type's (MappingReferences.dataTypeProperty), for the extends merge and the expansion's second
             // binding: a class the model lacks is no data type's property there, and is refused by its name
             // elsewhere. The count does not move
-            Map.entry("MappingReferences.java", 6),
+            // 2026-12-20, engine parity (testAssociationAndComplexPropertyCompilerErrors): legend-pure's rule of an
+            // association line's chain from its source set's table (associationChainsFromTheirTables) walks the
+            // mapping's association mappings, and an association the model lacks is refused by its name where the
+            // model is built, so there is no line to walk beneath it (6 -> 7)
+            Map.entry("MappingReferences.java", 7),
             Map.entry("MappingValidation.java", 2),
             Map.entry("MissProbe.java", 1),
             Map.entry("RelOpTranslator.java", 1),
