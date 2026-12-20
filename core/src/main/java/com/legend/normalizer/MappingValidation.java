@@ -171,12 +171,15 @@ final class MappingValidation {
         for (ClassMapping cm : view.classMappings()) {
             setsPerClass.merge(cm.className(), 1, Integer::sum);
         }
+        // the closure's association lines, which the view injects into their source sets: read once, for every set
+        Set<MappingReferences.AssociationLine> associationLines = MappingReferences.associationLines(view);
         for (ClassMapping cm : view.classMappings()) {
             if (invalid.containsKey(ResolvedMapping.idOf(cm))) {
                 continue;
             }
             try {
-                MappingReferences.checkSet(cm, view, model, mapped, aggregateViews(cm, setsPerClass));
+                MappingReferences.checkSet(cm, view, model, mapped, aggregateViews(cm, setsPerClass),
+                        associationLines);
             } catch (ModelException e) {
                 keepFirst(invalid, ResolvedMapping.idOf(cm), e, inOrder);
             }

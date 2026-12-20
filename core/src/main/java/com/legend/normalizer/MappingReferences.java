@@ -639,16 +639,16 @@ final class MappingReferences {
      * whether the expansion synthesizes the set's AggregationAware views after it (a root or sole set's).
      */
     static void checkSet(ClassMapping cm, ResolvedMapping md, ModelBuilder model, Set<String> mapped,
-            boolean aggregateViews) {
+            boolean aggregateViews, Set<AssociationLine> associationLines) {
         switch (cm) {
             case ClassMapping.Relational rcm -> {
-                relational(rcm, md, model, mapped);
+                relational(rcm, md, model, mapped, associationLines);
                 if (aggregateViews && rcm.aggregation() != null) {
                     // AggregateViewLift: each view's set synthesizes after the main set's
                     for (ClassMapping.AggregateView view : rcm.aggregation().views()) {
                         embeddedEach(view.set().propertyMappings(), view.set().className(), md.qualifiedName(),
                                 model);
-                        relational(view.set(), md, model, mapped);
+                        relational(view.set(), md, model, mapped, associationLines);
                     }
                 }
             }
@@ -660,14 +660,33 @@ final class MappingReferences {
                 }
             }
             case ClassMapping.Union u -> union(u, md, model);
-            case ClassMapping.Inheritance ih -> inheritance(ih, md, model, mapped);
+            case ClassMapping.Inheritance ih -> inheritance(ih, md, model, mapped, associationLines);
             case ClassMapping.RelationFunction rf ->
                     relationColumns(rf.columns(), rf.className(), md, model, new HashSet<>());
         }
     }
 
     /** An association line through joins: its property and its chain. */
-    private record AssociationLine(String property, List<JoinChainElement> joins) {
+    record AssociationLine(String property, List<JoinChainElement> joins) {
+    }
+
+    /** The lines through joins of the association mappings of {@code md}'s closure, which the expansion's view
+     *  injects into their source sets (AssociationSynthesis.injectMultiHopAssociationPMs): read once a record, for
+     *  every set its walk checks. */
+    static Set<AssociationLine> associationLines(ResolvedMapping md) {
+        Set<AssociationLine> lines = new HashSet<>();
+        for (LegacyMappingDefinition m : md.closure()) {
+            for (AssociationMapping am : m.associationMappings()) {
+                if (am instanceof AssociationMapping.Relational rel) {
+                    for (AssociationPropertyMapping line : rel.propertyMappings()) {
+                        if (line.body() instanceof PropertyMapping.Join lj) {
+                            lines.add(new AssociationLine(lj.propertyName(), lj.joins()));
+                        }
+                    }
+                }
+            }
+        }
+        return lines;
     }
 
     /**
@@ -701,7 +720,7 @@ final class MappingReferences {
                 LegacyMappingDefinition.TableReference main = rcm.mainTable() != null ? rcm.mainTable()
                         : MappingNormalizer.inferMainTable(rcm, model);
                 try {
-                    new RelationalWalk(rcm, main, md, model, Set.of()).associationChainFromItsTable(join);
+                    new RelationalWalk(rcm, main, md, model, Set.of(), Set.of()).associationChainFromItsTable(join);
                 } catch (ModelException e) {
                     return new com.legend.model.MappingExpansion.Refusal(rcm.className(),
                             e.element() != null ? e : ModelException.attributed(e, md.qualifiedName()));
@@ -721,12 +740,12 @@ final class MappingReferences {
         }
         LegacyMappingDefinition.TableReference main = rcm.mainTable() != null ? rcm.mainTable()
                 : MappingNormalizer.inferMainTable(rcm, model);
-        new RelationalWalk(rcm, main, md, model, Set.of()).filterChainFromItsTable(jm);
+        new RelationalWalk(rcm, main, md, model, Set.of(), Set.of()).filterChainFromItsTable(jm);
     }
 
     /** MappingNormalizer.synthRelational. */
     private static void relational(ClassMapping.Relational rcm, ResolvedMapping md, ModelBuilder model,
-            Set<String> mapped) {
+            Set<String> mapped, Set<AssociationLine> associationLines) {
         if (rcm.sourceUrl() != null) {
             // a JSON-source set reads its class's properties, nothing else (synthJsonSourceMapping)
             if (model.knowledge().hierarchyClass(rcm.className()).isEmpty()) {
@@ -749,7 +768,7 @@ final class MappingReferences {
             throw new ModelException(LegendCompileException.Phase.NORMALIZE, CompileKind.MAIN_TABLE_UNNAMED,
                     List.of(com.legend.protocol.Protocol.splitFqn(rcm.className())[1], "[]"));
         }
-        new RelationalWalk(rcm, main, md, model, mapped).run();
+        new RelationalWalk(rcm, main, md, model, mapped, associationLines).run();
     }
 
     /** A written {@code ~mainTable}: its database, then the relation it names, as the expansion's accessor
@@ -773,7 +792,7 @@ final class MappingReferences {
 
     /** UnionSynthesis.synthInheritance: a sole member's own synthesis is the operation's function. */
     private static void inheritance(ClassMapping.Inheritance ih, ResolvedMapping md, ModelBuilder model,
-            Set<String> mapped) {
+            Set<String> mapped, Set<AssociationLine> associationLines) {
         List<ClassMapping.Relational> members;
         try {
             members = UnionSynthesis.inheritanceMembers(md, ih, model);
@@ -781,7 +800,7 @@ final class MappingReferences {
             return;     // a member shape lite cannot expand yet: the expansion stops there
         }
         if (members.size() == 1) {
-            relational(members.get(0), md, model, mapped);
+            relational(members.get(0), md, model, mapped, associationLines);
         }
     }
 
@@ -916,30 +935,20 @@ final class MappingReferences {
          *  say (per arm, or from the navigation's route list), in the expansion alone. */
         private Set<String> routedProps = Set.of();
 
-        /** The closure's association lines through joins, by property and chain. */
-        private final Set<AssociationLine> associationLines = new HashSet<>();
+        /** The closure's association lines through joins ({@link MappingReferences#associationLines}). */
+        private final Set<AssociationLine> associationLines;
 
         RelationalWalk(ClassMapping.Relational rcm,
                 LegacyMappingDefinition.@com.legend.base.Nullable TableReference main, ResolvedMapping md,
-                ModelBuilder model, Set<String> mapped) {
+                ModelBuilder model, Set<String> mapped, Set<AssociationLine> associationLines) {
             this.rcm = rcm;
             this.main = main;
             this.md = md;
             this.model = model;
             this.mapped = mapped;
+            this.associationLines = associationLines;
             this.mainTable = main == null ? null : MappingNormalizer.canonicalTable(main.table());
             this.mainDb = main == null ? null : main.database();
-            for (LegacyMappingDefinition m : md.closure()) {
-                for (AssociationMapping am : m.associationMappings()) {
-                    if (am instanceof AssociationMapping.Relational rel) {
-                        for (AssociationPropertyMapping line : rel.propertyMappings()) {
-                            if (line.body() instanceof PropertyMapping.Join lj) {
-                                associationLines.add(new AssociationLine(lj.propertyName(), lj.joins()));
-                            }
-                        }
-                    }
-                }
-            }
         }
 
         /** {@link MappingReferences#filterJoinFromItsTable}: the filter's chain, each hop from
