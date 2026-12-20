@@ -189,7 +189,11 @@ public final class MappingFromProtocol {
         }
 
         List<ClassMapping> classMappings = new ArrayList<>();
+        // the head of every class mapping as written, kept below or not: the rules about a mapping's sets read these
+        // (LegacyMappingDefinition.writtenSets, 2026-12-19)
+        List<LegacyMappingDefinition.WrittenSet> written = new ArrayList<>();
         for (Protocol.PClassMapping cm : m.classMappings()) {
+            written.add(writtenSet(cm));
             ClassMapping built = classMapping(cm);
             if (built != null) {
                 classMappings.add(built);
@@ -209,7 +213,29 @@ public final class MappingFromProtocol {
         // in the compiler reads them). `tests` (the LEGACY test block) has no
         // model field at all and never had one; the legacy parser drops it too.
         return new LegacyMappingDefinition(m.qualifiedName(), includes,
-                classMappings, associations, enums);
+                classMappings, associations, enums, written);
+    }
+
+    /** The head of a class mapping as written: its class, its id, its star, whatever its kind. */
+    private static LegacyMappingDefinition.WrittenSet writtenSet(Protocol.PClassMapping cm) {
+        return switch (cm) {
+            case Protocol.PClassMappingRel c -> new LegacyMappingDefinition.WrittenSet(c.className(), c.id(), c.root());
+            case Protocol.PClassMappingPure c -> new LegacyMappingDefinition.WrittenSet(c.className(), c.id(), c.root());
+            case Protocol.PClassMappingOperation c ->
+                    new LegacyMappingDefinition.WrittenSet(c.className(), c.id(), c.root());
+            case Protocol.PClassMappingMergeOperation c ->
+                    new LegacyMappingDefinition.WrittenSet(c.className(), c.id(), c.root());
+            case Protocol.PClassMappingRelation c ->
+                    new LegacyMappingDefinition.WrittenSet(c.className(), c.id(), c.root());
+            case Protocol.PClassMappingAggregationAware c ->
+                    new LegacyMappingDefinition.WrittenSet(c.className(), c.id(), c.root());
+            case Protocol.PClassMappingFunction c ->
+                    new LegacyMappingDefinition.WrittenSet(c.className(), c.id(), c.root());
+            case Protocol.PServiceStoreClassMapping c ->
+                    new LegacyMappingDefinition.WrittenSet(c.className(), c.id(), c.root());
+            case Protocol.PClassMappingMongoDb c ->
+                    new LegacyMappingDefinition.WrittenSet(c.className(), c.id(), c.root());
+        };
     }
 
     // The WIRE discriminators, not the router FQNs: MappingProtocolParser
@@ -727,7 +753,7 @@ public final class MappingFromProtocol {
         }
 
         return bodyOf(rel.property(), rel.relationalOperation(), mainDb,
-                rel.enumMappingId(), rel.target());
+                rel.enumMappingId(), rel.target(), rel.bindingTransformer());
     }
 
     /**
@@ -745,6 +771,17 @@ public final class MappingFromProtocol {
             @com.legend.base.Nullable String mainDb,
             @com.legend.base.Nullable String enumMappingId,
             @com.legend.base.Nullable String targetSetId) {
+        return bodyOf(property, rawOp, mainDb, enumMappingId, targetSetId, null);
+    }
+
+    /** {@link #bodyOf(String, Protocol.PRelOp, String, String, String)} of a line that may read its value through a
+     *  Binding ({@code binding}, {@link PropertyMapping#binding()}); one with an enumeration mapping reads through
+     *  none (the grammar's transformer is one or the other). */
+    private static PropertyMapping bodyOf(String property, Protocol.PRelOp rawOp,
+            @com.legend.base.Nullable String mainDb,
+            @com.legend.base.Nullable String enumMappingId,
+            @com.legend.base.Nullable String targetSetId,
+            @com.legend.base.Nullable String binding) {
         // The PM's own database comes off the PROTOCOL node (always
         // resolved); the OPERATION is transformed under that database so
         // inner self-references elide exactly as the legacy parser left
@@ -768,19 +805,19 @@ public final class MappingFromProtocol {
                         targetSetId);
             }
             return new PropertyMapping.JoinTerminalColumn(property, navDb,
-                    jn.chain(), jn.terminal(), enumMappingId, enumMappingId != null);
+                    jn.chain(), jn.terminal(), enumMappingId, enumMappingId != null, binding);
         }
         if (op instanceof RelationalOperation.ColumnRef cr) {
             String colDb = require(db, "a column reference requires a database"
                     + " — either a ~mainTable directive or an explicit [DB]"
                     + " qualifier");
             return enumMappingId == null
-                    ? new PropertyMapping.Column(property, colDb, cr.table(), cr.column())
+                    ? new PropertyMapping.Column(property, colDb, cr.table(), cr.column(), binding)
                     : new PropertyMapping.EnumeratedColumn(property, enumMappingId,
                             colDb, cr.table(), cr.column());
         }
         return enumMappingId == null
-                ? new PropertyMapping.Expression(property, op)
+                ? new PropertyMapping.Expression(property, op, binding)
                 : new PropertyMapping.EnumeratedExpression(property, enumMappingId, op);
     }
 

@@ -182,8 +182,19 @@ public final class PlanJson {
      *  62 since 2026-12-10 (the heavy-failures program's C3, the orchestrator's word on the landing audit): the typed SQL
      *  tree's {@code listElements} source (a list literal's elements with their 1-based places, {@code
      *  SqlSource.ListElements}), which a v61 reader cannot read; a v61 plan is refused by its version, as every older
-     *  one is (the reader reads its own version alone). */
-    public static final int VERSION = 62;
+     *  one is (the reader reads its own version alone).
+     *  63 since 2026-12-18 (docs/designs/2026-12-17-deephaven-statement-request.md, signed by the user 2026-12-17,
+     *  amended 2026-12-18): a statement may carry its {@code request}, the statement as a database that reads a binary
+     *  protocol is sent it (Deephaven's: its {@code bytes} in base64, its {@code exports}, its {@code answers}, its
+     *  {@code identity}); a v62 reader would run such a statement's text, which no session sends, so a v62 plan is
+     *  refused by its version, as every older one is.
+     *  64 since 2026-12-19 (phase 5 of the Deephaven landing, its first unit, signed by the user 2026-12-19, "5 yes for
+     *  reads": docs/designs/2026-12-18-deephaven-landing-phase-5.md): a statement's request may carry {@code reads},
+     *  each place in its bytes where a session writes the number it holds a table under that an earlier step of the
+     *  plan made (a kept relation let), with that table's {@code identity}; and the typed SQL tree's {@code held}
+     *  source reads such a table. A v63 reader would send such a request with no number in its places, so a v63 plan
+     *  is refused by its version, as every older one is. */
+    public static final int VERSION = 64;
 
     private PlanJson() {
     }
@@ -778,9 +789,103 @@ public final class PlanJson {
             // the payloads its slots bind, inline (a plan written whole); writeBundle moves each to a blob of its own
             o.put(CONTENT, new LinkedHashMap<String, Object>(s.content()));
         }
+        if (s.request() != null) {
+            // the statement as its database reads it (v63): what a session of that database sends in the text's place
+            o.put("request", requestJson(s.request()));
+        }
         // the typed SQL tree (MirJson; the plan path program's step 1b): a plan read back is as typed as the planner's
         o.put("tree", s.tree() == null ? null : MirJson.query(s.tree()));
         return o;
+    }
+
+    /** {@code r}, a statement's request, as the plan's JSON writes it (v63): what a host that is handed one statement
+     *  outside a plan reads (the stress corpus's cases for a real Deephaven server, compatibility's
+     *  {@code StressOnDeephaven}; on the Deephaven branch, a held table's read too, the landing's phase 4). */
+    public static Map<String, Object> requestJson(ExecutionPlan.Request r) {
+        Map<String, Object> o = new LinkedHashMap<>();
+        o.put("bytes", r.bytes());
+        List<Object> exports = new ArrayList<>();
+        for (ExecutionPlan.Request.Export e : r.exports()) {
+            Map<String, Object> eo = new LinkedHashMap<>();
+            eo.put("at", e.at());
+            eo.put("op", e.op());
+            if (e.declared() != null) {
+                Map<String, Object> d = new LinkedHashMap<>();
+                d.put("table", e.declared().table());
+                List<Object> columns = new ArrayList<>();
+                for (ExecutionPlan.Request.DeclaredColumn c : e.declared().columns()) {
+                    Map<String, Object> co = new LinkedHashMap<>();
+                    co.put("name", c.name());
+                    co.put("column", c.column());
+                    co.put("type", c.type());
+                    co.put("declared", c.declared());
+                    columns.add(co);
+                }
+                d.put("columns", columns);
+                eo.put("declared", d);
+            }
+            exports.add(eo);
+        }
+        o.put("exports", exports);
+        o.put("answers", r.answers());
+        o.put("identity", r.identity());
+        if (!r.reads().isEmpty()) {
+            // each read of a table its session holds, made by an earlier step (v64): written only where it reads one
+            List<Object> reads = new ArrayList<>();
+            for (ExecutionPlan.Request.Read read : r.reads()) {
+                Map<String, Object> ro = new LinkedHashMap<>();
+                ro.put("at", read.at());
+                ro.put("identity", read.identity());
+                reads.add(ro);
+            }
+            o.put("reads", reads);
+        }
+        return o;
+    }
+
+    private static ExecutionPlan.Request readRequest(Json.Obj o) {
+        only(o, "a statement's request", "bytes", "exports", "answers", "identity", "reads");
+        List<ExecutionPlan.Request.Export> exports = new ArrayList<>();
+        for (Json.Node n : o.getArr("exports").items()) {
+            if (!(n instanceof Json.Obj e)) {
+                throw new IllegalArgumentException("a request's export is an object of its place and its operation: " + n);
+            }
+            only(e, "a request's export", "at", "op", "declared");
+            ExecutionPlan.Request.Declared declared = null;
+            if (e.has("declared")) {
+                Json.Obj d = e.getObj("declared");
+                only(d, "a request's declared table", "table", "columns");
+                List<ExecutionPlan.Request.DeclaredColumn> columns = new ArrayList<>();
+                for (Json.Node cn : d.getArr("columns").items()) {
+                    if (!(cn instanceof Json.Obj c)) {
+                        throw new IllegalArgumentException("a declared column is an object of its four facts: " + cn);
+                    }
+                    only(c, "a declared column", "name", "column", "type", "declared");
+                    columns.add(new ExecutionPlan.Request.DeclaredColumn(c.getString("name"), c.getString("column"),
+                            c.getString("type"), c.getString("declared")));
+                }
+                declared = new ExecutionPlan.Request.Declared(d.getString("table"), columns);
+            }
+            exports.add(new ExecutionPlan.Request.Export(e.getInt("at"), e.getInt("op"), declared));
+        }
+        List<ExecutionPlan.Request.Read> reads = new ArrayList<>();
+        if (o.has("reads")) {
+            // written only where the request reads a held table: an empty list is no spelling the writer has
+            List<Json.Node> items = o.getArr("reads").items();
+            if (items.isEmpty()) {
+                throw new IllegalArgumentException("a request that reads no held table carries no reads: []");
+            }
+            for (Json.Node n : items) {
+                if (!(n instanceof Json.Obj r)) {
+                    throw new IllegalArgumentException("a request's read of a held table is an object of its place and"
+                            + " the table's identity: " + n);
+                }
+                only(r, "a request's read of a held table", "at", "identity");
+                reads.add(new ExecutionPlan.Request.Read(r.getInt("at"), r.getString("identity")));
+            }
+        }
+        return new ExecutionPlan.Request(o.getString("bytes"), exports, o.getInt("answers"), o.getString("identity"),
+                reads);
     }
 
     private static Map<String, Object> binding(ExecutionPlan.Binding binding) {
@@ -1371,7 +1476,8 @@ public final class PlanJson {
         List<ExecutionPlan.Site> raised = readSites(o);
         return new Sql(o.getString("statement"), slots, readTarget(o.getObj("target")),
                 tree == null ? null : MirJson.readQuery((Json.Obj) tree), regions, o.getStringOr("stamp", null),
-                contentOf(o.getObjOr(CONTENT, null), "the statement")).raising(raised);
+                contentOf(o.getObjOr(CONTENT, null), "the statement"), raised,
+                o.has("request") ? readRequest(o.getObj("request")) : null);
     }
 
     /** THE SITES OF {@code statement}, one of {@code plan}'s statements, as JSON (v56): what a host that runs that text

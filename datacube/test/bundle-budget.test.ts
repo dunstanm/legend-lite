@@ -569,8 +569,48 @@ function startup(bundle = join(DEMO, 'bundle.js'), outputs: ReadonlyMap<string, 
  *  raised.ts's strict forms and whole-number spelling, which the grid's plan runner carries). Measured 440,373 on Linux.
  *  440,400 -> 440,700 (2026-11-23, item 3 of the compatibility program, the user's word that day: "Raise budget"; PR #132's
  *  CI at 581a93cb red on all three OSes: the generated raise table's three in-body assert kinds, ASSERT_TRUE, ASSERT_FALSE
- *  and ASSERT_NOT_EMPTY, worded by the one catalog, S6). Measured 440,594 on Linux; the same Windows headroom as before. */
-const BUDGET = 440_700;
+ *  and ASSERT_NOT_EMPTY, worded by the one catalog, S6). Measured 440,594 on Linux; the same Windows headroom as before.
+ *  440,700 -> 450,700 (2026-12-18, the tab's machinery of the Deephaven line, with nothing of Deephaven's: live tables
+ *  in the tab's DuckDB and the grids and charts that follow them, Run on, the released versions, the model's home and
+ *  the ingest plans' client; phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md. The same bytes awaited the user's
+ *  word on the Deephaven line, whose note of 2026-12-10 read "this total awaits the user's word"; the user,
+ *  2026-12-18, of these budgets as measured: "Accept the page growth yes"). Measured 450,547 on Linux.
+ *  450,700 -> 451,700 (2026-12-18, the market demo, phase 1's last unit: the page's boot offers the trading desk
+ *  where it plans in the tab -- the planner's class named at the start, the desk's chunk asked beside DuckDB's; the
+ *  user's word of that day covers it, the grid page asked as 440,700 to 451,700: "Accept the page growth yes"; the
+ *  Deephaven line's own total was 452,100). Measured 451,555 on Linux; 451,644 once the desk's screens were a chunk of
+ *  their own (2026-12-19). The desk's chunk, a dynamic import, is not in this count: it has a budget of its own
+ *  (DESK_OFFER_BUDGET).
+ *  451,700 -> 452,100 (2026-12-18, phase 3's unit 2, DataCube on Deephaven,
+ *  docs/designs/2026-12-18-deephaven-landing-phase-3.md question 5; the user that day: "Budget is fine to raise").
+ *  The Deephaven grids' code is a chunk of its own, fetched only when a model names a server; the first page grows by
+ *  430: about 280 the bundler's (the warehouse session's end written as a file of its own), about 80 the page's own
+ *  lines (the key vault read, the planner's module handed to the routing, the grids' chunk fetched), about 70 helpers
+ *  of two shared modules. Measured 452,039 on Linux; 452,058 over the market demo, its screens a chunk of their own
+ *  (2026-12-19).
+ *  452,100 -> 452,200 (2026-12-19, phase 4's unit 1, a deployment's plan for a Deephaven server,
+ *  docs/designs/2026-12-18-deephaven-landing-phase-4.md; the user that day: "Bump the download limits if needed"). The
+ *  page asks its planner about a Deephaven server -- a deployment's load plan, its topics, what a server holds when a
+ *  grid connects -- by one request of the planner's protocol (`deephaven`: LitePlanner.deephaven and the tab's answer
+ *  to it, planner-answer.ts), 43 bytes; phase 4's other units add nothing to this page. Measured 452,101 on Linux,
+ *  1 byte over the budget before.
+ *  452,200 -> 452,300 (2026-12-19, phase 5's unit 2, docs/designs/2026-12-18-deephaven-landing-phase-5.md
+ *  approach point 1: DataCube writes a grid's base as a let for every database -- each query's base a `let`, written
+ *  before the page's lens (cube.ts, runner.ts `letBased`), and a query over a mapping its `from` on its last statement
+ *  (LitePlanner); the user, 2026-12-19, "Yes, get it done", approving "the three start pages' limits go up by at most
+ *  150 bytes each").
+ *  Measured 452,237 on Linux, 452,131 before. */
+const BUDGET = 452_300;
+
+/** THE TRADING DESK's offer (demo/market-sim/local-host.ts, with deephaven/market/desk.ts and model.ts), a chunk of its
+ *  own that the grid page fetches beside DuckDB's start (demo/boot.ts), outside BUDGET, which walks the page's static
+ *  imports alone. Set 2026-12-19 at its first measure (PR #345's first audit, S3: the desk's screens, 11,095 bytes, had
+ *  been in that chunk, fetched at every start; they are now a chunk of their own, fetched when the desk is opened, as
+ *  its market's world is when its market starts). Measured 2,467. The user, 2026-12-19, asked whether the market demo
+ *  lands with these 2,467 bytes fetched at every start of the grid page, under this budget of their own: "Yes accept
+ *  market demo". 2,561 with the desk's words on its Deephaven context beside them (phase 3's unit 2, 2026-12-19: the
+ *  context offered in Run on). */
+const DESK_OFFER_BUDGET = 3_000;
 
 /** The engine page's (demo/engine.html: DataCube on Python's engine, which runs its queries) startup download,
  *  gzipped: no DuckDB-WASM and no compiler. Set 2026-10-08 at its first measure (288,876 bytes) and the app's headroom
@@ -812,8 +852,18 @@ const BUDGET = 440_700;
  *  wording, as the grid's note). Measured 425,638 over main's 425,473.
  *  425,650 -> 425,800 (2026-11-17, the user's word typed in D's session, 2026-11-17: "raise the three datacube bundle budgets to 438,250 / 425,800 / 454,150"; re-measured on d-stage b27bfa1a7, as the grid's note).
  *  Measured 425,750 on Linux.
- *  425,800 -> 426,250 (2026-11-17 ~22:58, the user's word relayed by the orchestrator: "Datacube is also okay to raise"; the host train -- lite API v1's protocol, error shape and routes client, the plain-type plan v57 and its run-time parameters). Measured 426,192 on Linux. */
-const ENGINE_BUDGET = 426_250;
+ *  425,800 -> 426,250 (2026-11-17 ~22:58, the user's word relayed by the orchestrator: "Datacube is also okay to raise"; the host train -- lite API v1's protocol, error shape and routes client, the plain-type plan v57 and its run-time parameters). Measured 426,192 on Linux.
+ *  426,250 -> 435,250 (2026-12-18, the tab's machinery of the Deephaven line, as the grid's note of that day;
+ *  phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md. The same bytes awaited the user's word on the Deephaven
+ *  line, whose note of 2026-12-10 read "this total awaits the user's word"; the user, 2026-12-18, of these budgets
+ *  as measured: "Accept the page growth yes"). Measured 435,067 on Linux.
+ *  435,250 -> 435,350 (2026-12-19, phase 5's unit 2, docs/designs/2026-12-18-deephaven-landing-phase-5.md
+ *  approach point 1: DataCube writes a grid's base as a let for every database -- each query's base a `let`, written
+ *  before the page's lens (cube.ts, runner.ts `letBased`), and a query over a mapping its `from` on its last statement
+ *  (LitePlanner); the user, 2026-12-19, "Yes, get it done", approving "the three start pages' limits go up by at most
+ *  150 bytes each").
+ *  Measured 435,294 on Linux, 435,205 before. */
+const ENGINE_BUDGET = 435_350;
 
 /** What a page's first chart fetches beyond its startup, gzipped: ECharts (its chunk) and the drawing (chart-option.ts).
  *  Set 2026-10-14 at its first measure (DataCube charts batch 2, docs/DATACUBE_CHARTS_DESIGN_2026_10_09.md §5: "the
@@ -1074,8 +1124,13 @@ const isKinds = (file: string): boolean => /[\\/]chart-(?:render-)?kinds-[^\\/]+
  *  counted here since phase 6's audit). Measured 66,807.
  *  68,000 -> 70,000 (2026-10-25, the timeseries tile's candles, docs/DATACUBE_TIMESERIES_DESIGN_2026_10_25.md):
  *  ECharts' candlestick registered with these rarer charts, fetched by a timeseries tile when it first draws candles, so
- *  neither a first chart nor a first timeseries carries it. Measured 69,759. */
-const KINDS_BUDGET = 70_000;
+ *  neither a first chart nor a first timeseries carries it. Measured 69,759.
+ *  70,000 -> 70,500 (2026-12-18, the Deephaven line's charts landing with the tab's machinery: the candlestick's
+ *  volume beneath the candles, the market map and the stock chart. The line's own note, from the same 68,000:
+ *  "68,000 -> 70,500 (2026-10-24, docs/DEEPHAVEN_TRADER_DEMOS_2026_10_24.md K3, the trader screens: the candlestick --
+ *  ECharts' candlestick series, the candles and the volume beneath them; signed off by the user 2026-10-25, D9)", kept
+ *  at 70,500 when main's candlestick merged into the line, 2026-10-27). Measured 70,154. */
+const KINDS_BUDGET = 70_500;
 
 const isMaps = (file: string): boolean => /[\\/]chart-(?:render-)?maps-[^\\/]+\.js$/.test(file);
 /** A chunk of ECharts' SVG painter (chart-render.ts svgChart): fetched with a timeseries' picture as SVG alone. */
@@ -1093,8 +1148,13 @@ const MAPS_BUDGET = 78_000;
  *  its first measure, 4,872, with room for batch 3's fields.
  *  8,000 -> 6,000 (2026-10-15, the bundles minified, their names kept: datacube/BUILD.bazel _BUNDLES; the user's "does
  *  minify buy anything if already zipped?" -- it does, about a third). Measured 4,858 (a chunk that small gains
- *  little); unminified, the same tree 5,793. */
-const FORM_BUDGET = 6_000;
+ *  little); unminified, the same tree 5,793.
+ *  6,000 -> 7,000 (2026-12-18, the Deephaven line's chart options landing with the tab's machinery. The line's own
+ *  note: "6,000 -> 7,000 (2026-10-27, main (PRs #73-#78) merged into the Deephaven line: each line within 6,000 alone --
+ *  main's options in the Properties window's design, two columns (5,775), the line's candlestick, market map, stock
+ *  chart and news feed options (5,500) -- the two together over it, from 4,802 at their base; signed off by the user
+ *  2026-10-27, D9)"). Measured 6,505. */
+const FORM_BUDGET = 7_000;
 
 /** An example page's builder (src/examples/charts-dashboard.ts), fetched when it is picked: set 2026-10-14 at its first
  *  measure, 3,264.
@@ -1341,8 +1401,18 @@ const EXAMPLE_BUDGET = 4_000;
  *  Measured 453,807.
  *  454,100 -> 454,150 (2026-11-17, the user's word typed in D's session, 2026-11-17: "raise the three datacube bundle budgets to 438,250 / 425,800 / 454,150"; re-measured on d-stage b27bfa1a7, as the grid's note).
  *  Measured 454,117 on Linux.
- *  454,150 -> 454,600 (2026-11-17 ~22:58, the user's word relayed by the orchestrator: "Datacube is also okay to raise"; the host train -- lite API v1's protocol, error shape and routes client, the plain-type plan v57 and its run-time parameters). Measured 454,563 on Linux. */
-const WIDGET_BUDGET = 454_600;
+ *  454,150 -> 454,600 (2026-11-17 ~22:58, the user's word relayed by the orchestrator: "Datacube is also okay to raise"; the host train -- lite API v1's protocol, error shape and routes client, the plain-type plan v57 and its run-time parameters). Measured 454,563 on Linux.
+ *  454,600 -> 464,300 (2026-12-18, the tab's machinery of the Deephaven line, as the grid's note of that day;
+ *  phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md. The same bytes awaited the user's word on the Deephaven
+ *  line, whose note of 2026-12-10 read "this total awaits the user's word"; the user, 2026-12-18, of these budgets
+ *  as measured: "Accept the page growth yes"). Measured 464,131 on Linux.
+ *  464,300 -> 464,400 (2026-12-19, phase 5's unit 2, docs/designs/2026-12-18-deephaven-landing-phase-5.md
+ *  approach point 1: DataCube writes a grid's base as a let for every database -- each query's base a `let`, written
+ *  before the page's lens (cube.ts, runner.ts `letBased`), and a query over a mapping its `from` on its last statement
+ *  (LitePlanner); the user, 2026-12-19, "Yes, get it done", approving "the three start pages' limits go up by at most
+ *  150 bytes each").
+ *  Measured 464,332 on Linux, 464,267 before. */
+const WIDGET_BUDGET = 464_400;
 const LOADER_BUDGET = 10_000;
 
 describe('the page loads ECharts only when a chart draws', () => {
@@ -1365,6 +1435,20 @@ describe('the page loads ECharts only when a chart draws', () => {
   it('the layouts (ui/layout-picker.ts) are fetched the first time they are opened, not at startup', () => {
     for (const f of startup()) assert.ok(!holds(f, 'src/ui/layout-picker.ts'), `${f} carries the layout picker`);
     assert.equal(chunksOf().filter((f) => holds(f, 'src/ui/layout-picker.ts')).length, 1, 'one chunk holds the layout picker');
+  });
+
+  // (2026-12-18, Deephaven's landing, phase 3, unit 2, docs/designs/2026-12-18-deephaven-landing-phase-3.md: "fetched
+  // as a chunk of its own when a model names a server", held here; the routing that fetches it, src/runtime-engines.ts,
+  // is itself a chunk fetched with a page's first model)
+  it('the Deephaven grids\' code and the engine under it are fetched when a model names a Deephaven server, not at startup', () => {
+    const deephaven = (m: string): boolean => m.endsWith('/datacube/src/deephaven-grids.ts')
+      || /\/engine-client\/src\/(doors\/)?deephaven[^/]*\.ts$/.test(m);
+    const held = chunksOf().filter((f) => PAGE.get(f)!.modules.some(deephaven));
+    assert.ok(held.length > 0, 'a chunk of the page holds the Deephaven grids\' code');
+    assert.ok([...PAGE.get(join(DEMO, 'bundle.js'))!.modules].every((m) => !deephaven(m)), 'the bundle holds no Deephaven code');
+    const first = new Set(startup());
+    assert.deepEqual(held.filter((f) => first.has(f)), [], 'no file the page loads at startup holds Deephaven code');
+    for (const f of startup()) assert.ok(!holds(f, 'src/runtime-engines.ts'), `${f} carries the routing`);
   });
 
   it(`the first chart fetches at most ${CHART_BUDGET.toLocaleString()} bytes more, gzipped: ECharts and the drawing`, () => {
@@ -1441,16 +1525,35 @@ describe('the page loads ECharts only when a chart draws', () => {
     assert.ok(size <= MAPS_BUDGET, `batch 5's maps fetch ${size.toLocaleString()} bytes gzipped, over their budget of ${MAPS_BUDGET.toLocaleString()}`);
   });
 
-  it(`the options form and an example page are chunks of their own, each within its budget`, () => {
+  it(`the options form, a feed's cards and an example page are chunks of their own, each within its budget`, () => {
     const sized = (module: string): number => chunksOf().filter((f) => holds(f, module))
       .reduce((sum, f) => sum + gzipSync(readFileSync(f)).length, 0);
     for (const f of startup()) {
       assert.ok(!holds(f, 'src/ui/chart-form.ts') && !holds(f, 'src/examples/charts-dashboard.ts'), `${f} carries the form or an example`);
+      // a news feed's cards (K15), fetched with the first feed
+      assert.ok(!holds(f, 'src/ui/chart-feed.ts'), `${f} carries a feed's cards`);
     }
+    assert.ok(sized('src/ui/chart-feed.ts') > 0, 'a feed\'s cards are a chunk of the bundle');
     const form = sized('src/ui/chart-form.ts');
     const example = sized('src/examples/charts-dashboard.ts');
     assert.ok(form > 0 && form <= FORM_BUDGET, `the options form is ${form.toLocaleString()} bytes gzipped (budget ${FORM_BUDGET.toLocaleString()})`);
     assert.ok(example > 0 && example <= EXAMPLE_BUDGET, `the example page is ${example.toLocaleString()} bytes gzipped (budget ${EXAMPLE_BUDGET.toLocaleString()})`);
+  });
+
+  it(`the trading desk's offer fetches at most ${DESK_OFFER_BUDGET.toLocaleString()} bytes, gzipped, its screens and its market's world not with it`, () => {
+    const start = new Set(startup());
+    const offer = chunksOf().filter((f) => holds(f, 'demo/market-sim/local-host.ts'));
+    assert.equal(offer.length, 1, `the desk's offer is in ${offer.length} chunks`);
+    assert.ok(!start.has(offer[0]!), 'the desk\'s offer is among the files the page loads at startup');
+    // what the offer fetches beyond the start: its chunk and what that imports statically
+    const fetched = startup(offer[0]).filter((f) => !start.has(f));
+    for (const f of [...start, ...fetched]) {
+      assert.ok(!holds(f, 'demo/deephaven/market/screens.ts') && !holds(f, 'demo/market-sim/live-market.ts'),
+        `${f} carries the desk's screens or its market's world`);
+    }
+    assert.ok(chunksOf().some((f) => holds(f, 'demo/deephaven/market/screens.ts')), 'the desk\'s screens are a chunk of the bundle');
+    const size = fetched.reduce((sum, f) => sum + gzipSync(readFileSync(f)).length, 0);
+    assert.ok(size > 0 && size <= DESK_OFFER_BUDGET, `the desk's offer fetches ${size.toLocaleString()} bytes gzipped, over its budget of ${DESK_OFFER_BUDGET.toLocaleString()}`);
   });
 
   it(`a grid-only page downloads at most ${BUDGET.toLocaleString()} bytes of script, gzipped`, () => {

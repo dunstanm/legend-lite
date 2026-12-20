@@ -61,6 +61,11 @@ final class ModelIntegrity {
         // new here is a graph element shadowing a boot FQN, recorded when the
         // boot layer's elements joined this index at the gate (2026-10-11)
         refuseDuplicates(model, wallSink);
+        // an ingest whose database could not be made (LITE-DESIGN-lakehouse: the design's checks, a dataset's table
+        // read): its reason, under its name
+        model.ingestErrors().forEach((fqn, msg) -> withElement(fqn, () -> {
+            throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL, msg);
+        }, wallSink));
         model.classes().filter(fresh).forEach(cd -> withElement(cd.qualifiedName(),
                 () -> checkClass(cd, classifier, functions, model), wallSink));
         checkInheritanceAcyclic(model, classifier, wallSink, fresh);
@@ -130,6 +135,7 @@ final class ModelIntegrity {
         model.dataSpaces().filter(fresh).forEach(ds -> withElement(ds.qualifiedName(), () -> {
             for (com.legend.model.DataSpaceDefinition.ExecutionContext ec : ds.executionContexts()) {
                 requireMapping(ec.mapping(), model);
+                requireProvider(ec.mappingProvider(), model);
                 requireRuntime(ec.defaultRuntime(), model);
             }
         }, wallSink));
@@ -208,6 +214,29 @@ final class ModelIntegrity {
             throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
                     com.legend.error.CompileKind.MISSING, List.of("mapping", mapping));
         }
+    }
+
+    /** A mapping provider names a data product, and one key that names a model access group of it, whose mapping
+     *  exists (docs/DEPLOYMENT_DESIGN_2026_11_14.md §7; {@code null}: none written). */
+    private static void requireProvider(com.legend.model.DataSpaceDefinition.@com.legend.base.Nullable MappingProvider p,
+            ModelBuilder model) {
+        if (p == null) {
+            return;
+        }
+        com.legend.model.DataProductDefinition product = model.findDataProduct(p.element()).orElseThrow(() ->
+                new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                        com.legend.error.CompileKind.MISSING, List.of("data product", p.element())));
+        if (p.keys().size() != 1) {
+            throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                    "the mapping provider " + p.element() + " names " + p.keys().size() + " groups: lite reads one"
+                            + " model access group's mapping");
+        }
+        String mapping = product.mappingOf(p.keys().get(0));
+        if (mapping == null) {
+            throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                    "the data product " + p.element() + " has no model access group '" + p.keys().get(0) + "'");
+        }
+        requireMapping(mapping, model);
     }
 
     /** A named runtime exists ({@code null}: none written, or an inline one). */
@@ -552,19 +581,69 @@ final class ModelIntegrity {
                         com.legend.error.CompileKind.MISSING, List.of("database", include));
             }
         }
+        // each operation's names first, then legend-engine's rules of an array operation, which read a column's type
         for (var j : db.joins()) {
             checkStoreRefs(db, model, j.operation(), "join '" + j.name() + "'");
+            com.legend.compiler.RelationalArrayRules.check(j.operation(), db.qualifiedName(), model);
             checkJoinTables(db, j);
         }
         for (var f : db.filters()) {
             checkStoreRefs(db, model, f.condition(), "filter '" + f.name() + "'");
+            com.legend.compiler.RelationalArrayRules.check(f.condition(), db.qualifiedName(), model);
+            checkFilterIsACondition(db, f);
         }
         for (var f : db.multiGrainFilters()) {
             checkStoreRefs(db, model, f.condition(),
                     "multigrain filter '" + f.name() + "'");
+            com.legend.compiler.RelationalArrayRules.check(f.condition(), db.qualifiedName(), model);
+        }
+        for (var view : model.viewsOf(db.qualifiedName())) {
+            for (var column : view.definition().columnMappings()) {
+                com.legend.compiler.RelationalArrayRules.check(column.expression(), db.qualifiedName(), model);
+            }
+            for (var key : view.definition().groupByColumns()) {
+                com.legend.compiler.RelationalArrayRules.check(key, db.qualifiedName(), model);
+            }
         }
         for (var td : db.tables()) {
             checkMilestoningColumnTypes(db, td);
+        }
+    }
+
+    /**
+     * A filter's condition is a condition: a comparison, a logical operation, a null test or a function call, never a
+     * bare column or literal. Every filter a database declares, whether a mapping reads it or not, as both upstreams
+     * refuse one (legend-pure's parser wants an operator after a column or a literal; legend-engine's compiler casts
+     * the condition to an operation and fails). An upstream edition's compile route types no condition written in the
+     * relational language (the normalizer on demand, the design's amendment of 2026-12-18): until then typing a
+     * set's function found a filter the set read that was not Boolean, and one no set read compiled. A function's result is not
+     * looked at, as neither upstream looks: a filter calling one that is not Boolean is refused where a query reads
+     * its set.
+     */
+    private static void checkFilterIsACondition(com.legend.model.DatabaseDefinition db,
+            com.legend.model.DatabaseDefinition.FilterDefinition f) {
+        com.legend.model.RelationalOperation condition = f.condition();
+        while (condition instanceof com.legend.model.RelationalOperation.Group g) {
+            condition = g.inner();
+        }
+        boolean isCondition = switch (condition) {
+            case com.legend.model.RelationalOperation.Comparison c -> true;
+            case com.legend.model.RelationalOperation.BooleanOp b -> true;
+            case com.legend.model.RelationalOperation.IsNull n -> true;
+            case com.legend.model.RelationalOperation.IsNotNull n -> true;
+            case com.legend.model.RelationalOperation.FunctionCall fc -> true;
+            case com.legend.model.RelationalOperation.JoinNavigation jn -> true;
+            case com.legend.model.RelationalOperation.Group g -> true;
+            case com.legend.model.RelationalOperation.ColumnRef cr -> false;
+            case com.legend.model.RelationalOperation.TargetColumnRef tr -> false;
+            case com.legend.model.RelationalOperation.Literal l -> false;
+            case com.legend.model.RelationalOperation.ArrayLiteral a -> false;
+            case com.legend.model.RelationalOperation.Lambda l -> false;
+            case com.legend.model.RelationalOperation.LambdaParam lp -> false;
+        };
+        if (!isCondition) {
+            throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                    com.legend.error.CompileKind.FILTER_NOT_A_CONDITION, List.of(f.name(), db.qualifiedName()));
         }
     }
 

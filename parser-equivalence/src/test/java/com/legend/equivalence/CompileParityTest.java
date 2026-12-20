@@ -1,0 +1,225 @@
+package com.legend.equivalence;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.legend.edge.PureV1Routes;
+import com.legend.server.LiteV1Api;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.finos.legend.engine.language.pure.compiler.Compiler;
+import org.finos.legend.engine.language.pure.grammar.from.PureGrammarParser;
+import org.finos.legend.engine.protocol.pure.v1.model.context.PureModelContextData;
+import org.finos.legend.engine.shared.core.deployment.DeploymentMode;
+import org.finos.legend.engine.shared.core.operational.errorManagement.EngineException;
+import org.junit.jupiter.api.Test;
+
+/**
+ * COMPILE PARITY (2026-12-19): every model legend-engine's own compile tests compile, asked of lite's legend-engine
+ * route, and the two verdicts compared.
+ *
+ * <p>The models are the fixture snapshot's rows a compile test gave ({@link Corpus#engineFixtureRows()}: the harvest
+ * recorded each text {@code TestCompilationFromGrammar.test} was called with, some 960 of 24 test classes, 11 of them
+ * with no test recorded). The referee is legend-engine itself, live, as in every parity class here: the text parsed
+ * and compiled ({@code Compiler.compile}, as its compile route does). Its verdict is what it does, never what the
+ * harvest's {@code kind} says: a test that catches its own error records {@code compile} for a model the engine
+ * refuses. A text legend-engine's grammar does not read is no compile test and is left out. Lite's verdict is its
+ * answer at {@code /api/pure/v1/compilation/compile}, the route Studio asks. Only the verdict is compared: whether
+ * the two say the same sentence where both refuse is not judged here yet.
+ *
+ * <p>A difference is one of three kinds:
+ * <ul>
+ *   <li>{@code missing-check}: legend-engine refuses the model and lite compiles it;</li>
+ *   <li>{@code turned-away}: legend-engine compiles the model and lite refuses it;</li>
+ *   <li>{@code crash}: lite answers neither (a 5xx, or a throw), whatever legend-engine answers.</li>
+ * </ul>
+ * Every difference is a row of {@code docs/compile-parity-ledger.tsv} and the ledger holds nothing else, row for row
+ * in the measure's order (by test, then id). A row is one of two things:
+ * <ul>
+ *   <li><b>a difference the user ruled</b>, which names its row of {@code docs/register/} in a fifth column (lite
+ *       refuses a class's property declared twice where legend-engine warns: {@code S395}). It stays; if lite ever
+ *       answers it as legend-engine does, the ruling has moved and the test fails, for the user. The name is read
+ *       by people: no test reads a Markdown file ({@code //tools/guards:markdown_inputs_test});</li>
+ *   <li><b>any other row</b>, which nobody has ruled: a defect to fix, or a difference still to bring to the user.
+ *       A fix removes its rows (the test fails until it does: "parity reached").</li>
+ * </ul>
+ * A row that appears is a new difference from legend-engine, brought to the user unmerged (AGENTS.md, landing a
+ * change): it is fixed, or the user rules it and it names its register row.
+ *
+ * <p>The four counts are pinned and only go down ({@code tools/guards/shrink_only.py} watches them): one raised needs
+ * a dated note here naming the task, and a ruled row more is a ruling more. It runs in
+ * {@code //parser-equivalence:parser_parity} with the other parity classes (gate 8 selects them by package): measured
+ * alone, 30 s and a heap under 400 MB.
+ */
+final class CompileParityTest {
+
+    /** Models legend-engine refuses and lite compiles, no ruling. Down-only. */
+    private static final int MISSING_CHECKS = 145;
+
+    /** Models legend-engine compiles and lite refuses, no ruling. Down-only. */
+    private static final int TURNED_AWAY = 64;
+
+    /** Models lite answers with a 5xx or a throw. Down-only. */
+    // 5 -> 3 (2026-12-19): an association of another number of properties than two is a compile error in
+    // legend-engine's words (testFaultyAssociation's two models), no longer an IllegalStateException of the door
+    private static final int CRASHES = 3;
+
+    /** Rows that are a difference the user ruled, each naming its register row. A row more is a ruling more. */
+    private static final int RULED = 3;
+
+    /** The fewest models judged: a harvest that lost its compile tests fails here, never reads as parity. */
+    private static final int JUDGED_FLOOR = 900;
+
+    private static final String LEDGER = "compile-parity-ledger";
+
+    private static final LiteV1Api.Runner NO_RUN = (query, runtime, output) -> {
+        throw new IllegalStateException("the compile route runs nothing");
+    };
+
+    /** A measured difference: the ledger's first four columns. */
+    private record Difference(String id, String kind, String origin, String engine) {
+        String row() {
+            return id + "\t" + kind + "\t" + origin + "\t" + engine;
+        }
+    }
+
+    /** A committed row: what it says is measured, and the register row that rules it, or none. */
+    private record Row(String measured, String ruling) {
+        String line() {
+            return ruling.isEmpty() ? measured : measured + "\t" + ruling;
+        }
+    }
+
+    @Test
+    void liteAnswersLegendEnginesCompileTestsAsItDoes() throws Exception {
+        PureGrammarParser referee = PureGrammarParser.newInstance();
+        com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper();
+        List<Difference> measured = new ArrayList<>();
+        int judged = 0;
+        for (Corpus.Fixture f : Corpus.engineFixtureRows()) {
+            if (!f.kind().startsWith("compile")) {
+                continue;
+            }
+            PureModelContextData parsed;
+            try {
+                parsed = referee.parseModel(f.text());
+            } catch (RuntimeException notAModel) {
+                // a test of a parser error, or of another grammar: no compile to compare
+                continue;
+            }
+            // any other throw of the referee's is its own failure, and fails this test as it stands
+            String refusal = null;
+            try {
+                Compiler.compile(parsed, DeploymentMode.TEST, null);
+            } catch (EngineException e) {
+                refusal = oneLine(EngineException.buildPrettyErrorMessage(
+                        e.getMessage(), e.getSourceInformation(), e.getErrorType()));
+            }
+            judged++;
+            String lite = lite(json.createObjectNode().put("_type", "text").put("code", f.text()).toString());
+            String kind = lite.equals("crash") ? "crash"
+                    : refusal != null && lite.equals("compiles") ? "missing-check"
+                    : refusal == null && lite.equals("refuses") ? "turned-away"
+                    : null;
+            if (kind != null) {
+                measured.add(new Difference(f.id(), kind, origin(f.origin()), refusal == null ? "compiles" : refusal));
+            }
+        }
+        measured.sort(Comparator.comparing(Difference::origin).thenComparing(Difference::id));
+
+        Map<String, Row> committed = new LinkedHashMap<>();
+        List<String> twice = new ArrayList<>();
+        for (String line : Files.readAllLines(com.legend.testing.ProgramPaths.file("ledger." + LEDGER))) {
+            if (!line.startsWith("#") && !line.isBlank()) {
+                String[] columns = line.split("\t", -1);
+                Row row = new Row(String.join("\t", List.of(columns).subList(0, Math.min(4, columns.length))),
+                        columns.length > 4 ? columns[4] : "");
+                if (committed.put(columns[0], row) != null) {
+                    twice.add(columns[0]);
+                }
+            }
+        }
+        Map<String, Difference> now = new LinkedHashMap<>();
+        measured.forEach(d -> now.put(d.id(), d));
+        // the measured rows, each with the ruling its committed row names: the ledger's rows as they should stand
+        Files.writeString(com.legend.testing.TestOutputs.file(LEDGER + ".tsv"),
+                measured.stream().map(d -> new Row(d.row(), ruling(committed, d.id())).line())
+                        .reduce("", (text, row) -> text + row + "\n"), StandardCharsets.UTF_8);
+
+        List<String> appeared = now.keySet().stream().filter(id -> !committed.containsKey(id))
+                .map(id -> now.get(id).row()).toList();
+        List<String> fixed = committed.keySet().stream()
+                .filter(id -> !now.containsKey(id) && committed.get(id).ruling().isEmpty())
+                .map(id -> committed.get(id).line()).sorted().toList();
+        List<String> ruledNoMore = committed.keySet().stream()
+                .filter(id -> !now.containsKey(id) && !committed.get(id).ruling().isEmpty())
+                .map(id -> committed.get(id).line()).sorted().toList();
+        List<String> changed = now.keySet().stream()
+                .filter(id -> committed.containsKey(id) && !committed.get(id).measured().equals(now.get(id).row()))
+                .map(id -> now.get(id).row()).toList();
+        List<Difference> unruled = measured.stream().filter(d -> ruling(committed, d.id()).isEmpty()).toList();
+        int finalJudged = judged;
+        assertAll(
+                () -> assertTrue(finalJudged >= JUDGED_FLOOR, "only " + finalJudged + " compile tests judged: the"
+                        + " fixture snapshot lost them"),
+                () -> assertEquals(List.of(), twice, "ids with two rows in docs/" + LEDGER + ".tsv"),
+                () -> assertEquals(List.of(), appeared, "new differences from legend-engine: fix them, or bring"
+                        + " them to the user; one the user rules gets its row of docs/register/, named in a fifth"
+                        + " column of its row of docs/" + LEDGER + ".tsv"),
+                () -> assertEquals(List.of(), fixed, "parity reached: remove these rows from docs/" + LEDGER
+                        + ".tsv and lower the pin"),
+                () -> assertEquals(List.of(), ruledNoMore, "a difference the user ruled no longer holds (lite answers"
+                        + " these models as legend-engine does): the register row each names has moved, which is"
+                        + " the user's to say"),
+                () -> assertEquals(List.of(), changed, "rows of docs/" + LEDGER + ".tsv that no longer say what is"
+                        + " measured (the kind, the test or legend-engine's answer): rewrite them as below"),
+                () -> assertEquals(new ArrayList<>(now.keySet()), new ArrayList<>(committed.keySet()), "the rows of"
+                        + " docs/" + LEDGER + ".tsv in the measure's order (by test, then id): the test's output"
+                        + " file has them so"),
+                () -> assertEquals(MISSING_CHECKS, count(unruled, "missing-check"), "missing checks: re-pin (down"
+                        + " only)"),
+                () -> assertEquals(TURNED_AWAY, count(unruled, "turned-away"), "valid models turned away: re-pin"
+                        + " (down only)"),
+                () -> assertEquals(CRASHES, count(unruled, "crash"), "crashes: re-pin (down only)"),
+                () -> assertEquals(RULED, measured.size() - unruled.size(), "ruled differences: a row more is a"
+                        + " ruling more, the user's"));
+    }
+
+    /** The register row the committed ledger names for {@code id}, or none. */
+    private static String ruling(Map<String, Row> committed, String id) {
+        Row row = committed.get(id);
+        return row == null ? "" : row.ruling();
+    }
+
+    /** Lite's verdict on a compile request: {@code compiles}, {@code refuses} or {@code crash}. */
+    private static String lite(String body) {
+        LiteV1Api.Answer answer;
+        try {
+            answer = PureV1Routes.route("/api/pure/v1/compilation/compile", null, body, NO_RUN);
+        } catch (RuntimeException | StackOverflowError e) {
+            return "crash";
+        }
+        return answer.status() == 200 ? "compiles" : answer.status() >= 500 ? "crash" : "refuses";
+    }
+
+    private static int count(List<Difference> differences, String kind) {
+        return (int) differences.stream().filter(d -> d.kind().equals(kind)).count();
+    }
+
+    /** The engine test a fixture came from, as {@code Class#method} without its package. */
+    private static String origin(String recorded) {
+        int hash = recorded.indexOf('#');
+        int dot = recorded.lastIndexOf('.', hash < 0 ? recorded.length() : hash);
+        return recorded.substring(dot + 1);
+    }
+
+    private static String oneLine(String text) {
+        return text.replace('\t', ' ').replace('\r', ' ').replace('\n', ' ');
+    }
+}

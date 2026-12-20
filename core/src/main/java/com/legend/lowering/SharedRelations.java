@@ -92,10 +92,11 @@ final class SharedRelations {
                         || s.from() instanceof SqlSource.Pivot);
     }
 
-    /** Whether {@code n}'s SQL is larger than a reference to it: a read of a store, a frame, a literal grid or a
-     *  variable is not. */
+    /** Whether {@code n}'s SQL is larger than a reference to it: a read of a store, a frame, a held table, a literal
+     *  grid or a variable is not. */
     private static boolean worth(TypedSpec n) {
         return !(n instanceof TypedTableReference || n instanceof TypedSourceUrl || n instanceof TypedFrameRef
-                || n instanceof TypedTds || n instanceof TypedVariable);
+                || n instanceof com.legend.compiler.spec.typed.TypedHeldTable || n instanceof TypedTds
+                || n instanceof TypedVariable);
     }
 }

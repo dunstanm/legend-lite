@@ -1,0 +1,229 @@
+# COMPILE PARITY LEDGER: where lite's legend-engine route answers a model otherwise than legend-engine's compiler does.
+# The models are the ones legend-engine's own compile tests compile (the fixture snapshot's compile rows); the measure
+# is CompileParityTest (in //parser-equivalence:parser_parity), which runs legend-engine itself on each and compares
+# the verdict alone (compiles or refuses), and these rows are its result, row for row in its order (by test, then id).
+# Three kinds: missing-check (legend-engine refuses the model, lite compiles it), turned-away (legend-engine compiles
+# it, lite refuses it), crash (lite answers a 5xx or throws, whatever legend-engine answers).
+# A row with a fifth column is a difference the user ruled: the column names its row of docs/register/ (S395: lite
+# refuses a property or an enumeration value declared twice, where legend-engine warns). It stays, and is no work.
+# Any other row nobody has ruled: a defect to fix, or a difference still to bring to the user. A fix removes its rows
+# (the test fails until it does). A row that appears is a new difference from legend-engine, brought to the user
+# unmerged: it is fixed, or the user rules it and the row names its register row.
+# To regenerate after a fix: run the test and replace the rows below this header with its output file,
+# compile-parity-ledger.tsv (the output has no header; it keeps each row's fifth column).
+# id	kind	legend-engine's test	legend-engine's answer	the register row that rules it, if any
+engine-fixture#07f095f76d2e	missing-check	?	COMPILATION error at [4:1-36:1]: Duplicated element 'test::MyPersistence'
+engine-fixture#17387a48e3a7	missing-check	?	COMPILATION error at [5:1-8:1]: Duplicated element 'anything::class'
+engine-fixture#8373b87e4059	missing-check	?	COMPILATION error at [5:1-27:1]: Duplicated element 'anything::class'
+engine-fixture#8c6ea90a0d8d	missing-check	?	COMPILATION error at [3:1-7:5]: Duplicated element 'model::element'
+engine-fixture#a8ef5fe28d90	missing-check	?	COMPILATION error at [7:1-29:1]: Duplicated element 'test::TestPersistence'
+engine-fixture#c84b34a14412	missing-check	?	COMPILATION error at [5:1-7:1]: Duplicated element 'anything::somethingelse'
+engine-fixture#d58b91f895c3	missing-check	?	COMPILATION error at [5:1-9:1]: Duplicated element 'anything::class'
+engine-fixture#f51578c75f09	missing-check	?	COMPILATION error at [5:1-8:1]: Duplicated element 'test::TestPersistenceContext'
+engine-fixture#84d9cb7dcd6a	missing-check	TestAggregationAwareCompilationFromGrammar#lambda$testAggregationAwareMappingErrorInAggregateViewModelOperationAggregateFunction$5	COMPILATION error at [45:61-69]: Function does not exist 'summation(Float[*])'
+engine-fixture#5bdb771b1f79	missing-check	TestAggregationAwareCompilationFromGrammar#lambda$testAggregationAwareMappingErrorInAggregateViewModelOperationGroupByFunction$4	COMPILATION error at [42:19-39]: Can't find property 'salesDate_NonExistent' in class 'test::Sales'
+engine-fixture#e11c0a7988f2	missing-check	TestAggregationAwareCompilationFromGrammar#lambda$testAggregationAwareMappingErrorInAggregateViewProperty$3	COMPILATION error at [51:11-31]: Can't find property 'salesDate_NonExistent' in [Sales, Any]
+engine-fixture#fb2102a13de0	missing-check	TestAggregationAwareCompilationFromGrammar#lambda$testAggregationAwareMappingErrorInAggregateViewTarget$2	COMPILATION error at [51:30-50]: Can't find property 'salesDate_NonExistent' in class 'test::Sales_By_Date'
+engine-fixture#e32e6b6a16d2	missing-check	TestConnectionCompilationFromGrammar#testJsonModelConnection	COMPILATION error at [4:11-25]: Can't find class 'test::someClass'
+engine-fixture#dcb6c2515ebf	missing-check	TestConnectionCompilationFromGrammar#testModelChainConnection	COMPILATION error at [4:3-32]: Can't find mapping 'test::someMapping'
+engine-fixture#8bb6e3e3a91f	missing-check	TestConnectionCompilationFromGrammar#testXmlModelConnection	COMPILATION error at [4:11-25]: Can't find class 'test::someClass'
+engine-fixture#ee64875085ca	missing-check	TestDataCompilationFromGrammar#testCannotUseReferenceInADataElement	COMPILATION error at [4:3-7:4]: Cannot use Data element reference in a Data element
+engine-fixture#7f4ba7c22f1e	missing-check	TestDataCompilationFromGrammar#testEmbeddedDataWithDataResolverFailure	COMPILATION error at [2:1-16:1]: Data element cannot have both embedded data and data resolvers
+engine-fixture#1109e88117c7	missing-check	TestDataCompilationFromGrammar#testInCorrectModelStoreData	COMPILATION error at [29:1-66:1]: Error in 'meta::data::MyData': Instance types does not align with associated type 'my::Address'
+engine-fixture#2257a0719126	missing-check	TestDataCompilationFromGrammar#testInCorrectModelStoreData	COMPILATION error at [5:5-10:10]: Can't find class 'my::PersonMissing'
+engine-fixture#6516a1386d88	missing-check	TestDataCompilationFromGrammar#testInCorrectModelStoreData	COMPILATION error at [29:1-54:1]: Error in 'meta::data::MyData': Instance types does not align with associated type 'my::Person'
+engine-fixture#ecbd4595f4ac	missing-check	TestDataCompilationFromGrammar#testRelationElementsDataDuplicateAccessors	COMPILATION error at [11:5-12:28]: Duplicated relation element path: 'default.PersonTable'
+engine-fixture#4c03fba04595	missing-check	TestDomainCompilationFromGrammar#testAssociationWithImport	COMPILATION error at [12:3-69]: Can't find class 'String'
+engine-fixture#d41ffd9c7629	missing-check	TestDomainCompilationFromGrammar#testBlockAny	COMPILATION error at [5:1-9:1]: Associations to Any are not allowed. Found in 'my::association'
+engine-fixture#c87738d7df97	turned-away	TestDomainCompilationFromGrammar#testClassWithNonConvertibleUnitTypeProperty	compiles
+engine-fixture#d9331e2ce5d9	turned-away	TestDomainCompilationFromGrammar#testClassWithUnitTypeProperty	compiles
+engine-fixture#24aa22d21473	turned-away	TestDomainCompilationFromGrammar#testCompilationForGraphFetchTreeWithSubTypeTreeAtRootLevel	compiles
+engine-fixture#2f025fc370eb	turned-away	TestDomainCompilationFromGrammar#testCompilationForGraphFetchTreeWithSubTypeTreeAtRootLevel	compiles
+engine-fixture#c5d1451eea58	turned-away	TestDomainCompilationFromGrammar#testCompilationForGraphFetchTreeWithSubTypeTreeAtRootLevel	compiles
+engine-fixture#94562353c50d	turned-away	TestDomainCompilationFromGrammar#testCompilationOfBinaryType	compiles
+engine-fixture#a6005dfe48ad	turned-away	TestDomainCompilationFromGrammar#testCompilationOfNativeFunctions	compiles
+engine-fixture#abf977f054c1	turned-away	TestDomainCompilationFromGrammar#testCompilationOfNativeFunctions	compiles
+engine-fixture#4e43d0d46ea2	turned-away	TestDomainCompilationFromGrammar#testComplexConstraint	compiles
+engine-fixture#c73624934f4c	turned-away	TestDomainCompilationFromGrammar#testDuplicateClassPropertyWarning	compiles	S395
+engine-fixture#9377eaafa4d8	turned-away	TestDomainCompilationFromGrammar#testDuplicateEnumValueWarning	compiles	S395
+engine-fixture#e1f1e3091af3	missing-check	TestDomainCompilationFromGrammar#testElementDefinitionWithoutPackage	COMPILATION error at [1:1-3:1]: Element package is required
+engine-fixture#2b2443a6c3c0	turned-away	TestDomainCompilationFromGrammar#testFunctionWithExpressionInParameter	compiles
+engine-fixture#dc34f37749dc	turned-away	TestDomainCompilationFromGrammar#testGraphFetchTreeWithQualifierCompilation	compiles
+engine-fixture#a9d115b700a8	turned-away	TestDomainCompilationFromGrammar#testGroupByTDS	compiles
+engine-fixture#12d7040bf381	turned-away	TestDomainCompilationFromGrammar#testOlapGroupByTDS	compiles
+engine-fixture#1a1b67509db9	turned-away	TestDomainCompilationFromGrammar#testOlapGroupByTDS	compiles
+engine-fixture#4fcdde3e8621	turned-away	TestDomainCompilationFromGrammar#testOlapGroupByTDS	compiles
+engine-fixture#593af950db86	turned-away	TestDomainCompilationFromGrammar#testOlapGroupByTDS	compiles
+engine-fixture#683ec2f3acc7	turned-away	TestDomainCompilationFromGrammar#testOlapGroupByTDS	compiles
+engine-fixture#6c6c2b610e32	turned-away	TestDomainCompilationFromGrammar#testOlapGroupByTDS	compiles
+engine-fixture#7e2b4da8a096	turned-away	TestDomainCompilationFromGrammar#testOlapGroupByTDS	compiles
+engine-fixture#8ee7c6d94e3c	turned-away	TestDomainCompilationFromGrammar#testOlapGroupByTDS	compiles
+engine-fixture#db87262c4f4b	turned-away	TestDomainCompilationFromGrammar#testOlapGroupByTDS	compiles
+engine-fixture#dbc4ea900258	turned-away	TestDomainCompilationFromGrammar#testOlapGroupByTDS	compiles
+engine-fixture#e81edde37139	turned-away	TestDomainCompilationFromGrammar#testOlapGroupByTDS	compiles
+engine-fixture#ed951122c607	turned-away	TestDomainCompilationFromGrammar#testOlapGroupByTDS	compiles
+engine-fixture#02d6c85886f1	turned-away	TestDomainCompilationFromGrammar#testPartialCompilationDuplicateAssociationPropertyWarningAndDuplicateClassPropertyWarning	compiles	S395
+engine-fixture#d9f203a6f8a7	turned-away	TestDomainCompilationFromGrammar#testProjectInferenceWithClass	compiles
+engine-fixture#0129816e831a	turned-away	TestDomainCompilationFromGrammar#testProjectWithSubsetColInferenceWithClass	compiles
+engine-fixture#fb4557295869	missing-check	TestDomainCompilationFromGrammar#testSuperTypeDuplication	COMPILATION error at [5:1-8:1]: Duplicated super type 'test::A' in class 'test::B'
+engine-fixture#b7e2c8f21b68	turned-away	TestDomainCompilationFromGrammar#testTDSContainsWithLambdaInferenceWithClass	compiles
+engine-fixture#3976a7aada4c	missing-check	TestFunctionCompilationFromGrammar#testFunctionTest	COMPILATION error at [6:3-10:3]: Multiple tests found with ids : 'testDuplicate'
+engine-fixture#4fd4b3634768	missing-check	TestFunctionCompilationFromGrammar#testFunctionTest	COMPILATION error at [6:3-51]: Parameter value required for parameter: 'whoops'
+engine-fixture#5c6f2b03e1c5	missing-check	TestFunctionCompilationFromGrammar#testFunctionTest	COMPILATION error at [1:1-14:1]: Multiple testSuites found with ids : 'duplicateSuite'
+engine-fixture#95ec4d61660a	missing-check	TestFunctionCompilationFromGrammar#testFunctionTest	COMPILATION error at [6:26-31]: No associated parameter found for value.
+engine-fixture#eda81728085b	missing-check	TestFunctionCompilationFromGrammar#testFunctionTest	COMPILATION error at [6:3-42]: Parameter value required for parameter: 'firstName'
+engine-fixture#9c72b7c8466f	missing-check	TestMappingCompilationFromGrammar#mappingTestFaultyGraphFetch	COMPILATION error at [16:66-77]: Can't find class 'ClassNotHere'
+engine-fixture#a91876395236	missing-check	TestMappingCompilationFromGrammar#mappingTestFaultyGraphFetch	COMPILATION error at [15:81-92]: Can't find class 'ClassNotHere'
+engine-fixture#e53d86ae7cd2	missing-check	TestMappingCompilationFromGrammar#mappingTestFaultyLambda	COMPILATION error at [9:18-38]: Can't find the packageable element 'model::domain::Target'
+engine-fixture#71bd188b46bb	missing-check	TestMappingCompilationFromGrammar#mappingTestObjectInputData	COMPILATION error at [13:10-73]: Can't find class 'model::domain::Source'
+engine-fixture#eec840c29ccb	missing-check	TestMappingCompilationFromGrammar#testCollection2CompileMappingError	COMPILATION error at [7:19-28]: Error in class mapping 'a::mapping' for property 'lastName' - Multiplicity error: [1] doesn't subsume [2]
+engine-fixture#b627769b45e3	missing-check	TestMappingCompilationFromGrammar#testCollectionCompileMappingError	COMPILATION error at [7:19-24]: Error in class mapping 'a::mapping' for property 'lastName' - Type error: 'Integer' is not in the class hierarchy of 'String'
+engine-fixture#0acf56e0ad57	missing-check	TestMappingCompilationFromGrammar#testCompileMapping	COMPILATION error at [6:44]: Error in class mapping 'a::mapping' for property 'lastName' - Type error: 'Integer' is not in the class hierarchy of 'String'
+engine-fixture#b4b2f43dfaa7	missing-check	TestMappingCompilationFromGrammar#testCompileMapping	COMPILATION error at [7:28]: Error in class mapping 'a::mapping' for property 'lastName' - Type error: 'Integer' is not in the class hierarchy of 'String'
+engine-fixture#c71dd87b86d6	missing-check	TestMappingCompilationFromGrammar#testCompileMapping	COMPILATION error at [8:24]: Error in class mapping 'a::mapping' for property 'lastName' - Type error: 'Integer' is not in the class hierarchy of 'String'
+engine-fixture#73ddf309b8d4	missing-check	TestMappingCompilationFromGrammar#testCompileSrcTypeMappingError	COMPILATION error at [8:25-28]: Error in class mapping 'a::mapping' for property 'employees' - Type error: 'test::SrcPerson' is not in the class hierarchy of 'test::OtherPerson'
+engine-fixture#824420f2dd9d	missing-check	TestMappingCompilationFromGrammar#testEnumMappingEnumError	COMPILATION error at [7:41-43]: Error in class mapping 'a::mapping' for property 'incType' - Type error: 'String' is not in the class hierarchy of 'test::Other'
+engine-fixture#e01cc9ec4bc7	missing-check	TestMappingCompilationFromGrammar#testEnumMappingEnumError2	COMPILATION error at [7:55-58]: Error in class mapping 'a::mapping' for property 'incType' - Type error: 'test::IncType' is not in the class hierarchy of 'test::Other'
+engine-fixture#cd8765ad3ed8	missing-check	TestMappingCompilationFromGrammar#testEnumMappingError	COMPILATION error at [7:41-43]: Error in class mapping 'a::mapping' for property 'incType' - Type error: 'String' is not in the class hierarchy of 'Integer'
+engine-fixture#2ee8151e4584	missing-check	TestMappingCompilationFromGrammar#testMappingTestSuite	COMPILATION error at [35:9-71:9]: Mapping Tests can only have one assertion
+engine-fixture#5898d89cfcf1	missing-check	TestMappingCompilationFromGrammar#testMappingTestSuite	COMPILATION error at [30:5-35:5]: TestSuites should have at least 1 test
+engine-fixture#209db9f2a1a2	missing-check	TestMappingCompilationFromGrammar#testMilestonedNestedProperty	COMPILATION error at [24:1-31:1]: Error in 'reporting::mapping::referenceDataMapping': The property 'employer' is milestoned with stereotypes: [ businesstemporal ] and requires date parameters: [ businessDate ]
+engine-fixture#1ac8397e35fb	missing-check	TestMappingCompilationFromGrammar#testModelJoinAssociationMapping	COMPILATION error at [36:71-89]: ModelJoin property mapping function should return 'Boolean[1]'
+engine-fixture#3a3c61338ee6	missing-check	TestMappingCompilationFromGrammar#testModelJoinAssociationMapping	COMPILATION error at [36:44-62]: ModelJoin lambda parameter types do not match association property types: expected one parameter of type 'Firm' and one of type 'Person', got 'a:test::Person' and 'b:test::Person'
+engine-fixture#ad71d7a550b5	missing-check	TestMappingCompilationFromGrammar#testModelJoinAssociationMapping	COMPILATION error at [36:12-30]: Cannot pair ModelJoin lambda parameters 'a' and 'b' with association properties 'employer' and 'employees'. Either type the parameters explicitly (e.g. {a:Firm[1], b:Person[1] | ...}) or rename the parameters to match the association property names ('employer' and 'employees').
+engine-fixture#af704329e56e	missing-check	TestMappingCompilationFromGrammar#testModelJoinSelfAssociation	COMPILATION error at [26:48-69]: Self-association ModelJoin requires lambda parameter names to match the association property names ('manager' and 'reports'), got 'a' and 'b'
+engine-fixture#582382e3789c	turned-away	TestMappingCompilationFromGrammar#testModelToModelMappingWithUnitTypeProperties	compiles
+engine-fixture#90f143637a20	turned-away	TestMappingCompilationFromGrammar#testModelToModelMappingWithUnitTypeProperties	compiles
+engine-fixture#b962917a3508	turned-away	TestMappingCompilationFromGrammar#testModelToModelMappingWithUnitTypeProperties	compiles
+engine-fixture#709e0e7c6fb7	missing-check	TestMappingCompilationFromGrammar#testOperationWithSubtype	COMPILATION error at [56:50-64]: Error in class mapping 'example::UnionOnSubTypeinclude' for property 'employees' - Type error: 'example::_S_Person' is not in the class hierarchy of 'example::_S_Cat'
+engine-fixture#c2761164772a	missing-check	TestMappingCompilationFromGrammar#testOperationWithSubtype	COMPILATION error at [53:50-64]: Error in class mapping 'example::UnionOnSubType' for property 'employees' - Type error: 'example::_S_Person' is not in the class hierarchy of 'example::_S_Cat'
+engine-fixture#f65c549ca64b	missing-check	TestMappingCompilationFromGrammar#testOperationWithSubtype	COMPILATION error at [53:50-64]: Error in class mapping 'example::UnionOnSubTypeinclude' for property 'employees' - Type error: 'example::_S_Person' is not in the class hierarchy of 'example::_S_Cat'
+engine-fixture#144473abaa85	missing-check	TestMappingCompilationFromGrammar#testRelationMapping	COMPILATION error at [34:3-39:3]: Can't find the packageable element 'my::someRelationFunction__Relation_1_'
+engine-fixture#24b4798845bc	missing-check	TestMappingCompilationFromGrammar#testRelationMapping	COMPILATION error at [32:1-35:1]: Relation mapping function should return a Relation! Found a Any instead.
+engine-fixture#4f3695c6592c	missing-check	TestMappingCompilationFromGrammar#testRelationMapping	COMPILATION error at [34:3-40:3]: Primary key column 'FOO' declared in class mapping 'person' (mapping 'my::testMapping') is not part of the columns returned by the relation function. Available columns: [FIRSTNAME, AGE, FIRMID, CITY]. Use `~primaryKey: [col1, col2, ...]` referencing only columns from the relation function's output.
+engine-fixture#d5aac36ab4bd	missing-check	TestMappingCompilationFromGrammar#testRelationMapping	COMPILATION error at [32:1-35:1]: Relation mapping function expecting arguments is not supported!
+engine-fixture#cf27186aa433	turned-away	TestMilestonedPropertyUsageInFunctionExpresions#testDatePropagationSupportedInProjectFromBitemporalToBusinessTemporalWithIfStatement	compiles
+engine-fixture#8d09065da55e	turned-away	TestMilestonedPropertyUsageInFunctionExpresions#testMilestoningContextAllowedToPropagateFromAllThroughFilterThroughExistsToNoArgMilestonedPropertyInLambda	compiles
+engine-fixture#58779d915032	turned-away	TestMilestonedPropertyUsageInFunctionExpresions#testMilestoningContextAllowedToPropagateFromNoArgQualifiedPropertyThroughFilterToNoArgMilestonedPropertyInLambda	compiles
+engine-fixture#e0c0a507008c	turned-away	TestMilestonedPropertyUsageInFunctionExpresions#testMilestoningContextAllowedToPropagateFromNoArgQualifiedPropertyThroughFilterToNoArgMilestonedPropertyInLambda	compiles
+engine-fixture#1cffd94cc7ea	turned-away	TestMilestonedPropertyUsageInFunctionExpresions#testMilestoningContextAllowedToPropagateFromNoArgQualifiedPropertyThroughMapThroughSubTypeToNoArgMilestonedPropertyInLambda	compiles
+engine-fixture#fdbab9b11f66	turned-away	TestMilestonedPropertyUsageInFunctionExpresions#testMilestoningContextAllowedToPropagateFromNoArgQualifiedPropertyThroughMapToNoArgMilestonedPropertyInLambda	compiles
+engine-fixture#6dd88c2b1baf	turned-away	TestMilestonedPropertyUsageInFunctionExpresions#testMilestoningContextAllowedToPropagateThroughSubTypeToNoArgMilestonedProperty	compiles
+engine-fixture#38a51bec4d7b	turned-away	TestMilestonedPropertyUsageInFunctionExpresions#testMilestoningContextNotAllowedToPropagateFromAllThroughDerivedPropertyToNoArgMilestonedPropertyInFilter	compiles
+engine-fixture#c2deccd29e19	turned-away	TestMilestonedPropertyUsageInFunctionExpresions#testMilestoningContextNotAllowedToPropagateFromAllThroughDerivedPropertyToNoArgMilestonedPropertyInFilter	compiles
+engine-fixture#76070de76a0c	turned-away	TestMilestonedPropertyUsageInFunctionExpresions#testMilestoningContextNotAllowedToPropagateFromDerivedPropertyThroughExistsToNoArgMilestonedPropertyInLambda	compiles
+engine-fixture#2ed18bb5b9a6	turned-away	TestMilestonedPropertyUsageInFunctionExpresions#testMilestoningContextNotAllowedToPropagateFromDerivedPropertyThroughMapToNoArgMilestonedPropertyInLambda	compiles
+engine-fixture#c5848a5b6bbb	turned-away	TestMilestonedPropertyUsageInFunctionExpresions#testMilestoningContextNotAllowedToPropagateFromMilestonedQualifiedPropertyToNoArgMilestonedProperty	compiles
+engine-fixture#2be697e32662	turned-away	TestMilestonedPropertyUsageInFunctionExpresions#testMilestoningContextNotAllowedToPropagateFromNoArgQualifiedPropertyThroughMapToFilter	compiles
+engine-fixture#5570ac74590d	missing-check	TestPersistenceCompilationFromGrammar#bindingUndefined	COMPILATION error at [43:7-29]: Can't find the packageable element 'test::Binding'
+engine-fixture#184bf429443b	missing-check	TestPersistenceCompilationFromGrammar#databaseUndefined	COMPILATION error at [43:7-31]: Can't find the packageable element 'test::Database'
+engine-fixture#fda711f24140	missing-check	TestPersistenceCompilationFromGrammar#flatDeleteIndicatorDeletePropertyUndefined	COMPILATION error at [42:1-68:1]: Error in 'test::TestPersistence': Property 'deleted' must exist in class 'test::ServiceResult'
+engine-fixture#1a3ccedddfb3	missing-check	TestPersistenceCompilationFromGrammar#flatModelClassUndefined	COMPILATION error at [42:1-63:1]: Error in 'test::TestPersistence': Can't find class 'test::ServiceResult'
+engine-fixture#7c55eeefbcb4	missing-check	TestPersistenceCompilationFromGrammar#multiFlatDeleteIndicatorDeletePropertyUndefined	COMPILATION error at [62:1-129:1]: Error in 'org::dxl::ZooPersistence': Property 'deleted' must exist in class 'org::dxl::Person'
+engine-fixture#4ff34b54fe32	missing-check	TestPersistenceCompilationFromGrammar#multiFlatModelClassUndefined	COMPILATION error at [40:1-69:1]: Error in 'test::TestPersistence': Can't find class 'test::ServiceResult'
+engine-fixture#3a7886d0baa0	missing-check	TestPersistenceCompilationFromGrammar#multiFlatModelPropertyInvalidType	COMPILATION error at [63:9-66:9]: Target shape modelProperty 'property1' must refer to a class.
+engine-fixture#beaf72f0067d	missing-check	TestPersistenceCompilationFromGrammar#multiFlatModelPropertyUndefined	COMPILATION error at [44:1-72:1]: Error in 'test::TestPersistence': Can't find property 'property1' in class 'test::ServiceResult'
+engine-fixture#ab97a3c8d9fd	missing-check	TestPersistenceCompilationFromGrammar#serviceUndefined	COMPILATION error at [9:3-25]: Can't find the packageable element 'test::Service'
+engine-fixture#e34f8ec010df	missing-check	TestPersistenceContextCompilationFromGrammar#persistenceUndefined	COMPILATION error at [5:3-37]: Can't find the packageable element 'test::TestPersistence'
+engine-fixture#12795a1e3b19	missing-check	TestPersistenceContextCompilationFromGrammar#serviceParameterConnectionUndefined	COMPILATION error at [54:9-28]: Can't find connection 'test::TestConnection'
+engine-fixture#2b1d24ec5338	missing-check	TestPersistenceContextCompilationFromGrammar#sinkConnectionUndefined	COMPILATION error at [52:19-38]: Can't find connection 'test::TestConnection'
+engine-fixture#654dd49848b5	missing-check	TestPersistenceV2CompilationFromGrammar#serviceUndefined	COMPILATION error at [6:3-25]: Can't find the packageable element 'test::Service'
+engine-fixture#0d08b7e56959	missing-check	TestRelationFunctionMappingCompilation#compileErrorContains	COMPILATION error at [47:5-41]: Multiplicity Error: The property 'legalName' has a multiplicity range of [1] when the given expression has a multiplicity range of [*]
+engine-fixture#1fd24ffbfb02	missing-check	TestRelationFunctionMappingCompilation#compileErrorContains	COMPILATION error at [35:5-24]: Multiplicity Error: The property 'legalName' has a multiplicity range of [1] when the given expression has a multiplicity range of [0..1]
+engine-fixture#3506e368e7ed	missing-check	TestRelationFunctionMappingCompilation#compileErrorContains	COMPILATION error at [47:5-51]: Multiplicity Error: The property 'legalName' has a multiplicity range of [1] when the given expression has a multiplicity range of [0..1]
+engine-fixture#3f8b3b3e0161	missing-check	TestRelationFunctionMappingCompilation#compileErrorContains	COMPILATION error at [47:5-42]: Multiplicity Error: The property 'firstName' has a multiplicity range of [1] when the given expression has a multiplicity range of [1..*]
+engine-fixture#7bad1b02cabc	missing-check	TestRelationFunctions#testConcatenateError	COMPILATION error at [8:18-28]: The two relations are incompatible and can't be concatenated (id:Int) and (otherCol:Int)
+engine-fixture#a4fc30d7a435	missing-check	TestRelationFunctions#testEqualAnyWithMismatchedColumnTypeError	COMPILATION error at [7:57-62]: equalAny(..., Relation) expects the value and the relation column to be of the same type, got Int and (name:Varchar(200))
+engine-fixture#d30f634a8e77	missing-check	TestRelationFunctions#testInWithMismatchedColumnTypeError	COMPILATION error at [7:51-56]: in(..., Relation) expects the value and the relation column to be of the same type, got Int and (name:Varchar(200))
+engine-fixture#ab2618e7d47a	missing-check	TestRelationFunctions#testQuantifiedComparisonWithMismatchedColumnTypeError	COMPILATION error at [7:65-70]: lessThanEqualAll(..., Relation) expects the value and the relation column to be of the same type, got Int and (name:Varchar(200))
+engine-fixture#c9d63e54b74b	missing-check	TestRelationFunctions#testRelationAccessorToDatabaseWithRelationElementsTestData	COMPILATION error at [28:5-34:9]: Each RelationElement for a database accessor must be of the form schema.table
+engine-fixture#9dfe753f2c0f	missing-check	TestRelationNotUsingDatabaseAccessor#testInAcrossUnrelatedPrimitivesStillFails	COMPILATION error at [4:13-16]: in(..., Relation) expects the value and the relation column to be of the same type, got Integer and (c:Varchar(64))
+engine-fixture#a91a4c16b940	missing-check	TestRelationalCSVDataCompilationFromGrammar#testFaultyRelationalCompilationFromGrammar	COMPILATION error at [12:5-15:21]: Duplicated table name: 'mySchema.MyTable'
+engine-fixture#7ef4ab74a52d	turned-away	TestRelationalCompilationFromGrammar#testArrayFilterLambdaOverExtractedArray	compiles
+engine-fixture#a646842558a0	turned-away	TestRelationalCompilationFromGrammar#testArrayFilterLambdaOverSemiStructuredColumn	compiles
+engine-fixture#1175dc944fe7	turned-away	TestRelationalCompilationFromGrammar#testArrayFilterLambdaOverSemiStructuredWithoutArraySuffix	compiles
+engine-fixture#131035071e91	turned-away	TestRelationalCompilationFromGrammar#testAssociationAndComplexPropertyCompilerErrors	compiles
+engine-fixture#9fb8cc6cb8b9	missing-check	TestRelationalCompilationFromGrammar#testColumnStereotype	COMPILATION error at [12:49-53]: Can't find stereotype 'type3' in profile 'meta::pure::profiles::storeType'
+engine-fixture#b411deab0492	missing-check	TestRelationalCompilationFromGrammar#testDatabaseStereotype	COMPILATION error at [8:44-48]: Can't find stereotype 'type3' in profile 'meta::pure::profiles::storeType'
+engine-fixture#bddab3240ba9	crash	TestRelationalCompilationFromGrammar#testDuplicateColumnMappingInView	compiles
+engine-fixture#f1a739ff734e	turned-away	TestRelationalCompilationFromGrammar#testFilterFromNonIncludedDatabase	compiles
+engine-fixture#749f5ef62a9a	missing-check	TestRelationalCompilationFromGrammar#testForMultipleRelationalConnections	COMPILATION error at [89:1-107:1]: Found 2 connections against store [dbInc] under a single runtime.
+engine-fixture#720ccd390cdb	missing-check	TestRelationalCompilationFromGrammar#testForRelationalRuntimeErrors	COMPILATION error at [90:1-107:1]: Found 2 connections against store [dbInc] under a single runtime.
+engine-fixture#12ec0678b8be	missing-check	TestRelationalCompilationFromGrammar#testMissingColumnOnMilestoning	COMPILATION error at [4:47-108]: Milestone column 'dummyOut' not found on table definition
+engine-fixture#1ebbf9a90dd5	missing-check	TestRelationalCompilationFromGrammar#testMissingColumnOnMilestoning	COMPILATION error at [4:58-89]: Milestone column 'dummy' not found on table definition
+engine-fixture#9255144742c2	missing-check	TestRelationalCompilationFromGrammar#testMissingColumnOnMilestoning	COMPILATION error at [4:56-94]: Milestone column 'dummyOut' not found on table definition
+engine-fixture#ad87d78c4b81	missing-check	TestRelationalCompilationFromGrammar#testMissingColumnOnMilestoning	COMPILATION error at [4:56-94]: Milestone column 'dummyIn' not found on table definition
+engine-fixture#b22dcb285582	missing-check	TestRelationalCompilationFromGrammar#testMissingColumnOnMilestoning	COMPILATION error at [4:56-80]: Milestone column 'dummy' not found on table definition
+engine-fixture#b490eea14295	missing-check	TestRelationalCompilationFromGrammar#testMissingColumnOnMilestoning	COMPILATION error at [4:47-108]: Milestone column 'dummyIn' not found on table definition
+engine-fixture#eb9e4a2af771	turned-away	TestRelationalCompilationFromGrammar#testRelationalMappingForTableNameInQuotesWithDots	compiles
+engine-fixture#bfa0a99dd76e	missing-check	TestRelationalCompilationFromGrammar#testRelationalPropertyMappingWithBindingTransformer	COMPILATION error at [47:12-73]: Class: simple::Person should be included in modelUnit for binding: simple::TestBinding
+engine-fixture#ef270545df5f	missing-check	TestRelationalCompilationFromGrammar#testRelationalPropertyMappingWithBindingTransformer	COMPILATION error at [46:8-68]: Binding transformer can be used with complex properties only. Property 'age' return type is 'Integer'
+engine-fixture#45e37667688f	missing-check	TestRelationalCompilationFromGrammar#testSchemaStereotype	COMPILATION error at [10:44-48]: Can't find stereotype 'type3' in profile 'meta::pure::profiles::storeType'
+engine-fixture#b9c12c703286	missing-check	TestRelationalCompilationFromGrammar#testTableReferencesWithDuplicatedSchemaNames	COMPILATION error at [19:22-34]: The relation 'Firm' has been found 2 times in the schema 'mySchema' of the database 'store::relational::db'
+engine-fixture#e8015881939f	missing-check	TestRelationalCompilationFromGrammar#testTableReferencesWithDuplicatedSchemaNames	COMPILATION error at [34:44-56]: The relation 'Firm' has been found 2 times in the schema 'mySchema' of the database 'store::relational::db1'
+engine-fixture#1404d09fd059	missing-check	TestRelationalCompilationFromGrammar#testTableStereotype	COMPILATION error at [10:43-47]: Can't find stereotype 'type3' in profile 'meta::pure::profiles::storeType'
+engine-fixture#085119bad3f8	missing-check	TestRelationalCompilationFromGrammar#testTaggedValues	COMPILATION error at [10:37-43]: Can't find tag 'unknown' in profile 'meta::pure::profiles::doc'
+engine-fixture#5547cd02cf15	missing-check	TestRelationalCompilationFromGrammar#testTestMappingError	COMPILATION error at [99:9-242]: The store 'test::DB' can't be found.
+engine-fixture#69233665167b	crash	TestRelationalCompilationFromGrammar#testTwoViewsWithDuplicateColumnMappings	compiles
+engine-fixture#ff2029c095af	turned-away	TestRelationalCompilationFromGrammar#testValidRelationFunctionMappingWithBinding	compiles
+engine-fixture#2bfd80604bdd	missing-check	TestRelationalCompilationFromGrammar#testViewStereotype	COMPILATION error at [15:42-46]: Can't find stereotype 'type3' in profile 'meta::pure::profiles::storeType'
+engine-fixture#94a65e0e20c4	crash	TestRelationalCompilationFromGrammar#testViewWithMultipleDuplicateColumnMappings	compiles
+engine-fixture#e0835acd03dc	missing-check	TestRelationalConnectionCompilationRoundtrip#testConnectionWithQueryGenerationConfigs	COMPILATION error at [80:5-83:5]: Unknown relational generation feature: FEAT_1. Known features are: [REMOVE_UNION_OR_JOINS, USE_DB_NATIVE_IMPLICIT_NULL_ORDERING]
+engine-fixture#ed6c91328dd5	turned-away	TestRelationalFunctionHandler#testColumnValueDifferenceCompile	compiles
+engine-fixture#e71b521e5502	turned-away	TestRelationalFunctionHandler#testCompile_columnValueDifference1	compiles
+engine-fixture#2d452f7a4935	turned-away	TestRelationalFunctionHandler#testCompile_columnValueDifference2	compiles
+engine-fixture#f5f167aec664	turned-away	TestRelationalFunctionHandler#testCompile_extendWithDigestOnColumns1	compiles
+engine-fixture#f38c9091c6b3	turned-away	TestRelationalFunctionHandler#testCompile_extendWithDigestOnColumns2	compiles
+engine-fixture#9452384acf7f	turned-away	TestRelationalFunctionHandler#testCompile_iqrClassify	compiles
+engine-fixture#66c3c241a1df	turned-away	TestRelationalFunctionHandler#testCompile_zScore	compiles
+engine-fixture#7579b7ef7260	turned-away	TestRelationalFunctionHandler#testRowValueDifferenceCompile	compiles
+engine-fixture#1b8fe3e27487	missing-check	TestRelationalMapperCompilationFromGrammar#testDuplicatedDatabaseMapper	COMPILATION error at [20:1-29:1]: Error in 'test::testMapper': Found duplicated mappers for [test::OrganizationsDB.Org, test::OrganizationsDB.Product]
+engine-fixture#e77a73b6f401	missing-check	TestRelationalMapperCompilationFromGrammar#testDuplicatedRelationalMapperOnConnection	COMPILATION error at [37:1-52:1]: Error in 'test::MapperConnection': Found duplicated relational mapper(s) [test::testMapper]
+engine-fixture#02a961f4534a	missing-check	TestRelationalMapperCompilationFromGrammar#testDuplicatedSchemaMapper	COMPILATION error at [20:1-28:1]: Error in 'test::testMapper': Found duplicated mappers for [test::OrganizationsDB.Org]
+engine-fixture#cbb3634d986c	missing-check	TestRelationalMapperCompilationFromGrammar#testDuplicatedTableMapper	COMPILATION error at [20:1-27:1]: Error in 'test::testMapper': Found duplicated mappers for [test::OrganizationsDB.Product.Product]
+engine-fixture#9e3e63f9e50e	missing-check	TestRelationalMapperCompilationFromGrammar#testInvalidDatabase	COMPILATION error at [24:8-26]: Can't find database 'test::OrgDB'
+engine-fixture#d2bd2e49dce2	missing-check	TestRelationalMapperCompilationFromGrammar#testInvalidSchema	COMPILATION error at [20:1-26:1]: Error in 'test::testMapper': Can't find schema 'Productt' in database 'OrganizationsDB'
+engine-fixture#a4a1b27d8daf	missing-check	TestRelationalMapperCompilationFromGrammar#testInvalidTable	 at [20:1-26:1]: Error in 'test::testMapper': Can't find Productt table in Product schema.
+engine-fixture#9e16fa3797fe	turned-away	TestRuntimeCompilationFromGrammar#testRuntimeWithImport	compiles
+engine-fixture#99d37edf67b9	turned-away	TestServiceCompilationFromGrammar#testBindingServices	compiles
+engine-fixture#abdd20180075	turned-away	TestServiceCompilationFromGrammar#testBindingServices	compiles
+engine-fixture#c1073e682218	turned-away	TestServiceCompilationFromGrammar#testBindingServices	compiles
+engine-fixture#e3d97d043c29	turned-away	TestServiceCompilationFromGrammar#testBindingServices	compiles
+engine-fixture#eea7d5100ca6	turned-away	TestServiceCompilationFromGrammar#testBindingServices	compiles
+engine-fixture#3bb7b1c1a5c7	missing-check	TestServiceCompilationFromGrammar#testExecutionEnvironmentCompilation	COMPILATION error at [20:1-45:1]: Error in 'test::executionEnvironment': Cannot resolve binding. Error: Execution error at (resource:/platform/pure/essential/meta/graph/pathToElement.pure line:44 column:12), "'test::bind' is not a valid PackageableElement: could not find 'test' in Root"
+engine-fixture#47851b85f902	missing-check	TestServiceCompilationFromGrammar#testExecutionEnvironmentCompilation	COMPILATION error at [27:16-31]: Can't find runtime 'test::myRuntime1'
+engine-fixture#aaad3b9bbe85	missing-check	TestServiceCompilationFromGrammar#testExecutionEnvironmentCompilation	COMPILATION error at [32:5-42:5]: Cannot use both runtime and runtime components
+engine-fixture#b5378d96db4b	missing-check	TestServiceCompilationFromGrammar#testExecutionEnvironmentCompilation	COMPILATION error at [8:16-31]: Can't find mapping 'test::myMapping1'
+engine-fixture#4d5da4c3449a	missing-check	TestServiceCompilationFromGrammar#testFaultyAnnotations	COMPILATION error at [4:11-19]: Can't find the profile 'NoProfile'
+engine-fixture#8605e6e0f103	missing-check	TestServiceCompilationFromGrammar#testFaultyAnnotations	COMPILATION error at [4:11-19]: Can't find the profile 'NoProfile'
+engine-fixture#27b7e9ede4ed	missing-check	TestServiceCompilationFromGrammar#testOwnershipGrammarCompilation	COMPILATION error at [20:1-33:1]: Cannot use both ownership model and explicit owners list.
+engine-fixture#52fe2faa002c	missing-check	TestServiceCompilationFromGrammar#testOwnershipGrammarCompilation	COMPILATION error at [20:1-33:1]: Cannot use both ownership model and explicit owners list.
+engine-fixture#5bb864f8765a	missing-check	TestServiceCompilationFromGrammar#testServiceTestParameters	COMPILATION error at [38:23-36]: Can't find enumeration 'Enum'
+engine-fixture#00611d6b461f	missing-check	TestServiceCompilationFromGrammar#testServiceTestSuiteCompilationErrorMessages	COMPILATION error at [123:9-141:9]: Parameter value type does not match with parameter type for parameter: 'param' - Type error: 'Integer' is not a subtype of 'String'
+engine-fixture#245dc4034fbd	missing-check	TestServiceCompilationFromGrammar#testServiceTestSuiteCompilationErrorMessages	COMPILATION error at [123:9-141:9]: Parameter value required for parameter: 'param'
+engine-fixture#3c602e15ae6b	missing-check	TestServiceCompilationFromGrammar#testServiceTestSuiteCompilationErrorMessages	COMPILATION error at [123:9-141:9]: Parameter value type does not match with parameter type for parameter: 'param' - Type error: 'Integer' is not a subtype of 'String'
+engine-fixture#417233d9632e	missing-check	TestServiceCompilationFromGrammar#testServiceTestSuiteCompilationErrorMessages	COMPILATION error at [123:9-141:9]: Parameter value type does not match with parameter type for parameter: 'param' - Multiplicity error: [0..1] doesn't subsume [2]
+engine-fixture#4e9b2aecbae0	missing-check	TestServiceCompilationFromGrammar#testServiceTestSuiteCompilationErrorMessages	COMPILATION error at [123:9-141:9]: Parameter value type does not match with parameter type for parameter: 'param' - Type error: 'Integer' is not a subtype of 'String'
+engine-fixture#5e5a21cebc80	missing-check	TestServiceCompilationFromGrammar#testServiceTestSuiteCompilationErrorMessages	COMPILATION error at [88:1-151:1]: Multiple testSuites found with ids : 'testSuite1'
+engine-fixture#72356b4e1734	missing-check	TestServiceCompilationFromGrammar#testServiceTestSuiteCompilationErrorMessages	COMPILATION error at [106:5-143:5]: Multiple tests found with ids : 'test1'
+engine-fixture#98710e08ce19	missing-check	TestServiceCompilationFromGrammar#testServiceTestSuiteCompilationErrorMessages	COMPILATION error at [122:9-127:9]: Service Tests should have at least 1 assert
+engine-fixture#b85297874fa7	missing-check	TestServiceCompilationFromGrammar#testServiceTestSuiteCompilationErrorMessages	COMPILATION error at [106:5-123:5]: Service TestSuites should have at least 1 test
+engine-fixture#d6714b6aec2a	missing-check	TestServiceCompilationFromGrammar#testServiceTestSuiteCompilationErrorMessages	COMPILATION error at [110:9-135:9]: Multiple assertions found with ids : 'assert1'
+engine-fixture#e2df66c3b299	missing-check	TestServiceCompilationFromGrammar#testServiceTestSuiteCompilationErrorMessages	COMPILATION error at [123:9-141:9]: Parameter value type does not match with parameter type for parameter: 'param' - Multiplicity error: [1] doesn't subsume [2]
+engine-fixture#05ce123a6dbf	missing-check	TestServiceCompilationFromGrammar#testServiceWithMultiExecution	COMPILATION error at [35:5-39:5]: Execution parameter with key 'PROD' already existed
+engine-fixture#2db7fe68c8fd	missing-check	TestServiceCompilationFromGrammar#testServiceWithMultiExecution	COMPILATION error at [41:9-44:3]: Test does not match execution type
+engine-fixture#3674001cdde6	missing-check	TestServiceCompilationFromGrammar#testServiceWithMultiExecution	COMPILATION error at [50:30-42]: Can't find type 'Result'
+engine-fixture#381aba810ce6	missing-check	TestServiceCompilationFromGrammar#testServiceWithMultiExecution	COMPILATION error at [36:9-38:3]: Service multi execution test must not be empty
+engine-fixture#6bbc301e70ce	missing-check	TestServiceCompilationFromGrammar#testServiceWithMultiExecution	COMPILATION error at [36:9-50:3]: Test(s) with key 'PROD', 'INT' do not have a corresponding execution
+engine-fixture#76e55e0e30ec	missing-check	TestServiceCompilationFromGrammar#testServiceWithMultiExecution	COMPILATION error at [29:14-32:3]: Service multi execution must not be empty
+engine-fixture#b9fbddd7a350	missing-check	TestServiceCompilationFromGrammar#testServiceWithMultiExecution	COMPILATION error at [26:14-30:3]: Service multi execution must not be empty
+engine-fixture#f49d10be0957	missing-check	TestServiceCompilationFromGrammar#testServiceWithMultiExecution	COMPILATION error at [47:5-50:5]: Service test with key 'QA' already existed
+engine-fixture#03b83f7cae76	missing-check	TestServiceCompilationFromGrammar#testServiceWithPostValidation	 at [20:1-45:1]: Error in 'test::Service': Post validation parameter count '0' does not match with service parameter count '1'
+engine-fixture#51f3a777e00a	missing-check	TestServiceCompilationFromGrammar#testServiceWithPostValidation	 at [20:1-43:1]: Error in 'test::Service': Post validation assertion function parameter type 'Integer[1]' does not match with service execution return type 'TabularDataSet[1]'
+engine-fixture#71505ee95817	missing-check	TestServiceCompilationFromGrammar#testServiceWithPostValidation	COMPILATION error at [20:1-45:1]: Multiple post validation assertions found with ids : 'testAssert'
+engine-fixture#c9a5df800875	missing-check	TestServiceCompilationFromGrammar#testServiceWithPostValidation	 at [20:1-43:1]: Error in 'test::Service': Post validation assertion function expects 1 parameter
+engine-fixture#07c66742bd3a	missing-check	TestServiceCompilationFromGrammar#testServiceWithSingleExecution	COMPILATION error at [32:9-34:3]: Test does not match execution type
+engine-fixture#75430f5cee06	missing-check	TestServiceCompilationFromGrammar#testServiceWithSingleExecution	COMPILATION error at [36:16-32]: Can't find connection 'test::connection2'
+engine-fixture#8927cba0338b	missing-check	TestServiceCompilationFromGrammar#testServiceWithSingleExecution	COMPILATION error at [37:20-32]: Can't find type 'Result'
+engine-fixture#97b30e8ad815	missing-check	TestServiceCompilationFromGrammar#testServiceWithSingleExecution	COMPILATION error at [30:57-73]: Can't find connection 'test::connection2'
+engine-fixture#e930898ccd40	missing-check	TestServiceCompilationFromGrammar#testServiceWithSingleExecution	COMPILATION error at [40:22-33]: Can't find class 'test::class2'

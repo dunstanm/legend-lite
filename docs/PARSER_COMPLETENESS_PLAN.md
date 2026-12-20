@@ -96,7 +96,7 @@ these: the grammar sometimes exists, but the MODEL never does.
 |---|---|---|
 | ~29 | **Measure** | `MeasureDefinition` model element + unit types visible to the resolver + arms in the compiler switches |
 | 77 elems | **Data** | `DataElementDefinition` model element, replacing the opaque crutch |
-| — | **Json column type** | engine's wire has a distinct `Json` (walker:492); our `RelationalDataType` has only `SemiStructured`, and JSON columns land there. Needs a sealed variant plus arms in all five switches (`Ddl:338`, `PlanText:792`, `StoreCompiler:198`, `RelationalKinds:44`, `TestDataGenerator:1299`) — each a semantic decision, none currently test-covered. Found by R3. |
+| — | **Json column type** | **Done 2026-12-19 (PR #385):** `RelationalDataType.Json`, its own sealed variant with an arm beside every `SemiStructured` one; a JSON column is read as a SEMISTRUCTURED one everywhere but where a rule asks what was declared (legend-engine's array lambdas refuse a JSON column). Until then: engine's wire has a distinct `Json` (walker:492), and our `RelationalDataType` had only `SemiStructured`, where JSON columns landed. |
 
 ### 3.2 Connection model is relational-shaped
 
@@ -239,8 +239,9 @@ consequence):
 
 * `Numeric` had no `FromProtocol` case at all: a NUMERIC column crashed.
 * `Json` had none either. Engine's wire has a distinct `Json` type
-  (walker:492); our MODEL does not, and the legacy parser collapsed it into
-  `SemiStructured`. Carried over unchanged and recorded — see §3.1.
+  (walker:492); our MODEL did not, and the legacy parser collapsed it into
+  `SemiStructured`. Carried over unchanged and recorded — see §3.1, where it
+  is done since 2026-12-19 (`RelationalDataType.Json`).
 * The protocol parser minted an `"Array"` wire kind. Engine has none: the
   ARRAY keyword walks to `Other` (walker:465). A byte-parity defect that no
   corpus file exercises, so gate 8 never saw it.

@@ -94,6 +94,31 @@ class OwnCorpusConformanceTest {
             // no such mapping-element parser, by design on our side
             return "LITE-DESIGN-inline-association";
         }
+        if (text.contains("###Lakehouse") || text.contains("###DataProduct")) {
+            // the desk's data products, 2026-10-29 (REVIEWED): Legend's
+            // ###Lakehouse Ingest, whose grammar is closed, read by lite's
+            // own (OWN_CORPUS_DECISIONS §16) -- a section the engine's
+            // public grammar has no parser for; since 2026-11-15 (REVIEWED)
+            // also Legend's ###DataProduct, lite's grammar for Studio's
+            // dataProduct (data-product-shape), which the pinned engine has none for
+            return "LITE-DESIGN-lakehouse";
+        }
+        if (msg.contains("Unknown database type 'Kafka'")) {
+            // lite's own Kafka connection, outside a ###Lakehouse text
+            // (2026-12-10 on claude/deephaven-3-browser; on main
+            // 2026-12-18) -- declared with the ingests that read topics
+            // (OWN_CORPUS_DECISIONS §16), a connection type the engine's
+            // DatabaseType enum lacks
+            return "LITE-DESIGN-lakehouse";
+        }
+        if (msg.contains("Unknown database type 'Deephaven'")) {
+            // a Deephaven server as a database of lite's (2026-10-22 on
+            // claude/deephaven-3-browser; on main 2026-12-18, phase 2 of
+            // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit;
+            // OWN_CORPUS_DECISIONS §15) -- a connection type the engine's
+            // DatabaseType enum lacks, as SQLite's
+            return "LITE-DESIGN-deephaven-backend";
+        }
         if (msg.contains("Unknown database type 'SQLite'")) {
             // the SQLite execution backend (BACKEND_PORTABILITY) — a lite
             // connection type the engine's DatabaseType enum lacks
@@ -123,6 +148,16 @@ class OwnCorpusConformanceTest {
         }
         if (text.matches("(?s).*query:\\s*[\\w$]+(::[\\w$]+)+\\s*;.*")) {
             return "LITE-DESIGN-mapping-as-function";
+        }
+        // a user-declared primitive (`Primitive w::ExtInt extends Integer`):
+        // legend-pure's M3 grammar, which lite's model grammar keeps --
+        // legend-engine's core_relational Pure, which legend-pure compiles,
+        // maps a column to one
+        // (Interaction_ExtendedPrimitives.id, relationalSetUp.pure:885) --
+        // and legend-engine's model grammar lacks (2026-12-17, REVIEWED,
+        // PR #333, the normalizer on demand's step 2 fidelity)
+        if (text.matches("(?s)(.*\\n)?\\s*Primitive\\s+[\\w:]+\\s+extends\\s.*")) {
+            return "PURE-DIALECT-primitive";
         }
         // legend-pure m2 diagram spelling (geometry attrs) — pure-dialect,
         // not engine grammar (DiagramAntlrParser.g4 widthFirst/heightFirst)
@@ -306,6 +341,42 @@ class OwnCorpusConformanceTest {
                 // 0 -> 1 (IQ island, 2026-10-14, REVIEWED): the model whose
                 // function is an #IQ{...}# island (IqIslandRoundTripTest)
                 Map.entry("LITE-DESIGN-iq-island", 1),
+                // 0 -> 1 (2026-12-18, the lakehouse's connections: PureV1ApiTest's
+                // Kafka connection, lite's own), 1 -> 2 (2026-12-18, PR #339's
+                // audit: the model of planner/SourceConnectionsInARuntimeTest, a
+                // runtime that binds a Kafka connection beside a database), then
+                // 2 -> 8 (2026-12-18, phase 1
+                // of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, the lakehouse;
+                // each REVIEWED on claude/deephaven-3-browser, 2026-10-29 to
+                // 2026-12-10, where the count was 9 with the Deephaven
+                // targets' two models, which stay there): LakehouseIngestTest's
+                // two models, Legend's ###Lakehouse form and the desk's shapes;
+                // DeploymentPlannerTest's two, the in-tab deployment's and the
+                // data product's; IngestTopicsTest's and DuckDbIngestPlansTest's
+                // stores (OWN_CORPUS_DECISIONS §16)
+                // 8 -> 10 (2026-12-18, phase 4 of
+                // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit,
+                // PR #356: a deployment's plan for a Deephaven server):
+                // DeploymentPlannerTest's Deephaven server models, back with
+                // the planner's server half (REVIEWED on
+                // claude/deephaven-3-browser 2026-11-15), and the deephaven
+                // door's model in BoundaryRequestsAreClosedTest, new
+                // (OWN_CORPUS_DECISIONS §16)
+                Map.entry("LITE-DESIGN-lakehouse", 10),
+                // 0 -> 1 (2026-12-18, phase 2 of
+                // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit;
+                // REVIEWED on claude/deephaven-3-browser 2026-10-29):
+                // PureV1ApiTest's Deephaven connection, lite's own JSON read
+                // where the engine's routes refuse it
+                // (docs/ONE_CONNECTION_DESK_2026_10_28.md D1;
+                // OWN_CORPUS_DECISIONS §15)
+                // 1 -> 2 (2026-12-19, phase 5 of
+                // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit:
+                // KeptBaseTest's model, a grid's base planned on a Deephaven
+                // connection, lite's own; its host declared in
+                // OwnDialectCensusTest; the user's standing word of
+                // 2026-11-24, "parser bumps are always okay")
+                Map.entry("LITE-DESIGN-deephaven-backend", 2),
                 // 20 -> 21 (2026-09-13, REVIEWED, composition step 1): the
                 // routed-navigate witness is a function-form mapping by design
                 Map.entry("LITE-DESIGN-mapping-as-function", 21),
@@ -314,6 +385,12 @@ class OwnCorpusConformanceTest {
                 // TestDataRoutesTest.aNanosecondKeyFindsItsOwnRow, lite's grammar extension
                 Map.entry("LITE-DESIGN-timestamp-ns", 1),
                 Map.entry("PURE-DIALECT-diagram", 1),
+                // 0 -> 1 (2026-12-17, REVIEWED, PR #333, the normalizer on demand's step 2 fidelity; the user's
+                // standing word of 2026-11-24, "parser bumps are always okay"): MappingFidelityIntegrationTest's model
+                // of user-declared primitives, each property beside its base's over one column -- the case
+                // legend-engine's core_relational Pure maps (legend-pure compiles it), which only legend-pure's
+                // grammar and lite's can write
+                Map.entry("PURE-DIALECT-primitive", 1),
                 // 16 -> 17 (2026-10-26, REVIEWED, docs/SEMANTICS_REGISTER.md S112): UserFunctionIntegrationTest
                 // $RelationGeneric's columns-by-name library (test::mean<T,X,Z,V,O>, ColSpec<X⊆T>: DataCube's
                 // timeseries form), a function generic over relations

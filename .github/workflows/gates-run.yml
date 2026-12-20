@@ -138,7 +138,8 @@ jobs:
             {"key":"servers",            "cmd":"test", "noc":true,  "name":"the embedded server databases: PCT channels A and B on MariaDB, MySQL, ClickHouse, MongoDB and Trino, and their own tests"},
             {"key":"pct_more",           "cmd":"test", "noc":true,  "name":"PCT on SQLite, channel B at the legend-engine door on H2, Postgres and SQLite and twice, the LITE-PCT lane, the #TS replay on Postgres"},
             {"key":"corpora",            "cmd":"test",  "name":"the corpora and the oracles: door parity, the reference lane, the censuses, the warehouse corpus, legend-engine re-asked"},
-            {"key":"browser",            "cmd":"test",  "name":"the browser harnesses of DataCube, Query, Studio and the site, and the workflows linter"}
+            {"key":"browser",            "cmd":"test",  "name":"the browser harnesses of DataCube, Query, Studio and the site, and the workflows linter"},
+            {"key":"deephaven",          "cmd":"test",  "name":"Deephaven: the pinned server driven from a browser page, the stress corpus against the oracle"}
           ]')
           # each entry's targets: a lane's suite
           all=$(printf '%s' "$all" | jq -c '[.[] | .targets = "//gates:" + .key]')

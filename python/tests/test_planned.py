@@ -360,6 +360,17 @@ class WitnessTest(unittest.TestCase):
                 compiler.statement_params(statement)
             self.assertEqual(str(refused.exception), "'p' binds a payload its statement does not carry")
 
+    def test_a_statement_sent_as_its_request_is_refused_by_name(self):
+        # plan JSON v63 (docs/designs/2026-12-17-deephaven-statement-request.md): a Deephaven statement's text is its
+        # readable form, which only a session of that database sends, as its request; never sent as text from here
+        with self.assertRaises(compiler.PlanParamsRefused) as refused:
+            compiler.statement_params({"statement": '{"ops": []}', "slots": [], "request": {"bytes": "AA=="}})
+        self.assertEqual(
+            str(refused.exception),
+            "this plan's statement is sent as its request, by a session of its database (one that reads a binary"
+            " protocol): Python has no such session, and never sends the statement's text in its place",
+        )
+
 
 # A SNAPSHOT'S PULL (the user's ruling of 2026-11-12, "that is a real off platform problem"): a stream's request carries
 # the model, its runtime and the query, which the planner plans in the call; never the statement the plane runs

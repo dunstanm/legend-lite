@@ -305,7 +305,14 @@ interface Sql {
 // 61 since 2026-11-25 (B2b S7a): no raise record carries words as data; CONSTRAINT_UNEVALUABLE went
 // 62 since 2026-12-10 (the heavy-failures program's C3): the typed SQL tree's listElements source (a list literal's
 // elements with their places); this runner reads a plan's statements, not its tree
-const PLAN_VERSION = 62;
+// 63 since 2026-12-18 (docs/designs/2026-12-17-deephaven-statement-request.md): a statement may carry its `request`,
+// the statement as a database that reads a binary protocol is sent it (Deephaven's); this runner reads none -- it runs
+// a plan of its session's own database type alone, any other refused by name (checkTarget), and no session of such a
+// database is a PlanSession
+// 64 since 2026-12-19 (docs/designs/2026-12-18-deephaven-landing-phase-5.md, its first unit): a statement's request may
+// carry `reads`, each place where a session writes the number it holds a table under that an earlier step made (a
+// kept relation let), and the typed SQL tree's held source reads such a table; this runner reads neither, as 63's
+const PLAN_VERSION = 64;
 // the version a test's stand-in plan is written at (the doors' witnesses, engine-client/test/run-frame.test.ts); the
 // declaration above stays one line, as PlanVersionsAgreeTest reads it
 export { PLAN_VERSION };
@@ -335,7 +342,10 @@ type LoadStep =
   | { readonly _type: 'file'; readonly ref: DataRef }
   | BoundStep
   | StreamStep
+  | AttachStep
   | { readonly _type: string };
+/** A value the host holds, attached by name as a relation (PlanJson's `attach`): never its bytes. */
+interface AttachStep { readonly _type: 'attach'; readonly held: string; readonly as: string; readonly reach: 'DATABASE' | 'CONNECTION' }
 /** A remote plane's answer streamed into a table (PlanJson's `stream`): the plane by name, never a row. */
 interface StreamStep {
   readonly _type: 'stream'; readonly plane: string; readonly sql: string; readonly schema: string | null;
@@ -510,6 +520,17 @@ export interface HostStreams {
   };
 }
 
+/**
+ * THE VALUES A HOST HOLDS, BY NAME (an ingest's plans, the desk roadmap's C0, the user's go of 2026-11-14): what a
+ * plan's attach step names -- a batch of rows the host's source handed it -- put into the relation the plan names by the
+ * database's own Arrow import, read once by the plan's statements after it (DATABASE reach), which drop it. Main's one
+ * entry for a host's value (Python's frames take the same step, LoadPlanner.frameLoad); a name the host does not hold is
+ * refused by name.
+ */
+export interface HostValues {
+  attach(held: string, as: string): Promise<void>;
+}
+
 /** A remote plane: its answer to a statement as Arrow IPC streams, one per chunk, and the receipt its done step issues
  *  (its count of the answer's rows) before the first chunk (warehouse.ts arrowChunks). */
 export interface HostPlane {
@@ -579,7 +600,7 @@ async function stream(load: Load, step: StreamStep, streams: HostStreams | undef
  *  that undo the delivery run whatever its outcome; a remote plane's answer streamed through `streams` in one
  *  transaction (`stream`). */
 async function deliver(load: Load, session: Pick<PlanSession, 'run'>, files?: HostFiles,
-  secrets?: HostSecrets, streams?: HostStreams, landed: Landed[] = []): Promise<KeptSetting[]> {
+  secrets?: HostSecrets, streams?: HostStreams, landed: Landed[] = [], values?: HostValues): Promise<KeptSetting[]> {
   const settings: KeptSetting[] = [];
   for (const step of load.steps) {
     if (step._type === 'statement') {
@@ -634,8 +655,11 @@ async function deliver(load: Load, session: Pick<PlanSession, 'run'>, files?: Ho
     } else if (step._type === 'stream') {
       landed.push(await stream(load, step as StreamStep, streams));
     } else if (step._type === 'attach') {
-      // a value the host holds attached by name (a Python frame): Python's host alone attaches one
-      throw new PlanRefusal(`the load ${load.identity} attaches the host's value '${(step as unknown as { readonly held: string }).held}', and this host attaches none`);
+      // a value the host holds attached by name: an ingest's batch (the tab's), read once by the load's own statements
+      const attach = step as AttachStep;
+      if (values === undefined) throw new PlanRefusal(`the load ${load.identity} attaches the host's value '${attach.held}', and this host attaches none`);
+      if (attach.reach !== 'DATABASE') throw new PlanRefusal(`the load ${load.identity} keeps '${attach.held}' attached on every connection (${attach.reach}), and this host attaches a value for its load alone`);
+      await values.attach(attach.held, attach.as);
     } else {
       throw new PlanRefusal(`a load's step is a statement, a statements blob, a file, a bound statement or a stream, not a ${step._type}`);
     }
@@ -656,7 +680,7 @@ async function deliver(load: Load, session: Pick<PlanSession, 'run'>, files?: Ho
  * whole, a file put in one transaction, a stream rolled back).
  */
 export async function runLoad(plan: PlanText, run: (sql: PlannedSql, params: readonly PlanValue[]) => Promise<unknown>,
-  host: { readonly files?: HostFiles; readonly secrets?: HostSecrets; readonly streams?: HostStreams } = {}):
+  host: { readonly files?: HostFiles; readonly secrets?: HostSecrets; readonly streams?: HostStreams; readonly values?: HostValues } = {}):
   Promise<{ readonly settings: readonly KeptSetting[]; readonly landed: readonly Landed[] }> {
   return inRun('a load', async () => {
     const root = read(plan).root as (Load & { readonly _type: string }) | undefined;
@@ -666,7 +690,7 @@ export async function runLoad(plan: PlanText, run: (sql: PlannedSql, params: rea
     if (root.cadence !== 'ONCE' && root.cadence !== 'HOST_SESSION') throw new PlanRefusal(`a load's plan is ONCE or HOST_SESSION, not ${root.cadence}`);
     const landed: Landed[] = [];
     const settings = await deliver(root, { run: (sql, params) => run(sql, params).then(() => []) }, host.files, host.secrets,
-      host.streams, landed);
+      host.streams, landed, host.values);
     return { settings, landed };
   });
 }

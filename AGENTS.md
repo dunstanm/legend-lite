@@ -289,9 +289,9 @@ with the user's words: [the ruling](docs/decisions/dev-loop-and-landing-2026-12-
   no gating job. **A PR never adds a known red** (the user, 2026-12-10), and nothing PRs run is ever one: it is fixed or
   reverted.
 - **The nightly** runs twice a day, everything afresh, and fills the cache; PRs never read it. Linux x86-64 runs every
-  lane (`//gates:lanes`); macOS, Windows and Linux arm64 run `//gates:lanes_every_platform` (all but the heavy and
-  browser lanes, for now: the user, 2026-12-11). A flaky test gets one retry everywhere, and every flaky test is
-  reported.
+  lane (`//gates:lanes`); macOS, Windows and Linux arm64 run `//gates:lanes_every_platform` (all but the heavy,
+  browser and Deephaven lanes, for now: the user, 2026-12-11; the Deephaven lane's by phase 2's design, 2026-12-18).
+  A flaky test gets one retry everywhere, and every flaky test is reported.
 - **What judges a change** is the tests' answers and the product's SQL size pins, which only go down. SQL text staying
   the same is not a goal.
 
@@ -306,15 +306,22 @@ with the user's words: [the ruling](docs/decisions/dev-loop-and-landing-2026-12-
 4. **Never block on a run:** long runs go in the background; while Bazel builds, do what needs no Bazel.
 5. **An independent audit per PR, early and once.** Start it the moment the change's code is final, in parallel with
    CI and any measurement, never after them; from the fixed brief `tools/ci/AUDIT_BRIEF.md` (its seven fields, nothing
-   else), at an effort proportional to the change (the user, 2026-12-12): its tier's (medium for Markdown, high for
-   other code, xhigh for `core/`, the build, CI, the guards and the rules) is the most it needs, and a small change
-   takes less (a rule's wording or a few lines: a quick audit, low); the auditor says so if it was too little. Fix
-   every finding in one pass. **An audit carries forward** across later commits that touch only
-   Markdown outside the rules (tier 0 by `tools/ci/tiers.py`: never `AGENTS.md`, `docs/decisions/`, `docs/designs/`,
-   `docs/register/` or a file `AGENTS.md` links) or are clean merges of `main` (the gate checks this); anything else
-   after it (code, a workflow, a build file, a merge that resolved a conflict) is re-audited, that diff alone. A third
-   round goes to the user. Its record line is posted on the PR. In full: [the merge flow, amended
-   2026-12-11](docs/decisions/merge-flow-2026-12-10.md).
+   else), **run on Opus, never on Fable** (the user, 2026-12-18), at an effort proportional to the change (the user,
+   2026-12-12): its tier's (medium for Markdown, high for other code, xhigh for `core/`, the build, CI, the guards and
+   the rules) is the most it needs, and a small change takes less (a rule's wording or a few lines: a quick audit,
+   low); the auditor says so if it was too little. Fix every finding in one pass. **An audit carries forward** across
+   later commits that touch only Markdown outside the rules (tier 0 by `tools/ci/tiers.py`: never `AGENTS.md`,
+   `docs/decisions/`, `docs/designs/`, `docs/register/` or a file `AGENTS.md` links) or are clean merges of `main`
+   (the gate checks this); anything else after it (code, a workflow, a build file, a merge that resolved a conflict)
+   is re-audited, that diff alone. **A PR stacked on other open PRs** is audited at once, on its own commits alone
+   (those neither `main` nor a PR below holds), small and tight; it lands only on `main`, once the PRs below it have
+   landed or closed and after a merge of `main` since, and is then audited once more, on its whole diff, sized to what
+   changed below it since its first audit (a quick one when nothing did; this audit is not counted as a round, its
+   re-audits are) (the user, 2026-12-19). **Before a third round, stop patching** (the user, 2026-12-18): a third round
+   usually means the fixes were patches and the real problem is still there. Step back, think about the architecture and
+   the design, find the root cause and fix that; the third round reads that fix, and it does not wait for the user. An
+   audit's record line is posted on the PR. In full: [the merge flow, amended 2026-12-11, 2026-12-18 and
+   2026-12-19](docs/decisions/merge-flow-2026-12-10.md).
 6. **Bring to the user,** unmerged, every test whose answer moves (what a program or query is expected to answer
    changes, or a test is deleted or skipped; not a red test turning green, a pin going down or a revert PR) and every
    new difference from legend-engine, with its register row.
@@ -340,17 +347,18 @@ text: [pushing to main](docs/decisions/pushing-to-main.md).
 - **An agent merges its own PR when:** `gates green` holds through the merge queue; an independent audit at the PR's
   tier passed for the head commit, or for an earlier one with only Markdown commits outside the rules or clean merges of
   `main` after it (its record line on the PR); its design is signed off, or the auditor confirmed it needs none; and no
-  escalation is open. Someone else's PR needs the same and the user's approving review of its head; agents never approve
-  a PR. A landing of more than one change always goes through a PR; its CI is Linux, and the nightly checks the other
-  platforms.
-- **Until the user's switches** (the merge flow's section 6: a checks ruleset nobody bypasses, today's ruleset kept
-  for the approval), every merge bypasses the ruleset: the merging agent checks the conditions by hand, reading the
-  first as `gates green` on the PR's head (it reports on every PR: in about a minute for one that only adds or edits
-  Markdown no test reads), and the second by the `independent audit` status. With no queue yet, PRs each green alone
-  can still turn `main` red together.
+  escalation is open. A stacked PR also needs every PR below it landed or closed, `main` merged since, and then a
+  passing audit of its whole diff (step 5): the `independent audit` status does not show which audit passed. Someone
+  else's PR needs the same and the user's approving review of its head; agents never approve a PR. A landing of more
+  than one change always goes through a PR; its CI is Linux, and the nightly checks the other platforms.
+- **Until the user's switches** (the merge flow's section 6: a checks ruleset nobody bypasses, today's ruleset kept for
+  the approval), every merge bypasses the ruleset: the merging agent checks the conditions by hand, reading the first as
+  `gates green` on the PR's head (it reports on every PR: in about a minute for one that only adds or edits Markdown no
+  test reads), and the second by the `independent audit` status (and, for a stacked PR, by its whole diff's audit:
+  above). With no queue yet, PRs each green alone can still turn `main` red together.
 - **Escalate to the user, unmerged:** a test's answer moving (step 6); a new difference from upstream; a pin of
   `OneEqualityLedgerTest` or `OneSeamLedgerTest` rising; a test joining a known-red suite; drift from the design; a
-  must-fix the author disputes; a third audit round; anything irreversible or costly.
+  must-fix the author disputes; anything irreversible or costly. (A third audit round is no longer one: step 5.)
 - **Red on `main`:** whoever's merge or direct push turned it red rolls forward when the fix is simple (a fix PR
   through the same gates, within the hour); otherwise reverts at once, by a revert PR (the exact `git revert` of that
   commit, needing no audit). Tell the user either way.

@@ -171,6 +171,10 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     /** A mapping whose expansion failed: the failure, raised again at every use (a gap of lite's, refused when a
      *  query needs the mapping; or, from a strict build's ledger, the model's error). */
     private final Map<String, RuntimeException> failedExpansions = new HashMap<>();
+    /** Every legacy mapping's expansion, run or waiting, in element order: what the compile route reads the
+     *  functions it types from ({@code MappingExpansion#check}). */
+    private final java.util.LinkedHashMap<String, com.legend.model.MappingExpansion> records =
+            new java.util.LinkedHashMap<>();
     /** The mappings expanded in this index, in the order they were (the guard's count: a route that reads no
      *  mapping expands none). */
     private final java.util.LinkedHashSet<String> expandedMappings = new java.util.LinkedHashSet<>();
@@ -178,6 +182,14 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     /** {@code ###Data} elements — the bodies test suites reference by name. */
     private final ArrayList<com.legend.model.DataDefinition> dataElements = new ArrayList<>();
     private final ArrayList<com.legend.model.DataSpaceDefinition> dataSpaces = new ArrayList<>();
+    /** {@code ###Lakehouse} ingests (LITE-DESIGN-lakehouse); each one's database is indexed with the databases. */
+    private final ArrayList<com.legend.model.IngestDefinition> ingests = new ArrayList<>();
+    /** {@code ###Lakehouse} deployments (docs/DEPLOYMENT_DESIGN_2026_11_14.md §8). */
+    private final ArrayList<com.legend.model.DeploymentDefinition> deployments = new ArrayList<>();
+    /** {@code ###DataProduct} data products (docs/DEPLOYMENT_DESIGN_2026_11_14.md §7). */
+    private final ArrayList<com.legend.model.DataProductDefinition> dataProducts = new ArrayList<>();
+    /** An ingest whose database could not be made, and why: thrown by the integrity pass (poison-not-drop). */
+    private final java.util.LinkedHashMap<String, String> ingestErrors = new java.util.LinkedHashMap<>();
     private final ArrayList<RuntimeDefinition>     runtimes      = new ArrayList<>();
     private final ArrayList<ConnectionDefinition>  connections   = new ArrayList<>();
     /** Named model-store connections (Json/Xml/ModelChain) — indexed so a
@@ -366,6 +378,23 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
             }
         }
 
+        // Phase 2b: each ingest's database, made from its datasets once the stores they read are indexed above (a
+        // dataset made by a read of another store's table takes that table's columns). An ingest that cannot make
+        // one is recorded and registers no database; the integrity pass throws its reason.
+        for (PackageableElement el : fresh) {
+            if (el instanceof com.legend.model.IngestDefinition ing) {
+                int id = intern(ing.qualifiedName());
+                putAtId(ingests, id, ing);
+                try {
+                    ingestDatabase(ing.database((db, schema, table) -> findTablePart(db, schema, table,
+                            new java.util.HashSet<>())));
+                } catch (IllegalArgumentException e) {
+                    internElement(ing.qualifiedName());
+                    ingestErrors.put(ing.qualifiedName(), e.getMessage());
+                }
+            }
+        }
+
         // Phase 3a: top-level definitions that may reference phase-2
         // elements. Lifted behavior functions (Phase E output) need no
         // special pass: they are ordinary FunctionDefinition elements,
@@ -381,6 +410,10 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
                         putAtId(dataElements, intern(dd.qualifiedName()), dd);
                 case com.legend.model.DataSpaceDefinition ds ->
                         putAtId(dataSpaces, intern(ds.qualifiedName()), ds);
+                case com.legend.model.DeploymentDefinition dp ->
+                        putAtId(deployments, intern(dp.qualifiedName()), dp);
+                case com.legend.model.DataProductDefinition dp ->
+                        putAtId(dataProducts, intern(dp.qualifiedName()), dp);
                 case ConnectionDefinition cd -> putAtId(connections, intern(cd.qualifiedName()), cd);
                 case com.legend.model.ModelConnectionDefinition mc ->
                         modelConnections.put(mc.qualifiedName(), mc);
@@ -419,6 +452,9 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
             case ServiceDefinition sd -> idGet(services, id) == sd;
             case com.legend.model.DataDefinition dd -> idGet(dataElements, id) == dd;
             case com.legend.model.DataSpaceDefinition ds -> idGet(dataSpaces, id) == ds;
+            case com.legend.model.IngestDefinition ing -> idGet(ingests, id) == ing;
+            case com.legend.model.DeploymentDefinition dp -> idGet(deployments, id) == dp;
+            case com.legend.model.DataProductDefinition dp -> idGet(dataProducts, id) == dp;
             case ConnectionDefinition cd -> idGet(connections, id) == cd;
             case RuntimeDefinition rd -> idGet(runtimes, id) == rd;
             case Function fn -> {
@@ -572,8 +608,10 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         legacySetsById = null;
         // R2: within one MappingDefinition a class maps EITHER once, or
         // through multiple set-ID'd ClassMappings of which exactly ONE
-        // carries the root marker (* picks the .all() set). Anything else —
-        // duplicate set IDs, zero roots, two roots — is the R2 error.
+        // carries the root marker (* picks the .all() set). Duplicate set IDs
+        // and two roots are refused here; no root at all is refused when the
+        // mapping's record is checked (MappingValidation.run, over the sets
+        // as written).
         java.util.Map<String, java.util.List<ClassMapping>> byClass = new java.util.LinkedHashMap<>();
         for (ClassMapping cm : md.classMappings()) {
             byClass.computeIfAbsent(cm.className(), k -> new java.util.ArrayList<>()).add(cm);
@@ -592,23 +630,16 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
             boolean idsDistinct = e.getValue().stream()
                     .allMatch(cm -> cm instanceof ClassMapping.Union && cm.setId() == null
                             || setIds.add(com.legend.model.SetId.of(cm)));
-            if (roots != 1 || !idsDistinct) {
-                // ZERO roots with distinct set IDs is the UNION shape: the
-                // root lives in an Operation class mapping (a roadmap
-                // family the parser skips). The model must still LOAD —
-                // other classes in it are queryable; fetching THIS class
-                // stays loud at resolution (multi-set wall). Duplicate set
-                // IDs / two roots remain build errors.
-                if (roots == 0 && idsDistinct) {
-                    continue;
-                }
-                throw new com.legend.error.ModelException(
-                              com.legend.error.LegendCompileException.Phase.NORMALIZE,
-                        "MappingDefinition '" + md.qualifiedName() + "' contains multiple "
-                              + "ClassMappings for class '" + e.getKey() + "'. Each "
-                              + "MappingDefinition may map a given class at most once, "
-                              + "or through distinct set IDs with exactly one root "
-                              + "marker (*) naming the .all() set.");
+            // two roots, or two sets of one id: the index below cannot hold the mapping, so it is refused here, in
+            // every build, in upstream's sentence (setsRefusal). Several sets of distinct ids and NO root load
+            // here, and are the mapping's own error when its record is checked (MappingValidation.run: a module
+            // build walls that mapping alone)
+            if (roots > 1 || !idsDistinct) {
+                throw setsRefusal(md, "MappingDefinition '" + md.qualifiedName() + "' contains multiple "
+                        + "ClassMappings for class '" + e.getKey() + "'. Each "
+                        + "MappingDefinition may map a given class at most once, "
+                        + "or through distinct set IDs with exactly one root "
+                        + "marker (*) naming the .all() set.");
             }
         }
         // CROSS-CLASS effective-id collision (engine MappingValidator spans
@@ -622,14 +653,90 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
             String effective = com.legend.model.SetId.of(cm);
             String prev = idOwner.putIfAbsent(effective, cm.className());
             if (prev != null && !prev.equals(cm.className())) {
-                throw new com.legend.error.ModelException(
-                        com.legend.error.LegendCompileException.Phase.NORMALIZE,
-                        "MappingDefinition '" + md.qualifiedName() + "': set id '"
-                                + effective + "' is used by class mappings of both '"
-                                + prev + "' and '" + cm.className()
-                                + "' — duplicated set ids are ambiguous");
+                throw setsRefusal(md, "MappingDefinition '" + md.qualifiedName() + "': set id '"
+                        + effective + "' is used by class mappings of both '"
+                        + prev + "' and '" + cm.className()
+                        + "' — duplicated set ids are ambiguous");
             }
         }
+    }
+
+    /**
+     * Why a mapping this index cannot hold is refused: legend-engine's own sentence for it. The index holds a
+     * working list of a mapping's sets, which is not the list the mapping writes (the reader skips a merge
+     * Operation, another store's class mapping, a relational set that names no database), so what the index
+     * counts is never what the sentence says: upstream's two rules are asked of the sets AS WRITTEN, the root count
+     * ({@link #classMappingRoots}) and then the ids ({@link #idWrittenTwice}).
+     *
+     * <p>That is upstream's order of those two rules alone. A mapping broken in another way too may be refused by
+     * legend-engine for that first: it checks an enumeration mapping's source values before the ids, and this
+     * index is filled before the record's check runs.
+     *
+     * <p>Two roots or an id twice among the sets the index holds are the same among the sets as written wherever a
+     * kept set's star is its written set's, which the text parser guarantees. {@code own}, the index's sentence
+     * from before 2026-12-19, is what is left where neither rule answers: a stored JSON whose AggregationAware set
+     * and its main mapping carry different stars.
+     */
+    private static com.legend.error.ModelException setsRefusal(LegacyMappingDefinition md, String own) {
+        com.legend.error.ModelException roots = classMappingRoots(md);
+        if (roots != null) {
+            return roots;
+        }
+        String id = idWrittenTwice(md);
+        return id != null ? duplicateClassMappingIds(id, md.qualifiedName())
+                : new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.NORMALIZE, own);
+    }
+
+    /**
+     * LEGEND-ENGINE'S RULE of a class's roots, the one implementation of it: a class the mapping maps by several
+     * sets has exactly one root among them ({@code MappingCompilerExtension}, when it first builds the mapping;
+     * legend-pure's {@code MappingValidator}, in nearly the same words). The refusal for the first class written
+     * that breaks it, or null (legend-engine walks the classes in no fixed order, so of two classes that break it
+     * it may name the other). Over the sets AS WRITTEN ({@link LegacyMappingDefinition#writtenSets}), the
+     * mapping's own and no included mapping's: a merge Operation's set is often the root, and the sets lite adds
+     * are not sets of the mapping.
+     */
+    public static com.legend.error.@com.legend.base.Nullable ModelException classMappingRoots(
+            LegacyMappingDefinition md) {
+        java.util.Map<String, int[]> setsAndRoots = new java.util.LinkedHashMap<>();
+        for (LegacyMappingDefinition.WrittenSet set : md.writtenSets()) {
+            int[] count = setsAndRoots.computeIfAbsent(set.className(), k -> new int[2]);
+            count[0]++;
+            if (set.root()) {
+                count[1]++;
+            }
+        }
+        for (java.util.Map.Entry<String, int[]> e : setsAndRoots.entrySet()) {
+            if (e.getValue()[0] > 1 && e.getValue()[1] != 1) {
+                return new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.NORMALIZE,
+                        com.legend.error.CompileKind.CLASS_MAPPING_ROOTS,
+                        java.util.List.of(e.getKey(), String.valueOf(e.getValue()[0]),
+                                String.valueOf(e.getValue()[1])),
+                        md.qualifiedName());
+            }
+        }
+        return null;
+    }
+
+    /** The first id two of the mapping's own sets are written with, or null (the part of legend-engine's
+     *  {@code collectAndValidateClassMappingIds} that needs no included mapping; the whole of it is
+     *  {@code MappingClosures.Closure.duplicateWrittenId}). */
+    private static @com.legend.base.Nullable String idWrittenTwice(LegacyMappingDefinition md) {
+        Set<String> ids = new HashSet<>();
+        for (LegacyMappingDefinition.WrittenSet set : md.writtenSets()) {
+            if (!ids.add(set.id())) {
+                return set.id();
+            }
+        }
+        return null;
+    }
+
+    /** Legend-engine's refusal of a class mapping id taken twice in a mapping's closure, naming the first such id
+     *  ({@code MappingValidator.validateMappingElementIds}): the one place the sentence is made, for upstream's
+     *  rule over the written sets and for the index's own over the sets it holds. */
+    public static com.legend.error.ModelException duplicateClassMappingIds(String id, String mapping) {
+        return new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                com.legend.error.CompileKind.DUPLICATE_CLASS_MAPPING_IDS, java.util.List.of(id, mapping), mapping);
     }
 
     /** A runtime and its anonymous inline connections. */
@@ -932,6 +1039,26 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         for (com.legend.model.MappingExpansion x : expansions) {
             waiting.putIfAbsent(x.mappingFqn(), x);
         }
+    }
+
+    /** Hand the index every legacy mapping's expansion, run or waiting (the E-to-F gate): the compile route's check
+     *  in place reads each mapping's code from it, expanding nothing. */
+    public void addRecords(List<com.legend.model.MappingExpansion> all) {
+        for (com.legend.model.MappingExpansion x : all) {
+            records.putIfAbsent(x.mappingFqn(), x);
+        }
+    }
+
+    /** Every legacy mapping's expansion, run or waiting, in element order. */
+    public java.util.Collection<com.legend.model.MappingExpansion> records() {
+        return Collections.unmodifiableCollection(records.values());
+    }
+
+    /** Whether {@code mappingFqn}'s functions are an expansion's: a legacy mapping's, written at the first lookup
+     *  that needs them. A clean-sheet mapping has no expansion: its functions are the user's own code, lifted into
+     *  the model where it is normalized. */
+    public boolean expandsOnDemand(String mappingFqn) {
+        return records.containsKey(mappingFqn);
     }
 
     /** Run every waiting expansion now, in element order (a listing of every mapping or function, the compile
@@ -1245,6 +1372,31 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         return Optional.empty();
     }
 
+    /** The table named by its bare parts ({@link TableIndex#find(String, String)}) reached from {@code dbFqn}
+     *  through the include closure, own first. */
+    private Optional<DatabaseDefinition.TableDefinition> findTablePart(String dbFqn,
+            @com.legend.base.Nullable String schema, String table, java.util.Set<String> seen) {
+        if (!seen.add(dbFqn)) {
+            return Optional.empty();
+        }
+        DatabaseDefinition db = findDatabase(dbFqn).orElse(null);
+        if (db == null) {
+            return Optional.empty();
+        }
+        TableIndex tables = tablesByDb.get(symbols.resolveId(dbFqn));
+        DatabaseDefinition.TableDefinition own = tables == null ? null : tables.find(schema, table);
+        if (own != null) {
+            return Optional.of(own);
+        }
+        for (String inc : db.includes()) {
+            Optional<DatabaseDefinition.TableDefinition> hit = findTablePart(inc, schema, table, seen);
+            if (hit.isPresent()) {
+                return hit;
+            }
+        }
+        return Optional.empty();
+    }
+
     /** The TABLE {@code name} declared in database {@code dbFqn} itself (its
      *  includes not consulted), by {@link TableIndex}'s spelling rules. */
     @Override
@@ -1513,6 +1665,37 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     /** All {@link ServiceDefinition}s in ingest order (the integrity pass's references). */
     public Stream<ServiceDefinition> services() {
         return inOrder(services);
+    }
+
+    /** O(1). Returns the {@code ###Lakehouse} ingest for {@code fqn}, if any (its database is
+     *  {@link #findDatabase}'s, under the same name). */
+    public Optional<com.legend.model.IngestDefinition> findIngest(String fqn) {
+        return Optional.ofNullable(idGet(ingests, symbols.resolveId(fqn)));
+    }
+
+    /** All ingests in ingest order. */
+    public Stream<com.legend.model.IngestDefinition> ingests() {
+        return inOrder(ingests);
+    }
+
+    /** O(1). Returns the {@code ###Lakehouse} deployment for {@code fqn}, if any. */
+    public Optional<com.legend.model.DeploymentDefinition> findDeployment(String fqn) {
+        return Optional.ofNullable(idGet(deployments, symbols.resolveId(fqn)));
+    }
+
+    /** O(1). Returns the {@code ###DataProduct} data product for {@code fqn}, if any. */
+    public Optional<com.legend.model.DataProductDefinition> findDataProduct(String fqn) {
+        return Optional.ofNullable(idGet(dataProducts, symbols.resolveId(fqn)));
+    }
+
+    /** All deployments in ingest order. */
+    public Stream<com.legend.model.DeploymentDefinition> deployments() {
+        return inOrder(deployments);
+    }
+
+    /** Each ingest whose database could not be made, and why. */
+    public java.util.Map<String, String> ingestErrors() {
+        return java.util.Collections.unmodifiableMap(ingestErrors);
     }
 
     /** All data spaces in ingest order (the integrity pass's references). */

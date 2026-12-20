@@ -91,6 +91,15 @@ final class MongoDbPipeline {
         };
     }
 
+    /** A table its session holds (a relation let made by a step of its own, {@code SqlSource.Held}), refused by name:
+     *  MongoDB keeps no made table current, and a relation let is spliced into its readers there
+     *  ({@code SqlDialect.keepsRelationLets}). */
+    private static DialectCapability held() {
+        return new DialectCapability("a table its session holds (a relation let made by a step of its own) reached"
+                + " MongoDb: its database keeps no made table current, and a relation let is spliced into its readers"
+                + " there");
+    }
+
     private static @com.legend.base.Nullable String baseOf(SqlSource src) {
         return switch (src) {
             case SqlSource.Table t -> collectionName(t);
@@ -100,6 +109,7 @@ final class MongoDbPipeline {
             case SqlSource.ListElements le -> null;
             case SqlSource.Dual d -> null;
             case SqlSource.Cte c -> throw new DialectCapability("a CTE reference reached MongoDb: no shape yet");
+            case SqlSource.Held h -> throw held();
             case SqlSource.RawSql r -> throw new DialectCapability("a raw statement as a relation reached MongoDb:"
                     + " a user's own pipeline as a source is not run yet");
             case SqlSource.GridReport g -> throw new DialectCapability("a raw grid's report reached MongoDb: a raw grid is"
@@ -396,6 +406,7 @@ final class MongoDbPipeline {
                 join(w, j, st);
             }
             case SqlSource.Cte c -> throw new DialectCapability("a CTE reference reached MongoDb: no shape yet");
+            case SqlSource.Held h -> throw held();
             case SqlSource.RawSql r -> throw new DialectCapability("a raw statement as a relation reached MongoDb:"
                     + " a user's own pipeline as a source is not run yet");
             case SqlSource.GridReport g -> throw new DialectCapability("a raw grid's report reached MongoDb: a raw grid is"

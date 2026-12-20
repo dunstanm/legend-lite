@@ -154,3 +154,70 @@ auditor, who may raise the tier, says as a must-fix that the effort was too litt
 The tier is unchanged: still the highest of the PR's paths, a floor (the amendment of 2026-12-10). The gate
 (`tools/ci/audit_gate.py`) checks that a record's tier is at least the paths' and that its effort is one it knows;
 it no longer holds the effort to the tier's.
+
+## Amended (2026-12-18): the auditor's model, and what a third round means
+
+**Signed off:** the user, 2026-12-18: "Audits make sure run as opus not fable, add that to agents.md and change third
+audit instead of wait for me to step back and think architecturally/design and find/fix root cause instead of patching
+third audit usually means we are just patching instead of finding real problem and fixing".
+
+**The auditor's model.** The author runs every audit on Opus, never on Fable, whatever model the session itself runs
+on. Nothing checks it (the record line names no model): it is on the author.
+
+**A third round.** Section 2's "a third audit round is needed" is struck from the escalations: a third round no longer
+waits for the user. When a PR's audit has run twice and a third round is needed, the author stops patching: it steps
+back, thinks about the architecture and the design, finds the root cause of what the rounds found, and fixes that.
+The third round reads that fix. What the root cause changes still goes to the user where section 2 says so (the work
+drifting from its design, a test's answer moving, a new difference from upstream).
+
+**Why.** In the user's words, a third round "usually means we are just patching instead of finding real problem and
+fixing". On 2026-12-18 the lakehouse (#341) took four rounds, the last two over records of the user's answers, and
+`ema` (#337) failed its second round on what the fix of its first round's finding left behind (lite's names yielding
+to a class as well as to a function, #352).
+
+## Amended (2026-12-19): a stacked PR is audited on its own commits, and on its whole diff before it lands
+
+**Signed off:** the user, 2026-12-19: "5 stacked yes", of the proposal to review stacked pull requests at the same
+time, each reviewer reading only its own commits; then, after four audits of this amendment's first form failed, "7
+okay keep the parallel reviews small and tight and not crazy effort level", of the form below as it was put to them:
+"keep the parallel reviews, and add one review of each stacked pull request's whole change just before it lands, sized
+to what changed below it (a quick one when nothing did). There's nothing to track, so nothing to get wrong." Its
+downside, as put: "one extra review per stacked pull request. That's six for phases 3 and 4, most of them quick."
+
+The proposal, as it was first put to them: "Today a pull request built on another unmerged one can't be reviewed until
+the one below merges. So phase 2's five units go through review one after another. With this change, each unit's review
+reads only its own commits, and all run at once." Its downsides, as put: "it changes the review rules. A reviewer may
+miss a problem that only shows when two units combine, and if a lower unit changes, the units above need their merge
+re-reviewed."
+
+**A stacked PR.** A PR whose branch holds commits of other open PRs (the PRs below it, one or several) is audited at
+once, on its own commits alone: those that neither `main` nor any PR below holds,
+`git rev-list --reverse <head> --not origin/main <the head of each open PR below>`, each read as the brief says a
+re-audit's are, at an effort proportional to them: small and tight. The commits of a PR below are that PR's audit's
+while that PR is open, never this one's. Its re-audits read the commits since the last one, as any PR's do. The tier is
+still the highest of the PR's paths (section 4), and the record line is the same.
+
+**Before it lands.** A stacked PR lands only on `main` (a PR based on a branch below is retargeted to `main` first),
+once every PR below it has landed or closed, and after a merge of `main` made since, so that its CI and its audits see
+the tree that lands. Then it is audited once more, on its whole diff against `main`, `git diff origin/main...<head>`,
+which is by then its own change alone, a closed PR's commits included: a first audit's read, at an effort sized to what
+changed below it since its first audit (a quick one, low, when nothing did; a closed PR's commits count whole). What
+changed below since is judged against the heads of the PRs below that the first audit's `{change}` command named, which
+the author's note under its report on the PR states; they only size the audit, and the landing stands on the audit, not
+on that record. The audit before landing is not counted as a round under the rule of 2026-12-18 (before a third round,
+stop patching); its own re-audits are.
+
+**At landing the gate holds none of this.** `tools/ci/audit_gate.py` judges the commits since the audited one, and once
+a PR below has landed its commits are `main`'s, so a clean merge of `main` that brings them carries the last audit. The
+audit of the whole diff before landing is on the author and the merging agent, and the `independent audit` status does
+not show which audit passed.
+
+**Why.** On 2026-12-19 phase 2 of the Deephaven landing was five PRs
+(`docs/designs/2026-12-18-deephaven-landing-phase-2.md`), four of them built on another's unmerged branch: units 2 and 3
+on unit 1, unit 4 on units 2 and 3, unit 5 on unit 4. Audited one after another, each waiting for the one below to land,
+the phase would take five audit cycles end to end; read at once, each on its own commits, one or two. Each PR's CI runs
+every lane over the tree it holds, and over the tree that lands once it merges `main` after the PRs below it land. The
+first form of this amendment kept, for each stacked PR, the head of each PR below that its first audit read beside, and
+asked for the whole diff only when one of them changed; its four audits failed on that bookkeeping (a fix or a merge
+below that the record missed could land unread). The whole diff before landing reads all of it, at the cost of a quick
+audit when nothing changed.
