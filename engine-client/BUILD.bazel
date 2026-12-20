@@ -562,9 +562,7 @@ node_test(
 # answer's rows read back, and the text engines' refusal of a plan that carries a request -- no server here
 node_test(
     name = "deephaven_session_test",
-    # medium (2026-12-20): its cases take 2 s, but the file reads 23 s on CI's linux machines and 55 to 59 s on linux-arm,
-    # Windows and macOS, where a first attempt ran past small's 60 s (the night of 2026-12-20, FLAKY on two platforms)
-    size = "medium",
+    size = "small",
     data = [
         # the server's stand-in and the planned read, the engine's test's too (2026-12-18, phase 3's unit 1)
         "test/deephaven-stand-in.ts",
@@ -576,6 +574,13 @@ node_test(
     ],
     entry_point = "test/deephaven-session.test.ts",
     env = {"DOGET_ANSWER": "$(rlocationpath test/deephaven/doget-answer.hex)"},
+    # the planner's WebAssembly run by V8's baseline compiler alone (2026-12-20): since #379 the file plans three more
+    # queries with the planner (five in all), and the process then waited, before it exited, on V8's optimizing compiles
+    # of the planner's hot functions: 2 s of cases in a file of 20 to 41 s on CI's linux machines and 45 to 59 s on
+    # linux-arm, Windows and macOS, past small's 60 s on two of them (the night of 2026-12-20). Measured here: 23.9 s as
+    # it was, 21.7 s with node:test's forced exit (the wait is the process's, after its last test), 18.2 s with V8's
+    # tiering eager, 3.6 s with Liftoff alone (PR #401's audit, S1)
+    node_options = ["--liftoff-only"],
     wasm = True,
 )
 

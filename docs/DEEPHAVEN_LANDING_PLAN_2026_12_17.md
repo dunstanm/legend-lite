@@ -369,9 +369,11 @@ The user's rulings of 2026-12-19 and 2026-12-20:
 - The market enrichment: "Yes on 381".
 - Dropping DuckDB shared subtrees: "Yes".
 - The grid timing budgets: "Yes keep 12ms/50ms".
+- The board's limit on CI, 75 ms, where 50 ms stays its target and a reading past it says so in the test's log (#401,
+  2026-12-20): "for board, does 75ms do the trick? If not 100ms is okay".
 - Keeping Deephaven's deprecated setViewport once per table (Deephaven 43.3 has the same race): "Ok".
 
-Paused: #362 (reducer arguments) and #351 (the benchmark harness).
+In flight: #362 (reducer arguments). Landed: #351 (the benchmark harness), 2026-12-20, `main` d0671f4395.
 
 Still open: phase 6, which takes up querying data products (`docs/designs/2026-12-18-querying-data-products.md`, the
 user, 2026-12-20: "#i, #p, matview, all the lakehouse bits we have not implemented"), materialized views and
