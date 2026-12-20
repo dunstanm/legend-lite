@@ -4,6 +4,7 @@
 package com.legend.normalizer;
 
 import com.legend.compiler.ModelBuilder;
+import com.legend.error.CompileKind;
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
 import com.legend.error.NotImplementedException;
@@ -119,8 +120,21 @@ final class LiftedViews {
                 // a shape lite cannot write yet: the view keeps its function, its signature alone, which carries the
                 // gap to whatever needs the view's rows
                 walls.put(view, gap);
-                functions.put(view, function(owner, view, signature, List.of(), String.valueOf(gap.getMessage())));
+                functions.put(view, function(owner, view, signature, List.of(),
+                        new NotImplementedException("the view '" + view.name() + "' of " + owner.ownerDb()
+                                + " is not supported: " + gap.getMessage())));
                 throw gap;
+            } catch (ModelException e) {
+                if (!CompileKind.raisedAtRun(e)) {
+                    throw e;
+                }
+                // the model's error, which legend-engine raises only when a query runs (a filter reading a table the
+                // view does not join): kept as a gap is, so it fails no build; lite's edition refuses it at compile
+                // (SpecCompiler.checkEveryBody) and every edition at the first query that needs the view's rows
+                ModelException own = e.element() != null ? e : ModelException.attributed(e, owner.ownerDb());
+                walls.put(view, own);
+                functions.put(view, function(owner, view, signature, List.of(), own));
+                throw own;
             }
         } catch (NotImplementedException gap) {
             // the wall, for a gap met before the view had a signature too (then no function carries it)
@@ -129,7 +143,7 @@ final class LiftedViews {
         } catch (ModelException e) {
             // attributed to the view's database, as a database's other errors are (ModelIntegrity)
             ModelException own = e.element() != null ? e : ModelException.attributed(e, owner.ownerDb());
-            walls.put(view, own);
+            walls.putIfAbsent(view, own);
             throw own;
         } finally {
             expanding.remove(view);
@@ -138,12 +152,12 @@ final class LiftedViews {
 
     private static FunctionDefinition function(ModelBuilder.ViewLift owner, DatabaseDefinition.ViewDefinition view,
             com.legend.compiler.element.type.Type.RelationType signature, List<ValueSpecification> body,
-            @com.legend.base.Nullable String gap) {
+            @com.legend.base.Nullable RuntimeException wall) {
         FunctionDefinition.Synthesized from =
                 new FunctionDefinition.Synthesized(SynthHat.VIEW, owner.ownerDb(), view.name()).ofRelationalLanguage();
         return new FunctionDefinition(owner.fqn(), List.of(), List.of(), List.of(), spell(signature),
                 Multiplicity.Concrete.PURE_ONE, body, List.of(), List.of())
-                .withSynthesizedFrom(gap == null ? from : from.withGap(gap));
+                .withSynthesizedFrom(wall == null ? from : from.withWall(wall));
     }
 
     /** A relation type spelled as the declaration a user would write:
@@ -183,6 +197,10 @@ final class LiftedViews {
                 // kept by body(): the view's wall, which a mapping that reads the view meets in its expansion, and
                 // its function's gap, which a query that names the view meets
             } catch (ModelException e) {
+                if (CompileKind.raisedAtRun(e)) {
+                    // kept by body() as a gap is: the model's error raised at run fails no build
+                    continue;
+                }
                 if (wallSink == null) {
                     throw e;
                 }

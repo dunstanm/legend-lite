@@ -985,13 +985,17 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 
 - **What you see:** a database whose view has a column lite cannot read compiles, as it does in legend-engine: a
   column calling a function nothing declares, one whose arguments are of the wrong type, or one lite has no SQL for
-  yet (`array_size`, a lambda over an array, a join's `{target}`, a column or a filter reading a table the view
-  never joins, a filter reached through joins). A function that names the view compiles too. The first query that
+  yet (`array_size`, a lambda over an array, a join's `{target}`, a column reading a table the view never joins, a
+  filter reached through joins). A function that names the view compiles too. The first query that
   needs the view's rows is refused, and the refusal says why. A query that names the view says which view, where
   the reason is a shape lite cannot write ("the view 'V' of model::DB is not supported: ..."); a query through a
   mapping on the view names the class and the mapping ("class 'model::A' is not mapped in mapping 'model::M'
   (...)"); a column lite cannot type is refused in the typer's words.
 - **legend-engine** compiles the same database and goes on to plan the query.
+- **A view whose filter reads a table the view does not join** compiles in legend-engine, and every query on it
+  fails there ("T2 not found in unionBase, root, subselect"). Lite refuses that query too, on every route, in its own
+  words ("The view V reads the table 'T2' in its filter, which it does not join: its root table is 'T'"); lite's own
+  compile check (`model/check`) refuses the model when it is compiled.
 - **What is the same:** a view naming a table, a column, a join or a filter no database declares, or whose columns
   name no root table or more than one, is refused when the model compiles, as legend-engine refuses it, and by
   legend-engine's rule of a view's root table (two columns that each read another table are refused; one column

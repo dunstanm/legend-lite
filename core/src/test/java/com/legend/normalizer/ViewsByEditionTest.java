@@ -538,15 +538,44 @@ class ViewsByEditionTest {
 
     @Test
     @DisplayName("a filter lite cannot write is a gap, on the upstream editions as both upstream compilers compile "
-            + "it: one reached through joins, and one whose condition reads a table the view never joins")
+            + "it: one reached through joins")
     void aFilterLiteCannotWriteIsAGap() {
-        for (String clause : List.of("      ~filter [model::DB]@T_T2 | [model::DB]F2", "      ~filter F2")) {
-            String model = viewWith(clause);
-            compilesOnTheUpstreamEditions(model, clause);
-            NotImplementedException byName = assertThrows(NotImplementedException.class, () -> sql(model, THE_VIEW),
-                    clause);
-            assertTrue(byName.getMessage().startsWith("the view 'V' of model::DB is not supported: "),
-                    byName.getMessage());
+        String clause = "      ~filter [model::DB]@T_T2 | [model::DB]F2";
+        String model = viewWith(clause);
+        compilesOnTheUpstreamEditions(model, clause);
+        NotImplementedException byName = assertThrows(NotImplementedException.class, () -> sql(model, THE_VIEW),
+                clause);
+        assertTrue(byName.getMessage().startsWith("the view 'V' of model::DB is not supported: "),
+                byName.getMessage());
+    }
+
+    @Test
+    @DisplayName("a filter that reads a table the view does not join is the model's error, raised at run: both "
+            + "upstream compilers compile it and every query on it fails in legend-engine, so lite's edition refuses "
+            + "it at compile and every edition at the first query that reads the view (check what is asked)")
+    void aFilterReadingATableTheViewDoesNotJoinIsRaisedAtRun() {
+        String model = viewWith("      ~filter F2");
+        String sentence = CompileKind.VIEW_TABLE_NOT_JOINED.sentence(List.of("V", "T2", "T"));
+        assertEquals("The view V reads the table 'T2' in its filter, which it does not join: its root table is 'T'",
+                sentence);
+        compilesOnTheUpstreamEditions(model, "a filter reading T2");
+        List<String> lite = check(model, Edition.LITE);
+        assertEquals(1, lite.size(), lite.toString());
+        assertTrue(lite.get(0).contains(sentence), lite.toString());
+        // the query that reads the view, by its name and through the mapping, on every edition
+        ModelException byName = assertThrows(ModelException.class, () -> sql(model, THE_VIEW));
+        assertTrue(byName.getMessage().contains(sentence), byName.getMessage());
+        assertTrue(CompileKind.raisedAtRun(byName), byName.getMessage());
+        MappingResolutionException byClass =
+                assertThrows(MappingResolutionException.class, () -> sql(model, THE_CLASS));
+        assertTrue(byClass.getMessage().contains(sentence), byClass.getMessage());
+        // the same filter where a column joins the table it reads: the view joins T2, and the query reads it
+        String joined = sql(viewWith("      ~filter F2").replace("      x: T.NAME\n", "      x: @T_T2 | T2.LABEL\n"),
+                THE_VIEW);
+        assertTrue(joined.contains("LABEL"), joined);
+        for (Edition edition : Edition.values()) {
+            assertEquals(List.of(), check(viewWith("      ~filter F2").replace("      x: T.NAME\n",
+                    "      x: @T_T2 | T2.LABEL\n"), edition), edition.toString());
         }
     }
 

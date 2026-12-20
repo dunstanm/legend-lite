@@ -85,7 +85,7 @@ class LegacyCleanSheetConvergenceTest {
     private static com.legend.model.FunctionDefinition.@com.legend.base.Nullable Synthesized asPure(
             com.legend.model.FunctionDefinition.@com.legend.base.Nullable Synthesized s) {
         return s == null ? null : new com.legend.model.FunctionDefinition.Synthesized(s.hat(), s.ownerFqn(),
-                s.memberName(), s.forwardProperty(), false, s.gap());
+                s.memberName(), s.forwardProperty(), false, s.wall());
     }
 
     /** Binding-table-only convergence: the two surfaces yield identical binding

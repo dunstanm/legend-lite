@@ -471,7 +471,7 @@ public final class MappingNormalizer {
                                         declaredPrimaryKeyColumns(cm)));
                     } catch (NotImplementedException | ModelException e) {
                         // per-SET fault isolation, same line as per-class
-                        if (e instanceof ModelException) {
+                        if (e instanceof ModelException && !com.legend.error.CompileKind.raisedAtRun(e)) {
                             ledger.strictErrors.add(e);
                         }
                         ledger.poison(new PoisonKey.ForSet(cm.className(),
@@ -493,8 +493,12 @@ public final class MappingNormalizer {
                 // §6's line (step 6): a USER-model error the engine rejects
                 // at compile time is rejected by a STRICT build too (the
                 // driver throws the recorded error); only a MODULE build
-                // defers it, and a ROADMAP gap defers in both
-                if (e instanceof ModelException) {
+                // defers it, and a ROADMAP gap defers in both. The model's
+                // error legend-engine raises only when a query runs (a view
+                // the class reads, whose filter reads a table the view does
+                // not join) is no build's: the class is refused where a query
+                // reaches it, as for a gap (check what is asked, 2026-12-20)
+                if (e instanceof ModelException && !com.legend.error.CompileKind.raisedAtRun(e)) {
                     ledger.strictErrors.add(e);
                 }
                 // PER-CLASS fault isolation: one class mapping using a
@@ -567,8 +571,9 @@ public final class MappingNormalizer {
                 // (audit 17), a model error; a gap of lite's is no model
                 // error and fails no compile, as a class's gap fails none
                 // (the normalizer on demand, 2026-12-16: legend-engine
-                // compiles such a model)
-                if (e instanceof ModelException) {
+                // compiles such a model); and so is the model's error
+                // legend-engine raises only when a query runs
+                if (e instanceof ModelException && !com.legend.error.CompileKind.raisedAtRun(e)) {
                     ledger.strictErrors.add(e);
                 }
                 ledger.poison(new PoisonKey.ForAssociation(

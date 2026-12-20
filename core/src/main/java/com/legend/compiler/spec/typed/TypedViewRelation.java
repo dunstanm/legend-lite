@@ -63,19 +63,18 @@ public record TypedViewRelation(String view, TypedSpec body, ExprType info)
         return fd.synthesizedFrom().memberName();
     }
 
-    /** The refusal of whatever needs the rows of a view lite could not lift yet ({@code Synthesized#withGap}): the
-     *  view named as not supported, in the lift's words; null for a view that was lifted and for every other
-     *  function. ONE reader of the gap. */
-    public static com.legend.error.@com.legend.base.Nullable NotImplementedException gapOf(TypedFunction fn) {
+    /** The refusal of whatever needs the rows of a view lite did not lift ({@code Synthesized#withWall}): a gap of
+     *  lite's, the view named as not supported in the lift's words, or an error of the model raised at run; null for
+     *  a view that was lifted and for every other function. ONE reader of the wall. */
+    public static @com.legend.base.Nullable RuntimeException wallOf(TypedFunction fn) {
         if (!(fn.definition() instanceof FunctionDefinition fd)) {
             return null;
         }
         FunctionDefinition.Synthesized from = fd.synthesizedFrom();
-        if (from == null || from.hat() != SynthHat.VIEW || from.gap() == null) {
+        if (from == null || from.hat() != SynthHat.VIEW) {
             return null;
         }
-        return new com.legend.error.NotImplementedException("the view '" + from.memberName() + "' of "
-                + from.ownerFqn() + " is not supported: " + from.gap());
+        return from.wall();
     }
 
     /** THE one mint: the lifted view {@code fn}'s relation, its compiled

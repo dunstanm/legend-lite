@@ -64,10 +64,11 @@ final class StoreEscapees {
             return;
         }
         if (n instanceof com.legend.compiler.spec.typed.TypedUserCall uc
-                && com.legend.compiler.spec.typed.TypedViewRelation.gapOf(uc.callee()) != null) {
-            // a store view lite could not lift yet, which this query reads by name: its call stood (the inliner had
-            // no body to put in its place), and the view's gap is said here, at use
-            throw com.legend.compiler.spec.typed.TypedViewRelation.gapOf(uc.callee());
+                && com.legend.compiler.spec.typed.TypedViewRelation.wallOf(uc.callee())
+                        instanceof RuntimeException wall) {
+            // a store view lite did not lift, which this query reads by name: its call stood (the inliner had no body
+            // to put in its place), and the view's wall (a gap, or the model's error raised at run) is met here, at use
+            throw wall;
         }
         if (n instanceof com.legend.compiler.spec.typed.TypedUserCall uc) {
             throw new com.legend.error.NotImplementedException(

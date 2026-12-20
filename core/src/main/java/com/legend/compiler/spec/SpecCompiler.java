@@ -281,11 +281,11 @@ public final class SpecCompiler {
     /** {@code refused}: a relational set's function's refusals, added as the typer writes each; null for any other
      *  function. */
     private CompiledFunction checkBody(TypedFunction fn, @com.legend.base.Nullable List<TypedRefusal> refused) {
-        // a store view lite could not lift yet has no body to type: what needs it meets the view's gap
-        com.legend.error.NotImplementedException viewGap =
-                com.legend.compiler.spec.typed.TypedViewRelation.gapOf(fn);
-        if (viewGap != null) {
-            throw viewGap;
+        // a store view lite did not lift has no body to type: what needs it meets the view's wall (a gap of lite's,
+        // or the model's error raised at run)
+        RuntimeException viewWall = com.legend.compiler.spec.typed.TypedViewRelation.wallOf(fn);
+        if (viewWall != null) {
+            throw viewWall;
         }
         List<ValueSpecification> body = fn.body().orElseThrow(() -> new TypeInferenceException(
                 "cannot type-check '" + fn.qualifiedName() + "': it has no body (native or dependency)"));
@@ -547,17 +547,25 @@ public final class SpecCompiler {
         }
         // a store view's lifted function is typed here on lite's edition alone: neither upstream compiler looks inside
         // a view's column, so on their editions a column the typer refuses is refused where a query or a mapping
-        // reads the view (views follow the edition, the user, 2026-12-19). And on no edition for a view lite could not
-        // lift yet, whose function has no body: a gap of lite's is no error of the model, as a mapping's is none; nor
-        // for a view the structure rules above refused.
+        // reads the view (views follow the edition, the user, 2026-12-19). And on no edition for a view lite did not
+        // lift, whose function has no body: a gap of lite's is no error of the model, as a mapping's is none; nor
+        // for a view the structure rules above refused. A view's error of the model that legend-engine raises only
+        // when a query runs (its filter reading a table it does not join) is refused here on lite's edition alone,
+        // and on the others at the first query that reads the view (check what is asked, the user, 2026-12-20).
         // Named by the index's views, never by its functions, which would expand every mapping to list them
         java.util.Set<String> views = new java.util.HashSet<>();
         ctx.index().ifPresent(index -> index.databases().forEach(db ->
                 index.viewsOf(db.qualifiedName()).forEach(view -> {
                     String fqn = view.lift().fqn();
-                    if (!everyFunction || refusedViews.contains(fqn) || ctx.findFunction(fqn).stream().anyMatch(
-                            f -> com.legend.compiler.spec.typed.TypedViewRelation.gapOf(f) != null)) {
+                    RuntimeException wall = null;
+                    for (TypedFunction f : ctx.findFunction(fqn)) {
+                        wall = wall != null ? wall : com.legend.compiler.spec.typed.TypedViewRelation.wallOf(f);
+                    }
+                    if (!everyFunction || refusedViews.contains(fqn) || wall != null) {
                         views.add(fqn);
+                    }
+                    if (everyFunction && wall != null && com.legend.error.CompileKind.raisedAtRun(wall)) {
+                        mappingFailures.putIfAbsent(db.qualifiedName(), wall);
                     }
                 })));
         java.util.TreeSet<String> ordered = new java.util.TreeSet<>(fqns);

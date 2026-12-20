@@ -484,11 +484,12 @@ views: `view-rules.tsv` in the homework's folder):
   columns after the join, or no column at all): legend-engine compiles each, so lite's own edition now refuses
   three shapes it compiled, and legend-engine's edition compiles a `{target}` column lite refused. Two more rules
   of legend-pure's and one of legend-engine's are found and not held yet (the homework's section 5).
-- **Open, asked of the user 2026-12-20:** a view whose `~filter` condition reads a table the view never joins.
-  Both upstream compilers compile it. It is the shape the ruling of 2026-09-22 was made on (a view that walls fails
-  the build), and the table does not name it: by row five it is a gap of lite's, compiling on every edition and
-  refused at the first query that reads the view, and that is what the code does. The question asked: "May I
-  record in the design that a view whose filter reads an unjoined table compiles on every edition, as both
-  upstream compilers compile it, and is refused at the first query that reads it?" PR #386 does not land before
-  the answer.
+- **Answered by the user 2026-12-20, through the ruling "check what is asked"** (`docs/decisions/`, "Go ahead with
+  both"): a view whose `~filter` condition reads a table the view does not join. Both upstream compilers compile it,
+  and every query on it fails in legend-engine ("T2 not found in unionBase, root, subselect", 4.145.0, run
+  2026-12-20), so it is the model's error raised at run, not a gap of lite's: lite's edition refuses it at compile
+  and every edition at the first query that reads the view, in lite's sentence ("The view V reads the table 'T2' in
+  its filter, which it does not join: its root table is 'T'", `CompileKind.VIEW_TABLE_NOT_JOINED`). A filter that
+  reads a table a column of the view joins is read through that join. A column reading two tables no join connects
+  stays a gap of lite's (row five): what legend-engine does with its query is not run yet.
 

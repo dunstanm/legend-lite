@@ -176,6 +176,13 @@ public enum CompileKind implements ErrorCode {
      *  edition, the user, 2026-12-19). */
     VIEW_TABLE_OF_ANOTHER_DATABASE("All tables referenced in View: %1$s should come from the View's owning or included"
             + " DB: '%2$s', table: '%3$s' does not", Raised.COMPILING),
+    /** A view whose filter reads a table the view does not join: the view, the table, the view's root table. Both
+     *  upstream compilers compile such a view, and every query on it fails in legend-engine 4.145.0 ("T2 not found in
+     *  unionBase, root, subselect", run 2026-12-20): an error of the model raised at run, which lite's edition refuses
+     *  at compile and every edition at the first query that reads the view (check what is asked, the user,
+     *  2026-12-20, docs/decisions/check-what-is-asked.md). */
+    VIEW_TABLE_NOT_JOINED("The view %1$s reads the table '%2$s' in its filter, which it does not join: its root table"
+            + " is '%3$s'", Raised.RUNNING),
     /** An array lambda ({@code array_filter}, {@code array_transform}, {@code array_reduce}) whose collection is a
      *  column not declared SEMISTRUCTURED: the column, {@code ?} for a join's {@code {target}} column (legend-engine's
      *  HelperRelationalBuilder.resolveArrayElementType at the pin, 4.145.0, as every array-lambda kind here: the
@@ -263,6 +270,14 @@ public enum CompileKind implements ErrorCode {
      *  2026-11-21, "D"; {@code testexecutionplan.Failures#planned}). */
     public boolean atRun() {
         return raised == Raised.RUNNING;
+    }
+
+    /** Whether {@code e} is an error whose kind its upstream raises when the expression runs ({@link #atRun}): what
+     *  lite's edition refuses at compile and the others at the first query that reaches it (check what is asked,
+     *  2026-12-20, docs/decisions/check-what-is-asked.md). */
+    public static boolean raisedAtRun(Throwable e) {
+        return e instanceof LegendError le && le.record() != null && le.record().code() instanceof CompileKind k
+                && k.atRun();
     }
 
     @Override
