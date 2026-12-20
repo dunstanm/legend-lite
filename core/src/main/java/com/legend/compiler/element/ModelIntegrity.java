@@ -137,6 +137,12 @@ final class ModelIntegrity {
                 () -> checkDatabase(db, model), wallSink));
         model.mappingsSoFar().filter(fresh).forEach(md -> withElement(md.qualifiedName(),
                 () -> checkMapping(md, model, classifier, functions), wallSink));
+        // a mapping's tests, which lite runs none of (legend-engine's rules of them; legend-pure has no mapping test),
+        // and its relation-function sets' functions
+        model.legacyMappings().filter(fresh).forEach(md -> withElement(md.qualifiedName(), () -> {
+            checkRelationFunctionSets(md, model);
+            checkMappingTests(md.tests(), model);
+        }, wallSink));
         // a mapping waiting for its expansion: what checkMapping asks of a compiled one that is not tautological for
         // the functions its expansion lifts -- its includes' stores, and that every type it maps is a class
         for (com.legend.model.MappingExpansion waiting : model.waitingExpansions()) {
@@ -175,6 +181,16 @@ final class ModelIntegrity {
                 () -> checkService(sv, model), wallSink));
         model.executionEnvironments().stream().filter(fresh).forEach(ee -> withElement(ee.qualifiedName(),
                 () -> checkExecutionEnvironment(ee, model), wallSink));
+        // a persistence's and a persistence context's pointers and fields (legend-engine's PersistenceCompilerExtension,
+        // its second pass); legend-pure has no such element, so the rules hold on every edition
+        model.persistences().stream().filter(fresh).forEach(pe -> withElement(pe.qualifiedName(),
+                () -> checkPersistence(pe, model), wallSink));
+        model.persistenceContexts().stream().filter(fresh).forEach(pc -> withElement(pc.qualifiedName(),
+                () -> checkPersistenceContext(pc, model), wallSink));
+        // a data element's data (legend-engine's DataElementCompilerExtension and EmbeddedDataCompilerHelper; legend-pure
+        // has no data element, so every edition holds them); a model store's instances are typed by the type-checker
+        model.dataElements().filter(fresh).forEach(dd -> withElement(dd.qualifiedName(),
+                () -> checkData(dd, model), wallSink));
         model.dataSpaces().filter(fresh).forEach(ds -> withElement(ds.qualifiedName(), () -> {
             for (com.legend.model.DataSpaceDefinition.ExecutionContext ec : ds.executionContexts()) {
                 requireMapping(ec.mapping(), model);
@@ -414,7 +430,7 @@ final class ModelIntegrity {
             List<String> twice = writtenTwice(sv.testSuites().stream()
                     .map(com.legend.protocol.Protocol.PServiceTestSuite::id).toList());
             if (!twice.isEmpty()) {
-                throw modelError(com.legend.error.CompileKind.SERVICE_TEST_SUITE_IDS_TWICE, String.join(",", twice));
+                throw modelError(com.legend.error.CompileKind.TEST_SUITE_IDS_TWICE, String.join(",", twice));
             }
             for (com.legend.protocol.Protocol.PServiceTestSuite suite : sv.testSuites()) {
                 checkTestSuite(suite, multi == null, parameters);
@@ -442,6 +458,71 @@ final class ModelIntegrity {
                             || lf.parameters().size() != 1) {
                         throw modelError(com.legend.error.CompileKind.SERVICE_POST_VALIDATION_ONE_PARAMETER);
                     }
+                }
+            }
+        }
+    }
+
+    /** Each relation-function set's {@code ~func}: a function of the model, of no parameter, returning a Relation
+     *  (legend-engine's ClassMappingFirstPassBuilder and MappingValidator at the pin, its words). Its primary key's
+     *  columns are the type-checker's ({@code RelationFunctionChecks}). */
+    private static void checkRelationFunctionSets(com.legend.model.LegacyMappingDefinition md, ModelBuilder model) {
+        for (com.legend.model.ClassMapping cm : md.classMappings()) {
+            if (!(cm instanceof com.legend.model.ClassMapping.RelationFunction rf) || rf.funcRef() == null) {
+                continue;
+            }
+            List<com.legend.model.Function> found = model.findFunction(rf.funcRef());
+            if (found.isEmpty()) {
+                found = model.findFunctionById(rf.funcRef());
+            }
+            if (found.isEmpty()) {
+                throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                        com.legend.error.CompileKind.MISSING, List.of("the packageable element", rf.funcRef()));
+            }
+            if (found.size() != 1 || !(found.get(0) instanceof com.legend.model.FunctionDefinition fn)) {
+                continue;
+            }
+            if (!fn.parameters().isEmpty()) {
+                throw modelError(com.legend.error.CompileKind.RELATION_FUNCTION_ARGUMENTS);
+            }
+            String returned = typeHead(fn.returnType());
+            if (returned != null && !returned.equals(com.legend.compiler.element.type.PlatformTypes.RELATION)) {
+                throw modelError(com.legend.error.CompileKind.RELATION_FUNCTION_RETURNS,
+                        com.legend.protocol.Protocol.splitFqn(returned)[1]);
+            }
+        }
+    }
+
+    /** A mapping's tests (MappingCompilerExtension's third pass at the pin): each legacy test's object input data
+     *  names a class; the suites' ids are each written once; each suite has a test, its tests' ids are each written
+     *  once, and each test has one assertion. Their queries are the type-checker's ({@code MappingTestChecks}). */
+    private static void checkMappingTests(com.legend.model.LegacyMappingDefinition.MappingTests tests,
+            ModelBuilder model) {
+        for (com.legend.protocol.Protocol.PLegacyMappingTest legacy : tests.legacy()) {
+            for (com.legend.protocol.Protocol.PLegacyInputData data : legacy.inputData()) {
+                if (!data.relational() && model.findClass(data.targetPath()).isEmpty()) {
+                    throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                            com.legend.error.CompileKind.MISSING, List.of("class", data.targetPath()));
+                }
+            }
+        }
+        List<String> twice = writtenTwice(tests.suites().stream()
+                .map(com.legend.protocol.Protocol.PMappingTestSuite::id).toList());
+        if (!twice.isEmpty()) {
+            throw modelError(com.legend.error.CompileKind.TEST_SUITE_IDS_TWICE, String.join(",", twice));
+        }
+        for (com.legend.protocol.Protocol.PMappingTestSuite suite : tests.suites()) {
+            if (suite.tests().isEmpty()) {
+                throw modelError(com.legend.error.CompileKind.TEST_SUITE_EMPTY);
+            }
+            List<String> ids = writtenTwice(suite.tests().stream()
+                    .map(com.legend.protocol.Protocol.PMappingTest::id).toList());
+            if (!ids.isEmpty()) {
+                throw modelError(com.legend.error.CompileKind.TEST_IDS_TWICE, String.join(",", ids));
+            }
+            for (com.legend.protocol.Protocol.PMappingTest test : suite.tests()) {
+                if (test.assertions().size() != 1) {
+                    throw modelError(com.legend.error.CompileKind.MAPPING_TEST_ONE_ASSERTION);
                 }
             }
         }
@@ -487,7 +568,7 @@ final class ModelIntegrity {
         List<String> twice = writtenTwice(suite.tests().stream()
                 .map(com.legend.protocol.Protocol.PServiceTestSuite.PSuiteTest::id).toList());
         if (!twice.isEmpty()) {
-            throw modelError(com.legend.error.CompileKind.SERVICE_TEST_IDS_TWICE, String.join(",", twice));
+            throw modelError(com.legend.error.CompileKind.TEST_IDS_TWICE, String.join(",", twice));
         }
         for (com.legend.protocol.Protocol.PServiceTestSuite.PSuiteTest test : suite.tests()) {
             if (test.assertions().isEmpty()) {
@@ -496,7 +577,7 @@ final class ModelIntegrity {
             List<String> asserts = writtenTwice(test.assertions().stream()
                     .map(com.legend.protocol.Protocol.PTestAssertion::id).toList());
             if (!asserts.isEmpty()) {
-                throw modelError(com.legend.error.CompileKind.SERVICE_ASSERTION_IDS_TWICE, String.join(",", asserts));
+                throw modelError(com.legend.error.CompileKind.ASSERTION_IDS_TWICE, String.join(",", asserts));
             }
         }
         com.legend.protocol.Protocol.PServiceTestSuite.PSuiteData data = suite.testData();
@@ -513,7 +594,7 @@ final class ModelIntegrity {
                         && test.parameters().stream().anyMatch(v -> v.name().equals(parameter.name()));
                 if (!given && parameter.multiplicity() instanceof com.legend.protocol.Multiplicity.Concrete m
                         && m.lowerBound() != 0) {
-                    throw modelError(com.legend.error.CompileKind.SERVICE_PARAMETER_VALUE_REQUIRED, parameter.name());
+                    throw modelError(com.legend.error.CompileKind.PARAMETER_VALUE_REQUIRED, parameter.name());
                 }
             }
         }
@@ -533,6 +614,375 @@ final class ModelIntegrity {
             }
         }
         return false;
+    }
+
+    /** A persistence as legend-engine's HelperPersistenceBuilder builds it: its service; a batch persister's model
+     *  classes (a flat target shape's class, or each part's property's class), its sink, its ingest mode's fields in
+     *  every model class, its target shape's fields; its tests' ids. */
+    private static void checkPersistence(com.legend.model.PersistenceDefinition pe, ModelBuilder model) {
+        com.legend.protocol.Protocol.PPersistence p = pe.protocol();
+        if (p == null) {
+            return;
+        }
+        if (p.service() != null) {
+            if (!model.hasElement(p.service())) {
+                throw modelError(com.legend.error.CompileKind.MISSING, "the packageable element", p.service());
+            }
+            if (model.findService(p.service()).isEmpty()) {
+                throw modelError(com.legend.error.CompileKind.PERSISTENCE_SERVICE_UNDEFINED, p.service());
+            }
+        }
+        com.legend.protocol.Protocol.PPersistenceNode persister = p.persister();
+        if (persister != null) {
+            checkPersister(persister, model);
+        }
+        if (p.tests() != null) {
+            List<String> ids = new java.util.ArrayList<>();
+            p.tests().forEach(t -> ids.add(t.id()));
+            List<String> twice = writtenTwice(ids);
+            if (!twice.isEmpty()) {
+                throw modelError(com.legend.error.CompileKind.PERSISTENCE_TEST_IDS_TWICE, String.join(",", twice));
+            }
+            for (com.legend.protocol.Protocol.PPersistenceTest test : p.tests()) {
+                if (test.testBatches() != null) {
+                    List<String> batches = new java.util.ArrayList<>();
+                    test.testBatches().forEach(b -> batches.add(b.id()));
+                    List<String> batchesTwice = writtenTwice(batches);
+                    if (!batchesTwice.isEmpty()) {
+                        throw modelError(com.legend.error.CompileKind.PERSISTENCE_TEST_BATCH_IDS_TWICE,
+                                String.join(",", batchesTwice));
+                    }
+                }
+            }
+        }
+    }
+
+    /** A persister (legend-engine's PersisterBuilder): a batch persister's model classes first, then its sink, its
+     *  ingest mode and its target shape; a streaming persister's sink. */
+    private static void checkPersister(com.legend.protocol.Protocol.PPersistenceNode persister, ModelBuilder model) {
+        if (!"Batch".equals(persister.kind())) {
+            checkSink(child(persister, "sink"), model);
+            return;
+        }
+        com.legend.protocol.Protocol.PPersistenceNode shape = child(persister, "targetShape");
+        String shapeClassName = shape == null ? null : word(shape, "modelClass");
+        // the model classes, by the part's property where the shape has parts (ModelClassByPropertyExtractor)
+        java.util.Map<String, ClassDefinition> byProperty = new java.util.LinkedHashMap<>();
+        List<ClassDefinition> modelClasses = new java.util.ArrayList<>();
+        if (shape != null && shapeClassName != null) {
+            ClassDefinition shapeClass = model.findClass(shapeClassName).orElseThrow(
+                    () -> modelError(com.legend.error.CompileKind.MISSING, "class", shapeClassName));
+            if ("MultiFlat".equals(shape.kind())) {
+                for (com.legend.protocol.Protocol.PPersistenceNode part : nodes(shape, "parts")) {
+                    String property = word(part, "modelProperty");
+                    if (property == null) {
+                        continue;
+                    }
+                    com.legend.protocol.TypeExpression type = ownedPropertyType(shapeClass, property, model);
+                    if (type == null) {
+                        throw modelError(com.legend.error.CompileKind.MISSING_OWNED_PROPERTY, property,
+                                shapeClassName);
+                    }
+                    String head = typeHead(type);
+                    ClassDefinition partClass = head == null ? null : model.findClass(head).orElse(null);
+                    if (partClass == null) {
+                        throw modelError(com.legend.error.CompileKind.PERSISTENCE_MODEL_PROPERTY_NOT_CLASS, property);
+                    }
+                    byProperty.put(property, partClass);
+                }
+                modelClasses.addAll(byProperty.values());
+            } else {
+                modelClasses.add(shapeClass);
+            }
+        }
+        checkSink(child(persister, "sink"), model);
+        // the ingest mode's fields, each a property every model class declares itself
+        com.legend.protocol.Protocol.PPersistenceNode ingest = child(persister, "ingestMode");
+        if (ingest != null) {
+            List<String> fields = new java.util.ArrayList<>();
+            com.legend.protocol.Protocol.PPersistenceNode merge = child(ingest, "mergeStrategy");
+            addWord(fields, merge, "deleteField");
+            com.legend.protocol.Protocol.PPersistenceNode transaction = child(ingest, "transactionMilestoning");
+            com.legend.protocol.Protocol.PPersistenceNode transactionDerivation =
+                    transaction == null ? null : child(transaction, "derivation");
+            addWord(fields, transactionDerivation, "sourceDateTimeInField");
+            addWord(fields, transactionDerivation, "sourceDateTimeOutField");
+            com.legend.protocol.Protocol.PPersistenceNode validity = child(ingest, "validityMilestoning");
+            com.legend.protocol.Protocol.PPersistenceNode validityDerivation =
+                    validity == null ? null : child(validity, "derivation");
+            addWord(fields, validityDerivation, "sourceDateTimeFromField");
+            addWord(fields, validityDerivation, "sourceDateTimeThruField");
+            for (String field : fields) {
+                for (ClassDefinition modelClass : modelClasses) {
+                    requireOwnProperty(modelClass, field);
+                }
+            }
+        }
+        // the target shape's fields (TargetShapeBuilder)
+        if (shape != null && shapeClassName != null) {
+            ClassDefinition shapeClass = model.findClass(shapeClassName).orElseThrow();
+            if ("MultiFlat".equals(shape.kind())) {
+                for (com.legend.protocol.Protocol.PPersistenceNode part : nodes(shape, "parts")) {
+                    String property = word(part, "modelProperty");
+                    if (property == null) {
+                        continue;
+                    }
+                    requireOwnProperty(shapeClass, property);
+                    ClassDefinition partClass = byProperty.get(property);
+                    if (partClass != null) {
+                        checkShapeFields(part, partClass);
+                    }
+                }
+            } else {
+                checkShapeFields(shape, shapeClass);
+            }
+        }
+    }
+
+    /** A flat shape's or a part's partition fields and its deduplication's version field, each a property
+     *  {@code modelClass} declares itself. */
+    private static void checkShapeFields(com.legend.protocol.Protocol.PPersistenceNode shape,
+            ClassDefinition modelClass) {
+        for (com.legend.protocol.Protocol.PPersistenceEntry e : shape.entries()) {
+            if (e instanceof com.legend.protocol.Protocol.PPersistenceEntry.Strings strings
+                    && strings.key().equals("partitionFields")) {
+                for (String field : strings.values()) {
+                    requireOwnProperty(modelClass, field);
+                }
+            }
+        }
+        List<String> version = new java.util.ArrayList<>();
+        addWord(version, child(shape, "deduplicationStrategy"), "versionField");
+        for (String field : version) {
+            requireOwnProperty(modelClass, field);
+        }
+    }
+
+    /** A sink's element: a relational sink's database, an object storage sink's binding. */
+    private static void checkSink(com.legend.protocol.Protocol.@com.legend.base.Nullable PPersistenceNode sink,
+            ModelBuilder model) {
+        if (sink == null) {
+            return;
+        }
+        for (com.legend.protocol.Protocol.PPersistenceEntry e : sink.entries()) {
+            if (e instanceof com.legend.protocol.Protocol.PPersistenceEntry.Pointer pointer) {
+                if (!model.hasElement(pointer.path())) {
+                    throw modelError(com.legend.error.CompileKind.MISSING, "the packageable element", pointer.path());
+                }
+                if (pointer.key().equals("database") && model.findDatabase(pointer.path()).isEmpty()) {
+                    throw modelError(com.legend.error.CompileKind.PERSISTENCE_DATABASE_UNDEFINED, pointer.path());
+                }
+                if (pointer.key().equals("binding") && !model.isBinding(pointer.path())) {
+                    throw modelError(com.legend.error.CompileKind.PERSISTENCE_BINDING_UNDEFINED, pointer.path());
+                }
+            }
+        }
+    }
+
+    /** A persistence context as legend-engine's HelperPersistenceContextBuilder builds it: its persistence, its
+     *  service parameters' connections, its sink connection. */
+    private static void checkPersistenceContext(com.legend.model.PersistenceContextDefinition pc, ModelBuilder model) {
+        com.legend.protocol.Protocol.PPersistenceContext p = pc.protocol();
+        if (p == null) {
+            return;
+        }
+        if (!model.hasElement(p.persistence())) {
+            throw modelError(com.legend.error.CompileKind.MISSING, "the packageable element", p.persistence());
+        }
+        if (!model.isPersistence(p.persistence())) {
+            throw modelError(com.legend.error.CompileKind.PERSISTENCE_CONTEXT_PERSISTENCE_UNDEFINED, p.persistence());
+        }
+        for (com.legend.protocol.Protocol.PCtxParam parameter : p.serviceParameters()) {
+            if (parameter.value() instanceof com.legend.protocol.Protocol.PCtxParamValue.ConnectionPtr ptr) {
+                requireConnection(ptr.path(), model);
+            } else if (parameter.value() instanceof com.legend.protocol.Protocol.PCtxParamValue.ConnectionVal val
+                    && val.connection() instanceof com.legend.protocol.Protocol.PConnectionPointer pointer) {
+                requireConnection(pointer.connection(), model);
+            }
+        }
+        if (p.sinkConnection() instanceof com.legend.protocol.Protocol.PConnectionPointer pointer) {
+            requireConnection(pointer.connection(), model);
+        }
+    }
+
+    /** A store's test data that is relation data, written in place or a data element's: each relation element is a
+     *  schema and a table (legend-engine's RelationalCompilerExtension, its store-to-data processor). */
+    private static void checkStoreRelationElements(com.legend.protocol.Protocol.PTestData data, ModelBuilder model) {
+        if (model.findDatabase(data.storePath()).isEmpty()) {
+            return;
+        }
+        List<List<String>> paths = new java.util.ArrayList<>();
+        if (data.data() instanceof com.legend.protocol.Protocol.PTestPayload.RelationElements re) {
+            re.elements().forEach(e -> paths.add(e.paths()));
+        } else if (data.data() instanceof com.legend.protocol.Protocol.PTestPayload.Reference ref) {
+            model.findData(ref.path()).ifPresent(dd -> {
+                if (dd.body().value() instanceof com.legend.protocol.Protocol.PRelationData rd) {
+                    rd.relationElements().forEach(e -> paths.add(e.paths()));
+                }
+            });
+        }
+        for (List<String> path : paths) {
+            if (path.size() != 2) {
+                throw modelError(com.legend.error.CompileKind.RELATION_ELEMENT_NOT_SCHEMA_TABLE);
+            }
+        }
+    }
+
+    /** A data element (legend-engine's DataElementCompilerExtension): not both embedded data and resolvers; its data
+     *  compiled, and no reference to a data element. */
+    private static void checkData(com.legend.model.DataDefinition dd, ModelBuilder model) {
+        com.legend.protocol.Protocol.PDataBody body = dd.body();
+        if (body.value() != null && !body.resolvers().isEmpty()) {
+            throw modelError(com.legend.error.CompileKind.DATA_BOTH);
+        }
+        if (body.value() != null) {
+            checkEmbeddedData(body.value(), model);
+            if (body.value() instanceof com.legend.protocol.Protocol.PDataReference) {
+                throw modelError(com.legend.error.CompileKind.DATA_REFERENCE_IN_DATA);
+            }
+        }
+    }
+
+    /** Embedded data as legend-engine's EmbeddedDataCompilerHelper compiles it: relation data's paths each once, a
+     *  relational CSV's tables each once, a model store's data present and each of its classes found (its embedded
+     *  data compiled too), a reference's element a data element. */
+    private static void checkEmbeddedData(com.legend.protocol.Protocol.PEmbeddedDataValue value, ModelBuilder model) {
+        switch (value) {
+            case com.legend.protocol.Protocol.PRelationData rd -> {
+                java.util.Set<String> paths = new java.util.HashSet<>();
+                for (com.legend.protocol.Protocol.PRelationElement element : rd.relationElements()) {
+                    String path = String.join(".", element.paths());
+                    if (!paths.add(path)) {
+                        throw modelError(com.legend.error.CompileKind.DATA_RELATION_PATH_TWICE, path);
+                    }
+                }
+            }
+            case com.legend.protocol.Protocol.PRelationalCsvData csv -> {
+                java.util.Set<String> tables = new java.util.HashSet<>();
+                for (com.legend.protocol.Protocol.PRelationalCsvTable table : csv.tables()) {
+                    String path = table.schema() + "." + table.table();
+                    if (!tables.add(path)) {
+                        throw modelError(com.legend.error.CompileKind.DATA_CSV_TABLE_TWICE, path);
+                    }
+                }
+            }
+            case com.legend.protocol.Protocol.PModelStoreData ms -> {
+                if (ms.modelData().isEmpty()) {
+                    throw modelError(com.legend.error.CompileKind.DATA_MODEL_STORE_EMPTY);
+                }
+                for (com.legend.protocol.Protocol.PModelData data : ms.modelData()) {
+                    if (model.findClass(data.model()).isEmpty()) {
+                        throw modelError(com.legend.error.CompileKind.MISSING, "class", data.model());
+                    }
+                    if (data instanceof com.legend.protocol.Protocol.PModelEmbeddedData embedded) {
+                        checkEmbeddedData(embedded.data(), model);
+                    }
+                }
+            }
+            case com.legend.protocol.Protocol.PDataReference ref -> {
+                String path = ref.dataElement().path();
+                if (!model.hasElement(path)) {
+                    throw modelError(com.legend.error.CompileKind.MISSING, "the packageable element", path);
+                }
+                if (model.findData(path).isEmpty()) {
+                    throw modelError(com.legend.error.CompileKind.DATA_REFERENCE_NOT_DATA);
+                }
+            }
+            default -> {
+            }
+        }
+    }
+
+    /** {@code path}, a connection the model declares (legend-engine's CompileContext.resolveConnection). */
+    private static void requireConnection(String path, ModelBuilder model) {
+        if (model.findConnection(path).isEmpty() && !model.isModelConnection(path)) {
+            throw modelError(com.legend.error.CompileKind.MISSING, "connection", path);
+        }
+    }
+
+    /** {@code field}, a property {@code modelClass} declares itself (legend-engine's validateAndResolveProperty). */
+    private static void requireOwnProperty(ClassDefinition modelClass, String field) {
+        for (ClassDefinition.PropertyDefinition property : modelClass.properties()) {
+            if (property.name().equals(field)) {
+                return;
+            }
+        }
+        throw modelError(com.legend.error.CompileKind.PERSISTENCE_PROPERTY_MISSING, field, modelClass.qualifiedName());
+    }
+
+    /** The type of {@code name}, a property {@code owner} declares itself or an association declares on it (legend-
+     *  engine's HelperModelBuilder.getOwnedProperty), or null. */
+    private static com.legend.protocol.@com.legend.base.Nullable TypeExpression ownedPropertyType(ClassDefinition owner, String name,
+            ModelBuilder model) {
+        for (ClassDefinition.PropertyDefinition property : owner.properties()) {
+            if (property.name().equals(name)) {
+                return property.type();
+            }
+        }
+        return model.findAssociationProperty(owner.qualifiedName(), name).orElse(null);
+    }
+
+    /** The name a type is headed by, or null (a function type, a relation type). */
+    private static @com.legend.base.Nullable String typeHead(com.legend.protocol.TypeExpression type) {
+        return switch (type) {
+            case com.legend.protocol.TypeExpression.NameRef nr -> nr.name();
+            case com.legend.protocol.TypeExpression.Generic g -> g.name();
+            default -> null;
+        };
+    }
+
+    /** The node {@code node} writes at {@code key}, or null. */
+    private static com.legend.protocol.Protocol.@com.legend.base.Nullable PPersistenceNode child(
+            com.legend.protocol.Protocol.@com.legend.base.Nullable PPersistenceNode node, String key) {
+        if (node == null) {
+            return null;
+        }
+        for (com.legend.protocol.Protocol.PPersistenceEntry e : node.entries()) {
+            if (e instanceof com.legend.protocol.Protocol.PPersistenceEntry.Node n && n.key().equals(key)) {
+                return n.node();
+            }
+        }
+        return null;
+    }
+
+    /** The nodes {@code node} lists at {@code key} (a multi-flat shape's parts). */
+    private static List<com.legend.protocol.Protocol.PPersistenceNode> nodes(
+            com.legend.protocol.Protocol.PPersistenceNode node, String key) {
+        for (com.legend.protocol.Protocol.PPersistenceEntry e : node.entries()) {
+            if (e instanceof com.legend.protocol.Protocol.PPersistenceEntry.NodeList l && l.key().equals(key)) {
+                return l.nodes();
+            }
+        }
+        return List.of();
+    }
+
+    /** The word {@code node} writes at {@code key}: a scalar's value, or a bare keyword the grammar reads as a leaf
+     *  node (a name written in CamelCase), or null. */
+    private static @com.legend.base.Nullable String word(com.legend.protocol.Protocol.PPersistenceNode node,
+            String key) {
+        for (com.legend.protocol.Protocol.PPersistenceEntry e : node.entries()) {
+            if (!e.key().equals(key)) {
+                continue;
+            }
+            return switch (e) {
+                case com.legend.protocol.Protocol.PPersistenceEntry.Scalar scalar -> scalar.value();
+                case com.legend.protocol.Protocol.PPersistenceEntry.Node n when n.node().entries().isEmpty() ->
+                        n.node().kind();
+                default -> null;
+            };
+        }
+        return null;
+    }
+
+    /** Add the word {@code node} writes at {@code key} to {@code into}, where it writes one. */
+    private static void addWord(List<String> into,
+            com.legend.protocol.Protocol.@com.legend.base.Nullable PPersistenceNode node, String key) {
+        if (node != null) {
+            String w = word(node, key);
+            if (w != null) {
+                into.add(w);
+            }
+        }
     }
 
     /** The ids {@code ids} holds more than once, each once, in the order first written. */
@@ -887,6 +1337,67 @@ final class ModelIntegrity {
         classifier.classify(f.returnType(), f.typeParameters());
         if (declared) {
             classifier.requireArguments(f.returnType(), f.typeParameters());
+        }
+        if (f instanceof com.legend.model.FunctionDefinition fd && !fd.testSuites().isEmpty()) {
+            checkFunctionTests(fd, model);
+        }
+    }
+
+    /** A function's test suites (legend-engine's HelperFunctionBuilder, then its FunctionValidator, at the pin): the
+     *  suites' ids each written once; each suite has a test, its tests' ids and its test data's stores each written
+     *  once; each test's values name a parameter and it has an assertion; then each parameter that requires a value
+     *  has one, and each value names a parameter of the function. A value's type is the type-checker's
+     *  ({@code FunctionTestChecks}). legend-pure has no function test, so every edition holds them. */
+    private static void checkFunctionTests(com.legend.model.FunctionDefinition fd, ModelBuilder model) {
+        List<String> twice = writtenTwice(fd.testSuites().stream()
+                .map(com.legend.protocol.Protocol.PTestSuite::id).filter(java.util.Objects::nonNull).toList());
+        if (!twice.isEmpty()) {
+            throw modelError(com.legend.error.CompileKind.TEST_SUITE_IDS_TWICE, String.join(",", twice));
+        }
+        for (com.legend.protocol.Protocol.PTestSuite suite : fd.testSuites()) {
+            if (suite.tests().isEmpty()) {
+                throw modelError(com.legend.error.CompileKind.TEST_SUITE_EMPTY);
+            }
+            List<String> ids = writtenTwice(suite.tests().stream()
+                    .map(com.legend.protocol.Protocol.PFunctionTest::id).toList());
+            if (!ids.isEmpty()) {
+                throw modelError(com.legend.error.CompileKind.TEST_IDS_TWICE, String.join(",", ids));
+            }
+            List<String> stores = writtenTwice(suite.testData().stream()
+                    .map(com.legend.protocol.Protocol.PTestData::storePath).toList());
+            if (!stores.isEmpty()) {
+                throw modelError(com.legend.error.CompileKind.FUNCTION_TEST_DATA_TWICE, String.join(",", stores));
+            }
+            for (com.legend.protocol.Protocol.PTestData data : suite.testData()) {
+                checkStoreRelationElements(data, model);
+            }
+            for (com.legend.protocol.Protocol.PFunctionTest test : suite.tests()) {
+                for (com.legend.protocol.Protocol.PTestParam value : test.parameters()) {
+                    if (value.name() == null || value.name().isEmpty()) {
+                        throw modelError(com.legend.error.CompileKind.FUNCTION_TEST_VALUE_UNNAMED);
+                    }
+                }
+                if (test.assertion() == null) {
+                    throw modelError(com.legend.error.CompileKind.TEST_NO_ASSERT);
+                }
+            }
+        }
+        for (com.legend.protocol.Protocol.PTestSuite suite : fd.testSuites()) {
+            for (com.legend.protocol.Protocol.PFunctionTest test : suite.tests()) {
+                List<String> unknown = new java.util.ArrayList<>(test.parameters().stream()
+                        .map(com.legend.protocol.Protocol.PTestParam::name).distinct().toList());
+                for (com.legend.model.FunctionDefinition.ParameterDefinition parameter : fd.parameters()) {
+                    boolean given = unknown.remove(parameter.name());
+                    if (!given && parameter.multiplicity() instanceof com.legend.protocol.Multiplicity.Concrete m
+                            && m.lowerBound() != 0) {
+                        throw modelError(com.legend.error.CompileKind.PARAMETER_VALUE_REQUIRED, parameter.name());
+                    }
+                }
+                if (!unknown.isEmpty()) {
+                    throw modelError(com.legend.error.CompileKind.FUNCTION_TEST_VALUES_UNKNOWN,
+                            String.join(",", unknown));
+                }
+            }
         }
     }
 

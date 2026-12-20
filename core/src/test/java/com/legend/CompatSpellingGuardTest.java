@@ -170,7 +170,10 @@ class CompatSpellingGuardTest {
             // 'x' in database 'y'" and "Can't find x table in y schema.", RELATIONAL_MAPPER_SCHEMA_MISSING and
             // RELATIONAL_MAPPER_TABLE_MISSING, legend-engine's own sentences where legend-pure has no such element;
             // for the user's word)
-            "error/CompileKind.java | Can't find  | 10 | RULED",
+            // (10 -> 11, 2026-12-20, legend-engine's checks on its edition, a persistence's: "Can't find property 'x'
+            // in class 'y'", MISSING_OWNED_PROPERTY, legend-engine's getOwnedProperty sentence, which a multi-flat
+            // target shape's part raises where legend-pure has no such element; for the user's word)
+            "error/CompileKind.java | Can't find  | 11 | RULED",
             "error/CompileKind.java | Default values are supported only | 1 | RULED",
             "error/CompileKind.java | Duplicated class mappings | 1 | RULED",
             "error/CompileKind.java | Duplicated element | 1 | RULED",

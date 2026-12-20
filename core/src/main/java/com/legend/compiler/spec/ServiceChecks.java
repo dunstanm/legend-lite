@@ -121,9 +121,9 @@ final class ServiceChecks {
 
     /** A test's value against the query's parameter (HelperModelBuilder.checkCompatibility at the pin): its type
      *  conforms (but an empty collection's, Nil), then the parameter's multiplicity subsumes the value's. */
-    private static void requireConforms(TypedParameter parameter, ExprType value, SpecCompiler specs) {
+    static void requireConforms(TypedParameter parameter, ExprType value, SpecCompiler specs) {
         if (!PlatformTypes.isNil(value.type()) && !specs.conforms(parameter.type(), value.type())) {
-            throw new ModelException(LegendCompileException.Phase.TYPE, CompileKind.SERVICE_PARAMETER_VALUE_TYPE,
+            throw new ModelException(LegendCompileException.Phase.TYPE, CompileKind.PARAMETER_VALUE_TYPE,
                     List.of(parameter.name(), value.type().typeName(), parameter.type().typeName()));
         }
         if (parameter.multiplicity() instanceof Multiplicity.Bounded declared
@@ -131,7 +131,7 @@ final class ServiceChecks {
                 && !(actual.lower() >= declared.lower() && (declared.upper() == null
                         || (actual.upper() != null && actual.upper() <= declared.upper())))) {
             throw new ModelException(LegendCompileException.Phase.TYPE,
-                    CompileKind.SERVICE_PARAMETER_VALUE_MULTIPLICITY,
+                    CompileKind.PARAMETER_VALUE_MULTIPLICITY,
                     List.of(parameter.name(), declared.text(), actual.text()));
         }
     }

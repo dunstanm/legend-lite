@@ -66,7 +66,7 @@ public final class FromProtocol {
                 f.qualifiedName(), f.typeParams(), f.multParams(),
                 toFunctionParams(f.parameters()), f.returnType(), f.returnMultiplicity(),
                 f.body(), stereotypes(f.stereotypes()), taggedValues(f.taggedValues()), null,
-                f.preConstraints(), f.postConstraints());
+                f.preConstraints(), f.postConstraints(), f.testSuites());
     }
 
     /** Protocol association to the model's — two ends plus qualified properties. */
@@ -733,7 +733,7 @@ public final class FromProtocol {
                     p.persister() == null ? null : p.persister().kind(),
                     p.serviceOutputTargets() == null ? null : "<targets>",
                     p.notifier() == null ? null : "<notifier>",
-                    p.tests() == null ? null : "<tests>");
+                    p.tests() == null ? null : "<tests>", p);
             case Protocol.PPersistenceContext p ->
                     new PersistenceContextDefinition(p.qualifiedName(),
                             p.persistence(),
@@ -742,7 +742,7 @@ public final class FromProtocol {
                             p.serviceParameters().isEmpty() ? null
                                     : "<serviceParameters>",
                             p.sinkConnection() == null ? null
-                                    : "<sinkConnection>");
+                                    : "<sinkConnection>", p);
             default -> throw new IllegalStateException(
                     "not a persistence-section element: " + e.getClass());
         };

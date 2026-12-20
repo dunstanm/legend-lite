@@ -361,15 +361,25 @@ public sealed interface ClassMapping permits ClassMapping.Relational,
          *                      zip fan-out — a row-count semantic)
          * @param local         {@code +prop: Type[m]:} mapping-local property
          *                      (engine keeps it DISTINCT from class properties)
+         * @param localType     a local property's declared type and multiplicity, null for any other (the set's
+         *                      mapping class carries it, as legend-engine types a ModelJoin's lambda over it)
          */
         public record PropertyBinding(String propertyName,
                 ValueSpecification expression,
                 @com.legend.base.Nullable String sourceSetId, @com.legend.base.Nullable String targetSetId,
                 boolean explode, boolean local,
-                @com.legend.base.Nullable String enumMappingId) {
+                @com.legend.base.Nullable String enumMappingId,
+                @com.legend.base.Nullable LocalType localType) {
             public PropertyBinding {
                 Objects.requireNonNull(propertyName, "Property name cannot be null");
                 Objects.requireNonNull(expression, "Property binding expression cannot be null");
+            }
+
+            /** A binding whose local property's type is not carried. */
+            public PropertyBinding(String propertyName, ValueSpecification expression,
+                    @com.legend.base.Nullable String sourceSetId, @com.legend.base.Nullable String targetSetId,
+                    boolean explode, boolean local, @com.legend.base.Nullable String enumMappingId) {
+                this(propertyName, expression, sourceSetId, targetSetId, explode, local, enumMappingId, null);
             }
 
             /** No enum transformer (the overwhelmingly common shape). */
@@ -390,7 +400,15 @@ public sealed interface ClassMapping permits ClassMapping.Relational,
             /** Same heads, different RHS (name-resolution rebuild). */
             public PropertyBinding withExpression(ValueSpecification e) {
                 return new PropertyBinding(propertyName, e,
-                        sourceSetId, targetSetId, explode, local, enumMappingId);
+                        sourceSetId, targetSetId, explode, local, enumMappingId, localType);
+            }
+        }
+
+        /** A local property's declared type, by path, and multiplicity. */
+        public record LocalType(String type, com.legend.protocol.Multiplicity multiplicity) {
+            public LocalType {
+                Objects.requireNonNull(type, "type");
+                Objects.requireNonNull(multiplicity, "multiplicity");
             }
         }
     }

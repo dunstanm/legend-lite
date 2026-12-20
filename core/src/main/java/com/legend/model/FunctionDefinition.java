@@ -76,7 +76,21 @@ public record FunctionDefinition(
         /** its constraints block, apart as legend-pure splits it: post-conditions read {@code $return}; each lifted to
          *  a predicate the body phase types (ModelNormalizer.liftFunctionConstraints) */
         List<com.legend.protocol.ConstraintDefinition> preConstraints,
-        List<com.legend.protocol.ConstraintDefinition> postConstraints) implements PackageableElement, Function {
+        List<com.legend.protocol.ConstraintDefinition> postConstraints,
+        /** its test suites, which lite runs none of: what the model's checks read (legend-engine's rules of them, each
+         *  test's parameter values resolved, phase D) */
+        List<com.legend.protocol.Protocol.PTestSuite> testSuites) implements PackageableElement, Function {
+
+    /** A function with no test suite. */
+    public FunctionDefinition(String qualifiedName, List<String> typeParameters, List<String> multiplicityParameters,
+            List<ParameterDefinition> parameters, TypeExpression returnType, Multiplicity returnMultiplicity,
+            List<ValueSpecification> body, List<StereotypeApplication> stereotypes, List<TaggedValue> taggedValues,
+            @com.legend.base.Nullable Synthesized synthesizedFrom,
+            List<com.legend.protocol.ConstraintDefinition> preConstraints,
+            List<com.legend.protocol.ConstraintDefinition> postConstraints) {
+        this(qualifiedName, typeParameters, multiplicityParameters, parameters, returnType, returnMultiplicity, body,
+                stereotypes, taggedValues, synthesizedFrom, preConstraints, postConstraints, List.of());
+    }
 
     public FunctionDefinition {
         Objects.requireNonNull(qualifiedName, "Qualified name cannot be null");
@@ -92,6 +106,7 @@ public record FunctionDefinition(
         // synthesizedFrom intentionally nullable: null == user-written.
         preConstraints = List.copyOf(preConstraints);
         postConstraints = List.copyOf(postConstraints);
+        testSuites = List.copyOf(testSuites);
     }
 
     /** A function with no constraints block. */
@@ -139,7 +154,7 @@ public record FunctionDefinition(
     public FunctionDefinition withSynthesizedFrom(Synthesized provenance) {
         return new FunctionDefinition(qualifiedName, typeParameters, multiplicityParameters,
                 parameters, returnType, returnMultiplicity, body, stereotypes, taggedValues,
-                provenance, preConstraints, postConstraints);
+                provenance, preConstraints, postConstraints, testSuites);
     }
 
     /**

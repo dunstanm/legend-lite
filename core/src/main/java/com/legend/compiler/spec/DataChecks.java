@@ -1,0 +1,64 @@
+package com.legend.compiler.spec;
+
+import com.legend.compiler.ModelBuilder;
+import com.legend.compiler.element.type.ExprType;
+import com.legend.compiler.element.type.Type;
+import com.legend.error.CompileKind;
+import com.legend.error.LegendCompileException;
+import com.legend.error.ModelException;
+import com.legend.model.DataDefinition;
+import com.legend.protocol.Protocol;
+import com.legend.protocol.spec.PackageableElementPtr;
+
+import java.util.List;
+
+/**
+ * The rule of a data element that types a value, legend-engine's (EmbeddedDataCompilerHelper at the pin; legend-pure
+ * has no data element, so every edition holds it), held by the type-checker's compile check
+ * ({@link SpecCompiler#checkEveryBody}); the data element's other rules are the model's ({@code ModelIntegrity}). A
+ * model store's instances are typed, and their type is the class written for them: the class itself (legend-engine
+ * compares the collection's type with the class, and asks of a subclass whether its generalizations hold the class,
+ * which compares a generalization with a class and never holds), or a data element of external format data the
+ * instances name.
+ */
+final class DataChecks {
+
+    private DataChecks() {
+    }
+
+    /** {@code dd}'s refusal, or null where this rule does not refuse it. */
+    static @com.legend.base.Nullable RuntimeException check(DataDefinition dd, ModelBuilder model, SpecCompiler specs) {
+        try {
+            Protocol.PEmbeddedDataValue value = dd.body().value();
+            if (value != null) {
+                run(value, model, specs);
+            }
+            return null;
+        } catch (LegendCompileException e) {
+            return e;
+        }
+    }
+
+    private static void run(Protocol.PEmbeddedDataValue value, ModelBuilder model, SpecCompiler specs) {
+        if (!(value instanceof Protocol.PModelStoreData store)) {
+            return;
+        }
+        for (Protocol.PModelData data : store.modelData()) {
+            switch (data) {
+                case Protocol.PModelEmbeddedData embedded -> run(embedded.data(), model, specs);
+                case Protocol.PModelInstanceData instances -> {
+                    if (instances.instances() instanceof PackageableElementPtr ptr && model.findData(ptr.fullPath())
+                            .map(d -> d.body().value() instanceof Protocol.PExternalFormatData).orElse(false)) {
+                        continue;
+                    }
+                    List<com.legend.compiler.spec.typed.TypedSpec> typed = specs.typeQueryBody(instances.instances());
+                    ExprType type = typed.get(typed.size() - 1).info();
+                    if (!(type.type() instanceof Type.ClassType ct && ct.fqn().equals(instances.model()))) {
+                        throw new ModelException(LegendCompileException.Phase.TYPE,
+                                CompileKind.DATA_MODEL_INSTANCES_TYPE, List.of(instances.model()));
+                    }
+                }
+            }
+        }
+    }
+}

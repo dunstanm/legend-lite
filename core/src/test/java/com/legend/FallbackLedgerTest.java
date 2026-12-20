@@ -58,6 +58,11 @@ class FallbackLedgerTest {
             Map.entry("ImplicitInheritance.java", 1),
             Map.entry("JoinChainEmission.java", 4),
             Map.entry("M2mRouteGuards.java", 1),
+            // 2026-12-20, legend-engine's checks on its edition, the M2M property rule (M2mTypings): a set's class the
+            // model lacks is refused by its name elsewhere, so there is nothing to type beneath it -- the miss the
+            // expansion's walk takes as its answer; and a ModelJoin's association the model lacks, refused by its name
+            // elsewhere
+            Map.entry("M2mTypings.java", 2),
             Map.entry("MappingNormalizer.java", 9),
             // 2026-12-16, PR #323, the normalizer on demand: the mapping's record walks the sets as the expansion does
             // (MappingReferences), and where the expansion's walk takes a miss as its answer -- a class the target or

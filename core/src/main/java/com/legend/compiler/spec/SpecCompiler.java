@@ -504,20 +504,43 @@ public final class SpecCompiler {
             ctx.index().ifPresent(index -> com.legend.compiler.element.EngineRules.check(index, boot)
                     .forEach(mappingFailures::putIfAbsent));
         }
-        // an M2M mapping's property mappings as legend-engine's third pass checks them: every edition, but the cases
-        // legend-pure compiles (an enumeration mapping's source values, a union's members) where it does not hold them
+        // a mapping's ModelJoins as legend-engine compiles them (legend-pure has no ModelJoin: every edition)
         boolean engineOnlyToo = com.legend.compiler.spec.edition.EditionRules.upstreamRules(typer.edition())
                 != com.legend.compiler.spec.edition.EditionRules.UpstreamRules.LEGEND_PURES;
         ctx.index().ifPresent(index -> {
             for (com.legend.model.MappingExpansion record : index.records()) {
                 if (!boot.contains(record.mappingFqn())) {
-                    RuntimeException refused = M2mChecks.check(record, this, engineOnlyToo);
+                    RuntimeException refused = ModelJoinChecks.check(record, index, this);
                     if (refused != null) {
                         mappingFailures.putIfAbsent(record.mappingFqn(), refused);
                     }
                 }
             }
         });
+        // a mapping's ModelJoins and its tests' queries (legend-engine's; legend-pure has neither, so every edition
+        // holds them)
+        ctx.index().ifPresent(index -> index.legacyMappings().forEach(md -> {
+            if (!boot.contains(md.qualifiedName())) {
+                RuntimeException refused = RelationFunctionChecks.check(md, index, this);
+                if (refused == null) {
+                    refused = MappingTestChecks.check(md, this);
+                }
+                if (refused != null) {
+                    mappingFailures.putIfAbsent(md.qualifiedName(), refused);
+                }
+            }
+        }));
+        // a function's tests' parameter values (legend-engine's; legend-pure has no function test, so every edition):
+        // a written function's, never a mapping's (whose expansion this listing leaves waiting)
+        ctx.index().ifPresent(index -> index.functionsSoFar().forEach(f -> {
+            if (f instanceof com.legend.model.FunctionDefinition fd && !fd.testSuites().isEmpty()
+                    && !bootIds.contains(com.legend.model.FunctionId.of(fd))) {
+                RuntimeException refused = FunctionTestChecks.check(fd, this);
+                if (refused != null) {
+                    mappingFailures.putIfAbsent(com.legend.model.FunctionId.of(fd).qualified(), refused);
+                }
+            }
+        }));
         // a service's rules that type a value (legend-engine's; legend-pure has no service, so every edition holds
         // them): its tests' parameter values, its legacy test's assertions, its post validations (ServiceChecks)
         ctx.index().ifPresent(index -> index.services().forEach(sv -> {
@@ -525,6 +548,16 @@ public final class SpecCompiler {
                 RuntimeException refused = ServiceChecks.check(sv, this);
                 if (refused != null) {
                     mappingFailures.putIfAbsent(sv.qualifiedName(), refused);
+                }
+            }
+        }));
+        // a data element's model store instances, typed and of the class written for them (legend-engine's; legend-pure
+        // has no data element, so every edition holds the rule)
+        ctx.index().ifPresent(index -> index.dataElements().forEach(dd -> {
+            if (!boot.contains(dd.qualifiedName())) {
+                RuntimeException refused = DataChecks.check(dd, index, this);
+                if (refused != null) {
+                    mappingFailures.putIfAbsent(dd.qualifiedName(), refused);
                 }
             }
         }));
@@ -540,6 +573,8 @@ public final class SpecCompiler {
                 }
             }));
         }
+        // the mappings a function of whose the typer refused
+        java.util.Set<String> refusedMappings = new java.util.HashSet<>();
         java.util.TreeSet<String> ordered = new java.util.TreeSet<>(fqns);
         ordered.addAll(written.keySet());
         ordered.addAll(mappingFailures.keySet());
@@ -573,16 +608,46 @@ public final class SpecCompiler {
                 try {
                     // a relational set's function holds what the typer refuses of a property where a query would
                     // read it (TypedRefusal): the check that types the set reports the first, as the typer raised it
-                    List<TypedRefusal> refused = refusals(compile(tf));
+                    CompiledFunction compiled = compile(tf);
+                    List<TypedRefusal> refused = refusals(compiled);
                     if (!refused.isEmpty()) {
                         walls.put(tf.id().qualified(), refused.get(0).error());
+                        typerRefused(tf, refusedMappings);
+                    } else if (engineOnlyToo) {
+                        // legend-engine's rule of in() and the quantified comparisons over a relation
+                        RuntimeException quantified = RelationQuantifierChecks.check(compiled.body(), this);
+                        if (quantified != null) {
+                            walls.put(tf.id().qualified(), quantified);
+                        }
                     }
                 } catch (RuntimeException e) {
                     walls.put(tf.id().qualified(), e);
+                    typerRefused(tf, refusedMappings);
                 }
             }
         }
+        // an M2M mapping's property mappings as legend-engine's third pass checks them, where the typer did not refuse
+        // the mapping's functions already (in its own words, once): every edition, but the cases legend-pure compiles
+        // (an enumeration mapping's source values, a union's members) where it does not hold them
+        ctx.index().ifPresent(index -> {
+            for (com.legend.model.MappingExpansion record : index.records()) {
+                if (!boot.contains(record.mappingFqn()) && !walls.containsKey(record.mappingFqn())
+                        && !refusedMappings.contains(record.mappingFqn())) {
+                    RuntimeException refused = M2mChecks.check(record, this, engineOnlyToo);
+                    if (refused != null) {
+                        walls.put(record.mappingFqn(), refused);
+                    }
+                }
+            }
+        });
         return walls;
+    }
+
+    /** Note {@code tf}'s mapping, where the typer refused a function a mapping's expansion wrote. */
+    private static void typerRefused(TypedFunction tf, java.util.Set<String> refusedMappings) {
+        if (tf.definition() instanceof com.legend.model.FunctionDefinition fd && fd.synthesizedFrom() != null) {
+            refusedMappings.add(fd.synthesizedFrom().ownerFqn());
+        }
     }
 
     /** {@code comparison}, one written in a function between values whose types the caller gives, answered by the
@@ -595,6 +660,12 @@ public final class SpecCompiler {
      *  there ({@link CrossTypeRule#answersAKeptComparisonByItsTypes}). */
     boolean keptForItsTypes(TypedSpec comparison) {
         return typer.keptForItsTypes(comparison);
+    }
+
+    /** The typer's common supertype of {@code a} and {@code b} (Any where they have no other in common). */
+    com.legend.compiler.element.type.Type commonSupertype(com.legend.compiler.element.type.Type a,
+            com.legend.compiler.element.type.Type b) {
+        return typer.kernel().commonSupertype(a, b);
     }
 
     /** Whether a value of {@code actual} may stand where {@code declared} is written: the typer's own conformance (a

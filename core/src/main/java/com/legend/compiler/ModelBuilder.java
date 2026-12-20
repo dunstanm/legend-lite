@@ -204,6 +204,11 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
             modelConnections = new java.util.LinkedHashMap<>();
     private final Map<String, com.legend.model.ModelChainConnectionDefinition>
             modelChainConnections = new java.util.LinkedHashMap<>();
+    /** The persistences and persistence contexts ({@code ###Persistence}), in registration order: checked by the
+     *  model's integrity pass. */
+    private final Map<String, com.legend.model.PersistenceDefinition> persistences = new java.util.LinkedHashMap<>();
+    private final Map<String, com.legend.model.PersistenceContextDefinition> persistenceContexts =
+            new java.util.LinkedHashMap<>();
     /** The execution environments ({@code ###Service}), in registration order: checked by the model's integrity
      *  pass. */
     private final Map<String, com.legend.model.ExecutionEnvironmentDefinition>
@@ -461,6 +466,9 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
                 case com.legend.model.RelationalMapperDefinition rm -> relationalMappers.put(rm.qualifiedName(), rm);
                 case com.legend.model.ExecutionEnvironmentDefinition ee ->
                         executionEnvironments.put(ee.qualifiedName(), ee);
+                case com.legend.model.PersistenceDefinition pe -> persistences.put(pe.qualifiedName(), pe);
+                case com.legend.model.PersistenceContextDefinition pc ->
+                        persistenceContexts.put(pc.qualifiedName(), pc);
                 case com.legend.model.GenericSectionElementDefinition ge ->
                         sectionElementKinds.put(ge.qualifiedName(), ge.kind());
                 case FunctionDefinition fd -> appendFunction(fd);
@@ -514,6 +522,8 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
             case com.legend.model.RelationalMapperDefinition rm -> relationalMappers.get(rm.qualifiedName()) == rm;
             case com.legend.model.ExecutionEnvironmentDefinition ee ->
                     executionEnvironments.get(ee.qualifiedName()) == ee;
+            case com.legend.model.PersistenceDefinition pe -> persistences.get(pe.qualifiedName()) == pe;
+            case com.legend.model.PersistenceContextDefinition pc -> persistenceContexts.get(pc.qualifiedName()) == pc;
             // the pre-E clean-sheet surface is Phase E's input only; the
             // index holds nothing for it
             case com.legend.model.CleanSheetMappingDefinition cs -> true;
@@ -1400,6 +1410,21 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     /** The execution environments, in registration order. */
     public java.util.Collection<com.legend.model.ExecutionEnvironmentDefinition> executionEnvironments() {
         return Collections.unmodifiableCollection(executionEnvironments.values());
+    }
+
+    /** The persistences, in registration order. */
+    public java.util.Collection<com.legend.model.PersistenceDefinition> persistences() {
+        return Collections.unmodifiableCollection(persistences.values());
+    }
+
+    /** The persistence contexts, in registration order. */
+    public java.util.Collection<com.legend.model.PersistenceContextDefinition> persistenceContexts() {
+        return Collections.unmodifiableCollection(persistenceContexts.values());
+    }
+
+    /** Whether {@code fqn} names a persistence. */
+    public boolean isPersistence(String fqn) {
+        return persistences.containsKey(fqn);
     }
 
     /** Whether {@code fqn} names a binding ({@code ###ExternalFormat}). */

@@ -106,6 +106,32 @@ public interface MappingExpansion {
         }
     }
 
+    /**
+     * Each ModelJoin association mapping of the mapping (its own, in order), with the sets legend-engine compiles its
+     * lambda over (HelperMappingBuilder.findAllSetsForClassOrSubtypes at the pin): the sets of each end's class or a
+     * subtype of it, the mapping's own and its includes', each with its local properties. The type-checker checks
+     * them ({@code compiler.spec.ModelJoinChecks}).
+     */
+    List<ModelJoinTyping> modelJoins();
+
+    /** A ModelJoin association mapping and the sets of each end ({@code property1}'s class, {@code property2}'s). */
+    record ModelJoinTyping(AssociationMapping.ModelJoin mapping, List<JoinSet> property1Sets,
+            List<JoinSet> property2Sets) {
+        public ModelJoinTyping {
+            Objects.requireNonNull(mapping, "mapping");
+            property1Sets = List.copyOf(property1Sets);
+            property2Sets = List.copyOf(property2Sets);
+        }
+    }
+
+    /** A set's class and its local properties' declared types, by name. */
+    record JoinSet(String className, java.util.Map<String, ClassMapping.Pure.LocalType> locals) {
+        public JoinSet {
+            Objects.requireNonNull(className, "className");
+            locals = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(locals));
+        }
+    }
+
     /** What the check reads: the functions to type, and the model error writing them raised, if one did (the
      *  expansion's first, as a strict build's expansion raises it). */
     record Checked(List<FunctionDefinition> functions, @com.legend.base.Nullable RuntimeException failure) {

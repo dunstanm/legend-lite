@@ -267,30 +267,31 @@ public enum CompileKind implements ErrorCode {
      *  (legend-engine lists them in its hash set's order). */
     SERVICE_TEST_KEYS_WITHOUT_EXECUTION("Test(s) with key '%1$s' do not have a corresponding execution",
             Raised.COMPILING),
-    /** Test suites that share an id: the ids written more than once, joined by ",". */
-    SERVICE_TEST_SUITE_IDS_TWICE("Multiple testSuites found with ids : '%1$s'", Raised.COMPILING),
+    /** Test suites that share an id (a service's, a mapping's): the ids written more than once, joined by ","
+     *  (legend-engine's TestBuilderHelper and the service's own rule, one sentence). */
+    TEST_SUITE_IDS_TWICE("Multiple testSuites found with ids : '%1$s'", Raised.COMPILING),
     /** A test suite with no test. */
     SERVICE_TEST_SUITE_EMPTY("Service TestSuites should have at least 1 test", Raised.COMPILING),
     /** A suite's tests that share an id: the ids, joined by ",". */
-    SERVICE_TEST_IDS_TWICE("Multiple tests found with ids : '%1$s'", Raised.COMPILING),
+    TEST_IDS_TWICE("Multiple tests found with ids : '%1$s'", Raised.COMPILING),
     /** A service test with no assertion. */
     SERVICE_TEST_NO_ASSERT("Service Tests should have at least 1 assert", Raised.COMPILING),
     /** A test's assertions that share an id: the ids, joined by ",". */
-    SERVICE_ASSERTION_IDS_TWICE("Multiple assertions found with ids : '%1$s'", Raised.COMPILING),
+    ASSERTION_IDS_TWICE("Multiple assertions found with ids : '%1$s'", Raised.COMPILING),
     /** A suite's data that writes both a connections block and a serviceTestData block. */
     SERVICE_TEST_DATA_BOTH("Service test data cannot have both 'connections' and 'serviceTestData' blocks populated;"
             + " use one or the other.", Raised.COMPILING),
     /** A test of a single execution that names keys. */
     SERVICE_TEST_KEYS_ON_SINGLE("Service Test cannot have keys for SingleExecution Tests", Raised.COMPILING),
     /** A test that gives no value for a parameter of the query that requires one: the parameter. */
-    SERVICE_PARAMETER_VALUE_REQUIRED("Parameter value required for parameter: '%1$s'", Raised.COMPILING),
+    PARAMETER_VALUE_REQUIRED("Parameter value required for parameter: '%1$s'", Raised.COMPILING),
     /** A test's value for a parameter whose type is not the value's or a supertype of it: the parameter, the
      *  value's type, the parameter's (legend-engine's HelperModelBuilder.checkCompatibility). */
-    SERVICE_PARAMETER_VALUE_TYPE("Parameter value type does not match with parameter type for parameter: '%1$s' -"
+    PARAMETER_VALUE_TYPE("Parameter value type does not match with parameter type for parameter: '%1$s' -"
             + " Type error: '%2$s' is not a subtype of '%3$s'", Raised.COMPILING),
     /** A test's value for a parameter whose multiplicity does not subsume the value's: the parameter, the
      *  parameter's multiplicity, the value's. */
-    SERVICE_PARAMETER_VALUE_MULTIPLICITY("Parameter value type does not match with parameter type for parameter:"
+    PARAMETER_VALUE_MULTIPLICITY("Parameter value type does not match with parameter type for parameter:"
             + " '%1$s' - Multiplicity error: %2$s doesn't subsume %3$s", Raised.COMPILING),
     /** Post validations whose assertions share an id: the ids, joined by ",". */
     SERVICE_POST_VALIDATION_IDS_TWICE("Multiple post validation assertions found with ids : '%1$s'",
@@ -305,11 +306,116 @@ public enum CompileKind implements ErrorCode {
      *  parameter's, the query's (each printed as legend-engine prints a type and multiplicity). */
     SERVICE_POST_VALIDATION_TYPE("Post validation assertion function parameter type '%1$s' does not match with"
             + " service execution return type '%2$s'", Raised.COMPILING),
+    // a ModelJoin association mapping's rules: legend-engine's HelperMappingBuilder and PropertyMappingBuilder at the
+    // pin, its words (legend-pure has no ModelJoin; compiler.spec.ModelJoinChecks)
+    /** A ModelJoin lambda of other than two parameters. */
+    MODEL_JOIN_TWO_PARAMETERS("ModelJoin requires a lambda with exactly 2 parameters, e.g. {a:TypeA[1], b:TypeB[1] |"
+            + " $a.prop == $b.prop} (param types optional)", Raised.COMPILING),
+    /** A ModelJoin lambda whose typed parameters pair with no ordering of the ends: the two ends' class names, each
+     *  parameter's name and type as written. */
+    MODEL_JOIN_PARAMETER_TYPES("ModelJoin lambda parameter types do not match association property types: expected"
+            + " one parameter of type '%1$s' and one of type '%2$s', got '%3$s:%4$s' and '%5$s:%6$s'",
+            Raised.COMPILING),
+    /** A self-association's ModelJoin lambda whose parameters are not named for its ends: the ends, the parameters. */
+    MODEL_JOIN_SELF_NAMES("Self-association ModelJoin requires lambda parameter names to match the association"
+            + " property names ('%1$s' and '%2$s'), got '%3$s' and '%4$s'", Raised.COMPILING),
+    /** A ModelJoin lambda whose parameters pair with the ends neither by type nor by name: the parameters, the ends,
+     *  the ends' class names. */
+    MODEL_JOIN_UNPAIRED("Cannot pair ModelJoin lambda parameters '%1$s' and '%2$s' with association properties '%3$s'"
+            + " and '%4$s'. Either type the parameters explicitly (e.g. {%1$s:%5$s[1], %2$s:%6$s[1] | ...}) or rename"
+            + " the parameters to match the association property names ('%3$s' and '%4$s').", Raised.COMPILING),
+    /** A ModelJoin lambda whose body is no Boolean[1]. */
+    MODEL_JOIN_BOOLEAN("ModelJoin property mapping function should return 'Boolean[1]'", Raised.COMPILING),
+    // a relation-function set's rules: legend-engine's MappingValidator and ClassMappingThirdPassBuilder at the pin,
+    // its words (compiler.element.ModelIntegrity, compiler.spec.RelationFunctionChecks)
+    /** A relation-function set's function that takes parameters. */
+    RELATION_FUNCTION_ARGUMENTS("Relation mapping function expecting arguments is not supported!", Raised.COMPILING),
+    /** A relation-function set's function that returns no Relation: the type it returns. */
+    RELATION_FUNCTION_RETURNS("Relation mapping function should return a Relation! Found a %1$s instead.",
+            Raised.COMPILING),
+    /** A relation-function set's primary key column its function's relation does not return: the column, the set,
+     *  the mapping, the columns it returns joined by ", ". */
+    RELATION_FUNCTION_PRIMARY_KEY("Primary key column '%1$s' declared in class mapping '%2$s' (mapping '%3$s') is"
+            + " not part of the columns returned by the relation function. Available columns: [%4$s]. Use"
+            + " `~primaryKey: [col1, col2, ...]` referencing only columns from the relation function's output.",
+            Raised.COMPILING),
+    /** A relation-function set with a primary key whose function returns no relation of known columns: the
+     *  function. */
+    RELATION_FUNCTION_NO_COLUMNS("Cannot resolve primary key columns: relation function '%1$s' does not return a"
+            + " concrete RelationType. Ensure the function body produces a typed relation (e.g., #>{db.table}#).",
+            Raised.COMPILING),
+    /** A function test's parameter value that names no parameter (legend-engine's HelperFunctionBuilder). */
+    FUNCTION_TEST_VALUE_UNNAMED("No associated parameter found for value.", Raised.COMPILING),
+    /** A function test with no assertion (legend-engine's TestBuilderHelper.validateNonEmptyTest). */
+    TEST_NO_ASSERT("Tests should have at least 1 assert", Raised.COMPILING),
+    /** A function test suite's test data that names one store twice: the stores, joined by ",". */
+    FUNCTION_TEST_DATA_TWICE("Multiple test data found for stores : '%1$s'", Raised.COMPILING),
+    /** A function test's parameter values that name no parameter of the function: the names, joined by ","
+     *  (legend-engine's FunctionValidator lists them in its hash set's order; lite as written). */
+    FUNCTION_TEST_VALUES_UNKNOWN("Parameter values not found in function parameter: %1$s", Raised.COMPILING),
+    /** A mapping's test suite with no test (legend-engine's TestBuilderHelper.validateNonEmptySuite). */
+    TEST_SUITE_EMPTY("TestSuites should have at least 1 test", Raised.COMPILING),
+    /** A mapping's test with other than one assertion (legend-engine's TestCompilerHelper). */
+    MAPPING_TEST_ONE_ASSERTION("Mapping Tests can only have one assertion", Raised.COMPILING),
     /** An execution environment's execution that writes both a runtime and runtime components. */
     EXECUTION_ENVIRONMENT_RUNTIME_AND_COMPONENTS("Cannot use both runtime and runtime components", Raised.COMPILING),
     /** An execution environment's runtime components whose binding is no binding: why (legend-engine's words follow
      *  its own run of Pure's pathToElement, whose execution trace lite does not print). */
     EXECUTION_ENVIRONMENT_BINDING("Cannot resolve binding. Error: %1$s", Raised.COMPILING),
+    /** A class's property that neither the class nor an association declares on it (legend-engine's
+     *  HelperModelBuilder.getOwnedProperty: the class's own properties and its association ends, not a superclass's):
+     *  the property, the class as written. */
+    MISSING_OWNED_PROPERTY("Can't find property '%1$s' in class '%2$s'", Raised.COMPILING),
+    /** A persistence's service that names an element that is no service (legend-engine's HelperPersistenceBuilder). */
+    PERSISTENCE_SERVICE_UNDEFINED("Service '%1$s' is not defined", Raised.COMPILING),
+    /** A persistence's relational sink whose database is no database. */
+    PERSISTENCE_DATABASE_UNDEFINED("Database '%1$s' is not defined", Raised.COMPILING),
+    /** A persistence's object storage sink whose binding is no binding. */
+    PERSISTENCE_BINDING_UNDEFINED("Binding '%1$s' is not defined", Raised.COMPILING),
+    /** A persistence's field (a delete field, a partition field, a version field, a milestoning derivation's field)
+     *  that the model class does not declare itself: the field, the class (legend-engine's
+     *  validateAndResolveProperty, the class's own properties only). */
+    PERSISTENCE_PROPERTY_MISSING("Property '%1$s' must exist in class '%2$s'", Raised.COMPILING),
+    /** A multi-flat target shape's part whose property is not of a class. */
+    PERSISTENCE_MODEL_PROPERTY_NOT_CLASS("Target shape modelProperty '%1$s' must refer to a class.", Raised.COMPILING),
+    /** A persistence's tests that write one id twice: the ids, joined by ",". */
+    PERSISTENCE_TEST_IDS_TWICE("Multiple persistenceTest found with ids : '%1$s'", Raised.COMPILING),
+    /** A persistence test's batches that write one id twice: the ids, joined by ",". */
+    PERSISTENCE_TEST_BATCH_IDS_TWICE("Multiple testBatches found with ids : '%1$s'", Raised.COMPILING),
+    /** A persistence context whose persistence names an element that is no persistence. */
+    PERSISTENCE_CONTEXT_PERSISTENCE_UNDEFINED("Persistence '%1$s' is not defined", Raised.COMPILING),
+    /** A relation-function set's property whose expression's multiplicity the property's does not subsume: the
+     *  property, its multiplicity, the expression's (legend-engine's MappingValidator, legend-pure's
+     *  RelationFunctionInstanceSetImplementationValidator). */
+    RELATION_PROPERTY_MULTIPLICITY("Multiplicity Error: The property '%1$s' has a multiplicity range of %2$s when the"
+            + " given expression has a multiplicity range of %3$s", Raised.COMPILING),
+    /** {@code in} or a quantified comparison over a relation of other than one column: the function, the relation's
+     *  type (legend-engine's Handlers.SingleColumnRelationInference; legend-pure compiles it). */
+    RELATION_SINGLE_COLUMN("%1$s(..., Relation) expects a relation with a single column, got %2$s", Raised.COMPILING),
+    /** {@code in} or a quantified comparison whose value and relation column are of no one type: the function, the
+     *  value's type, the relation's type. */
+    RELATION_VALUE_COLUMN_TYPE("%1$s(..., Relation) expects the value and the relation column to be of the same type,"
+            + " got %2$s and %3$s", Raised.COMPILING),
+    /** A data element that writes both embedded data and data resolvers (legend-engine's DataElementCompilerExtension,
+     *  its first pass; legend-pure has no data element, so every edition holds the data rules). */
+    DATA_BOTH("Data element cannot have both embedded data and data resolvers", Raised.COMPILING),
+    /** A data element whose data is a reference to a data element. */
+    DATA_REFERENCE_IN_DATA("Cannot use Data element reference in a Data element", Raised.COMPILING),
+    /** A data reference whose element is no data element (legend-engine's EmbeddedDataCompilerHelper). */
+    DATA_REFERENCE_NOT_DATA("Can only reference a Data element", Raised.COMPILING),
+    /** Relation data that writes one relation element's path twice: the path, its parts joined by ".". */
+    DATA_RELATION_PATH_TWICE("Duplicated relation element path: '%1$s'", Raised.COMPILING),
+    /** Relational CSV data that writes one table twice: the schema and the table, joined by "." (legend-engine's
+     *  RelationalEmbeddedDataCompiler). */
+    DATA_CSV_TABLE_TWICE("Duplicated table name: '%1$s'", Raised.COMPILING),
+    /** Model store data with no model's data. */
+    DATA_MODEL_STORE_EMPTY("No data provided for Model Store", Raised.COMPILING),
+    /** Model store data whose instances' type is not the class written for them: the class. */
+    DATA_MODEL_INSTANCES_TYPE("Instance types does not align with associated type '%1$s'", Raised.COMPILING),
+    /** A store's test data whose relation element's path is not a schema and a table (legend-engine's
+     *  RelationalCompilerExtension, a store paired with relation data). */
+    RELATION_ELEMENT_NOT_SCHEMA_TABLE("Each RelationElement for a database accessor must be of the form schema.table",
+            Raised.COMPILING),
     /** A database condition's schema the database and its includes do not declare: the schema, the database's name
      *  (legend-pure's DatabaseProcessor.findTableForAlias, checked before the table; the BE audit 3's S1, 2026-11-21:
      *  until then the table's sentence). */

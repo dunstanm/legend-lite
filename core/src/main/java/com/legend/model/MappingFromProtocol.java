@@ -209,11 +209,11 @@ public final class MappingFromProtocol {
         for (Protocol.PEnumerationMapping em : m.enumerationMappings()) {
             enums.add(enumerationMapping(em));
         }
-        // The model keeps no test suites (the record has them typed; nothing
-        // in the compiler reads them). `tests` (the LEGACY test block) has no
-        // model field at all and never had one; the legacy parser drops it too.
+        // its tests, which lite runs none of: the model's checks read them (legend-engine's rules of them)
         return new LegacyMappingDefinition(m.qualifiedName(), includes,
-                classMappings, associations, enums, written);
+                classMappings, associations, enums, written,
+                new LegacyMappingDefinition.MappingTests(m.testSuites() == null ? List.of() : m.testSuites(),
+                        m.tests() == null ? List.of() : m.tests()));
     }
 
     /** The head of a class mapping as written: its class, its id, its star, whatever its kind. */
@@ -392,7 +392,12 @@ public final class MappingFromProtocol {
                     blankToNull(java.util.Objects.equals(pm.source(), ownerId)
                             ? null : pm.source()),
                     blankToNull(pm.target()), pm.explodeProperty(),
-                    pm.localMappingProperty() != null, pm.enumMappingId()));
+                    pm.localMappingProperty() != null, pm.enumMappingId(),
+                    pm.localMappingProperty() == null ? null : new ClassMapping.Pure.LocalType(
+                            pm.localMappingProperty().type(), new com.legend.protocol.Multiplicity.Concrete(
+                                    (int) pm.localMappingProperty().lowerBound(),
+                                    pm.localMappingProperty().upperBound() == null ? null
+                                            : pm.localMappingProperty().upperBound().intValue()))));
         }
         return new ClassMapping.Pure(pure.className(), ownerId,
                 pure.extendsClassMappingId(), pure.root(),

@@ -112,6 +112,13 @@ final class GraphFetchChecker {
             throw new TypeInferenceException(fn + " requires a class-typed source, got "
                     + srcType.typeName());
         }
+        // the tree names its root class: a class of the model, or the source's class by its name (lite validates the
+        // tree against the source); a name that is neither is legend-engine's refusal, in its words
+        if (t.model().findClass(tree.className()).isEmpty()
+                && !com.legend.protocol.Protocol.splitFqn(ct.fqn())[1].equals(tree.className())) {
+            throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.TYPE,
+                    com.legend.error.CompileKind.MISSING, List.of("class", tree.className()));
+        }
         return new Checked(source, validate(t, ct.fqn(), tree.subTrees(), tree.subTypeTrees(), fn, env));
     }
 

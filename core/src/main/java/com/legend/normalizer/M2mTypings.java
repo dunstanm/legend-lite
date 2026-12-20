@@ -30,7 +30,8 @@ final class M2mTypings {
             if (!(cm instanceof ClassMapping.Pure pcm)) {
                 continue;
             }
-            ClassDefinition target = model.knowledge().hierarchyClass(pcm.className()).orElse(null);
+            // a class the model lacks is refused by its name elsewhere: nothing to type beneath it
+            ClassDefinition target = MissProbe.knownMiss(model.knowledge().hierarchyClass(pcm.className()));
             if (target == null) {
                 continue;
             }
@@ -63,6 +64,51 @@ final class M2mTypings {
                 out.add(new PropertyTyping(pb.propertyName(), pcm.sourceClass(), pb.expression(), types,
                         pb.explode() ? new Multiplicity.Concrete(0, null) : declared, engineOnly));
             }
+        }
+        return out;
+    }
+
+    /** Each ModelJoin association mapping of the mapping, with the sets of each end's class or a subtype of it, the
+     *  mapping's own then its includes', each with its local properties. */
+    static List<com.legend.model.MappingExpansion.ModelJoinTyping> modelJoins(ResolvedMapping pp, ModelBuilder model) {
+        List<com.legend.model.MappingExpansion.ModelJoinTyping> out = new ArrayList<>();
+        for (com.legend.model.AssociationMapping am : pp.associationMappings()) {
+            if (!(am instanceof com.legend.model.AssociationMapping.ModelJoin mj)) {
+                continue;
+            }
+            AssociationDefinition ad = MissProbe.knownMiss(model.findAssociation(mj.associationName()));
+            if (ad == null) {
+                // an association the model lacks is refused by its name elsewhere
+                continue;
+            }
+            out.add(new com.legend.model.MappingExpansion.ModelJoinTyping(mj,
+                    joinSets(pp, head(ad.property1().targetClass()), model),
+                    joinSets(pp, head(ad.property2().targetClass()), model)));
+        }
+        return out;
+    }
+
+    private static List<com.legend.model.MappingExpansion.JoinSet> joinSets(ResolvedMapping pp,
+            @com.legend.base.Nullable String classFqn, ModelBuilder model) {
+        List<com.legend.model.MappingExpansion.JoinSet> out = new ArrayList<>();
+        if (classFqn == null) {
+            return out;
+        }
+        List<ClassMapping> sets = new ArrayList<>(pp.classMappings());
+        sets.addAll(pp.includedSets().values());
+        for (ClassMapping cm : sets) {
+            if (!cm.className().equals(classFqn) && !model.knowledge().isSubtype(cm.className(), classFqn)) {
+                continue;
+            }
+            java.util.Map<String, ClassMapping.Pure.LocalType> locals = new java.util.LinkedHashMap<>();
+            if (cm instanceof ClassMapping.Pure p) {
+                for (ClassMapping.Pure.PropertyBinding pb : p.propertyBindings()) {
+                    if (pb.local() && pb.localType() != null) {
+                        locals.putIfAbsent(pb.propertyName(), pb.localType());
+                    }
+                }
+            }
+            out.add(new com.legend.model.MappingExpansion.JoinSet(cm.className(), locals));
         }
         return out;
     }

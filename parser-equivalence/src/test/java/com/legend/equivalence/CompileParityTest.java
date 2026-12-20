@@ -75,7 +75,28 @@ final class CompileParityTest {
     // execution, test suites and their tests and assertions, a test's parameter values against the query's, post
     // validations) and an execution environment's (mapping, runtime or components, binding, class); legend-pure has
     // no service, so held on every edition
-    private static final int MISSING_CHECKS = 69;
+    // 69 -> 43 (2026-12-20, the fourth group, mappings): an M2M property's expression in the class hierarchy of the
+    // type it maps to, its multiplicity subsumed (legend-engine's third pass; held on every edition but an enumeration
+    // mapping's source values and a union's members, which legend-pure compiles); a mapping's tests (their queries
+    // typed, an object input data's class, the suites' tests and assertions); a graph fetch tree's class; a
+    // ModelJoin's parameters paired with the association's ends and its body a Boolean[1]; a relation-function set's
+    // function (found, of no parameter, returning a Relation) and its primary key's columns
+    // 43 -> 25 (2026-12-20, the fifth group, functions and persistence): a function's tests' parameter values typed
+    // against the function's parameters; a persistence's service, its batch persister's model classes (a multi-flat
+    // part's property of a class), sink, ingest mode's and target shape's fields; a persistence context's persistence
+    // and connections (legend-engine's HelperPersistenceBuilder and HelperPersistenceContextBuilder; legend-pure has
+    // neither element, so every edition holds them)
+    // 25 -> 17 (2026-12-20, the sixth group, data): a data element's data (not both embedded and resolvers, no
+    // reference to a data element, relation paths and CSV tables each once, a model store's classes found and its
+    // instances of the class written for them) and a store's relation test data of the form schema.table
+    // (legend-engine's DataElementCompilerExtension, EmbeddedDataCompilerHelper, RelationalEmbeddedDataCompiler)
+    // 17 -> 13 (2026-12-20, the seventh group, relation-function sets): each property's expression of a
+    // multiplicity the property's subsumes (legend-engine's MappingValidator, legend-pure's
+    // RelationFunctionInstanceSetImplementationValidator), a column's row expression's names resolved in phase D
+    // 13 -> 9 (2026-12-20, the eighth group, relation quantifiers): in() and the quantified comparisons over a relation
+    // of one column, the value and the column of one type (legend-engine's Handlers.SingleColumnRelationInference, its
+    // own: held on its edition and lite's)
+    private static final int MISSING_CHECKS = 9;
 
     /** Models legend-engine compiles and lite refuses, no ruling. Down-only. */
     // 64 -> 63 (2026-12-20): a Json model connection written in a runtime names its class through the section's
