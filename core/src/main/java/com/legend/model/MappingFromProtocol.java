@@ -327,8 +327,20 @@ public final class MappingFromProtocol {
             if (agg.mainSetImplementation() instanceof Protocol.PClassMappingPure pm) {
                 // a Pure main serves as-is (no rewrite machinery to flag),
                 // but the set id — and every property route measured against
-                // it — is the OUTER element's
-                return pureInstance(pm, aggId);
+                // it — is the OUTER element's; its views ride it, checked as legend-engine compiles them
+                ClassMapping.Pure pureMain = (ClassMapping.Pure) pureInstance(pm, aggId);
+                List<ClassMapping.Pure.PureAggregateView> views = new ArrayList<>();
+                for (Protocol.PAggregateSetImplementation asi : agg.aggregateSetImplementations()) {
+                    if (asi.setImplementation() instanceof Protocol.PClassMappingPure vp) {
+                        List<ClassMapping.AggregateValue> avs = new ArrayList<>();
+                        for (Protocol.PAggregateValue av : asi.aggregateValues()) {
+                            avs.add(new ClassMapping.AggregateValue(av.mapFn(), av.aggregateFn()));
+                        }
+                        views.add(new ClassMapping.Pure.PureAggregateView(asi.index(), asi.canAggregate(),
+                                asi.groupByFunctions(), avs, (ClassMapping.Pure) pureInstance(vp, vp.id())));
+                    }
+                }
+                return views.isEmpty() ? pureMain : pureMain.withAggregateViews(views);
             }
             if (main == null) {
                 throw new UnsupportedMappingShape(

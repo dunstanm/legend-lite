@@ -26,10 +26,16 @@ final class M2mTypings {
 
     static List<PropertyTyping> of(ResolvedMapping pp, ModelBuilder model) {
         List<PropertyTyping> out = new ArrayList<>();
+        // the Pure sets, and the sets of each AggregationAware view whose main mapping is Pure (legend-engine types
+        // a view's set as it types any set)
+        List<ClassMapping.Pure> sets = new ArrayList<>();
         for (ClassMapping cm : pp.classMappings()) {
-            if (!(cm instanceof ClassMapping.Pure pcm)) {
-                continue;
+            if (cm instanceof ClassMapping.Pure pcm) {
+                sets.add(pcm);
+                pcm.aggregateViews().forEach(v -> sets.add(v.set()));
             }
+        }
+        for (ClassMapping.Pure pcm : sets) {
             // a class the model lacks is refused by its name elsewhere: nothing to type beneath it
             ClassDefinition target = MissProbe.knownMiss(model.knowledge().hierarchyClass(pcm.className()));
             if (target == null) {

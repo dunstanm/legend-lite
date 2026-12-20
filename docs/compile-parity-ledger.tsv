@@ -12,10 +12,6 @@
 # To regenerate after a fix: run the test and replace the rows below this header with its output file,
 # compile-parity-ledger.tsv (the output has no header; it keeps each row's fifth column).
 # id	kind	legend-engine's test	legend-engine's answer	the register row that rules it, if any
-engine-fixture#84d9cb7dcd6a	missing-check	TestAggregationAwareCompilationFromGrammar#lambda$testAggregationAwareMappingErrorInAggregateViewModelOperationAggregateFunction$5	COMPILATION error at [45:61-69]: Function does not exist 'summation(Float[*])'
-engine-fixture#5bdb771b1f79	missing-check	TestAggregationAwareCompilationFromGrammar#lambda$testAggregationAwareMappingErrorInAggregateViewModelOperationGroupByFunction$4	COMPILATION error at [42:19-39]: Can't find property 'salesDate_NonExistent' in class 'test::Sales'
-engine-fixture#e11c0a7988f2	missing-check	TestAggregationAwareCompilationFromGrammar#lambda$testAggregationAwareMappingErrorInAggregateViewProperty$3	COMPILATION error at [51:11-31]: Can't find property 'salesDate_NonExistent' in [Sales, Any]
-engine-fixture#fb2102a13de0	missing-check	TestAggregationAwareCompilationFromGrammar#lambda$testAggregationAwareMappingErrorInAggregateViewTarget$2	COMPILATION error at [51:30-50]: Can't find property 'salesDate_NonExistent' in class 'test::Sales_By_Date'
 engine-fixture#c87738d7df97	turned-away	TestDomainCompilationFromGrammar#testClassWithNonConvertibleUnitTypeProperty	compiles
 engine-fixture#d9331e2ce5d9	turned-away	TestDomainCompilationFromGrammar#testClassWithUnitTypeProperty	compiles
 engine-fixture#24aa22d21473	turned-away	TestDomainCompilationFromGrammar#testCompilationForGraphFetchTreeWithSubTypeTreeAtRootLevel	compiles
@@ -46,7 +42,6 @@ engine-fixture#02d6c85886f1	turned-away	TestDomainCompilationFromGrammar#testPar
 engine-fixture#d9f203a6f8a7	turned-away	TestDomainCompilationFromGrammar#testProjectInferenceWithClass	compiles
 engine-fixture#0129816e831a	turned-away	TestDomainCompilationFromGrammar#testProjectWithSubsetColInferenceWithClass	compiles
 engine-fixture#b7e2c8f21b68	turned-away	TestDomainCompilationFromGrammar#testTDSContainsWithLambdaInferenceWithClass	compiles
-engine-fixture#209db9f2a1a2	missing-check	TestMappingCompilationFromGrammar#testMilestonedNestedProperty	COMPILATION error at [24:1-31:1]: Error in 'reporting::mapping::referenceDataMapping': The property 'employer' is milestoned with stereotypes: [ businesstemporal ] and requires date parameters: [ businessDate ]
 engine-fixture#582382e3789c	turned-away	TestMappingCompilationFromGrammar#testModelToModelMappingWithUnitTypeProperties	compiles
 engine-fixture#90f143637a20	turned-away	TestMappingCompilationFromGrammar#testModelToModelMappingWithUnitTypeProperties	compiles
 engine-fixture#b962917a3508	turned-away	TestMappingCompilationFromGrammar#testModelToModelMappingWithUnitTypeProperties	compiles
@@ -71,9 +66,6 @@ engine-fixture#131035071e91	turned-away	TestRelationalCompilationFromGrammar#tes
 engine-fixture#bddab3240ba9	crash	TestRelationalCompilationFromGrammar#testDuplicateColumnMappingInView	compiles
 engine-fixture#f1a739ff734e	turned-away	TestRelationalCompilationFromGrammar#testFilterFromNonIncludedDatabase	compiles
 engine-fixture#eb9e4a2af771	turned-away	TestRelationalCompilationFromGrammar#testRelationalMappingForTableNameInQuotesWithDots	compiles
-engine-fixture#bfa0a99dd76e	missing-check	TestRelationalCompilationFromGrammar#testRelationalPropertyMappingWithBindingTransformer	COMPILATION error at [47:12-73]: Class: simple::Person should be included in modelUnit for binding: simple::TestBinding
-engine-fixture#ef270545df5f	missing-check	TestRelationalCompilationFromGrammar#testRelationalPropertyMappingWithBindingTransformer	COMPILATION error at [46:8-68]: Binding transformer can be used with complex properties only. Property 'age' return type is 'Integer'
-engine-fixture#5547cd02cf15	missing-check	TestRelationalCompilationFromGrammar#testTestMappingError	COMPILATION error at [99:9-242]: The store 'test::DB' can't be found.
 engine-fixture#69233665167b	crash	TestRelationalCompilationFromGrammar#testTwoViewsWithDuplicateColumnMappings	compiles
 engine-fixture#ff2029c095af	turned-away	TestRelationalCompilationFromGrammar#testValidRelationFunctionMappingWithBinding	compiles
 engine-fixture#94a65e0e20c4	crash	TestRelationalCompilationFromGrammar#testViewWithMultipleDuplicateColumnMappings	compiles

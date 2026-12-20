@@ -43,6 +43,13 @@ final class M2mChecks {
                 List<com.legend.compiler.spec.typed.TypedSpec> body = specs.typeQueryBody(
                         new LambdaFunction(src, List.of(typing.expression())));
                 typed = body.get(body.size() - 1).info();
+                if (engineOnlyToo) {
+                    // legend-engine's refusal of a milestoned association end read with no date
+                    RuntimeException milestoned = MilestonedEndChecks.check(body, specs);
+                    if (milestoned instanceof LegendCompileException le) {
+                        return ModelException.attributed(le, record.mappingFqn());
+                    }
+                }
             } catch (LegendCompileException e) {
                 return ModelException.attributed(e, record.mappingFqn());
             }

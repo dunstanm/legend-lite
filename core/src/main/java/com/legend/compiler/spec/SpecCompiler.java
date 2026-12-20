@@ -523,6 +523,9 @@ public final class SpecCompiler {
             if (!boot.contains(md.qualifiedName())) {
                 RuntimeException refused = RelationFunctionChecks.check(md, index, this);
                 if (refused == null) {
+                    refused = AggregateViewChecks.check(md, this);
+                }
+                if (refused == null) {
                     refused = MappingTestChecks.check(md, this);
                 }
                 if (refused != null) {
@@ -614,8 +617,12 @@ public final class SpecCompiler {
                         walls.put(tf.id().qualified(), refused.get(0).error());
                         typerRefused(tf, refusedMappings);
                     } else if (engineOnlyToo) {
-                        // legend-engine's rule of in() and the quantified comparisons over a relation
+                        // legend-engine's rule of in() and the quantified comparisons over a relation, and of a
+                        // milestoned association end read with no date
                         RuntimeException quantified = RelationQuantifierChecks.check(compiled.body(), this);
+                        if (quantified == null) {
+                            quantified = MilestonedEndChecks.check(compiled.body(), this);
+                        }
                         if (quantified != null) {
                             walls.put(tf.id().qualified(), quantified);
                         }

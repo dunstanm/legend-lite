@@ -282,6 +282,26 @@ final class MappingReferences {
     }
 
     /**
+     * THE BUILD'S RULE of a line read through a Binding ({@link PropertyMapping#binding()}): legend-engine's
+     * (HelperRelationalBuilder.buildSemiStructuredPropertyMapping at the pin), and legend-pure has no binding
+     * transformer, so every edition holds it: the line's property is of a class, and the binding's model unit holds
+     * that class ({@link ModelBuilder#bindingClasses}). A binding the model lacks is refused by its name, elsewhere.
+     */
+    static void binding(PropertyMapping pm, TypeExpression.NameRef type, String mapping, ModelBuilder model) {
+        if (pm.binding() == null || !model.isBinding(pm.binding())) {
+            return;
+        }
+        if (model.findClass(type.name()).isEmpty()) {
+            throw new ModelException(LegendCompileException.Phase.MODEL, CompileKind.BINDING_TRANSFORMER_NOT_CLASS,
+                    List.of(pm.propertyName(), com.legend.protocol.Protocol.splitFqn(type.name())[1]), mapping);
+        }
+        if (!model.bindingClasses(pm.binding()).contains(type.name())) {
+            throw new ModelException(LegendCompileException.Phase.MODEL, CompileKind.BINDING_TRANSFORMER_MODEL_UNIT,
+                    List.of(type.name(), pm.binding()), mapping);
+        }
+    }
+
+    /**
      * THE BUILD'S RULES of an embedded mapping, which both upstream compilers hold: an embedded mapping, or one
      * otherwise a join, is on a property of a class, itself and each one inside it; and every line inside it names
      * a property that class declares or inherits, or the edge point of one whose class is milestoned
@@ -632,7 +652,13 @@ final class MappingReferences {
                     }
                 }
             }
-            case ClassMapping.Pure pcm -> m2m(pcm, md, model);
+            case ClassMapping.Pure pcm -> {
+                m2m(pcm, md, model);
+                // an AggregationAware set's views, its main mapping Pure: each view's set is a Pure set of the class
+                for (ClassMapping.Pure.PureAggregateView view : pcm.aggregateViews()) {
+                    m2m(view.set(), md, model);
+                }
+            }
             case ClassMapping.Union u -> union(u, md, model);
             case ClassMapping.Inheritance ih -> inheritance(ih, md, model, mapped);
             case ClassMapping.RelationFunction rf ->

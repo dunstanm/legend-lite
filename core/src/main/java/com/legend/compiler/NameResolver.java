@@ -526,6 +526,24 @@ public final class NameResolver {
             // ownership blocks — nothing safely resolvable by name
             case com.legend.model.FunctionActivatorDefinition fa -> fa;
             // generic keyed elements carry field values as written
+            // a Binding's model unit names classes and packages: resolved, for a binding transformer's rule
+            case com.legend.model.GenericSectionElementDefinition ge when "Binding".equals(ge.kind())
+                    && ge.fields().containsKey(com.legend.model.ModelFromProtocol.BINDING_INCLUDES) -> {
+                java.util.Map<String, String> fields = new java.util.LinkedHashMap<>(ge.fields());
+                for (String key : List.of(com.legend.model.ModelFromProtocol.BINDING_INCLUDES,
+                        com.legend.model.ModelFromProtocol.BINDING_EXCLUDES)) {
+                    String joined = fields.get(key);
+                    if (joined != null && !joined.isEmpty()) {
+                        List<String> resolved = new ArrayList<>();
+                        for (String path : joined.split(",")) {
+                            resolved.add(resolveName(path, scope));
+                        }
+                        fields.put(key, String.join(",", resolved));
+                    }
+                }
+                yield fields.equals(ge.fields()) ? ge : new com.legend.model.GenericSectionElementDefinition(
+                        ge.section(), ge.kind(), ge.qualifiedName(), java.util.Map.copyOf(fields), ge.bodySource());
+            }
             case com.legend.model.GenericSectionElementDefinition ge -> ge;
             // a relational mapper's pointers name databases, resolved as any store's name is
             case com.legend.model.RelationalMapperDefinition rm -> rm.withDatabases(n -> resolveName(n, scope));
@@ -1350,17 +1368,26 @@ public final class NameResolver {
                 ValueSpecification filter = resolveVs(p.filter(), scope);
                 List<ClassMapping.Pure.PropertyBinding> bindings = resolvePropertyBindings(
                         p.propertyBindings(), scope);
+                List<ClassMapping.Pure.PureAggregateView> views = p.aggregateViews().isEmpty()
+                        ? p.aggregateViews() : p.aggregateViews().stream().map(v ->
+                                new ClassMapping.Pure.PureAggregateView(v.index(), v.canAggregate(),
+                                        resolveVsList(v.groupByFunctions(), scope),
+                                        v.aggregateValues().stream().map(av -> new ClassMapping.AggregateValue(
+                                                nn(resolveVs(av.mapFn(), scope)),
+                                                nn(resolveVs(av.aggregateFn(), scope)))).toList(),
+                                        (ClassMapping.Pure) resolveClassMapping(v.set(), scope))).toList();
                 if (className.equals(p.className())
                         && Objects.equals(sourceClass, p.sourceClass())
                         && filter == p.filter()
-                        && bindings == p.propertyBindings()) {
+                        && bindings == p.propertyBindings()
+                        && views == p.aggregateViews()) {
                     yield p;
                 }
                 // ~src is optional (M3 srcClass: Type[0..1]; the engine's
                 // ClassMappingFirstPassBuilder keeps null): passed through as
                 // it is, never required (rebuild W0.6 push 7)
                 yield new ClassMapping.Pure(className, p.setId(), p.extendsSetId(),
-                        p.root(), sourceClass, filter, bindings);
+                        p.root(), sourceClass, filter, bindings, views);
             }
         };
     }

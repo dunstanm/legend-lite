@@ -96,7 +96,16 @@ final class CompileParityTest {
     // 13 -> 9 (2026-12-20, the eighth group, relation quantifiers): in() and the quantified comparisons over a relation
     // of one column, the value and the column of one type (legend-engine's Handlers.SingleColumnRelationInference, its
     // own: held on its edition and lite's)
-    private static final int MISSING_CHECKS = 9;
+    // 9 -> 6 (2026-12-20, the ninth group): a legacy mapping test's relational input names a store of the model; a
+    // line read through a Binding is of a class its model unit holds (legend-engine's own, every edition)
+    // 6 -> 2 (2026-12-20, the tenth group, aggregation-aware sets): a Pure main mapping's views carried and checked as
+    // any set (their lines' names, their $src expressions' types) and every view's specification typed (its group-by
+    // and map functions over $this, its aggregate functions over $mapped), as both upstreams compile them
+    // 2 -> 1 (2026-12-20, the eleventh group): a milestoned association end read with no date where the association has
+    // no other milestoned end (legend-engine's MilestoningDatePropagationHelper, its own: its edition and lite's). The
+    // one left is concatenate's (lite's ruled rule unites two relations by position, 2026-09-05; both upstreams refuse
+    // other column names), the user's to rule
+    private static final int MISSING_CHECKS = 1;
 
     /** Models legend-engine compiles and lite refuses, no ruling. Down-only. */
     // 64 -> 63 (2026-12-20): a Json model connection written in a runtime names its class through the section's

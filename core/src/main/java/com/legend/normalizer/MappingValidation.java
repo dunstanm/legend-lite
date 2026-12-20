@@ -391,8 +391,11 @@ final class MappingValidation {
                 // "PropertyMapping 'x' references property not declared on class")
                 throw MappingReferences.missingProperty(pm.propertyName(), cd, md.qualifiedName(), model);
             }
-            if (shaped && type instanceof com.legend.protocol.TypeExpression.NameRef named) {
-                MappingReferences.embedded(pm, named, rcm.className(), md.qualifiedName(), model);
+            if (type instanceof com.legend.protocol.TypeExpression.NameRef named) {
+                MappingReferences.binding(pm, named, md.qualifiedName(), model);
+                if (shaped) {
+                    MappingReferences.embedded(pm, named, rcm.className(), md.qualifiedName(), model);
+                }
             }
         }
     }

@@ -204,6 +204,8 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
             modelConnections = new java.util.LinkedHashMap<>();
     private final Map<String, com.legend.model.ModelChainConnectionDefinition>
             modelChainConnections = new java.util.LinkedHashMap<>();
+    /** Each binding's model unit: its includes and its excludes, each paths joined by "," ({@link #bindingClasses}). */
+    private final Map<String, String[]> bindingUnits = new java.util.HashMap<>();
     /** The persistences and persistence contexts ({@code ###Persistence}), in registration order: checked by the
      *  model's integrity pass. */
     private final Map<String, com.legend.model.PersistenceDefinition> persistences = new java.util.LinkedHashMap<>();
@@ -469,8 +471,15 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
                 case com.legend.model.PersistenceDefinition pe -> persistences.put(pe.qualifiedName(), pe);
                 case com.legend.model.PersistenceContextDefinition pc ->
                         persistenceContexts.put(pc.qualifiedName(), pc);
-                case com.legend.model.GenericSectionElementDefinition ge ->
-                        sectionElementKinds.put(ge.qualifiedName(), ge.kind());
+                case com.legend.model.GenericSectionElementDefinition ge -> {
+                    sectionElementKinds.put(ge.qualifiedName(), ge.kind());
+                    if ("Binding".equals(ge.kind())
+                            && ge.fields().containsKey(com.legend.model.ModelFromProtocol.BINDING_INCLUDES)) {
+                        bindingUnits.put(ge.qualifiedName(), new String[] {
+                                ge.fields().get(com.legend.model.ModelFromProtocol.BINDING_INCLUDES),
+                                ge.fields().getOrDefault(com.legend.model.ModelFromProtocol.BINDING_EXCLUDES, "")});
+                    }
+                }
                 case FunctionDefinition fd -> appendFunction(fd);
                 case NativeFunctionDefinition nfd -> appendFunction(nfd);
                 default -> { /* phase 2 or phase 3b */ }
@@ -1430,6 +1439,43 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     /** Whether {@code fqn} names a binding ({@code ###ExternalFormat}). */
     public boolean isBinding(String fqn) {
         return "Binding".equals(sectionElementKinds.get(fqn));
+    }
+
+    /** The classes binding {@code fqn}'s model unit holds (legend-engine's meta::pure::model::unit::resolve): each
+     *  class it includes, and every class of each package it includes (sub-packages too), but those it excludes. */
+    public java.util.Set<String> bindingClasses(String fqn) {
+        String[] unit = bindingUnits.get(fqn);
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        if (unit == null) {
+            return out;
+        }
+        for (String include : paths(unit[0])) {
+            unitClasses(include, out);
+        }
+        java.util.Set<String> excluded = new java.util.HashSet<>();
+        for (String exclude : paths(unit[1])) {
+            unitClasses(exclude, excluded);
+        }
+        out.removeAll(excluded);
+        return out;
+    }
+
+    private static List<String> paths(String joined) {
+        return joined.isEmpty() ? List.of() : List.of(joined.split(","));
+    }
+
+    /** {@code path}'s classes: the class it names, or every class under the package it names. */
+    private void unitClasses(String path, java.util.Set<String> out) {
+        if (findClass(path).isPresent()) {
+            out.add(path);
+            return;
+        }
+        String prefix = path + "::";
+        classes().forEach(c -> {
+            if (c.qualifiedName().startsWith(prefix)) {
+                out.add(c.qualifiedName());
+            }
+        });
     }
 
     /** Whether {@code fqn} names a MODEL-store connection (Json/Xml/

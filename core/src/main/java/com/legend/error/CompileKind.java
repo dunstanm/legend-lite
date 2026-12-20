@@ -396,6 +396,18 @@ public enum CompileKind implements ErrorCode {
      *  value's type, the relation's type. */
     RELATION_VALUE_COLUMN_TYPE("%1$s(..., Relation) expects the value and the relation column to be of the same type,"
             + " got %2$s and %3$s", Raised.COMPILING),
+    /** A mapping line read through a Binding whose property is not of a class: the property, its type's name
+     *  (legend-engine's HelperRelationalBuilder and PropertyMappingBuilder; legend-pure has no binding transformer). */
+    BINDING_TRANSFORMER_NOT_CLASS("Binding transformer can be used with complex properties only. Property '%1$s' return"
+            + " type is '%2$s'", Raised.COMPILING),
+    /** A mapping line read through a Binding whose property's class the binding's model unit does not hold: the
+     *  class, the binding. */
+    BINDING_TRANSFORMER_MODEL_UNIT("Class: %1$s should be included in modelUnit for binding: %2$s", Raised.COMPILING),
+    /** A milestoned association end read with no date where the association has no other milestoned end: the
+     *  property (legend-engine's MilestoningDatePropagationHelper, whose sentence names businesstemporal and its
+     *  businessDate whatever the class's stereotype). */
+    MILESTONED_END_NO_DATE("The property '%1$s' is milestoned with stereotypes: [ businesstemporal ] and requires date"
+            + " parameters: [ businessDate ]", Raised.COMPILING),
     /** A data element that writes both embedded data and data resolvers (legend-engine's DataElementCompilerExtension,
      *  its first pass; legend-pure has no data element, so every edition holds the data rules). */
     DATA_BOTH("Data element cannot have both embedded data and data resolvers", Raised.COMPILING),

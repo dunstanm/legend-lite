@@ -319,7 +319,19 @@ public sealed interface ClassMapping permits ClassMapping.Relational,
              */
             @com.legend.base.Nullable String sourceClass,
             @com.legend.base.Nullable ValueSpecification filter,
-            List<PropertyBinding> propertyBindings) implements ClassMapping {
+            List<PropertyBinding> propertyBindings,
+            /** an AggregationAware set's aggregate views where its main mapping is this Pure set: their
+             *  specifications and sets, CHECKED as legend-engine compiles them (lite routes no query through a Pure
+             *  main's views); none for any other Pure set */
+            List<PureAggregateView> aggregateViews) implements ClassMapping {
+
+        /** A Pure set with no aggregate view. */
+        public Pure(String className, @com.legend.base.Nullable String setId,
+                @com.legend.base.Nullable String extendsSetId, boolean root,
+                @com.legend.base.Nullable String sourceClass, @com.legend.base.Nullable ValueSpecification filter,
+                List<PropertyBinding> propertyBindings) {
+            this(className, setId, extendsSetId, root, sourceClass, filter, propertyBindings, List.of());
+        }
 
         public Pure {
             Objects.requireNonNull(className, "Class name cannot be null");
@@ -337,6 +349,23 @@ public sealed interface ClassMapping permits ClassMapping.Relational,
             propertyBindings = propertyBindings == null
                     ? List.of()
                     : List.copyOf(propertyBindings);
+            aggregateViews = aggregateViews == null ? List.of() : List.copyOf(aggregateViews);
+        }
+
+        /** This set with {@code views} its aggregate views. */
+        public Pure withAggregateViews(List<PureAggregateView> views) {
+            return new Pure(className, setId, extendsSetId, root, sourceClass, filter, propertyBindings, views);
+        }
+
+        /** One aggregate view of an AggregationAware set whose main mapping is Pure: its specification (the
+         *  {@code $this} group-by functions and map/aggregate value pairs) and its set, a Pure set of the class. */
+        public record PureAggregateView(int index, boolean canAggregate,
+                List<ValueSpecification> groupByFunctions, List<AggregateValue> aggregateValues, Pure set) {
+            public PureAggregateView {
+                groupByFunctions = groupByFunctions == null ? List.of() : List.copyOf(groupByFunctions);
+                aggregateValues = aggregateValues == null ? List.of() : List.copyOf(aggregateValues);
+                Objects.requireNonNull(set, "set");
+            }
         }
 
         /**

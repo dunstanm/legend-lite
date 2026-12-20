@@ -504,6 +504,10 @@ final class ModelIntegrity {
                     throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
                             com.legend.error.CompileKind.MISSING, List.of("class", data.targetPath()));
                 }
+                if (data.relational()) {
+                    // a relational input's database (legend-engine's RelationalCompilerExtension, resolveStore)
+                    requireStore(data.targetPath(), model);
+                }
             }
         }
         List<String> twice = writtenTwice(tests.suites().stream()
