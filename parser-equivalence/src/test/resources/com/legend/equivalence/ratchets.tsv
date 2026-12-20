@@ -210,6 +210,8 @@ own_corpus.matched:src/test/java/com/legend/exec/MongoDbDifferentialTest.java	2
 
 own_corpus.matched:src/test/java/com/legend/exec/PlanDeclaresItsRaisesTest.java	3
 
+own_corpus.matched:src/test/java/com/legend/exec/PooledKeptDatabaseTest.java	11
+
 own_corpus.matched:src/test/java/com/legend/exec/RootComparisonTest.java	1
 
 own_corpus.matched:src/test/java/com/legend/exec/RowLoadH2Test.java	5
