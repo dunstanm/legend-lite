@@ -40,10 +40,13 @@ import java.util.Set;
  * (a view expanding through itself is loud); {@link #liftAll} makes the
  * lift eager, like E.2–E.4.
  *
- * <p>A VIEW THAT CANNOT BE LIFTED KEEPS ITS WALL, one of two kinds. The view's own error (it expands through
- * itself, reads two tables no join connects, names a filter no database has) is the model's: recorded under a wall
- * sink, and under the strict entry it fails the build. A shape lite cannot write yet (a function with no lowering,
- * a lambda over an array) is a gap of lite's, and fails no build: both upstream compilers compile such a view,
+ * <p>A VIEW THAT CANNOT BE LIFTED KEEPS ITS WALL, one of two kinds. THE VIEW'S OWN ERROR is the model's: recorded
+ * under a wall sink, and under the strict entry it fails the build. The view's record finds it
+ * ({@code compiler.element.ViewRecord}: a name no database declares, in a column, a group-by key, a navigated join
+ * or the filter; no root table, or more than one), read here BEFORE anything is translated, so no shape lite cannot
+ * write hides it; a view that expands through itself is found by its signature. A SHAPE LITE CANNOT WRITE YET (a
+ * function with no lowering, a lambda over an array, a filter reached through joins, a column reading a table no
+ * join of the view reaches) is a gap of lite's, and fails no build: both upstream compilers compile such a view,
  * neither looking inside a column's expression, so the gap is met where a mapping or a query reads the view, as a
  * mapping's gap is (views follow the edition, the user, 2026-12-19; until then the ruling of 2026-09-22 made every
  * wall of a view fail the build). Such a view keeps its lifted function, as its declared signature and the gap
@@ -99,26 +102,35 @@ final class LiftedViews {
                     "view '" + owner.spelling() + "' expands through itself (cyclic"
                     + " view-on-view chain); store=" + owner.ownerDb());
         }
-        // THE signature, from store facts (ViewSignatures): the body is emitted to conform to it, and the compiler
-        // checks that it does
-        com.legend.compiler.element.type.Type.RelationType signature = null;
         try {
-            signature = com.legend.compiler.element.ViewSignatures.of(model, owner.ownerDb(), view);
-            ValueSpecification body = ViewRelation.viewRelationExpr(
-                    view, owner.spelling(), owner.ownerDb(), model, null, this, signature);
-            functions.put(view, function(owner, view, signature, List.of(body), null));
-            return body;
-        } catch (NotImplementedException gap) {
-            walls.put(view, gap);
-            if (signature != null) {
+            // THE RECORD FIRST: the view's own errors, found on the view as written, before anything is translated
+            com.legend.compiler.element.ViewRecord.Checked record =
+                    com.legend.compiler.element.ViewRecord.check(model, owner.ownerDb(), view);
+            // THE signature, from store facts (ViewSignatures): the body is emitted to conform to it, and the
+            // compiler checks that it does
+            com.legend.compiler.element.type.Type.RelationType signature =
+                    com.legend.compiler.element.ViewSignatures.of(model, owner.ownerDb(), view);
+            try {
+                ValueSpecification body = ViewRelation.viewRelationExpr(
+                        view, owner.spelling(), owner.ownerDb(), model, null, this, signature, record);
+                functions.put(view, function(owner, view, signature, List.of(body), null));
+                return body;
+            } catch (NotImplementedException gap) {
                 // a shape lite cannot write yet: the view keeps its function, its signature alone, which carries the
                 // gap to whatever needs the view's rows
+                walls.put(view, gap);
                 functions.put(view, function(owner, view, signature, List.of(), String.valueOf(gap.getMessage())));
+                throw gap;
             }
+        } catch (NotImplementedException gap) {
+            // the wall, for a gap met before the view had a signature too (then no function carries it)
+            walls.putIfAbsent(view, gap);
             throw gap;
         } catch (ModelException e) {
-            walls.put(view, e);
-            throw e;
+            // attributed to the view's database, as a database's other errors are (ModelIntegrity)
+            ModelException own = e.element() != null ? e : ModelException.attributed(e, owner.ownerDb());
+            walls.put(view, own);
+            throw own;
         } finally {
             expanding.remove(view);
         }
@@ -160,9 +172,9 @@ final class LiftedViews {
                 List.of(new TypeExpression.RelationType(cols)), List.of(), null);
     }
 
-    /** E.5, eager like E.2–E.4: every view lifted. The view's own error is recorded under the lifted FQN when a
-     *  sink exists and thrown under the strict entry; a gap of lite's stays the view's wall and is neither
-     *  ({@link #body} throws it again where the view is read). */
+    /** E.5, eager like E.2–E.4: every view's record read, and every view that passes it lifted. The view's own
+     *  error is recorded under the lifted FQN when a sink exists and thrown under the strict entry; a gap of lite's
+     *  stays the view's wall and is neither ({@link #body} throws it again where the view is read). */
     void liftAll(java.util.@com.legend.base.Nullable Map<String, String> wallSink) {
         for (DatabaseDefinition.ViewDefinition v : order) {
             try {

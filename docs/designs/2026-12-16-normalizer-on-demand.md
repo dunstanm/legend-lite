@@ -459,11 +459,36 @@ store view is checked as its edition checks one, as a mapping has been since 202
 | a view lite cannot lift yet (a function with no lowering, a lambda over an array) | compiles; the query or mapping that reads the view meets the gap | the same | the same |
 
 The last row changes the ruling of 2026-09-22 (a view that walls fails the build) for a gap of lite's alone: a
-view's own error (it expands through itself, reads two tables no join connects, names a filter no database has)
-still fails every build. The first two rows are checked when the model is built, on every route. "Compiles" is the
-whole model: a function that names such a view compiles too, the view keeping its declared columns, and only what
-needs its rows meets the refusal (register `views-by-edition`).
+view's own error still fails every build. A view's own errors are the ones both upstream compilers refuse, found by
+a record of the view as written, read before the view is translated (`ViewRecord`): a table, a column, a join or a
+filter no database declares, in a column, a group-by key or the filter; columns that name no root table, or more
+than one, by the upstream compilers' own rule; a view that expands through itself. The first two rows are checked
+when the model is built, on every route. "Compiles" is the whole model: a function that names such a view compiles
+too, the view keeping its declared columns, and only what needs its rows meets the refusal (register
+`views-by-edition`).
 
 **2026-12-20, the user: "Okay"** (asked, with the table above before them: "Is the table above the reading of
 "views follow the edition" you want, so that PR #386 can land?"). The table is the ruling.
+
+**What the table's rows mean, run on both upstream compilers after the second audit of PR #386** (2026-12-20, 65
+views: `view-rules.tsv` in the homework's folder):
+
+- *The one root table* is the upstream compilers' rule, the same code in both. Two columns that each name another
+  table are refused. ONE column that reads two tables names no root and is not refused for it
+  (`x: concat(T.NAME, T2.LABEL)` beside `id: T.ID` compiles in both); the table the view never joins is a gap of
+  lite's, row five.
+- *Rules only legend-pure holds* (row three, by the user's second answer of 2026-12-19) are two: a column name
+  mapped twice, and a column that names a table of a database the view's own does not include ("All tables
+  referenced in View: V should come from the View's owning or included DB"). The second refuses a join's
+  `{target}` too, which has no table, and a join column that names no table of its own (a function of two
+  columns after the join, or no column at all): legend-engine compiles each, so lite's own edition now refuses
+  three shapes it compiled, and legend-engine's edition compiles a `{target}` column lite refused. Two more rules
+  of legend-pure's and one of legend-engine's are found and not held yet (the homework's section 5).
+- **Open, asked of the user 2026-12-20:** a view whose `~filter` condition reads a table the view never joins.
+  Both upstream compilers compile it. It is the shape the ruling of 2026-09-22 was made on (a view that walls fails
+  the build), and the table does not name it: by row five it is a gap of lite's, compiling on every edition and
+  refused at the first query that reads the view, and that is what the code does. The question asked: "May I
+  record in the design that a view whose filter reads an unjoined table compiles on every edition, as both
+  upstream compilers compile it, and is refused at the first query that reads it?" PR #386 does not land before
+  the answer.
 

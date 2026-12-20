@@ -25,13 +25,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * A STORE VIEW IS CHECKED AS ITS EDITION CHECKS ONE (views follow the edition: the user, 2026-12-19, "I think views
  * and everything else should follow it's edition just like everything else"; the design's amendment of that day).
- * Both upstream compilers were asked, on 15 views
- * ({@code docs/records/normalizer-on-demand-2026-12-16/probes/engine-compile-tests/HOMEWORK.md}, section 5): both
- * check a view's names and its one root table, neither looks inside a column's expression, and legend-pure alone
- * refuses a column name mapped twice.
+ * Both upstream compilers were asked, on 65 views
+ * ({@code docs/records/normalizer-on-demand-2026-12-16/probes/engine-compile-tests/view-rules.tsv}; the homework's
+ * section 5): both check a view's names, its filter and its one root table, neither looks inside a column's
+ * expression, and legend-pure alone refuses a column name mapped twice and a column that names a table of another
+ * database, or none.
  * <ul>
- *   <li>Every edition: a view's names, whether a mapping reads the view or not.</li>
- *   <li>legend-pure's edition and lite's: a column name is mapped once. legend-engine's reads the first.</li>
+ *   <li>Every edition: the view's record ({@code compiler.element.ViewRecord}), whether a mapping reads the view or
+ *       not, and whatever else the view writes: no shape lite cannot write hides it.</li>
+ *   <li>legend-pure's edition and lite's: a column name is mapped once, and a column's tables are the view's
+ *       database's. legend-engine's compiles both.</li>
  *   <li>Lite's alone: a column's expression typed at compile. On the two upstream editions the query that reads the
  *       view is refused.</li>
  *   <li>No edition: a view lite cannot lift yet fails no build (until then the ruling of 2026-09-22 made it fail
@@ -57,8 +60,25 @@ class ViewsByEditionTest {
                model::A.all()->project(~[n: a|$a.name])->from(model::M, model::RT)
             }
             ###Relational
+            Database model::Other
+            (
+               Table OT
+               (
+                   ID INTEGER PRIMARY KEY
+               )
+               Filter OF(OT.ID > 0)
+            )
+            ###Relational
             Database model::DB
             (
+               Schema S
+               (
+                  Table T
+                  (
+                      ID INTEGER PRIMARY KEY,
+                      NAME VARCHAR(20)
+                  )
+               )
                Table T
                (
                    ID INTEGER PRIMARY KEY,
@@ -71,7 +91,22 @@ class ViewsByEditionTest {
                    ID INTEGER PRIMARY KEY,
                    LABEL VARCHAR(20)
                )
+               Table T3
+               (
+                   ID INTEGER PRIMARY KEY,
+                   LABEL VARCHAR(20)
+               )
                Join T_T2(T.OTHER_ID = T2.ID)
+               Join T2_T(T2.ID = T.OTHER_ID)
+               Join T2_T3(T2.ID = T3.ID)
+               Join TT(T.OTHER_ID = {target}.ID)
+               Filter F(T.ID > 0)
+               Filter F2(T2.LABEL = 'a')
+               View W
+               (
+                  id: T.ID PRIMARY KEY,
+                  wname: T.NAME
+               )
                View V
                (
                   id: T.ID PRIMARY KEY,
@@ -118,6 +153,20 @@ class ViewsByEditionTest {
         assertTrue(MODEL.contains(closeOfV), "the model has no " + closeOfV);
         return MODEL.replace(closeOfV, closeOfV + "   View U\n   (\n      id: T.ID PRIMARY KEY,\n" + columns
                 + "\n   )\n");
+    }
+
+    /** The model with a second view, which nothing reads, written as {@code body}: its clauses and its columns. */
+    private static String unread(String body) {
+        String closeOfV = COLUMN_X + "   )\n";
+        assertTrue(MODEL.contains(closeOfV), "the model has no " + closeOfV);
+        return MODEL.replace(closeOfV, closeOfV + "   View U\n   (\n" + body + "\n   )\n");
+    }
+
+    /** The model whose view {@code V}, which the mapping reads, writes {@code clause} before its columns. */
+    private static String viewWith(String clause) {
+        String openOfV = "   View V\n   (\n";
+        assertTrue(MODEL.contains(openOfV), "the model has no " + openOfV);
+        return MODEL.replace(openOfV, openOfV + clause + "\n");
     }
 
     private static List<String> check(String model, Edition edition) {
@@ -218,6 +267,16 @@ class ViewsByEditionTest {
     }
 
     @Test
+    @DisplayName("a view's column naming a table no database has is refused for the table (until 2026-12-20 the "
+            + "root-table rule met it first, in lite's words)")
+    void aViewsUnknownTableIsRefusedForTheTable() {
+        ModelException e = assertThrows(ModelException.class,
+                () -> Compiler.compileModel(unreadView("      x: NOPE.NAME")));
+        assertEquals(CompileKind.MISSING_STORE_TABLE, e.kind(), e.getMessage());
+        assertEquals(List.of("NOPE", "default", "DB"), e.operands(), e.getMessage());
+    }
+
+    @Test
     @DisplayName("a view's lambda over a column that is no document is refused in legend-engine's sentence, as its "
             + "own compile test testArrayFilterLambdaRejectsNonSemiStructuredColumn expects")
     void aViewsArrayLambdaIsHeldToTheRules() {
@@ -254,7 +313,8 @@ class ViewsByEditionTest {
     void aRepeatedMappingOfAnotherTableIsTwoRootTables() {
         ModelException e = assertThrows(ModelException.class,
                 () -> Compiler.compileModel(unreadView("      x: T.NAME,\n      x: T2.LABEL")));
-        assertTrue(e.getMessage().contains("references multiple root tables"), e.getMessage());
+        assertEquals(CompileKind.VIEW_MAIN_TABLES, e.kind(), e.getMessage());
+        assertEquals(List.of("U", "T,T2"), e.operands(), e.getMessage());
     }
 
     @Test
@@ -266,6 +326,267 @@ class ViewsByEditionTest {
             assertTrue(sql.contains("NAME"), sql);
             assertFalse(sql.contains("OTHER_ID"), sql);
         }
+    }
+
+    // ---- the view's record: what both upstream compilers refuse, on every edition
+
+    /** The model's error {@code model} is refused with, on every edition's compile check too. */
+    private static ModelException refused(String model, String name) {
+        ModelException e = assertThrows(ModelException.class, () -> Compiler.compileModel(model), name);
+        CompileKind kind = java.util.Objects.requireNonNull(e.kind(), name + ": " + e.getMessage());
+        for (Edition edition : Edition.values()) {
+            List<String> failures = check(model, edition);
+            assertEquals(1, failures.size(), name + ", " + edition + ": " + failures);
+            assertTrue(failures.get(0).contains(kind.sentence(e.operands())), name + ", " + edition + ": "
+                    + failures);
+        }
+        return e;
+    }
+
+    private static void refused(String model, String name, CompileKind kind, List<String> operands) {
+        ModelException e = refused(model, name);
+        assertEquals(kind, e.kind(), name + ": " + e.getMessage());
+        assertEquals(operands, e.operands(), name + ": " + e.getMessage());
+    }
+
+    private static void compilesOnEveryEdition(String model, String name) {
+        assertDoesNotThrow(() -> Compiler.compileModel(model), name);
+        for (Edition edition : Edition.values()) {
+            assertEquals(List.of(), check(model, edition), name + ", " + edition);
+        }
+    }
+
+    private static final String ID = "      id: T.ID PRIMARY KEY";
+
+    @Test
+    @DisplayName("a view's filter no database declares is the model's error, in legend-pure's sentence: named "
+            + "directly, in another database, and through joins, which nothing checked")
+    void aViewsFilterIsDeclared() {
+        refused(unread("      ~filter NOPE\n" + ID), "direct", CompileKind.VIEW_FILTER_MISSING,
+                List.of("NOPE", "DB"));
+        refused(viewWith("      ~filter NOPE"), "direct, read by the mapping", CompileKind.VIEW_FILTER_MISSING,
+                List.of("NOPE", "DB"));
+        refused(unread("      ~filter [model::Other]NOPE\n" + ID), "in another database",
+                CompileKind.VIEW_FILTER_MISSING, List.of("NOPE", "Other"));
+        refused(unread("      ~filter [model::DB]@T_T2 | [model::DB]NOPE\n" + ID), "through a join",
+                CompileKind.VIEW_FILTER_MISSING, List.of("NOPE", "DB"));
+        assertEquals("The filter 'NOPE' has not been found.",
+                CompileKind.VIEW_FILTER_MISSING.sentence(List.of("NOPE", "DB")));
+    }
+
+    @Test
+    @DisplayName("a join a view navigates that no database declares is the model's error: in a column, in the "
+            + "column of another database's join, and on the way to the filter")
+    void aViewsJoinsAreDeclared() {
+        refused(unreadView("      x: @NoJoin | T2.LABEL"), "a column", CompileKind.VIEW_JOIN_MISSING,
+                List.of("NoJoin", "DB"));
+        refused(unreadView("      x: [model::Other]@NoJoin | T2.LABEL"), "another database's",
+                CompileKind.VIEW_JOIN_MISSING, List.of("NoJoin", "Other"));
+        refused(unread("      ~filter [model::DB]@NOPEJ | [model::DB]F2\n" + ID), "the filter's",
+                CompileKind.VIEW_JOIN_MISSING, List.of("NOPEJ", "DB"));
+        assertEquals("The join 'NoJoin' has not been found in the database 'DB'",
+                CompileKind.VIEW_JOIN_MISSING.sentence(List.of("NoJoin", "DB")));
+    }
+
+    @Test
+    @DisplayName("a group-by key naming a column its table has not is the model's error")
+    void aViewsGroupByKeysAreDeclared() {
+        refused(unread("      ~groupBy (T.NOPE)\n" + ID), "a group-by key", CompileKind.MISSING_STORE_COLUMN,
+                List.of("NOPE", "T"));
+    }
+
+    @Test
+    @DisplayName("no shape lite cannot write hides the view's own error: the record reads the view as written, "
+            + "before anything is translated (until 2026-12-20 the first gap ended the lift, and the view compiled)")
+    void aGapHidesNoError() {
+        String gap = ID + ",\n      g: array_size(T.DOC),\n";
+        refused(unread(gap + "      y: T.NOPE"), "an unknown column", CompileKind.MISSING_STORE_COLUMN,
+                List.of("NOPE", "T"));
+        refused(unread(gap + "      y: @NoJoin | T2.LABEL"), "an unknown join", CompileKind.VIEW_JOIN_MISSING,
+                List.of("NoJoin", "DB"));
+        refused(unread(gap + "      y: T2.LABEL"), "two root tables", CompileKind.VIEW_MAIN_TABLES,
+                List.of("U", "T,T2"));
+        refused(unread("      ~filter NOPE\n" + gap + "      y: T.NAME"), "an unknown filter",
+                CompileKind.VIEW_FILTER_MISSING, List.of("NOPE", "DB"));
+        // and a filter reached through joins, which lite cannot write, hides neither its filter nor its join
+        refused(unread("      ~filter [model::DB]@NOPEJ | [model::DB]NOPE\n" + ID), "both missing",
+                CompileKind.VIEW_FILTER_MISSING, List.of("NOPE", "DB"));
+    }
+
+    @Test
+    @DisplayName("the first error is legend-engine's first: a column's names, the root table, a group-by key, the "
+            + "filter")
+    void theRecordsOrderIsLegendEngines() {
+        refused(unread("      ~filter NOPE\n" + ID + ",\n      x: @NoJoin | T2.LABEL"), "a join before the filter",
+                CompileKind.VIEW_JOIN_MISSING, List.of("NoJoin", "DB"));
+        refused(unread("      ~filter NOPE\n" + ID + ",\n      x: T2.LABEL"), "the root before the filter",
+                CompileKind.VIEW_MAIN_TABLES, List.of("U", "T,T2"));
+        refused(unread("      ~groupBy (T.NOPE)\n" + ID + ",\n      x: T2.LABEL"), "the root before a group-by key",
+                CompileKind.VIEW_MAIN_TABLES, List.of("U", "T,T2"));
+    }
+
+    // ---- the one root table: both upstream compilers' rule
+
+    /** A view written as {@code body}, and the root tables both compilers find: one (it compiles), none, or the
+     *  names the refusal lists. */
+    record Rooted(String name, String body, @com.legend.base.Nullable String tables) {
+        @Override
+        public String toString() {
+            return name;
+        }
+    }
+
+    private static final String ONE_ROOT = "one";
+
+    static java.util.stream.Stream<Rooted> roots() {
+        return java.util.stream.Stream.of(
+                new Rooted("two columns of two tables", ID + ",\n      x: T2.LABEL", "T,T2"),
+                new Rooted("a join column whose chain does not start at the root",
+                        ID + ",\n      x: @T2_T3 | T3.LABEL", "T,T2"),
+                new Rooted("a chain written out of order", ID + ",\n      x: @T2_T3 > @T_T2 | T2.LABEL", "T,T2"),
+                new Rooted("two tables of one name, in two schemas", ID + ",\n      x: S.T.NAME", "T,T"),
+                new Rooted("a view and a table", "      id: W.id,\n      x: T.NAME", "T,W"),
+                new Rooted("a column of another database beside a root", ID + ",\n      x: [model::Other]OT.ID",
+                        "OT,T"),
+                new Rooted("only a literal", "      x: 'abc'", null),
+                new Rooted("one column of two tables, alone", "      x: concat(T.NAME, T2.LABEL)", null),
+                new Rooted("a function of one table's two columns, alone", "      x: concat(T.NAME, T.NAME)", null),
+                new Rooted("only a join's target", "      x: {target}.NAME", null),
+                new Rooted("one column of two tables beside a root", ID + ",\n      x: concat(T.NAME, T2.LABEL)",
+                        ONE_ROOT),
+                new Rooted("a function of one column, alone", "      x: toUpper(T.NAME)", ONE_ROOT),
+                new Rooted("a function of a function of one column, alone", "      x: concat(toUpper(T.NAME), 'a')",
+                        ONE_ROOT),
+                new Rooted("a join column from the root", ID + ",\n      x: @T_T2 | T2.LABEL", ONE_ROOT),
+                new Rooted("a join column alone: the root is the table its chain starts from",
+                        "      x: @T_T2 | T2.LABEL", ONE_ROOT),
+                new Rooted("a join whose condition names the other table first", ID + ",\n      x: @T2_T | T2.LABEL",
+                        ONE_ROOT),
+                new Rooted("a chain in order", ID + ",\n      x: @T_T2 > @T2_T3 | T3.LABEL", ONE_ROOT),
+                new Rooted("a self join alone", "      x: @TT | T.NAME", ONE_ROOT),
+                new Rooted("a join column naming a table its join does not reach",
+                        ID + ",\n      x: @T_T2 | T3.LABEL", ONE_ROOT),
+                new Rooted("a join column that names no column: the table its chain starts from",
+                        "      x: @T_T2", ONE_ROOT),
+                new Rooted("a view on a view", "      id: W.id,\n      x: W.wname", ONE_ROOT),
+                new Rooted("a literal beside a root", ID + ",\n      x: 'abc'", ONE_ROOT));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.MethodSource("roots")
+    @DisplayName("a view's root table, as both upstream compilers find it")
+    void aViewsRootTable(Rooted probe) {
+        String model = unread(probe.body());
+        if (ONE_ROOT.equals(probe.tables())) {
+            assertDoesNotThrow(() -> Compiler.compileModel(model), probe.name());
+            assertEquals(List.of(), check(model, Edition.ENGINE), probe.name());
+        } else if (probe.tables() == null) {
+            refused(model, probe.name(), CompileKind.VIEW_NO_MAIN_TABLE, List.of("U"));
+        } else {
+            refused(model, probe.name(), CompileKind.VIEW_MAIN_TABLES, List.of("U", probe.tables()));
+        }
+    }
+
+    @Test
+    @DisplayName("the two root-table sentences are the upstream compilers', which share them")
+    void theRootTableSentences() {
+        assertEquals("Unable to determine mainTable for View: U",
+                CompileKind.VIEW_NO_MAIN_TABLE.sentence(List.of("U")));
+        assertEquals("View: U contains multiple main tables: [T,T2] there should be only one root Table for Views",
+                CompileKind.VIEW_MAIN_TABLES.sentence(List.of("U", "T,T2")));
+    }
+
+    @Test
+    @DisplayName("a join column answers through its join, and a view on a view through the inner view")
+    void aRootedViewAnswers() {
+        String joined = sql(view("      x: @T_T2 | T2.LABEL"), THE_VIEW);
+        assertTrue(joined.contains("LABEL") && joined.toUpperCase(java.util.Locale.ROOT).contains("JOIN"), joined);
+        String onAView = sql(view("      x: T.NAME").replace("      id: T.ID PRIMARY KEY,\n      x: T.NAME",
+                "      id: W.id,\n      x: W.wname"), THE_VIEW);
+        assertTrue(onAView.contains("NAME"), onAView);
+    }
+
+    @Test
+    @DisplayName("one column that reads two tables no join of the view connects compiles, as both upstream compilers "
+            + "compile it, and the query that reads the view meets the gap (until 2026-12-20 lite refused the model)")
+    void oneColumnOfTwoTablesIsAGap() {
+        String model = view("      x: concat(T.NAME, T2.LABEL)");
+        compilesOnTheUpstreamEditions(model, "one column of two tables");
+        NotImplementedException byName = assertThrows(NotImplementedException.class, () -> sql(model, THE_VIEW));
+        assertTrue(byName.getMessage().startsWith("the view 'V' of model::DB is not supported: "),
+                byName.getMessage());
+        assertTrue(byName.getMessage().contains("'T2' not in scope"), byName.getMessage());
+    }
+
+    private static void compilesOnTheUpstreamEditions(String model, String name) {
+        assertDoesNotThrow(() -> Compiler.compileModel(model), name);
+        assertEquals(List.of(), check(model, Edition.ENGINE), name);
+        assertEquals(List.of(), check(model, Edition.PURE), name);
+    }
+
+    // ---- a view's filter
+
+    @Test
+    @DisplayName("a view's filter is read by the query, and a filter of another database is found there")
+    void aViewsFilter() {
+        compilesOnEveryEdition(viewWith("      ~filter F"), "a direct filter");
+        String filtered = sql(viewWith("      ~filter F"), THE_VIEW);
+        assertTrue(filtered.contains("> 0"), filtered);
+        assertDoesNotThrow(() -> Compiler.compileModel(viewWith("      ~filter [model::Other]OF")));
+        assertEquals(List.of(), check(viewWith("      ~filter [model::Other]OF"), Edition.ENGINE));
+    }
+
+    @Test
+    @DisplayName("a filter lite cannot write is a gap, on the upstream editions as both upstream compilers compile "
+            + "it: one reached through joins, and one whose condition reads a table the view never joins")
+    void aFilterLiteCannotWriteIsAGap() {
+        for (String clause : List.of("      ~filter [model::DB]@T_T2 | [model::DB]F2", "      ~filter F2")) {
+            String model = viewWith(clause);
+            compilesOnTheUpstreamEditions(model, clause);
+            NotImplementedException byName = assertThrows(NotImplementedException.class, () -> sql(model, THE_VIEW),
+                    clause);
+            assertTrue(byName.getMessage().startsWith("the view 'V' of model::DB is not supported: "),
+                    byName.getMessage());
+        }
+    }
+
+    // ---- a column's tables: legend-pure's rule
+
+    @Test
+    @DisplayName("a column that names a table of a database the view's own does not include, or a join's {target}, "
+            + "or through a join no table at all, compiles on legend-engine's edition and is refused on "
+            + "legend-pure's and lite's, in legend-pure's sentence")
+    void aColumnsTablesFollowTheEdition() {
+        record Probe(String body, String table) {
+        }
+        for (Probe probe : List.of(
+                new Probe(ID + ",\n      x: {target}.NAME", "null"),
+                new Probe(ID + ",\n      g: array_size(T.DOC),\n      x: {target}.NAME", "null"),
+                new Probe("      x: [model::Other]OT.ID", "OT"),
+                new Probe(ID + ",\n      x: @T_T2 | concat(T2.LABEL, T2.LABEL)", "null"),
+                new Probe(ID + ",\n      x: @T_T2", "null"))) {
+            String model = unread(probe.body());
+            assertDoesNotThrow(() -> Compiler.compileModel(model), probe.body());
+            assertEquals(List.of(), check(model, Edition.ENGINE), probe.body());
+            String sentence = CompileKind.VIEW_TABLE_OF_ANOTHER_DATABASE.sentence(
+                    List.of("U", "model::DB", probe.table()));
+            for (Edition edition : List.of(Edition.PURE, Edition.LITE)) {
+                List<String> failures = check(model, edition);
+                assertEquals(1, failures.size(), probe.body() + ", " + edition + ": " + failures);
+                assertTrue(failures.get(0).contains(sentence), probe.body() + ", " + edition + ": " + failures);
+            }
+        }
+        assertEquals("All tables referenced in View: U should come from the View's owning or included DB: "
+                + "'model::DB', table: 'null' does not",
+                CompileKind.VIEW_TABLE_OF_ANOTHER_DATABASE.sentence(List.of("U", "model::DB", "null")));
+    }
+
+    @Test
+    @DisplayName("on legend-engine's edition the query that reads a view with a {target} column meets the gap")
+    void aTargetColumnIsAGapOfTheLift() {
+        NotImplementedException byName = assertThrows(NotImplementedException.class,
+                () -> sql(view("      x: {target}.NAME"), THE_VIEW));
+        assertTrue(byName.getMessage().contains("{target}.NAME outside a join condition"), byName.getMessage());
     }
 
     // ---- a column's expression: typed at compile on lite's edition alone

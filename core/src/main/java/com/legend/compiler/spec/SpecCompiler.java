@@ -505,20 +505,30 @@ public final class SpecCompiler {
                 }
             }
         });
-        // legend-pure's rule of a view, its edition's and lite's: a column name is mapped once (legend-engine compiles
-        // such a view and reads the name's first mapping, which is the model's working list)
+        // legend-pure's rules of a view, its edition's and lite's, which legend-engine does not hold. A column name
+        // is mapped once (legend-engine compiles such a view and reads the name's first mapping, which is the model's
+        // working list). And every table a column names is the view's database's or an included one's, which a
+        // join's {target} is not (ViewRecord.tableOfAnotherDatabase)
+        // a view these rules refused: its lifted function is not typed besides (the same column would be refused
+        // again, in the typer's words)
+        java.util.Set<String> refusedViews = new java.util.HashSet<>();
         if (structure) {
             ctx.index().ifPresent(index -> index.databases().forEach(db -> {
                 if (boot.contains(db.qualifiedName())) {
                     return;
                 }
                 for (com.legend.compiler.ModelBuilder.IndexedView view : index.viewsOf(db.qualifiedName())) {
-                    if (!view.definition().repeated().isEmpty()) {
-                        mappingFailures.putIfAbsent(db.qualifiedName(), new com.legend.error.ModelException(
-                                com.legend.error.LegendCompileException.Phase.MODEL,
-                                com.legend.error.CompileKind.VIEW_COLUMN_REPEATED,
-                                List.of(view.definition().repeated().get(0).name(), view.definition().name()),
-                                db.qualifiedName()));
+                    com.legend.error.ModelException refusal = !view.definition().repeated().isEmpty()
+                            ? new com.legend.error.ModelException(
+                                    com.legend.error.LegendCompileException.Phase.MODEL,
+                                    com.legend.error.CompileKind.VIEW_COLUMN_REPEATED,
+                                    List.of(view.definition().repeated().get(0).name(), view.definition().name()),
+                                    db.qualifiedName())
+                            : com.legend.compiler.element.ViewRecord.tableOfAnotherDatabase(
+                                    index, db.qualifiedName(), view.definition());
+                    if (refusal != null) {
+                        mappingFailures.putIfAbsent(db.qualifiedName(), refusal);
+                        refusedViews.add(view.lift().fqn());
                     }
                 }
             }));
@@ -538,13 +548,14 @@ public final class SpecCompiler {
         // a store view's lifted function is typed here on lite's edition alone: neither upstream compiler looks inside
         // a view's column, so on their editions a column the typer refuses is refused where a query or a mapping
         // reads the view (views follow the edition, the user, 2026-12-19). And on no edition for a view lite could not
-        // lift yet, whose function has no body: a gap of lite's is no error of the model, as a mapping's is none.
+        // lift yet, whose function has no body: a gap of lite's is no error of the model, as a mapping's is none; nor
+        // for a view the structure rules above refused.
         // Named by the index's views, never by its functions, which would expand every mapping to list them
         java.util.Set<String> views = new java.util.HashSet<>();
         ctx.index().ifPresent(index -> index.databases().forEach(db ->
                 index.viewsOf(db.qualifiedName()).forEach(view -> {
                     String fqn = view.lift().fqn();
-                    if (!everyFunction || ctx.findFunction(fqn).stream().anyMatch(
+                    if (!everyFunction || refusedViews.contains(fqn) || ctx.findFunction(fqn).stream().anyMatch(
                             f -> com.legend.compiler.spec.typed.TypedViewRelation.gapOf(f) != null)) {
                         views.add(fqn);
                     }

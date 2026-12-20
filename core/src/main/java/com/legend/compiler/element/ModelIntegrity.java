@@ -597,22 +597,7 @@ final class ModelIntegrity {
                     "multigrain filter '" + f.name() + "'");
             com.legend.compiler.RelationalArrayRules.check(f.condition(), db.qualifiedName(), model);
         }
-        // a view's names, which both upstream compilers check whether a mapping reads the view or not (until
-        // 2026-12-19 only the view's lift met them, as it went)
-        for (var view : model.viewsOf(db.qualifiedName())) {
-            String site = "view '" + view.definition().name() + "'";
-            // every mapping the view writes, a name's second among them: both compilers read each
-            for (var columns : List.of(view.definition().columnMappings(), view.definition().repeated())) {
-                for (var column : columns) {
-                    checkStoreRefs(db, model, column.expression(), site);
-                    com.legend.compiler.RelationalArrayRules.check(column.expression(), db.qualifiedName(), model);
-                }
-            }
-            for (var key : view.definition().groupByColumns()) {
-                checkStoreRefs(db, model, key, site);
-                com.legend.compiler.RelationalArrayRules.check(key, db.qualifiedName(), model);
-            }
-        }
+        // a view's own errors are its record's (ViewRecord), read by the view's lift before this phase
         for (var td : db.tables()) {
             checkMilestoningColumnTypes(db, td);
         }
@@ -725,7 +710,9 @@ final class ModelIntegrity {
         }
     }
 
-    private static void checkStoreRefs(com.legend.model.DatabaseDefinition db,
+    /** Every column {@code op} names, checked against the database: a join's condition, a filter's, a view's
+     *  operation ({@link ViewRecord}). */
+    static void checkStoreRefs(com.legend.model.DatabaseDefinition db,
             ModelBuilder model, com.legend.model.RelationalOperation op,
             String site) {
         if (op instanceof com.legend.model.RelationalOperation.ColumnRef cr) {

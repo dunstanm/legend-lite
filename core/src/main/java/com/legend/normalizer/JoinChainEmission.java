@@ -350,8 +350,9 @@ final class JoinChainEmission {
 
             String hopDb = hop.databaseName() != null ? hop.databaseName()
                     : (chainDb != null ? chainDb : mainDb);
-            // a mapping's chain: the record refuses an unknown join first (MappingReferences); the view lift's
-            // (E.5, no mapping) is the store's own error
+            // a mapping's chain: the record refuses an unknown join first (MappingReferences). The view lift's
+            // (E.5, no mapping): the view's record refuses one the view itself navigates (ViewRecord); what reaches
+            // here is a join navigated inside a database filter's condition, the store's own error
             DatabaseDefinition.JoinDefinition jd = model.findJoin(hopDb, hop.joinName())
                     .orElseThrow(() -> md == null
                             ? new ModelException(LegendCompileException.Phase.NORMALIZE,

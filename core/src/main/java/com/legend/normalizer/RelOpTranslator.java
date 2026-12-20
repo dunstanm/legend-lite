@@ -3,8 +3,6 @@ package com.legend.normalizer;
 import com.legend.compiler.spec.Calls;
 import com.legend.builtin.DynaFn;
 import com.legend.builtin.Pure;
-import com.legend.error.LegendCompileException;
-import com.legend.error.ModelException;
 import com.legend.error.NotImplementedException;
 import com.legend.protocol.TypeExpression;
 import com.legend.model.ComparisonOp;
@@ -68,9 +66,11 @@ final class RelOpTranslator {
          * (unquoted-identifier case rules). */
         boolean targetHasColumn(@com.legend.base.Nullable String alias, String column);
 
-        /** Whether this translation expands a MAPPING (its record, MappingReferences, checked the model first, so
-         *  a model error met here is a bug) or lifts a store VIEW (E.5, LiftedViews: a model error met here is the
-         *  view's own). A shape lite cannot write yet is a gap in both ({@link #gap}). */
+        /** Whether this translation expands a MAPPING or lifts a store VIEW (E.5, LiftedViews). Each has a record
+         *  that checked the model first (MappingReferences; compiler.element.ViewRecord), and a shape lite cannot
+         *  write yet is a gap in both ({@link #gap}). They differ in one place, a {@code {target}} outside a join's
+         *  condition: a mapping's record refuses it, so meeting it here is a bug; a view's is legend-engine's to
+         *  compile, so it is a gap. */
         boolean expandsMapping();
 
         /** Outside any pipeline, in a mapping's expansion: nothing is ambiguous, no slots exist. */
@@ -266,11 +266,12 @@ final class RelOpTranslator {
             }
             case RelationalOperation.TargetColumnRef tref -> {
                 if (targetVarOrNull == null) {
-                    // in a mapping the record refuses it first (MappingReferences); in a view's lift (E.5) it is
-                    // the view's own error, the model's: {target} is written in a join's condition alone
+                    // in a mapping the record refuses it first (MappingReferences). In a view's column
+                    // legend-engine compiles it, so the lift has a gap: lite writes no {target} outside a join's
+                    // condition (legend-pure refuses such a view, its edition's rule and lite's:
+                    // ViewRecord.tableOfAnotherDatabase)
                     String reason = MappingReferences.targetOutsideJoin(tref.column());
-                    throw pipeline.expandsMapping() ? MappingReferences.missedByRecord(reason)
-                            : new ModelException(LegendCompileException.Phase.NORMALIZE, reason);
+                    throw pipeline.expandsMapping() ? MappingReferences.missedByRecord(reason) : gap(reason);
                 }
                 yield new AppliedProperty(targetVarOrNull, tref.column());
             }

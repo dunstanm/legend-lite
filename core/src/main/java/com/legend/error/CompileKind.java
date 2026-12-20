@@ -150,6 +150,32 @@ public enum CompileKind implements ErrorCode {
      *  compiles such a view and reads the first mapping of the name, so the rule is legend-pure's edition's and
      *  lite's: views follow the edition, the user, 2026-12-19). */
     VIEW_COLUMN_REPEATED("Multiple columns named '%1$s' found in view %2$s", Raised.COMPILING),
+    /** A view none of whose columns names a root table: the view (both upstream compilers', one sentence:
+     *  legend-pure's ViewProcessing.identifyMainTable and legend-engine's HelperRelationalBuilder.identifyMainTable at
+     *  the pins. A column that calls a function over two columns, or reads a literal, names none: {@code
+     *  compiler.element.ViewRecord}; views follow the edition, 2026-12-20: until then lite's own words). */
+    VIEW_NO_MAIN_TABLE("Unable to determine mainTable for View: %1$s", Raised.COMPILING),
+    /** A view whose columns name more than one root table: the view, the tables' names sorted and joined by a comma
+     *  (both upstream compilers', as {@link #VIEW_NO_MAIN_TABLE}; a column that navigates joins names the table its
+     *  chain starts from). */
+    VIEW_MAIN_TABLES("View: %1$s contains multiple main tables: [%2$s] there should be only one root Table for Views",
+            Raised.COMPILING),
+    /** A join a view navigates, in a column, a group-by key or its filter, that its database and the databases it
+     *  includes do not declare: the join, the database's name (legend-pure's sentence, its DatabaseProcessor's;
+     *  legend-engine refuses it too, in its own words. Until 2026-12-20 the view's lift met it, in lite's words,
+     *  where no shape lite cannot write came first). */
+    VIEW_JOIN_MISSING("The join '%1$s' has not been found in the database '%2$s'", Raised.COMPILING),
+    /** A view's filter no database declares: the filter; the name of the database that was to declare it is a fact
+     *  of the record (legend-pure's sentence; legend-engine refuses it too, in its own words, naming the database.
+     *  A filter reached through joins is held to the same, which until 2026-12-20 nothing checked). */
+    VIEW_FILTER_MISSING("The filter '%1$s' has not been found.", Raised.COMPILING),
+    /** A view's column that reads a table of a database the view's own neither is nor includes, or a join's {@code
+     *  {target}}, which has no table: the view, its database's path, the table's name, {@code null} for a {@code
+     *  {target}} (legend-pure's ViewProcessing.validateColumnReferencesOnlyReferToOneDB; legend-engine has the check
+     *  as a TODO and compiles such a view, so the rule is legend-pure's edition's and lite's: views follow the
+     *  edition, the user, 2026-12-19). */
+    VIEW_TABLE_OF_ANOTHER_DATABASE("All tables referenced in View: %1$s should come from the View's owning or included"
+            + " DB: '%2$s', table: '%3$s' does not", Raised.COMPILING),
     /** An array lambda ({@code array_filter}, {@code array_transform}, {@code array_reduce}) whose collection is a
      *  column not declared SEMISTRUCTURED: the column, {@code ?} for a join's {@code {target}} column (legend-engine's
      *  HelperRelationalBuilder.resolveArrayElementType at the pin, 4.145.0, as every array-lambda kind here: the

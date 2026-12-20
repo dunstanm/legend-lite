@@ -167,7 +167,7 @@ question of 2026-12-19, "Views - is that what pure does as well?":
 | names a column its table has not | refuses | refuses | refuses |
 | names a table or a join the database has not | refuses | refuses | refuses |
 | names a filter the database has not | refuses | refuses | refuses |
-| reads two tables with no join between them | refuses | refuses | refuses |
+| has two columns that each read another table, no join between them | refuses | refuses | refuses |
 | maps one column name twice (the same expression, or another) | compiles | refuses ("Multiple columns named 'x' found in view V") | fails inside (a 500) |
 | takes its filter from another database (`~filter [db]F`) | compiles | no such grammar | compiles |
 
@@ -231,17 +231,62 @@ amendment of that day has the table). What the build showed, through `CompilePar
   4. A name's second mapping is still read by the root-table rule: legend-engine refuses `x: T.NAME, x: T2.LABEL`
      as a view of two root tables, whichever comes first (run 2026-12-20, after the audit's S3). Lite reads it so.
      A `PRIMARY KEY` on a second mapping compiles in the engine, and marks the name, so its first mapping, in both.
-- **Left as it is, a defect for its own fix:** a view where ONE column reads two tables no join connects
-  (`x: concat(T.NAME, T2.LABEL)`, and with the two the other way round). Both upstream compilers compile it (run
-  on both, 2026-12-20), and both refuse two columns that each read another table. Lite refuses both shapes
-  ("references multiple root tables"), so the first is a valid model it turns away; fact 4 above is the same
-  shape with a lambda. In none of legend-engine's tests, so in no row of the ledger. Its fix needs the upstreams'
-  rule for a view's root table read and probed first, and lite's lift of such a column is a gap either way.
 - **Older than this, found by the audit, for its own fix:** a view column `x: @T_T2 | T3.LABEL`, whose join does
   not reach the table it reads, compiles in both upstream compilers and in lite, and lite plans it reading T2's
   `LABEL` for T3's without a word.
-- **A view's unknown table is still refused in lite's words** ("references multiple root tables [T, NOPE]"): the
-  lift meets the root-table rule before the name check runs. Both upstreams say "Can't find table".
+
+**A view's record** (the third round, 2026-12-20, after the second audit; 50 more views through both upstream
+compilers, 65 with the first 15: `view-rules.tsv` beside this file, each rule held by `ViewsByEditionTest`). The
+second audit found two holes of one cause: the view's own errors were found by the lift as it translated, so a
+shape lite cannot write, met first, hid every error after it, and a name the lift never read (a filter reached
+through joins) was never checked. The fix is a record of the view as written (`ViewRecord`), read before
+anything is translated, in the order legend-engine reads a view. What the probes showed:
+
+- **The root table is one rule in both compilers**, the same code in each (`findMainTable`), and not the rule
+  lite had. Each column names at most one root: a column its table; a column reached through joins the table its
+  chain starts from, walked back one join at a time; a function its arguments' table when they name exactly one
+  between them, counting a table once for each argument (so `concat(T.A, T2.B)` names none, and neither does
+  `concat(T.A, T.B)`); a literal and a `{target}` none. The view's root is the one table its columns name. Lite's
+  rule was the tables of its non-join columns, which refused a view both compile (one column of two tables beside
+  a root) and compiled one both refuse (`id: T.ID, x: @T2_T3 | T3.LABEL`, a join that does not start at the
+  root). Lite has the upstream rule now, in their sentences ("View: V contains multiple main tables: [T,T2] ...",
+  "Unable to determine mainTable for View: V"). The table one column of two tables reads that the view never
+  joins is a gap of lite's at the query.
+- **Both refuse a filter or a join no database declares**, the filter first, then each join it is reached
+  through; and a join a column navigates. Lite's sentences for them are legend-pure's now ("The filter 'NOPE' has
+  not been found.", "The join 'NoJoin' has not been found in the database 'DB'"), as its sentences for a missing
+  table and column are; legend-engine's say "Can't find filter 'NOPE' in database 'DB'".
+- **The order is legend-engine's**: a column's names, the root table, a group-by key, the filter (three views with
+  two errors each).
+- **Both compile a filter whose condition reads a table the view never joins** (`~filter F2` over `T2`, the
+  view's columns all of `T`). This is the shape the ruling of 2026-09-22 was made on. Lite compiles it since this
+  change, and the query that reads the view is refused. Asked of the user, 2026-12-20 (section 6).
+- **legend-pure alone** refuses three more things, each compiled by legend-engine:
+  1. A column that names a table of a database the view's own does not include, a join's `{target}`, or, through
+     a join, no table at all (`x: @T_T2 | concat(T2.A, T2.B)`, `x: @T_T2`): "All tables referenced in View: V
+     should come from the View's owning or included DB: 'model::DB', table: 'OT' does not" (`'null'` for the last
+     three). **Held** on legend-pure's edition and lite's (`ViewRecord.tableOfAnotherDatabase`); on
+     legend-engine's a `{target}` column compiles and is a gap of the lift, where lite refused the model.
+  2. A group-by key of a table that is not the root ("View: V has a groupBy which refers to table: 'T2' which is
+     not the mainTable: 'T'"). **Not held yet**: lite compiles it on every edition and refuses the query.
+  3. A literal as a column (`x: 'abc'`, `n: 1`): "Literal are not currently supported in Views". **Not held**: it
+     reads as a gap of legend-pure's, and lite writes such a column.
+- **legend-engine alone** refuses a view whose `~filter` is declared by a database its own includes ("Can't find
+  filter 'IF' in database 'DB'": it looks in the database's own filters); legend-pure compiles it. **Not held
+  yet**: lite finds the filter through the includes on every edition, as before.
+- **Sentences that differ where both refuse**: for a chain written out of order (`@T2_T3 > @T_T2 | T2.LABEL`)
+  legend-engine lists `[T,T2]` and legend-pure `[T,T3]`; lite lists legend-engine's. legend-pure fails inside (a
+  class cast) on any filter reached through joins, so that shape has legend-engine's answers alone.
+- **Where lite stands after it**: on the 77 views run through legend-engine (these 65 and 12 run on it alone
+  in the first rounds) lite's engine route gives legend-engine's verdict on 75. The two it compiles and
+  legend-engine refuses are the filter of an included database (above) and a table declared by a database and by
+  one it includes (group C, a relation found twice). Of legend-engine's 960 compile fixtures one more answer
+  moves than on the PR's first heads, a sentence: `testMissingJoin`, a view's column through a join no database
+  declares, refused in legend-pure's words where it was refused in lite's.
+- **Found beside, each for its own fix**: a database filter whose own condition navigates a join no database
+  declares is checked by nothing until a view reads the filter (not run on the upstream compilers); the system
+  metamodel and the lineage read a view's first mapping of each name alone, so a name's second mapping is in
+  neither (no query reads it).
 
 ## 6. The user's rulings for the series (2026-12-19)
 
@@ -280,3 +325,8 @@ What the answers settle, and what they leave to confirm:
   reads the view on the others; a view lite cannot lift yet failing no build. Asked "Is the table above the
   reading of "views follow the edition" you want, so that PR #386 can land?", **the user, 2026-12-20: "Okay"**
   (the design's amendment has the table and these words).
+- **Asked 2026-12-20, not answered yet** (the second audit of PR #386, M2): "May I record in the design that a
+  view whose filter reads an unjoined table compiles on every edition, as both upstream compilers compile it, and
+  is refused at the first query that reads it?" The other answer offered: refuse it at compile on lite's own
+  edition. It is the shape the ruling of 2026-09-22 was made on, and the table above does not name it. PR #386
+  does not land before the answer.
