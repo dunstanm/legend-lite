@@ -118,7 +118,9 @@ final class CompileParityTest {
     // (testGroupByTDS 1, testOlapGroupByTDS 3)
     // 59 -> 47 (2026-12-20): a constructor sets a temporal class's generated dates, ^Classification(businessDate=$bd)
     // (TestMilestonedPropertyUsageInFunctionExpresions, 12 models)
-    private static final int TURNED_AWAY = 47;
+    // 47 -> 45 (2026-12-20, the user: "Yes update project to do what they do in upstream editions"): a legacy project's
+    // functions and names zip on the upstream editions (testProjectInferenceWithClass, and a milestoning test's project)
+    private static final int TURNED_AWAY = 45;
 
     /** Models lite answers with a 5xx or a throw. Down-only. */
     // 5 -> 3 (2026-12-19): an association of another number of properties than two is a compile error in

@@ -111,4 +111,39 @@ class LegacyTdsByEditionTest {
                     edition.toString());
         }
     }
+
+    /** A legacy project of one function and two names (legend-engine's testProjectInferenceWithClass's shape). */
+    private static final String PROJECT_NAMES = CLASS + """
+            function t::two(): meta::pure::tds::TabularDataSet[1]
+            {
+              t::A.all()->project([a|$a.name], ['a', 'b'])
+            }
+            function t::one(): meta::pure::tds::TabularDataSet[1]
+            {
+              t::A.all()->project([a|$a.name, a|$a.name], ['a'])
+            }
+            """;
+
+    @Test
+    @DisplayName("a legacy project's functions and names: one each on lite's edition, zipped on the upstreams' as "
+            + "legend-engine's tds.pure zips them")
+    void aLegacyProjectsNamesFollowTheEdition() {
+        List<String> lite = MappingCheckedAsPureTest.compileRoute(PROJECT_NAMES, Edition.LITE);
+        assertEquals(2, lite.size(), lite.toString());
+        assertTrue(lite.stream().anyMatch(f -> f.contains("project has 1 column expression(s) but 2 name(s)")),
+                lite.toString());
+        assertTrue(lite.stream().anyMatch(f -> f.contains("project has 2 column expression(s) but 1 name(s)")),
+                lite.toString());
+        for (Edition edition : UPSTREAMS) {
+            assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(PROJECT_NAMES, edition), edition.toString());
+            // as many columns as the shorter list holds, the rest of the longer dropped
+            ModelContext ctx = com.legend.Compiler.compileModel(PROJECT_NAMES);
+            for (String fn : List.of("t::two", "t::one")) {
+                var compiled = new SpecCompiler(ctx, edition).compile(ctx.findFunction(fn).get(0));
+                var columns = com.legend.compiler.element.type.Type.relationSchema(compiled.result().info().type());
+                assertEquals(List.of("a"), java.util.Objects.requireNonNull(columns, fn).columns().stream()
+                        .map(com.legend.compiler.element.type.Type.Column::name).toList(), edition + " " + fn);
+            }
+        }
+    }
 }

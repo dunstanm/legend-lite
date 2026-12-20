@@ -222,6 +222,27 @@ public final class EditionRules {
         };
     }
 
+    /** How a legacy TDS {@code project(set, functions, names)} pairs its column functions with their names, in
+     *  {@code edition}'s code. */
+    public enum LegacyProjectColumns {
+        /** One name for each function, a count that differs refused: lite's. */
+        ONE_NAME_EACH,
+        /** Paired as legend-engine's {@code meta::pure::tds::project} pairs them, {@code $functions->zip($ids)}: as
+         *  many columns as the shorter list holds, the rest of the longer one dropped. */
+        ZIPPED
+    }
+
+    /** HOW A LEGACY {@code project} PAIRS ITS FUNCTIONS AND NAMES in {@code edition}'s code (the user, 2026-12-20:
+     *  "Yes update project to do what they do in upstream editions"): lite's edition refuses counts that differ, the
+     *  upstream editions zip them as legend-engine's tds.pure does (legend-engine's TestDomainCompilationFromGrammar
+     *  compiles {@code project([a|$a.name], ['a', 'b'])}). Register {@code legacy-project-names-by-edition}. */
+    public static LegacyProjectColumns legacyProjectColumns(Edition edition) {
+        return switch (edition) {
+            case LITE -> LegacyProjectColumns.ONE_NAME_EACH;
+            case PURE, ENGINE -> LegacyProjectColumns.ZIPPED;
+        };
+    }
+
     /** Whose rules of a model a compile check of an edition's code holds, beyond the rules both upstream compilers
      *  hold, which the model's build holds on every edition. */
     public enum UpstreamRules {
