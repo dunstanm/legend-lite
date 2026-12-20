@@ -19,7 +19,7 @@ import java.util.Set;
 
 /**
  * LEGEND-ENGINE'S OWN RULES OF A MODEL: the ones legend-engine 4.145.0 holds of a model legend-pure 5.99.0 compiles.
- * Held by the compile check of legend-engine's edition and of lite's ({@code EditionRules.upstreamRules}; the user,
+ * Held by the compile check of legend-engine's edition and of lite's ({@code EditionRules.MappingChecks.upstreamRules}; the user,
  * 2026-12-19: "Yes on rules only 1 upstream holds, do the right editions where they exist"), never by the model's
  * build: on legend-pure's edition the model compiles, as legend-pure compiles it. A rule both upstreams hold, or one
  * whose construct legend-pure has no grammar for, is the model's on every edition and lives with the model's other
@@ -40,7 +40,8 @@ public final class EngineRules {
         Map<String, ModelException> refused = new LinkedHashMap<>();
         // an element with no package (PureModelContextDataValidator: legend-engine's validator of a model, run before
         // anything is compiled; legend-pure has elements of the root package)
-        model.elementPaths().filter(path -> !boot.contains(path) && !path.contains("::")).findFirst()
+        model.elementPaths().filter(path -> !boot.contains(path)
+                && com.legend.protocol.Protocol.splitFqn(path)[0].isEmpty()).findFirst()
                 .ifPresent(path -> refused.put(path, new ModelException(LegendCompileException.Phase.MODEL,
                         CompileKind.ELEMENT_PACKAGE_REQUIRED, List.of(), path)));
         // a class that names one supertype twice (ClassCompilerExtension's second pass, by the supertype's path)

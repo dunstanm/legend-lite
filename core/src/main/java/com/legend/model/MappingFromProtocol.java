@@ -406,10 +406,7 @@ public final class MappingFromProtocol {
                     blankToNull(pm.target()), pm.explodeProperty(),
                     pm.localMappingProperty() != null, pm.enumMappingId(),
                     pm.localMappingProperty() == null ? null : new ClassMapping.Pure.LocalType(
-                            pm.localMappingProperty().type(), new com.legend.protocol.Multiplicity.Concrete(
-                                    (int) pm.localMappingProperty().lowerBound(),
-                                    pm.localMappingProperty().upperBound() == null ? null
-                                            : pm.localMappingProperty().upperBound().intValue()))));
+                            pm.localMappingProperty().type(), pm.localMappingProperty().multiplicity())));
         }
         return new ClassMapping.Pure(pure.className(), ownerId,
                 pure.extendsClassMappingId(), pure.root(),
@@ -547,10 +544,7 @@ public final class MappingFromProtocol {
                 pm.localMappingProperty() != null, pm.enumMappingId(), nested,
                 pm.inlineSetId(), pm.expr(), pm.localMappingProperty() == null ? null
                         : new ClassMapping.Pure.LocalType(pm.localMappingProperty().type(),
-                                new com.legend.protocol.Multiplicity.Concrete(
-                                        (int) pm.localMappingProperty().lowerBound(),
-                                        pm.localMappingProperty().upperBound() == null ? null
-                                                : pm.localMappingProperty().upperBound().intValue())));
+                                pm.localMappingProperty().multiplicity()));
     }
 
     private static AssociationMapping associationMapping(Protocol.PAssociationMapping am) {

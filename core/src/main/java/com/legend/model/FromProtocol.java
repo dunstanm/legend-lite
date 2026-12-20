@@ -680,8 +680,7 @@ public final class FromProtocol {
      *  {@code name}, which no index holds: what the model's checks read of it. */
     private static RuntimeDefinition embeddedRuntime(String name, Protocol.PEmbeddedRuntime r) {
         String[] split = Protocol.splitFqn(name);
-        return toRuntimeElement(new Protocol.PRuntime(split[0], split[1], false, r.mappings(), r.connections(),
-                r.connectionStores(), r.sourceInformation()));
+        return toRuntimeElement(r.asElement(split[0], split[1]));
     }
 
     /** The PROTOCOL query is wire-true — always a lambda (a bare

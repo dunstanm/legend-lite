@@ -21,8 +21,9 @@ final class FunctionTestChecks {
     private FunctionTestChecks() {
     }
 
-    /** {@code fd}'s first refusal, or null. */
-    static @com.legend.base.Nullable RuntimeException check(FunctionDefinition fd, SpecCompiler specs) {
+    /** Refuse {@code fd}'s first test value that does not stand where its parameter is written, its refusal the
+     *  function's. */
+    static void check(FunctionDefinition fd, SpecCompiler specs) {
         TypedFunction typed = null;
         for (TypedFunction tf : specs.ctx().findFunction(fd.qualifiedName())) {
             if (tf.definition() == fd) {
@@ -30,7 +31,7 @@ final class FunctionTestChecks {
             }
         }
         if (typed == null) {
-            return null;
+            return;
         }
         try {
             for (Protocol.PTestSuite suite : fd.testSuites()) {
@@ -46,9 +47,8 @@ final class FunctionTestChecks {
                     }
                 }
             }
-            return null;
         } catch (LegendCompileException e) {
-            return e.element() != null ? e : ModelException.attributed(e, fd.qualifiedName());
+            throw e.element() != null ? e : ModelException.attributed(e, fd.qualifiedName());
         }
     }
 }

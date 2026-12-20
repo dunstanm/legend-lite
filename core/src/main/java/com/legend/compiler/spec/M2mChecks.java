@@ -8,9 +8,6 @@ import com.legend.error.CompileKind;
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
 import com.legend.model.MappingExpansion;
-import com.legend.protocol.TypeExpression;
-import com.legend.protocol.spec.LambdaFunction;
-import com.legend.protocol.spec.Variable;
 
 import java.util.List;
 
@@ -27,37 +24,29 @@ final class M2mChecks {
     private M2mChecks() {
     }
 
-    /** The mapping's first refusal, or null. {@code engineOnlyToo}: whether this edition holds the cases legend-pure
-     *  compiles. */
-    static @com.legend.base.Nullable RuntimeException check(MappingExpansion record, SpecCompiler specs,
-            boolean engineOnlyToo) {
+    /** Refuse the mapping's first property that breaks the rule, its refusal the mapping's. {@code engineOnlyToo}:
+     *  whether this edition holds the cases legend-pure compiles. */
+    static void check(MappingExpansion record, SpecCompiler specs, boolean engineOnlyToo) {
         for (MappingExpansion.PropertyTyping typing : record.propertyTypings()) {
             if (typing.engineOnly() && !engineOnlyToo) {
                 continue;
             }
             ExprType typed;
             try {
-                List<Variable> src = typing.sourceClass() == null ? List.of()
-                        : List.of(new Variable("src", new TypeExpression.NameRef(typing.sourceClass()),
-                                new com.legend.protocol.Multiplicity.Concrete(1, 1)));
-                List<com.legend.compiler.spec.typed.TypedSpec> body = specs.typeQueryBody(
-                        new LambdaFunction(src, List.of(typing.expression())));
+                List<com.legend.compiler.spec.typed.TypedSpec> body = specs.typeQueryBody(typing.program());
                 typed = body.get(body.size() - 1).info();
                 if (engineOnlyToo) {
                     // legend-engine's refusal of a milestoned association end read with no date
-                    RuntimeException milestoned = MilestonedEndChecks.check(body, specs);
-                    if (milestoned instanceof LegendCompileException le) {
-                        return ModelException.attributed(le, record.mappingFqn());
-                    }
+                    MilestonedEndChecks.check(body, specs);
                 }
             } catch (LegendCompileException e) {
-                return ModelException.attributed(e, record.mappingFqn());
+                throw ModelException.attributed(e, record.mappingFqn());
             }
             String actual = rawPath(typed.type());
             for (String expected : typing.types()) {
                 String expectedPath = primitiveName(expected);
                 if (actual != null && !inHierarchy(actual, expectedPath, specs)) {
-                    return new ModelException(LegendCompileException.Phase.MAPPING, CompileKind.M2M_PROPERTY_TYPE,
+                    throw new ModelException(LegendCompileException.Phase.MAPPING, CompileKind.M2M_PROPERTY_TYPE,
                             List.of(record.mappingFqn(), typing.property(), actual, expectedPath),
                             record.mappingFqn());
                 }
@@ -66,11 +55,10 @@ final class M2mChecks {
             if (declared instanceof Multiplicity.Bounded d && typed.multiplicity() instanceof Multiplicity.Bounded a
                     && !(a.lower() >= d.lower() && (d.upper() == null || (a.upper() != null
                             && a.upper() <= d.upper())))) {
-                return new ModelException(LegendCompileException.Phase.MAPPING, CompileKind.M2M_PROPERTY_MULTIPLICITY,
+                throw new ModelException(LegendCompileException.Phase.MAPPING, CompileKind.M2M_PROPERTY_MULTIPLICITY,
                         List.of(record.mappingFqn(), typing.property(), d.text(), a.text()), record.mappingFqn());
             }
         }
-        return null;
     }
 
     /** A type's raw path as legend-engine's getTypeFullPath prints it: a primitive by its name, a class or an

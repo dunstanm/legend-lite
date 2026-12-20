@@ -30,17 +30,8 @@ final class ServiceChecks {
     private ServiceChecks() {
     }
 
-    /** {@code sv}'s refusal, or null where none of these rules refuses it. */
-    static @com.legend.base.Nullable RuntimeException check(ServiceDefinition sv, SpecCompiler specs) {
-        try {
-            run(sv, specs);
-            return null;
-        } catch (LegendCompileException e) {
-            return e;
-        }
-    }
-
-    private static void run(ServiceDefinition sv, SpecCompiler specs) {
+    /** Refuse {@code sv} where one of these rules refuses it. */
+    static void check(ServiceDefinition sv, SpecCompiler specs) {
         Protocol.PLegacyServiceTest legacy = sv.test();
         if (legacy != null) {
             List<Protocol.PLegacyServiceTest.PLegacyAssert> asserts = new java.util.ArrayList<>(legacy.asserts());

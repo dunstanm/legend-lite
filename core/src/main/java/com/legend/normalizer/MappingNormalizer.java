@@ -336,6 +336,16 @@ public final class MappingNormalizer {
         }
 
         @Override
+        public List<LambdaFunction> aggregateTypings() {
+            return M2mTypings.aggregateTypings(pp);
+        }
+
+        @Override
+        public List<com.legend.model.MappingExpansion.RelationTyping> relationTypings() {
+            return M2mTypings.relationTypings(pp, model);
+        }
+
+        @Override
         public Checked check() {
             MappingLedger ledger = new MappingLedger(MappingLedger.mappedInClosure(pp, resolved));
             List<FunctionDefinition> functions;
@@ -1038,9 +1048,14 @@ public final class MappingNormalizer {
         Variable row = new Variable("rf_row");
         Map<String, KeyExpression> fields = new LinkedHashMap<>();
         putRelationCols(fields, rf.columns(), row, rf.className(), md, model);
-        return Calls.platform("map", List.of(pipeline,
-                new LambdaFunction(List.of(row),
-                        List.of(buildNewInstanceToOne(rf.className(), fields, model)))));
+        return mapOver(pipeline, new LambdaFunction(List.of(row),
+                List.of(buildNewInstanceToOne(rf.className(), fields, model))));
+    }
+
+    /** {@code source->map(f)}: the one map this package writes by its name (a relation-function set's function, and
+     *  the record's programs that read a relation's rows or a class's: M2mTypings). */
+    static ValueSpecification mapOver(ValueSpecification source, LambdaFunction f) {
+        return Calls.platform("map", List.of(source, f));
     }
 
     /** Bindings for a Relation mapping's column list — EMBEDDED blocks

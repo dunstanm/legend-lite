@@ -61,8 +61,10 @@ class FallbackLedgerTest {
             // 2026-12-20, legend-engine's checks on its edition, the M2M property rule (M2mTypings): a set's class the
             // model lacks is refused by its name elsewhere, so there is nothing to type beneath it -- the miss the
             // expansion's walk takes as its answer; and a ModelJoin's association the model lacks, refused by its name
-            // elsewhere
-            Map.entry("M2mTypings.java", 2),
+            // elsewhere; and a relation-function set's class the model lacks (2 -> 3, 2026-12-20, the record's programs
+            // of a relation-function set's properties, moved from the type-checker into the normalizer: refused by
+            // its name elsewhere, nothing to type beneath it)
+            Map.entry("M2mTypings.java", 3),
             Map.entry("MappingNormalizer.java", 9),
             // 2026-12-16, PR #323, the normalizer on demand: the mapping's record walks the sets as the expansion does
             // (MappingReferences), and where the expansion's walk takes a miss as its answer -- a class the target or

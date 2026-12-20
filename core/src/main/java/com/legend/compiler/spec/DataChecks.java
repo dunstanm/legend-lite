@@ -26,16 +26,11 @@ final class DataChecks {
     private DataChecks() {
     }
 
-    /** {@code dd}'s refusal, or null where this rule does not refuse it. */
-    static @com.legend.base.Nullable RuntimeException check(DataDefinition dd, ModelBuilder model, SpecCompiler specs) {
-        try {
-            Protocol.PEmbeddedDataValue value = dd.body().value();
-            if (value != null) {
-                run(value, model, specs);
-            }
-            return null;
-        } catch (LegendCompileException e) {
-            return e;
+    /** Refuse {@code dd} where this rule refuses it. */
+    static void check(DataDefinition dd, ModelBuilder model, SpecCompiler specs) {
+        Protocol.PEmbeddedDataValue value = dd.body().value();
+        if (value != null) {
+            run(value, model, specs);
         }
     }
 
@@ -53,7 +48,7 @@ final class DataChecks {
                     }
                     List<com.legend.compiler.spec.typed.TypedSpec> typed = specs.typeQueryBody(instances.instances());
                     ExprType type = typed.get(typed.size() - 1).info();
-                    if (!(type.type() instanceof Type.ClassType ct && ct.fqn().equals(instances.model()))) {
+                    if (!type.type().equals(new Type.ClassType(instances.model()))) {
                         throw new ModelException(LegendCompileException.Phase.TYPE,
                                 CompileKind.DATA_MODEL_INSTANCES_TYPE, List.of(instances.model()));
                     }

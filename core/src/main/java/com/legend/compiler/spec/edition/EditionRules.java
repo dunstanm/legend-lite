@@ -157,14 +157,32 @@ public final class EditionRules {
     public enum MappingChecks {
         /** Nothing more: legend-engine 4.145.0 compiles each of the 19 mappings legend-pure refuses by its
          *  structure rules, and types none. */
-        NAMES,
+        NAMES(UpstreamRules.LEGEND_ENGINES),
         /** legend-pure's structure rules, which its compiler makes and legend-engine's does not; it types no
          *  relational mapping (legend-pure 5.99.0 over the record's 87 mappings,
          *  docs/records/normalizer-on-demand-2026-12-16/FOLLOW_PURE.md). */
-        STRUCTURE,
+        STRUCTURE(UpstreamRules.LEGEND_PURES),
         /** legend-pure's structure rules, and every function written in the relational mapping language typed:
          *  lite's own. */
-        STRUCTURE_AND_TYPES
+        STRUCTURE_AND_TYPES(UpstreamRules.BOTH);
+
+        private final UpstreamRules upstreamRules;
+
+        MappingChecks(UpstreamRules upstreamRules) {
+            this.upstreamRules = upstreamRules;
+        }
+
+        /** THE RULES ONLY ONE UPSTREAM COMPILER HOLDS, AND WHICH EDITION HOLDS THEM (the user, 2026-12-19: "Yes on
+         *  rules only 1 upstream holds, do the right editions where they exist", answering "I recommend each is held
+         *  on that upstream's edition and on lite's own, so Studio's route never refuses what legend-engine compiles.
+         *  Where legend-pure has no such construct (a Binding on a mapping line, mapping tests, runtimes),
+         *  legend-engine's rule holds everywhere."): legend-engine's own on its edition and lite's, legend-pure's own
+         *  on its edition and lite's. A rule both hold, or one the other upstream has no grammar for, is the model's
+         *  on every edition and is no row here. The same compile check's other half of its edition's rules: it is
+         *  read off the one answer the check asks of the edition ({@link #mappingChecks}), never asked again. */
+        public UpstreamRules upstreamRules() {
+            return upstreamRules;
+        }
     }
 
     /** THE CHECKS OF A RELATIONAL MAPPING A COMPILE CHECK OF {@code edition}'s CODE MAKES (the normalizer on
@@ -191,22 +209,6 @@ public final class EditionRules {
         LEGEND_PURES,
         /** Both upstreams' own rules: lite's. */
         BOTH
-    }
-
-    /** THE RULES ONLY ONE UPSTREAM COMPILER HOLDS, AND WHICH EDITION HOLDS THEM (the user, 2026-12-19: "Yes on rules only
-     *  1 upstream holds, do the right editions where they exist", answering "I recommend each is held on that
-     *  upstream's edition and on lite's own, so Studio's route never refuses what legend-engine compiles. Where
-     *  legend-pure has no such construct (a Binding on a mapping line, mapping tests, runtimes), legend-engine's rule
-     *  holds everywhere."): legend-engine's own on its edition and lite's, legend-pure's own on its edition and lite's.
-     *  A rule both hold, or one the other upstream has no grammar for, is the model's on every edition and is no row
-     *  here. Asked by the type-checker's compile check ({@code SpecCompiler.checkEveryBody}) and by nothing else, as
-     *  {@link #mappingChecks} is. */
-    public static UpstreamRules upstreamRules(Edition edition) {
-        return switch (edition) {
-            case LITE -> UpstreamRules.BOTH;
-            case PURE -> UpstreamRules.LEGEND_PURES;
-            case ENGINE -> UpstreamRules.LEGEND_ENGINES;
-        };
     }
 
     /** The format a test-data generator written in {@code edition}'s code writes a timestamp in (C13, the one-edition

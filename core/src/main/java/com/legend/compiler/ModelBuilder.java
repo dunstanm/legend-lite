@@ -1464,16 +1464,20 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         return joined.isEmpty() ? List.of() : List.of(joined.split(","));
     }
 
-    /** {@code path}'s classes: the class it names, or every class under the package it names. */
+    /** {@code path}'s classes: the class it names, or every class under the package it names (a sub-package's too:
+     *  each class's packages, its own and each one above it, are walked). */
     private void unitClasses(String path, java.util.Set<String> out) {
         if (findClass(path).isPresent()) {
             out.add(path);
             return;
         }
-        String prefix = path + "::";
         classes().forEach(c -> {
-            if (c.qualifiedName().startsWith(prefix)) {
-                out.add(c.qualifiedName());
+            for (String pkg = com.legend.protocol.Protocol.splitFqn(c.qualifiedName())[0]; !pkg.isEmpty();
+                    pkg = com.legend.protocol.Protocol.splitFqn(pkg)[0]) {
+                if (pkg.equals(path)) {
+                    out.add(c.qualifiedName());
+                    return;
+                }
             }
         });
     }

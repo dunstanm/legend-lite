@@ -24,40 +24,31 @@ final class MilestonedEndChecks {
     private MilestonedEndChecks() {
     }
 
-    /** The first read in {@code body} the rule refuses, or null. */
-    static @com.legend.base.Nullable RuntimeException check(List<TypedSpec> body, SpecCompiler specs) {
+    /** Refuse the first read in {@code body} the rule refuses. */
+    static void check(List<TypedSpec> body, SpecCompiler specs) {
         ModelBuilder model = specs.ctx().index().orElse(null);
         if (model == null) {
-            return null;
+            return;
         }
         for (TypedSpec spec : body) {
-            RuntimeException refused = walk(spec, model, specs);
-            if (refused != null) {
-                return refused;
-            }
+            walk(spec, model, specs);
         }
-        return null;
     }
 
-    private static @com.legend.base.Nullable RuntimeException walk(TypedSpec spec, ModelBuilder model,
-            SpecCompiler specs) {
+    private static void walk(TypedSpec spec, ModelBuilder model, SpecCompiler specs) {
         if (spec instanceof TypedPropertyAccess access
                 && access.source().info().type() instanceof Type.ClassType owner
                 && access.info().type() instanceof Type.ClassType target
                 && com.legend.compiler.element.Temporal.strategyOf(specs.ctx(), target.fqn()) != null) {
             AssociationDefinition association = model.findAssociationOf(owner.fqn(), access.property()).orElse(null);
             if (association != null && !otherEndMilestoned(association, access.property(), specs)) {
-                return new ModelException(LegendCompileException.Phase.TYPE, CompileKind.MILESTONED_END_NO_DATE,
+                throw new ModelException(LegendCompileException.Phase.TYPE, CompileKind.MILESTONED_END_NO_DATE,
                         List.of(access.property()));
             }
         }
         for (TypedSpec child : spec.children()) {
-            RuntimeException refused = walk(child, model, specs);
-            if (refused != null) {
-                return refused;
-            }
+            walk(child, model, specs);
         }
-        return null;
     }
 
     /** Whether {@code association} has a milestoned end other than {@code property}. */

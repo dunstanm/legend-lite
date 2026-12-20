@@ -17,7 +17,7 @@ final class MappingTestChecks {
     }
 
     /** {@code md}'s refusal, or null. */
-    static @com.legend.base.Nullable RuntimeException check(LegacyMappingDefinition md, SpecCompiler specs) {
+    static void check(LegacyMappingDefinition md, SpecCompiler specs) {
         try {
             for (Protocol.PLegacyMappingTest legacy : md.tests().legacy()) {
                 specs.typeQueryBody(legacy.query());
@@ -25,9 +25,8 @@ final class MappingTestChecks {
             for (Protocol.PMappingTestSuite suite : md.tests().suites()) {
                 specs.typeQueryBody(suite.func());
             }
-            return null;
         } catch (LegendCompileException e) {
-            return e.element() != null ? e : ModelException.attributed(e, md.qualifiedName());
+            throw e.element() != null ? e : ModelException.attributed(e, md.qualifiedName());
         }
     }
 }

@@ -87,48 +87,79 @@ public interface MappingExpansion {
     List<PropertyTyping> propertyTypings();
 
     /**
-     * One M2M property mapping as legend-engine's third pass checks it: the expression, typed with {@code $src} the
-     * set's source class (no {@code $src} where the set declares none), is in the class hierarchy of each of
-     * {@code types} (a class or an enumeration by path, a primitive by name: the property's type; a class-typed
-     * property's, the source class of each set its class mapping resolves to; an enumeration mapping's, the type of
-     * its first source value), and its multiplicity is subsumed by {@code multiplicity} (the property's, or [*] where
-     * it is exploded). {@code engineOnly}: a case legend-pure compiles (an enumeration mapping's source values, a
-     * class mapping that is a union of sets), held on legend-engine's edition and lite's.
+     * One M2M property mapping as legend-engine's third pass checks it: {@code program}, the expression as a lambda
+     * over {@code $src} the set's source class (of no parameter where the set declares none), built here and typed by
+     * the type-checker; its value is in the class hierarchy of each of {@code types} (a class or an enumeration by
+     * path, a primitive by name: the property's type; a class-typed property's, the source class of each set its
+     * class mapping resolves to; an enumeration mapping's, the type of its first source value), and its multiplicity
+     * is subsumed by {@code multiplicity} (the property's, or [*] where it is exploded). {@code engineOnly}: a case
+     * legend-pure compiles (an enumeration mapping's source values, a class mapping that is a union of sets), held on
+     * legend-engine's edition and lite's.
      */
-    record PropertyTyping(String property, @com.legend.base.Nullable String sourceClass,
-            com.legend.protocol.spec.ValueSpecification expression, List<String> types,
+    record PropertyTyping(String property, com.legend.protocol.spec.LambdaFunction program, List<String> types,
             com.legend.protocol.Multiplicity multiplicity, boolean engineOnly) {
         public PropertyTyping {
             Objects.requireNonNull(property, "property");
-            Objects.requireNonNull(expression, "expression");
+            Objects.requireNonNull(program, "program");
             types = List.copyOf(types);
             Objects.requireNonNull(multiplicity, "multiplicity");
         }
     }
 
     /**
-     * Each ModelJoin association mapping of the mapping (its own, in order), with the sets legend-engine compiles its
-     * lambda over (HelperMappingBuilder.findAllSetsForClassOrSubtypes at the pin): the sets of each end's class or a
-     * subtype of it, the mapping's own and its includes', each with its local properties. The type-checker checks
-     * them ({@code compiler.spec.ModelJoinChecks}).
+     * Each ModelJoin association mapping of the mapping (its own, in order), as legend-engine compiles it
+     * (HelperMappingBuilder's processModelJoinAssociationMapping and PropertyMappingBuilder at the pin): its lambda's
+     * two parameters paired with the association's ends, by type or by name; then its body as a program for each pair
+     * of sets it is compiled over (findAllSetsForClassOrSubtypes: the sets of each end's class or a subtype of it, the
+     * mapping's own and its includes'), the parameters typed by the sets' classes and each set's local properties read
+     * as values of their declared types. The type-checker types each program, a Boolean[1]
+     * ({@code compiler.spec.ModelJoinChecks}). legend-pure has no ModelJoin, so every edition holds them.
      */
     List<ModelJoinTyping> modelJoins();
 
-    /** A ModelJoin association mapping and the sets of each end ({@code property1}'s class, {@code property2}'s). */
-    record ModelJoinTyping(AssociationMapping.ModelJoin mapping, List<JoinSet> property1Sets,
-            List<JoinSet> property2Sets) {
+    /** A ModelJoin association mapping: the parameters it could not pair ({@code unpaired}, its refusal's kind and
+     *  operands), or the programs its body is typed as, one for each pair of sets. */
+    record ModelJoinTyping(AssociationMapping.ModelJoin mapping, @com.legend.base.Nullable Unpaired unpaired,
+            List<com.legend.protocol.spec.LambdaFunction> programs) {
         public ModelJoinTyping {
             Objects.requireNonNull(mapping, "mapping");
-            property1Sets = List.copyOf(property1Sets);
-            property2Sets = List.copyOf(property2Sets);
+            programs = List.copyOf(programs);
         }
     }
 
-    /** A set's class and its local properties' declared types, by name. */
-    record JoinSet(String className, java.util.Map<String, ClassMapping.Pure.LocalType> locals) {
-        public JoinSet {
-            Objects.requireNonNull(className, "className");
-            locals = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(locals));
+    /** A ModelJoin's parameters that pair with no end: the refusal's kind and its operands, as data (the record
+     *  constructs no error; the type-checker raises it). */
+    record Unpaired(com.legend.error.CompileKind kind, List<String> operands) {
+        public Unpaired {
+            Objects.requireNonNull(kind, "kind");
+            operands = List.copyOf(operands);
+        }
+    }
+
+    /**
+     * The specifications of the mapping's AggregationAware views, as both upstream compilers type them, each a program
+     * to type: a group-by function and a map function over {@code $this} the set's class; an aggregate function over
+     * {@code $mapped}, its map function's values (the program reads them as {@code $this}'s rows mapped). The
+     * type-checker types them ({@code compiler.spec.AggregateViewChecks}).
+     */
+    List<com.legend.protocol.spec.LambdaFunction> aggregateTypings();
+
+    /**
+     * Each property a relation-function set of the mapping maps (its columns, an embedded column's too), as
+     * legend-engine's MappingValidator and legend-pure's RelationFunctionInstanceSetImplementationValidator check it:
+     * {@code program}, the set's relation mapped by a lambda over its row ({@code rf_row}) whose body reads the
+     * property's column or expression, and {@code declared}, the property's multiplicity, which must subsume the
+     * body's ({@code compiler.spec.RelationFunctionChecks}).
+     */
+    List<RelationTyping> relationTypings();
+
+    /** One property of a relation-function set: its program and its declared multiplicity. */
+    record RelationTyping(String property, com.legend.protocol.Multiplicity.Concrete declared,
+            com.legend.protocol.spec.ValueSpecification program) {
+        public RelationTyping {
+            Objects.requireNonNull(property, "property");
+            Objects.requireNonNull(declared, "declared");
+            Objects.requireNonNull(program, "program");
         }
     }
 

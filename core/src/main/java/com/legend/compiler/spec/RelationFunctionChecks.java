@@ -24,104 +24,22 @@ final class RelationFunctionChecks {
     private RelationFunctionChecks() {
     }
 
-    /** {@code md}'s first refusal, or null. */
-    static @com.legend.base.Nullable RuntimeException check(LegacyMappingDefinition md, ModelBuilder model,
-            SpecCompiler specs) {
-        for (ClassMapping cm : md.classMappings()) {
-            if (!(cm instanceof ClassMapping.RelationFunction rf)) {
-                continue;
-            }
-            List<Type.Column> columns;
-            String functionName;
-            com.legend.protocol.spec.ValueSpecification pipeline;
-            try {
-                if (rf.funcRef() == null) {
-                    pipeline = java.util.Objects.requireNonNull(rf.inlineSource());
-                    List<com.legend.compiler.spec.typed.TypedSpec> body = specs.typeQueryBody(pipeline);
-                    columns = columns(body.get(body.size() - 1).info().type());
-                    functionName = "";
-                } else {
-                    TypedFunction fn = function(rf.funcRef(), model, specs);
-                    if (fn == null) {
-                        // a function the model lacks: the model's own refusal
-                        continue;
-                    }
-                    List<com.legend.compiler.spec.typed.TypedSpec> body = specs.compile(fn).body();
-                    columns = columns(body.get(body.size() - 1).info().type());
-                    functionName = com.legend.protocol.Protocol.splitFqn(fn.qualifiedName())[1];
-                    pipeline = fn.definition() instanceof com.legend.model.FunctionDefinition fd
-                            && fd.body().size() == 1 ? fd.body().get(0) : null;
-                }
-            } catch (LegendCompileException e) {
-                // the function's own refusal, which the compile check reports at the function
-                continue;
-            }
-            String id = com.legend.model.SetId.of(rf);
-            if (!rf.primaryKey().isEmpty()) {
-                if (columns.isEmpty()) {
-                    return new ModelException(LegendCompileException.Phase.MAPPING,
-                            CompileKind.RELATION_FUNCTION_NO_COLUMNS, List.of(functionName), md.qualifiedName());
-                }
-                for (String key : rf.primaryKey()) {
-                    if (columns.stream().noneMatch(c -> c.name().equals(key))) {
-                        return new ModelException(LegendCompileException.Phase.MAPPING,
-                                CompileKind.RELATION_FUNCTION_PRIMARY_KEY, List.of(key, id, md.qualifiedName(),
-                                        String.join(", ", columns.stream().map(Type.Column::name).toList())),
-                                md.qualifiedName());
-                    }
-                }
-            }
-            if (pipeline != null) {
-                RuntimeException refused = multiplicities(rf.columns(), rf.className(), pipeline, md, model, specs);
-                if (refused != null) {
-                    return refused;
-                }
-            }
-        }
-        return null;
-    }
-
-    /** Each property's expression (a column read, or an expression of the row) of a multiplicity the property's
-     *  subsumes (legend-engine's MappingValidator.validateRelationFunctionPropertyMapping, which mirrors legend-pure's
-     *  RelationFunctionInstanceSetImplementationValidator): the expression typed over a row of the set's relation, as
-     *  the mapping's own function reads it; an embedded property's, over the same row. A mapping-local property and
-     *  an inline set are not checked here. */
-    private static @com.legend.base.Nullable RuntimeException multiplicities(List<ClassMapping.RelationFunction.Col> cols,
-            String ownerFqn, com.legend.protocol.spec.ValueSpecification pipeline, LegacyMappingDefinition md,
+    /** Refuse {@code md}'s first relation-function set whose primary key names a column its relation lacks, then its
+     *  first property whose expression's multiplicity the property's does not subsume ({@code record}'s programs). */
+    static void check(LegacyMappingDefinition md, @com.legend.base.Nullable com.legend.model.MappingExpansion record,
             ModelBuilder model, SpecCompiler specs) {
-        com.legend.model.ClassDefinition owner = model.knowledge().hierarchyClass(ownerFqn).orElse(null);
-        if (owner == null) {
-            return null;
+        for (ClassMapping cm : md.classMappings()) {
+            if (cm instanceof ClassMapping.RelationFunction rf && !rf.primaryKey().isEmpty()) {
+                primaryKey(rf, md, model, specs);
+            }
         }
-        for (ClassMapping.RelationFunction.Col c : cols) {
-            if (c.local() || c.inlineSetId() != null) {
-                continue;
-            }
-            if (c.isEmbedded()) {
-                if (model.knowledge().propertyType(owner, c.property())
-                        instanceof com.legend.protocol.TypeExpression.NameRef nr) {
-                    RuntimeException refused = multiplicities(c.embedded(), nr.name(), pipeline, md, model, specs);
-                    if (refused != null) {
-                        return refused;
-                    }
-                }
-                continue;
-            }
-            if (!(model.knowledge().propertyMultiplicity(owner, c.property())
-                    instanceof com.legend.protocol.Multiplicity.Concrete declared)) {
-                continue;
-            }
-            com.legend.protocol.spec.Variable row = new com.legend.protocol.spec.Variable("rf_row");
-            com.legend.protocol.spec.ValueSpecification read = c.expr() != null
-                    ? ClassMapping.RelationFunction.Col.bindSrc(c.expr(), row)
-                    : c.column() == null ? null : new com.legend.protocol.spec.AppliedProperty(row, c.column());
-            if (read == null) {
-                continue;
-            }
+        if (record == null) {
+            return;
+        }
+        for (com.legend.model.MappingExpansion.RelationTyping typing : record.relationTypings()) {
             com.legend.compiler.element.type.Multiplicity body;
             try {
-                List<com.legend.compiler.spec.typed.TypedSpec> typed = specs.typeQueryBody(Calls.platform("map",
-                        List.of(pipeline, new com.legend.protocol.spec.LambdaFunction(List.of(row), List.of(read)))));
+                List<com.legend.compiler.spec.typed.TypedSpec> typed = specs.typeQueryBody(typing.program());
                 com.legend.compiler.spec.typed.TypedLambda lambda = rowLambda(typed.get(typed.size() - 1));
                 if (lambda == null || lambda.body().isEmpty()) {
                     continue;
@@ -131,13 +49,54 @@ final class RelationFunctionChecks {
                 // the expression's own refusal: the mapping's function is refused where it is typed
                 continue;
             }
-            if (body instanceof com.legend.compiler.element.type.Multiplicity.Bounded b && !subsumes(declared, b)) {
-                return new ModelException(LegendCompileException.Phase.MAPPING,
-                        CompileKind.RELATION_PROPERTY_MULTIPLICITY, List.of(c.property(), text(declared), b.text()),
+            if (body instanceof com.legend.compiler.element.type.Multiplicity.Bounded b
+                    && !subsumes(typing.declared(), b)) {
+                throw new ModelException(LegendCompileException.Phase.MAPPING,
+                        CompileKind.RELATION_PROPERTY_MULTIPLICITY,
+                        List.of(typing.property(), text(typing.declared()), b.text()), md.qualifiedName());
+            }
+        }
+    }
+
+    /** Each column {@code rf}'s {@code ~primaryKey} names is one its function's relation returns, its function typed
+     *  (legend-engine's ClassMappingThirdPassBuilder). */
+    private static void primaryKey(ClassMapping.RelationFunction rf, LegacyMappingDefinition md, ModelBuilder model,
+            SpecCompiler specs) {
+        List<Type.Column> columns;
+        String functionName;
+        try {
+            if (rf.funcRef() == null) {
+                List<com.legend.compiler.spec.typed.TypedSpec> body =
+                        specs.typeQueryBody(java.util.Objects.requireNonNull(rf.inlineSource()));
+                columns = columns(body.get(body.size() - 1).info().type());
+                functionName = "";
+            } else {
+                TypedFunction fn = function(rf.funcRef(), model, specs);
+                if (fn == null) {
+                    // a function the model lacks: the model's own refusal
+                    return;
+                }
+                List<com.legend.compiler.spec.typed.TypedSpec> body = specs.compile(fn).body();
+                columns = columns(body.get(body.size() - 1).info().type());
+                functionName = com.legend.protocol.Protocol.splitFqn(fn.qualifiedName())[1];
+            }
+        } catch (LegendCompileException e) {
+            // the function's own refusal, which the compile check reports at the function
+            return;
+        }
+        String id = com.legend.model.SetId.of(rf);
+        if (columns.isEmpty()) {
+            throw new ModelException(LegendCompileException.Phase.MAPPING, CompileKind.RELATION_FUNCTION_NO_COLUMNS,
+                    List.of(functionName), md.qualifiedName());
+        }
+        for (String key : rf.primaryKey()) {
+            if (columns.stream().noneMatch(c -> c.name().equals(key))) {
+                throw new ModelException(LegendCompileException.Phase.MAPPING,
+                        CompileKind.RELATION_FUNCTION_PRIMARY_KEY, List.of(key, id, md.qualifiedName(),
+                                String.join(", ", columns.stream().map(Type.Column::name).toList())),
                         md.qualifiedName());
             }
         }
-        return null;
     }
 
     /** The lambda over the row, in the typed read. */

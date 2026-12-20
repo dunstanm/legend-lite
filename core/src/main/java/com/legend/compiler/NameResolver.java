@@ -414,13 +414,10 @@ public final class NameResolver {
             // runner at provisioning time; the classes a model store's data names, the element a reference names
             // and a model store's instances are resolved, for legend-engine's checks of them (ModelIntegrity)
             case com.legend.model.DataDefinition dd -> {
-                com.legend.protocol.Protocol.PDataBody body = dd.body();
-                com.legend.protocol.Protocol.PDataBody resolved = new com.legend.protocol.Protocol.PDataBody(
-                        body.value() == null ? null : resolveEmbeddedData(body.value(), scope), body.resolvers());
-                yield resolved.equals(body) ? dd : new com.legend.model.DataDefinition(dd.qualifiedName(),
-                        new com.legend.protocol.Protocol.PDataElement(dd.element().pkg(), dd.element().name(),
-                                resolved, dd.element().stereotypes(), dd.element().taggedValues(),
-                                dd.element().sourceInformation()));
+                com.legend.protocol.Protocol.PDataBody resolved = com.legend.protocol.ResolvedNames.dataBody(dd.body(),
+                        n -> resolveName(n, scope), v -> nn(resolveVs(v, scope)));
+                yield resolved.equals(dd.body()) ? dd : new com.legend.model.DataDefinition(dd.qualifiedName(),
+                        com.legend.protocol.ResolvedNames.dataElement(dd.element(), resolved));
             }
             case com.legend.model.PrimitiveExtensionDefinition pe -> {
                 // a base primitive resolves to its m3 path under the prelude (it stays bare without it); an
@@ -486,10 +483,7 @@ public final class NameResolver {
                 com.legend.protocol.Protocol.PPersistence pp = pe.protocol();
                 // the persister's pointers and model classes name elements as any reference does
                 com.legend.protocol.Protocol.PPersistence resolved = pp == null ? null
-                        : new com.legend.protocol.Protocol.PPersistence(pp.pkg(), pp.name(), pp.stereotypes(),
-                                pp.taggedValues(), pp.doc(), pp.triggerKind(), svc, pp.serviceSpan(),
-                                pp.persister() == null ? null : resolvePersistenceNode(pp.persister(), scope),
-                                pp.notifier(), pp.serviceOutputTargets(), pp.tests(), pp.sourceInformation());
+                        : com.legend.protocol.ResolvedNames.persistence(pp, svc, n -> resolveName(n, scope));
                 yield Objects.equals(svc, pe.service()) && Objects.equals(resolved, pp) ? pe
                         : new com.legend.model.PersistenceDefinition(
                                 pe.qualifiedName(), pe.doc(),
@@ -501,21 +495,7 @@ public final class NameResolver {
                 String p = resolveName(pce.persistence(), scope);
                 com.legend.protocol.Protocol.PPersistenceContext pc = pce.protocol();
                 com.legend.protocol.Protocol.PPersistenceContext resolved = pc == null ? null
-                        : new com.legend.protocol.Protocol.PPersistenceContext(pc.pkg(), pc.name(), pc.stereotypes(),
-                                pc.taggedValues(), p, pc.persistenceSpan(), pc.platform(),
-                                pc.serviceParameters().stream().map(param ->
-                                        param.value() instanceof com.legend.protocol.Protocol.PCtxParamValue
-                                                .ConnectionPtr ptr
-                                        ? new com.legend.protocol.Protocol.PCtxParam(param.name(),
-                                                new com.legend.protocol.Protocol.PCtxParamValue.ConnectionPtr(
-                                                        resolveName(ptr.path(), scope), ptr.sourceInformation()),
-                                                param.sourceInformation())
-                                        : param).toList(),
-                                pc.sinkConnection() instanceof com.legend.protocol.Protocol.PConnectionPointer sink
-                                        ? new com.legend.protocol.Protocol.PConnectionPointer(
-                                                resolveName(sink.connection(), scope), sink.sourceInformation())
-                                        : pc.sinkConnection(),
-                                pc.sourceInformation());
+                        : com.legend.protocol.ResolvedNames.persistenceContext(pc, p, n -> resolveName(n, scope));
                 yield p.equals(pce.persistence()) && Objects.equals(resolved, pc) ? pce
                         : new com.legend.model.PersistenceContextDefinition(
                                 pce.qualifiedName(), p, pce.platformSource(),
@@ -1055,13 +1035,7 @@ public final class NameResolver {
         List<ConstraintDefinition> post = resolveList(fd.postConstraints(), NameResolver::resolveConstraint, scope);
         // its tests' parameter values name enumerations, classes and functions as any value does
         List<com.legend.protocol.Protocol.PTestSuite> suites = fd.testSuites().isEmpty() ? fd.testSuites()
-                : fd.testSuites().stream().map(suite -> new com.legend.protocol.Protocol.PTestSuite(suite.id(),
-                        suite.sourceInformation(), suite.testData(), suite.tests().stream().map(t ->
-                                new com.legend.protocol.Protocol.PFunctionTest(t.id(), t.sourceInformation(),
-                                        t.parameters().stream().map(param -> new com.legend.protocol.Protocol.PTestParam(
-                                                param.name(), nn(resolveVs(param.value(), scope)),
-                                                param.sourceInformation())).toList(),
-                                        t.assertion(), t.doc())).toList())).toList();
+                : com.legend.protocol.ResolvedNames.functionTestSuites(fd.testSuites(), v -> nn(resolveVs(v, scope)));
         if (params == fd.parameters() && returnType == fd.returnType() && body == fd.body()
                 && stereotypes == fd.stereotypes() && taggedValues == fd.taggedValues()
                 && pre == fd.preConstraints() && post == fd.postConstraints() && suites.equals(fd.testSuites())) {
@@ -1121,15 +1095,10 @@ public final class NameResolver {
         LegacyMappingDefinition.MappingTests tests = md.tests().suites().isEmpty() && md.tests().legacy().isEmpty()
                 ? md.tests()
                 : new LegacyMappingDefinition.MappingTests(
-                        md.tests().suites().stream().map(suite -> new com.legend.protocol.Protocol.PMappingTestSuite(
-                                suite.id(), suite.doc(), nn(resolveVs(suite.func(), scope)), suite.tests(),
-                                suite.sourceInformation())).toList(),
-                        md.tests().legacy().stream().map(t -> new com.legend.protocol.Protocol.PLegacyMappingTest(
-                                t.name(), nn(resolveVs(t.query(), scope)), t.inputData().stream().map(d ->
-                                        d.relational() ? d : new com.legend.protocol.Protocol.PLegacyInputData(false,
-                                                resolveName(d.targetPath(), scope), d.inputType(), d.data(),
-                                                d.sourceInformation())).toList(),
-                                t.expectedOutput(), t.assertSourceInformation(), t.sourceInformation())).toList());
+                        com.legend.protocol.ResolvedNames.mappingTestSuites(md.tests().suites(),
+                                v -> nn(resolveVs(v, scope))),
+                        com.legend.protocol.ResolvedNames.legacyMappingTests(md.tests().legacy(),
+                                n -> resolveName(n, scope), v -> nn(resolveVs(v, scope))));
         if (includes == md.includes() && classMappings == md.classMappings()
                 && assocMappings == md.associationMappings()
                 && enumMappings == md.enumerationMappings() && written == md.writtenSets()
@@ -1677,71 +1646,19 @@ public final class NameResolver {
         ServiceDefinition.Checked checked = new ServiceDefinition.Checked(resolveStereotypes(c.stereotypes(), scope),
                 resolveTaggedValues(c.taggedValues(), scope), c.ownership(),
                 c.embeddedRuntime() == null ? null : resolveRuntime(c.embeddedRuntime(), scope),
-                c.postValidations().stream().map(v -> new com.legend.protocol.Protocol.PPostValidation(v.description(),
-                        v.parameters().stream().map(x -> nn(resolveVs(x, scope))).toList(),
-                        v.assertions().stream().map(a -> new com.legend.protocol.Protocol.PPostValidationAssertion(
-                                a.id(), nn(resolveVs(a.assertion(), scope)), a.sourceInformation())).toList(),
-                        v.sourceInformation())).toList());
+                com.legend.protocol.ResolvedNames.postValidations(c.postValidations(), v -> nn(resolveVs(v, scope))));
         // a test's parameter values and a legacy test's asserts name types, enumerations and functions too: resolved
         // so the type-checker's check of them reads full paths
-        List<com.legend.protocol.Protocol.PServiceTestSuite> suites = sd.testSuites() == null ? null
-                : sd.testSuites().stream().map(suite -> new com.legend.protocol.Protocol.PServiceTestSuite(suite.id(),
-                        suite.doc(), suite.testData(), suite.tests().stream().map(t ->
-                                new com.legend.protocol.Protocol.PServiceTestSuite.PSuiteTest(t.id(), t.doc(),
-                                        t.serializationFormat(), t.keys(), t.parameters() == null ? null
-                                        : t.parameters().stream().map(param ->
-                                                new com.legend.protocol.Protocol.PServiceTestSuite.PSuiteParam(
-                                                        param.name(), nn(resolveVs(param.value(), scope))))
-                                                .toList(),
-                                        t.assertions(), t.sourceInformation())).toList(),
-                        suite.sourceInformation())).toList();
-        com.legend.protocol.Protocol.PLegacyServiceTest test = sd.test() == null ? null
-                : new com.legend.protocol.Protocol.PLegacyServiceTest(sd.test().kind(), sd.test().data(),
-                        resolveAsserts(sd.test().asserts(), scope),
-                        sd.test().keyedTests().stream().map(k ->
-                                new com.legend.protocol.Protocol.PLegacyServiceTest.PKeyedLegacyTest(k.key(), k.data(),
-                                        resolveAsserts(k.asserts(), scope), k.sourceInformation())).toList(),
-                        sd.test().sourceInformation());
+        List<com.legend.protocol.Protocol.PServiceTestSuite> suites =
+                com.legend.protocol.ResolvedNames.serviceTestSuites(sd.testSuites(), v -> nn(resolveVs(v, scope)));
+        com.legend.protocol.Protocol.PLegacyServiceTest test =
+                com.legend.protocol.ResolvedNames.legacyServiceTest(sd.test(), v -> nn(resolveVs(v, scope)));
         ServiceDefinition resolved = new ServiceDefinition(sd.qualifiedName(), sd.pattern(), nn(body),
                 sd.documentation(), mappingRef, runtimeRef,
                 suites, sd.owners(), sd.autoActivateUpdates(),
                 multi, test, checked);
         // the same element where nothing it names moved (its identity is what the index keys on)
         return resolved.equals(sd) ? sd : resolved;
-    }
-
-    /** A persistence node with each pointer ({@code binding:}, {@code database:}) and model class
-     *  ({@code modelClass:}) resolved, through its child nodes. */
-    private static com.legend.protocol.Protocol.PPersistenceNode resolvePersistenceNode(
-            com.legend.protocol.Protocol.PPersistenceNode node, Scope scope) {
-        List<com.legend.protocol.Protocol.PPersistenceEntry> entries = new java.util.ArrayList<>();
-        for (com.legend.protocol.Protocol.PPersistenceEntry e : node.entries()) {
-            entries.add(switch (e) {
-                case com.legend.protocol.Protocol.PPersistenceEntry.Pointer ptr ->
-                        new com.legend.protocol.Protocol.PPersistenceEntry.Pointer(ptr.key(),
-                                resolveName(ptr.path(), scope), ptr.sourceInformation());
-                case com.legend.protocol.Protocol.PPersistenceEntry.Scalar sc when "modelClass".equals(sc.key()) ->
-                        new com.legend.protocol.Protocol.PPersistenceEntry.Scalar(sc.key(),
-                                resolveName(sc.value(), scope), sc.quoted());
-                case com.legend.protocol.Protocol.PPersistenceEntry.Node n ->
-                        new com.legend.protocol.Protocol.PPersistenceEntry.Node(n.key(),
-                                resolvePersistenceNode(n.node(), scope));
-                case com.legend.protocol.Protocol.PPersistenceEntry.NodeList nl ->
-                        new com.legend.protocol.Protocol.PPersistenceEntry.NodeList(nl.key(),
-                                nl.nodes().stream().map(c -> resolvePersistenceNode(c, scope)).toList());
-                default -> e;
-            });
-        }
-        return new com.legend.protocol.Protocol.PPersistenceNode(node.kind(), node.headPath(), entries,
-                node.sourceInformation());
-    }
-
-    /** A legacy test's asserts, each parameter value and assert lambda resolved. */
-    private static List<com.legend.protocol.Protocol.PLegacyServiceTest.PLegacyAssert> resolveAsserts(
-            List<com.legend.protocol.Protocol.PLegacyServiceTest.PLegacyAssert> asserts, Scope scope) {
-        return asserts.stream().map(a -> new com.legend.protocol.Protocol.PLegacyServiceTest.PLegacyAssert(
-                a.parametersValues().stream().map(v -> nn(resolveVs(v, scope))).toList(),
-                nn(resolveVs(a.assertion(), scope)), a.sourceInformation())).toList();
     }
 
     /** Keyed executions (a multi execution's, an execution environment's): each mapping, runtime, runtime written in
@@ -2117,27 +2034,6 @@ public final class NameResolver {
             }
         }
         return changed ? out : cols;
-    }
-
-    /** An embedded data value's names: a model store's classes and instances, a reference's element. */
-    private static com.legend.protocol.Protocol.PEmbeddedDataValue resolveEmbeddedData(
-            com.legend.protocol.Protocol.PEmbeddedDataValue value, Scope scope) {
-        return switch (value) {
-            case com.legend.protocol.Protocol.PModelStoreData ms -> new com.legend.protocol.Protocol.PModelStoreData(
-                    ms.modelData().stream().map(md -> (com.legend.protocol.Protocol.PModelData) switch (md) {
-                        case com.legend.protocol.Protocol.PModelEmbeddedData e ->
-                                new com.legend.protocol.Protocol.PModelEmbeddedData(resolveName(e.model(), scope),
-                                        resolveEmbeddedData(e.data(), scope), e.sourceInformation());
-                        case com.legend.protocol.Protocol.PModelInstanceData i ->
-                                new com.legend.protocol.Protocol.PModelInstanceData(resolveName(i.model(), scope),
-                                        nn(resolveVs(i.instances(), scope)), i.sourceInformation());
-                    }).toList(), ms.sourceInformation());
-            case com.legend.protocol.Protocol.PDataReference r -> new com.legend.protocol.Protocol.PDataReference(
-                    new com.legend.protocol.Protocol.PPointer(r.dataElement().type(),
-                            resolveName(r.dataElement().path(), scope), r.dataElement().sourceInformation()),
-                    r.sourceInformation());
-            default -> value;
-        };
     }
 
     private static @com.legend.base.Nullable ValueSpecification resolveVs(

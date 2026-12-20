@@ -497,40 +497,36 @@ public final class SpecCompiler {
                 }
             }
         });
-        // the rules only one upstream compiler holds, where this edition holds them (EditionRules.upstreamRules):
-        // legend-engine's own on its edition and lite's
-        if (com.legend.compiler.spec.edition.EditionRules.upstreamRules(typer.edition())
-                != com.legend.compiler.spec.edition.EditionRules.UpstreamRules.LEGEND_PURES) {
+        // the rules only one upstream compiler holds, where this edition holds them (MappingChecks.upstreamRules, the
+        // same answer as the mapping checks'): legend-engine's own on its edition and lite's
+        boolean engineOnlyToo = mappings.upstreamRules()
+                != com.legend.compiler.spec.edition.EditionRules.UpstreamRules.LEGEND_PURES;
+        if (engineOnlyToo) {
             ctx.index().ifPresent(index -> com.legend.compiler.element.EngineRules.check(index, boot)
                     .forEach(mappingFailures::putIfAbsent));
         }
         // a mapping's ModelJoins as legend-engine compiles them (legend-pure has no ModelJoin: every edition)
-        boolean engineOnlyToo = com.legend.compiler.spec.edition.EditionRules.upstreamRules(typer.edition())
-                != com.legend.compiler.spec.edition.EditionRules.UpstreamRules.LEGEND_PURES;
+        java.util.Map<String, com.legend.model.MappingExpansion> recordsByMapping = new java.util.HashMap<>();
         ctx.index().ifPresent(index -> {
             for (com.legend.model.MappingExpansion record : index.records()) {
+                recordsByMapping.put(record.mappingFqn(), record);
                 if (!boot.contains(record.mappingFqn())) {
-                    RuntimeException refused = ModelJoinChecks.check(record, index, this);
-                    if (refused != null) {
-                        mappingFailures.putIfAbsent(record.mappingFqn(), refused);
-                    }
+                    refusalOf(record.mappingFqn(), mappingFailures, () -> ModelJoinChecks.check(record, this));
                 }
             }
         });
-        // a mapping's ModelJoins and its tests' queries (legend-engine's; legend-pure has neither, so every edition
-        // holds them)
+        // a mapping's relation-function sets (both upstreams'), its AggregationAware views' specifications (both
+        // upstreams'), its tests' queries (legend-engine's; legend-pure has none, so every edition holds them)
         ctx.index().ifPresent(index -> index.legacyMappings().forEach(md -> {
             if (!boot.contains(md.qualifiedName())) {
-                RuntimeException refused = RelationFunctionChecks.check(md, index, this);
-                if (refused == null) {
-                    refused = AggregateViewChecks.check(md, this);
-                }
-                if (refused == null) {
-                    refused = MappingTestChecks.check(md, this);
-                }
-                if (refused != null) {
-                    mappingFailures.putIfAbsent(md.qualifiedName(), refused);
-                }
+                com.legend.model.MappingExpansion record = recordsByMapping.get(md.qualifiedName());
+                refusalOf(md.qualifiedName(), mappingFailures, () -> {
+                    RelationFunctionChecks.check(md, record, index, this);
+                    if (record != null) {
+                        AggregateViewChecks.check(record, this);
+                    }
+                    MappingTestChecks.check(md, this);
+                });
             }
         }));
         // a function's tests' parameter values (legend-engine's; legend-pure has no function test, so every edition):
@@ -538,30 +534,22 @@ public final class SpecCompiler {
         ctx.index().ifPresent(index -> index.functionsSoFar().forEach(f -> {
             if (f instanceof com.legend.model.FunctionDefinition fd && !fd.testSuites().isEmpty()
                     && !bootIds.contains(com.legend.model.FunctionId.of(fd))) {
-                RuntimeException refused = FunctionTestChecks.check(fd, this);
-                if (refused != null) {
-                    mappingFailures.putIfAbsent(com.legend.model.FunctionId.of(fd).qualified(), refused);
-                }
+                refusalOf(com.legend.model.FunctionId.of(fd).qualified(), mappingFailures,
+                        () -> FunctionTestChecks.check(fd, this));
             }
         }));
         // a service's rules that type a value (legend-engine's; legend-pure has no service, so every edition holds
         // them): its tests' parameter values, its legacy test's assertions, its post validations (ServiceChecks)
         ctx.index().ifPresent(index -> index.services().forEach(sv -> {
             if (!boot.contains(sv.qualifiedName())) {
-                RuntimeException refused = ServiceChecks.check(sv, this);
-                if (refused != null) {
-                    mappingFailures.putIfAbsent(sv.qualifiedName(), refused);
-                }
+                refusalOf(sv.qualifiedName(), mappingFailures, () -> ServiceChecks.check(sv, this));
             }
         }));
         // a data element's model store instances, typed and of the class written for them (legend-engine's; legend-pure
         // has no data element, so every edition holds the rule)
         ctx.index().ifPresent(index -> index.dataElements().forEach(dd -> {
             if (!boot.contains(dd.qualifiedName())) {
-                RuntimeException refused = DataChecks.check(dd, index, this);
-                if (refused != null) {
-                    mappingFailures.putIfAbsent(dd.qualifiedName(), refused);
-                }
+                refusalOf(dd.qualifiedName(), mappingFailures, () -> DataChecks.check(dd, index, this));
             }
         }));
         // the functions of the class mapping a structure refusal is of are not typed besides (the same line would
@@ -619,13 +607,10 @@ public final class SpecCompiler {
                     } else if (engineOnlyToo) {
                         // legend-engine's rule of in() and the quantified comparisons over a relation, and of a
                         // milestoned association end read with no date
-                        RuntimeException quantified = RelationQuantifierChecks.check(compiled.body(), this);
-                        if (quantified == null) {
-                            quantified = MilestonedEndChecks.check(compiled.body(), this);
-                        }
-                        if (quantified != null) {
-                            walls.put(tf.id().qualified(), quantified);
-                        }
+                        refusalOf(tf.id().qualified(), walls, () -> {
+                            RelationQuantifierChecks.check(compiled.body(), this);
+                            MilestonedEndChecks.check(compiled.body(), this);
+                        });
                     }
                 } catch (RuntimeException e) {
                     walls.put(tf.id().qualified(), e);
@@ -640,14 +625,21 @@ public final class SpecCompiler {
             for (com.legend.model.MappingExpansion record : index.records()) {
                 if (!boot.contains(record.mappingFqn()) && !walls.containsKey(record.mappingFqn())
                         && !refusedMappings.contains(record.mappingFqn())) {
-                    RuntimeException refused = M2mChecks.check(record, this, engineOnlyToo);
-                    if (refused != null) {
-                        walls.put(record.mappingFqn(), refused);
-                    }
+                    refusalOf(record.mappingFqn(), walls, () -> M2mChecks.check(record, this, engineOnlyToo));
                 }
             }
         });
         return walls;
+    }
+
+    /** Run {@code check}, a rule of the compile check, and keep its refusal under {@code key}, the element it is of
+     *  (the first one kept): the one place a rule's refusal becomes the element's failure. */
+    private static void refusalOf(String key, java.util.Map<String, RuntimeException> into, Runnable check) {
+        try {
+            check.run();
+        } catch (com.legend.error.LegendCompileException e) {
+            into.putIfAbsent(key, e);
+        }
     }
 
     /** Note {@code tf}'s mapping, where the typer refused a function a mapping's expansion wrote. */
