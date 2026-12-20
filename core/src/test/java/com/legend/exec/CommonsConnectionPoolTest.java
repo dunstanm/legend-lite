@@ -167,4 +167,92 @@ class CommonsConnectionPoolTest {
             assertEquals(0, pool.open(url));
         }
     }
+
+    /** A run's stop that comes while the borrow is in a driver's alive check (which then finds the idle connection
+     *  dead) ends the borrow with the run's stop: no connection is opened after the stop, and the thread carries no
+     *  interrupt out (SPIKE, 2026-12-20: the stop's interrupt is held off while the thread is in a driver, and sent as
+     *  it leaves, so the borrow waits no more). */
+    @Test
+    void aStopDuringAnAliveCheckEndsTheBorrowWithoutOpeningAnother() throws Exception {
+        String url = poolUrl("stop-in-check");
+        java.util.concurrent.atomic.AtomicInteger opens = new java.util.concurrent.atomic.AtomicInteger();
+        ConnectionPool.Opener opener = () -> {
+            opens.incrementAndGet();
+            return slowDeadCheck(com.legend.testbackend.TestBackends.byDriver().open());
+        };
+        ConnectionPool.Key key = new ConnectionPool.Key(url, "", List.of());
+        pool.borrow(key, opener, null).giveBack(true);
+        Thread.sleep(600);   // past the half second a connection given back is lent unasked
+        com.legend.base.RunControl control = new com.legend.base.RunControl();
+        Thread stopper = Thread.ofPlatform().start(() -> {
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                return;
+            }
+            control.stop(com.legend.base.RunControl.Reason.GONE);
+        });
+        assertThrows(com.legend.base.RunControl.Stopped.class, () -> pool.borrow(key, opener, control));
+        stopper.join();
+        assertEquals(1, opens.get(), "no connection opened after the stop");
+        assertFalse(Thread.currentThread().isInterrupted(), "no interrupt carried out of the borrow");
+        assertEquals(0, pool.open(url), "the dead one closed");
+    }
+
+    /** A connection closed as it is given back while another request waits for the key is replaced for the waiter by
+     *  the library ({@code reuseCapacity}), opened on the thread giving one back (the design's departure (e)). */
+    @Test
+    void aConnectionClosedWhileAnotherWaitsIsReplacedOnTheGivingThread() throws Exception {
+        pool.close();
+        pool = new CommonsConnectionPool(new CommonsConnectionPool.Settings(1,
+                CommonsConnectionPool.Settings.DEFAULT.idle(), CommonsConnectionPool.Settings.DEFAULT.lifetime(),
+                Duration.ZERO));
+        ConnectionPool.use(pool);
+        String url = poolUrl("replaced");
+        List<Thread> openedOn = java.util.Collections.synchronizedList(new ArrayList<>());
+        ConnectionPool.Opener opener = () -> {
+            openedOn.add(Thread.currentThread());
+            return com.legend.testbackend.TestBackends.byDriver().open();
+        };
+        ConnectionPool.Key key = new ConnectionPool.Key(url, "", List.of());
+        ConnectionPool.Lent held = pool.borrow(key, opener, null);
+        java.util.concurrent.atomic.AtomicBoolean served = new java.util.concurrent.atomic.AtomicBoolean();
+        Thread waiter = Thread.ofPlatform().start(() -> {
+            try {
+                ConnectionPool.Lent b = pool.borrow(key, opener, null);
+                served.set(!b.connection().isClosed());
+                b.giveBack(false);
+            } catch (java.sql.SQLException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        while (waiter.getState() != Thread.State.WAITING) {
+            assertTrue(System.nanoTime() < deadline, "the waiter never waited: " + waiter.getState());
+            Thread.sleep(1);
+        }
+        held.giveBack(false);
+        waiter.join(10_000);
+        assertTrue(served.get(), "the waiter was lent an open connection");
+        assertEquals(2, openedOn.size());
+        assertSame(Thread.currentThread(), openedOn.get(1), "its replacement opened on the thread giving one back");
+        assertEquals(0, pool.open(url));
+    }
+
+    /** {@code real}, whose alive check takes 300 ms and answers dead: a connection gone quiet. */
+    private static java.sql.Connection slowDeadCheck(java.sql.Connection real) {
+        return (java.sql.Connection) java.lang.reflect.Proxy.newProxyInstance(
+                CommonsConnectionPoolTest.class.getClassLoader(), new Class<?>[] {java.sql.Connection.class},
+                (proxy, method, args) -> {
+                    if (method.getName().equals("isValid")) {
+                        Thread.sleep(300);   // fails on an interrupt: none may reach it
+                        return false;
+                    }
+                    try {
+                        return method.invoke(real, args);
+                    } catch (java.lang.reflect.InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                });
+    }
 }

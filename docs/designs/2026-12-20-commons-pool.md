@@ -43,13 +43,16 @@ Fixing these one at a time in exec means owning a pool implementation. The contr
    - The server's `Main` installs it before the first request (`CommonsConnectionPool.install`), as it hands the core
      Jetty's transport.
    - The core reaches no jar (`coreReachesNoJarAtAll` holds).
-4. **The per-connector contract is the library's: `KeyedPooledObjectFactory<K, V>`.** It has `makeObject` (open and set
-   up), `validateObject` (alive and within lifetime), `passivateObject` (reset; unused today: no reset, as signed
-   2026-12-13) and `destroyObject` (close).
-   - Every JDBC connector shares one factory.
-   - A connector with a client of its own (MongoDB, an HTTP warehouse client) gets its own factory and keeps the same
-     pool mechanics.
-   - This is the abstraction for adding databases: a connector supplies a factory and a policy, not a pool.
+4. **The direction for many databases (not built in this spike):** the per-connector contract is the library's
+   `KeyedPooledObjectFactory<K, V>`. It has `makeObject` (open and set up), `validateObject` (alive and within
+   lifetime), `passivateObject` (reset; unused today: no reset, as signed 2026-12-13) and `destroyObject` (close).
+   - A connector would supply its factory and its pool policy, not a pool.
+   - A connector with a client of its own (MongoDB, an HTTP warehouse client) would get its own factory and keep the
+     same pool mechanics.
+   - **What the spike does not do yet:** its seam and pool are typed to `java.sql.Connection`, with one private
+     factory, and `DatabaseConnector.pooled()` still turns pooling on for PostgreSQL alone. Making the seam generic
+     over the session type and moving open, alive and close into the connector is the next step, once the owner rules
+     on the library.
 
 ### The keeper's rules, as library settings
 
@@ -87,6 +90,18 @@ Fixing these one at a time in exec means owning a pool implementation. The contr
     - The factory marks the thread as in a driver around each open, alive check and close (`Waiter`, under its lock).
     - A stop that arrives then only marks the run stopped, and the run stops at its next statement.
     - An interrupt the stop made just before the thread entered the driver is cleared on entry.
+  - Once the stop has come, the borrow waits no more:
+    - a stop that arrives while the thread is in a driver call interrupts it as it leaves the call, so the library's
+      next wait ends at once;
+    - an open is refused with the run's `Stopped`;
+    - an idle connection is lent without its alive check, and the run stops at its next statement and gives it back.
+  - The server's every stop goes through `cancelOpen` (`Runs.stop`, the deadline timer's too), so a borrow sees each
+    one. A stop by `mark` alone, or a timer-less control's bound, would not end the wait. Only non-server callers make
+    such controls, and they take the core's unpooled path, which never waits.
+  - While a borrow waits, `cancelOpen` answers true (its watch counts as open), so `Runs.stop` repeats the cancel at
+    50, 150, 350 and 750 ms. Each repeat signals the waiter again, which is harmless.
+  - A borrow bounded by the busy wait alone was rejected: the door's busy wait can be up to an hour
+    (`LONGEST_BUSY_WAIT`), and a stop must not wait that long.
   - An interrupt from elsewhere does not end the wait; it is kept, as `exec.Wait` keeps it.
   - The stopping thread only signals, as D21 rules.
   - Measured: a stop at 200 ms ended the borrow at 245 ms, with no interrupt left on the thread. A loop of short timed
@@ -102,17 +117,26 @@ Fixing these one at a time in exec means owning a pool implementation. The contr
 - **(f) The core's own path keeps no connection between requests.** The library, local runs and the core's tests open
   one per session, as before step 6. Pool behaviour is tested against `CommonsConnectionPool` (below).
 
+## The one-seam goal
+
+By the ruling's definition, `ConnectionPool` is no hook: a hook's implementation differs by who is asking, and this
+one differs by deployment (the library against the shipped server), never by door or edition. `OneSeamLedgerTest`
+passes unchanged. There is one difference from Jetty's transport, which `launch` takes as an argument: the pool is a
+process-wide value that the server's main sets once. The owner may prefer the argument form,
+`LegendHttpServer.launch(args, transport, pool)`.
+
 ## Not in this spike
 
-- **In-memory databases (`Keeper.Databases`).** They are a different shape:
-  - a make shared by many loans at once (the handle store's properties);
-  - a separate turn on the database (`Sessions#lent`'s wait);
-  - a count bound across keys (`most`, 64).
+- **In-memory databases (`Keeper.Databases`).** The user's settings for them stand (2026-12-11): a pool of one per
+  database (`maxTotalPerKey` 1, `maxIdlePerKey` 1), `maxTotal` -1, an idle close at 10 minutes, and a count bound
+  left open. What makes them a separate step is the keeper's shape, not the library:
+  - one make is shared by every request that comes while it runs;
+  - many loans are out at once, and the turn on the database is a separate wait (`Sessions#lent`);
+  - a database is spoiled when a load stops part-way;
+  - the owner's keeper bounds the count at 64 (D12), which `maxTotal` -1 does not.
 
-  As a pool of one per key, `makeObject` would be the load, the borrow would be the turn, and the evictor would be the
-  idle close. Commons Pool's only count bound, `maxTotal`, enforces itself with `clearOldest`: at the bound it closes
-  15% + 1 of every key's idle objects, even for a borrower whose own key is full. So `most` has no clean equivalent,
-  and it is the first question for a step 2.
+  As a pool of one, `makeObject` would be the load, the borrow the turn, and the evictor the idle close. Merging the
+  loan with the turn changes `Sessions#lent` and the keeper's tests, and the count bound needs a decision of its own.
 - **Files** stay on the keeper.
 - **MongoDB and the HTTP warehouses** stay as they are; with this seam each would get its own factory.
 
@@ -127,9 +151,14 @@ Fixing these one at a time in exec means owning a pool implementation. The contr
     - a stop that arrives while the borrow is opening a connection does not interrupt the open;
     - waiters are served in order;
     - a close failing unchecked on give-back fails nothing and frees its count.
-- `//core:commons_connection_pool_test`: the keeper's three H2 pool cases, moved from `KeeperTest`, pass: a pool per
-  identity and per setup, a dead idle connection replaced, and waiters in order with busy past the wait.
-- `//core:core_tests_exec` passes on the core's `UNPOOLED` path.
+- `//core:commons_connection_pool_test`: 5 tests pass on H2.
+  - The keeper's three H2 pool cases, moved from `KeeperTest`: a pool per identity and per setup, a dead idle
+    connection replaced, and waiters in order with busy past the wait.
+  - Two new cases: a stop during a failing alive check ends the borrow with no connection opened after it, and a
+    connection closed while another borrower waits is replaced, opened on the giving-back thread (departure (e)).
+- `//core:core_edge_tests` passes, including `ServerFolderDuckDbTest`, which starts the shipped jar (so `Main` installs
+  the pool) and asks it a query.
+- `//core:core_tests_exec` and `//core:core_tests_server` pass on the core's unpooled path.
 - The server (`//core:server`) builds with the module, and `MODULE.bazel.lock` is unchanged (`--lockfile_mode=error`).
 - The guards pass: `//core:guardrails`, `//core:census`, `//core:core_tests_architecture`,
   `//compatibility/test-runner:guardrails`, `//tools/deps:core_closure_test` and `//tools/deps:core_layering_test`.
@@ -143,3 +172,5 @@ Fixing these one at a time in exec means owning a pool implementation. The contr
   - `Keeper.POOLS`, `Keeper.java`'s JDBC row and `KeeperTest.java`'s holder row leave their registers.
 
   Each move carries a dated note naming the spike.
+- **Not run:** CI on this branch, `run-heavy`, the other platforms, MySQL and MariaDB, and the cloud lanes. The
+  in-process servers the tests start (`LegendHttpServer` without `Main`) take the core's unpooled path.

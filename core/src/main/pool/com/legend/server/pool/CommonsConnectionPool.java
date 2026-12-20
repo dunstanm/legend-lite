@@ -96,7 +96,7 @@ public final class CommonsConnectionPool implements ConnectionPool {
 
     @Override
     public Lent borrow(Key key, Opener opener, @Nullable RunControl control) throws SQLException {
-        Opening opening = new Opening(key, opener, new Waiter());
+        Opening opening = new Opening(key, opener, new Waiter(control));
         Duration busy = control == null ? null : control.busy();
         Opened opened = borrowed(opening, busy, control);
         AtomicBoolean out = new AtomicBoolean(true);
@@ -231,13 +231,21 @@ public final class CommonsConnectionPool implements ConnectionPool {
     /**
      * A borrow's thread as its run's stop sees it: interrupted by the stop ({@link #cancel}) only while it is not in a
      * driver. The factory marks the thread in a driver around each open, alive check and close it makes on the
-     * borrow's thread ({@link #inDriver}); a stop's interrupt that came just before is cleared there, and the run stops
-     * at its next statement. Under this object's lock, so a stop's check and the thread's entry never cross.
+     * borrow's thread ({@link #inDriver}), under this object's lock, so a stop's check and the thread's entry never
+     * cross. Once the stop came the borrow waits no more: a stop's interrupt that came just before an entry is cleared
+     * there, a stop that came while the thread was in a driver interrupts it as it leaves (so the library's next wait
+     * ends at once), an open the stop came before is refused (the run's {@link RunControl.Stopped}), and an idle
+     * connection is lent without its alive check (the run stops at its next statement and gives it back).
      */
     static final class Waiter implements RunControl.Cancel {
         private final Thread thread = Thread.currentThread();
+        private final @Nullable RunControl control;
         private boolean inDriver;
         private boolean stopped;
+
+        Waiter(@Nullable RunControl control) {
+            this.control = control;
+        }
 
         @Override
         public synchronized void cancel() {
@@ -245,6 +253,11 @@ public final class CommonsConnectionPool implements ConnectionPool {
             if (!inDriver) {
                 thread.interrupt();
             }
+        }
+
+        /** Whether the run's stop has come to this borrow. */
+        synchronized boolean stopped() {
+            return stopped;
         }
 
         /** {@code call} run as a driver's work: on the borrow's own thread, no stop's interrupt reaches it. */
@@ -263,7 +276,18 @@ public final class CommonsConnectionPool implements ConnectionPool {
             } finally {
                 synchronized (this) {
                     inDriver = false;
+                    if (stopped) {
+                        thread.interrupt();   // the stop came: the library's next wait, if any, ends at once
+                    }
                 }
+            }
+        }
+
+        /** Refuses an open on the borrow's thread once the run's stop came: its {@link RunControl.Stopped}. */
+        void refuseOpenAfterStop() {
+            if (Thread.currentThread() == thread && stopped() && control != null) {
+                Thread.interrupted();   // the stop's: not carried into the run's stop
+                control.check();
             }
         }
     }
@@ -295,6 +319,7 @@ public final class CommonsConnectionPool implements ConnectionPool {
 
         @Override
         public Opened create(Opening key) throws SQLException {
+            key.waiter().refuseOpenAfterStop();
             return key.waiter().inDriver(() -> new Opened(key.opener().open(), Instant.now()));
         }
 
@@ -312,8 +337,8 @@ public final class CommonsConnectionPool implements ConnectionPool {
             if (opened.expired(Instant.now(), lifetime)) {
                 return false;
             }
-            if (p.getIdleDuration().compareTo(ALIVE_WITHOUT_CHECK) < 0) {
-                return true;
+            if (p.getIdleDuration().compareTo(ALIVE_WITHOUT_CHECK) < 0 || key.waiter().stopped()) {
+                return true;   // just given back; or the run's stop came: lent unchecked, the run gives it back
             }
             try {
                 return key.waiter().inDriver(() -> opened.connection().isValid(ALIVE_CHECK_SECONDS));
