@@ -103,13 +103,13 @@ interface Range {
   readonly last: number;
 }
 
-/** A table's own viewport, as the stand-in library opened it: its rows, how many columns, and whether its handle
- *  closed it. */
+/** A table's own viewport, as the stand-in library opened it: its rows, how many columns, and how many times its
+ *  handle closed it. */
 interface OwnViewport {
   readonly first: number;
   readonly last: number;
   readonly columns: number;
-  closed: boolean;
+  closes: number;
 }
 
 /** A table the stand-in library opened: the size it says, and its own viewport (null until asked). */
@@ -187,9 +187,9 @@ function library() {
     }
 
     setViewport(first: number, last: number, viewed: readonly unknown[]): { close(): void } {
-      const viewport: OwnViewport = { first, last, columns: viewed.length, closed: false };
+      const viewport: OwnViewport = { first, last, columns: viewed.length, closes: 0 };
       this.viewport = viewport;
-      return { close: () => { viewport.closed = true; } };
+      return { close: () => { viewport.closes += 1; } };
     }
 
     nextEvent(name: string): Promise<unknown> {
@@ -494,7 +494,7 @@ describe('a Deephaven server as the tab\'s engine', () => {
       await until(() => lib.subscriptions.length === 1, 'the window followed with the library');
       const s = lib.subscriptions[0]!;
       // the table's own viewport asked, one row and no column: its updates set the size
-      assert.deepEqual(s.table.viewport, { first: 0, last: 0, columns: 0, closed: false });
+      assert.deepEqual(s.table.viewport, { first: 0, last: 0, columns: 0, closes: 0 });
       assert.equal(s.table.size, 3);
       // the window's rows before the table's own viewport has said a cycle: held, not shown with the fetch's 3
       lib.say(s, [[1n, 'FX'], [2n, 'FX']], 0);
@@ -506,7 +506,7 @@ describe('a Deephaven server as the tab\'s engine', () => {
       assert.equal(window.offset, 0);
       assert.equal(window.total, 5);
       assert.deepEqual(window.rows.columns[0]!.values, [1, 2]);
-      assert.equal(s.table.viewport!.closed, true);
+      assert.equal(s.table.viewport!.closes, 1);
     } finally {
       await engine.close();
     }
@@ -522,7 +522,7 @@ describe('a Deephaven server as the tab\'s engine', () => {
       await assert.rejects(engine.executeWindow(plan, 1, { offset: 0, count: 2 }),
         /the Deephaven server said no size of the table .*timed out/);
       // the table's own viewport closed with the refusal
-      assert.equal(lib.subscriptions[0]!.table.viewport!.closed, true);
+      assert.equal(lib.subscriptions[0]!.table.viewport!.closes, 1);
     } finally {
       await engine.close();
     }
@@ -545,7 +545,7 @@ describe('a Deephaven server as the tab\'s engine', () => {
       await engine.close();
     }
     // its first update never came: the table's own viewport closed with the window
-    assert.equal(lib.subscriptions[0]!.table.viewport!.closed, true);
+    assert.equal(lib.subscriptions[0]!.table.viewport!.closes, 1);
   });
 
   it('says the live side ended when the server forgot the session or closed the live connection, and signs in again', async () => {

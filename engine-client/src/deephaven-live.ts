@@ -180,7 +180,11 @@ export class LiveClient {
    * for that update; the rows still come by the viewport subscription, a list column's values as lists. That viewport
    * is closed at its first update: kept open, the desk's followed tables' viewports, about 25, overloaded the server
    * (PR #387's CI); closed, `size` follows each cycle by the library's size messages (a table growing and one
-   * shrinking a row each 200 ms, read 30 ms after each of 39 updates over 4 s: never behind).
+   * shrinking a row each 200 ms, read 30 ms after each of 39 updates over 4 s: never behind). Deephaven 43.3 the same
+   * (its subscription's first rows before the size message in 3 of 35 partial fetches), though its docs mark
+   * `setViewport` deprecated ("Use createViewportSubscription instead") and say a viewport subscription keeps `size`:
+   * kept on the user's word (2026-12-20, "Ok") until a server version whose subscription alone keeps it, retested at
+   * each version (tools/deephaven/deephaven.bzl).
    */
   async followWindow(name: string, window: ResultWindow, onRows: (rows: WindowRows) => void,
     onFailed: (error: Error) => void, intervalMs = 10): Promise<FollowedWindow> {
@@ -192,8 +196,9 @@ export class LiveClient {
     const sized = table.nextEvent(this.#dh.Table.EVENT_UPDATED);
     let own: { close(): void } | null = table.setViewport(0, 0, [], intervalMs);
     const shut = (): void => {
-      own?.close();
+      const closing = own;
       own = null;
+      closing?.close();
     };
     const fail = this.#failures(name, [table, subscription], onFailed);
     // the wait for the table's own viewport refused (a library that times it out, or ends it with the table) is said once,
