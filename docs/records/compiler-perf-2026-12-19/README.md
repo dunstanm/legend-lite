@@ -22,6 +22,9 @@ about three and a half years older than Chromium 158's.
   tier-up, not lite's code. One small request at load (a 42 KB model, about 450 ms in the background) halves it.
 - **Measured and not taken:** Binaryen's `wasm-opt` (no gain open-world; closed-world breaks the module), and scanning a
   `char[]` copy of the text (the copy costs what it saves).
+- **Rebuilding the middle as a bound model is not a speed fix** (2026-12-20, below): measured in place, answering its
+  lookups from bound tables saved about 6 ms in Chromium and cost more to build. The middle's time is work done once a
+  request on every element, not lookups repeated.
 
 ## The numbers reproduced (`main` at `ba622783`)
 
@@ -233,7 +236,7 @@ table / Do we need to see how hard it would be to get rid of all strings". What 
   - compile errors without a Java stack (#329's): the benchmark model compiles clean, and no exception's cost shows in
     its profiles (0.0%); it pays where bodies fail.
 
-## The bound model, measured (2026-12-20)
+## The bound model, side by side (2026-12-20)
 
 The user, 2026-12-20, on a property index this session was about to add beside the classes: "it does sort of feel like
 yet another cache if it's not how we store classes? What is the right clean sheet expert way to do all of these
@@ -279,16 +282,85 @@ optimizations?", then "Also measure it in wasm please". The index was dropped; t
   bound); and it lifts derived properties, constraints, defaults and views into functions (1.4%). Phase F types each
   class, checks generic arity, annotations, databases and function signatures, and spells duplicate signatures (9.9% in
   all). Under lookups, hash maps and strings: 56% of E, 42% of F, 14% of name resolution.
-- **What it says.** Counting all of today's other time as work a bound model must still do, the bound middle costs at
-  most about 36 ms on the JVM against 51; most of that time is copies a bound model does not make, and the estimate is
-  13 to 15 ms, three to four times faster. In Chromium the gap is wider: the binder runs at 1.5 times its JVM time
-  there, today's middle at 2.5. The design: `docs/designs/2026-12-20-the-bound-model.md`.
+- **What it seemed to say, and why it was wrong.** It measured what binding costs, not how much of today's middle is
+  binding. Its estimate (13 to 15 ms on the JVM, the middle three to four times faster, compile about 30% faster in
+  Chromium) assumed most of today's other time was copies a bound model does not make. Measured in place (below), it
+  was not, and the design drafted from it (#403, never signed off) was withdrawn.
+
+## The bound model in place: not a speed fix (2026-12-20)
+
+The user, 2026-12-20, before anything was built: "We've gotten excited about these speed ups before and then
+implemented and then realized it wasn't the thing we rebuilt that was taking the te at all ... do we know if all that
+has to stay? Are there any spikes we should do before?" This spike measured today's code with the change in place, on a
+local branch never pushed (its patch: `scripts/inplace/`), against a bar set before it ran: compile from JSON at least
+10% faster in Chromium from the swap alone.
+
+- **Every step of the middle, timed in place** (the JVM: four processes of 40 runs, fine timers; Chromium 158: three
+  fresh pages of 60 runs, the warm half, coarse timers, since a clock read costs about 5 µs in wasm; "≈" splits a
+  Chromium whole by the JVM's shares). Each step is marked from its code: R, a bound model removes it (lookups by name,
+  copies made only to look things up); S, it shrinks to comparisons of ids; K, kept (work the pipeline needs).
+
+| Step | JVM ms | Chromium ms | Mark |
+|---|---|---|---|
+| name resolution: declarations (rewritten with full names, copied) | 6.7 | ≈21 (of 30.6) | R |
+| name resolution: bodies (moves into typing; compile types every body) | 3.0 | ≈9.5 | K |
+| the index (`ModelBuilder.from`) | 1.7 | 1.7 | R |
+| E: include surface, stores | 0.9 | 1.6 | S |
+| E: keys, the record, extends, implicit inheritance | 6.1 | 11.3 | K |
+| E: store qualification, implicit operations | 3.3 | 5.0 | R |
+| E: the sets' checks (`lineNames`, shapes) | 2.8 | 6.3 | R |
+| E: mapping-level checks (roots, duplicate ids, enumeration mappings) | 1.4 | 1.7 | S |
+| E: the expansion view (association ends' property mappings synthesized) | 3.7 | 7.8 | K |
+| E: `checkSet`, `checkAssociation`, mapped classes | 5.2 | 11.5 | S |
+| E: `checkColumns` | 3.2 | 7.1 | R |
+| E: lifts, views lifted, E.6, assembly, findings | 5.0 | 6.2 | K |
+| the layer's merge and adoption | 1.2 | 1.0 | K |
+| the E-to-F gate (`index.add`) | 2.5 | 3.5 | S |
+| F, classes: annotations | 0.5 | ≈2.1 | R |
+| F, classes: property and derived property types (a `Type` each) | 4.4 | ≈15.5 (classes whole 21.0) | K |
+| F, classes: supertypes, constraints | 0.5 | ≈2.2 | S |
+| F: functions' signatures | 1.2 | 2.6 | K |
+| F: graph edges (each class's lineage walked by name, the classes sorted) | 2.5 | 4.1 | R |
+| F: databases | 2.6 | 4.6 | S |
+| F: duplicate signatures, the rest | 3.0 | 4.5 | S |
+| **the middle (the model's compile less the door, 7.8 and 26.1 ms)** | **68.5** | **136.8** | R 20.7 and ≈47.3; S 16.1 and ≈29.4; K 24.7 and ≈55.4; untimed 7.0 and 4.7 |
+
+- **The swap:** the knowledge layer's member and table answers (`propertyType`, `propertyDef`, `derivedInline`,
+  `table`, `column`, `columnKind`), `findProperty`, and `MappingReferences`' view and column lookups answered from the
+  bound model; everything else unchanged and nothing made lazy, so no work could move between routes. About 40,000
+  lookups a compile, every answer today's (about 334,000 checked over seven routes, no mismatch; the JVM's routes byte
+  for byte; nine questions in Chromium, three of them refusals). They saved about 2.5 ms on the JVM and 6 ms in
+  Chromium; building the bound model cost 6.8 and 8.6 ms (twice a compile, as the knowledge layer is built).
+
+| Route | JVM: `main`, swap | Chromium: `main`, swap | Chromium pairs' ratio | swap faster |
+|---|---|---|---|---|
+| compile, JSON | 152.5, 154.0 ms | 373, 393 ms | 0.977 | 11 of 30 |
+| compile, text | 226, 234 | 406, 391 | 1.035 | 18 of 30 |
+| lambdaReturnType | 118.5, 119.5 | 256, 259 | 0.987 | 11 of 30 |
+| lambdaRelationType | 120.5, 143.5 (noisy) | 264, 271 | 0.992 | 13 of 30 |
+| lambdaReturnType, a call | 130.5, 125 | 266, 271 | 0.982 | 13 of 30 |
+| lite's `model/check` | 400, 407.5 | 1,003, 995 | 0.991 | 12 of 30 |
+| jsonToGrammar (no change reaches it) | 71, 69 | 180, 183 | 1.007 | 16 of 30 |
+
+- **The bar is not met:** no route moved beyond noise. Even free, the lookups were worth 6 ms in Chromium. The R steps
+  the swap did not reach, name resolution's rewrite of the declarations and the index (about 23 ms in Chromium), trade
+  against binding's own 12.5: at best about 10 ms, by estimate.
+- **What the middle's time is:** work done once a request on every element, not lookups repeated: E's records and
+  synthesis (about 13 ms on the JVM, 23 in Chromium), phase F's `Type`s for every property and signature (about 6 and
+  18; F's classes run 3.9 times their JVM time in Chromium), the bodies' names (about 4 and 11, moving into typing if
+  moved at all). No step of the middle type-checks a body.
+- **Nor hidden temporaries:** with the JVM's escape analysis off (`-XX:-DoEscapeAnalysis`, the door through F, a
+  process of 40 runs each), the middle allocates 52.1 MB against 45.7 and runs no slower, so the JVM is not faster for
+  removing short-lived objects that wasm keeps. Lite's class library already answers an immutable list's `List.copyOf`
+  as it is.
+- **So:** a bound model is not a speed fix, and none is being built. The method that caught it is this record's from
+  now on: a change is measured in place, by removal, on the compile route too, against a bar set before it runs.
 
 ## The ranked list
 
-Each change is exact: the same answers, the same refusals. Sizes are the profiles' upper bounds unless measured. Since
-the bound-model spike (above), rows 7 and 8, and the lookups by name in rows 5 and 6, are one change, the bound model,
-not a site at a time.
+Each change is exact: the same answers, the same refusals. Sizes are the profiles' upper bounds unless measured. Rows 7
+and 8 stand as written: their time is work done once a request on every element, not lookups repeated (the in-place
+timers above give their parts).
 
 | # | Change | Where | Lane | Size |
 |---|---|---|---|---|
