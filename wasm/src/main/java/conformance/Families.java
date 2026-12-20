@@ -15,9 +15,8 @@ final class Families {
 
     static final List<String> NAMES = List.of("double.toString.edges", "double.toString.random", "double.append",
             "double.shortDecimals", "double.parse.forms", "double.parse.random", "double.parse.midpoints",
-            "float.toString", "bigDecimal", "bigDecimal.hashCode", "bigInteger", "integers", "character", "string", "string.equals", "string.join", "format",
-            "regex",
-            "codecs", "time.text", "time.zones", "ordering.hash", "ordering.codes");
+            "float.toString", "bigDecimal", "bigDecimal.hashCode", "bigInteger", "integers", "character", "string", "string.equals", "string.join",
+            "format", "regex", "codecs", "time.text", "time.zones", "ordering.hash", "ordering.codes");
 
     static String answers(String family) {
         return switch (family) {

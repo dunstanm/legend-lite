@@ -21,7 +21,8 @@ package org.teavm.classlib.java.lang;
  *  it called charAt on each side, each checking its index, and length() on each pass; and two strings whose hashes
  *  are both computed and differ are unequal at once (equal strings have equal hashes). The answer is the same.
  *  And 2026-12-20: join over an Iterable takes each element's text once and copies each once into a result of their
- *  exact length, where it appended them to a growing builder a character at a time. The answer is the same.
+ *  exact length, where it appended them to a growing builder a character at a time; it answers as the JDK's join
+ *  does, a null element written "null", where 0.15.0's threw.
  */
 import java.nio.charset.IllegalCharsetNameException;
 import java.nio.charset.UnsupportedCharsetException;

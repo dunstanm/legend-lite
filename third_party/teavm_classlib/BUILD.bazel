@@ -7,9 +7,9 @@
 # own change) and one new one, ExactDecimal, written from the
 # Java SE specification and the published algorithms under the clean-room rule. teavm_wasm (//tools/teavm) puts this
 # jar ahead of TeaVM's own on the compiler's class path, so these classes are the ones every module compiles.
-# README.md says what changed and why; each class goes when a TeaVM release carries its fix, but for lite's own three
-# changes, TList's, the builder's appends and String's equals, which stay and are re-ported at a bump until TeaVM takes
-# them.
+# README.md says what changed and why; each class goes when a TeaVM release carries its fix, but for lite's own
+# changes, TList's, the builder's appends and String's equals and join, which stay and are re-ported at a bump until
+# TeaVM takes them.
 
 load("//tools/guards:defs.bzl", "guards_package")
 load("//tools/java:defs.bzl", "legend_java_library")

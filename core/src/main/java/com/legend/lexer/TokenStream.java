@@ -1,6 +1,7 @@
 package com.legend.lexer;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -177,18 +178,17 @@ public final class TokenStream {
     private int[] lineStarts() {
         int[] ls = lineStarts;
         if (ls == null) {
-            // one pass, the text searching for each newline itself: two passes of charAt over a model's text (one to
-            // count, one to fill) were a measured share of parsing it in the browser's module (2026-12-20,
-            // docs/records/compiler-perf-2026-12-19)
+            // one pass, the text searching for each newline itself, where two passes of charAt counted the lines,
+            // then filled the table (2026-12-20)
             int[] at = new int[Math.max(16, source.length() / 32)];
             int n = 1;   // at[0] == 0: the first line starts at the text's start
             for (int nl = source.indexOf('\n'); nl >= 0; nl = source.indexOf('\n', nl + 1)) {
                 if (n == at.length) {
-                    at = java.util.Arrays.copyOf(at, n * 2);
+                    at = Arrays.copyOf(at, n * 2);
                 }
                 at[n++] = nl + 1;
             }
-            ls = n == at.length ? at : java.util.Arrays.copyOf(at, n);
+            ls = n == at.length ? at : Arrays.copyOf(at, n);
             lineStarts = ls;
         }
         return ls;
