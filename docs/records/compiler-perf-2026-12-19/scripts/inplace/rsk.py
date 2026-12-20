@@ -1,6 +1,7 @@
 # SCRATCH: Part 1's table from the no-swap accounting (spk build: JVM fine timers, Chromium coarse), each step's mark
 import glob,statistics,re
-B='/tmp/claude-0/s/480092740195/scratchpad/inplace/'
+import os
+B=os.path.join(os.path.dirname(os.path.abspath(__file__)),'results')+'/'
 def load(pat):
     runs={}
     for f in sorted(glob.glob(B+pat)):

@@ -1,0 +1,60 @@
+=== Chromium page 1
+crossOriginIsolated=true | 1	30.934	door (Parse.model)
+2	40.645	NR whole (resolveAlongside)
+3	14.469	NR bodies (resolveVs, outermost)
+4	0.084	adopt (KnowledgeLayer.adopt...)
+5	2.500	index (ModelBuilder.from)
+6	0.010	refuseDuplicates (before E) + library add
+7	2.130	E: store views (LiftedViews)
+8	0.000	E: SynthesizedNames (E.6 scope)
+9	0.560	E: stores (resolveAllStores)
+10	1.599	E pre: include surface (MappingClosures.surface)
+11	1.635	E pre: M2M cycles + declared keys
+12	4.150	E pre: new ResolvedMapping (+ closure)
+13	6.250	E pre: extends flattening
+14	3.609	E pre: implicit inheritance (apply)
+15	0.674	E pre: store qualification
+16	6.529	E pre: implicit ops (routed targets)
+17	13.075	E val: MappingValidation.run (incl. lineNames)
+18	8.454	E val: of which the sets' checks (validatePmNames/lineNames, M2M, unions)
+19	10.064	E rec: expansion view (multi-hop association injection)
+20	0.895	E rec: mappedInClosure
+21	15.070	E rec: checkSet
+22	1.374	E rec: checkAssociation
+23	11.060	E rec: checkColumns
+24	0.819	E rec: withInvalid (+ reasons)
+25	0.210	E: after the pre-pass (expansions made waiting, elements)
+27	2.910	E: lifts (derived properties, constraints, defaults, services)
+28	2.070	E: the views' functions resolved (E.6)
+29	0.215	E: adoption check + assembly
+30	0.720	the system merge (after the layer)
+31	4.705	gate: index.add (E's products + boot layer) + expansions + records
+32	0.004	F: the context's own setup (classifier, compilers)
+33	0.005	F: refuseDuplicates + ingest errors
+34	1.544	F: classes: annotations
+35	0.450	F: classes: supertypes (classify, kind)
+36	18.834	F: classes: properties (duplicates, classify, arity, bounds)
+37	7.185	F: classes: derived properties (classify, requireFunction)
+38	2.064	F: classes: constraints (requireFunction, requireShape)
+39	0.799	F: inheritance acyclic
+40	4.734	F: functions (checkFunction)
+41	0.590	F: waiting expansions' classes classified
+42	3.070	F: duplicate signatures
+43	1.705	F: associations
+44	5.785	F: graph edges
+45	0.234	F: enums
+46	8.000	F: databases
+47	0.199	F: mappings so far (checkMapping)
+48	0.310	F: waiting mappings (checkWaitingMapping)
+49	0.505	F: runtimes, services, data spaces
+50	229.875	compileModel(records) whole
+51	96.680	E whole (ModelNormalizer.normalize)
+52	88.694	E: MappingPrePass.run whole
+53	64.845	F whole (PureModelContext.from: gate + ctor + integrity)
+54	60.129	F: ModelIntegrity.check whole
+55	100.300	normalizeWithSystem whole
+56	0.559	before the layer (prelude shadows, redefinitions, platform adoption)
+57	89.409	E: MappingNormalizer.normalize whole
+58	30.425	F: classes whole (checkClass)
+60	13.189	NR: of which bodies (resolveVs under NR)
+

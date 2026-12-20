@@ -1,5 +1,6 @@
 import re,statistics
-B='/tmp/claude-0/s/480092740195/scratchpad/inplace/'
+import os
+B=os.path.join(os.path.dirname(os.path.abspath(__file__)),'results')+'/'
 d={}
 for line in open(B+'p2-jvm-routes.txt'):
     m=re.match(r'^(\w+) ([AB]) \w+ warm median (\d+) ms, min (\d+) ms',line)

@@ -1,5 +1,7 @@
 #!/bin/bash
 # SCRATCH: four alternating processes of today's phases (NormBench, main6), the binder, and today's split
+# env.sh sets S (a scratch folder: builds/main6/jvm.jar from the scratch targets, this folder as S/bindspike), M (the
+# folder of the model, all.pmcd.json) and JAVA25 (the build's JDK)
 source /tmp/claude-0/s/480092740195/scratchpad/env.sh
 cd $S/bindspike
 for p in 1 2 3 4; do
