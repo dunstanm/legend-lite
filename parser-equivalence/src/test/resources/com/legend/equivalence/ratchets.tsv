@@ -104,6 +104,8 @@ own_corpus.matched:src/test/java/com/legend/compiler/SourcelessPureMappingTest.j
 
 own_corpus.matched:src/test/java/com/legend/compiler/element/ClassLayoutsDiamondTest.java	3
 
+own_corpus.matched:src/test/java/com/legend/compiler/element/EngineMilestoningRulesTest.java	1
+
 own_corpus.matched:src/test/java/com/legend/compiler/element/GraphEdgesTest.java	34
 
 own_corpus.matched:src/test/java/com/legend/compiler/element/PureModelContextTest.java	15

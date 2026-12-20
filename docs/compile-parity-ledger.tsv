@@ -149,12 +149,6 @@ engine-fixture#bddab3240ba9	crash	TestRelationalCompilationFromGrammar#testDupli
 engine-fixture#f1a739ff734e	turned-away	TestRelationalCompilationFromGrammar#testFilterFromNonIncludedDatabase	compiles
 engine-fixture#749f5ef62a9a	missing-check	TestRelationalCompilationFromGrammar#testForMultipleRelationalConnections	COMPILATION error at [89:1-107:1]: Found 2 connections against store [dbInc] under a single runtime.
 engine-fixture#720ccd390cdb	missing-check	TestRelationalCompilationFromGrammar#testForRelationalRuntimeErrors	COMPILATION error at [90:1-107:1]: Found 2 connections against store [dbInc] under a single runtime.
-engine-fixture#12ec0678b8be	missing-check	TestRelationalCompilationFromGrammar#testMissingColumnOnMilestoning	COMPILATION error at [4:47-108]: Milestone column 'dummyOut' not found on table definition
-engine-fixture#1ebbf9a90dd5	missing-check	TestRelationalCompilationFromGrammar#testMissingColumnOnMilestoning	COMPILATION error at [4:58-89]: Milestone column 'dummy' not found on table definition
-engine-fixture#9255144742c2	missing-check	TestRelationalCompilationFromGrammar#testMissingColumnOnMilestoning	COMPILATION error at [4:56-94]: Milestone column 'dummyOut' not found on table definition
-engine-fixture#ad87d78c4b81	missing-check	TestRelationalCompilationFromGrammar#testMissingColumnOnMilestoning	COMPILATION error at [4:56-94]: Milestone column 'dummyIn' not found on table definition
-engine-fixture#b22dcb285582	missing-check	TestRelationalCompilationFromGrammar#testMissingColumnOnMilestoning	COMPILATION error at [4:56-80]: Milestone column 'dummy' not found on table definition
-engine-fixture#b490eea14295	missing-check	TestRelationalCompilationFromGrammar#testMissingColumnOnMilestoning	COMPILATION error at [4:47-108]: Milestone column 'dummyIn' not found on table definition
 engine-fixture#eb9e4a2af771	turned-away	TestRelationalCompilationFromGrammar#testRelationalMappingForTableNameInQuotesWithDots	compiles
 engine-fixture#bfa0a99dd76e	missing-check	TestRelationalCompilationFromGrammar#testRelationalPropertyMappingWithBindingTransformer	COMPILATION error at [47:12-73]: Class: simple::Person should be included in modelUnit for binding: simple::TestBinding
 engine-fixture#ef270545df5f	missing-check	TestRelationalCompilationFromGrammar#testRelationalPropertyMappingWithBindingTransformer	COMPILATION error at [46:8-68]: Binding transformer can be used with complex properties only. Property 'age' return type is 'Integer'
