@@ -35,6 +35,16 @@ class CompileFunctionTest {
     }
 
     @Test
+    void binaryIsLegendEnginesNameForByte() {
+        // legend-engine's compiler indexes the bare name Binary as Byte (testCompilationOfBinaryType)
+        CompiledFunction cf = compile("""
+                Class test::C { binary: Binary[1]; }
+                function test::b(c: test::C[1]): Byte[1] { $c.binary }
+                """, "test::b");
+        assertEquals(Type.Primitive.BYTE, cf.result().info().type());
+    }
+
+    @Test
     void aConstructorSetsATemporalClasssGeneratedDates() {
         // real pure adds businessDate (and processingDate) to a temporal class, so a constructor may set it: legend-engine's
         // TestMilestonedPropertyUsageInFunctionExpresions, whose models construct ^Classification(businessDate=$bd)

@@ -142,6 +142,11 @@ public sealed interface Type permits
             m.put(pp + "Varchar", STRING);       // Varchar(x) extends String
             m.put(pp + "Timestamp", DATE_TIME);  // Timestamp extends DateTime
             m.put(pp + "Numeric", DECIMAL);      // Numeric(precision, scale) extends Decimal
+            // legend-engine's own name for Byte: its compiler indexes the bare name Binary as legend-pure's Byte
+            // primitive (PureModel, 4.145.0: typesIndex.put("Binary", getPrimitiveType(BYTE_TYPE_NAME)); its
+            // TestDomainCompilationFromGrammar#testCompilationOfBinaryType compiles `binary: Binary[1]`). legend-pure
+            // knows no Binary: one name its edition's model accepts here (engine parity, 2026-12-20)
+            m.put("Binary", BYTE);
             BY_FQN = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(m));
         }
 
