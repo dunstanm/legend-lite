@@ -5,19 +5,19 @@
 reference functions	12380
 our functions	16425
 our bodies typed	17543
-our bodies FAILED	967
+our bodies FAILED	966
 our sources DROPPED	10
 functions in both	11937
 reference only	443
 ours only	4488
-reference typed, we FAILED	783
+reference typed, we FAILED	782
 
 == buckets
-AGREE	80091
+AGREE	80093
 OVERLOAD	70
 PACKAGE	18
 DRIFT	0
-ABSENT	80922
+ABSENT	80926
 PROPERTY_AS_CALL	0
 EXTRA	18507
 
@@ -181,7 +181,6 @@ meta::json::tests::testTDSToJsonKeyValueObjectStream__Boolean_1_
 meta::json::tests::testTDSToJsonStream__Boolean_1_
 meta::json::tests::testTDSToJson__Boolean_1_
 meta::json::tests::testToJsonForMilestonedAssociation__Boolean_1_
-meta::json::tests::testToJsonForMilestonedClassInstance__Boolean_1_
 meta::json::tests::testToJsonWithDecryption__Boolean_1_
 meta::json::tests::toJson::propertyComparator_Any_1__Any_1__Any_MANY__Boolean_1_
 meta::json::tests::toJson::testMetamodelSerialization__Boolean_1_
@@ -1171,7 +1170,7 @@ ABSENT	length			4
 ABSENT	lenientPathToElement			1
 ABSENT	lessThan			4
 ABSENT	lessThanEqual			4
-ABSENT	letFunction			20554
+ABSENT	letFunction			20556
 ABSENT	limit			37
 ABSENT	list			264
 ABSENT	literal			1
@@ -1247,7 +1246,7 @@ ABSENT	mod			2
 ABSENT	month			1
 ABSENT	monthNumber			3
 ABSENT	mutateAdd			5
-ABSENT	new			7796
+ABSENT	new			7798
 ABSENT	newLambdaFunction			1
 ABSENT	newMap			2
 ABSENT	newTDSRelationAccessor			1
