@@ -1009,8 +1009,7 @@ public class DuckDb extends AnsiSqlRenderer {
                     + " two maps, a read of another query) stands inside a list's function, where DuckDB runs no"
                     + " sub-query: write it outside the function");
         }
-        return writer.append(l.params().size() == 1 ? l.params().get(0) : "(" + String.join(", ", l.params()) + ")")
-                .append(" -> ").expr(l.body(), 0);
+        return writer.append("lambda ").append(String.join(", ", l.params())).append(": ").expr(l.body(), 0);
     }
 
     private static boolean holdsASubquery(SqlExpr body) {
@@ -1227,7 +1226,7 @@ public class DuckDb extends AnsiSqlRenderer {
             case LIST_TAIL -> writer.expr(args.get(0), 8).append("[2:]");
             case LIST_INIT -> writer.expr(args.get(0), 8).append("[:-2]");
             case RANGE_FN -> writer.function("range", args);
-            case REPEAT_VALUE -> writer.append("list_transform(range(").expr(args.get(1), 0).append("), _i -> ")
+            case REPEAT_VALUE -> writer.append("list_transform(range(").expr(args.get(1), 0).append("), lambda _i: ")
                     .expr(args.get(0), 0).append(")");
             default -> throw new IllegalStateException("not a list call: " + fnName);
         };
@@ -1406,14 +1405,14 @@ public class DuckDb extends AnsiSqlRenderer {
      * docs/records/pct-duckdb-2026-12-05/LEAN-SQL-DUCKDB.md): the check reads its value five times, so writing a
      * nested {@code toMany(@Variant)} in each place made the TEXT five times larger per level (two levels: 2,210
      * characters). It is bound as the one element of a list and read by the lambda's name
-     * ({@code list_extract(list_transform([v], __vj -> ...), 1)}): a lambda reads no row, so the bound value may be a
-     * lateral's or a nested check's, and the answer, its type ({@code JSON[]}) and the raised text are the five-fold
-     * form's (probed on DuckDB 1.5.6 against it: arrays, nested arrays, JSON null, SQL NULL, an empty array, an object
-     * and a number raising, over a lateral's column). A nested check stands in the list, outside the lambda's body, so
-     * the one name never shadows itself. Every other value -- a column, a navigation, a cast, a stored read -- is
-     * written in each place, as before: DuckDB evaluates the repeated value once, so the five-fold form runs as fast
-     * as over a bare column, and the list and the lambda cost each row about 30-57% more (the independent audit of
-     * lean SQL on DuckDB, S1, and its re-audit, SF1, 2026-12-05: 2M rows on 1.5.6).
+     * ({@code list_extract(list_transform([v], lambda __vj: ...), 1)}): a lambda reads no row, so the bound value
+     * may be a lateral's or a nested check's, and the answer, its type ({@code JSON[]}) and the raised text are the
+     * five-fold form's (probed on DuckDB 1.5.6 against it: arrays, nested arrays, JSON null, SQL NULL, an empty array,
+     * an object and a number raising, over a lateral's column). A nested check stands in the list, outside the lambda's
+     * body, so the one name never shadows itself. Every other value -- a column, a navigation, a cast, a stored read --
+     * is written in each place, as before: DuckDB evaluates the repeated value once, so the five-fold form runs as
+     * fast as over a bare column, and the list and the lambda cost each row about 30-57% more (the independent audit
+     * of lean SQL on DuckDB, S1, and its re-audit, SF1, 2026-12-05: 2M rows on 1.5.6).
      */
     @Override
     protected SqlWriter variantElements(SqlWriter writer, List<SqlExpr> args) {
@@ -1445,7 +1444,7 @@ public class DuckDb extends AnsiSqlRenderer {
                     .append(" but got ''' || json_type(").piece(json).append(") || '''') END)");
         }
         return writer.append("list_extract(list_transform([").piece(json)
-                .append("], __vj -> CASE WHEN json_type(__vj) = 'ARRAY' THEN CAST(json_extract(__vj,")
+                .append("], lambda __vj: CASE WHEN json_type(__vj) = 'ARRAY' THEN CAST(json_extract(__vj,")
                 .append(" '$[*]') AS JSON[]) WHEN __vj IS NULL OR json_type(__vj) = 'NULL' THEN NULL ELSE")
                 .append(" error('Expect variant that contains an ''ARRAY'', but got ''' || json_type(__vj) || '''')")
                 .append(" END), 1)");
@@ -1597,7 +1596,7 @@ public class DuckDb extends AnsiSqlRenderer {
     }
 
     /** splitPart over the list encoding: list_extract(list_filter(string_split(s, t),
-     *  x -> x <> ''), p) — a list index past the end is NULL. */
+     *  lambda x: x <> ''), p) — a list index past the end is NULL. */
     @Override
     protected SqlWriter splitPartCall(SqlWriter writer, List<SqlExpr> a) {
         SqlExpr parts = SqlExpr.Call.of(SqlFn.SPLIT, a.get(0), a.get(1));

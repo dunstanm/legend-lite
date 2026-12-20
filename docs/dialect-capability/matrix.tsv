@@ -1603,7 +1603,7 @@ DuckDb	DuckDB	call	RANGE_FN	spelled	range	via DuckDb.listCall	33
 DuckDb	DuckDB	call	LIST_PRODUCT	emulated	list_aggregate(…, 'product')	via DuckDb.listCall	0
 DuckDb	DuckDB	call	LIST_REDUCE	spelled	list_reduce	via DuckDb.listCall	17
 DuckDb	DuckDB	call	LIST_SLICE	spelled	array_slice	via DuckDb.listCall	13
-DuckDb	DuckDB	call	REPEAT_VALUE	emulated	list_transform(range(…), _i -> …)	via DuckDb.listCall	0
+DuckDb	DuckDB	call	REPEAT_VALUE	emulated	list_transform(range(…), lambda _i: …)	via DuckDb.listCall	0
 DuckDb	DuckDB	call	LIST_BOOL_AND	emulated	list_aggregate(…, 'bool_and')	via DuckDb.listCall	0
 DuckDb	DuckDB	call	LIST_BOOL_OR	emulated	list_aggregate(…, 'bool_or')	via DuckDb.listCall	0
 DuckDb	DuckDB	call	IS_DISTINCT_FROM	emulated	nullSafe		0

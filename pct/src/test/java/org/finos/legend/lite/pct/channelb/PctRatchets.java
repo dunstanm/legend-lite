@@ -47,6 +47,14 @@ import java.util.LinkedHashMap;
  * 728307 -> 728418 (+111), unclassified 75260 -> 75334 (+74). {@code judge.plan} (the node's JSON): essential 13234573
  * -> 13178821 (-55752), grammar 7413842 -> 7380073 (-33769), relation 21320443 -> 21320823 (+380), standard 12152587 ->
  * 12153155 (+568), unclassified 1502130 -> 1502506 (+376). Statements unchanged.</li>
+ * <li>2026-12-20, #400, the first step of D28's follow-up (the DuckDB 2 upgrade): DuckDB's dialect writes a lambda
+ * {@code lambda x: body}, the one spelling DuckDB 2 accepts, where it wrote {@code x -> body}: 5 characters more for a
+ * one-parameter lambda, 3 for a two-parameter one. {@code judge.chars}: essential 668010 -> 669633 (+1623), grammar
+ * 362908 -> 364979 (+2071), relation 1162954 -> 1163143 (+189), standard 728939 -> 729039 (+100), unclassified 75334
+ * -> 75429 (+95). {@code judge.plan}, by the same amounts (the statements' text alone): essential 13200416 ->
+ * 13202039, grammar 7380073 -> 7382144, relation 21320823 -> 21321012, standard 12165164 -> 12165264, unclassified
+ * 1502506 -> 1502601. Statements and discovery unchanged. Put to the user with the PR's two lean-SQL baselines, which
+ * rise for the same reason; the user's word: "Yes on duckdb pin size" (the user, 2026-12-20).</li>
  * </ul>
  *
  * <pre>

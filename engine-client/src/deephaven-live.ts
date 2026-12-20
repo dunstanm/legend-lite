@@ -10,7 +10,11 @@ import type { ResultWindow } from './engine.ts';
 /** The part of Deephaven's JS library the live reader uses, as its own API names it. */
 export interface DhModule {
   readonly CoreClient: new (url: string) => DhClient;
-  readonly Table: { readonly EVENT_UPDATED: string; readonly EVENT_REQUEST_FAILED: string };
+  readonly Table: {
+    readonly EVENT_UPDATED: string;
+    readonly EVENT_REQUEST_FAILED: string;
+    readonly EVENT_SIZECHANGED: string;
+  };
   readonly RangeSet: { ofRange(first: number, last: number): DhRangeSet };
   readonly IdeConnection: { readonly EVENT_DISCONNECT: string };
 }
@@ -58,7 +62,8 @@ interface DhIde {
 
 interface DhTable {
   readonly columns: readonly DhColumn[];
-  /** How many rows the table has now: kept current while a subscription follows it. */
+  /** How many rows the table has: while the table's own viewport (`setViewport`) is open, as its last update said;
+   *  else as the server said last -- the fetch, then the server's size messages, one each cycle that changed it. */
   readonly size: number;
   createSubscription(options: { readonly columns: readonly DhColumn[]; readonly updateIntervalMs: number }): DhSubscription;
   createViewportSubscription(options: {
@@ -66,6 +71,10 @@ interface DhTable {
     readonly rows: DhRangeSet;
     readonly updateIntervalMs: number;
   }): DhViewportSubscription;
+  /** The table's own viewport: its rows `first` to `last`, its `columns`; closed by its handle, or with the table. */
+  setViewport(first: number, last: number, columns: readonly DhColumn[], updateIntervalMs: number): { close(): void };
+  /** Resolved the next time the table says `name`. */
+  nextEvent(name: string): Promise<unknown>;
   addEventListener(name: string, listener: (e: { readonly detail: unknown }) => void): () => void;
   close(): void;
 }
@@ -166,6 +175,28 @@ export class LiveClient {
    * server sends the window's rows only, so an update costs what a grid shows, whatever the table's size. `move`
    * changes the window; the next update carries the new one's rows. An update the library sends without its place or
    * the table's size is `onFailed`, never read as a window it is not.
+   *
+   * THE SIZE (2026-12-20, Deephaven 43.1): a fetch can read the table's size in the middle of the server's update
+   * cycle, so a ticking table says part of its rows (the board's reopen: 65,201 of 100,000; a heavy sort fetched 600
+   * times: 0, 33 times) until its next cycle's size message; the viewport subscription says no size of its own, and its
+   * first rows came before that message twice in those 33. The table's own viewport (`setViewport`), one row and no
+   * column, sets `size` as an update cycle left it before its first update is said (all 33), so the window's rows wait
+   * for that update; the rows still come by the viewport subscription, a list column's values as lists. Deephaven 43.3
+   * the same (its subscription's first rows before the size message in 3 of 35 partial fetches), though its docs mark
+   * `setViewport` deprecated ("Use createViewportSubscription instead") and say a viewport subscription keeps `size`:
+   * kept on the user's word (2026-12-20, "Ok") until a server version whose subscription alone keeps it, retested at
+   * each version (tools/deephaven/deephaven.bzl).
+   *
+   * ITS CLOSE (2026-12-20, the board's reopen on PR #395's CI: 52,406 of 100,000): kept open, the desk's followed
+   * tables' own viewports, about 25, overloaded the server (PR #387's CI), so it is closed; but `size` is its word only
+   * while it is open: closed, it is the server's again, which after a mid-cycle fetch stays the fetch's until the
+   * server's next size message. Closed at its first update, as #387 had it, 6 of the board's 150 reopens on two cores
+   * (8 of 153 fetches mid-cycle) showed the fetch's size, that message coming 50 to 250 ms after the close: the first
+   * update is sent at once (Deephaven's docs: a new subscription "immediately, without waiting"), before the server's
+   * message for the cycle the fetch read. Its second update is of a cycle the server ended since, so the viewport is
+   * closed there, its word then kept as the size until the server says one (a `sizechanged` since the close); from then
+   * on `size` is the server's, as its size messages leave it (a table growing and one shrinking a row each 200 ms, read
+   * 30 ms after each of 39 updates over 4 s: never behind, #387).
    */
   async followWindow(name: string, window: ResultWindow, onRows: (rows: WindowRows) => void,
     onFailed: (error: Error) => void, intervalMs = 10): Promise<FollowedWindow> {
@@ -174,19 +205,55 @@ export class LiveClient {
     const names = columns.map((c) => c.name);
     const range = (w: ResultWindow): DhRangeSet => this.#dh.RangeSet.ofRange(w.offset, w.offset + Math.max(1, w.count) - 1);
     const subscription = table.createViewportSubscription({ columns, rows: range(window), updateIntervalMs: intervalMs });
-    this.#failures(name, [table, subscription], onFailed);
+    const sized = table.nextEvent(this.#dh.Table.EVENT_UPDATED);
+    let own: { close(): void } | null = table.setViewport(0, 0, [], intervalMs);
+    /** The size the table's own viewport said at its close, until the server says the table's size (ITS CLOSE). */
+    let kept: number | null = null;
+    const shut = (): void => {
+      const closing = own;
+      own = null;
+      closing?.close();
+    };
+    // the table's own viewport closed at its second update, its word kept (ITS CLOSE); a size the server says after
+    // that close is the table's from then on
+    let updates = 0;
+    table.addEventListener(this.#dh.Table.EVENT_UPDATED, () => {
+      updates += 1;
+      if (updates < 2 || own === null) return;
+      kept = table.size;
+      shut();
+    });
+    table.addEventListener(this.#dh.Table.EVENT_SIZECHANGED, () => {
+      if (own === null) kept = null;
+    });
+    const fail = this.#failures(name, [table, subscription], onFailed);
+    // the wait for the table's own viewport refused (a library that times it out, or ends it with the table) is said once,
+    // as a failure is, never a first view that waits unsaid; the rows held before it show nothing, and the viewport,
+    // which will say no size, is closed
+    const held = sized.then(() => true, (e: unknown) => {
+      shut();
+      fail(new Error(`the Deephaven server said no size of the table ${name}: ${String(e)}`));
+      return false;
+    });
     subscription.addEventListener(this.#dh.Table.EVENT_UPDATED, (e) => {
       const { offset, rows } = e.detail;
-      const total = table.size;
-      if (typeof offset !== 'number' || typeof total !== 'number') {
-        onFailed(new Error(`Deephaven's viewport update said no place (${String(offset)}) or no size (${String(total)})`));
-        return;
-      }
-      onRows({ columns: names, values: columns.map((c) => rows.map((r) => r.get(c))), offset, total });
+      const values = columns.map((c) => rows.map((r) => r.get(c)));
+      // rows held for the table's first cycle all read its size as that cycle left it: the last of them is the view
+      void held.then((isSized) => {
+        if (!isSized) return;
+        const total = kept ?? table.size;
+        if (typeof offset !== 'number' || typeof total !== 'number') {
+          onFailed(new Error(`Deephaven's viewport update said no place (${String(offset)}) or no size (${String(total)})`));
+          return;
+        }
+        onRows({ columns: names, values, offset, total });
+      });
     });
     return {
       move: (w) => { subscription.update({ rows: range(w), columns }); },
       close: () => {
+        // the table's own viewport, if its second update has not come
+        shut();
         subscription.close();
         table.close();
       },
@@ -201,14 +268,18 @@ export class LiveClient {
    *  platform's runtime error fails the server's snapshot) -- is said once, by the library's `requestfailed` on the table
    *  or its subscription: never a following that waits unsaid for rows that will not come (the library, unheard, only
    *  logs it to the console). The server keeps its reason in its log, under the reference the library hands over. */
-  #failures(name: string, sources: readonly DhFailures[], onFailed: (error: Error) => void): void {
+  #failures(name: string, sources: readonly DhFailures[], onFailed: (error: Error) => void): (error: Error) => void {
     let said = false;
+    const fail = (error: Error): void => {
+      if (said) return;
+      said = true;
+      onFailed(error);
+    };
     for (const source of sources) {
       source.addEventListener(this.#dh.Table.EVENT_REQUEST_FAILED, (e) => {
-        if (said) return;
-        said = true;
-        onFailed(new Error(`the Deephaven server failed the table ${name}: ${String(e.detail)}`));
+        fail(new Error(`the Deephaven server failed the table ${name}: ${String(e.detail)}`));
       });
     }
+    return fail;
   }
 }

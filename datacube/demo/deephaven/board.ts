@@ -187,9 +187,14 @@ async function main(): Promise<void> {
     apps.set(name, app);
     let running = false;
     let pending: number | null = null;
+    // a tick held while the board's ticks are paused is timed from the tick that resumed drawing, not from before the
+    // pause: its wait was the pause's, not the page's (2026-12-20: the book's p95 read the pause, 4.6 to 5.8 s on CI's
+    // slow machines, where a window of few ticks made its slowest one the p95)
+    let heldByPause = false;
     const tick = async (since: number): Promise<void> => {
       if (running || app.busy || shown.paused || shown.status !== 'live') {
         pending = Math.min(pending ?? since, since);
+        if (shown.paused) heldByPause = true;
         return;
       }
       running = true;
@@ -202,8 +207,9 @@ async function main(): Promise<void> {
       keep(g.tickToPaint, performance.now() - since);
       running = false;
       if (pending !== null && !shown.paused) {
-        const next = pending;
+        const next = heldByPause ? Math.max(pending, since) : pending;
         pending = null;
+        heldByPause = false;
         void tick(next);
       }
     };

@@ -15,6 +15,10 @@ JVM options the server is built with) are kept. The jars are Java's, so one repo
 # user 2026-12-11 (D7, docs/DEEPHAVEN_END_TO_END_PLAN_2026_12_10.md) and undone that day because 43 writes run-end
 # encoded columns no Arrow JavaScript release reads; lite's own loader reads them since 2026-12-17
 # (docs/designs/2026-12-17-deephaven-answer-loader.md, signed off with this move).
+# WHEN VERSION MOVES (the user, 2026-12-20): retest whether a viewport subscription alone keeps a table's size; the
+# live reader opens the table's own, deprecated viewport once for it (engine-client/src/deephaven-live.ts,
+# followWindow, THE SIZE), since neither 43.1 nor 43.3 does (2 of 33 and 3 of 35 partial fetches); drop it at the
+# first version that does.
 VERSION = "43.1"
 
 SHA256 = "855299f35e07921933723d4b147bd7c18b1f2dbca7237717b9da16655dbb8628"
