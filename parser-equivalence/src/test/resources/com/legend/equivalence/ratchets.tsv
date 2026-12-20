@@ -452,9 +452,9 @@ own_corpus.matched:src/test/java/com/legend/planner/WholeResultTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/platform/ComparisonProvenanceTest.java	7
 
-own_corpus.matched:src/test/java/com/legend/platform/DeclarationTableTest.java	5
+own_corpus.matched:src/test/java/com/legend/platform/DeclarationTableTest.java	8
 
-own_corpus.matched:src/test/java/com/legend/platform/ImplementationTableTest.java	2
+own_corpus.matched:src/test/java/com/legend/platform/ImplementationTableTest.java	9
 
 own_corpus.matched:src/test/java/com/legend/protocol/EngineDropsTest.java	15
 

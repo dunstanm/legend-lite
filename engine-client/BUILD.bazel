@@ -562,7 +562,9 @@ node_test(
 # answer's rows read back, and the text engines' refusal of a plan that carries a request -- no server here
 node_test(
     name = "deephaven_session_test",
-    size = "small",
+    # medium (2026-12-20): its cases take 2 s, but the file reads 23 s on CI's linux machines and 55 to 59 s on linux-arm,
+    # Windows and macOS, where a first attempt ran past small's 60 s (the night of 2026-12-20, FLAKY on two platforms)
+    size = "medium",
     data = [
         # the server's stand-in and the planned read, the engine's test's too (2026-12-18, phase 3's unit 1)
         "test/deephaven-stand-in.ts",

@@ -4,6 +4,7 @@
 package org.teavm.classlib.java.lang;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.Random;
 import org.junit.jupiter.api.Test;
@@ -98,6 +99,77 @@ class TAbstractStringBuilderTest {
             jdk.append(s).append('|');
         }
         assertEquals(jdk.toString(), ours.toString());
+    }
+
+    /** A range of a character sequence appended: another builder's characters copied at once, any other sequence's
+     *  one by one (2026-12-20; a string's are copied at once too, which only the compiled module can show: there a
+     *  String is a character sequence, //wasm:conformance_test's string.join family), each against the JDK's
+     *  StringBuilder; a range outside the sequence refused, the builder unchanged. */
+    @Test
+    void aRangeOfASequenceAppendsAsTheJdks() {
+        Random r = new Random(23);
+        for (int round = 0; round < 2000; round++) {
+            TAbstractStringBuilder ours = new TAbstractStringBuilder(r.nextInt(4));
+            StringBuilder jdk = new StringBuilder();
+            for (int step = 0; step < 20; step++) {
+                String s = text(r);
+                int start = r.nextInt(s.length() + 1);
+                int end = start + r.nextInt(s.length() - start + 1);
+                if (r.nextBoolean()) {
+                    TAbstractStringBuilder from = new TAbstractStringBuilder(r.nextInt(4));
+                    from.append(s);
+                    ours.append(from, start, end);
+                } else {
+                    ours.append(new Chars(s), start, end);
+                }
+                jdk.append(s, start, end);
+                assertEquals(jdk.toString(), ours.toString(), "round " + round + ", step " + step);
+                assertEquals(jdk.length(), ours.length(), "round " + round + ", step " + step);
+            }
+        }
+        TAbstractStringBuilder ours = new TAbstractStringBuilder();
+        ours.append("abc");
+        TAbstractStringBuilder from = new TAbstractStringBuilder();
+        from.append("xyz");
+        assertThrows(TIndexOutOfBoundsException.class, () -> ours.append(from, 2, 4));
+        assertThrows(TIndexOutOfBoundsException.class, () -> ours.append(from, -1, 2));
+        assertThrows(TIndexOutOfBoundsException.class, () -> ours.append(new Chars("xyz"), 2, 1));
+        assertEquals("abc", ours.toString());
+        assertEquals(3, ours.length());
+    }
+
+    /** A character sequence that is neither a string nor a builder. */
+    private static final class Chars implements TCharSequence {
+        private final String text;
+
+        Chars(String text) {
+            this.text = text;
+        }
+
+        @Override
+        public int length() {
+            return text.length();
+        }
+
+        @Override
+        public char charAt(int index) {
+            return text.charAt(index);
+        }
+
+        @Override
+        public boolean isEmpty() {
+            return text.isEmpty();
+        }
+
+        @Override
+        public TCharSequence subSequence(int start, int end) {
+            return new Chars(text.substring(start, end));
+        }
+
+        @Override
+        public String toString() {
+            return text;
+        }
     }
 
     /** A class library object whose text is the one given (TObject's own toString is the module's, not the JVM's). */

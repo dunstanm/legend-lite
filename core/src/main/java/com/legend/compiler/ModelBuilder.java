@@ -56,12 +56,16 @@ import java.util.stream.Stream;
  * a lookup may still write: {@link #findMapping}, a lifted function's
  * lookup and the listings of functions and mappings ({@link #functions},
  * {@link #mappings}) run a legacy mapping's waiting expansion and index its
- * products (the normalizer on demand, 2026-12-16), and the two lazy indexes
- * rebuild on first read after a batch. So an instance is shared across
+ * products (the normalizer on demand, 2026-12-16), the two lazy indexes
+ * rebuild on first read after a batch, and a model's function tables' first
+ * question starts the record of the functions the index meets from then on
+ * ({@link #functionsMet}, 2026-12-20), which each later expansion writes
+ * to. So an instance is shared across
  * threads only once nothing waits ({@link #expandAll}; the boot and library
- * layers are built expanded, {@code Compiler.Layer.expanded}) or under a
- * lock (a held model's, {@code HeldModels.with}): the fourth audit of
- * PR #323, S1, and the audits of PR #330.
+ * layers are built expanded, {@code Compiler.Layer.expanded}) and its tables
+ * have taken their moment, or under a lock (a held model's,
+ * {@code HeldModels.with}): the fourth audit of PR #323, S1, the audits of
+ * PR #330, and the second audit of PR #398.
  *
  * <h2>Storage layout</h2>
  * Matches engine: every {@link PackageableElement} kind gets its own
@@ -762,6 +766,67 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         }
     }
 
+    /** The functions this index met after a table first asked it for a moment ({@link #functionsMet}), each with its
+     *  place in that order; null until a table asks. A function not here was met before every moment. The tables
+     *  answered when asked read the functions as of a moment, as a table built whole at that moment would (2026-12-20,
+     *  docs/records/compiler-perf-2026-12-19); recording only the functions met after the first moment (the few a
+     *  mapping's expansion writes) costs a request nothing until a table asks. */
+    private java.util.@com.legend.base.Nullable IdentityHashMap<Function, Integer> metLate;
+
+    /** A moment {@link #functionsMetBefore} and the lookups beside it answer as of: now. The first one asked starts
+     *  the record of the functions met after it. */
+    public int functionsMet() {
+        java.util.IdentityHashMap<Function, Integer> late = metLate;
+        if (late == null) {
+            late = new java.util.IdentityHashMap<>();
+            metLate = late;
+        }
+        return late.size();
+    }
+
+    /** {@link #functionsSoFar()} as of the moment {@code met} ({@link #functionsMet}): the functions met before it,
+     *  expanding nothing. */
+    public List<Function> functionsMetBefore(int met) {
+        List<Function> out = new ArrayList<>();
+        functionsSoFar().forEach(f -> {
+            if (metBefore(f, met)) {
+                out.add(f);
+            }
+        });
+        return out;
+    }
+
+    /** The functions whose engine signature id is exactly {@code qualifiedId}, met before the moment {@code met}, in
+     *  the order met; expanding nothing. */
+    public List<Function> functionsWithId(String qualifiedId, int met) {
+        return metBefore(functionsById.get(qualifiedId), met);
+    }
+
+    /** The overloads at {@code fqn} met before the moment {@code met}, in the order met; expanding nothing. */
+    public List<Function> functionsAt(String fqn, int met) {
+        int id = symbols.resolveId(fqn);
+        return metBefore(id == SymbolTable.UNRESOLVED ? null : idGet(functions, id), met);
+    }
+
+    private boolean metBefore(Function f, int met) {
+        java.util.IdentityHashMap<Function, Integer> late = metLate;
+        Integer at = late == null ? null : late.get(f);
+        return at == null || at < met;
+    }
+
+    private List<Function> metBefore(@com.legend.base.Nullable List<Function> hit, int met) {
+        if (hit == null || hit.isEmpty()) {
+            return List.of();
+        }
+        List<Function> out = new ArrayList<>(hit.size());
+        for (Function f : hit) {
+            if (metBefore(f, met)) {
+                out.add(f);
+            }
+        }
+        return out;
+    }
+
     private void appendFunction(Function fn) {
         int id = intern(fn.qualifiedName());
         ensureCapacity(functions, id);
@@ -770,9 +835,22 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
             overloads = new ArrayList<>(2);
             functions.set(id, overloads);
         }
+        java.util.IdentityHashMap<Function, Integer> late = metLate;
+        if (late != null && !late.containsKey(fn) && !holds(overloads, fn)) {
+            late.put(fn, late.size());   // met after a moment: first met now (a function met again keeps its place)
+        }
         overloads.add(fn);
         functionsById.computeIfAbsent(com.legend.model.SignatureMangle.mangle(fn),
                 k -> new ArrayList<>(1)).add(fn);
+    }
+
+    private static boolean holds(List<Function> overloads, Function fn) {
+        for (Function f : overloads) {
+            if (f == fn) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private int intern(String fqn) {
