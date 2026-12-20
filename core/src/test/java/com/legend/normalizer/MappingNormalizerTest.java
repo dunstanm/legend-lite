@@ -744,29 +744,29 @@ class MappingNormalizerTest {
     }
 
     @Test
-    void m2mClassTypedBinding_unmappedTargetThrows() {
-        // department: $src.department — target type model::DeptInfo — but
-        // NO ClassMapping for DeptInfo exists anywhere in the model. Post-R3,
-        // M2M class-typed bindings lower to NewInstanceCast(target, ...),
-        // which requires the target to have its own synth fn. Without one,
-        // the lowerer would emit a dangling reference, so the normalizer
-        // refuses at synth time.
-        ParsedModel parsed = com.legend.testing.Own.model(
-                "Class model::DeptInfo { name: String[1]; } "
-                        + "Class model::Department { name: String[1]; } "
-                        + "Class model::Employee { department: model::Department[*]; } "
-                        + "Class model::StaffWithDept { department: model::DeptInfo[*]; } "
-                        + "\n###Mapping\nMapping my::M ( "
-                        + "  *model::StaffWithDept: Pure { "
-                        + "    ~src model::Employee "
-                        + "    department: $src.department "
-                        + "  } "
-                        + ")");
-        String exMsg = poisonReasons(parsed);
-        assertTrue(exMsg.contains("model::DeptInfo"),
-                () -> "Expected error to name the missing target type; got: " + exMsg);
-        assertTrue(exMsg.contains("unmapped class"),
-                () -> "Expected error to mention 'unmapped class'; got: " + exMsg);
+    void m2mClassTypedBinding_unmappedTargetOfAnotherTypeIsRefusedWhereTyped() {
+        // department: $src.department -- target type model::DeptInfo, NO ClassMapping for DeptInfo anywhere, and the
+        // value a model::Department. Until the normalizer on demand's 2026-12-18 the record refused every class-typed
+        // binding to a class no set maps ("targets unmapped class"), a passthrough of the property's own class
+        // included, which legend-engine compiles. Since then (register m2m-passthrough-refused-at-build)
+        // the value passes as written and its type is checked where the set's code is typed: this one, of another
+        // class, is refused there, in the typer's words; nothing is poisoned when the model is built
+        String text = "Class model::DeptInfo { name: String[1]; } "
+                + "Class model::Department { name: String[1]; } "
+                + "Class model::Employee { department: model::Department[*]; } "
+                + "Class model::StaffWithDept { department: model::DeptInfo[*]; } "
+                + "\n###Mapping\nMapping my::M ( "
+                + "  *model::StaffWithDept: Pure { "
+                + "    ~src model::Employee "
+                + "    department: $src.department "
+                + "  } "
+                + ")";
+        assertEquals("", poisonReasons(com.legend.testing.Own.model(text)));
+        java.util.List<String> failures = com.legend.Compiler.compileErrors(text);
+        assertEquals(1, failures.size(), failures.toString());
+        assertTrue(failures.get(0).contains(
+                "property 'department' of 'model::StaffWithDept': expected model::DeptInfo, got model::Department"),
+                failures.toString());
     }
 
     @Test
@@ -4107,10 +4107,12 @@ class MappingNormalizerTest {
         com.legend.error.ModelException ex = org.junit.jupiter.api.Assertions.assertThrows(
                 com.legend.error.ModelException.class,
                 () -> normalizeViaPipeline(parsed));
-        assertTrue(String.valueOf(ex.getMessage()).contains("model::Person"),
-                () -> "Expected duplicate-mapping error to name the class; got: " + ex.getMessage());
-        assertTrue(ex.getMessage().contains("multiple ClassMappings"),
-                () -> "Expected error to mention 'multiple ClassMappings'; got: " + ex.getMessage());
+        // two roots: upstream's sentence since 2026-12-19 (legend-engine's MappingCompilerExtension), lite's own
+        // words until then ("contains multiple ClassMappings")
+        org.junit.jupiter.api.Assertions.assertEquals(com.legend.error.CompileKind.CLASS_MAPPING_ROOTS, ex.kind(),
+                ex.getMessage());
+        assertTrue(ex.getMessage().contains("'model::Person' is mapped by 2 set implementations and has 2 roots."),
+                ex::getMessage);
     }
 
     /** Two tables of two databases name no main table: legend-pure's and legend-engine's first check is the tables',
@@ -4186,7 +4188,7 @@ class MappingNormalizerTest {
     void invalidSetStaysWalledAcrossMultiHopInjection() {
         NormalizedModel normalized = normalizeViaPipeline(invalidSetWithTwoHopAssociation());
         String reasons = String.join(" ;; ", poisonsOf(normalized).values());
-        assertTrue(reasons.contains("'nope'") && reasons.contains("model::P"),
+        assertTrue(reasons.contains("'nope'") && reasons.contains("[P, Any]"),
                 () -> "Expected model::P's recorded reason to survive the injection; got: " + reasons);
         var md = canonicalMapping(normalized, "my::M");
         assertTrue(md.classBindings().stream().noneMatch(cb -> cb.classFqn().equals("model::P")),
@@ -4655,8 +4657,8 @@ class MappingNormalizerTest {
         String exMsg = poisonReasons(parsed);
         assertTrue(exMsg.contains("bogus"),
                 () -> "Expected error to name the offending PM; got: " + exMsg);
-        assertTrue(exMsg.contains("not declared"),
-                () -> "Expected 'not declared' diagnostic; got: " + exMsg);
+        assertTrue(exMsg.contains("Can't find property 'bogus' in [Person, Any]"),
+                () -> "Expected legend-engine's sentence for a property the class does not have; got: " + exMsg);
     }
 
     // ====================================================================

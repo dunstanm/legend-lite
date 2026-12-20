@@ -31,6 +31,11 @@ EDGE_TEST_SRCS = [
     "src/test/java/com/legend/DoorInputsRegistryTest.java",
     # P3 (the one-edition program's proof, 2026-12-02): legend-pure's and legend-engine's editions as the edge's rows
     "src/test/java/com/legend/edge/EditionRowsTest.java",
+    # the compile check by edition (the normalizer on demand, amended 2026-12-18): a mapping checked as legend-pure's
+    # and legend-engine's compilers check it, in their editions, which the edge installs
+    "src/test/java/com/legend/normalizer/MappingCheckedByEditionTest.java",
+    # the rules of an array operation on each edition's compile check (2026-12-19)
+    "src/test/java/com/legend/normalizer/EngineArrayRulesByEditionTest.java",
     # L4 (2026-12-02, census C08): the texts only legend-pure writes, admitted by the code's edition
     "src/test/java/com/legend/edge/PureOnlyTextsEditionTest.java",
     # build 3 of the one-edition program's commit Y (2026-12-04, RULED by the user 2026-12-04, "F fine" (piece 1's batch 1, A6: commit Y stays)): legend-engine's plan handle,

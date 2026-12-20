@@ -59,6 +59,20 @@ class FallbackLedgerTest {
             Map.entry("JoinChainEmission.java", 4),
             Map.entry("M2mRouteGuards.java", 1),
             Map.entry("MappingNormalizer.java", 9),
+            // 2026-12-16, PR #323, the normalizer on demand: the mapping's record walks the sets as the expansion does
+            // (MappingReferences), and where the expansion's walk takes a miss as its answer -- a class the target or
+            // owner is not, so nothing to walk beneath it; a direct ~filter the database lacks, refused by name just
+            // after -- the record's does too (MappingNormalizer's own censused sites, mirrored); every other empty
+            // answer in it is loud
+            // 2026-12-18, the normalizer on demand, the compile route checks what legend-pure checks: the record's
+            // shape rules (MappingReferences.shapes) walk a set's property mappings beneath its class, and a class the
+            // model lacks is refused by its name elsewhere, so there is nothing to walk beneath it -- the same miss
+            // the structural walk beside it takes as its answer (5 -> 6)
+            // 2026-12-19, PR #336's seventh audit, a nit: that one site (linesClass) also answers whether a property
+            // is a data type's (MappingReferences.dataTypeProperty), for the extends merge and the expansion's second
+            // binding: a class the model lacks is no data type's property there, and is refused by its name
+            // elsewhere. The count does not move
+            Map.entry("MappingReferences.java", 6),
             Map.entry("MappingValidation.java", 2),
             Map.entry("MissProbe.java", 1),
             Map.entry("RelOpTranslator.java", 1),

@@ -111,6 +111,30 @@ public final class KnowledgeLayer {
         return out;
     }
 
+    /** The class a hierarchy walk climbs to from a class that declares {@code supertype}, or null where there is
+     *  none to climb to: a head that names no class, and {@code Any}, the top every class has whether it writes it
+     *  or not ({@code Class A extends Any} is {@code Class A}) and no class of a model, so nothing a loud walk can
+     *  ask the index for. EVERY loud climb of this layer takes its step here: the three that walk names
+     *  ({@link #ancestorsBelow}, {@link #lineage}, {@link #resolutionOrder}) and the three that look a member up
+     *  ({@link #propertyType}, {@link #propertyDef}, {@link #derivedInline}). 2026-12-19: each asked the index for
+     *  Any, and a mapped class that wrote it failed the walk. */
+    private static @com.legend.base.Nullable String above(TypeExpression supertype) {
+        String fqn = TypeExpression.rawClassName(supertype);
+        return fqn == null || com.legend.compiler.element.type.PlatformTypes.ANY.equals(fqn) ? null : fqn;
+    }
+
+    /** {@link #superClassFqns} as a hierarchy walk climbs them ({@link #above}). */
+    private static List<String> superClassesBelowAny(ClassDefinition cd) {
+        List<String> out = new ArrayList<>(cd.superClasses().size());
+        for (TypeExpression sup : cd.superClasses()) {
+            String fqn = above(sup);
+            if (fqn != null) {
+                out.add(fqn);
+            }
+        }
+        return out;
+    }
+
     /** Whether {@code child} is {@code parent} or a (transitive) declared
      * subclass of it. An unknown class is nobody's subtype (the miss is
      * the answer: metamodel and protocol class names are not user
@@ -162,9 +186,9 @@ public final class KnowledgeLayer {
             if (cur.equals(cls)) {
                 // the starting class may be a name the index does not know
                 // (a metamodel probe): it contributes itself and nothing above
-                hierarchyClass(cur).ifPresent(cd -> work.addAll(superClassFqns(cd)));
+                hierarchyClass(cur).ifPresent(cd -> work.addAll(superClassesBelowAny(cd)));
             } else {
-                work.addAll(superClassFqns(superClass(cur)));
+                work.addAll(superClassesBelowAny(superClass(cur)));
             }
         }
         return out;
@@ -226,9 +250,83 @@ public final class KnowledgeLayer {
             }
             ClassDefinition cd = superClass(cur);
             out.add(cd);
-            work.addAll(superClassFqns(cd));
+            work.addAll(superClassesBelowAny(cd));
         }
         return out;
+    }
+
+    /**
+     * {@code cls} and every ancestor as DEFINITIONS in legend-pure's generalization resolution order, the C3
+     * linearization ({@code Type.getGeneralizationResolutionOrder}, {@code C3Linearization.merge} at the pin): the
+     * class, then the merge of each supertype's own order and the list of the supertypes, taking at each step the
+     * first head that stands in no other list after its head. It is the order legend-engine lists a class's
+     * supertypes in ("Can't find property 'x' in [Person, A, C, B, D, Any]"), and differs from {@link #lineage}'s
+     * nearest-first order where two supertypes meet. {@code Any}, which ends every such order upstream, is no
+     * class of the model and is left to the caller. LOUD like {@link #lineage} for a class on the way the index
+     * cannot answer. A hierarchy with no such order (legend-pure refuses it) is listed as far as it goes, then in
+     * the order met; a class that extends itself ends the walk.
+     */
+    public List<ClassDefinition> resolutionOrder(String cls) {
+        return resolutionOrder(superClass(cls), new java.util.HashSet<>());
+    }
+
+    /** {@code above}: the classes the walk is inside. */
+    private List<ClassDefinition> resolutionOrder(ClassDefinition cd, java.util.Set<String> above) {
+        if (!above.add(cd.qualifiedName())) {
+            return List.of(cd);
+        }
+        List<ClassDefinition> supers = new ArrayList<>();
+        for (String sup : superClassesBelowAny(cd)) {
+            supers.add(superClass(sup));
+        }
+        List<java.util.ArrayDeque<ClassDefinition>> lists = new ArrayList<>();
+        lists.add(new java.util.ArrayDeque<>(List.of(cd)));
+        for (ClassDefinition sup : supers) {
+            lists.add(new java.util.ArrayDeque<>(resolutionOrder(sup, above)));
+        }
+        if (!supers.isEmpty()) {
+            lists.add(new java.util.ArrayDeque<>(supers));
+        }
+        above.remove(cd.qualifiedName());
+        List<ClassDefinition> order = new ArrayList<>();
+        java.util.Set<String> listed = new java.util.HashSet<>();
+        while (!lists.isEmpty()) {
+            ClassDefinition next = null;
+            for (java.util.ArrayDeque<ClassDefinition> list : lists) {
+                ClassDefinition head = list.getFirst();
+                if (lists.stream().noneMatch(other -> other != list && afterHead(other, head))) {
+                    next = head;
+                    break;
+                }
+            }
+            if (next == null) {
+                // no head is free: the hierarchy has no such order
+                next = lists.get(0).getFirst();
+            }
+            String fqn = next.qualifiedName();
+            if (listed.add(fqn)) {
+                order.add(next);
+            }
+            for (java.util.ArrayDeque<ClassDefinition> list : lists) {
+                if (list.getFirst().qualifiedName().equals(fqn)) {
+                    list.removeFirst();
+                }
+            }
+            lists.removeIf(java.util.ArrayDeque::isEmpty);
+        }
+        return order;
+    }
+
+    /** Whether {@code c} stands in {@code list} after its head. */
+    private static boolean afterHead(java.util.ArrayDeque<ClassDefinition> list, ClassDefinition c) {
+        java.util.Iterator<ClassDefinition> rest = list.iterator();
+        rest.next();
+        while (rest.hasNext()) {
+            if (rest.next().qualifiedName().equals(c.qualifiedName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ====================================================================
@@ -274,7 +372,7 @@ public final class KnowledgeLayer {
         }
         java.util.Set<String> climbed = climbing(cd, visited);
         for (TypeExpression supType : cd.superClasses()) {
-            String sup = TypeExpression.rawClassName(supType);   // superClassFqns, read in place
+            String sup = above(supType);   // superClassesBelowAny, read in place
             if (sup == null) {
                 continue;
             }
@@ -323,7 +421,7 @@ public final class KnowledgeLayer {
         }
         java.util.Set<String> climbed = climbing(cd, visited);
         for (TypeExpression supType : cd.superClasses()) {
-            String sup = TypeExpression.rawClassName(supType);   // superClassFqns, read in place
+            String sup = above(supType);   // superClassesBelowAny, read in place
             if (sup == null) {
                 continue;
             }
@@ -369,7 +467,7 @@ public final class KnowledgeLayer {
         }
         java.util.Set<String> climbed = climbing(cd, visited);
         for (TypeExpression supType : cd.superClasses()) {
-            String sup = TypeExpression.rawClassName(supType);   // superClassFqns, read in place
+            String sup = above(supType);   // superClassesBelowAny, read in place
             if (sup == null) {
                 continue;
             }

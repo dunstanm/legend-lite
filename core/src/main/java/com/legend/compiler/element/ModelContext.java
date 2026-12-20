@@ -57,6 +57,12 @@ public interface ModelContext extends StoreLookups {
         return java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>(u));
     }
 
+    /** Whether {@code fqn}, a name of {@link #resolutionUniverse()}, is a FUNCTION (this context's or the
+     * platform's): the name's kind, answered from the symbol table with nothing compiled. A query's name resolution
+     * asks it of a name its scope found where lite has a function of its own by that name
+     * ({@code NameResolver.decide}). */
+    boolean isFunction(String fqn);
+
     /**
      * The raw parsed class declaration (stereotypes, tagged values) —
      * {@link TypedClass} deliberately drops annotations, but the store
@@ -101,6 +107,13 @@ public interface ModelContext extends StoreLookups {
      */
     Optional<com.legend.model.MappingDefinition> findMapping(String fqn);
 
+    /** Whether {@code fqn} names a mapping, expanding nothing: the check that a name is a mapping (a query's
+     *  {@code from}, a runtime's), which needs no binding table (the normalizer on demand: {@link #findMapping}
+     *  expands a mapping waiting for its expansion). */
+    default boolean hasMapping(String fqn) {
+        return findMapping(fqn).isPresent();
+    }
+
     /** The Measure element at {@code fqn}, if the model declares one (a
      * measure named as a value is an instance of the Measure metaclass; its
      * units {@code M~u} are Unit values). */
@@ -142,6 +155,30 @@ public interface ModelContext extends StoreLookups {
     /** The {@code ###Data} element for {@code fqn}, if present &mdash; what a
      *  test suite's {@code Reference #{ path }#} names. */
     default Optional<com.legend.model.DataDefinition> findData(String fqn) {
+        return Optional.empty();
+    }
+
+    /** The {@code ###Lakehouse} ingest for {@code fqn}, if present &mdash; its database is the Database of the same name
+     *  ({@code include Ingest}); what an ingest's plans land a table's rows by ({@code planner.IngestPlanner}). */
+    default Optional<com.legend.model.IngestDefinition> findIngest(String fqn) {
+        return Optional.empty();
+    }
+
+    /** The {@code ###Lakehouse} deployment for {@code fqn}, if present &mdash; what an environment lands, from where,
+     *  on what ({@code planner.DeploymentPlanner}). */
+    default Optional<com.legend.model.DeploymentDefinition> findDeployment(String fqn) {
+        return Optional.empty();
+    }
+
+    /** Every {@code ###Lakehouse} deployment, in ingest order &mdash; those whose live target a runtime connects to are
+     *  what its server must hold ({@code planner.DeploymentPlanner.onConnect}). */
+    default java.util.stream.Stream<com.legend.model.DeploymentDefinition> deployments() {
+        return java.util.stream.Stream.empty();
+    }
+
+    /** The {@code ###DataProduct} data product for {@code fqn}, if present &mdash; what a deployment deploys and a data
+     *  space's {@code mappingProvider} names. */
+    default Optional<com.legend.model.DataProductDefinition> findDataProduct(String fqn) {
         return Optional.empty();
     }
 
@@ -284,6 +321,34 @@ public interface ModelContext extends StoreLookups {
     /** Every USER function FQN in the model (natives excluded) — the
      * eager-G compileAll mode enumerates over this. */
     default java.util.Set<String> functionFqns() {
+        return java.util.Set.of();
+    }
+
+    /** The functions the model itself declares or lifts (its functions, derived properties, constraints, service
+     *  queries, views), expanding no mapping: a legacy mapping's generated functions are left out, whatever has been
+     *  expanded. The compile check types these, and a mapping's functions written in the user's Pure
+     *  ({@code MappingExpansion#check}). */
+    default java.util.Set<String> declaredFunctionFqns() {
+        return functionFqns();
+    }
+
+    /** This context's index, read by the compile check for each mapping's record, whose functions written in the
+     *  user's Pure it types and never indexes ({@code MappingExpansion#check}); empty for a context with none. */
+    default java.util.Optional<com.legend.compiler.ModelBuilder> index() {
+        return java.util.Optional.empty();
+    }
+
+    /** {@code f}'s signature typed in this context, {@code f} never indexed: the compile check's pieces, whose bodies
+     *  it then types (the normalizer on demand, step 2). */
+    default TypedFunction signatureOf(com.legend.model.Function f) {
+        throw new UnsupportedOperationException("no signatures typed in this context: " + f.qualifiedName());
+    }
+
+    /** The function FQNs a program can name: every user function but those phase E lifts, whose names carry the
+     *  reserved {@code $} sigil (a mapping's realizing functions, a lifted body site's) -- what a package lists to a
+     *  TypeScript island's words ({@code TsIslands}). Expands no mapping (the normalizer on demand,
+     *  docs/designs/2026-12-16-normalizer-on-demand.md), and so answers the same whatever has expanded. */
+    default java.util.Set<String> nameableFunctionFqns() {
         return java.util.Set.of();
     }
 

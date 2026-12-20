@@ -29,20 +29,39 @@ final class M2mRouteGuards {
             @com.legend.base.Nullable ClassDefinition tgt,
             ResolvedMapping md,
             java.util.function.Predicate<String> declared) {
+        String key = declaredKey(pb, tgt, declared);
+        if (key == null) {
+            // the record refuses it first (MappingReferences)
+            throw MappingReferences.missedByRecord(java.util.Objects.requireNonNull(
+                    undeclaredBinding(pb, tgt, md, declared)));
+        }
+        return key;
+    }
+
+    /** The binding's storage key ({@link #m2mBindingKey}), null when the class declares neither the property nor
+     *  its milestoned base. */
+    private static @com.legend.base.Nullable String declaredKey(ClassMapping.Pure.PropertyBinding pb,
+            @com.legend.base.Nullable ClassDefinition tgt, java.util.function.Predicate<String> declared) {
         if (tgt == null || declared.test(pb.propertyName())) {
             return pb.propertyName();
         }
-        if (pb.propertyName().endsWith("AllVersions")) {
+        if (pb.propertyName().endsWith(MilestoningFacts.EDGE_POINT)) {
             String base = pb.propertyName().substring(0,
-                    pb.propertyName().length() - "AllVersions".length());
+                    pb.propertyName().length() - MilestoningFacts.EDGE_POINT.length());
             if (declared.test(base)) {
                 return base;
             }
         }
-        throw new ModelException(LegendCompileException.Phase.NORMALIZE,
-                "M2M PropertyBinding '" + pb.propertyName()
-              + "' is not declared on class '" + tgt.qualifiedName()
-              + "'; mapping=" + md.qualifiedName());
+        return null;
+    }
+
+    /** Why an M2M binding names no property of its class, null when it names one: ONE answer, read by the record
+     *  (MappingReferences refuses the model with it) and by {@link #m2mBindingKey}. */
+    static @com.legend.base.Nullable String undeclaredBinding(ClassMapping.Pure.PropertyBinding pb,
+            @com.legend.base.Nullable ClassDefinition tgt, ResolvedMapping md,
+            java.util.function.Predicate<String> declared) {
+        return tgt == null || declaredKey(pb, tgt, declared) != null ? null
+                : MappingReferences.m2mUndeclaredBinding(pb.propertyName(), tgt.qualifiedName(), md.qualifiedName());
     }
 
     private M2mRouteGuards() {
@@ -144,8 +163,9 @@ final class M2mRouteGuards {
             ResolvedMapping md,
             com.legend.compiler.ModelBuilder model, boolean collides) {
         if (tgt != null && collides) {
-            throw new com.legend.error.ModelException(
-                    com.legend.error.LegendCompileException.Phase.NORMALIZE,
+            // a gap of lite's, refused when a query needs the class (legend-engine 4.145.0 compiles such a model:
+            // the normalizer on demand, 2026-12-16)
+            throw new com.legend.error.NotImplementedException(
                     "M2M local mapping property '+" + pb.propertyName()
                   + "' collides with a declared property of '"
                   + tgt.qualifiedName() + "' — locals are distinct (engine)"

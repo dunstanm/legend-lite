@@ -32,11 +32,11 @@ import { writerBodies } from '../../model-changes/src/wire.ts';
 import type { AssociationAction, ClassAction, DataSpaceAction, GridSource, ModelAnswer, ModelWriter } from './model-writer.ts';
 import type { PrintStyle } from './planner-types.ts';
 import { pureType, type Plan, type PlanColumn } from '../../engine-client/src/relation-type.ts';
-import { planParams } from '../../engine-client/src/plan-params.ts';
+import { statementParams } from '../../engine-client/src/plan-params.ts';
 import { declareSites } from '../../engine-client/src/declared-raises.ts';
 import type {
-  FileLoadRequest, HostOperation, ProjectDataStatements, RemoteMountRequest, SnapCopyRequest, SnapPull, SnapStreamRequest,
-  SynthesizeRequest,
+  FileLoadRequest, HostOperation, IngestPlans, IngestPlansRequest, ProjectDataStatements, RemoteMountRequest,
+  SnapCopyRequest, SnapPull, SnapStreamRequest, SynthesizeRequest,
 } from '../../engine-client/src/requests.ts';
 import { answer as answerOf, type PlannerModule } from '../../engine-client/src/legend/planner-answer.ts';
 import { callsLibrary, loadLibrary, withLibrary } from './pure-library.ts';
@@ -145,35 +145,62 @@ export interface TsNode {
   readonly [part: string]: unknown;
 }
 
+/** A node of a plan as a grid reads it (PlanJson): its kind, its columns, its statement, and a sequence's steps. */
+interface GridPlanNode {
+  readonly _type?: string;
+  readonly columns?: readonly { readonly name: string; readonly type: string }[];
+  readonly sql?: { readonly statement: string; readonly request?: unknown;
+    readonly target?: { readonly database?: { readonly _type?: string } };
+    readonly slots?: readonly { readonly parameter: string; readonly binding: { readonly _type: string; readonly digest?: string } }[];
+    readonly content?: Readonly<Record<string, string>> };
+  readonly steps?: readonly GridPlanNode[];
+}
+
 /**
  * A query's plan as a grid runs it (lite API v1's `query/plan` answer, `{plan}`: lite's execution plan, PlanJson): the
  * statement that answers, its columns, and the values it binds -- read ONCE here from the plan (plan-params.ts: each
  * data: payload from the statement's content by its digest, verified; any other slot refused by name: the tenets
  * audit's M3), its raise sites declared (declared-raises.ts). A plan a grid cannot run as its one statement is refused
  * by name, as the planner's text plan refused it (QueryPlan, beyondItsText): a program of steps, a value the program
- * wrote, a pivot whose keys are read first, a statement on the system catalog, a file: source's path.
+ * wrote, a pivot whose keys are read first, a statement on the system catalog, a file: source's path. A statement its
+ * database reads as a binary protocol (Deephaven's) carries its request, carried here unread beside its text: the
+ * session that sends it reads it (relation-type.ts Plan.request). So does each step of a Deephaven plan of steps -- a
+ * grid's base, a relation `let` kept as a statement of its own before the answer that reads it
+ * (docs/designs/2026-12-18-deephaven-landing-phase-5.md) -- carried unread for the session, which runs the plan whole
+ * (relation-type.ts Plan.steps): the one program of steps a grid runs.
  */
 export function gridPlan(answer: string, subject: Lambda | string): Plan {
-  const plan = (JSON.parse(answer) as { plan?: unknown }).plan as {
-    readonly root?: { readonly _type?: string; readonly columns?: readonly { readonly name: string; readonly type: string }[];
-      readonly sql?: { readonly statement: string; readonly target?: { readonly database?: { readonly _type?: string } };
-        readonly slots?: readonly { readonly binding: { readonly _type: string } }[] } };
-  } | undefined;
-  const root = plan?.root;
+  const plan = (JSON.parse(answer) as { plan?: unknown }).plan as { readonly root?: GridPlanNode } | undefined;
+  let root = plan?.root;
   if (plan === undefined || root === undefined) throw new PlanError('the planner answered no plan', subject);
   const refused = (why: string): never => { throw new PlanError(`a grid runs a plan's one statement, and this query's plan ${why}`, subject); };
-  if (root._type === 'sequence') refused('is a program of steps (a write, or a statement\'s shared relations made as tables ahead of it)');
+  // a plan of steps whose every statement carries its request (Deephaven's: each step before the answer a table it
+  // reads): its answer, its last step, read here; its steps' requests carried unread
+  const steps = root.steps?.every((s) => s.sql?.request) ? root.steps : undefined;
+  // a program of no steps stays the sequence, refused below by name
+  if (steps) root = steps.at(-1) ?? root;
+  if (root._type === 'sequence') {
+    refused('is a program of steps (a write, a statement\'s shared relations made as tables ahead of it, or a relation'
+      + ' let kept as a table of its own on a database whose made tables keep themselves current)');
+  }
   if (root._type === 'constant') refused('answers a value the program wrote, sending no statement');
   if (root._type === 'keyed') refused('is a pivot whose columns the data names: it reads its keys first, then its body per key');
   if (root._type !== 'tdsResult' || root.sql === undefined || root.columns === undefined) refused(`is a ${String(root._type)}`);
   const sql = root.sql!;
+  // the answer's statement read for what no grid sends; a step needs no reading: each carries a Deephaven request, on
+  // a Deephaven server, never the process's catalog, and binds no value (the dialect refuses a plan parameter by name,
+  // sql/dialect/Deephaven.java `placeholder`), so its request is sent as the planner wrote it
   if (sql.target?.database?._type === 'system') refused('reads the system metamodel store, on the process\'s catalog, not the runtime\'s connection');
   if ((sql.slots ?? []).some((slot) => slot.binding._type === 'source')) refused('binds a file: source\'s path');
   // the raises its statement can send, worded by the planner (declared-raises.ts; phase D's option (D), 2026-11-15)
   declareSites(plan, 'a plan');
-  const params = planParams(plan);
+  const params = statementParams(sql);
+  // the statement as its database reads it, where that is a binary protocol (relation-type.ts Plan.request, PlanJson
+  // v63: a Deephaven statement's request), carried unread for the session that sends it; its text stays the readable
+  // form
   return { sql: fromPlan(sql.statement), columns: root.columns!.map((c) => ({ name: c.name, type: pureType(c.type) })),
-    ...(params.length > 0 ? { params } : {}) };
+    ...(params.length > 0 ? { params } : {}), ...(sql.request != null ? { request: sql.request } : {}),
+    ...(steps ? { steps: steps.slice(0, -1).map((s) => s.sql!.request) } : {}) };
 }
 
 /** `query/plan`'s answer (`{"plan":<PlanJson>}`, as the boundary writes it) as its plan's own text, its numbers' digits
@@ -642,6 +669,15 @@ export class LitePlanner implements Planner, TableModels, ModelWriter {
     return JSON.parse(decode(await this.#call({ kind: ACTIONS[action], request: body }), body)) as ModelAnswer;
   }
 
+  /**
+   * One Deephaven planning operation (docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md §8: topics, plan, holds, validate),
+   * answered by this planner's module as the module tags it. Planning alone: what a Deephaven session sends is its
+   * runtime's, from the plans (engine-client's deephaven.ts), never asked here.
+   */
+  deephaven(op: string, args: Readonly<Record<string, unknown>>): Promise<string> {
+    return this.#call({ kind: 'deephaven', op, args: JSON.stringify(args) });
+  }
+
   /** Where this planner's queries are planned from: its model, and the runtime they run on. */
   source(): GridSource {
     return { model: this.#options.model, runtime: this.#options.runtime };
@@ -684,14 +720,15 @@ export class LitePlanner implements Planner, TableModels, ModelWriter {
   }
 
   /**
-   * Over a mapping, the query as Query sends it: `->from(mapping, runtime)` outermost. Without
-   * one the runtime travels beside the query, as it always has here.
+   * Over a mapping, the query as Query sends it: `->from(mapping, runtime)` outermost on its answer, its last statement
+   * (a grid's query reads its base as a `let` before it: runner.ts letBased). Without one the runtime travels beside the
+   * query, as it always has here.
    */
   #overMapping(query: Lambda): Lambda {
     const mapping = this.#options.mapping;
-    const body = query.body[0];
-    if (mapping === undefined || body === undefined || query.body.length !== 1) return query;
-    return lambda(query.parameters, fn('from', body, element(mapping), element(this.#options.runtime)));
+    const body = query.body.at(-1);
+    if (mapping === undefined || body === undefined) return query;
+    return lambda(query.parameters, ...query.body.slice(0, -1), fn('from', body, element(mapping), element(this.#options.runtime)));
   }
 
   /** A model's elements, as the compiler reads its text (the boundary's modelElements; H2): data spaces, enumerations. */
@@ -752,6 +789,20 @@ export class LitePlanner implements Planner, TableModels, ModelWriter {
    */
   async synthesize(request: SynthesizeRequest): Promise<PlanText> {
     return planFromAnswer(decode(await this.#call({ kind: 'synthesize', request: JSON.stringify(request) }), `the rows made for ${request.table}`));
+  }
+
+  /**
+   * How a dataset's rows land, as plans (Boundary.ingestPlans: an ingest's make, land and keep, the desk roadmap's C0):
+   * each PlanJson's text the hosts' runner runs (runLoad), and the rows that arrive between two keeps -- never a row.
+   */
+  async ingestPlans(request: IngestPlansRequest): Promise<IngestPlans> {
+    const answer = JSON.parse(decode(await this.#call({ kind: 'ingestPlans', request: JSON.stringify(request) }),
+      `the landing of ${request.table}`)) as { readonly make: string; readonly land: string; readonly keep: string | null; readonly keepEvery: number | null };
+    return {
+      make: planFromAnswer(answer.make),
+      land: planFromAnswer(answer.land),
+      keep: answer.keep === null || answer.keepEvery === null ? null : { plan: planFromAnswer(answer.keep), every: answer.keepEvery },
+    };
   }
 
   /**

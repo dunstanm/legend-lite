@@ -139,8 +139,11 @@ public final class Lexer {
         this.source = source;
         this.pos = from;
         this.length = to;
-        // Heuristic: ~3.5 chars per token on average for Pure source.
-        int estimated = Math.max(INITIAL_CAPACITY, (to - from) / 3);
+        // A token every 6 characters: model text runs 7 to 21 characters a token (measured 2026-12-20: the stress
+        // models, and the 1,570-element benchmark model 9.4), code-dense text about 3 (the timeseries library 3.2),
+        // which grows once or twice by doubling; a third reserved three times the benchmark's tokens, zero-filled for
+        // nothing (tokenizing its 3.2 MB text allocated 20.0 MB on the JVM, 13.6 MB so)
+        int estimated = Math.max(INITIAL_CAPACITY, (to - from) / 6);
         this.types = new int[estimated];
         this.starts = new int[estimated];
         this.ends = new int[estimated];
@@ -333,7 +336,7 @@ public final class Lexer {
                     "BigQuery", "HostedService", "FunctionJar", "Text",
                     "GenerationSpecification", "DataQualityValidation",
                     "ServiceStore", "MongoDB", "Deephaven", "Elasticsearch",
-                    "QueryPostProcessor");
+                    "QueryPostProcessor", "Lakehouse", "DataProduct");
 
     /** Opaque sections raw-skipped by {@link #skipSectionHeader} — RECORDED,
      *  never silent (GRAMMAR_EXTENSIBILITY.md step 1): the parser surfaces

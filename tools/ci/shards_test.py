@@ -152,6 +152,12 @@ class ShardMap(unittest.TestCase):
                        for key, stage, waits in [where[t]] if stage == "early" or job not in waits)
         self.assertEqual([], wrong, "run tools/ci/repack.sh")
 
+    def test_a_whole_lane_waits_for_the_jobs_named_for_it(self):
+        # WHOLE_LANE_WAITS: a wait chosen, which no test's reads give; a map packed before it was named is caught here
+        for w in self.map["whole_lanes"]:
+            self.assertEqual([], sorted(set(shards.WHOLE_LANE_WAITS.get(w["key"], ())) - set(w.get("waits_for") or [])),
+                             w["key"] + " does not wait for the jobs WHOLE_LANE_WAITS names: run tools/ci/repack.sh")
+
     def test_no_c_shards_hold_no_native_image_lane_test(self):
         c_tests = set().union(*(self.lanes[l] for l in self.map.get("c_lanes", shards.C_LANES) if l in self.lanes))
         for key, noc, targets in self.jobs():
@@ -204,6 +210,14 @@ class Bites(unittest.TestCase):
         self.assertEqual([("warehouse", ["//python:q", "//warehouse:r"], ["image_compiler"]),
                           ("warehouse_datacube", ["//datacube:p"], ["product"])],
                          [(w["key"], w["targets"], w["waits_for"]) for w in m["whole_lanes"]])
+
+    def test_a_whole_lane_waits_for_the_jobs_named_for_it(self):
+        # the Deephaven lane's test reads no piece of the stage: its job waits for the product job by WHOLE_LANE_WAITS,
+        # not for every job of the stage, as a late job naming none would; a job its test reads is waited for as well
+        alone = shards.build({"deephaven": ["//d:t"], "core": ["//a:x"]}, {}, 1)
+        reading = shards.build({"deephaven": ["//d:t"], "core": ["//a:x"]}, {}, 1, needs={"//d:t": ["image_server"]})
+        self.assertEqual([["product"], ["image_server", "product"]],
+                         [m["whole_lanes"][0]["waits_for"] for m in (alone, reading)])
 
     def test_a_whole_lane_with_no_part_is_its_suite(self):
         m = shards.build({"warehouse": ["//python:q"], "core": ["//a:x"]}, {}, 1)

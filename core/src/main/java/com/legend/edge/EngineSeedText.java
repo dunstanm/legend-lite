@@ -269,7 +269,7 @@ public final class EngineSeedText {
         }
         RelationalDataType t = col.dataType();
         if (t instanceof RelationalDataType.Varchar || t instanceof RelationalDataType.Char_
-                || t instanceof RelationalDataType.SemiStructured) {
+                || t instanceof RelationalDataType.SemiStructured || t instanceof RelationalDataType.Json) {
             return new com.legend.sql.SqlExpr.StringLit(text);
         }
         // a date's and a timestamp's cell: its text quoted, as the engine's convertValuesToCsvH2 writes it -- a string

@@ -18,6 +18,7 @@ public sealed interface TypedSpec permits
         TypedRawSqlRelation,
         TypedCatalogGrid,
         TypedFrameRef,
+        TypedHeldTable,
         TypedPlannedValue,
         TypedTableSwap,
         TypedDeactivate,
@@ -76,7 +77,8 @@ public sealed interface TypedSpec permits
         TypedNewInstance,
         TypedCopyInstance,
         TypedRelationOp,
-        TypedCrossTypeComparison, TypedRunTimeComparison
+        TypedCrossTypeComparison, TypedRunTimeComparison,
+        TypedRefusal
         {
 
     /** This node's resolved type and multiplicity. */

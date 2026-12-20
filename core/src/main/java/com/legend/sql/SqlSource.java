@@ -139,6 +139,19 @@ public sealed interface SqlSource {
     record Cte(String name, String alias, List<OutputCol> outputs) implements SqlSource {
     }
 
+    /** A TABLE THE SESSION HOLDS, made by an earlier step of the plan: a query's relation {@code let} planned as a
+     *  statement of its own where the database's made tables keep themselves current ({@code
+     *  SqlDialect.keepsRelationLets}; docs/designs/2026-12-18-deephaven-landing-phase-5.md, a grid's base), read by
+     *  {@code identity}, the identity of the statement that made it, its columns {@code outputs}, that statement's own
+     *  in its order. NOT a base table, nor the statement's own CTE: no store declares it, it has no physical row order,
+     *  and its session finds it by the number it holds it under, which the plan says where to write (its request's
+     *  {@code reads}). A dialect whose database holds no such table writes an arm that refuses it by name. */
+    record Held(String identity, String alias, List<OutputCol> outputs) implements SqlSource {
+        public Held {
+            outputs = List.copyOf(outputs);
+        }
+    }
+
     /** The FROM-less scalar select's source ({@code SELECT <expr>} — the
      * executeInDb value channel). A REAL variant rather than a null
      * {@code from}: an absent source is a different KIND of source, and

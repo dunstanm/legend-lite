@@ -12,8 +12,8 @@ import { liteError, LiteRefusal, type LiteError } from '../lite-error.ts';
 import type { QueryColumn } from '../relation-type.ts';
 import type { PureModelContext } from './wire.ts';
 import type {
-  FileLoadRequest, HostOperation, ProjectDataStatements, RemoteMountRequest, SnapCopyRequest, SnapStreamRequest,
-  SynthesizeRequest,
+  FileLoadRequest, HostOperation, IngestPlans, IngestPlansRequest, ProjectDataStatements, RemoteMountRequest,
+  SnapCopyRequest, SnapStreamRequest, SynthesizeRequest,
 } from '../requests.ts';
 import { allFromPlan, fromPlan, planFromAnswer, plannedProjectData, type PlannedSql, type PlanText } from '../planned-sql.ts';
 import { declareSites } from '../declared-raises.ts';
@@ -162,13 +162,17 @@ export class WasmGrammar {
    *  reads them: the tenets audit's M3). */
   async plan(model: PureModelContext, lambda: Lambda, runtime: string): Promise<{
     sql: PlannedSql; columns: readonly { readonly name: string; readonly type: string }[]; plan?: unknown;
+    request?: unknown;
   }> {
     // lite API v1's query/plan (2026-11-17): lite's plan, its answering statement and its columns read from it
     const { plan } = JSON.parse(unfold(await this.#port.ask({ kind: 'queryPlan',
       request: `{"model":${JSON.stringify(model.code)},"query":${toJson(lambda)},"runtime":${JSON.stringify(runtime)}}` }))) as {
-      plan: { root: { columns: { name: string; type: string }[]; sql: { statement: string } } } };
+      plan: { root: { columns: { name: string; type: string }[]; sql: { statement: string; request?: unknown } } } };
     declareSites(plan, 'a plan');
-    return { sql: fromPlan(plan.root.sql.statement), columns: plan.root.columns, plan };
+    // the statement as its database reads it, where that is a binary protocol (relation-type.ts Plan.request, PlanJson
+    // v63): carried beside the text, unread, for the session that sends it
+    const { request } = plan.root.sql;
+    return { sql: fromPlan(plan.root.sql.statement), columns: plan.root.columns, plan, ...(request != null ? { request } : {}) };
   }
 
   /** The SQL a query compiles to on its runtime -- legend-lite's plan, shown to a person ("Show SQL"). */
@@ -277,6 +281,21 @@ export class WasmGrammar {
    */
   async synthesize(request: SynthesizeRequest): Promise<PlanText> {
     return planFromAnswer(unfold(await this.#port.ask({ kind: 'synthesize', request: JSON.stringify(request) })));
+  }
+
+  /**
+   * How a dataset's rows land, as plans (Boundary.ingestPlans: an ingest's make, land and keep, the desk roadmap's C0):
+   * each PlanJson's text the hosts' runner runs (runLoad), and the rows that arrive between two keeps -- never a row.
+   */
+  async ingestPlans(request: IngestPlansRequest): Promise<IngestPlans> {
+    const answer = JSON.parse(unfold(await this.#port.ask({ kind: 'ingestPlans', request: JSON.stringify(request) }))) as {
+      readonly make: string; readonly land: string; readonly keep: string | null; readonly keepEvery: number | null;
+    };
+    return {
+      make: planFromAnswer(answer.make),
+      land: planFromAnswer(answer.land),
+      keep: answer.keep === null || answer.keepEvery === null ? null : { plan: planFromAnswer(answer.keep), every: answer.keepEvery },
+    };
   }
 
   /**

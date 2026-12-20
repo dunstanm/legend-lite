@@ -50,6 +50,21 @@ class CodeShapeGuardrailTest {
      * memo cache. Everything else must be final or become part of an
      * explicit frame object. */
     private static final Set<String> MUTABLE_FIELD_ALLOWLIST = Set.of(
+            // 2026-12-20 (the function tables answered when asked, docs/records/compiler-perf-2026-12-19): LAZY, as
+            // PureModelContext.declarations below: a model's table answered when asked (each table's Asked kind) builds
+            // its whole table from its own inputs the first time a whole view is asked of it (ids, size, duplicates;
+            // rows, dangling, conflicts, walled members) and reads it back; a table built whole holds no such field.
+            // And the model index's record of the functions it meets after a table first asks it for a moment, null
+            // until then (one instance a model): so a request whose tables nobody asks records nothing
+            "DeclarationTable.whole", "ImplementationTable.whole", "ModelBuilder.metLate",
+            // 2026-12-16 (PR #323, the normalizer on demand): the mapping record's walk of one set (MappingReferences'
+            // RelationalWalk, one instance a set) keeps the properties a routed join reaches, set once by its run()
+            // where it collects the routed joins (a gap of lite's there ends the walk) and read by its later passes
+            "MappingReferences.routedProps",
+            // 2026-12-16 (PR #323, the normalizer on demand): E.6's name universe, built at the first synthesized body
+            // it resolves (a view's, or a mapping's when the mapping expands), so a route that resolves none -- a
+            // type route over a model with no view -- never builds it; one instance a normalization
+            "SynthesizedNames.universe",
             // 2026-11-25 (B3 step 5, the one equality), renamed 2026-11-26 with the edition program's step 2b (until
             // then the boolean Typer.marking): whose code the typer is typing, as the door's comparison setting reads
             // it -- the query a door receives (SpecCompiler.typeQueryBodyMarked), a body the query reaches, or code the
@@ -486,6 +501,16 @@ class CodeShapeGuardrailTest {
             // IS the frame object, one per pipeline level, scoped to one render() as the renderer's cursor is: it
             // puts the comma before every stage but the first
             "MongoDbPipeline.written",
+            // 2026-12-18 (the Deephaven landing's phase 2, its first unit,
+            // docs/designs/2026-12-18-deephaven-landing-phase-2.md; on claude/deephaven-3-browser since 2026-10-23,
+            // docs/DEEPHAVEN_PLAN_2026_10_22.md L2): the Deephaven batch writer's operation counter -- DeephavenBatch
+            // IS the frame object, one per batch, scoped to one render() as the renderer's cursor is: each operation's
+            // place in the batch, which the operations after it read it by
+            "DeephavenBatch.ops",
+            // 2026-12-18 (the same unit; on the branch since 2026-10-24, docs/DEEPHAVEN_TRADER_DEMOS_2026_10_24.md
+            // K6): its window helper columns' counter -- the same frame, the same lifecycle: the helper columns a
+            // batch's windows read and make are numbered across the one batch, so no two share a name
+            "DeephavenBatch.windowColumns",
             // normalizer emission frame: Pipeline IS the frame object; expr
             // is the accumulating pipeline AST
             "Pipeline.expr",

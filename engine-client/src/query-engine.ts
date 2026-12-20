@@ -15,6 +15,19 @@ export interface RawColumn {
   readonly values: readonly Scalar[];
 }
 
+/** Rows `offset` to `offset + count` of a result, in its order: the part of it a grid shows (a viewport). */
+export interface ResultWindow {
+  readonly offset: number;
+  readonly count: number;
+}
+
+/** A window of a result: its rows, where the first of them is in the result, and how many rows the result has. */
+export interface WindowedResult {
+  readonly rows: ResultTable;
+  readonly offset: number;
+  readonly total: number;
+}
+
 /** What raw SQL returns: DDL, a DESCRIBE, a count -- SQL no planner wrote. */
 export interface RawTable {
   readonly columns: readonly RawColumn[];
@@ -45,6 +58,12 @@ export interface QueryEngine {
   execute(plan: Plan, epoch: number, signal?: AbortSignal): Promise<ResultTable>;
   // (a plan's `params` -- the values its statement binds, M3 -- are bound by `execute` and `stream`, or refused by name by
   // an engine that binds none: never dropped)
+  /**
+   * A WINDOW of a planned query's result, and the result's size: what a grid of more rows than a page holds asks for
+   * (docs/DEEPHAVEN_PLAN_2026_10_22.md V1). An engine that keeps a result where it ran and follows part of it (a
+   * Deephaven server's viewport) has it; one without it is asked for the whole result (`execute`).
+   */
+  executeWindow?(plan: Plan, epoch: number, window: ResultWindow, signal?: AbortSignal): Promise<WindowedResult>;
   /**
    * Run a PLANNED query and hand its rows over a chunk at a time, as the engine produces
    * them, each typed by the plan like `execute`'s; none is kept, so a whole table can pass
@@ -103,6 +122,17 @@ export function typedByPlan(raw: RawTable, plan: Plan): ResultTable {
       return { name: c.name, type, values: c.values };
     }),
   };
+}
+
+/**
+ * `plan`'s statement as an engine that sends text sends it. A plan that carries a request is REFUSED by name: its
+ * statement is sent as that request, by a session of the database that reads it (relation-type.ts `Plan.request`:
+ * Deephaven's, deephaven.ts), and its text is the readable form, no SQL -- never sent in the request's place
+ * (docs/designs/2026-12-17-deephaven-statement-request.md; 2026-12-18, the landing's browser unit).
+ */
+export function sentAsText(plan: Plan): PlannedSql {
+  if (plan.request !== undefined) throw new QueryError('a statement sent as its request is not sent as text', plan.sql);
+  return plan.sql;
 }
 
 /** Thrown for a query the engine rejected, carrying the SQL for triage. */

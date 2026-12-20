@@ -1302,9 +1302,10 @@ public class Postgres extends AnsiSqlRenderer {
                 .append(" SELECT __acc FROM __f ORDER BY __i DESC LIMIT 1)");
     }
 
-    /** DuckDB's list_reduce(xs, (acc, x) -> body): the first element starts the accumulator, the lambda walks the rest
-     *  -- a correlated recursive walk, as a fold's, typed as the reduction (a scalar, or a list of scalars, a native
-     *  array; each element read as the list holds it, a list from its jsonb). The empty list is the lowering's. */
+    /** DuckDB's list_reduce(xs, lambda acc, x: body): the first element starts the accumulator, the lambda walks the
+     *  rest -- a correlated recursive walk, as a fold's, typed as the reduction (a scalar, or a list of scalars, a
+     *  native array; each element read as the list holds it, a list from its jsonb). The empty list is the
+     *  lowering's. */
     private SqlWriter listReduce(SqlWriter writer, SqlExpr.Call c) {
         SqlExpr xs = c.args().get(0);
         SqlType element = elementOf(xs, c.fn());
@@ -2432,6 +2433,8 @@ public class Postgres extends AnsiSqlRenderer {
             case ARG_MAX -> argExtreme(writer, " DESC", r);
             case ARG_MIN -> argExtreme(writer, " ASC", r);
             case WAVG, HASH_LIST, IS_DISTINCT_MARK, UNIQUE_VALUE_ONLY -> throw loweringMarker(r);
+            // lite's ema, an ordered window's: no spelling here yet
+            case EMA -> throw unspelled(r);
             // a window function is a ranking or value function, never an aggregate (windowCall writes it)
             case ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK, CUME_DIST, NTILE, LAG, LEAD, FIRST_VALUE, LAST_VALUE,
                  NTH_VALUE -> throw windowFunction(r);

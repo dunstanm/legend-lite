@@ -3,47 +3,35 @@
 
 == coverage
 reference functions	12380
-our functions	16202
-our bodies typed	17320
-our bodies FAILED	962
-our sources DROPPED	22
-functions in both	11895
-reference only	485
-ours only	4307
-reference typed, we FAILED	799
+our functions	16425
+our bodies typed	17543
+our bodies FAILED	967
+our sources DROPPED	10
+functions in both	11937
+reference only	443
+ours only	4488
+reference typed, we FAILED	783
 
 == buckets
-AGREE	79621
+AGREE	80091
 OVERLOAD	70
 PACKAGE	18
 DRIFT	0
-ABSENT	80220
+ABSENT	80922
 PROPERTY_AS_CALL	0
-EXTRA	18350
+EXTRA	18507
 
 == dropped sources
 /core/pure/corefunctions/unit.pure
 /core/pure/graphFetch/tests/sourceTreeCalc/testSourceTreeCalc.pure
-/core/pure/graphFetch/tests/testCrossStoreGraphFetch.pure
 /core/pure/graphFetch/tests/testUnion.pure
-/core/store/m2m/tests/createInstances.pure
 /core/store/m2m/tests/legend/graphWithSubTypes/testMultipleSubTypeWithAbstractClass.pure
 /core/store/m2m/tests/legend/merge.pure
 /core/store/m2m/tests/legend/propertyUnion.pure
-/core/store/m2m/tests/legend/testExplosion.pure
 /core/store/m2m/tests/legend/testUnitMeasure.pure
 /core/store/m2m/tests/legend/unitMeasure.pure
-/core/store/m2m/tests/mft/filter.pure
-/core/store/m2m/tests/mft/merge.pure
-/core/store/m2m/tests/mft/rowExposion.pure
-/core/store/m2m/tests/mft/simple.pure
-/core/store/m2m/tests/mft/union.pure
 /core/store/m2m/tests/simple.pure
 /core_external_format_json/executionPlan/tests/dataTypes.pure
-/core_external_format_json/executionPlan/tests/simple.pure
-/core_relational/relational/graphFetch/tests/testCrossStoreGraphFetch.pure
-/core_relational/relational/tests/mapping/modelJoin/modelJoinAdvancedSetup.pure
-/core_relational/relational/tests/mft/modelChain/modelChainTest.pure
 
 == failed bodies
 meta::alloy::metadataServer::alloyToJSON_Any_1__String_1_
@@ -69,6 +57,27 @@ meta::external::format::json::executionPlan::test::customSchema::testSpecialChar
 meta::external::format::json::executionPlan::test::customSchema::testSpecialCharacterHandling__Boolean_1_
 meta::external::format::json::executionPlan::test::inheritance::testInheritanceAtPropertyLevel__Boolean_1_
 meta::external::format::json::executionPlan::test::inheritance::testInheritanceAtRootLevel__Boolean_1_
+meta::external::format::json::executionPlan::test::simple::testBindingAndM2MChainedWithQualifiedProperty__Boolean_1_
+meta::external::format::json::executionPlan::test::simple::testBindingAndM2MChainedWithUnion__Boolean_1_
+meta::external::format::json::executionPlan::test::simple::testBindingAndM2MChainedWithXStore__Boolean_1_
+meta::external::format::json::executionPlan::test::simple::testM2MChainingWithJsonAndCompleteCheckedTree__Boolean_1_
+meta::external::format::json::executionPlan::test::simple::testM2MChainingWithJsonAndFunctionalInput__Boolean_1_
+meta::external::format::json::executionPlan::test::simple::testM2MChainingWithJsonAndOnlyDefectsCheckedTree__Boolean_1_
+meta::external::format::json::executionPlan::test::simple::testM2MChainingWithJson__Boolean_1_
+meta::external::format::json::executionPlan::test::simple::testMultiLevelM2MChainingWithJsonAndChecked__Boolean_1_
+meta::external::format::json::executionPlan::test::simple::testMultiLevelM2MChainingWithJson__Boolean_1_
+meta::external::format::json::executionPlan::test::simple::testSimpleJsonQueryWithChecked__Boolean_1_
+meta::external::format::json::executionPlan::test::simple::testSimpleJsonQueryWithCustomCheckedTree__Boolean_1_
+meta::external::format::json::executionPlan::test::simple::testSimpleJsonQueryWithExtendedPrimitives__Boolean_1_
+meta::external::format::json::executionPlan::test::simple::testSimpleJsonQueryWithFunctionalInput__Boolean_1_
+meta::external::format::json::executionPlan::test::simple::testSimpleJsonQueryWithIncompleteData__Boolean_1_
+meta::external::format::json::executionPlan::test::simple::testSimpleJsonQueryWithNestedTree__Boolean_1_
+meta::external::format::json::executionPlan::test::simple::testSimpleJsonQueryWithOptionalInput__Boolean_1_
+meta::external::format::json::executionPlan::test::simple::testSimpleJsonQueryWithPartialTreeAndChecked__Boolean_1_
+meta::external::format::json::executionPlan::test::simple::testSimpleJsonQueryWithPartialTreeInExternalize__Boolean_1_
+meta::external::format::json::executionPlan::test::simple::testSimpleJsonQueryWithPartialTree__Boolean_1_
+meta::external::format::json::executionPlan::test::simple::testSimpleJsonQueryWithStaticInput__Boolean_1_
+meta::external::format::json::executionPlan::test::simple::testSimpleJsonQuery__Boolean_1_
 meta::external::format::json::executionPlan::test::withContentType::testM2MChainingWithJson__Boolean_1_
 meta::external::format::json::executionPlan::test::withContentType::testSimpleJsonQueryRemoveEmptyValues__Boolean_1_
 meta::external::format::json::executionPlan::test::withContentType::testSimpleJsonQueryRemoveNullValues__Boolean_1_
@@ -571,6 +580,13 @@ meta::pure::mapping::modelToModel::test::directConditionalCurrents::testNestedDi
 meta::pure::mapping::modelToModel::test::directConditionalCurrents::testNilBranchDoesNotBecomeRootTerminal__Boolean_1_
 meta::pure::mapping::modelToModel::test::directConditionalCurrents::testOnlyFinalFunctionExpressionCanProvideTerminals__Boolean_1_
 meta::pure::mapping::modelToModel::test::directConditionalCurrents::testOrdinaryNavigationIsUnchanged__Boolean_1_
+meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping__MFTMappingTest_1_
+meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping__MFTMappingTest_1_
+meta::pure::mapping::modelToModel::test::mft::mapping::merge::testMergeMapping__MFTMappingTest_1_
+meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping__MFTMappingTest_1_
+meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping__MFTMappingTest_1_
+meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping__MFTMappingTest_1_
+meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping__MFTMappingTest_1_
 meta::pure::mapping::modelToModel::test::primitives::primitiveModelMapping$class$meta::pure::mapping::modelToModel::test::shared::dest::Address__Address_MANY_
 meta::pure::mapping::modelToModel::test::xmlStore::simple::xmlIgnoresUnwantedValues__Boolean_1_
 meta::pure::mapping::modelToModel::test::xmlStore::simple::xmlSerializeOfMultipleObjectsChecked__Boolean_1_
@@ -723,7 +739,6 @@ meta::relational::functions::pureToSqlQuery::getContextBasedSupportedFunctions__
 meta::relational::functions::pureToSqlQuery::getSupportedFunctions__Map_1_
 meta::relational::functions::pureToSqlQuery::getVariantEmptyFunctionExpression_FunctionExpression_1__SimpleFunctionExpression_1_
 meta::relational::functions::pureToSqlQuery::mergeOldAliasToNewAlias_Boolean_1__OldAliasToNewAlias_MANY__OldAliasToNewAlias_MANY__OldAliasToNewAlias_MANY_
-meta::relational::functions::pureToSqlQuery::mergeSQLQueryData_SelectSQLQuery_MANY__String_1__State_1__DebugContext_1__Extension_MANY__SelectSQLQuery_1_
 meta::relational::functions::pureToSqlQuery::merge_MergeResultContainer_1__RelationalTreeNode_1__String_1__State_1__DebugContext_1__Extension_MANY__MergeResultContainer_1_
 meta::relational::functions::pureToSqlQuery::nestFilters_SelectSQLQuery_1__RelationalOperationElement_$0_1$__RelationalOperationElement_$0_1$__SelectSQLQuery_1_
 meta::relational::functions::pureToSqlQuery::processAt_FunctionExpression_1__PropertyMapping_MANY__SelectWithCursor_1__Map_1__State_1__JoinType_1__String_1__List_1__DebugContext_1__Extension_MANY__RelationalOperationElement_1_
@@ -851,29 +866,7 @@ meta::relational::tests::mapping::inheritance::relational::testFilteringOnColumn
 meta::relational::tests::mapping::inheritance::relational::testFilteringOnColumnsNotInProject__Boolean_1_
 meta::relational::tests::mapping::inheritance::relational::testProjectQualifiedPropertyFromUnmappedSuperClass__Boolean_1_
 meta::relational::tests::mapping::join::testChainedInnerJoinsWithQualifierInGroupBy__Boolean_1_
-meta::relational::tests::mapping::modelJoin::advanced::testChainedTwoHops__Boolean_1_
-meta::relational::tests::mapping::modelJoin::advanced::testColumnCollisionInSubselect__Boolean_1_
-meta::relational::tests::mapping::modelJoin::advanced::testComplexRelationFunction__Boolean_1_
-meta::relational::tests::mapping::modelJoin::advanced::testDirectPropertyAccess__Boolean_1_
-meta::relational::tests::mapping::modelJoin::advanced::testDistinctOnTarget__Boolean_1_
-meta::relational::tests::mapping::modelJoin::advanced::testDoubleNestedBothSides__Boolean_1_
-meta::relational::tests::mapping::modelJoin::advanced::testFilterOnTargetNestedCondition__Boolean_1_
-meta::relational::tests::mapping::modelJoin::advanced::testFilterOnTargetReverse__Boolean_1_
-meta::relational::tests::mapping::modelJoin::advanced::testFilterOnTarget__Boolean_1_
-meta::relational::tests::mapping::modelJoin::advanced::testFilterWithInnerJoinOnTarget__Boolean_1_
-meta::relational::tests::mapping::modelJoin::advanced::testInCondition__Boolean_1_
-meta::relational::tests::mapping::modelJoin::advanced::testMixedMappingEmployeeToFirm__Boolean_1_
-meta::relational::tests::mapping::modelJoin::advanced::testMixedMappingFirmToEmployee__Boolean_1_
-meta::relational::tests::mapping::modelJoin::advanced::testNestedInFilter__Boolean_1_
-meta::relational::tests::mapping::modelJoin::advanced::testNestedModelJoinCompoundInnerCondition__Boolean_1_
-meta::relational::tests::mapping::modelJoin::advanced::testNestedPropertyChain__Boolean_1_
-meta::relational::tests::mapping::modelJoin::advanced::testQualifiedPropertyInQuery__Boolean_1_
-meta::relational::tests::mapping::modelJoin::advanced::testRelationalDoubleNestedBothSides__Boolean_1_
-meta::relational::tests::mapping::modelJoin::advanced::testRelationalNestedInFilter__Boolean_1_
-meta::relational::tests::mapping::modelJoin::advanced::testRelationalNestedPropertyChain__Boolean_1_
-meta::relational::tests::mapping::modelJoin::advanced::testRelationalSubFilter__Boolean_1_
-meta::relational::tests::mapping::modelJoin::advanced::testSubAggregationRelational__Boolean_1_
-meta::relational::tests::mapping::modelJoin::advanced::testSubFilter__Boolean_1_
+meta::relational::tests::mapping::modelChain::model::mapping::mft::modelChainTestMapping$class$meta::pure::mapping::modelToModel::test::mft::S_Person__S_Person_MANY_
 meta::relational::tests::mapping::union::relation::advanced::testUnionOfSubAggregations_FilterFromFirm_Tds__Boolean_1_
 meta::relational::tests::mapping::union::relation::advanced::testUnionOfSubAggregations_FilterToFirm_Tds__Boolean_1_
 meta::relational::tests::mapping::union::relation::advanced::testUnionRelationAndRelational_FilterFromFirm_Tds__Boolean_1_
@@ -893,6 +886,7 @@ meta::relational::tests::mft::mapping::filter::testfilterMapping__MFTMappingTest
 meta::relational::tests::mft::mapping::filter::testfilterUnionMapping__MFTMappingTest_1_
 meta::relational::tests::mft::mapping::groupBy::testGroupByMapping__MFTMappingTest_1_
 meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping__MFTMappingTest_1_
+meta::relational::tests::mft::mapping::modelChain::testmodelChainMapping__MFTMappingTest_1_
 meta::relational::tests::mft::mapping::simple::testSimpleMapping__MFTMappingTest_1_
 meta::relational::tests::mft::mapping::union::testunionMapping__MFTMappingTest_1_
 meta::relational::tests::milestoning::bitemporal::testGroupByAndMilestoning__Boolean_1_
@@ -929,7 +923,6 @@ meta::relational::tests::query::routing::getColumns__ColumnSpecification_MANY_
 meta::relational::tests::query::routing::getJoin_TabularDataSet_1__TabularDataSet_1__TabularDataSet_1_
 meta::relational::tests::query::simple::getPersonNames_String_MANY__TabularDataSet_1_
 meta::relational::tests::query::simple::getTrades_String_MANY__TabularDataSet_1_
-meta::relational::tests::simpleRelationalMapping$class$meta::relational::tests::model::simple::Interaction_ExtendedPrimitives__Interaction_ExtendedPrimitives_MANY_
 meta::relational::tests::tds::groupBy::simpleGroupByAggFuncAsLambda__Boolean_1_
 meta::relational::tests::tds::groupBy::simpleGroupByAggFuncAsVariable__Boolean_1_
 meta::relational::tests::tds::groupBy::simpleGroupByAggFuncNotStopFunc__Boolean_1_
@@ -1027,7 +1020,7 @@ ABSENT	and			18
 ABSENT	asOfJoin			8
 ABSENT	asString			25
 ABSENT	asc			71
-ABSENT	ascending			986
+ABSENT	ascending			1020
 ABSENT	assert			106
 ABSENT	assertEmpty			2
 ABSENT	assertEquals			30
@@ -1042,20 +1035,20 @@ ABSENT	buildClass			1
 ABSENT	buildUniqueName			2
 ABSENT	builderGeneration			1
 ABSENT	byPassRouterInfo			1
-ABSENT	cast			5187
+ABSENT	cast			5197
 ABSENT	class			1
 ABSENT	classMappingById			1
 ABSENT	col			661
-ABSENT	colSpec			1695
-ABSENT	colSpecArray			196
+ABSENT	colSpec			1730
+ABSENT	colSpecArray			198
 ABSENT	columnValueDifference			8
 ABSENT	columnValues			14
 ABSENT	columns			6
 ABSENT	compare			2
-ABSENT	concatenate			2170
+ABSENT	concatenate			2171
 ABSENT	connectionByElement			27
 ABSENT	contains			8
-ABSENT	copy			1708
+ABSENT	copy			1716
 ABSENT	count			1
 ABSENT	createDbConfig			6
 ABSENT	createSchemaState			2
@@ -1071,7 +1064,7 @@ ABSENT	debug			16
 ABSENT	defaultIfEmpty			1
 ABSENT	defaultScanConfig			1
 ABSENT	desc			50
-ABSENT	descending			269
+ABSENT	descending			270
 ABSENT	distinct			157
 ABSENT	drop			33
 ABSENT	dropAndCreateSchemaInDb			1
@@ -1102,30 +1095,30 @@ ABSENT	extendColumns			1
 ABSENT	extendWithDigestOnColumns			2
 ABSENT	extendWithIsAdult			1
 ABSENT	extractDBs			1
-ABSENT	extractEnumValue			2083
+ABSENT	extractEnumValue			2086
 ABSENT	extractTableAliasColumns			1
 ABSENT	fail			10
 ABSENT	fetchDbColumnsMetaData			6
 ABSENT	fetchDbPrimaryKeysMetaData			6
 ABSENT	fetchDbSchemasMetaData			4
 ABSENT	fetchDbTablesMetaData			7
-ABSENT	filter			2929
+ABSENT	filter			2937
 ABSENT	findFunctionSequenceMultiplicity			1
 ABSENT	firmProjected			12
 ABSENT	firmProjected1			1
 ABSENT	flatten			13
-ABSENT	fold			302
+ABSENT	fold			303
 ABSENT	format			5
-ABSENT	from			58
+ABSENT	from			59
 ABSENT	func			16
-ABSENT	funcColSpec			318
+ABSENT	funcColSpec			341
 ABSENT	funcColSpec2			96
 ABSENT	functionReturnMultiplicity			2
 ABSENT	generateProjectPath			1
 ABSENT	generateTestData			35
 ABSENT	genericType			2
 ABSENT	genericTypeClass			2
-ABSENT	getAll			3017
+ABSENT	getAll			3068
 ABSENT	getAllForEachDate			11
 ABSENT	getAllTypeGeneralisations			2
 ABSENT	getAllVersions			18
@@ -1146,8 +1139,8 @@ ABSENT	getTabularDataSetFromProtocol			1
 ABSENT	getTestFunctions			2
 ABSENT	getUpperBound			2
 ABSENT	getXStoreRuntime			3
-ABSENT	graphFetch			249
-ABSENT	graphFetchChecked			68
+ABSENT	graphFetch			270
+ABSENT	graphFetchChecked			70
 ABSENT	greaterThan			3
 ABSENT	greaterThanEqual			5
 ABSENT	groupBy			395
@@ -1156,7 +1149,7 @@ ABSENT	hasToOneUpperBound			1
 ABSENT	hasUpperBound			2
 ABSENT	head			6
 ABSENT	id			2
-ABSENT	if			4032
+ABSENT	if			4040
 ABSENT	in			4
 ABSENT	indent			6
 ABSENT	indexOf			3
@@ -1168,7 +1161,7 @@ ABSENT	isEmpty			12
 ABSENT	isNotEmpty			12
 ABSENT	isOnDay			2
 ABSENT	isOptionSet			17
-ABSENT	join			144
+ABSENT	join			145
 ABSENT	joinStrings			35
 ABSENT	keys			1
 ABSENT	last			1
@@ -1178,7 +1171,7 @@ ABSENT	length			4
 ABSENT	lenientPathToElement			1
 ABSENT	lessThan			4
 ABSENT	lessThanEqual			4
-ABSENT	letFunction			20280
+ABSENT	letFunction			20554
 ABSENT	limit			37
 ABSENT	list			264
 ABSENT	literal			1
@@ -1188,7 +1181,7 @@ ABSENT	log			1
 ABSENT	log10			1
 ABSENT	mainTable			2
 ABSENT	makeString			20
-ABSENT	map			10330
+ABSENT	map			10351
 ABSENT	match			1631
 ABSENT	maxBy			2
 ABSENT	meta::alloy::service::execution::schemaAndTableSetup			2
@@ -1254,12 +1247,12 @@ ABSENT	mod			2
 ABSENT	month			1
 ABSENT	monthNumber			3
 ABSENT	mutateAdd			5
-ABSENT	new			7771
+ABSENT	new			7796
 ABSENT	newLambdaFunction			1
 ABSENT	newMap			2
 ABSENT	newTDSRelationAccessor			1
 ABSENT	noDebug			10
-ABSENT	not			46
+ABSENT	not			47
 ABSENT	now			1
 ABSENT	olapGroupBy			8
 ABSENT	openVariableValues			1
@@ -1277,16 +1270,16 @@ ABSENT	pathToElement			31
 ABSENT	personProjected			1
 ABSENT	pivot			21
 ABSENT	planNodeToString			1
-ABSENT	plus			1549
+ABSENT	plus			1648
 ABSENT	preval			2
-ABSENT	print			129
+ABSENT	print			130
 ABSENT	printDebug			10
-ABSENT	printDebugQuery			2
+ABSENT	printDebugQuery			4
 ABSENT	printDebugWithDepth			2
 ABSENT	printProperty			2
 ABSENT	printRelationalTreeNode			2
 ABSENT	println			65
-ABSENT	project			1836
+ABSENT	project			1859
 ABSENT	projectWithColumnSubset			5
 ABSENT	putAll			1
 ABSENT	quarter			1
@@ -1311,12 +1304,12 @@ ABSENT	runtime			6
 ABSENT	runtimeM2M2R			2
 ABSENT	scanColumns			1
 ABSENT	scanProperties			1
-ABSENT	select			211
-ABSENT	serialize			298
+ABSENT	select			213
+ABSENT	serialize			321
 ABSENT	simpleToString			2
 ABSENT	size			33
 ABSENT	slice			77
-ABSENT	sort			777
+ABSENT	sort			798
 ABSENT	sortBy			76
 ABSENT	sortByReversed			3
 ABSENT	sourceInformation			2
@@ -2711,19 +2704,19 @@ EXTRA	meta::pure::extension::defaultExtensions			2
 EXTRA	meta::pure::extension::storeContractFromStore			3
 EXTRA	meta::pure::functions::asserts::assert			4
 EXTRA	meta::pure::functions::asserts::fail			142
-EXTRA	meta::pure::functions::boolean::and			192
+EXTRA	meta::pure::functions::boolean::and			194
 EXTRA	meta::pure::functions::boolean::eq			2
 EXTRA	meta::pure::functions::boolean::equal			495
 EXTRA	meta::pure::functions::boolean::greaterThan			6
 EXTRA	meta::pure::functions::boolean::greaterThanEqual			8
 EXTRA	meta::pure::functions::boolean::is			2
 EXTRA	meta::pure::functions::boolean::isTrue			15
-EXTRA	meta::pure::functions::boolean::not			124
-EXTRA	meta::pure::functions::boolean::or			106
+EXTRA	meta::pure::functions::boolean::not			126
+EXTRA	meta::pure::functions::boolean::or			107
 EXTRA	meta::pure::functions::collection::add			32
 EXTRA	meta::pure::functions::collection::and			5
-EXTRA	meta::pure::functions::collection::at			435
-EXTRA	meta::pure::functions::collection::contains			17
+EXTRA	meta::pure::functions::collection::at			439
+EXTRA	meta::pure::functions::collection::contains			18
 EXTRA	meta::pure::functions::collection::count			2
 EXTRA	meta::pure::functions::collection::defaultIfEmpty			3
 EXTRA	meta::pure::functions::collection::exists			5
@@ -2735,21 +2728,21 @@ EXTRA	meta::pure::functions::collection::in			15
 EXTRA	meta::pure::functions::collection::indexOf			54
 EXTRA	meta::pure::functions::collection::init			3
 EXTRA	meta::pure::functions::collection::intersection			1
-EXTRA	meta::pure::functions::collection::isEmpty			830
+EXTRA	meta::pure::functions::collection::isEmpty			834
 EXTRA	meta::pure::functions::collection::isNotEmpty			196
 EXTRA	meta::pure::functions::collection::keyValues			22
 EXTRA	meta::pure::functions::collection::last			75
-EXTRA	meta::pure::functions::collection::list			23
-EXTRA	meta::pure::functions::collection::newMap			113
+EXTRA	meta::pure::functions::collection::list			28
+EXTRA	meta::pure::functions::collection::newMap			118
 EXTRA	meta::pure::functions::collection::newMultiValueMap			1
 EXTRA	meta::pure::functions::collection::or			3
-EXTRA	meta::pure::functions::collection::pair			313
+EXTRA	meta::pure::functions::collection::pair			320
 EXTRA	meta::pure::functions::collection::put			7
 EXTRA	meta::pure::functions::collection::putAll			8
 EXTRA	meta::pure::functions::collection::range			26
 EXTRA	meta::pure::functions::collection::removeAll			1
 EXTRA	meta::pure::functions::collection::removeDuplicates			175
-EXTRA	meta::pure::functions::collection::removeDuplicatesBy			9
+EXTRA	meta::pure::functions::collection::removeDuplicatesBy			13
 EXTRA	meta::pure::functions::collection::replaceTreeNode			4
 EXTRA	meta::pure::functions::collection::reverse			2
 EXTRA	meta::pure::functions::collection::size			47
@@ -2814,18 +2807,19 @@ EXTRA	meta::pure::functions::meta::sourceInformation			3
 EXTRA	meta::pure::functions::meta::stereotype			3
 EXTRA	meta::pure::functions::meta::stringToDataType			15
 EXTRA	meta::pure::functions::meta::type			24
-EXTRA	meta::pure::functions::multiplicity::toOne			3427
+EXTRA	meta::pure::functions::multiplicity::toOne			3434
 EXTRA	meta::pure::functions::multiplicity::toOneMany			23
 EXTRA	meta::pure::functions::relation::toString			1
 EXTRA	meta::pure::functions::string::endsWith			2
 EXTRA	meta::pure::functions::string::format			7
+EXTRA	meta::pure::functions::string::generation::generateGuid			2
 EXTRA	meta::pure::functions::string::joinStrings			25
 EXTRA	meta::pure::functions::string::lastIndexOf			1
 EXTRA	meta::pure::functions::string::length			12
 EXTRA	meta::pure::functions::string::makeString			55
 EXTRA	meta::pure::functions::string::parseDate			60
 EXTRA	meta::pure::functions::string::parseInteger			1
-EXTRA	meta::pure::functions::string::plus			1726
+EXTRA	meta::pure::functions::string::plus			1829
 EXTRA	meta::pure::functions::string::regexpReplace			2
 EXTRA	meta::pure::functions::string::replace			9
 EXTRA	meta::pure::functions::string::startsWith			24
@@ -2862,6 +2856,8 @@ EXTRA	meta::pure::graphFetch::routing::routePropertyGraphFetchTree			5
 EXTRA	meta::pure::graphFetch::routing::routeRootGraphFetchTree			1
 EXTRA	meta::pure::graphFetch::splitPropertyTrees			1
 EXTRA	meta::pure::graphFetch::switchToMilestoneProperties			2
+EXTRA	meta::pure::graphFetch::tests::XStore::inMemory::jsonConnectionProduct			1
+EXTRA	meta::pure::graphFetch::tests::XStore::inMemory::jsonConnectionTrade			1
 EXTRA	meta::pure::graphFetch::tests::milestoning::getAlloyTestH2Connection			1
 EXTRA	meta::pure::graphFetch::typeFromGraphFetchTree			4
 EXTRA	meta::pure::lineage::analytics::inlineQualifiedProperties			3
@@ -3013,7 +3009,7 @@ EXTRA	meta::relational::functions::pureToSqlQuery::buildRfpmDummyRootSet			1
 EXTRA	meta::relational::functions::pureToSqlQuery::buildSimpleSQL			1
 EXTRA	meta::relational::functions::pureToSqlQuery::buildTree			1
 EXTRA	meta::relational::functions::pureToSqlQuery::buildUnionJoinName			1
-EXTRA	meta::relational::functions::pureToSqlQuery::buildUniqueName			11
+EXTRA	meta::relational::functions::pureToSqlQuery::buildUniqueName			13
 EXTRA	meta::relational::functions::pureToSqlQuery::calendarAggregations::andColumns			6
 EXTRA	meta::relational::functions::pureToSqlQuery::calendarAggregations::synthetiseAnnualizedCaseCondition			1
 EXTRA	meta::relational::functions::pureToSqlQuery::calendarAggregations::synthetiseCWCaseCondition			1
@@ -3060,11 +3056,11 @@ EXTRA	meta::relational::functions::pureToSqlQuery::findBestNodeToIsolate			1
 EXTRA	meta::relational::functions::pureToSqlQuery::findMainRelation			1
 EXTRA	meta::relational::functions::pureToSqlQuery::findMainTable			3
 EXTRA	meta::relational::functions::pureToSqlQuery::findNode			22
-EXTRA	meta::relational::functions::pureToSqlQuery::findOneNode			56
+EXTRA	meta::relational::functions::pureToSqlQuery::findOneNode			58
 EXTRA	meta::relational::functions::pureToSqlQuery::flatten			15
 EXTRA	meta::relational::functions::pureToSqlQuery::freshAliasName			1
 EXTRA	meta::relational::functions::pureToSqlQuery::genericTypeToDataType			11
-EXTRA	meta::relational::functions::pureToSqlQuery::getAllNodes			4
+EXTRA	meta::relational::functions::pureToSqlQuery::getAllNodes			5
 EXTRA	meta::relational::functions::pureToSqlQuery::getClassMapping			2
 EXTRA	meta::relational::functions::pureToSqlQuery::getContextBasedSupportedFunctions			3
 EXTRA	meta::relational::functions::pureToSqlQuery::getDistinct			31
@@ -3102,7 +3098,7 @@ EXTRA	meta::relational::functions::pureToSqlQuery::removeLeafNodes			1
 EXTRA	meta::relational::functions::pureToSqlQuery::removeUnionColumnsAndJoins			1
 EXTRA	meta::relational::functions::pureToSqlQuery::replaceDynaFunctionWithTableAliasColumn			2
 EXTRA	meta::relational::functions::pureToSqlQuery::replaceVariableByValues			1
-EXTRA	meta::relational::functions::pureToSqlQuery::reprocessAliases			41
+EXTRA	meta::relational::functions::pureToSqlQuery::reprocessAliases			44
 EXTRA	meta::relational::functions::pureToSqlQuery::reprocessJoin			6
 EXTRA	meta::relational::functions::pureToSqlQuery::reprocessJoinTreeNode			1
 EXTRA	meta::relational::functions::pureToSqlQuery::reprocessTableAliasColumns			25

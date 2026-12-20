@@ -211,8 +211,9 @@ public class DuckDb extends AnsiSqlRenderer {
             case VARIANCE -> aggregate(writer, "VARIANCE", r);
             case STDDEV -> aggregate(writer, "STDDEV", r);
             case WAVG, HASH_LIST, IS_DISTINCT_MARK, UNIQUE_VALUE_ONLY -> throw loweringMarker(r);
-            // a window function is a ranking or value function, never an aggregate (windowCall writes it)
-            case ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK, CUME_DIST, NTILE, LAG, LEAD, FIRST_VALUE, LAST_VALUE,
+            // a window function is a ranking or value function, never an aggregate (windowCall writes it), and so is
+            // an exponential moving average (an ordered window's: the lowering refuses one anywhere else)
+            case EMA, ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK, CUME_DIST, NTILE, LAG, LEAD, FIRST_VALUE, LAST_VALUE,
                  NTH_VALUE -> throw windowFunction(r);
         };
     }
@@ -962,6 +963,41 @@ public class DuckDb extends AnsiSqlRenderer {
 
     // ---- list idioms: DuckDB is the lambda backend ----
 
+    /** An ordered window's exponential moving average (lite's {@code ema(values, alpha)}): DuckDB has none, so the
+     *  frame's values as a list, folded in its order -- {@code list_reduce} starts at the first, then
+     *  {@code alpha * v + (1 - alpha) * acc}, a null skipped (the fold so far kept), a NaN carried as arithmetic
+     *  carries it; a frame of no rows, or of nulls only, is null. The values as doubles: a fold's accumulator is
+     *  its list's element type (measured 1.4.4, and 1.5.6, the pin, 2026-12-18: a fold of [1, 2] by halves answers the
+     *  INTEGER 2). The frame is the query's own, whole: every row folds every value its frame holds. Every other window
+     *  call as the base writes it.
+     *
+     *  <p>Its cost is the frame's: a running frame (from the partition's start) folds each row's whole history, so a
+     *  partition of n rows costs about n^2 / 2 steps and as many values held -- measured 2026-12-11, DuckDB 1.5.6 (the
+     *  pin): 25,000 prints over 100 names (the largest 3,944) 0.21 s; one name's 4,000 prints 0.25 s, 10,000 1.1 s,
+     *  20,000 5.1 s, 40,000 DuckDB's own "Out of Memory Error" under a 3 GB limit. A bounded frame
+     *  ({@code rows(-421, 0)}: the last 422 values) costs its length a row (one name's 100,000 prints 0.72 s), and
+     *  means what it says (register: ema-moving-average). */
+    @Override
+    protected SqlWriter windowCall(SqlWriter writer, SqlExpr.WindowCall w) {
+        if (!(w.fn() instanceof com.legend.sql.SqlAgg.Reducer r) || r.fn() != com.legend.sql.SqlAgg.Fn.EMA) {
+            return super.windowCall(writer, w);
+        }
+        SqlExpr alpha = r.args().get(1);
+        com.legend.sql.SqlAgg.Reducer list = new com.legend.sql.SqlAgg.Reducer(com.legend.sql.SqlAgg.Fn.LIST,
+                List.of(new SqlExpr.Cast(r.args().get(0), com.legend.sql.SqlType.Scalar.DOUBLE, SqlExpr.Reason.OPERATOR)),
+                false, List.of());
+        SqlExpr values = new SqlExpr.WindowCall(list, w.partitionBy(), w.orderBy(), w.frame());
+        SqlExpr acc = SqlExpr.Column.param("acc", values);
+        SqlExpr v = SqlExpr.Column.param("v", values);
+        SqlExpr step = new SqlExpr.Case(List.of(
+                new SqlExpr.Case.When(SqlExpr.Call.of(SqlFn.IS_NULL, v), acc),
+                new SqlExpr.Case.When(SqlExpr.Call.of(SqlFn.IS_NULL, acc), v)),
+                SqlExpr.Call.of(SqlFn.PLUS, SqlExpr.Call.of(SqlFn.TIMES, alpha, v),
+                        SqlExpr.Call.of(SqlFn.TIMES, SqlExpr.Call.of(SqlFn.MINUS, new SqlExpr.FloatLit(1.0), alpha), acc)),
+                SqlExpr.Reason.OPERATOR);
+        return writer.expr(SqlExpr.Call.of(SqlFn.LIST_REDUCE, values, new SqlExpr.Lambda(List.of("acc", "v"), step)), 0);
+    }
+
     /** {@inheritDoc} A sub-query inside a list's function is refused by name here: DuckDB runs none there ("Binder
      *  Error: subqueries in lambda expressions are not supported", 1.5.6; measured by the equality measure,
      *  2026-11-27: a comparison of two tables or two maps written inside a list's function failed so when the query
@@ -973,8 +1009,7 @@ public class DuckDb extends AnsiSqlRenderer {
                     + " two maps, a read of another query) stands inside a list's function, where DuckDB runs no"
                     + " sub-query: write it outside the function");
         }
-        return writer.append(l.params().size() == 1 ? l.params().get(0) : "(" + String.join(", ", l.params()) + ")")
-                .append(" -> ").expr(l.body(), 0);
+        return writer.append("lambda ").append(String.join(", ", l.params())).append(": ").expr(l.body(), 0);
     }
 
     private static boolean holdsASubquery(SqlExpr body) {
@@ -1191,7 +1226,7 @@ public class DuckDb extends AnsiSqlRenderer {
             case LIST_TAIL -> writer.expr(args.get(0), 8).append("[2:]");
             case LIST_INIT -> writer.expr(args.get(0), 8).append("[:-2]");
             case RANGE_FN -> writer.function("range", args);
-            case REPEAT_VALUE -> writer.append("list_transform(range(").expr(args.get(1), 0).append("), _i -> ")
+            case REPEAT_VALUE -> writer.append("list_transform(range(").expr(args.get(1), 0).append("), lambda _i: ")
                     .expr(args.get(0), 0).append(")");
             default -> throw new IllegalStateException("not a list call: " + fnName);
         };
@@ -1370,14 +1405,14 @@ public class DuckDb extends AnsiSqlRenderer {
      * docs/records/pct-duckdb-2026-12-05/LEAN-SQL-DUCKDB.md): the check reads its value five times, so writing a
      * nested {@code toMany(@Variant)} in each place made the TEXT five times larger per level (two levels: 2,210
      * characters). It is bound as the one element of a list and read by the lambda's name
-     * ({@code list_extract(list_transform([v], __vj -> ...), 1)}): a lambda reads no row, so the bound value may be a
-     * lateral's or a nested check's, and the answer, its type ({@code JSON[]}) and the raised text are the five-fold
-     * form's (probed on DuckDB 1.5.6 against it: arrays, nested arrays, JSON null, SQL NULL, an empty array, an object
-     * and a number raising, over a lateral's column). A nested check stands in the list, outside the lambda's body, so
-     * the one name never shadows itself. Every other value -- a column, a navigation, a cast, a stored read -- is
-     * written in each place, as before: DuckDB evaluates the repeated value once, so the five-fold form runs as fast
-     * as over a bare column, and the list and the lambda cost each row about 30-57% more (the independent audit of
-     * lean SQL on DuckDB, S1, and its re-audit, SF1, 2026-12-05: 2M rows on 1.5.6).
+     * ({@code list_extract(list_transform([v], lambda __vj: ...), 1)}): a lambda reads no row, so the bound value
+     * may be a lateral's or a nested check's, and the answer, its type ({@code JSON[]}) and the raised text are the
+     * five-fold form's (probed on DuckDB 1.5.6 against it: arrays, nested arrays, JSON null, SQL NULL, an empty array,
+     * an object and a number raising, over a lateral's column). A nested check stands in the list, outside the lambda's
+     * body, so the one name never shadows itself. Every other value -- a column, a navigation, a cast, a stored read --
+     * is written in each place, as before: DuckDB evaluates the repeated value once, so the five-fold form runs as
+     * fast as over a bare column, and the list and the lambda cost each row about 30-57% more (the independent audit
+     * of lean SQL on DuckDB, S1, and its re-audit, SF1, 2026-12-05: 2M rows on 1.5.6).
      */
     @Override
     protected SqlWriter variantElements(SqlWriter writer, List<SqlExpr> args) {
@@ -1409,7 +1444,7 @@ public class DuckDb extends AnsiSqlRenderer {
                     .append(" but got ''' || json_type(").piece(json).append(") || '''') END)");
         }
         return writer.append("list_extract(list_transform([").piece(json)
-                .append("], __vj -> CASE WHEN json_type(__vj) = 'ARRAY' THEN CAST(json_extract(__vj,")
+                .append("], lambda __vj: CASE WHEN json_type(__vj) = 'ARRAY' THEN CAST(json_extract(__vj,")
                 .append(" '$[*]') AS JSON[]) WHEN __vj IS NULL OR json_type(__vj) = 'NULL' THEN NULL ELSE")
                 .append(" error('Expect variant that contains an ''ARRAY'', but got ''' || json_type(__vj) || '''')")
                 .append(" END), 1)");
@@ -1561,7 +1596,7 @@ public class DuckDb extends AnsiSqlRenderer {
     }
 
     /** splitPart over the list encoding: list_extract(list_filter(string_split(s, t),
-     *  x -> x <> ''), p) — a list index past the end is NULL. */
+     *  lambda x: x <> ''), p) — a list index past the end is NULL. */
     @Override
     protected SqlWriter splitPartCall(SqlWriter writer, List<SqlExpr> a) {
         SqlExpr parts = SqlExpr.Call.of(SqlFn.SPLIT, a.get(0), a.get(1));

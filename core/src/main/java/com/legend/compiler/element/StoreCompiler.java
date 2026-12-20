@@ -74,6 +74,7 @@ public final class StoreCompiler {
             // nested values are Variant — the get()/to(@Type) navigation
             // surface (engine GetChecker's source shape)
             case RelationalDataType.SemiStructured s -> VARIANT;
+            case RelationalDataType.Json j -> VARIANT;
             case RelationalDataType.Array a -> VARIANT;
             case RelationalDataType.Object_ o -> VARIANT;
         };
@@ -101,6 +102,7 @@ public final class StoreCompiler {
             case RelationalDataType.Time ignored -> plain(com.legend.sql.SqlDdl.ColumnType.Kind.TIME);
             case RelationalDataType.TimestampNs ignored -> plain(com.legend.sql.SqlDdl.ColumnType.Kind.TIMESTAMP_NS);
             case RelationalDataType.SemiStructured ignored -> plain(com.legend.sql.SqlDdl.ColumnType.Kind.JSON);
+            case RelationalDataType.Json ignored -> plain(com.legend.sql.SqlDdl.ColumnType.Kind.JSON);
             case RelationalDataType.Other ignored -> plain(com.legend.sql.SqlDdl.ColumnType.Kind.OTHER);
             case RelationalDataType.Distinct ignored -> plain(com.legend.sql.SqlDdl.ColumnType.Kind.DISTINCT);
             case RelationalDataType.Array ignored -> plain(com.legend.sql.SqlDdl.ColumnType.Kind.ARRAY);

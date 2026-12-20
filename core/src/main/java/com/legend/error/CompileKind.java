@@ -28,6 +28,10 @@ public enum CompileKind implements ErrorCode {
      *  "Inconsistent database definitions for the mapping of class"). */
     MAIN_TABLE_DATABASES_INCONSISTENT("Can't find the main table for class '%1$s'. Inconsistent database definitions"
             + " for the mapping", Raised.COMPILING),
+    /** An association declaring another number of properties than two: the association's path (legend-engine's
+     *  AssociationCompilerExtension, its first pass; raised where the element is read into the model, which holds an
+     *  association as its two ends). */
+    ASSOCIATION_PROPERTIES("Expected 2 properties for an association '%1$s'", Raised.COMPILING),
     /** A class extending a type that is not a class: the class's name, the supertype. */
     INVALID_SUPERTYPE("Invalid supertype: '%1$s' cannot extend '%2$s' as it is not a class.", Raised.COMPILING),
     /** A generic type given another number of arguments than it declares: the arguments' kind (type, multiplicity),
@@ -67,6 +71,36 @@ public enum CompileKind implements ErrorCode {
     /** A mapping that lists one include twice: the include as written, the mapping (J10 of the edge audit, 2026-11-17;
      *  legend-engine's MappingCompilerExtension). */
     DUPLICATE_MAPPING_INCLUDE("Duplicated mapping include '%1$s' in mapping '%2$s'", Raised.COMPILING),
+    /** An enumeration mapping id two enumeration mappings of a mapping's include closure share: the first such id,
+     *  the mapping (legend-engine's MappingValidator.validateMappingElementIds, MappingValidator.java:255 at the pin;
+     *  legend-pure refuses it too, "Duplicate mapping found with id"; 2026-12-19, the engine's own compile tests). */
+    DUPLICATE_ENUMERATION_MAPPING_IDS("Duplicated enumeration mappings found with ID '%1$s' in mapping '%2$s'",
+            Raised.COMPILING),
+    /** An enumeration mapping whose source values are of more than one kind (text, whole numbers, another
+     *  enumeration's values): the enumeration mapping's id, the mapping (legend-engine's
+     *  MappingValidator.validateEnumerationMappings, MappingValidator.java:157 at the pin; legend-pure refuses it too,
+     *  "Only one source Type is allowed for an Enumeration Mapping"; 2026-12-19). */
+    ENUMERATION_MAPPING_SOURCE_TYPES("Only one type of source value (integer, string or an enum) is allowed for"
+            + " enumeration mapping", Raised.COMPILING),
+    /** A property mapping whose first join is written with a join type: the property, the mapping (legend-engine's
+     *  HelperRelationalBuilder.validatePropertyMappings, HelperRelationalBuilder.java:1933 at the pin; legend-pure's
+     *  grammar reads no join type there; 2026-12-19, the engine's own compile tests). */
+    FIRST_JOIN_TYPED("Do not support specifying join type for the first join in the classMapping.", Raised.COMPILING),
+    /** An association mapping's line naming a property its association does not have: the property, the association
+     *  (legend-engine's HelperRelationalBuilder, HelperRelationalBuilder.java:1720 at the pin; legend-pure: "The
+     *  property 'x' is unknown in the Element"; 2026-12-19). */
+    MISSING_ASSOCIATION_PROPERTY("Can't find property '%1$s' in association '%2$s'", Raised.COMPILING),
+    /** A mapping line, of a set or inside an embedded mapping, naming a property its class neither declares nor
+     *  inherits: the property, then the class and its supertypes by name in legend-pure's resolution order, then Any
+     *  (legend-engine's HelperModelBuilder.getAppliedProperty, HelperModelBuilder.java:516 at the pin; 2026-12-19).
+     *  */
+    MISSING_PROPERTY_IN_HIERARCHY("Can't find property '%1$s' in [%2$s]", Raised.COMPILING),
+    /** A class a mapping maps by several sets of which not exactly one is the root: the class, how many sets, how many
+     *  roots (legend-engine's MappingCompilerExtension, MappingCompilerExtension.java:162 at the pin; legend-pure
+     *  refuses it too, in nearly the same words; 2026-12-19: until then two sets and no root loaded). */
+    CLASS_MAPPING_ROOTS("Class '%1$s' is mapped by %2$s set implementations and has %3$s roots. There should be"
+            + " exactly one root set implementation for the class, and it should be marked with a '*'",
+            Raised.COMPILING),
     /** A store the text names that the model does not have (J10 of the edge audit, 2026-11-17; legend-engine's
      *  PureModel.getStore, PureModel.java:1241 at the pin; the BE audit 2's S8, 2026-11-21, corrected the citation). */
     MISSING_STORE("The store '%1$s' can't be found.", Raised.COMPILING),
@@ -95,6 +129,75 @@ public enum CompileKind implements ErrorCode {
      *  lite gave no schema, the database's path and the condition). */
     MISSING_STORE_TABLE("The table '%1$s' can't be found in the schema '%2$s' in the database '%3$s'",
             Raised.COMPILING),
+    /** A database's join whose condition names no table: the join's name and its database are facts of the record
+     *  (legend-engine's HelperRelationalBuilder.processDatabaseJoinSecondPass at the pin, 4.145.0, when it compiles
+     *  the database, whether a mapping uses the join or not; the normalizer on demand, 2026-12-17, the user: "yeah that
+     *  is a user error so should be compile error right?"). */
+    JOIN_NO_TABLE("A join must refer to at least one table", Raised.COMPILING),
+    /** A database's join whose condition names more than two tables (legend-engine's, as {@link #JOIN_NO_TABLE}). */
+    JOIN_MANY_TABLES("A join can only contain 2 tables. Please use Join chains (using '>') in your mapping in order to "
+            + "compose many of them.", Raised.COMPILING),
+    /** A database's join whose condition names one table and no {@code {target}}: a self join with no direction
+     *  (legend-engine's, as {@link #JOIN_NO_TABLE}). */
+    JOIN_UNDIRECTED_SELF("The system can only find one table in the join. Please use the '{target}' notation in order "
+            + "to define a directed self join.", Raised.COMPILING),
+    /** A database's filter whose condition is a bare column or literal, not a condition: the filter, its database
+     *  (lite's words; legend-pure's parser and legend-engine's compiler both refuse one, each its own way: the
+     *  normalizer on demand, the design's amendment of 2026-12-18). */
+    FILTER_NOT_A_CONDITION("The filter '%1$s' of the database '%2$s' is not a condition: a filter compares, tests "
+            + "for null or calls a function", Raised.COMPILING),
+    /** An array lambda ({@code array_filter}, {@code array_transform}, {@code array_reduce}) whose collection is a
+     *  column not declared SEMISTRUCTURED: the column, {@code ?} for a join's {@code {target}} column (legend-engine's
+     *  HelperRelationalBuilder.resolveArrayElementType at the pin, 4.145.0, as every array-lambda kind here: the
+     *  sentence is its own, and legend-pure has no such grammar; a view's column and a JSON column are refused too,
+     *  as the real engine refuses them, 2026-12-19). */
+    ARRAY_LAMBDA_COLUMN_NOT_SEMISTRUCTURED("An array lambda operates on semi-structured data, but column '%1$s' is "
+            + "not declared SEMISTRUCTURED", Raised.COMPILING),
+    /** An array lambda whose collection is an {@code extractFromSemiStructured} naming a scalar type: the type as
+     *  written. */
+    ARRAY_LAMBDA_NOT_A_COLLECTION("An array lambda needs a collection: extract it with an array type such as "
+            + "'INTEGER[]', or as 'SEMISTRUCTURED' when the shape is not known; found '%1$s'", Raised.COMPILING),
+    /** An array lambda whose collection is an {@code array_transform} whose body is no typed extraction. */
+    ARRAY_LAMBDA_TRANSFORM_ELEMENT("The element type of an array_transform used as a collection is only known when its "
+            + "body is an extractFromSemiStructured naming a type", Raised.COMPILING),
+    /** An array lambda whose collection is anything else (a function's result, a join's column, a literal, a
+     *  lambda's parameter, an {@code array_reduce}). */
+    ARRAY_LAMBDA_ELEMENT_UNKNOWN("An array lambda operates on a semi-structured column, an extractFromSemiStructured "
+            + "of one, or another array operation; the element type cannot be determined otherwise", Raised.COMPILING),
+    /** An element type an array lambda's collection names that its parameter cannot hold: the name, in capitals,
+     *  its {@code []} taken off. */
+    ARRAY_LAMBDA_ELEMENT_TYPE("'%1$s' is not a type an array lambda can bind its parameter to", Raised.COMPILING),
+    /** An array lambda of another number of parameters than its function takes: the function, the number it takes,
+     *  the number written. */
+    ARRAY_LAMBDA_PARAMETERS("'%1$s' takes a lambda of %2$s parameter(s), found %3$s", Raised.COMPILING),
+    /** An {@code array_reduce} of another number of arguments than three. */
+    ARRAY_REDUCE_ARGUMENTS("'array_reduce' takes a collection, a lambda and a starting value", Raised.COMPILING),
+    /** An {@code array_reduce} whose starting value is not a string or a whole number (legend-engine's
+     *  resolveAccumulatorType; the real engine refuses a decimal one as well, its test of the value's class naming
+     *  the column type {@code Double} where it means the number: followed, as its answer, 2026-12-19). */
+    ARRAY_REDUCE_STARTING_VALUE("The starting value of 'array_reduce' must be a literal, so the accumulator can be "
+            + "typed from it", Raised.COMPILING),
+    /** A lambda's parameter read where no lambda around it declares it: the parameter. */
+    LAMBDA_PARAMETER_NOT_IN_SCOPE("The lambda parameter '%1$s' is not in scope", Raised.COMPILING),
+    /** A lambda written anywhere but as the second argument of an array function (lite's words: legend-engine's
+     *  compiler fails on one with no sentence, an UnsupportedOperationException reported as "Error in" the
+     *  element). */
+    LAMBDA_OUT_OF_PLACE("A lambda is written only as the second argument of 'array_filter', 'array_transform' or "
+            + "'array_reduce'", Raised.COMPILING),
+    /** An {@code extractFromSemiStructured} whose path has a {@code [*]} segment and whose type is not a string
+     *  (legend-engine's desugarWildcardExtraction, as the two kinds below). */
+    WILDCARD_EXTRACTION_TYPE("The type of an extractFromSemiStructured with a [*] segment must be a literal",
+            Raised.COMPILING),
+    /** A {@code [*]} path whose type carries no {@code []}: the type as written. */
+    WILDCARD_EXTRACTION_NOT_AN_ARRAY("A path containing [*] returns a collection, so its type must carry the array "
+            + "suffix: '%1$s[]' rather than '%1$s'", Raised.COMPILING),
+    /** A {@code [*]} path with nothing between two wildcards, or before the first: the path. */
+    WILDCARD_EXTRACTION_EMPTY_SEGMENT("'%1$s' has an empty segment around a [*]", Raised.COMPILING),
+    /** A table's milestoning clause naming a column the table does not declare: the column (legend-engine's
+     *  HelperRelationalBuilder.getMilestoneColumn at the pin, 4.145.0, its clauses read in the order written and a
+     *  clause's columns in its own; legend-pure refuses the same table, "Column: x not found in Table: T". Run
+     *  through both, 26 tables, 2026-12-20). */
+    MILESTONING_COLUMN_MISSING("Milestone column '%1$s' not found on table definition", Raised.COMPILING),
     /** A database condition's schema the database and its includes do not declare: the schema, the database's name
      *  (legend-pure's DatabaseProcessor.findTableForAlias, checked before the table; the BE audit 3's S1, 2026-11-21:
      *  until then the table's sentence). */

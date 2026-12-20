@@ -7,8 +7,6 @@ import com.legend.compiler.spec.Calls;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
 import com.legend.compiler.SynthFqn;
-import com.legend.error.LegendCompileException;
-import com.legend.error.ModelException;
 import com.legend.error.NotImplementedException;
 import com.legend.model.AssociationDefinition;
 import com.legend.model.AssociationMapping;
@@ -186,11 +184,9 @@ final class XStorePureEnds {
                     .equals(ad.property1().propertyName());
             if (!isProp1 && !cand.propertyName()
                     .equals(ad.property2().propertyName())) {
-                throw new ModelException(
-                        LegendCompileException.Phase.NORMALIZE,
-                        "XStore line '" + cand.propertyName() + "' matches"
-                        + " neither end of association '" + xs.associationName()
-                        + "'; mapping=" + md.qualifiedName());
+                // the record refuses it first (MappingReferences)
+                throw MappingReferences.missedByRecord(MappingReferences.xstoreLineMatchesNeitherEnd(
+                        cand.propertyName(), xs.associationName(), md.qualifiedName()));
             }
             // orientation mirrors synthesizeXStoreMapping (audit 8 S1)
             Variable thatRow;
@@ -213,10 +209,9 @@ final class XStorePureEnds {
                     Map.of("this", thisEnd, "that", thatEnd)));
         }
         if (conds.isEmpty()) {
-            throw new ModelException(
-                    LegendCompileException.Phase.NORMALIZE,
-                    "XStore mapping for '" + xs.associationName()
-                    + "' has no property lines; mapping=" + md.qualifiedName());
+            // the record refuses it first (MappingReferences)
+            throw MappingReferences.missedByRecord(
+                    MappingReferences.xstoreNoLines(xs.associationName(), md.qualifiedName()));
         }
         ValueSpecification cond = conds.get(0);
         ValueSpecification canon0 = MappingNormalizer.canonicalizeEqualOperands(

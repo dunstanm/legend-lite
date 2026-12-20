@@ -237,6 +237,7 @@ public final class SqlPostProcessors {
             java.util.function.UnaryOperator<String> m) {
         return switch (src) {
             case SqlSource.Cte c -> c;   // a statement's own CTE: no store to replace
+            case SqlSource.Held h -> h;   // a table its session holds: no store to replace
             case SqlSource.Table t -> {
                 String nn = m.apply(t.name());
                 yield nn.equals(t.name()) ? t

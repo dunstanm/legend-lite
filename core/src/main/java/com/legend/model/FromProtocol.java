@@ -82,10 +82,12 @@ public final class FromProtocol {
             // engine PARSES a wrong-arity association and refuses at
             // COMPILE with this text; lite's parse-time transform is the
             // corresponding seam (it used to crash on ends.get(1) —
-            // inverse-parity sweep 2026-08-11, 2 corpus rows)
-            throw new IllegalStateException(
-                    "Expected 2 properties for an association '"
-                            + a.qualifiedName() + "'");
+            // inverse-parity sweep 2026-08-11, 2 corpus rows). A compile
+            // error since 2026-12-19: as an IllegalStateException it left
+            // legend-engine's routes as a 500 (compile parity's two rows)
+            throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                    com.legend.error.CompileKind.ASSOCIATION_PROPERTIES, java.util.List.of(a.qualifiedName()),
+                    a.qualifiedName());
         }
         return new AssociationDefinition(a.qualifiedName(), ends.get(0), ends.get(1),
                 a.derivedProperties(), stereotypes(a.stereotypes()), taggedValues(a.taggedValues()));
@@ -135,6 +137,14 @@ public final class FromProtocol {
         List<String> includes = new java.util.ArrayList<>();
         for (com.legend.protocol.Protocol.PPointer p : db.includedStores()) {
             includes.add(p.path());
+        }
+        // `include Ingest x::Y` (LITE-DESIGN-lakehouse): the ingest's own database, which the model builder makes
+        // from its datasets, is included as any database is. Other typed includes keep what they had: none reaches
+        // the model (the stress corpus writes one of a store that does not exist, 66-store-surface.pure).
+        for (com.legend.protocol.Protocol.PIncludedStoreSpec spec : db.includedStoreSpecifications()) {
+            if ("Ingest".equals(spec.storeType())) {
+                includes.add(spec.path());
+            }
         }
         List<DatabaseDefinition.SchemaDefinition> schemas = new java.util.ArrayList<>();
         List<DatabaseDefinition.TableDefinition> flatTables = new java.util.ArrayList<>();
@@ -239,32 +249,44 @@ public final class FromProtocol {
         }
         DatabaseDefinition.TableDefinition.Milestoning.Business business = null;
         DatabaseDefinition.TableDefinition.Milestoning.Processing processing = null;
+        // each column a clause names, as written: the two slots keep the last clause of a dimension
+        List<String> columns = new java.util.ArrayList<>();
         for (com.legend.protocol.Protocol.PMilestoning m : ms) {
             switch (m) {
-                case com.legend.protocol.Protocol.PBusinessMilestoning b ->
-                        business = new DatabaseDefinition.TableDefinition
-                                .Milestoning.Business(b.from(), b.thru(),
-                                b.thruIsInclusive(), null,
-                                b.infinityDate() == null ? null
-                                        : b.infinityDate().value());
-                case com.legend.protocol.Protocol.PBusinessSnapshotMilestoning b ->
-                        business = new DatabaseDefinition.TableDefinition
-                                .Milestoning.Business(null, null, false,
-                                b.snapshotDate(), null);
-                case com.legend.protocol.Protocol.PProcessingMilestoning pm ->
-                        processing = new DatabaseDefinition.TableDefinition
-                                .Milestoning.Processing(pm.in(), pm.out(),
-                                pm.outIsInclusive(), null,
-                                pm.infinityDate() == null ? null
-                                        : pm.infinityDate().value());
-                case com.legend.protocol.Protocol.PProcessingSnapshotMilestoning pm ->
-                        processing = new DatabaseDefinition.TableDefinition
-                                .Milestoning.Processing(null, null, false,
-                                pm.snapshotDate(), null);
+                case com.legend.protocol.Protocol.PBusinessMilestoning b -> {
+                    business = new DatabaseDefinition.TableDefinition
+                            .Milestoning.Business(b.from(), b.thru(),
+                            b.thruIsInclusive(), null,
+                            b.infinityDate() == null ? null
+                                    : b.infinityDate().value());
+                    columns.add(b.from());
+                    columns.add(b.thru());
+                }
+                case com.legend.protocol.Protocol.PBusinessSnapshotMilestoning b -> {
+                    business = new DatabaseDefinition.TableDefinition
+                            .Milestoning.Business(null, null, false,
+                            b.snapshotDate(), null);
+                    columns.add(b.snapshotDate());
+                }
+                case com.legend.protocol.Protocol.PProcessingMilestoning pm -> {
+                    processing = new DatabaseDefinition.TableDefinition
+                            .Milestoning.Processing(pm.in(), pm.out(),
+                            pm.outIsInclusive(), null,
+                            pm.infinityDate() == null ? null
+                                    : pm.infinityDate().value());
+                    columns.add(pm.in());
+                    columns.add(pm.out());
+                }
+                case com.legend.protocol.Protocol.PProcessingSnapshotMilestoning pm -> {
+                    processing = new DatabaseDefinition.TableDefinition
+                            .Milestoning.Processing(null, null, false,
+                            pm.snapshotDate(), null);
+                    columns.add(pm.snapshotDate());
+                }
             }
         }
         return new DatabaseDefinition.TableDefinition.Milestoning(business,
-                processing);
+                processing, columns);
     }
 
     private static DatabaseDefinition.ViewDefinition view(
@@ -332,14 +354,7 @@ public final class FromProtocol {
             case "Distinct" -> new RelationalDataType.Distinct();
             case "Other" -> new RelationalDataType.Other();
             case "SemiStructured" -> new RelationalDataType.SemiStructured();
-            // KNOWN MODEL CONFLATION, carried over unchanged from the legacy
-            // parser (RelationalDataType.java:140): engine's WIRE has a
-            // distinct Json type (RelationalParseTreeWalker.java:492) and our
-            // MODEL does not, so JSON columns land as SemiStructured. The
-            // protocol keeps them apart, so byte parity is unaffected; the
-            // model-side split is a separate leg (PARSER_COMPLETENESS_PLAN
-            // §3.1) and needs arms in all five RelationalDataType switches.
-            case "Json" -> new RelationalDataType.SemiStructured();
+            case "Json" -> new RelationalDataType.Json();
             // a BARE VARCHAR is unbounded, not zero-width — the model's
             // own convention (RelationalDataType.fromName). Engine requires
             // the size (walker:296), so this only covers legend-lite's
@@ -682,6 +697,8 @@ public final class FromProtocol {
         for (Protocol.PDataSpaceContext ctx : pcs) {
             contexts.add(new DataSpaceDefinition.ExecutionContext(ctx.name(),
                     ctx.title(), ctx.description(), ctx.mapping(),
+                    ctx.mappingProvider() == null ? null : new DataSpaceDefinition.MappingProvider(
+                            ctx.mappingProvider().element(), ctx.mappingProvider().keys()),
                     ctx.defaultRuntime(),
                     ctx.testData() == null ? null
                             : ctx.testData().kind() + " #{"
@@ -792,6 +809,11 @@ public final class FromProtocol {
                     .StaticDatasource(s.athenaEndpoint() == null ? s.region()
                             : s.athenaEndpoint(), 0,
                             s.database() == null ? "" : s.database());
+            case Protocol.PDeephavenSpec s -> new ConnectionSpecification
+                    .Deephaven(s.host(), deephavenPort(s.port()), s.useTls());
+            case Protocol.PFilesSpec s -> new ConnectionSpecification.Files(s.location());
+            case Protocol.PSimulatedSpec s -> new ConnectionSpecification.Simulated(s.world());
+            case Protocol.PKafkaSpec s -> new ConnectionSpecification.Kafka(s.bootstrapServers(), s.schemaRegistry());
         };
         AuthenticationSpec auth = switch (r.authenticationStrategy()) {
             case Protocol.PH2Default d -> new AuthenticationSpec.DefaultH2();
@@ -827,6 +849,8 @@ public final class FromProtocol {
                             w.additionalGcpScopes() == null
                                     ? java.util.List.of()
                                     : w.additionalGcpScopes());
+            case Protocol.PPreSharedKey k ->
+                    new AuthenticationSpec.PreSharedKey(k.keyVaultReference());
         };
         // quoteIdentifiers rides the PROTOCOL record only (wire parity);
         // lite's SQL renderers decide quoting themselves, so the model
@@ -847,6 +871,14 @@ public final class FromProtocol {
         // user 2026-12-13: "1 - B yes"); what it means is exec's (PlanRunner.bound)
         return new ConnectionDefinition(qualifiedName, r.element(), type, spec,
                 auth, rowMappers, ConnectionData.declared(qualifiedName), r.queryTimeOutInSeconds());
+    }
+
+    /** A Deephaven server's port, which is a TCP port; any other number refused by name. */
+    private static int deephavenPort(long port) {
+        if (port < 1 || port > 65535) {
+            throw new UnsupportedConnectionShape("a Deephaven port is a TCP port (1 to 65535), not " + port);
+        }
+        return (int) port;
     }
 
 }

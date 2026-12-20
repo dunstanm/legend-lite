@@ -540,6 +540,8 @@ final class Scalars {
                 Map.entry(Pure.AT_STRING_GENERATION_GENERATE_GUID, SqlFn.GUID),
                 Map.entry(Pure.AT_HASH_HASH, SqlFn.HASH), Map.entry(Pure.AT_HASH_HASH_CODE, SqlFn.HASH),
                 Map.entry(Pure.AT_FLOW_COALESCE, SqlFn.COALESCE),
+                // orElse(maybe, dflt) is upstream's coalesce(maybe, dflt) (langExtension.pure:25)
+                Map.entry(Pure.AT_LANG_OR_ELSE, SqlFn.COALESCE),
                 // Temporal
                 Map.entry(Pure.AT_DATE_TODAY, SqlFn.TODAY), Map.entry(Pure.AT_DATE_NOW, SqlFn.NOW),
                 Map.entry(Pure.AT_MATH_RANDOM, SqlFn.RANDOM),
@@ -2480,6 +2482,14 @@ final class Scalars {
             // singletons let the trial reach the reducer — the contract
             // belongs here, not to the accident (witness
             // testSubAggregationWithDeepAndOverlap).
+            if (Aggregates.reducerOrNull(call.callee()) == com.legend.sql.SqlAgg.Fn.EMA) {
+                // lite's ema folds an ordered window's values: outside a window (a list, a single value) it has no
+                // spelling (refused by name, not the trial's signal, which nothing claims for it: PR #244's audits)
+                throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.LOWER,
+                        "ema folds an ordered window's values; outside a window (a list, a single value) it has no"
+                                + " spelling yet -- write it in a window: over(~partition, ~key->ascending(),"
+                                + " rows(unbounded(), 0))");
+            }
             if (Aggregates.reducerOrNull(call.callee()) != null) {
                 com.legend.builtin.DecisionProbe.pick(call.callee().definition(), "REDUCER-IN-SCALAR");
                 throw new Resolvers.UnfoldableRef("aggregate '"

@@ -45,6 +45,23 @@ public final class PeRatchets {
                     + " heavy failures A1's follow-up): its model of functions generic over relations, lite's own grammar"
                     + " (legend-engine refuses a function's type parameters; S112), declared an extension host"
                     + " (OwnDialectCensusTest); the file's other 7 elements still match",
+            "the lakehouse's connections' test files' rejections, new on main (2026-12-18, phase 1 of"
+                    + " docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md; on claude/deephaven-3-browser since 2026-12-10), each"
+                    + " lite's own Kafka connection, which legend-engine refuses (\"Unknown database type 'Kafka'\"), kept"
+                    + " on the user's word (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse):"
+                    + " KafkaConnectionTest.java 0 -> 1;"
+                    + " src/test/java/com/legend/server/PureV1ApiTest.java 0 -> 1 (OwnDialectCensusTest's extension host);"
+                    + " src/test/java/com/legend/planner/SourceConnectionsInARuntimeTest.java 0 -> 1 (PR #339's audit:"
+                    + " a runtime binding a Kafka connection beside a database; an extension host too)",
+            "the lakehouse's test files' rejections, new on main (2026-12-18, phase 1 of"
+                    + " docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md; on claude/deephaven-3-browser since 2026-10-29), each"
+                    + " lite's own declared grammar that legend-engine refuses, kept on the user's word"
+                    + " (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse):"
+                    + " DataProductTest.java 0 -> 1 (###DataProduct, register data-product-shape);"
+                    + " LakehouseIngestTest.java 0 -> 2,"
+                    + " src/test/java/com/legend/planner/DeploymentPlannerTest.java 0 -> 2, DuckDbIngestPlansTest.java"
+                    + " 0 -> 1 and IngestTopicsTest.java 0 -> 1 (###Lakehouse ingests, a Deployment, lite's own Kafka,"
+                    + " Files and Simulated connections; OwnDialectCensusTest's extension hosts)",
             "own_corpus.rejected:src/test/java/com/legend/integration/TsEwmaFormsTest.java 0 -> 1 (2026-12-11, PR #247, a"
                     + " new test file): its model template, whose connection is a %s the test fills per database, which"
                     + " the reference parser cannot read, as TsDocumentsTest's; its store matches (own_corpus.matched 1)",
@@ -69,7 +86,55 @@ public final class PeRatchets {
             "own_corpus.rejected:src/test/java/com/legend/exec/TimestampUnitDuckDbTest.java 0 -> 1 (2026-12-15, PR #315,"
                     + " the serving path's phase 5, a new test file): its model template, whose connection is a %s the"
                     + " test fills from its backend, which the reference parser cannot read, as TsEwmaFormsTest's; it has"
-                    + " no other element");
+                    + " no other element",
+            "own_corpus.rejected:src/test/java/com/legend/compiler/ExpansionOnDemandTest.java 0 -> 1 (2026-12-16, PR #323,"
+                    + " the normalizer on demand, a new test file): its model template, whose connection's type is a %s"
+                    + " the test fills with the platform's database, which the reference parser cannot read, as"
+                    + " TsEwmaFormsTest's; it has no other element",
+            "own_corpus.rejected:src/test/java/com/legend/normalizer/MappingRecordTest.java 0 -> 1 (2026-12-16, PR #323,"
+                    + " the normalizer on demand, a new test file): its model template, whose property mapping and"
+                    + " association join are %s the test fills per case, which the reference parser cannot read; its"
+                    + " other 6 models match (own_corpus.matched 6)",
+            "own_corpus.rejected:src/test/java/com/legend/compiler/element/JoinShapeTest.java 0 -> 1 (2026-12-17, PR"
+                    + " #323, the audit's M1, a new test file): its database template, whose join is a %s the test fills"
+                    + " per case, which the reference parser cannot read; it has no other element",
+            "own_corpus.rejected:src/test/java/com/legend/normalizer/MappingRecordTest.java 1 -> 2 (2026-12-17, PR #323,"
+                    + " the second audit's M1(b)): a second model template, whose set's body is a %s the test fills per"
+                    + " case, which the reference parser cannot read; the file's new view model matches"
+                    + " (own_corpus.matched 6 -> 9)",
+            "own_corpus.rejected:src/test/java/com/legend/integration/MappingFidelityIntegrationTest.java 0 -> 1"
+                    + " (2026-12-17, PR #333, the normalizer on demand's step 2 fidelity, a new test file): its model of"
+                    + " user-declared primitives (`Primitive w::ExtInt extends Integer`), legend-pure's grammar, which"
+                    + " legend-engine's model grammar lacks (OwnCorpusConformanceTest's PURE-DIALECT-primitive, the host"
+                    + " declared in OwnDialectCensusTest); its other elements match (own_corpus.matched 5)",
+            "the Deephaven connection's test files' rejections, new on main (2026-12-18, phase 2 of"
+                    + " docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit; on claude/deephaven-3-browser since"
+                    + " 2026-10-22), each lite's own Deephaven connection with its PreSharedKey, which legend-engine"
+                    + " refuses (\"Unknown database type 'Deephaven'\"), kept on the user's word"
+                    + " (docs/OWN_CORPUS_DECISIONS.md §15 LITE-DESIGN-deephaven-backend):"
+                    + " DeephavenConnectionTest.java 0 -> 1;"
+                    + " src/test/java/com/legend/server/PureV1ApiTest.java 1 -> 2 (OwnDialectCensusTest's extension host)",
+            "own_corpus.rejected:src/test/java/com/legend/integration/StressOnDeephaven.java 0 -> 1, a new file on main"
+                    + " (2026-12-18, phase 2 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its unit 5: the stress corpus"
+                    + " on a real Deephaven server; on claude/deephaven-3-browser since 2026-10-25): the runtime it"
+                    + " plans the corpus's services on, lite's own Deephaven connection with its PreSharedKey, which"
+                    + " legend-engine refuses (\"Unknown database type 'Deephaven'\"), kept on the user's word"
+                    + " (docs/OWN_CORPUS_DECISIONS.md §15 LITE-DESIGN-deephaven-backend); it has no other element",
+            "the Deephaven server's deployment tests' rejections (2026-12-18, phase 4 of"
+                    + " docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit, PR #356: a deployment's plan for a"
+                    + " Deephaven server; on claude/deephaven-3-browser since 2026-11-15), each lite's own declared"
+                    + " grammar that legend-engine refuses, kept on the user's word (docs/OWN_CORPUS_DECISIONS.md §15"
+                    + " LITE-DESIGN-deephaven-backend, §16 LITE-DESIGN-lakehouse):"
+                    + " src/test/java/com/legend/planner/DeploymentPlannerTest.java 2 -> 3 (its server's models: a"
+                    + " Deephaven connection, §15, a Deployment to it and lite's own Files connection, §16);"
+                    + " src/test/java/com/legend/planner/BoundaryRequestsAreClosedTest.java 0 -> 1 (the deephaven door's"
+                    + " model: a Deployment, lite's own Kafka connection, §16, and a Deephaven connection, §15)",
+            "own_corpus.rejected:src/test/java/com/legend/planner/KeptBaseTest.java 0 -> 1, a new test file (2026-12-19,"
+                    + " phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit: the kept base's guard, a"
+                    + " grid's base planned as a step of its own): its model, lite's own Deephaven connection with its"
+                    + " PreSharedKey, which legend-engine refuses (\"Unknown database type 'Deephaven'\"), kept on the"
+                    + " user's word (docs/OWN_CORPUS_DECISIONS.md §15 LITE-DESIGN-deephaven-backend), declared an"
+                    + " extension host (OwnDialectCensusTest); it has no other element");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

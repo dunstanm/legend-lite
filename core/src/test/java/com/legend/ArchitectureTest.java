@@ -1187,7 +1187,40 @@ final class ArchitectureTest {
                     + "com.legend.planner.LoadPlanner$DeclaredTable, long, java.util.Map)", "planner.Boundary",
             "planner.Synthesize$Knob$Range#<init>(java.lang.String, java.lang.String, java.lang.Integer)",
             "planner.Boundary",
-            "planner.Synthesize$Knob$Values#<init>(java.util.List)", "planner.Boundary"
+            "planner.Synthesize$Knob$Values#<init>(java.util.List)", "planner.Boundary",
+            // the ingest plans' door on the boundary (claude/deephaven-3-browser, registered there 2026-11-15 when
+            // main's J1/T3 rule met it, docs/DEPLOYMENT_DESIGN_2026_11_14.md; on main 2026-12-18, phase 1 of
+            // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md): `ingestPlans`
+            "planner.IngestPlanner#plans(com.legend.sql.dialect.SqlDialect, com.legend.executionplan.DatabaseType, "
+                    + "com.legend.planner.LoadPlanner$DeclaredTable, java.lang.String, java.lang.String)", "planner.Boundary",
+            "planner.IngestPlanner$Plans#keep()", "planner.Boundary",
+            "planner.IngestPlanner$Plans#keepEvery()", "planner.Boundary",
+            "planner.IngestPlanner$Plans#land()", "planner.Boundary",
+            "planner.IngestPlanner$Plans#make()", "planner.Boundary",
+            // the deployment program's `deephaven` door on the boundary (claude/deephaven-3-browser, registered there
+            // 2026-11-15, docs/DEPLOYMENT_DESIGN_2026_11_14.md; on main from phase 4 of
+            // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, docs/designs/2026-12-18-deephaven-landing-phase-4.md unit 1):
+            // its plan, validate, holds (the check on connect) and topics
+            "planner.DeploymentPlanner#deephaven(com.legend.compiler.element.ModelContext, java.lang.String)",
+            "planner.Boundary",
+            "planner.DeploymentPlanner#onConnect(com.legend.compiler.element.ModelContext, java.lang.String)",
+            "planner.Boundary",
+            "planner.DeploymentPlanner#validate(com.legend.compiler.element.ModelContext, java.lang.String)",
+            "planner.Boundary",
+            "planner.DeploymentPlanner$Held#connection()", "planner.Boundary",
+            "planner.DeploymentPlanner$Held#deployment()", "planner.Boundary",
+            "planner.DeploymentPlanner$Held#query()", "planner.Boundary",
+            "planner.DeploymentPlanner$Held#table()", "planner.Boundary",
+            "planner.IngestTopics#of(com.legend.compiler.element.ModelContext, java.lang.String)", "planner.Boundary",
+            "planner.IngestTopics$Column#name()", "planner.Boundary",
+            "planner.IngestTopics$Column#type()", "planner.Boundary",
+            "planner.IngestTopics$Topic#columns()", "planner.Boundary",
+            "planner.IngestTopics$Topic#keepFor()", "planner.Boundary",
+            "planner.IngestTopics$Topic#keepRows()", "planner.Boundary",
+            "planner.IngestTopics$Topic#key()", "planner.Boundary",
+            "planner.IngestTopics$Topic#store()", "planner.Boundary",
+            "planner.IngestTopics$Topic#table()", "planner.Boundary",
+            "planner.IngestTopics$Topic#topic()", "planner.Boundary"
             // W9's planner half (2026-11-16, docs/records/d-plan-2026-11-16.md): upstream's plan text moved to the edge,
             // reached as the step after inlining since 2026-12-03 (census C07b, planner.AfterInlining, installed only by
             // the doors that run legend-engine's and legend-pure's own tests). 2026-12-04, build 3 of the one-edition
@@ -1532,6 +1565,124 @@ final class ArchitectureTest {
             .as("F1.3: java.sql AND the driver-native APIs are funnelled to the chartered JDBC classes, the census"
                     + " register's rows (JdbcSurfaceCensusTest.REGISTER) — Charter clauses C1/C2")
             .check(CORE_AND_EDGE_CLASSES);
+    }
+
+    /** The classes of a legacy mapping's expansion (the normalizer on demand, 2026-12-16; the census's list,
+     *  docs/records/normalizer-on-demand-2026-12-16/ERRORS.md): MappingNormalizer's synthesis and what it calls. A
+     *  nested class is its outer class's. */
+    static final java.util.Set<String> EXPANSION_CLASSES = java.util.Set.of(
+            "com.legend.normalizer.MappingNormalizer", "com.legend.normalizer.AssociationSynthesis",
+            "com.legend.normalizer.JoinChainEmission", "com.legend.normalizer.RelOpTranslator",
+            "com.legend.normalizer.UnionSynthesis", "com.legend.normalizer.XStorePureEnds",
+            "com.legend.normalizer.ViewRelation", "com.legend.normalizer.GroupBySynthesis",
+            "com.legend.normalizer.ModelJoinNesting", "com.legend.normalizer.RelationReads",
+            "com.legend.normalizer.AggregateViewLift", "com.legend.normalizer.M2mRouteGuards",
+            "com.legend.normalizer.DeclaredCoercions", "com.legend.normalizer.MilestoningFacts",
+            "com.legend.normalizer.Pipeline");
+
+    /** The methods of the expansion's classes that may raise a model error, by class (a nested class by its binary
+     *  name), each with why. Moves only with a dated justification naming the task (AGENTS.md, guard files). */
+    static final java.util.Map<String, java.util.Set<String>> EXPANSION_MODEL_ERRORS = java.util.Map.ofEntries(
+            // 2026-12-16, the normalizer on demand, step 1: the census's residues and the paths the expansion shares
+            // (docs/records/normalizer-on-demand-2026-12-16/ERRORS.md)
+            java.util.Map.entry("com.legend.normalizer.MappingNormalizer", java.util.Set.of(
+                    // the driver's: a tolerant build walls an element whose normalization failed
+                    "withElement",
+                    // the clean-sheet door's bindings (cleanSheetToCanonical), translated in phase E on every route
+                    "inlineRootSource", "refBody", "liftAssocInline",
+                    // shared with the record, which calls it first on the same set; the expansion's caller raises an
+                    // IllegalStateException
+                    "inferMainTable")),
+                    // (2026-12-17, the second audit of PR #323, M1: determineTargetTable and mainTableDefOf left this
+                    // list. A landing with no table but the source is a gap of lite's view resolution in a mapping
+                    // (RelOpTranslator.gap), the declared join's shape refused in phase F; a set with no main table
+                    // lite can name or infer is a gap, the sets neither upstream finds a table for refused by the
+                    // record)
+            java.util.Map.entry("com.legend.normalizer.MappingNormalizer$LegacyExpansion", java.util.Set.of(
+                    // places a residue's model error at its mapping, as a strict build places it
+                    "expand",
+                    // 2026-12-18, the normalizer on demand, the compile route checks what legend-pure checks (the
+                    // design's amendment of that day): the compile route's twin of expand, for the functions written
+                    // in the user's Pure alone; it places the same residue's error at its mapping, as expand does
+                    "check")),
+            java.util.Map.entry("com.legend.normalizer.JoinChainEmission", java.util.Set.of(
+                    // the view lift's (E.5) hop, with no mapping; a mapping's raises an IllegalStateException
+                    "emitJoinChain")),
+            java.util.Map.entry("com.legend.normalizer.RelOpTranslator", java.util.Set.of(
+                    // the view lift's pipeline; a mapping's (PipelineView.expandsMapping) raises a gap or an
+                    // IllegalStateException there; gap: the same choice for a shape lite cannot translate, by the
+                    // caller's context (2026-12-17, the audit of PR #323, S1: the view lift keeps main's model error)
+                    "columnRead", "translate", "gap")),
+            java.util.Map.entry("com.legend.normalizer.ViewRelation", java.util.Set.of(
+                    // the view lift's
+                    "viewRelationExpr")),
+            java.util.Map.entry("com.legend.normalizer.M2mRouteGuards", java.util.Set.of(
+                    // shared with the record (MappingValidation), which refuses first
+                    "requireBenignRoute")),
+            java.util.Map.entry("com.legend.normalizer.UnionSynthesis", java.util.Set.of(
+                    // shared with the record (MappingReferences), which calls it first; the expansion's caller
+                    // raises an IllegalStateException
+                    "collectRoutedJoins")));
+
+    /**
+     * <strong>The expansion raises no model error</strong> (2026-12-16, the normalizer on demand, step 1:
+     * docs/designs/2026-12-16-normalizer-on-demand.md, its drift guard). A legacy mapping's expansion runs when a
+     * query first needs the mapping, so an error in the user's model raised there would surface at plan time, and on
+     * one route but not another. Every reference and structure check is the mapping's record's
+     * ({@code MappingReferences}, in the pre-pass, on every route); the expansion meets a gap of lite's
+     * ({@code NotImplementedException}, refused when the mapping is used) or a bug ({@code IllegalStateException}).
+     * So no code of {@link #EXPANSION_CLASSES} constructs a {@code ModelException}, or asks {@code ModelException}
+     * for one, outside the methods {@link #EXPANSION_MODEL_ERRORS} names.
+     */
+    @Test
+    void theExpansionRaisesNoModelError() {
+        for (String k : EXPANSION_CLASSES) {
+            org.junit.jupiter.api.Assertions.assertTrue(CORE_PROD_CLASSES.contain(k), k + " is not a product class");
+        }
+        EXPANSION_MODEL_ERRORS.forEach((k, methods) -> {
+            java.util.Set<String> declared = new java.util.HashSet<>();
+            CORE_PROD_CLASSES.get(k).getCodeUnits().forEach(u -> declared.add(u.getName()));
+            for (String m : methods) {
+                org.junit.jupiter.api.Assertions.assertTrue(declared.contains(m), k + " declares no " + m);
+            }
+        });
+        classes().that(com.tngtech.archunit.base.DescribedPredicate.describe("are the expansion's",
+                        (com.tngtech.archunit.core.domain.JavaClass c) ->
+                                EXPANSION_CLASSES.contains(c.getName().split("\\$")[0])))
+            .should(new com.tngtech.archunit.lang.ArchCondition<com.tngtech.archunit.core.domain.JavaClass>(
+                    "construct no ModelException outside the methods EXPANSION_MODEL_ERRORS names") {
+                @Override
+                public void check(com.tngtech.archunit.core.domain.JavaClass c,
+                        com.tngtech.archunit.lang.ConditionEvents events) {
+                    java.util.Set<String> allowed = EXPANSION_MODEL_ERRORS.getOrDefault(c.getName(), java.util.Set.of());
+                    java.util.List<com.tngtech.archunit.core.domain.JavaAccess<?>> raising = new java.util.ArrayList<>();
+                    c.getConstructorCallsFromSelf().stream()
+                            .filter(call -> call.getTargetOwner().getFullName().equals("com.legend.error.ModelException"))
+                            .forEach(raising::add);
+                    c.getMethodCallsFromSelf().stream()
+                            .filter(call -> call.getTargetOwner().getFullName().equals("com.legend.error.ModelException")
+                                    && call.getTarget().getRawReturnType().getFullName()
+                                            .equals("com.legend.error.ModelException"))
+                            .forEach(raising::add);
+                    for (com.tngtech.archunit.core.domain.JavaAccess<?> call : raising) {
+                        if (!allowed.contains(enclosingMethod(call.getOrigin().getName()))) {
+                            events.add(com.tngtech.archunit.lang.SimpleConditionEvent.violated(call,
+                                    call.getDescription()));
+                        }
+                    }
+                }
+            })
+            .check(CORE_PROD_CLASSES);
+    }
+
+    /** The method a code unit is written in: a lambda's body ({@code lambda$name$n}) is its enclosing method's. */
+    private static String enclosingMethod(String codeUnit) {
+        if (codeUnit.startsWith("lambda$")) {
+            String rest = codeUnit.substring("lambda$".length());
+            int end = rest.lastIndexOf('$');
+            return end > 0 ? rest.substring(0, end) : rest;
+        }
+        return codeUnit;
     }
 
     /**

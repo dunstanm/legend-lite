@@ -901,3 +901,82 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   stop's words at legend-engine's door. Where no connection declares one, lite makes up no default (Pure's is
   3600): the server's deadline bounds the run (register `query-timeout-default-and-outside-a-server`).
 - **What to do:** size the timeout for the whole run, not for one statement.
+
+### 42. A relational mapping is checked by its code's edition, and a mis-mapped property is refused at the first query (the normalizer on demand, 2026-12-18; ruled by the user, 2026-12-18 and 2026-12-19; register `relational-mapping-type-at-compile`, `relational-shape-refused-at-compile`, `relational-property-mapped-twice`, `relational-filter-join-not-from-table`)
+- **You compile** a model whose relational mapping has a mistake of shape or type.
+- **legend-engine** checks a relational mapping's names and some of its structure, and compiles the rest: a
+  class-typed property mapped to a column, a primitive property mapped to a bare join, an enumeration property with
+  no enumeration mapping (each a warning), a property mapped twice, a class mapping's filter through a join that
+  does not start at its table, a column its property's type cannot be read from, a formula of another type than its
+  property, a function nothing defines.
+- **At legend-engine's routes (`pure/v1`, Studio's) lite compiles what legend-engine compiles:** each of those.
+  It differs in what it has not built yet: it compiles two shapes legend-engine refuses (a routed property's join
+  that leaves its table, an embedded mapping's id used twice), and it refuses two legend-engine compiles: an M2M
+  set's filter that is not Boolean, and an association mapping's join chain that does not start at its source set's
+  table (legend-engine warns). (Six shapes until 2026-12-19: an enumeration mapping of mixed source types, a class
+  with several sets and not one root, an enumeration mapping's id used twice and an association mapping's unknown
+  property are refused now, on every door, as legend-engine refuses them; the first of the four in every stored
+  form, section 43. So are a join type written on a property's first join, and a line inside an embedded mapping
+  naming a property its class does not have.) Those are a relational mapping's shapes. Beyond them, legend-engine's
+  own compile tests, run through both on 2026-12-19, name more in each direction: 61 cases it refuses and lite
+  compiled (fifteen of them closed since: rules of stores and runtimes, of the tests written inside a mapping, of
+  an M2M mapping's types among them), and 13 valid models lite turns away (the join chain above; a function, unit
+  types and a Binding it
+  lacks; a view's column mapped twice, on which it fails; a view's filter from another database; a quoted table
+  name with dots). Probes written beside them found three more kinds of valid model lite turns away: an Operation
+  union that names another store's set, a set that has the id of the one lite adds for a class a runtime binds
+  through a JSON connection, and a line of a set naming a milestoned class's property by the name legend-pure
+  generates for all its versions (`deskAllVersions`). Both lists:
+  `docs/records/normalizer-on-demand-2026-12-16/probes/engine-compile-tests/RESULTS.md`. Since 2026-12-19 every
+  model legend-engine's own compile tests compile (24 test classes, not the mapping ones alone) is asked of lite on
+  each push beside legend-engine itself, and every model the two give another verdict is a row of
+  `docs/compile-parity-ledger.tsv`. A row that names a register row is a difference kept on purpose (a property
+  or an enumeration value declared twice, which lite refuses and legend-engine warns on: `S395`); any other is
+  not ruled, a defect to fix or a difference still to bring to the user. Outside mappings those rows are, among
+  others: a service's own tests and executions, which lite does not check yet; functions lite does not have yet;
+  a milestoned class's generated properties; persistence; and an element declared twice, which lite compiles.
+- **At lite's own doors (its API's `model/check`, the SDLC's compile) lite checks more:** legend-pure's structure
+  rules (the first five of the list above, by the mapping's shape, naming the property or the join) and every
+  relational set's types (the last three). A property is "mapped twice" by legend-pure's count: two lines of a
+  primitive property, or two that join one set, or a property embedded twice; a property embedded and joined, or
+  joined to two sets, compiles.
+- **At the first query, on every door, lite refuses what it cannot answer rightly:** a query reading a property
+  whose mapped value cannot be its type is refused, naming the property, where legend-engine answers with a value
+  of another type or fails without naming the mapping. A query that does not read the property answers. Some
+  refusals are wider than the property (each accepted as it is, 2026-12-19): a join's or a filter's condition
+  lite cannot type refuses every query on its class mapping; a member of a union refuses every query on the
+  union's class; an association mapping's mistake refuses both its directions; a set a property is routed to is
+  read whole, so a mistake in any of its lines refuses every query through the property; and a `~distinct` set
+  refuses a column of another table for every query on it.
+- **A primitive or enumeration property with two lines is refused where a query reads it** (ruled
+  2026-12-19). legend-engine refuses such a query ("Found 2 property mappings"), and so does lite, naming the
+  property: "property 'legal' of 'w::Firm' has two mappings, and a property takes one". Any other query answers.
+- **A class's property joined twice to one set is answered, and not as legend-engine answers it: a known fault,
+  not a decision.** legend-engine reads such a mapping by where the two lines stand: the last line's join alone,
+  or either join's rows, or no row, or an error. lite reads the first line's join (the last, in a set that
+  extends another), and both lines' rows where the lines name a class mapping that is not the class's root, a
+  member of a union among them (so a line written twice there gives each row twice), as it did before this
+  change. Where the two joins differ, or a row comes twice, lite's rows are other rows than legend-engine's. At
+  lite's own doors the compile check refuses the mapping wherever legend-pure does; at legend-engine's routes it
+  compiles. Delete the line that is not meant.
+- **A function lite does not know** is refused as not supported: in a property's formula, when a query reads the
+  property; in a filter's or a join's condition, on every query on the class. legend-engine answers a query that
+  does not navigate the join (accepted as it is, 2026-12-19). Where the class is mapped by a union, a member's refusal
+  refuses every query on the class.
+- **A property of a class read through a Binding** (`profile: Binding b: [DB] T.JSON`) compiles at legend-engine's
+  routes, and a query that reads it is refused: lite reads through no Binding yet. It compiles too where
+  legend-engine refuses the mapping: a class the Binding does not include (accepted as it is, 2026-12-19), and a
+  primitive property, whose Binding lite ignores (the column is read as it is).
+- **What to do:** fix the mapping the error names. A model legend-engine compiles compiles at its routes in lite,
+  but for the kinds named above, each in the record's list of valid models lite turns away; the same model checked
+  at lite's API is told its mistakes of shape and type.
+
+### 43. An enumeration mapping's source values of two kinds are refused however the model is stored (the normalizer on demand, 2026-12-19; ruled by the user, 2026-12-19; register `enumeration-mapping-source-types`)
+
+- **What you see:** a mapping whose enumeration mapping gives one enumeration's values source values of more than one
+  kind (a text and a whole number, or either and another enumeration's value) does not compile: "Only one type of
+  source value (integer, string or an enum) is allowed for enumeration mapping".
+- **legend-engine** refuses the same mapping written as text, and stored in today's JSON form. Stored in an older JSON
+  form (`"sourceValues": ["4", 4]`, no `_type` on each value) it compiles it; its code marks that as a check still to
+  write. legend-pure refuses it however it is written, and lite follows legend-pure.
+- **What to do:** give the enumeration mapping source values of one kind.

@@ -1553,6 +1553,7 @@ public final class TestDataPlanner {
             case RelationalDataType.TimestampNs x -> SqlType.Scalar.TIMESTAMP;
             case RelationalDataType.Time x -> SqlType.Scalar.TIME;
             case RelationalDataType.SemiStructured x -> SqlType.Scalar.JSON;
+            case RelationalDataType.Json x -> SqlType.Scalar.JSON;
             case RelationalDataType.Array x -> SqlType.Scalar.JSON;
             case RelationalDataType.Object_ x -> SqlType.Scalar.JSON;
             case RelationalDataType.Binary x -> throw new NotImplementedException("testDataGen: the binary column "
@@ -1586,6 +1587,7 @@ public final class TestDataPlanner {
             case RelationalDataType.Distinct x -> false;
             case RelationalDataType.Other x -> false;
             case RelationalDataType.SemiStructured x -> false;
+            case RelationalDataType.Json x -> false;
             case RelationalDataType.Array x -> false;
             case RelationalDataType.Object_ x -> false;
         };

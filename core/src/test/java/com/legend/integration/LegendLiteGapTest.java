@@ -40,6 +40,19 @@ class LegendLiteGapTest {
         assertNull(reject(src), label + " is expected to be ACCEPTED at model build");
     }
 
+    /** A gap of lite's in a mapping is no model error (the normalizer on demand, 2026-12-16; register row S1): the
+     *  model compiles, as legend-engine compiles it, and the class is refused when a query needs it, naming the
+     *  gap. */
+    private void refusedWhenUsed(String label, String fragment, String src, String mapping, String classFqn) {
+        assertNull(reject(src), label + " is a gap of lite's, never a model error: the model compiles");
+        String poison = com.legend.Compiler.compileModel(src).mappingPoison(mapping, classFqn).orElse(null);
+        assertNotNull(poison, label + " is realized now — the gap has CLOSED. Remove it from "
+                + "this test and from the exclusion that skips it.");
+        assertTrue(poison.contains(fragment),
+                label + " is still refused but with a different message, so the reason for the "
+                        + "exclusion may have changed: " + poison);
+    }
+
     private void rejectsWith(String label, String fragment, String src) {
         String msg = reject(src);
         assertNotNull(msg, label + " now compiles — the gap has CLOSED. Remove it from "
@@ -64,14 +77,16 @@ class LegendLiteGapTest {
     }
 
     @Test
-    @DisplayName("cross-store and model-level association mappings are refused by kind")
+    @DisplayName("an association mapping of an association the model has not is refused, whatever its kind")
     void associationMappingKinds() {
-        // An honest refusal naming the construct, which is the right behaviour for a gap.
-        rejectsWith("XStore", "kind Cross not supported", """
+        // Not a gap: lite expands XStore and ModelJoin association mappings. These two map an association the model
+        // never declares, which read as "kind not supported" until the record checked the association first, for
+        // every kind (the normalizer on demand, 2026-12-16), with the words it refuses a relational one in
+        rejectsWith("XStore", "Can't find association 'demo::A_B'", """
                 ###Mapping
                 Mapping demo::M ( demo::A_B: XStore { x: $this.p == $that.q } )
                 """);
-        rejectsWith("ModelJoin", "kind ModelJoin not supported", """
+        rejectsWith("ModelJoin", "Can't find association 'demo::A_B'", """
                 ###Mapping
                 Mapping demo::M ( demo::A_B: ModelJoin { {a: demo::A[1], b: demo::B[1]|$a.x == $b.y} } )
                 """);
@@ -116,32 +131,34 @@ class LegendLiteGapTest {
     }
 
     @Test
-    @DisplayName("an M2M explosion (prop*:) is refused by the mapping normalizer")
+    @DisplayName("an M2M explosion (prop*:) compiles, and its class is refused when used")
     void m2mExplosion() {
-        rejectsWith("an M2M explosion", "M2M explosion", """
+        refusedWhenUsed("an M2M explosion", "M2M explosion", """
                 Class demo::Src { k: String[1]; parts: String[*]; }
                 Class demo::Tgt { k: String[1]; part: String[0..1]; }
                 ###Mapping
                 Mapping demo::M ( demo::Tgt: Pure { ~src demo::Src k: $src.k, part*: $src.parts } )
-                """);
+                """, "demo::M", "demo::Tgt");
     }
 
     @Test
-    @DisplayName("an M2M local property colliding with a declared one is refused")
+    @DisplayName("an M2M local property colliding with a declared one compiles, and its class is refused when used")
     void m2mLocalPropertyCollision() {
-        rejectsWith("a colliding local mapping property", "local mapping property", """
+        // legend-engine 4.145.0 compiles it, a local being distinct from the declared property (the record's probe
+        // m2m-local-collision.pure, 2026-12-16); lite's binding table cannot hold both
+        refusedWhenUsed("a colliding local mapping property", "local mapping property", """
                 Class demo::Src { k: String[1]; }
                 Class demo::Tgt { k: String[1]; localTag: String[0..1]; }
                 ###Mapping
                 Mapping demo::M ( demo::Tgt: Pure { ~src demo::Src k: $src.k, +localTag: String[0..1]: 'from-m2m' } )
-                """);
+                """, "demo::M", "demo::Tgt");
     }
 
     @Test
-    @DisplayName("an M2M enumeration transform is refused by the mapping normalizer")
+    @DisplayName("an M2M enumeration transform compiles, and its class is refused when used")
     void m2mEnumerationTransform() {
         // 8115-m2m-gaps.pure's (2026-10-30, the improvement plan's Phase 5): the engine translates the source's code
-        rejectsWith("an M2M enumeration transform", "M2M enum transformer", """
+        refusedWhenUsed("an M2M enumeration transform", "M2M enum transformer", """
                 Enum demo::Side { BUY, SELL }
                 Class demo::Src { k: String[1]; code: String[0..1]; }
                 Class demo::Tgt { k: String[1]; side: demo::Side[0..1]; }
@@ -151,20 +168,41 @@ class LegendLiteGapTest {
                   demo::Side: EnumerationMapping Codes { BUY: ['B'], SELL: ['S'] }
                   demo::Tgt: Pure { ~src demo::Src k: $src.k, side: EnumerationMapping Codes: $src.code }
                 )
-                """);
+                """, "demo::M", "demo::Tgt");
     }
 
     @Test
-    @DisplayName("an M2M complex property passthrough, a class-typed property mapped with no set, is refused")
+    @DisplayName("an M2M complex property passthrough compiles, and a fetch of the object it passes is refused")
     void m2mComplexPropertyPassthrough() {
         // 8115-m2m-gaps.pure's (2026-10-30, the improvement plan's Phase 5): the engine passes the source object through
-        rejectsWith("a complex property passthrough", "targets unmapped class", """
+        // (legend-engine 4.145.0 compiles it: the record's probe m2m-passthrough.pure, 2026-12-16). Since the normalizer
+        // on demand (2026-12-18) lite compiles it too: the value's type is checked where the set's function is typed,
+        // on the compile route, so a value of another type than the property's class is refused, as legend-engine
+        // refuses it (register m2m-passthrough-refused-at-build). The gap left: a query fetching the object it passes, a graph
+        // child of an M2M binding (H4b/H5c)
+        String src = """
                 Class demo::Firm { name: String[1]; }
                 Class demo::Src { k: String[1]; firm: demo::Firm[0..1]; }
                 Class demo::Tgt { k: String[1]; firm: demo::Firm[0..1]; }
                 ###Mapping
                 Mapping demo::M ( demo::Tgt: Pure { ~src demo::Src k: $src.k, firm: $src.firm } )
-                """);
+                ###Runtime
+                Runtime demo::R
+                {
+                  mappings: [demo::M];
+                  connections: [ ModelStore: [ j: #{ JsonModelConnection { class: demo::Src;
+                    url: 'data:application/json,[{"k":"a","firm":{"name":"F"}}]'; } }# ] ];
+                }
+                """;
+        accepts("a complex property passthrough", src);
+        assertEquals(List.of(), com.legend.Compiler.compileErrors(src), "the passthrough's value is its property's type");
+        var ctx = com.legend.Compiler.compileModel(src);
+        Throwable refused = assertThrows(Throwable.class, () -> com.legend.Compiler.query(ctx,
+                "|demo::Tgt.all()->graphFetch(#{demo::Tgt{k, firm{name}}}#)->serialize(#{demo::Tgt{k, firm{name}}}#)"
+                        + "->from(demo::M, demo::R)").plan("demo::R"),
+                "a fetch of the passed object is served now — the gap has CLOSED: remove it here and from the exclusion");
+        assertTrue(String.valueOf(refused.getMessage()).contains("only association children are supported yet"),
+                "still refused, with another message, so the exclusion's reason may have changed: " + refused);
     }
 
     @Test

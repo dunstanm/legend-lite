@@ -60,6 +60,7 @@ public sealed interface RelationalDataType permits
         RelationalDataType.Distinct,
         RelationalDataType.Other,
         RelationalDataType.SemiStructured,
+        RelationalDataType.Json,
         RelationalDataType.Array,
         RelationalDataType.Object_ {
 
@@ -85,6 +86,11 @@ public sealed interface RelationalDataType permits
     record Distinct()       implements RelationalDataType { }
     record Other()          implements RelationalDataType { }
     record SemiStructured() implements RelationalDataType { }
+    /** A column declared {@code JSON}: its own type in both upstreams' metamodels ({@code datatype::Json}), which
+     *  holds a document as {@link SemiStructured} does and is read the same way everywhere but where a rule asks
+     *  what was declared (legend-engine's array lambdas take a SEMISTRUCTURED column and refuse a JSON one:
+     *  {@code com.legend.compiler.RelationalArrayRules}). Until 2026-12-19 the model read it as SemiStructured. */
+    record Json()           implements RelationalDataType { }
 
     // ---- Sized core types ----
     record Varchar(int size)   implements RelationalDataType { }
@@ -145,8 +151,9 @@ public sealed interface RelationalDataType permits
             case "TIMESTAMP_NS"   -> new TimestampNs();
             case "DISTINCT"       -> new Distinct();
             case "OTHER"          -> new Other();
-            // JSON is the same semi-structured carrier (engine DDL accepts both).
-            case "SEMISTRUCTURED", "JSON" -> new SemiStructured();
+            case "SEMISTRUCTURED" -> new SemiStructured();
+            // the same carrier of a document, a type of its own (engine DDL accepts both)
+            case "JSON"           -> new Json();
             // A BARE VARCHAR is unbounded (DuckDB and the engine DDL both
             // accept it); the size only ever feeds the String Pure type.
             case "VARCHAR"        -> new Varchar(Integer.MAX_VALUE);
@@ -193,6 +200,8 @@ public sealed interface RelationalDataType permits
             case RelationalDataType.Other ignored -> throw new IllegalArgumentException(
                     "the Relational grammar's text for " + t + " pending");
             case RelationalDataType.SemiStructured ignored -> throw new IllegalArgumentException(
+                    "the Relational grammar's text for " + t + " pending");
+            case RelationalDataType.Json ignored -> throw new IllegalArgumentException(
                     "the Relational grammar's text for " + t + " pending");
             case RelationalDataType.Array ignored -> throw new IllegalArgumentException(
                     "the Relational grammar's text for " + t + " pending");
