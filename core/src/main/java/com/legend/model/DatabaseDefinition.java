@@ -154,7 +154,9 @@ public record DatabaseDefinition(
          *
          * @param columns every column the clauses name, in the order written (a clause's own: from then thru, in
          *                then out, a snapshot's date). The table must declare each, and both upstream compilers
-         *                check them in this order; the two slots alone lose it, and lose a dimension written twice
+         *                check them in this order; the two slots alone lose it, and lose a dimension written twice.
+         *                The check that the table declares each reads these; what plans a temporal query, and
+         *                lite's date rule on it, read the two slots, which hold a dimension's last clause
          */
         public record Milestoning(@com.legend.base.Nullable Business business,
                 @com.legend.base.Nullable Processing processing, List<String> columns) {

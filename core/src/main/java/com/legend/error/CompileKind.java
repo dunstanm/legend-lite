@@ -196,7 +196,7 @@ public enum CompileKind implements ErrorCode {
     /** A table's milestoning clause naming a column the table does not declare: the column (legend-engine's
      *  HelperRelationalBuilder.getMilestoneColumn at the pin, 4.145.0, its clauses read in the order written and a
      *  clause's columns in its own; legend-pure refuses the same table, "Column: x not found in Table: T". Run
-     *  through both, 25 tables, 2026-12-20). */
+     *  through both, 26 tables, 2026-12-20). */
     MILESTONING_COLUMN_MISSING("Milestone column '%1$s' not found on table definition", Raised.COMPILING),
     /** A database condition's schema the database and its includes do not declare: the schema, the database's name
      *  (legend-pure's DatabaseProcessor.findTableForAlias, checked before the table; the BE audit 3's S1, 2026-11-21:

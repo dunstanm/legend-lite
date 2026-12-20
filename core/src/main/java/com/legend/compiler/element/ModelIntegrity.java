@@ -690,7 +690,10 @@ final class ModelIntegrity {
 
     /** A milestoning clause's column the table does not declare, the first as written: the model's error, as both
      *  upstream compilers refuse it, a mapping reading the table or not. Until 2026-12-20 lite read a milestoning
-     *  name as a column of its table whether the table declared it or not. */
+     *  name as a column of its table whether the table declared it or not. A column declared in quotes is none a
+     *  clause can name: both compilers keep a declaration's quotes in the column's name, and a clause writes a bare
+     *  identifier (their parsers refuse a quoted one), so {@code "FROM_Z" DATE} with {@code BUS_FROM = FROM_Z} is
+     *  refused by both (run 2026-12-20, after the audit's second nit). */
     private static void checkMilestoningColumns(com.legend.model.DatabaseDefinition.TableDefinition td) {
         var m = td.milestoning();
         if (m == null) {
@@ -699,7 +702,7 @@ final class ModelIntegrity {
         for (String name : m.columns()) {
             boolean declared = false;
             for (var c : td.columns()) {
-                declared |= c.name().equals(name);
+                declared |= c.name().equals(name) && !c.quoted();
             }
             if (!declared) {
                 throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
@@ -719,6 +722,8 @@ final class ModelIntegrity {
         if (m == null) {
             return;
         }
+        // the two slots, which are what plans a temporal query: where a dimension is written twice its first clause
+        // is compared by nothing, and both upstream compilers compile a milestoning column that is no date
         var b = m.business();
         var p = m.processing();
         for (String mc : new String[] {
@@ -806,9 +811,9 @@ final class ModelIntegrity {
                 || db.get().includes().stream().anyMatch(inc -> schemaDeclared(model, inc, name, seen)));
     }
 
-    /** Declared columns + milestoning-declared temporal columns, by bare name
-     * (a reference and a declaration both keep the bare name; quoting is a
-     * spelling — model.RelationalIdentifier). */
+    /** A column the table declares, by bare name (a reference and a declaration both keep the bare name; quoting
+     * is a spelling — model.RelationalIdentifier). A milestoning clause's name is no column of its own: it is held
+     * to the declarations too ({@link #checkMilestoningColumns}). */
     private static boolean hasColumn(
             com.legend.model.DatabaseDefinition.TableDefinition td, String name) {
         for (var c : td.columns()) {

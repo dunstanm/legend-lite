@@ -206,7 +206,7 @@ lambda over an array (`array_filter`, `array_transform`, `array_reduce`), a lamb
   the whole model until views follow the edition; the rules are already called on a view's columns, and reach the
   `[*]` rules today (a view lite could lift with a wrong `[*]` type compiled before).
 
-**A table's milestoning** (group B; 25 tables through both upstream compilers, `milestoning-columns.tsv` beside
+**A table's milestoning** (group B; 26 tables through both upstream compilers, `milestoning-columns.tsv` beside
 this file, 2026-12-20).
 
 - **Both refuse a milestoning clause that names a column its table does not declare**, a mapping reading the
@@ -214,6 +214,9 @@ this file, 2026-12-20).
   found in Table: T". The first missing one as written: clauses in their order, a clause's columns in its own
   (from then thru, in then out). Names compare exactly; a column of another table is not found; a table in a
   schema is held to the same; a dimension written twice has both clauses read.
+- **Both refuse a column declared in quotes** (`"FROM_Z" DATE` with `BUS_FROM = FROM_Z`): each keeps a
+  declaration's quotes in the column's name, and a clause names a bare identifier (both parsers refuse a quoted
+  one there). Found by the PR's audit, then run on both; lite holds it.
 - **Both compile** a milestoning column that is no date (a VARCHAR, an INT) and one column for both ends.
 - **A table's milestoning is read before its joins**: a join on the undeclared name is refused for the milestoning.
 - **Lite compiled all of them.** It read a milestoning name as a column of its table whether the table declared it

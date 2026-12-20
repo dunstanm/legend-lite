@@ -45,6 +45,7 @@ class EngineMilestoningRulesTest {
                    IN_Z TIMESTAMP,
                    OUT_Z TIMESTAMP,
                    SNAP DATE,
+                   "QUOTED_FROM" DATE,
                    NAME VARCHAR(20)
                 )
                 Table other
@@ -131,7 +132,9 @@ class EngineMilestoningRulesTest {
                         "business(BUS_FROM = FROM_Z, BUS_THRU = nope, THRU_IS_INCLUSIVE = true)", "nope"),
                 refused("another table's column", "business(BUS_FROM = OTHER_FROM, BUS_THRU = THRU_Z)",
                         "OTHER_FROM"),
-                compiles("one column for both ends", "business(BUS_FROM = FROM_Z, BUS_THRU = FROM_Z)"));
+                compiles("one column for both ends", "business(BUS_FROM = FROM_Z, BUS_THRU = FROM_Z)"),
+                refused("a column declared in quotes: a clause names a bare identifier, and the declaration keeps "
+                        + "its quotes", "business(BUS_FROM = QUOTED_FROM, BUS_THRU = THRU_Z)", "QUOTED_FROM"));
     }
 
     private static void judge(@com.legend.base.Nullable String missing, String model, String name) {
