@@ -23,9 +23,10 @@ about three and a half years older than Chromium 158's.
 - **Measured and not taken:** Binaryen's `wasm-opt` (no gain open-world; closed-world breaks the module), and scanning a
   `char[]` copy of the text (the copy costs what it saves).
 - **A bound model's lookups are not a speed fix; a rebuild of the middle is not measured** (2026-12-20, below):
-  answering the middle's lookups from bound tables, measured in place, saved 5 to 8 ms in Chromium, less than the bound
-  model cost to build. The step timings put what a rebuild would save between a net loss and about 64 ms in Chromium
-  (every step it removes or shrinks gone whole, about 17% of a compile from JSON); only a rebuilt step would place it.
+  answering the middle's lookups from bound tables, measured in place, saved 5 to 8 ms in Chromium, about what the swap
+  paid to build its tables twice a compile (8.6 ms), and no route moved beyond noise. By the steps' marks, what a
+  rebuild would save lies between a net loss and about 64 ms in Chromium (every step it removes or shrinks gone whole,
+  about 17% of a compile from JSON); only a rebuilt step would place it.
 
 ## The numbers reproduced (`main` at `ba622783`)
 
@@ -261,9 +262,10 @@ optimizations?", then "Also measure it in wasm please". The index was dropped; t
   9,444 property references against `KnowledgeLayer.propertyType`, 12,632 column references against
   `KnowledgeLayer.column`; no mismatch (734 tables, 54 views, 7,420 columns, 1,114 joins; 892 mapping sets, 2,205
   joins).
-- **Measured** (the JVM: four alternating processes, each the median of 60 runs after 20, by `run2.sh`; Chromium 158:
-  three fresh pages of 60 runs, the warm half's mean, the pages' median, by `WasmBench`'s `bindspike` export; the
-  outputs in `scripts/bindspike/results/`; the door, 6.8 and 23.1 ms, is outside both sides):
+- **Measured** (the JVM: four alternating processes, each the median of 60 runs after 20, by `run2.sh`, where `run.sh`
+  ran an earlier, smaller binder whose output is not kept; Chromium 158: three fresh pages of 60 runs, the warm half's
+  mean, the pages' median, by `WasmBench`'s `bindspike` export; the outputs in `scripts/bindspike/results/`; the door,
+  6.8 and 23.1 ms, is outside both sides):
 
 | | JVM | allocated | Chromium |
 |---|---|---|---|
@@ -297,15 +299,16 @@ optimizations?", then "Also measure it in wasm please". The index was dropped; t
 The user, 2026-12-20, before anything was built: "We've gotten excited about these speed ups before and then
 implemented and then realized it wasn't the thing we rebuilt that was taking the te at all ... do we know if all that
 has to stay? Are there any spikes we should do before?" This spike measured today's code with the change in place, on a
-local branch never pushed (`scripts/inplace/`: its patch; its runs' outputs and answer checks in `results/`; the
-scripts that print these tables), against a bar set before it ran: compile from JSON at least 10% faster in Chromium
-from the swap alone.
+local branch never pushed (`scripts/inplace/`: its patch, which holds its core changes; its runs' outputs and answer
+checks in `results/`, `verify-jvm.txt` the run that checked each answer, `answers-jvm-spk.txt` the swap's answers
+unchecked; the scripts that print these tables; the harness that ran it, its bench modes and run scripts, is not
+kept), against a bar set before it ran: compile from JSON at least 10% faster in Chromium from the swap alone.
 
 - **Every step of the middle, timed in place** (the JVM: four processes of 40 runs, fine timers; Chromium 158: three
   fresh pages of 60 runs, the warm half, coarse timers, since a clock read costs about 5 µs in wasm; "≈" splits a
   Chromium whole by the JVM's shares). Its JVM wholes run higher than the side-by-side spike's for the same span (the
-  model's compile 76.2 against 57.6 ms), a gap this record does not explain and within its run-to-run noise (the
-  side-by-side harness read that compile at 88.7 ms on a later run); the JVM column compares within this spike only.
+  model's compile 76.2 against 57.6 ms), a gap this record does not explain; the JVM column compares within this spike
+  only.
   Each step is marked from its code: R, a bound model removes it (lookups by name,
   copies made only to look things up); S, it shrinks to comparisons of ids; K, kept (work the pipeline needs).
 
@@ -358,7 +361,8 @@ from the swap alone.
   their lookups answered (4.56 to 3.49, 6.32 to 2.81, 7.07 to 4.68 ms); what a rebuild would keep of them is not
   measured. It did not reach five: name resolution's rewrite of the declarations (≈21.1), the index (1.7), store
   qualification (0.5), F's annotations (≈2.0) and its graph edges (4.1), about 29.4 ms in Chromium.
-- **What a rebuild would save, not measured:** the step timings bound it. At the bottom, the lookups alone: 5 to 8
+- **What a rebuild would save, not measured:** the steps' marks bound it (a reading of the code, with each step's
+  time in place; the top holds only if every K step is kept whole). At the bottom, the lookups alone: 5 to 8
   ms in Chromium, less than binding's own 12.5 ms (the side-by-side spike), a net loss. At the top, every step marked R
   or S gone whole (47.3 and ≈29.4 ms) for binding's 12.5: about 64 ms in Chromium, about 17% of a compile from JSON.
   Where it falls depends on what the steps keep of their walks, copies and comparisons when written over bound tables,
@@ -372,7 +376,7 @@ from the swap alone.
   the middle allocates 52.1 MB against 45.7 and runs no slower, so the JVM is not faster for removing short-lived
   objects that wasm keeps. Lite's class library already answers an immutable list's `List.copyOf` as it is.
 - **So:** answering the middle's lookups from bound tables is not a speed fix (measured). What a rebuild of the middle
-  would save is not measured: the step timings put it between a net loss and about 64 ms in Chromium, and only a
+  would save is not measured: by the steps' marks it lies between a net loss and about 64 ms in Chromium, and only a
   rebuilt step would place it. The method that caught the first estimate is this record's from now on: a change is
   measured in place, by removal, on the compile route too, against a bar set before it runs.
 
