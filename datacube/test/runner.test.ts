@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 
 import { CubeController, type Planner } from '../src/cube.ts';
 import type { Plan, PlanColumn } from '../../engine-client/src/relation-type.ts';
-import { PlanThenRun, RemoteRun, lensed, letBased, rebase, rebased } from '../src/runner.ts';
+import { PlanThenRun, RemoteRun, lensed, letBased, rebased } from '../src/runner.ts';
 import { LegendEngineExecutor } from '../../engine-client/src/engine-remote.ts';
 import type { ResultWindow, WindowedResult } from '../../engine-client/src/engine.ts';
 import type { ResultTable } from '../../engine-client/src/result.ts';
@@ -218,27 +218,6 @@ describe('a controller on pure/v1: its grid\'s base a `let`, sent as one express
     const viaGrid = await sent((e) => new RemoteRun(e).compile(letBased(query, sourceWithDerived(snapshot).node), snapshot));
     assert.equal((JSON.parse(viaGrid) as { lambda: Lambda }).lambda.body.length, 1);
     assert.equal(viaGrid, await sent((e) => e.relationType(query)));
-  });
-});
-
-describe('a grid not shown yet, its base made ahead as its queries send it (cube.ts toWarm)', () => {
-  it('reads the page\'s lens set after the grid was made: the `let`\'s base the lensed one, as the grid\'s own query sends it', async () => {
-    const executor = new StubExecutor();
-    const controller = new CubeController(new RemoteRun(executor));
-    const snapshot: CubeSnapshot = { ...SNAPSHOT, source: { query: accessor('trades::DB', 'S', 'TRADES') } };
-    const base = sourceWithDerived(snapshot);
-    const unlensed = controller.toWarm(snapshot);
-    assert.deepEqual(unlensed, letBased(base.lambda(), base.node));
-    // a page's filter, rewriting the rows the grid reads
-    const filtered = accessor('trades::DB', 'S', 'EMEA_TRADES');
-    controller.setLens((q) => rebase(q, snapshot.source.query, filtered));
-    const warmed = controller.toWarm(snapshot);
-    assert.equal(warmed.body.length, 2);
-    assert.match(toJson(warmed.body[0]), /EMEA_TRADES/);
-    assert.deepEqual(warmed, rebase(unlensed, snapshot.source.query, filtered));
-    // the grid's own query of its whole base sends the same
-    await controller.runQuery(base.lambda(), snapshot);
-    assert.deepEqual(executor.queries.at(-1), warmed);
   });
 });
 

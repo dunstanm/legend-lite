@@ -405,17 +405,6 @@ export class CubeController {
   }
 
   /**
-   * The base of `snapshot`'s first view as that view's queries send it (`#runner`: the `let`, then the page's lens set
-   * now), `{| let base = <the base>; $base }`: what a grid not shown yet has made ahead on its server (services.ts
-   * LiveGrid.warm), so a page-filtered class grid's warmed base is the filtered one its queries read.
-   */
-  toWarm(snapshot: CubeSnapshot): Lambda {
-    const base = sourceWithDerived(snapshot);
-    const query = letBased(base.lambda(), base.node);
-    return this.#lens ? this.#lens(query) : query;
-  }
-
-  /**
    * Every query from now rewritten by `lens` -- its host's (a dashboard's page filters on the grid's class, §16.2),
    * never the cube's state: its undo, its saved document and its copies stay the cube's own. Which planner and engine
    * answer is unchanged (settled at construction). A snap's pull is the cube's own source, unrewritten: a class grid
