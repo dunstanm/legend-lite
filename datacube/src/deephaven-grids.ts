@@ -15,9 +15,9 @@
 // every engine and before the page's lens (cube.ts, runner.ts `letBased`), which the planner keeps on Deephaven as a
 // statement of its own: made once on the server's session, held while a plan that reads it runs, and read by every
 // query, grid and chart over it (deephaven.ts `keepAlive`), a page-filtered class grid's as any other's; a grid not
-// shown yet has its first view's base made the same way, once the sheet shown is drawn (`warmAhead`) -- but a
-// page-filtered class grid's: warming knows no lens, so it makes the grid's unfiltered base, which none of its queries
-// reads (they read the filtered one). The line's bases' runner (server-base.ts), its model of declared bases and its
+// shown yet has its first view's base made the same way, once the sheet shown is drawn (`warmAhead`): the base as its
+// queries send it, after the page's lens (cube.ts `toWarm`), so a page-filtered class grid's is its filtered base.
+// The line's bases' runner (server-base.ts), its model of declared bases and its
 // "as written" are not ported. The check on connect -- what a server must hold when a runtime connects, asked of the
 // deployments that land it there -- came with phase 4's third unit
 // (docs/designs/2026-12-18-deephaven-landing-phase-4.md).
@@ -30,12 +30,11 @@ import type { ResultTable } from '../../engine-client/src/result.ts';
 import { measured } from '../../engine-client/src/timeline.ts';
 import type { GridRows, LiveGrid, LiveRows } from './app/services.ts';
 import type { LitePlanner } from './lite-planner.ts';
-import { lambda, type Lambda, type ValueSpecification } from '../../pure-protocol/src/index.ts';
+import type { Lambda } from '../../pure-protocol/src/index.ts';
 import {
-  PlanAndRun, PlanThenRun, QueryFailure, letBased, localHost, type PlanAndRunHost, type QueryRunner, type RunWindow,
+  PlanAndRun, PlanThenRun, QueryFailure, localHost, type PlanAndRunHost, type QueryRunner, type RunWindow,
 } from './runner.ts';
 import type { DeephavenServerOf } from './runtime-connections.ts';
-import type { CubeSnapshot } from './snapshot.ts';
 
 /** The engine, as its door hands it. */
 type DeephavenEngine = Awaited<ReturnType<typeof openDeephaven>>;
@@ -45,13 +44,6 @@ export interface DeephavenGridsOptions {
   readonly module: LitePlanner;
   /** The page's vault: a server's key by its connection's vault reference (config.json `vault`). */
   readonly vault: Readonly<Record<string, string>>;
-  /**
-   * A grid's base as its snapshot writes it: its source and its calculated columns (query.ts `sourceWithDerived`), the
-   * one function that writes it, as the grid's queries read it (cube.ts) -- what a grid not shown yet has made ahead
-   * (LiveGrid.warm). Handed in by the page, whose own code it is: so this chunk reaches none of the query writer the
-   * page starts with.
-   */
-  readonly baseOf: (snapshot: CubeSnapshot) => { readonly node: ValueSpecification };
 }
 
 /** The address a server is reached at. */
@@ -279,12 +271,12 @@ class Server {
     return {
       runner: new OnServer(runner, localHost(held.planner, new OnReader(() => reader)), asked, drew),
       rows,
-      // its first view's base, made ahead as its queries make it: `{| let base = <the base>; $base }` planned by the
-      // model's planner, its steps made on the server's session, its answer neither sent nor read (DeephavenEngine.warm)
-      warm: (snapshot) => {
+      // its first view's base, made ahead as its queries make it: `{| let base = <the base>; $base }` as its grid sends it
+      // (cube.ts `toWarm`: its page's lens read now, when it is warmed), planned by the model's planner, its steps
+      // made on the server's session, its answer neither sent nor read (DeephavenEngine.warm)
+      warm: (base) => {
         this.#ahead.set(grid, async () => {
-          const base = this.#o.baseOf(snapshot).node;
-          const plan = await held.planner.plan(letBased(lambda([], base), base));
+          const plan = await held.planner.plan(base());
           await (await held.checked).warm(plan);
         });
       },
