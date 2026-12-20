@@ -17,7 +17,6 @@ import type { LitePlanner } from '../lite-planner.ts';
 import type { LiveSource } from '../live-in-tab.ts';
 import { writesModels, type ModelWriter } from '../model-writer.ts';
 import type { ModelOptions } from '../planner.ts';
-import { sourceWithDerived } from '../query.ts';
 import { PlanThenRun } from '../runner.ts';
 import type { ModelEngines, RuntimeEngines } from '../runtime-engines.ts';
 import { forgetUpload, ingestFile, mountRemoteView, type DuckDbFiles } from '../upload.ts';
@@ -173,8 +172,6 @@ function tabEngines(o: BrowserServicesOptions): {
         new m.RuntimeEngines({
           module: o.planner.module, vault: o.config.vault, served,
           deephaven: () => lazily(() => import('../deephaven-grids.ts')),
-          // a grid's base, as every query of the grid reads it (runner.ts `letBased`): what a grid not shown yet makes ahead
-          baseOf: sourceWithDerived,
         }))]);
     known.set(model, await at.read(elements));
     return elements;
