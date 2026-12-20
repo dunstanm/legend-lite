@@ -513,12 +513,12 @@ final class Keeper {
          * is never closed.
          */
         Loan<T> lend(com.legend.cache.Hash key, Supplier<T> make) {
-            return lend(key.hex(), make);
+            return lend(key.hex(), make::get);
         }
 
-        /** {@link #lend(com.legend.cache.Hash, Supplier)} by a key's text (the core's own pool's,
-         *  {@link ConnectionPool.Own}). */
-        Loan<T> lend(String key, Supplier<T> make) {
+        /** {@link #lend(com.legend.cache.Hash, Supplier)} by a key's text, made by a pool's opener, whose failure is
+         *  thrown as it is (the core's own pool's, {@link ConnectionPool.Own}). */
+        <X extends Exception> Loan<T> lend(String key, ConnectionPool.Opener<T, X> make) throws X {
             for (;;) {
                 AtomicBoolean makes = new AtomicBoolean();
                 Kept<T> k = entries.change(() -> {
@@ -561,12 +561,12 @@ final class Keeper {
             }
         }
 
-        private Loan<T> made(Kept<T> k, Supplier<T> make) {
+        private <X extends Exception> Loan<T> made(Kept<T> k, ConnectionPool.Opener<T, X> make) throws X {
             Made<T> made = new Made<>(null);
             try {
                 // inside the try: whatever fails from here on, the make is settled and its waiters woken
                 sweeping();
-                made = new Made<>(make.get());
+                made = new Made<>(make.open());
             } finally {
                 settled(k, made);
             }

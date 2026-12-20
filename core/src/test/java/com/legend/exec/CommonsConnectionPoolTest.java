@@ -438,6 +438,33 @@ class CommonsConnectionPoolTest {
         }
     }
 
+    /** A run stopped before it asks is refused at once, with its stop, though it names no wait before busy; and a run
+     *  whose control no timer stops ends its wait at its bound (a connection's query timeout), with its stop for the
+     *  deadline, as a wait that reads its control would: the library's one wait is bounded by the time left. */
+    @Test
+    void aStopBeforeTheBorrowOrABoundPassingInTheWaitEndsIt() throws Exception {
+        ConnectionPool.Key key = ConnectionPool.Key.of("bounded", List.of());
+        ConnectionPool.Lent<Handle> held = pool.borrow(DATABASES, key, new Handles(), null);
+        try {
+            RunControl stopped = new RunControl();
+            stopped.stop(RunControl.Reason.GONE);
+            RunControl.Stopped before = assertThrows(RunControl.Stopped.class,
+                    () -> pool.borrow(DATABASES, key, new Handles(), stopped));
+            assertEquals(RunControl.Reason.GONE, before.reason());
+            RunControl bounded = new RunControl();
+            bounded.bound(Duration.ofMillis(300));
+            long started = System.nanoTime();
+            RunControl.Stopped atBound = assertThrows(RunControl.Stopped.class,
+                    () -> pool.borrow(DATABASES, key, new Handles(), bounded));
+            long took = System.nanoTime() - started;
+            assertEquals(RunControl.Reason.DEADLINE, atBound.reason());
+            assertTrue(took < TimeUnit.SECONDS.toNanos(5), "ended at the bound: " + took / 1_000_000 + " ms");
+            assertFalse(Thread.currentThread().isInterrupted());
+        } finally {
+            held.giveBack(true);
+        }
+    }
+
     // ------------------------------------------------------------------------- helpers
 
     private static Thread stopsAfter(RunControl control, long millis) {

@@ -20,7 +20,6 @@ import java.time.Instant;
 import java.util.NoSuchElementException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -33,10 +32,10 @@ import java.util.concurrent.atomic.AtomicReference;
  *
  * <p><b>What the library pools is a place, not the thing</b> ({@link Slot}): the library makes an empty place, cheaply,
  * and the borrower opens the thing into it on its own thread, after the library's wait, inside its run (an in-memory
- * database's make runs its loads, which need the run). A thing given back not to be kept is closed and its place given
- * back empty, for the next borrower to open again. So the library never opens a thing itself, on any thread: it is
- * never asked to replace one ({@code invalidateObject} is not called, and {@code reuseCapacityOnReturn} is off), and a
- * give-back never opens another key's thing on the thread giving back.
+ * database's make runs its loads, which need the run). So the library never opens a thing itself, on any thread: where
+ * it makes a place for a waiter on the thread that freed one ({@code reuseCapacity}, after an {@code invalidateObject},
+ * a return or an eviction), the place is empty, and the waiter opens into it. A thing given back not to be kept is
+ * closed and its place dropped ({@code invalidateObject}), so no empty place waits idle ahead of live ones.
  *
  * <p>The rules, by the kind's shape: a {@link ConnectionPool.Shape#DATABASE} one a key, lent one request at a time (the
  * borrow is the request's turn), alive where it answers so, never closed for its age; a
@@ -123,7 +122,7 @@ public final class CommonsConnectionPool implements ConnectionPool {
         private final Settings settings;
         private final @Nullable Duration lifetime;
         private final GenericKeyedObjectPool<Borrowing, Slot<T>> pool;
-        private final ConcurrentHashMap<Key, AtomicInteger> open = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<Key, Integer> open = new ConcurrentHashMap<>();
 
         Pooled(Kind<T> kind, Settings settings) {
             this.kind = kind;
@@ -143,9 +142,11 @@ public final class CommonsConnectionPool implements ConnectionPool {
             config.setTestOnCreate(false);
             config.setTestOnReturn(false);
             config.setTestWhileIdle(false);
-            // the library opens nothing: a place freed is not filled for a waiter on the thread that freed it
-            config.setReuseCapacityOnReturn(false);
-            config.setReuseCapacityOnMaintenance(false);
+            // a place freed is made again, empty, for a waiter of its key on the thread that freed it (the library's
+            // reuseCapacity): on a give-back, and after the evictor's run, which can drop a place a borrower had just
+            // polled and then parked for (its allocate refused while the place was under test)
+            config.setReuseCapacityOnReturn(true);
+            config.setReuseCapacityOnMaintenance(true);
             config.setMinEvictableIdleDuration(settings.idle());
             config.setNumTestsPerEvictionRun(-1);
             config.setEvictionPolicy(new Expired<>(lifetime));
@@ -169,7 +170,7 @@ public final class CommonsConnectionPool implements ConnectionPool {
                     // opened here, on the borrower's thread, inside its run, after the library's wait
                     opened = new Opened<>(opener.open(), Instant.now());
                     slot.fill(opened);
-                    open.computeIfAbsent(key, k -> new AtomicInteger()).incrementAndGet();
+                    open.merge(key, 1, Integer::sum);
                 }
                 T held = opened.held();
                 lent = true;
@@ -189,7 +190,7 @@ public final class CommonsConnectionPool implements ConnectionPool {
                 };
             } finally {
                 if (!lent) {
-                    givenBack(borrowing, slot, true);   // a failed open leaves the place empty
+                    givenBack(borrowing, slot, true);   // a failed open's place is empty: dropped
                 }
             }
         }
@@ -209,12 +210,21 @@ public final class CommonsConnectionPool implements ConnectionPool {
                 while (true) {
                     Duration wait = busy == null ? Duration.ofMillis(-1)
                             : Duration.ofNanos(Math.max(0L, until - System.nanoTime()));
+                    // a control no timer stops is stopped at its bound by its own thread's reading of the clock: the
+                    // one wait ends there too (a stop already made, or a bound passed, refuses the watch at once)
+                    Duration bound = control == null ? null : control.untilBound();
+                    if (bound != null && (wait.isNegative() || bound.compareTo(wait) < 0)) {
+                        wait = bound;
+                    }
                     RunControl.Watch stops = control == null ? null : control.watch(borrowing.waiter());
                     try {
                         return pool.borrowObject(borrowing, wait);
                     } catch (InterruptedException e) {
                         // the control's stop, or an interrupt from elsewhere: told apart below, the watch closed
                     } catch (NoSuchElementException e) {
+                        if (control != null && control.stopDue()) {
+                            control.check();   // the bound came first: the run's stop, for its deadline
+                        }
                         throw busy(busy);
                     } catch (RuntimeException e) {
                         throw e;
@@ -251,17 +261,23 @@ public final class CommonsConnectionPool implements ConnectionPool {
         }
 
         /** {@code slot} given back: what it holds kept for the key's next borrower where {@code keeps} and within its
-         *  lifetime, else closed (on this thread, no stop's interrupt can reach it now) and the place given back empty;
-         *  any failure dropped: a give-back never fails the request, whose answer is produced by now. */
+         *  lifetime; else closed (on this thread, no stop's interrupt can reach it now) and its place dropped, as is an
+         *  empty one (a failed open's): the library makes a waiter of the key a place of its own, empty, to open into.
+         *  Any failure dropped: a give-back never fails the request, whose answer is produced by now. */
         private void givenBack(Borrowing borrowing, Slot<T> slot, boolean keeps) {
             Opened<T> opened = slot.opened();
-            if (opened != null && (!keeps || opened.expired(Instant.now(), lifetime))) {
+            boolean kept = opened != null && keeps && !opened.expired(Instant.now(), lifetime);
+            if (!kept) {
                 emptied(borrowing.key(), slot, null);
             }
             try {
-                pool.returnObject(borrowing, slot);
+                if (kept) {
+                    pool.returnObject(borrowing, slot);
+                } else {
+                    pool.invalidateObject(borrowing, slot);
+                }
             } catch (Exception e) {
-                // dropped: the place is the library's to forget
+                // dropped: the library frees the place's count in its own finally
             }
         }
 
@@ -272,10 +288,7 @@ public final class CommonsConnectionPool implements ConnectionPool {
             if (opened == null) {
                 return;
             }
-            AtomicInteger count = open.get(key);
-            if (count != null) {
-                count.decrementAndGet();
-            }
+            open.computeIfPresent(key, (k, n) -> n > 1 ? n - 1 : null);
             Waiter.inDriver(waiter, () -> {
                 try {
                     kind.closer().close(opened.held());
@@ -289,7 +302,7 @@ public final class CommonsConnectionPool implements ConnectionPool {
             int sum = 0;
             for (var entry : open.entrySet()) {
                 if (entry.getKey().parts().get(0).equals(first)) {
-                    sum += entry.getValue().get();
+                    sum += entry.getValue();
                 }
             }
             return sum;
@@ -297,10 +310,8 @@ public final class CommonsConnectionPool implements ConnectionPool {
 
         java.util.Set<String> firsts() {
             java.util.Set<String> firsts = new java.util.TreeSet<>();
-            for (var entry : open.entrySet()) {
-                if (entry.getValue().get() > 0) {
-                    firsts.add(entry.getKey().parts().get(0));
-                }
+            for (var entry : open.keySet()) {
+                firsts.add(entry.parts().get(0));
             }
             return firsts;
         }

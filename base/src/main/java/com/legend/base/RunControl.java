@@ -157,6 +157,18 @@ public final class RunControl {
         return busy;
     }
 
+    /** How long until the run's bound stops it where only the run's thread reads the clock (a control with no timer, a
+     *  bound set: {@link #bound}), none where it has passed; null where a timer stops the run or no bound is set. For a
+     *  wait that reads no clock of its own (a pooling library's, SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md),
+     *  so it ends at the bound as a wait that reads {@link #stopDue} would. */
+    public java.time.@Nullable Duration untilBound() {
+        Long at = boundAt.get();
+        if (timer != null || at == null) {
+            return null;
+        }
+        return java.time.Duration.ofNanos(Math.max(0L, at - System.nanoTime()));
+    }
+
     /**
      * The run bounded to {@code within} from the control's making (a connection's {@code queryTimeOutInSeconds}): from
      * then on it is stopped, for its deadline, at the bound where that comes before the deadline it has. A later bound

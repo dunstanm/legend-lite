@@ -65,17 +65,19 @@ server.
    - The core reaches no jar (`coreReachesNoJarAtAll` holds).
 5. **The library pools places, not things.** The library makes an empty `Slot`, which costs nothing. The borrower opens
    the thing into it on its own thread, after the library's wait, inside its run.
-   - Why: in 2.13.1, `invalidateObject` always calls `reuseCapacity()`, and `returnObject` calls it when
-     `reuseCapacityOnReturn` is set (the default) and borrowers wait. `reuseCapacity()` runs `create()` for whichever
-     key has the most waiters, on the calling thread, and swallows its failure. If the factory's `makeObject` were the
-     open, a give-back on key A would open key B's connection, or run B's loads, on A's thread, outside B's run. A
-     failed make would be swallowed and its waiter never woken.
-   - So: `invalidateObject` is never called, `reuseCapacityOnReturn` and `reuseCapacityOnMaintenance` are off, and
-     `makeObject` returns an empty slot. Nothing in the library opens a thing, on any thread.
-   - A thing given back not to be kept is closed, and its slot is returned empty (`returnObject`). The next borrower
-     opens it again on its own thread.
-   - A failed open leaves the slot empty. For an in-memory database, that means the request that waited makes it in its
-     turn, as the keeper did.
+   - Why: in 2.13.1, `reuseCapacity()` runs `create()` for whichever key has the most waiters, on the thread that freed
+     a place, and swallows its failure. It runs after every `invalidateObject`, after a return while borrowers wait
+     (`reuseCapacityOnReturn`), and after an eviction run (`reuseCapacityOnMaintenance`). If the factory's `makeObject`
+     were the open, a give-back on key A would open key B's connection, or run B's loads, on A's thread, outside B's
+     run, and a failed make would be swallowed with its waiter never woken.
+   - With empty slots, `reuseCapacity()` opens nothing: it makes an empty slot that a waiter takes and opens into on its
+     own thread. So both reuse flags are on. The one on eviction matters: the evictor can drop a slot that a borrower
+     had just polled (its `allocate()` refused while the slot was under test), and that borrower then parks with no
+     place coming; the reuse after the eviction run makes it one.
+   - A thing given back not to be kept is closed on the giving thread, and its slot dropped (`invalidateObject`). So no
+     empty slot waits idle ahead of live ones (the idle deque is LIFO).
+   - A failed open's slot is dropped the same way. For an in-memory database, that means the request that waited makes
+     it in its turn, as the keeper did.
    - A slot found dead or past its lifetime in `validateObject` is emptied, and the borrower opens a new thing into it.
 6. **The direction for many databases.** A connector names a `Kind` for what it opens (alive, close) and an opener. A
    connector with a client of its own (MongoDB, an HTTP warehouse client) would declare a `Kind<ItsClient>` and keep the
@@ -99,7 +101,7 @@ server.
 | an in-memory database: a dead one (connection closed) made again | `validateObject` asks the kind every borrow; a dead one emptied and made again by the borrower |
 | a connection past its 30-minute lifetime: closed when given back or found idle | checked in the give-back, in `validateObject` and in the eviction policy (`Expired`) |
 | idle 10 minutes: closed by the sweep, every minute | the evictor: `minEvictableIdleDuration` 10 min, `timeBetweenEvictionRuns` 1 min, `numTestsPerEvictionRun` -1 |
-| given back reusable: kept; else closed (a spoiled database: never lent again, closed with its last loan) | `returnObject`; else the thing closed and its slot returned empty |
+| given back reusable: kept; else closed (a spoiled database: never lent again, closed with its last loan) | `returnObject`; else the thing closed and its slot dropped (`invalidateObject`) |
 | busy after the door's wait (`RunControl.busy`) | `borrowObject(key, busy)`; the library's timeout becomes `com.legend.error.Busy`, in the keeper's words for each shape |
 | a wait stopped with its run | see departure (c) |
 | JMX | off (`jmxEnabled` false) |
@@ -130,9 +132,14 @@ server.
       ends at once;
     - an idle thing is lent without its alive check;
     - the borrow then gives the slot back as it is and throws the run's `Stopped`, before any open.
-  - The server's every stop goes through `cancelOpen` (`Runs.stop`, the deadline timer's too), so a borrow sees each
-    one. A stop by `mark` alone, or a timer-less control's bound, would not end the wait. Only non-server callers make
-    such controls, and they take the core's own path, which waits in `exec.Wait`.
+  - A stop made before the borrow refuses it at once: `RunControl.watch` throws the run's `Stopped` on a stopped
+    control, and on a timer-less control whose bound has passed.
+  - The server's transport stops a run through `cancelOpen` (`Runs.stop`, the deadline timer's too), so a borrow sees
+    each stop. Some server routes run under a control with no timer, whose bound (a connection's query timeout) only
+    the run's thread reads from the clock (`ProductRun.onProjectDatabases` without a control, `ProgramRunner.run`). For
+    those, the library's one wait is bounded by the time left to the bound (`RunControl.untilBound`, a new accessor in
+    `//base`), and a timeout that finds the bound passed throws the run's `Stopped` for its deadline, not `Busy`. A
+    stop by `mark` alone, with no `cancelOpen`, would still not end the wait; nothing in `main` does that.
   - While a borrow waits, `cancelOpen` answers true (its watch counts as open), so `Runs.stop` repeats the cancel at
     50, 150, 350 and 750 ms. Each repeat signals the waiter again, which is harmless.
   - A borrow bounded by the busy wait alone was rejected: the door's busy wait can be up to an hour
@@ -165,7 +172,8 @@ By the ruling's definition, `ConnectionPool` is no hook: a hook's implementation
 one differs by deployment (the library against the shipped server), never by door or edition. `OneSeamLedgerTest`
 passes unchanged. There is one difference from Jetty's transport, which `launch` takes as an argument: the pool is a
 process-wide value that the server's main sets once. The owner may prefer the argument form,
-`LegendHttpServer.launch(args, transport, pool)`.
+`LegendHttpServer.launch(args, transport, pool)`. `ConnectionPool.Shape` is an enum the pools branch on, by what a
+kind is (a database, connections), never by who is asking, so it is no flag by the ruling's definition either.
 
 ## Not in this spike
 
@@ -177,7 +185,7 @@ process-wide value that the server's main sets once. The owner may prefer the ar
 
 ## Evidence (the spike, 2026-12-20)
 
-- `//core:commons_connection_pool_test`: 10 tests pass.
+- `//core:commons_connection_pool_test`: 11 tests pass.
   - On the in-process database its JDBC driver reads, as `SERVER_CONNECTIONS`: the keeper pool's three cases moved
     from `KeeperTest` (a pool per identity and per setup, a dead idle connection replaced, waiters in order with busy
     past the wait), a stop during a failing alive check (no open after it, no interrupt left), and a connection closed
@@ -187,7 +195,8 @@ process-wide value that the server's main sets once. The owner may prefer the ar
   - The same source as in-memory databases: made once on the first request's thread while a second request waits and
     is lent the same one, another key not held up; a failed make made again by the request that waited, on its own
     thread; spoiled and dead ones made again; an idle one closed by the evictor and a lent one never; busy in the
-    keeper's words; a stop during the wait.
+    keeper's words; a stop during the wait; a stop made before the borrow (refused at once) and a timer-less control's
+    bound passing during the wait (ended at the bound with the run's stop for its deadline).
 - `//core:pooled_kept_database_test`: 3 tests pass. Lite's own query runs as the server runs it (`Lean.service`, the
   `PROJECT_DATABASES` road) with Commons Pool installed: a project's DuckDB database made once and the same one lent
   again; closed by the library's evictor when idle and made again with the same answers; a setup's rows gone with it;
@@ -198,16 +207,21 @@ process-wide value that the server's main sets once. The owner may prefer the ar
     lifetime, the evictor's idle close, a declared server pooled per setup.
   - Four more: a stop ends a waiting borrow; a stop during the open does not interrupt it; waiters are served in
     order; a close failing unchecked on give-back fails nothing and frees its count.
+- With the server's pool installed for the whole process (a probe, not committed: `CommonsConnectionPool` with the
+  default settings installed before any test), `//core:core_tests_exec`, `core_tests_server`, `core_edge_tests`,
+  `core_tests_integration` and `core_tests_planner` pass, 3,401 tests, but for the two that drive the keeper's sweep
+  directly (`KeptDatabaseIdleCloseTest`, as expected: `PooledKeptDatabaseTest` is their port to the library's evictor).
+  No hang, no `Busy`, no changed answer. That run is also the test of departure (h).
 - On the core's own path: `//core:core_tests_exec`, `core_tests_server`, `core_edge_tests` (including
   `ServerFolderDuckDbTest`, which starts the shipped jar, so `Main` installs the pool), `core_tests_integration` and
   `core_tests_planner` pass. `KeeperTest` and `KeptDatabaseIdleCloseTest` keep testing the keeper.
+- `//base`: `RunControl.untilBound()` is a new accessor, read by the pool's wait (departure (c)).
 - The server (`//core:server`) builds with the module, and `MODULE.bazel.lock` is unchanged (`--lockfile_mode=error`).
 - The guards pass: `//core:guardrails`, `//core:census`, `//core:core_tests_architecture`,
   `//compatibility/test-runner:guardrails`, `//tools/deps:core_closure_test` and `//tools/deps:core_layering_test`.
   The rows they needed, each with a dated note naming the spike:
   - the sixth server jar, and the new module's layer line;
-  - `ConnectionPool`'s two broad catches (the kind's close on give-back; a make's checked failure), its funnel row and
-    its two static slots;
+  - `ConnectionPool`'s one broad catch (the kind's close on give-back), its funnel row and its two static slots;
   - the pool's wait row;
   - out of their registers: `Keeper.POOLS`, `PlanSessions.SHARED` and `PROJECTS` (constants now), `Keeper.java`'s JDBC
     row and `KeeperTest.java`'s holder row. Neither `ConnectionPool` nor `CommonsConnectionPool` has a JDBC row: both

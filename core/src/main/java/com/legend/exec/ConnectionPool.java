@@ -177,8 +177,8 @@ public interface ConnectionPool {
         }
 
         private <T, X extends Exception> Lent<T> kept(Kind<T> kind, Key key, Opener<T, X> opener,
-                @Nullable RunControl control) {
-            Keeper.Loan<T> loan = databasesOf(kind).lend(String.join("\n", key.parts()), () -> made(opener));
+                @Nullable RunControl control) throws X {
+            Keeper.Loan<T> loan = databasesOf(kind).lend(String.join("\n", key.parts()), opener);
             boolean taken = false;
             try {
                 loan.turn().take(control, control == null ? null : control.busy());
@@ -209,18 +209,6 @@ public interface ConnectionPool {
                     }
                 }
             };
-        }
-
-        /** {@code opener}'s thing: a database's make throws nothing checked (its loads' failures are unchecked). */
-        private static <T, X extends Exception> T made(Opener<T, X> opener) {
-            try {
-                return opener.open();
-            } catch (Exception e) {
-                if (e instanceof RuntimeException unchecked) {
-                    throw unchecked;
-                }
-                throw new IllegalStateException("an in-memory database's make failed", e);
-            }
         }
 
         @SuppressWarnings("unchecked")
