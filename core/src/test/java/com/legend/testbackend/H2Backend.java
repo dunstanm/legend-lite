@@ -27,6 +27,16 @@ final class H2Backend extends InProcessBackend {
     }
 
     @Override
+    public boolean runsCompoundErf() {
+        return false;
+    }
+
+    @Override
+    public java.util.Optional<Boolean> holdsNaN() {
+        return java.util.Optional.of(true);
+    }
+
+    @Override
     public DatabaseType type() {
         return DatabaseType.H2;
     }
