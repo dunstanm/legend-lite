@@ -2738,6 +2738,19 @@ _NODE_DUCKDB_LITE_HARNESSES = [
 
 _NODE_DUCKDB_HARNESSES = _NODE_DUCKDB_FIXTURE_HARNESSES + _NODE_DUCKDB_LITE_HARNESSES
 
+# THE HARNESSES THAT DRIVE LEGEND-ENGINE'S API, each importing its files itself: torture legend-engine's planner
+# (UpstreamPlanner, DataCube's compat entry), the others its executor (LegendEngineExecutor, the edge). :src carries
+# none of the layered files, so each takes its own (2026-12-21, #405's audit 5, S1: the four stopped at
+# ERR_MODULE_NOT_FOUND before running a line, unseen since :tools_build_test only builds them)
+_HARNESS_EDGE = {
+    "torture": [":edge_entry"],
+    "verify-calc-vocabulary": ["//engine-client:edge"],
+    "verify-engine": ["//engine-client:edge"],
+    "verify-engine-differential": ["//engine-client:edge"],
+}
+
+[fail("_HARNESS_EDGE names %s, which is no harness" % h) for h in _HARNESS_EDGE if h not in _HARNESSES]
+
 # THE MECHANICAL HARNESSES AS TESTS (Bazel workplan P4-02): each against the pinned Chromium, with a result and a
 # timeout; no fixed sleep in any of them (G-11). run-stress is the long one.
 _BROWSER_TESTS = {
@@ -2794,7 +2807,7 @@ _TIMED_BROWSER_TESTS = ["verify-layout"]
     ) + (
         # the database set up as the tab's, by the planner: engine-client's test helper, so the harness is testonly
         ["//engine-client:node_database"] if h in _NODE_DUCKDB_LITE_HARNESSES else []
-    ),
+    ) + _HARNESS_EDGE.get(h, []),
     entry_point = "demo/" + h + ".mjs",
     env = {} if h == "make-sample" else _SITE_ENV | ({"SAVED_QUERIES": "$(rlocationpaths //fixtures/saved-queries:records)"} if h == "verify-features" else {}) | (
         {"DUCKDB_EXTENSIONS": "$(rlocationpaths //engine-client:duckdb_extensions)"} if h in _NODE_DUCKDB_HARNESSES else {}
