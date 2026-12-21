@@ -33,7 +33,10 @@ this page records that change as built.
    legend-engine's declaration says.
 4. **Nothing carries it by hand.** Unification carries a raw class like any type: a `let`, an `if`, `toOne`, `at`, a
    generic function keep a TDS one. The type-checker's join: two TDSs join to a TDS, a TDS and a Relation to a Relation.
-   A `Relation` parameter accepts a TDS (Model B, as before).
+   A `Relation` parameter accepts a TDS (Model B, as before), and the overload matcher reads a TDS as the table it is
+   (`InferenceKernel.asTables`): a TDS's class never ranks legend-engine's TDS overloads, whose rows are untyped
+   (`TDSRow`), above the Relation functions lite types a TDS's rows by. (Without it, CI's corpus caught a filter on a
+   TDS's enum column typed `Enum` and answering no rows: `tdsFilter::testFilterOnEnum` and two more.)
 
 ## What moves
 

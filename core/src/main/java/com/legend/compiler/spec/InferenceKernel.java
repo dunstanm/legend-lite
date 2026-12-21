@@ -1261,6 +1261,25 @@ public final class InferenceKernel {
         return match(candidate, args, false);
     }
 
+    /** {@code args}, each legacy TDS as the table it is ({@code Relation<schema>}): a reader of a table reads a TDS
+     *  as one (docs/designs/2026-12-21-legacy-tds-a-real-type.md, rule 1), and the matcher too, so a TDS's class
+     *  never ranks legend-engine's TDS overloads (their rows untyped, {@code TDSRow}) above the Relation functions lite
+     *  types a TDS's rows by (the TDS erasure's Model B); its class rides on the result ({@code TdsErasure.keptTds}).
+     *  The same list where none is a TDS. */
+    private static List<ExprType> asTables(List<ExprType> args) {
+        List<ExprType> out = null;
+        for (int i = 0; i < args.size(); i++) {
+            ExprType a = args.get(i);
+            if (a != null && Type.isLegacyTds(a.type())) {
+                if (out == null) {
+                    out = new ArrayList<>(args);
+                }
+                out.set(i, new ExprType(Type.asRelation(a.type()), a.multiplicity()));
+            }
+        }
+        return out == null ? args : out;
+    }
+
     /**
      * legend-pure's match of one candidate ({@link FunctionMatch}); {@code null} when the kernel's
      * acceptance test rejects it (the acceptance is unchanged: {@link #paramTypeScore} and
@@ -1279,7 +1298,8 @@ public final class InferenceKernel {
      * order settles a tie that leaves ({@code anyConcrete} true), the case of a typed argument; Phase
      * 3b brings the typing order itself to legend-pure's.
      */
-    private @com.legend.base.Nullable FunctionMatch match(TypedFunction c, List<ExprType> args, boolean anyConcrete) {
+    private @com.legend.base.Nullable FunctionMatch match(TypedFunction c, List<ExprType> written, boolean anyConcrete) {
+        List<ExprType> args = asTables(written);
         int n = args.size();
         List<FunctionMatch.TypeFit> types = new ArrayList<>(n);
         List<FunctionMatch.MultFit> mults = new ArrayList<>(n);
