@@ -187,5 +187,23 @@ class IncludeRulesTest {
                 new Compiler.ModelSource("m.pure", noDefault))).model()).walls();
         assertEquals(java.util.Set.of("w::M"), walls.keySet(), walls.toString());
         assertTrue(walls.get("w::M").contains("Dataspace w::Ds has no default execution context"), walls.toString());
+        // a refused include is left out of its mapping (PR #413's second review): one naming a mapping is not read
+        // as an include of it, and one listed twice is no include listed twice
+        String module = noDefault + """
+                ###Mapping
+                Mapping w::N ( include dataspace w::A )
+                Mapping w::T ( include dataspace w::Ds include dataspace w::Ds )
+                """;
+        Compiler.BuiltModule built = Compiler.buildModule(Compiler.parseSources(List.of(
+                new Compiler.ModelSource("m.pure", module))).model());
+        assertEquals(java.util.Set.of("w::M", "w::N", "w::T"), built.walls().keySet(), built.walls().toString());
+        assertTrue(built.walls().get("w::N").contains("'w::A' is not a data space"), built.walls().toString());
+        assertTrue(built.walls().get("w::T").contains("Dataspace w::Ds has no default execution context"),
+                built.walls().toString());
+        for (String walled : List.of("w::M", "w::N", "w::T")) {
+            com.legend.model.MappingDefinition read = built.context().findMapping(walled).orElseThrow();
+            assertEquals(List.of(), read.includes(), walled);
+            assertEquals(List.of(), read.classBindings(), walled);
+        }
     }
 }

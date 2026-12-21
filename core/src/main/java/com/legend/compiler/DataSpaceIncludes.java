@@ -39,9 +39,12 @@ public final class DataSpaceIncludes {
 
     /**
      * A model's mappings with every include of a data space read as an include of the mapping the data space names,
-     * and the includes refused, each attributed to its mapping, in the model's order. A refused include stays in its
-     * mapping as written, an include of a path that names no mapping, as {@code NameResolver} keeps an include it
-     * cannot resolve (POISON-NOT-DROP): the include readers after the index (the closures) find no mapping there.
+     * and the includes refused, each attributed to its mapping, in the model's order. A refused include is left out of
+     * its mapping, so nothing after this step reads an include the strict build refuses: a strict build throws the
+     * first refusal ({@link #raise}); a module build walls the mapping with it and reads the mapping without that
+     * include, so the module reports the refusal and a use of the mapping finds none of what the include would have
+     * brought (PR #413's second review, 2026-12-21: an include kept as a plain include of its path was read whenever
+     * the path named a mapping, and one listed twice was an include listed twice).
      */
     public record Resolved(ParsedModel model, List<ModelException> refused) {
 
@@ -51,8 +54,11 @@ public final class DataSpaceIncludes {
 
         /**
          * The refusals raised: the first thrown where {@code wallSink} is null, else each one's mapping walled with
-         * its first reason. Raised after the check for a name defined twice, as legend-engine checks them (its
-         * duplicate check first, {@code PureModel}; lite's gate log of 2026-10-11 keeps that order).
+         * its first reason. Raised after lite's check for a name defined twice, as legend-engine raises them after
+         * its own ({@code PureModel}; lite's gate log of 2026-10-11 keeps that order). Lite's check covers the kinds
+         * its index registers in the shared element namespace: a data space or a data product defined twice is not
+         * among them (docs/PARKED_WORK_LEDGER.md PARK-25), so there lite answers the include's refusal where
+         * legend-engine answers "Duplicated element".
          */
         public void raise(@com.legend.base.Nullable Map<String, String> wallSink) {
             for (ModelException e : refused) {
@@ -98,8 +104,8 @@ public final class DataSpaceIncludes {
                 try {
                     resolved.add(new MappingInclude(mappingOf(inc.mappingPath(), byPath), List.of()));
                 } catch (ModelException e) {
+                    // left out: see Resolved
                     refused.add(e.element() != null ? e : ModelException.attributed(e, el.qualifiedName()));
-                    resolved.add(new MappingInclude(inc.mappingPath(), List.of()));
                 }
             }
             out.add(switch (el) {

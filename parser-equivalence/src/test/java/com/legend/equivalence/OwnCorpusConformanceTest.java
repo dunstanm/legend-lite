@@ -379,7 +379,11 @@ class OwnCorpusConformanceTest {
                 Map.entry("LITE-DESIGN-deephaven-backend", 2),
                 // 20 -> 21 (2026-09-13, REVIEWED, composition step 1): the
                 // routed-navigate witness is a function-form mapping by design
-                Map.entry("LITE-DESIGN-mapping-as-function", 21),
+                // 21 -> 22 (2026-12-21, PR #413's second review; the user's
+                // standing word of 2026-11-24, "parser bumps are always okay"):
+                // IncludeDataSpaceTest's function-form mapping over a library,
+                // its include of the library's mapping read as the one text's
+                Map.entry("LITE-DESIGN-mapping-as-function", 22),
                 Map.entry("LITE-DESIGN-sqlite-backend", 2),
                 // 0 -> 1 (2026-11-13, REVIEWED, the final audit's item 2; S64): the TIMESTAMP_NS column of
                 // TestDataRoutesTest.aNanosecondKeyFindsItsOwnRow, lite's grammar extension

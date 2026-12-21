@@ -215,11 +215,11 @@ class IncludeDataSpaceTest {
     }
 
     @Test
-    void aModelOverALibraryIncludesNoneOfTheLibrarysMappings() {
+    void aMappingLanguageMappingOverALibraryIncludesNoneOfTheLibrarysMappings() {
         // a library is a layer of its own (Compiler.compileModel(model, library)) that holds its mappings expanded,
-        // never as the surfaces an include reads: an include of one, by name or through a data space, is refused by
-        // name, as the library's contract refuses what the layer cannot answer as the one text would. The one text
-        // answers both.
+        // never as the surfaces a mapping-language mapping's include is read as in Phase E: such an include of one, by
+        // name or through a data space, is refused by name, as the library's contract refuses what the layer cannot
+        // answer as the one text would. The one text answers both.
         for (String include : List.of("include probe::PersonMapping", "include dataspace probe::PersonSpace")) {
             String own = model("""
                     ###Mapping
@@ -234,6 +234,52 @@ class IncludeDataSpaceTest {
                     + " 'probe::PersonMapping'"), e.getMessage());
             assertEquals(List.of("Ann", "Bob"),
                     rows(MODEL + own, "probe::Person.all()->project([p|$p.name], ['name'])->sort('name')"));
+            // a name the model and the library both define is refused first, as the one text refuses it (the
+            // duplicate check before every refusal; PR #413's second review)
+            String twice = own + "\n###Pure\nClass probe::Person { name: String[1]; }\n";
+            RuntimeException layered = assertThrows(RuntimeException.class,
+                    () -> com.legend.Compiler.compileModel(onTheLane(twice), onTheLane(MODEL)));
+            assertTrue(layered.getMessage().contains("Duplicated element 'probe::Person'"), layered.getMessage());
+            RuntimeException one = assertThrows(RuntimeException.class,
+                    () -> com.legend.Compiler.compileModel(onTheLane(twice + MODEL)));
+            assertTrue(one.getMessage().contains("Duplicated element 'probe::Person'"), one.getMessage());
+        }
+    }
+
+    /** A function-form mapping of lite's own grammar (its declared extension, OwnDialectCensusTest's host) that includes
+     *  the mapping behind the people. */
+    private static final String FUNCTION_FORM = """
+            ###Pure
+            Class own::Name
+            {
+              n: String[1];
+            }
+
+            ###Mapping
+            Mapping own::Names
+            (
+              include probe::PersonMapping
+              *own::Name: Pure { probe::Person.all()->map(p|^own::Name(n = $p.name)) }
+            )
+
+            ###Runtime
+            Runtime own::RT { mappings: [ own::Names ]; connections: [ probe::DB: [ c: probe::Conn ] ]; }
+            """;
+
+    @Test
+    void aFunctionFormMappingOverALibraryIncludesTheLibrarysMappingAsTheOneTextDoes() {
+        // a function-form mapping's include is read after Phase E, from the mapping the layer holds expanded: over a
+        // library it answers the one text's rows, by name and through a data space (PR #413's second review: the first
+        // fix refused it, where main answered it)
+        for (String own : List.of(FUNCTION_FORM, FUNCTION_FORM.replace("include probe::PersonMapping",
+                "include dataspace probe::PersonSpace"))) {
+            String query = "own::Name.all()->project([x|$x.n], ['n'])->sort('n')";
+            com.legend.compiler.element.ModelContext layered = com.legend.Compiler.compileModel(
+                    LaneFloor.model(onTheLane(own), conn), LaneFloor.model(onTheLane(MODEL), conn));
+            assertEquals(List.of("Ann", "Bob"), rows(Lean.run(com.legend.Compiler.query(layered, query), "own::RT",
+                    conn)), own);
+            assertEquals(List.of("Ann", "Bob"), rows(Lean.established(onTheLane(MODEL + own), query, "own::RT", conn)),
+                    own);
         }
     }
 

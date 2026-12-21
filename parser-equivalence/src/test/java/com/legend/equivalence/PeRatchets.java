@@ -143,7 +143,11 @@ public final class PeRatchets {
                     + " (2026-12-20, PR #413, a mapping's include of a data space): two templates, the runtime whose"
                     + " mapping and the mapping whose include are a %s the test fills per case, which the reference"
                     + " parser cannot read, and its data product, lite's own grammar (register row data-product-shape),"
-                    + " for which legend-engine has no section parser; its other 14 elements match");
+                    + " for which legend-engine has no section parser; its other 14 elements match",
+            "own_corpus.rejected:src/test/java/com/legend/integration/IncludeDataSpaceTest.java 3 -> 4 (2026-12-21,"
+                    + " PR #413's second review): its function-form mapping over a library, lite's own grammar"
+                    + " (LITE-DESIGN-mapping-as-function), declared an extension host (OwnDialectCensusTest); its"
+                    + " matched 14 -> 15");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {
