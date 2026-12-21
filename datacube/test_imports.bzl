@@ -3729,6 +3729,16 @@ TEST_IMPORTS = {
     ],
     "duckdb": [
         "src/epoch.ts",
+        "src/infer.ts",
+        "src/lazily.ts",
+        "src/lite-planner.ts",
+        "src/model-writer.ts",
+        "src/planner-types.ts",
+        "src/planner.ts",
+        "src/pure-library-text.ts",
+        "src/pure-library.ts",
+        "src/remote.ts",
+        "src/upload.ts",
     ],
     "dynamic-input": [
         "src/binning.ts",

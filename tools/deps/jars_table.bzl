@@ -24,22 +24,21 @@ JARS = {
     # derived table the planner proves empty, where 1.4.4 dropped them (register S126); the whole chain measured.
     # tools/engine-runner added 2026-11-19 (CP-9 of docs/records/compat-program-plan-2026-11-19.md, RULED by the user
     # ~10:45 UTC: "yes to 1-5", item 4, the per-push checks and the oracle's entry): the legend-engine oracle's
-    # batteries read the DuckDB file legend-engine seeded (its own 1.3.0) with lite's 1.5.6, and seed lite's own file
-    # from the same statements, so both sides answer from the same rows (H7). Test tooling only: every target there is
-    # testonly.
+    # batteries read the DuckDB file legend-engine seeded (its own 1.3.0) with lite's DuckDB (1.5.6 then), and seed
+    # lite's own file from the same statements, so both sides answer from the same rows (H7). Test tooling only: every
+    # target there is testonly.
+    # 2.0.1.0 since 2026-12-20, the follow-up D28's ruling asks for (docs/records/serving-path-2026-12-11/PLAN.md, the
+    # user, 2026-12-13: "we can wait but we should also explore upgrade as followup"; the probe #272 measured it, and
+    # #400 first wrote DuckDB's lambdas as DuckDB 2 reads them). 2.0's jar carries four native libraries, each named by
+    # its platform (libduckdb_java.so_macos_arm64, no longer one osx_universal), and none for Intel macOS, which
+    # //duckdb:library does not support since (the user, 2026-12-20: "We don't care about Intel mac").
+    # warehouse added 2026-12-20, with the same move (the user that day: "We want to upgrade everything"): the
+    # warehouse's server and the DataCube app run on //duckdb:library, and the warehouse's tests read through this
+    # driver (WarehouseJdbcTest). Until then the warehouse had its own, 1.5.5.1 (duckdb_jdbc_warehouse, gone).
     "duckdb_jdbc": struct(
-        coordinate = "org.duckdb:duckdb_jdbc:1.5.6.0",
-        sha256 = "04ae3375d7c40dc88dc9bf0014b82ba5e66715564584af4e3abea39c7ba144d3",
-        users = ["core", "spec", "tools/engine-runner"],
-    ),
-    # THE WAREHOUSE's DuckDB (docs/WAREHOUSE_W1_DESIGN_2026_09_26.md): 1.5.x for chunked fetching and host functions.
-    # The warehouse loads its native library through FFM (//warehouse:duckdb_library extracts it). It moves ahead of
-    # core's 1.4.4, which upgrades in its own leg.
-    "duckdb_jdbc_warehouse": struct(
-        coordinate = "org.duckdb:duckdb_jdbc:1.5.5.1",
-        sha256 = "22343dd258db1b0b51d37afc776c8dff5b19282829fa5b47f7d5d6fe02b3377a",
-        # datacube's one use, the catalog-facts generator, went with DataCube's TypeScript model writer (2026-10-08)
-        users = ["warehouse"],
+        coordinate = "org.duckdb:duckdb_jdbc:2.0.1.0",
+        sha256 = "3f55cea5cac918c8b4f0519be019f2323fffbdc482dfcd5f73f54189ba9ad5ce",
+        users = ["core", "spec", "tools/engine-runner", "warehouse"],
     ),
     # lite's ONE H2 (the user, 2026-11-05: "I want latest version of H2"): core, the corpus and PCT's H2 lane. 2.5.252,
     # released 2026-09-26. Until then core and the corpus ran 2.1.214 and PCT's lane 2.4.240 (h2_modern, deleted).

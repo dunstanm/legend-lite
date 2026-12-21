@@ -1081,7 +1081,8 @@ public final class Deephaven extends AnsiSqlRenderer {
 
     /** A string's method, null when the string is: a method of a null string fails the operation. */
     /** Half-even, as SqlFn.ROUND is: {@code rint} of the value, or of the value scaled by a literal power of ten and
-     *  scaled back (SQL's ROUND_EVEN(x, s) is the same two steps); the library's {@code rint} keeps a null a null. */
+     *  scaled back (H2's and Postgres's half-even of a double to a scale are the same two steps); the library's
+     *  {@code rint} keeps a null a null. */
     private SqlWriter round(SqlWriter writer, SqlExpr.Call c) {
         List<SqlExpr> a = c.args();
         if (a.size() == 1) {

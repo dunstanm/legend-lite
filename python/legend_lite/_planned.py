@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import re
+import warnings
 from collections import OrderedDict
 from collections.abc import Container, Iterable, Sequence
 from typing import Any, ClassVar
@@ -329,10 +330,24 @@ def require(statement: Any, where: str) -> PlannedSql:
 
 _PLAIN_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
+# DuckDB 2's advice on its DB-API's Arrow output, which Result.to_arrow_table reads (duckdb-python 2.0: "Arrow output
+# on a DB-API result makes an extra copy of the rows, use con.sql(query).to_arrow_table() instead."): kept from the
+# person using legend-lite, who cannot act on it, for this module's own reads alone. A statement runs here through
+# execute, its failure raised as it is sent, which a read's transaction is kept by (_reads.Reading); DuckDB's relations
+# run a statement as it is read, and moving to them is a change of its own (docs/designs/2026-12-20-duckdb-2.md). The
+# copy costs less than DuckDB 1.5's own Arrow output did (3.3M rows: 53 ms on 2.0.1, 175 ms on 1.5.4, measured
+# 2026-12-20).
+DUCKDB_COPY_ADVICE = "Arrow output on a DB-API result makes an extra copy of the rows"
+warnings.filterwarnings(
+    "ignore", message=re.escape(DUCKDB_COPY_ADVICE), category=UserWarning, module=r"legend_lite\._planned\Z"
+)
+
 
 class Result:
     """A statement's answer as the host reads it: its rows, its Arrow table, its columns' description -- never the
-    connection DuckDB answers with, which runs any text (``execute`` returns it)."""
+    connection DuckDB answers with, which runs any text (``execute`` returns it). Read to its end: DuckDB 2 holds the
+    connection while an answer is unfinished, and refuses other work on it (a ``register`` among them) until a fetch
+    returns no rows, so the host reads each answer whole (``fetchall``, ``to_arrow_table``, ``df``)."""
 
     __slots__ = ("_answer", "_statement")
 
@@ -370,12 +385,6 @@ class Result:
 
     def to_arrow_table(self) -> Any:
         return self._read(self._answer.to_arrow_table)
-
-    def fetch_arrow_table(self) -> Any:
-        return self._read(self._answer.fetch_arrow_table)
-
-    def fetch_record_batch(self, rows_per_batch: int = 1_000_000) -> Any:
-        return self._read(self._answer.fetch_record_batch, rows_per_batch)
 
     def df(self) -> Any:
         return self._read(self._answer.df)
@@ -466,10 +475,21 @@ class Database:
 
 
 def connect(path: str | None = None) -> Database:
-    """A database of the host's own (duckdb-python's, in memory unless ``path``), held as a :class:`Database`."""
+    """A database of the host's own (duckdb-python's, in memory unless ``path``), held as a :class:`Database`, opened
+    as the Java binding opens one (``DuckDatabase.FIXED_SETTINGS``): a new file, its own or one it attaches, is written
+    in DuckDB 1's storage format (version 64, which legend-engine's DuckDB and a user's DuckDB 1 read; DuckDB 2.0.1's
+    own, 69, no DuckDB 1 opens), kept for now as the user ruled (2026-12-20: "storage format is fine for now as short
+    term"); and DuckDB 2.0.1's ``projection_pullup`` optimizer is off, which loses rows of a query lite writes (the
+    user, 2026-12-20: "Use the flag for cypher since that is a bug"), set as the database opens: DuckDB holds it for
+    the whole database (docs/designs/2026-12-20-duckdb-2.md, J). A connection a person hands :class:`Frames` keeps
+    the settings they opened it with."""
     import duckdb
 
-    return Database(duckdb.connect() if path is None else duckdb.connect(path))
+    return Database(duckdb.connect(":memory:" if path is None else path, config=FIXED_SETTINGS))
+
+
+FIXED_SETTINGS = {"storage_compatibility_version": "v0.10.2", "disabled_optimizers": "projection_pullup"}
+"""The settings every database :func:`connect` opens carries: the Java binding's (``DuckDatabase.FIXED_SETTINGS``)."""
 
 
 class Unframed(RuntimeError):

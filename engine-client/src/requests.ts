@@ -71,6 +71,8 @@ export type HostOperation =
   | { readonly op: 'extensions'; readonly names: readonly string[] }
   /** Where the database installs extensions from, on demand (the site's folder). */
   | { readonly op: 'extensionRepository'; readonly url: string }
+  /** What a database the host makes runs once, as it is made: the settings DuckDB holds for the whole database. */
+  | { readonly op: 'databaseSetup' }
   | { readonly op: 'transaction'; readonly step: 'begin' | 'commit' | 'rollback' };
 
 /** An S3 secret's fields, as DuckDB's CREATE SECRET names them (the platform's DuckDbHostOperations.CREDENTIALS), and

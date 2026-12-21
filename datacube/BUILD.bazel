@@ -698,6 +698,8 @@ _WASM_TESTS = [
     "infer",
     "offer-facts",
     "upload",
+    # its database is set up by the planner, as every test's is (test/host/node.ts, 2026-12-20, #405)
+    "duckdb",
     "treeview",
     "type-columns",
     "adhoc-query",
@@ -832,8 +834,9 @@ _LARGE_TESTS = [
     ) + (
         ["test/catalog-builder.ts", "test/lite-compiler.ts"] if t[len("test/"):-len(".test.ts")] in _WASM_TESTS else []
     ) + (
-        # the test's host (package.json "imports", #test-host): in Node, the module in-thread and DuckDB-WASM
-        ["test/host/node.ts"] if t[len("test/"):-len(".test.ts")] in _WASM_TESTS + _DUCKDB_USERS else []
+        # the test's host (package.json "imports", #test-host): in Node, the module in-thread and DuckDB-WASM, its
+        # database set up as the tab's (engine-client's test/node-database.ts, 2026-12-20)
+        ["test/host/node.ts", "//engine-client:node_database"] if t[len("test/"):-len(".test.ts")] in _WASM_TESTS + _DUCKDB_USERS else []
     ),
     entry_point = t,
     env = _EXTRA_ENV.get(t[len("test/"):-len(".test.ts")], {}) | ({
@@ -1172,6 +1175,8 @@ node_test(
         "//engine-client:unplanned",
         "test/catalog-builder.ts",
         "test/host/node.ts",
+        # the database test/host/node.ts starts, set up as the tab's (2026-12-20)
+        "//engine-client:node_database",
         "test/lite-compiler.ts",
     ],
     entry_point = "test/timeseries-sql.measure.ts",
@@ -1196,6 +1201,8 @@ node_test(
         "//engine-client:unplanned",
         "test/catalog-builder.ts",
         "test/host/node.ts",
+        # the database test/host/node.ts starts, set up as the tab's (2026-12-20)
+        "//engine-client:node_database",
         "test/lite-compiler.ts",
     ],
     env = {
@@ -1570,6 +1577,8 @@ js_run_binary(
     srcs = [
         ":import_scan",
         ":import_scan_list",
+        # its "imports" (#test-host), which the generator follows as Node does (2026-12-20, #405)
+        "package.json",
     ],
     outs = ["test_imports_generated.bzl"],
     args = [
@@ -1706,6 +1715,8 @@ node_test(
         # Node's host (node-require.ts): :src reaches the run side through the doors alone (2026-11-15, the C5-T last
         # round's T1), and a test starts DuckDB on Node itself
         "//engine-client:node_host",
+        # its database set up as the tab's (engine-client's test/node-database.ts, 2026-12-20)
+        "//engine-client:node_database",
         "//engine-client:unplanned",
         "test/wasm-differential/cases.ts",
         "//engine-client:node_modules/@duckdb/duckdb-wasm",
@@ -1726,6 +1737,8 @@ node_test(
         # Node's host (node-require.ts): :src reaches the run side through the doors alone (2026-11-15, the C5-T last
         # round's T1), and a test starts DuckDB on Node itself
         "//engine-client:node_host",
+        # its database set up as the tab's (engine-client's test/node-database.ts, 2026-12-20)
+        "//engine-client:node_database",
         "//engine-client:unplanned",
         "//engine-client:node_modules/@duckdb/duckdb-wasm",
         ":node_modules/jsdom",
@@ -1745,6 +1758,8 @@ node_test(
         # Node's host (node-require.ts): :src reaches the run side through the doors alone (2026-11-15, the C5-T last
         # round's T1), and a test starts DuckDB on Node itself
         "//engine-client:node_host",
+        # its database set up as the tab's (engine-client's test/node-database.ts, 2026-12-20)
+        "//engine-client:node_database",
         "//engine-client:node_modules/@duckdb/duckdb-wasm",
         ":node_modules/jsdom",
         ":src",
@@ -1765,6 +1780,8 @@ node_test(
         "test/typed-values/typed-values.ts",
         # Node's host (node-require.ts), as pivot_rows_test's (2026-11-15, the C5-T last round's T1)
         "//engine-client:node_host",
+        # its database set up as the tab's (engine-client's test/node-database.ts, 2026-12-20)
+        "//engine-client:node_database",
         "//engine-client:unplanned",
         "//engine-client:node_modules/@duckdb/duckdb-wasm",
         ":node_modules/jsdom",
@@ -1783,6 +1800,8 @@ node_test(
         "test/typed-values/typed-values.ts",
         # Node's host (node-require.ts), as pivot_rows_test's (2026-11-15, the C5-T last round's T1)
         "//engine-client:node_host",
+        # its database set up as the tab's (engine-client's test/node-database.ts, 2026-12-20)
+        "//engine-client:node_database",
         "//engine-client:unplanned",
         "//engine-client:node_modules/@duckdb/duckdb-wasm",
         ":node_modules/jsdom",
@@ -1801,6 +1820,8 @@ node_test(
         "test/typed-values/typed-values.ts",
         # Node's host (node-require.ts), as pivot_rows_test's (2026-11-15, the C5-T last round's T1)
         "//engine-client:node_host",
+        # its database set up as the tab's (engine-client's test/node-database.ts, 2026-12-20)
+        "//engine-client:node_database",
         "//engine-client:unplanned",
         "//engine-client:node_modules/@duckdb/duckdb-wasm",
         ":node_modules/jsdom",
@@ -2035,6 +2056,8 @@ node_test(
     data = [
         "//engine-client:unplanned",
         "test/host/node.ts",
+        # the database test/host/node.ts starts, set up as the tab's (2026-12-20)
+        "//engine-client:node_database",
         "test/python-engine/execute.test.ts",
         ":dist",
         ":engine_fixture",
@@ -2357,8 +2380,8 @@ copy_to_directory(
         "legend-art/fonts/roboto-latin-ext-700-normal.woff2",
         "legend-art/fonts/LICENSE-roboto.txt",
         "engine-client/duckdb-extensions/**",
-        "**/dist/duckdb-eh.wasm",
-        "**/dist/duckdb-browser-eh.worker.js",
+        "**/dist/duckdb-base.wasm",
+        "**/dist/duckdb-browser-base.worker.js",
         "wasm/planner/classes.wasm",
         "wasm/planner/wasm-gc-module-runtime.js",
         "sdlc-server/page/classes.wasm",
@@ -2700,11 +2723,20 @@ _HARNESSES = [
     "verify-wasm-browser",
 ]
 
-# the harnesses that start DuckDB in Node (engine-client's startNodeDuckDb)
-_NODE_DUCKDB_HARNESSES = [
+# the harnesses that start DuckDB in Node: to have DuckDB write a fixture (engine-client's startPlainNodeDuckDb), or to
+# run lite's SQL on a database set up as the tab's (engine-client's test helper startNodeDuckDb, which a harness takes as
+# a test does: #405's audit 4, 2026-12-20; tools/guards/PlannedSqlTest.NODE_OPENS)
+_NODE_DUCKDB_FIXTURE_HARNESSES = [
     "verify-real-data",
     "verify-remote",
 ]
+
+_NODE_DUCKDB_LITE_HARNESSES = [
+    "torture",
+    "verify-engine-differential",
+]
+
+_NODE_DUCKDB_HARNESSES = _NODE_DUCKDB_FIXTURE_HARNESSES + _NODE_DUCKDB_LITE_HARNESSES
 
 # THE MECHANICAL HARNESSES AS TESTS (Bazel workplan P4-02): each against the pinned Chromium, with a result and a
 # timeout; no fixed sleep in any of them (G-11). run-stress is the long one.
@@ -2756,8 +2788,12 @@ _TIMED_BROWSER_TESTS = ["verify-layout"]
         # it imports pinned-chromium.mjs first, a no-op under bazel run
         ["//tools/browser:pinned_chromium"] if h in ["tour", "verify-smoke", "verify-remote", "verify-real-data", "verify-features"] or h in _BROWSER_TESTS else []
     ) + (
-        # DuckDB in Node builds their fixture, its extensions the pinned ones (as node_test gives a test that takes it)
+        # DuckDB in Node builds their fixture or runs lite's SQL, its extensions the pinned ones (as node_test gives a test
+        # that takes it)
         ["//engine-client:duckdb_extensions"] if h in _NODE_DUCKDB_HARNESSES else []
+    ) + (
+        # the database set up as the tab's, by the planner: engine-client's test helper, so the harness is testonly
+        ["//engine-client:node_database"] if h in _NODE_DUCKDB_LITE_HARNESSES else []
     ),
     entry_point = "demo/" + h + ".mjs",
     env = {} if h == "make-sample" else _SITE_ENV | ({"SAVED_QUERIES": "$(rlocationpaths //fixtures/saved-queries:records)"} if h == "verify-features" else {}) | (
@@ -2771,6 +2807,7 @@ _TIMED_BROWSER_TESTS = ["verify-layout"]
     # hand tools, run by a person: manual (2026-10-07, PHASE_8.md Gen-5); CI runs the harnesses as the tests below,
     # and :tools_build_test keeps these compiling
     tags = ["manual"],
+    testonly = h in _NODE_DUCKDB_LITE_HARNESSES,
 ) for h in _HARNESSES]
 
 # THE SMOKE HARNESS AS A TEST (Bazel workplan P1-14, the pilot): against the Chromium Bazel fetched
@@ -3226,6 +3263,8 @@ node_test(
         "test/catalog-builder.ts",
         "test/deephaven/door/check.groovy",
         "test/host/node.ts",
+        # the database test/host/node.ts starts, set up as the tab's (2026-12-20)
+        "//engine-client:node_database",
         "test/lite-compiler.ts",
         "//core:deephaven_loader",
         ":deephaven_fixture",
