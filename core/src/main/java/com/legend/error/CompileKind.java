@@ -247,7 +247,27 @@ public enum CompileKind implements ErrorCode {
             Raised.COMPILING),
     /** A Data element's table more than one Database declares: the element, the table, the Databases (lite's own). */
     DATA_TABLE_DECLARED_TWICE("the Data element %1$s fills %2$s, which more than one Database declares %3$s",
-            Raised.COMPILING);
+            Raised.COMPILING),
+    /** A mapping's {@code include dataspace} of a data space with no default execution context: the data space
+     *  (legend-engine's DataSpaceIncludedMappingHandler.resolveMapping; run on the engine runner at the pin,
+     *  2026-12-20). */
+    DATA_SPACE_INCLUDE_NO_DEFAULT("Dataspace %1$s has no default execution context and cannot be included as a"
+            + " mapping.", Raised.COMPILING),
+    /** A data space's default execution context that names none of its contexts: the name written, the data space
+     *  (legend-engine's DataSpaceCompilerExtension, its first pass; run on the engine runner at the pin, 2026-12-20).
+     *  Lite raises it where a mapping includes the data space. */
+    DATA_SPACE_DEFAULT_CONTEXT_UNKNOWN("Default execution context '%1$s' does not match any existing execution"
+            + " contexts", Raised.COMPILING),
+    /** A mapping's {@code include dataspace} that names an element that is not a data space: its path (lite's own
+     *  words: legend-engine fails with an internal ClassCastException, run on the engine runner at the pin,
+     *  2026-12-20). */
+    DATA_SPACE_INCLUDE_NOT_A_DATA_SPACE("'%1$s' is not a data space, so a mapping cannot include it as one",
+            Raised.COMPILING),
+    /** A mapping's {@code include dataspace} of a data space whose default execution context names neither a mapping
+     *  nor a mapping provider: the context, the data space (lite's own words: the grammar refuses such a context, so
+     *  only a model given as JSON writes one). */
+    DATA_SPACE_CONTEXT_NO_MAPPING("The execution context '%1$s' of data space %2$s names no mapping and no mapping"
+            + " provider, so it cannot be included as a mapping", Raised.COMPILING);
 
     private final String sentence;
     private final Raised raised;

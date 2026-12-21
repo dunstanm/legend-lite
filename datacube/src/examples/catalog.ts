@@ -78,7 +78,7 @@ export const EXAMPLE_PAGES: readonly ExamplePage[] = [
     id: 'markets-classes',
     label: 'Markets on the trading model',
     about: 'The markets sample as the trading model\'s classes -- a quote a day of each instrument, the bank\'s trades -- '
-      + 'each grid a saved query of the site\'s markets project, read through its mapping: lines by sector and by listing '
+      + 'each grid a saved query of the site\'s markets project, read through its data space: lines by sector and by listing '
       + 'venue through the instruments\' associations, and the trades against the close in one tile.',
     project: { groupId: 'demo', artifactId: 'markets', versionId: '0.0.0' },
     build: async () => (await lazily(() => import('./markets-classes.ts'))).marketsClassesPage(),

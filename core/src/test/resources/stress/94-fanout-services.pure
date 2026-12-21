@@ -10099,7 +10099,7 @@ Service stress::D_MarketQuoteDense
     execution: Single
     {
     query: |marketdata::MarketQuote.all()
-        ->filter({x|($x.quoteId >= 'MQ-AAPL-05')})
+        ->filter({x|($x.instrumentId == 'INST-MSFT')})
         ->project(~[
             quoteId:x|$x.quoteId,
             instrumentEquityCompanyName:x|$x.instrument.equity.companyName,
@@ -10108,7 +10108,7 @@ Service stress::D_MarketQuoteDense
             bidInQ:x|$x.bidIn(0.5)
         ])
         ->sort(~quoteId->ascending())
-        ->limit(5);
+        ->limit(2);
         mapping: stress::AllMapping;
         runtime: stress::RT;
     }
@@ -10129,7 +10129,7 @@ Service stress::D_MarketQuoteDense
       ]
       tests:
       [
-        // 5 rows; 0 of the aggregate cells are ZERO -- an entity with no children. COUNT(*) over the outer join would return 1.
+        // 2 rows; 0 of the aggregate cells are ZERO -- an entity with no children. COUNT(*) over the outer join would return 1.
         expected_rows:
         {
           serializationFormat: PURE_TDSOBJECT;
@@ -10142,7 +10142,7 @@ Service stress::D_MarketQuoteDense
                   ExternalFormat
                   #{
                     contentType: 'application/json';
-                    data: '[{"quoteId":"MQ-AAPL-05","instrumentEquityCompanyName":"Aldgate","instrumentSectorName":"Information Technology","instrumentInstrumentCurrencyName":"US Dollar","bidInQ":95.35},{"quoteId":"MQ-AAPL-06","instrumentEquityCompanyName":"Aldgate","instrumentSectorName":"Information Technology","instrumentInstrumentCurrencyName":"US Dollar","bidInQ":95.05},{"quoteId":"MQ-AAPL-07","instrumentEquityCompanyName":"Aldgate","instrumentSectorName":"Information Technology","instrumentInstrumentCurrencyName":"US Dollar","bidInQ":94.95},{"quoteId":"MQ-AAPL-08","instrumentEquityCompanyName":"Aldgate","instrumentSectorName":"Information Technology","instrumentInstrumentCurrencyName":"US Dollar","bidInQ":94.85},{"quoteId":"MQ-HSBA-01","instrumentEquityCompanyName":"Thameside","instrumentSectorName":"Financials","instrumentInstrumentCurrencyName":"Pound Sterling","bidInQ":3.42}]';
+                    data: '[{"quoteId":"MQ-0004","instrumentEquityCompanyName":null,"instrumentSectorName":"Information Technology","instrumentInstrumentCurrencyName":"US Dollar","bidInQ":null},{"quoteId":"MQ-MSFT-01","instrumentEquityCompanyName":null,"instrumentSectorName":"Information Technology","instrumentInstrumentCurrencyName":"US Dollar","bidInQ":207.4}]';
                   }#;
               }#
           ]
@@ -12370,8 +12370,8 @@ Service stress::GG_OrderTree
   {
     orderId,
     algoStrategy,
+    bookId,
     expiryDate,
-    filledQuantity,
     book
     {
       bookId,
@@ -12401,8 +12401,8 @@ Service stress::GG_OrderTree
   {
     orderId,
     algoStrategy,
+    bookId,
     expiryDate,
-    filledQuantity,
     book
     {
       bookId,
@@ -12459,7 +12459,7 @@ Service stress::GG_OrderTree
                   ExternalFormat
                   #{
                     contentType: 'application/json';
-                    data: '{"builder":{"_type":"json"},"values":[{"orderId":"TO-0001","algoStrategy":"ALGO-STRATEGY-001","expiryDate":"2024-05-05","filledQuantity":null,"book":null,"instrument":null},{"orderId":"TO-0002","algoStrategy":null,"expiryDate":"2024-06-06","filledQuantity":287.5,"book":null,"instrument":null},{"orderId":"TO-0003","algoStrategy":"ALGO-STRATEGY-003","expiryDate":"2024-07-07","filledQuantity":325.0,"book":{"bookId":"BK-CASH-US","bookType":"TRADING","closeDate":null,"desk":{"deskId":"DSK-CASH","assetClass":"EQUITY"}},"instrument":{"instrumentId":"INST-AAPL","assetClass":"EQUITY","currency":"USD","equity":{"equityId":"E-0003","beta":1075.0}}},{"orderId":"TO-0004","algoStrategy":"ALGO-STRATEGY-004","expiryDate":"2024-08-08","filledQuantity":362.5,"book":{"bookId":"BK-CASH-EU","bookType":"TRADING","closeDate":null,"desk":{"deskId":"DSK-CASH","assetClass":"EQUITY"}},"instrument":{"instrumentId":"INST-MSFT","assetClass":"EQUITY","currency":"USD","equity":{"equityId":"E-0004","beta":1112.5}}},{"orderId":"TO-0005","algoStrategy":"ALGO-STRATEGY-005","expiryDate":null,"filledQuantity":400.0,"book":{"bookId":"BK-VOL-01","bookType":"TRADING","closeDate":null,"desk":{"deskId":"DSK-DERIV","assetClass":"EQUITY"}},"instrument":{"instrumentId":"INST-HSBA","assetClass":"EQUITY","currency":"GBP","equity":{"equityId":"E-0005","beta":null}}}]}';
+                    data: '{"builder":{"_type":"json"},"values":[{"orderId":"TO-0001","algoStrategy":"ALGO-STRATEGY-001","bookId":null,"expiryDate":"2024-05-05","book":null,"instrument":null},{"orderId":"TO-0002","algoStrategy":null,"bookId":"BK-CASH-US-GONE","expiryDate":"2024-06-06","book":null,"instrument":null},{"orderId":"TO-0003","algoStrategy":"ALGO-STRATEGY-003","bookId":"BK-CASH-US","expiryDate":"2024-07-07","book":{"bookId":"BK-CASH-US","bookType":"TRADING","closeDate":null,"desk":{"deskId":"DSK-CASH","assetClass":"EQUITY"}},"instrument":{"instrumentId":"INST-AAPL","assetClass":"EQUITY","currency":"USD","equity":{"equityId":"E-0003","beta":1075.0}}},{"orderId":"TO-0004","algoStrategy":"ALGO-STRATEGY-004","bookId":"BK-CASH-EU","expiryDate":"2024-08-08","book":{"bookId":"BK-CASH-EU","bookType":"TRADING","closeDate":null,"desk":{"deskId":"DSK-CASH","assetClass":"EQUITY"}},"instrument":{"instrumentId":"INST-MSFT","assetClass":"EQUITY","currency":"USD","equity":{"equityId":"E-0004","beta":1112.5}}},{"orderId":"TO-0005","algoStrategy":"ALGO-STRATEGY-005","bookId":"BK-VOL-01","expiryDate":null,"book":{"bookId":"BK-VOL-01","bookType":"TRADING","closeDate":null,"desk":{"deskId":"DSK-DERIV","assetClass":"EQUITY"}},"instrument":{"instrumentId":"INST-HSBA","assetClass":"EQUITY","currency":"GBP","equity":{"equityId":"E-0005","beta":null}}}]}';
                   }#;
               }#
           ]
@@ -13824,8 +13824,8 @@ Service stress::GG_NewsStoryTree
   {
     storyId,
     body,
+    instrumentId,
     region,
-    sentiment,
     instrument
     {
       instrumentId,
@@ -13850,8 +13850,8 @@ Service stress::GG_NewsStoryTree
   {
     storyId,
     body,
+    instrumentId,
     region,
-    sentiment,
     instrument
     {
       instrumentId,
@@ -13903,7 +13903,7 @@ Service stress::GG_NewsStoryTree
                   ExternalFormat
                   #{
                     contentType: 'application/json';
-                    data: '{"builder":{"_type":"json"},"values":[{"storyId":"NS-0001","body":"BODY-001","region":null,"sentiment":1637.5,"instrument":null,"sector":null},{"storyId":"NS-0002","body":"BODY-002","region":"EMEA","sentiment":1675.0,"instrument":null,"sector":null},{"storyId":"NS-0003","body":"BODY-003","region":"APAC","sentiment":1712.5,"instrument":{"instrumentId":"INST-AAPL","assetClass":"EQUITY","currency":"USD","equity":{"equityId":"E-0003","beta":1075.0}},"sector":{"sectorId":"SEC-45","description":"Technology hardware and software","gicsCode":"45"}},{"storyId":"NS-0004","body":"BODY-004","region":"Americas","sentiment":null,"instrument":{"instrumentId":"INST-MSFT","assetClass":"EQUITY","currency":"USD","equity":{"equityId":"E-0004","beta":1112.5}},"sector":{"sectorId":"SEC-40","description":"Banks and capital markets","gicsCode":"40"}},{"storyId":"NS-0005","body":null,"region":"EMEA","sentiment":1787.5,"instrument":{"instrumentId":"INST-HSBA","assetClass":"EQUITY","currency":"GBP","equity":{"equityId":"E-0005","beta":null}},"sector":{"sectorId":"SEC-35","description":"Pharmaceuticals and providers","gicsCode":"35"}},{"storyId":"NS-D-001","body":null,"region":"Americas","sentiment":null,"instrument":null,"sector":null},{"storyId":"NS-D-002","body":null,"region":"Americas","sentiment":0.5,"instrument":{"instrumentId":"INST-AAPL","assetClass":"EQUITY","currency":"USD","equity":{"equityId":"E-0003","beta":1075.0}},"sector":{"sectorId":"SEC-45","description":"Technology hardware and software","gicsCode":"45"}},{"storyId":"NS-D-003","body":null,"region":"EMEA","sentiment":-0.75,"instrument":{"instrumentId":"INST-AAPL","assetClass":"EQUITY","currency":"USD","equity":{"equityId":"E-0003","beta":1075.0}},"sector":{"sectorId":"SEC-45","description":"Technology hardware and software","gicsCode":"45"}},{"storyId":"NS-D-004","body":null,"region":"EMEA","sentiment":-0.25,"instrument":null,"sector":{"sectorId":"SEC-45","description":"Technology hardware and software","gicsCode":"45"}},{"storyId":"NS-D-005","body":null,"region":"Americas","sentiment":-0.5,"instrument":{"instrumentId":"INST-AAPL","assetClass":"EQUITY","currency":"USD","equity":{"equityId":"E-0003","beta":1075.0}},"sector":{"sectorId":"SEC-45","description":"Technology hardware and software","gicsCode":"45"}},{"storyId":"NS-D-006","body":null,"region":"Americas","sentiment":0.25,"instrument":{"instrumentId":"INST-MSFT","assetClass":"EQUITY","currency":"USD","equity":{"equityId":"E-0004","beta":1112.5}},"sector":{"sectorId":"SEC-45","description":"Technology hardware and software","gicsCode":"45"}},{"storyId":"NS-D-007","body":null,"region":"Americas","sentiment":0.75,"instrument":{"instrumentId":"INST-MSFT","assetClass":"EQUITY","currency":"USD","equity":{"equityId":"E-0004","beta":1112.5}},"sector":{"sectorId":"SEC-45","description":"Technology hardware and software","gicsCode":"45"}},{"storyId":"NS-D-008","body":null,"region":"EMEA","sentiment":0.25,"instrument":null,"sector":{"sectorId":"SEC-40","description":"Banks and capital markets","gicsCode":"40"}},{"storyId":"NS-D-009","body":null,"region":"EMEA","sentiment":0.75,"instrument":{"instrumentId":"INST-HSBA","assetClass":"EQUITY","currency":"GBP","equity":{"equityId":"E-0005","beta":null}},"sector":{"sectorId":"SEC-40","description":"Banks and capital markets","gicsCode":"40"}},{"storyId":"NS-D-010","body":null,"region":"EMEA","sentiment":null,"instrument":{"instrumentId":"INST-HSBA","assetClass":"EQUITY","currency":"GBP","equity":{"equityId":"E-0005","beta":null}},"sector":{"sectorId":"SEC-40","description":"Banks and capital markets","gicsCode":"40"}},{"storyId":"NS-D-011","body":null,"region":null,"sentiment":0.5,"instrument":null,"sector":null}]}';
+                    data: '{"builder":{"_type":"json"},"values":[{"storyId":"NS-0001","body":"BODY-001","instrumentId":null,"region":null,"instrument":null,"sector":null},{"storyId":"NS-0002","body":"BODY-002","instrumentId":"INST-AAPL-GONE","region":"EMEA","instrument":null,"sector":null},{"storyId":"NS-0003","body":"BODY-003","instrumentId":"INST-AAPL","region":"APAC","instrument":{"instrumentId":"INST-AAPL","assetClass":"EQUITY","currency":"USD","equity":{"equityId":"E-0003","beta":1075.0}},"sector":{"sectorId":"SEC-45","description":"Technology hardware and software","gicsCode":"45"}},{"storyId":"NS-0004","body":"BODY-004","instrumentId":"INST-MSFT","region":"Americas","instrument":{"instrumentId":"INST-MSFT","assetClass":"EQUITY","currency":"USD","equity":{"equityId":"E-0004","beta":1112.5}},"sector":{"sectorId":"SEC-40","description":"Banks and capital markets","gicsCode":"40"}},{"storyId":"NS-0005","body":null,"instrumentId":"INST-HSBA","region":"EMEA","instrument":{"instrumentId":"INST-HSBA","assetClass":"EQUITY","currency":"GBP","equity":{"equityId":"E-0005","beta":null}},"sector":{"sectorId":"SEC-35","description":"Pharmaceuticals and providers","gicsCode":"35"}},{"storyId":"NS-D-001","body":null,"instrumentId":null,"region":"Americas","instrument":null,"sector":null},{"storyId":"NS-D-002","body":null,"instrumentId":"INST-AAPL","region":"Americas","instrument":{"instrumentId":"INST-AAPL","assetClass":"EQUITY","currency":"USD","equity":{"equityId":"E-0003","beta":1075.0}},"sector":{"sectorId":"SEC-45","description":"Technology hardware and software","gicsCode":"45"}},{"storyId":"NS-D-003","body":null,"instrumentId":"INST-AAPL","region":"EMEA","instrument":{"instrumentId":"INST-AAPL","assetClass":"EQUITY","currency":"USD","equity":{"equityId":"E-0003","beta":1075.0}},"sector":{"sectorId":"SEC-45","description":"Technology hardware and software","gicsCode":"45"}},{"storyId":"NS-D-004","body":null,"instrumentId":null,"region":"EMEA","instrument":null,"sector":{"sectorId":"SEC-45","description":"Technology hardware and software","gicsCode":"45"}},{"storyId":"NS-D-005","body":null,"instrumentId":"INST-AAPL","region":"Americas","instrument":{"instrumentId":"INST-AAPL","assetClass":"EQUITY","currency":"USD","equity":{"equityId":"E-0003","beta":1075.0}},"sector":{"sectorId":"SEC-45","description":"Technology hardware and software","gicsCode":"45"}},{"storyId":"NS-D-006","body":null,"instrumentId":"INST-MSFT","region":"Americas","instrument":{"instrumentId":"INST-MSFT","assetClass":"EQUITY","currency":"USD","equity":{"equityId":"E-0004","beta":1112.5}},"sector":{"sectorId":"SEC-45","description":"Technology hardware and software","gicsCode":"45"}},{"storyId":"NS-D-007","body":null,"instrumentId":"INST-MSFT","region":"Americas","instrument":{"instrumentId":"INST-MSFT","assetClass":"EQUITY","currency":"USD","equity":{"equityId":"E-0004","beta":1112.5}},"sector":{"sectorId":"SEC-45","description":"Technology hardware and software","gicsCode":"45"}},{"storyId":"NS-D-008","body":null,"instrumentId":null,"region":"EMEA","instrument":null,"sector":{"sectorId":"SEC-40","description":"Banks and capital markets","gicsCode":"40"}},{"storyId":"NS-D-009","body":null,"instrumentId":"INST-HSBA","region":"EMEA","instrument":{"instrumentId":"INST-HSBA","assetClass":"EQUITY","currency":"GBP","equity":{"equityId":"E-0005","beta":null}},"sector":{"sectorId":"SEC-40","description":"Banks and capital markets","gicsCode":"40"}},{"storyId":"NS-D-010","body":null,"instrumentId":"INST-HSBA","region":"EMEA","instrument":{"instrumentId":"INST-HSBA","assetClass":"EQUITY","currency":"GBP","equity":{"equityId":"E-0005","beta":null}},"sector":{"sectorId":"SEC-40","description":"Banks and capital markets","gicsCode":"40"}},{"storyId":"NS-D-011","body":null,"instrumentId":null,"region":null,"instrument":null,"sector":null}]}';
                   }#;
               }#
           ]
@@ -15216,9 +15216,9 @@ Service stress::GG_RfqTree
   trading::Rfq
   {
     rfqId,
+    counterpartyId,
     quotedRate,
     responseTimeMs,
-    spreadBps,
     client
     {
       counterpartyId,
@@ -15247,9 +15247,9 @@ Service stress::GG_RfqTree
   trading::Rfq
   {
     rfqId,
+    counterpartyId,
     quotedRate,
     responseTimeMs,
-    spreadBps,
     client
     {
       counterpartyId,
@@ -15306,7 +15306,7 @@ Service stress::GG_RfqTree
                   ExternalFormat
                   #{
                     contentType: 'application/json';
-                    data: '{"builder":{"_type":"json"},"values":[{"rfqId":"R-0001","quotedRate":2087.5,"responseTimeMs":null,"spreadBps":2087.5,"client":null,"dealer":null},{"rfqId":"R-0002","quotedRate":2125.0,"responseTimeMs":388,"spreadBps":2125.0,"client":null,"dealer":null},{"rfqId":"R-0003","quotedRate":null,"responseTimeMs":395,"spreadBps":2162.5,"client":{"counterpartyId":"CP-0001","counterpartyType":"ASSET_MANAGER","creditRating":"AA-","country":{"countryCode":"US","capitalCity":"Washington"}},"dealer":{"traderId":"TRD-003","badge":"B10102","firstName":"Aoife","desk":{"deskId":"DSK-CASH","assetClass":"EQUITY"}}},{"rfqId":"R-0004","quotedRate":2200.0,"responseTimeMs":402,"spreadBps":null,"client":{"counterpartyId":"CP-0002","counterpartyType":"BROKER_DEALER","creditRating":"A+","country":{"countryCode":"GB","capitalCity":"London"}},"dealer":{"traderId":"TRD-002-SP1","badge":"B10077","firstName":"Kenji","desk":{"deskId":"DSK-CASH-SP3","assetClass":"EQUITY"}}},{"rfqId":"R-0005","quotedRate":2237.5,"responseTimeMs":409,"spreadBps":2237.5,"client":{"counterpartyId":"CP-0003","counterpartyType":"HEDGE_FUND","creditRating":"BBB","country":{"countryCode":"DE","capitalCity":"Berlin"}},"dealer":{"traderId":"TRD-003","badge":"B10102","firstName":"Aoife","desk":{"deskId":"DSK-CASH","assetClass":"EQUITY"}}}]}';
+                    data: '{"builder":{"_type":"json"},"values":[{"rfqId":"R-0001","counterpartyId":null,"quotedRate":2087.5,"responseTimeMs":null,"client":null,"dealer":null},{"rfqId":"R-0002","counterpartyId":"CP-0001-GONE","quotedRate":2125.0,"responseTimeMs":388,"client":null,"dealer":null},{"rfqId":"R-0003","counterpartyId":"CP-0001","quotedRate":null,"responseTimeMs":395,"client":{"counterpartyId":"CP-0001","counterpartyType":"ASSET_MANAGER","creditRating":"AA-","country":{"countryCode":"US","capitalCity":"Washington"}},"dealer":{"traderId":"TRD-003","badge":"B10102","firstName":"Aoife","desk":{"deskId":"DSK-CASH","assetClass":"EQUITY"}}},{"rfqId":"R-0004","counterpartyId":"CP-0002","quotedRate":2200.0,"responseTimeMs":402,"client":{"counterpartyId":"CP-0002","counterpartyType":"BROKER_DEALER","creditRating":"A+","country":{"countryCode":"GB","capitalCity":"London"}},"dealer":{"traderId":"TRD-002-SP1","badge":"B10077","firstName":"Kenji","desk":{"deskId":"DSK-CASH-SP3","assetClass":"EQUITY"}}},{"rfqId":"R-0005","counterpartyId":"CP-0003","quotedRate":2237.5,"responseTimeMs":409,"client":{"counterpartyId":"CP-0003","counterpartyType":"HEDGE_FUND","creditRating":"BBB","country":{"countryCode":"DE","capitalCity":"Berlin"}},"dealer":{"traderId":"TRD-003","badge":"B10102","firstName":"Aoife","desk":{"deskId":"DSK-CASH","assetClass":"EQUITY"}}}]}';
                   }#;
               }#
           ]
@@ -139960,13 +139960,13 @@ Service stress::DSLocal_MarketQuote
     execution: Single
     {
     query: |marketdata::MarketQuote.all()
-        ->filter({x|($x.source < 'SOURCE-001')})
+        ->filter({x|($x.instrumentId > 'INST-AAPL-GONE')})
         ->project(~[
             quoteId:x|$x.quoteId,
-            source:x|$x.source
+            instrumentId:x|$x.instrumentId
         ])
         ->sort(~quoteId->ascending())
-        ->limit(7);
+        ->limit(4);
         mapping: stress::AllMapping;
         runtime: stress::RT;
     }
@@ -139987,7 +139987,7 @@ Service stress::DSLocal_MarketQuote
       ]
       tests:
       [
-        // 7 rows; 0 of the aggregate cells are ZERO -- an entity with no children. COUNT(*) over the outer join would return 1.
+        // 4 rows; 0 of the aggregate cells are ZERO -- an entity with no children. COUNT(*) over the outer join would return 1.
         expected_rows:
         {
           serializationFormat: PURE_TDSOBJECT;
@@ -140000,7 +140000,7 @@ Service stress::DSLocal_MarketQuote
                   ExternalFormat
                   #{
                     contentType: 'application/json';
-                    data: '[{"quoteId":"MQ-AAPL-01","source":"SIP"},{"quoteId":"MQ-AAPL-02","source":"SIP"},{"quoteId":"MQ-AAPL-03","source":"SIP"},{"quoteId":"MQ-AAPL-04","source":"SIP"},{"quoteId":"MQ-AAPL-05","source":"SIP"},{"quoteId":"MQ-AAPL-06","source":"DELAYED"},{"quoteId":"MQ-AAPL-07","source":"SIP"}]';
+                    data: '[{"quoteId":"MQ-0004","instrumentId":"INST-MSFT"},{"quoteId":"MQ-0005","instrumentId":"INST-HSBA"},{"quoteId":"MQ-HSBA-01","instrumentId":"INST-HSBA"},{"quoteId":"MQ-HSBA-02","instrumentId":"INST-HSBA"}]';
                   }#;
               }#
           ]
@@ -140017,17 +140017,17 @@ Service stress::DSDeep_MarketQuote
     execution: Single
     {
     query: |marketdata::MarketQuote.all()
-        ->filter({x|($x.instrument.instrumentCurrency.country.name > ' ') && ($x.source >= 'SOURCE-001')})
+        ->filter({x|($x.instrument.instrumentCurrency.country.name > ' ') && ($x.instrumentId >= 'INST-AAPL-GONE')})
         ->project(~[
             quoteId:x|$x.quoteId,
             instrumentInstrumentCurrencyCountryName:x|$x.instrument.instrumentCurrency.country.name,
             instrumentExchangeCountryName:x|$x.instrument.exchange.country.name,
             instrumentEquityCompanyName:x|$x.instrument.equity.companyName,
             instrumentSectorName:x|$x.instrument.sector.name,
-            source:x|$x.source
+            instrumentId:x|$x.instrumentId
         ])
         ->sort(~quoteId->ascending())
-        ->limit(1);
+        ->limit(4);
         mapping: stress::AllMapping;
         runtime: stress::RT;
     }
@@ -140048,7 +140048,7 @@ Service stress::DSDeep_MarketQuote
       ]
       tests:
       [
-        // 1 rows; 0 of the aggregate cells are ZERO -- an entity with no children. COUNT(*) over the outer join would return 1.
+        // 4 rows; 0 of the aggregate cells are ZERO -- an entity with no children. COUNT(*) over the outer join would return 1.
         expected_rows:
         {
           serializationFormat: PURE_TDSOBJECT;
@@ -140061,7 +140061,7 @@ Service stress::DSDeep_MarketQuote
                   ExternalFormat
                   #{
                     contentType: 'application/json';
-                    data: '[{"quoteId":"MQ-0004","instrumentInstrumentCurrencyCountryName":"United States","instrumentExchangeCountryName":"United States","instrumentEquityCompanyName":null,"instrumentSectorName":"Information Technology","source":"SOURCE-004"}]';
+                    data: '[{"quoteId":"MQ-0004","instrumentInstrumentCurrencyCountryName":"United States","instrumentExchangeCountryName":"United States","instrumentEquityCompanyName":null,"instrumentSectorName":"Information Technology","instrumentId":"INST-MSFT"},{"quoteId":"MQ-0005","instrumentInstrumentCurrencyCountryName":"United Kingdom","instrumentExchangeCountryName":"United Kingdom","instrumentEquityCompanyName":"Thameside","instrumentSectorName":"Financials","instrumentId":"INST-HSBA"},{"quoteId":"MQ-HSBA-01","instrumentInstrumentCurrencyCountryName":"United Kingdom","instrumentExchangeCountryName":"United Kingdom","instrumentEquityCompanyName":"Thameside","instrumentSectorName":"Financials","instrumentId":"INST-HSBA"},{"quoteId":"MQ-HSBA-02","instrumentInstrumentCurrencyCountryName":"United Kingdom","instrumentExchangeCountryName":"United Kingdom","instrumentEquityCompanyName":"Thameside","instrumentSectorName":"Financials","instrumentId":"INST-HSBA"}]';
                   }#;
               }#
           ]
@@ -140084,11 +140084,11 @@ Service stress::DSPost_MarketQuote
             instrumentExchangeCountryName:x|$x.instrument.exchange.country.name,
             instrumentEquityCompanyName:x|$x.instrument.equity.companyName,
             instrumentSectorName:x|$x.instrument.sector.name,
-            source:x|$x.source
+            instrumentId:x|$x.instrumentId
         ])
-        ->filter({x|($x.instrumentInstrumentCurrencyCountryName > ' ') && ($x.source >= 'SOURCE-001')})
+        ->filter({x|($x.instrumentInstrumentCurrencyCountryName > ' ') && ($x.instrumentId >= 'INST-AAPL-GONE')})
         ->sort(~quoteId->ascending())
-        ->limit(1);
+        ->limit(4);
         mapping: stress::AllMapping;
         runtime: stress::RT;
     }
@@ -140109,7 +140109,7 @@ Service stress::DSPost_MarketQuote
       ]
       tests:
       [
-        // 1 rows; 0 of the aggregate cells are ZERO -- an entity with no children. COUNT(*) over the outer join would return 1.
+        // 4 rows; 0 of the aggregate cells are ZERO -- an entity with no children. COUNT(*) over the outer join would return 1.
         expected_rows:
         {
           serializationFormat: PURE_TDSOBJECT;
@@ -140122,7 +140122,7 @@ Service stress::DSPost_MarketQuote
                   ExternalFormat
                   #{
                     contentType: 'application/json';
-                    data: '[{"quoteId":"MQ-0004","instrumentInstrumentCurrencyCountryName":"United States","instrumentExchangeCountryName":"United States","instrumentEquityCompanyName":null,"instrumentSectorName":"Information Technology","source":"SOURCE-004"}]';
+                    data: '[{"quoteId":"MQ-0004","instrumentInstrumentCurrencyCountryName":"United States","instrumentExchangeCountryName":"United States","instrumentEquityCompanyName":null,"instrumentSectorName":"Information Technology","instrumentId":"INST-MSFT"},{"quoteId":"MQ-0005","instrumentInstrumentCurrencyCountryName":"United Kingdom","instrumentExchangeCountryName":"United Kingdom","instrumentEquityCompanyName":"Thameside","instrumentSectorName":"Financials","instrumentId":"INST-HSBA"},{"quoteId":"MQ-HSBA-01","instrumentInstrumentCurrencyCountryName":"United Kingdom","instrumentExchangeCountryName":"United Kingdom","instrumentEquityCompanyName":"Thameside","instrumentSectorName":"Financials","instrumentId":"INST-HSBA"},{"quoteId":"MQ-HSBA-02","instrumentInstrumentCurrencyCountryName":"United Kingdom","instrumentExchangeCountryName":"United Kingdom","instrumentEquityCompanyName":"Thameside","instrumentSectorName":"Financials","instrumentId":"INST-HSBA"}]';
                   }#;
               }#
           ]

@@ -1191,10 +1191,16 @@ public final class NameResolver {
 
     private static MappingInclude resolveMappingInclude(
             MappingInclude inc, Scope scope) {
+        if (inc.namesDataSpace()) {
+            // legend-engine reads an included data space by its full path as written, no import resolving it
+            // (DataSpaceIncludedMappingHandler: getPackageableElement(getFullName()); run 2026-12-20, an imported
+            // short name is "Can't find the packageable element")
+            return inc;
+        }
         String resolved = resolveName(inc.mappingPath(), scope);
         List<StoreSubstitution> subs = resolveStoreSubstitutions(inc.substitutions(), scope);
         return (resolved.equals(inc.mappingPath()) && subs == inc.substitutions()) ? inc
-                : new MappingInclude(resolved, subs);
+                : new MappingInclude(resolved, subs, inc.namesDataSpace());
     }
 
     private static List<MappingInclude> resolveMappingIncludes(

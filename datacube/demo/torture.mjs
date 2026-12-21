@@ -14,11 +14,13 @@
 // this process, and every pivot's values query is planned by the engine and run there -- the
 // product's own path (`levelWithValues`), never a key invented per type name.
 //
-// Run: bazel run //datacube:torture   (needs `bazel run //core:server`)
+// Run: bazel run //datacube:torture   (needs `bazel run //core:server -- --engine legend-engine`: the server
+// mounts legend-engine's API only when asked, and answers 404 without it)
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { DuckDbEngine } from '../../engine-client/src/duckdb.ts';
+import { inRun } from '../../engine-client/src/run-frame.ts';
 import { startNodeDuckDb } from '../../engine-client/test/node-database.ts';
 import { runfilesFromEnv } from '../../tools/js/runfiles.mts';
 import { LitePlanner } from '../src/lite-planner.ts';
@@ -107,18 +109,25 @@ async function weirdTable() {
   });
   const db = await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'), setUp);
   const engine = new DuckDbEngine(db.connect());
-  await engine.run(`CREATE TABLE WEIRD (plain VARCHAR, "with space" VARCHAR, "quo'te" VARCHAR,
-    "Ünïcødé" VARCHAR, "select" VARCHAR, nulls VARCHAR, n_int INTEGER, n_float DOUBLE,
-    n_neg DOUBLE, "when" DATE, flag BOOLEAN)`, 0);
-  await engine.run(`INSERT INTO WEIRD VALUES
-    ('a', 'b c', 'it''s', 'Ünï', 'select', NULL, 1, 1.5, -2.5, DATE '2021-01-02', true),
-    ('', ' lead', '''', '%_\\', 'from', NULL, -7, 0.1, -0.0, DATE '0045-12-31', false),
-    (NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)`, 0);
+  // the harness's own table, in a run of its own as a test sends its own statements: DuckDB's send primitives refuse a
+  // statement outside a run, on Node (run-frame.ts, the C5-T audit's item 7, 2026-11-15)
+  await inRun("torture's own table", async () => {
+    await engine.run(`CREATE TABLE WEIRD (plain VARCHAR, "with space" VARCHAR, "quo'te" VARCHAR,
+      "Ünïcødé" VARCHAR, "select" VARCHAR, nulls VARCHAR, n_int INTEGER, n_float DOUBLE,
+      n_neg DOUBLE, "when" DATE, flag BOOLEAN)`, 0);
+    await engine.run(`INSERT INTO WEIRD VALUES
+      ('a', 'b c', 'it''s', 'Ünï', 'select', NULL, 1, 1.5, -2.5, DATE '2021-01-02', true),
+      ('', ' lead', '''', '%_\\', 'from', NULL, -7, 0.1, -0.0, DATE '0045-12-31', false),
+      (NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)`, 0);
+  });
   return engine;
 }
 const DUCK = await weirdTable();
-/** A pivot's values query: planned by the engine, run on the WEIRD table here. */
-const runValues = async (query) => DUCK.execute(await PLANNER.plan(query), 1);
+/** A pivot's values query: planned by the engine, then run on the WEIRD table here, in a run of its own. */
+const runValues = async (query) => {
+  const plan = await PLANNER.plan(query);
+  return inRun("torture's values query", () => DUCK.execute(plan, 1));
+};
 
 const base = {
   source: { query: SRC },

@@ -221,6 +221,37 @@ class ReferenceIntegrityTest {
         accepted(DB + "###Mapping\nMapping a::Base\n(\n)\nMapping a::M\n(\n  include a::Base\n)\n");
     }
 
+    /** A data space over {@code a::Base} whose contexts and default are {@code body}, its runtime {@code a::R}. */
+    private static String space(String body) {
+        return "###Mapping\nMapping a::Base\n(\n)\n###Runtime\nRuntime a::R\n{\n  mappings:\n  [\n    a::Base\n  ];\n"
+                + "}\n###DataSpace\nDataSpace a::Ds\n{\n" + body + "}\n";
+    }
+
+    private static final String ONE_CONTEXT = "  executionContexts:\n  [\n    {\n      name: 'c';\n"
+            + "      mapping: a::Base;\n      defaultRuntime: a::R;\n    }\n  ];\n";
+
+    @Test
+    void aMappingsIncludedDataSpaceIsADataSpaceWithADefaultContext() {
+        // legend-engine's words (DataSpaceIncludedMappingHandler; DataSpaceCompilerExtension for the default's name),
+        // each run on the engine runner at the pin, 2026-12-20
+        refused("###Mapping\nMapping a::M\n(\n  include dataspace a::NoSpace\n)\n",
+                "Can't find the packageable element 'a::NoSpace'");
+        refused(space(ONE_CONTEXT) + "###Mapping\nMapping a::M\n(\n  include dataspace a::Ds\n)\n",
+                "Dataspace a::Ds has no default execution context and cannot be included as a mapping.");
+        refused(space(ONE_CONTEXT + "  defaultExecutionContext: 'nope';\n")
+                        + "###Mapping\nMapping a::M\n(\n  include dataspace a::Ds\n)\n",
+                "Default execution context 'nope' does not match any existing execution contexts");
+        // the path as written, no import resolving it (an imported short name is not found)
+        refused(space(ONE_CONTEXT + "  defaultExecutionContext: 'c';\n")
+                        + "###Mapping\nimport a::*;\nMapping a::M\n(\n  include dataspace Ds\n)\n",
+                "Can't find the packageable element 'Ds'");
+        // lite's own words: legend-engine fails with an internal ClassCastException
+        refused("###Mapping\nMapping a::Base\n(\n)\nMapping a::M\n(\n  include dataspace a::Base\n)\n",
+                "'a::Base' is not a data space, so a mapping cannot include it as one");
+        accepted(space(ONE_CONTEXT + "  defaultExecutionContext: 'c';\n")
+                + "###Mapping\nMapping a::M\n(\n  include dataspace a::Ds\n)\n");
+    }
+
     @Test
     void anAssociationMappingsAssociationExists() {
         // was an internal IllegalStateException (ImplicitInheritance's never-fired probe; 2026-10-21, the audit)
