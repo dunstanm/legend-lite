@@ -1013,6 +1013,8 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   fails there ("T2 not found in unionBase, root, subselect"). Lite refuses that query too, on every route, in its own
   words ("The view V reads the table 'T2' in its filter, which it does not join: its root table is 'T'"); lite's own
   compile check (`model/check`) refuses the model when it is compiled.
+  A filter's tables are named as legend-engine names them, by their plain name: a filter on `S.T`, or on
+  another database's `T`, over a view on `T` reads the view's root.
 - **What is the same:** a view naming a table, a column, a join or a filter no database declares, or whose columns
   name no root table or more than one, is refused when the model compiles, as legend-engine refuses it, and by
   legend-engine's rule of a view's root table (two columns that each read another table are refused; one column

@@ -660,7 +660,8 @@ class ViewsByEditionTest {
     }
 
     /** The model with a table Q that only the schema S declares, two filters, on {@code S.Q} and on {@code S.T} (the
-     *  schema's table T, another table than the top level's), and a view U written as {@code body}. */
+     *  schema's table T, another table than the top level's of the same plain name), and a view U written as
+     *  {@code body}. */
     private static String withASchemasTables(String body) {
         String schemasT = "      Table T\n      (\n          ID INTEGER PRIMARY KEY,\n          NAME VARCHAR(20)\n"
                 + "      )\n   )\n";
@@ -670,28 +671,42 @@ class ViewsByEditionTest {
                 + "   Filter FQ(S.Q.ID > 0)\n   Filter FST(S.T.ID > 0)\n"));
     }
 
+    /** {@code model} with a table T of model::Other's own, which has an ID and no NAME, and a filter of model::Other's
+     *  on it, OFT. */
+    private static String withAnotherDatabasesT(String model) {
+        String othersFilter = "   Filter OF(OT.ID > 0)\n";
+        assertTrue(model.contains(othersFilter), "the model has no " + othersFilter);
+        return model.replace(othersFilter, "   Table T\n   (\n       ID INTEGER PRIMARY KEY\n   )\n" + othersFilter
+                + "   Filter OFT(T.ID > 0)\n");
+    }
+
     @Test
-    @DisplayName("a table a view's filter reads is the one the model declares, never its spelling: a filter on S.Q "
-            + "over a view on Q, which only the schema S declares, reads a table the view joins, and a filter on S.T "
-            + "over a view on the top level's T does not (until 2026-12-21 spellings were compared, and S.Q was not "
-            + "joined)")
-    void aFiltersTableIsTheOneTheModelDeclares() {
+    @DisplayName("a table a view's filter reads is named by its plain name, as legend-engine reads a view's filter "
+            + "on its root: a filter on S.Q over a view on Q (a table only the schema S declares), on S.T over a view "
+            + "on the top level's T, and on another database's T, compiles on every edition and is read on the root, "
+            + "by name and through a mapping (until 2026-12-21 lite compared the tables themselves, refused the last "
+            + "two, and could not read the first: the fourth audit of PR #386, M1)")
+    void aFiltersTableIsNamedByItsPlainName() {
+        record Read(String name, String model) {
+        }
         String byU = "|#>{model::DB.U}#->select(~[x])->from(model::RT)";
-        String onQ = withASchemasTables("      ~filter FQ\n      id: Q.ID PRIMARY KEY,\n      x: Q.NAME");
-        compilesOnEveryEdition(onQ, "S.Q over Q");
-        // not refused for that: the view's lift, whose rows name a table by its spelling, cannot read S.Q over Q yet,
-        // which is a gap of lite's and no error of the model
-        NotImplementedException gap = assertThrows(NotImplementedException.class, () -> sql(onQ, byU));
-        assertTrue(gap.getMessage().startsWith("the view 'U' of model::DB is not supported: "), gap.getMessage());
-        assertFalse(gap.getMessage().contains("which it does not join"), gap.getMessage());
-        String onT = withASchemasTables("      ~filter FST\n" + ID + ",\n      x: T.NAME");
-        String sentence = CompileKind.VIEW_TABLE_NOT_JOINED.sentence(List.of("U", "S.T", "T"));
-        compilesOnTheUpstreamEditions(onT, "S.T over T");
-        List<String> lite = check(onT, Edition.LITE);
-        assertEquals(1, lite.size(), lite.toString());
-        assertTrue(lite.get(0).contains(sentence), lite.toString());
-        ModelException byName = assertThrows(ModelException.class, () -> sql(onT, byU));
-        assertTrue(byName.getMessage().contains(sentence), byName.getMessage());
+        for (Read read : List.of(
+                new Read("S.Q over Q",
+                        withASchemasTables("      ~filter FQ\n      id: Q.ID PRIMARY KEY,\n      x: Q.NAME")),
+                new Read("S.T over T", withASchemasTables("      ~filter FST\n" + ID + ",\n      x: T.NAME")),
+                new Read("another database's T over T", withAnotherDatabasesT(
+                        unread("      ~filter [model::Other]OFT\n" + ID + ",\n      x: T.NAME"))))) {
+            compilesOnEveryEdition(read.model(), read.name());
+            String sql = sql(read.model(), byU);
+            assertTrue(sql.contains("NAME") && sql.contains("ID > 0"), read.name() + ": " + sql);
+        }
+        // another database's T over T, on the view the mapping reads: by the class and by the view's name
+        String mapped = withAnotherDatabasesT(viewWith("      ~filter [model::Other]OFT"));
+        compilesOnEveryEdition(mapped, "another database's T over T, read by the mapping");
+        for (String query : List.of(THE_CLASS, THE_VIEW)) {
+            String sql = sql(mapped, query);
+            assertTrue(sql.contains("ID > 0"), query + ": " + sql);
+        }
     }
 
     // ---- a column's tables: legend-pure's rule
