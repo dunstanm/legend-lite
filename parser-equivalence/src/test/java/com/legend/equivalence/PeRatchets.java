@@ -148,7 +148,20 @@ public final class PeRatchets {
                     + " (2026-12-20, PR #407's first audit, S1: the constraint message's refusal at query): the new"
                     + " text block is no model of its own but the head of a class with its constraint, ending at the"
                     + " class's brace, which the test splices into MappingCheckedAsPureTest's model; the reference"
-                    + " parser reads no fragment");
+                    + " parser reads no fragment",
+            "own_corpus.rejected:src/test/java/com/legend/ReferenceIntegrityTest.java 2 -> 3 (2026-12-20, PR #413, a"
+                    + " mapping's include of a data space): the data space cases' shared head, a fragment whose data"
+                    + " space's body each case appends, which the reference parser cannot read; the cases themselves"
+                    + " match (its matched 69 -> 74)",
+            "own_corpus.rejected:src/test/java/com/legend/integration/IncludeDataSpaceTest.java 0 -> 3, a new test file"
+                    + " (2026-12-20, PR #413, a mapping's include of a data space): two templates, the runtime whose"
+                    + " mapping and the mapping whose include are a %s the test fills per case, which the reference"
+                    + " parser cannot read, and its data product, lite's own grammar (register row data-product-shape),"
+                    + " for which legend-engine has no section parser; its other 14 elements match",
+            "own_corpus.rejected:src/test/java/com/legend/integration/IncludeDataSpaceTest.java 3 -> 4 (2026-12-21,"
+                    + " PR #413's second review): its function-form mapping over a library, lite's own grammar"
+                    + " (LITE-DESIGN-mapping-as-function), declared an extension host (OwnDialectCensusTest); its"
+                    + " matched 14 -> 15");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

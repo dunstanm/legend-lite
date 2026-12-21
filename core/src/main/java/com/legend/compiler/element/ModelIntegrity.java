@@ -1147,20 +1147,8 @@ final class ModelIntegrity {
         if (p == null) {
             return;
         }
-        com.legend.model.DataProductDefinition product = model.findDataProduct(p.element()).orElseThrow(() ->
-                new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
-                        com.legend.error.CompileKind.MISSING, List.of("data product", p.element())));
-        if (p.keys().size() != 1) {
-            throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
-                    "the mapping provider " + p.element() + " names " + p.keys().size() + " groups: lite reads one"
-                            + " model access group's mapping");
-        }
-        String mapping = product.mappingOf(p.keys().get(0));
-        if (mapping == null) {
-            throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
-                    "the data product " + p.element() + " has no model access group '" + p.keys().get(0) + "'");
-        }
-        requireMapping(mapping, model);
+        // the provider's mapping as an include of the data space reads it (one reading of a provider)
+        requireMapping(com.legend.compiler.DataSpaceIncludes.providedMapping(p, model::findDataProduct), model);
     }
 
     /** A named runtime exists ({@code null}: none written, or an inline one). */

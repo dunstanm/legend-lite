@@ -148,11 +148,10 @@ public final class MappingFromProtocol {
         List<MappingInclude> includes = new ArrayList<>();
         for (Protocol.PMappingInclude inc : m.includedMappings()) {
             if (inc.includedDataSpace() != null) {
-                // include dataspace rides the PROTOCOL record only: its
-                // compile semantic (splice the dataspace's default-context
-                // mapping) needs dataspace resolution the compiler does not
-                // do yet, and a dataspace path in the model include list
-                // would mis-resolve as a mapping name
+                // include dataspace: kept in its place among the includes, naming the data space; the compiler
+                // replaces it by the mapping of the data space's default execution context before the model is
+                // indexed (compiler.DataSpaceIncludes)
+                includes.add(MappingInclude.ofDataSpace(inc.includedDataSpace()));
                 continue;
             }
             List<MappingInclude.StoreSubstitution> subs = new ArrayList<>();
@@ -170,7 +169,9 @@ public final class MappingFromProtocol {
         List<MappingInclude> includes = new ArrayList<>();
         for (Protocol.PMappingInclude inc : m.includedMappings()) {
             if (inc.includedDataSpace() != null) {
-                continue;   // protocol-carried only — see toCanonical above
+                // include dataspace, as includesOf above
+                includes.add(MappingInclude.ofDataSpace(inc.includedDataSpace()));
+                continue;
             }
             // Read the FULL list, not the emitted pair: engine keeps only a
             // lone substitution and nulls both paths when there are several
