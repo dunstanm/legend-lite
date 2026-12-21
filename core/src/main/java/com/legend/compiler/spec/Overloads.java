@@ -706,23 +706,14 @@ final class Overloads {
         return checkGenericTyped(af, args, null);
     }
 
-    /**
-     * {@code refusal}, a call's for naming no overload the platform declares at its arity -- unless legend-engine
-     * registers an overload of the name at the call's arity that the platform declares nowhere
-     * ({@link com.legend.builtin.EngineHandlers#undeclaredAt}): then the call may be valid, and lite cannot type it
-     * because it does not carry that function yet. That is lite's gap, never the model's error (the ruling
-     * {@code docs/decisions/check-what-is-asked.md}: lite's own gaps fail no compile, in any edition, and the first
-     * query that reaches one is refused). The gap carries no cause: the compile check reads a chain's innermost
-     * classified cause, and the refusal beneath is the very error this decides is none.
-     */
-    private static RuntimeException noOverload(AppliedFunction af, int arity, RuntimeException refusal) {
-        List<String> upstream = com.legend.builtin.EngineHandlers.undeclaredAt(af.function(), arity);
-        if (upstream.isEmpty()) {
-            return refusal;
+    /** The call's arguments as {@link UpstreamOverloads} matches them: each typed one by its type, a function value
+     *  written in place (a lambda or a column spec the call types against its overload, null here) as one. */
+    private static List<UpstreamOverloads.Arg> upstreamArgs(java.util.List<? extends @com.legend.base.Nullable TypedSpec> args) {
+        List<UpstreamOverloads.Arg> out = new java.util.ArrayList<>(args.size());
+        for (@com.legend.base.Nullable TypedSpec a : args) {
+            out.add(a == null ? UpstreamOverloads.Arg.WRITTEN_FUNCTION : UpstreamOverloads.Arg.of(a.info()));
         }
-        return new com.legend.error.NotImplementedException("'" + af.function() + "' with " + arity
-                + " argument(s) is legend-engine's " + String.join(", ", upstream)
-                + ", which the platform does not carry yet");
+        return out;
     }
 
     Application checkGenericTyped(AppliedFunction af, List<TypedSpec> args,
@@ -734,17 +725,26 @@ final class Overloads {
             if (!com.legend.compiler.BareNames.catalogTiered(af.function()).stream()
                     .allMatch(tier -> tier.getValue().isEmpty())) {
                 // the name exists at another arity (the record is at the call's): an arity error, as before
-                throw noOverload(af, args.size(), new TypeInferenceException("no overload of '" + af.function()
-                        + "' accepts " + args.size() + " argument(s)"));
+                throw UpstreamOverloads.refusalOrGap(ctx, af, upstreamArgs(args), new TypeInferenceException(
+                        "no overload of '" + af.function() + "' accepts " + args.size() + " argument(s)"));
             }
             // C0.5a: zero candidates = the name is NOT IN THE CATALOG (an
             // unported platform function, usually) — say so plainly
-            throw noOverload(af, args.size(), new com.legend.error.UnknownFunctionException("unknown function '"
+            throw UpstreamOverloads.refusalOrGap(ctx, af, upstreamArgs(args),
+                    new com.legend.error.UnknownFunctionException("unknown function '"
                     + af.function() + "' — no function of this name in the"
                     + " native or user catalog (unported platform function,"
                     + " or a misspelling)"));
         }
-        InferenceKernel.Resolution r = kernel.resolveOverload(candidates, argTypes, expected);
+        InferenceKernel.Resolution r;
+        try {
+            r = kernel.resolveOverload(candidates, argTypes, expected);
+        } catch (com.legend.error.SchemaInvariantException invariant) {
+            throw invariant;   // the program's defect, never an overload's mismatch
+        } catch (TypeInferenceException noneAccepts) {
+            // no overload the platform carries accepts the arguments: legend-engine's may (UpstreamOverloads)
+            throw UpstreamOverloads.refusalOrGap(ctx, af, upstreamArgs(args), noneAccepts);
+        }
         // (a Float literal written into a Decimal's sum, difference or product is the Decimal its digits write)
         List<TypedSpec> typedArgs = NumberLiterals.inExactArithmetic(r.chosen(), Typer.withOperatorRun(r.chosen(),
                 args));
@@ -809,11 +809,20 @@ final class Overloads {
                                     .map(c -> c.qualifiedName() + "/"
                                             + c.parameters().size())
                                     .distinct().toList());
-            // no candidate at all: a function nothing defines (UnknownFunctionException's ruling)
-            if (candidates.isEmpty()) {
-                throw noOverload(af, raw.size(), new com.legend.error.UnknownFunctionException(noOverload));
+            // no candidate at all: a function nothing defines (UnknownFunctionException's ruling); legend-engine's
+            // overload the platform does not carry may take the arguments (UpstreamOverloads), their values typed
+            // here, on this refusal's way alone
+            RuntimeException refusal = candidates.isEmpty()
+                    ? new com.legend.error.UnknownFunctionException(noOverload)
+                    : new TypeInferenceException(noOverload);
+            if (com.legend.builtin.EngineHandlers.undeclaredAt(af.function(), raw.size()).isEmpty()) {
+                throw refusal;
             }
-            throw noOverload(af, raw.size(), new TypeInferenceException(noOverload));
+            List<@com.legend.base.Nullable TypedSpec> values = new java.util.ArrayList<>(raw.size());
+            for (ValueSpecification arg : raw) {
+                values.add(DeferredArgs.deferredArg(arg) ? null : synth(arg, env));
+            }
+            throw UpstreamOverloads.refusalOrGap(ctx, af, upstreamArgs(values), refusal);
         }
 
         TypedSpec[] typed = new TypedSpec[raw.size()];
@@ -829,8 +838,14 @@ final class Overloads {
         // previously COMMITTED on non-lambda args and a deferred-slot
         // mismatch was a hard failure even with a fitting overload next
         // in line (study #14; program meaning depended on source order).
-        List<TypedFunction> ranked =
-                selectRankedByPresentArgs(af.function(), arity, typed, raw);
+        List<TypedFunction> ranked;
+        try {
+            ranked = selectRankedByPresentArgs(af.function(), arity, typed, raw);
+        } catch (com.legend.error.SchemaInvariantException invariant) {
+            throw invariant;
+        } catch (TypeInferenceException noneAccepts) {
+            throw UpstreamOverloads.refusalOrGap(ctx, af, upstreamArgs(java.util.Arrays.asList(typed)), noneAccepts);
+        }
         TypeInferenceException firstFailure = null;
         for (TypedFunction cand : ranked) {
             try {
@@ -846,7 +861,9 @@ final class Overloads {
                 }
             }
         }
-        throw java.util.Objects.requireNonNull(firstFailure);
+        // every overload the platform carries refused the call: legend-engine's may take it (UpstreamOverloads)
+        throw UpstreamOverloads.refusalOrGap(ctx, af, upstreamArgs(java.util.Arrays.asList(typed)),
+                java.util.Objects.requireNonNull(firstFailure));
     }
 
     /** The post-selection phase: unify present args, type deferred slots

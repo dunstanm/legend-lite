@@ -48,12 +48,15 @@ final class GroupByChecker {
 
     static TypedSpec check(Typer t, AppliedFunction af, Env env) {
         if (af.parameters().size() == 4) {
-            return check(t, legacyToModern(t, af, env), env);   // desugar, then the modern path
+            // desugar, then the modern path; a TDS, as legend-engine declares groupBy(K[*], Function[*],
+            // AggregateValue[*], String[*]):TabularDataSet[1] (until 2026-12-21 a Relation: LegacyTdsByEditionTest's
+            // grid of TDS functions, after PR #407's third audit, C)
+            return LegacyTdsColumns.legacyTds(check(t, legacyToModern(t, af, env), env));
         }
         if (af.parameters().size() == 3 && isTdsLegacyShape(af)) {
             // a legacy TDS groupBy names its key columns by strings: a missing one is a legacy TDS's (LegacyTdsColumns)
             AppliedFunction legacy = af;
-            return LegacyTdsColumns.typed(t, env, legacy, () -> check(t, tdsLegacyToModern(legacy), env));
+            return LegacyTdsColumns.typed(t, env, legacy, 1, () -> check(t, tdsLegacyToModern(legacy), env));
         }
         if (af.parameters().size() == 2 && af.parameters().get(1) instanceof LambdaFunction) {
             // the COLLECTION groupBy (legend-pure collection/map/groupBy.pure:

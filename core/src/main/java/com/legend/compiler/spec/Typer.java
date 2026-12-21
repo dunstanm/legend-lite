@@ -108,7 +108,8 @@ final class Typer {
 
     /** The overload machinery: the generic application rule and candidate ranking (plan W1.6: moved out whole). */
     private final Overloads overloads;
-    /** The arguments of the generic calls being inlined, each by its own node, as their calls typed them. */
+    /** The arguments of the generic calls being inlined, each by its own node, as their calls typed them; and the
+     *  sources a legacy TDS call typed first, alone (LegacyTdsColumns), so its relation form types them once. */
     private final java.util.IdentityHashMap<ValueSpecification, TypedSpec> pretyped = new java.util.IdentityHashMap<>();
 
     /** Whether {@code vs} is a node a call typed already ({@link #withPretyped}): the static fold keeps it as it is. */
@@ -810,7 +811,8 @@ final class Typer {
             if (tdsReceiver(grecv.info().type())) {
                 if (TdsDesugars.literalColName(af.parameters().get(1)) != null) {
                     // the FOLD: the row's column
-                    return LegacyTdsColumns.cell(this, env, af, () -> rowCellRead(af, env, getter.get()));
+                    return LegacyTdsColumns.cell(this, af, LegacyTdsColumns.Sources.of(af.parameters().get(0), grecv),
+                            () -> rowCellRead(af, env, getter.get()));
                 }
                 // a NON-literal column name: the call to the lifted qualified
                 // property stands (typed by its declaration; RowGetters lowers it
@@ -818,7 +820,7 @@ final class Typer {
                 return liftedAccessorCall(getter.get(), grecv, synth(af.parameters().get(1), env));
             }
         }
-        TypedSpec tdsGetter = LegacyTdsColumns.cell(this, env, af, () -> desugars.tdsGetterDesugars(af, env));
+        TypedSpec tdsGetter = desugars.tdsGetterDesugars(af, env);
         if (tdsGetter != null) {
             return tdsGetter;
         }
@@ -1037,7 +1039,7 @@ final class Typer {
         AppliedFunction select = Calls.platform("select",
                 List.of(af.parameters().get(0), new com.legend.protocol.spec.ColSpecArray(specs)));
         AppliedFunction restricted = distinct ? Calls.platform("distinct", List.of(select)) : select;
-        return LegacyTdsColumns.typed(this, env, af, () -> synth(restricted, env));
+        return LegacyTdsColumns.typed(this, env, af, 1, () -> synth(restricted, env));
     }
 
     /** The parser's property-form calls on a class pointer ({@code Person.all($x)}): the getAll family, not

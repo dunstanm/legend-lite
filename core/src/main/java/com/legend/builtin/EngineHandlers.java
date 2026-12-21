@@ -49,11 +49,20 @@ public final class EngineHandlers {
     /** The platform's surface function ids no declaration carries (EngineHandlersTest holds this empty). */
     private static final List<String> UNMATCHED_SURFACE;
     /** name → the overloads under it that the platform declares nowhere (both censuses), each with its qualified name
-     *  and arity, read off its id: what {@link #undeclaredAt} answers. */
+     *  and parameters, read off its id: what {@link #undeclaredAt} answers. */
     private static final Map<String, List<Undeclared>> UNDECLARED_BY_NAME;
 
-    /** An overload legend-engine registers and the platform declares nowhere: its id, its qualified name, its arity. */
-    private record Undeclared(String id, String fqn, int arity) {
+    /** An overload legend-engine registers and the platform declares nowhere: its id, its qualified name, and its
+     *  parameters as the id writes them ({@link #parametersOf}). */
+    public record Undeclared(String id, String fqn, List<Parameter> parameters) {
+    }
+
+    /**
+     * A parameter as an id writes it: its type's raw simple name ({@code Integer}, {@code Pair}, a type parameter's
+     * letter {@code T}), and its multiplicity's bounds, {@code upper} null where it is unbounded ({@code MANY}), or a
+     * multiplicity parameter ({@code m}), which takes any.
+     */
+    public record Parameter(String type, int lower, @com.legend.base.Nullable Integer upper, boolean anyMultiplicity) {
     }
 
     static {
@@ -116,7 +125,7 @@ public final class EngineHandlers {
      *  qualified name, the id's text through {@code name} (the registry registers each id under its function's own
      *  name), and its {@link #arityOf arity}. */
     private static Undeclared undeclared(String name, String id) {
-        return new Undeclared(id, id.substring(0, tailOf(name, id)), arityOf(name, id));
+        return new Undeclared(id, id.substring(0, tailOf(name, id)), parametersOf(name, id));
     }
 
     /** Where the signature tail of {@code id}, an overload of the function {@code name}, starts. */
@@ -129,17 +138,22 @@ public final class EngineHandlers {
         return at + 2 + name.length();
     }
 
-    /** The parameters' count of {@code id}, an overload of the function {@code name}, read off the id's tail by the
-     *  grammar legend-pure's {@code FunctionDescriptor} writes it in ({@link SignatureMangle}): one
-     *  {@code _Type_mult_} segment per parameter and one for the return, a lone {@code _} before the return's where
-     *  there is no parameter. A type is its raw simple name, which may itself start with {@code _} ({@code _Window},
+    /** The parameters' count of {@code id}, an overload of the function {@code name} ({@link #parametersOf}). */
+    static int arityOf(String name, String id) {
+        return parametersOf(name, id).size();
+    }
+
+    /** The parameters of {@code id}, an overload of the function {@code name}, read off the id's tail by the grammar
+     *  legend-pure's {@code FunctionDescriptor} writes it in ({@link SignatureMangle}): one {@code _Type_mult_}
+     *  segment per parameter and one for the return, a lone {@code _} before the return's where there is no
+     *  parameter. A type is its raw simple name, which may itself start with {@code _} ({@code _Window},
      *  {@code _Range}); a multiplicity is {@code 1}, {@code MANY}, a range {@code $lo_hi$} or a multiplicity
      *  parameter's name. An id off that grammar is refused, never guessed (EngineHandlersTest reads every row). */
-    static int arityOf(String name, String id) {
+    static List<Parameter> parametersOf(String name, String id) {
         int tail = tailOf(name, id);
         // no parameter and a return type named _X: the lone '_' and the return's segment "__X_m_" make three
         int i = id.startsWith("___", tail) ? tail + 1 : tail;
-        int segments = 0;
+        List<Parameter> segments = new ArrayList<>();
         while (i < id.length()) {
             int typeEnd = id.charAt(i) != '_' || i + 1 >= id.length() ? -1
                     : id.indexOf('_', id.charAt(i + 1) == '_' ? i + 2 : i + 1);
@@ -150,27 +164,53 @@ public final class EngineHandlers {
                 throw new IllegalStateException("engine-handlers.tsv: the id " + id
                         + " is off legend-pure's FunctionDescriptor grammar at " + i);
             }
+            segments.add(parameter(id, id.substring(i + 1, typeEnd), id.substring(mult, multEnd)));
             i = multEnd + 1;
-            segments++;
         }
-        if (segments == 0) {
+        if (segments.isEmpty()) {
             throw new IllegalStateException("engine-handlers.tsv: the id " + id + " spells no return type");
         }
         // with no parameter, the lone '_' and the return's '_' read as one segment of a type named _Ret: one segment
-        return segments - 1;
+        return List.copyOf(segments.subList(0, segments.size() - 1));
+    }
+
+    /** One {@code _Type_mult_} segment of {@code id}: its type, its multiplicity ({@code 1}, {@code MANY}, a range
+     *  {@code $lo_hi$} whose bound may be {@code MANY}, or a multiplicity parameter's name). */
+    private static Parameter parameter(String id, String type, String multiplicity) {
+        if (multiplicity.equals("1")) {
+            return new Parameter(type, 1, 1, false);
+        }
+        if (multiplicity.equals("MANY")) {
+            return new Parameter(type, 0, null, false);
+        }
+        if (multiplicity.startsWith("$") && multiplicity.endsWith("$")) {
+            String[] bounds = multiplicity.substring(1, multiplicity.length() - 1).split("_", -1);
+            if (bounds.length != 2 || !bounds[0].chars().allMatch(Character::isDigit) || bounds[0].isEmpty()) {
+                throw new IllegalStateException("engine-handlers.tsv: the id " + id + " writes the multiplicity "
+                        + multiplicity);
+            }
+            Integer upper = bounds[1].equals("MANY") ? null : Integer.valueOf(bounds[1]);
+            return new Parameter(type, Integer.parseInt(bounds[0]), upper, false);
+        }
+        if (!multiplicity.isEmpty() && multiplicity.chars().allMatch(Character::isLetter)) {
+            return new Parameter(type, 0, null, true);
+        }
+        throw new IllegalStateException("engine-handlers.tsv: the id " + id + " writes the multiplicity "
+                + multiplicity);
     }
 
     /** legend-engine's overloads of the function a call names, {@code written} (a bare name, or qualified as the
-     *  call writes it), at {@code arity} arguments, which the platform declares nowhere, by id. A call to such a
-     *  function is one lite cannot type because it does not carry the function yet: lite's gap, never the model's
+     *  call writes it), at {@code arity} arguments, which the platform declares nowhere. A call to one of them that its
+     *  arguments fit is one lite cannot type because it does not carry the function yet: lite's gap, never the model's
      *  error (the ruling {@code docs/decisions/check-what-is-asked.md}: lite's own gaps fail no compile, and the first
-     *  query that reaches one is refused). Empty: no such overload. */
-    public static List<String> undeclaredAt(String written, int arity) {
+     *  query that reaches one is refused); the compiler matches the arguments ({@code UpstreamOverloads}). Empty: no
+     *  such overload. */
+    public static List<Undeclared> undeclaredAt(String written, int arity) {
         String bare = written.substring(written.lastIndexOf(':') + 1);
-        List<String> out = new ArrayList<>();
+        List<Undeclared> out = new ArrayList<>();
         for (Undeclared u : UNDECLARED_BY_NAME.getOrDefault(bare, List.of())) {
-            if (u.arity() == arity && (written.equals(bare) || written.equals(u.fqn()))) {
-                out.add(u.id());
+            if (u.parameters().size() == arity && (written.equals(bare) || written.equals(u.fqn()))) {
+                out.add(u);
             }
         }
         return out;

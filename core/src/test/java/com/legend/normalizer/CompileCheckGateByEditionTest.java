@@ -175,6 +175,86 @@ class CompileCheckGateByEditionTest {
                 chain.toString());
     }
 
+    /** Calls of overloads legend-engine registers beside ones lite carries, which lite does not carry yet: dayOfWeek
+     *  and month of an Integer, isAfterDay of an optional date, and toJSON with its lambdas (PR #407's third audit, its
+     *  must-fix A'). */
+    private static final String BESIDE_DECLARED = """
+            ###Pure
+            Class t::A { n: Integer[1]; d: StrictDate[0..1]; }
+            Class t::S { n: Integer[1]; }
+            function t::dow(i: Integer[1]): Any[1] { $i->dayOfWeek() }
+            function t::json(): String[1] { t::A.all()->toJSON([a:t::A[1]|$a.n]) }
+            ###Mapping
+            Mapping t::M
+            (
+              *t::A: Pure
+              {
+                ~src t::S
+                n: $src.n
+              }
+              MappingTests
+              [
+                test1
+                (
+                  query: |t::A.all()->project([col(x|$x.n->dayOfWeek(), 'd'), col(x|$x.n->month(), 'm')]);
+                  data: [ <Object, JSON, t::S, '{"n":1}'> ];
+                  assert: '[]';
+                ),
+                test2
+                (
+                  query: |t::A.all()->filter(a|$a.d->isAfterDay(%2020-01-01))->project([col(x|$x.n, 'n')]);
+                  data: [ <Object, JSON, t::S, '{"n":1}'> ];
+                  assert: '[]';
+                )
+              ]
+            )
+            """;
+
+    @Test
+    @DisplayName("an overload legend-engine has beside one lite carries, which the arguments fit, is lite's gap: no "
+            + "compile fails, and the query that reaches it is refused naming it")
+    void anOverloadBesideOneLiteCarriesIsLitesGap() {
+        // the overload lite carries refuses the arguments (dayOfWeek(Date[1]) an Integer, isAfterDay(Date[1], Date[1])
+        // a date of [0..1]); legend-engine's that lite does not carry takes them: lite cannot type the call, and that
+        // is its gap, not the model's error
+        for (Edition edition : EVERY) {
+            assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(BESIDE_DECLARED, edition),
+                    edition.toString());
+        }
+        com.legend.compiler.element.ModelContext ctx = com.legend.Compiler.compileModel(
+                com.legend.testbackend.StorelessRuntime.with(BESIDE_DECLARED, com.legend.database.Databases.PLATFORM));
+        for (String[] query : List.of(new String[] {"|t::dow(3)", "dayOfWeek_Integer_1__DayOfWeek_1_"},
+                new String[] {"|t::json()", "toJSON_T_MANY__LambdaFunction_MANY__String_1_"})) {
+            RuntimeException refused = org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+                    () -> com.legend.Compiler.query(ctx, query[0]).plan(com.legend.testbackend.StorelessRuntime.RUNTIME),
+                    query[0]);
+            java.util.List<String> chain = new java.util.ArrayList<>();
+            for (Throwable c = refused; c != null; c = c.getCause()) {
+                chain.add(c.getClass().getSimpleName() + ": " + c.getMessage());
+            }
+            assertTrue(chain.stream().anyMatch(m -> m.startsWith("NotImplementedException") && m.contains(query[1])),
+                    query[0] + ": " + chain);
+        }
+    }
+
+    @Test
+    @DisplayName("a call of a function lite does not carry whose arguments no overload of legend-engine's takes is the "
+            + "model's error, on every edition")
+    void argumentsNoUpstreamOverloadTakesAreTheModelsError() {
+        // PR #407's third audit, its should-fix S2: the gap was taken by the name and the arity alone, so
+        // substringAfter(String, Integer) compiled on legend-engine's edition, where legend-engine refuses it
+        String model = """
+                ###Pure
+                function t::bad1(): String[1] { 'a'->substringAfter(1) }
+                function t::bad2(): Boolean[1] { 'a'->equalIgnoreCase(1) }
+                function t::bad3(i: Integer[1]): Any[1] { 'monday'->dayOfWeek() }
+                """;
+        for (Edition edition : EVERY) {
+            List<String> failures = MappingCheckedAsPureTest.compileRoute(model, edition);
+            assertEquals(3, failures.size(), edition + ": " + failures);
+        }
+    }
+
     @Test
     @DisplayName("a service test's bytes are Byte[*], and the check compiles the service on every edition")
     void aServiceTestsBytesAreBytes() {

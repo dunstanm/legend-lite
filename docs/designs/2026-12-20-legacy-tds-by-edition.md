@@ -32,10 +32,17 @@ and the corrected TDS design?" (the design below, as described that day; the pri
    lambda reads an erased row, typed by its declaration in every edition already, as legend-engine types it.
 2. **`concatenate`** asks the edition (`EditionRules.concatenation`: lite's `BY_POSITION`, the user's ruling of
    2026-09-05; legend-engine's and legend-pure's `BY_NAME`). Under `BY_NAME` two Relations whose names differ at a
-   position of their common prefix are refused. A legacy TDS on the left is never refused: a helper follows the
-   left operand to its source (a legacy TDS call, or a function or parameter declared `TabularDataSet`, is a TDS;
-   anything else a Relation). One read of the edition more, in `ConcatenateChecker` (the user's "Concat yes",
-   2026-12-20, to a question that named it).
+   position of their common prefix are refused. A legacy TDS on the left is never refused: whether an operand is a
+   TDS is a fact of its type (`Type.RelationType#legacyTds`), set where a TDS is made (a legacy TDS call, a function
+   declared `TabularDataSet`) and kept by every function that returns a TDS (each legacy TDS function, as
+   legend-engine declares it, and a generic function of a TDS argument); anything else is a Relation. One read of
+   the edition more, in `ConcatenateChecker` (the user's "Concat yes", 2026-12-20, to a question that named it).
+
+**Amended 2026-12-21** (PR #407's second and third audits; the mechanism, not the decision): point 2 named a helper
+that followed the left operand as written, which an operand reached through a collection, a lambda or a `let` ended,
+and a TDS concatenate's own result lost; a TDS is now told by its type. In point 1, a legacy call types its sources
+first, each once, and only a name the call writes as a string that a source lacks is its own kind (an error of a
+source is the source's).
 
 ## What moves
 

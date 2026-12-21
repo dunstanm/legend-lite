@@ -302,6 +302,179 @@ class LegacyTdsByEditionTest {
         assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(relations, Edition.LITE));
     }
 
+    /** Three legacy TDS sources of different column names: x and i, y and j, z. */
+    private static final String SOURCES = CLASS + """
+            function t::src1(): meta::pure::tds::TabularDataSet[1]
+            { t::A.all()->project([col(a|$a.name, 'x'), col(a|$a.name->length(), 'i')]) }
+            function t::src2(): meta::pure::tds::TabularDataSet[1]
+            { t::A.all()->project([col(a|$a.name, 'y'), col(a|$a.name->length(), 'j')]) }
+            function t::src3(): meta::pure::tds::TabularDataSet[1] { t::A.all()->project([col(a|$a.name, 'z')]) }
+            """;
+
+    @Test
+    @DisplayName("a legacy TDS's concatenate is a TDS: chained, n-ary, let-bound, filtered or after a union, the next "
+            + "concatenate unites by position on every edition")
+    void aConcatenatesResultIsATds() {
+        // PR #407's third audit, its must-fix C: the union of two TDS dropped the mark (TypedConcatenate.unionInfo), so
+        // the next concatenate read two Relations and refused them by name on the upstream editions
+        String model = SOURCES + """
+                function t::c1(): meta::pure::tds::TabularDataSet[1]
+                { t::src1()->concatenate(t::src2())->concatenate(t::src3()) }
+                function t::c2(): meta::pure::tds::TabularDataSet[1]
+                {
+                  t::A.all()->project([col(a|$a.name, 'x')])->concatenate(t::A.all()->project([col(a|$a.name, 'y')]))
+                      ->concatenate(t::A.all()->project([col(a|$a.name, 'z')]))
+                }
+                function t::c3(): meta::pure::tds::TabularDataSet[1]
+                { t::src1()->concatenate([t::src2()])->concatenate(t::src3()) }
+                function t::c4(): meta::pure::tds::TabularDataSet[1]
+                { let c = t::src1()->concatenate(t::src2()); $c->concatenate(t::src3()); }
+                function t::c5(): meta::pure::tds::TabularDataSet[1]
+                { t::src1()->concatenate(t::src2())->filter(r|true)->concatenate(t::src3()) }
+                function t::c6(): meta::pure::tds::TabularDataSet[1]
+                { t::src1()->union(t::src2())->concatenate(t::src3()) }
+                function t::c7(): meta::pure::tds::TabularDataSet[1]
+                { t::src1()->concatenate([t::src2(), t::src3()])->concatenate(t::src2()) }
+                """;
+        for (Edition edition : List.of(Edition.LITE, Edition.ENGINE, Edition.PURE)) {
+            assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, edition), edition.toString());
+        }
+    }
+
+    /** Every legacy TDS function lite types, by its name in legend-engine's registry, each form a TDS it returns: over
+     *  {@code t::src1()} (x, i) or over the class. */
+    private static final java.util.Map<String, List<String>> TDS_FUNCTIONS = java.util.Map.ofEntries(
+            java.util.Map.entry("concatenate", List.of("t::src1()->concatenate(t::src1())")),
+            java.util.Map.entry("distinct", List.of("t::src1()->distinct()")),
+            java.util.Map.entry("drop", List.of("t::src1()->drop(1)")),
+            java.util.Map.entry("extend",
+                    List.of("t::src1()->extend([col(r:meta::pure::tds::TDSRow[1]|$r.getString('x'), 'e')])")),
+            java.util.Map.entry("filter", List.of("t::src1()->filter(r|$r.getString('x') == 'a')")),
+            java.util.Map.entry("groupBy", List.of(
+                    "t::src1()->groupBy(['x'], [agg('c', r|$r.getInteger('i'), y|$y->count())])",
+                    "t::A.all()->groupBy([a|$a.name], [agg(a|$a.name, y|$y->count())], ['x', 'c'])")),
+            java.util.Map.entry("join", List.of(
+                    "t::src1()->join(t::src3()->renameColumns(pair('z', 'x')),"
+                            + " meta::relational::metamodel::join::JoinType.INNER, ['x'])")),
+            java.util.Map.entry("limit", List.of("t::src1()->limit(1)")),
+            java.util.Map.entry("olapGroupBy", List.of("t::src1()->olapGroupBy(['x'], desc('i'), y|$y->count(), 'c')")),
+            java.util.Map.entry("paginated", List.of("t::src1()->paginated(1, 1)")),
+            java.util.Map.entry("project", List.of(
+                    "t::A.all()->project([col(a|$a.name, 'x')])",
+                    "t::A.all()->project([a|$a.name], ['x'])",
+                    "t::src1()->project([col(r:meta::pure::tds::TDSRow[1]|$r.getString('x'), 'p')])")),
+            java.util.Map.entry("projectWithColumnSubset",
+                    List.of("t::A.all()->projectWithColumnSubset(a|$a.name, 'x', ['x'])")),
+            java.util.Map.entry("renameColumns", List.of("t::src1()->renameColumns(pair('x', 'q'))")),
+            java.util.Map.entry("restrict", List.of("t::src1()->restrict(['x'])")),
+            java.util.Map.entry("restrictDistinct", List.of("t::src1()->restrictDistinct(['x'])")),
+            java.util.Map.entry("slice", List.of("t::src1()->slice(0, 1)")),
+            java.util.Map.entry("sort", List.of("t::src1()->sort('x')", "t::src1()->sort(['x'])",
+                    "t::src1()->sort([asc('x')])")),
+            java.util.Map.entry("take", List.of("t::src1()->take(1)")));
+
+    /** legend-engine's TDS functions the grid leaves out, each with why. */
+    private static final java.util.Map<String, String> NOT_IN_THE_GRID = java.util.Map.of(
+            "from", "binds a query to a mapping and a runtime, a generic function, which keeps its argument's type",
+            "groupByWithWindowSubset", "lite does not carry it (EngineHandlers.undeclaredIds)",
+            "indexToTDS", "Elasticsearch's, which lite does not carry",
+            "columnValueDifference", "declared with its body withheld: a TDS of no columns lite knows (a follow-up)",
+            "rowValueDifference", "declared with its body withheld: a TDS of no columns lite knows (a follow-up)",
+            "zScore", "declared with its body withheld: a TDS of no columns lite knows (a follow-up)",
+            "iqrClassify", "declared with its body withheld: a TDS of no columns lite knows (a follow-up)",
+            "extendWithDigestOnColumns", "declared with its body withheld: a TDS of no columns lite knows (a follow-up)");
+
+    @Test
+    @DisplayName("every legacy TDS function lite types returns a TDS: a concatenate after it unites by position on "
+            + "every edition")
+    void everyTdsFunctionReturnsATds() {
+        // the rule the mark carries (Type.RelationType#legacyTds): what a TDS function returns is a TDS, as legend-engine
+        // declares each; a form that dropped the mark would be refused by name on the upstream editions
+        StringBuilder functions = new StringBuilder();
+        int k = 0;
+        for (var entry : new java.util.TreeMap<>(TDS_FUNCTIONS).entrySet()) {
+            for (String form : entry.getValue()) {
+                functions.append("function t::g").append(k++).append("(): meta::pure::tds::TabularDataSet[1] { ")
+                        .append(form).append("->concatenate(t::src2()) }\n");
+            }
+        }
+        String model = SOURCES + functions;
+        for (Edition edition : List.of(Edition.LITE, Edition.ENGINE, Edition.PURE)) {
+            assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, edition), edition.toString());
+        }
+    }
+
+    @Test
+    @DisplayName("the grid names every TDS function legend-engine registers, or says why it leaves it out")
+    void theGridIsLegendEnginesTdsFunctions() throws java.io.IOException {
+        java.util.Set<String> registered = new java.util.TreeSet<>();
+        try (java.io.InputStream in = com.legend.builtin.EngineHandlers.class
+                .getResourceAsStream("/com/legend/builtin/engine-handlers.tsv")) {
+            for (String line : new String(java.util.Objects.requireNonNull(in).readAllBytes(),
+                    java.nio.charset.StandardCharsets.UTF_8).split("\n")) {
+                String[] c = line.split("\t", -1);
+                if (c.length == 3 && c[1].endsWith("__TabularDataSet_1_")) {
+                    registered.add(c[0]);
+                }
+            }
+        }
+        java.util.Set<String> named = new java.util.TreeSet<>(TDS_FUNCTIONS.keySet());
+        named.addAll(NOT_IN_THE_GRID.keySet());
+        assertEquals(registered, named);
+    }
+
+    @Test
+    @DisplayName("a legacy join's key either source lacks is a legacy TDS's column: lite's compile error, raised at run "
+            + "on the upstream editions")
+    void aJoinsKeyEitherSourceLacksIsALegacyColumn() {
+        // PR #407's third audit, its must-fix B': whose a missing key was asked of the left source alone, so a key the
+        // right lacks was refused at compile on every edition
+        String model = SOURCES + """
+                function t::j1(): meta::pure::tds::TabularDataSet[1]
+                { t::src1()->join(t::src2(), meta::relational::metamodel::join::JoinType.INNER, ['x']) }
+                function t::j2(): meta::pure::tds::TabularDataSet[1]
+                { t::src2()->join(t::src1(), meta::relational::metamodel::join::JoinType.INNER, ['x']) }
+                function t::j3(): meta::pure::tds::TabularDataSet[1]
+                { t::src1()->join(t::src2(), meta::relational::metamodel::join::JoinType.INNER, ['x', 'y']) }
+                """;
+        for (Edition edition : UPSTREAMS) {
+            assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, edition), edition.toString());
+        }
+        List<String> lite = MappingCheckedAsPureTest.compileRoute(model, Edition.LITE);
+        assertEquals(3, lite.size(), lite.toString());
+        assertTrue(lite.stream().allMatch(f -> f.contains("unknown column '")), lite.toString());
+        ModelContext ctx = com.legend.Compiler.compileModel(model);
+        for (String f : List.of("t::j1", "t::j2", "t::j3")) {
+            LegendCompileException e = assertThrows(LegendCompileException.class,
+                    () -> new SpecCompiler(ctx, Edition.ENGINE).compile(ctx.findFunction(f).get(0)), f);
+            assertEquals(CompileKind.LEGACY_TDS_COLUMN, e.record().code(), f + ": " + e.getMessage());
+        }
+    }
+
+    @Test
+    @DisplayName("a legacy call types its source once, so thirty of them in a chain cost thirty typings, on the "
+            + "refusal's way and the answer's")
+    void aChainOfLegacyCallsTypesEachSourceOnce() {
+        // PR #407's third audit, its should-fix S1: each call typed its source again on a refusal's way, and each of
+        // the calls below it did the same, 2^n typings under n calls (a second at fourteen)
+        String model = SOURCES + """
+                ###Relational
+                Database t::DB ( Table T1 (id INTEGER, name VARCHAR(20)) )
+                ###Pure
+                function t::deepRefused(): Any[*]
+                { #>{t::DB.T1}#->filter(r|$r.nope == 'a')->restrict(['nope', 'id']) }
+                function t::deepAnswered(): Any[*] { t::src1()->restrict(['x', 'i']) }
+                """.replace("->restrict(['nope', 'id'])", "->restrict(['nope', 'id'])".repeat(30))
+                .replace("->restrict(['x', 'i'])", "->restrict(['x', 'i'])".repeat(30));
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(60), () -> {
+            for (Edition edition : List.of(Edition.LITE, Edition.ENGINE, Edition.PURE)) {
+                List<String> failures = MappingCheckedAsPureTest.compileRoute(model, edition);
+                assertEquals(1, failures.size(), edition + ": " + failures);
+                assertTrue(failures.get(0).contains("nope"), edition + ": " + failures);
+            }
+        });
+    }
+
     @Test
     @DisplayName("a legacy call's source's own error is the source's: only the call's own names are a legacy column")
     void aSourcesErrorIsTheSources() {

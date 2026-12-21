@@ -55,18 +55,21 @@ final class JoinChecker {
             af = Calls.platform("join", af.parameters());
         }
         AppliedFunction written = resolveLetBoundArgs(af, env);
-        // a legacy TDS join names its key columns, and its condition's getters their columns, by strings: a missing
-        // one is a legacy TDS's (LegacyTdsColumns)
-        // (no answer where it is no shared-key join: the forms below)
-        TypedSpec shared = LegacyTdsColumns.cell(t, env, written, () -> sharedKeyLegacyJoin(t, written, env));
-        if (shared != null) {
-            return LegacyTdsColumns.legacyTds(shared);
+        List<ValueSpecification> ps = written.parameters();
+        if (ps.size() >= 3 && ps.get(2) instanceof EnumValue kind && legacyJoinType(kind)) {
+            // a legacy TDS join names its key columns, and its condition's getters their columns, by strings: a
+            // missing one is a legacy TDS's, where either source lacks it (LegacyTdsColumns). Its two sources typed
+            // once, first, for whichever form below types it
+            LegacyTdsColumns.Sources sources = LegacyTdsColumns.sources(t, env, written, 2);
+            // (no answer where it is no shared-key join: the forms below)
+            TypedSpec shared = LegacyTdsColumns.cell(t, written, sources, () -> sharedKeyLegacyJoin(t, written, env));
+            if (shared != null) {
+                return LegacyTdsColumns.legacyTds(shared);
+            }
+            AppliedFunction modern = tdsLegacyToModern(written);
+            return LegacyTdsColumns.typed(t, written, sources, () -> joined(t, modern, env, liteSlotSpelling));
         }
-        AppliedFunction modern = tdsLegacyToModern(written);
-        if (modern != written) {
-            return LegacyTdsColumns.typed(t, env, written, () -> joined(t, modern, env, liteSlotSpelling));
-        }
-        return joined(t, modern, env, liteSlotSpelling);
+        return joined(t, tdsLegacyToModern(written), env, liteSlotSpelling);
     }
 
     /** The join {@code af}, any legacy spelling rewritten already. */

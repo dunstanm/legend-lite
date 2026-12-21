@@ -129,12 +129,33 @@ class EngineHandlersTest {
             }
         }
         assertTrue(checked > 500, "the platform declares " + checked + " of the registry's ids: too few to check by");
-        assertEquals(List.of("meta::pure::functions::string::substringAfter_String_1__String_1__String_1_"),
-                EngineHandlers.undeclaredAt("meta::pure::functions::string::substringAfter", 2));
-        assertEquals(List.of("meta::pure::functions::string::substringAfter_String_1__String_1__String_1_"),
-                EngineHandlers.undeclaredAt("substringAfter", 2));
+        String substringAfter = "meta::pure::functions::string::substringAfter_String_1__String_1__String_1_";
+        assertEquals(List.of(substringAfter), ids(EngineHandlers.undeclaredAt(
+                "meta::pure::functions::string::substringAfter", 2)));
+        assertEquals(List.of(substringAfter), ids(EngineHandlers.undeclaredAt("substringAfter", 2)));
         assertEquals(List.of(), EngineHandlers.undeclaredAt("substringAfter", 3), "no overload of that arity");
         assertEquals(List.of(), EngineHandlers.undeclaredAt("my::substringAfter", 2), "another package's name");
+        // each parameter as the id writes it: its type's simple name and its multiplicity's bounds (PR #407's third
+        // audit, A': the overload a call's arguments fit is told by them)
+        EngineHandlers.Undeclared after = EngineHandlers.undeclaredAt("substringAfter", 2).get(0);
+        assertEquals(List.of(new EngineHandlers.Parameter("String", 1, 1, false),
+                new EngineHandlers.Parameter("String", 1, 1, false)), after.parameters());
+        EngineHandlers.Undeclared isAfterDay = EngineHandlers.undeclaredAt("isAfterDay", 2).stream()
+                .filter(u -> u.id().equals("meta::pure::functions::date::isAfterDay_Date_$0_1$__Date_1__Boolean_1_"))
+                .findFirst().orElseThrow();
+        assertEquals(List.of(new EngineHandlers.Parameter("Date", 0, 1, false),
+                new EngineHandlers.Parameter("Date", 1, 1, false)), isAfterDay.parameters());
+        EngineHandlers.Undeclared toJson = EngineHandlers.undeclaredAt("toJSON", 2).get(0);
+        assertEquals(List.of(new EngineHandlers.Parameter("T", 0, null, false),
+                new EngineHandlers.Parameter("LambdaFunction", 0, null, false)), toJson.parameters());
+        EngineHandlers.Undeclared with = EngineHandlers.undeclaredAt("with", 2).stream()
+                .filter(u -> u.id().equals("meta::pure::mapping::with_T_m__Runtime_1__T_m_")).findFirst().orElseThrow();
+        assertEquals(new EngineHandlers.Parameter("T", 0, null, true), with.parameters().get(0), "a multiplicity "
+                + "parameter takes any");
+    }
+
+    private static List<String> ids(List<EngineHandlers.Undeclared> overloads) {
+        return overloads.stream().map(EngineHandlers.Undeclared::id).toList();
     }
 
     /** The surface by function id names exactly the surface's bare names, and every id has a declaration: a broken
