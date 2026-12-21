@@ -427,12 +427,16 @@ class ViewsByEditionTest {
 
     // ---- the one root table: both upstream compilers' rule
 
-    /** A view written as {@code body}, and the root tables both compilers find: one (it compiles), none, or the
-     *  names the refusal lists. */
-    record Rooted(String name, String body, @com.legend.base.Nullable String tables) {
+    /** A view written as {@code body}; the root tables lite finds by the upstream compilers' rule: one (it compiles),
+     *  none, or the names the refusal lists; and {@code run}, the probe of {@code view-rules.tsv} (the homework's
+     *  folder) that asked both upstream compilers this view, null where that file holds no such run, so the row is
+     *  their rule as lite reads it. */
+    record Rooted(String name, String body, @com.legend.base.Nullable String tables,
+            @com.legend.base.Nullable String run) {
         @Override
         public String toString() {
-            return name;
+            return name + (run != null ? " (run through both: view-rules.tsv " + run + ")"
+                    : " (not in view-rules.tsv: their rule, as lite reads it)");
         }
     }
 
@@ -440,41 +444,48 @@ class ViewsByEditionTest {
 
     static java.util.stream.Stream<Rooted> roots() {
         return java.util.stream.Stream.of(
-                new Rooted("two columns of two tables", ID + ",\n      x: T2.LABEL", "T,T2"),
+                new Rooted("two columns of two tables", ID + ",\n      x: T2.LABEL", "T,T2", "v15_two_tables_no_join"),
                 new Rooted("a join column whose chain does not start at the root",
-                        ID + ",\n      x: @T2_T3 | T3.LABEL", "T,T2"),
-                new Rooted("a chain written out of order", ID + ",\n      x: @T2_T3 > @T_T2 | T2.LABEL", "T,T2"),
-                new Rooted("two tables of one name, in two schemas", ID + ",\n      x: S.T.NAME", "T,T"),
-                new Rooted("a view and a table", "      id: W.id,\n      x: T.NAME", "T,W"),
+                        ID + ",\n      x: @T2_T3 | T3.LABEL", "T,T2", "f13_join_not_from_the_root"),
+                new Rooted("a chain written out of order", ID + ",\n      x: @T2_T3 > @T_T2 | T2.LABEL", "T,T2",
+                        "g16_join_chain_out_of_order"),
+                new Rooted("two tables of one name, in two schemas", ID + ",\n      x: S.T.NAME", "T,T",
+                        "g17_two_tables_of_one_name"),
+                new Rooted("a view and a table", "      id: W.id,\n      x: T.NAME", "T,W", "g18_a_view_and_a_table"),
                 new Rooted("a column of another database beside a root", ID + ",\n      x: [model::Other]OT.ID",
-                        "OT,T"),
-                new Rooted("only a literal", "      x: 'abc'", null),
-                new Rooted("one column of two tables, alone", "      x: concat(T.NAME, T2.LABEL)", null),
-                new Rooted("a function of one table's two columns, alone", "      x: concat(T.NAME, T.NAME)", null),
-                new Rooted("only a join's target", "      x: {target}.NAME", null),
+                        "OT,T", "g05_column_of_another_database"),
+                new Rooted("only a literal", "      x: 'abc'", null, "g03_only_a_literal"),
+                new Rooted("one column of two tables, alone", "      x: concat(T.NAME, T2.LABEL)", null,
+                        "g04_one_column_two_tables_alone"),
+                new Rooted("a function of one table's two columns, alone", "      x: concat(T.NAME, T.NAME)", null,
+                        "g10_function_of_one_table_twice_alone"),
+                new Rooted("only a join's target", "      x: {target}.NAME", null, "g13_only_a_target"),
                 new Rooted("one column of two tables beside a root", ID + ",\n      x: concat(T.NAME, T2.LABEL)",
-                        ONE_ROOT),
-                new Rooted("a function of one column, alone", "      x: toUpper(T.NAME)", ONE_ROOT),
+                        ONE_ROOT, null),
+                new Rooted("a function of one column, alone", "      x: toUpper(T.NAME)", ONE_ROOT,
+                        "g09_function_of_one_table_alone"),
                 new Rooted("a function of a function of one column, alone", "      x: concat(toUpper(T.NAME), 'a')",
-                        ONE_ROOT),
-                new Rooted("a join column from the root", ID + ",\n      x: @T_T2 | T2.LABEL", ONE_ROOT),
+                        ONE_ROOT, "g23_nested_function_one_table"),
+                new Rooted("a join column from the root", ID + ",\n      x: @T_T2 | T2.LABEL", ONE_ROOT, "v11_join_ok"),
                 new Rooted("a join column alone: the root is the table its chain starts from",
-                        "      x: @T_T2 | T2.LABEL", ONE_ROOT),
+                        "      x: @T_T2 | T2.LABEL", ONE_ROOT, "g21_join_alone"),
                 new Rooted("a join whose condition names the other table first", ID + ",\n      x: @T2_T | T2.LABEL",
-                        ONE_ROOT),
-                new Rooted("a chain in order", ID + ",\n      x: @T_T2 > @T2_T3 | T3.LABEL", ONE_ROOT),
-                new Rooted("a self join alone", "      x: @TT | T.NAME", ONE_ROOT),
+                        ONE_ROOT, "g19_join_written_target_first"),
+                new Rooted("a chain in order", ID + ",\n      x: @T_T2 > @T2_T3 | T3.LABEL", ONE_ROOT,
+                        "g15_join_chain_in_order"),
+                new Rooted("a self join alone", "      x: @TT | T.NAME", ONE_ROOT, "g12_self_join_alone"),
                 new Rooted("a join column naming a table its join does not reach",
-                        ID + ",\n      x: @T_T2 | T3.LABEL", ONE_ROOT),
-                new Rooted("a join column that names no column: the table its chain starts from",
-                        "      x: @T_T2", ONE_ROOT),
-                new Rooted("a view on a view", "      id: W.id,\n      x: W.wname", ONE_ROOT),
-                new Rooted("a literal beside a root", ID + ",\n      x: 'abc'", ONE_ROOT));
+                        ID + ",\n      x: @T_T2 | T3.LABEL", ONE_ROOT, null),
+                new Rooted("a join column that names no column, alone: the table its chain starts from",
+                        "      x: @T_T2", ONE_ROOT, null),
+                new Rooted("a view on a view", "      id: W.id,\n      x: W.wname", ONE_ROOT, "f14_view_on_view"),
+                new Rooted("a literal beside a root", ID + ",\n      x: 'abc'", ONE_ROOT, "g08_literal_beside_a_root"));
     }
 
     @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
     @org.junit.jupiter.params.provider.MethodSource("roots")
-    @DisplayName("a view's root table, as both upstream compilers find it")
+    @DisplayName("a view's root table, by the rule both upstream compilers share: a row run through both names its "
+            + "probe in view-rules.tsv, and a row that names none is their rule as lite reads it, not run on them")
     void aViewsRootTable(Rooted probe) {
         String model = unread(probe.body());
         if (ONE_ROOT.equals(probe.tables())) {
@@ -577,6 +588,110 @@ class ViewsByEditionTest {
             assertEquals(List.of(), check(viewWith("      ~filter F2").replace("      x: T.NAME\n",
                     "      x: @T_T2 | T2.LABEL\n"), edition), edition.toString());
         }
+    }
+
+    /** {@code model} with a view G that lite cannot lift yet (its column {@code g} calls a function with no lowering)
+     *  and a join from T to it: a view whose column navigates {@code @T_G} meets G's gap where its lift writes the
+     *  join, before its own filter. */
+    private static String withAViewLiteCannotLift(String model) {
+        String join = "   Join T_T2(T.OTHER_ID = T2.ID)\n";
+        String firstView = "   View W\n";
+        assertTrue(model.contains(join) && model.contains(firstView), "the model has no " + join + " or " + firstView);
+        return model.replace(join, join + "   Join T_G(T.OTHER_ID = G.id)\n")
+                .replace(firstView, "   View G\n   (\n      id: T.ID PRIMARY KEY,\n      gname: T.NAME,\n"
+                        + "      g: array_size(T.DOC)\n   )\n" + firstView);
+    }
+
+    @Test
+    @DisplayName("a filter that reads a table the view does not join is found before the lift, so a gap the lift "
+            + "meets first hides it on no edition and on no route: a column's join to a view lite cannot lift yet "
+            + "(until 2026-12-21 the lift found it after writing the columns' joins, and lite's edition compiled the "
+            + "model; the third audit of PR #386, S1)")
+    void aGapHidesNoFilterReadingATableTheViewDoesNotJoin() {
+        record Written(String view, String model) {
+        }
+        String unread = withAViewLiteCannotLift(unread("      ~filter F2\n" + ID + ",\n      x: @T_G | G.gname"));
+        String read = withAViewLiteCannotLift(viewWith("      ~filter F2")
+                .replace(COLUMN_X, "      x: @T_G | G.gname\n"));
+        for (Written written : List.of(new Written("U", unread), new Written("V", read))) {
+            String view = written.view();
+            String sentence = CompileKind.VIEW_TABLE_NOT_JOINED.sentence(List.of(view, "T2", "T"));
+            compilesOnTheUpstreamEditions(written.model(), view);
+            List<String> lite = check(written.model(), Edition.LITE);
+            assertEquals(1, lite.size(), view + ": " + lite);
+            assertTrue(lite.get(0).contains(sentence), view + ": " + lite);
+            // the query that names the view meets the model's error, not the gap of the view its join reaches
+            ModelException byName = assertThrows(ModelException.class,
+                    () -> sql(written.model(), "|#>{model::DB." + view + "}#->select(~[x])->from(model::RT)"), view);
+            assertTrue(byName.getMessage().contains(sentence), byName.getMessage());
+            assertTrue(CompileKind.raisedAtRun(byName), byName.getMessage());
+        }
+        // through the mapping that reads it
+        MappingResolutionException byClass = assertThrows(MappingResolutionException.class, () -> sql(read, THE_CLASS));
+        assertTrue(byClass.getMessage().contains(CompileKind.VIEW_TABLE_NOT_JOINED.sentence(List.of("V", "T2", "T"))),
+                byClass.getMessage());
+        // and G is the gap it was, where a query needs its rows
+        NotImplementedException ofG = assertThrows(NotImplementedException.class,
+                () -> sql(unread, "|#>{model::DB.G}#->select(~[gname])->from(model::RT)"));
+        assertTrue(ofG.getMessage().startsWith("the view 'G' of model::DB is not supported: "), ofG.getMessage());
+    }
+
+    @Test
+    @DisplayName("a view joins every table one of its joins reaches, from its root: a filter on T2 reads a table the "
+            + "view joins through a join column's function, a join inside a function, and a group-by key's join")
+    void aViewJoinsWhatItsJoinsReach() {
+        record Joined(String body, String column) {
+        }
+        for (Joined joined : List.of(
+                new Joined("      ~filter F2\n" + ID + ",\n      x: @T_T2 | concat(T2.LABEL, T2.LABEL)", "x"),
+                new Joined("      ~filter F2\n" + ID + ",\n      x: concat(T.NAME, @T_T2 | T2.LABEL)", "x"),
+                new Joined("      ~filter F2\n      ~groupBy (@T_T2 | T2.LABEL)\n" + ID + ",\n      x: T.NAME",
+                        "id"))) {
+            String model = unread(joined.body());
+            assertDoesNotThrow(() -> Compiler.compileModel(model), joined.body());
+            assertEquals(List.of(), check(model, Edition.ENGINE), joined.body());
+            for (Edition edition : Edition.values()) {
+                assertTrue(check(model, edition).stream().noneMatch(f -> f.contains("which it does not join")),
+                        joined.body() + ", " + edition);
+            }
+            String sql = sql(model, "|#>{model::DB.U}#->select(~[" + joined.column() + "])->from(model::RT)");
+            assertTrue(sql.contains("LABEL = 'a'"), joined.body() + ": " + sql);
+        }
+    }
+
+    /** The model with a table Q that only the schema S declares, two filters, on {@code S.Q} and on {@code S.T} (the
+     *  schema's table T, another table than the top level's), and a view U written as {@code body}. */
+    private static String withASchemasTables(String body) {
+        String schemasT = "      Table T\n      (\n          ID INTEGER PRIMARY KEY,\n          NAME VARCHAR(20)\n"
+                + "      )\n   )\n";
+        assertTrue(MODEL.contains(schemasT), "the model has no " + schemasT);
+        return unread(body).replace(schemasT, schemasT.replace("      )\n   )\n", "      )\n      Table Q\n      (\n"
+                + "          ID INTEGER PRIMARY KEY,\n          NAME VARCHAR(20)\n      )\n   )\n"
+                + "   Filter FQ(S.Q.ID > 0)\n   Filter FST(S.T.ID > 0)\n"));
+    }
+
+    @Test
+    @DisplayName("a table a view's filter reads is the one the model declares, never its spelling: a filter on S.Q "
+            + "over a view on Q, which only the schema S declares, reads a table the view joins, and a filter on S.T "
+            + "over a view on the top level's T does not (until 2026-12-21 spellings were compared, and S.Q was not "
+            + "joined)")
+    void aFiltersTableIsTheOneTheModelDeclares() {
+        String byU = "|#>{model::DB.U}#->select(~[x])->from(model::RT)";
+        String onQ = withASchemasTables("      ~filter FQ\n      id: Q.ID PRIMARY KEY,\n      x: Q.NAME");
+        compilesOnEveryEdition(onQ, "S.Q over Q");
+        // not refused for that: the view's lift, whose rows name a table by its spelling, cannot read S.Q over Q yet,
+        // which is a gap of lite's and no error of the model
+        NotImplementedException gap = assertThrows(NotImplementedException.class, () -> sql(onQ, byU));
+        assertTrue(gap.getMessage().startsWith("the view 'U' of model::DB is not supported: "), gap.getMessage());
+        assertFalse(gap.getMessage().contains("which it does not join"), gap.getMessage());
+        String onT = withASchemasTables("      ~filter FST\n" + ID + ",\n      x: T.NAME");
+        String sentence = CompileKind.VIEW_TABLE_NOT_JOINED.sentence(List.of("U", "S.T", "T"));
+        compilesOnTheUpstreamEditions(onT, "S.T over T");
+        List<String> lite = check(onT, Edition.LITE);
+        assertEquals(1, lite.size(), lite.toString());
+        assertTrue(lite.get(0).contains(sentence), lite.toString());
+        ModelException byName = assertThrows(ModelException.class, () -> sql(onT, byU));
+        assertTrue(byName.getMessage().contains(sentence), byName.getMessage());
     }
 
     // ---- a column's tables: legend-pure's rule

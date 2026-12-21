@@ -4,9 +4,6 @@ import com.legend.compiler.spec.Calls;
 
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
-import com.legend.error.CompileKind;
-import com.legend.error.LegendCompileException;
-import com.legend.error.ModelException;
 import com.legend.error.NotImplementedException;
 import com.legend.model.ClassMapping;
 import com.legend.model.DatabaseDefinition;
@@ -165,20 +162,9 @@ final class ViewRelation {
         scope.put(phys, r);
         MappingNormalizer.seedAliasScope(scope, vp, r, phys);
         if (viewFilterDef != null) {
-            // a table the filter reads that the view does not join (neither its root nor a table a column joins): the
-            // model's error, which legend-engine raises only when a query runs ("T2 not found in unionBase, root,
-            // subselect", 4.145.0, run 2026-12-20), kept as the view's wall (LiftedViews.body). A filter that
-            // navigates joins, and a table two of the view's joins reach, are the translator's to answer
-            if (!viewFilterDef.condition().navigatesJoin()) {
-                for (RelationalOperation o : viewFilterDef.condition().descendants()) {
-                    String read = o instanceof RelationalOperation.ColumnRef ref
-                            ? MappingNormalizer.canonicalTable(ref.table()) : null;
-                    if (read != null && !scope.containsKey(read) && !vp.view().ambiguousTables().contains(read)) {
-                        throw new ModelException(LegendCompileException.Phase.MODEL,
-                                CompileKind.VIEW_TABLE_NOT_JOINED, List.of(viewName, read, phys), db);
-                    }
-                }
-            }
+            // a table the filter reads that the view does not join is the record's to find, before this ran
+            // (ViewRecord.Checked#raisedAtRun): a table two of the view's joins reach, and one the scope spells
+            // otherwise, are the translator's to answer
             ValueSpecification cond = RelOpTranslator.translate(
                     viewFilterDef.condition(), scope, null, r, vp.view());
             src = Calls.platform("filter", List.of(src,

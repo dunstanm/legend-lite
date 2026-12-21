@@ -37,13 +37,16 @@ import java.util.Set;
  *       ({@link #filter}).</li>
  * </ol>
  * The order is legend-engine's, step by step; inside one operation lite checks its names before its array rules,
- * where legend-engine reports whichever its one walk meets first.
+ * where legend-engine reports whichever its one walk meets first. Then, for a view that has none of these, the one
+ * error of a view that legend-engine raises only when a query runs: a filter that reads a table the view does not
+ * join ({@link #tableNotJoined}), which fails no build (check what is asked, the user, 2026-12-20).
  *
  * <p>The view's lift (E.5, {@code normalizer.LiftedViews}) reads the record first and translates a view only when it
  * passes, taking the root table and the filter from here: what the lift then cannot write is a gap of lite's, which
  * fails no build (views follow the edition, the user, 2026-12-19). Until 2026-12-20 the lift found these errors as it
  * translated, so a shape lite cannot write, met first, hid every error after it, and a name the lift never read (a
- * filter reached through joins) was never checked (the second audit of PR #386, M1 and S1).
+ * filter reached through joins) was never checked (the second audit of PR #386, M1 and S1); until 2026-12-21 so did
+ * the filter's unjoined table (the third audit, S1).
  *
  * <p>{@link #tableOfAnotherDatabase} is legend-pure's rule alone, held by the compile check on its edition and on
  * lite's.
@@ -60,14 +63,18 @@ public final class ViewRecord {
     private record Relation(Object identity, String name, @Nullable String database, String spelling) {
     }
 
-    /** What a view that passes its record resolved to: the root table as its reference spells it, and the filter's
-     *  definition, null when the view writes none. The lift translates from these. */
-    public record Checked(String mainTable, DatabaseDefinition.@Nullable FilterDefinition filter) {
+    /** What a view that passes its record resolved to: the root table as its reference spells it; the filter's
+     *  definition, null when the view writes none; and the error of the model that legend-engine raises only when a
+     *  query runs ({@link #tableNotJoined}), null when the view has none. The lift translates from the first two; the
+     *  third, where there is one, is the view's wall in place of a lift, which fails no build. */
+    public record Checked(String mainTable, DatabaseDefinition.@Nullable FilterDefinition filter,
+            @Nullable ModelException raisedAtRun) {
     }
 
-    /** The view's own errors, the first as the class comment orders them; what the view resolved to when it has
-     *  none. */
-    public static Checked check(ModelBuilder model, String dbFqn, ViewDefinition view) {
+    /** The view's own errors, the first as the class comment orders them, of the view {@code owner} names (its
+     *  database and its spelling); what the view resolved to when it has none. */
+    public static Checked check(ModelBuilder model, ModelBuilder.ViewLift owner, ViewDefinition view) {
+        String dbFqn = owner.ownerDb();
         DatabaseDefinition db = model.findDatabase(dbFqn).orElseThrow(() -> new ModelException(
                 LegendCompileException.Phase.MODEL, CompileKind.MISSING, List.of("database", dbFqn)));
         String site = "view '" + view.name() + "'";
@@ -76,11 +83,13 @@ public final class ViewRecord {
                 operation(db, model, column.expression(), site);
             }
         }
-        String mainTable = mainTable(model, dbFqn, view);
+        Relation root = root(model, dbFqn, view);
         for (RelationalOperation key : view.groupByColumns()) {
             operation(db, model, key, site);
         }
-        return new Checked(mainTable, filter(model, dbFqn, view));
+        DatabaseDefinition.FilterDefinition filter = filter(model, dbFqn, view);
+        return new Checked(root.spelling(), filter,
+                filter == null ? null : tableNotJoined(model, owner, view, root, filter));
     }
 
     /** One operation a view writes: its tables and columns, the joins it navigates, the array rules. */
@@ -114,6 +123,11 @@ public final class ViewRecord {
      * it ({@code T}, {@code SCHEMA.T}), which is what the lift and the lineage name it by.
      */
     public static String mainTable(ModelBuilder model, String dbFqn, ViewDefinition view) {
+        return root(model, dbFqn, view).spelling();
+    }
+
+    /** {@link #mainTable}'s root itself: the definition found, and the reference's spelling. */
+    private static Relation root(ModelBuilder model, String dbFqn, ViewDefinition view) {
         List<Relation> roots = new ArrayList<>();
         for (List<ViewDefinition.ViewColumnMapping> columns : List.of(view.columnMappings(), view.repeated())) {
             for (ViewDefinition.ViewColumnMapping column : columns) {
@@ -132,7 +146,7 @@ public final class ViewRecord {
             throw new ModelException(LegendCompileException.Phase.MODEL, CompileKind.VIEW_MAIN_TABLES,
                     List.of(view.name(), String.join(",", roots.stream().map(Relation::name).sorted().toList())));
         }
-        return roots.get(0).spelling();
+        return roots.get(0);
     }
 
     /**
@@ -148,10 +162,7 @@ public final class ViewRecord {
         if (mapping == null) {
             return null;
         }
-        String filterDb = switch (mapping.filter()) {
-            case FilterPointer.Cross cross -> cross.db();
-            case FilterPointer.Local local -> dbFqn;
-        };
+        String filterDb = filterDatabase(mapping, dbFqn);
         String name = mapping.filter().name();
         DatabaseDefinition.FilterDefinition found = model.findFilter(filterDb, name).orElseThrow(
                 () -> new ModelException(LegendCompileException.Phase.MODEL, CompileKind.VIEW_FILTER_MISSING,
@@ -163,6 +174,81 @@ public final class ViewRecord {
             }
         }
         return found;
+    }
+
+    /** The database a view's filter is looked for in: the one its pointer names, the view's own where it names
+     *  none. */
+    private static String filterDatabase(FilterMapping mapping, String dbFqn) {
+        return switch (mapping.filter()) {
+            case FilterPointer.Cross cross -> cross.db();
+            case FilterPointer.Local local -> dbFqn;
+        };
+    }
+
+    /**
+     * A view whose filter reads a table the view does not join: the error of the model that legend-engine raises only
+     * when a query runs ("T2 not found in unionBase, root, subselect", 4.145.0, run 2026-12-20), so it fails no build
+     * and stays the view's wall (check what is asked, the user, 2026-12-20: lite's edition refuses it at compile, and
+     * every edition the first query that reads the view). Null when the filter reads no such table.
+     *
+     * <p>The view joins its root and every table a join it navigates reaches, in a column (each name's first mapping,
+     * the columns the view's rows carry) or a group-by key, each chain walked from the root as the lift walks it, a hop
+     * at a time to its join's other table; a table the filter reads is the one the model declares, compared by its
+     * definition, never its spelling (a view on {@code Q}, a table only the schema {@code S} declares, joins
+     * {@code S.Q}). Read here, before the lift, so no shape lite cannot write hides it: until 2026-12-21 the lift
+     * decided it after it had written the columns' joins, and a join to a view lite cannot lift yet ended it first
+     * (the third audit of PR #386, S1). A filter reached through joins, and one whose condition navigates a join, are
+     * the lift's to answer: shapes lite cannot write yet.
+     */
+    private static @Nullable ModelException tableNotJoined(ModelBuilder model, ModelBuilder.ViewLift owner,
+            ViewDefinition view, Relation root, DatabaseDefinition.FilterDefinition filter) {
+        FilterMapping mapping = java.util.Objects.requireNonNull(view.filter(),
+                "a filter's definition found for a view that writes no filter");
+        if (!(mapping instanceof FilterMapping.Direct) || filter.condition().navigatesJoin()) {
+            return null;
+        }
+        String dbFqn = owner.ownerDb();
+        List<Relation> joined = new ArrayList<>();
+        joined.add(root);
+        for (ViewDefinition.ViewColumnMapping column : view.columnMappings()) {
+            reached(model, dbFqn, root, column.expression(), joined);
+        }
+        for (RelationalOperation key : view.groupByColumns()) {
+            reached(model, dbFqn, root, key, joined);
+        }
+        String filterDb = filterDatabase(mapping, dbFqn);
+        for (RelationalOperation o : filter.condition().descendants()) {
+            if (o instanceof RelationalOperation.ColumnRef read) {
+                Relation table = relation(model, databaseOf(read.databaseName(), filterDb), read.table());
+                if (joined.stream().noneMatch(j -> same(j, table))) {
+                    return new ModelException(LegendCompileException.Phase.MODEL, CompileKind.VIEW_TABLE_NOT_JOINED,
+                            List.of(owner.spelling(), com.legend.compiler.KnowledgeLayer.canonicalTable(read.table()),
+                                    root.spelling()), dbFqn);
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Into {@code sink}, every table a join {@code op} navigates reaches, its chain walked from the view's root: each
+     *  hop to its join's table that is not the one before it ({@link #otherSide}). A navigation inside another's
+     *  terminal starts from the root too, as the lift hoists it. */
+    private static void reached(ModelBuilder model, String db, Relation root, RelationalOperation op,
+            List<Relation> sink) {
+        for (RelationalOperation o : op.descendants()) {
+            if (o instanceof RelationalOperation.JoinNavigation nav) {
+                String navDb = databaseOf(nav.databaseName(), db);
+                Relation table = root;
+                for (JoinChainElement hop : nav.chain()) {
+                    String hopDb = databaseOf(hop.databaseName(), navDb);
+                    table = otherSide(model, hopDb, join(model, hopDb, hop.joinName()), table);
+                    Relation reached = table;
+                    if (reached != null && sink.stream().noneMatch(s -> same(s, reached))) {
+                        sink.add(reached);
+                    }
+                }
+            }
+        }
     }
 
     /**

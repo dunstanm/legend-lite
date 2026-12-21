@@ -45,7 +45,9 @@ import java.util.Set;
  * under a wall sink, and under the strict entry it fails the build. The view's record finds it
  * ({@code compiler.element.ViewRecord}: a name no database declares, in a column, a group-by key, a navigated join
  * or the filter; no root table, or more than one), read here BEFORE anything is translated, so no shape lite cannot
- * write hides it; a view that expands through itself is found by its signature. A SHAPE LITE CANNOT WRITE YET (a
+ * write hides it; a view that expands through itself is found by its signature. The record finds the one error of a
+ * view that legend-engine raises only when a query runs too (its filter reads a table the view does not join), which
+ * is kept as a gap is and fails no build (check what is asked, 2026-12-20). A SHAPE LITE CANNOT WRITE YET (a
  * function with no lowering, a lambda over an array, a filter reached through joins, a column reading a table no
  * join of the view reaches) is a gap of lite's, and fails no build: both upstream compilers compile such a view,
  * neither looking inside a column's expression, so the gap is met where a mapping or a query reads the view, as a
@@ -106,11 +108,22 @@ final class LiftedViews {
         try {
             // THE RECORD FIRST: the view's own errors, found on the view as written, before anything is translated
             com.legend.compiler.element.ViewRecord.Checked record =
-                    com.legend.compiler.element.ViewRecord.check(model, owner.ownerDb(), view);
+                    com.legend.compiler.element.ViewRecord.check(model, owner, view);
             // THE signature, from store facts (ViewSignatures): the body is emitted to conform to it, and the
             // compiler checks that it does
             com.legend.compiler.element.type.Type.RelationType signature =
                     com.legend.compiler.element.ViewSignatures.of(model, owner.ownerDb(), view);
+            ModelException atRun = record.raisedAtRun();
+            if (atRun != null) {
+                // the model's error that legend-engine raises only when a query runs (the view's filter reads a table
+                // the view does not join), found by the record, so no shape lite cannot write hides it: the view is
+                // not lifted, and keeps its function, its signature and the error, as a gap is kept. It fails no
+                // build; lite's edition refuses it at compile (SpecCompiler.checkEveryBody), and every edition at the
+                // first query that needs the view's rows
+                walls.put(view, atRun);
+                functions.put(view, function(owner, view, signature, List.of(), atRun));
+                throw atRun;
+            }
             try {
                 ValueSpecification body = ViewRelation.viewRelationExpr(
                         view, owner.spelling(), owner.ownerDb(), model, null, this, signature, record);
@@ -128,9 +141,10 @@ final class LiftedViews {
                 if (!CompileKind.raisedAtRun(e)) {
                     throw e;
                 }
-                // the model's error, which legend-engine raises only when a query runs (a filter reading a table the
-                // view does not join): kept as a gap is, so it fails no build; lite's edition refuses it at compile
-                // (SpecCompiler.checkEveryBody) and every edition at the first query that needs the view's rows
+                // the wall of a view this one reads (its root, or a join's target), when that wall is the model's
+                // error raised at run (that view's filter reads a table it does not join): this view's too, kept as a
+                // gap is, so it fails no build; lite's edition refuses it at compile (SpecCompiler.checkEveryBody)
+                // and every edition at the first query that needs the view's rows
                 ModelException own = e.element() != null ? e : ModelException.attributed(e, owner.ownerDb());
                 walls.put(view, own);
                 functions.put(view, function(owner, view, signature, List.of(), own));
