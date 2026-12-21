@@ -398,6 +398,8 @@ own_corpus.matched:src/test/java/com/legend/normalizer/LegacyCleanSheetConvergen
 
 own_corpus.matched:src/test/java/com/legend/normalizer/LegacyTdsByEditionTest.java	80
 
+own_corpus.matched:src/test/java/com/legend/normalizer/M2mValueRuleByEditionTest.java	11
+
 own_corpus.matched:src/test/java/com/legend/normalizer/MainTableInferenceTest.java	7
 
 own_corpus.matched:src/test/java/com/legend/normalizer/MappedInClosureTest.java	9

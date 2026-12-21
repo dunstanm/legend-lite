@@ -76,7 +76,15 @@ final class M2mChecks {
             // value is a narrowing, written explicitly (docs/records/m2m-one-pass-2026-12-21.md: legend-engine
             // compiles it, then cannot run it or reads a null; legend-pure refuses it)
             CompileKind refused = null;
-            if (!engineOnlyToo && specs.ctx().findClass(expectedPath).isPresent()) {
+            if (typing.engineOnly()) {
+                // legend-engine's own checks, which legend-pure does not make: a union's members (a dispatch by each
+                // value's class the mapping declares: a superclass's value handed to a union of its subclasses' sets
+                // is no hidden narrowing, legend-engine's testOperationWithSubtype) and an enumeration mapping's
+                // source values, by its rule: the expected type, a subtype or a supertype
+                if (!subtype(actual, expectedPath, specs) && !subtype(expectedPath, actual, specs)) {
+                    refused = CompileKind.M2M_PROPERTY_TYPE;
+                }
+            } else if (!engineOnlyToo && specs.ctx().findClass(expectedPath).isPresent()) {
                 // legend-pure's own, on its edition: a value handed on to another set is of that set's source class
                 throw new ModelException(LegendCompileException.Phase.MAPPING, CompileKind.M2M_PROPERTY_NOT_THE_SOURCE,
                         List.of(record.mappingFqn(), typing.property(), expectedPath, actual), record.mappingFqn());
