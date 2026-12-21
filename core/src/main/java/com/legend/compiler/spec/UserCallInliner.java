@@ -85,6 +85,12 @@ public final class UserCallInliner {
      * must stay a function expression). */
     private final ArrayDeque<TypedSpec> quotedFrames = new ArrayDeque<>();
     private final ArrayDeque<String> names = new ArrayDeque<>();
+    /** The gaps of lite's met typing a callee's body (a NotImplementedException from the compile of a body the query
+     *  reaches): each re-raised by every activation it passes, never taken for a body that cannot beta-reduce (which
+     *  leaves its call standing). Until 2026-12-21 the call stood, and the store resolver refused it as "uninlined",
+     *  the gap's own words lost (PR #407: a call of a function lite does not carry yet, met by the query). */
+    private final java.util.Set<NotImplementedException> bodyGaps =
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     /** The typing-surface-native → engine-program hand-off (Phase 5 strict run). */
     static final boolean HAND_OFF_ON = false;
     /** Lambda binders in scope at the CURRENT walk position (name → nesting
@@ -950,6 +956,10 @@ public final class UserCallInliner {
             List<TypedSpec> body;
             try {
                 body = specs.compile(call.callee()).body();
+            } catch (NotImplementedException gap) {
+                // the body is valid Pure lite cannot type yet: the query that reaches the call is refused with it
+                bodyGaps.add(gap);
+                throw gap;
             } catch (TypeInferenceException e) {
                 // the INLINE PATH names which caller demanded this body — a
                 // wall in a dead arm's callee reads as the arm, not as a
@@ -1004,6 +1014,9 @@ public final class UserCallInliner {
             }
             return reduced;
         } catch (NotImplementedException e) {
+            if (bodyGaps.contains(e)) {
+                throw e;   // a body's gap, this one's or a callee's: never a body that cannot beta-reduce
+            }
             // The body cannot β-reduce (a recursion cycle unwinding one
             // level, a non-let intermediate statement) — the CALL STANDS
             // with rewritten args. Channels that can run calls consume it

@@ -525,4 +525,25 @@ class LegacyTdsByEditionTest {
             assertTrue(failures.stream().allMatch(f -> f.contains("nope")), edition + ": " + failures);
         }
     }
+
+    @Test
+    @DisplayName("a legacy call over a Relation names a column the Relation lacks: the model's error on every edition")
+    void aLegacyCallOverARelationIsNoLegacyColumn() {
+        // PR #407's fourth audit, S3: the call's own name was relabeled as a legacy TDS's column wherever its source
+        // lacked it, a Relation's too, so these compiled on the upstream editions; legend-engine has no such call over
+        // a Relation, and main refused them on every edition. A legacy TDS's column alone is relabeled
+        String model = """
+                ###Relational
+                Database t::DB ( Table T1 (id INTEGER, name VARCHAR(20)) Table T2 (id INTEGER, other VARCHAR(20)) )
+                ###Pure
+                function t::r1(): Any[*] { #>{t::DB.T1}#->restrict(['nope']) }
+                function t::r2(): Any[*]
+                { #>{t::DB.T1}#->join(#>{t::DB.T2}#, meta::relational::metamodel::join::JoinType.INNER, ['nope']) }
+                """;
+        for (Edition edition : List.of(Edition.LITE, Edition.ENGINE, Edition.PURE)) {
+            List<String> failures = MappingCheckedAsPureTest.compileRoute(model, edition);
+            assertEquals(2, failures.size(), edition + ": " + failures);
+            assertTrue(failures.stream().allMatch(f -> f.contains("nope")), edition + ": " + failures);
+        }
+    }
 }

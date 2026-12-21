@@ -59,15 +59,12 @@ final class JoinChecker {
         if (ps.size() >= 3 && ps.get(2) instanceof EnumValue kind && legacyJoinType(kind)) {
             // a legacy TDS join names its key columns, and its condition's getters their columns, by strings: a
             // missing one is a legacy TDS's, where either source lacks it (LegacyTdsColumns). Its two sources typed
-            // once, first, for whichever form below types it
-            LegacyTdsColumns.Sources sources = LegacyTdsColumns.sources(t, env, written, 2);
-            // (no answer where it is no shared-key join: the forms below)
-            TypedSpec shared = LegacyTdsColumns.cell(t, written, sources, () -> sharedKeyLegacyJoin(t, written, env));
-            if (shared != null) {
-                return LegacyTdsColumns.legacyTds(shared);
-            }
-            AppliedFunction modern = tdsLegacyToModern(written);
-            return LegacyTdsColumns.typed(t, written, sources, () -> joined(t, modern, env, liteSlotSpelling));
+            // once, by whichever form types it: the shared-key join, or the forms below where it is none
+            AppliedFunction legacy = written;
+            return LegacyTdsColumns.typed(t, legacy, 2, () -> {
+                TypedSpec shared = sharedKeyLegacyJoin(t, legacy, env);
+                return shared != null ? shared : joined(t, tdsLegacyToModern(legacy), env, liteSlotSpelling);
+            });
         }
         return joined(t, tdsLegacyToModern(written), env, liteSlotSpelling);
     }

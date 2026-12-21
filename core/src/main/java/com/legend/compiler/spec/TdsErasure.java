@@ -42,7 +42,8 @@ final class TdsErasure {
                 : new ExprType(substitute(model, out.type(), Type.legacyTdsOf(carried)), out.multiplicity());
     }
 
-    private static boolean isTds(ModelContext model, Type t) {
+    /** Whether {@code t} is a TabularDataSet, or a type under it, by the model's own subtype test. */
+    static boolean isTds(ModelContext model, Type t) {
         String raw = t instanceof Type.ClassType c ? c.fqn()
                 : t instanceof Type.GenericType g ? g.rawFqn() : null;
         return raw != null && model.isSubtype(raw, PlatformTypes.TABULAR_DATA_SET);

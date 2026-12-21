@@ -48,9 +48,10 @@ public final class EngineHandlers {
     private static final List<String> UNDECLARED_BY_EXTENSIONS;
     /** The platform's surface function ids no declaration carries (EngineHandlersTest holds this empty). */
     private static final List<String> UNMATCHED_SURFACE;
-    /** name → the overloads under it that the platform declares nowhere (both censuses), each with its qualified name
-     *  and parameters, read off its id: what {@link #undeclaredAt} answers. */
-    private static final Map<String, List<Undeclared>> UNDECLARED_BY_NAME;
+    /** The overloads the platform declares nowhere (both censuses), each with its qualified name and parameters read
+     *  off its id, under each way a call may write its function: the registry's bare name, and the qualified name
+     *  (what {@link #undeclaredAt} answers, by the name as written: no name is cut to find them). */
+    private static final Map<String, List<Undeclared>> UNDECLARED_BY_WRITTEN;
 
     /** An overload legend-engine registers and the platform declares nowhere: its id, its qualified name, and its
      *  parameters as the id writes them ({@link #parametersOf}). */
@@ -80,7 +81,7 @@ public final class EngineHandlers {
         Map<String, List<String>> ids = new LinkedHashMap<>();
         List<String> undeclared = new ArrayList<>();
         List<String> undeclaredByExtensions = new ArrayList<>();
-        Map<String, List<Undeclared>> undeclaredByName = new LinkedHashMap<>();
+        Map<String, List<Undeclared>> undeclaredByWritten = new LinkedHashMap<>();
         for (String line : read().split("\n")) {
             if (line.strip().isEmpty() || line.startsWith("#") || line.equals("name\tid\tsource")) {
                 continue;
@@ -93,7 +94,9 @@ public final class EngineHandlers {
             add(ids, fqns, c[0], c[1], f == null ? null : f.qualifiedName());
             if (f == null) {
                 (c[2].equals(CORE) ? undeclared : undeclaredByExtensions).add(c[1]);
-                undeclaredByName.computeIfAbsent(c[0], k -> new ArrayList<>()).add(undeclared(c[0], c[1]));
+                Undeclared u = undeclared(c[0], c[1]);
+                undeclaredByWritten.computeIfAbsent(c[0], k -> new ArrayList<>()).add(u);
+                undeclaredByWritten.computeIfAbsent(u.fqn(), k -> new ArrayList<>()).add(u);
             }
         }
         // the platform's own surface, its declared extension (the engine's
@@ -117,8 +120,8 @@ public final class EngineHandlers {
         UNDECLARED = List.copyOf(undeclared);
         UNDECLARED_BY_EXTENSIONS = List.copyOf(undeclaredByExtensions);
         UNMATCHED_SURFACE = List.copyOf(unmatched);
-        undeclaredByName.replaceAll((k, v) -> List.copyOf(v));
-        UNDECLARED_BY_NAME = java.util.Collections.unmodifiableMap(undeclaredByName);
+        undeclaredByWritten.replaceAll((k, v) -> List.copyOf(v));
+        UNDECLARED_BY_WRITTEN = java.util.Collections.unmodifiableMap(undeclaredByWritten);
     }
 
     /** The overload {@code id} the registry holds under {@code name}, which the platform declares nowhere: its
@@ -206,10 +209,9 @@ public final class EngineHandlers {
      *  query that reaches one is refused); the compiler matches the arguments ({@code UpstreamOverloads}). Empty: no
      *  such overload. */
     public static List<Undeclared> undeclaredAt(String written, int arity) {
-        String bare = written.substring(written.lastIndexOf(':') + 1);
         List<Undeclared> out = new ArrayList<>();
-        for (Undeclared u : UNDECLARED_BY_NAME.getOrDefault(bare, List.of())) {
-            if (u.parameters().size() == arity && (written.equals(bare) || written.equals(u.fqn()))) {
+        for (Undeclared u : UNDECLARED_BY_WRITTEN.getOrDefault(written, List.of())) {
+            if (u.parameters().size() == arity) {
                 out.add(u);
             }
         }

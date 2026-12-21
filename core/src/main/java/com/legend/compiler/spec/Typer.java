@@ -109,8 +109,12 @@ final class Typer {
     /** The overload machinery: the generic application rule and candidate ranking (plan W1.6: moved out whole). */
     private final Overloads overloads;
     /** The arguments of the generic calls being inlined, each by its own node, as their calls typed them; and the
-     *  sources a legacy TDS call typed first, alone (LegacyTdsColumns), so its relation form types them once. */
+     *  sources of the legacy TDS calls being typed, as their forms typed them first ({@link #typingOnce}). */
     private final java.util.IdentityHashMap<ValueSpecification, TypedSpec> pretyped = new java.util.IdentityHashMap<>();
+    /** The sources of the legacy TDS calls being typed that their forms have not met yet ({@link #typingOnce}), each to
+     *  the call's table of them. */
+    private final java.util.IdentityHashMap<ValueSpecification, LegacyTdsColumns.Sources> unmet =
+            new java.util.IdentityHashMap<>();
 
     /** Whether {@code vs} is a node a call typed already ({@link #withPretyped}): the static fold keeps it as it is. */
     boolean pretyped(ValueSpecification vs) {
@@ -132,6 +136,35 @@ final class Typer {
                     pretyped.put(node, was);
                 }
             });
+        }
+    }
+
+    /** {@code body}'s answer, each of {@code nodes} typed the first time {@code body} meets it, into {@code sources}
+     *  (or, where its typing raises, noted there as raised), and then as it was typed; after it, each types as before
+     *  (a legacy TDS call's sources: LegacyTdsColumns, which reads them to tell whose a missing column is). A node an
+     *  enclosing call typed already types as that call typed it, and is read so. Each source is typed once, whatever
+     *  the call's form makes of it, and by the form's own typing, so no other class types it (PR #407's fourth audit,
+     *  its must-fix M2). */
+    <R> R typingOnce(List<ValueSpecification> nodes, LegacyTdsColumns.Sources sources,
+            java.util.function.Supplier<R> body) {
+        List<ValueSpecification> watched = new ArrayList<>(nodes.size());
+        for (ValueSpecification node : nodes) {
+            TypedSpec typed = pretyped.get(node);
+            if (typed != null) {
+                sources.typed().put(node, typed);
+            } else if (!unmet.containsKey(node)) {
+                unmet.put(node, sources);
+                watched.add(node);
+            }
+        }
+        try {
+            return body.get();
+        } finally {
+            for (ValueSpecification node : watched) {
+                if (unmet.remove(node) == null && sources.typed().containsKey(node)) {
+                    pretyped.remove(node);   // met and typed here: as before after it
+                }
+            }
         }
     }
 
@@ -551,6 +584,21 @@ final class Typer {
         TypedSpec pre = pretyped.isEmpty() ? null : pretyped.get(vs);
         if (pre != null) {
             return pre;
+        }
+        // a legacy TDS call's source, met by its form for the first time: typed once, kept for the call (typingOnce)
+        LegacyTdsColumns.Sources source = unmet.isEmpty() ? null : unmet.remove(vs);
+        if (source != null) {
+            TypedSpec typed = null;
+            try {
+                typed = synth(vs, env);
+            } finally {
+                if (typed == null) {
+                    source.raised().add(vs);   // its typing raised: the error is the source's own
+                }
+            }
+            source.typed().put(vs, typed);
+            pretyped.put(vs, typed);
+            return typed;
         }
         // an island's translation compares by the island's language's rule (B3 step 5): never the setting's
         if (compared != Compared.UNREAD && !islandOutput.isEmpty() && islandOutput.contains(vs)) {
@@ -1039,7 +1087,7 @@ final class Typer {
         AppliedFunction select = Calls.platform("select",
                 List.of(af.parameters().get(0), new com.legend.protocol.spec.ColSpecArray(specs)));
         AppliedFunction restricted = distinct ? Calls.platform("distinct", List.of(select)) : select;
-        return LegacyTdsColumns.typed(this, env, af, 1, () -> synth(restricted, env));
+        return LegacyTdsColumns.typed(this, af, 1, () -> synth(restricted, env));
     }
 
     /** The parser's property-form calls on a class pointer ({@code Person.all($x)}): the getAll family, not

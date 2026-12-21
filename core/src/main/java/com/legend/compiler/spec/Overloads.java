@@ -286,10 +286,10 @@ final class Overloads {
                 || isSchemaErased(f.returnType());
     }
 
-    /** Whether {@code f} is declared to return a {@code TabularDataSet}. */
-    private static boolean declaresTabularDataSet(TypedFunction f) {
-        return f.returnType() instanceof com.legend.compiler.element.type.Type.ClassType c
-                && com.legend.compiler.element.type.PlatformTypes.TABULAR_DATA_SET.equals(c.fqn());
+    /** Whether {@code f} is declared to return a {@code TabularDataSet}, as the model's types say (TDS erasure's own
+     *  test: the class or one under it). */
+    private boolean declaresTabularDataSet(TypedFunction f) {
+        return TdsErasure.isTds(ctx, f.returnType());
     }
 
     private static boolean isSchemaErased(com.legend.compiler.element.type.Type t) {
@@ -860,10 +860,15 @@ final class Overloads {
                     firstFailure = e;
                 }
             }
+            // (a gap of lite's met typing a candidate's lambda, a NotImplementedException, is never that candidate's
+            // mismatch: lite cannot tell whether the candidate fits, so it never chooses another over it; the gap is
+            // raised as it is, and the first query that reaches the call is refused. PR #407's fourth audit, S2)
         }
-        // every overload the platform carries refused the call: legend-engine's may take it (UpstreamOverloads)
-        throw UpstreamOverloads.refusalOrGap(ctx, af, upstreamArgs(java.util.Arrays.asList(typed)),
-                java.util.Objects.requireNonNull(firstFailure));
+        // every overload the platform carries refused the call, its values bound and its lambdas typed against each:
+        // the first refusal stands. legend-engine's registry is never asked here: a candidate's refusal may come from
+        // typing a lambda, the lambda's own error (PR #407's fourth audit, its must-fix M4: a body's missing property
+        // under a function-typed parameter was taken for the gap)
+        throw java.util.Objects.requireNonNull(firstFailure);
     }
 
     /** The post-selection phase: unify present args, type deferred slots

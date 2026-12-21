@@ -24,12 +24,21 @@ import java.util.Set;
  * edition, and the first query that reaches one is refused). Where none takes them, the refusal stands: the call is
  * wrong in legend-engine too.
  *
- * <p>An argument fits a parameter as the id writes it: its type is the parameter's raw type or has it among its
- * supertypes, by simple name (a type parameter's letter, and {@code Any}, take any type); a lambda or a column spec
- * written in place takes a function's or a column spec's type, which the overload would give it; its multiplicity lies
- * within the parameter's. Until 2026-12-21 the gap was decided by the name and the arity alone: an undeclared overload
- * beside a declared one ({@code dayOfWeek(Integer)} beside {@code dayOfWeek(Date)}) was never asked, and a call of the
- * wrong types to a function lite lacks was taken for the gap (PR #407's third audit, its must-fix A' and should-fix S2).
+ * <p>An argument fits a parameter as the id writes it: its type, or one of its supertypes, written as an id writes a
+ * type ({@link com.legend.model.SignatureMangle#typeSegment}), is the parameter's (a type parameter's letter, and
+ * {@code Any}, take any type); a lambda or a column spec written in place takes a function's or a column spec's type,
+ * which the overload would give it; its multiplicity lies within the parameter's. A registry id names a type by its
+ * simple name alone, and legend-engine's handlers match an argument to it by that name too ({@code Handlers.java}:
+ * {@code typeOne(ps.get(0), "Integer")} for {@code dayOfWeek_Integer_1__DayOfWeek_1_}, {@code
+ * "TabularDataSet".equals(ps.get(0)._genericType()._rawType()._name())} for TDS functions): the same rule, never a
+ * lookup of an element by its simple name. Until 2026-12-21 the gap was decided by the name and the arity alone: an
+ * undeclared overload beside a declared one ({@code dayOfWeek(Integer)} beside {@code dayOfWeek(Date)}) was never
+ * asked, and a call of the wrong types to a function lite lacks was taken for the gap (PR #407's third audit, its
+ * must-fix A' and should-fix S2).
+ *
+ * <p>The registry is asked only where the call's own binding fails: no overload the platform carries at the call's
+ * arity and shapes, or none whose parameters its values fit. Never where a candidate fails typing a lambda it is
+ * handed: that error is the lambda's own, the model's or lite's (PR #407's fourth audit, its must-fix M4).
  */
 final class UpstreamOverloads {
 
@@ -106,7 +115,7 @@ final class UpstreamOverloads {
         return upper == null || b.upper() != null && b.upper() <= upper;
     }
 
-    /** The simple names of {@code t} and of every type above it. */
+    /** {@code t} and every type above it, each written as an id writes a type. */
     private static Set<String> namesOf(ModelContext ctx, Type t) {
         Set<String> names = new HashSet<>();
         names.add("Any");
@@ -127,7 +136,7 @@ final class UpstreamOverloads {
             }
             case Type.ClassType c -> classNames(ctx, c.fqn(), names);
             case Type.EnumType e -> {
-                names.add(simple(e.fqn()));
+                names.add(com.legend.model.SignatureMangle.typeSegment(e.fqn()));
                 names.add("Enum");
             }
             case Type.GenericType g -> {
@@ -153,8 +162,8 @@ final class UpstreamOverloads {
         return names;
     }
 
-    /** Into {@code names}, the simple name of the class {@code fqn} and of every class above it; for the bottom
-     *  type, {@code Nil}, every name (the empty collection fits any parameter). */
+    /** Into {@code names}, the class {@code fqn} and every class above it, each written as an id writes a type; for the
+     *  bottom type, {@code Nil}, every name (the empty collection fits any parameter). */
     private static void classNames(ModelContext ctx, String fqn, Set<String> names) {
         Deque<String> work = new ArrayDeque<>();
         Set<String> seen = new HashSet<>();
@@ -164,7 +173,7 @@ final class UpstreamOverloads {
             if (!seen.add(f)) {
                 continue;
             }
-            names.add(simple(f));
+            names.add(com.legend.model.SignatureMangle.typeSegment(f));
             work.addAll(ctx.findClass(f).map(TypedClass::superClassFqns).orElse(List.of()));
         }
         if (fqn.equals(PlatformTypes.NIL)) {
@@ -175,7 +184,4 @@ final class UpstreamOverloads {
     /** The mark {@link #namesOf} leaves for the bottom type, which fits every parameter type. */
     private static final String NIL_FITS_ALL = "\u0000Nil";
 
-    private static String simple(String fqn) {
-        return fqn.contains("::") ? fqn.substring(fqn.lastIndexOf("::") + 2) : fqn;
-    }
 }

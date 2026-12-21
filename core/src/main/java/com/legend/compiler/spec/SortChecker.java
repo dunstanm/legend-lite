@@ -44,7 +44,7 @@ final class SortChecker {
         AppliedFunction normalized = legacyStringSortToModern(written);
         if (normalized != written) {
             // a legacy TDS sort names its columns by strings: a missing one is a legacy TDS's (LegacyTdsColumns)
-            return LegacyTdsColumns.typed(t, env, written, 1, () -> sorted(t, normalized, env));
+            return LegacyTdsColumns.typed(t, written, 1, () -> sorted(t, normalized, env));
         }
         return sorted(t, normalized, env);
     }

@@ -101,6 +101,14 @@ class CompileCheckGateByEditionTest {
             {
               $s->meta::pure::functions::string::substringAfter('a')
             }
+            function t::outer(s: String[1]): String[1]
+            {
+              $s->t::after()->toUpper()
+            }
+            function t::digits(s: String[*]): Boolean[*]
+            {
+              $s->map(x|$x->isDigit())
+            }
             ###Mapping
             Mapping t::M
             (
@@ -159,20 +167,80 @@ class CompileCheckGateByEditionTest {
     }
 
     @Test
-    @DisplayName("the first query that reaches a function lite does not carry is refused, naming legend-engine's")
+    @DisplayName("the first query that reaches a function lite does not carry is refused, naming legend-engine's: "
+            + "directly, through a function that calls it, and in a lambda a function hands on")
     void theQueryThatReachesItIsRefused() {
+        // the inliner met the gap typing the body of the function the query calls, and left the call standing as a
+        // body that cannot beta-reduce: the store resolver refused it as "uninlined", the gap's words lost (PR #407's
+        // fourth round; until then a scan of the callees met the gap first). A lambda's gap is the gap, never a
+        // candidate's mismatch: map's other overloads are not tried over it (the fourth audit, S2)
         com.legend.compiler.element.ModelContext ctx = com.legend.Compiler.compileModel(
                 com.legend.testbackend.StorelessRuntime.with(UPSTREAM_FUNCTIONS, com.legend.database.Databases.PLATFORM));
-        RuntimeException refused = org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
-                () -> com.legend.Compiler.query(ctx, "|'xay'->t::after()")
-                        .plan(com.legend.testbackend.StorelessRuntime.RUNTIME));
-        java.util.List<String> chain = new java.util.ArrayList<>();
-        for (Throwable c = refused; c != null; c = c.getCause()) {
-            chain.add(c.getClass().getSimpleName() + ": " + c.getMessage());
+        for (String[] query : List.of(
+                new String[] {"|'xay'->t::after()", "substringAfter_String_1__String_1__String_1_"},
+                new String[] {"|'xay'->t::outer()", "substringAfter_String_1__String_1__String_1_"},
+                new String[] {"|['1', 'a']->t::digits()", "isDigit_String_1__Boolean_1_"})) {
+            RuntimeException refused = org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+                    () -> com.legend.Compiler.query(ctx, query[0]).plan(com.legend.testbackend.StorelessRuntime.RUNTIME),
+                    query[0]);
+            java.util.List<String> chain = new java.util.ArrayList<>();
+            for (Throwable c = refused; c != null; c = c.getCause()) {
+                chain.add(c.getClass().getSimpleName() + ": " + c.getMessage());
+            }
+            assertTrue(chain.stream().anyMatch(m -> m.startsWith("NotImplementedException") && m.contains(query[1])),
+                    query[0] + ": " + chain);
         }
-        assertTrue(chain.stream().anyMatch(m -> m.startsWith("NotImplementedException")
-                && m.contains("meta::pure::functions::string::substringAfter_String_1__String_1__String_1_")),
-                chain.toString());
+    }
+
+    @Test
+    @DisplayName("an error in a lambda's body is the model's on every edition, beside an overload legend-engine has "
+            + "and lite does not carry")
+    void aLambdasErrorIsTheModelsBesideAnUndeclaredOverload() {
+        // PR #407's fourth audit, its must-fix M4: every overload of from lite carries refused the call, the lambda's
+        // body reading a property t::A lacks (or calling a function nothing defines); legend-engine's
+        // from(FunctionDefinition, Mapping, PackageableRuntime), which lite does not carry, takes a written lambda, so
+        // the lambda's own error was taken for lite's gap, and the functions compiled on every edition
+        String model = """
+                ###Pure
+                Class t::A { name: String[1]; }
+                function t::f(): Any[*] { {|t::A.all()->filter(a|$a.nope == 'x')}->from(t::M, t::RT) }
+                function t::g(): Any[*] { {|t::A.all()->filter(a|$a.name->zzzUnknown())}->from(t::M, t::RT) }
+                function t::ok(): Any[*] { {|t::A.all()->filter(a|$a.name == 'x')}->from(t::M, t::RT) }
+                ###Mapping
+                Mapping t::M ()
+                ###Runtime
+                Runtime t::RT
+                {
+                  mappings:
+                  [
+                    t::M
+                  ];
+                }
+                """;
+        for (Edition edition : EVERY) {
+            List<String> failures = MappingCheckedAsPureTest.compileRoute(model, edition);
+            assertEquals(2, failures.size(), edition + ": " + failures);
+            assertTrue(failures.stream().anyMatch(f -> f.contains("nope")), edition + ": " + failures);
+            assertTrue(failures.stream().anyMatch(f -> f.contains("zzzUnknown")), edition + ": " + failures);
+        }
+    }
+
+    @Test
+    @DisplayName("a call lite does not carry yet ends the typing of its body: the body's later errors are met by the "
+            + "first query that reaches it (register: upstream-function-gap-ends-typing)")
+    void aGapEndsTheTypingOfItsBody() {
+        // PR #407's fourth audit, S1: legend-engine refuses these (dayOfWeek of an Integer is a DayOfWeek, not a
+        // String; a String plus a DayOfWeek); lite cannot type past a call it does not carry, so it compiles them on
+        // every edition, and the first query that reaches the call is refused naming legend-engine's function.
+        // Declaring the registry's functions by their signatures, their bodies withheld, removes the limit
+        String model = """
+                ###Pure
+                function t::f(i: Integer[1]): String[1] { $i->dayOfWeek() }
+                function t::g(i: Integer[1]): Any[1] { $i->dayOfWeek() + 'a' }
+                """;
+        for (Edition edition : EVERY) {
+            assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, edition), edition.toString());
+        }
     }
 
     /** Calls of overloads legend-engine registers beside ones lite carries, which lite does not carry yet: dayOfWeek

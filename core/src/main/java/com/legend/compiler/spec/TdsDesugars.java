@@ -184,78 +184,75 @@ final class TdsDesugars {
                 && af.parameters().get(1) instanceof CString gcol) {
             TypedSpec grecv = synth(af.parameters().get(0), env);
             if (Typer.tdsReceiver(grecv.info().type())) {
+                if (erasedRow(grecv)) {
+                    // the engine's get is Any[1] (tds.pure); the cell under the
+                    // SQL-lane conformance wrap, the shape the trusted-column
+                    // read took before the erased row refused bare names
+                    return nativeCall(com.legend.builtin.Pure.Lite.TRUST_ONE,
+                            List.of(erasedCell(grecv, gcol.value())));
+                }
                 // a legacy getter names its column by a string: a missing one is a legacy TDS's, its row typed
-                return LegacyTdsColumns.cell(t, af, LegacyTdsColumns.Sources.of(af.parameters().get(0), grecv),
-                        () -> untypedGetterCell(af, gcol, grecv, env));
+                return LegacyTdsColumns.cell(t, af, LegacyTdsColumns.Sources.of(af.parameters().get(0), grecv), () -> {
+                    TypedSpec gcell = synth(new AppliedProperty(
+                            af.parameters().get(0), gcol.value()), env);
+                    // Exactly-[1] cell: the read IS the getter. MANY-stamped
+                    // (a STANDALONE relation receiver — frame-honest column
+                    // stamp, C2c): rows.get('COL') is the engine TDS getter
+                    // auto-mapped over the rows, and the engine getter is
+                    // TOTAL — an empty cell IS ^TDSNull() (tds.pure:131-133),
+                    // COUNT-PRESERVING (sqlQueryMerging pins ['8',^TDSNull(),
+                    // '8',^TDSNull()]). Desugar to the explicit map whose
+                    // per-row body is the TDSNull-if-empty read — every frame
+                    // stamped honestly (the toOne sits INSIDE the isEmpty
+                    // guard; a [1..1]-per-row column skips the guard). The
+                    // old toOne wrap stamped [1..1] on a whole-column LIST
+                    // collect — the census's union-family events.
+                    if (gcell.info().multiplicity() instanceof Multiplicity.Bounded gb) {
+                        if (Integer.valueOf(1).equals(gb.upper()) && gb.lower() == 1) {
+                            return gcell;
+                        }
+                        if (gb.isMany()) {
+                            // ALWAYS guarded — a declared-[1] property still
+                            // yields NULL cells through union threads and
+                            // left-join misses (sqlQueryMerging: p1:String[1],
+                            // data ['8',^TDSNull(),...]); the engine getter is
+                            // TDSNull-total regardless of the declaration. The
+                            // value branch upcasts to Any: TDS cells carry the
+                            // STORE's kind, not the model's (same witness:
+                            // p3:String[1] over an INT column asserts 2222) —
+                            // the Any LUB puts the whole if on the variant
+                            // carrier so sentinel and cell always co-type.
+                            var rv = new Variable("_tg0");
+                            var cell = new AppliedProperty(rv, gcol.value());
+                            ValueSpecification body =
+                                    Calls.platform("if", List.of(
+                                            Calls.platform("isEmpty", List.of(cell)),
+                                            new LambdaFunction(List.of(),   // the ^TDSNull() INSTANCE (69a)
+                                                    List.of(new com.legend.protocol.spec.NewInstance(
+                                                            com.legend.compiler.element.type.PlatformTypes.TDS_NULL_FQN,
+                                                            List.of(), List.of(), List.of()))),
+                                            new LambdaFunction(List.of(),
+                                                    List.of(Calls.platform("cast", List.of(
+                                                            Calls.exact(com.legend.builtin.Pure.Lite.TRUST_ONE,
+                                                                    List.of(cell)),
+                                                            new com.legend.protocol.spec
+                                                                    .TypeAnnotation.Named(
+                                                                    new com.legend.protocol
+                                                                            .TypeExpression.NameRef(
+                                                                            com.legend.compiler.element.type.PlatformTypes.ANY))))))));
+                            return synth(Calls.platform("map", List.of(
+                                    af.parameters().get(0),
+                                    new LambdaFunction(List.of(rv), List.of(body)))), env);
+                        }
+                    }
+                    return synth(Calls.exact(com.legend.builtin.Pure.Lite.TRUST_ONE, List.of(
+                            new AppliedProperty(af.parameters().get(0), gcol.value()))), env);
+                });
             }
         }
         return null;
     }
 
-    /** The untyped TDSRow getter {@code $r.get('COL')} over its row {@code grecv}, typed already. */
-    private TypedSpec untypedGetterCell(AppliedFunction af, CString gcol, TypedSpec grecv, Env env) {
-        if (erasedRow(grecv)) {
-            // the engine's get is Any[1] (tds.pure); the cell under the
-            // SQL-lane conformance wrap, the shape the trusted-column
-            // read took before the erased row refused bare names
-            return nativeCall(com.legend.builtin.Pure.Lite.TRUST_ONE,
-                    List.of(erasedCell(grecv, gcol.value())));
-        }
-        TypedSpec gcell = synth(new AppliedProperty(
-                af.parameters().get(0), gcol.value()), env);
-        // Exactly-[1] cell: the read IS the getter. MANY-stamped
-        // (a STANDALONE relation receiver — frame-honest column
-        // stamp, C2c): rows.get('COL') is the engine TDS getter
-        // auto-mapped over the rows, and the engine getter is
-        // TOTAL — an empty cell IS ^TDSNull() (tds.pure:131-133),
-        // COUNT-PRESERVING (sqlQueryMerging pins ['8',^TDSNull(),
-        // '8',^TDSNull()]). Desugar to the explicit map whose
-        // per-row body is the TDSNull-if-empty read — every frame
-        // stamped honestly (the toOne sits INSIDE the isEmpty
-        // guard; a [1..1]-per-row column skips the guard). The
-        // old toOne wrap stamped [1..1] on a whole-column LIST
-        // collect — the census's union-family events.
-        if (gcell.info().multiplicity() instanceof Multiplicity.Bounded gb) {
-            if (Integer.valueOf(1).equals(gb.upper()) && gb.lower() == 1) {
-                return gcell;
-            }
-            if (gb.isMany()) {
-                // ALWAYS guarded — a declared-[1] property still
-                // yields NULL cells through union threads and
-                // left-join misses (sqlQueryMerging: p1:String[1],
-                // data ['8',^TDSNull(),...]); the engine getter is
-                // TDSNull-total regardless of the declaration. The
-                // value branch upcasts to Any: TDS cells carry the
-                // STORE's kind, not the model's (same witness:
-                // p3:String[1] over an INT column asserts 2222) —
-                // the Any LUB puts the whole if on the variant
-                // carrier so sentinel and cell always co-type.
-                var rv = new Variable("_tg0");
-                var cell = new AppliedProperty(rv, gcol.value());
-                ValueSpecification body =
-                        Calls.platform("if", List.of(
-                                Calls.platform("isEmpty", List.of(cell)),
-                                new LambdaFunction(List.of(),   // the ^TDSNull() INSTANCE (69a)
-                                        List.of(new com.legend.protocol.spec.NewInstance(
-                                                com.legend.compiler.element.type.PlatformTypes.TDS_NULL_FQN,
-                                                List.of(), List.of(), List.of()))),
-                                new LambdaFunction(List.of(),
-                                        List.of(Calls.platform("cast", List.of(
-                                                Calls.exact(com.legend.builtin.Pure.Lite.TRUST_ONE,
-                                                        List.of(cell)),
-                                                new com.legend.protocol.spec
-                                                        .TypeAnnotation.Named(
-                                                        new com.legend.protocol
-                                                                .TypeExpression.NameRef(
-                                                                com.legend.compiler.element.type.PlatformTypes.ANY))))))));
-                return synth(Calls.platform("map", List.of(
-                        af.parameters().get(0),
-                        new LambdaFunction(List.of(rv), List.of(body)))), env);
-            }
-        }
-        return synth(Calls.exact(com.legend.builtin.Pure.Lite.TRUST_ONE, List.of(
-                new AppliedProperty(af.parameters().get(0), gcol.value()))), env);
-    }
 
     static String stripQuotes(String name) {
         return name.length() >= 2 && name.startsWith("\"") && name.endsWith("\"")
@@ -275,13 +272,13 @@ final class TdsDesugars {
                 && af.parameters().get(2) instanceof CString rn) {
             // a legacy TDS call names its columns by strings: a missing one is a legacy TDS's (LegacyTdsColumns),
             // and so in each legacy branch below, never around the desugars that are none (union, paginated, a fold)
-            return LegacyTdsColumns.typed(t, env, af, 1, () -> synth(Calls.platform("rename", List.of(
+            return LegacyTdsColumns.typed(t, af, 1, () -> synth(Calls.platform("rename", List.of(
                     af.parameters().get(0),
                     new ColSpec(stripQuotes(ro.value()), null, null),
                     new ColSpec(stripQuotes(rn.value()), null, null))), env));
         }
         if (com.legend.builtin.TdsLegacy.RENAME_COLUMNS.matches(af) && af.parameters().size() == 2) {
-            return LegacyTdsColumns.typed(t, env, af, 1, () -> renameColumnsDesugar(af, env));
+            return LegacyTdsColumns.typed(t, af, 1, () -> renameColumnsDesugar(af, env));
         }
         // TDSColumn-metadata computations over `.columns` fold to literals
         // (engine TabularDataSet reflection: `$tds.columns->map(c|$c.name +
@@ -304,7 +301,7 @@ final class TdsDesugars {
         if (com.legend.builtin.TdsLegacy.PROJECT_WITH_COLUMN_SUBSET.matches(af)) {
             AppliedFunction pcs = projectWithColumnSubsetDesugar(af);
             if (pcs != null) {
-                return LegacyTdsColumns.typed(t, env, af, 1, () -> synth(pcs, env));
+                return LegacyTdsColumns.typed(t, af, 1, () -> synth(pcs, env));
             }
         }
         // window cols in PROJECT position — the OLAP col overloads
@@ -332,7 +329,7 @@ final class TdsDesugars {
         if (com.legend.builtin.TdsLegacy.OLAP_GROUP_BY.matches(af)) {
             AppliedFunction olap = olapGroupByDesugar(af);
             if (olap != null) {
-                return LegacyTdsColumns.typed(t, env, af, 1, () -> synth(olap, env));
+                return LegacyTdsColumns.typed(t, af, 1, () -> synth(olap, env));
             }
         }
         // union(a, b) — SQL UNION: distinct over the concatenation (the
@@ -353,7 +350,7 @@ final class TdsDesugars {
         // columnValues(tds,'c') — the rows-mapped cell read
         if (com.legend.builtin.TdsLegacy.COLUMN_VALUES.matches(af) && af.parameters().size() == 2
                 && af.parameters().get(1) instanceof CString cvCol) {
-            return LegacyTdsColumns.typed(t, env, af, 1, () -> synth(Calls.platform("map", List.of(
+            return LegacyTdsColumns.typed(t, af, 1, () -> synth(Calls.platform("map", List.of(
                     new AppliedProperty(af.parameters().get(0), "rows"),
                     new LambdaFunction(List.of(new Variable("_cvr")),
                             List.of(Calls.platform("get", List.of(
