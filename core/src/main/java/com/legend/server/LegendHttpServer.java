@@ -883,8 +883,8 @@ public class LegendHttpServer {
                                   run's start, for the whole run). (600 by default; 1 to 86400)
               --busy-wait SECONDS how long a request of lite's own API waits for a database kept open that other
                                   requests hold (an in-memory database, or every connection of a server's pool)
-                                  before it is refused: a 503, kind busy, with Retry-After (30 by default; 0 to
-                                  3600, 0 refusing at once). A request at legend-engine's door is never refused so:
+                                  before it is refused: a 503, kind busy, with Retry-After: 1 (30 by default; 0
+                                  to 3600, 0 refusing at once). A request at legend-engine's door is never refused so:
                                   it waits its turn, until its run is stopped
               --duckdb-library FILE
                                   DuckDB's C library, through which the server reads every DuckDB database: the

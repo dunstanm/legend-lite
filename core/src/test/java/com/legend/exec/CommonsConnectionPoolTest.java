@@ -181,7 +181,6 @@ class CommonsConnectionPoolTest {
         try (var serving = RunScope.serving(new RunControl().busyAfter(Duration.ofMillis(200)))) {
             com.legend.error.Busy busy = assertThrows(com.legend.error.Busy.class,
                     () -> pool.borrow(JDBC, key(url, "", List.of()), IN_PROCESS, RunScope.waitControl()));
-            assertEquals(Duration.ofMillis(200), busy.retryAfter());
             assertTrue(busy.getMessage().contains("in other requests' use (1)"), busy.getMessage());
         } finally {
             lent.giveBack(false);

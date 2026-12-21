@@ -363,7 +363,7 @@ public final class ConnectionPool {
             String what = kind.shape() == Shape.DATABASE ? "the database this request reads is in another request's use"
                     : "every " + kind.name() + " is in other requests' use (" + settings.connections() + ")";
             return new com.legend.error.Busy(what + ", and was not free within " + (busy == null ? 0 : busy.toMillis())
-                    + " ms: ask again", busy == null ? Duration.ZERO : busy);
+                    + " ms: ask again");
         }
 
         /** {@code slot} given back: what it holds kept for the key's next borrower where {@code keeps} and within its

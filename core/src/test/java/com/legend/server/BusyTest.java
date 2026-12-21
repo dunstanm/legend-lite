@@ -23,8 +23,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the kind, a 503 telling the client when to ask again, is signed with the design of 2026-12-14; the wait is the
  * door's, the server's {@code --busy-wait}, 30 seconds by default (SPIKE, 2026-12-20, awaiting the owner's ruling;
  * a second until then), and legend-engine's door names none: the user's ruling of 2026-12-15, {@code EdgeBusyTest}
- * its other half): a real server, lite's own routes on Jetty, here with a wait of a second, and a request for an
- * in-memory database another holds waits its second, then is answered 503 with {@code Retry-After: 1}
+ * its other half): a real server, lite's own routes on Jetty, here with a wait of two seconds, and a request for an
+ * in-memory database another holds waits them, then is answered 503 with {@code Retry-After: 1}, a second whatever the
+ * wait (SPIKE, 2026-12-20, departure (i): the wait until then)
  * and the kind {@code busy}; once the other lets it go, the same request is answered. The server's other routes are
  * not held meanwhile: {@code /health} answers while the request waits. The setting itself is read by name, refused
  * out of its range.
@@ -40,18 +41,21 @@ final class BusyTest {
             Runtime busy::RT { mappings: []; connections: [ busy::DB: [ db: busy::Conn ] ]; }
             """;
 
-    /** Far above the wait before busy (a second), far below a test's patience: how long a request may take. */
+    /** The wait before busy this test's server is given: longer than the second {@code Retry-After} says. */
+    private static final Duration WAIT = Duration.ofSeconds(2);
+
+    /** Far above the wait before busy, far below a test's patience: how long a request may take. */
     private static final Duration BOUND = Duration.ofSeconds(30);
 
     @Test
-    @DisplayName("a request for a kept in-memory database in another's use waits a second, then is a 503 busy")
+    @DisplayName("a request for a kept in-memory database in another's use waits its wait, then is a 503 busy, Retry-After 1")
     void aRequestForADatabaseInUseIsAnsweredBusy() throws Exception {
         var ctx = com.legend.Compiler.compileModel(MODEL);
         // the kept database's table, so the request answered once the holder lets go reads one
         Seed.sql(MODEL, "CREATE TABLE IF NOT EXISTS T (ID INTEGER)", "busy::RT");
         Served.Carried carried = Served.on(LegendHttpServer.LITE, LegendHttpServer.NO_SOURCES,
                 Transport.Listen.DEFAULT_STALL, Transport.Listen.DEFAULT_KEEP_ALIVE,
-                Transport.Limits.named(null, null, null, null, null), Duration.ofSeconds(1));
+                Transport.Limits.named(null, null, null, null, null), WAIT);
         carried.server().start();
         try (HttpClient client = HttpClient.newHttpClient()) {
             try (com.legend.exec.Sessions.Session held = ServerSessions.session(ctx, "busy::RT")) {
@@ -69,8 +73,9 @@ final class BusyTest {
                 Duration took = Duration.ofNanos(System.nanoTime() - started);
                 assertEquals(503, answer.statusCode(), answer.body());
                 assertEquals("busy", ((Json.Obj) Json.parse(answer.body())).getString("kind"), answer.body());
-                assertEquals("1", answer.headers().firstValue("Retry-After").orElse(null), answer.headers().toString());
-                assertTrue(took.compareTo(Duration.ofSeconds(1)) >= 0, "answered busy before its second: " + took);
+                assertEquals("1", answer.headers().firstValue("Retry-After").orElse(null),
+                        "a second, not the wait: " + answer.headers());
+                assertTrue(took.compareTo(WAIT) >= 0, "answered busy before its wait: " + took);
                 assertTrue(!com.legend.exec.Sessions.closed(held), "the holder's session is untouched");
             }
             HttpResponse<String> answer = client.send(post(carried), HttpResponse.BodyHandlers.ofString());

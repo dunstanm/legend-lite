@@ -89,7 +89,7 @@ final class Wait {
                         long left = until - System.nanoTime();
                         if (left <= 0) {
                             throw new com.legend.error.Busy(what + ", and was not free within " + busy.toMillis()
-                                    + " ms: ask again", busy);
+                                    + " ms: ask again");
                         }
                         if (left < wait) {
                             wait = left;   // to the end of the wait, not past it

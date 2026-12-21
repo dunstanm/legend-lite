@@ -215,8 +215,12 @@ Fixing these one at a time means owning a pool implementation. The contributor p
 - **(i) The wait before busy is 30 seconds by default (D13: a second).** Proposed by the contributor on 2026-12-20,
   awaiting the owner's ruling. It is still the server's `--busy-wait`, 0 to 3600 seconds; legend-engine's door names
   none and waits its turn. A request of lite's own API behind another's query of up to 30 s is served, not refused; a
-  client waits up to 30 s for a 503 where it waited a second, and the 503's `Retry-After`, which is the wait, says 30
-  where it said 1. `BusyTest` runs its server with a wait of a second and checks the default is 30.
+  client waits up to 30 s for a 503 where it waited a second. The 503's `Retry-After` stays 1 second, as on `main`,
+  but is now the door's own constant (`LiteV1Api`'s busy answer), not the wait: tied to it, a client that had waited
+  30 s would have been told to wait 30 more. `com.legend.error.Busy` no longer carries a retry time.
+  `BusyTest` checks the default is 30 and runs its server with a wait of two seconds, its answer still
+  `Retry-After: 1`; three exec tests no longer assert that the refusal carries the wait (`CommonsConnectionPoolTest`,
+  `KeptSessionTurnTest`, `WaitTest`).
 
 ## The one-seam goal
 
@@ -256,7 +260,9 @@ database, connections), never by who is asking, so it is no flag by the ruling's
   session is open after the lease, where it was closed: it is the file's kept session, the pool's, as the in-memory
   arm's is. The test now checks that the pool closes it on release, so none leaks.
 - **`BusyTest`** (departure (i)): checks the default is 30 seconds, where it checked a second, and runs its server with
-  a wait of a second.
+  a wait of two seconds, its `Retry-After` still 1.
+- **`CommonsConnectionPoolTest`, `KeptSessionTurnTest`, `WaitTest`** (departure (i)): each drops its assert that the
+  busy refusal's retry time is the wait; the refusal carries none.
 - **`DuckDbEngineBudgetTest`** reads the engine's memory from `DuckDbConnector`, unchanged.
 - **New in `CommonsConnectionPoolTest`:** a kept database is lent again as it is, one a key; idle ones are closed on
   demand and a lent one is not.
