@@ -356,7 +356,12 @@ class WriterCarriageGuardTest {
             Map.entry("SourceAdmission.java", Map.of("startsWith(\"\")", 1)),
             // a reported decimal's scale floored at zero; a reported type NAME tested for a zone (E1 item 3)
             Map.entry("WireTypes.java", Map.of("Math.", 1, "startsWith(\"\")", 1, "contains(\"\")", 1,
-                    "endsWith(\"\")", 2)));
+                    "endsWith(\"\")", 2)),
+            // time, never a cell (SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md, awaiting the owner's
+            // ruling: the pool moved into exec from the server's module, where this scan did not look): a borrow's wait
+            // against its run's bound, a kept thing's idle time against the alive check's threshold and the evictor's
+            // idle close, and its age against its lifetime; the time left of a busy wait floored at none (Math.max)
+            Map.entry("ConnectionPool.java", Map.of("compareTo", 4, "Math.", 1)));
 
     // (noWriterAppliesAPrintsTail, a source scan for the tail's name in a list of writer files, stood here for one day,
     // 2026-11-26. The audit's re-check of step 8's slice 2 (R3) showed what it missed: a writer applying a step by

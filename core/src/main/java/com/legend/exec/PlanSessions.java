@@ -90,15 +90,19 @@ public final class PlanSessions {
     }
 
     /** The sessions kept by a target's content: a platform database or a held in-memory one, set up once, kept by the
-     *  pool in use (SPIKE, 2026-12-20, {@link ConnectionPool}: the core's own keeps them in the one keeper, closed when
-     *  idle and made again, the serving path's step 6). */
+     *  process's pool (SPIKE, 2026-12-20, {@link ConnectionPool}, Commons Pool's: closed when idle and made again, the
+     *  serving path's step 6, the one keeper's until then). */
     private static final ConnectionPool.Kind<Sessions.Session> SHARED = Sessions.keptDatabases(
             "a plan's kept database");
 
     /** The named in-memory databases kept alive by a keeper session (the session that opened them): closing it lets
-     *  the database go once no session joined to it is open. */
-    private static final Keeper.Databases<Named> NAMED = new Keeper.Databases<>(held -> Sessions.closed(held.keeper()),
-            held -> held.keeper().close());
+     *  the database go once no session joined to it is open. Kept in the process's pool (SPIKE, 2026-12-20,
+     *  docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling), one a key, borrowed only to make or join
+     *  it: each request's session is a connection of its own joined to it by its name, so requests on it run at once.
+     *  One the pool closes stays alive while a joined session is open, and the next request makes another, under a
+     *  name of its own ({@link #ATTEMPTS}). */
+    private static final ConnectionPool.Kind<Named> NAMED = new ConnectionPool.Kind<>("named in-memory database",
+            ConnectionPool.Shape.DATABASE, held -> !Sessions.closed(held.keeper()), held -> held.keeper().close());
 
     private record Named(Sessions.Session keeper, String name) {
     }
@@ -334,20 +338,18 @@ public final class PlanSessions {
                             refuseLoads(target, d, "an in-memory database the user named ('" + usersName + "')");
                             yield Sessions.openNamed(n, usersName, target.settings());
                         }
-                        Keeper.Loan<Named> named = NAMED.lend(key, () -> {
-                            String name = "plan_" + key.hex().substring(0, 16) + "_" + ATTEMPTS.incrementAndGet();
-                            return new Named(setUpOpened(Sessions.openKept(n, name, target.settings()), target), name);
-                        });
-                        boolean joined = false;
+                        ConnectionPool.Lent<Named> named = ConnectionPool.inUse().borrow(NAMED,
+                                new ConnectionPool.Key(java.util.List.of(key.hex())), () -> {
+                                    String name = "plan_" + key.hex().substring(0, 16) + "_"
+                                            + ATTEMPTS.incrementAndGet();
+                                    return new Named(setUpOpened(Sessions.openKept(n, name, target.settings()),
+                                            target), name);
+                                }, com.legend.base.RunScope.waitControl());
                         try {
-                            Sessions.Session session = Sessions.returning(Sessions.joinKept(n, named.held().name(),
-                                    target.settings()), named);
-                            joined = true;
-                            yield session;
+                            // joined, then given back at once: the joined session keeps the database alive
+                            yield Sessions.joinKept(n, named.held().name(), target.settings());
                         } finally {
-                            if (!joined) {
-                                named.close();
-                            }
+                            named.giveBack(true);
                         }
                     }
                     // a kept file (D27) read-only: no load reaches it here, and a plan that writes opens to change
@@ -394,8 +396,8 @@ public final class PlanSessions {
     }
 
     /** The projects' own databases (C5), kept by their identity: made once, then reused, closed when idle and made
-     *  again by the pool in use (SPIKE, 2026-12-20, {@link ConnectionPool}; the core's own keeps them in the one keeper,
-     *  the serving path's step 6). */
+     *  again by the process's pool (SPIKE, 2026-12-20, {@link ConnectionPool}, Commons Pool's; the one keeper's until
+     *  then, the serving path's step 6). */
     private static final ConnectionPool.Kind<Sessions.Session> PROJECTS = Sessions.keptDatabases(
             "a project's database");
 

@@ -88,9 +88,6 @@ test_suite(
         "//core:lite_api_conformance_test",
         # the planner on java.base alone (P3-19): seconds
         "//core:planner_on_java_base_test",
-        # the server's road on DuckDB and H2 with Commons Pool installed: kept in-memory databases closed when idle and
-        # made again, and busy past the wait (docs/designs/2026-12-20-commons-pool.md, 2026-12-20)
-        "//core:pooled_kept_database_test",
         "//core:postgres_arm_test",
         # the legend-engine door's test-data route on Postgres (A3, 2026-11-20)
         "//core:pure_meaning_postgres_test",

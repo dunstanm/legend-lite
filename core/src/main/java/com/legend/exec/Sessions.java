@@ -217,8 +217,6 @@ public final class Sessions {
                 s = l.owner;
             } else if (s instanceof Lent l) {
                 s = l.borrowed.held();
-            } else if (s instanceof Returning r) {
-                s = r.joined;
             } else if (s instanceof OnKeptFile k) {
                 s = k.session;
             } else if (s instanceof Lazy l) {
@@ -405,9 +403,8 @@ public final class Sessions {
         }
     }
 
-    /** {@code kind}'s kept in-memory database {@code key} names, borrowed from the pool in use
-     *  ({@link ConnectionPool#borrow}, SPIKE, 2026-12-20: the core's own keeps it in its keeper, the shipped server's
-     *  in its pooling library's): made by {@code make} on this thread where none is kept, lent to this request alone
+    /** {@code kind}'s kept in-memory database {@code key} names, borrowed from the process's pool
+     *  ({@link ConnectionPool#borrow}, SPIKE, 2026-12-20, Commons Pool's): made by {@code make} on this thread where none is kept, lent to this request alone
      *  until the view is closed (the borrow is its turn), and given back then, to be closed where it was spoiled. */
     static Session lent(ConnectionPool.Kind<Session> kind, com.legend.cache.Hash key,
             java.util.function.Supplier<Session> make) {
@@ -515,63 +512,6 @@ public final class Sessions {
             // a view: the owner closes; the request's turn goes
             if (held.compareAndSet(true, false)) {
                 turn.give();
-            }
-        }
-    }
-
-    /** {@code joined}, a session of its own on a kept database ({@link #joinKept}), closing which also gives back the
-     *  keeper's {@code loan} of the database. */
-    static Session returning(Session joined, Keeper.Loan<?> loan) {
-        return new Returning(joined, loan);
-    }
-
-    /** {@link #returning}'s session: {@code joined}'s connection and state; its close closes it, then gives the loan
-     *  back. */
-    private static final class Returning extends Session {
-        private final Session joined;
-        private final Keeper.Loan<?> loan;
-
-        Returning(Session joined, Keeper.Loan<?> loan) {
-            this.joined = joined;
-            this.loan = loan;
-        }
-
-        @Override
-        Connection connection() {
-            return joined.connection();
-        }
-
-        @Override
-        Object identity() {
-            return joined.identity();
-        }
-
-        @Override
-        @com.legend.base.Nullable FileFolder fileFolder() {
-            return joined.fileFolder();
-        }
-
-        @Override
-        public SessionState state() {
-            return joined.state();
-        }
-
-        @Override
-        Statements statementsOf() {
-            return joined.statementsOf();
-        }
-
-        @Override
-        Statements statementsWith(SessionState state) {
-            return joined.statementsWith(state);
-        }
-
-        @Override
-        public void close() {
-            try {
-                joined.close();
-            } finally {
-                loan.close();
             }
         }
     }
@@ -838,7 +778,7 @@ public final class Sessions {
 
     /** {@link #open(Opening.Url, DatabaseConnector, ExecutionPlan.DatabaseSettings)} for a session that reads, or one
      *  that {@code writes}: where the connector keeps its files ({@link DatabaseConnector#keepsFiles}, the serving
-     *  path's D27), a session on the file held open across sessions ({@link Keeper}), read-only where it only
+     *  path's D27), a session on the file held open across sessions ({@link #KEPT_FILES}), read-only where it only
      *  reads; where the connector's connections are pooled ({@link DatabaseConnector#pooled}: the serving path's step
      *  6, pooling), a connection from the server database's pool ({@link ConnectionPool#borrow}), set up by {@code opening},
      *  its target's session statements, as it was opened, and given back when the session closes; else a connection
@@ -853,7 +793,7 @@ public final class Sessions {
                     + settings.required() + ": a planner defect");
         }
         if (connector.keepsFiles()) {
-            Session session = new OnKeptFile(Keeper.lease(url.url(), connector, writes));
+            Session session = onKeptFile(url.url(), connector, writes);
             session.state().settingsHeld(settings);
             return session;
         }
@@ -869,21 +809,57 @@ public final class Sessions {
         }
     }
 
-    /** Closes the holder of every kept database file ({@link Keeper}) no session uses, now, so the files are free
-     *  before they would be idle: a test that deletes its file. A file still in use stays held until it is idle. */
+    /** Closes the holder of every kept database file no session uses, now, so the files are free before they would
+     *  be idle: a test that deletes its file. A file still in use stays held until it is idle. */
     public static void releaseKeptFiles() {
-        Keeper.releaseIdle();
+        ConnectionPool.inUse().closeIdle(KEPT_FILES);
     }
 
-    /** A session on a kept database file (D27, {@link Keeper}): a session of its own beside the file's holder (its
-     *  connector's, {@link Keeper.Holder}), closed with this one, and its place on the file returned. */
+    /** A kept database file's holder and the access mode it was opened in. */
+    record HeldFile(DatabaseConnector.FileHolder holder, boolean writable) {
+    }
+
+    /** Kept database files (D27; SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md, awaiting the owner's
+     *  ruling): one holder a file, lent to one session at a time (the borrow is its turn on the file), never asked
+     *  whether it is alive (an engine on a file does not die while held), closed when idle by the pool. */
+    static final ConnectionPool.Kind<HeldFile> KEPT_FILES = new ConnectionPool.Kind<>("database file this request"
+            + " reads", ConnectionPool.Shape.DATABASE, held -> true, held -> held.holder().close());
+
+    /**
+     * A session of a request's own on the file {@code url} names, held open by its holder, borrowed from the process's
+     * pool ({@link #KEPT_FILES}): one session a file at a time, the others waiting their turn in the order they asked,
+     * at most their run's busy wait, and stopped with their run. READ-ONLY WHERE LITE ONLY READS: the holder is opened
+     * read-only for a session that reads, so another program may read the file while it is kept and none may write it
+     * (HOMEWORK.md 23); a write's is read-write. A holder kept in the other mode is closed and the file opened again in
+     * the session's, within its turn (the database refuses a holder in a mode other than the one open). The session's
+     * own connection is opened on the holder's engine ({@link DatabaseConnector#keepFile}) and closed with the session.
+     */
+    private static Session onKeptFile(String url, DatabaseConnector connector, boolean writes) {
+        ConnectionPool.Lent<HeldFile> lent = ConnectionPool.inUse().borrow(KEPT_FILES,
+                new ConnectionPool.Key(java.util.List.of(url)),
+                () -> new HeldFile(connector.keepFile(url, writes), writes), held -> held.writable() == writes,
+                com.legend.base.RunScope.waitControl());
+        boolean opened = false;
+        try {
+            Session session = new OnKeptFile(lent, lent.held().holder().connect());
+            opened = true;
+            return session;
+        } finally {
+            if (!opened) {
+                lent.giveBack(true);   // its own connection refused: the holder kept, as it was
+            }
+        }
+    }
+
+    /** A session on a kept database file (D27): a connection of its own on the file's holder's engine, closed with
+     *  this session, and the holder given back then, kept for the file's next session. */
     private static final class OnKeptFile extends Session {
-        private final Keeper.Lease lease;
+        private final ConnectionPool.Lent<HeldFile> lent;
         private final Session session;
 
-        OnKeptFile(Keeper.Lease lease) {
-            this.lease = lease;
-            this.session = lease.session();
+        OnKeptFile(ConnectionPool.Lent<HeldFile> lent, Session session) {
+            this.lent = lent;
+            this.session = session;
         }
 
         @Override
@@ -908,7 +884,11 @@ public final class Sessions {
 
         @Override
         public void close() {
-            lease.close();
+            try {
+                session.close();
+            } finally {
+                lent.giveBack(true);
+            }
         }
     }
 

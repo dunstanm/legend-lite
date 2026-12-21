@@ -5,7 +5,6 @@ package com.legend.exec;
 
 import com.legend.base.RunControl;
 import com.legend.base.RunScope;
-import com.legend.server.pool.CommonsConnectionPool;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,27 +27,28 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * THE SHIPPED SERVER'S POOL (SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling):
- * Commons Pool's keyed pool ({@link CommonsConnectionPool}), which knows no JDBC, on three kinds:
+ * EXEC'S POOL (SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling): Commons
+ * Pool's keyed pool ({@link ConnectionPool}), which knows no JDBC, on three kinds:
  * <ul>
  *   <li>a server database's JDBC connections ({@link Sessions#SERVER_CONNECTIONS}), on the in-process database its
  *       JDBC driver reads ({@code TestBackends.byDriver}): the keeper pool's cases, moved from KeeperTest;</li>
  *   <li>a source of no JDBC at all ({@link Handle}), as connections: the pool reuses, checks and closes it by its kind
  *       alone;</li>
  *   <li>the same source as in-memory databases (one a key, lent one request at a time): the keeper's in-memory cases,
- *       as the pool keeps them.</li>
+ *       as the pool keeps them, and one that does not fit its borrower (a file held in the other access mode) opened
+ *       again in its place.</li>
  * </ul>
  * Its connection cases on a server database: ServerPoolPostgresTest.
  */
 class CommonsConnectionPoolTest {
 
     private ConnectionPool was;
-    private CommonsConnectionPool pool;
+    private ConnectionPool pool;
 
     @BeforeEach
     void pooled() {
-        pool = new CommonsConnectionPool(settings(CommonsConnectionPool.Settings.DEFAULT.connections(),
-                CommonsConnectionPool.Settings.DEFAULT.idle()));
+        pool = new ConnectionPool(settings(ConnectionPool.Settings.DEFAULT.connections(),
+                ConnectionPool.Settings.DEFAULT.idle()));
         was = ConnectionPool.use(pool);
     }
 
@@ -58,14 +58,14 @@ class CommonsConnectionPoolTest {
         ConnectionPool.use(was);
     }
 
-    private static CommonsConnectionPool.Settings settings(int connections, Duration idle) {
-        return new CommonsConnectionPool.Settings(connections, idle, CommonsConnectionPool.Settings.DEFAULT.lifetime(),
+    private static ConnectionPool.Settings settings(int connections, Duration idle) {
+        return new ConnectionPool.Settings(connections, idle, ConnectionPool.Settings.DEFAULT.lifetime(),
                 Duration.ZERO);
     }
 
-    private void repooled(CommonsConnectionPool.Settings settings) {
+    private void repooled(ConnectionPool.Settings settings) {
         pool.close();
-        pool = new CommonsConnectionPool(settings);
+        pool = new ConnectionPool(settings);
         ConnectionPool.use(pool);
     }
 
@@ -151,7 +151,7 @@ class CommonsConnectionPoolTest {
     @Test
     void aFullPoolServesItsWaitersInTheOrderTheyAsked_andRefusesOnePastTheBusyWait() throws Exception {
         String url = poolUrl("full");
-        repooled(settings(1, CommonsConnectionPool.Settings.DEFAULT.idle()));
+        repooled(settings(1, ConnectionPool.Settings.DEFAULT.idle()));
         ConnectionPool.Lent<Connection> held = pool.borrow(JDBC, key(url, "", List.of()), IN_PROCESS, RunScope.waitControl());
         List<Integer> served = Collections.synchronizedList(new ArrayList<>());
         List<Thread> waiters = new ArrayList<>();
@@ -218,7 +218,7 @@ class CommonsConnectionPoolTest {
      *  back (no {@code invalidateObject}, no capacity reused on return). */
     @Test
     void aConnectionClosedWhileAnotherWaitsIsOpenedAgainByTheWaiterOnItsOwnThread() throws Exception {
-        repooled(settings(1, CommonsConnectionPool.Settings.DEFAULT.idle()));
+        repooled(settings(1, ConnectionPool.Settings.DEFAULT.idle()));
         String url = poolUrl("replaced");
         List<Thread> openedOn = Collections.synchronizedList(new ArrayList<>());
         ConnectionPool.Opener<Connection, SQLException> opener = () -> {
@@ -463,6 +463,36 @@ class CommonsConnectionPoolTest {
         } finally {
             held.giveBack(true);
         }
+    }
+
+    /** A kept database that does not fit its borrower (a file held in the other access mode) is closed and opened
+     *  again in its place within that borrow, and one that fits is lent as it is; two keys are two databases; the idle
+     *  ones are closed on demand (a test that deletes the file it read), and a lent one is not. */
+    @Test
+    void aKeptDatabaseThatDoesNotFitIsOpenedAgainInItsPlace_andIdleOnesCloseOnDemand() {
+        Handles handles = new Handles();
+        ConnectionPool.Key key = ConnectionPool.Key.of("file", List.of());
+        ConnectionPool.Lent<Handle> first = pool.borrow(DATABASES, key, handles, h -> true, null);
+        Handle one = first.held();
+        first.giveBack(true);
+        ConnectionPool.Lent<Handle> fitting = pool.borrow(DATABASES, key, handles, h -> h.number == 1, null);
+        assertSame(one, fitting.held(), "one that fits is lent as it is");
+        fitting.giveBack(true);
+        ConnectionPool.Lent<Handle> other = pool.borrow(DATABASES, key, handles, h -> h.number != 1, null);
+        Handle two = other.held();
+        assertTrue(one.closed, "one that does not fit is closed");
+        assertEquals(2, two.number, "and its borrower opens one in its place");
+        assertEquals(Thread.currentThread(), two.openedOn, "on the borrower's thread");
+        assertEquals(1, pool.open(DATABASES, "file"), "one a key, still");
+        ConnectionPool.Lent<Handle> another = pool.borrow(DATABASES, ConnectionPool.Key.of("another file", List.of()),
+                handles, null);
+        assertNotSame(two, another.held(), "a key is a database's identity: no two keys share one");
+        other.giveBack(true);
+        pool.closeIdle(DATABASES);
+        assertTrue(two.closed, "idle: closed on demand");
+        assertFalse(another.held().closed, "lent: not closed");
+        another.giveBack(true);
+        assertEquals(0, pool.open(DATABASES, "file"));
     }
 
     // ------------------------------------------------------------------------- helpers

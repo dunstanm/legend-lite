@@ -266,7 +266,10 @@ legend_java_library(
     # //duckdb: DuckDB read through its C library, the binding's sessions (the serving path's step 8, D16, 2026-12-14):
     # a runtime library of the product's own, reaching //base alone, never a planning one
     deps = ["//base", "//duckdb", "//json", ":cache", ":diagnostics", ":error", ":execution_plan", ":result", ":sql",
-            ":values"],
+            ":values",
+            # the pool exec keeps things in (SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md, awaiting the
+            # owner's ruling)
+            "@commons_pool2//jar"],
 )
 # (THE PROGRAM RUNNER, :exec_program, its own target since 2026-11-08: folded into :exec, step 9's S8, 2026-11-30 -- it
 # is exec's one walker, the product's plans of several steps run by it too)
@@ -483,23 +486,6 @@ legend_java_library(
         "@jetty_server//jar",
         "@jetty_util//jar",
         "@slf4j_api//jar",
-        # the server's connection pool, installed by its main (SPIKE, 2026-12-20, awaiting the owner's ruling)
-        ":commons_pool",
-    ],
-    visibility = ["//compatibility/test-runner:__pkg__"],
-)
-
-# THE SERVER'S CONNECTION POOL (SPIKE, 2026-12-20: docs/designs/2026-12-20-commons-pool.md, proposed by the
-# contributor, awaiting the owner's ruling): Apache Commons Pool's keyed pool behind exec's ConnectionPool, a server
-# jar like Jetty's: the core reaches none, and the server's main installs it.
-legend_java_library(
-    name = "commons_pool",
-    srcs = glob(["src/main/pool/**/*.java"]),
-    deps = [
-        ":error",
-        ":exec",
-        "//base",
-        "@commons_pool2//jar",
     ],
     visibility = ["//compatibility/test-runner:__pkg__"],
 )
@@ -736,9 +722,8 @@ legend_java_library(
             # a server database's pool on Postgres is :server_pool_postgres_test's alone (the serving path's step 6,
             # pooling, 2026-12-13): the embedded Postgres in its runfiles
             "src/test/java/com/legend/exec/ServerPoolPostgresTest.java",
-            # the shipped server's pool, on its own target with the pool's module (SPIKE, 2026-12-20)
+            # exec's pool, Commons Pool's, on its own target (SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md)
             "src/test/java/com/legend/exec/CommonsConnectionPoolTest.java",
-            "src/test/java/com/legend/exec/PooledKeptDatabaseTest.java",
             # the legend-engine door's test-data route on Postgres is :pure_meaning_postgres_test's alone (A3, 2026-11-20)
             "src/test/java/com/legend/edge/PureMeaningPostgresTest.java",
             "src/test/java/com/legend/integration/SqlParityTest.java",
@@ -1698,9 +1683,8 @@ junit_test(
 # A server database's pool on Postgres (the serving path's step 6, pooling; PR #276): a connection set up once as it
 # opens, lite's own query leaving nothing on it, one a program's own SQL ran on closed, a killed one not lent, a full
 # pool's busy answer, the lifetime and the idle close
-# THE SHIPPED SERVER'S CONNECTION POOL on the in-process database (SPIKE, 2026-12-20,
-# docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling): the keeper's pool's cases, on Commons Pool's
-# keyed pool
+# EXEC'S POOL (SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling): the keeper's
+# cases, on Commons Pool's keyed pool, on the in-process database and on stand-ins of no JDBC
 junit_test(
     name = "commons_connection_pool_test",
     memory_mb = 512,
@@ -1709,28 +1693,8 @@ junit_test(
     select = ["--select-class=com.legend.exec.CommonsConnectionPoolTest"],
     runtime_deps = [":drivers"],
     deps = [
-        ":commons_pool",
         ":core",
         ":test_backends",
-        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
-    ],
-)
-
-# SPIKE (2026-12-20, docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling): a project's in-memory
-# database kept by the shipped server's pool, lite's own query run as the server runs it (testing/Lean)
-junit_test(
-    name = "pooled_kept_database_test",
-    memory_mb = 768,
-    size = "medium",
-    srcs = ["src/test/java/com/legend/exec/PooledKeptDatabaseTest.java"],
-    select = ["--select-class=com.legend.exec.PooledKeptDatabaseTest"],
-    runtime_deps = [":drivers"],
-    deps = [
-        ":commons_pool",
-        ":core",
-        ":test_backends",
-        ":test_cases",
-        "//testing",
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",
     ],
 )
@@ -1749,7 +1713,6 @@ junit_test(
     runtime_deps = [":drivers"],
     target_compatible_with = EMBEDDED_POSTGRES_COMPATIBLE,
     deps = [
-        ":commons_pool",
         ":core",
         # lite's own query on Postgres's backend, run as the server runs it (testing/Lean)
         ":test_backends",
@@ -4083,12 +4046,14 @@ legend_java_library(
     ],
     # core's sources import the four modules below core (null annotations, the JSON codec, the Arrow IPC
     # framer -- track A, 2026-10-29: the result package's ArrowWriter -- and DuckDB's binding, the serving path's
-    # step 8, 2026-12-14: exec's DuckDB sessions)
+    # step 8, 2026-12-14: exec's DuckDB sessions) and Commons Pool, exec's pool (SPIKE, 2026-12-20,
+    # docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling)
     deps = [
         "//arrow_ipc",
         "//base",
         "//duckdb",
         "//json",
+        "@commons_pool2//jar",
     ],
     resources = glob(
         ["src/main/resources/**"],

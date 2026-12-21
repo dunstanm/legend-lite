@@ -30,9 +30,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A DATABASE FILE KEPT OPEN ACROSS REQUESTS (the serving path's D27, ruled 2026-12-13: "a file kept open across
- * requests, closed when idle, opened read-only where lite only reads"): {@link Keeper}'s files, through the sessions the
- * product opens on a declared DuckDB file by its URL ({@code Sessions.open}). Each test lets the kept files go at its
- * end ({@code Sessions.releaseKeptFiles}), so its folder can be deleted (a file held open cannot be, on Windows).
+ * requests, closed when idle, opened read-only where lite only reads"), through the sessions the product opens on a
+ * declared DuckDB file by its URL ({@code Sessions.open}): its holder kept in the process's pool, one a file, lent to
+ * one session at a time (SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling; the
+ * keeper's until then, where reads shared the file and a write waited for them to drain). Each test lets the kept files
+ * go at its end ({@code Sessions.releaseKeptFiles}), so its folder can be deleted (a file held open cannot be, on
+ * Windows).
  */
 class KeptDuckDbFilesTest {
 
@@ -104,27 +107,35 @@ class KeptDuckDbFilesTest {
         assertFalse(held(f), "released: the file is free");
     }
 
+    /** One session a file at a time: a write waits while a session reads the file, then takes it read-write (the
+     *  read-only holder closed and the file opened again, in its turn); a read that comes while the write's session is
+     *  open waits for it, then finds the file opened again read-only. */
     @Test
-    void aWriteWaitsUntilNoSessionReadsTheFile_thenTakesItReadWrite_andReadsJoinIt() throws Exception {
+    void aWriteWaitsUntilNoSessionReadsTheFile_thenTakesItReadWrite_andAReadWaitsForIt() throws Exception {
         Path f = file("written.duckdb");
-        ExecutorService other = Executors.newSingleThreadExecutor();
+        ExecutorService others = Executors.newFixedThreadPool(2);
         try {
             Sessions.Session read = reading(f);
-            Future<Sessions.Session> write = other.submit(() -> writing(f));
+            Future<Sessions.Session> write = others.submit(() -> writing(f));
             assertThrows(TimeoutException.class, () -> write.get(300, TimeUnit.MILLISECONDS),
                     "a write waits while a session reads the file read-only");
             read.close();
+            Future<Long> after;
             try (Sessions.Session w = write.get(10, TimeUnit.SECONDS)) {
                 assertEquals("read_write", mode(w));
                 on(w).execute("INSERT INTO T VALUES (1000)");
-                // a read while the holder is read-write joins it
-                try (Sessions.Session r = reading(f)) {
-                    assertEquals("read_write", mode(r));
-                    assertEquals(1001, count(r));
-                }
+                after = others.submit(() -> {
+                    try (Sessions.Session r = reading(f)) {
+                        assertEquals("read_only", mode(r), "the file opened again read-only for the read");
+                        return count(r);
+                    }
+                });
+                assertThrows(TimeoutException.class, () -> after.get(300, TimeUnit.MILLISECONDS),
+                        "a read waits while the write's session is open");
             }
+            assertEquals(1001L, after.get(10, TimeUnit.SECONDS), "the write's row in it");
         } finally {
-            other.shutdownNow();
+            others.shutdownNow();
         }
         // read again, no session open: the file opened again read-only, the write's row in it, and another program
         // may read it again (the round 9 audit's should-fix 1)
@@ -134,9 +145,9 @@ class KeptDuckDbFilesTest {
         }
     }
 
-    /** The sessions on a file take their places in the order they asked (exec.Wait): a read that comes while a write
-     *  waits for the file's read-only sessions is served after the write, on its read-write holder, never ahead of it
-     *  on the read-only one, so a write is not passed by reads for ever. */
+    /** The sessions on a file take their turns in the order they asked (the pool's fair wait): a read that comes while
+     *  a write waits for the file's read session is served after the write, never ahead of it on the read-only holder,
+     *  so a write is not passed by reads for ever. */
     @Test
     void aReadThatComesWhileAWriteWaitsIsServedAfterIt() throws Exception {
         Path f = file("ordered.duckdb");
@@ -150,10 +161,13 @@ class KeptDuckDbFilesTest {
             assertThrows(TimeoutException.class, () -> late.get(300, TimeUnit.MILLISECONDS),
                     "a read that comes while a write waits is not served ahead of it");
             first.close();
-            try (Sessions.Session w = write.get(10, TimeUnit.SECONDS);
-                    Sessions.Session r = late.get(10, TimeUnit.SECONDS)) {
-                assertEquals("read_write", mode(w));
-                assertEquals("read_write", mode(r), "served after the write, on its holder");
+            try (Sessions.Session w = write.get(10, TimeUnit.SECONDS)) {
+                assertEquals("read_write", mode(w), "the write is served first");
+                assertThrows(TimeoutException.class, () -> late.get(300, TimeUnit.MILLISECONDS),
+                        "the read waits for the write's session");
+            }
+            try (Sessions.Session r = late.get(10, TimeUnit.SECONDS)) {
+                assertEquals("read_only", mode(r), "served after the write, on the file opened again read-only");
             }
         } finally {
             others.shutdownNow();
@@ -226,9 +240,9 @@ class KeptDuckDbFilesTest {
         assertFalse(Files.exists(missing), "a read makes no file (it did when a read opened the file read-write)");
     }
 
-    /** Overlapping short reads on one file each answer, the file held throughout. HOMEWORK.md 15 (c) saw about 1 to 5
-     *  in 100 refused through the server when the file was opened once a request; the driver alone never refused
-     *  (probes/AttachRace.java), so this asks the keeper's own counting under overlap, not that refusal. */
+    /** Overlapping short reads on one file each answer, in their turns, the file held throughout. HOMEWORK.md 15 (c)
+     *  saw about 1 to 5 in 100 refused through the server when the file was opened once a request; the driver alone
+     *  never refused (probes/AttachRace.java), so this asks the pool's own turns under overlap, not that refusal. */
     @Test
     void overlappingShortReadsEachAnswer() throws Exception {
         Path f = file("overlap.duckdb");

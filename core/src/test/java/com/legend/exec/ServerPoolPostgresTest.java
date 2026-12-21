@@ -8,7 +8,6 @@ import com.legend.model.ConnectionDefinition;
 import com.legend.testbackend.TestBackend;
 import com.legend.testbackend.TestBackends;
 import com.legend.testing.EmbeddedPostgres;
-import com.legend.server.pool.CommonsConnectionPool;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * database, so its own pool (a pool is the URL's and its setup's), but the one that runs lite's query.
  *
  * <p>SPIKE (2026-12-20, docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling): the pool is the shipped
- * server's, Commons Pool's ({@link CommonsConnectionPool}), installed for each test with the keeper's limits, its
+ * server's, Commons Pool's ({@link ConnectionPool}), installed for each test with the keeper's limits, its
  * evictor run by the test; the rules are the keeper's pool's, and these are its tests, plus a stop that ends a
  * borrow's wait and a close that fails as a connection is given back.
  */
@@ -59,12 +58,12 @@ class ServerPoolPostgresTest {
     private static final String AS_OPENED = "autocommit true; settings set TimeZone,application_name; temporary tables 0";
 
     /** The keeper's limits, the evictor run by the test. */
-    private static final CommonsConnectionPool.Settings LIMITS = new CommonsConnectionPool.Settings(
-            CommonsConnectionPool.Settings.DEFAULT.connections(), CommonsConnectionPool.Settings.DEFAULT.idle(),
-            CommonsConnectionPool.Settings.DEFAULT.lifetime(), Duration.ZERO);
+    private static final ConnectionPool.Settings LIMITS = new ConnectionPool.Settings(
+            ConnectionPool.Settings.DEFAULT.connections(), ConnectionPool.Settings.DEFAULT.idle(),
+            ConnectionPool.Settings.DEFAULT.lifetime(), Duration.ZERO);
 
     private ConnectionPool was;
-    private CommonsConnectionPool pool;
+    private ConnectionPool pool;
 
     @BeforeEach
     void pooled() {
@@ -72,11 +71,11 @@ class ServerPoolPostgresTest {
     }
 
     /** A pool with {@code settings} installed, in place of the test's last. */
-    private void pooled(CommonsConnectionPool.Settings settings) {
+    private void pooled(ConnectionPool.Settings settings) {
         if (pool != null) {
             pool.close();
         }
-        pool = new CommonsConnectionPool(settings);
+        pool = new ConnectionPool(settings);
         ConnectionPool before = ConnectionPool.use(pool);
         if (was == null) {
             was = before;
@@ -303,7 +302,7 @@ class ServerPoolPostgresTest {
 
     @Test
     void aFullPoolAnswersBusyAfterItsWait() throws SQLException {
-        pooled(new CommonsConnectionPool.Settings(1, LIMITS.idle(), LIMITS.lifetime(), Duration.ZERO));
+        pooled(new ConnectionPool.Settings(1, LIMITS.idle(), LIMITS.lifetime(), Duration.ZERO));
         String url = database();
         // the request's door names its wait before busy on its run's control (D13, ruled 2026-12-15)
         try (Sessions.Session held = borrow(url);
@@ -323,7 +322,7 @@ class ServerPoolPostgresTest {
 
     @Test
     void aConnectionPastItsLifetimeIsClosedWhenGivenBack() throws SQLException {
-        pooled(new CommonsConnectionPool.Settings(LIMITS.connections(), LIMITS.idle(), Duration.ZERO, Duration.ZERO));
+        pooled(new ConnectionPool.Settings(LIMITS.connections(), LIMITS.idle(), Duration.ZERO, Duration.ZERO));
         String url = database();
         int first;
         try (Sessions.Session b = borrow(url)) {
@@ -337,7 +336,7 @@ class ServerPoolPostgresTest {
 
     @Test
     void theEvictorClosesAConnectionIdlePastTheIdleClose() throws Exception {
-        pooled(new CommonsConnectionPool.Settings(LIMITS.connections(), Duration.ofMillis(300), LIMITS.lifetime(),
+        pooled(new ConnectionPool.Settings(LIMITS.connections(), Duration.ofMillis(300), LIMITS.lifetime(),
                 Duration.ZERO));
         String url = database();
         try (Sessions.Session b = borrow(url)) {
@@ -356,7 +355,7 @@ class ServerPoolPostgresTest {
      *  driver's NIO channel); the connection held is untouched. */
     @Test
     void aStopEndsABorrowsWaitAndLeavesNoInterrupt() throws Exception {
-        pooled(new CommonsConnectionPool.Settings(1, LIMITS.idle(), LIMITS.lifetime(), Duration.ZERO));
+        pooled(new ConnectionPool.Settings(1, LIMITS.idle(), LIMITS.lifetime(), Duration.ZERO));
         String url = database();
         com.legend.base.RunControl control = new com.legend.base.RunControl();
         try (Sessions.Session held = borrow(url);
@@ -419,7 +418,7 @@ class ServerPoolPostgresTest {
     /** Requests waiting for a full pool are served in the order they asked. */
     @Test
     void waitersAreServedInTheOrderTheyAsked() throws Exception {
-        pooled(new CommonsConnectionPool.Settings(1, LIMITS.idle(), LIMITS.lifetime(), Duration.ZERO));
+        pooled(new ConnectionPool.Settings(1, LIMITS.idle(), LIMITS.lifetime(), Duration.ZERO));
         String url = database();
         List<Integer> served = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
         List<Thread> waiters = new java.util.ArrayList<>();

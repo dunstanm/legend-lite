@@ -98,7 +98,7 @@ class TestsHoldSessionsCensusTest {
             "core/src/test/java/com/legend/exec/JdbcDecodeSqliteTest.java",
             // (KeeperTest.java left 2026-12-20, SPIKE: its pool cases, its only JDBC, moved to CommonsConnectionPoolTest)
             // SPIKE, 2026-12-20 (docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling): KeeperTest's
-            // pool cases, moved with the pool they test to the shipped server's
+            // pool cases, moved with the pool they test to exec's, Commons Pool's
             "core/src/test/java/com/legend/exec/CommonsConnectionPoolTest.java",
             "core/src/test/java/com/legend/exec/PlantedJdbcSend.java",
             "core/src/test/java/com/legend/exec/PlantedMethodReference.java",

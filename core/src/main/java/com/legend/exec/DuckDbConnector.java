@@ -70,7 +70,7 @@ final class DuckDbConnector implements DatabaseConnector {
      *  lets another program read the file while it is kept, and none write it; {@code READ_WRITE} lets no other program
      *  open it. DuckDB refuses a second opening of a file in a mode other than the first's (HOMEWORK.md 23). */
     @Override
-    public Keeper.Holder keepFile(String path, boolean writable) {
+    public FileHolder keepFile(String path, boolean writable) {
         library();
         return DuckDbSessions.keptFile(path, java.util.Map.of("access_mode", writable ? "READ_WRITE" : "READ_ONLY"));
     }
@@ -143,8 +143,8 @@ final class DuckDbConnector implements DatabaseConnector {
         // it, and a folder of its own to spill to past it; its threads the database's own (the machine's cores:
         // measured 2026-12-13, a heavy query 1.4 to 3.4 times faster on 4 than on 1, and 64 idle engines' threads 33 MB)
         java.util.Map<String, String> budget = new java.util.LinkedHashMap<>();
-        budget.put("temp_directory", Keeper.spillFolder());
-        long memory = Keeper.engineMemory();
+        budget.put("temp_directory", spillFolder());
+        long memory = engineMemory();
         if (memory > 0) {
             budget.put("memory_limit", memory + "B");
         }
@@ -155,6 +155,39 @@ final class DuckDbConnector implements DatabaseConnector {
             throw DuckDbSessions.connectionError(e);
         }
     }
+
+    /** The memory an in-process engine may take, in bytes: four fifths of the machine's memory (what DuckDB takes for
+     *  one engine by default, measured 2026-12-13: 10.6 GiB of the 13,674 MiB a container had) shared
+     *  {@link com.legend.base.EngineShare#ways} ways; 0 where nothing shares it (the database's own default). (The
+     *  keeper's until 2026-12-20, SPIKE, docs/designs/2026-12-20-commons-pool.md: the keeper is gone, and its one user
+     *  is this connector.) */
+    static long engineMemory() {
+        int engines = com.legend.base.EngineShare.ways();
+        if (engines == 0) {
+            return 0L;
+        }
+        long machine = ((com.sun.management.OperatingSystemMXBean)
+                java.lang.management.ManagementFactory.getOperatingSystemMXBean()).getTotalMemorySize();
+        return machine / 5 * 4 / engines;
+    }
+
+    /** A folder of an in-process engine's own to spill to past its memory, so a load or a sort past it spills and does
+     *  not fail (measured 2026-12-13: with none, a load past the limit was refused, "Out of Memory Error"; with one, it
+     *  spilled and a full sort over it ended): under the system's temporary folder, never the process's working one
+     *  (DuckDB's default, {@code .tmp}). The database makes it where it first spills, and removes it when it closes;
+     *  the folder it sits in is made here (the database makes only the last). */
+    static String spillFolder() {
+        java.nio.file.Path parent = java.nio.file.Path.of(System.getProperty("java.io.tmpdir"), "legend-lite-duckdb");
+        try {
+            java.nio.file.Files.createDirectories(parent);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException("the folder in-process databases spill to: " + parent, e);
+        }
+        return parent.resolve(ProcessHandle.current().pid() + "-" + SPILLS.incrementAndGet()).toString();
+    }
+
+    /** The engines given a spill folder so far in this process: each folder's own number. */
+    private static final java.util.concurrent.atomic.AtomicLong SPILLS = new java.util.concurrent.atomic.AtomicLong();
 
     @Override
     public String storelessDeclaration() {
