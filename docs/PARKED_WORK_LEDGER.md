@@ -629,6 +629,17 @@ plain `intern` (`ModelBuilder`'s ingestion). A data space defined twice is not r
 mapping. A data product under a class's name (`Class a::Thing` beside `DataProduct a::Thing`) compiles with no word
 (a probe, 2026-12-20; not run on the engine, which refuses every duplicated element).
 
+**A mapping both the model and a library define** (added 2026-12-21, PR #413's third review). A model compiled over a
+library (`Compiler.compileModel(model, library)`) joins the library's mappings to the index expanded, as
+`MappingDefinition`s registered by plain `intern`, so the duplicate check on the joined index never names a mapping. A
+model's own copy of one of the library's mappings compiles with no word, and takes that mapping's slot for every
+element naming it, the library's own runtimes and data spaces included. With an include of it beside (by name or
+through a data space), lite answers the library-include refusal first, and so it does for a class of the library
+mapping's name. The one text answers `Duplicated element` to each (probes of the third review, the PR's test library);
+main compiled the copy, with or without the include, and refused the class as "Can't find mapping". The fix below
+covers it: the library's mapping names take their slots by kind and path when the layer joins (not at the gate, where
+the model's own normalized mappings re-enter under names already taken).
+
 **The fix.** Each of those kinds registers through `internElement` (a clean-sheet mapping's name takes its slot at
 parse, the surface itself staying out of the index), and every element's package prefixes take theirs as packages,
 so a path that is also a package is refused as the engine refuses it; the side maps key by kind and path, as the module

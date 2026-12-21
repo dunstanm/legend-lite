@@ -503,7 +503,9 @@ public final class Compiler {
         if (!below.isEmpty()) {
             index.add(below);
             // and a name the model and the library both define, as the one text's index holds both: before every
-            // refusal below (PR #413's second review, 2026-12-21)
+            // refusal below (PR #413's second review, 2026-12-21). Only the names registered by kind and path
+            // (ModelBuilder.internElement) are seen: the library's mappings join expanded, by plain intern, so a
+            // mapping both define is not refused here (PARK-25, PR #413's third review)
             PureModelContext.refuseDuplicates(index, walls);
         }
         // then an include of a data space refused, as legend-engine refuses it after its duplicate check
