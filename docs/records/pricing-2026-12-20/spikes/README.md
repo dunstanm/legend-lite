@@ -347,10 +347,9 @@ own (its jars at 43.1 and its documentation):
 
 The five spikes are done. Open for the user:
 
-- **Lite bugs to fix as product changes, each with its tests:** the Float literal written as a DECIMAL (Snowflake's
-  silent rounding, ClickHouse's `Variant`; register S20's open measurement), ClickHouse's date check under an unnest,
-  Snowflake's quadratic flatten of one list, DuckDB's HUGEINT window sum that `range` refuses, Snowflake's refused
-  filter on a recursive reference, and Databricks's recursion limits.
+- **Lite bugs to fix as product changes, each with its tests:** fourteen, and one to check, each with what happens, why, where in lite,
+  the fix and the evidence, in [`BUGS.md`](BUGS.md). The most serious: a Float literal written as a DECIMAL rounds
+  a Snowflake recursion in silence.
 - **Designs:** whether lite should store lets as tables, and when, per engine (the strongest evidence: the warehouses
   cannot compile spike 5 without it); whether lite should derive deltas itself; how lite should write a computed
   value once per row (`erf`'s argument, ClickHouse's date check).
