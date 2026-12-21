@@ -5,7 +5,6 @@ tables as SQL INSERTs and QuantLib's NPVs. usage: lr_ref.py <out dir>"""
 import math, os, sys
 import QuantLib as ql
 
-out = sys.argv[1]
 vd = ql.Date(21, 12, 2026)
 ql.Settings.instance().evaluationDate = vd
 TGT = ql.TARGET()
@@ -133,37 +132,6 @@ def npvs(interp, extrap, legs_list=None, with_others=True):
         res[t] = ql.CashFlows.npv(flows, hs[DISC[ccy]].currentLink(), False, vd, vd)
     return res
 
-os.makedirs(out, exist_ok=True)
-with open(os.path.join(out, "lr_data.sql"), "w") as f:
-    rows = []
-    for name, cal in CALS.items():
-        for d in ql.Calendar.holidayList(cal, ql.Date(1, 12, 2026), ql.Date(31, 12, 2073), False):
-            rows.append("('%s', DATE '%s')" % (name, iso(d)))
-    f.write("INSERT INTO holiday VALUES " + ", ".join(rows) + ";\n")
-    f.write("INSERT INTO cals VALUES ('TGT', 1), ('USNY', 2), ('JOINT', 3);\n")
-    f.write("INSERT INTO knots VALUES " + ", ".join(
-        "('%s', '%s', DATE '%s', %r)" % (c, p, iso(d), z) for c, ks in KNOTS.items() for (p, d, z) in ks) + ";\n")
-    f.write("INSERT INTO legs VALUES " + ", ".join(
-        "(%d, %d, %d, '%s', '%s', %r, DATE '%s', DATE '%s', %d, '%s', '%s', %d, '%s', %d, '%s', %r, '%s', %d, %d, %d)"
-        % L for L in LEGS) + ";\n")
-    f.write("INSERT INTO indices VALUES " + ", ".join("('%s', %d, %d, '%s', '%s', %d, '%s', '%s')" % i
-                                                      for i in INDICES) + ";\n")
-    f.write("INSERT INTO fras VALUES " + ", ".join("(%d, '%s', DATE '%s', DATE '%s', %r, %r, %d)" % x
-                                                   for x in FRAS) + ";\n")
-    f.write("INSERT INTO deposits VALUES " + ", ".join("(%d, '%s', %r, DATE '%s', DATE '%s', %r, '%s')" % x
-                                                       for x in DEPOSITS) + ";\n")
-DETAIL = []
-npvs("LINEAR_ZERO", "FLAT_FWD")
-with open(os.path.join(out, "lr_coupons.txt"), "w") as f:
-    f.write("\n".join(DETAIL) + "\n")
-DETAIL = None
-with open(os.path.join(out, "lr_expected.txt"), "w") as f:
-    for interp in ["LINEAR_ZERO", "LOGLINEAR_DF"]:
-        for extrap in ["FLAT_FWD", "FLAT_ZERO"]:
-            for t, v in sorted(npvs(interp, extrap).items()):
-                f.write("%s,%s,%d,%r\n" % (interp, extrap, t, v))
-                print(interp, extrap, t, v)
-
 # the scaled book's copies: copy g of base trade t is trade t + 100 g, notional * (1 + (g mod 7) * 0.125), rate +
 # (g mod 11) * 2^-14, start and end + (g mod 97) days (exact binary steps, so every engine computes the same doubles)
 def shifted(g):
@@ -178,9 +146,48 @@ def shifted(g):
             L[i] = iso(d)
         out.append(tuple(L))
     return out
-GS = list(range(1, 97)) + [97, 1000, 5000, 14285]
-with open(os.path.join(out, "lr_scaled_expected.txt"), "w") as f:
-    for g in GS:
-        for t, v in sorted(npvs("LINEAR_ZERO", "FLAT_FWD", shifted(g), False).items()):
-            f.write("%d,%r\n" % (t, v))
-print("scaled references:", len(GS), "copies")
+
+
+def main(out):
+    global DETAIL
+    os.makedirs(out, exist_ok=True)
+    with open(os.path.join(out, "lr_data.sql"), "w") as f:
+        rows = []
+        for name, cal in CALS.items():
+            for d in ql.Calendar.holidayList(cal, ql.Date(1, 12, 2026), ql.Date(31, 12, 2073), False):
+                rows.append("('%s', DATE '%s')" % (name, iso(d)))
+        f.write("INSERT INTO holiday VALUES " + ", ".join(rows) + ";\n")
+        f.write("INSERT INTO cals VALUES ('TGT', 1), ('USNY', 2), ('JOINT', 3);\n")
+        f.write("INSERT INTO knots VALUES " + ", ".join(
+            "('%s', '%s', DATE '%s', %r)" % (c, p, iso(d), z) for c, ks in KNOTS.items() for (p, d, z) in ks) + ";\n")
+        f.write("INSERT INTO legs VALUES " + ", ".join(
+            "(%d, %d, %d, '%s', '%s', %r, DATE '%s', DATE '%s', %d, '%s', '%s', %d, '%s', %d, '%s', %r, '%s', %d, %d, %d)"
+            % L for L in LEGS) + ";\n")
+        f.write("INSERT INTO indices VALUES " + ", ".join("('%s', %d, %d, '%s', '%s', %d, '%s', '%s')" % i
+                                                          for i in INDICES) + ";\n")
+        f.write("INSERT INTO fras VALUES " + ", ".join("(%d, '%s', DATE '%s', DATE '%s', %r, %r, %d)" % x
+                                                       for x in FRAS) + ";\n")
+        f.write("INSERT INTO deposits VALUES " + ", ".join("(%d, '%s', %r, DATE '%s', DATE '%s', %r, '%s')" % x
+                                                           for x in DEPOSITS) + ";\n")
+    DETAIL = []
+    npvs("LINEAR_ZERO", "FLAT_FWD")
+    with open(os.path.join(out, "lr_coupons.txt"), "w") as f:
+        f.write("\n".join(DETAIL) + "\n")
+    DETAIL = None
+    with open(os.path.join(out, "lr_expected.txt"), "w") as f:
+        for interp in ["LINEAR_ZERO", "LOGLINEAR_DF"]:
+            for extrap in ["FLAT_FWD", "FLAT_ZERO"]:
+                for t, v in sorted(npvs(interp, extrap).items()):
+                    f.write("%s,%s,%d,%r\n" % (interp, extrap, t, v))
+                    print(interp, extrap, t, v)
+
+    GS = list(range(1, 97)) + [97, 1000, 5000, 14285]
+    with open(os.path.join(out, "lr_scaled_expected.txt"), "w") as f:
+        for g in GS:
+            for t, v in sorted(npvs("LINEAR_ZERO", "FLAT_FWD", shifted(g), False).items()):
+                f.write("%d,%r\n" % (t, v))
+    print("scaled references:", len(GS), "copies")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

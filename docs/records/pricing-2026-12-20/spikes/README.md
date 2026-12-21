@@ -14,6 +14,7 @@ reports and asserts nothing, and none of it is for `main`. It is a running recor
 | 2. Monte Carlo: European and Asian calls | up to 1M paths x 12 dates; quasi-random numbers and the inverse normal (AS241) in Pure | the same estimator in numpy to 4e-14 | Asian 1M paths 3.9 s (QuantLib 4.0 s; numpy 1.3 s) |
 | 3. Linear rates | 7 swaps (fixed, term-rate and overnight legs), an FRA, a deposit; four curve set-ups | all 232 coupons: dates exact, amounts 3.6e-14; NPVs within 2e-8 on notionals of 1e6 to 2e7 | the book in 125 ms |
 | 3, at scale | 100,002 swaps (below) | QuantLib on 709 of them: within 6.5e-8 on notionals up to 3.5e7; every database the same trades as DuckDB to 1.5e-14 | 1.46 s on one DuckDB; 18-25 s on Snowflake, 10 s on Databricks, both staged |
+| 3, risk | the book under 89 curve scenarios in one query; exact deltas to all 36 curve knots (below) | every scenario's NPVs within 3.1e-8 of QuantLib; the deltas within 3e-11 of the trade's largest delta, the reference's own noise | test book: 89 scenarios 0.76 s, all deltas 0.28 s (one NPV 0.14 s); 100,002 swaps: deltas 3.4 s, 89 scenarios (8.9M repricings) 39 s, 5.8 s on 8 machines |
 
 Spike 3 covers: business-day calendars from holiday lists (TARGET, US SOFR and their join), QuantLib's backward
 schedule rule with stubs and end of month, payment lags on another calendar, five day counts (ACT/360, ACT/365F,
@@ -74,6 +75,47 @@ What it showed:
 - **The best shape differs by engine:** staged is the warehouses' fix, but DuckDB was 4.5 times slower staged (6.6 s
   against 1.46 s).
 
+## Risk: scenarios and exact deltas
+
+The user asked earlier whether risk is "an approximation of the delta or the real math derivative" and whether it
+matters. This part computes both in lite, on the linear-rates book, and checks both against QuantLib
+(`lr_risk_ref.py`, `data/risk_*`).
+
+- **Scenarios** (`SPIKE_ONLY=Risk`): a table of every knot's shift by scenario, 89 of them: each of the 36 knots
+  (3 curves x 12 pillars) 1bp up and 1bp down, parallel shifts of 1, 10 and 100bp each way, a steepener, a flattener,
+  each currency alone, and six irregular shocks. One query prices the book under all of them: the dates, schedules and
+  year fractions are worked out once; each scenario repeats only the curve's grid (scenario x curve x day) and the
+  coupons' lookups into it.
+- **Exact deltas**: the derivative of each trade's NPV by each knot's zero rate, by the chain rule. A discount factor on
+  the grid moves with at most two knots (its segment's ends; after the last knot with a flat forward, the last two), so
+  a sensitivity grid holds each day's derivative of -log(discount factor) by those knots, at most two rows a day. Each
+  price lookup then becomes at most two sensitivity rows, multiplied by the price's own derivative by that lookup
+  (written out by hand for fixed, term-rate and overnight coupons, the lookback and lockout days included, the FRA and
+  the deposit), and a trade's delta to a knot is their sum. 64,000 characters of SQL; no scenario, no bump.
+- **QuantLib's deltas** are central differences at 2e-4 and 1e-4, combined (Richardson): at smaller bumps QuantLib's
+  own rounding dominated (at 1e-5 the reference was 9e-10 off, the noisier side of the comparison).
+
+| | Test book (9 trades) | 100,002 swaps, one DuckDB, 4 cores |
+|---|---|---|
+| One NPV | 0.14 s | 1.46 s |
+| 89 scenarios, one query | 0.76 s; 801 NPVs within 3.1e-8 of QuantLib | 8.9 million repricings: 8 slices of 12,500 swaps, each in a fresh DuckDB, 4.1 to 5.8 s each: 39 s one after another (4.4 us a repricing), 5.8 s on 8 machines |
+| Exact deltas, all 36 knots, all four curve set-ups | 0.28 to 0.31 s; within 2e-11 (linear zero) and 3e-11 (log-linear discount factors) of each trade's largest delta, against QuantLib | 3.4 s, 1.13 million (trade, knot) rows; the test book's within 2e-11 |
+| 1bp bumps from the scenarios | central: within 4e-8 of the exact deltas (and of QuantLib's own 1bp bumps to 5.5e-12); one-sided: 2.5e-4 off | |
+
+What it showed:
+
+- **Exact deltas cost about two pricings, whatever the number of knots**, because each discount factor moves with at
+  most two knots. Bump-and-reprice needs a repricing per bump: 72 for these 36 central deltas.
+- **The approximation matters only for one-sided bumps:** central 1bp bumps were within 4e-8 of the exact derivative,
+  one-sided ones 2.5e-4 off. Exact deltas are cheaper and need no bump size.
+- **Scenarios share the dates.** At 100,002 swaps a scenario's repricing cost 4.4 us against 14.6 us for a fresh
+  pricing, because the schedules are computed once.
+- **The chain rule was written by hand, product by product.** For every product, lite should derive it: an automatic
+  differentiation step in the compiler over the typed tree (a design question, not decided here).
+- **Memory, not CPU, set the slice size.** A quarter of the book (25,000 swaps x 89 scenarios) in one DuckDB came near
+  its 8 GB limit on this 15 GB machine: three quarters took about 9 s and one, which spilled to disk, 49 s (an earlier
+  run in one session spilled in three). Slices of 12,500 swaps stayed at 4 to 6 s.
+
 ## What it taught about lite
 
 - **A filter after a window is folded under it** unless it filters a window column (register S16, legend-engine's
@@ -92,8 +134,8 @@ What it showed:
 ## Next
 
 Open for the user: a bigger book or bigger warehouses (both cost money); the two dialect fixes as product changes;
-whether lite should have materialised lets (a design). Then: options with `erf` (#107), curve building with quote
-deltas.
+whether lite should have materialised lets (a design); whether lite should derive deltas itself (a design). Then:
+options with `erf` (#107), curve building with quote deltas.
 
 ## Running them
 
@@ -122,5 +164,7 @@ junit_test(
 then `bazel test //core:pricing_spike_lr_test --test_output=streamed` (the base book on DuckDB), with
 `--test_env=SPIKE_ONLY=Scale` (the scaled book on one and on 2 and 4 DuckDBs), `Snowflake` or `Databricks` (with
 `LEGENDLITE_PCT_CLOUD_PROPERTIES` naming the account file `tools/cloud-lane-credentials.sh` writes), and
-`--test_env=SPIKE_REF=staged` for staged reference tables. The references need QuantLib 1.44.1 and numpy
-(`scripts/*_ref.py`, each with its usage line).
+`--test_env=SPIKE_REF=staged` for staged reference tables; `--test_env=SPIKE_ONLY=Risk` (the scenarios and the exact
+deltas on the test book) and `RiskScale` (both at growing sizes; `--test_env=SPIKE_SLICES=8` prices the largest book's
+scenarios in 8 slices, each in a fresh DuckDB). The references need QuantLib 1.44.1 and numpy (`scripts/*_ref.py`,
+each with its usage line).
