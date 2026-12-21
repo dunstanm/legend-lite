@@ -46,12 +46,16 @@ final class DataChecks {
                             .map(d -> d.body().value() instanceof Protocol.PExternalFormatData).orElse(false)) {
                         continue;
                     }
-                    List<com.legend.compiler.spec.typed.TypedSpec> typed = specs.typeQueryBody(instances.instances());
-                    ExprType type = typed.get(typed.size() - 1).info();
-                    if (!type.type().equals(new Type.ClassType(instances.model()))) {
-                        throw new ModelException(LegendCompileException.Phase.TYPE,
-                                CompileKind.DATA_MODEL_INSTANCES_TYPE, List.of(instances.model()));
-                    }
+                    // each instances' program judged on its own (SpecCompiler.program)
+                    specs.program(() -> {
+                        List<com.legend.compiler.spec.typed.TypedSpec> typed =
+                                specs.typeQueryBody(instances.instances());
+                        ExprType type = typed.get(typed.size() - 1).info();
+                        if (!type.type().equals(new Type.ClassType(instances.model()))) {
+                            throw new ModelException(LegendCompileException.Phase.TYPE,
+                                    CompileKind.DATA_MODEL_INSTANCES_TYPE, List.of(instances.model()));
+                        }
+                    });
                 }
             }
         }

@@ -37,8 +37,9 @@ final class ServiceChecks {
             List<Protocol.PLegacyServiceTest.PLegacyAssert> asserts = new java.util.ArrayList<>(legacy.asserts());
             legacy.keyedTests().forEach(k -> asserts.addAll(k.asserts()));
             for (Protocol.PLegacyServiceTest.PLegacyAssert a : asserts) {
-                a.parametersValues().forEach(v -> specs.typeTestValue(v));
-                parameterTypes(a.assertion(), specs);
+                // each value and each assertion a program of its own (SpecCompiler.program)
+                a.parametersValues().forEach(v -> specs.program(() -> specs.typeTestValue(v)));
+                specs.program(() -> parameterTypes(a.assertion(), specs));
             }
         }
         TypedFunction query = query(sv, specs);
@@ -49,12 +50,14 @@ final class ServiceChecks {
                         continue;
                     }
                     for (Protocol.PServiceTestSuite.PSuiteParam value : test.parameters()) {
-                        ExprType typed = specs.typeTestValue(value.value());
-                        TypedParameter parameter = query == null ? null : query.parameters().stream()
-                                .filter(p -> p.name().equals(value.name())).findFirst().orElse(null);
-                        if (parameter != null) {
-                            requireConforms(parameter, typed, specs);
-                        }
+                        specs.program(() -> {
+                            ExprType typed = specs.typeTestValue(value.value());
+                            TypedParameter parameter = query == null ? null : query.parameters().stream()
+                                    .filter(p -> p.name().equals(value.name())).findFirst().orElse(null);
+                            if (parameter != null) {
+                                requireConforms(parameter, typed, specs);
+                            }
+                        });
                     }
                 }
             }
@@ -64,8 +67,8 @@ final class ServiceChecks {
             return;
         }
         for (Protocol.PPostValidation v : validations) {
-            v.parameters().forEach(p -> specs.typeQueryBody(p));
-            v.assertions().forEach(a -> parameterTypes(a.assertion(), specs));
+            v.parameters().forEach(p -> specs.program(() -> specs.typeQueryBody(p)));
+            v.assertions().forEach(a -> specs.program(() -> parameterTypes(a.assertion(), specs)));
         }
         if (query == null) {
             return;
@@ -73,8 +76,9 @@ final class ServiceChecks {
         ExprType result;
         try {
             result = last(specs.compile(query).body());
-        } catch (LegendCompileException e) {
-            // the query's own refusal, which the compile check reports at the query's function
+        } catch (LegendCompileException | com.legend.error.NotImplementedException e) {
+            // the query's own refusal, which the compile check reports at the query's function, or lite's gap there,
+            // which the first query that reaches it meets: no result to hold the assertions to
             return;
         }
         for (Protocol.PPostValidation v : validations) {

@@ -32,19 +32,22 @@ final class ModelJoinChecks {
                         mappingFqn);
             }
             for (LambdaFunction program : typing.programs()) {
-                com.legend.compiler.element.type.ExprType last;
-                try {
-                    List<com.legend.compiler.spec.typed.TypedSpec> typed = specs.typeQueryBody(program);
-                    last = typed.get(typed.size() - 1).info();
-                } catch (LegendCompileException e) {
-                    throw e.element() != null ? e : ModelException.attributed(e, mappingFqn);
-                }
-                // its body a Boolean[1] (PropertyMappingBuilder's compileModelJoinBooleanLambda)
-                if (last.type() != com.legend.compiler.element.type.Type.Primitive.BOOLEAN
-                        || !last.multiplicity().equals(com.legend.compiler.element.type.Multiplicity.Bounded.ONE)) {
-                    throw new ModelException(LegendCompileException.Phase.MAPPING, CompileKind.MODEL_JOIN_BOOLEAN,
-                            List.of(), mappingFqn);
-                }
+                // each condition a program of its own (SpecCompiler.program)
+                specs.program(() -> {
+                    com.legend.compiler.element.type.ExprType last;
+                    try {
+                        List<com.legend.compiler.spec.typed.TypedSpec> typed = specs.typeQueryBody(program);
+                        last = typed.get(typed.size() - 1).info();
+                    } catch (LegendCompileException e) {
+                        throw e.element() != null ? e : ModelException.attributed(e, mappingFqn);
+                    }
+                    // its body a Boolean[1] (PropertyMappingBuilder's compileModelJoinBooleanLambda)
+                    if (last.type() != com.legend.compiler.element.type.Type.Primitive.BOOLEAN
+                            || !last.multiplicity().equals(com.legend.compiler.element.type.Multiplicity.Bounded.ONE)) {
+                        throw new ModelException(LegendCompileException.Phase.MAPPING, CompileKind.MODEL_JOIN_BOOLEAN,
+                                List.of(), mappingFqn);
+                    }
+                });
             }
         }
     }

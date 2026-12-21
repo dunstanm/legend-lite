@@ -324,6 +324,121 @@ class CompileCheckGateByEditionTest {
     }
 
     @Test
+    @DisplayName("each program of a rule is judged on its own: a property mapping lite cannot type yet hides no error "
+            + "of the next one, on every edition")
+    void aGapInOnePropertyHidesNoOtherPropertysError() {
+        // PR #407's fifth audit, its must-fix M1 (input P1): the M2M rule typed its properties in one loop and the
+        // first refusal the check set aside, name's call of a function lite does not carry, ended the whole mapping's
+        // check, so n's type error went unreported on every edition; legend-engine refuses it
+        // (TestMappingCompilationFromGrammar at the pin: "'String' is not in the class hierarchy of 'Integer'")
+        String model = """
+                ###Pure
+                Class t::A { name: String[1]; n: Integer[1]; }
+                Class t::S { name: String[1]; }
+                ###Mapping
+                Mapping t::M
+                (
+                  *t::A: Pure
+                  {
+                    ~src t::S
+                    name: $src.name->meta::pure::functions::string::substringAfter('a'),
+                    n: $src.name
+                  }
+                )
+                """;
+        for (Edition edition : EVERY) {
+            List<String> failures = MappingCheckedAsPureTest.compileRoute(model, edition);
+            assertEquals(1, failures.size(), edition + ": " + failures);
+            assertTrue(failures.get(0).contains("'n'") && failures.get(0).contains("Integer"),
+                    edition + ": " + failures);
+        }
+    }
+
+    /** A mapping's two tests, the first's query {@code first} (written here as a projection, replaced), the second's
+     *  reading a property t::A lacks. */
+    private static String twoMappingTests(String first) {
+        return """
+                ###Pure
+                Class t::A { name: String[1]; }
+                Class t::S { name: String[1]; }
+                ###Mapping
+                Mapping t::M
+                (
+                  *t::A: Pure
+                  {
+                    ~src t::S
+                    name: $src.name
+                  }
+                  MappingTests
+                  [
+                    test1
+                    (
+                      query: |t::A.all()->project([col(x|$x.name, 'first')]);
+                      data: [ <Object, JSON, t::S, '{"name":"a"}'> ];
+                      assert: '[]';
+                    ),
+                    test2
+                    (
+                      query: |t::A.all()->filter(x|$x.nope == 'a')->project([col(x|$x.name, 'n')]);
+                      data: [ <Object, JSON, t::S, '{"name":"a"}'> ];
+                      assert: '[]';
+                    )
+                  ]
+                )
+                """.replace("|t::A.all()->project([col(x|$x.name, 'first')])", first);
+    }
+
+    @Test
+    @DisplayName("each of a mapping's tests is judged on its own: one the check sets aside hides no error of the next")
+    void aMappingTestTheCheckSetsAsideHidesNoOther() {
+        // PR #407's fifth audit, M1 (inputs MT1, MT5): the first test's query, lite's gap (a function it does not
+        // carry) or a legacy TDS's column (raised at run on the upstream editions), ended the mapping's check, so the
+        // second test's $x.nope went unreported
+        String gap = twoMappingTests(
+                "|t::A.all()->project([col(x|$x.name->meta::pure::functions::string::substringAfter('a'), 'n')])");
+        for (Edition edition : EVERY) {
+            List<String> failures = MappingCheckedAsPureTest.compileRoute(gap, edition);
+            assertEquals(1, failures.size(), edition + ": " + failures);
+            assertTrue(failures.get(0).contains("nope"), edition + ": " + failures);
+        }
+        String atRun = twoMappingTests("|t::A.all()->project([col(x|$x.name, 'n')])->restrict(['zz'])");
+        for (Edition edition : List.of(Edition.ENGINE, Edition.PURE)) {
+            List<String> failures = MappingCheckedAsPureTest.compileRoute(atRun, edition);
+            assertEquals(1, failures.size(), edition + ": " + failures);
+            assertTrue(failures.get(0).contains("nope"), edition + ": " + failures);
+        }
+        // lite's edition counts the legacy column, the first test's, and refuses the mapping with it
+        List<String> lite = MappingCheckedAsPureTest.compileRoute(atRun, Edition.LITE);
+        assertEquals(1, lite.size(), lite.toString());
+        assertTrue(lite.get(0).contains("zz"), lite.toString());
+    }
+
+    @Test
+    @DisplayName("the first query that reaches a function whose body lite cannot type yet is refused in the gap's own "
+            + "words, never as a call left uninlined")
+    void aBodysOwnGapIsTheQuerysRefusal() {
+        // PR #407's fifth audit, S4: the inliner re-raises any gap of lite's met typing a callee's body, not the
+        // registry's alone; until the fourth round the call stood, and the store resolver refused it as "uninlined"
+        String model = """
+                ###Pure
+                function t::g(): Any[*] { #GQL{ query { a } }# }
+                """;
+        for (Edition edition : EVERY) {
+            assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, edition), edition.toString());
+        }
+        com.legend.compiler.element.ModelContext ctx = com.legend.Compiler.compileModel(
+                com.legend.testbackend.StorelessRuntime.with(model, com.legend.database.Databases.PLATFORM));
+        RuntimeException refused = org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+                () -> com.legend.Compiler.query(ctx, "|t::g()").plan(com.legend.testbackend.StorelessRuntime.RUNTIME));
+        java.util.List<String> chain = new java.util.ArrayList<>();
+        for (Throwable c = refused; c != null; c = c.getCause()) {
+            chain.add(c.getClass().getSimpleName() + ": " + c.getMessage());
+        }
+        assertTrue(chain.stream().anyMatch(m -> m.startsWith("NotImplementedException")
+                && m.contains("#GQL{...}# expression islands are not compilable")), chain.toString());
+    }
+
+    @Test
     @DisplayName("a service test's bytes are Byte[*], and the check compiles the service on every edition")
     void aServiceTestsBytesAreBytes() {
         // until the round's fix: the query typer refused the bytes as a gap, and the gap escaped the compile check

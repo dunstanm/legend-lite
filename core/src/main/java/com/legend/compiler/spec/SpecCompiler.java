@@ -455,11 +455,9 @@ public final class SpecCompiler {
     public java.util.Map<String, RuntimeException> checkEveryBody(
             java.util.Set<com.legend.model.FunctionId> bootIds, com.legend.compiler.NameUniverse boot) {
         java.util.Map<String, RuntimeException> walls = new java.util.LinkedHashMap<>();
-        com.legend.compiler.spec.edition.EditionRules.MappingChecks mappings =
-                com.legend.compiler.spec.edition.EditionRules.mappingChecks(typer.edition());
+        com.legend.compiler.spec.edition.EditionRules.MappingChecks mappings = mappingChecks();
         boolean structure = mappings != com.legend.compiler.spec.edition.EditionRules.MappingChecks.NAMES;
-        boolean everyFunction =
-                mappings == com.legend.compiler.spec.edition.EditionRules.MappingChecks.STRUCTURE_AND_TYPES;
+        boolean everyFunction = everyFunction();
         java.util.Set<String> expanded = null;
         while (everyFunction && expanded == null) {
             try {
@@ -529,13 +527,14 @@ public final class SpecCompiler {
         ctx.index().ifPresent(index -> index.legacyMappings().forEach(md -> {
             if (!boot.contains(md.qualifiedName())) {
                 com.legend.model.MappingExpansion record = recordsByMapping.get(md.qualifiedName());
-                refusalOf(md.qualifiedName(), mappingFailures, everyFunction, () -> {
-                    RelationFunctionChecks.check(md, record, index, this);
-                    if (record != null) {
-                        AggregateViewChecks.check(record, this);
-                    }
-                    MappingTestChecks.check(md, this);
-                });
+                // each rule on its own: a refusal of one is never the others' (PR #407's fifth audit, M1)
+                refusalOf(md.qualifiedName(), mappingFailures, everyFunction,
+                        () -> RelationFunctionChecks.check(md, record, index, this));
+                if (record != null) {
+                    refusalOf(md.qualifiedName(), mappingFailures, everyFunction,
+                            () -> AggregateViewChecks.check(record, this));
+                }
+                refusalOf(md.qualifiedName(), mappingFailures, everyFunction, () -> MappingTestChecks.check(md, this));
             }
         }));
         // a function's tests' parameter values (legend-engine's; legend-pure has no function test, so every edition):
@@ -691,9 +690,43 @@ public final class SpecCompiler {
                 && fd.synthesizedFrom().hat() == com.legend.model.SynthHat.CONSTRAINT_MSG;
     }
 
+    /** Whether this compiler's edition types every body in full (lite's): its compile check expands every mapping and
+     *  types every function, and counts a kind upstream raises when the expression runs ({@link #counts}). */
+    private boolean everyFunction() {
+        return mappingChecks() == com.legend.compiler.spec.edition.EditionRules.MappingChecks.STRUCTURE_AND_TYPES;
+    }
+
+    /** The edition's mapping checks, of its rules: this compiler's one read of them. */
+    private com.legend.compiler.spec.edition.EditionRules.MappingChecks mappingChecks() {
+        return com.legend.compiler.spec.edition.EditionRules.mappingChecks(typer.edition());
+    }
+
+    /**
+     * ONE PROGRAM OF A RULE OF THE COMPILE CHECK, JUDGED ALONE: {@code check} types one of the programs a rule holds (a
+     * property's expression, a test's query or parameter value, a post validation's parameter, a data element's
+     * instances, a specification, a join's condition) and holds the rule over it. A refusal that is a compile error in
+     * this edition ({@link #counts}) is thrown, the element's failure; one that is not (lite's gap; a kind legend-engine
+     * raises when the expression runs, where the edition leaves it to the query) is set aside: the program's other
+     * checks wait for the first query that reaches it, and the rule goes on to its next program. Every rule types its
+     * programs through this, as the check types each function body on its own. Until 2026-12-21 a rule typed its
+     * programs in one loop, and the first refusal the check set aside ended the whole element's check: an M2M
+     * mapping's property that called a function lite does not carry hid the next property's type error, on every
+     * edition (PR #407's fifth audit, its must-fix M1).
+     */
+    void program(Runnable check) {
+        try {
+            check.run();
+        } catch (com.legend.error.LegendCompileException | com.legend.error.NotImplementedException e) {
+            if (counts(e, everyFunction())) {
+                throw e;
+            }
+        }
+    }
+
     /** Run {@code check}, a rule of the compile check, and keep its refusal under {@code key}, the element it is of
      *  (the first one kept), where it {@link #counts}: the one place a rule's refusal becomes the element's failure.
-     *  {@code everyFunction}: the edition types every body in full (lite's). */
+     *  {@code everyFunction}: the edition types every body in full (lite's). Each of the rule's programs is judged
+     *  alone ({@link #program}). */
     private static void refusalOf(String key, java.util.Map<String, RuntimeException> into, boolean everyFunction,
             Runnable check) {
         try {

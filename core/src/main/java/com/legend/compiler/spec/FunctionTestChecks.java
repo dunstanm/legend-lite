@@ -32,21 +32,25 @@ final class FunctionTestChecks {
         if (typed == null) {
             return;
         }
-        try {
-            for (Protocol.PTestSuite suite : fd.testSuites()) {
-                for (Protocol.PFunctionTest test : suite.tests()) {
-                    for (Protocol.PTestParam value : test.parameters()) {
-                        ExprType type = specs.typeTestValue(value.value());
-                        for (TypedParameter parameter : typed.parameters()) {
-                            if (parameter.name().equals(value.name())) {
-                                ServiceChecks.requireConforms(parameter, type, specs);
+        TypedFunction function = typed;
+        for (Protocol.PTestSuite suite : fd.testSuites()) {
+            for (Protocol.PFunctionTest test : suite.tests()) {
+                for (Protocol.PTestParam value : test.parameters()) {
+                    // each value a program of its own (SpecCompiler.program)
+                    specs.program(() -> {
+                        try {
+                            ExprType type = specs.typeTestValue(value.value());
+                            for (TypedParameter parameter : function.parameters()) {
+                                if (parameter.name().equals(value.name())) {
+                                    ServiceChecks.requireConforms(parameter, type, specs);
+                                }
                             }
+                        } catch (LegendCompileException e) {
+                            throw e.element() != null ? e : ModelException.attributed(e, fd.qualifiedName());
                         }
-                    }
+                    });
                 }
             }
-        } catch (LegendCompileException e) {
-            throw e.element() != null ? e : ModelException.attributed(e, fd.qualifiedName());
         }
     }
 }

@@ -30,35 +30,42 @@ final class RelationFunctionChecks {
             ModelBuilder model, SpecCompiler specs) {
         for (ClassMapping cm : md.classMappings()) {
             if (cm instanceof ClassMapping.RelationFunction rf && !rf.primaryKey().isEmpty()) {
-                primaryKey(rf, md, model, specs);
+                // each set's key, and each property below, a program of its own (SpecCompiler.program)
+                specs.program(() -> primaryKey(rf, md, model, specs));
             }
         }
         if (record == null) {
             return;
         }
         for (com.legend.model.MappingExpansion.RelationTyping typing : record.relationTypings()) {
-            com.legend.compiler.element.type.Multiplicity body;
-            try {
-                List<com.legend.compiler.spec.typed.TypedSpec> typed = specs.typeQueryBody(typing.program());
-                com.legend.compiler.spec.typed.TypedLambda lambda = rowLambda(typed.get(typed.size() - 1));
-                if (lambda == null || lambda.body().isEmpty()) {
-                    continue;
-                }
-                body = lambda.body().get(lambda.body().size() - 1).info().multiplicity();
-            } catch (LegendCompileException e) {
-                // the expression's own refusal: the mapping's function is refused where it is typed, but for a line
-                // no other program reads (one read through a Binding): its refusal is this one
-                if (typing.ownRead()) {
-                    throw e;
-                }
-                continue;
+            specs.program(() -> property(md, typing, specs));
+        }
+    }
+
+    /** The rule over one of {@code md}'s relation-function set's properties ({@code typing}). */
+    private static void property(LegacyMappingDefinition md, com.legend.model.MappingExpansion.RelationTyping typing,
+            SpecCompiler specs) {
+        com.legend.compiler.element.type.Multiplicity body;
+        try {
+            List<com.legend.compiler.spec.typed.TypedSpec> typed = specs.typeQueryBody(typing.program());
+            com.legend.compiler.spec.typed.TypedLambda lambda = rowLambda(typed.get(typed.size() - 1));
+            if (lambda == null || lambda.body().isEmpty()) {
+                return;
             }
-            if (body instanceof com.legend.compiler.element.type.Multiplicity.Bounded b
-                    && !subsumes(typing.declared(), b)) {
-                throw new ModelException(LegendCompileException.Phase.MAPPING,
-                        CompileKind.RELATION_PROPERTY_MULTIPLICITY,
-                        List.of(typing.property(), text(typing.declared()), b.text()), md.qualifiedName());
+            body = lambda.body().get(lambda.body().size() - 1).info().multiplicity();
+        } catch (LegendCompileException e) {
+            // the expression's own refusal: the mapping's function is refused where it is typed, but for a line
+            // no other program reads (one read through a Binding): its refusal is this one
+            if (typing.ownRead()) {
+                throw e;
             }
+            return;
+        }
+        if (body instanceof com.legend.compiler.element.type.Multiplicity.Bounded b
+                && !subsumes(typing.declared(), b)) {
+            throw new ModelException(LegendCompileException.Phase.MAPPING,
+                    CompileKind.RELATION_PROPERTY_MULTIPLICITY,
+                    List.of(typing.property(), text(typing.declared()), b.text()), md.qualifiedName());
         }
     }
 

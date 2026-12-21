@@ -72,7 +72,9 @@ final class ProjectChecker {
                     : fc).toList();
         }
         ExprType out = clampTdsCells(a.out());
-        return new TypedProject(a.args().get(0), cols, legacy ? LegacyTdsColumns.legacyTds(out) : out);
+        // over a Relation, lite's own spelling of a legacy project, a Relation (LegacyTdsColumns.aRelation)
+        return new TypedProject(a.args().get(0), cols,
+                legacy && !LegacyTdsColumns.aRelation(a.args().get(0)) ? LegacyTdsColumns.legacyTds(out) : out);
     }
 
     /**

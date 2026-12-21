@@ -16,15 +16,22 @@ final class MappingTestChecks {
     private MappingTestChecks() {
     }
 
-    /** {@code md}'s refusal, or null. */
+    /** Refuse {@code md} where one of its tests' queries does not type, each query judged on its own
+     *  ({@link SpecCompiler#program}: one the check sets aside hides no other). */
     static void check(LegacyMappingDefinition md, SpecCompiler specs) {
+        for (Protocol.PLegacyMappingTest legacy : md.tests().legacy()) {
+            specs.program(() -> query(md, legacy.query(), specs));
+        }
+        for (Protocol.PMappingTestSuite suite : md.tests().suites()) {
+            specs.program(() -> query(md, suite.func(), specs));
+        }
+    }
+
+    /** One test's query, typed: its refusal {@code md}'s. */
+    private static void query(LegacyMappingDefinition md, com.legend.protocol.spec.ValueSpecification query,
+            SpecCompiler specs) {
         try {
-            for (Protocol.PLegacyMappingTest legacy : md.tests().legacy()) {
-                specs.typeQueryBody(legacy.query());
-            }
-            for (Protocol.PMappingTestSuite suite : md.tests().suites()) {
-                specs.typeQueryBody(suite.func());
-            }
+            specs.typeQueryBody(query);
         } catch (LegendCompileException e) {
             throw e.element() != null ? e : ModelException.attributed(e, md.qualifiedName());
         }

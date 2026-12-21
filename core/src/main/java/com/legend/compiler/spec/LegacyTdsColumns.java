@@ -62,12 +62,34 @@ final class LegacyTdsColumns {
      *  and a source lacks, refused as a legacy TDS's ({@link CompileKind#LEGACY_TDS_COLUMN}). */
     static TypedSpec typed(Typer t, AppliedFunction legacy, int sources, Supplier<TypedSpec> typing) {
         Sources watched = Sources.watched();
+        TypedSpec result;
         try {
-            // the relation a legacy TDS call returns is a legacy TDS, as its upstream declaration says
-            return legacyTds(t.typingOnce(legacy.parameters().subList(0, sources), watched, typing));
+            result = t.typingOnce(legacy.parameters().subList(0, sources), watched, typing);
         } catch (TypeInferenceException e) {
             throw asLegacy(legacy, watched, e);
         }
+        // the relation a legacy TDS call returns is a legacy TDS, as its upstream declaration says (over a legacy TDS,
+        // or over objects it projects); over a Relation, lite's own spelling of the call (legend-engine has none over
+        // one), a Relation, so a call after it names a column the Relation lacks as the model's error (PR #407's
+        // fifth audit, S1: the mark set over a Relation made the next legacy call's missing column a legacy TDS's)
+        return overARelation(watched) ? result : legacyTds(result);
+    }
+
+    /** Whether one of {@code sources}, typed, is a relation that is no legacy TDS. */
+    private static boolean overARelation(Sources sources) {
+        for (TypedSpec source : sources.typed().values()) {
+            if (aRelation(source)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether {@code source} is a relation that is no legacy TDS: a legacy call over it is lite's own spelling of the
+     *  call (legend-engine has none over a Relation), whose relation is a Relation, never a legacy TDS (a legacy
+     *  project's or extend's too: ProjectChecker, ExtendChecker). */
+    static boolean aRelation(TypedSpec source) {
+        return Type.schemaView(source.info().type()) instanceof Type.RelationType row && !row.legacyTds();
     }
 
     /** {@code typing}'s answer as it is, over {@code sources} typed already, for a legacy row getter ({@code

@@ -17,14 +17,17 @@ final class AggregateViewChecks {
     private AggregateViewChecks() {
     }
 
-    /** Refuse the mapping's first specification the typer refuses, its refusal the mapping's. */
+    /** Refuse the mapping's first specification the typer refuses, its refusal the mapping's, each judged on its own
+     *  ({@link SpecCompiler#program}: one the check sets aside hides no other). */
     static void check(MappingExpansion record, SpecCompiler specs) {
         for (LambdaFunction program : record.aggregateTypings()) {
-            try {
-                specs.typeQueryBody(program);
-            } catch (LegendCompileException e) {
-                throw ModelException.attributed(e, record.mappingFqn());
-            }
+            specs.program(() -> {
+                try {
+                    specs.typeQueryBody(program);
+                } catch (LegendCompileException e) {
+                    throw ModelException.attributed(e, record.mappingFqn());
+                }
+            });
         }
     }
 }

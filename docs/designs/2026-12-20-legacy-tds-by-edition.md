@@ -42,7 +42,9 @@ and the corrected TDS design?" (the design below, as described that day; the pri
 that followed the left operand as written, which an operand reached through a collection, a lambda or a `let` ended,
 and a TDS concatenate's own result lost; a TDS is now told by its type. In point 1, a legacy call types its sources
 first, each once, and only a name the call writes as a string that a source lacks is its own kind (an error of a
-source is the source's).
+source is the source's). A legacy call over a Relation, which legend-engine has none of (lite's own spelling), makes a
+Relation, so a column it names that the Relation lacks is the model's error on every edition, as before this design
+(PR #407's fifth audit).
 
 ## What moves
 
