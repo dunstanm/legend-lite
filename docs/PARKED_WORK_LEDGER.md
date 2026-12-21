@@ -621,6 +621,14 @@ one entry: the refusal's position is whichever element was recorded under the ke
 and parser-equivalence's section planner (`Sectionize.plan`) declines such a snippet as not sectionizable (2026-10-11,
 found by the conformance ratchet on the refusal's own test).
 
+**Data spaces and data products too** (added 2026-12-21, PR #413's second review; the data product on the user's word
+the same day, "put 4 on follow up list as part of this work"). Data spaces, data products and deployments also slot by
+plain `intern` (`ModelBuilder`'s ingestion). A data space defined twice is not refused: legend-engine 4.145.0 answers
+`Duplicated element 'probe::Ds'` (the engine runner, PR #413's second review), where lite reads the first copy, so an
+`include dataspace` of it is refused for that copy's reason (no default execution context) or includes that copy's
+mapping. A data product under a class's name (`Class a::Thing` beside `DataProduct a::Thing`) compiles with no word
+(a probe, 2026-12-20; not run on the engine, which refuses every duplicated element).
+
 **The fix.** Each of those kinds registers through `internElement` (a clean-sheet mapping's name takes its slot at
 parse, the surface itself staying out of the index), and every element's package prefixes take theirs as packages,
 so a path that is also a package is refused as the engine refuses it; the side maps key by kind and path, as the module
