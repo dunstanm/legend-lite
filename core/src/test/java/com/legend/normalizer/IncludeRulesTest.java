@@ -161,4 +161,31 @@ class IncludeRulesTest {
         Map<String, String> walls = Compiler.buildModule(both.model()).walls();
         assertEquals("Duplicated element 'w::M'", walls.get("w::M"), walls.toString());
     }
+
+    @Test
+    @DisplayName("an include of a data space is refused after a name defined twice (the engine's order); a module walls"
+            + " the mapping that includes it")
+    void anIncludedDataSpaceIsRefusedAfterADuplicateAndWalledInAModule() {
+        String noDefault = CLASSES + """
+                ###Mapping
+                Mapping w::A ( *w::Person[a] : Relational { ~mainTable [w::DB] PERSON_A name: PERSON_A.NAME } )
+                Mapping w::M ( include dataspace w::Ds )
+                ###Runtime
+                Runtime w::R { mappings: [w::A]; }
+                ###DataSpace
+                DataSpace w::Ds { executionContexts: [ { name: 'c'; mapping: w::A; defaultRuntime: w::R; } ]; }
+                """;
+        // legend-engine's duplicate check runs first (PureModel), before a mapping's includes are read
+        ModelException twice = assertThrows(ModelException.class,
+                () -> Compiler.compileModel(noDefault + "###Pure\nClass w::Person { name: String[1]; }\n"));
+        assertTrue(twice.getMessage().contains("Duplicated element 'w::Person'"), twice.getMessage());
+        // alone, the include is refused in legend-engine's words; a module walls the mapping that includes it and
+        // compiles the rest
+        ModelException alone = assertThrows(ModelException.class, () -> Compiler.compileModel(noDefault));
+        assertTrue(alone.getMessage().contains("Dataspace w::Ds has no default execution context"), alone.getMessage());
+        Map<String, String> walls = Compiler.buildModule(Compiler.parseSources(List.of(
+                new Compiler.ModelSource("m.pure", noDefault))).model()).walls();
+        assertEquals(java.util.Set.of("w::M"), walls.keySet(), walls.toString());
+        assertTrue(walls.get("w::M").contains("Dataspace w::Ds has no default execution context"), walls.toString());
+    }
 }

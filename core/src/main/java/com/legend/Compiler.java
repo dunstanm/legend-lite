@@ -110,7 +110,8 @@ public final class Compiler {
      * in the library's own text, where the one text counts the model's lines before it. An element of {@code model} that the library defines too is refused, as the one text refuses it:
      * "Duplicated element", or a signature repeated (the integrity check over a held layer, ModelIntegrity.check), or
      * a platform function both declare. What the layer cannot answer as the one text would is refused by name: an
-     * association of a library class (the one text adds its properties to that class).
+     * association of a library class (the one text adds its properties to that class), and a mapping's include of a
+     * library's mapping, by name or through a data space (the layer holds the library's mappings expanded).
      */
     public static ModelContext compileModel(String model, String library) {
         Objects.requireNonNull(model, "model");
@@ -181,6 +182,44 @@ public final class Compiler {
                                 ad.qualifiedName());
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * A mapping of a model over a library that includes one of the library's mappings -- by name, or through a data
+     * space -- is refused by name: the layer holds the library's mappings expanded, never as the surfaces a mapping's
+     * include reads, so it cannot answer the include as the one text does (PR #413's first review, 2026-12-20). The fix:
+     * the including mapping in the library, or the one text.
+     */
+    private static void refuseIncludesOfTheLibrary(ParsedModel model, List<com.legend.model.PackageableElement> below,
+            java.util.@com.legend.base.Nullable Map<String, String> walls) {
+        java.util.Set<String> libraryMappings = new java.util.HashSet<>();
+        for (com.legend.model.PackageableElement el : below) {
+            if (el instanceof com.legend.model.MappingDefinition || el instanceof com.legend.model.LegacyMappingDefinition
+                    || el instanceof com.legend.model.CleanSheetMappingDefinition) {
+                libraryMappings.add(el.qualifiedName());
+            }
+        }
+        for (com.legend.model.PackageableElement el : model.elements()) {
+            List<com.legend.model.MappingInclude> includes = switch (el) {
+                case com.legend.model.LegacyMappingDefinition md -> md.includes();
+                case com.legend.model.CleanSheetMappingDefinition md -> md.includes();
+                default -> List.of();
+            };
+            for (com.legend.model.MappingInclude inc : includes) {
+                if (!libraryMappings.contains(inc.mappingPath())) {
+                    continue;
+                }
+                String reason = "mapping '" + el.qualifiedName() + "' includes the library's mapping '"
+                        + inc.mappingPath() + "': a model compiled over a library includes none of the library's"
+                        + " mappings, by name or through a data space -- include it in a mapping of the library, or"
+                        + " compile the one text";
+                if (walls == null) {
+                    throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                            reason, el.qualifiedName());
+                }
+                walls.putIfAbsent(el.qualifiedName(), reason);
             }
         }
     }
@@ -451,13 +490,17 @@ public final class Compiler {
             List<com.legend.model.PackageableElement> below) {
         // a mapping's include of a data space becomes an include of the mapping the data space names, before anything
         // reads a mapping's includes from the index
-        ParsedModel included = com.legend.compiler.DataSpaceIncludes.resolve(resolved, below, walls);
-        ParsedModel adopted = KnowledgeLayer.adoptAssociationQualifiedProperties(included, walls);
+        com.legend.compiler.DataSpaceIncludes.Resolved included =
+                com.legend.compiler.DataSpaceIncludes.resolve(resolved, below);
+        ParsedModel adopted = KnowledgeLayer.adoptAssociationQualifiedProperties(included.model(), walls);
         ModelBuilder index = ModelBuilder.from(adopted);
         // a name defined twice is refused before Phase E reads the index (the
         // engine's order; D6b's "element-identity first", 2026-10-11)
         PureModelContext.refuseDuplicates(index, walls);
+        // then an include of a data space refused, as legend-engine refuses it after its duplicate check
+        included.raise(walls);
         if (!below.isEmpty()) {
+            refuseIncludesOfTheLibrary(adopted, below, walls);
             index.add(below);
         }
         return new Layer(ModelNormalizer.normalize(adopted, index, walls), index);

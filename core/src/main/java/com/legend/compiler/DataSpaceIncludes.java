@@ -38,15 +38,41 @@ public final class DataSpaceIncludes {
     }
 
     /**
-     * {@code parsed} with every include of a data space replaced by an include of the mapping it names; {@code parsed}
-     * itself when no mapping includes one. {@code below}: the elements of a library the model is compiled over, whose
-     * data spaces a mapping of the model may include. A refused include: thrown where {@code wallSink} is null, else
-     * its mapping walled (POISON-NOT-DROP: the mapping stays, without the include, and any use of it names the reason).
+     * A model's mappings with every include of a data space read as an include of the mapping the data space names,
+     * and the includes refused, each attributed to its mapping, in the model's order. A refused include stays in its
+     * mapping as written, an include of a path that names no mapping, as {@code NameResolver} keeps an include it
+     * cannot resolve (POISON-NOT-DROP): the include readers after the index (the closures) find no mapping there.
      */
-    public static ParsedModel resolve(ParsedModel parsed, List<PackageableElement> below,
-            @com.legend.base.Nullable Map<String, String> wallSink) {
+    public record Resolved(ParsedModel model, List<ModelException> refused) {
+
+        public Resolved {
+            refused = List.copyOf(refused);
+        }
+
+        /**
+         * The refusals raised: the first thrown where {@code wallSink} is null, else each one's mapping walled with
+         * its first reason. Raised after the check for a name defined twice, as legend-engine checks them (its
+         * duplicate check first, {@code PureModel}; lite's gate log of 2026-10-11 keeps that order).
+         */
+        public void raise(@com.legend.base.Nullable Map<String, String> wallSink) {
+            for (ModelException e : refused) {
+                if (wallSink == null) {
+                    throw e;
+                }
+                wallSink.putIfAbsent(java.util.Objects.requireNonNull(e.element(), "attributed"),
+                        String.valueOf(e.getMessage()).split("\n")[0]);
+            }
+        }
+    }
+
+    /**
+     * {@code parsed} with every include of a data space replaced by an include of the mapping it names ({@code parsed}
+     * itself when no mapping includes one), and the includes refused. {@code below}: the elements of a library the
+     * model is compiled over, whose data spaces a mapping of the model may include.
+     */
+    public static Resolved resolve(ParsedModel parsed, List<PackageableElement> below) {
         if (parsed.elements().stream().noneMatch(el -> namesDataSpace(includesOf(el)))) {
-            return parsed;
+            return new Resolved(parsed, List.of());
         }
         Map<String, PackageableElement> byPath = new HashMap<>();
         for (PackageableElement el : parsed.elements()) {
@@ -56,6 +82,7 @@ public final class DataSpaceIncludes {
             byPath.putIfAbsent(el.qualifiedName(), el);
         }
         List<PackageableElement> out = new ArrayList<>(parsed.elements().size());
+        List<ModelException> refused = new ArrayList<>();
         for (PackageableElement el : parsed.elements()) {
             List<MappingInclude> includes = includesOf(el);
             if (!namesDataSpace(includes)) {
@@ -71,11 +98,8 @@ public final class DataSpaceIncludes {
                 try {
                     resolved.add(new MappingInclude(mappingOf(inc.mappingPath(), byPath), List.of()));
                 } catch (ModelException e) {
-                    if (wallSink == null) {
-                        throw e.element() != null ? e : ModelException.attributed(e, el.qualifiedName());
-                    }
-                    wallSink.putIfAbsent(e.element() != null ? e.element() : el.qualifiedName(),
-                            String.valueOf(e.getMessage()).split("\n")[0]);
+                    refused.add(e.element() != null ? e : ModelException.attributed(e, el.qualifiedName()));
+                    resolved.add(new MappingInclude(inc.mappingPath(), List.of()));
                 }
             }
             out.add(switch (el) {
@@ -86,8 +110,9 @@ public final class DataSpaceIncludes {
                 default -> throw new IllegalStateException("only a mapping includes: " + el.qualifiedName());
             });
         }
-        return new ParsedModel(out, parsed.imports(), parsed.source(), parsed.elementOffsets(),
-                parsed.elementImports(), parsed.elementSources(), parsed.unclaimedSections(), parsed.elementSpans());
+        return new Resolved(new ParsedModel(out, parsed.imports(), parsed.source(), parsed.elementOffsets(),
+                parsed.elementImports(), parsed.elementSources(), parsed.unclaimedSections(), parsed.elementSpans()),
+                refused);
     }
 
     /**

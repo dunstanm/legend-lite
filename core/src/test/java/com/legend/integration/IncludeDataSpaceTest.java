@@ -3,7 +3,6 @@
 package com.legend.integration;
 
 import com.legend.exec.Sessions;
-import com.legend.testbackend.Fixture;
 import com.legend.testing.LaneFloor;
 import com.legend.testing.Lean;
 import org.junit.jupiter.api.AfterEach;
@@ -83,7 +82,13 @@ class IncludeDataSpaceTest {
             }
 
             ###Connection
-            RelationalDatabaseConnection probe::Conn { type: DuckDB; specification: DuckDB { }; auth: Test; }
+            RelationalDatabaseConnection probe::Conn
+            {
+              store: probe::DB;
+              type: DuckDB;
+              specification: LocalH2 { testDataSetupCSV: 'default\\nPERSON\\nNAME,FIRM_ID\\nAnn,1\\nBob,2\\n-\\ndefault\\nFIRM\\nID,LEGAL_NAME\\n1,Acme\\n2,Beta\\n'; };
+              auth: DefaultH2;
+            }
 
             ###Runtime
             Runtime probe::PersonRT { mappings: [ probe::PersonMapping ]; connections: [ probe::DB: [ c: probe::Conn ] ]; }
@@ -92,15 +97,11 @@ class IncludeDataSpaceTest {
 
     private Sessions.Session conn;
 
+    /** The rows are the connection's declared test data, which the plan loads when it acquires the session
+     *  ({@link Lean#established}): the test writes nothing itself. */
     @BeforeEach
     void setUp() {
         conn = LaneFloor.backend().openSession();
-        try (Fixture s = Fixture.on(conn)) {
-            s.execute("CREATE TABLE PERSON (NAME VARCHAR(100), FIRM_ID INT)");
-            s.execute("INSERT INTO PERSON VALUES ('Ann', 1), ('Bob', 2)");
-            s.execute("CREATE TABLE FIRM (ID INT, LEGAL_NAME VARCHAR(100))");
-            s.execute("INSERT INTO FIRM VALUES (1, 'Acme'), (2, 'Beta')");
-        }
     }
 
     @AfterEach
@@ -121,7 +122,12 @@ class IncludeDataSpaceTest {
 
     /** Each row's cells joined by a comma, in the rows' order. */
     private List<String> rows(String model, String query) {
-        return rows(Lean.run(model, query, "probe::RT", conn));
+        return rows(Lean.established(onTheLane(model), query, "probe::RT", conn));
+    }
+
+    /** {@code model} with its connection on the lane's database. */
+    private static String onTheLane(String model) {
+        return model.replace("type: DuckDB;", "type: " + LaneFloor.backend().type() + ";");
     }
 
     private static List<String> rows(Lean.Result result) {
@@ -190,35 +196,100 @@ class IncludeDataSpaceTest {
                 """;
         assertEquals(List.of("Ann", "Bob"), rows(model(product.formatted("model"), "probe::ViaProduct"),
                 "probe::Person.all()->project([p|$p.name], ['name'])->sort('name')"));
-        RuntimeException e = assertThrows(RuntimeException.class,
-                () -> com.legend.Compiler.compileModel(model(product.formatted("nope"), "probe::ViaProduct")));
-        assertTrue(e.getMessage().contains("has no model access group 'nope'"), e.getMessage());
+        // a provider naming a group the product lacks, two groups, or an element no data product is: each refused,
+        // attributed to the mapping that includes the data space
+        refused(model(product.formatted("nope"), "probe::ViaProduct"),
+                "the data product probe::People has no model access group 'nope'");
+        refused(model(product.formatted("model, model"), "probe::ViaProduct"),
+                "the mapping provider probe::People names 2 groups: lite reads one model access group's mapping");
+        refused(model(product.formatted("model").replace("mappingProvider: probe::People.",
+                "mappingProvider: probe::Person."), "probe::ViaProduct"), "Can't find data product 'probe::Person'");
+    }
+
+    /** {@code model} refused by a strict compile, naming the mapping that includes the data space. */
+    private static void refused(String model, String expected) {
+        com.legend.error.ModelException e = assertThrows(com.legend.error.ModelException.class,
+                () -> com.legend.Compiler.compileModel(model));
+        assertTrue(e.getMessage().contains(expected), e.getMessage());
+        assertEquals("probe::ViaProduct", e.element(), e.getMessage());
     }
 
     @Test
-    void aLibrarysDataSpaceIsIncludedAsTheMappingItNamesWouldBe() {
-        // a library's elements are a layer of their own (Compiler.compileModel(model, library)): its data space is
-        // found there, and the include answers as an include of the mapping it names, written directly, answers
-        assertEquals(overLibrary("include probe::PersonMapping"), overLibrary("include dataspace probe::PersonSpace"));
+    void aModelOverALibraryIncludesNoneOfTheLibrarysMappings() {
+        // a library is a layer of its own (Compiler.compileModel(model, library)) that holds its mappings expanded,
+        // never as the surfaces an include reads: an include of one, by name or through a data space, is refused by
+        // name, as the library's contract refuses what the layer cannot answer as the one text would. The one text
+        // answers both.
+        for (String include : List.of("include probe::PersonMapping", "include dataspace probe::PersonSpace")) {
+            String own = model("""
+                    ###Mapping
+                    Mapping probe::ViaLibrary
+                    (
+                      %s
+                    )
+                    """.formatted(include), "probe::ViaLibrary").substring(MODEL.length());
+            RuntimeException e = assertThrows(RuntimeException.class,
+                    () -> com.legend.Compiler.compileModel(onTheLane(own), onTheLane(MODEL)));
+            assertTrue(e.getMessage().contains("mapping 'probe::ViaLibrary' includes the library's mapping"
+                    + " 'probe::PersonMapping'"), e.getMessage());
+            assertEquals(List.of("Ann", "Bob"),
+                    rows(MODEL + own, "probe::Person.all()->project([p|$p.name], ['name'])->sort('name')"));
+        }
     }
 
-    /** A mapping of the one include {@code include}, compiled over {@code MODEL} as a library: its query's rows, or the
-     *  refusal's message. */
-    private String overLibrary(String include) {
-        String own = model("""
+    @Test
+    void aCleanSheetMappingReadsAnIncludedDataSpaceAsALegacyOneDoes() {
+        // a mapping of function bindings (lite's clean sheet, built here as its record: its text is lite's own grammar)
+        // includes the mapping the data space names, in its place
+        com.legend.model.ParsedModel parsed = parsed(MODEL);
+        List<com.legend.model.PackageableElement> elements = new java.util.ArrayList<>(parsed.elements());
+        elements.add(new com.legend.model.CleanSheetMappingDefinition("probe::CleanSheet",
+                List.of(com.legend.model.MappingInclude.ofDataSpace("probe::FirmSpace")), List.of(), List.of(),
+                List.of()));
+        com.legend.compiler.DataSpaceIncludes.Resolved resolved = com.legend.compiler.DataSpaceIncludes.resolve(
+                new com.legend.model.ParsedModel(elements, parsed.imports()), List.of());
+        assertEquals(List.of(), resolved.refused());
+        assertEquals(List.of(new com.legend.model.MappingInclude("probe::FirmMapping", List.of())),
+                resolved.model().elements().stream()
+                        .filter(el -> el.qualifiedName().equals("probe::CleanSheet"))
+                        .map(el -> ((com.legend.model.CleanSheetMappingDefinition) el).includes())
+                        .findFirst().orElseThrow());
+    }
+
+    @Test
+    void aDefaultContextWithNoMappingIsRefused() {
+        // the text's grammar refuses a context naming neither a mapping nor a provider; a model's records can hold
+        // one (the JSON reader reads it), and an include of its data space is refused in lite's words
+        com.legend.model.ParsedModel parsed = parsed(model("""
                 ###Mapping
-                Mapping probe::ViaLibrary
+                Mapping probe::ViaSpace
                 (
-                  %s
+                  include dataspace probe::PersonSpace
                 )
-                """.formatted(include), "probe::ViaLibrary").substring(MODEL.length());
-        try {
-            com.legend.compiler.element.ModelContext context = com.legend.Compiler.compileModel(own, MODEL);
-            return rows(Lean.run(com.legend.Compiler.query(context,
-                    "probe::Person.all()->project([p|$p.name], ['name'])->sort('name')"), "probe::RT", conn)).toString();
-        } catch (RuntimeException e) {
-            return e.getMessage();
-        }
+                """, "probe::ViaSpace"));
+        List<com.legend.model.PackageableElement> withoutMapping = parsed.elements().stream()
+                .map(el -> el instanceof com.legend.model.DataSpaceDefinition ds
+                        && ds.qualifiedName().equals("probe::PersonSpace") ? withoutMappings(ds) : el)
+                .toList();
+        List<com.legend.error.ModelException> refused = com.legend.compiler.DataSpaceIncludes.resolve(
+                new com.legend.model.ParsedModel(withoutMapping, parsed.imports()), List.of()).refused();
+        assertEquals(1, refused.size(), refused.toString());
+        assertEquals("probe::ViaSpace", refused.get(0).element());
+        assertTrue(refused.get(0).getMessage().contains("The execution context 'default' of data space"
+                + " probe::PersonSpace names no mapping"), refused.get(0).getMessage());
+    }
+
+    /** {@code text} parsed as a module's one source is. */
+    private static com.legend.model.ParsedModel parsed(String text) {
+        return com.legend.Compiler.parseSources(List.of(new com.legend.Compiler.ModelSource("m.pure", text))).model();
+    }
+
+    private static com.legend.model.DataSpaceDefinition withoutMappings(com.legend.model.DataSpaceDefinition ds) {
+        return new com.legend.model.DataSpaceDefinition(ds.qualifiedName(), ds.executionContexts().stream()
+                .map(c -> new com.legend.model.DataSpaceDefinition.ExecutionContext(c.name(), c.title(),
+                        c.description(), null, null, c.defaultRuntime(), c.testDataSource()))
+                .toList(), ds.defaultExecutionContext(), ds.title(), ds.description(), ds.executables(),
+                ds.diagrams(), ds.supportInfoSource(), ds.elements(), ds.stereotypes());
     }
 
     @Test
