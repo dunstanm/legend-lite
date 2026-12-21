@@ -186,9 +186,14 @@ class PricingSpikeLrTest {
 
     /** The legs, their schedules and coupon periods. */
     static String libLegs() {
+        return libLegs("#>{e::DB.legs}#");
+    }
+
+    /** The legs of a relation of the legs table's columns. */
+    static String libLegs(String legs) {
         return String.join("",
                 // legs: calendar and curve numbers, the adjusted start and end, end-of-month flags
-                "let lg = #>{e::DB.legs}#\n",
+                "let lg = " + legs + "\n",
                 "  ->join(#>{e::DB.cals}#->project(~[lc1:x|$x.cal, ci:x|$x.ci]), JoinKind.INNER, {a,b|$a.cal == $b.lc1})\n",
                 "  ->join(#>{e::DB.cals}#->project(~[lc2:x|$x.cal, pci:x|$x.ci]), JoinKind.INNER, {a,b|$a.paycal == $b.lc2})\n",
                 DCID,
@@ -231,12 +236,16 @@ class PricingSpikeLrTest {
                 "  ->extend(~yf:x|" + yf("dc", "s", "e") + ");\n");
     }
 
+    /** Each curve's first knot, whose zero rate runs back to the valuation date: the 1W knot in the given curves; the
+     *  curve spike (calibrated curves start at different tenors) sets each curve's earliest. */
+    static String firstKnots = "#>{e::DB.knots}#->filter(x|$x.pillar == '1W')";
+
     /** The curves: knots, segments, the daily discount-factor grid. */
     static String libCurve() {
         return String.join("",
                 // curves: knots plus a node at the valuation date; segments; the extrapolation segment
                 "let kn = #>{e::DB.knots}#->project(~[curve:x|$x.curve, kd:x|$x.kd, z:x|$x.z])\n",
-                "  ->concatenate(#>{e::DB.knots}#->filter(x|$x.pillar == '1W')->project(~[curve:x|$x.curve, kd:x|$vd, z:x|$x.z]))\n",
+                "  ->concatenate(" + firstKnots + "->project(~[curve:x|$x.curve, kd:x|$vd, z:x|$x.z]))\n",
                 "  ->join(#>{e::DB.curves}#->project(~[cc:x|$x.curve, interp:x|$x.interp, extrap:x|$x.extrap]), JoinKind.INNER, {a,b|$a.curve == $b.cc})\n",
                 "  ->extend(~t:x|dateDiff($vd, $x.kd, " + DAYS + ")->toFloat() / 365.0)\n",
                 "  ->extend(~y:x|$x.z * $x.t)\n",
@@ -380,8 +389,15 @@ class PricingSpikeLrTest {
         return switch (type) {
             case SQLite -> d.replace(" DOUBLE", " REAL");
             case Databricks -> d.replace('"', '`');
+            case ClickHouse -> d + " ENGINE = MergeTree ORDER BY tuple()";
             default -> d;
         };
+    }
+
+    /** A table made from a query: ClickHouse names its engine. */
+    static String ctas(DatabaseType type, String table, String select) {
+        return "CREATE TABLE " + table + (type == DatabaseType.ClickHouse ? " ENGINE = MergeTree ORDER BY tuple()" : "")
+                + " AS " + select;
     }
 
     static void setUp(Fixture f, DatabaseType type) throws Exception {
@@ -402,12 +418,13 @@ class PricingSpikeLrTest {
             }
             f.execute(st);
         }
-        f.execute("CREATE TABLE legs_base AS SELECT * FROM legs");
+        f.execute(ctas(type, "legs_base", "SELECT * FROM legs"));
         f.execute(switch (type) {
             case DuckDB -> "INSERT INTO days SELECT range FROM range(0, 10000)";
             case Postgres -> "INSERT INTO days SELECT generate_series(0, 9999)";
             case Snowflake -> "INSERT INTO days SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1 FROM TABLE(GENERATOR(ROWCOUNT => 10000))";
             case Databricks -> "INSERT INTO days SELECT id FROM range(0, 10000)";
+            case ClickHouse -> "INSERT INTO days SELECT number FROM numbers(10000)";
             default -> throw new IllegalStateException("no day numbers on " + type);
         });
     }
@@ -445,7 +462,7 @@ class PricingSpikeLrTest {
     }
 
     static void setCurves(Fixture f, String interp, String extrap) {
-        f.execute("DELETE FROM curves");
+        f.execute("DELETE FROM curves WHERE 1 = 1");
         f.execute("INSERT INTO curves VALUES ('EUR_D', 1, '" + interp + "', '" + extrap + "'), ('EUR_3M', 2, '" + interp
                 + "', '" + extrap + "'), ('USD_D', 3, '" + interp + "', '" + extrap + "')");
     }
@@ -889,7 +906,7 @@ class PricingSpikeLrTest {
         return String.join("",
                 "let sids = " + scen + "->filter(x|($x.scurve == 'EUR_D') && ($x.spillar == '1W'))->project(~[sid:x|$x.sid]);\n",
                 "let kn = #>{e::DB.knots}#->project(~[curve:x|$x.curve, pillar:x|$x.pillar, kd:x|$x.kd, z:x|$x.z])\n",
-                "  ->concatenate(#>{e::DB.knots}#->filter(x|$x.pillar == '1W')->project(~[curve:x|$x.curve, pillar:x|$x.pillar,"
+                "  ->concatenate(" + firstKnots + "->project(~[curve:x|$x.curve, pillar:x|$x.pillar,"
                         + " kd:x|$vd, z:x|$x.z]))\n",
                 "  ->join(#>{e::DB.curves}#->project(~[cc:x|$x.curve, interp:x|$x.interp, extrap:x|$x.extrap]), JoinKind.INNER,"
                         + " {a,b|$a.curve == $b.cc})\n",

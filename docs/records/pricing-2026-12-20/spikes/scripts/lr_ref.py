@@ -88,6 +88,7 @@ def npvs(interp, extrap, legs_list=None, with_others=True):
     e3m = ql.IborIndex("E3M", ql.Period(3, ql.Months), 2, ql.EURCurrency(), TGT, ql.ModifiedFollowing, True,
                        ql.Actual360(), hs["EUR_3M"])
     sofr = ql.OvernightIndex("SOFR", 0, ql.USDCurrency(), USNY, ql.Actual360(), hs["USD_D"])
+    estr = ql.OvernightIndex("ESTR", 0, ql.EURCurrency(), TGT, ql.Actual360(), hs["EUR_D"])
     res = {}
     by_trade = {}
     for L in (LEGS if legs_list is None else legs_list):
@@ -105,7 +106,7 @@ def npvs(interp, extrap, legs_list=None, with_others=True):
                                 paymentConvention=bdc_of(bdc), fixingDays=[2], spreads=[rate],
                                 paymentCalendar=CALS[paycal], paymentLag=lag, withIndexedCoupons=True)
             else:
-                kw = dict(nominals=[n], schedule=sch, index=sofr, paymentDayCounter=dc_of(dc),
+                kw = dict(nominals=[n], schedule=sch, index=estr if idx == "ESTR" else sofr, paymentDayCounter=dc_of(dc),
                           paymentConvention=bdc_of(bdc), spreads=[rate], paymentCalendar=CALS[paycal],
                           paymentLag=lag, lockoutDays=lo, applyObservationShift=bool(sh))
                 if lb:
