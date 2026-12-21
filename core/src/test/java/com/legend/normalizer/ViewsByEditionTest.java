@@ -709,6 +709,28 @@ class ViewsByEditionTest {
         }
     }
 
+    @Test
+    @DisplayName("a view whose column navigates a join inside another navigation's terminal leaves its filter's tables "
+            + "to the lift, which cannot write that shape yet: the query meets the gap, not the model's error (until "
+            + "2026-12-21 the record walked the inner join from the root and called T3 a table the view does not "
+            + "join: the fourth audit of PR #386, S1)")
+    void aNavigationInsideATerminalLeavesTheFilterToTheLift() {
+        String filter = "   Filter F2(T2.LABEL = 'a')\n";
+        assertTrue(MODEL.contains(filter), "the model has no " + filter);
+        String model = unread("      ~filter F3\n" + ID + ",\n      x: @T_T2 | concat(T2.LABEL, @T2_T3 | T3.LABEL)")
+                .replace(filter, filter + "   Filter F3(T3.LABEL = 'a')\n");
+        assertDoesNotThrow(() -> Compiler.compileModel(model));
+        assertEquals(List.of(), check(model, Edition.ENGINE));
+        for (Edition edition : Edition.values()) {
+            assertTrue(check(model, edition).stream().noneMatch(f -> f.contains("which it does not join")),
+                    edition.toString());
+        }
+        NotImplementedException gap = assertThrows(NotImplementedException.class,
+                () -> sql(model, "|#>{model::DB.U}#->select(~[x])->from(model::RT)"));
+        assertTrue(gap.getMessage().startsWith("the view 'U' of model::DB is not supported: "), gap.getMessage());
+        assertFalse(gap.getMessage().contains("which it does not join"), gap.getMessage());
+    }
+
     // ---- a column's tables: legend-pure's rule
 
     @Test

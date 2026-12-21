@@ -201,14 +201,18 @@ public final class ViewRecord {
      * until 2026-12-21 the lift decided it after it had written the columns' joins, and a join to a view lite cannot
      * lift yet ended it first (the third audit, S1).
      *
-     * <p>Left to the lift, shapes lite cannot write yet: a filter reached through joins, and one whose condition
-     * navigates a join.
+     * <p>Left to the lift, shapes lite cannot write yet: a filter reached through joins, one whose condition navigates
+     * a join, and a view whose column or group-by key navigates a join inside another navigation's terminal (the
+     * fourth audit, S1: walked from the root here, as the lift hoists it, such an inner join named a table the view
+     * reaches through it, T3 of {@code @T_T2 | concat(T2.LABEL, @T2_T3 | T3.LABEL)}, as one it does not join).
      */
     private static @Nullable ModelException tableNotJoined(ModelBuilder model, ModelBuilder.ViewLift owner,
             ViewDefinition view, Relation root, DatabaseDefinition.FilterDefinition filter) {
         FilterMapping mapping = java.util.Objects.requireNonNull(view.filter(),
                 "a filter's definition found for a view that writes no filter");
-        if (!(mapping instanceof FilterMapping.Direct) || filter.condition().navigatesJoin()) {
+        if (!(mapping instanceof FilterMapping.Direct) || filter.condition().navigatesJoin()
+                || view.columnMappings().stream().anyMatch(column -> nestsANavigation(column.expression()))
+                || view.groupByColumns().stream().anyMatch(ViewRecord::nestsANavigation)) {
             return null;
         }
         String dbFqn = owner.ownerDb();
@@ -228,6 +232,17 @@ public final class ViewRecord {
             }
         }
         return null;
+    }
+
+    /** Whether {@code op} navigates a join inside another navigation's terminal. */
+    private static boolean nestsANavigation(RelationalOperation op) {
+        for (RelationalOperation o : op.descendants()) {
+            if (o instanceof RelationalOperation.JoinNavigation nav && nav.terminal() != null
+                    && nav.terminal().navigatesJoin()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Into {@code sink}, the {@linkplain #plainName plain name} of every table a join {@code op} navigates reaches,
