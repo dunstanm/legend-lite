@@ -129,11 +129,13 @@ final class M2mChecks {
         };
     }
 
-    /** A primitive's path as its name (legend-engine prints {@code String}, never its package). */
+    private static final String TYPE_PREFIX = com.legend.builtin.Pure.TYPE_PKG + "::";
+
+    /** A primitive's path as its name (legend-engine prints {@code String}, never its package); any other path as
+     *  it is, with no string built (asked of every value handed on, the one pass's hot path). */
     private static String primitiveName(String path) {
-        String name = com.legend.protocol.Protocol.splitFqn(path)[1];
-        return primitive(name) != null && (path.equals(name)
-                || path.equals(com.legend.builtin.Pure.TYPE_PKG + "::" + name)) ? name : path;
+        String name = path.startsWith(TYPE_PREFIX) ? path.substring(TYPE_PREFIX.length()) : path;
+        return name.indexOf(':') < 0 && primitive(name) != null ? name : path;
     }
 
     /** The primitive named {@code name}, or null. */
