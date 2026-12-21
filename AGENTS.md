@@ -136,6 +136,10 @@ Java SQL lowering rule each), platform semantics (Java designed from the engine'
 the compiler, never ported to Java). The unroll never computes a value. The platform ships declarations and views over
 its own system tables, no other Pure bodies; residue is named, never ported.
 
+**The comment rule** `[CONVENTION]` ([ruling](docs/decisions/comment-rule.md)). A comment in new code is a short why,
+never history (no dates, PR numbers or "the user said"); a comment the code makes stale is deleted, never reworded;
+reviews ignore comments; old comments are not swept. A guard's dated notes are records, not comments, and stay.
+
 ## The map
 
 **The authoritative spec** is `core/README.md`: folder layout, per-package contracts, open decisions. The layers'
@@ -304,26 +308,21 @@ with the user's words: [the ruling](docs/decisions/dev-loop-and-landing-2026-12-
 3. **Read the whole round before fixing anything:** group every failure of a CI run, fix them together, push once;
    read every regenerated golden diff against what the step predicted.
 4. **Never block on a run:** long runs go in the background; while Bazel builds, do what needs no Bazel.
-5. **An independent audit per PR, early and once.** Start it the moment the change's code is final, in parallel with
-   CI and any measurement, never after them; from the fixed brief `tools/ci/AUDIT_BRIEF.md` (its seven fields, nothing
-   else): the auditor's own view first, then the user's seven questions, each finding graded by whether merging would
-   hurt someone, never by wording (the user, 2026-12-20); **run on Opus,
-   never on Fable** (the user, 2026-12-18), at an effort proportional to the change (the user, 2026-12-12): its tier's
-   (medium for Markdown, high for other code, xhigh for `core/`, the build, CI, the guards and the rules) is the most
-   it needs, and a small change takes less (a rule's wording or a few lines: a quick audit, low); the auditor says so
-   if it was too little. Fix every finding in one pass. **An audit carries forward** across
-   later commits that touch only Markdown outside the rules (tier 0 by `tools/ci/tiers.py`: never `AGENTS.md`,
-   `docs/decisions/`, `docs/designs/`, `docs/register/` or a file `AGENTS.md` links) or are clean merges of `main`
-   (the gate checks this); anything else after it (code, a workflow, a build file, a merge that resolved a conflict)
-   is re-audited, that diff alone. **A PR stacked on other open PRs** is audited at once, on its own commits alone
-   (those neither `main` nor a PR below holds), small and tight; it lands only on `main`, once the PRs below it have
-   landed or closed and after a merge of `main` since, and is then audited once more, on its whole diff, sized to what
-   changed below it since its first audit (a quick one when nothing did; this audit is not counted as a round, its
-   re-audits are) (the user, 2026-12-19). **Before a third round, stop patching** (the user, 2026-12-18): a third round
-   usually means the fixes were patches and the real problem is still there. Step back, think about the architecture and
-   the design, find the root cause and fix that; the third round reads that fix, and it does not wait for the user. An
-   audit's record line is posted on the PR. In full: [the merge flow, amended 2026-12-11, 2026-12-18, 2026-12-19 and
-   2026-12-20](docs/decisions/merge-flow-2026-12-10.md).
+5. **One review per PR, about the code** (the gate's `independent audit`). Once the PR's CI is green, one review on Opus
+   (never Fable) at medium effort, `core/` included, from the brief `tools/ci/AUDIT_BRIEF.md` (its fields, nothing
+   else): the reviewer reads the diff and the code it touches and answers four questions (is it correct; the right
+   design in the right place, or a patch; the root cause fixed, and where else it is; anything needing the user's
+   decision), every finding showing a concrete failure. The author stops it at about 10 minutes (20 for `core/`) and
+   posts its report and cost on the PR; every finding is fixed in one pass. Fixes of must-fixes get a second look from
+   the same reviewer within the hour, after that from a new one given the first report and the new commits. **A passing
+   review carries forward** across later commits that each fix what it asked for or touch no product code, none touching
+   the rules' text, by the author's carry line; and across Markdown outside the rules and clean merges of `main` with no
+   line (the gate checks both); anything else after it is reviewed, that diff alone. A second opinion only when the
+   reviewer or the user asks. **A PR stacked on other open PRs** is reviewed at once on its own commits, and lands only
+   on `main`, after the PRs below it landed or closed and a merge of `main`, with a review of its whole diff (the user,
+   2026-12-19). **Before a third round, stop patching** (the user, 2026-12-18): step back, find the root cause and fix
+   that; the third round reads that fix. In full: [the merge flow, amended
+   2026-12-21](docs/decisions/merge-flow-2026-12-10.md).
 6. **Bring to the user,** unmerged, every test whose answer moves (what a program or query is expected to answer
    changes, or a test is deleted or skipped; not a red test turning green, a pin going down or a revert PR) and every
    new difference from legend-engine, with its register row.
@@ -346,13 +345,13 @@ text: [pushing to main](docs/decisions/pushing-to-main.md).
   own design. A PR adding or amending a design or a ruling lands on the user's word. **The user's go-ahead on a
   change, as described to them, is that word** for the plan, design or ruling text that records it; a new question
   arises only where the PR departs from what they approved.
-- **An agent merges its own PR when:** `gates green` holds through the merge queue; an independent audit at the PR's
-  tier passed for the head commit, or for an earlier one with only Markdown commits outside the rules or clean merges of
-  `main` after it (its record line on the PR); its design is signed off, or the auditor confirmed it needs none; and no
-  escalation is open. A stacked PR also needs every PR below it landed or closed, `main` merged since, and then a
-  passing audit of its whole diff (step 5): the `independent audit` status does not show which audit passed. Someone
-  else's PR needs the same and the user's approving review of its head; agents never approve a PR. A landing of more
-  than one change always goes through a PR; its CI is Linux, and the nightly checks the other platforms.
+- **An agent merges its own PR when:** `gates green` holds through the merge queue; a review at the PR's tier passed for
+  the head commit, or for an earlier one that carries to it (step 5), its record line on the PR; its design is signed
+  off, or the reviewer confirmed it needs none; and no escalation is open. A stacked PR also needs every PR below it
+  landed or closed, `main` merged since, and then a passing review of its whole diff (step 5): the `independent audit`
+  status does not show which review passed. Someone else's PR needs the same and the user's approving review of its
+  head; agents never approve a PR. A landing of more than one change always goes through a PR; its CI is Linux, and the
+  nightly checks the other platforms.
 - **Until the user's switches** (the merge flow's section 6: a checks ruleset nobody bypasses, today's ruleset kept for
   the approval), every merge bypasses the ruleset: the merging agent checks the conditions by hand, reading the first as
   `gates green` on the PR's head (it reports on every PR: in about a minute for one that only adds or edits Markdown no
