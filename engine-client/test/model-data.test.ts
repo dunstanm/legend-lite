@@ -15,7 +15,8 @@ import { dataTables } from '../src/model-data.ts';
 import { ProjectDoor } from '../src/doors/project-data.ts';
 import { ProjectRunner } from '../src/project-data.ts';
 import { TabTables, type Model } from '../src/tab-data.ts';
-import { startNodeDuckDb, type NodeDuckDb } from '../src/node-require.ts';
+import type { NodeDuckDb } from '../src/node-require.ts';
+import { startNodeDuckDb } from './node-database.ts';
 import { runfilesFromEnv } from '../../tools/js/runfiles.mts';
 import { unplanned } from './unplanned.ts';
 import { inRun } from '../src/run-frame.ts';
@@ -88,7 +89,7 @@ const DESK = 'ID,NAME,COUNTRY\n5,Rates Desk,US\n';
 
 before(async () => {
   planner = await loadPlanner();
-  db = await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'));
+  db = await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'), planner);
   engine = new DuckDbEngine(db.connect() as ArrowishConnection);
 });
 

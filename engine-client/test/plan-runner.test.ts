@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
 
-import { startNodeDuckDb } from '../src/node-require.ts';
+import { startNodeDuckDb } from './node-database.ts';
 import { runfilesFromEnv } from '../../tools/js/runfiles.mts';
 import { DuckDbEngine, type ArrowishConnection } from '../src/duckdb.ts';
 import { answer, type PlannerModule } from '../src/legend/planner-answer.ts';
@@ -181,7 +181,7 @@ const witnessed = (raw: ArrowishConnection): { readonly engine: DuckDbEngine; re
 before(async () => {
   m = await loadPlannerModule();
   grammar = await loadPlanner();
-  const db = await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'));
+  const db = await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'), grammar);
   database = db;
   engine = new DuckDbEngine(db.connect() as ArrowishConnection);
   await inRun('a test', () => asTest(engine).run(unplanned('CREATE TABLE SRC (id INTEGER PRIMARY KEY, name VARCHAR, amount DOUBLE)'), 0));
@@ -430,7 +430,7 @@ describe("a plan's loads, established on a database the host made for its target
   const executionPlanOfLambda = executionPlanOf;
   /** A database of its own, as a host makes one for a target: a fresh DuckDB-WASM. */
   const fresh = async (): Promise<{ readonly engine: DuckDbEngine; readonly on: <T>(work: (s: PlanSession) => Promise<T>) => Promise<T> }> => {
-    const db = await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'));
+    const db = await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'), grammar);
     const own = new DuckDbEngine(db.connect() as ArrowishConnection);
     return { engine: own, on: (work) => own.exclusive(async (held) => work(sessionOn(own.databaseType, held))) };
   };
@@ -510,7 +510,7 @@ describe("a plan's loads, established on a database the host made for its target
 // plan's load, the same rows, the same tampered blob refused in the same words (python/tests/test_engine.py)
 describe("a remote file's mount, a planned load whose bearer URL the host binds on each connection (B3's Q3)", () => {
   it('binds the held URL by name, keeps the setting, and a second connection reads the view once it is replayed', async () => {
-    const db = await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'));
+    const db = await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'), grammar);
     db.registerFileText('held.csv', 'id,name\n1,a\n2,b\n');
     const first = new DuckDbEngine(db.connect() as ArrowishConnection);
     // the planner is asked names alone: the bearer URL by the name the host holds it under, its address shown
@@ -562,7 +562,7 @@ describe("a failure's words, the values a host holds taken out at the engine's Q
   });
 
   it("the engine's failure, run as a query or on the held connection, names no held value and carries no raw error", async () => {
-    const db = await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'));
+    const db = await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'), grammar);
     const store = new SecretStore();
     store.hold('datacube_url_t', new Map([['URL', URL]]));
     const settings = new ConnectionSettings();
@@ -679,7 +679,7 @@ describe("the load runners' shared conformance fixture", () => {
 
   it('gives the rows the fixture names', async () => {
     const project = planOf();
-    const db = await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'));
+    const db = await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'), grammar);
     const own = new DuckDbEngine(db.connect() as ArrowishConnection);
     for (const sql of [...project.open, ...project.use]) await inRun('a test', () => own.run(unplanned(sql), 0));
     await runLoad(unplannedPlan(JSON.stringify(project.load)), (sql) => own.run(sql, 0));
@@ -689,7 +689,7 @@ describe("the load runners' shared conformance fixture", () => {
 
   it("hands the database exactly the load's statements, in order (the C final audit's H8)", async () => {
     const project = planOf();
-    const db = await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'));
+    const db = await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'), grammar);
     // the witness at the database itself (H13): what it receives from the load's run alone
     const { engine: own, received, runs } = witnessed(db.connect() as ArrowishConnection);
     for (const sql of [...project.open, ...project.use]) await inRun('a test', () => own.run(unplanned(sql), 0));

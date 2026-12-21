@@ -228,6 +228,13 @@ class HostOperationsTest {
         assertEquals(List.of("SET custom_extension_repository = 'https://site/vendor/duckdb-extensions'",
                 "SET autoinstall_extension_repository = 'https://site/vendor/duckdb-extensions'"),
                 DUCK.statements(new HostOperation.ExtensionRepository("https://site/vendor/duckdb-extensions")));
+        // the database's own settings, run once as a host makes it (the tab's): DuckDB 2.0.1's projection_pullup off
+        assertEquals(List.of("SET disabled_optimizers = 'projection_pullup'"),
+                DUCK.statements(new HostOperation.DatabaseSetup()));
+        // and read back, on a database a person hands a host (Python's Frames refuses one where it does not hold)
+        assertEquals(List.of("SELECT count(*) AS n FROM duckdb_settings() WHERE name = 'disabled_optimizers'"
+                        + " AND list_contains(string_split(value, ','), 'projection_pullup')"),
+                DUCK.statements(new HostOperation.DatabaseSetupHeld()));
         // credentials by name (B3, 2026-11-11): every value bound, the statement holding none
         assertEquals("CREATE OR REPLACE TEMPORARY SECRET \"datacube_s3_t\" (TYPE S3, KEY_ID ?, USE_SSL ?, SCOPE ?)",
                 one(new HostOperation.Secret("datacube_s3_t", "s3://b/", List.of("KEY_ID", "USE_SSL"))));
@@ -269,6 +276,17 @@ class HostOperationsTest {
             assertEquals(List.of("1"), rows(st, one(new HostOperation.SchemaExists(null, "Firm"))));
             assertEquals(List.of("0"), rows(st, one(new HostOperation.TablesIn(null, "firm"))));
             assertEquals(List.of("memory"), rows(st, one(new HostOperation.CurrentDatabase())));
+            // a database's setup read back: held where the Java binding opened it (DuckDatabase.FIXED_SETTINGS), not
+            // once DuckDB's default is back, held again once DatabaseSetup's statement ran
+            assertEquals(List.of("1"), rows(st, one(new HostOperation.DatabaseSetupHeld())));
+            st.execute("RESET disabled_optimizers");
+            assertEquals(List.of("0"), rows(st, one(new HostOperation.DatabaseSetupHeld())));
+            st.execute("SET disabled_optimizers = 'filter_pushdown'");
+            assertEquals(List.of("0"), rows(st, one(new HostOperation.DatabaseSetupHeld())));
+            st.execute(one(new HostOperation.DatabaseSetup()));
+            assertEquals(List.of("1"), rows(st, one(new HostOperation.DatabaseSetupHeld())));
+            st.execute("SET disabled_optimizers = 'Projection_Pullup , filter_pushdown'");
+            assertEquals(List.of("1"), rows(st, one(new HostOperation.DatabaseSetupHeld())));
             for (String sql : DUCK.statements(new HostOperation.Drop(HostOperation.Kind.VIEW, new HostOperation.Name(null, "firm", "v", false)))) {
                 st.execute(sql);
             }

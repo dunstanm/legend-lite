@@ -26,8 +26,9 @@ import java.util.Set;
  *   <li>a table function: granted, or a harmless generator ({@code range}, {@code generate_series},
  *       {@code unnest}); {@code query} and {@code query_table} never (they reach a table named only
  *       in a string, which no parse shows);</li>
- *   <li>a function call: one of DuckDB's own, but for a few with side effects or that read the
- *       server's settings; anything else (a deployed macro) must be granted;</li>
+ *   <li>a function call: one of DuckDB's own, but for those {@link #DENIED_FUNCTIONS} names;
+ *       anything else (a deployed macro) must be granted. DuckDB's own functions are reviewed whenever
+ *       DuckDB changes: ReaderFunctionsTest holds the list a review admitted, and fails on any other;</li>
  *   <li>only structural pieces this check knows: anything else ({@code SHOW}, a new kind in a later
  *       DuckDB) is denied, never passed.</li>
  * </ul>
@@ -44,10 +45,26 @@ final class Authorizer {
         }
     }
 
-    private static final Set<String> GENERATORS = Set.of("range", "generate_series", "unnest");
+    /** The table functions a reader calls with no grant: they read nothing but their arguments. */
+    static final Set<String> GENERATORS = Set.of("range", "generate_series", "unnest");
     private static final Set<String> NEVER = Set.of("query", "query_table");
-    private static final Set<String> DENIED_FUNCTIONS = Set.of(
-            "sleep_ms", "pg_sleep", "nextval", "currval", "setseed", "current_setting", "write_log");
+    /**
+     * DuckDB's own functions a reader may not call, though they need no grant: those with an effect beyond the
+     * reader's own statement (a sequence's value, the random seed, a pause, the log) and those that read what the
+     * reader was not granted, named in their arguments (a setting, a table's index). DuckDB 2.0.1 added
+     * {@code setval} and {@code index_key} (2026-12-20, #405); ReaderFunctionsTest holds the review.
+     *
+     * <p>Among them, DuckDB's own macros that read a relation: the check sees a macro's name, never its body, so what
+     * its body reads is never checked against the reader's grants. Four read a catalog table function a reader would
+     * need a grant to name, by a number or a name in their arguments: {@code pg_get_viewdef} a view's text
+     * ({@code duckdb_views}), {@code pg_get_constraintdef} a constraint's ({@code duckdb_constraints}),
+     * {@code format_type} a type's name ({@code duckdb_types}) and {@code get_block_size} a database's block size,
+     * so whether it is attached ({@code pragma_database_size}). DuckDB 1.5.5 had all four, admitted until #405's
+     * audit 4 (2026-12-20); ReaderFunctionsTest fails on any macro of DuckDB's that reads a relation and is not here.
+     */
+    static final Set<String> DENIED_FUNCTIONS = Set.of(
+            "sleep_ms", "pg_sleep", "nextval", "currval", "setval", "setseed", "current_setting", "write_log",
+            "index_key", "pg_get_viewdef", "pg_get_constraintdef", "format_type", "get_block_size");
     /**
      * The kinds (a {@code "type"} outside an expression) a reader's SELECT may contain: query nodes,
      * table references, modifiers, sort directions and type details. Anything else is denied.
@@ -55,7 +72,10 @@ final class Authorizer {
     private static final Set<String> STRUCTURE = Set.of(
             "SELECT_NODE", "SET_OPERATION_NODE", "RECURSIVE_CTE_NODE", "CTE_NODE",
             "BASE_TABLE", "JOIN", "SUBQUERY", "TABLE_FUNCTION", "EMPTY", "EXPRESSION_LIST", "PIVOT",
-            "ORDER_MODIFIER", "LIMIT_MODIFIER", "LIMIT_PERCENT_MODIFIER", "DISTINCT_MODIFIER",
+            // a LIMIT n% is LEGACY_LIMIT_PERCENT_MODIFIER: DuckDB 2.0.1's name for 1.5's LIMIT_PERCENT_MODIFIER, which it
+            // writes because the database keeps DuckDB 1's storage format (DuckDatabase.FIXED_SETTINGS; measured
+            // 2026-12-20: without that setting it writes a LIMIT_MODIFIER whose limit_type is PERCENTAGE)
+            "ORDER_MODIFIER", "LIMIT_MODIFIER", "LEGACY_LIMIT_PERCENT_MODIFIER", "DISTINCT_MODIFIER",
             // an ORDER BY's direction (in a window, an aggregate, a query)
             "ORDER_DEFAULT", "ASCENDING", "DESCENDING",
             // a type's details (a CAST's DECIMAL(p, s), LIST, STRUCT, ENUM, ...): DuckDB's ExtraTypeInfoType

@@ -2322,7 +2322,8 @@ public class Postgres extends AnsiSqlRenderer {
         SqlWriter.Piece scale = w -> w.append("CAST(").expr(a.get(1), 0).append(" AS INTEGER)");
         if (isDouble(a.get(0))) {
             // a Float to a scale: scaled, rounded half-even (round(double precision) is rint), scaled
-            // back -- DuckDB's ROUND_EVEN(x, s) and H2's form, in double precision
+            // back -- H2's form, in double precision (DuckDB 1's ROUND_EVEN(x, s) was close to it; DuckDB 2's rounds
+            // the double's exact value: register duckdb-2-round-of-a-double)
             SqlWriter.Piece p = w -> w.append("power(CAST(10 AS DOUBLE PRECISION), ").piece(scale).append(")");
             return writer.append("(round(CAST(").expr(a.get(0), 0).append(" AS DOUBLE PRECISION) * ").piece(p)
                     .append(") / ").piece(p).append(")");
