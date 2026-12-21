@@ -1,11 +1,15 @@
 # Pricing and risk in lite: one design for every product, built in phases (2026-12-21)
 
-**Signed off:** Not yet signed off.
+**Signed off:** the user, 2026-12-21: "Yes but we don't need a crazy audit of the design, if we want we can do a quick
+pass here if the design and plan - then I would go straight to the spikes to actually see if this can be built for
+real", to "Do you sign off both pricing pages, so I can post a note to Dunstan on #108 that we've started and then build
+in the order above?" It signs off this page and version 1's together.
 
 This page is the shape of pricing and risk in lite for every product a bank trades, and the order to build it in.
-Version 1, linear rates, is its first phase: `2026-12-20-pricing-v1-linear-rates.md`, revised to match. Both are drafts
-for dunstanm's review and the user's sign-off, and nothing is built before both. The page starts from dunstanm's #96,
-#107 and #108, version 1's design, and the clean-sheet record and measurements in `docs/records/pricing-2026-12-20/`.
+Version 1, linear rates, is its first phase: `2026-12-20-pricing-v1-linear-rates.md`, revised to match. The work starts
+with spikes (below). dunstanm's review continues alongside them, and can still change names, project boundaries and the
+phases' order. The page starts from dunstanm's #96, #107 and #108, version 1's design, and the clean-sheet record and
+measurements in `docs/records/pricing-2026-12-20/`.
 
 It answers the user's questions of 2026-12-21: whether this extends to "all other products that banks trade including
 options and other crazy complex bespoke derivatives", whether "the risk calc [is] an approximation of the delta or the
@@ -449,7 +453,6 @@ Lite's own planned SQL measured within about 13% of the hand-written SQL on Duck
 
 ## What it will not do
 
-- **Build anything before dunstanm's review and the user's sign-off.**
 - **Add a Python pricing library, a second evaluator, pricing natives, or numbers computed in Java.** A Python user runs
   the library's queries through lite like any other query.
 - **Run QuantLib or ORE in lite or its tests.** Their answers are frozen files.
@@ -485,7 +488,10 @@ For each phase:
 ## Tier and landing
 
 - **Tier 2:** a design (`docs/designs/`).
-- **This page and version 1's revised design** land in #404, on the user's word, after dunstanm's review.
+- **This page and version 1's revised design** land in #404 on the user's word, after a quick audit (the user: "we don't
+  need a crazy audit of the design").
+- **Then spikes:** the riskiest parts, built in lite for real, end to end, against QuantLib's answers, and measured,
+  before the data model is fixed. Each answers one question, and its answer is recorded.
 - **Then the data model, in one PR:**
   - the `market-data` project, with #108's tables moved and keeping dunstanm's authorship;
   - risk-core's and trade-capture's extensions;

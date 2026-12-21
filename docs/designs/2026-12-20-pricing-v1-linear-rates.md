@@ -1,11 +1,15 @@
 # Price linear rates books and their curve risk in the database: pricing version 1 (2026-12-20)
 
-**Signed off:** Not yet signed off.
+**Signed off:** the user, 2026-12-21: "Yes but we don't need a crazy audit of the design, if we want we can do a quick
+pass here if the design and plan - then I would go straight to the spikes to actually see if this can be built for
+real", to "Do you sign off both pricing pages, so I can post a note to Dunstan on #108 that we've started and then build
+in the order above?" It signs off this page and the architecture page together.
 
 This page is version 1 of pricing in lite, and phase 1 of the architecture page,
 `2026-12-21-pricing-and-risk-architecture.md`. It was first written on 2026-12-20 and revised on 2026-12-21 to fit that
-page. Both are drafts for dunstanm's review and the user's sign-off, and nothing is built before both. It starts from
-dunstanm's #96, #107 and #108, and from the clean-sheet view and measurements in `docs/records/pricing-2026-12-20/`.
+page. The work starts with the architecture page's spikes. dunstanm's review continues alongside them, and can still
+change this page. It starts from dunstanm's #96, #107 and #108, and from the clean-sheet view and measurements in
+`docs/records/pricing-2026-12-20/`.
 
 It keeps #108's ideas: curve models by `MODEL_ID`, the discount curve chosen by currency and `CSA`, a scenario that owns
 its valuation date and names its market, curve choice as data, and refusals by name. It moves #108's tables to the
@@ -322,8 +326,8 @@ Five are added, and each names the row that asked:
 ## Tier and landing
 
 Tier 2: the library is under `projects/`, and its test under `core/src/test`. This page lands with the architecture
-page, in #404, on the user's word after dunstanm's review. The architecture page's data-model PR comes first. Version 1
-then lands in three PRs, each naming this design and with its own independent audit:
+page, in #404, on the user's word. The architecture page's spikes come first, then its data-model PR. Version 1 then
+lands in three PRs, each naming this design and with its own independent audit:
 1. **The valuation over booked cashflows and given knots,** on the new tables, with the speed rules. dunstanm's #108
    work is kept with its authorship.
 2. **Payouts to primitive rows:** schedules, calendars, day counts, stubs, fixings, overnight compounding, FRAs and
