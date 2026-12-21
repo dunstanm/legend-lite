@@ -192,10 +192,11 @@ final class TableReferenceChecker {
         // upstream's tableToTDS(table:Table[1]) takes the TABLE the accessor
         // denotes (RelationStoreAccessor.sourceElement), proven just above
         // to be a table reference — so the signature sees a Table[1]
-        t.kernel().resolveOverload(
+        InferenceKernel.Resolution chosen = t.kernel().resolveOverload(
                 t.formCandidates(CoreFn.TABLE_TO_TDS, 1),
                 List.of(ExprType.one(new Type.ClassType(
                         com.legend.compiler.element.type.PlatformTypes.RELATIONAL_TABLE))));
-        return table;
+        // it returns its declared TableTDS, a TabularDataSet: a legacy TDS, whose columns a legacy call names by strings
+        return LegacyTdsColumns.asDeclared(t.ctx(), chosen.chosen(), table);
     }
 }

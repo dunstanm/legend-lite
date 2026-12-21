@@ -235,11 +235,21 @@ class CompileCheckGateByEditionTest {
         // Declaring the registry's functions by their signatures, their bodies withheld, removes the limit
         String model = """
                 ###Pure
+                Class t::A { n: Integer[1]; }
                 function t::f(i: Integer[1]): String[1] { $i->dayOfWeek() }
                 function t::g(i: Integer[1]): Any[1] { $i->dayOfWeek() + 'a' }
+                function t::h(i: Integer[1]): Any[*] { let a = $i->dayOfWeek(); t::A.all()->filter(x|$x.nope == 1); }
                 """;
         for (Edition edition : EVERY) {
             assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, edition), edition.toString());
+        }
+        // a later statement that does not read the call is hidden too (the sixth audit, S2: the row says so, and h
+        // pins it): without the call before it, the same statement is the model's error on every edition
+        String unhidden = model.replace("let a = $i->dayOfWeek(); ", "");
+        for (Edition edition : EVERY) {
+            List<String> failures = MappingCheckedAsPureTest.compileRoute(unhidden, edition);
+            assertEquals(1, failures.size(), edition + ": " + failures);
+            assertTrue(failures.get(0).contains("nope"), edition + ": " + failures);
         }
     }
 

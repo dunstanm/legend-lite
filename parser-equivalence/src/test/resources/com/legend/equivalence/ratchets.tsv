@@ -382,7 +382,7 @@ own_corpus.matched:src/test/java/com/legend/normalizer/AssociationSetIdTest.java
 
 own_corpus.matched:src/test/java/com/legend/normalizer/AssociationViewJoinTest.java	7
 
-own_corpus.matched:src/test/java/com/legend/normalizer/CompileCheckGateByEditionTest.java	33
+own_corpus.matched:src/test/java/com/legend/normalizer/CompileCheckGateByEditionTest.java	35
 
 own_corpus.matched:src/test/java/com/legend/normalizer/ConstraintMessageByEditionTest.java	3
 
@@ -396,7 +396,7 @@ own_corpus.matched:src/test/java/com/legend/normalizer/IncludeRulesTest.java	36
 
 own_corpus.matched:src/test/java/com/legend/normalizer/LegacyCleanSheetConvergenceTest.java	14
 
-own_corpus.matched:src/test/java/com/legend/normalizer/LegacyTdsByEditionTest.java	69
+own_corpus.matched:src/test/java/com/legend/normalizer/LegacyTdsByEditionTest.java	80
 
 own_corpus.matched:src/test/java/com/legend/normalizer/MainTableInferenceTest.java	7
 
@@ -644,7 +644,7 @@ own_corpus.matched:src/test/java/com/legend/testplan/DatabaseHalfDe5Test.java	4
 
 own_corpus.matched:src/test/java/com/legend/testplan/ElementConsumptionEditionTest.java	6
 
-own_corpus.matched:src/test/java/com/legend/testplan/ElementConsumptionTest.java	13
+own_corpus.matched:src/test/java/com/legend/testplan/ElementConsumptionTest.java	17
 
 own_corpus.matched:src/test/java/com/legend/testplan/RenderedTextTest.java	5
 

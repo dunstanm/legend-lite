@@ -138,7 +138,7 @@ final class Overloads {
                     == Typer.Compared.UNREAD ? Typer.Compared.UNREAD : Typer.Compared.GENERIC_BODY,
                     a.chosen().qualifiedName(), () -> inlineNormalized(af, a, env, anotherEdition)));
             // a function declared to return a TabularDataSet returns a legacy TDS, whatever its body is written with
-            return declaresTabularDataSet(a.chosen()) ? LegacyTdsColumns.legacyTds(inlined) : inlined;
+            return LegacyTdsColumns.asDeclared(ctx, a.chosen(), inlined);
         }
         TypedSpec shadow = derivedShadow(af, a, env);
         if (shadow != null) {
@@ -284,12 +284,6 @@ final class Overloads {
         return stereotyped || RelationGenerics.of(f) || f.parameters().stream()
                 .anyMatch(p -> isSchemaErased(p.type()))
                 || isSchemaErased(f.returnType());
-    }
-
-    /** Whether {@code f} is declared to return a {@code TabularDataSet}, as the model's types say (TDS erasure's own
-     *  test: the class or one under it). */
-    private boolean declaresTabularDataSet(TypedFunction f) {
-        return TdsErasure.isTds(ctx, f.returnType());
     }
 
     private static boolean isSchemaErased(com.legend.compiler.element.type.Type t) {

@@ -103,8 +103,18 @@ final class LegacyTdsColumns {
         }
     }
 
+    /** {@code result}, a call to {@code f}, as a legacy TDS's where {@code f} is declared to return a {@code
+     *  TabularDataSet} or one of its subtypes (a {@code TableTDS}), whatever lite types the call as: a body inlined, a
+     *  table reference ({@code tableToTDS}). The one rule for a declared TDS; a call over a Relation leaves it a
+     *  Relation ({@link #typed}), but a declared TDS is a TDS (PR #407's sixth audit, M1: {@code tableToTDS}'s table
+     *  reference was left unmarked, so a legacy call over it made a Relation). */
+    static TypedSpec asDeclared(com.legend.compiler.element.ModelContext ctx,
+            com.legend.compiler.element.TypedFunction f, TypedSpec result) {
+        return TdsErasure.isTds(ctx, f.returnType()) ? legacyTds(result) : result;
+    }
+
     /** {@code s}, where it is a relation, as a legacy TDS's ({@link Type.RelationType#legacyTds}): what a legacy TDS
-     *  call, or a function declared to return a {@code TabularDataSet}, makes. */
+     *  call, or a function declared to return a {@code TabularDataSet} ({@link #asDeclared}), makes. */
     static TypedSpec legacyTds(TypedSpec s) {
         ExprType marked = legacyTds(s.info());
         return marked == s.info() ? s : s.withInfo(marked);

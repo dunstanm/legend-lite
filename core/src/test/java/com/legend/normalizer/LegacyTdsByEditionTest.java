@@ -371,6 +371,7 @@ class LegacyTdsByEditionTest {
             java.util.Map.entry("slice", List.of("t::src1()->slice(0, 1)")),
             java.util.Map.entry("sort", List.of("t::src1()->sort('x')", "t::src1()->sort(['x'])",
                     "t::src1()->sort([asc('x')])")),
+            java.util.Map.entry("tableToTDS", List.of("tableToTDS(tableReference(t::DB, 'default', 'T1'))")),
             java.util.Map.entry("take", List.of("t::src1()->take(1)")));
 
     /** legend-engine's TDS functions the grid leaves out, each with why. */
@@ -382,7 +383,8 @@ class LegacyTdsByEditionTest {
             "rowValueDifference", "declared with its body withheld: a TDS of no columns lite knows (a follow-up)",
             "zScore", "declared with its body withheld: a TDS of no columns lite knows (a follow-up)",
             "iqrClassify", "declared with its body withheld: a TDS of no columns lite knows (a follow-up)",
-            "extendWithDigestOnColumns", "declared with its body withheld: a TDS of no columns lite knows (a follow-up)");
+            "extendWithDigestOnColumns", "declared with its body withheld: a TDS of no columns lite knows (a follow-up)",
+            "viewToTDS", "lite does not carry it (EngineHandlers.undeclaredExtensionIds)");
 
     @Test
     @DisplayName("every legacy TDS function lite types returns a TDS: a concatenate after it unites by position on "
@@ -398,11 +400,24 @@ class LegacyTdsByEditionTest {
                         .append(form).append("->concatenate(t::src2()) }\n");
             }
         }
-        String model = SOURCES + functions;
+        String model = SOURCES + TABLE + functions;
         for (Edition edition : List.of(Edition.LITE, Edition.ENGINE, Edition.PURE)) {
             assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, edition), edition.toString());
         }
     }
+
+    /** A table for {@code tableToTDS}: NAME and ID, a String and an Integer as the grid's sources are (a concatenate
+     *  on lite's edition unites by position, its types agreeing). */
+    private static final String TABLE = """
+            ###Relational
+            Database t::DB ( Table T1 (NAME VARCHAR(20), ID INTEGER) )
+            ###Pure
+            """;
+
+    /** legend-engine's TabularDataSet and the classes that extend it (core_relational's TableTDS, the mapping's
+     *  TabularDataSetImplementation, Elasticsearch's IndexTDS), as the registry's ids spell a return: by simple name. */
+    private static final java.util.Set<String> TDS_TYPES =
+            java.util.Set.of("TabularDataSet", "TabularDataSetImplementation", "TableTDS", "IndexTDS");
 
     @Test
     @DisplayName("the grid names every TDS function legend-engine registers, or says why it leaves it out")
@@ -413,7 +428,11 @@ class LegacyTdsByEditionTest {
             for (String line : new String(java.util.Objects.requireNonNull(in).readAllBytes(),
                     java.nio.charset.StandardCharsets.UTF_8).split("\n")) {
                 String[] c = line.split("\t", -1);
-                if (c.length == 3 && c[1].endsWith("__TabularDataSet_1_")) {
+                // what a function returns, after its id's last "__": its type's simple name, then its multiplicity
+                // (PR #407's sixth audit, M1: the grid read TabularDataSet returns alone, so tableToTDS's TableTDS was
+                // in no grid and lost its mark unseen)
+                String returned = c.length == 3 ? c[1].substring(c[1].lastIndexOf("__") + 2) : "";
+                if (TDS_TYPES.contains(returned.substring(0, Math.max(0, returned.indexOf('_'))))) {
                     registered.add(c[0]);
                 }
             }
@@ -554,6 +573,76 @@ class LegacyTdsByEditionTest {
             List<String> failures = MappingCheckedAsPureTest.compileRoute(model, edition);
             assertEquals(6, failures.size(), edition + ": " + failures);
             assertTrue(failures.stream().allMatch(f -> f.contains("nope")), edition + ": " + failures);
+        }
+    }
+
+    @Test
+    @DisplayName("tableToTDS makes a legacy TDS, as legend-engine declares it (a TableTDS): a TDS concatenate after a "
+            + "legacy call over it unites by position, and a column it lacks is raised at run on the upstream editions")
+    void aTableToTdsIsALegacyTds() {
+        // PR #407's sixth audit, M1: tableToTDS's table reference was left unmarked, so a legacy call over it made a
+        // Relation and the TDS concatenate after it was refused by name on the upstream editions (legend-engine's
+        // scanRelationsTests testTableToTdsWithConcatenate, whose shape t1 is)
+        String model = CLASS + TABLE + """
+                function t::t1(): Any[*]
+                {
+                  tableToTDS(tableReference(t::DB, 'default', 'T1'))
+                      ->project([col(r:meta::pure::tds::TDSRow[1]|$r.getString('NAME'), 'firstName')])
+                      ->concatenate(t::A.all()->project([col(p|$p.name, 'lastName')]))
+                }
+                function t::t2(): Any[*]
+                {
+                  tableToTDS(tableReference(t::DB, 'default', 'T1'))->restrict(['NAME'])
+                      ->concatenate(t::A.all()->project([col(p|$p.name, 'lastName')]))
+                }
+                function t::t5(): Any[*]
+                {
+                  t::A.all()->project([col(p|$p.name, 'lastName')])->concatenate(
+                      tableToTDS(tableReference(t::DB, 'default', 'T1'))
+                          ->project([col(r:meta::pure::tds::TDSRow[1]|$r.getString('NAME'), 'firstName')]))
+                }
+                function t::t3(): Any[*]
+                {
+                  tableToTDS(tableReference(t::DB, 'default', 'T1'))
+                      ->project([col(r:meta::pure::tds::TDSRow[1]|$r.getString('NAME'), 'firstName')])
+                      ->restrict(['zz'])
+                }
+                function t::t4(): Any[*] { tableToTDS(tableReference(t::DB, 'default', 'T1'))->restrict(['zz']) }
+                """;
+        for (Edition edition : UPSTREAMS) {
+            assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, edition), edition.toString());
+        }
+        List<String> lite = MappingCheckedAsPureTest.compileRoute(model, Edition.LITE);
+        assertEquals(2, lite.size(), lite.toString());
+        assertTrue(lite.stream().allMatch(f -> f.contains("'zz'")), lite.toString());
+        ModelContext ctx = com.legend.Compiler.compileModel(model);
+        for (String f : List.of("t::t3", "t::t4")) {
+            LegendCompileException e = assertThrows(LegendCompileException.class,
+                    () -> new SpecCompiler(ctx, Edition.ENGINE).compile(ctx.findFunction(f).get(0)), f);
+            assertEquals(CompileKind.LEGACY_TDS_COLUMN, e.record().code(), f + ": " + e.getMessage());
+        }
+    }
+
+    @Test
+    @DisplayName("a legacy TDS handed on (let, if, toOne, at, cast) is a legacy TDS: a legacy call over it makes one, "
+            + "and a TDS concatenate after that unites by position on every edition")
+    void aTdsHandedOnIsATds() {
+        // PR #407's sixth audit, M1: a legacy call over a relation that is no legacy TDS makes a Relation, so whatever
+        // hands a TDS on must keep its mark, or the concatenate after the call is refused by name upstream
+        String model = SOURCES + """
+                function t::h1(): Any[*]
+                { let s = t::src1(); $s->restrict(['x'])->concatenate(t::src3()); }
+                function t::h2(): Any[*]
+                { if(true, |t::src1(), |t::src2())->restrict(['x'])->concatenate(t::src3()) }
+                function t::h3(): Any[*] { t::src1()->toOne()->restrict(['x'])->concatenate(t::src3()) }
+                function t::h4(): Any[*] { [t::src1(), t::src1()]->at(0)->restrict(['x'])->concatenate(t::src3()) }
+                function t::h5(): Any[*]
+                {
+                  t::src1()->cast(@meta::pure::tds::TabularDataSet)->restrict(['x'])->concatenate(t::src3())
+                }
+                """;
+        for (Edition edition : List.of(Edition.LITE, Edition.ENGINE, Edition.PURE)) {
+            assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, edition), edition.toString());
         }
     }
 }
