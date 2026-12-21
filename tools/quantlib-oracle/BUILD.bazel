@@ -1,0 +1,40 @@
+# THE QUANTLIB MULTI-CURVE ORACLE (README.md): QuantLib's answers for coupled curve sets that cannot be ordered to
+# triangular, snapped into the committed answers.jsonl.gz and ledger.tsv by a person with QuantLib at the pin
+# (pins.env) installed, never by a test: QuantLib is not one of the repository's locked requirements, so CI judges from
+# the committed files, and the live drift check is run by hand.
+#   bazel run //tools/quantlib-oracle:snap -- --check    (or --write; tools/quantlib-oracle/snap.sh runs the same)
+# A hand tool: manual, so a wildcard build does not build it, and the checks lane builds it (tools_build_test).
+# native_binary, not sh_binary: Bazel 9 has no native shell rules and rules_shell is no direct dependency of this
+# repository (as tools/iq-oracle/BUILD.bazel and tools/gs-quant-oracle/BUILD.bazel).
+
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
+load("//tools/guards:defs.bzl", "guards_package")
+
+# the parity test's inputs: the cases, the pin, QuantLib's answers, the ledger, and snap.py (whose sha256 every answer
+# records, so an edit of snap.py marks the answers STALE)
+exports_files(
+    [
+        "cases/multicurve_tenor_basis.json",
+        "cases/multicurve_xccy_usd_csa.json",
+        "answers.jsonl.gz",
+        "deltas_ref.json",  # 2026-12-21 B6: QuantLib 1.44.1 central finite-difference quote deltas
+        "pins.env",
+        "ledger.tsv",
+        "snap.py",
+    ],
+    visibility = ["//core:__pkg__"],
+)
+
+native_binary(
+    name = "snap",
+    src = "snap.sh",
+    tags = ["manual"],
+)
+
+build_test(
+    name = "tools_build_test",
+    targets = [":snap"],
+)
+
+guards_package()

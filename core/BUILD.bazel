@@ -2347,6 +2347,42 @@ junit_test(
 )
 
 junit_test(
+    name = "pricing_spike_list_probe_test",
+    memory_mb = 4096,
+    size = "large",
+    jvm_flags = [
+        "--add-opens=java.base/java.nio=ALL-UNNAMED",
+    ],
+    select = ["--select-class=com.legend.integration.PricingSpikeListProbeTest"],
+    runtime_deps = [":drivers"],
+    srcs = ["src/test/java/com/legend/integration/PricingSpikeListProbeTest.java"],
+    deps = _TS_EWMA_FORMS_DEPS,
+)
+
+junit_test(
+    name = "pricing_spike_multicurve_test",
+    memory_mb = 2048,
+    size = "medium",
+    data = [
+        "//tools/quantlib-oracle:answers.jsonl.gz",
+        "//tools/quantlib-oracle:cases/multicurve_tenor_basis.json",
+        "//tools/quantlib-oracle:cases/multicurve_xccy_usd_csa.json",
+        "//tools/quantlib-oracle:deltas_ref.json",
+    ],
+    jvm_flags = [
+        "--add-opens=java.base/java.nio=ALL-UNNAMED",
+        "-Dcase.tenor=$(rlocationpath //tools/quantlib-oracle:cases/multicurve_tenor_basis.json)",
+        "-Dcase.xccy=$(rlocationpath //tools/quantlib-oracle:cases/multicurve_xccy_usd_csa.json)",
+        "-Danswers.gz=$(rlocationpath //tools/quantlib-oracle:answers.jsonl.gz)",
+        "-Ddeltas.json=$(rlocationpath //tools/quantlib-oracle:deltas_ref.json)",
+    ],
+    select = ["--select-class=com.legend.integration.PricingSpikeMultiCurveTest"],
+    runtime_deps = [":drivers"],
+    srcs = ["src/test/java/com/legend/integration/PricingSpikeMultiCurveTest.java"],
+    deps = _TS_EWMA_FORMS_DEPS + ["//json"],
+)
+
+junit_test(
     name = "ts_ewma_forms_postgres_test",
     memory_mb = 1024,
     size = "large",

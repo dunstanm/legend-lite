@@ -1,0 +1,11 @@
+# THE QUANTLIB ORACLE'S LEDGER (tools/quantlib-oracle/README.md): one row per case and scenario with the
+# verdict the parity test must reach against QuantLib's committed answers (answers.jsonl.gz). Written by
+# snap.sh --write; never edited by hand.
+# snapped under pins.env: PYTHON_MINOR=3.12;QUANTLIB_VERSION=1.44.1
+case	scenario	quantlib	verdict	tol	eq_residual	digest
+multicurve_tenor_basis	QUANTLIB_TEST	1.44.1	PASS	1e-12	1.2e-14	0c091bc807a1508d3c3774409edb7e48294476134221b2597d948c435978defa
+multicurve_tenor_basis	STEEP_WIDE_BASIS	1.44.1	PASS	1e-12	1.4e-14	58e0dbf86d4c88df80928916b4889b353c216421c9c8d61232b89bace5407c3d
+multicurve_tenor_basis	INVERTED_TIGHT_BASIS	1.44.1	PASS	1e-12	1.4e-14	d9e158d32d4201570ddbb71dce90dd62b89085140ec02ceba859f6aa731b8d0c
+multicurve_xccy_usd_csa	BASE	1.44.1	PASS	1e-12	1.2e-15	36aac3c038fc78153bb365298d759771e7779f203a3900bb9b3d5ebe2382acd7
+multicurve_xccy_usd_csa	WIDE_BASIS_STEEP	1.44.1	PASS	1e-12	6.7e-16	84a0e225b9ae6cbaa2bfcb0d0905c5b22c7cac59736764fc002ebf4c6330550b
+multicurve_xccy_usd_csa	POSITIVE_BASIS_INVERTED	1.44.1	PASS	1e-12	3.4e-16	00731ecef7c3dee58ca880fa85e5df12196410d4c722b7caf970fd776a5a935c
