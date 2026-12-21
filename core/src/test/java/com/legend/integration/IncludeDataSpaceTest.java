@@ -284,6 +284,55 @@ class IncludeDataSpaceTest {
     }
 
     @Test
+    void aMappingTheModelAndTheLibraryBothDefineIsRefusedAsTheOneTextRefusesIt() {
+        // a model's mapping under the name of one of the library's: a copy word for word, one of the name that maps
+        // another class, and a function-form one. The library's mappings join the layer expanded, and their names take
+        // their slots as it joins, so each is "Duplicated element" before it expands, as in the one text (PR #416,
+        // PARK-25's mapping part: before it, the two in the mapping language compiled, and a query through the name
+        // then failed or answered from the wrong mapping; PR #416's reviews hold the runs)
+        String persons = """
+                  *probe::Person: Relational
+                  {
+                    ~mainTable [probe::DB] PERSON
+                    name: [probe::DB] PERSON.NAME,
+                    firmId: [probe::DB] PERSON.FIRM_ID
+                  }
+                """;
+        String firms = """
+                  *probe::Firm: Relational
+                  {
+                    ~mainTable [probe::DB] FIRM
+                    id: [probe::DB] FIRM.ID,
+                    legalName: [probe::DB] FIRM.LEGAL_NAME
+                  }
+                """;
+        String functionForm = """
+
+                ###Pure
+                Class own::Name
+                {
+                  n: String[1];
+                }
+
+                ###Mapping
+                Mapping probe::PersonMapping
+                (
+                  *own::Name: Pure { probe::Firm.all()->map(f|^own::Name(n = $f.legalName)) }
+                )
+                """;
+        for (String own : List.of("\n###Mapping\nMapping probe::PersonMapping\n(\n" + persons + ")\n",
+                "\n###Mapping\nMapping probe::PersonMapping\n(\n" + firms + ")\n", functionForm)) {
+            RuntimeException layered = assertThrows(RuntimeException.class,
+                    () -> com.legend.Compiler.compileModel(onTheLane(own), onTheLane(MODEL)));
+            assertTrue(layered.getMessage().contains("Duplicated element 'probe::PersonMapping'"),
+                    own + layered.getMessage());
+            RuntimeException one = assertThrows(RuntimeException.class,
+                    () -> com.legend.Compiler.compileModel(onTheLane(own + MODEL)));
+            assertTrue(one.getMessage().contains("Duplicated element 'probe::PersonMapping'"), own + one.getMessage());
+        }
+    }
+
+    @Test
     void aCleanSheetMappingReadsAnIncludedDataSpaceAsALegacyOneDoes() {
         // a mapping of function bindings (lite's clean sheet, built here as its record: its text is lite's own grammar)
         // includes the mapping the data space names, in its place

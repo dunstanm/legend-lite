@@ -163,6 +163,34 @@ class IncludeRulesTest {
     }
 
     @Test
+    @DisplayName("a clean-sheet mapping defined twice, beside a DSL mapping of its name or under a class's name, is a"
+            + " duplicate element, as a DSL mapping is")
+    void aCleanSheetMappingDefinedTwiceIsADuplicateElement() {
+        // a clean-sheet mapping's name takes its slot at parse (PR #416, PARK-25's mapping part): before it, two of one
+        // name mapping one class were refused as a lifted function "defined more than once", and one beside a DSL
+        // mapping of its name that maps the class compiled, a query through it then failing as an internal error (PR
+        // #416's second review ran both)
+        String names = CLASSES + """
+                ###Pure
+                Class w::Name { n: String[1]; }
+                ###Mapping
+                Mapping w::A ( *w::Person[a] : Relational { ~mainTable [w::DB] PERSON_A name: PERSON_A.NAME } )
+                Mapping w::N ( include w::A *w::Name: Pure { w::Person.all()->map(p|^w::Name(n = $p.name)) } )
+                """;
+        Map<String, String> collisions = Map.of(
+                "a clean-sheet mapping twice",
+                names + "Mapping w::N ( include w::A *w::Name: Pure { w::Person.all()->map(p|^w::Name(n = 'x')) } )\n",
+                "a DSL mapping of its name", names + "Mapping w::N ( include w::A )\n",
+                "a class of its name", names + "###Pure\nClass w::N { id: Integer[1]; }\n");
+        collisions.forEach((what, model) -> {
+            ModelException e = assertThrows(ModelException.class, () -> Compiler.compileModel(model), what);
+            assertTrue(e.getMessage().contains("Duplicated element 'w::N'"), what + ": " + e.getMessage());
+        });
+        // alone, it compiles
+        Compiler.compileModel(names);
+    }
+
+    @Test
     @DisplayName("an include of a data space is refused after a name defined twice (the engine's order); a module walls"
             + " the mapping that includes it")
     void anIncludedDataSpaceIsRefusedAfterADuplicateAndWalledInAModule() {

@@ -235,7 +235,7 @@ class TimeseriesLibraryTest {
      * answers as the one text does -- the same SQL, the same rows, on every in-process database -- and two models over
      * it share one compile of it, its elements the same objects in both (the one text parses them anew each time); a
      * model element the library defines too is refused, as the one text refuses it, for the kinds the index registers
-     * by kind and path (a mapping of the library's is not among them: PARK-25 in docs/PARKED_WORK_LEDGER.md).
+     * by kind and path, a mapping of the library's among them (PARK-25 in docs/PARKED_WORK_LEDGER.md lists the rest).
      */
     @Test
     void aModelOverTheLibraryAsALayerAnswersAsTheOneText() throws Exception {
