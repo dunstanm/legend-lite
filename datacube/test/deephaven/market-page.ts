@@ -26,7 +26,7 @@ interface Outcome {
 const verdict: { outcomes: Outcome[]; setupError?: string; done: boolean } = { outcomes: [], done: false };
 (window as unknown as { __market: typeof verdict }).__market = verdict;
 
-// the corpus's classes, each read through the desk's mapping (the runtime's); the world's own status, a table of its own
+// the corpus's classes, each read through the desk's mapping (the runtime's); the world's own status, a class of its own
 const INSTRUMENT = 'products::Instrument.all()';
 const EQUITY = 'products::Equity.all()';
 const QUOTE = 'marketdata::MarketQuote.all()';
