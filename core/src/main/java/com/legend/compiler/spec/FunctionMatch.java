@@ -45,9 +45,8 @@ final class FunctionMatch implements Comparable<FunctionMatch> {
     private final List<TypeFit> types;
     private final List<MultFit> multiplicities;
 
-    /** {@code types} and {@code multiplicities} as given, read by this class alone: the kernel's one caller ({@code
-     *  InferenceKernel.match}) builds them for this match and never touches them again (a copy of each, for each
-     *  candidate of each call, was a measured share of a compile in the browser's module, 2026-12-21). */
+    /** Keeps the two lists uncopied: the one caller, {@code InferenceKernel.match}, builds them for this match and
+     *  never touches them again. */
     FunctionMatch(List<TypeFit> types, List<MultFit> multiplicities) {
         this.types = types;
         this.multiplicities = multiplicities;

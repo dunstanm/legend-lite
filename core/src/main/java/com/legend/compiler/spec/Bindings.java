@@ -26,9 +26,7 @@ public final class Bindings {
     // an argument flowing INTO a declared parameter type is checked
     // exactly (the eval-wrong-arg engine spec); only covariantly-bound
     // (value-position) variables LUB.
-    // each of the three made when first written (a unify that binds nothing, most of them, made three maps; asked for
-    // each property of each M2M constructor and each call, a measured share of a compile in the browser's module,
-    // 2026-12-21): empty until then, read as empty
+    // this set and the two maps below are made when first written: most unifies bind nothing
     private java.util.Set<String> rigid = java.util.Set.of();
     private int contravariantDepth;
 

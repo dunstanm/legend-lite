@@ -1106,8 +1106,7 @@ public final class InferenceKernel {
      *  relation schema) is bound from the context, never guessed. */
     public Resolution resolveOverload(List<TypedFunction> candidates, List<ExprType> args,
             @com.legend.base.Nullable Type expected) {
-        // the answer to a question asked before (resolutions): outside an enclosing generic body's rigid parameters,
-        // the one state an answer reads beside its question
+        // an enclosing generic body's rigid parameters are the one state an answer reads beside its question
         if (!rigidFrames.isEmpty() && !rigidFrames.peek().isEmpty() || anyUntyped(args)) {
             return resolveAfresh(candidates, args, expected);
         }
@@ -1120,10 +1119,8 @@ public final class InferenceKernel {
         return known;
     }
 
-    /** Each resolution this kernel made, by its question ({@link ResolutionKey}): a model's bodies ask the same few
-     *  hundred questions thousands of times (the benchmark's M2M model, 2026-12-21: 7,500 resolutions, 907 questions;
-     *  its relational model 3,350 and 201), and each answer is a function of its question and the model alone, outside
-     *  an enclosing generic body's rigid type parameters (never kept there). A resolution that throws is not kept. */
+    /** Each resolution this kernel made, by its question: a model's bodies ask the same few questions thousands of
+     *  times. One made inside an enclosing generic body's rigid type parameters, or one that throws, is not kept. */
     private final java.util.Map<ResolutionKey, Resolution> resolutions = new java.util.HashMap<>();
 
     /** A resolution's question: its candidates, each by its identity (two declarations alike are two candidates), the
@@ -1374,8 +1371,7 @@ public final class InferenceKernel {
     /** Each type parameter a candidate's relation parameter is ({@code x: Relation<T>}), bound to its argument's row:
      *  the rows its column specifications read. */
     private static java.util.Map<String, Type.RelationType> relationRows(TypedFunction c, List<ExprType> args) {
-        // none, the most candidates' answer, is the shared empty map: asked for each candidate of each call, a new map
-        // each time was a measured share of a compile in the browser's module (2026-12-21)
+        // the shared empty map until a row binds: most candidates bind none
         java.util.Map<String, Type.RelationType> rows = java.util.Map.of();
         for (int i = 0; i < args.size(); i++) {
             ExprType a = args.get(i);
