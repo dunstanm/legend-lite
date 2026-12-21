@@ -2,8 +2,9 @@
 // D2): three files, in order --
 //   1. the ONE TRADING MODEL: the stress corpus's classes, store and mappings (//scripts/corpus:trading_model, `corpus`
 //      here), whose tables the desk's deployments land in the tab's DuckDB and on a Deephaven server (environments.pure);
-//   2. the DESK'S OWN MODEL (market.pure): the world's status table, the options' and the screens' functions -- what
-//      every screen of the desk shows;
+//   2. the DESK'S OWN MODEL (market.pure): each area's data product and data space, the desk's mapping and data product
+//      over them, the world's status (its table, and its own small product), the options' and the screens' functions --
+//      what every screen of the desk shows;
 //   3. its ENVIRONMENTS (environments.pure): a pair of connections and a runtime for the tab's DuckDB and for a Deephaven
 //      server, each an execution context of the data space `market::TradingDesk`.
 // A page plans the corpus's classes (marketdata::MarketTrade, products::Instrument, ...) through the desk's data space:
