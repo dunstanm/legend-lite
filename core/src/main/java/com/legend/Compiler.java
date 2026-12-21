@@ -107,9 +107,14 @@ public final class Compiler {
      * {@code compileModel(model + "\n" + library)}'s, its time aside -- a model's compile pays for its own elements
      * alone (docs/TS_V1_PROGRAM_2026_11_01.md A5, the user's option (c), 2026-11-06: "on the wire but compiled once
      * and held") -- and for one thing more exact: a place in the library (a refusal it raises names where) is its line
-     * in the library's own text, where the one text counts the model's lines before it. An element of {@code model} that the library defines too is refused, as the one text refuses it:
-     * "Duplicated element", or a signature repeated (the integrity check over a held layer, ModelIntegrity.check), or
-     * a platform function both declare. What the layer cannot answer as the one text would is refused by name: an
+     * in the library's own text, where the one text counts the model's lines before it. An element of {@code model}
+     * that the library defines too is refused, as the one text refuses it, for the kinds the index registers by kind
+     * and path (a class, an association, an enumeration, a profile, a measure, a store): "Duplicated element", or a
+     * signature repeated (the integrity check over a held layer, ModelIntegrity.check), or a platform function both
+     * declare. A mapping of the library's is not among them (the layer holds its mappings expanded, registered by
+     * plain intern): a model's own copy of one, or a model class under its name, is not refused, and a query through
+     * such a copy fails as an internal error (docs/PARKED_WORK_LEDGER.md, PARK-25, for the user to decide). What the
+     * layer cannot answer as the one text would is refused by name: an
      * association of a library class (the one text adds its properties to that class), and an include of a library's
      * mapping, by name or through a data space, in a mapping written in the mapping language (its class mappings in
      * the legacy DSL, or none: Phase E reads its includes as written, and the layer holds the library's mappings

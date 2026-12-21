@@ -629,16 +629,25 @@ plain `intern` (`ModelBuilder`'s ingestion). A data space defined twice is not r
 mapping. A data product under a class's name (`Class a::Thing` beside `DataProduct a::Thing`) compiles with no word
 (a probe, 2026-12-20; not run on the engine, which refuses every duplicated element).
 
-**A mapping both the model and a library define** (added 2026-12-21, PR #413's third review). A model compiled over a
-library (`Compiler.compileModel(model, library)`) joins the library's mappings to the index expanded, as
-`MappingDefinition`s registered by plain `intern`, so the duplicate check on the joined index never names a mapping. A
-model's own copy of one of the library's mappings compiles with no word, and takes that mapping's slot for every
-element naming it, the library's own runtimes and data spaces included. With an include of it beside (by name or
-through a data space), lite answers the library-include refusal first, and so it does for a class of the library
-mapping's name. The one text answers `Duplicated element` to each (probes of the third review, the PR's test library);
-main compiled the copy, with or without the include, and refused the class as "Can't find mapping". The fix below
-covers it: the library's mapping names take their slots by kind and path when the layer joins (not at the gate, where
-the model's own normalized mappings re-enter under names already taken).
+**A mapping both the model and a library define** (added 2026-12-21, PR #413's third review; restated from runs by
+PR #416's review). Over a library (`Compiler.compileModel(model, library)`), the duplicate check on the joined index
+sees the names registered by kind and path, so a model mapping under a library class's name is refused (`Duplicated
+element`, as the one text refuses it). The library's mappings join the index expanded, registered by plain `intern`, so
+a name taken by one of them is not seen. By probe over PR #413's test library:
+- A model's own copy of one of the library's mappings, even word for word, compiles with no word (`compileAllBodies`
+  too). Every query through that mapping then fails with an internal error, `resolver bug: realizing function
+  '<mapping>$class$<class>' for class '<class>' has 2 overloads`: on the library's own runtimes, through its data
+  spaces, and on a model's runtime. The copy's expansion takes the mapping's slot, but its realizing functions are
+  appended beside the library's (`ModelBuilder`'s expansion, then `ClassSources`), so one name has two.
+- With an include of the mapping beside the copy (by name or through a data space), lite answers the library-include
+  refusal first; so it does for a model class of the mapping's name beside that include. A model class of that name
+  alone compiles with no word.
+
+The one text answers `Duplicated element` to each. Before PR #413 (main at d70cc3fd12), lite compiled the copy with or
+without the include and refused the class beside the include as "Can't find mapping". The fix below covers it and
+removes the internal error with it: the library's mapping names take their slots by kind and path when the layer joins
+(not at the gate, where the model's own normalized mappings re-enter under names already taken), so a copy is refused
+before it expands.
 
 **The fix.** Each of those kinds registers through `internElement` (a clean-sheet mapping's name takes its slot at
 parse, the surface itself staying out of the index), and every element's package prefixes take theirs as packages,
