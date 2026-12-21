@@ -15,6 +15,7 @@ reports and asserts nothing, and none of it is for `main`. It is a running recor
 | 3. Linear rates | 7 swaps (fixed, term-rate and overnight legs), an FRA, a deposit; four curve set-ups | all 232 coupons: dates exact, amounts 3.6e-14; NPVs within 2e-8 on notionals of 1e6 to 2e7 | the book in 125 ms |
 | 3, at scale | 100,002 swaps (below) | QuantLib on 709 of them: within 6.5e-8 on notionals up to 3.5e7; every database the same trades as DuckDB to 1.5e-14 | 1.46 s on one DuckDB; 18-25 s on Snowflake, 10 s on Databricks, both staged |
 | 3, risk | the book under 89 curve scenarios in one query; exact deltas to all 36 curve knots (below) | every scenario's NPVs within 3.1e-8 of QuantLib; the deltas within 3e-11 of the trade's largest delta, the reference's own noise | test book: 89 scenarios 0.76 s, all deltas 0.28 s (one NPV 0.14 s); 100,002 swaps: deltas 3.4 s, 89 scenarios (8.9M repricings) 39 s, 5.8 s on 8 machines |
+| 4. Options with `erf` (#107) | 5 FX options (Garman-Kohlhagen), 4 caps and floors (81 caplets), 5 European swaptions; Black and Bachelier; four curve set-ups; 100,002 at scale (below) | within 2.9e-9 of QuantLib on notionals of 5e6 to 2e7 (4e-14 relative); every caplet's dates and forward exact; 100,002 options: within 4.8e-9 on every database | 14 options 0.13 s; 100,002 in 0.85 s on one DuckDB, 8.5 to 13.5 s on Snowflake, 6.3 to 6.7 s on Databricks |
 
 Spike 3 covers: business-day calendars from holiday lists (TARGET, US SOFR and their join), QuantLib's backward
 schedule rule with stubs and end of month, payment lags on another calendar, five day counts (ACT/360, ACT/365F,
@@ -116,6 +117,59 @@ What it showed:
   its 8 GB limit on this 15 GB machine: three quarters took about 9 s and one, which spilled to disk, 49 s (an earlier
   run in one session spilled in three). Slices of 12,500 swaps stayed at 4 to 6 s.
 
+## Options with `erf` (spike 4)
+
+dunstanm's `erf` (#107, `meta::legend::lite::erf`), cherry-picked onto the spike branch under their name, gives the
+normal distribution function N(x) = (1 + erf(x / sqrt 2)) / 2 in the database; Java computes nothing. The book
+(`opt_ref.py`, `data/opt_*`), on the linear-rates spike's calendars and curves:
+
+- **FX options:** five EUR/USD calls and puts, a week to three years, Garman-Kohlhagen (QuantLib's analytic European
+  engine): the forward from the spot and the two currencies' discount factors to the expiry, discounted to the expiry.
+  That is the textbook form QuantLib computes by default; the market's spot lag and premium date are a follow-up.
+- **Caps and floors on E3M:** four, two Black and two Bachelier, 81 caplets. Each caplet's fixing date is two TARGET
+  business days before its period starts; its forward is on the index's own dates (indexed coupons); its volatility
+  runs to the fixing date (ACT/365F); it is discounted from its payment date.
+- **European swaptions on E3M swaps:** five, three Black and two Bachelier, from 3 months into 10 years to 5 years into
+  5 years, physically settled: the annuity from the fixed leg's own schedule, the forward swap rate from the floating
+  leg's.
+
+Each product writes rows of (forward, strike, call or put, standard deviation, scale, model), and one step prices
+every row: the product knows its dates and its forward, the model knows only the row. The scaled book is 7,143
+copies of the 14 (copy g: trade + 1000 g, dates (g mod 97) days later, strikes, notionals and volatilities moved by
+exact binary steps), 100,002 options; QuantLib priced 100 copies (`opt_scaled_expected.txt`). The warehouses ran at
+their present sizes, staged as in the scale-out above.
+
+| | 14 options, four curve set-ups | 100,002 options |
+|---|---|---|
+| Against QuantLib | within 2.9e-9 on notionals of 5e6 to 2e7 (4e-14 relative); every caplet's fixing, end and payment dates and its forward exact; each swaption's annuity and forward to 2e-15 relative | 1,414 of them: within 4.8e-9 on notionals up to 3e7, on every database |
+| DuckDB, one, 4 threads | 0.13 s | 0.85 s (8.5 us an option); 2, 4 and 8 at once: the same answers to 8e-15, 0.85 to 1.3 s wall on this 4-core machine |
+| Snowflake, Small | 7 to 19 s: compiling 7 to 18 s, running 0.5 to 0.8 s | 8.5 to 13.5 s: compiling 4 to 9 s, running 4.3 to 4.5 s; the same answers as DuckDB to 3e-13 |
+| Databricks, 2X-Small | 5.5 to 6.1 s | 6.3 to 6.7 s; the same answers as DuckDB to 8e-15 |
+
+Those times write `erf` once in the query. How the query calls `erf` mattered more than anything else in it
+(`SPIKE_ERF_STEP`):
+
+| `erf` in the query | DuckDB, 14 options | DuckDB, 100,002 | Snowflake, 100,002 | Databricks, 100,002 |
+|---|---|---|---|---|
+| Three calls on an expression (`none`) | 0.32 s | not run | refused | refused |
+| Three calls on a column, with `distinct()` before them (`distinct`) | 0.14 to 0.16 s | 1.0 s | 33 to 38 s: compiling 27 to 31 s, running 5.8 to 6.6 s | 4.6 to 4.8 s |
+| One call on a column: each option row stacked as one or two terms c N(a) + z (`union`) | 0.13 s | 0.85 s | 8.5 to 13.5 s: compiling 4 to 9 s | 6.3 to 6.7 s |
+
+What it showed:
+
+- **Options run in the database at QuantLib's precision.** One `erf` gives Black and Bachelier for every product.
+- **Snowflake and Databricks refuse `erf` of an expression.** That is #107's design: its expansion reads its argument
+  77 times, and only DuckDB (which shares the repeated expression), SQLite and BigQuery (which bind it once) take an
+  expression. Lite merges an `extend` into the step after it, so `extend(~u: ...)->extend(~n: erf($x.u))` still hands
+  `erf` an expression; a step that makes the argument a column is needed (#107's own test uses `distinct()`, as did
+  this spike).
+- **Each `erf` call costs about 5,500 characters of SQL, and on Snowflake seconds of compiling.** Three calls took 27
+  to 42 s to compile against 1.5 to 6.6 s to run; one call, 4 to 18 s. On DuckDB, an expression argument expanded
+  inline cost 0.18 s more on the test book.
+- **Databricks computed a step read twice, twice.** Writing `erf` once reads the option rows twice (a Black row is two
+  terms), and Databricks took 6.5 s against 4.7 s for the three-call form, consistent with Spark inlining a common
+  table expression at each read; Snowflake and DuckDB were faster with one call.
+
 ## What it taught about lite
 
 - **A filter after a window is folded under it** unless it filters a window column (register S16, legend-engine's
@@ -126,16 +180,22 @@ What it showed:
 - **DuckDB misjudges generated ranges.** It estimates `UNNEST(range(...))` at one row, so lookups that shared a
   calendar-name key were joined to each other first: a near cross product that filled 26 GB of temporary space. One
   integer key per lookup (calendar number * 100000 + day number) removed it: 125 ms.
+- **`erf` of a computed value is refused on Snowflake, Databricks and four other dialects** (#107's own open item,
+  "a column shared within a step"), and every option formula computes its argument. Its expansion is written out at
+  every call, about 5,500 characters each, which Snowflake pays for in compiling. Both want lite to write a computed
+  value once per row however often a step reads it.
 - **Gaps in lite's dialects:** H2 has no placement for an unnest and no column list on a recursive CTE; Postgres gets
   no cast aligning a recursion's column types; on DuckDB an Integer window sum is a HUGEINT, which `range` refuses (the
-  spike passes the bounds through a Float); Snowflake's flatten of one list is quadratic (above). **Database limits:** SQLite allows no window in a recursive step;
-  Postgres allows no aggregate in one; SQLite's ranges (through JSON lists) are slow.
+  spike passes the bounds through a Float); Snowflake's flatten of one list is quadratic (above). **Database limits:**
+  SQLite allows no window in a recursive step; Postgres allows no aggregate in one; SQLite's ranges (through JSON lists)
+  are slow.
 
 ## Next
 
 Open for the user: a bigger book or bigger warehouses (both cost money); the two dialect fixes as product changes;
-whether lite should have materialised lets (a design); whether lite should derive deltas itself (a design). Then:
-options with `erf` (#107), curve building with quote deltas.
+whether lite should have materialised lets (a design); whether lite should derive deltas itself (a design); how lite
+should write a computed value once per row, for `erf`'s argument (a design, with #107's owner). Then: curve building
+with quote deltas.
 
 ## Running them
 
@@ -166,5 +226,8 @@ then `bazel test //core:pricing_spike_lr_test --test_output=streamed` (the base 
 `LEGENDLITE_PCT_CLOUD_PROPERTIES` naming the account file `tools/cloud-lane-credentials.sh` writes), and
 `--test_env=SPIKE_REF=staged` for staged reference tables; `--test_env=SPIKE_ONLY=Risk` (the scenarios and the exact
 deltas on the test book) and `RiskScale` (both at growing sizes; `--test_env=SPIKE_SLICES=8` prices the largest book's
-scenarios in 8 slices, each in a fresh DuckDB). The references need QuantLib 1.44.1 and numpy (`scripts/*_ref.py`,
-each with its usage line).
+scenarios in 8 slices, each in a fresh DuckDB). The options spike's target is the same with both tests in `srcs`
+(`PricingSpikeLrTest.java` and `PricingSpikeOptTest.java`), `pricing_spike_opt_test` and
+`--select-class=com.legend.integration.PricingSpikeOptTest`; it needs #107's commit, and takes `SPIKE_ONLY=Scale`,
+`Snowflake` or `Databricks`, `SPIKE_REF=staged`, and `SPIKE_ERF_STEP=distinct` (the default), `none` or `union`. The
+references need QuantLib 1.44.1 and numpy (`scripts/*_ref.py`, each with its usage line).

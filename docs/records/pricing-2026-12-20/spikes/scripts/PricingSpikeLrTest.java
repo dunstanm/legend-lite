@@ -31,10 +31,10 @@ import java.util.concurrent.Future;
  *  the last knot) as a daily discount-factor grid. Reports only. */
 class PricingSpikeLrTest {
 
-    private static final String DAYS = "meta::pure::functions::date::DurationUnit.DAYS";
-    private static final String MONTHS = "meta::pure::functions::date::DurationUnit.MONTHS";
+    static final String DAYS = "meta::pure::functions::date::DurationUnit.DAYS";
+    static final String MONTHS = "meta::pure::functions::date::DurationUnit.MONTHS";
 
-    private static final String STORE = """
+    static final String STORE = """
             ###Relational
             Database e::DB
             (
@@ -63,7 +63,7 @@ class PricingSpikeLrTest {
             )
             """;
 
-    private static final String[] DDL = {
+    static final String[] DDL = {
             "CREATE TABLE cals (\"cal\" VARCHAR(10) NOT NULL, \"ci\" INTEGER NOT NULL)",
             "CREATE TABLE holiday (\"hcal\" VARCHAR(10) NOT NULL, \"hd\" DATE NOT NULL)",
             "CREATE TABLE knots (\"curve\" VARCHAR(10) NOT NULL, \"pillar\" VARCHAR(5) NOT NULL, \"kd\" DATE NOT NULL,"
@@ -89,7 +89,7 @@ class PricingSpikeLrTest {
                     + " \"dz\" DOUBLE NOT NULL)",
     };
 
-    private static final String[] TABLES = {"cals", "holiday", "knots", "curves", "legs", "indices", "fras", "deposits",
+    static final String[] TABLES = {"cals", "holiday", "knots", "curves", "legs", "indices", "fras", "deposits",
             "legs_base", "days", "bdt", "adjt", "gridt", "scen"};
 
     /** Join the adjustment table on the day key of (the left's calendar-number column, the left's date column):
@@ -145,12 +145,12 @@ class PricingSpikeLrTest {
                 + actact + "))))";
     }
 
-    private static final String INDICES = "#>{e::DB.indices}#"
+    static final String INDICES = "#>{e::DB.indices}#"
             + "->join(#>{e::DB.cals}#->project(~[ixc:x|$x.cal, ici:x|$x.ci]), JoinKind.INNER, {a,b|$a.icl == $b.ixc})"
             + "->join(#>{e::DB.curves}#->project(~[ixp:x|$x.curve, pcid:x|$x.cid]), JoinKind.INNER, {a,b|$a.pcurve == $b.ixp})"
             + "->project(~[ix:x|$x.idx, tenor:x|$x.tenor, ici:x|$x.ici, ibdc:x|$x.ibdc, ieom:x|$x.ieom, pcid:x|$x.pcid])";
 
-    private static final String DCID = "->join(#>{e::DB.curves}#->project(~[dcn:x|$x.curve, dcid:x|$x.cid]), JoinKind.INNER,"
+    static final String DCID = "->join(#>{e::DB.curves}#->project(~[dcn:x|$x.curve, dcid:x|$x.cid]), JoinKind.INNER,"
             + " {a,b|$b.dcn == if($a.ccy == 'EUR', |'EUR_D', |'USD_D')})\n";
 
     /** Whether the calendar's and the grid's days come from lite's range in the query, not from the stored table of
@@ -366,17 +366,17 @@ class PricingSpikeLrTest {
                 + "->groupBy(~[trade], ~[npv:x|$x.pv:y|$y->plus()])->sort(~trade->ascending());}";
     }
 
-    private static final String[][] CONFIGS = {
+    static final String[][] CONFIGS = {
             {"LINEAR_ZERO", "FLAT_FWD"}, {"LINEAR_ZERO", "FLAT_ZERO"}, {"LOGLINEAR_DF", "FLAT_FWD"},
             {"LOGLINEAR_DF", "FLAT_ZERO"}};
 
-    private static Path dir() {
+    static Path dir() {
         return Path.of(System.getProperty("spike.dir"));
     }
 
     /** A DDL statement as each database spells it: SQLite's REAL, Databricks's backticks (a double quote is a string
      *  there). Snowflake folds the bare table names to upper case, as lite's dialect names them. */
-    private static String ddl(String d, DatabaseType type) {
+    static String ddl(String d, DatabaseType type) {
         return switch (type) {
             case SQLite -> d.replace(" DOUBLE", " REAL");
             case Databricks -> d.replace('"', '`');
@@ -384,7 +384,7 @@ class PricingSpikeLrTest {
         };
     }
 
-    private static void setUp(Fixture f, DatabaseType type) throws Exception {
+    static void setUp(Fixture f, DatabaseType type) throws Exception {
         for (String t : TABLES) {
             f.execute("DROP TABLE IF EXISTS " + t);
         }
@@ -444,13 +444,13 @@ class PricingSpikeLrTest {
         }
     }
 
-    private static void setCurves(Fixture f, String interp, String extrap) {
+    static void setCurves(Fixture f, String interp, String extrap) {
         f.execute("DELETE FROM curves");
         f.execute("INSERT INTO curves VALUES ('EUR_D', 1, '" + interp + "', '" + extrap + "'), ('EUR_3M', 2, '" + interp
                 + "', '" + extrap + "'), ('USD_D', 3, '" + interp + "', '" + extrap + "')");
     }
 
-    private static List<String[]> rows(String csv) {
+    static List<String[]> rows(String csv) {
         List<String[]> out = new ArrayList<>();
         csv.lines().skip(1).filter(l -> !l.isBlank()).forEach(l -> out.add(l.replace("\"", "").split(",", -1)));
         return out;
