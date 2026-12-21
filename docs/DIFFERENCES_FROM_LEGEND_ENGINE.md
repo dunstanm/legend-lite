@@ -1002,7 +1002,7 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 
 - **What you see:** a database whose view has a column lite cannot read compiles, as it does in legend-engine: a
   column calling a function nothing declares, one whose arguments are of the wrong type, or one lite has no SQL for
-  yet (`array_size`, a lambda over an array, a join's `{target}`, a column reading a table the view never joins, a
+  yet (`array_size`, a lambda over an array, a join's `{target}`, a join navigation that reads no column at its end (`x: @J`), a column reading a table the view never joins, a
   filter reached through joins). A function that names the view compiles too. The first query that
   needs the view's rows is refused, and the refusal says why. A query that names the view says which view, where
   the reason is a shape lite cannot write ("the view 'V' of model::DB is not supported: ..."); a query through a
