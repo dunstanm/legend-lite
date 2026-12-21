@@ -544,7 +544,8 @@ public final class MappingFromProtocol {
                 pm.localMappingProperty() != null, pm.enumMappingId(), nested,
                 pm.inlineSetId(), pm.expr(), pm.localMappingProperty() == null ? null
                         : new ClassMapping.Pure.LocalType(pm.localMappingProperty().type(),
-                                pm.localMappingProperty().multiplicity()));
+                                pm.localMappingProperty().multiplicity()),
+                pm.bindingTransformer());
     }
 
     private static AssociationMapping associationMapping(Protocol.PAssociationMapping am) {

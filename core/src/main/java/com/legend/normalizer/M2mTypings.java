@@ -395,7 +395,13 @@ final class M2mTypings {
                 }
                 continue;
             }
-            if (!(model.knowledge().propertyMultiplicity(owner, c.property()) instanceof Multiplicity.Concrete declared)) {
+            // a line read through a Binding: the set's function leaves the property out (MappingNormalizer
+            // .putRelationCols), so this program alone reads its column, whatever the property is (an association's
+            // end too: legend-engine's MappingValidator checks every line's multiplicity, a transformer's included)
+            boolean ownRead = c.binding() != null;
+            Multiplicity mult = ownRead ? multiplicity(owner, c.property(), model)
+                    : model.knowledge().propertyMultiplicity(owner, c.property());
+            if (!(mult instanceof Multiplicity.Concrete declared)) {
                 continue;
             }
             Variable row = new Variable("rf_row");
@@ -403,7 +409,7 @@ final class M2mTypings {
                     : c.column() == null ? null : new com.legend.protocol.spec.AppliedProperty(row, c.column());
             if (read != null) {
                 out.add(new com.legend.model.MappingExpansion.RelationTyping(c.property(), declared,
-                        MappingNormalizer.mapOver(pipeline, new LambdaFunction(List.of(row), List.of(read)))));
+                        MappingNormalizer.mapOver(pipeline, new LambdaFunction(List.of(row), List.of(read))), ownRead));
             }
         }
     }

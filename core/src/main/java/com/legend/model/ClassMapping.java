@@ -534,9 +534,23 @@ public sealed interface ClassMapping permits ClassMapping.Relational,
                 @com.legend.base.Nullable com.legend.protocol.spec.ValueSpecification expr,
                 /** a mapping-local column's declared type ({@code +key: Integer[1]: KEY}), which a ModelJoin's body
                  *  reads as a property of the set's class; null for any other column */
-                Pure.@com.legend.base.Nullable LocalType localType) {
+                Pure.@com.legend.base.Nullable LocalType localType,
+                /** the external-format Binding the value is read through ({@code firm: Binding b : FIRM}, legend-engine's
+                 *  transformer; legend-pure's grammar has none), or null: lite reads through none yet, so the set's
+                 *  function leaves the property out and a query that reads it is refused, as a relational line's
+                 *  ({@link PropertyMapping#binding()}) */
+                @com.legend.base.Nullable String binding) {
             public Col {
                 embedded = embedded == null ? List.of() : List.copyOf(embedded);
+            }
+
+            /** A column read through no Binding. */
+            public Col(String property, @com.legend.base.Nullable String column, boolean local,
+                    @com.legend.base.Nullable String enumMappingId, List<Col> embedded,
+                    @com.legend.base.Nullable String inlineSetId,
+                    @com.legend.base.Nullable com.legend.protocol.spec.ValueSpecification expr,
+                    Pure.@com.legend.base.Nullable LocalType localType) {
+                this(property, column, local, enumMappingId, embedded, inlineSetId, expr, localType, null);
             }
 
             /** A column with no local type carried. */

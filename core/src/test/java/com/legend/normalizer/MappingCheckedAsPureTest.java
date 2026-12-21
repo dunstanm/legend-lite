@@ -1157,4 +1157,61 @@ class MappingCheckedAsPureTest {
         assertTrue(plain.get(0).contains("property 'profile' of 'b::Person' is of the class 'b::Profile', not a data"
                 + " type, but its mapping is not a join"), plain.get(0));
     }
+
+    /** The binding model's person mapped by a relation function (legend-engine's TestRelationalCompilationFromGrammar
+     *  #testValidRelationFunctionMappingWithBinding has the shape). */
+    static final String RELATION_BINDING_MODEL = BINDING_MODEL
+            // a relation function's line holds its property's multiplicity (legend-engine's MappingValidator)
+            .replace("NAME VARCHAR(200), PROFILE_JSON", "NAME VARCHAR(200) NOT NULL, PROFILE_JSON")
+            .replace("###Mapping\n", "###Pure\nfunction b::people(): meta::pure::metamodel::relation::Relation<Any>[1]\n"
+                    + "{\n  #>{b::DB.PERSON}#\n}\n\n###Mapping\n")
+            .replace("  *b::Person: Relational\n  {\n    ~mainTable [b::DB] PERSON\n    name: [b::DB] PERSON.NAME,\n"
+                    + "    profile: Binding b::ProfileBinding : [b::DB] PERSON.PROFILE_JSON\n  }",
+                    "  *b::Person: Relation\n  {\n    ~func b::people():Relation<Any>[1]\n    name: NAME,\n"
+                    + "    profile: Binding b::ProfileBinding : PROFILE_JSON\n  }");
+
+    @Test
+    @DisplayName("a relation function's line read through a Binding holds legend-engine's rule and is never typed")
+    void aRelationFunctionLineReadThroughABindingHoldsLegendEnginesRule() {
+        // legend-engine's PropertyMappingBuilder: the property is of a class the binding's model unit holds; its
+        // MappingValidator types no column a transformer converts. lite reads through no Binding yet: the set's
+        // function leaves the property out, so the model compiles (legend-engine's edition, installed with the
+        // compatibility edge: the compile parity ledger's testValidRelationFunctionMappingWithBinding) and a query
+        // that reads the property is refused
+        assertTrue(RELATION_BINDING_MODEL.contains("~func b::people()"), "the relation function's set is written");
+        assertEquals(List.of(), compileRoute(RELATION_BINDING_MODEL));
+        PureModelContext ctx = (PureModelContext) Compiler.compileModel(RELATION_BINDING_MODEL);
+        Compiler.query(ctx, "|b::Person.all()->project(~[name: p|$p.name])->from(b::M, b::RT)").plan("b::RT");
+        // refused as a property the set does not map (its words name no Binding yet: a property's own refusal on
+        // the pipeline is step 4's, task 20)
+        RuntimeException read = assertThrows(RuntimeException.class, () -> Compiler.query(ctx,
+                "|b::Person.all()->project(~[sector: p|$p.profile.sector])->from(b::M, b::RT)").plan("b::RT"));
+        assertTrue(String.valueOf(read.getMessage()).contains(
+                "property 'profile' of class 'b::Person' is not mapped in mapping 'b::M'"), read.getMessage());
+        // the binding's model unit holds no Profile: legend-engine's sentence
+        List<String> outside = compileRoute(RELATION_BINDING_MODEL.replace("modelIncludes: [ b::Profile ]",
+                "modelIncludes: [ b::Firm ]"));
+        assertEquals(List.of("Class: b::Profile should be included in modelUnit for binding: b::ProfileBinding"),
+                outside.stream().map(m -> m.substring(m.indexOf("Class: "))).toList());
+        // a data type read through a Binding: legend-engine's sentence
+        List<String> primitive = compileRoute(RELATION_BINDING_MODEL.replace("name: NAME",
+                "name: Binding b::ProfileBinding : NAME"));
+        assertEquals(1, primitive.size(), primitive.toString());
+        assertTrue(primitive.get(0).contains("Binding transformer can be used with complex properties only. Property"
+                + " 'name' return type is 'String'"), primitive.get(0));
+        // a Binding the model lacks: legend-engine's sentence (testRelationFunctionMappingWithInvalidBinding), on a
+        // relational line too
+        for (String model : List.of(RELATION_BINDING_MODEL, BINDING_MODEL)) {
+            List<String> missing = compileRoute(model.replace("profile: Binding b::ProfileBinding",
+                    "profile: Binding b::NoSuchBinding"));
+            assertEquals(1, missing.size(), missing.toString());
+            assertTrue(missing.get(0).contains("Can't find the packageable element 'b::NoSuchBinding'"),
+                    missing.get(0));
+        }
+        // the line's column the relation lacks (testRelationFunctionMappingWithInvalidBindingColumn): the line's own
+        // read is typed, as no other program reads it
+        List<String> column = compileRoute(RELATION_BINDING_MODEL.replace(": PROFILE_JSON", ": NO_SUCH_JSON"));
+        assertEquals(1, column.size(), column.toString());
+        assertTrue(column.get(0).contains("NO_SUCH_JSON"), column.get(0));
+    }
 }

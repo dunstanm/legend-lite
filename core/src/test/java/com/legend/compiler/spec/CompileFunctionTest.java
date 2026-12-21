@@ -173,10 +173,10 @@ class CompileFunctionTest {
                   modelIncludes: [ t::Firm ];
                 }
                 """;
-        assertEquals(java.util.List.of(), Compiler.compileFailures(model, com.legend.parser.GrammarLevel.LEGEND_ENGINE,
-                com.legend.compiler.spec.edition.Edition.LITE).stream().map(Throwable::getMessage).toList());
+        assertEquals(java.util.List.of(), Compiler.compileFailures(model, com.legend.compiler.spec.edition.Edition.LITE)
+                .stream().map(Throwable::getMessage).toList());
         ModelContext ctx = Compiler.compileModel(com.legend.testbackend.StorelessRuntime.with(model,
-                com.legend.database.Databases.PLATFORM), com.legend.parser.GrammarLevel.LEGEND_ENGINE);
+                com.legend.database.Databases.PLATFORM));
         com.legend.error.NotImplementedException refused = assertThrows(com.legend.error.NotImplementedException.class,
                 () -> Compiler.query(ctx, "|t::count('{}')").plan(com.legend.testbackend.StorelessRuntime.RUNTIME));
         assertTrue(refused.getMessage().contains("'meta::external::format::shared::functions::internalize' is declared"

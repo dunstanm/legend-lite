@@ -397,7 +397,7 @@ own_corpus.matched:src/test/java/com/legend/normalizer/MainTableInferenceTest.ja
 
 own_corpus.matched:src/test/java/com/legend/normalizer/MappedInClosureTest.java	9
 
-own_corpus.matched:src/test/java/com/legend/normalizer/MappingCheckedAsPureTest.java	22
+own_corpus.matched:src/test/java/com/legend/normalizer/MappingCheckedAsPureTest.java	23
 
 own_corpus.matched:src/test/java/com/legend/normalizer/MappingCheckedByEditionTest.java	6
 

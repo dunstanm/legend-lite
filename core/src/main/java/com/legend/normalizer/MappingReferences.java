@@ -288,16 +288,34 @@ final class MappingReferences {
      * that class ({@link ModelBuilder#bindingClasses}). A binding the model lacks is refused by its name, elsewhere.
      */
     static void binding(PropertyMapping pm, TypeExpression.NameRef type, String mapping, ModelBuilder model) {
-        if (pm.binding() == null || !model.isBinding(pm.binding())) {
+        binding(pm.propertyName(), pm.binding(), type, mapping, model);
+    }
+
+    /** {@link #binding(PropertyMapping, TypeExpression.NameRef, String, ModelBuilder)} of a line of {@code property}
+     *  read through {@code binding}, or none: a relational line's and a relation function set's alike
+     *  (legend-engine's PropertyMappingBuilder holds the same rule of a relation function's line). */
+    static void binding(String property, @com.legend.base.Nullable String binding, TypeExpression.NameRef type,
+            String mapping, ModelBuilder model) {
+        if (binding == null) {
+            return;
+        }
+        if (!model.hasElement(binding)) {
+            // legend-engine resolves the element first (context.resolvePackageableElement)
+            throw new ModelException(LegendCompileException.Phase.MODEL, CompileKind.MISSING,
+                    List.of("the packageable element", binding), mapping);
+        }
+        if (!model.isBinding(binding)) {
+            // an element of another kind: legend-engine casts it to a Binding and fails without a sentence; lite
+            // reads through no Binding, so the line is left as it is
             return;
         }
         if (model.findClass(type.name()).isEmpty()) {
             throw new ModelException(LegendCompileException.Phase.MODEL, CompileKind.BINDING_TRANSFORMER_NOT_CLASS,
-                    List.of(pm.propertyName(), com.legend.protocol.Protocol.splitFqn(type.name())[1]), mapping);
+                    List.of(property, com.legend.protocol.Protocol.splitFqn(type.name())[1]), mapping);
         }
-        if (!model.bindingClasses(pm.binding()).contains(type.name())) {
+        if (!model.bindingClasses(binding).contains(type.name())) {
             throw new ModelException(LegendCompileException.Phase.MODEL, CompileKind.BINDING_TRANSFORMER_MODEL_UNIT,
-                    List.of(type.name(), pm.binding()), mapping);
+                    List.of(type.name(), binding), mapping);
         }
     }
 
@@ -897,6 +915,17 @@ final class MappingReferences {
                     throw refused(relationEmbeddedNonClass(c.property(), owner));
                 }
                 relationColumns(c.embedded(), nr.name(), md, model, splicing);
+                continue;
+            }
+            if (c.binding() != null) {
+                // a line read through a Binding: legend-engine's rule, as a relational line's; its column is the
+                // binding's input, never typed against the property (MappingNormalizer.putRelationCols leaves the
+                // property out, lite reading through no Binding yet). An unknown owner or property is refused
+                // elsewhere
+                ClassDefinition oc = MissProbe.knownMiss(model.knowledge().hierarchyClass(owner));
+                if (oc != null && model.knowledge().propertyType(oc, c.property()) instanceof TypeExpression.NameRef nr) {
+                    binding(c.property(), c.binding(), nr, md.qualifiedName(), model);
+                }
                 continue;
             }
             if (c.enumMappingId() != null) {

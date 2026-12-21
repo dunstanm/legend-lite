@@ -46,7 +46,11 @@ final class RelationFunctionChecks {
                 }
                 body = lambda.body().get(lambda.body().size() - 1).info().multiplicity();
             } catch (LegendCompileException e) {
-                // the expression's own refusal: the mapping's function is refused where it is typed
+                // the expression's own refusal: the mapping's function is refused where it is typed, but for a line
+                // no other program reads (one read through a Binding): its refusal is this one
+                if (typing.ownRead()) {
+                    throw e;
+                }
                 continue;
             }
             if (body instanceof com.legend.compiler.element.type.Multiplicity.Bounded b

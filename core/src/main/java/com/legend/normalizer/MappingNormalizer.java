@@ -1128,6 +1128,12 @@ public final class MappingNormalizer {
                         false, false));
                 continue;
             }
+            if (c.binding() != null) {
+                // read through an external format's Binding (legend-engine's transformer): lite reads through none
+                // yet, so the property is left out of the instance and a query that reads it is refused; the
+                // binding's rule is the record's (MappingReferences.relationColumns)
+                continue;
+            }
             // a ROW-EXPRESSION binding (explicit-src form) rebinds $src to THIS row
             ValueSpecification read = c.expr() != null
                     ? ClassMapping.RelationFunction.Col.bindSrc(c.expr(), row)

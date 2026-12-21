@@ -164,9 +164,11 @@ public interface MappingExpansion {
      */
     List<RelationTyping> relationTypings();
 
-    /** One property of a relation-function set: its program and its declared multiplicity. */
+    /** One property of a relation-function set: its program and its declared multiplicity. {@code ownRead}: the
+     *  line's column is read by no other program (a line read through a Binding, which the set's function leaves
+     *  out), so a program that does not type is the line's own refusal, never left to the set's function. */
     record RelationTyping(String property, com.legend.protocol.Multiplicity.Concrete declared,
-            com.legend.protocol.spec.ValueSpecification program) {
+            com.legend.protocol.spec.ValueSpecification program, boolean ownRead) {
         public RelationTyping {
             Objects.requireNonNull(property, "property");
             Objects.requireNonNull(declared, "declared");

@@ -143,7 +143,10 @@ final class CompileParityTest {
     // 7 -> 6 (2026-12-20, the user: "Yes fail on duplicate derived properties everywhere"): a class's derived property
     // declared twice with one signature is refused on every edition in legend-pure's words, register S395
     // (testTDSContainsWithLambdaInferenceWithClass; RULED 9 -> 10)
-    private static final int TURNED_AWAY = 6;
+    // 6 -> 5 (2026-12-21): a relation function's line read through a Binding is checked as legend-engine checks it
+    // (the binding resolved, its class in its model unit, its column read with the property's multiplicity) and
+    // never typed against the property, the set's function leaving it out (testValidRelationFunctionMappingWithBinding)
+    private static final int TURNED_AWAY = 5;
 
     /** Models lite answers with a 5xx or a throw. Down-only. */
     // 5 -> 3 (2026-12-19): an association of another number of properties than two is a compile error in
@@ -160,7 +163,7 @@ final class CompileParityTest {
     // testModelToModelMappingWithUnitTypeProperties 3), register unit-typed-properties
     // 9 -> 10 (2026-12-20, the user: "Yes fail on duplicate derived properties everywhere"): a class declaring its
     // derived property z twice with one signature (testTDSContainsWithLambdaInferenceWithClass), register S395
-    private static final int RULED = 10;
+    private static final int RULED = 10;   // 3 -> 10 (2026-12-20): the notes above, each the user's word
 
     /** The fewest models judged: a harvest that lost its compile tests fails here, never reads as parity. */
     private static final int JUDGED_FLOOR = 900;

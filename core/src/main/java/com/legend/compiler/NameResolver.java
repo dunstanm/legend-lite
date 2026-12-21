@@ -784,6 +784,13 @@ public final class NameResolver {
     }
 
     /** Core lookup. Private; callers go through {@link #resolveType} etc. */
+    /** A mapping line's Binding ({@code firm: Binding b : COL}), resolved as legend-engine resolves the element (its
+     *  imports), or null where the line reads through none. */
+    private static @com.legend.base.Nullable String resolveBinding(@com.legend.base.Nullable String binding,
+            Scope scope) {
+        return binding == null ? null : resolveName(binding, scope);
+    }
+
     private static String resolveName(String name, Scope scope) {
         List<String> matches = resolveNameMulti(name, scope, "type");
         if (matches.size() > 1) {
@@ -1448,8 +1455,9 @@ public final class NameResolver {
         return switch (pm) {
             case PropertyMapping.Column c -> {
                 String db = resolveName(c.database(), scope);
-                yield db.equals(c.database()) ? c
-                        : new PropertyMapping.Column(c.propertyName(), db, c.table(), c.column(), c.binding());
+                String binding = resolveBinding(c.binding(), scope);
+                yield db.equals(c.database()) && Objects.equals(binding, c.binding()) ? c
+                        : new PropertyMapping.Column(c.propertyName(), db, c.table(), c.column(), binding);
             }
             case PropertyMapping.EnumeratedExpression ee -> ee;
             case PropertyMapping.EnumeratedColumn ec -> {
@@ -1469,15 +1477,17 @@ public final class NameResolver {
                 String db = resolveName(jtc.database(), scope);
                 List<JoinChainElement> joins = resolveJoinChain(jtc.joins(), scope);
                 RelationalOperation term = resolveRelOp(jtc.terminalColumn(), scope);
+                String binding = resolveBinding(jtc.binding(), scope);
                 yield (db.equals(jtc.database()) && joins == jtc.joins()
-                        && term == jtc.terminalColumn()) ? jtc
+                        && term == jtc.terminalColumn() && Objects.equals(binding, jtc.binding())) ? jtc
                         : new PropertyMapping.JoinTerminalColumn(jtc.propertyName(),
-                                db, joins, nn(term), jtc.enumMappingId(), jtc.enumMapped(), jtc.binding());
+                                db, joins, nn(term), jtc.enumMappingId(), jtc.enumMapped(), binding);
             }
             case PropertyMapping.Expression e -> {
                 RelationalOperation expr = resolveRelOp(e.expression(), scope);
-                yield expr == e.expression() ? e
-                        : new PropertyMapping.Expression(e.propertyName(), nn(expr), e.binding());
+                String binding = resolveBinding(e.binding(), scope);
+                yield expr == e.expression() && Objects.equals(binding, e.binding()) ? e
+                        : new PropertyMapping.Expression(e.propertyName(), nn(expr), binding);
             }
             case PropertyMapping.Embedded e -> {
                 List<PropertyMapping> subs = resolvePropertyMappingList(
@@ -2025,11 +2035,13 @@ public final class NameResolver {
             ClassMapping.Pure.LocalType local = c.localType();
             ClassMapping.Pure.LocalType resolvedLocal = local == null ? null
                     : new ClassMapping.Pure.LocalType(resolveName(local.type(), scope), local.multiplicity());
-            if (expr == c.expr() && embedded == c.embedded() && java.util.Objects.equals(local, resolvedLocal)) {
+            String binding = resolveBinding(c.binding(), scope);
+            if (expr == c.expr() && embedded == c.embedded() && java.util.Objects.equals(local, resolvedLocal)
+                    && java.util.Objects.equals(binding, c.binding())) {
                 out.add(c);
             } else {
                 out.add(new ClassMapping.RelationFunction.Col(c.property(), c.column(), c.local(), c.enumMappingId(),
-                        embedded, c.inlineSetId(), expr, resolvedLocal));
+                        embedded, c.inlineSetId(), expr, resolvedLocal, binding));
                 changed = true;
             }
         }
