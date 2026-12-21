@@ -1,8 +1,9 @@
 """THE MARKETS EXAMPLE OVER THE TRADING MODEL'S CLASSES ON PYTHON (docs/DATACUBE_TIMESERIES_DESIGN_2026_10_25.md §11,
 Phase 6's D6): the screen's example page (datacube/src/examples/markets-classes.ts, as BUILD.bazel :markets_page writes
 it) loaded over the markets project -- the one trading model and the markets sample's days as its Data -- as this
-host's depot gives it, each grid a saved query read through stress::AllMapping, its rows the project's own; each tile's
-series and marks read by the screen's one rule (headless timeseriesQuery), every figure the database's."""
+host's depot gives it, each grid a saved query read through the project's data space (markets::Markets, whose mapping
+includes stress::AllMapping), its rows the project's own; each tile's series and marks read by the screen's one rule
+(headless timeseriesQuery), every figure the database's."""
 
 import json
 import os

@@ -254,9 +254,10 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     /**
      * Element FQNs registered MORE THAN ONCE in the packageable-element
      * namespace (classes, enums, associations, profiles, measures, databases
-     * and the mapping DSL's mappings — one shared namespace, engine parity:
-     * {@code PureModelBuilder} rejects "Duplicated element"; services, data,
-     * connections, runtimes and clean-sheet mappings still slot last-wins,
+     * and mappings: the mapping DSL's as parsed, a clean-sheet one's name at
+     * parse, a library's as its layer joins — one shared namespace, engine
+     * parity: {@code PureModelBuilder} rejects "Duplicated element"; services,
+     * data, connections, runtimes and the rest still slot last-wins,
      * PARK-25 in {@code docs/PARKED_WORK_LEDGER.md}). Recorded here at ingest — last-wins slotting
      * has already discarded the loser by the time integrity runs — and
      * THROWN by {@code ModelIntegrity} so the poison-not-drop/wallSink
@@ -265,6 +266,10 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
      */
     private final java.util.LinkedHashSet<String> duplicateElements =
             new java.util.LinkedHashSet<>();
+
+    /** The clean-sheet mapping surfaces whose names took their slots (by identity: a batch added again claims none). */
+    private final java.util.Set<PackageableElement> claimedSurfaces =
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
     private final ImportScope imports;
     private final java.util.Map<String, ImportScope> elementImports;
@@ -338,6 +343,12 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     public void add(List<PackageableElement> elements) {
         List<PackageableElement> fresh = new ArrayList<>(elements.size());
         for (PackageableElement el : elements) {
+            if (el instanceof com.legend.model.CleanSheetMappingDefinition cs && claimedSurfaces.add(cs)) {
+                // a clean-sheet mapping's name takes its slot at parse, as a DSL mapping's does (the surface itself
+                // stays out of the index, and its normalized product registers by plain intern): one defined twice,
+                // beside a DSL mapping of its name or under another element's is "Duplicated element" (PARK-25)
+                internElement(cs.qualifiedName());
+            }
             if (!indexed(el)) {
                 fresh.add(el);
             }
@@ -441,6 +452,23 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         // the bound mapping.
         for (PackageableElement el : fresh) {
             if (el instanceof RuntimeDefinition rd) ingestRuntime(rd);
+        }
+    }
+
+    /**
+     * Index a library's prepared elements below this model's ({@code Compiler.compileModel(model, library)}): as
+     * {@link #add}, and each of the library's mappings takes its name's slot by kind and path. A layer joins
+     * normalized -- its mappings expanded, which register by plain intern, and no parsed mapping among them -- so a
+     * model element of a library mapping's name, of a kind the index registers by kind and path, is "Duplicated
+     * element", as the one text refuses it (PARK-25 lists the kinds that still slot last-wins). Here, not at the gate,
+     * where the model's own normalized mappings re-enter under names taken.
+     */
+    public void addLibrary(List<PackageableElement> below) {
+        add(below);
+        for (PackageableElement el : below) {
+            if (el instanceof MappingDefinition md) {
+                internElement(md.qualifiedName());
+            }
         }
     }
 

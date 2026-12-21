@@ -27,6 +27,7 @@ Class marketdata::MarketQuote
     // (an end-of-day close, a delayed feed).
     bidSize: Float[0..1];
     askSize: Float[0..1];
+    instrumentId: String[0..1];
 }
 
 // A PRINT ON THE PUBLIC TAPE: the market's trade, not the bank's (a trading::Trade is booked; this is what the exchange
@@ -43,6 +44,7 @@ Class marketdata::MarketTrade
     venue: String[1];
     tradeCondition: String[0..1];
     isOffExchange: Boolean[1];
+    instrumentId: String[0..1];
 }
 
 // A STORY ON THE NEWSWIRE: what a terminal's news feed shows -- its headline, when it crossed, whose wire, what it is
@@ -62,6 +64,8 @@ Class marketdata::NewsStory
     sentiment: Float[0..1];
     tickers: String[0..1];
     region: String[0..1];
+    instrumentId: String[0..1];
+    sectorId: String[0..1];
 }
 
 Class marketdata::FxRate

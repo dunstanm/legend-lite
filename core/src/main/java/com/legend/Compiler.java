@@ -107,9 +107,13 @@ public final class Compiler {
      * {@code compileModel(model + "\n" + library)}'s, its time aside -- a model's compile pays for its own elements
      * alone (docs/TS_V1_PROGRAM_2026_11_01.md A5, the user's option (c), 2026-11-06: "on the wire but compiled once
      * and held") -- and for one thing more exact: a place in the library (a refusal it raises names where) is its line
-     * in the library's own text, where the one text counts the model's lines before it. An element of {@code model} that the library defines too is refused, as the one text refuses it:
-     * "Duplicated element", or a signature repeated (the integrity check over a held layer, ModelIntegrity.check), or
-     * a platform function both declare. What the layer cannot answer as the one text would is refused by name: an
+     * in the library's own text, where the one text counts the model's lines before it. An element of {@code model}
+     * that the library defines too is refused, as the one text refuses it, for the kinds the index registers by kind
+     * and path (a class, an association, an enumeration, a profile, a measure, a store, a mapping: the library's
+     * mappings, which the layer holds expanded, take their names' slots as it joins): "Duplicated element", or a
+     * signature repeated (the integrity check over a held layer, ModelIntegrity.check), or a platform function both
+     * declare. The kinds the index does not register so are PARK-25's, in docs/PARKED_WORK_LEDGER.md. What the
+     * layer cannot answer as the one text would is refused by name: an
      * association of a library class (the one text adds its properties to that class), and an include of a library's
      * mapping, by name or through a data space, in a mapping written in the mapping language (its class mappings in
      * the legacy DSL, or none: Phase E reads its includes as written, and the layer holds the library's mappings
@@ -501,9 +505,10 @@ public final class Compiler {
         // engine's order; D6b's "element-identity first", 2026-10-11)
         PureModelContext.refuseDuplicates(index, walls);
         if (!below.isEmpty()) {
-            index.add(below);
-            // and a name the model and the library both define, as the one text's index holds both: before every
-            // refusal below (PR #413's second review, 2026-12-21)
+            index.addLibrary(below);
+            // and a name the model and the library both define, of a kind the index registers by kind and path, as
+            // the one text's index holds both: before every refusal below (PR #413's second review, 2026-12-21), a
+            // mapping of the library's among them (its name takes its slot as the layer joins: PR #416)
             PureModelContext.refuseDuplicates(index, walls);
         }
         // then an include of a data space refused, as legend-engine refuses it after its duplicate check

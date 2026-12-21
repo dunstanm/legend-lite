@@ -1,6 +1,6 @@
 // THE MARKET WORLD, CHECKED (//datacube:deephaven_market_test; docs/DEEPHAVEN_TRADER_DEMOS_2026_10_24.md K2, DH28,
 // DH34): the page holds the one trading model (the stress corpus's, served beside it) with the WebAssembly planner, plans
-// each question as a query over the corpus's own classes through stress::AllMapping on the desk's Deephaven runtime, sends it
+// each question as a query over the corpus's own classes through the desk's mapping on the desk's Deephaven runtime, sends it
 // straight to the pinned Deephaven on the desk's deployment (the market world behind lite's Kafka door, every table
 // landed by lite's loader from the plan: desk-server.ts), and reads the rows as DataCube's engine reads them (followedTable). Its feed points at an address
 // that refuses it, so the world must say so and simulate crypto in its place. Every check runs here; the driver
@@ -26,12 +26,13 @@ interface Outcome {
 const verdict: { outcomes: Outcome[]; setupError?: string; done: boolean } = { outcomes: [], done: false };
 (window as unknown as { __market: typeof verdict }).__market = verdict;
 
-// the corpus's classes, each read through stress::AllMapping; the world's own status, a table of its own
+// the corpus's classes, each read through the desk's mapping (the runtime's); the world's own status, a class of its own
 const INSTRUMENT = 'products::Instrument.all()';
 const EQUITY = 'products::Equity.all()';
 const QUOTE = 'marketdata::MarketQuote.all()';
 const TRADE = 'marketdata::MarketTrade.all()';
-const W = '#>{market::World.world}#';
+/** The world's status as its data product publishes it (market::WorldItem): each item's current state and what it says. */
+const W = 'market::WorldItem.all()->project(~[item:x|$x.item, state:x|$x.state, detail:x|$x.detail])';
 const RM = 'meta::pure::functions::math::mathUtility::rowMapper';
 /** A print's columns: its sequence, its name's ticker and id, its time, price and size. */
 const PRINTS = `${TRADE}->project(~[seq:x|$x.sequenceNumber, sym:x|$x.instrument.ticker, inst:x|$x.instrument.instrumentId,`
