@@ -1106,6 +1106,67 @@ public final class InferenceKernel {
      *  relation schema) is bound from the context, never guessed. */
     public Resolution resolveOverload(List<TypedFunction> candidates, List<ExprType> args,
             @com.legend.base.Nullable Type expected) {
+        // the answer to a question asked before (resolutions): outside an enclosing generic body's rigid parameters,
+        // the one state an answer reads beside its question
+        if (!rigidFrames.isEmpty() && !rigidFrames.peek().isEmpty() || anyUntyped(args)) {
+            return resolveAfresh(candidates, args, expected);
+        }
+        ResolutionKey key = new ResolutionKey(List.copyOf(candidates), List.copyOf(args), expected);
+        Resolution known = resolutions.get(key);
+        if (known == null) {
+            known = resolveAfresh(candidates, args, expected);
+            resolutions.put(key, known);
+        }
+        return known;
+    }
+
+    /** Each resolution this kernel made, by its question ({@link ResolutionKey}): a model's bodies ask the same few
+     *  hundred questions thousands of times (the benchmark's M2M model, 2026-12-21: 7,500 resolutions, 907 questions;
+     *  its relational model 3,350 and 201), and each answer is a function of its question and the model alone, outside
+     *  an enclosing generic body's rigid type parameters (never kept there). A resolution that throws is not kept. */
+    private final java.util.Map<ResolutionKey, Resolution> resolutions = new java.util.HashMap<>();
+
+    /** A resolution's question: its candidates, each by its identity (two declarations alike are two candidates), the
+     *  arguments' types and multiplicities, and the caller's expected type. */
+    private record ResolutionKey(List<TypedFunction> candidates, List<ExprType> args,
+            @com.legend.base.Nullable Type expected) {
+        @Override
+        public boolean equals(Object o) {
+            if (!(o instanceof ResolutionKey k) || k.candidates.size() != candidates.size()
+                    || !k.args.equals(args) || !java.util.Objects.equals(k.expected, expected)) {
+                return false;
+            }
+            for (int i = 0; i < candidates.size(); i++) {
+                if (k.candidates.get(i) != candidates.get(i)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        @Override
+        public int hashCode() {
+            int h = 1;
+            for (TypedFunction c : candidates) {
+                h = 31 * h + System.identityHashCode(c);
+            }
+            return 31 * (31 * h + args.hashCode()) + java.util.Objects.hashCode(expected);
+        }
+    }
+
+    /** Whether a slot of {@code args} is not typed yet (null): its question is asked afresh. */
+    private static boolean anyUntyped(List<ExprType> args) {
+        for (ExprType a : args) {
+            if (a == null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** {@link #resolveOverload(List, List, Type)} worked out. */
+    private Resolution resolveAfresh(List<TypedFunction> candidates, List<ExprType> args,
+            @com.legend.base.Nullable Type expected) {
         // Diagnostics carry the FUNCTION NAME (from the candidates — every
         // caller has homogeneous candidates); "no overload accepts 2
         // argument(s)" with no callee was an audit finding.
@@ -1313,7 +1374,9 @@ public final class InferenceKernel {
     /** Each type parameter a candidate's relation parameter is ({@code x: Relation<T>}), bound to its argument's row:
      *  the rows its column specifications read. */
     private static java.util.Map<String, Type.RelationType> relationRows(TypedFunction c, List<ExprType> args) {
-        java.util.Map<String, Type.RelationType> rows = new java.util.HashMap<>();
+        // none, the most candidates' answer, is the shared empty map: asked for each candidate of each call, a new map
+        // each time was a measured share of a compile in the browser's module (2026-12-21)
+        java.util.Map<String, Type.RelationType> rows = java.util.Map.of();
         for (int i = 0; i < args.size(); i++) {
             ExprType a = args.get(i);
             if (a != null && c.parameters().get(i).type() instanceof Type.GenericType g
@@ -1321,6 +1384,9 @@ public final class InferenceKernel {
                     && g.arguments().get(0) instanceof Type.TypeVar v) {
                 Type.RelationType row = Type.schemaView(a.type());
                 if (row != null) {
+                    if (rows.isEmpty()) {
+                        rows = new java.util.HashMap<>();
+                    }
                     rows.putIfAbsent(v.name(), row);
                 }
             }

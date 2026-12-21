@@ -420,6 +420,9 @@ class CodeShapeGuardrailTest {
             "StoreResolver.settled",
             "SyntheticHeads.count", "Lowerer.tdsCounter", "Lowerer.aliasCounter",
             "UserCallInliner.fresh", "Bindings.contravariantDepth",
+            // 2026-12-21 (wasm speed, PR #407): a unify's bindings, each map made when first written -- a unify that
+            // binds nothing made three; the same lifecycle as contravariantDepth, one unify's
+            "Bindings.rigid", "Bindings.types", "Bindings.mults",
             // walk-scoped mode flag: inside a postprocessor-CONFIG
             // property user calls stand for structural extraction —
             // same lifecycle as a parser cursor, scoped to one rewrite

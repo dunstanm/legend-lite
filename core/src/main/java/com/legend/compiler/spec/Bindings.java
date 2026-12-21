@@ -26,7 +26,10 @@ public final class Bindings {
     // an argument flowing INTO a declared parameter type is checked
     // exactly (the eval-wrong-arg engine spec); only covariantly-bound
     // (value-position) variables LUB.
-    private final java.util.Set<String> rigid = new java.util.HashSet<>();
+    // each of the three made when first written (a unify that binds nothing, most of them, made three maps; asked for
+    // each property of each M2M constructor and each call, a measured share of a compile in the browser's module,
+    // 2026-12-21): empty until then, read as empty
+    private java.util.Set<String> rigid = java.util.Set.of();
     private int contravariantDepth;
 
 
@@ -43,6 +46,9 @@ public final class Bindings {
     }
 
     void markRigid(String name) {
+        if (rigid.isEmpty()) {
+            rigid = new java.util.HashSet<>();
+        }
         rigid.add(name);
     }
 
@@ -51,8 +57,8 @@ public final class Bindings {
     }
 
 
-    private final Map<String, Type> types = new LinkedHashMap<>();
-    private final Map<String, Multiplicity> mults = new LinkedHashMap<>();
+    private Map<String, Type> types = Map.of();
+    private Map<String, Multiplicity> mults = Map.of();
 
     public boolean hasType(String var) {
         return types.containsKey(var);
@@ -71,10 +77,16 @@ public final class Bindings {
     }
 
     public void bindType(String var, Type t) {
+        if (types.isEmpty()) {
+            types = new LinkedHashMap<>();
+        }
         types.put(var, t);
     }
 
     public void bindMult(String var, Multiplicity m) {
+        if (mults.isEmpty()) {
+            mults = new LinkedHashMap<>();
+        }
         mults.put(var, m);
     }
 
@@ -86,9 +98,15 @@ public final class Bindings {
      */
     public Bindings copy() {
         Bindings c = new Bindings();
-        c.types.putAll(types);
-        c.mults.putAll(mults);
-        c.rigid.addAll(rigid);
+        if (!types.isEmpty()) {
+            c.types = new LinkedHashMap<>(types);
+        }
+        if (!mults.isEmpty()) {
+            c.mults = new LinkedHashMap<>(mults);
+        }
+        if (!rigid.isEmpty()) {
+            c.rigid = new java.util.HashSet<>(rigid);
+        }
         c.contravariantDepth = contravariantDepth;
         return c;
     }
