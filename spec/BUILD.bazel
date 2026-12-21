@@ -214,8 +214,8 @@ corpus_lane(
 
 # W1c (docs/WAREHOUSE_W1_DESIGN_2026_09_26.md): :corpus_duckdb with every
 # connection a session on the warehouse, spoken to through its JDBC driver. The
-# harness starts the server (the native binary: DuckDB 1.5.5.1, its own build)
-# as a child process. Not in the chain yet: its differences from :corpus_duckdb
+# harness starts the server (the native binary, on core's DuckDB: 2.0.1 since
+# 2026-12-20, its own 1.5.5.1 until then) as a child process. Not in the chain yet: its differences from :corpus_duckdb
 # are the leg's rows. It commits no rosters of its own: its passes check exactly against DuckDB's committed ones.
 corpus_lane(
     name = "corpus_warehouse",

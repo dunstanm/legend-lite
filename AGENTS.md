@@ -312,7 +312,8 @@ with the user's words: [the ruling](docs/decisions/dev-loop-and-landing-2026-12-
 4. **Never block on a run:** long runs go in the background; while Bazel builds, do what needs no Bazel.
 5. **An independent audit per PR, early and once.** Start it the moment the change's code is final, in parallel with
    CI and any measurement, never after them; from the fixed brief `tools/ci/AUDIT_BRIEF.md` (its seven fields, nothing
-   else), which hunts wrong answers, failures and symptom fixes, never wording (the user, 2026-12-20); **run on Opus,
+   else): the auditor's own view first, then the user's seven questions, each finding graded by whether merging would
+   hurt someone, never by wording (the user, 2026-12-20); **run on Opus,
    never on Fable** (the user, 2026-12-18), at an effort proportional to the change (the user, 2026-12-12): its tier's
    (medium for Markdown, high for other code, xhigh for `core/`, the build, CI, the guards and the rules) is the most
    it needs, and a small change takes less (a rule's wording or a few lines: a quick audit, low); the auditor says so

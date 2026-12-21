@@ -604,6 +604,9 @@ function startup(bundle = join(DEMO, 'bundle.js'), outputs: ReadonlyMap<string, 
  *  13 bytes more than Linux x86-64, and this page had 20 bytes of room on x86-64, so a few bytes of shared growth would
  *  pass every PR and fail the arm64 nightly).
  *  Measured 452,280 on Linux x86-64 (main 4e5c2a683b); it passed on Linux arm64 at c33b814fab.
+ *  Unmoved by DuckDB 2.0.1 (PR #405, docs/designs/2026-12-20-duckdb-2.md): the page bundles DuckDB-WASM's own client,
+ *  1.33.1-dev136.0 for 1.33.1-dev57.0, to start DuckDB in the tab, and none of the page's own code grew; measured
+ *  452,310 on Linux x86-64 with main's raise merged.
  *  452,400 -> 452,600 (2026-12-21, PR #407, legend-engine's compile checks on its edition: the planner this page
  *  carries holds them, about 124 bytes over main's 452,280, the last a relation function's line read through a
  *  Binding checked as legend-engine checks it). Measured 452,404 on Linux x86-64 at 915cbf8855, 4 bytes over; the
@@ -1647,9 +1650,9 @@ describe('a notebook\'s cube is one module and its lazy chunks, fetched over the
   it(`the module, what it imports at start and its styles are at most ${WIDGET_BUDGET.toLocaleString()} bytes gzipped, with no DuckDB-WASM`, () => {
     const text = [module, ...readdirSync(chunks).map((f) => join(chunks, f))].map((f) => readFileSync(f, 'utf8')).join('\n');
     // DuckDB-WASM's code, by what a page that can start it must name: its package, its workers and its modules
-    // (duckdb-browser-*.worker.js, duckdb-eh.wasm), its client. Not the word: since 2026-10-12 (DataCube one app, step
+    // (duckdb-browser-*.worker.js, duckdb-base.wasm), its client. Not the word: since 2026-10-12 (DataCube one app, step
     // 2a) the module is the app, whose examples and Remote section say in words what DuckDB does with a file
-    assert.ok(!/duckdb-wasm|duckdb-(?:browser|eh|mvp|coi)\b|AsyncDuckDB/i.test(text), 'the notebook cube runs nothing in the page: no DuckDB-WASM');
+    assert.ok(!/duckdb-wasm|duckdb-(?:browser|base|threads|eh|mvp|coi)\b|AsyncDuckDB/i.test(text), 'the notebook cube runs nothing in the page: no DuckDB-WASM');
     const size = atStart().reduce((sum, f) => sum + gzipSync(readFileSync(f)).length, 0) + gzipSync(readFileSync(styles)).length;
     assert.ok(size <= WIDGET_BUDGET,
       `a notebook cube's module is ${size.toLocaleString()} bytes gzipped, over its budget of ${WIDGET_BUDGET.toLocaleString()}`);

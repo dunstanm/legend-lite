@@ -133,6 +133,15 @@ class WarehouseEntitlementsTest {
                 "SELECT current_setting('threads')",
                 "SELECT sleep_ms(1)",
                 "SELECT nextval('seq')",
+                // DuckDB 2.0.1's: a sequence set, and a table's index read by its name (2026-12-20, #405)
+                "SELECT setval('seq', 1000)",
+                "SELECT index_key({'table': 'secret'}, 'k')",
+                // DuckDB's own macros over a catalog table function, which the check saw by name alone (on DuckDB 1.5.5
+                // too): any view's text, any constraint's, any type's name, a database's block size (#405's audit 4)
+                "SELECT pg_get_viewdef(0)",
+                "SELECT pg_get_constraintdef(0)",
+                "SELECT format_type(0, 0)",
+                "SELECT get_block_size('memory')",
                 "GRANT SELECT ON secret TO carol",
                 "CREATE ROLE mine",
                 "GRANT analysts TO dave",
@@ -197,7 +206,7 @@ class WarehouseEntitlementsTest {
                 "SELECT * FROM (VALUES (1)) v(a) POSITIONAL JOIN (VALUES (2)) w(b)",
                 "SELECT * FROM (SELECT 1 AS a, 2 AS b) UNPIVOT (v FOR k IN (a, b))",
                 "SELECT DATE '2020-01-01' + INTERVAL 1 DAY, CASE WHEN 1 = 1 THEN 1 END, 'a' LIKE 'b', 1 IN (1, 2),"
-                        + " list_transform([1], x -> x + 1), MAP {'a': 1}, TRY_CAST('1' AS INTEGER)",
+                        + " list_transform([1], lambda x: x + 1), MAP {'a': 1}, TRY_CAST('1' AS INTEGER)",
                 "SELECT unnest([1, 2]), generate_series(1, 2)",
                 "SELECT a.id FROM sales.v_orders a JOIN sales.v_orders b USING (id) WHERE a.id IN"
                         + " (SELECT id FROM sales.v_orders) INTERSECT SELECT id FROM sales.v_orders",
