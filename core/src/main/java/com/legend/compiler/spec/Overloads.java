@@ -134,9 +134,11 @@ final class Overloads {
             // (in the function's own edition: P4, 2026-12-02; whether it is another than the caller's, asked before
             // the body's edition is taken up)
             boolean anotherEdition = t.ofAnotherEdition(a.chosen());
-            return t.inEditionOf(a.chosen(), () -> t.comparing(t.whoseBody(a.chosen()) == Typer.Compared.UNREAD
-                    ? Typer.Compared.UNREAD : Typer.Compared.GENERIC_BODY, a.chosen().qualifiedName(),
-                    () -> inlineNormalized(af, a, env, anotherEdition)));
+            TypedSpec inlined = t.inEditionOf(a.chosen(), () -> t.comparing(t.whoseBody(a.chosen())
+                    == Typer.Compared.UNREAD ? Typer.Compared.UNREAD : Typer.Compared.GENERIC_BODY,
+                    a.chosen().qualifiedName(), () -> inlineNormalized(af, a, env, anotherEdition)));
+            // a function declared to return a TabularDataSet returns a legacy TDS, whatever its body is written with
+            return declaresTabularDataSet(a.chosen()) ? LegacyTdsColumns.legacyTds(inlined) : inlined;
         }
         TypedSpec shadow = derivedShadow(af, a, env);
         if (shadow != null) {
@@ -282,6 +284,12 @@ final class Overloads {
         return stereotyped || RelationGenerics.of(f) || f.parameters().stream()
                 .anyMatch(p -> isSchemaErased(p.type()))
                 || isSchemaErased(f.returnType());
+    }
+
+    /** Whether {@code f} is declared to return a {@code TabularDataSet}. */
+    private static boolean declaresTabularDataSet(TypedFunction f) {
+        return f.returnType() instanceof com.legend.compiler.element.type.Type.ClassType c
+                && com.legend.compiler.element.type.PlatformTypes.TABULAR_DATA_SET.equals(c.fqn());
     }
 
     private static boolean isSchemaErased(com.legend.compiler.element.type.Type t) {
@@ -698,6 +706,25 @@ final class Overloads {
         return checkGenericTyped(af, args, null);
     }
 
+    /**
+     * {@code refusal}, a call's for naming no overload the platform declares at its arity -- unless legend-engine
+     * registers an overload of the name at the call's arity that the platform declares nowhere
+     * ({@link com.legend.builtin.EngineHandlers#undeclaredAt}): then the call may be valid, and lite cannot type it
+     * because it does not carry that function yet. That is lite's gap, never the model's error (the ruling
+     * {@code docs/decisions/check-what-is-asked.md}: lite's own gaps fail no compile, in any edition, and the first
+     * query that reaches one is refused). The gap carries no cause: the compile check reads a chain's innermost
+     * classified cause, and the refusal beneath is the very error this decides is none.
+     */
+    private static RuntimeException noOverload(AppliedFunction af, int arity, RuntimeException refusal) {
+        List<String> upstream = com.legend.builtin.EngineHandlers.undeclaredAt(af.function(), arity);
+        if (upstream.isEmpty()) {
+            return refusal;
+        }
+        return new com.legend.error.NotImplementedException("'" + af.function() + "' with " + arity
+                + " argument(s) is legend-engine's " + String.join(", ", upstream)
+                + ", which the platform does not carry yet");
+    }
+
     Application checkGenericTyped(AppliedFunction af, List<TypedSpec> args,
             @com.legend.base.Nullable Type expected) {
         List<ExprType> argTypes = args.stream().map(TypedSpec::info).toList();
@@ -707,15 +734,15 @@ final class Overloads {
             if (!com.legend.compiler.BareNames.catalogTiered(af.function()).stream()
                     .allMatch(tier -> tier.getValue().isEmpty())) {
                 // the name exists at another arity (the record is at the call's): an arity error, as before
-                throw new TypeInferenceException("no overload of '" + af.function() + "' accepts "
-                        + args.size() + " argument(s)");
+                throw noOverload(af, args.size(), new TypeInferenceException("no overload of '" + af.function()
+                        + "' accepts " + args.size() + " argument(s)"));
             }
             // C0.5a: zero candidates = the name is NOT IN THE CATALOG (an
             // unported platform function, usually) — say so plainly
-            throw new com.legend.error.UnknownFunctionException("unknown function '"
+            throw noOverload(af, args.size(), new com.legend.error.UnknownFunctionException("unknown function '"
                     + af.function() + "' — no function of this name in the"
                     + " native or user catalog (unported platform function,"
-                    + " or a misspelling)");
+                    + " or a misspelling)"));
         }
         InferenceKernel.Resolution r = kernel.resolveOverload(candidates, argTypes, expected);
         // (a Float literal written into a Decimal's sum, difference or product is the Decimal its digits write)
@@ -784,9 +811,9 @@ final class Overloads {
                                     .distinct().toList());
             // no candidate at all: a function nothing defines (UnknownFunctionException's ruling)
             if (candidates.isEmpty()) {
-                throw new com.legend.error.UnknownFunctionException(noOverload);
+                throw noOverload(af, raw.size(), new com.legend.error.UnknownFunctionException(noOverload));
             }
-            throw new TypeInferenceException(noOverload);
+            throw noOverload(af, raw.size(), new TypeInferenceException(noOverload));
         }
 
         TypedSpec[] typed = new TypedSpec[raw.size()];

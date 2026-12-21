@@ -263,6 +263,78 @@ class LegacyTdsByEditionTest {
     }
 
     @Test
+    @DisplayName("a TDS reached through any other call is a TDS: it concatenates by position on every edition")
+    void aWrappedTdsConcatenatesByPosition() {
+        // PR #407's second audit, its must-fix C: the TDS was told by walking the operand as written, which a
+        // collection, a lambda, an element or a let ended; its type carries it now (Type.RelationType#legacyTds), set
+        // where a TDS is made and carried through every generic function
+        String model = CLASS + """
+                function t::src1(): meta::pure::tds::TabularDataSet[1] { t::A.all()->project([col(a|$a.name, 'x')]) }
+                function t::src2(): meta::pure::tds::TabularDataSet[1] { t::A.all()->project([col(a|$a.name, 'y')]) }
+                function t::w1(): meta::pure::tds::TabularDataSet[1] { [t::src1()]->toOne()->concatenate(t::src2()) }
+                function t::w2(): meta::pure::tds::TabularDataSet[1] { {|t::src1()}->eval()->concatenate(t::src2()) }
+                function t::w3(): meta::pure::tds::TabularDataSet[1]
+                { [t::src1(), t::src2()]->at(0)->concatenate(t::src2()) }
+                function t::w4(): meta::pure::tds::TabularDataSet[1]
+                { let s = t::src1(); $s->concatenate(t::src2()); }
+                function t::w5(): meta::pure::tds::TabularDataSet[1]
+                { t::src1()->filter(r|$r.getString('x') == 'a')->concatenate(t::src2()) }
+                function t::w6(): meta::pure::tds::TabularDataSet[1]
+                { t::A.all()->project([col(a|$a.name, 'x')])->concatenate(t::src2()) }
+                """;
+        for (Edition edition : List.of(Edition.LITE, Edition.ENGINE, Edition.PURE)) {
+            assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, edition), edition.toString());
+        }
+        // a Relation wrapped the same ways is still a Relation: by name on the upstream editions
+        String relations = """
+                ###Relational
+                Database t::DB ( Table T1 (id INTEGER) Table T2 (other INTEGER) )
+                ###Pure
+                function t::r1(): Any[*] { [#>{t::DB.T1}#]->toOne()->concatenate(#>{t::DB.T2}#) }
+                function t::r2(): Any[*] { let s = #>{t::DB.T1}#->limit(10); $s->concatenate(#>{t::DB.T2}#); }
+                function t::r3(): Any[*] { #>{t::DB.T1}#->filter(r|$r.id > 0)->concatenate(#>{t::DB.T2}#) }
+                """;
+        for (Edition edition : UPSTREAMS) {
+            List<String> failures = MappingCheckedAsPureTest.compileRoute(relations, edition);
+            assertEquals(3, failures.size(), edition + ": " + failures);
+            assertTrue(failures.stream().allMatch(f -> f.contains("differ by name")), edition + ": " + failures);
+        }
+        assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(relations, Edition.LITE));
+    }
+
+    @Test
+    @DisplayName("a legacy call's source's own error is the source's: only the call's own names are a legacy column")
+    void aSourcesErrorIsTheSources() {
+        // PR #407's second audit, its must-fix B: a missing column the source raised was taken for the legacy call's
+        // where the call wrote the same name as a string; whose it is is now asked of the call's own source
+        String model = CLASS + """
+                ###Relational
+                Database t::DB ( Table T1 (id INTEGER, name VARCHAR(20)) )
+                ###Pure
+                function t::b1(): Any[*]
+                { #>{t::DB.T1}#->filter(r|$r.status == 'x')->union(#>{t::DB.T1}#->filter(r|$r.name == 'status')) }
+                function t::b2(): Any[*] { #>{t::DB.T1}#->filter(r|$r.nope == 'a')->restrict(['nope']) }
+                function t::b3(): Any[*] { #>{t::DB.T1}#->filter(r|$r.nope == 'a')->restrict(['nope'])->sort('nope') }
+                function t::b4(): Any[*]
+                {
+                  #>{t::DB.T1}#->filter(r|$r.nope == 'a')->restrict(['nope'])
+                      ->groupBy(['nope'], [agg('n', x|$x.getString('nope'), y|$y->count())])
+                }
+                function t::b5(): Any[*] { #>{t::DB.T1}#->select(~[id, nope])->restrict(['nope']) }
+                function t::b6(): Any[*] { #>{t::DB.T1}#->extend(~z: r|$r.nope)->renameColumns(pair('nope', 'q')) }
+                function t::b7(): Any[*]
+                { t::A.all()->project([col(a|$a.name, 'n')])->filter(r|$r.zz == 'a')->restrict(['zz']) }
+                """;
+        for (Edition edition : List.of(Edition.LITE, Edition.ENGINE, Edition.PURE)) {
+            List<String> failures = MappingCheckedAsPureTest.compileRoute(model, edition);
+            assertEquals(7, failures.size(), edition + ": " + failures);
+            for (String column : List.of("status", "nope", "zz")) {
+                assertTrue(failures.stream().anyMatch(f -> f.contains("'" + column + "'")), edition + ": " + failures);
+            }
+        }
+    }
+
+    @Test
     @DisplayName("a Relation's unknown column is a compile error on every edition, beside any legacy call")
     void aRelationsUnknownColumnIsNoLegacyColumn() {
         // PR #407's first audit, M4: the legacy conversion read the strings of a call's source, so a source's

@@ -944,8 +944,9 @@ public final class InferenceKernel {
             // dynamicColumns (pivot templates) RIDE resolution — rebuilding
             // without them silently degraded downstream pivot column typing
             // to SQL-type derivation (audit finding).
+            // (and the legacy TDS mark: a TDS a generic function hands on is still one, Type.RelationType#legacyTds)
             case Type.RelationType r -> new Type.RelationType(
-                    resolveColumns(r.columns(), b), r.dynamicColumns());
+                    resolveColumns(r.columns(), b), r.dynamicColumns(), r.legacyTds());
 
             // A function-typed OUTPUT carries solved variables inside its
             // params/result (preval's Function<{->T[*]}> — the identity
@@ -1969,6 +1970,30 @@ public final class InferenceKernel {
     }
 
     public Type commonSupertype(Type a, Type b) {
+        // two legacy TDSs join to a legacy TDS, a TDS and a Relation to no TDS (Type.RelationType#legacyTds): the
+        // mark is no part of a type's equality, so the join is decided here, once, for every relation arm below
+        if (Type.schemaView(a) != null && Type.schemaView(b) != null
+                && (Type.isLegacyTds(a) || Type.isLegacyTds(b))) {
+            Type joined = relationJoin(Type.isLegacyTds(a) ? unmarked(a) : a, Type.isLegacyTds(b) ? unmarked(b) : b);
+            return Type.isLegacyTds(a) && Type.isLegacyTds(b) ? Type.legacyTdsOf(joined) : joined;
+        }
+        return relationJoin(a, b);
+    }
+
+    /** {@code t}, a relation's type, with no legacy TDS mark. */
+    private static Type unmarked(Type t) {
+        if (t instanceof Type.RelationType r) {
+            return new Type.RelationType(r.columns(), r.dynamicColumns());
+        }
+        if (t instanceof Type.GenericType g && g.arguments().size() == 1
+                && g.arguments().get(0) instanceof Type.RelationType r) {
+            return new Type.GenericType(g.rawFqn(), List.of(new Type.RelationType(r.columns(), r.dynamicColumns())),
+                    g.multArguments());
+        }
+        return t;
+    }
+
+    private Type relationJoin(Type a, Type b) {
         if (a.equals(b)) {
             return a;
         }

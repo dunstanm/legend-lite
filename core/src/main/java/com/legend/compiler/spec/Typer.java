@@ -789,8 +789,8 @@ final class Typer {
                 && af.parameters().get(1) instanceof CString name) {
             return synth(new ColSpec(name.value(), fn, null), env);
         }
-        // a legacy TDS call names its columns by strings: a missing one is a legacy TDS's (LegacyTdsColumns)
-        TypedSpec tdsSchema = LegacyTdsColumns.typed(af, () -> desugars.tdsSchemaDesugars(af, env));
+        // the legacy TDS calls among these name their columns by strings: each wraps its own form (LegacyTdsColumns)
+        TypedSpec tdsSchema = desugars.tdsSchemaDesugars(af, env);
         if (tdsSchema != null) {
             return tdsSchema;
         }
@@ -810,7 +810,7 @@ final class Typer {
             if (tdsReceiver(grecv.info().type())) {
                 if (TdsDesugars.literalColName(af.parameters().get(1)) != null) {
                     // the FOLD: the row's column
-                    return LegacyTdsColumns.typed(af, () -> rowCellRead(af, env, getter.get()));
+                    return LegacyTdsColumns.cell(this, env, af, () -> rowCellRead(af, env, getter.get()));
                 }
                 // a NON-literal column name: the call to the lifted qualified
                 // property stands (typed by its declaration; RowGetters lowers it
@@ -818,7 +818,7 @@ final class Typer {
                 return liftedAccessorCall(getter.get(), grecv, synth(af.parameters().get(1), env));
             }
         }
-        TypedSpec tdsGetter = LegacyTdsColumns.typed(af, () -> desugars.tdsGetterDesugars(af, env));
+        TypedSpec tdsGetter = LegacyTdsColumns.cell(this, env, af, () -> desugars.tdsGetterDesugars(af, env));
         if (tdsGetter != null) {
             return tdsGetter;
         }
@@ -1037,7 +1037,7 @@ final class Typer {
         AppliedFunction select = Calls.platform("select",
                 List.of(af.parameters().get(0), new com.legend.protocol.spec.ColSpecArray(specs)));
         AppliedFunction restricted = distinct ? Calls.platform("distinct", List.of(select)) : select;
-        return LegacyTdsColumns.typed(af, () -> synth(restricted, env));
+        return LegacyTdsColumns.typed(this, env, af, () -> synth(restricted, env));
     }
 
     /** The parser's property-form calls on a class pointer ({@code Person.all($x)}): the getAll family, not

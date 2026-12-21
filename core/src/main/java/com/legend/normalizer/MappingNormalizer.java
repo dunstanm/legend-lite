@@ -2210,6 +2210,13 @@ public final class MappingNormalizer {
             if (p.droppedRoutedProps.contains(pm.propertyName())) {
                 continue;   // dropped route: no binding (loud at demand)
             }
+            if (pm.binding() != null) {
+                // read through a Binding: the column holds the class's text, which lite decodes through none yet
+                // (register S1), so the set leaves the property out, as a relation function's set does, and a query
+                // that reads it is refused (PR #407's second audit, S-b: the column was read into the class's
+                // property, which lite's edition refused at compile, a gap of lite's failing a compile)
+                continue;
+            }
             CtorField cf = translatePmToField(pm, rowBind, tableScope, mainTable, p,
                     rcm.className(), md, model, !rcm.groupBy().isEmpty());
             again = putField(fields, again, rcm.propertyMappings(), pm, cf, rcm.className(), model);

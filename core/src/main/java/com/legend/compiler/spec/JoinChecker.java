@@ -57,13 +57,14 @@ final class JoinChecker {
         AppliedFunction written = resolveLetBoundArgs(af, env);
         // a legacy TDS join names its key columns, and its condition's getters their columns, by strings: a missing
         // one is a legacy TDS's (LegacyTdsColumns)
-        TypedSpec shared = LegacyTdsColumns.typed(written, () -> sharedKeyLegacyJoin(t, written, env));
+        // (no answer where it is no shared-key join: the forms below)
+        TypedSpec shared = LegacyTdsColumns.cell(t, env, written, () -> sharedKeyLegacyJoin(t, written, env));
         if (shared != null) {
-            return shared;
+            return LegacyTdsColumns.legacyTds(shared);
         }
         AppliedFunction modern = tdsLegacyToModern(written);
         if (modern != written) {
-            return LegacyTdsColumns.typed(written, () -> joined(t, modern, env, liteSlotSpelling));
+            return LegacyTdsColumns.typed(t, env, written, () -> joined(t, modern, env, liteSlotSpelling));
         }
         return joined(t, modern, env, liteSlotSpelling);
     }

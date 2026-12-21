@@ -1131,13 +1131,12 @@ class MappingCheckedAsPureTest {
     void aPropertyReadThroughABindingIsNoShapeError() {
         // legend-engine compiles both (the probes c4 and c5 of the record); the rule that a class is mapped by a
         // join says nothing of a value a Binding reads. lite reads through none yet (register S1): the model
-        // builds, a query that does not read the property answers, and one that reads it is refused
+        // compiles on every edition (a gap of lite's fails no compile: the ruling check what is asked; until PR
+        // #407's second audit, S-b, lite's edition typed the column into the class and refused it), a query that does
+        // not read the property answers, and one that reads it is refused, as a relation function's set's is
         for (String value : List.of("[b::DB] PERSON.PROFILE_JSON", "[b::DB] @PersonFirm | FIRM.PROFILE_JSON")) {
             String model = BINDING_MODEL.replace("[b::DB] PERSON.PROFILE_JSON\n", value + "\n");
-            // no shape error; lite's own check types the set and says what a query is told below
-            assertEquals(1, compileRoute(model).size(), value);
-            assertTrue(compileRoute(model).get(0).contains(
-                    "property 'profile' of 'b::Person': expected b::Profile, got String"), value);
+            assertEquals(List.of(), compileRoute(model), value);
             PureModelContext ctx = (PureModelContext) Compiler.compileModel(model);
             Compiler.query(ctx, "|b::Person.all()->project(~[name: p|$p.name])->from(b::M, b::RT)").plan("b::RT");
             // read through, and read whole (under an exists): the same words
@@ -1147,7 +1146,9 @@ class MappingCheckedAsPureTest {
                         + "->from(b::M, b::RT)")) {
                 String refusal = String.valueOf(assertThrows(RuntimeException.class,
                         () -> Compiler.query(ctx, query).plan("b::RT"), value + ": " + query).getMessage());
-                assertTrue(refusal.contains("property 'profile' of 'b::Person': expected b::Profile, got String"),
+                // (a projection's route and a filter's word an unmapped property each its own way, as on main)
+                assertTrue(refusal.contains("property 'profile' of class 'b::Person' is not mapped in mapping 'b::M'")
+                        || refusal.contains("property 'profile' of class 'b::Person' has no binding in mapping 'b::M'"),
                         value + ": " + query + " -> " + refusal);
             }
         }
@@ -1207,6 +1208,13 @@ class MappingCheckedAsPureTest {
             assertEquals(1, missing.size(), missing.toString());
             assertTrue(missing.get(0).contains("Can't find the packageable element 'b::NoSuchBinding'"),
                     missing.get(0));
+            // an element that is no Binding: legend-engine fails both lines, a relational line's in these words
+            // (HelperExternalFormat.getBinding), a relation function's with none (PR #407's second audit, S-a)
+            List<String> notABinding = compileRoute(model.replace("profile: Binding b::ProfileBinding",
+                    "profile: Binding b::Profile"));
+            assertEquals(1, notABinding.size(), notABinding.toString());
+            assertTrue(notABinding.get(0).contains("Can't find (external format) Binding 'b::Profile'"),
+                    notABinding.get(0));
         }
         // the line's column the relation lacks (testRelationFunctionMappingWithInvalidBindingColumn): the line's own
         // read is typed, as no other program reads it

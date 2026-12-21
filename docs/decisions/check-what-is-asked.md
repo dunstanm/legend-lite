@@ -1,5 +1,8 @@
 # Check what is asked: a query checks what it reaches, a compile checks everything
 
+**Signed off:** the user, 2026-12-20: "Go ahead with both", answering "Should I go ahead with the principle for lite and
+the corrected TDS design?"
+
 *Ruled by the user, 2026-12-20: "Go ahead with both", answering "Should I go ahead with the principle for lite and the
 corrected TDS design?". The question came from the user, that day: "we have to think through what we actually want
 lite to do with mappings overall ... is it the same as every other function that only gets compiled when used? And

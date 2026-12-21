@@ -97,6 +97,46 @@ class EngineHandlersTest {
         }
     }
 
+    /** Every row's arity reads off its id by legend-pure's FunctionDescriptor grammar ({@code EngineHandlers.arityOf}:
+     *  a type named {@code _Window} or {@code _Range}, a range multiplicity, no parameter at all), and where the
+     *  platform declares the id, the arity is its declaration's parameters' count: the reading {@code undeclaredAt}
+     *  answers a call by is checked against every declared overload, 2026-12-21 (PR #407's second audit, its
+     *  must-fix A). */
+    @Test
+    void everyRowsArityIsItsDeclarations() throws java.io.IOException {
+        java.util.Map<String, Integer> declared = new java.util.HashMap<>();
+        for (com.legend.model.NativeFunctionDefinition n : Pure.all()) {
+            declared.put(com.legend.model.SignatureMangle.mangle(n), n.parameters().size());
+        }
+        for (com.legend.model.PackageableElement el : Prelude.elements()) {
+            if (el instanceof com.legend.model.Function f) {
+                declared.putIfAbsent(com.legend.model.SignatureMangle.mangle(f), f.parameters().size());
+            }
+        }
+        int checked = 0;
+        try (java.io.InputStream in = EngineHandlers.class.getResourceAsStream("/com/legend/builtin/engine-handlers.tsv")) {
+            for (String line : new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).split("\n")) {
+                if (line.isBlank() || line.startsWith("#") || line.startsWith("name\t")) {
+                    continue;
+                }
+                String[] c = line.split("\t", -1);
+                int arity = EngineHandlers.arityOf(c[0], c[1]);
+                Integer declaredArity = declared.get(c[1]);
+                if (declaredArity != null) {
+                    assertEquals(declaredArity.intValue(), arity, c[1]);
+                    checked++;
+                }
+            }
+        }
+        assertTrue(checked > 500, "the platform declares " + checked + " of the registry's ids: too few to check by");
+        assertEquals(List.of("meta::pure::functions::string::substringAfter_String_1__String_1__String_1_"),
+                EngineHandlers.undeclaredAt("meta::pure::functions::string::substringAfter", 2));
+        assertEquals(List.of("meta::pure::functions::string::substringAfter_String_1__String_1__String_1_"),
+                EngineHandlers.undeclaredAt("substringAfter", 2));
+        assertEquals(List.of(), EngineHandlers.undeclaredAt("substringAfter", 3), "no overload of that arity");
+        assertEquals(List.of(), EngineHandlers.undeclaredAt("my::substringAfter", 2), "another package's name");
+    }
+
     /** The surface by function id names exactly the surface's bare names, and every id has a declaration: a broken
      *  entry would vanish from the surface. */
     @Test

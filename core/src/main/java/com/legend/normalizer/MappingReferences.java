@@ -305,9 +305,11 @@ final class MappingReferences {
                     List.of("the packageable element", binding), mapping);
         }
         if (!model.isBinding(binding)) {
-            // an element of another kind: legend-engine casts it to a Binding and fails without a sentence; lite
-            // reads through no Binding, so the line is left as it is
-            return;
+            // an element of another kind: legend-engine fails on both lines, a relational line's in these words
+            // (HelperExternalFormat.getBinding), a relation function's casting it to a Binding with none (PR #407's
+            // second audit, S-a: lite left the line as it is, so a query of the property was refused, "not mapped")
+            throw new ModelException(LegendCompileException.Phase.MODEL, CompileKind.MISSING,
+                    List.of("(external format) Binding", binding), mapping);
         }
         if (model.findClass(type.name()).isEmpty()) {
             throw new ModelException(LegendCompileException.Phase.MODEL, CompileKind.BINDING_TRANSFORMER_NOT_CLASS,

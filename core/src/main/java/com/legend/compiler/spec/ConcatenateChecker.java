@@ -4,24 +4,13 @@ import com.legend.error.TypeInferenceException;
 
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Multiplicity;
-import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedCollection;
 import com.legend.compiler.spec.typed.TypedConcatenate;
 import com.legend.compiler.spec.typed.TypedRename;
 import com.legend.compiler.spec.typed.TypedSpec;
-import com.legend.compiler.ResolvedNames;
-import com.legend.builtin.TdsLegacy;
 import com.legend.compiler.spec.edition.EditionRules;
-import com.legend.platform.CoreFn;
 import com.legend.protocol.spec.AppliedFunction;
-import com.legend.protocol.spec.CString;
-import com.legend.protocol.spec.ColSpec;
-import com.legend.protocol.spec.ColSpecArray;
-import com.legend.protocol.spec.EnumValue;
-import com.legend.protocol.spec.PureCollection;
-import com.legend.protocol.spec.ValueSpecification;
-import com.legend.protocol.spec.Variable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -78,9 +67,10 @@ final class ConcatenateChecker {
                     }
                 } else if (Type.relationSchema(right.info().type()) != null) {
                     // two Relations unite by position or by name as the edition says; a legacy TDS on the left is no
-                    // Relation (both upstreams leave its columns untyped): by position in every edition
+                    // Relation (both upstreams leave its columns untyped): by position in every edition. Its type says
+                    // which it is (Type.RelationType#legacyTds, set where a TDS is made), whatever wraps the operand
                     if (EditionRules.concatenation(t.edition()) == EditionRules.Concatenation.BY_NAME
-                            && !legacyTds(t, af.parameters().get(0), env)) {
+                            && !Type.isLegacyTds(left.info().type())) {
                         sameNames(left, right);
                     }
                     return positional(left, right);
@@ -151,111 +141,6 @@ final class ConcatenateChecker {
                         + l + "'");
             }
         }
-    }
-
-    /** The legacy TDS API's functions of its own, which no Relation is given to. */
-    private static final List<TdsLegacy> LEGACY_ONLY = List.of(TdsLegacy.OLAP_GROUP_BY, TdsLegacy.RESTRICT,
-            TdsLegacy.RESTRICT_DISTINCT, TdsLegacy.RENAME_COLUMN, TdsLegacy.RENAME_COLUMNS,
-            TdsLegacy.PROJECT_WITH_COLUMN_SUBSET);
-
-    /** The legacy TDS API's column specs written as calls. */
-    private static final List<TdsLegacy> LEGACY_SPECS = List.of(TdsLegacy.COL, TdsLegacy.AGG, TdsLegacy.FUNC);
-
-    /**
-     * Whether {@code operand}, as written, is a LEGACY TDS (legend-engine's {@code TabularDataSet}, whose concatenate
-     * leaves its columns untyped). Followed down each call's first argument, and through a let's binding, until one
-     * decides: {@code tableToTDS} and the legacy API's own functions ({@code restrict}, {@code renameColumns},
-     * {@code olapGroupBy}, ...) are a legacy TDS, a table's reference ({@code #>{db.T}#}) a Relation; a platform form
-     * shared by both APIs ({@code project}, {@code groupBy}, {@code extend}, {@code sort}, {@code join}) is a Relation
-     * given the relation API's column specs ({@code ~col}), a legacy TDS given the legacy API's (a column's name as a
-     * string, a list of them, {@code col}, {@code agg}, a sort by name, a {@code JoinType}), and passes on given
-     * neither ({@code filter}, {@code limit}); any other call passes on. What is declared decides first (the design,
-     * {@code docs/designs/2026-12-20-legacy-tds-by-edition.md}: "a legacy TDS call, or a function or parameter
-     * declared {@code TabularDataSet}, is a TDS"): a call of a function whose overload of that many parameters
-     * returns a {@code TabularDataSet}; an {@code if} is a TDS where a branch is.
-     */
-    static boolean legacyTds(Typer t, ValueSpecification operand, Env env) {
-        ValueSpecification at = operand;
-        java.util.Set<ValueSpecification> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        while (seen.add(at)) {
-            if (at instanceof Variable) {
-                // a parameter declared TabularDataSet is lite's TabularDataSet class, never a Relation: no operand
-                // the rule of two Relations meets
-                ValueSpecification bound = env.resolveAlias(at);
-                if (bound == at || bound instanceof Variable) {
-                    return false;
-                }
-                at = bound;
-                continue;
-            }
-            if (!(at instanceof AppliedFunction call)) {
-                return false;
-            }
-            if (declaredTds(t, call)) {
-                return true;
-            }
-            if (call.parameters().isEmpty()) {
-                return false;
-            }
-            CoreFn form = ResolvedNames.form(call).orElse(null);
-            if (form == CoreFn.IF) {
-                // if(test, |then, |else): a TDS where a branch's value is one
-                for (ValueSpecification branch : call.parameters().subList(1, call.parameters().size())) {
-                    if (branch instanceof com.legend.protocol.spec.LambdaFunction lf && !lf.body().isEmpty()
-                            && legacyTds(t, lf.body().get(lf.body().size() - 1), env)) {
-                        return true;
-                    }
-                }
-                return false;
-            }
-            if (form == CoreFn.TABLE_TO_TDS || LEGACY_ONLY.stream().anyMatch(f -> f.matches(call))) {
-                return true;
-            }
-            if (form == CoreFn.TABLE_REFERENCE) {
-                return false;
-            }
-            if (form != null) {
-                List<ValueSpecification> specs = call.parameters().subList(1, call.parameters().size());
-                for (ValueSpecification spec : specs) {
-                    if (spec instanceof ColSpec || spec instanceof ColSpecArray) {
-                        return false;
-                    }
-                }
-                for (ValueSpecification spec : specs) {
-                    if (legacySpec(spec)) {
-                        return true;
-                    }
-                }
-            }
-            at = call.parameters().get(0);
-        }
-        return false;
-    }
-
-    /** Whether {@code call} calls a function declared to return a {@code TabularDataSet}: an overload of its name
-     *  that takes as many parameters as it is given. */
-    private static boolean declaredTds(Typer t, AppliedFunction call) {
-        for (com.legend.compiler.element.TypedFunction overload : t.model().findFunction(call.function())) {
-            if (overload.parameters().size() == call.parameters().size()
-                    && PlatformTypes.isTdsType(overload.returnType())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** A legacy TDS spec: a column's name as a string, a list holding one, {@code col}, {@code agg}, {@code func},
-     *  {@code asc('a')} or {@code desc('a')}, or a {@code JoinType}. */
-    private static boolean legacySpec(ValueSpecification v) {
-        return switch (v) {
-            case CString s -> true;
-            case PureCollection c -> c.values().stream().anyMatch(ConcatenateChecker::legacySpec);
-            case EnumValue e -> JoinChecker.legacyJoinType(e);
-            case AppliedFunction f -> LEGACY_SPECS.stream().anyMatch(spec -> spec.matches(f))
-                    || ResolvedNames.form(f).filter(d -> d == CoreFn.ASC || d == CoreFn.DESC).isPresent()
-                            && f.parameters().stream().anyMatch(p -> p instanceof CString);
-            default -> false;
-        };
     }
 
     /** Same type, or two numerics (the database widens the union slot). */

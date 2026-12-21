@@ -60,6 +60,8 @@ final class ProjectChecker {
         java.util.Map<String, String> docs = new java.util.LinkedHashMap<>();
         AppliedFunction modern = normalizeLegacyForms(af, docs,
                 com.legend.compiler.spec.edition.EditionRules.legacyProjectColumns(t.edition()));
+        // a legacy form (col(fn, 'name'), lambdas and their names) is upstream's project to a TabularDataSet
+        boolean legacy = modern != af;
         Application a = t.checkGeneric(withMappedColumns(modern), env);
         List<TypedFuncCol> cols = Args.funcCols(a.args().get(1));
         if (!docs.isEmpty()) {
@@ -69,7 +71,8 @@ final class ProjectChecker {
                     ? new TypedFuncCol(fc.name(), fc.fn(), docs.get(fc.name()))
                     : fc).toList();
         }
-        return new TypedProject(a.args().get(0), cols, clampTdsCells(a.out()));
+        ExprType out = clampTdsCells(a.out());
+        return new TypedProject(a.args().get(0), cols, legacy ? LegacyTdsColumns.legacyTds(out) : out);
     }
 
     /**

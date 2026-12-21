@@ -37,7 +37,9 @@ final class TdsErasure {
                 break;
             }
         }
-        return carried == null ? out : new ExprType(substitute(model, out.type(), carried), out.multiplicity());
+        // the relation it returns is a legacy TDS (Type.RelationType#legacyTds): the fact the erasure would drop
+        return carried == null ? out
+                : new ExprType(substitute(model, out.type(), Type.legacyTdsOf(carried)), out.multiplicity());
     }
 
     private static boolean isTds(ModelContext model, Type t) {

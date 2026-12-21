@@ -262,13 +262,15 @@ final class TdsDesugars {
         if (com.legend.builtin.TdsLegacy.RENAME_COLUMN.matches(af) && af.parameters().size() == 3
                 && af.parameters().get(1) instanceof CString ro
                 && af.parameters().get(2) instanceof CString rn) {
-            return synth(Calls.platform("rename", List.of(
+            // a legacy TDS call names its columns by strings: a missing one is a legacy TDS's (LegacyTdsColumns),
+            // and so in each legacy branch below, never around the desugars that are none (union, paginated, a fold)
+            return LegacyTdsColumns.typed(t, env, af, () -> synth(Calls.platform("rename", List.of(
                     af.parameters().get(0),
                     new ColSpec(stripQuotes(ro.value()), null, null),
-                    new ColSpec(stripQuotes(rn.value()), null, null))), env);
+                    new ColSpec(stripQuotes(rn.value()), null, null))), env));
         }
         if (com.legend.builtin.TdsLegacy.RENAME_COLUMNS.matches(af) && af.parameters().size() == 2) {
-            return renameColumnsDesugar(af, env);
+            return LegacyTdsColumns.typed(t, env, af, () -> renameColumnsDesugar(af, env));
         }
         // TDSColumn-metadata computations over `.columns` fold to literals
         // (engine TabularDataSet reflection: `$tds.columns->map(c|$c.name +
@@ -291,7 +293,7 @@ final class TdsDesugars {
         if (com.legend.builtin.TdsLegacy.PROJECT_WITH_COLUMN_SUBSET.matches(af)) {
             AppliedFunction pcs = projectWithColumnSubsetDesugar(af);
             if (pcs != null) {
-                return synth(pcs, env);
+                return LegacyTdsColumns.typed(t, env, af, () -> synth(pcs, env));
             }
         }
         // window cols in PROJECT position — the OLAP col overloads
@@ -319,7 +321,7 @@ final class TdsDesugars {
         if (com.legend.builtin.TdsLegacy.OLAP_GROUP_BY.matches(af)) {
             AppliedFunction olap = olapGroupByDesugar(af);
             if (olap != null) {
-                return synth(olap, env);
+                return LegacyTdsColumns.typed(t, env, af, () -> synth(olap, env));
             }
         }
         // union(a, b) — SQL UNION: distinct over the concatenation (the
@@ -340,12 +342,12 @@ final class TdsDesugars {
         // columnValues(tds,'c') — the rows-mapped cell read
         if (com.legend.builtin.TdsLegacy.COLUMN_VALUES.matches(af) && af.parameters().size() == 2
                 && af.parameters().get(1) instanceof CString cvCol) {
-            return synth(Calls.platform("map", List.of(
+            return LegacyTdsColumns.typed(t, env, af, () -> synth(Calls.platform("map", List.of(
                     new AppliedProperty(af.parameters().get(0), "rows"),
                     new LambdaFunction(List.of(new Variable("_cvr")),
                             List.of(Calls.platform("get", List.of(
                                     new Variable("_cvr"),
-                                    new CString(cvCol.value()))))))), env);
+                                    new CString(cvCol.value()))))))), env));
         }
         return null;
     }
