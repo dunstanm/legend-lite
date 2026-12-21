@@ -107,6 +107,9 @@ Class trading::Order
     expiryDate: StrictDate[0..1];
     isAlgoOrder: Boolean[1];
     algoStrategy: String[0..1];
+    instrumentId: String[0..1];
+    traderId: String[0..1];
+    bookId: String[0..1];
 }
 
 Class trading::Execution
@@ -254,6 +257,8 @@ Class trading::Rfq
     status: String[1];         // DONE, MISSED, EXPIRED, DECLINED
     responseTimeMs: Integer[0..1];
     isHit: Boolean[1];
+    counterpartyId: String[0..1];
+    traderId: String[0..1];
 }
 
 // ---- Intra-domain Associations ----

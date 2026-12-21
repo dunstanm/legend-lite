@@ -394,6 +394,35 @@ The user's rulings of 2026-12-19 and 2026-12-20:
   - The rule for functions with no package: approved 2026-12-19, not built.
 - **Closed:** #204, the old Deephaven line's CI check, and #209, the six-slice design.
 
+**2026-12-21: the demo shows only the right pattern.** The user's goal: "all data gets loaded as ingest spec and that
+all consumption comes from a data product that has class models that are then contained in data space", and "I want
+our demo to only do the right things we want users to do". Their "Okay" to the plan as described:
+
+- Each of the desk's eight areas publishes a data product (`<area>::product::<Area>`, its model the area's desk
+  classes: `<area>::mapping::<Area>`) and a thin data space over it (`<area>::space::<Area>`,
+  `mappingProvider: <area>::product::<Area>.model`). New elements go in packages by kind; classes stay where they are.
+- Each desk class is mapped once, in its area's `<area>::mapping::<Area>`, split out of the area's stress mapping.
+  `stress::AllMapping` includes it beside that mapping, never through it: a graph fetch from a class into a class of a
+  mapping its own mapping includes dies in legend-engine at initialisation (F55, `docs/UPSTREAM_FINDINGS.md`), which an
+  include would have done to 22 generated tree services (found by the corpus's generator). The 25 links between an
+  area's other classes and its desk classes move up into `stress::AllMapping`, beside the cross-area links; the join
+  links' mappings over an area mapping include its desk mapping too.
+- The products and the data spaces are the desk's own (`market.pure`): they are lite's lakehouse grammar, and the
+  stress corpus is fed to legend-engine as it is written.
+- The desk's mapping (`desk::mapping::Desk`) includes the eight areas' data spaces (`include dataspace`, #413) and owns
+  the links between the areas, as model joins over the classes' keys. The desk's data product and data space read it.
+  The joins need the keys on the classes: 15 key properties on 10 of the stress model's classes (an order's
+  `instrumentId`, a book's `deskId`, ...), each mapped to a column its table already has.
+- Both deployments deploy the eight products instead of the list of ingests (same 21 tables, same sources), and the
+  world's status by name.
+- The corpus's generators follow the classes: with the key properties mapped, 9 generated services choose another
+  property (4 over market quotes and 3 graph-fetch trees in `94-fanout-services.pure`, 2 market quote services in
+  `99-unreached-services.pure`, which gain the `instrumentId` column) and the dense mapping maps a quote's
+  `instrumentId`. Their answers are the oracle's, as every generated service's are.
+- The board and the cube read the desk's data space, as the desk's screens do.
+- The user's refinement, answered: the links stay with the desk, not in the areas' data spaces (a space holds no
+  joins of its own; areas would depend on each other; an included mapping could arrive twice).
+
 **Still open:**
 - Phase 6, on hold: the design #396 and the `#P` core #397. It takes up querying data products
   (`docs/designs/2026-12-18-querying-data-products.md`; the user, 2026-12-20: "#i, #p, matview, all the lakehouse
@@ -402,3 +431,5 @@ The user's rulings of 2026-12-19 and 2026-12-20:
 - A live JS client of lite's own, starting with a proof, if it is ever needed
   (`docs/records/deephaven-live-client-2026-12-20.md`).
 - The grids' tick budgets, 12 ms and 50 ms: the nightly's readings are read as they come in.
+- A store per area (the user, 2026-12-21): each area's tables in a database of its own, where all eight areas map onto
+  one `store::DB` today, so an area's tables are reached only through its data product.
