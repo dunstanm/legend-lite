@@ -385,7 +385,7 @@ own_corpus.matched:src/test/java/com/legend/normalizer/EngineMappingRulesTest.ja
 
 own_corpus.matched:src/test/java/com/legend/normalizer/EngineRelationalRulesTest.java	28
 
-own_corpus.matched:src/test/java/com/legend/normalizer/IncludeRulesTest.java	40
+own_corpus.matched:src/test/java/com/legend/normalizer/IncludeRulesTest.java	47
 
 own_corpus.matched:src/test/java/com/legend/normalizer/LegacyCleanSheetConvergenceTest.java	14
 
