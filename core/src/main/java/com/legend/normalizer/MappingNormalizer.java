@@ -327,9 +327,8 @@ public final class MappingNormalizer {
 
         @Override
         public List<com.legend.model.MappingExpansion.PropertyTyping> propertyTypings(
-                java.util.function.Predicate<String> typedWithoutRefusal,
-                java.util.function.BiPredicate<String, String> routedThere) {
-            return M2mTypings.of(pp, model, typedWithoutRefusal, routedThere);
+                java.util.function.Predicate<String> typedWithoutRefusal) {
+            return M2mTypings.of(pp, model, typedWithoutRefusal);
         }
 
         @Override
@@ -1480,8 +1479,13 @@ public final class MappingNormalizer {
         // could only trip on the OWNING class and rejected the legal
         // self-reference `Person.manager: Person` (audit 2026-09-15 P0-3);
         // the ~src-chain cycle is the pre-pass's detectM2MCycles.
-        return new NewInstanceCast(innerFqn, List.of(), pb.expression(),
-                pb.targetSetId());
+        // the facts the type-checker checks the value by where it types the cast (one pass: no later walk)
+        ClassMapping set = pb.targetSetId() != null ? md.set(pb.targetSetId()) : M2mTypings.firstOfClass(md, innerFqn);
+        List<String> sources = new ArrayList<>();
+        M2mTypings.sourceClasses(set, md, sources, new java.util.HashSet<>());
+        return new NewInstanceCast(innerFqn, List.of(), pb.expression(), pb.targetSetId(), sources.isEmpty() ? null
+                : new NewInstanceCast.Handoff(md.qualifiedName(), pb.propertyName(), sources,
+                        set instanceof ClassMapping.Union));
     }
 
     // ====================================================================

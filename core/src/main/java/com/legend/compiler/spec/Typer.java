@@ -171,13 +171,16 @@ final class Typer {
     /** A typer of lite's own edition, with its comparison setting ({@link LiteCrossTypeRule}). */
     Typer(ModelContext ctx, InferenceKernel kernel) {
         this(ctx, kernel, com.legend.compiler.spec.edition.Editions.all(com.legend.compiler.spec.edition.Edition.LITE),
-                LiteCrossTypeRule.INSTANCE);
+                LiteCrossTypeRule.INSTANCE, () -> {
+                    throw new IllegalStateException("an M2M set's function typed by no spec compiler");
+                });
     }
 
     /** A typer of {@code edition}'s code, comparing across types by {@code crossTypes}: the edition's own setting
      *  ({@code EditionRules.crossTypes}), or one that checks nothing for a reading that is no compile check. */
     Typer(ModelContext ctx, InferenceKernel kernel, com.legend.compiler.spec.edition.Editions editions,
-            CrossTypeRule crossTypes) {
+            CrossTypeRule crossTypes, java.util.function.BooleanSupplier m2mEngineRules) {
+        this.m2mEngineRules = java.util.Objects.requireNonNull(m2mEngineRules);
         this.ctx = ctx;
         this.kernel = kernel;
         this.editions = java.util.Objects.requireNonNull(editions);
@@ -188,6 +191,13 @@ final class Typer {
         this.desugars = new TdsDesugars(this);
         this.overloads = new Overloads(this, ctx, kernel);
     }
+
+    /** Whether the edition being typed holds legend-engine's own M2M checks (a union's members), else legend-pure's
+     *  (a value handed on to another set is of that set's source class): the compile check's own reading of the
+     *  edition's mapping rules ({@code SpecCompiler.mappingChecks}), handed to the typer by the compiler that owns it,
+     *  so a value an M2M line hands on is checked where it is typed (the one pass,
+     *  docs/records/m2m-one-pass-2026-12-21.md). */
+    private final java.util.function.BooleanSupplier m2mEngineRules;
 
     /** Type under {@code fn}'s type-parameter frame: its parameters resolve
      * as type VARIABLES in annotations and are RIGID in the kernel. */
@@ -792,6 +802,10 @@ final class Typer {
                 if (ctx.findClass(fqn).isEmpty()) {
                     throw new TypeInferenceException("Unknown type: '" + fqn
                             + "' is not a known class (in ^" + fqn + "(...) cast)");
+                }
+                if (nc.handoff() != null) {
+                    // a value an M2M line hands on to another set, checked here, where it is typed: the one pass
+                    M2mChecks.handedOn(nc.handoff(), src.info().type(), m2mEngineRules.getAsBoolean(), ctx);
                 }
                 yield new com.legend.compiler.spec.typed.TypedNewInstanceCast(fqn, src,
                         new ExprType(new Type.ClassType(fqn),

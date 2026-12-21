@@ -35,11 +35,10 @@ final class M2mTypings {
     private static final Multiplicity MANY = new Multiplicity.Concrete(0, null);
 
     /** {@code typedWithoutRefusal}: of a function's path, whether the compile check typed it and refused nothing in
-     *  it; {@code routedThere}: of such a function and a property, whether its typed body hands the property's value
-     *  on to another set ({@link com.legend.model.MappingExpansion#propertyTypings}). */
+     *  it; such a set is not listed, its values checked where they were typed ({@link
+     *  com.legend.model.MappingExpansion#propertyTypings}). */
     static List<PropertyTyping> of(ResolvedMapping pp, ModelBuilder model,
-            java.util.function.Predicate<String> typedWithoutRefusal,
-            java.util.function.BiPredicate<String, String> routedThere) {
+            java.util.function.Predicate<String> typedWithoutRefusal) {
         List<PropertyTyping> out = new ArrayList<>();
         // each Pure set with the function the expansion writes it as, and the sets of each AggregationAware view whose
         // main mapping is Pure, which no function of their own is written for (legend-engine types a view's set as
@@ -61,12 +60,13 @@ final class M2mTypings {
             if (target == null) {
                 continue;
             }
-            // the set's function typed with no refusal: each value it takes as written was checked there, and each
-            // it hands on to another set (MappingNormalizer.m2mPropertyValue) was typed there, read from that typing
-            String typedIn = written.function() != null && typedWithoutRefusal.test(written.function())
-                    ? written.function() : null;
+            // the set's function typed with no refusal: each value it takes was checked where it was typed, each it
+            // hands on to another set at its cast (MappingNormalizer.m2mPropertyValue): one pass, nothing listed here
+            if (written.function() != null && typedWithoutRefusal.test(written.function())) {
+                continue;
+            }
             for (ClassMapping.Pure.PropertyBinding pb : pcm.propertyBindings()) {
-                if (pb.local() || typedIn != null && !routedThere.test(typedIn, pb.propertyName())) {
+                if (pb.local()) {
                     continue;
                 }
                 TypeExpression type = model.knowledge().propertyType(target, pb.propertyName());
@@ -95,7 +95,7 @@ final class M2mTypings {
                     types.add(head);
                 }
                 out.add(new PropertyTyping(pb.propertyName(), overSource(pcm.sourceClass(), pb.expression()), types,
-                        pb.explode() ? MANY : declared, engineOnly, typedIn));
+                        pb.explode() ? MANY : declared, engineOnly));
             }
         }
         return out;
@@ -436,7 +436,7 @@ final class M2mTypings {
 
     /** The mapping's first set of {@code classFqn}: its own, in order, then its includes' (Pure's
      *  classMappingByClass, its first). */
-    private static @com.legend.base.Nullable ClassMapping firstOfClass(ResolvedMapping pp,
+    static @com.legend.base.Nullable ClassMapping firstOfClass(ResolvedMapping pp,
             String classFqn) {
         for (ClassMapping cm : pp.classMappings()) {
             if (cm.className().equals(classFqn)) {
@@ -453,7 +453,7 @@ final class M2mTypings {
 
     /** The source classes of the M2M sets {@code set} resolves to: an M2M set's own, a union's members' (legend-engine
      *  reads each member's source class; a member of another kind has none). */
-    private static void sourceClasses(@com.legend.base.Nullable ClassMapping set, ResolvedMapping pp,
+    static void sourceClasses(@com.legend.base.Nullable ClassMapping set, ResolvedMapping pp,
             List<String> out, java.util.Set<String> seen) {
         if (set == null || !seen.add(ResolvedMapping.idOf(set))) {
             return;

@@ -17,9 +17,10 @@ import java.util.List;
  * ({@link MappingExpansion#propertyTypings}) or a subtype of it, and the property's multiplicity subsumes its own. A
  * supertype's value is a narrowing, written explicitly ({@code ->cast(@T)}) or refused: legend-engine compiles it and
  * then cannot run it or reads a null (register m2m-narrowing-refused); legend-pure refuses it. legend-pure's own rule
- * on its edition: a value handed on to another set is of that set's source class itself. A value the set's own
- * typing checked already is not checked again here; this checks the values handed on to other sets, and the sets the
- * typer refused or lite cannot expand.
+ * on its edition: a value handed on to another set is of that set's source class itself. Each value is checked once,
+ * where it is typed (the one pass): a set the compile check types has its values checked by the constructor's own
+ * check and its handed-on values at their casts ({@link #handedOn}, from the type-checker); a set the typer refused or
+ * lite cannot expand has each property's expression typed here, as a program of its own ({@link #check}).
  */
 final class M2mChecks {
 
@@ -27,76 +28,40 @@ final class M2mChecks {
     }
 
     /** Refuse the mapping's first property that breaks the rule, its refusal the mapping's, each property judged on
-     *  its own ({@link SpecCompiler#program}: one the check sets aside hides no other). {@code engineOnlyToo}:
-     *  whether this edition holds the cases legend-pure compiles, and with them legend-engine's rule of a milestoned
-     *  association end ({@code ends}, the compile check's). {@code typedWithoutRefusal}: of a function's path,
-     *  whether the compile check typed it with nothing refused, so its set's values are not typed again
-     *  ({@link MappingExpansion#propertyTypings}); {@code routed}: of such a function, the values its typed body hands
-     *  on to another set, by property ({@link #routedValues}). */
+     *  its own ({@link SpecCompiler#program}: one the check sets aside hides no other), over the sets the compile
+     *  check did not type cleanly ({@code typedWithoutRefusal}: of a function's path, whether it typed it with
+     *  nothing refused; a set it typed was checked there, each value as the type-checker typed it, one pass:
+     *  {@link #handedOn}). {@code engineOnlyToo}: whether this edition holds the cases legend-pure compiles, and with
+     *  them legend-engine's rule of a milestoned association end ({@code ends}, the compile check's). */
     static void check(MappingExpansion record, SpecCompiler specs, boolean engineOnlyToo, MilestonedEndChecks ends,
-            java.util.function.Predicate<String> typedWithoutRefusal,
-            java.util.function.Function<String, java.util.Map<String, ExprType>> routed) {
-        for (MappingExpansion.PropertyTyping typing : record.propertyTypings(typedWithoutRefusal,
-                (function, property) -> routed.apply(function).containsKey(property))) {
+            java.util.function.Predicate<String> typedWithoutRefusal) {
+        for (MappingExpansion.PropertyTyping typing : record.propertyTypings(typedWithoutRefusal)) {
             if (typing.engineOnly() && !engineOnlyToo) {
                 continue;
             }
             // each property's expression a program of its own (SpecCompiler.program)
-            specs.program(() -> property(record, typing, specs, engineOnlyToo, ends, routed));
+            specs.program(() -> property(record, typing, specs, engineOnlyToo, ends));
         }
     }
 
-    /** The rule over one of {@code record}'s property mappings. */
+    /** The rule over one of {@code record}'s property mappings, its expression typed as a program of its own. */
     private static void property(MappingExpansion record, MappingExpansion.PropertyTyping typing, SpecCompiler specs,
-            boolean engineOnlyToo, MilestonedEndChecks ends,
-            java.util.function.Function<String, java.util.Map<String, ExprType>> routed) {
+            boolean engineOnlyToo, MilestonedEndChecks ends) {
         ExprType typed;
-        if (typing.typedIn() != null) {
-            // typed where its set's function was, its milestoned ends read there (SpecCompiler.checkEveryBody)
-            typed = java.util.Objects.requireNonNull(routed.apply(typing.typedIn()).get(typing.property()));
-        } else {
-            try {
-                List<com.legend.compiler.spec.typed.TypedSpec> body = specs.typeQueryBody(typing.program());
-                typed = body.get(body.size() - 1).info();
-                if (engineOnlyToo) {
-                    // legend-engine's refusal of a milestoned association end read with no date
-                    ends.check(body);
-                }
-            } catch (LegendCompileException e) {
-                throw ModelException.attributed(e, record.mappingFqn());
+        try {
+            List<com.legend.compiler.spec.typed.TypedSpec> body = specs.typeQueryBody(typing.program());
+            typed = body.get(body.size() - 1).info();
+            if (engineOnlyToo) {
+                // legend-engine's refusal of a milestoned association end read with no date
+                ends.check(body);
             }
+        } catch (LegendCompileException e) {
+            throw ModelException.attributed(e, record.mappingFqn());
         }
         String actual = rawPath(typed.type());
         for (String expected : typing.types()) {
-            String expectedPath = primitiveName(expected);
-            if (actual == null || actual.equals(expectedPath)) {
-                continue;
-            }
-            // one rule on every edition: the value's type is the type it maps to or a subtype of it; a supertype's
-            // value is a narrowing, written explicitly (docs/records/m2m-one-pass-2026-12-21.md: legend-engine
-            // compiles it, then cannot run it or reads a null; legend-pure refuses it)
-            CompileKind refused = null;
-            if (typing.engineOnly()) {
-                // legend-engine's own checks, which legend-pure does not make: a union's members (a dispatch by each
-                // value's class the mapping declares: a superclass's value handed to a union of its subclasses' sets
-                // is no hidden narrowing, legend-engine's testOperationWithSubtype) and an enumeration mapping's
-                // source values, by its rule: the expected type, a subtype or a supertype
-                if (!subtype(actual, expectedPath, specs) && !subtype(expectedPath, actual, specs)) {
-                    refused = CompileKind.M2M_PROPERTY_TYPE;
-                }
-            } else if (!engineOnlyToo && specs.ctx().findClass(expectedPath).isPresent()) {
-                // legend-pure's own, on its edition: a value handed on to another set is of that set's source class
-                throw new ModelException(LegendCompileException.Phase.MAPPING, CompileKind.M2M_PROPERTY_NOT_THE_SOURCE,
-                        List.of(record.mappingFqn(), typing.property(), expectedPath, actual), record.mappingFqn());
-            } else if (subtype(expectedPath, actual, specs)) {
-                refused = CompileKind.M2M_PROPERTY_NARROWING;
-            } else if (!subtype(actual, expectedPath, specs)) {
-                refused = CompileKind.M2M_PROPERTY_TYPE;
-            }
-            if (refused != null) {
-                throw new ModelException(LegendCompileException.Phase.MAPPING, refused,
-                        List.of(record.mappingFqn(), typing.property(), actual, expectedPath), record.mappingFqn());
-            }
+            refuse(record.mappingFqn(), typing.property(), actual, primitiveName(expected), typing.engineOnly(),
+                    engineOnlyToo, specs.ctx());
         }
         Multiplicity declared = Multiplicity.from(typing.multiplicity());
         if (declared instanceof Multiplicity.Bounded d && typed.multiplicity() instanceof Multiplicity.Bounded a
@@ -107,23 +72,49 @@ final class M2mChecks {
         }
     }
 
-    /** The values an M2M set's typed function hands on to another set, by property: the type of each mapping cast's
-     *  source in the constructor the set's function is written as (MappingNormalizer.synthM2M,
-     *  {@code map(source, src | ^Class(...))}), as the function's typing typed it. */
-    static java.util.Map<String, ExprType> routedValues(List<com.legend.compiler.spec.typed.TypedSpec> body) {
-        if (body.size() == 1 && body.get(0) instanceof com.legend.compiler.spec.typed.TypedMap map
-                && !map.mapper().body().isEmpty()
-                && map.mapper().body().get(map.mapper().body().size() - 1)
-                        instanceof com.legend.compiler.spec.typed.TypedNewInstance constructed) {
-            java.util.Map<String, ExprType> out = new java.util.HashMap<>();
-            constructed.properties().forEach((property, value) -> {
-                if (value instanceof com.legend.compiler.spec.typed.TypedNewInstanceCast cast) {
-                    out.put(property, cast.source().info());
-                }
-            });
-            return out;
+    /** A value an M2M line hands on to another set, checked where the type-checker types it (the one pass: its
+     *  multiplicity the constructor's own check holds): {@code value} its type, {@code engineRules} whether this
+     *  edition holds legend-engine's own checks (a union's members), else legend-pure's edition, which holds its
+     *  exact source class. */
+    static void handedOn(com.legend.protocol.spec.NewInstanceCast.Handoff handoff, Type value, boolean engineRules,
+            com.legend.compiler.element.ModelContext ctx) {
+        String actual = rawPath(value);
+        for (String expected : handoff.sourceClasses()) {
+            refuse(handoff.mapping(), handoff.property(), actual, primitiveName(expected), handoff.union(),
+                    engineRules, ctx);
         }
-        throw new IllegalStateException("type-checker bug: an M2M set's function typed as no map of a constructor");
+    }
+
+    /** The one rule (docs/records/m2m-one-pass-2026-12-21.md): {@code actual}, a value's type, is {@code expected}
+     *  or a subtype of it, on every edition; a supertype's value is a narrowing, written explicitly ({@code
+     *  ->cast(@T)}): legend-engine compiles it, then cannot run it or reads a null; legend-pure refuses it. {@code
+     *  engineOnly}: legend-engine's own checks, which legend-pure does not make, held where {@code engineRules}: a
+     *  union's members (a dispatch by each value's class the mapping declares: a superclass's value handed to a union
+     *  of its subclasses' sets is no hidden narrowing, legend-engine's testOperationWithSubtype) and an enumeration
+     *  mapping's source values, by its rule (the expected type, a subtype or a supertype). On legend-pure's edition
+     *  ({@code !engineRules}), its own: a value handed on to another set is of that set's source class itself. */
+    private static void refuse(String mapping, String property, @com.legend.base.Nullable String actual,
+            String expected, boolean engineOnly, boolean engineRules, com.legend.compiler.element.ModelContext ctx) {
+        if (actual == null || actual.equals(expected)) {
+            return;
+        }
+        CompileKind refused = null;
+        if (engineOnly) {
+            if (engineRules && !subtype(actual, expected, ctx) && !subtype(expected, actual, ctx)) {
+                refused = CompileKind.M2M_PROPERTY_TYPE;
+            }
+        } else if (!engineRules && ctx.findClass(expected).isPresent()) {
+            throw new ModelException(LegendCompileException.Phase.MAPPING, CompileKind.M2M_PROPERTY_NOT_THE_SOURCE,
+                    List.of(mapping, property, expected, actual), mapping);
+        } else if (subtype(expected, actual, ctx)) {
+            refused = CompileKind.M2M_PROPERTY_NARROWING;
+        } else if (!subtype(actual, expected, ctx)) {
+            refused = CompileKind.M2M_PROPERTY_TYPE;
+        }
+        if (refused != null) {
+            throw new ModelException(LegendCompileException.Phase.MAPPING, refused,
+                    List.of(mapping, property, actual, expected), mapping);
+        }
     }
 
     /** A type's raw path as legend-engine's getTypeFullPath prints it: a primitive by its name, a class or an
@@ -165,7 +156,7 @@ final class M2mChecks {
 
     /** Whether {@code child} is {@code parent} or a subtype of it (Pure's Type.subTypeOf: a primitive's
      *  generalizations, a class's, Any above all and Nil below). */
-    private static boolean subtype(String child, String parent, SpecCompiler specs) {
+    private static boolean subtype(String child, String parent, com.legend.compiler.element.ModelContext ctx) {
         if ("Any".equals(parent) || PlatformTypes.ANY.equals(parent) || "Nil".equals(child)
                 || PlatformTypes.NIL.equals(child)) {
             return true;
@@ -175,6 +166,6 @@ final class M2mChecks {
         if (c != null && p != null) {
             return primitiveSubtype(c, p);
         }
-        return c == null && p == null && specs.ctx().isSubtype(child, parent);
+        return c == null && p == null && ctx.isSubtype(child, parent);
     }
 }

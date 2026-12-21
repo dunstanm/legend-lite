@@ -79,7 +79,10 @@ public final class SpecCompiler {
 
     private SpecCompiler(ModelContext ctx, com.legend.compiler.spec.edition.Editions editions, CrossTypeRule crossTypes) {
         this.ctx = ctx;
-        this.typer = new Typer(ctx, new InferenceKernel(ctx), editions, java.util.Objects.requireNonNull(crossTypes));
+        // the edition's M2M rules, read where the compile check reads them, for the typer to check a handed-on value
+        this.typer = new Typer(ctx, new InferenceKernel(ctx), editions, java.util.Objects.requireNonNull(crossTypes),
+                () -> mappingChecks().upstreamRules()
+                        != com.legend.compiler.spec.edition.EditionRules.UpstreamRules.LEGEND_PURES);
     }
 
     // (unchecked(ModelContext), a compiler for a reading that is no compile check -- lite's functions with
@@ -575,12 +578,10 @@ public final class SpecCompiler {
         }
         // the mappings a function of whose the typer refused
         java.util.Set<String> refusedMappings = new java.util.HashSet<>();
-        // the functions typed here with nothing refused in them: an M2M set's checked each value it takes as written
-        // against its property, so the third pass's rule is not typed again for those (MappingExpansion.propertyTypings)
+        // the functions typed here with nothing refused in them: an M2M set's checked each value where it was typed
+        // (each handed-on value at its cast: the one pass), so legend-engine's per-property rule is not typed again
+        // for those (MappingExpansion.propertyTypings)
         java.util.Set<String> typedWithoutRefusal = new java.util.HashSet<>();
-        // and each one's typed body (the compile cache's own): where an M2M set's values handed on to another set are
-        // typed
-        java.util.Map<String, List<TypedSpec>> typedBodies = new java.util.HashMap<>();
         // legend-engine's rule of a milestoned association end read with no date, over this check's bodies
         MilestonedEndChecks ends = new MilestonedEndChecks(this);
         java.util.TreeSet<String> ordered = new java.util.TreeSet<>(fqns);
@@ -610,7 +611,6 @@ public final class SpecCompiler {
             }
             boolean typedAny = false;
             boolean refusedAny = false;
-            List<TypedSpec> typedBody = null;
             for (TypedFunction tf : overloads) {
                 // a function generic over relations is typed at each call, over that call's tables
                 // (RelationGenerics, docs/SEMANTICS_REGISTER.md S112): its body has no check of its own
@@ -630,7 +630,6 @@ public final class SpecCompiler {
                         refusedAny = true;
                     } else {
                         typedAny = true;
-                        typedBody = compiled.body();
                         if (engineOnlyToo) {
                             // legend-engine's rule of in() and the quantified comparisons over a relation, and of a
                             // milestoned association end read with no date
@@ -660,24 +659,17 @@ public final class SpecCompiler {
             }
             if (typedAny && !refusedAny) {
                 typedWithoutRefusal.add(fqn);
-                if (typedBody != null) {
-                    typedBodies.put(fqn, typedBody);
-                }
             }
         }
         // an M2M mapping's property mappings as legend-engine's third pass checks them, where the typer did not refuse
         // the mapping's functions already (in its own words, once): every edition, but the cases legend-pure compiles
         // (an enumeration mapping's source values, a union's members) where it does not hold them
-        java.util.Map<String, java.util.Map<String, ExprType>> routed = new java.util.HashMap<>();
-        java.util.function.Function<String, java.util.Map<String, ExprType>> routedOf = function -> routed
-                .computeIfAbsent(function, f -> M2mChecks.routedValues(java.util.Objects.requireNonNull(
-                        typedBodies.get(f), f)));
         ctx.index().ifPresent(index -> {
             for (com.legend.model.MappingExpansion record : index.records()) {
                 if (!boot.contains(record.mappingFqn()) && !walls.containsKey(record.mappingFqn())
                         && !refusedMappings.contains(record.mappingFqn())) {
                     refusalOf(record.mappingFqn(), walls, everyFunction, () -> M2mChecks.check(record, this,
-                            engineOnlyToo, ends, typedWithoutRefusal::contains, routedOf));
+                            engineOnlyToo, ends, typedWithoutRefusal::contains));
                 }
             }
         });
