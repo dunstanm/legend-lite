@@ -42,6 +42,8 @@ EDGE_TEST_SRCS = [
     "src/test/java/com/legend/normalizer/ConstraintMessageByEditionTest.java",
     # the compile check's one gate (2026-12-20, PR #407's first audit): every failure passes the edition's test
     "src/test/java/com/legend/normalizer/CompileCheckGateByEditionTest.java",
+    # an M2M value by one rule on every edition (2026-12-21, docs/records/m2m-one-pass-2026-12-21.md)
+    "src/test/java/com/legend/normalizer/M2mValueRuleByEditionTest.java",
     # L4 (2026-12-02, census C08): the texts only legend-pure writes, admitted by the code's edition
     "src/test/java/com/legend/edge/PureOnlyTextsEditionTest.java",
     # build 3 of the one-edition program's commit Y (2026-12-04, RULED by the user 2026-12-04, "F fine" (piece 1's batch 1, A6: commit Y stays)): legend-engine's plan handle,

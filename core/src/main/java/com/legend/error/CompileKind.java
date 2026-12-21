@@ -268,6 +268,17 @@ public enum CompileKind implements ErrorCode {
      *  property, the property's multiplicity, the expression's. */
     M2M_PROPERTY_MULTIPLICITY("Error in class mapping '%1$s' for property '%2$s' - Multiplicity error: %3$s doesn't"
             + " subsume %4$s", Raised.COMPILING),
+    /** An M2M property mapping whose expression's type is a supertype of the type it maps to: a narrowing, written
+     *  explicitly or refused, on every edition (docs/records/m2m-one-pass-2026-12-21.md; legend-engine compiles it,
+     *  then cannot run it or reads a null: register m2m-narrowing-refused): the mapping, the property, the
+     *  expression's type, the type. */
+    M2M_PROPERTY_NARROWING("Error in class mapping '%1$s' for property '%2$s' - Type error: '%3$s' is not '%4$s' or"
+            + " a subtype of it; write the narrowing explicitly: ->cast(@%4$s)", Raised.COMPILING),
+    /** An M2M property mapping whose value, handed on to another set, is not of that set's source class itself:
+     *  legend-pure's rule, on its edition (its words): the mapping, the property, the set's source class, the
+     *  value's type. */
+    M2M_PROPERTY_NOT_THE_SOURCE("Error in class mapping '%1$s' for property '%2$s' - Type Error: '%3$s' is not"
+            + " '%4$s'", Raised.COMPILING),
     // a service's rules: legend-engine's ServiceCompilerExtensionImpl and HelperServiceBuilder at the pin, its words
     // (legend-pure has no service, so every edition holds them; compiler.element.ModelIntegrity, and the typer's
     // compile check for the rules that type a value)

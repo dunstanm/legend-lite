@@ -12,12 +12,14 @@ import com.legend.model.MappingExpansion;
 import java.util.List;
 
 /**
- * An M2M mapping's property mappings as legend-engine's third pass checks them (ClassMappingThirdPassBuilder at the
- * pin), held by the type-checker's compile check ({@link SpecCompiler#checkEveryBody}): each expression, typed with
- * {@code $src} the set's source class, is in the class hierarchy of each type the mapping's record names for it
- * ({@link MappingExpansion#propertyTypings}: the same type, a subtype or a supertype), and the property's
- * multiplicity subsumes its own. legend-pure holds the rule but where {@link MappingExpansion.PropertyTyping#engineOnly}
- * says it compiles the case, so every edition holds it, but legend-pure's those.
+ * An M2M mapping's property mappings checked by one rule on every edition (docs/records/m2m-one-pass-2026-12-21.md):
+ * each expression, typed with {@code $src} the set's source class, is of each type the mapping's record names for it
+ * ({@link MappingExpansion#propertyTypings}) or a subtype of it, and the property's multiplicity subsumes its own. A
+ * supertype's value is a narrowing, written explicitly ({@code ->cast(@T)}) or refused: legend-engine compiles it and
+ * then cannot run it or reads a null (register m2m-narrowing-refused); legend-pure refuses it. legend-pure's own rule
+ * on its edition: a value handed on to another set is of that set's source class itself. A value the set's own
+ * typing checked already is not checked again here; this checks the values handed on to other sets, and the sets the
+ * typer refused or lite cannot expand.
  */
 final class M2mChecks {
 
@@ -67,10 +69,25 @@ final class M2mChecks {
         String actual = rawPath(typed.type());
         for (String expected : typing.types()) {
             String expectedPath = primitiveName(expected);
-            if (actual != null && !inHierarchy(actual, expectedPath, specs)) {
-                throw new ModelException(LegendCompileException.Phase.MAPPING, CompileKind.M2M_PROPERTY_TYPE,
-                        List.of(record.mappingFqn(), typing.property(), actual, expectedPath),
-                        record.mappingFqn());
+            if (actual == null || actual.equals(expectedPath)) {
+                continue;
+            }
+            // one rule on every edition: the value's type is the type it maps to or a subtype of it; a supertype's
+            // value is a narrowing, written explicitly (docs/records/m2m-one-pass-2026-12-21.md: legend-engine
+            // compiles it, then cannot run it or reads a null; legend-pure refuses it)
+            CompileKind refused = null;
+            if (!engineOnlyToo && specs.ctx().findClass(expectedPath).isPresent()) {
+                // legend-pure's own, on its edition: a value handed on to another set is of that set's source class
+                throw new ModelException(LegendCompileException.Phase.MAPPING, CompileKind.M2M_PROPERTY_NOT_THE_SOURCE,
+                        List.of(record.mappingFqn(), typing.property(), expectedPath, actual), record.mappingFqn());
+            } else if (subtype(expectedPath, actual, specs)) {
+                refused = CompileKind.M2M_PROPERTY_NARROWING;
+            } else if (!subtype(actual, expectedPath, specs)) {
+                refused = CompileKind.M2M_PROPERTY_TYPE;
+            }
+            if (refused != null) {
+                throw new ModelException(LegendCompileException.Phase.MAPPING, refused,
+                        List.of(record.mappingFqn(), typing.property(), actual, expectedPath), record.mappingFqn());
             }
         }
         Multiplicity declared = Multiplicity.from(typing.multiplicity());
@@ -138,12 +155,8 @@ final class M2mChecks {
                         || child == Type.Primitive.DATE_TIME || child == Type.Primitive.LATEST_DATE);
     }
 
-    /** Whether {@code actual} and {@code expected} are one type, or either a subtype of the other (Pure's
-     *  Type.subTypeOf: a primitive's generalizations, a class's, Any above all and Nil below). */
-    private static boolean inHierarchy(String actual, String expected, SpecCompiler specs) {
-        return actual.equals(expected) || subtype(actual, expected, specs) || subtype(expected, actual, specs);
-    }
-
+    /** Whether {@code child} is {@code parent} or a subtype of it (Pure's Type.subTypeOf: a primitive's
+     *  generalizations, a class's, Any above all and Nil below). */
     private static boolean subtype(String child, String parent, SpecCompiler specs) {
         if ("Any".equals(parent) || PlatformTypes.ANY.equals(parent) || "Nil".equals(child)
                 || PlatformTypes.NIL.equals(child)) {
