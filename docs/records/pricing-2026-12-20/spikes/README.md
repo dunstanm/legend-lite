@@ -13,12 +13,66 @@ reports and asserts nothing, and none of it is for `main`. It is a running recor
 | 1B. Tree: Bermudan swaption, Hull-White | 100 strikes x 600 steps; tree fitted once, shared | 1.0e-13 relative | 7.6 s (QuantLib 38.9 s: it refits per swaption) |
 | 2. Monte Carlo: European and Asian calls | up to 1M paths x 12 dates; quasi-random numbers and the inverse normal (AS241) in Pure | the same estimator in numpy to 4e-14 | Asian 1M paths 3.9 s (QuantLib 4.0 s; numpy 1.3 s) |
 | 3. Linear rates | 7 swaps (fixed, term-rate and overnight legs), an FRA, a deposit; four curve set-ups | all 232 coupons: dates exact, amounts 3.6e-14; NPVs within 2e-8 on notionals of 1e6 to 2e7 | the book in 125 ms |
+| 3, at scale | 100,002 swaps (below) | QuantLib on 709 of them: within 6.5e-8 on notionals up to 3.5e7; every database the same trades as DuckDB to 1.5e-14 | 1.46 s on one DuckDB; 18-25 s on Snowflake, 10 s on Databricks, both staged |
 
 Spike 3 covers: business-day calendars from holiday lists (TARGET, US SOFR and their join), QuantLib's backward
 schedule rule with stubs and end of month, payment lags on another calendar, five day counts (ACT/360, ACT/365F,
 30/360 bond basis, 30E/360, ACT/ACT ISDA), term-rate coupons with the index's own value and maturity dates, overnight
 coupons compounded daily (plain, with a 2-day lookback, with a 2-day lockout), an FRA, a deposit, and four curve
 set-ups: linear zero rates or log-linear discount factors, with a flat forward or a flat zero rate after the last knot.
+
+## Scale-out: sharded DuckDBs, Snowflake and Databricks
+
+The user's question (2026-12-21): "can we run it massively in parallel on embarrassing parallel duckdbs sharded by
+instrument or can we run in snowflake/Databricks in massive parallel". The book: 14,286 copies of the 7 swaps, made in
+each database from the base book (copy g: trade + 100 g, notional times 1 + (g mod 7)/8, rate plus (g mod 11) 2^-14,
+dates (g mod 97) days later, every step exact in binary), so 100,002 swaps, 157,146 legs, about 3.3 million coupons and
+7 million overnight days. QuantLib priced 100 of the copies (`lr_ref.py`'s `shifted`, `data/lr_scaled_expected.txt`).
+The warehouses ran at their present sizes: Snowflake's Small (shared with other jobs at the time), Databricks's
+serverless 2X-Small.
+
+| Where | How | 100,002 swaps |
+|---|---|---|
+| DuckDB, one, 4 threads | the query as lite writes it | 1.46 s: about 140 ms fixed (calendars, grid), then 13 us a swap (12.5k, 25k, 50k swaps: 0.41, 0.59, 0.81 s) |
+| DuckDB, 2 at once, 2 threads each | split by copy | 1.37 s wall |
+| DuckDB, 4 at once, 1 thread each | split by copy | 1.37 s wall, each shard 1.25 to 1.34 s |
+| Snowflake, Small | as lite writes it | did not finish: a 28-billion-row cross join, cancelled at 10 minutes |
+| Snowflake, Small | staged, and lite's flatten patched | 18 to 25 s: compiling 5 to 8 s, running 12.5 to 17 s |
+| Databricks, 2X-Small | as lite writes it | 58 to 70 s: compiling about 31 s, tasks 7 to 9 s, the rest scheduling |
+| Databricks, 2X-Small | staged | 10.2 to 10.6 s: compiling 4 s, running 6 s |
+| DuckDB, one, 4 threads | staged | 6.6 s (4 at once: 3.6 s wall) |
+
+Every run priced all 100,004 trades (the swaps, the FRA and the deposit), the same trades as one DuckDB, to 1.5e-14
+relative (the order of a sum's terms differs); against QuantLib, within 6.5e-8 on notionals up to 3.5e7. The base
+book matched QuantLib on both warehouses too: all 232 coupons (2.9e-14 on Snowflake, 3.6e-14 on Databricks), the NPVs
+within 1.5e-8 under all four curve set-ups.
+
+**Staged** (`SPIKE_REF=staged`): the business days, the adjustment table and the discount-factor grid are reference
+tables made before the pricing query, each by its own lite query; the harness stores each with `CREATE TABLE ... AS`
+the query's statement, standing in for a materialised let, which lite does not have. It is the shape a real system has
+anyway: calendars and curve grids are built once a day and shared by every book.
+
+What it showed:
+
+- **Sharding by instrument works.** No trade reads another, a shard's fixed cost is about 140 ms, and four 1-thread
+  DuckDBs each pricing a quarter matched one 4-thread DuckDB pricing it all: across machines, throughput grows with
+  the machines.
+- **Snowflake's optimizer, given lite's query as it is, joined two lookup tables before the legs** (business days by
+  legs, 2.9 billion rows, then 28 billion). Two things together: a lookup keyed by an expression over two tables (the
+  payment date: the adjusted end's business-day number from one table plus the payment lag from another) and generated
+  calendars it sizes as tiny. A stored table of day numbers made it worse (the base book took 65 to 98 s); staging the
+  reference tables removed every such join.
+- **Lite's Snowflake dialect expands one list quadratically.** A lateral flatten of a list flattens the list's
+  positions and reads each element as `GET(list, INDEX)`, which builds a per-row list again for each element: an
+  overnight coupon's 250 days cost 250 x 250. Flattening the list itself and reading `VALUE` (`scripts/
+  snowflake-flatten-spike.diff`, on the spike branch only) took the staged book from over 5 minutes to 18 to 25 s. It is
+  a product fix to make properly, with its tests.
+- **Databricks's cost was fixed overhead:** a 31-second compile and about 25 seconds of scheduling for the 37,000
+  characters of SQL, the same for 9 trades as for 100,002. Staged: 4 s and 6 s.
+- **Compiling is the warehouses' fixed cost:** 5 to 18 s on Snowflake, 4 to 31 s on Databricks, against
+  milliseconds on DuckDB. A small book on a warehouse pays it every time; a big one spreads it.
+- **The best shape differs by engine:** staged is the warehouses' fix, but DuckDB was 4.5 times slower staged (6.6 s
+  against 1.46 s).
 
 ## What it taught about lite
 
@@ -31,14 +85,15 @@ set-ups: linear zero rates or log-linear discount factors, with a flat forward o
   calendar-name key were joined to each other first: a near cross product that filled 26 GB of temporary space. One
   integer key per lookup (calendar number * 100000 + day number) removed it: 125 ms.
 - **Gaps in lite's dialects:** H2 has no placement for an unnest and no column list on a recursive CTE; Postgres gets
-  no cast aligning a recursion's column types. **Database limits:** SQLite allows no window in a recursive step;
+  no cast aligning a recursion's column types; on DuckDB an Integer window sum is a HUGEINT, which `range` refuses (the
+  spike passes the bounds through a Float); Snowflake's flatten of one list is quadratic (above). **Database limits:** SQLite allows no window in a recursive step;
   Postgres allows no aggregate in one; SQLite's ranges (through JSON lists) are slow.
 
 ## Next
 
-Scale-out, the user's question (2026-12-21): a 100,000-swap book in one DuckDB, then sharded by instrument across
-DuckDBs run at once, with identical answers; then the same on Snowflake and Databricks. After that: options with
-`erf` (#107), curve building with quote deltas.
+Open for the user: a bigger book or bigger warehouses (both cost money); the two dialect fixes as product changes;
+whether lite should have materialised lets (a design). Then: options with `erf` (#107), curve building with quote
+deltas.
 
 ## Running them
 
@@ -50,15 +105,22 @@ into `core/src/test/resources/pricing-spike/`, and add a target to `core/BUILD.b
 junit_test(
     name = "pricing_spike_lr_test",
     memory_mb = 4096,
-    size = "large",
-    jvm_flags = ["-Dspike.dir=core/src/test/resources/pricing-spike"],
+    size = "enormous",
+    env_inherit = ["LEGENDLITE_PCT_CLOUD_PROPERTIES"],
+    jvm_flags = [
+        "-Dspike.dir=core/src/test/resources/pricing-spike",
+        "--add-opens=java.base/java.nio=ALL-UNNAMED",
+    ],
     data = glob(["src/test/resources/pricing-spike/*.txt", "src/test/resources/pricing-spike/*.sql"]),
     select = ["--select-class=com.legend.integration.PricingSpikeLrTest"],
-    runtime_deps = [":drivers"],
+    runtime_deps = [":drivers", "@databricks_jdbc//jar", "@snowflake_jdbc//jar"],
     srcs = ["src/test/java/com/legend/integration/PricingSpikeLrTest.java"],
     deps = _TS_EWMA_FORMS_DEPS,
 )
 ```
 
-then `bazel test //core:pricing_spike_lr_test --test_output=streamed --test_env=SPIKE_ONLY=DuckDB`. The references
-need QuantLib 1.44.1 and numpy (`scripts/*_ref.py`, each with its usage line).
+then `bazel test //core:pricing_spike_lr_test --test_output=streamed` (the base book on DuckDB), with
+`--test_env=SPIKE_ONLY=Scale` (the scaled book on one and on 2 and 4 DuckDBs), `Snowflake` or `Databricks` (with
+`LEGENDLITE_PCT_CLOUD_PROPERTIES` naming the account file `tools/cloud-lane-credentials.sh` writes), and
+`--test_env=SPIKE_REF=staged` for staged reference tables. The references need QuantLib 1.44.1 and numpy
+(`scripts/*_ref.py`, each with its usage line).

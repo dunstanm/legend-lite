@@ -84,14 +84,14 @@ def bdc_of(s):
 
 DETAIL = None
 
-def npvs(interp, extrap):
+def npvs(interp, extrap, legs_list=None, with_others=True):
     hs = {c: curve(c, interp, extrap) for c in KNOTS}
     e3m = ql.IborIndex("E3M", ql.Period(3, ql.Months), 2, ql.EURCurrency(), TGT, ql.ModifiedFollowing, True,
                        ql.Actual360(), hs["EUR_3M"])
     sofr = ql.OvernightIndex("SOFR", 0, ql.USDCurrency(), USNY, ql.Actual360(), hs["USD_D"])
     res = {}
     by_trade = {}
-    for L in LEGS:
+    for L in (LEGS if legs_list is None else legs_list):
         by_trade.setdefault(L[0], []).append(L)
     for t, legs in by_trade.items():
         qlegs, payer = [], []
@@ -123,11 +123,11 @@ def npvs(interp, extrap):
         sw = ql.Swap(qlegs, payer)
         sw.setPricingEngine(ql.DiscountingSwapEngine(hs[DISC[legs[0][4]]]))
         res[t] = sw.NPV()
-    for (t, idx, v, m, k, n, d) in FRAS:
+    for (t, idx, v, m, k, n, d) in (FRAS if with_others else []):
         fra = ql.ForwardRateAgreement(e3m, qd(v), qd(m), ql.Position.Long if d > 0 else ql.Position.Short, k, n,
                                       hs["EUR_D"])
         res[t] = fra.NPV()
-    for (t, ccy, n, s, e, k, dc) in DEPOSITS:
+    for (t, ccy, n, s, e, k, dc) in (DEPOSITS if with_others else []):
         tau = dc_of(dc).yearFraction(qd(s), qd(e))
         flows = [ql.SimpleCashFlow(-n, qd(s)), ql.SimpleCashFlow(n * (1 + k * tau), qd(e))]
         res[t] = ql.CashFlows.npv(flows, hs[DISC[ccy]].currentLink(), False, vd, vd)
@@ -163,3 +163,24 @@ with open(os.path.join(out, "lr_expected.txt"), "w") as f:
             for t, v in sorted(npvs(interp, extrap).items()):
                 f.write("%s,%s,%d,%r\n" % (interp, extrap, t, v))
                 print(interp, extrap, t, v)
+
+# the scaled book's copies: copy g of base trade t is trade t + 100 g, notional * (1 + (g mod 7) * 0.125), rate +
+# (g mod 11) * 2^-14, start and end + (g mod 97) days (exact binary steps, so every engine computes the same doubles)
+def shifted(g):
+    out = []
+    for L in LEGS:
+        L = list(L)
+        L[0] = L[0] + 100 * g
+        L[5] = L[5] * (1 + (g % 7) * 0.125)
+        L[15] = L[15] + (g % 11) * 0.00006103515625
+        for i in (6, 7):
+            d = qd(L[i]) + (g % 97)
+            L[i] = iso(d)
+        out.append(tuple(L))
+    return out
+GS = list(range(1, 97)) + [97, 1000, 5000, 14285]
+with open(os.path.join(out, "lr_scaled_expected.txt"), "w") as f:
+    for g in GS:
+        for t, v in sorted(npvs("LINEAR_ZERO", "FLAT_FWD", shifted(g), False).items()):
+            f.write("%d,%r\n" % (t, v))
+print("scaled references:", len(GS), "copies")
