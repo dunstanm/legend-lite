@@ -95,6 +95,12 @@ final class ResolvedMapping {
     /** The same record over a rewritten mapping (a construction step, the
      * multi-hop injection). */
     ResolvedMapping withMapping(LegacyMappingDefinition rewritten) {
+        // a step that changed nothing hands back the same mapping: the same record, every index of it derived from the
+        // mapping and its closure (a record re-indexed for each such step of each mapping, a measured share of a
+        // compile in the browser's module, 2026-12-21)
+        if (rewritten == md) {
+            return this;
+        }
         return new ResolvedMapping(rewritten, surface, declaredKeys, invalid, invalidAssociations, expansionMapping,
                 closure, views);
     }
