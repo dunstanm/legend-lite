@@ -709,26 +709,50 @@ class ViewsByEditionTest {
         }
     }
 
-    @Test
-    @DisplayName("a view whose column navigates a join inside another navigation's terminal leaves its filter's tables "
-            + "to the lift, which cannot write that shape yet: the query meets the gap, not the model's error (until "
-            + "2026-12-21 the record walked the inner join from the root and called T3 a table the view does not "
-            + "join: the fourth audit of PR #386, S1)")
-    void aNavigationInsideATerminalLeavesTheFilterToTheLift() {
+    /** The model with a table T4 no join reaches, and two filters: F3 on T3, F4 on T4. */
+    private static String withT4(String model) {
         String filter = "   Filter F2(T2.LABEL = 'a')\n";
-        assertTrue(MODEL.contains(filter), "the model has no " + filter);
-        String model = unread("      ~filter F3\n" + ID + ",\n      x: @T_T2 | concat(T2.LABEL, @T2_T3 | T3.LABEL)")
-                .replace(filter, filter + "   Filter F3(T3.LABEL = 'a')\n");
-        assertDoesNotThrow(() -> Compiler.compileModel(model));
-        assertEquals(List.of(), check(model, Edition.ENGINE));
+        assertTrue(model.contains(filter), "the model has no " + filter);
+        return model.replace(filter, filter + "   Filter F3(T3.LABEL = 'a')\n   Table T4\n   (\n"
+                + "       ID INTEGER PRIMARY KEY\n   )\n   Filter F4(T4.ID > 0)\n");
+    }
+
+    private static final String NESTED = "@T_T2 | concat(T2.LABEL, @T2_T3 | T3.LABEL)";
+
+    @Test
+    @DisplayName("a navigation inside another navigation's terminal starts where the outer chain ends: T3 of " + NESTED
+            + " is a table the view joins, so a filter on it is no error (the query meets the lift's gap for the "
+            + "shape), and a filter on T4, which no join reaches, is still the model's error, through a column and "
+            + "through a group-by key (until 2026-12-21 the record walked the inner join from the root, the fourth "
+            + "audit of PR #386, S1, then left such a view's filter unchecked, the fifth audit, M1)")
+    void aNavigationInsideATerminalStartsWhereItsChainEnds() {
+        String byU = "|#>{model::DB.U}#->select(~[id])->from(model::RT)";
+        // a filter on T3, which the inner join reaches from T2: no edition calls it a table the view does not join
+        String onT3 = withT4(unread("      ~filter F3\n" + ID + ",\n      x: " + NESTED));
+        assertDoesNotThrow(() -> Compiler.compileModel(onT3));
+        assertEquals(List.of(), check(onT3, Edition.ENGINE));
         for (Edition edition : Edition.values()) {
-            assertTrue(check(model, edition).stream().noneMatch(f -> f.contains("which it does not join")),
+            assertTrue(check(onT3, edition).stream().noneMatch(f -> f.contains("which it does not join")),
                     edition.toString());
         }
-        NotImplementedException gap = assertThrows(NotImplementedException.class,
-                () -> sql(model, "|#>{model::DB.U}#->select(~[x])->from(model::RT)"));
+        NotImplementedException gap = assertThrows(NotImplementedException.class, () -> sql(onT3, byU));
         assertTrue(gap.getMessage().startsWith("the view 'U' of model::DB is not supported: "), gap.getMessage());
         assertFalse(gap.getMessage().contains("which it does not join"), gap.getMessage());
+        // a filter on T4, through a group-by key and through a column that nest the same navigation
+        String sentence = CompileKind.VIEW_TABLE_NOT_JOINED.sentence(List.of("U", "T4", "T"));
+        String byKey = withT4(unread("      ~filter F4\n      ~groupBy (" + NESTED + ")\n" + ID + ",\n      x: T.NAME"));
+        String byColumn = withT4(unread("      ~filter F4\n" + ID + ",\n      x: " + NESTED));
+        compilesOnTheUpstreamEditions(byKey, "a group-by key");
+        List<String> lite = check(byKey, Edition.LITE);
+        assertEquals(1, lite.size(), lite.toString());
+        assertTrue(lite.get(0).contains(sentence), lite.toString());
+        assertDoesNotThrow(() -> Compiler.compileModel(byColumn));
+        assertEquals(List.of(), check(byColumn, Edition.ENGINE));
+        for (String model : List.of(byKey, byColumn)) {
+            ModelException byName = assertThrows(ModelException.class, () -> sql(model, byU));
+            assertTrue(byName.getMessage().contains(sentence), byName.getMessage());
+            assertTrue(CompileKind.raisedAtRun(byName), byName.getMessage());
+        }
     }
 
     // ---- a column's tables: legend-pure's rule

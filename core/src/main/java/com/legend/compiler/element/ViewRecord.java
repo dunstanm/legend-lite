@@ -194,25 +194,20 @@ public final class ViewRecord {
      * <p>A table is named as legend-engine names the tables of a view's filter: by its {@linkplain #plainName plain
      * name}, with no schema and no database ({@link #readOnTheRoot}), so a filter on {@code S.T}, or on another
      * database's {@code T}, reads the root of a view on {@code T}. The view joins its root and every table a join it
-     * navigates reaches, in a column (each name's first mapping, the columns the view's rows carry) or a group-by key,
-     * each chain walked from the root as the lift walks it, a hop at a time to its join's other table. Until
-     * 2026-12-21 the record compared the tables' definitions and refused such a filter, which legend-engine reads on
-     * the root (the fourth audit of PR #386, M1). Read here, before the lift, so no shape lite cannot write hides it:
-     * until 2026-12-21 the lift decided it after it had written the columns' joins, and a join to a view lite cannot
-     * lift yet ended it first (the third audit, S1).
+     * navigates reaches, in a column (each name's first mapping, the columns the view's rows carry) or a group-by key
+     * ({@link #reached}). Until 2026-12-21 the record compared the tables' definitions and refused such a filter,
+     * which legend-engine reads on the root (the fourth audit of PR #386, M1). Read here, before the lift, so no shape
+     * lite cannot write hides it: until 2026-12-21 the lift decided it after it had written the columns' joins, and a
+     * join to a view lite cannot lift yet ended it first (the third audit, S1).
      *
-     * <p>Left to the lift, shapes lite cannot write yet: a filter reached through joins, one whose condition navigates
-     * a join, and a view whose column or group-by key navigates a join inside another navigation's terminal (the
-     * fourth audit, S1: walked from the root here, as the lift hoists it, such an inner join named a table the view
-     * reaches through it, T3 of {@code @T_T2 | concat(T2.LABEL, @T2_T3 | T3.LABEL)}, as one it does not join).
+     * <p>Left to the lift, shapes lite cannot write yet: a filter reached through joins, and one whose condition
+     * navigates a join.
      */
     private static @Nullable ModelException tableNotJoined(ModelBuilder model, ModelBuilder.ViewLift owner,
             ViewDefinition view, Relation root, DatabaseDefinition.FilterDefinition filter) {
         FilterMapping mapping = java.util.Objects.requireNonNull(view.filter(),
                 "a filter's definition found for a view that writes no filter");
-        if (!(mapping instanceof FilterMapping.Direct) || filter.condition().navigatesJoin()
-                || view.columnMappings().stream().anyMatch(column -> nestsANavigation(column.expression()))
-                || view.groupByColumns().stream().anyMatch(ViewRecord::nestsANavigation)) {
+        if (!(mapping instanceof FilterMapping.Direct) || filter.condition().navigatesJoin()) {
             return null;
         }
         String dbFqn = owner.ownerDb();
@@ -234,34 +229,34 @@ public final class ViewRecord {
         return null;
     }
 
-    /** Whether {@code op} navigates a join inside another navigation's terminal. */
-    private static boolean nestsANavigation(RelationalOperation op) {
-        for (RelationalOperation o : op.descendants()) {
-            if (o instanceof RelationalOperation.JoinNavigation nav && nav.terminal() != null
-                    && nav.terminal().navigatesJoin()) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** Into {@code sink}, the {@linkplain #plainName plain name} of every table a join {@code op} navigates reaches,
-     *  its chain walked from the view's root: each hop to its join's table that is not the one before it
-     *  ({@link #otherSide}). */
-    private static void reached(ModelBuilder model, String db, Relation root, RelationalOperation op,
+    /**
+     * Into {@code sink}, the {@linkplain #plainName plain name} of every table a join {@code op} navigates reaches: a
+     * navigation's chain walked from {@code start}, a hop at a time to its join's table that is not the one before
+     * it ({@link #otherSide}), and a navigation inside its terminal walked from where that chain ends, the table its
+     * terminal reads (as {@link #tablesRootFirst} reads it back): T3 of {@code @T_T2 | concat(T2.LABEL, @T2_T3 |
+     * T3.LABEL)} is reached from T2. Until 2026-12-21 every navigation was walked from the view's root, so such an
+     * inner join named a table the view reaches as one it does not join (the fourth audit of PR #386, S1), and then
+     * such a view's filter went unchecked (the fifth audit, M1).
+     */
+    private static void reached(ModelBuilder model, String db, @Nullable Relation start, RelationalOperation op,
             Set<String> sink) {
-        for (RelationalOperation o : op.descendants()) {
-            if (o instanceof RelationalOperation.JoinNavigation nav) {
-                String navDb = databaseOf(nav.databaseName(), db);
-                Relation table = root;
-                for (JoinChainElement hop : nav.chain()) {
-                    String hopDb = databaseOf(hop.databaseName(), navDb);
-                    table = otherSide(model, hopDb, join(model, hopDb, hop.joinName()), table);
-                    if (table != null) {
-                        sink.add(plainName(table.spelling()));
-                    }
+        if (op instanceof RelationalOperation.JoinNavigation nav) {
+            String navDb = databaseOf(nav.databaseName(), db);
+            Relation table = start;
+            for (JoinChainElement hop : nav.chain()) {
+                String hopDb = databaseOf(hop.databaseName(), navDb);
+                table = otherSide(model, hopDb, join(model, hopDb, hop.joinName()), table);
+                if (table != null) {
+                    sink.add(plainName(table.spelling()));
                 }
             }
+            if (nav.terminal() != null) {
+                reached(model, navDb, table, nav.terminal(), sink);
+            }
+            return;
+        }
+        for (RelationalOperation child : op.children()) {
+            reached(model, db, start, child, sink);
         }
     }
 
