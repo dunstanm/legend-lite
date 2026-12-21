@@ -603,8 +603,12 @@ function startup(bundle = join(DEMO, 'bundle.js'), outputs: ReadonlyMap<string, 
  *  452,300 -> 452,400 (2026-12-20, the engine page's incident that day, run 50626755971: Linux arm64 measured that page
  *  13 bytes more than Linux x86-64, and this page had 20 bytes of room on x86-64, so a few bytes of shared growth would
  *  pass every PR and fail the arm64 nightly).
- *  Measured 452,280 on Linux x86-64 (main 4e5c2a683b); it passed on Linux arm64 at c33b814fab. */
-const BUDGET = 452_400;
+ *  Measured 452,280 on Linux x86-64 (main 4e5c2a683b); it passed on Linux arm64 at c33b814fab.
+ *  452,400 -> 452,600 (2026-12-21, PR #407, legend-engine's compile checks on its edition: the planner this page
+ *  carries holds them, about 124 bytes over main's 452,280, the last a relation function's line read through a
+ *  Binding checked as legend-engine checks it). Measured 452,404 on Linux x86-64 at 915cbf8855, 4 bytes over; the
+ *  200 bytes leave room for Linux arm64's 13 more. */
+const BUDGET = 452_600;
 
 /** THE TRADING DESK's offer (demo/market-sim/local-host.ts, with deephaven/market/desk.ts and model.ts), a chunk of its
  *  own that the grid page fetches beside DuckDB's start (demo/boot.ts), outside BUDGET, which walks the page's static

@@ -922,7 +922,7 @@ final class MappingReferences {
                 // binding's input, never typed against the property (MappingNormalizer.putRelationCols leaves the
                 // property out, lite reading through no Binding yet). An unknown owner or property is refused
                 // elsewhere
-                ClassDefinition oc = MissProbe.knownMiss(model.knowledge().hierarchyClass(owner));
+                ClassDefinition oc = linesClass(owner, model);
                 if (oc != null && model.knowledge().propertyType(oc, c.property()) instanceof TypeExpression.NameRef nr) {
                     binding(c.property(), c.binding(), nr, md.qualifiedName(), model);
                 }
