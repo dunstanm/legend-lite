@@ -16,7 +16,7 @@ reports and asserts nothing, and none of it is for `main`. It is a running recor
 | 3, at scale | 100,002 swaps (below) | QuantLib on 709 of them: within 6.5e-8 on notionals up to 3.5e7; every database the same trades as DuckDB to 1.5e-14 | 1.46 s on one DuckDB; 18-25 s on Snowflake, 10 s on Databricks, both staged |
 | 3, risk | the book under 89 curve scenarios in one query; exact deltas to all 36 curve knots (below) | every scenario's NPVs within 3.1e-8 of QuantLib; the deltas within 3e-11 of the trade's largest delta, the reference's own noise | test book: 89 scenarios 0.76 s, all deltas 0.28 s (one NPV 0.14 s); 100,002 swaps: deltas 3.4 s, 89 scenarios (8.9M repricings) 39 s, 5.8 s on 8 machines |
 | 4. Options with `erf` (#107) | 5 FX options (Garman-Kohlhagen), 4 caps and floors (81 caplets), 5 European swaptions; Black and Bachelier; four curve set-ups; 100,002 at scale (below) | within 2.9e-9 of QuantLib on notionals of 5e6 to 2e7 (4e-14 relative); every caplet's dates and forward exact; 100,002 options: within 4.8e-9 on every database | 14 options 0.13 s; 100,002 in 0.85 s on one DuckDB, 8.5 to 13.5 s on Snowflake, 6.3 to 6.7 s on Databricks |
-| 5. Curve building with quote deltas | EUR_D from 12 ESTR OIS quotes, then EUR_3M from a deposit, 3 FRAs and 7 swaps discounted on it, by QuantLib's iterative bootstrap; exact quote deltas; up to 100,000 quote sets in one query (below) | knots within 3.8e-15 (linear zero) and 6.8e-15 (log-linear) of QuantLib; 736 quote deltas within 1.6e-11 of each trade's largest delta, against bump and rebuild | both curves 0.27 to 0.33 s; 100,000 quote sets 12.5 s, 6.0 s with lets stored, 4.0 s on 4 single-thread DuckDBs (QuantLib's fastest: about 20 s on 4 cores) |
+| 5. Curve building with quote deltas | EUR_D from 12 ESTR OIS quotes, then EUR_3M from a deposit, 3 FRAs and 7 swaps discounted on it, by QuantLib's iterative bootstrap; exact quote deltas; up to 100,000 quote sets in one query (below) | knots within 3.8e-15 (linear zero) and 6.8e-15 (log-linear) of QuantLib; 736 quote deltas within 1.6e-11 of each trade's largest delta, against bump and rebuild | both curves 0.27 to 0.33 s; 100,000 quote sets 12.5 s, 6.0 s with lets stored, 4.0 s on 4 single-thread DuckDBs (QuantLib's fastest: about 20 s on 4 cores); written by hand, 7 to 8 times faster than lite's SQL on one thread, twice numpy's time (below) |
 
 Spike 3 covers: business-day calendars from holiday lists (TARGET, US SOFR and their join), QuantLib's backward
 schedule rule with stubs and end of month, payment lags on another calendar, five day counts (ACT/360, ACT/365F,
@@ -304,6 +304,158 @@ own (its jars at 43.1 and its documentation):
   options spike's normal distribution has no form there by default.
 - **Its SQL** (experimental, Flight SQL): no recursion, no unnest, no window functions, no outer joins.
 
+## How fast DuckDB can go: spike 5's bootstrap written by hand
+
+The user's asks (2026-12-21): "Keep going on the performance get it down to the best possible that makes sense. Then
+we can fix lite to actually do it", then "try full blown best version you can try with lists and any other sane
+tricks that are not crazy or bad tricks/hacks". Lite's SQL builds 100,000 quote sets' curves in 16 to 20 s on one
+thread of this machine, 7.7 s on four (each let stored as a table first). numpy, running the same method on arrays,
+takes 1.25 s on one core. To find the fastest SQL DuckDB can run, and so what lite should write, the bootstrap was
+rewritten by hand, one change at a time. The code is in `scripts/curve_speed/`: `variants.py` holds each version; `bench.py`
+times a version and checks its knots against lite's.
+
+**How it was measured:**
+
+- DuckDB 2.0.1's Python package, set up as lite's sessions run (`projection_pullup` off).
+- 100,000 quote sets, each statement stored as a table (as the harness's `SPIKE_STAGE=lets`), best of two or three.
+- One 4-core cloud machine, in one sitting, where a time moves by 10 to 30% from run to run. The machine this ran on
+  earlier the same day was about 20% faster (lite 14.3 s and 6.5 s, `lean6n` 2.14 to 2.39 s and 1.13 to 1.17 s, numpy
+  0.98 to 1.05 s); the ratios were about the same.
+- Every version gives all 2.3 million knots within 1.3e-15 of lite's: the size of a sum's rounding. Lite on one
+  thread and lite on four threads differ by 1.2e-15.
+
+**The changes, each version keeping the ones before it:**
+
+| Version | What changed | 1 thread | 4 threads |
+|---|---|---|---|
+| `lite` | lite's SQL (`data/curve_boot_duckdb.sql`), each let stored as a table | 16.1 to 19.9 s | 7.7 s |
+| `fat3s` | 3 Newton steps a round, not 1. Each step's exponentials are computed once: the function and its derivative both read them. No exponential is computed for an empty term slot | 9.4 s | 3.7 s |
+| `lean1` | EUR_3M's equations made directly as one wide row per quote set and knot, with EUR_D's knots read from a list per quote set. Lite makes a row per term, then reshapes | 8.9 s | 2.9 s |
+| `lean3` | both curves' equations made inside each round, from the quotes and a small table per knot: no table of equations per quote set at all | 4.9 s | 2.5 s |
+| `lean4` | EUR_3M's small tables per knot joined into one, once, outside the recursion | 5.0 s | 2.3 s |
+| `lean5` | the previous knot's quote carried in the recursion's row, so there is no window pass for it; EUR_D gets its own 7 term slots, not 20 | 3.0 s | 1.6 s |
+| `lean6n` | every quote set on the same knot in every round (lockstep, below), so the knot's row is joined as one row | 2.3 to 2.6 s | 1.7 s |
+| numpy | the same method on arrays (`scripts/curve_np_floor.py`), one core | 1.24 to 1.26 s | |
+
+Hand-written SQL is 7 to 8 times faster than lite's on one thread, and 4.6 times on four:
+
+- **On one thread** it takes about twice numpy's time.
+- **On four threads** one DuckDB gains little (1.7 s): 100,000 quote sets make rounds too small to share out. Four
+  DuckDBs side by side use the cores better (below).
+
+Where the time goes on one thread (statements of 0.05 s or more; lite 16.1 s and `lean6n` 2.5 s in all, in two runs):
+
+| Part | lite | `lean6n` |
+|---|---|---|
+| EUR_D's equations (`__let13`) | 1.4 s | made inside the rounds |
+| EUR_D's recursion (`__let15`) | 5.7 s | 0.61 s |
+| EUR_3M's equations (`__let16`, `__let17`) | 3.8 s | made inside the rounds |
+| EUR_3M's recursion (`__let18`) | 4.1 s | 1.35 s |
+| The quotes, the knots' lists and the answer | 1.1 s | 0.5 s |
+
+**Lockstep: every quote set on the same knot.** Lite's recursion moves each quote set to its next knot once its Newton
+steps have converged. So in one round, quote sets can be on different knots, and each row joins its own knot's row.
+In this data, every quote set takes the same number of steps at every knot, so they are always on the same knot.
+
+- **Written that way** (`lean5b`, `lean5c`), the round's knot is `(SELECT max(k) FROM __WALK0)`, joined as one row.
+  DuckDB keeps that row's 246 columns as constants instead of copying them into every row (`micro_bcast2.py`: 0.06 s
+  against 0.13 s for 1.1 million rows x 200 columns, one thread).
+- **That is only right while the quote sets stay in step,** so `lean6` makes it a rule:
+  - each knot takes a fixed number of Newton steps: 4 for EUR_D and 3 for EUR_3M, the most this data needs;
+  - a quote set that has converged keeps its value;
+  - one that has not converged after those steps raises an error.
+- **Together these make `lean6n` 15 to 20% faster than `lean5` on one thread** (2.3 to 2.6 s against 3.0 s). On
+  four threads the difference is within this machine's noise.
+- **That changes what lite does.** Today lite allows 30 rounds, then drops the quote set's knot without an error.
+  - An error is better than a missing quote set, and the number of steps belongs in the curve's definition.
+  - With margin (6 and 5 steps, `lean6m`): 3.0 to 3.5 s on one thread, 25 to 35% more here (13% on the earlier
+    machine), and 1.67 s on four, the same as without margin.
+  - Skipping a converged quote set's work made no measurable difference (`lean6`, `lean6c` and `lean6n` differ only
+    in that).
+
+**Four cores used fairly,** as four separate processes on one thread each (`par4.sh`):
+
+| Four processes at once | 25,000 quote sets each | 100,000 each |
+|---|---|---|
+| numpy | 0.23 to 0.28 s | 1.20 to 1.49 s |
+| DuckDB, `lean6n` | 0.74 to 0.79 s | 2.41 to 2.92 s |
+
+- **With 100,000 quote sets each, numpy is about twice as fast;** with 25,000 each, three times. Four processes
+  barely slow each other: one `lean6n` alone takes 2.3 to 2.6 s at 100,000.
+- **DuckDB pays a fixed cost per statement and per round,** which matters at 25,000: alone, 0.88 s for `lean6n`
+  against 0.26 s for numpy.
+
+**Without a recursion.** When the number of knots is known, each knot of both curves can be written out as nested
+projections over one row per quote set (`unrolled.py`).
+
+- **With the knots' structural values written into the SQL as literals:**
+  - 1.70 s on one thread at 100,000 quote sets (`lean6n`: 2.3 to 2.6 s);
+  - at 400,000 on one thread, level with numpy: 6.66 s against 6.92 s (`lean6n`: 10.1 s);
+  - at 400,000 on four threads, 2.24 s (`lean6n`: 3.84 s).
+- **Lite cannot write this one.** The literals are values computed from the program's data: the instruments' dates
+  and year fractions. Writing them would be Java computing values at planning time, against the execution tenet.
+- **With the knots' rows read from the database instead** (`unrolled_g.py`, which lite could write if the program
+  fixed the number of knots), there is no gain: 3.55 s. The statement is 631 KB and takes about 1.5 s to plan.
+
+**The whole bootstrap folded inside each row, with lists** (`fold.py`, `fold2.py`). No recursion: one row per quote
+set, and each curve is one `list_reduce` over its knots' rows. The state is a struct holding the knots made so far
+as a list, and each knot's Newton steps are an inner `list_reduce`. A value read twice is bound once by a one-element
+`list_transform`. All 2.3 million knots match lite's within 1.3e-15.
+
+| Version | What it is | 1 thread | 4 threads |
+|---|---|---|---|
+| `fold1` | the knots' rows as the recursion reads them (246 columns for EUR_3M) | 26.4 s | 28.2 s |
+| `fold2` | each knot's terms as lists, only its own terms | 7.5 to 8.2 s | 7.1 to 7.2 s |
+| `lean6n` | the lockstep recursion, above | 2.3 to 2.6 s | 1.7 s |
+
+The fold is slower, for reasons inside DuckDB (one thread; `micro_fold.py`, `micro_fold2.py`, `fold_parts.py`):
+
+- **Every lambda inside the fold copies what it can see,** whether it reads it or not. A fold over 11 rows of 246
+  columns, with one inner lambda that reads only its own value, took 0.19 s; with 3 columns, 0.03 s. The same 240
+  values held as 12 lists took 0.05 s.
+- **Each knot costs more than the recursion's whole round.** EUR_D's fold with no Newton step at all takes 1.27 s,
+  for its lets and lists alone; the lockstep recursion does all of EUR_D in 0.61 s. Each Newton step adds 0.2 to 0.3 s.
+- **A term computed by a lambda over a list costs about 17 ns,** several times an expression over columns.
+- **Growing the list of the curve's knots** (`list_append`) costs 0.19 s of EUR_D's fold.
+- **Four threads do not help:** the whole fold is one projection over 100,000 rows, which is one row group.
+
+A fold in a row does beat nested projections when its state is small (`micro_reduce.py`: 100,000 rows x 69 steps x 7
+exponentials, 0.54 to 0.56 s against 0.77 to 0.90 s), but a curve's knot carries too much. Lite already writes Pure's
+`fold` as `list_reduce` with a struct state; for a curve on DuckDB 2.0.1, it is the wrong road.
+
+**Other tricks tried:**
+
+- **The quote sets split into four or eight recursions in one statement** (`lean6p`, `lean6p8`), so that one DuckDB
+  might run them at once: 2.15 s and 3.39 s on four threads, against 1.66 s. DuckDB ran them one after another.
+- **EUR_D's knot list carried in the recursion's row** instead of joined each round (`lean4c`): 5.95 s against
+  5.00 s on one thread. A recursion costs more the wider its row: about 13 ns a stored value (`micro_rec2.py`).
+- **Discount factors made by `list_transform`** took 0.41 s, against 0.13 s as rows with two joins (`micro_list.py`,
+  100,000 quote sets x 76 discount factors).
+- **DuckDB's `USING KEY` recursion,** which keeps only each key's latest row, took 0.15 to 0.59 s against 0.03 to
+  0.31 s for `UNION ALL` keeping every round's rows (`micro_rec.py`, `micro_rec2.py`: 100,000 rows x 12 rounds of 2
+  to 20 doubles, one thread).
+
+The list that did help is the simplest: EUR_D's knots as one list per quote set, read at a computed place
+(`zs0[seg]`) by EUR_3M's equations, in place of a join per term (part of `lean1`'s gain; `lean6n` keeps it).
+
+**What lite needs to write the fast version** (fixes and designs; none is done yet):
+
+1. **Compute a value once per row** (`BUGS.md` 12). The function and its derivative both read each Newton step's
+   exponentials, and lite writes the expression out at every read. Everything else builds on this.
+2. **Changes to the program, not to lite.** These are the spike's Pure, written differently:
+   - make each round's equation from the quotes and one small table per knot;
+   - carry the previous knot's quote;
+   - give each curve its own number of term slots;
+   - take several Newton steps a round.
+3. **A fixed number of Newton steps per knot, with an error if they are not enough,** in place of today's drop without
+   an error: the user's call (above).
+4. **The round's knot joined as one row:** a step that reads the recursion's own `max(k)` and joins on it. How lite
+   writes that is a design.
+5. **A list per quote set, read at a computed place.** Lite has `at` (DuckDB's `list_extract`). Whether a column of
+   lists works through lite's whole path was not checked.
+
+For four cores or more, four DuckDBs on a quarter of the quote sets each beat one DuckDB on four threads.
+
 ## What it taught about lite
 
 - **A filter after a window is folded under it** unless it filters a window column (register S16, legend-engine's
@@ -352,7 +504,13 @@ The five spikes are done. Open for the user:
   a Snowflake recursion in silence.
 - **Designs:** whether lite should store lets as tables, and when, per engine (the strongest evidence: the warehouses
   cannot compile spike 5 without it); whether lite should derive deltas itself; how lite should write a computed
-  value once per row (`erf`'s argument, ClickHouse's date check).
+  value once per row (`erf`'s argument, ClickHouse's date check, each Newton step's exponentials); how lite should
+  join a recursion's round to one row (lockstep, in "How fast DuckDB can go").
+- **DuckDB speed:** written by hand, spike 5's SQL runs 7 to 8 times faster than lite's on one thread, about twice
+  numpy's time ("How fast DuckDB can go"). To get there, lite needs to compute a value once per row, then the lockstep
+  join. Whether a knot gets a fixed number of Newton steps and an error, instead of being dropped without one after 30
+  rounds, is a change of behaviour for the user to decide. Folding the bootstrap inside each row with lists was 3
+  times slower on DuckDB.
 - **Money:** a bigger book or bigger warehouses; spike 5's staged runs on Databricks and its 10,000 log-linear run on
   Snowflake (paused with the warehouses).
 
@@ -435,3 +593,10 @@ the same data and flags, all seven test files in `srcs` (the six spikes' and its
 "@clickhouse_jdbc//jar"]`. The sharded DuckDB runs need DuckDB 2.0.1's Python package; from this folder,
 `python3 scripts/curve_run_shards.py data/curve_boot_duckdb.sql data 100000 4 1 staged` (the bootstrap's SQL as lite
 wrote it on 2026-12-21; `SPIKE_SQL=1` prints it again).
+
+The hand-written versions (`scripts/curve_speed/`) need the same package. `python3 scripts/curve_speed/bench.py lite
+100000 4` runs lite's SQL and keeps its knots as the reference. Then `bench.py <version> 100000 <threads> 3` times a
+version and checks its knots against that reference. They write to `$CURVE_SPEED_OUT`, or to the temp folder.
+`dump_struct.py` writes the knot rows that `unrolled.py` writes as literals. `prof1.py` profiles one statement, and
+`runall.sh` and `par4.sh` run the comparisons with numpy. `fold_parts.py` and the `micro_*.py` scripts each
+measure one DuckDB feature, with its usage in its first lines.

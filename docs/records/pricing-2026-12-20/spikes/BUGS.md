@@ -78,6 +78,8 @@ is named only to say how the spike got past it. Evidence is in this folder's REA
     - The inverse normal as a Pure function made 52k characters of SQL and ran 2 to 6 times slower than the same
       steps as columns.
     - `erf` costs about 5,500 characters a call, which Snowflake pays for in compiling.
+    - Spike 5's fastest SQL needs it first: the function and its derivative both read each Newton step's
+      exponentials (README, "How fast DuckDB can go").
     - *Fix:* the design "compute a value once per row" below.
 13. **A once-used let inside a recursive step is recomputed every round.** The Hull-White tree's first form took 38 s.
 14. **DuckDB misjudges sizes lite leaves it to guess.** These are not DuckDB bugs, but lite's SQL meets them.
