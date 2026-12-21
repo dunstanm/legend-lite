@@ -383,7 +383,12 @@ class OwnCorpusConformanceTest {
                 // standing word of 2026-11-24, "parser bumps are always okay"):
                 // IncludeDataSpaceTest's function-form mapping over a library,
                 // its include of the library's mapping read as the one text's
-                Map.entry("LITE-DESIGN-mapping-as-function", 22),
+                // 22 -> 24 (2026-12-21, PR #416, the user's word "2 yes fix"
+                // and the standing word above): a function-form mapping
+                // defined twice, refused as "Duplicated element" -- in
+                // IncludeRulesTest, and over a library's mapping of its name in
+                // IncludeDataSpaceTest
+                Map.entry("LITE-DESIGN-mapping-as-function", 24),
                 Map.entry("LITE-DESIGN-sqlite-backend", 2),
                 // 0 -> 1 (2026-11-13, REVIEWED, the final audit's item 2; S64): the TIMESTAMP_NS column of
                 // TestDataRoutesTest.aNanosecondKeyFindsItsOwnRow, lite's grammar extension
