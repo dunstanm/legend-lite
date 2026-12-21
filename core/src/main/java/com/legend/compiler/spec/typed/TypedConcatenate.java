@@ -40,8 +40,8 @@ public record TypedConcatenate(TypedSpec left, TypedSpec right, ExprType info) i
      * alike: until 2026-10-14 each took one side's schema whole, stamps included, so a NULL-constant first
      * branch ({@code []->cast(@String)}, [0..0]) stamped the united column always-empty and an enclosing test
      * of it folded away (the tenth line's find, from both islands). A legacy TDS's concatenate is a legacy TDS
-     * ({@link Type.RelationType#legacyTds}, the left's, as legend-engine's {@code concatenate(TabularDataSet,
-     * TabularDataSet):TabularDataSet}): until 2026-12-21 the union dropped the mark, and a chained TDS concatenate
+     * (the left's carrier, {@code TabularDataSet<schema>}, as legend-engine's {@code concatenate(TabularDataSet,
+     * TabularDataSet):TabularDataSet}): until 2026-12-21 the union dropped the TDS, and a chained TDS concatenate
      * was read as two Relations (PR #407's third audit, its must-fix C).
      */
     public static ExprType unionInfo(TypedSpec left, TypedSpec right, Multiplicity m) {
@@ -65,6 +65,6 @@ public record TypedConcatenate(TypedSpec left, TypedSpec right, ExprType info) i
             throw new IllegalStateException("a relation type that is no carrier: " + leftType.typeName());
         }
         return new ExprType(new Type.GenericType(g.rawFqn(),
-                List.of(new Type.RelationType(cols, ls.dynamicColumns(), ls.legacyTds())), g.multArguments()), m);
+                List.of(new Type.RelationType(cols, ls.dynamicColumns())), g.multArguments()), m);
     }
 }

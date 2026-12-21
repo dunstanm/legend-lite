@@ -1996,10 +1996,12 @@ final class Typer {
             // struct receiver and takes the row arm below. No walk, no
             // inference, no blind spot.
             // — a relation CARRIER subclass (TDS<T>: upstream declares csv on it)
-            // serves its own DECLARED property first; the columns otherwise
+            // serves its own DECLARED property first; the columns otherwise (a legacy TDS's
+            // reads are a table's, as the TDS erasure types them: its class is no relation's)
             case Type.GenericType g
                     when Type.relationSchema(g) instanceof Type.RelationType rel
                     && !g.rawFqn().equals(com.legend.compiler.element.type.PlatformTypes.RELATION)
+                    && !Type.isLegacyTds(g)
                     && ctx.findProperty(g.rawFqn(), ap.property()).isPresent() ->
                     genericReceiverProperty(g, ap);
             case Type.GenericType g

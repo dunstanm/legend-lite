@@ -449,7 +449,7 @@ public sealed interface Type permits
      * with an unsolved {@code T} is still a table type). */
     static boolean isRelation(Type t) {
         return t instanceof GenericType g
-                && com.legend.compiler.element.type.PlatformTypes.RELATION_CARRIERS.contains(g.rawFqn())
+                && com.legend.compiler.element.type.PlatformTypes.isRelationCarrier(g.rawFqn())
                 && g.arguments().size() == 1;
     }
 
@@ -488,29 +488,41 @@ public sealed interface Type permits
      * table, and returns null here. */
     static @com.legend.base.Nullable RelationType relationSchema(Type t) {
         return t instanceof GenericType g
-                && com.legend.compiler.element.type.PlatformTypes.RELATION_CARRIERS.contains(g.rawFqn())
+                && com.legend.compiler.element.type.PlatformTypes.isRelationCarrier(g.rawFqn())
                 && g.arguments().size() == 1
                 && g.arguments().get(0) instanceof RelationType r ? r : null;
     }
 
-    /** {@code t}, a relation's type, marked a legacy TDS ({@link RelationType#legacyTds}): a relation type, or a
-     *  relation carrier of one ({@code Relation<(...)>}); any other type as it is (a TDS lite types by name alone,
-     *  the nominal {@code TabularDataSet} of unknown columns, is no relation to mark). */
-    static Type legacyTdsOf(Type t) {
-        if (t instanceof RelationType r) {
-            return r.asLegacyTds();
+    /** {@code t}, a table's type ({@code Relation<schema>}, or a legacy TDS's), as a legacy TDS's of the class {@code
+     *  tdsFqn} ({@code TabularDataSet}, or a platform subclass a declaration names: {@code TableTDS}): the same schema
+     *  in the TDS carrier ({@link PlatformTypes#TDS_CARRIERS}), whose raw class is the fact a legacy TDS is told by
+     *  (docs/designs/2026-12-21-legacy-tds-a-real-type.md); any other type as it is (the nominal {@code
+     *  TabularDataSet} of columns lite does not know, a row). */
+    static Type legacyTdsOf(Type t, String tdsFqn) {
+        RelationType schema = relationSchema(t);
+        if (schema == null) {
+            return t;
         }
-        if (t instanceof GenericType g && g.arguments().size() == 1 && g.arguments().get(0) instanceof RelationType r
-                && com.legend.compiler.element.type.PlatformTypes.RELATION_CARRIERS.contains(g.rawFqn())) {
-            return r.legacyTds() ? g : new GenericType(g.rawFqn(), List.of(r.asLegacyTds()), g.multArguments());
-        }
-        return t;
+        String raw = com.legend.compiler.element.type.PlatformTypes.TDS_CARRIERS.contains(tdsFqn) ? tdsFqn
+                : com.legend.compiler.element.type.PlatformTypes.TABULAR_DATA_SET;
+        GenericType g = (GenericType) t;
+        return g.rawFqn().equals(raw) ? t : new GenericType(raw, List.of(schema), g.multArguments());
     }
 
-    /** Whether {@code t} is the type of a legacy TDS ({@link RelationType#legacyTds}). */
+    /** {@code t}, a legacy TDS's type, as a Relation's ({@code Relation<schema>}); any other type as it is. */
+    static Type asRelation(Type t) {
+        if (!isLegacyTds(t)) {
+            return t;
+        }
+        GenericType g = (GenericType) t;
+        return new GenericType(com.legend.compiler.element.type.PlatformTypes.RELATION, g.arguments(),
+                g.multArguments());
+    }
+
+    /** Whether {@code t} is a legacy TDS's type: a TDS carrier ({@code TabularDataSet<schema>}), by its raw class. */
     static boolean isLegacyTds(Type t) {
-        RelationType r = schemaView(t);
-        return r != null && r.legacyTds();
+        return t instanceof GenericType g && g.arguments().size() == 1
+                && com.legend.compiler.element.type.PlatformTypes.TDS_CARRIERS.contains(g.rawFqn());
     }
 
     /** The schema VIEW of a relation-ish type: a wrapped table yields its
@@ -549,42 +561,9 @@ public sealed interface Type permits
         return schema;
     }
 
-    /**
-     * A relation's columns. {@code legacyTds}: the relation is a legacy {@code TabularDataSet} (TDS erasure,
-     * docs/TDS_ERASURE_DESIGN_2026_09_11.md: lite types a TDS as a relation whose columns it knows), the one fact the
-     * erasure would otherwise drop and legend-engine decides by: its {@code concatenate} of two TDSs leaves their
-     * columns untyped, of two Relations refuses names that differ (docs/designs/2026-12-20-legacy-tds-by-edition.md).
-     * Set where a TDS is made ({@link #legacyTdsOf}), carried with the type through every generic function, let and
-     * lambda, and read by {@link #isLegacyTds}. It is no part of the type's identity: equality, hashing and the printed
-     * name ignore it, so a TDS is a relation everywhere else, as it was.
-     */
-    record RelationType(List<Column> columns, List<Column> dynamicColumns, boolean legacyTds) implements Type {
-
-        public RelationType(List<Column> columns, List<Column> dynamicColumns) {
-            this(columns, dynamicColumns, false);
-        }
-
-        /** This relation, marked a legacy TDS. */
-        public RelationType asLegacyTds() {
-            return legacyTds ? this : new RelationType(columns, dynamicColumns, true);
-        }
-
-        /** Two relation types are equal by their columns alone: {@link #legacyTds} is a mark, no part of the type. */
-        @Override
-        public boolean equals(Object o) {
-            return o instanceof RelationType r && columns.equals(r.columns) && dynamicColumns.equals(r.dynamicColumns);
-        }
-
-        @Override
-        public int hashCode() {
-            return 31 * columns.hashCode() + dynamicColumns.hashCode();
-        }
-
-        /** As the record printed before the mark: no reader of a printed type sees it. */
-        @Override
-        public String toString() {
-            return "RelationType[columns=" + columns + ", dynamicColumns=" + dynamicColumns + "]";
-        }
+    /** A relation's columns: a table's schema ({@code Relation<schema>}, a legacy TDS's {@code
+     *  TabularDataSet<schema>}) or a row. */
+    record RelationType(List<Column> columns, List<Column> dynamicColumns) implements Type {
 
         /** Separator between a pivoted data value and its aggregate-template name. */
         public static final String PIVOT_SEPARATOR = com.legend.sql.SqlSource.Pivot.SEPARATOR;
@@ -695,7 +674,7 @@ public sealed interface Type permits
         }
 
         public RelationType(List<Column> columns) {
-            this(columns, List.of(), false);
+            this(columns, List.of());
         }
 
         public RelationType {

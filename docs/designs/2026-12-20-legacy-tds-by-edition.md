@@ -44,7 +44,8 @@ and a TDS concatenate's own result lost; a TDS is now told by its type. In point
 first, each once, and only a name the call writes as a string that a source lacks is its own kind (an error of a
 source is the source's). A legacy call over a Relation, which legend-engine has none of (lite's own spelling), makes a
 Relation, so a column it names that the Relation lacks is the model's error on every edition, as before this design
-(PR #407's fifth audit).
+(PR #407's fifth audit). Later on 2026-12-21 the flag of point 2 was deleted: a TDS is told by its type's class,
+`TabularDataSet<schema>` (`docs/designs/2026-12-21-legacy-tds-a-real-type.md`).
 
 ## What moves
 

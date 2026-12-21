@@ -71,7 +71,7 @@ final class LegacyTdsColumns {
         // the relation a legacy TDS call returns is a legacy TDS, as its upstream declaration says (over a legacy TDS,
         // or over objects it projects); over a Relation, lite's own spelling of the call (legend-engine has none over
         // one), a Relation, so a call after it names a column the Relation lacks as the model's error (PR #407's
-        // fifth audit, S1: the mark set over a Relation made the next legacy call's missing column a legacy TDS's)
+        // fifth audit, S1: a TDS made over a Relation made the next legacy call's missing column a legacy TDS's)
         return overARelation(watched) ? result : legacyTds(result);
     }
 
@@ -89,7 +89,7 @@ final class LegacyTdsColumns {
      *  call (legend-engine has none over a Relation), whose relation is a Relation, never a legacy TDS (a legacy
      *  project's or extend's too: ProjectChecker, ExtendChecker). */
     static boolean aRelation(TypedSpec source) {
-        return Type.schemaView(source.info().type()) instanceof Type.RelationType row && !row.legacyTds();
+        return Type.schemaView(source.info().type()) != null && !Type.isLegacyTds(source.info().type());
     }
 
     /** {@code typing}'s answer as it is, over {@code sources} typed already, for a legacy row getter ({@code
@@ -107,25 +107,38 @@ final class LegacyTdsColumns {
      *  TabularDataSet} or one of its subtypes (a {@code TableTDS}), whatever lite types the call as: a body inlined, a
      *  table reference ({@code tableToTDS}). The one rule for a declared TDS; a call over a Relation leaves it a
      *  Relation ({@link #typed}), but a declared TDS is a TDS (PR #407's sixth audit, M1: {@code tableToTDS}'s table
-     *  reference was left unmarked, so a legacy call over it made a Relation). */
+     *  reference was left a Relation, so a legacy call over it made a Relation). */
     static TypedSpec asDeclared(com.legend.compiler.element.ModelContext ctx,
             com.legend.compiler.element.TypedFunction f, TypedSpec result) {
-        return TdsErasure.isTds(ctx, f.returnType()) ? legacyTds(result) : result;
+        if (!TdsErasure.isTds(ctx, f.returnType())) {
+            return result;
+        }
+        Type declared = f.returnType();
+        ExprType tds = legacyTds(result.info(), declared instanceof Type.ClassType c ? c.fqn()
+                : declared instanceof Type.GenericType g ? g.rawFqn()
+                : com.legend.compiler.element.type.PlatformTypes.TABULAR_DATA_SET);
+        return tds == result.info() ? result : result.withInfo(tds);
     }
 
-    /** {@code s}, where it is a relation, as a legacy TDS's ({@link Type.RelationType#legacyTds}): what a legacy TDS
-     *  call, or a function declared to return a {@code TabularDataSet} ({@link #asDeclared}), makes. */
+    /** {@code s}, where it is a table, as a legacy TDS's ({@code TabularDataSet<schema>}, {@link Type#legacyTdsOf}):
+     *  what a legacy TDS call makes, as its upstream declaration says. */
     static TypedSpec legacyTds(TypedSpec s) {
-        ExprType marked = legacyTds(s.info());
-        return marked == s.info() ? s : s.withInfo(marked);
+        ExprType tds = legacyTds(s.info());
+        return tds == s.info() ? s : s.withInfo(tds);
     }
 
-    /** {@code e}, where it is a relation's, as a legacy TDS's. */
+    /** {@code e}, where it is a table's, as a legacy TDS's ({@code TabularDataSet<schema>}). */
     static ExprType legacyTds(ExprType e) {
-        if (Type.schemaView(e.type()) == null || Type.isLegacyTds(e.type())) {
+        return legacyTds(e, com.legend.compiler.element.type.PlatformTypes.TABULAR_DATA_SET);
+    }
+
+    /** {@code e}, where it is a table's, as a legacy TDS's of the class {@code tdsFqn}; a legacy TDS's already, as it
+     *  is. */
+    static ExprType legacyTds(ExprType e, String tdsFqn) {
+        if (Type.relationSchema(e.type()) == null || Type.isLegacyTds(e.type())) {
             return e;
         }
-        return new ExprType(Type.legacyTdsOf(e.type()), e.multiplicity());
+        return new ExprType(Type.legacyTdsOf(e.type(), tdsFqn), e.multiplicity());
     }
 
     /** {@code e}, a legacy TDS's refusal where it is a missing column {@code legacy} names by a string and one of its
@@ -165,8 +178,8 @@ final class LegacyTdsColumns {
         // whose the missing column is: the call's own name, where a source it names columns of lacks it (a join's
         // key its right source lacks as well as its left: PR #407's third audit, B')
         for (TypedSpec source : sources.typed().values()) {
-            if (Type.schemaView(source.info().type()) instanceof Type.RelationType row && row.legacyTds()
-                    && !row.isLateBound()
+            if (Type.isLegacyTds(source.info().type()) && Type.schemaView(source.info().type()) instanceof
+                    Type.RelationType row && !row.isLateBound()
                     && row.columns().stream().noneMatch(c -> c.name().equals(column)
                             || TdsDesugars.stripQuotes(c.name()).equals(bare))) {
                 return new TypeInferenceException(CompileKind.LEGACY_TDS_COLUMN, List.of(column, r.values().get(1)));

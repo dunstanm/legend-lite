@@ -266,7 +266,7 @@ class LegacyTdsByEditionTest {
     @DisplayName("a TDS reached through any other call is a TDS: it concatenates by position on every edition")
     void aWrappedTdsConcatenatesByPosition() {
         // PR #407's second audit, its must-fix C: the TDS was told by walking the operand as written, which a
-        // collection, a lambda, an element or a let ended; its type carries it now (Type.RelationType#legacyTds), set
+        // collection, a lambda, an element or a let ended; its type carries it now (Type.isLegacyTds), set
         // where a TDS is made and carried through every generic function
         String model = CLASS + """
                 function t::src1(): meta::pure::tds::TabularDataSet[1] { t::A.all()->project([col(a|$a.name, 'x')]) }
@@ -390,8 +390,9 @@ class LegacyTdsByEditionTest {
     @DisplayName("every legacy TDS function lite types returns a TDS: a concatenate after it unites by position on "
             + "every edition")
     void everyTdsFunctionReturnsATds() {
-        // the rule the mark carries (Type.RelationType#legacyTds): what a TDS function returns is a TDS, as legend-engine
-        // declares each; a form that dropped the mark would be refused by name on the upstream editions
+        // the rule a TDS's type carries (TabularDataSet<schema>, Type.isLegacyTds): what a TDS function returns is a
+        // TDS, as legend-engine declares each; a form that returned a Relation would be refused by name on the upstream
+        // editions
         StringBuilder functions = new StringBuilder();
         int k = 0;
         for (var entry : new java.util.TreeMap<>(TDS_FUNCTIONS).entrySet()) {
@@ -401,6 +402,22 @@ class LegacyTdsByEditionTest {
             }
         }
         String model = SOURCES + TABLE + functions;
+        for (Edition edition : List.of(Edition.LITE, Edition.ENGINE, Edition.PURE)) {
+            assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, edition), edition.toString());
+        }
+    }
+
+    @Test
+    @DisplayName("a Relation cast to a TabularDataSet is a TDS: a concatenate after it unites by position on every "
+            + "edition")
+    void aRelationCastToATdsIsATds() {
+        // PR #407's seventh audit, its must-fix M1: cast(@TabularDataSet) over a Relation left it a Relation, so the
+        // next concatenate was refused by name on the upstream editions; a TDS is TabularDataSet<schema> since
+        // 2026-12-21 (docs/designs/2026-12-21-legacy-tds-a-real-type.md), the cast's class
+        String model = SOURCES + TABLE + """
+                function t::k1(): meta::pure::tds::TabularDataSet[1]
+                { #>{t::DB.T1}#->cast(@meta::pure::tds::TabularDataSet)->concatenate(t::src2()) }
+                """;
         for (Edition edition : List.of(Edition.LITE, Edition.ENGINE, Edition.PURE)) {
             assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, edition), edition.toString());
         }

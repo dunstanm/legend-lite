@@ -237,10 +237,16 @@ final class Overloads {
         if (sql == null) {
             return call;
         }
-        // the text's language: the database its connection argument declares (decision D2)
+        // the text's language: the database its connection argument declares (decision D2); a grid the function
+        // declares a TabularDataSet (executeInDbToTDS) is a legacy TDS's, of the class it declares
+        Type grid = Type.relation(Type.RelationType.lateBound());
+        Type declared = nc.callee().returnType();
+        if (TdsErasure.isTds(ctx, declared)) {
+            grid = Type.legacyTdsOf(grid, declared instanceof Type.ClassType c ? c.fqn()
+                    : ((Type.GenericType) declared).rawFqn());
+        }
         return new com.legend.compiler.spec.typed.TypedRawSqlRelation(
-                sql, nc.args().size() > 1 ? declaredDatabase(nc.args().get(1), env) : null,
-                ExprType.one(Type.relation(Type.RelationType.lateBound())));
+                sql, nc.args().size() > 1 ? declaredDatabase(nc.args().get(1), env) : null, ExprType.one(grid));
     }
 
     /** The database a connection argument declares (decision D2), read at typing as from() reads its runtime
@@ -540,7 +546,7 @@ final class Overloads {
         // a declared table whose body answers none (a number, a row) is refused, never typed as the body (the library
         // review, 2026-10-27: it was silently let through)
         if (got == null && declared.type() instanceof Type.GenericType g
-                && com.legend.compiler.element.type.PlatformTypes.RELATION_CARRIERS.contains(g.rawFqn())) {
+                && com.legend.compiler.element.type.PlatformTypes.isRelationCarrier(g.rawFqn())) {
             throw new TypeInferenceException("the body of " + chosen.qualifiedName() + " answers "
                     + typed.info().type().typeName() + " where its declared " + declared.type().typeName() + " is a table");
         }

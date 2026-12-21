@@ -142,15 +142,11 @@ final class UpstreamOverloads {
             case Type.GenericType g -> {
                 classNames(ctx, g.rawFqn(), names);
                 if (Type.isLegacyTds(g)) {
-                    names.add("TabularDataSet");
+                    // a legacy TDS is a table in lite (the TDS erasure's Model B): a Relation's names too
+                    classNames(ctx, com.legend.compiler.element.type.PlatformTypes.RELATION, names);
                 }
             }
-            case Type.RelationType r -> {
-                names.add("Relation");
-                if (r.legacyTds()) {
-                    names.add("TabularDataSet");
-                }
-            }
+            case Type.RelationType r -> names.add("Relation");
             case Type.FunctionType f -> {
                 names.add("Function");
                 names.add("FunctionDefinition");

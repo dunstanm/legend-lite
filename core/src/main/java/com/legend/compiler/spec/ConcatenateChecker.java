@@ -68,7 +68,7 @@ final class ConcatenateChecker {
                 } else if (Type.relationSchema(right.info().type()) != null) {
                     // two Relations unite by position or by name as the edition says; a legacy TDS on the left is no
                     // Relation (both upstreams leave its columns untyped): by position in every edition. Its type says
-                    // which it is (Type.RelationType#legacyTds, set where a TDS is made), whatever wraps the operand
+                    // which it is (Type.isLegacyTds: its class, TabularDataSet<schema>), whatever wraps the operand
                     if (EditionRules.concatenation(t.edition()) == EditionRules.Concatenation.BY_NAME
                             && !Type.isLegacyTds(left.info().type())) {
                         sameNames(left, right);

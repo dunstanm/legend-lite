@@ -195,6 +195,19 @@ public final class PlatformTypes {
             RELATION, RELATION_ELEMENT_ACCESSOR, RELATION_STORE_ACCESSOR, TDS_RELATION_ACCESSOR,
             TDS_RELATION_CLASS);
 
+    /** The legacy TDS carriers: {@code TabularDataSet} and the platform's subclasses a declaration returns
+     *  ({@code TableTDS}), each with ONE type argument, its schema, that lite alone gives it (upstream's
+     *  {@code TabularDataSet} has no type parameter and is no Relation: lite knows a TDS's columns, the TDS erasure's
+     *  Model B, docs/TDS_ERASURE_DESIGN_2026_09_11.md). Its raw class is the fact a legacy TDS is told by
+     *  (docs/designs/2026-12-21-legacy-tds-a-real-type.md); every reader of a table reads one as a table. */
+    public static final java.util.Set<String> TDS_CARRIERS = java.util.Set.of(
+            TABULAR_DATA_SET, "meta::pure::mapping::TabularDataSetImplementation", "meta::relational::mapping::TableTDS");
+
+    /** Whether {@code rawFqn} carries a table: a relation carrier, or a legacy TDS carrier. */
+    public static boolean isRelationCarrier(String rawFqn) {
+        return RELATION_CARRIERS.contains(rawFqn) || TDS_CARRIERS.contains(rawFqn);
+    }
+
     /** The TDS class's csv property name (tds.pure:19); a read of it over a
      * TDS-shaped value is the csv TEXT the engine prints for the relation. */
     public static final String TDS_CSV_PROPERTY = "csv";
