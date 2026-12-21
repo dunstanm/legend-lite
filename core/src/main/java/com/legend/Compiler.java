@@ -506,9 +506,9 @@ public final class Compiler {
         PureModelContext.refuseDuplicates(index, walls);
         if (!below.isEmpty()) {
             index.addLibrary(below);
-            // and a name the model and the library both define, as the one text's index holds both: before every
-            // refusal below (PR #413's second review, 2026-12-21), a mapping of the library's among them (its name
-            // takes its slot as the layer joins: PR #416)
+            // and a name the model and the library both define, of a kind the index registers by kind and path, as
+            // the one text's index holds both: before every refusal below (PR #413's second review, 2026-12-21), a
+            // mapping of the library's among them (its name takes its slot as the layer joins: PR #416)
             PureModelContext.refuseDuplicates(index, walls);
         }
         // then an include of a data space refused, as legend-engine refuses it after its duplicate check

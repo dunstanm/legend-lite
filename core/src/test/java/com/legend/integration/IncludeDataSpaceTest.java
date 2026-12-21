@@ -291,20 +291,30 @@ class IncludeDataSpaceTest {
         // PARK-25's mapping part: before it, the two in the mapping language compiled, and a query through the name
         // then failed or answered from the wrong mapping; PR #416's reviews hold the runs)
         String persons = """
+
+                ###Mapping
+                Mapping probe::PersonMapping
+                (
                   *probe::Person: Relational
                   {
                     ~mainTable [probe::DB] PERSON
                     name: [probe::DB] PERSON.NAME,
                     firmId: [probe::DB] PERSON.FIRM_ID
                   }
+                )
                 """;
         String firms = """
+
+                ###Mapping
+                Mapping probe::PersonMapping
+                (
                   *probe::Firm: Relational
                   {
                     ~mainTable [probe::DB] FIRM
                     id: [probe::DB] FIRM.ID,
                     legalName: [probe::DB] FIRM.LEGAL_NAME
                   }
+                )
                 """;
         String functionForm = """
 
@@ -320,8 +330,7 @@ class IncludeDataSpaceTest {
                   *own::Name: Pure { probe::Firm.all()->map(f|^own::Name(n = $f.legalName)) }
                 )
                 """;
-        for (String own : List.of("\n###Mapping\nMapping probe::PersonMapping\n(\n" + persons + ")\n",
-                "\n###Mapping\nMapping probe::PersonMapping\n(\n" + firms + ")\n", functionForm)) {
+        for (String own : List.of(persons, firms, functionForm)) {
             RuntimeException layered = assertThrows(RuntimeException.class,
                     () -> com.legend.Compiler.compileModel(onTheLane(own), onTheLane(MODEL)));
             assertTrue(layered.getMessage().contains("Duplicated element 'probe::PersonMapping'"),

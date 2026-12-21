@@ -457,21 +457,16 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
 
     /**
      * Index a library's prepared elements below this model's ({@code Compiler.compileModel(model, library)}): as
-     * {@link #add}, and each of the library's mappings, which join expanded (registered by plain intern), takes its
-     * name's slot by kind and path, so a model element of that name is "Duplicated element", as the one text refuses
-     * it (PARK-25). Here, not at the gate, where the model's own normalized mappings re-enter under names taken.
+     * {@link #add}, and each of the library's mappings takes its name's slot by kind and path. A layer joins
+     * normalized -- its mappings expanded, which register by plain intern, and no parsed mapping among them -- so a
+     * model element of a library mapping's name, of a kind the index registers by kind and path, is "Duplicated
+     * element", as the one text refuses it (PARK-25 lists the kinds that still slot last-wins). Here, not at the gate,
+     * where the model's own normalized mappings re-enter under names taken.
      */
     public void addLibrary(List<PackageableElement> below) {
         add(below);
-        java.util.Set<String> parsed = new java.util.HashSet<>();
         for (PackageableElement el : below) {
-            if (el instanceof LegacyMappingDefinition md) {
-                parsed.add(md.qualifiedName());
-            }
-        }
-        for (PackageableElement el : below) {
-            // a parsed mapping of the library's took its slot as it was ingested; its product must not take it again
-            if (el instanceof MappingDefinition md && !parsed.contains(md.qualifiedName())) {
+            if (el instanceof MappingDefinition md) {
                 internElement(md.qualifiedName());
             }
         }

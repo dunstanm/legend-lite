@@ -170,17 +170,19 @@ class IncludeRulesTest {
         // name mapping one class were refused as a lifted function "defined more than once", and one beside a DSL
         // mapping of its name that maps the class compiled, a query through it then failing as an internal error (PR
         // #416's second review ran both)
+        String cleanSheet = """
+                ###Mapping
+                Mapping w::N ( include w::A *w::Name: Pure { w::Person.all()->map(p|^w::Name(n = $p.name)) } )
+                """;
         String names = CLASSES + """
                 ###Pure
                 Class w::Name { n: String[1]; }
                 ###Mapping
                 Mapping w::A ( *w::Person[a] : Relational { ~mainTable [w::DB] PERSON_A name: PERSON_A.NAME } )
-                Mapping w::N ( include w::A *w::Name: Pure { w::Person.all()->map(p|^w::Name(n = $p.name)) } )
-                """;
+                """ + cleanSheet;
         Map<String, String> collisions = Map.of(
-                "a clean-sheet mapping twice",
-                names + "Mapping w::N ( include w::A *w::Name: Pure { w::Person.all()->map(p|^w::Name(n = 'x')) } )\n",
-                "a DSL mapping of its name", names + "Mapping w::N ( include w::A )\n",
+                "a clean-sheet mapping twice", names + cleanSheet,
+                "a DSL mapping of its name", names + "###Mapping\nMapping w::N ( include w::A )\n",
                 "a class of its name", names + "###Pure\nClass w::N { id: Integer[1]; }\n");
         collisions.forEach((what, model) -> {
             ModelException e = assertThrows(ModelException.class, () -> Compiler.compileModel(model), what);
