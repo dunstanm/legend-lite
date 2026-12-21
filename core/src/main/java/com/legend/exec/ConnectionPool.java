@@ -178,18 +178,7 @@ public final class ConnectionPool {
      */
     <T, X extends Exception> Lent<T> borrow(Kind<T> kind, Key key, Opener<T, X> opener, @Nullable RunControl control)
             throws X {
-        return pooled(kind).borrow(key, opener, kept -> true, control);
-    }
-
-    /**
-     * {@link #borrow(Kind, Key, Opener, RunControl)}, where a kept thing that does not {@code fit} this borrower (a
-     * database file opened in the other access mode) is closed and {@code opener} opens one in its place, on this
-     * thread, within the borrow: no other borrower of the key comes between. For a {@link Shape#DATABASE} kind, whose
-     * one thing a key is lent to one borrower at a time.
-     */
-    <T, X extends Exception> Lent<T> borrow(Kind<T> kind, Key key, Opener<T, X> opener,
-            java.util.function.Predicate<T> fits, @Nullable RunControl control) throws X {
-        return pooled(kind).borrow(key, opener, fits, control);
+        return pooled(kind).borrow(key, opener, control);
     }
 
     /** Every idle thing of {@code kind} closed now, and none lent closed: for a caller that must have them closed
@@ -271,8 +260,7 @@ public final class ConnectionPool {
             this.pool = new GenericKeyedObjectPool<>(new Places(), config);
         }
 
-        <X extends Exception> Lent<T> borrow(Key key, Opener<T, X> opener, java.util.function.Predicate<T> fits,
-                @Nullable RunControl control) throws X {
+        <X extends Exception> Lent<T> borrow(Key key, Opener<T, X> opener, @Nullable RunControl control) throws X {
             Borrowing borrowing = new Borrowing(key, new Waiter());
             Duration busy = control == null ? null : control.busy();
             Slot<T> slot = borrowed(borrowing, busy, control);
@@ -282,11 +270,6 @@ public final class ConnectionPool {
                     control.check();   // the stop came as the wait ended: the place goes back as it is
                 }
                 Opened<T> opened = slot.opened();
-                if (opened != null && !fits.test(opened.held())) {
-                    // kept as another borrower needed it: closed here, its place this borrow's to open into
-                    emptied(key, slot, null);
-                    opened = null;
-                }
                 if (opened == null) {
                     // opened here, on the borrower's thread, inside its run, after the library's wait
                     opened = new Opened<>(opener.open(), Instant.now());

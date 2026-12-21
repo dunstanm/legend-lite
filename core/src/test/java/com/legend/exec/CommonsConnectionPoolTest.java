@@ -465,25 +465,19 @@ class CommonsConnectionPoolTest {
         }
     }
 
-    /** A kept database that does not fit its borrower (a file held in the other access mode) is closed and opened
-     *  again in its place within that borrow, and one that fits is lent as it is; two keys are two databases; the idle
-     *  ones are closed on demand (a test that deletes the file it read), and a lent one is not. */
+    /** Two keys are two databases; the idle ones are closed on demand (a test that deletes the file it read), and a
+     *  lent one is not. */
     @Test
-    void aKeptDatabaseThatDoesNotFitIsOpenedAgainInItsPlace_andIdleOnesCloseOnDemand() {
+    void idleKeptDatabasesCloseOnDemand_andALentOneDoesNot() {
         Handles handles = new Handles();
         ConnectionPool.Key key = ConnectionPool.Key.of("file", List.of());
-        ConnectionPool.Lent<Handle> first = pool.borrow(DATABASES, key, handles, h -> true, null);
+        ConnectionPool.Lent<Handle> first = pool.borrow(DATABASES, key, handles, null);
         Handle one = first.held();
         first.giveBack(true);
-        ConnectionPool.Lent<Handle> fitting = pool.borrow(DATABASES, key, handles, h -> h.number == 1, null);
-        assertSame(one, fitting.held(), "one that fits is lent as it is");
-        fitting.giveBack(true);
-        ConnectionPool.Lent<Handle> other = pool.borrow(DATABASES, key, handles, h -> h.number != 1, null);
+        ConnectionPool.Lent<Handle> other = pool.borrow(DATABASES, key, handles, null);
         Handle two = other.held();
-        assertTrue(one.closed, "one that does not fit is closed");
-        assertEquals(2, two.number, "and its borrower opens one in its place");
-        assertEquals(Thread.currentThread(), two.openedOn, "on the borrower's thread");
-        assertEquals(1, pool.open(DATABASES, "file"), "one a key, still");
+        assertSame(one, two, "kept: lent again as it is");
+        assertEquals(1, pool.open(DATABASES, "file"), "one a key");
         ConnectionPool.Lent<Handle> another = pool.borrow(DATABASES, ConnectionPool.Key.of("another file", List.of()),
                 handles, null);
         assertNotSame(two, another.held(), "a key is a database's identity: no two keys share one");

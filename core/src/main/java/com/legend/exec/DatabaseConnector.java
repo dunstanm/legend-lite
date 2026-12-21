@@ -152,32 +152,20 @@ public interface DatabaseConnector {
     }
 
     /** Whether a database FILE this connector's opening names ({@link Sessions.Opening.Url}) is kept open across
-     *  sessions (the serving path's D27, ruled 2026-12-13): held by its holder from its first session until idle,
-     *  every session's own connection beside it, one session a file at a time (SPIKE, 2026-12-20,
-     *  docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling: the holder kept in the process's
-     *  {@link ConnectionPool}, one a file). No, by default: such a URL is opened anew for each session and closed with
-     *  it. */
+     *  sessions (the serving path's D27, ruled 2026-12-13): one session on the file ({@link #keepFile}), kept in the
+     *  process's {@link ConnectionPool} as a kept database is, lent to one request at a time and closed when idle
+     *  (SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling). No, by default: such
+     *  a URL is opened anew for each session and closed with it. */
     default boolean keepsFiles() {
         return false;
     }
 
-    /** A kept file's holder ({@link #keepsFiles}): the database file {@code path} opened read-write where
-     *  {@code writable}, else read-only, on whose engine each session opens a connection of its own
-     *  ({@link FileHolder}). */
-    default FileHolder keepFile(String path, boolean writable) {
-        throw new IllegalStateException(type() + " keeps no database file open across sessions (keepsFiles)");
-    }
-
-    /** A kept file's holder (D27): the file opened in one mode by its connector ({@link #keepFile}), through its
-     *  database's own library (DuckDB's, through its C library). Each session on the file is a connection of its own
-     *  on the holder's engine ({@link #connect}); closing the holder lets the file go. A failure of either is a
+    /** A kept file's session ({@link #keepsFiles}): the database file {@code path} opened read-write (read-only where
+     *  this process may not write it), owned: closing the session lets the file go. A file that is not there is made
+     *  for a session that {@code writes}, and refused for one that reads. A failure is a
      *  {@link com.legend.error.DataError}. */
-    interface FileHolder {
-        /** A session of its own on the held file, owned: closing it closes its connection alone. */
-        Sessions.Session connect();
-
-        /** The file let go (a database's close checkpoints it). */
-        void close();
+    default Sessions.Session keepFile(String path, boolean writes) {
+        throw new IllegalStateException(type() + " keeps no database file open across sessions (keepsFiles)");
     }
 
     /** The driver's properties a connection to a SERVER database this connector's opening names ({@link

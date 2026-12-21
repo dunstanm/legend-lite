@@ -159,9 +159,10 @@ public class LegendHttpServer {
         this.transport = transport.bind(new Entry(), List.copyOf(runs), ALWAYS);
     }
 
-    /** The wait before busy where the settings name none: a second (the serving path's D13; a setting since the
-     *  user's ruling of 2026-12-15). */
-    public static final java.time.Duration BUSY_WAIT = java.time.Duration.ofSeconds(1);
+    /** The wait before busy where the settings name none: 30 seconds (SPIKE, 2026-12-20, the contributor's proposal
+     *  with the one pool, docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling: a second until then,
+     *  the serving path's D13; a setting since the user's ruling of 2026-12-15). */
+    public static final java.time.Duration BUSY_WAIT = java.time.Duration.ofSeconds(30);
 
     /** No wait before busy is longer than this. */
     static final java.time.Duration LONGEST_BUSY_WAIT = java.time.Duration.ofHours(1);
@@ -882,7 +883,7 @@ public class LegendHttpServer {
                                   run's start, for the whole run). (600 by default; 1 to 86400)
               --busy-wait SECONDS how long a request of lite's own API waits for a database kept open that other
                                   requests hold (an in-memory database, or every connection of a server's pool)
-                                  before it is refused: a 503, kind busy, with Retry-After (1 by default; 0 to
+                                  before it is refused: a 503, kind busy, with Retry-After (30 by default; 0 to
                                   3600, 0 refusing at once). A request at legend-engine's door is never refused so:
                                   it waits its turn, until its run is stopped
               --duckdb-library FILE

@@ -179,10 +179,13 @@ class ConnectionLeaseTest {
             owned = session;
             assertTrue(!com.legend.exec.Sessions.closed(owned), "a session must hand out a live connection");
         }
-        assertTrue(com.legend.exec.Sessions.closed(owned),
-                "a file-backed connection is CALLER-OWNED: the lease must close"
-                        + " it, or every auto-resolving call leaks"
-                        + " one (docs/CONNECTION_LEASE_DESIGN_2026_09_09.md)");
+        // a file-backed connection is the POOL'S (SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md,
+        // departure (g), awaiting the owner's ruling: until then CALLER-OWNED, the lease closing it): the file's one
+        // session, kept after the lease as an in-memory database is, and closed by the pool (when idle, or here on
+        // release), so no auto-resolving call leaks one (docs/CONNECTION_LEASE_DESIGN_2026_09_09.md)
+        assertTrue(!com.legend.exec.Sessions.closed(owned), "the file's session is kept by the pool after the lease");
+        com.legend.exec.Sessions.releaseKeptFiles();
+        assertTrue(com.legend.exec.Sessions.closed(owned), "the pool closes the file's session: none leaks");
 
         com.legend.exec.Sessions.Session borrowed;
         try (com.legend.exec.Sessions.Session session =
