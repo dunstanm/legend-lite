@@ -12,14 +12,13 @@ import { LitePlanner } from '../../src/lite-planner.ts';
 import type { ColumnSpec, CubeSnapshot } from '../../src/snapshot.ts';
 import type { ValueSpecification } from '../../../pure-protocol/src/index.ts';
 import { openDeephaven } from '../../../engine-client/src/doors/deephaven.ts';
-import { DESK_MODEL, MARKET_PROJECT, ON_DEEPHAVEN } from './market/model.ts';
+import { DESK_MODEL, DESK_SPACE, MARKET_PROJECT, ON_DEEPHAVEN } from './market/model.ts';
 
 /** The engine, as its door hands it. */
 type DeephavenEngine = Awaited<ReturnType<typeof openDeephaven>>;
 
-/** The runtime the grids plan against, and the mapping the source's classes are read through (environments.pure). */
+/** The runtime the grids plan against: the desk's data space's Deephaven context's (environments.pure). */
 export const RUNTIME = ON_DEEPHAVEN.runtime;
-const MAPPING = 'stress::AllMapping';
 
 /**
  * The cube's source, the risk demo's columns: every position, with its book's desk (the desk's name and region) and its
@@ -57,8 +56,8 @@ export function positionsSource(columns: readonly ColumnSpec[]): QuerySource {
     name: 'Positions',
     query: {
       name: 'Positions', ...MARKET_PROJECT,
-      // the trading model's classes, read through its mapping, on the desk's Deephaven
-      executionContext: { _type: 'explicitExecutionContext', mapping: MAPPING, runtime: RUNTIME },
+      // the desk's classes, through the desk's data space, on its Deephaven context
+      executionContext: { _type: 'dataSpaceExecutionContext', dataSpacePath: DESK_SPACE, executionKey: ON_DEEPHAVEN.name },
       content: SOURCE,
     },
     columns: columns.map((c) => ({ name: c.name, type: c.type })),
