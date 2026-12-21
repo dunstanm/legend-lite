@@ -146,12 +146,18 @@ final class CompileParityTest {
     // 6 -> 5 (2026-12-21): a relation function's line read through a Binding is checked as legend-engine checks it
     // (the binding resolved, its class in its model unit, its column read with the property's multiplicity) and
     // never typed against the property, the set's function leaving it out (testValidRelationFunctionMappingWithBinding)
-    private static final int TURNED_AWAY = 5;
+    // 5 -> 1 (2026-12-20, views follow the edition): a view lite cannot lift yet fails no build (the three
+    // testArrayFilterLambdaOver... models, whose view writes a lambda over an array), and a view's filter taken from
+    // another database compiles (testFilterFromNonIncludedDatabase)
+    private static final int TURNED_AWAY = 1;
 
     /** Models lite answers with a 5xx or a throw. Down-only. */
     // 5 -> 3 (2026-12-19): an association of another number of properties than two is a compile error in
     // legend-engine's words (testFaultyAssociation's two models), no longer an IllegalStateException of the door
-    private static final int CRASHES = 3;
+    // 3 -> 0 (2026-12-20, views follow the edition): a view that maps one column name twice compiles on
+    // legend-engine's route, which reads the name's first mapping as legend-engine does (the three
+    // ...DuplicateColumnMapping... models were an IllegalArgumentException of the view's signature)
+    private static final int CRASHES = 0;
 
     /** Rows that are a difference the user ruled, each naming its register row. A row more is a ruling more. */
     // 3 -> 4 (2026-12-20): the limit of a legacy TDS by edition, signed off by the user that day ("Go ahead with

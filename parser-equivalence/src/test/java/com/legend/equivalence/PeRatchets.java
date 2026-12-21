@@ -161,7 +161,17 @@ public final class PeRatchets {
             "own_corpus.rejected:src/test/java/com/legend/integration/IncludeDataSpaceTest.java 3 -> 4 (2026-12-21,"
                     + " PR #413's second review): its function-form mapping over a library, lite's own grammar"
                     + " (LITE-DESIGN-mapping-as-function), declared an extension host (OwnDialectCensusTest); its"
-                    + " matched 14 -> 15");
+                    + " matched 14 -> 15",
+            "own_corpus.rejected:src/test/java/com/legend/integration/IncludeDataSpaceTest.java 4 -> 5 (2026-12-21,"
+                    + " PR #416, the user's \"2 yes fix\"): a function-form mapping under the name of a library's"
+                    + " mapping, refused as \"Duplicated element\", lite's own grammar"
+                    + " (LITE-DESIGN-mapping-as-function), which the reference parser cannot read; its other new models"
+                    + " match (its matched 15 -> 17)",
+            "own_corpus.rejected:src/test/java/com/legend/normalizer/IncludeRulesTest.java 0 -> 1 (2026-12-21, PR #416,"
+                    + " the user's \"2 yes fix\"): a function-form mapping defined twice, beside a DSL mapping of its"
+                    + " name and under a class's name, each refused as \"Duplicated element\", lite's own grammar"
+                    + " (LITE-DESIGN-mapping-as-function), declared an extension host (OwnDialectCensusTest); its other"
+                    + " new models match (its matched 36 -> 40)");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

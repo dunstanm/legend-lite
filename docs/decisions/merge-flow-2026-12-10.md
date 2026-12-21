@@ -288,3 +288,38 @@ asks first, whether the approach is right, was not asked at all; on the DuckDB 2
 not an audit, who asked whether session state had gone into the plan again, after the second audit had proposed
 re-pinning the size pins that the setting's statement raised. An auditor that writes its own way before it reads the
 author's can tell the two apart; one that reads the author's first tends to agree with it.
+
+## Amended (2026-12-21): one review, about the code
+
+**Signed off:** the user, 2026-12-21, first: "We definitely need at least 1 review - maybe even two sometimes but it
+should be about the code"; then, of the rule below as put to them: "Yes I like it - let's make sure it reviews for
+correctness and architecture/design and tries to find root causes?", which the review's first three questions are.
+
+**The review.** One per PR, `core/` included, on Opus at medium effort, started once the PR's CI is green, from the
+brief (`tools/ci/AUDIT_BRIEF.md`, about a page). The reviewer reads the diff and the code it touches, not the rulebook
+(the brief lists the hard rules), and answers four questions: is it correct, proven by a test that ran; is it the
+right design in the right place, or a patch; is the root cause fixed, and where else is the same cause; does anything
+need the user's decision. Every finding shows a concrete failure, and a design or root-cause finding names the
+concrete problem and where the fix belongs. A ruling, design or plan the change makes false is a note, never a
+failure; a comment is never a finding (the comment rule, `comment-rule.md`). The author stops the review at about 10
+minutes (20 for a change to `core/`) and posts its cost (minutes, tokens, tool calls) with the report. A second opinion
+only when the reviewer or the user asks.
+
+**After it.** Fixes of must-fixes get a second look: from the same reviewer within the hour (its context is still
+cached), after that from a new one given only the first report and the new commits. Commits after a passing review
+carry it with no new review when each fixes what the review asked for or touches no product code (tests, demos,
+docs, guard counts), and none touches the rules' text (`tools/ci/tiers.py`'s `is_rule`): the author comments
+`independent-audit-carry sha=<head> from=<reviewed> why=<...>`, naming for each commit the finding it fixes or "no
+product code", and the gate checks the rest (`tools/ci/audit_gate.py`). Markdown outside the rules and clean merges of
+`main` carry it with no line, as before; anything else after it is reviewed, that diff alone.
+
+**What it replaces.** Section 4's efforts by tier, and the amendment of 2026-12-12 (an effort proportional to the
+change): every review runs at medium; the tier stays, in the record line and the gate. The two amendments of
+2026-12-20 (the reviewer's own view first, seven questions, ordered grades): the brief's four questions and grades.
+What stands: the record line, the gate, the reviewer on Opus, a third round's step back (2026-12-18), a stacked PR's
+review of its own commits and of its whole diff before it lands (2026-12-19).
+
+**Why.** Reviews cost more than they found. On 2026-12-21 the low review of the demo's cleanup (#421) took 19
+minutes, about 339,000 tokens and 147 tool calls to ask for one test and one line of the plan; #416 took three
+rounds, each a new reviewer reading the rulebook again. The user: "350k of tokens for a comment change is insane".
+Revisit after about five PRs, from the costs the reports record.

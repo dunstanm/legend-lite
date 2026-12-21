@@ -272,9 +272,10 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     /**
      * Element FQNs registered MORE THAN ONCE in the packageable-element
      * namespace (classes, enums, associations, profiles, measures, databases
-     * and the mapping DSL's mappings — one shared namespace, engine parity:
-     * {@code PureModelBuilder} rejects "Duplicated element"; services, data,
-     * connections, runtimes and clean-sheet mappings still slot last-wins,
+     * and mappings: the mapping DSL's as parsed, a clean-sheet one's name at
+     * parse, a library's as its layer joins — one shared namespace, engine
+     * parity: {@code PureModelBuilder} rejects "Duplicated element"; services,
+     * data, connections, runtimes and the rest still slot last-wins,
      * PARK-25 in {@code docs/PARKED_WORK_LEDGER.md}). Recorded here at ingest — last-wins slotting
      * has already discarded the loser by the time integrity runs — and
      * THROWN by {@code ModelIntegrity} so the poison-not-drop/wallSink
@@ -283,6 +284,10 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
      */
     private final java.util.LinkedHashSet<String> duplicateElements =
             new java.util.LinkedHashSet<>();
+
+    /** The clean-sheet mapping surfaces whose names took their slots (by identity: a batch added again claims none). */
+    private final java.util.Set<PackageableElement> claimedSurfaces =
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
     private final ImportScope imports;
     private final java.util.Map<String, ImportScope> elementImports;
@@ -380,6 +385,12 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     public void add(List<PackageableElement> elements) {
         List<PackageableElement> fresh = new ArrayList<>(elements.size());
         for (PackageableElement el : elements) {
+            if (el instanceof com.legend.model.CleanSheetMappingDefinition cs && claimedSurfaces.add(cs)) {
+                // a clean-sheet mapping's name takes its slot at parse, as a DSL mapping's does (the surface itself
+                // stays out of the index, and its normalized product registers by plain intern): one defined twice,
+                // beside a DSL mapping of its name or under another element's is "Duplicated element" (PARK-25)
+                internElement(cs.qualifiedName());
+            }
             if (!indexed(el)) {
                 fresh.add(el);
             }
@@ -498,6 +509,23 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         // the bound mapping.
         for (PackageableElement el : fresh) {
             if (el instanceof RuntimeDefinition rd) ingestRuntime(rd);
+        }
+    }
+
+    /**
+     * Index a library's prepared elements below this model's ({@code Compiler.compileModel(model, library)}): as
+     * {@link #add}, and each of the library's mappings takes its name's slot by kind and path. A layer joins
+     * normalized -- its mappings expanded, which register by plain intern, and no parsed mapping among them -- so a
+     * model element of a library mapping's name, of a kind the index registers by kind and path, is "Duplicated
+     * element", as the one text refuses it (PARK-25 lists the kinds that still slot last-wins). Here, not at the gate,
+     * where the model's own normalized mappings re-enter under names taken.
+     */
+    public void addLibrary(List<PackageableElement> below) {
+        add(below);
+        for (PackageableElement el : below) {
+            if (el instanceof MappingDefinition md) {
+                internElement(md.qualifiedName());
+            }
         }
     }
 
@@ -1670,78 +1698,16 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     }
 
     /**
-     * THE view's MAIN TABLE — the engine's {@code findMainTableForView}, a
-     * store fact read off the view's column mappings and the database's
-     * joins (ONE rule: the normalizer's relation body, the lineage's tree
-     * seed and the test-data generator's root all read it here):
-     * <ul>
-     *   <li>the ONE table the view's non-join column expressions read
-     *       (a column that navigates a join anywhere reads its terminal,
-     *       not the root);</li>
-     *   <li>a JOIN-ONLY view (every column {@code @J|T.COL}): the first
-     *       chain's first join's condition tables minus the terminals the
-     *       columns read — a single remainder is the root (a table or a
-     *       view; PersonViewWithDistinct);</li>
-     *   <li>no table, or several: loud — a view resolves to one root.</li>
-     * </ul>
-     * The spelling is the column reference's own ({@code T} or
-     * {@code SCHEMA.T}), what the accessor and the lift name it by.
+     * THE view's MAIN TABLE, a store fact read off the view's column mappings and the database's joins: ONE rule,
+     * both upstream compilers' ({@code compiler.element.ViewRecord#mainTable}, where it is written out), which the
+     * normalizer's relation body, the lineage's tree seed and the test-data generator's root all read here. A view
+     * with no root, or with more than one, is the model's error, the view's record's. Until 2026-12-20 this was a
+     * rule of lite's own (the one table the non-join columns read; a join-only view's from its first join), which
+     * refused a view both compilers compile (one column reading two tables) and compiled one both refuse (a join
+     * column whose chain does not start at the root).
      */
     public String viewMainTable(String dbFqn, ViewDefinition view) {
-        Set<String> tables = new LinkedHashSet<>();
-        for (ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
-            if (!vc.expression().navigatesJoin()) {
-                tables.addAll(vc.expression().tables());
-            }
-        }
-        if (tables.isEmpty()) {
-            String root = joinOnlyViewRoot(dbFqn, view);
-            if (root != null) {
-                return root;
-            }
-            throw new com.legend.error.ModelException(
-                    com.legend.error.LegendCompileException.Phase.MODEL,
-                    "View '" + view.name() + "' of '" + dbFqn + "': cannot infer its main"
-                    + " table — no non-join column references found");
-        }
-        if (tables.size() > 1) {
-            throw new com.legend.error.ModelException(
-                    com.legend.error.LegendCompileException.Phase.MODEL,
-                    "View '" + view.name() + "' of '" + dbFqn + "' references multiple root"
-                    + " tables " + tables + "; a view must resolve to a single root table");
-        }
-        return tables.iterator().next();
-    }
-
-    private @com.legend.base.Nullable String joinOnlyViewRoot(String dbFqn, ViewDefinition view) {
-        Set<String> terminals = new LinkedHashSet<>();
-        com.legend.model.JoinChainElement first = null;
-        for (ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
-            if (!(vc.expression() instanceof com.legend.model.RelationalOperation.JoinNavigation jn)
-                    || jn.chain().isEmpty()) {
-                continue;
-            }
-            if (first == null) {
-                first = jn.chain().get(0);
-            }
-            if (jn.terminal() != null) {
-                terminals.addAll(jn.terminal().tables());
-            }
-        }
-        if (first == null) {
-            return null;
-        }
-        String joinDb = first.databaseName() != null ? first.databaseName() : dbFqn;
-        String joinName = first.joinName();
-        JoinDefinition jd = findDatabase(joinDb)
-                .flatMap(d -> d.joins().stream().filter(j -> j.name().equals(joinName)).findFirst())
-                .orElseThrow(() -> new com.legend.error.ModelException(
-                        com.legend.error.LegendCompileException.Phase.MODEL,
-                        "View '" + view.name() + "' of '" + dbFqn + "' navigates join '"
-                        + joinName + "' which '" + joinDb + "' does not declare"));
-        Set<String> condTables = new LinkedHashSet<>(jd.operation().tables());
-        condTables.removeAll(terminals);
-        return condTables.size() == 1 ? condTables.iterator().next() : null;
+        return com.legend.compiler.element.ViewRecord.mainTable(this, dbFqn, view);
     }
 
     /** A view's lift identity: the OWNING database of the include closure

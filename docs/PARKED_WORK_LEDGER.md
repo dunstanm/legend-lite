@@ -596,7 +596,7 @@ digits, in 15 ms (261 before; TeaVM's old, inexact writer 74); 40,000 short ones
 
 ---
 
-## PARK-25 — the shared element namespace misses services, data, connections, runtimes and clean-sheet mappings
+## PARK-25 — the shared element namespace misses services, data, connections and runtimes
 
 **Recorded** 2026-10-11 by the Bazel program session, from the DataCube line's report: a model holding two mappings of
 one name crashed the normalizer's include ordering (the cycle check counted the parsed mappings against the ordered
@@ -607,19 +607,16 @@ element", as a class's is (the D6b batch, engine parity).
 
 **What happens today.** Services, `###Data` elements, connections (standalone and a runtime's inline ones) and runtimes
 still slot last-wins by plain `intern`: a second definition of one of those names in one text replaces the first
-silently. A clean-sheet (function-form) mapping is never ingested at parse (`ModelBuilder.indexed` answers true for
-it: the index holds nothing for the pre-E surface) and its product registers by plain `intern`, so one defined twice,
-under a class's name, or beside a DSL mapping of its name, is last-wins too. The module parse (`Compiler.parseSources`)
-drops a same-kind duplicate itself and reports it, so the corpora never see the same-kind case; a cross-kind collision
-(a runtime under a service's name, a clean-sheet mapping under a DSL mapping's) reaches the index and is not refused.
-legend-engine refuses every duplicated element. The same namespace holds the PACKAGES: an element whose path is also
-a package (`trades::domain` beside `trades::domain::Trade`) is refused by legend-engine 4.145.0 with "An element named
-'domain' already exists in the package 'trades'" (the DataCube line's audit, 2026-10-11, against the engine); lite's
-index registers no package, so nothing collides (not proven by a run). And the parsed model's side maps (`ParsedModel`'s
-offsets, imports, sources, spans) are keyed by path alone (`ParsedModel.keyOf`), so a cross-kind pair of one name shares
-one entry: the refusal's position is whichever element was recorded under the key (the engine points at the second),
-and parser-equivalence's section planner (`Sectionize.plan`) declines such a snippet as not sectionizable (2026-10-11,
-found by the conformance ratchet on the refusal's own test).
+silently. The module parse (`Compiler.parseSources`) drops a same-kind duplicate itself and reports it, so the corpora
+never see the same-kind case; a cross-kind collision (a runtime under a service's name) reaches the index and is not
+refused. legend-engine refuses every duplicated element. The same namespace holds the PACKAGES: an element whose path is
+also a package (`trades::domain` beside `trades::domain::Trade`) is refused by legend-engine 4.145.0 with "An element
+named 'domain' already exists in the package 'trades'" (the DataCube line's audit, 2026-10-11, against the engine);
+lite's index registers no package, so nothing collides (not proven by a run). And the parsed model's side maps
+(`ParsedModel`'s offsets, imports, sources, spans) are keyed by path alone (`ParsedModel.keyOf`), so a cross-kind pair
+of one name shares one entry: the refusal's position is whichever element was recorded under the key (the engine points
+at the second), and parser-equivalence's section planner (`Sectionize.plan`) declines such a snippet as not
+sectionizable (2026-10-11, found by the conformance ratchet on the refusal's own test).
 
 **Data spaces and data products too** (added 2026-12-21, PR #413's second review; the data product on the user's word
 the same day, "put 4 on follow up list as part of this work"). Data spaces, data products and deployments also slot by
@@ -629,13 +626,21 @@ plain `intern` (`ModelBuilder`'s ingestion). A data space defined twice is not r
 mapping. A data product under a class's name (`Class a::Thing` beside `DataProduct a::Thing`) compiles with no word
 (a probe, 2026-12-20; not run on the engine, which refuses every duplicated element).
 
-**The fix.** Each of those kinds registers through `internElement` (a clean-sheet mapping's name takes its slot at
-parse, the surface itself staying out of the index), and every element's package prefixes take theirs as packages,
-so a path that is also a package is refused as the engine refuses it; the side maps key by kind and path, as the module
-parse's dedupe does, so a refusal points at the second element. A runtime's inline connections are named `rt$store$id` (the
-reserved `$` keeps them from a user's names); two inline connections of one runtime with the same store and id would
-then collide with each other, which the fix decides (the engine's answer). The six corpus passes and the render census
-judge whether any corpus model relied on the last win.
+**Mappings: fixed by PR #416** (2026-12-21, the user's word: "2 yes fix"). A clean-sheet (function-form) mapping's name
+takes its slot at parse, the surface itself staying out of the index, and over a library (`Compiler.compileModel(model,
+library)`) each of the library's mappings, which the layer holds expanded, takes its name's slot as the layer joins
+(`ModelBuilder.addLibrary`). So a mapping defined twice in either form, under a class's name (or another kind's the
+index registers by kind and path), or under the name of one of the library's mappings is "Duplicated element" before it
+expands, as in the one text (`IncludeRulesTest`, `IncludeDataSpaceTest`). Before it, such a mapping compiled or was
+refused for another reason, and a query through its name could fail as an internal error or answer from the other
+mapping: PR #413's third review and PR #416's two reviews hold the runs.
+
+**The fix.** Each of those kinds registers through `internElement`, and every element's package prefixes take theirs as
+packages, so a path that is also a package is refused as the engine refuses it; the side maps key by kind and path, as
+the module parse's dedupe does, so a refusal points at the second element. A runtime's inline connections are named
+`rt$store$id` (the reserved `$` keeps them from a user's names); two inline connections of one runtime with the same
+store and id would then collide with each other, which the fix decides (the engine's answer). The six corpus passes and
+the render census judge whether any corpus model relied on the last win.
 
 **Acceptance.** A test per kind in `IncludeRulesTest`'s shape (the second definition refused by name, the module parse
 reporting the drop), one for a path that is also a package; the corpus passes identical.
