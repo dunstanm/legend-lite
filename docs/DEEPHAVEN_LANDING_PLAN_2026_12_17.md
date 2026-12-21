@@ -414,7 +414,7 @@ our demo to only do the right things we want users to do". Their "Okay" to the p
   The joins need the keys on the classes: 15 key properties on 10 of the stress model's classes (an order's
   `instrumentId`, a book's `deskId`, ...), each mapped to a column its table already has.
 - Both deployments deploy the eight products instead of the list of ingests (same 21 tables, same sources), and the
-  world's status by name.
+  world's status by name (since the cleanup below, as a product of its own).
 - The corpus's generators follow the classes: with the key properties mapped, 9 generated services choose another
   property (4 over market quotes and 3 graph-fetch trees in `94-fanout-services.pure`, 2 market quote services in
   `99-unreached-services.pure`, which gain the `instrumentId` column) and the dense mapping maps a quote's
@@ -422,6 +422,17 @@ our demo to only do the right things we want users to do". Their "Okay" to the p
 - The board and the cube read the desk's data space, as the desk's screens do.
 - The user's refinement, answered: the links stay with the desk, not in the areas' data spaces (a space holds no
   joins of its own; areas would depend on each other; an included mapping could arrive twice).
+
+**2026-12-21, then: the cleanup** (the user: "3 yes fix all", once the demo had landed with #417):
+- The world's status is a small data product: its class `market::WorldItem`, mapped onto its ingest's table with each
+  item's open version (`market::mapping::World`, as the corpus's `_Latest` filters), published as
+  `market::product::World` with a thin data space, `market::space::World`, which the desk's mapping includes. Both
+  deployments deploy the product in place of the ingest by name (the same table, source and keep), and the market's
+  and the feed's pages read the class.
+- DataCube's markets pages over classes read through the markets project's data space (`markets::Markets`, over its
+  product `markets::product::Markets`), not a mapping and a runtime.
+- The two comments #417's review found wrong are fixed: the desk mapping's account of its links, and the desk model's
+  list of what it holds.
 
 **Still open:**
 - Phase 6, on hold: the design #396 and the `#P` core #397. It takes up querying data products
