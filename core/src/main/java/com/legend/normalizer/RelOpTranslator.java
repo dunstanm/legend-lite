@@ -664,8 +664,8 @@ final class RelOpTranslator {
     }
 
     /** A hoisted join chain: the pipeline carries it as a join(~alias, ...)
-     * step whose sub-row is $row.&lt;alias&gt;; the terminal (if any) reads
-     * from that sub-row's table scope. */
+     * step whose sub-row is $row.&lt;alias&gt;; the terminal reads from that
+     * sub-row's table scope (a navigation with no terminal is a gap). */
     private static ValueSpecification joinNavigation(
             RelationalOperation.JoinNavigation jn,
             Map<String, ValueSpecification> tableScope,
@@ -680,12 +680,19 @@ final class RelOpTranslator {
                   + "JoinNav inside association predicates or join "
                   + "conditions is not supported.");
         }
+        if (jn.terminal() == null) {
+            // a navigation that reads no column at its end, written as a value (a view's column `x: @J`, a function's
+            // argument, a filter's or a group-by key's, in a view or a mapping): its value would be the joined row
+            // itself, which nothing reads, for a query reads a joined row's columns (Pipelines.rewriteRowReads; until
+            // 2026-12-21 the row was returned here and the first query failed inside lite: the third audit of PR
+            // #386, S2). A shape lite cannot write yet, so a gap, as every such shape is (legend-engine compiles such
+            // a view's column: view-rules.tsv, g29), refused when a query needs the view or the mapping
+            throw gap("a join navigation that reads no column at its end (" + chainText(jn.chain())
+                    + ") is not supported by this platform yet as a value");
+        }
         String alias = java.util.Objects.requireNonNull(pipeline.slotFor(jn.chain()),
                 "no pipeline slot for join chain");
         ValueSpecification subRow = new AppliedProperty(rowBindOrNull, alias);
-        if (jn.terminal() == null) {
-            return subRow;
-        }
         String terminalTable = pipeline.targetTable(alias);
         Map<String, ValueSpecification> innerScope = new LinkedHashMap<>(tableScope);
         if (terminalTable != null) {
@@ -711,6 +718,15 @@ final class RelOpTranslator {
                                 && pipeline.targetHasColumn(alias, c.column()));
         return translate(terminal, innerScope, targetVarOrNull, rowBindOrNull,
                 pipeline);
+    }
+
+    /** A join chain as written: {@code @J1 > @J2}. */
+    private static String chainText(List<JoinChainElement> chain) {
+        StringBuilder out = new StringBuilder();
+        for (JoinChainElement hop : chain) {
+            out.append(out.isEmpty() ? "@" : " > @").append(hop.joinName());
+        }
+        return out.toString();
     }
 
     /** Every column reference inside a join chain's terminal re-aliased to

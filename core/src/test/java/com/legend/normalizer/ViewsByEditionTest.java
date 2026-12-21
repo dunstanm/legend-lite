@@ -733,6 +733,64 @@ class ViewsByEditionTest {
         assertTrue(byName.getMessage().contains("{target}.NAME outside a join condition"), byName.getMessage());
     }
 
+    // ---- a join navigation that reads no column
+
+    private static final String NO_COLUMN = "a join navigation that reads no column at its end (@T_T2) is not "
+            + "supported by this platform yet";
+
+    @Test
+    @DisplayName("a view's column that navigates a join and reads no column compiles on legend-engine's edition, its "
+            + "root the table the join starts from, and a query on it is refused as a gap naming the view, by its name "
+            + "and through a mapping (until 2026-12-21 the query failed inside lite; the third audit of PR #386, S2)")
+    void aJoinThatReadsNoColumnIsAGap() {
+        for (String body : List.of("      x: @T_T2", ID + ",\n      x: @T_T2")) {
+            String model = unread(body);
+            assertDoesNotThrow(() -> Compiler.compileModel(model), body);
+            assertEquals(List.of(), check(model, Edition.ENGINE), body);
+            NotImplementedException byName = assertThrows(NotImplementedException.class,
+                    () -> sql(model, "|#>{model::DB.U}#->select(~[x])->from(model::RT)"), body);
+            assertTrue(byName.getMessage().startsWith("the view 'U' of model::DB is not supported: "),
+                    byName.getMessage());
+            assertTrue(byName.getMessage().contains(NO_COLUMN), byName.getMessage());
+        }
+        String read = view("      x: @T_T2");
+        assertEquals(List.of(), check(read, Edition.ENGINE));
+        NotImplementedException byName = assertThrows(NotImplementedException.class, () -> sql(read, THE_VIEW));
+        assertTrue(byName.getMessage().startsWith("the view 'V' of model::DB is not supported: "), byName.getMessage());
+        assertTrue(byName.getMessage().contains(NO_COLUMN), byName.getMessage());
+        MappingResolutionException byClass = assertThrows(MappingResolutionException.class, () -> sql(read, THE_CLASS));
+        assertTrue(byClass.getMessage().contains(NO_COLUMN), byClass.getMessage());
+    }
+
+    @Test
+    @DisplayName("the same navigation written as a value anywhere else is the same gap, where the first query failed "
+            + "inside lite: a function's argument in a view's column, a view's filter, a view's group-by key, and a "
+            + "mapping's property, whose expression the same translator writes")
+    void aJoinThatReadsNoColumnIsAGapWhereverItIsAValue() {
+        String filter = "   Filter F2(T2.LABEL = 'a')\n";
+        String mapping = "~mainTable [model::DB]V\n    id: [model::DB]V.id,\n    name: [model::DB]V.x\n";
+        assertTrue(MODEL.contains(filter) && MODEL.contains(mapping), "the model has no " + filter + " or " + mapping);
+        record Written(String name, String model, String query, Class<? extends RuntimeException> refusal) {
+        }
+        String byU = "|#>{model::DB.U}#->select(~[x])->from(model::RT)";
+        for (Written written : List.of(
+                new Written("a function's argument", unread(ID + ",\n      x: isNotNull(@T_T2)"), byU,
+                        NotImplementedException.class),
+                new Written("a filter", unread("      ~filter FJ\n" + ID + ",\n      x: T.NAME")
+                        .replace(filter, filter + "   Filter FJ(isNotNull(@T_T2))\n"), byU,
+                        NotImplementedException.class),
+                new Written("a group-by key", unread("      ~groupBy (@T_T2)\n" + ID + ",\n      x: T.NAME"),
+                        "|#>{model::DB.U}#->select(~[id])->from(model::RT)", NotImplementedException.class),
+                new Written("a mapping's property", MODEL.replace(mapping, "~mainTable [model::DB]T\n"
+                        + "    id: [model::DB]T.ID,\n    name: concat([model::DB]@T_T2, 'a')\n"), THE_CLASS,
+                        MappingResolutionException.class))) {
+            compilesOnEveryEdition(written.model(), written.name());
+            RuntimeException refused = assertThrows(written.refusal(),
+                    () -> sql(written.model(), written.query()), written.name());
+            assertTrue(refused.getMessage().contains(NO_COLUMN), written.name() + ": " + refused.getMessage());
+        }
+    }
+
     // ---- a column's expression: typed at compile on lite's edition alone
 
     @Test
