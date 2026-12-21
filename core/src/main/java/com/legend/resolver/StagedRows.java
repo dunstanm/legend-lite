@@ -254,8 +254,8 @@ public final class StagedRows {
                             inner.addAll(t.tables());
                             innerAny |= t.any();
                         }
-                    } catch (com.legend.error.TypeInferenceException e) {
-                        innerAny = true;   // an un-typeable callee cannot run; taken to touch any table
+                    } catch (com.legend.error.TypeInferenceException | com.legend.error.NotImplementedException e) {
+                        innerAny = true;   // an un-typeable callee (the model's error or lite's gap) cannot run; taken to touch any table
                     }
                     callee = new Touched(inner, innerAny);
                     memo.put(uc.callee().id(), callee);

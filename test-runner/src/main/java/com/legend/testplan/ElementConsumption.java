@@ -248,8 +248,9 @@ final class ElementConsumption {
                             Set.of(pname), parameters);
                     known[p] = inner.consumedName(pname);
                 }
-            } catch (com.legend.error.TypeInferenceException e) {
-                // an un-typeable callee: refused by name (census F9c, 2026-12-06: until then "not consumed"). Its
+            } catch (com.legend.error.TypeInferenceException | com.legend.error.NotImplementedException e) {
+                // an un-typeable callee (the model's error or lite's gap): refused by name (census F9c, 2026-12-06:
+                // until then "not consumed"). Its
                 // in-progress row is dropped, so no later read takes the default either
                 parameters.remove(id);
                 throw new com.legend.error.NotImplementedException("the test planner's scan (whether a callee consumes its parameters) reached "
