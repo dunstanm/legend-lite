@@ -779,7 +779,7 @@
   },
   {
    "key": "shard-21",
-   "title": "shard-21: datacube 40, checks 39, ui 6, corpora 3",
+   "title": "shard-21: datacube 40, checks 39, ui 5, corpora 3",
    "stage": "early",
    "noc": false,
    "est_s": 197,
@@ -787,7 +787,7 @@
    "lanes": {
     "datacube": 40,
     "checks": 39,
-    "ui": 6,
+    "ui": 5,
     "corpora": 3
    },
    "targets": [
@@ -847,7 +847,6 @@
     "//datacube:update_generated_6_test",
     "//datacube:wasm_flag_test",
     "//datacube:window_dom_test",
-    "//engine-client:arrow_ipc_test",
     "//engine-client:deephaven_ipc_test",
     "//engine-client:deephaven_rows_test",
     "//engine-client:lite_api_server_test",
@@ -882,16 +881,16 @@
   },
   {
    "key": "shard-22",
-   "title": "shard-22: checks 44, datacube 37, corpora 4, ui 2",
+   "title": "shard-22: checks 44, datacube 36, corpora 4, ui 1",
    "stage": "early",
    "noc": false,
    "est_s": 197,
    "waits_for": [],
    "lanes": {
     "checks": 44,
-    "datacube": 37,
+    "datacube": 36,
     "corpora": 4,
-    "ui": 2
+    "ui": 1
    },
    "targets": [
     "//core:update_generated_0_test",
@@ -914,7 +913,6 @@
     "//datacube:create_class_test",
     "//datacube:cube_document_test",
     "//datacube:cube_transactions_test",
-    "//datacube:duckdb_test",
     "//datacube:editor_test",
     "//datacube:engine_remote_test",
     "//datacube:export_model_test",
@@ -944,7 +942,6 @@
     "//datacube:update_generated_4_test",
     "//datacube:upstream_plans_test",
     "//datacube:warehouse_session_test",
-    "//engine-client:node_duckdb_test",
     "//engine-client:planned_sql_test",
     "//fixtures/saved-queries:update_generated_1_test",
     "//parser-equivalence:diagnostics",
@@ -1223,7 +1220,7 @@
   },
   {
    "key": "shard-30",
-   "title": "shard-30: datacube 7, ui 3, browser 2",
+   "title": "shard-30: datacube 8, ui 5, browser 2",
    "stage": "late",
    "noc": false,
    "est_s": 416,
@@ -1231,18 +1228,21 @@
     "product"
    ],
    "lanes": {
-    "datacube": 7,
-    "ui": 3,
+    "datacube": 8,
+    "ui": 5,
     "browser": 2
    },
    "targets": [
     "//datacube:app_dom_test",
     "//datacube:cube_page_shell_test",
+    "//datacube:duckdb_test",
     "//datacube:json_read_test",
     "//datacube:one_api_gestures_test",
     "//datacube:timeseries_queries_test",
     "//datacube:verify_class_test",
     "//datacube:verify_join_test",
+    "//engine-client:arrow_ipc_test",
+    "//engine-client:node_duckdb_test",
     "//query-store:wasm_test",
     "//studio:query_builder_test",
     "//studio:run_test",

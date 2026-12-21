@@ -6,7 +6,7 @@
 // looking at the answer.
 
 import assert from 'node:assert/strict';
-import { startNodeDuckDb } from '../../../engine-client/src/node-require.ts';
+import { startNodeDuckDb } from '../../../engine-client/test/node-database.ts';
 import { before, describe, it } from 'node:test';
 import { JSDOM } from 'jsdom';
 
@@ -151,7 +151,8 @@ const COLUMNS: QuerySnapshot['columns'] = [
 ];
 
 before(async () => {
-  const db = await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'));
+  planner = new LitePlanner({ model: MODEL, runtime: 'typed::RT', assetBaseUrl: MODULE_DIR, cache: false });
+  const db = await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'), planner);
   conn = db.connect() as ArrowishConnection;
   const local = new DuckDbEngine(conn);
   await asTest(local).run(unplanned(`CREATE TABLE T (region VARCHAR(32), qty INTEGER, big BIGINT, amount DECIMAL(10,2),
@@ -165,7 +166,6 @@ before(async () => {
   await asTest(local).run(unplanned('CREATE TABLE P (region VARCHAR(32), qty INTEGER, pnl DECIMAL(10,2), big BIGINT)'), 0);
   await asTest(local).run(unplanned(`INSERT INTO P VALUES ('EMEA', 1, -12.50, -9007199254740993), ('EMEA', 2, 0.00, 1),
     ('AMER', 3, 1234.56, 2)`), 0);
-  planner = new LitePlanner({ model: MODEL, runtime: 'typed::RT', assetBaseUrl: MODULE_DIR, cache: false });
 });
 
 describe('step 1: types from the compiler', () => {

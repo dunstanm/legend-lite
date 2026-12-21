@@ -473,6 +473,13 @@ final class DuckDbStatements implements Statements {
             if (how == Send.DESCRIBE) {
                 List<Reported> out = new ArrayList<>();
                 for (DuckResult.Column column : st.columns()) {
+                    if (column.type().id() == com.legend.duckdb.Duck.INVALID) {
+                        // DuckDB 2 types a PIVOT's columns only when it runs it (2.0.1, measured 2026-12-20: prepared,
+                        // a PIVOT answers one column of no type; 1.5 ran its keys while preparing it)
+                        throw new com.legend.error.NotImplementedException("DuckDB names this statement's columns"
+                                + " only when it runs it (a PIVOT's, since DuckDB 2): read them by running it"
+                                + " (Statements.columns), not by describing it");
+                    }
                     out.add(DuckDbDecode.reported(column));
                 }
                 return (T) out;

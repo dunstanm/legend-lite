@@ -211,15 +211,12 @@ ATTACHES = {
 # 2026-11-14 (the C4 final fix round's B1): PermissionException, refused before its statement runs, and IOException, a
 # file not there, which a read tells apart (_reads._REFUSED_BEFORE_RUNNING, _reads._ABORTS_UNLESS_ABORTED) -- errors, as
 # the rule admits.
+# 2026-12-20 (DuckDB 2.0.1, PR #405; docs/designs/2026-12-20-duckdb-2.md): every failing statement aborts DuckDB 2's
+# transaction, so a read tells no failure apart (it ends at its first): the six names above are named nowhere since, and
+# leave the list.
 DUCKDB_NAMES = {
     "Error",
     "TransactionException",
-    "ParserException",
-    "CatalogException",
-    "BinderException",
-    "InvalidInputException",
-    "PermissionException",
-    "IOException",
     "DuckDBPyConnection",
     "__version__",
 }

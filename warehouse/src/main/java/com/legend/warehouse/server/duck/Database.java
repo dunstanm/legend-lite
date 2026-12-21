@@ -11,6 +11,7 @@ import java.lang.foreign.MemorySegment;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -37,23 +38,15 @@ public final class Database implements AutoCloseable {
         }
     }
 
-    /** Opens the database at {@code file} (created if absent), or an in-memory one for null. */
+    /**
+     * Opens the database at {@code file} (created if absent), or an in-memory one for null, as the binding opens every
+     * database ({@code Duck.openDatabase}, with the binding's own settings: DuckDB 1's file format and DuckDB 2.0.1's
+     * {@code projection_pullup} optimizer off, {@code DuckDatabase.FIXED_SETTINGS}). An owner's SQL may still SET
+     * either, as it may any setting: the warehouse locks no configuration.
+     */
     public static Database open(@Nullable Path file) throws DuckException {
         Duck d = Duck.api();
-        try (Arena a = Arena.ofConfined()) {
-            MemorySegment out = a.allocate(ADDRESS), error = a.allocate(ADDRESS);
-            MemorySegment path = file == null ? MemorySegment.NULL : a.allocateFrom(file.toString());
-            int state = (int) d.openExt.invokeExact(path, out, MemorySegment.NULL, error);
-            if (state != 0) {
-                MemorySegment e = error.get(ADDRESS, 0);
-                throw new DuckException(-1, e.equals(MemorySegment.NULL) ? "could not open " + file : d.owned(e));
-            }
-            return new Database(d, out.get(ADDRESS, 0));
-        } catch (DuckException e) {
-            throw e;
-        } catch (Throwable t) {
-            throw Duck.fail(t);
-        }
+        return new Database(d, d.openDatabase(file == null ? null : file.toString(), Map.of()));
     }
 
     /**

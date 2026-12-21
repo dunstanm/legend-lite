@@ -6,6 +6,7 @@ series and marks read by the screen's one rule (headless timeseriesQuery), every
 
 import json
 import os
+import re
 import tempfile
 import unittest
 import warnings
@@ -16,6 +17,7 @@ import pandas as pd
 
 import legend_lite as ll
 from legend_lite import _headless, datacube
+from legend_lite._planned import DUCKDB_COPY_ADVICE
 
 
 class MarketsOverClasses(unittest.TestCase):
@@ -109,6 +111,9 @@ class MarketsOverClasses(unittest.TestCase):
         tile = self.tile("Apple")
         with warnings.catch_warnings(record=True) as said:
             warnings.simplefilter("always")
+            # all but DuckDB 2's advice on its own Arrow output, which legend-lite keeps from the person using it
+            # (_planned.DUCKDB_COPY_ADVICE: a filter of its own module, which "always" here puts behind it)
+            warnings.filterwarnings("ignore", message=re.escape(DUCKDB_COPY_ADVICE))
             marks = tile.marks()
         self.assertEqual([str(w.message) for w in said], [], "no cut: fewer than the most a set draws")
         trades = self.page.grids[1].to_pandas()

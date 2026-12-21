@@ -302,9 +302,10 @@ def _stream(root: dict[str, Any], step: dict[str, Any], connection: Any, planes:
                 f"'{step['plane']}' did not count its answer, so a stream cut short could not be told: "
                 f"nothing of it is kept in {into}"
             )
-        row = send(connection, from_plan(step["count"])).fetchone()
-        assert row is not None  # a count answers one row
-        counted = int(row[0])
+        # read whole, as every answer is (_planned.Result: DuckDB 2 holds the connection until it is)
+        rows = send(connection, from_plan(step["count"])).fetchall()
+        assert len(rows) == 1  # a count answers one row
+        counted = int(rows[0][0])
         if counted != expected:
             raise LoadRefused(
                 f"the stream from '{step['plane']}' landed {counted} rows in {into}, where its plane counted "

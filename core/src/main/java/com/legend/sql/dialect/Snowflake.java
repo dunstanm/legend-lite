@@ -2630,7 +2630,7 @@ public class Snowflake extends AnsiSqlRenderer {
     }
 
     /** Pure round is half-EVEN: ROUND(x, s, 'HALF_TO_EVEN') over a NUMBER (measured), refused over a FLOAT. A FLOAT's
-     *  scaled value v rounds as DuckDB's round_even does -- to the even neighbour when exactly halfway, else to the
+     *  scaled value v rounds as H2's and Postgres's do -- to the even neighbour when exactly halfway, else to the
      *  nearest -- in binary: Snowflake's ROUND(FLOAT) rounds the decimal text (2.675 at scale 2 is 2.68, where the
      *  double 267.49999999999997 is nearest 267, measured), so the nearest is {@code SIGN(v) * FLOOR(ABS(v) + 0.5)}. */
     @Override

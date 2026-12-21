@@ -7,15 +7,16 @@ import { before, describe, it } from 'node:test';
 
 import { arrowIpcEnd, arrowIpcStream } from '../src/arrow-ipc.ts';
 import { DuckDbEngine, type ArrowishConnection } from '../src/duckdb.ts';
-import { startNodeDuckDb } from '../src/node-require.ts';
+import { startNodeDuckDb } from './node-database.ts';
 import { inRun } from '../src/run-frame.ts';
 import { runfilesFromEnv } from '../../tools/js/runfiles.mts';
+import { loadPlanner } from './planner.ts';
 import { asTest, unplanned } from './unplanned.ts';
 
 let engine: DuckDbEngine;
 
 before(async () => {
-  const db = await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'));
+  const db = await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'), await loadPlanner());
   engine = new DuckDbEngine(db.connect() as ArrowishConnection);
 });
 
