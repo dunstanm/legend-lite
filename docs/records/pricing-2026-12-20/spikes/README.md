@@ -5,6 +5,9 @@ can be built for real". Each spike writes a pricing method in lite's Pure, plans
 writes, then checks every number against QuantLib 1.44.1 or an independent re-implementation. This is spike code: it
 reports and asserts nothing, and none of it is for `main`. It is a running record; results are added as each spike ends.
 
+**The full account, for a reader who is not a pricing expert, is [`WRITEUP.md`](WRITEUP.md):** what each spike priced
+and how the method works, every attempt in order with why it changed, the results, and what lite needs.
+
 ## What the spikes found so far
 
 | Spike | What lite priced | Exact? | Speed (DuckDB 2.0.1, 4 cores) |
@@ -473,8 +476,10 @@ For four cores or more, four DuckDBs on a quarter of the quote sets each beat on
 - **Gaps in lite's dialects:** H2 has no placement for an unnest and no column list on a recursive CTE; Postgres gets
   no cast aligning a recursion's column types; on DuckDB an Integer window sum is a HUGEINT, which `range` refuses (the
   spike passes the bounds through a Float); Snowflake's flatten of one list is quadratic (above). **Database limits:**
-  SQLite allows no window in a recursive step; Postgres allows no aggregate in one; SQLite's ranges (through JSON lists)
-  are slow.
+  SQLite allows no subquery over the recursion's rows in a recursive step, which is how lite writes a filter on a
+  window there (SQLite has no QUALIFY), so it refused the corrected tree ("circular reference"; it had run the first
+  form, a window with no filter on it); Postgres allows no aggregate in a recursive step; SQLite's ranges (through JSON
+  lists) are slow.
 - **A Float literal written as a DECIMAL answered wrong in silence** (spike 5). Lite writes a Float literal as the
   DECIMAL of its digits on Snowflake, ClickHouse and BigQuery (register S20: the DOUBLE literal waits on those lanes'
   measurement). Snowflake takes a recursion's column types from its seed, so a seed of `0.0` made the column

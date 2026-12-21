@@ -105,7 +105,10 @@ is named only to say how the spike got past it. Evidence is in this folder's REA
 
 ## Database limits, not lite bugs
 
-- SQLite allows no window in a recursive step; Postgres allows no aggregate in one.
+- SQLite allows no subquery over the recursion's rows in a recursive step. Lite writes a filter on a window that way
+  on SQLite (it has no QUALIFY), so SQLite refused the corrected tree ("circular reference"). It ran a window in a
+  recursive step when nothing filtered on it (the tree's first form).
+- Postgres allows no aggregate in a recursive step.
 - SQLite's ranges, through JSON lists, are slow.
 - Deephaven's SQL (experimental, Flight SQL) has no recursion, unnest, windows or outer joins.
 - Deephaven's server refuses formulas outside its allow-list by default.
