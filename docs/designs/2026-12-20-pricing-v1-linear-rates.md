@@ -2,11 +2,15 @@
 
 **Signed off:** Not yet signed off.
 
-This page is a draft for dunstanm's review and the user's sign-off, to be written with dunstanm before either. It is
-version 1 of pricing in lite. It starts from dunstanm's #96, #107 and #108, and from the clean-sheet view and
-measurements in `docs/records/pricing-2026-12-20/`. It keeps #108's data model (`MODEL_ID`, `CSA`, `PR_SCENARIO`, curve
-choice as data, refusals by name) and changes how the numbers are computed. It adds three things #108 leaves to later
-slices or to Python: cashflows from trade terms, adjoint curve risk, and scenario sets priced in one query.
+This page is version 1 of pricing in lite, and phase 1 of the architecture page,
+`2026-12-21-pricing-and-risk-architecture.md`. It was first written on 2026-12-20 and revised on 2026-12-21 to fit that
+page. Both are drafts for dunstanm's review and the user's sign-off, and nothing is built before both. It starts from
+dunstanm's #96, #107 and #108, and from the clean-sheet view and measurements in `docs/records/pricing-2026-12-20/`.
+
+It keeps #108's ideas: curve models by `MODEL_ID`, the discount curve chosen by currency and `CSA`, a scenario that owns
+its valuation date and names its market, curve choice as data, and refusals by name. It moves #108's tables to the
+projects the architecture page gives them, and changes how the numbers are computed. It adds what #108 leaves to later
+slices or to Python: cashflows from trade terms, adjoint curve risk, and scenario sets valued in one query.
 
 ## The problem
 
@@ -14,7 +18,7 @@ Lite has no pricing. dunstanm's PRs want rates products, multi-curve discounting
 and risk in lite:
 - **#96** interprets op-code tables inside SQL. That is a second evaluator, against G1.
 - **#108** (slice 2a, a draft) is an ordinary Pure project, `projects/pricing`. It prices dated cashflow rows under
-  curve knots and gets risk from bumped scenarios. Its data model is right, but its SQL is not lean:
+  curve knots and gets risk from bumped scenarios. Its ideas are right, but its SQL is not lean:
   - It is 27.5 KB on DuckDB.
   - Its checks live inside the values it computes: a `fail` in each refused value's column, and `isFinite` on each
     interpolation's inputs.
@@ -36,11 +40,15 @@ matched the QuantLib-checked hand-written SQL to rounding. On DuckDB 1.5.6, lite
 
 ## The rulings it rests on
 
+- **The architecture page** (`2026-12-21-pricing-and-risk-architecture.md`): trades as payouts, conventions as data
+  from closed lists, a `market-data` project, risk-core's scenarios, and exact risk by the chain rule. The two pages are
+  signed off together.
 - **The world-map tenet:** a product is a program in Pure. There are no pricing natives, no interpreter and no Java.
 - **Tenet 1 of the six:** the database computes every price and every risk number.
 - **G1:** one road. QuantLib stays outside lite, as the reference checkouts do: its answers are test input, frozen in
   the repository, and nothing in lite or its tests runs it.
 - **Invariant 4:** no fallbacks. Bad input is refused by name, never priced as zero, dropped or defaulted.
+- **G10, determinism:** a fixing carries the time it was published, so a past valuation reruns to the same answer.
 - **#TS's lean SQL:** `2026-12-12-ts-lean-sql.md`, and a check once a line, in the line's own filter
   (`2026-12-13-ts-line-check-once.md`). SQL size pins only go down.
 - **The project contract** (`projects/CONTRACT.md`): the library is compiled there, and an integration test that loads
@@ -49,80 +57,164 @@ matched the QuantLib-checked hand-written SQL to rounding. On DuckDB 1.5.6, lite
 
 ## The approach
 
-### The data: #108's tables, plus terms, calendars, fixings and shocks
+### The products
 
-Kept from #108 as they stand:
-- `PR_SCENARIO`: a scenario owns its valuation date and names its market.
-- `PR_CURVE_KNOT`: zero rates at knot dates, keyed by `MODEL_ID`, `MARKET_ID`, `CURVE_ID` and `LAYER_ID`. `LAYER_ID` is
-  reserved, and only `BASE` is allowed.
-- `PR_DISCOUNT_BINDING`: `(MODEL_ID, CCY, CSA)` picks the discount curve.
-- `PR_INDEX_BINDING`: `(MODEL_ID, RATE_INDEX)` picks the projection curve.
-- `PR_CASHFLOW`: contract facts, with no valuation date and no curve.
-- The result's grain, `(model, scenario, trade, ccy, csa)`, and the named refusals.
+- Swaps of a fixed rate against a term rate, and of a fixed rate against an overnight rate.
+- Basis swaps: two floating payouts.
+- FRAs: one term-rate period, settled at its start.
+- Deposits: one fixed-rate period, with the principal out and back.
+- Booked cashflows (#108's `PR_CASHFLOW`), for a book whose cashflows another system made.
 
-Added:
-- **`PR_LEG`**, a leg's terms: start and end (or a tenor), frequency, roll day, stub, business-day convention and
-  calendar, payment lag, day count, notional, fixed rate or index and spread, direction, `CCY` and `CSA`. Version 1
-  builds `PR_CASHFLOW`'s rows from these. Booked rows are still accepted.
-- **`PR_CALENDAR_DAY`**: one row for each calendar and date, with its adjusted date under each convention. It is built
-  once, from `core-calendar`'s holidays (`CC_HOLIDAY`).
-- **`PR_FIXING`**: an index's published rate on each fixing date, for coupons fixed in the past.
-- **`PR_SHOCK`**: a scenario's shift to one knot's zero rate, applied to its market. A scenario with no shocks is
-  #108's scenario exactly. Scenarios that shock one market share that market's knot dates, so they share the work that
-  depends on dates (below). A bump set of 60 knots is then 60 rows, where under #108 each bump is a whole market.
+### The data, project by project
+
+**market-data** (new, prefix `MD_`; it reads core-calendar, and core-fx from phase 2):
+- **`MD_RATE_INDEX`**: each rate index's conventions. These are its currency; its tenor, or overnight; its period's day
+  count and business-day convention; and its fixing calendar and fixing offset (business days before its period
+  starts).
+- **`MD_FIXING`**: `(RATE_INDEX, FIXING_DATE, PUBLISHED_AT)` → the rate. A correction is a later publication.
+- **`MD_CURVE`**: `(MODEL_ID, CURVE_ID)` → the curve's currency, what its knots hold (zero rates or discount factors),
+  its interpolation (#108's three methods) and its rule after the last knot (a flat zero rate or a flat forward rate).
+- **`MD_CURVE_KNOT`**: #108's `PR_CURVE_KNOT`, keyed by `(MODEL_ID, MARKET_ID, CURVE_ID, LAYER_ID, PILLAR)` → the
+  knot's date and value.
+  - The pillar is the knot's stable name (`5Y`), in place of #108's `KNOT_IDX`.
+  - The method moves to the curve, so mixed methods cannot be written.
+  - `LAYER_ID` is reserved, and only `BASE` is allowed.
+- **`MD_DISCOUNT_BINDING`** and **`MD_INDEX_BINDING`**: #108's bindings as they stand. `(MODEL_ID, CCY, CSA)` picks the
+  discount curve, and `(MODEL_ID, RATE_INDEX)` the projection curve.
+
+**risk-core** (extended):
+- **Its scenario table** (today `RSK_STRESS_SCENARIO`) takes #108's `PR_SCENARIO` columns: the base market
+  (`MARKET_ID`), the valuation date and the valuation time (`VALUATION_TS`).
+- **A scenario-set table**: a set's scenarios, and the base scenario its P&L is measured from.
+- **`RSK_SCENARIO_SHOCK` gains the pillar it moves.** Version 1 applies a shock to a rates factor's pillar, on its zero
+  rate: an absolute shift in basis points (`ABSOLUTE`, `BP`) or a relative one in percent (`RELATIVE`, `PCT`). Any other
+  shock on a factor version 1 prices is refused (`INVALID_SHOCK`).
+- **A rates factor's `CURVE_NAME` is the curve's `CURVE_ID`.** Risk-core already treats a rates factor as a whole curve,
+  with its points and sensitivities by tenor (`TENOR_CODE`), so a pillar is its tenor code.
+
+**trade-capture** (extended): `TC_TRADE` gains the `CSA` the trade is discounted under. Where it lives is still open
+(below).
+
+**pricing** (#108's project, reshaped, prefix `PR_`; it reads core-calendar, market-data, risk-core and trade-capture):
+- **`PR_PAYOUT`**: `(TRADE_ID, PAYOUT_ID)` → the payout's kind (rate or amount) and its direction (+1 received, −1
+  paid).
+- **`PR_RATE_PAYOUT`**, keyed the same, a rate payout's terms:
+  - its currency and notional;
+  - its schedule: start and end dates (or a tenor), frequency, roll day, stub, calendar, business-day convention,
+    end-of-month rule and payment lag;
+  - its day count;
+  - its rate: a fixed rate, or a rate index and a spread; for an overnight index, the lookback, the observation shift
+    and the lockout;
+  - when it pays: at each period's end after the lag, or at the period's start, discounted at its own rate (an FRA's).
+- **`PR_AMOUNT_PAYOUT`**, keyed the same: a known amount, its currency, and its payment date with its calendar and
+  business-day convention.
+- **`PR_CASHFLOW`**: #108's booked cashflows, an input beside payouts. Its `CSA` column goes: a trade has one CSA, read
+  from the trade.
+- **`PR_CALENDAR_DAY`**: one row for each calendar and date. It holds the date's adjustment under each business-day
+  convention, and its business-day number, so a date n business days later is an equality join.
+  - It is built once, from core-calendar's weekends (`CC_CALENDAR`) and holidays (`CC_HOLIDAY`).
+  - A joint calendar is listed with the calendars it joins, and gets rows like any calendar: a business day in each.
+
+### Conventions
+
+- **Every convention is a column, from a closed list:** a Pure enumeration with an enumeration mapping. Nothing
+  defaults: a payout states every convention it uses, and a missing or unknown value is refused by name.
+- **Version 1's lists are the architecture page's phase 1 lists.** Three details are version 1's:
+  - **A term-rate coupon's forward spans the index's own period:** from its fixing's value date, for one index tenor,
+    by the index's conventions, as the contract fixes it. QuantLib's default approximates it over the coupon's own
+    period (its par coupon); the frozen cases set QuantLib to the index's period (its indexed coupon).
+  - **A stub's rate is the index's own.** A rate interpolated between two tenors is not on version 1's list.
+  - **An overnight spread is added after compounding** (ISDA's spread exclusive). A compounded spread is not on version
+    1's list.
+- **Two rules are #108's, the same for every trade:** a cashflow paid on or before the valuation date is excluded
+  (QuantLib's default too), and before a curve's first knot its zero rate is flat.
+
+### What is known
+
+- **A fixing is known when it was published at or before the valuation time.** Its latest publication by then is used,
+  so a correction counts from its own time, and a past valuation reruns to the same answer.
+- **A fixing dated before the valuation date must be known,** or its coupon is refused (`MISSING_FIXING`).
+- **The valuation date's own fixing is used if known, and forecast if not.** This is QuantLib's rule.
+- **An overnight index published the next business day** (SOFR, €STR, SONIA) therefore needs a valuation time after
+  that day's publication.
 
 ### Three steps, split by what depends on dates alone
 
-1. **Cashflows from terms** depend on dates only.
-   - A leg's periods come from a range over its periods, flattened (`lateral` and `flatten`), and rolled by months.
-   - Each date is adjusted by an equality join to `PR_CALENDAR_DAY`.
+1. **Resolve: payouts to primitive rows.** This depends on dates only.
+   - A payout's periods come from a range over its periods, flattened (`lateral` and `flatten`), and rolled by months.
+   - Each date is adjusted by an equality join to `PR_CALENDAR_DAY`. A date n business days later is an equality join
+     on its business-day number.
    - Accruals are date arithmetic, one formula per day count.
-   - A stub is the first or last period, cut short.
+   - A stub is the first or last period, cut short or made long.
+   - Each period becomes a primitive row: a fixed coupon, a term-rate coupon, an overnight compounded coupon or an
+     FRA's settlement. Each amount payout becomes a known amount. Booked cashflows enter here, as primitive rows.
+   - An overnight coupon with a lookback and no shift, or with a lockout, becomes one row a day, since its compounding
+     no longer telescopes.
 
-   The probe planned the periods, the adjustment and two day counts this way. Fixed coupons, term-rate coupons and
-   overnight compounded coupons are all rows of one shape.
+   The probe planned the periods, the adjustment and two day counts this way.
 2. **The static half** depends on dates only. It is computed once for each valuation date and market:
    - the distinct dates the book asks of each curve;
    - each date's segment and weight, from one window pass over the knots and one as-of join (#108's lookup uses a
      range join);
-   - each date's year fraction;
-   - for a scenario set, the book's cashflows summed by their date tuples.
+   - each date's year fraction from the valuation date;
+   - for a scenario set, the book's primitive rows summed by their date tuples.
 3. **The warm half** depends on rates:
-   - each scenario's knot rates (its market's, plus its shocks);
+   - each scenario's knot values (its market's, plus its shocks);
    - each asked date's discount factor, by an equality join to its segment's two knots;
-   - each cashflow's or tuple's value, summed to the result's grain.
+   - each primitive row's or tuple's value, summed to the result's grain.
 
-Values are written once, in #108's integrated-rate space, where I(t) = −ln P(t). N is the notional, signed by
-direction:
+### Values
+
+Values are written once, in #108's integrated-rate space, where I(t) = −ln P(t) and t is ACT/365F time from the
+valuation date. A knot holding a zero rate z enters as z·t, and one holding a discount factor P as −ln P. N is the
+notional and A an amount, each signed by direction; P<sub>d</sub> is the discount curve and P<sub>p</sub> the
+projection curve.
+- **A known amount** A is A·P<sub>d</sub>(pay).
 - **A fixed coupon** is N·K·τ·P<sub>d</sub>(pay).
 - **A term-rate coupon** is N·τ·(F + s)·P<sub>d</sub>(pay). Here
-  F = (P<sub>p</sub>(start)/P<sub>p</sub>(end) − 1)/τ<sub>obs</sub>, or the fixing itself once its date has passed.
+  F = (P<sub>p</sub>(s′)/P<sub>p</sub>(e′) − 1)/τ<sub>obs</sub> over the index's period (s′, e′), with
+  τ<sub>obs</sub> its year fraction by the index's day count; or the fixing, once known.
 - **An overnight compounded coupon** is N·(C − 1 + s·τ)·P<sub>d</sub>(pay):
-  - For a future period, C = P<sub>p</sub>(start)/P<sub>p</sub>(end).
-  - For a period under way, C = exp(Σ ln(1 + r<sub>i</sub>δ<sub>i</sub>)) over its published fixings, times
-    P<sub>p</sub>(v)/P<sub>p</sub>(end), where v is the first date not yet fixed.
+  - For a future period, C = P<sub>p</sub>(s′)/P<sub>p</sub>(e′) over its observation period: the accrual period, or
+    the shifted period under an observation shift.
+  - For a period under way, C = exp(Σ ln(1 + r<sub>i</sub>δ<sub>i</sub>)) over its known fixings, times
+    P<sub>p</sub>(v)/P<sub>p</sub>(e′), where v is the first date not yet fixed.
+  - With a lookback and no shift, or with a lockout, C = Π (1 + r<sub>i</sub>δ<sub>i</sub>) over every day, each
+    r<sub>i</sub> a known fixing or a daily forward.
+- **An FRA** pays N·τ·(F − K)/(1 + τ·F) at its start, so its value is that times P<sub>d</sub>(start). F is a
+  term-rate coupon's forward. This is QuantLib's `ForwardRateAgreement`.
 
 ### Risk: curve deltas by adjoint, checked by bumps
 
-A value's delta to a knot's zero rate is the chain ∂V/∂z<sub>k</sub> = Σ<sub>d</sub> ∂V/∂P(d) · ∂P(d)/∂z<sub>k</sub>:
-- **∂V/∂P(d)** is each coupon's closed-form sensitivity to each discount factor it reads. A fixed coupon reads one. A
-  term-rate coupon still to fix reads three, as does an overnight one. Each is written in Pure beside the coupon's
-  value.
+A value's delta to a knot is the chain
+∂V/∂z<sub>k</sub> = Σ<sub>d</sub> ∂V/∂P(d) · ∂P(d)/∂z<sub>k</sub>. It is taken against the knot's
+zero rate, per basis point, whatever the knot holds:
+- **∂V/∂P(d)** is each primitive's closed-form sensitivity to each discount factor it reads.
+  - A known amount and a fixed coupon read one.
+  - A term-rate coupon or an FRA still to fix reads three, as does an overnight coupon that telescopes.
+  - An overnight coupon compounded by days reads one a day.
+
+  Each is written in Pure beside the primitive's value.
 - **∂P(d)/∂z<sub>k</sub>** is a date's weight on its segment's two knots, times its discount factor. For log-linear
   discount factors it is −P(d)·w·t<sub>k</sub>. Each method's weight is written once, beside its interpolation.
-  Before the first knot and beyond the last, one knot carries it.
+  - Before the first knot, the first knot carries it.
+  - After the last knot, the last knot carries it under a flat zero rate, and the last two under a flat forward rate.
 - **The order is adjoint:** sum the book's (or a trade's) ∂V/∂P by (curve, date) first, join the weights once, then
   sum by knot.
 
-The output is a delta per (model, scenario, curve, knot) for the book, and the same with the trade's grain added for
-each trade, per basis point. Gamma and par-rate (quote) deltas are not in version 1.
+The output is a delta per (model, scenario, curve, pillar) for the book, and the same with the trade's grain added for
+each trade, per basis point. Gamma and quote (par) deltas are not in version 1.
 
 ### Scenario sets: the book by date tuples
 
-The book's value under a scenario is a sum, over its cashflows, of a coefficient times a function of discount factors
-at the cashflow's dates. Sum the coefficients by date tuple first (the coupon kind, its curves and its dates):
+The book's value under a scenario is a sum, over its primitive rows, of a coefficient times a function of discount
+factors at the row's dates. Sum the coefficients by date tuple first (the primitive's kind, its curves and its dates):
 - The prototype's 6.5 million cashflows of 100,000 swaps became 10,500 tuples.
 - 61 revaluations then took 168 ms on DuckDB 2.0.1 instead of 4.4 s, and 192 ms instead of 5.5 s on 1.5.5.
+
+The tuples depend on the book and the valuation date alone, so every scenario of a set shares them. The weights depend
+on a market's knot dates, so the scenarios on one market share those too. A scenario's P&L is its value less its set's
+base scenario's.
 
 Per-trade values under many scenarios are not factored. They are the deltas' job, or cashflows times scenarios when
 asked.
@@ -143,7 +235,7 @@ asked.
    - Lite writes a row-level `let` out at every read today.
    - A column's repeated reads are bounded by the fold budget: 100 nodes a pass (`Fold.Budget`).
 5. **Each relation once.** An input read more than once is a relation `let`, which lite writes as one CTE.
-   - Inputs are read through the store's table accessors (`#>{pricing::Store.PR_LEG}#`).
+   - Inputs are read through their stores' table accessors (`#>{pricing::Store.PR_RATE_PAYOUT}#`).
    - A mapped class read twice is not shared yet (point 10 of the #108 review). #108's appendix asks for that, and it
      is a separate item.
 6. **Inputs are checked once, where they are first read.** Each check is a filter that is true or raises the named
@@ -157,25 +249,37 @@ asked.
 
 Names are to settle with dunstanm. Each function takes relations and returns a relation, so a caller can narrow the
 book or the scenarios before asking:
-- `cashflows`: legs to cashflow rows;
-- `values`: each trade's value at the result's grain;
+- `cashflows`: payouts to primitive rows, booked cashflows among them;
+- `values`: each trade's value at #108's grain, `(model, scenario, trade, ccy, csa)`;
 - `deltas`: the book's curve deltas, or each trade's;
-- `scenarioValues`: the book's value under each scenario of a set.
+- `scenarioValues`: the book's value under each scenario of a set, with its base value and its P&L.
+
+Each result has a home in an existing table (risk-core's `RSK_SENSITIVITY` and `RSK_STRESS_RESULT`, product-pricing's
+`PPR_PRODUCT_PRICE`), filled by a join and a load, as the architecture page says.
 
 ### Refusals
 
 #108's refusals stay: `MISSING_SCENARIO`, `MISSING_CURVE_KNOTS`, `CURVE_KNOT_INVALID`, `MISSING_DISCOUNT_BINDING`,
 `MISSING_INDEX_BINDING`, `MISSING_FIXING`, `INVALID_CASHFLOW` and `DUPLICATE_KEY`.
 
-Two are added: `INVALID_LEG` (terms that make no schedule) and `MISSING_CALENDAR_DAY` (a date outside the calendar's
-table). Each names the row that asked.
+Five are added, and each names the row that asked:
+- **`INVALID_PAYOUT`:** a payout whose terms are missing or held twice; that leaves out a convention or names one not on
+  its list; whose dates make no schedule; or whose trade has no CSA.
+- **`INVALID_CURVE`:** a curve with no definition, or one that leaves out a value or names one not on its list.
+- **`MISSING_RATE_INDEX`:** a payout or a binding that names an index with no conventions.
+- **`MISSING_CALENDAR_DAY`:** a date outside the calendar's table.
+- **`INVALID_SHOCK`:** a shock version 1 cannot apply.
 
 ## What it will not do
 
-- **Calibration.** Curves arrive as knots, so there is no par-rate risk either. Both come in version 2, by the recursion
-  the probe ran.
-- **Options, trees and Monte Carlo.** Options need `erf` (#107); trees wait for DuckDB 2.
-- **Other products:** FX and cross-currency, FRAs and futures, convexity, and curve layers beyond `BASE`.
+- **Calibration, and quote (par) deltas.** Knots are given. Both come in phase 2, by the recursion the probe ran.
+- **Other products:**
+  - FX, cross-currency swaps, futures and their convexity, bonds and amortising notionals (phase 2);
+  - options (phase 3);
+  - early exercise (phase 5);
+  - simulation (phase 6).
+- **Interpolated stub rates, averaged overnight rates, compounded spreads, and curve layers beyond `BASE`.** Each is
+  refused by name.
 - **Gamma.**
 - **A Python library or a second evaluator.**
 - **A change to the compiler.** Shared row-level lets and the redundant casts are separate items, not prerequisites.
@@ -184,21 +288,29 @@ table). Each names the row that asked.
 
 ## The proof
 
-- **QuantLib's answers, frozen.** A book covers:
-  - each coupon kind, each day count and each business-day convention;
-  - a stub, and a seasoned coupon with fixings;
+- **QuantLib's answers, frozen.** QuantLib (a pinned version) prices a book, by a script kept beside the frozen answers.
+  The book covers:
+  - each primitive (known amounts, fixed, term-rate and overnight coupons, FRAs), and deposits;
+  - each day count, each business-day convention with and without the end-of-month rule, and a joint calendar;
+  - stubs: short and long, at the front and at the back;
+  - each overnight variant: a lookback with and without a shift, a lockout, and a payment lag;
+  - seasoned coupons with fixings, a corrected fixing, and the valuation date's fixing both published and not;
+  - each interpolation, both rules after the last knot, and knots holding zero rates and discount factors;
   - two CSAs and two curve models.
 
-  QuantLib (a pinned version) prices it, by a script kept beside the frozen answers. Lite's PVs must agree within 1e-10
-  of the notional. The prototype agreed within 6e-14 relative.
+  Lite's PVs must agree within 1e-10 of the notional. The prototype agreed within 6e-14 relative.
+
+  QuantLib's curves begin at the valuation date. Where a case's first knot is later, QuantLib gets a node there that
+  gives #108's flat zero rate before the first knot. For linear discount factors no node does, so those cases' first
+  knot is at the valuation date.
 - **Deltas against central bumps.** Every knot's delta must agree within 1e-8 of the largest delta. The prototype
   agreed to about 8e-10, which is the bump's own error.
 - **The factored book against the unfactored**, under a scenario set, to rounding.
 - **Per-trade deltas sum to the book's.**
-- **#108's closed forms:**
-  - a par swap reprices to zero;
+- **Closed forms:**
+  - a par swap reprices to zero, as do an FRA struck at its forward and a deposit at the curve's own rate;
   - a knot's discount factor is exp(−z·t);
-  - a coupon paid before the valuation date is excluded.
+  - a coupon paid on or before the valuation date is excluded.
 - **Each refusal** has a case of its own.
 - **Where it runs:**
   - on every PR, on the integration test's databases: DuckDB, H2 and SQLite, as #108's;
@@ -209,25 +321,24 @@ table). Each names the row that asked.
 
 ## Tier and landing
 
-Tier 2: the library is under `projects/`, and its test under `core/src/test`. Version 1 lands in three PRs. Each names
-this design and has its own independent audit:
-1. **The valuation over booked cashflows**, on #108's model with the speed rules. dunstanm's #108 work is kept with its
-   authorship.
-2. **Cashflows from terms:** legs, calendars, day counts, stubs, fixings and overnight compounding.
-3. **Risk and scenario sets:** adjoint deltas by book and by trade, shocks, and the book by date tuples.
+Tier 2: the library is under `projects/`, and its test under `core/src/test`. This page lands with the architecture
+page, in #404, on the user's word after dunstanm's review. The architecture page's data-model PR comes first. Version 1
+then lands in three PRs, each naming this design and with its own independent audit:
+1. **The valuation over booked cashflows and given knots,** on the new tables, with the speed rules. dunstanm's #108
+   work is kept with its authorship.
+2. **Payouts to primitive rows:** schedules, calendars, day counts, stubs, fixings, overnight compounding, FRAs and
+   deposits.
+3. **Risk and scenario sets:** adjoint deltas by book and by trade, risk-core's shocks, and the book by date tuples.
 
-This design lands on the user's word.
+## The six questions
 
-## Open questions for dunstanm
+This page first asked dunstanm six questions. The architecture page now proposes an answer to each, and version 1 is
+written to them; it changes with them if dunstanm's review does.
+1. **Products:** the list above, with FRAs and deposits.
+2. **Conventions:** the architecture page's phase 1 lists, as data, with the overnight variants from the start.
+3. **Interpolation:** #108's three methods; after the last knot, a flat zero rate or a flat forward rate, per curve.
+4. **The curve's input:** zero rates or discount factors, per curve; each knot a pillar and a date.
+5. **Fixings:** with the time they were published; the valuation time decides what is known.
+6. **Scenarios:** both forms, as risk-core's scenarios and shocks.
 
-1. **Products.** Fixed against term-rate and overnight swaps, and basis swaps. Should FRAs come too?
-2. **Conventions.**
-   - Which day counts, calendars and business-day conventions?
-   - Roll and stub rules, and the payment lag.
-   - For overnight coupons: lookback, lockout and observation shift. With a lookback and no shift, the telescoping
-     above no longer holds.
-3. **Interpolation.** #108's three methods. Beyond the last knot, should it be a flat zero rate (as #108 has it) or the
-   last segment's forward (QuantLib's log-linear default)?
-4. **The curve's input.** Zero rates at dates (as #108 has it), or discount factors; dates or tenors.
-5. **Fixings.** The table's form, and whether the valuation date's own fixing is known.
-6. **Scenarios.** Shocks over a market (this page), or each shock a market of its own (#108), or both?
+Still open, with the architecture page: the `market-data` project, where the trade's CSA lives, and the names.
