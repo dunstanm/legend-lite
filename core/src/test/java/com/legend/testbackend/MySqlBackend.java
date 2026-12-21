@@ -18,6 +18,11 @@ final class MySqlBackend extends ServerBackend {
     }
 
     @Override
+    public boolean runsCompoundErf() {
+        return false;
+    }
+
+    @Override
     public DatabaseType type() {
         return DatabaseType.MySQL;
     }

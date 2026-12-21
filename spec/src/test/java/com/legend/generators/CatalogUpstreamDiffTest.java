@@ -341,7 +341,9 @@ class CatalogUpstreamDiffTest {
     // 187 -> 188 (2026-12-17, lite's ema; register: ema-moving-average, its design, docs/designs/2026-12-11-ema.md,
     // signed by the user 2026-12-18): meta::legend::lite::ema, an exponential moving average over an ordered
     // window -- upstream has none, a window's average over a frame its only moving average
-    private static final int NOT_UPSTREAM_MAX = 188;
+    // 188 -> 189 (2026-12-21, the pricing stack's slice 1, PR #107 refreshed on main; the owner's ruling of 2026-11-15 on that PR, register: erf):
+    // meta::legend::lite::erf, the Gaussian error function, user-facing (Pure.LITE_SURFACE); upstream's math package has no erf
+    private static final int NOT_UPSTREAM_MAX = 189;
     private static final int MISSING_MAX = 191;
     private static final int UNREADABLE_MAX = 16;
 

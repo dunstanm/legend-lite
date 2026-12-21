@@ -258,7 +258,10 @@ class NativeCatalogGovernanceTest {
         // and legend-engine have no moving average but a window's average over a frame (the simple one), so no upstream
         // name to adopt; the user chose a name of its own over an overload of average (whose signature is upstream's,
         // verbatim), 2026-10-25.
-        assertTrue(Pure.LITE_SURFACE.size() <= 11,
+        // +1 2026-11-15 (the owner's register: erf ruling on PR #107, Pure.Lite.ERF): erf -- native erf on Postgres 16+ and
+        // ClickHouse, normal_cdf on Trino, Sun fdlibm / Cody IEEE-754 portable SQL expansion elsewhere; upstream math
+        // package stops at exp/log/sqrt/cbrt/trig
+        assertTrue(Pure.LITE_SURFACE.size() <= 12,
                 "LITE_SURFACE grew: " + Pure.LITE_SURFACE);
         // a fourth set, 11 names (2026-11-28, step 6B's slice 7; the user's words that day, in the slice's plan,
         // docs/records/edition-homework/step-6b/slice-7-PLAN-2026-11-28.md 10.1: "Yes to carrier", "You pick the
