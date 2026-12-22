@@ -993,7 +993,7 @@ class OisFutureSpec:
     """Contractual 3M IMM Overnight Index Future (e.g. CME 3M SOFR, ICE 3M ESTR/SONIA, TFX 3M TONAR).
 
     Settled undiscounted at daily margin using ``tick_dcf`` (default ``0.25`` = $25/bp per $1M).
-    Model-dependent convexity adjustments live separately in ``PR_CONVEXITY_ADJ`` via
+    Model-dependent convexity adjustments live separately in ``MM_CONVEXITY_ADJ`` via
     :func:`make_convexity_adjustment`.
     """
 

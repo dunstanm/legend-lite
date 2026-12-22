@@ -36,6 +36,7 @@ from pricing.market.data import (
     DiscountBinding,
     IndexBinding,
     MarketData,
+    QuoteRow,
     ScenarioRow,
     LAYER_INTERP_METHODS,
 )
@@ -67,6 +68,18 @@ DEFAULT_DEPOSIT_DAY_COUNT_BY_CCY: dict[str, str] = {
 }
 
 
+def _swap_class(q: Any, generic: str) -> str:
+    """A swap quote's class: ``<RATE>-SWAP`` from the rate index the quote states (``USD-SOFR`` reads ``SOFR-SWAP``,
+    ``USD-TERM-3M`` reads ``TERM-3M-SWAP``), since a currency has several rates; the currency prefix is dropped because
+    the asset slot holds it. A quote that states no index takes the builder's default index, which the quote does not
+    know, so its class is the generic one (``OIS-SWAP``, ``SWAP``): the name never guesses a rate."""
+    if q.rate_index is None:
+        return generic
+    prefix = f"{q.ccy}-"
+    rate = q.rate_index[len(prefix):] if q.rate_index.startswith(prefix) else q.rate_index
+    return f"{rate}-SWAP"
+
+
 def _quote_tenor(q: Any, valuation_date: date | None) -> str:
     """A quote's tenor, from its effective date to its maturity; from the valuation date when it states no effective date."""
     start = q.effective_date or valuation_date
@@ -92,9 +105,9 @@ class DepositQuote:
     rate_index: str | None = None
 
     def name_at(self, valuation_date: date | None = None) -> str:
-        """The quote's market-data name, ``MD_<CCY>_DEPO_QUOTE.<tenor>``: the tenor from its effective date to its maturity,
+        """The quote's market-data name, ``MD~IR~<CCY>~DEPO~<tenor>``: the tenor from its effective date to its maturity,
         or from the valuation date when it states no effective date."""
-        return market_name(f"{self.ccy}_DEPO", "QUOTE", _quote_tenor(self, valuation_date))
+        return market_name("IR", self.ccy, "DEPO", _quote_tenor(self, valuation_date))
 
     @property
     def name(self) -> str:
@@ -144,9 +157,9 @@ class SwapQuote:
     effective_date: date | None = None
 
     def name_at(self, valuation_date: date | None = None) -> str:
-        """The quote's market-data name, ``MD_<CCY>_IRS_QUOTE.<tenor>``: the tenor from its effective date to its maturity,
+        """The quote's market-data name, ``MD~IR~<CCY>~<RATE>-SWAP~<tenor>`` (``SWAP`` when it states no index): the tenor from its effective date to its maturity,
         or from the valuation date when it states no effective date."""
-        return market_name(f"{self.ccy}_IRS", "QUOTE", _quote_tenor(self, valuation_date))
+        return market_name("IR", self.ccy, _swap_class(self, "SWAP"), _quote_tenor(self, valuation_date))
 
     @property
     def name(self) -> str:
@@ -195,9 +208,9 @@ class OisQuote:
     payment_lag_days: int | None = None
 
     def name_at(self, valuation_date: date | None = None) -> str:
-        """The quote's market-data name, ``MD_<CCY>_OIS_QUOTE.<tenor>``: the tenor from its effective date to its maturity,
+        """The quote's market-data name, ``MD~IR~<CCY>~<RATE>-SWAP~<tenor>`` (``OIS-SWAP`` when it states no index): the tenor from its effective date to its maturity,
         or from the valuation date when it states no effective date."""
-        return market_name(f"{self.ccy}_OIS", "QUOTE", _quote_tenor(self, valuation_date))
+        return market_name("IR", self.ccy, _swap_class(self, "OIS-SWAP"), _quote_tenor(self, valuation_date))
 
     @property
     def name(self) -> str:
@@ -241,7 +254,7 @@ class CalibrationResult:
     elapsed_seconds: float
     # pricing queries the solve made, one per iteration; quote_jacobian below takes one more
     pricing_runs: int = 0
-    # d(parameter) / d(quote), by name: quote_jacobian[MP_...][MD_...]. It carries risk to the curve's knots back to
+    # d(parameter) / d(quote), by name: quote_jacobian[MM~...][MD~...]. It carries risk to the curve's knots back to
     # the quotes the curve was fitted to (pricing.risk.sensitivities.chain_to_inputs).
     quote_jacobian: Mapping[str, Mapping[str, float]] = dataclasses.field(default_factory=dict)
 
@@ -532,7 +545,7 @@ def calibrate_curve(
             # default -- its binding is the caller's to give (review N4, 2026-12-01)
             if get_index_convention(idx_name).kind != "OIS":
                 raise ValueError(
-                    f"quote uses term index {idx_name!r} with no PR_INDEX_BINDING for model {model_id!r}; "
+                    f"quote uses term index {idx_name!r} with no MM_INDEX_BINDING for model {model_id!r}; "
                     "pass index_bindings=(IndexBinding(...),) naming its projection curve"
                 )
             active_idx[(model_id, idx_name)] = IndexBinding(idx_name, curve_id, model_id)
@@ -649,9 +662,9 @@ class XccyBasisQuote:
     spread_on_non_csa_leg: bool = True
 
     def name_at(self, valuation_date: date | None = None) -> str:
-        """The quote's market-data name, ``MD_<NONCSA><CSA>_XCCY_QUOTE.<tenor>``: the tenor from its effective date to its maturity,
+        """The quote's market-data name, ``MD~IR~<NONCSA><CSA>~XCCY~<tenor>``: the tenor from its effective date to its maturity,
         or from the valuation date when it states no effective date."""
-        return market_name(f"{self.non_csa_ccy}{self.csa_ccy}_XCCY", "QUOTE", _quote_tenor(self, valuation_date))
+        return market_name("IR", f"{self.non_csa_ccy}{self.csa_ccy}", "XCCY", _quote_tenor(self, valuation_date))
 
     @property
     def name(self) -> str:
@@ -770,7 +783,7 @@ def calibrate_xccy_basis_curve(
     if existing is not None and existing.discount_curve_id != curve_id:
         # the same rule as calibrate_curve: a binding already in the market is kept, never overwritten in silence (N5)
         raise ValueError(
-            f"PR_DISCOUNT_BINDING ({model_id!r}, {non_csa_ccy!r}, {csa_ccy!r}) already names "
+            f"MM_DISCOUNT_BINDING ({model_id!r}, {non_csa_ccy!r}, {csa_ccy!r}) already names "
             f"{existing.discount_curve_id!r}; pass curve_id={existing.discount_curve_id!r} or drop that binding"
         )
     active_disc[(model_id, non_csa_ccy, csa_ccy)] = DiscountBinding(non_csa_ccy, curve_id, csa_ccy, model_id)
@@ -849,3 +862,65 @@ def calibrate_xccy_basis_curve(
         pricing_runs=fit.pricing_runs,
         quote_jacobian=quote_jacobian,
     )
+
+
+# -- the quote table: quotes snapped, shocked and read back by name (MD_QUOTE) ------------------------------------------
+_QUOTE_VALUE_FIELD = {DepositQuote: "rate", SwapQuote: "fixed_rate", OisQuote: "fixed_rate", XccyBasisQuote: "basis_spread"}
+
+
+def _value_field(q: Any) -> str:
+    field = _QUOTE_VALUE_FIELD.get(type(q))
+    if field is None:
+        raise TypeError(f"{type(q).__name__} is not a quote the quote table holds")
+    return field
+
+
+def quote_rows(quotes: Sequence[Any], market_id: str, valuation_date: date | None = None) -> tuple[QuoteRow, ...]:
+    """The quotes as rows of ``MD_QUOTE`` for one market: each quote's market-data name and its quoted value.
+
+    The quotes keep the instrument (dates, frequencies, index); the table keeps the number. Two quotes that read as
+    one name are refused: a name holds one quote.
+    """
+    rows = tuple(QuoteRow(market_id, q.name_at(valuation_date), getattr(q, _value_field(q))) for q in quotes)
+    names = [r.name for r in rows]
+    twice = sorted({n for n in names if names.count(n) > 1})
+    if twice:
+        raise ValueError(f"quotes of market {market_id!r} share a name: {twice}; a name holds one quote")
+    return rows
+
+
+def quotes_from_rows(
+    quotes: Sequence[Any], rows: Sequence[QuoteRow], market_id: str, valuation_date: date | None = None
+) -> tuple[Any, ...]:
+    """The same quotes with the values ``MD_QUOTE`` holds for ``market_id``, joined by name: what a fit of that market reads.
+
+    A quote the market has no row for is refused, never left at its own value; so is a name the market holds twice.
+    """
+    held: dict[str, float] = {}
+    for r in rows:
+        if r.market_id != market_id:
+            continue
+        if r.name in held:
+            raise ValueError(f"DUPLICATE_KEY: MD_QUOTE {r.name} in market {market_id}")
+        held[r.name] = r.value
+    out = []
+    for q in quotes:
+        name = q.name_at(valuation_date)
+        if name not in held:
+            raise KeyError(f"MD_QUOTE holds no {name} in market {market_id!r}")
+        out.append(dataclasses.replace(q, **{_value_field(q): held[name]}))
+    return tuple(out)
+
+
+def shocked_quote_rows(
+    rows: Sequence[QuoteRow], from_market_id: str, to_market_id: str, shifts: Mapping[str, float]
+) -> tuple[QuoteRow, ...]:
+    """A new market's rows: every quote of ``from_market_id`` under ``to_market_id``, those ``shifts`` names moved by its shift.
+
+    A shift names a quote by its market-data name; one the market does not hold is refused.
+    """
+    base = [r for r in rows if r.market_id == from_market_id]
+    unknown = sorted(set(shifts) - {r.name for r in base})
+    if unknown:
+        raise KeyError(f"shift names quotes market {from_market_id!r} does not hold: {unknown}")
+    return tuple(QuoteRow(to_market_id, r.name, r.value + shifts.get(r.name, 0.0)) for r in base)

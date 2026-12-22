@@ -53,50 +53,50 @@ Mapping pricing::Mapping
    {
       ~primaryKey
       (
-         [pricing::Store]PR_CURVE_KNOT.MODEL_ID,
-         [pricing::Store]PR_CURVE_KNOT.MARKET_ID,
-         [pricing::Store]PR_CURVE_KNOT.CURVE_ID,
-         [pricing::Store]PR_CURVE_KNOT.LAYER_ID,
-         [pricing::Store]PR_CURVE_KNOT.KNOT_IDX
+         [pricing::Store]MM_CURVE_KNOT.MODEL_ID,
+         [pricing::Store]MM_CURVE_KNOT.MARKET_ID,
+         [pricing::Store]MM_CURVE_KNOT.CURVE_ID,
+         [pricing::Store]MM_CURVE_KNOT.LAYER_ID,
+         [pricing::Store]MM_CURVE_KNOT.KNOT_IDX
       )
-      ~mainTable [pricing::Store]PR_CURVE_KNOT
-      modelId: [pricing::Store]PR_CURVE_KNOT.MODEL_ID,
-      marketId: [pricing::Store]PR_CURVE_KNOT.MARKET_ID,
+      ~mainTable [pricing::Store]MM_CURVE_KNOT
+      modelId: [pricing::Store]MM_CURVE_KNOT.MODEL_ID,
+      marketId: [pricing::Store]MM_CURVE_KNOT.MARKET_ID,
       scenarioId: [pricing::Store]@Pr_CurveKnotScenario | [pricing::Store]PR_SCENARIO.SCENARIO_ID,
-      curveId: [pricing::Store]PR_CURVE_KNOT.CURVE_ID,
-      layerId: [pricing::Store]PR_CURVE_KNOT.LAYER_ID,
-      knotIdx: [pricing::Store]PR_CURVE_KNOT.KNOT_IDX,
-      knotDate: [pricing::Store]PR_CURVE_KNOT.KNOT_DATE,
-      zeroRate: [pricing::Store]PR_CURVE_KNOT.ZERO_RATE,
-      interpMethod: EnumerationMapping PrInterpMethodCode: [pricing::Store]PR_CURVE_KNOT.INTERP_METHOD
+      curveId: [pricing::Store]MM_CURVE_KNOT.CURVE_ID,
+      layerId: [pricing::Store]MM_CURVE_KNOT.LAYER_ID,
+      knotIdx: [pricing::Store]MM_CURVE_KNOT.KNOT_IDX,
+      knotDate: [pricing::Store]MM_CURVE_KNOT.KNOT_DATE,
+      zeroRate: [pricing::Store]MM_CURVE_KNOT.ZERO_RATE,
+      interpMethod: EnumerationMapping PrInterpMethodCode: [pricing::Store]MM_CURVE_KNOT.INTERP_METHOD
    }
 
    pricing::PrDiscountBinding[prDiscountBinding]: Relational
    {
       ~primaryKey
       (
-         [pricing::Store]PR_DISCOUNT_BINDING.MODEL_ID,
-         [pricing::Store]PR_DISCOUNT_BINDING.CCY,
-         [pricing::Store]PR_DISCOUNT_BINDING.CSA
+         [pricing::Store]MM_DISCOUNT_BINDING.MODEL_ID,
+         [pricing::Store]MM_DISCOUNT_BINDING.CCY,
+         [pricing::Store]MM_DISCOUNT_BINDING.CSA
       )
-      ~mainTable [pricing::Store]PR_DISCOUNT_BINDING
-      modelId: [pricing::Store]PR_DISCOUNT_BINDING.MODEL_ID,
-      currency: [pricing::Store]PR_DISCOUNT_BINDING.CCY,
-      csa: [pricing::Store]PR_DISCOUNT_BINDING.CSA,
-      discountCurveId: [pricing::Store]PR_DISCOUNT_BINDING.DISCOUNT_CURVE_ID
+      ~mainTable [pricing::Store]MM_DISCOUNT_BINDING
+      modelId: [pricing::Store]MM_DISCOUNT_BINDING.MODEL_ID,
+      currency: [pricing::Store]MM_DISCOUNT_BINDING.CCY,
+      csa: [pricing::Store]MM_DISCOUNT_BINDING.CSA,
+      discountCurveId: [pricing::Store]MM_DISCOUNT_BINDING.DISCOUNT_CURVE_ID
    }
 
    pricing::PrIndexBinding[prIndexBinding]: Relational
    {
       ~primaryKey
       (
-         [pricing::Store]PR_INDEX_BINDING.MODEL_ID,
-         [pricing::Store]PR_INDEX_BINDING.RATE_INDEX
+         [pricing::Store]MM_INDEX_BINDING.MODEL_ID,
+         [pricing::Store]MM_INDEX_BINDING.RATE_INDEX
       )
-      ~mainTable [pricing::Store]PR_INDEX_BINDING
-      modelId: [pricing::Store]PR_INDEX_BINDING.MODEL_ID,
-      rateIndex: [pricing::Store]PR_INDEX_BINDING.RATE_INDEX,
-      projCurveId: [pricing::Store]PR_INDEX_BINDING.PROJ_CURVE_ID
+      ~mainTable [pricing::Store]MM_INDEX_BINDING
+      modelId: [pricing::Store]MM_INDEX_BINDING.MODEL_ID,
+      rateIndex: [pricing::Store]MM_INDEX_BINDING.RATE_INDEX,
+      projCurveId: [pricing::Store]MM_INDEX_BINDING.PROJ_CURVE_ID
    }
 
    pricing::PrCashflow[prCashflow]: Relational
@@ -149,27 +149,27 @@ Mapping pricing::Mapping
    {
       ~primaryKey
       (
-         [pricing::Store]PR_FIXING.RATE_INDEX,
-         [pricing::Store]PR_FIXING.FIXING_DATE
+         [pricing::Store]MD_FIXING.RATE_INDEX,
+         [pricing::Store]MD_FIXING.FIXING_DATE
       )
-      ~mainTable [pricing::Store]PR_FIXING
-      rateIndex: [pricing::Store]PR_FIXING.RATE_INDEX,
-      fixingDate: [pricing::Store]PR_FIXING.FIXING_DATE,
-      fixingRate: [pricing::Store]PR_FIXING.FIXING_RATE
+      ~mainTable [pricing::Store]MD_FIXING
+      rateIndex: [pricing::Store]MD_FIXING.RATE_INDEX,
+      fixingDate: [pricing::Store]MD_FIXING.FIXING_DATE,
+      fixingRate: [pricing::Store]MD_FIXING.FIXING_RATE
    }
 
    pricing::PrFixingTime[prFixingTime]: Relational
    {
       ~primaryKey
       (
-         [pricing::Store]PR_FIXING_TIME.RATE_INDEX,
-         [pricing::Store]PR_FIXING_TIME.FIXING_DATE
+         [pricing::Store]MD_FIXING_TIME.RATE_INDEX,
+         [pricing::Store]MD_FIXING_TIME.FIXING_DATE
       )
-      ~mainTable [pricing::Store]PR_FIXING_TIME
-      rateIndex: [pricing::Store]PR_FIXING_TIME.RATE_INDEX,
-      fixingDate: [pricing::Store]PR_FIXING_TIME.FIXING_DATE,
-      fixingTs: [pricing::Store]PR_FIXING_TIME.FIXING_TS,
-      fixingRequiredTs: [pricing::Store]PR_FIXING_TIME.FIXING_REQUIRED_TS
+      ~mainTable [pricing::Store]MD_FIXING_TIME
+      rateIndex: [pricing::Store]MD_FIXING_TIME.RATE_INDEX,
+      fixingDate: [pricing::Store]MD_FIXING_TIME.FIXING_DATE,
+      fixingTs: [pricing::Store]MD_FIXING_TIME.FIXING_TS,
+      fixingRequiredTs: [pricing::Store]MD_FIXING_TIME.FIXING_REQUIRED_TS
    }
 
    pricing::PrOisObs[prOisObs]: Relational
@@ -192,38 +192,51 @@ Mapping pricing::Mapping
       weightDcf: [pricing::Store]PR_OIS_OBS.WEIGHT_DCF
    }
 
+   pricing::MdQuote[mdQuote]: Relational
+   {
+      ~primaryKey
+      (
+         [pricing::Store]MD_QUOTE.MARKET_ID,
+         [pricing::Store]MD_QUOTE.QUOTE_NAME
+      )
+      ~mainTable [pricing::Store]MD_QUOTE
+      marketId: [pricing::Store]MD_QUOTE.MARKET_ID,
+      quoteName: [pricing::Store]MD_QUOTE.QUOTE_NAME,
+      quoteValue: [pricing::Store]MD_QUOTE.QUOTE_VALUE
+   }
+
    pricing::PrFxSpot[prFxSpot]: Relational
    {
       ~primaryKey
       (
-         [pricing::Store]PR_FX_SPOT.MARKET_ID,
-         [pricing::Store]PR_FX_SPOT.FROM_CCY,
-         [pricing::Store]PR_FX_SPOT.TO_CCY
+         [pricing::Store]MD_FX_SPOT.MARKET_ID,
+         [pricing::Store]MD_FX_SPOT.FROM_CCY,
+         [pricing::Store]MD_FX_SPOT.TO_CCY
       )
-      ~mainTable [pricing::Store]PR_FX_SPOT
+      ~mainTable [pricing::Store]MD_FX_SPOT
       scenarioId: [pricing::Store]@Pr_FxSpotScenario | [pricing::Store]PR_SCENARIO.SCENARIO_ID,
-      fromCcy: [pricing::Store]PR_FX_SPOT.FROM_CCY,
-      toCcy: [pricing::Store]PR_FX_SPOT.TO_CCY,
-      fxRate: [pricing::Store]PR_FX_SPOT.FX_RATE
+      fromCcy: [pricing::Store]MD_FX_SPOT.FROM_CCY,
+      toCcy: [pricing::Store]MD_FX_SPOT.TO_CCY,
+      fxRate: [pricing::Store]MD_FX_SPOT.FX_RATE
    }
 
    pricing::PrConvexityAdj[prConvexityAdj]: Relational
    {
       ~primaryKey
       (
-         [pricing::Store]PR_CONVEXITY_ADJ.MODEL_ID,
-         [pricing::Store]PR_CONVEXITY_ADJ.MARKET_ID,
-         [pricing::Store]PR_CONVEXITY_ADJ.RATE_INDEX,
-         [pricing::Store]PR_CONVEXITY_ADJ.START_DATE,
-         [pricing::Store]PR_CONVEXITY_ADJ.END_DATE
+         [pricing::Store]MM_CONVEXITY_ADJ.MODEL_ID,
+         [pricing::Store]MM_CONVEXITY_ADJ.MARKET_ID,
+         [pricing::Store]MM_CONVEXITY_ADJ.RATE_INDEX,
+         [pricing::Store]MM_CONVEXITY_ADJ.START_DATE,
+         [pricing::Store]MM_CONVEXITY_ADJ.END_DATE
       )
-      ~mainTable [pricing::Store]PR_CONVEXITY_ADJ
-      modelId: [pricing::Store]PR_CONVEXITY_ADJ.MODEL_ID,
+      ~mainTable [pricing::Store]MM_CONVEXITY_ADJ
+      modelId: [pricing::Store]MM_CONVEXITY_ADJ.MODEL_ID,
       scenarioId: [pricing::Store]@Pr_ConvexityAdjScenario | [pricing::Store]PR_SCENARIO.SCENARIO_ID,
-      rateIndex: [pricing::Store]PR_CONVEXITY_ADJ.RATE_INDEX,
-      startDate: [pricing::Store]PR_CONVEXITY_ADJ.START_DATE,
-      endDate: [pricing::Store]PR_CONVEXITY_ADJ.END_DATE,
-      adj: [pricing::Store]PR_CONVEXITY_ADJ.ADJ
+      rateIndex: [pricing::Store]MM_CONVEXITY_ADJ.RATE_INDEX,
+      startDate: [pricing::Store]MM_CONVEXITY_ADJ.START_DATE,
+      endDate: [pricing::Store]MM_CONVEXITY_ADJ.END_DATE,
+      adj: [pricing::Store]MM_CONVEXITY_ADJ.ADJ
    }
 
    pricing::PrSwaption[prSwaption]: Relational
@@ -292,79 +305,79 @@ Mapping pricing::Mapping
    {
       ~primaryKey
       (
-         [pricing::Store]PR_VOL_BINDING.MODEL_ID,
-         [pricing::Store]PR_VOL_BINDING.CCY,
-         [pricing::Store]PR_VOL_BINDING.RATE_INDEX
+         [pricing::Store]MM_VOL_BINDING.MODEL_ID,
+         [pricing::Store]MM_VOL_BINDING.CCY,
+         [pricing::Store]MM_VOL_BINDING.RATE_INDEX
       )
-      ~mainTable [pricing::Store]PR_VOL_BINDING
-      modelId: [pricing::Store]PR_VOL_BINDING.MODEL_ID,
-      currency: [pricing::Store]PR_VOL_BINDING.CCY,
-      rateIndex: [pricing::Store]PR_VOL_BINDING.RATE_INDEX,
-      volModel: EnumerationMapping PrVolModelCode: [pricing::Store]PR_VOL_BINDING.VOL_MODEL,
-      volSurfaceId: [pricing::Store]PR_VOL_BINDING.VOL_SURFACE_ID
+      ~mainTable [pricing::Store]MM_VOL_BINDING
+      modelId: [pricing::Store]MM_VOL_BINDING.MODEL_ID,
+      currency: [pricing::Store]MM_VOL_BINDING.CCY,
+      rateIndex: [pricing::Store]MM_VOL_BINDING.RATE_INDEX,
+      volModel: EnumerationMapping PrVolModelCode: [pricing::Store]MM_VOL_BINDING.VOL_MODEL,
+      volSurfaceId: [pricing::Store]MM_VOL_BINDING.VOL_SURFACE_ID
    }
 
    pricing::PrVolPoint[prVolPoint]: Relational
    {
       ~primaryKey
       (
-         [pricing::Store]PR_VOL_POINT.MODEL_ID,
-         [pricing::Store]PR_VOL_POINT.MARKET_ID,
-         [pricing::Store]PR_VOL_POINT.VOL_SURFACE_ID,
-         [pricing::Store]PR_VOL_POINT.POINT_IDX
+         [pricing::Store]MM_VOL_POINT.MODEL_ID,
+         [pricing::Store]MM_VOL_POINT.MARKET_ID,
+         [pricing::Store]MM_VOL_POINT.VOL_SURFACE_ID,
+         [pricing::Store]MM_VOL_POINT.POINT_IDX
       )
-      ~mainTable [pricing::Store]PR_VOL_POINT
-      modelId: [pricing::Store]PR_VOL_POINT.MODEL_ID,
+      ~mainTable [pricing::Store]MM_VOL_POINT
+      modelId: [pricing::Store]MM_VOL_POINT.MODEL_ID,
       scenarioId: [pricing::Store]@Pr_VolPointScenario | [pricing::Store]PR_SCENARIO.SCENARIO_ID,
-      volSurfaceId: [pricing::Store]PR_VOL_POINT.VOL_SURFACE_ID,
-      pointIdx: [pricing::Store]PR_VOL_POINT.POINT_IDX,
-      expiryTs: [pricing::Store]PR_VOL_POINT.EXPIRY_TS,
-      tenorMonths: [pricing::Store]PR_VOL_POINT.TENOR_MONTHS,
-      vol: [pricing::Store]PR_VOL_POINT.VOL,
-      shift: [pricing::Store]PR_VOL_POINT.SHIFT
+      volSurfaceId: [pricing::Store]MM_VOL_POINT.VOL_SURFACE_ID,
+      pointIdx: [pricing::Store]MM_VOL_POINT.POINT_IDX,
+      expiryTs: [pricing::Store]MM_VOL_POINT.EXPIRY_TS,
+      tenorMonths: [pricing::Store]MM_VOL_POINT.TENOR_MONTHS,
+      vol: [pricing::Store]MM_VOL_POINT.VOL,
+      shift: [pricing::Store]MM_VOL_POINT.SHIFT
    }
 
    pricing::PrVolClockKnot[prVolClockKnot]: Relational
    {
       ~primaryKey
       (
-         [pricing::Store]PR_VOL_CLOCK_KNOT.MODEL_ID,
-         [pricing::Store]PR_VOL_CLOCK_KNOT.MARKET_ID,
-         [pricing::Store]PR_VOL_CLOCK_KNOT.VOL_SURFACE_ID,
-         [pricing::Store]PR_VOL_CLOCK_KNOT.LAYER_ID,
-         [pricing::Store]PR_VOL_CLOCK_KNOT.KNOT_IDX
+         [pricing::Store]MM_VOL_CLOCK_KNOT.MODEL_ID,
+         [pricing::Store]MM_VOL_CLOCK_KNOT.MARKET_ID,
+         [pricing::Store]MM_VOL_CLOCK_KNOT.VOL_SURFACE_ID,
+         [pricing::Store]MM_VOL_CLOCK_KNOT.LAYER_ID,
+         [pricing::Store]MM_VOL_CLOCK_KNOT.KNOT_IDX
       )
-      ~mainTable [pricing::Store]PR_VOL_CLOCK_KNOT
-      modelId: [pricing::Store]PR_VOL_CLOCK_KNOT.MODEL_ID,
+      ~mainTable [pricing::Store]MM_VOL_CLOCK_KNOT
+      modelId: [pricing::Store]MM_VOL_CLOCK_KNOT.MODEL_ID,
       scenarioId: [pricing::Store]@Pr_VolClockKnotScenario | [pricing::Store]PR_SCENARIO.SCENARIO_ID,
-      volSurfaceId: [pricing::Store]PR_VOL_CLOCK_KNOT.VOL_SURFACE_ID,
-      layerId: [pricing::Store]PR_VOL_CLOCK_KNOT.LAYER_ID,
-      knotIdx: [pricing::Store]PR_VOL_CLOCK_KNOT.KNOT_IDX,
-      knotTs: [pricing::Store]PR_VOL_CLOCK_KNOT.KNOT_TS,
-      cumEffYears: [pricing::Store]PR_VOL_CLOCK_KNOT.CUM_EFF_YEARS,
-      slopePerYear: [pricing::Store]PR_VOL_CLOCK_KNOT.SLOPE_PER_YEAR
+      volSurfaceId: [pricing::Store]MM_VOL_CLOCK_KNOT.VOL_SURFACE_ID,
+      layerId: [pricing::Store]MM_VOL_CLOCK_KNOT.LAYER_ID,
+      knotIdx: [pricing::Store]MM_VOL_CLOCK_KNOT.KNOT_IDX,
+      knotTs: [pricing::Store]MM_VOL_CLOCK_KNOT.KNOT_TS,
+      cumEffYears: [pricing::Store]MM_VOL_CLOCK_KNOT.CUM_EFF_YEARS,
+      slopePerYear: [pricing::Store]MM_VOL_CLOCK_KNOT.SLOPE_PER_YEAR
    }
 
    pricing::PrSabrPoint[prSabrPoint]: Relational
    {
       ~primaryKey
       (
-         [pricing::Store]PR_SABR_POINT.MODEL_ID,
-         [pricing::Store]PR_SABR_POINT.MARKET_ID,
-         [pricing::Store]PR_SABR_POINT.VOL_SURFACE_ID,
-         [pricing::Store]PR_SABR_POINT.POINT_IDX
+         [pricing::Store]MM_SABR_POINT.MODEL_ID,
+         [pricing::Store]MM_SABR_POINT.MARKET_ID,
+         [pricing::Store]MM_SABR_POINT.VOL_SURFACE_ID,
+         [pricing::Store]MM_SABR_POINT.POINT_IDX
       )
-      ~mainTable [pricing::Store]PR_SABR_POINT
-      modelId: [pricing::Store]PR_SABR_POINT.MODEL_ID,
+      ~mainTable [pricing::Store]MM_SABR_POINT
+      modelId: [pricing::Store]MM_SABR_POINT.MODEL_ID,
       scenarioId: [pricing::Store]@Pr_SabrPointScenario | [pricing::Store]PR_SCENARIO.SCENARIO_ID,
-      volSurfaceId: [pricing::Store]PR_SABR_POINT.VOL_SURFACE_ID,
-      pointIdx: [pricing::Store]PR_SABR_POINT.POINT_IDX,
-      expiryTs: [pricing::Store]PR_SABR_POINT.EXPIRY_TS,
-      tenorMonths: [pricing::Store]PR_SABR_POINT.TENOR_MONTHS,
-      alpha: [pricing::Store]PR_SABR_POINT.ALPHA,
-      beta: [pricing::Store]PR_SABR_POINT.BETA,
-      rho: [pricing::Store]PR_SABR_POINT.RHO,
-      nu: [pricing::Store]PR_SABR_POINT.NU
+      volSurfaceId: [pricing::Store]MM_SABR_POINT.VOL_SURFACE_ID,
+      pointIdx: [pricing::Store]MM_SABR_POINT.POINT_IDX,
+      expiryTs: [pricing::Store]MM_SABR_POINT.EXPIRY_TS,
+      tenorMonths: [pricing::Store]MM_SABR_POINT.TENOR_MONTHS,
+      alpha: [pricing::Store]MM_SABR_POINT.ALPHA,
+      beta: [pricing::Store]MM_SABR_POINT.BETA,
+      rho: [pricing::Store]MM_SABR_POINT.RHO,
+      nu: [pricing::Store]MM_SABR_POINT.NU
    }
 
    pricing::PrSabrQuote[prSabrQuote]: Relational

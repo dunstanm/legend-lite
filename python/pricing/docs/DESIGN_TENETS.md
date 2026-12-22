@@ -98,7 +98,7 @@ The SABR slice fit is a parameter map and a residual on the same engine (`market
 ## PT12 Everything has a name
 
 Every market-data value and every model parameter is keyed by one string with regular splits
-(`MD_USD_OIS_QUOTE.5Y`, `MP_USD_OIS_ZERO.5Y`), so tables, snapshots, risk reports and Jacobians need no schema
+(`MD~IR~USD~SOFR-SWAP~5Y`, `MM~IR~USD-OIS~ZERO~5Y`), so tables, snapshots, risk reports and Jacobians need no schema
 per kind. The role prefix says which side of a model a value is on. See [naming](architecture/naming.md).
 
 The calibration engine refuses a parameter whose id is not a model-parameter name.

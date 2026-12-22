@@ -256,7 +256,7 @@ def run_pure_discount_factors(
     _require_unique(
         market.curve_knots,
         lambda k: (k.model_id, k.scenario_id, k.curve_id, k.layer_id, k.knot_idx),
-        "PR_CURVE_KNOT",
+        "MM_CURVE_KNOT",
     )
     _require_unique(
         targets,
@@ -268,7 +268,7 @@ def run_pure_discount_factors(
     try:
         frames.register("PR_SCENARIO", _rows_to_table((s.to_record() for s in market.scenarios), schemas["PR_SCENARIO"]))
         frames.register(
-            "PR_CURVE_KNOT", _rows_to_table((k.to_record() for k in market.curve_knots), schemas["PR_CURVE_KNOT"])
+            "MM_CURVE_KNOT", _rows_to_table((k.to_record() for k in market.curve_knots), schemas["MM_CURVE_KNOT"])
         )
         frames.register("PR_DF_TARGET", _rows_to_table((t.to_record() for t in targets), schemas["PR_DF_TARGET"]))
         with frames.serving():
@@ -312,17 +312,17 @@ def _validate_market_and_trade_keys(
     _require_unique(
         market.curve_knots,
         lambda k: (k.model_id, k.scenario_id, k.curve_id, k.layer_id, k.knot_idx),
-        "PR_CURVE_KNOT",
+        "MM_CURVE_KNOT",
     )
     _require_unique(
         market.discount_bindings,
         lambda b: (b.model_id, b.ccy, b.csa),
-        "PR_DISCOUNT_BINDING",
+        "MM_DISCOUNT_BINDING",
     )
     _require_unique(
         market.index_bindings,
         lambda b: (b.model_id, b.rate_index),
-        "PR_INDEX_BINDING",
+        "MM_INDEX_BINDING",
     )
     _require_unique(
         cashflows,
@@ -332,7 +332,7 @@ def _validate_market_and_trade_keys(
     _require_unique(
         market.fixings,
         lambda f: (f.rate_index, f.fixing_date),
-        "PR_FIXING",
+        "MD_FIXING",
     )
     _require_unique(
         ois_obs,
@@ -342,12 +342,12 @@ def _validate_market_and_trade_keys(
     _require_unique(
         market.fx_spots,
         lambda f: (f.scenario_id, f.from_ccy, f.to_ccy),
-        "PR_FX_SPOT",
+        "MD_FX_SPOT",
     )
     _require_unique(
         market.convexity_adjustments,
         lambda c: (c.model_id, c.scenario_id, c.rate_index, c.start_date, c.end_date),
-        "PR_CONVEXITY_ADJ",
+        "MM_CONVEXITY_ADJ",
     )
 
 
@@ -360,25 +360,25 @@ def _register_common_tables(
 ) -> None:
     frames.register("PR_SCENARIO", _rows_to_table((s.to_record() for s in market.scenarios), schemas["PR_SCENARIO"]))
     frames.register(
-        "PR_CURVE_KNOT", _rows_to_table((k.to_record() for k in market.curve_knots), schemas["PR_CURVE_KNOT"])
+        "MM_CURVE_KNOT", _rows_to_table((k.to_record() for k in market.curve_knots), schemas["MM_CURVE_KNOT"])
     )
     frames.register(
-        "PR_DISCOUNT_BINDING",
-        _rows_to_table((b.to_record() for b in market.discount_bindings), schemas["PR_DISCOUNT_BINDING"]),
+        "MM_DISCOUNT_BINDING",
+        _rows_to_table((b.to_record() for b in market.discount_bindings), schemas["MM_DISCOUNT_BINDING"]),
     )
     frames.register(
-        "PR_INDEX_BINDING",
-        _rows_to_table((b.to_record() for b in market.index_bindings), schemas["PR_INDEX_BINDING"]),
+        "MM_INDEX_BINDING",
+        _rows_to_table((b.to_record() for b in market.index_bindings), schemas["MM_INDEX_BINDING"]),
     )
     frames.register("PR_CASHFLOW", _rows_to_table((c.to_record() for c in cashflows), schemas["PR_CASHFLOW"]))
-    frames.register("PR_FIXING", _rows_to_table((f.to_record() for f in market.fixings), schemas["PR_FIXING"]))
+    frames.register("MD_FIXING", _rows_to_table((f.to_record() for f in market.fixings), schemas["MD_FIXING"]))
     frames.register("PR_OIS_OBS", _rows_to_table((o.to_record() for o in ois_obs), schemas["PR_OIS_OBS"]))
     # when each fixing these rows can ask for is published: the caller's rows, and each index's convention for the rest
     times = fixing_time_rows(cashflows, ois_obs, market.fixing_times)
-    frames.register("PR_FIXING_TIME", _rows_to_table((t.to_record() for t in times), schemas["PR_FIXING_TIME"]))
+    frames.register("MD_FIXING_TIME", _rows_to_table((t.to_record() for t in times), schemas["MD_FIXING_TIME"]))
     frames.register(
-        "PR_CONVEXITY_ADJ",
-        _rows_to_table((c.to_record() for c in market.convexity_adjustments), schemas["PR_CONVEXITY_ADJ"]),
+        "MM_CONVEXITY_ADJ",
+        _rows_to_table((c.to_record() for c in market.convexity_adjustments), schemas["MM_CONVEXITY_ADJ"]),
     )
 
 
@@ -426,7 +426,7 @@ def run_pure_trade_pvs_in_ccy(
     frames = ll.Frames()
     try:
         _register_common_tables(frames, schemas, cashflows, market, ois_obs)
-        frames.register("PR_FX_SPOT", _rows_to_table((f.to_record() for f in market.fx_spots), schemas["PR_FX_SPOT"]))
+        frames.register("MD_FX_SPOT", _rows_to_table((f.to_record() for f in market.fx_spots), schemas["MD_FX_SPOT"]))
         with frames.serving():
             result = _run(frames, plan, {"reportingCcy": norm_rep}, pricing_dir=pricing_dir)
     finally:
@@ -448,40 +448,40 @@ def _validate_swaption_keys(
     _require_unique(
         market.curve_knots,
         lambda k: (k.model_id, k.scenario_id, k.curve_id, k.layer_id, k.knot_idx),
-        "PR_CURVE_KNOT",
+        "MM_CURVE_KNOT",
     )
     _require_unique(
         market.discount_bindings,
         lambda b: (b.model_id, b.ccy, b.csa),
-        "PR_DISCOUNT_BINDING",
+        "MM_DISCOUNT_BINDING",
     )
     _require_unique(
         market.index_bindings,
         lambda b: (b.model_id, b.rate_index),
-        "PR_INDEX_BINDING",
+        "MM_INDEX_BINDING",
     )
     _require_unique(
         market.fx_spots,
         lambda f: (f.scenario_id, f.from_ccy, f.to_ccy),
-        "PR_FX_SPOT",
+        "MD_FX_SPOT",
     )
     _require_unique(swaptions, lambda s: (s.trade_id,), "PR_SWAPTION")
     _require_unique(swaption_legs, lambda l: (l.trade_id, l.leg_id, l.cf_idx), "PR_SWAPTION_LEG")
-    _require_unique(market.vol_bindings, lambda b: (b.model_id, b.ccy, b.rate_index), "PR_VOL_BINDING")
+    _require_unique(market.vol_bindings, lambda b: (b.model_id, b.ccy, b.rate_index), "MM_VOL_BINDING")
     _require_unique(
         market.vol_points,
         lambda p: (p.model_id, p.scenario_id, p.vol_surface_id, p.point_idx),
-        "PR_VOL_POINT",
+        "MM_VOL_POINT",
     )
     _require_unique(
         market.vol_clock_knots,
         lambda k: (k.model_id, k.scenario_id, k.vol_surface_id, k.layer_id, k.knot_idx),
-        "PR_VOL_CLOCK_KNOT",
+        "MM_VOL_CLOCK_KNOT",
     )
     _require_unique(
         market.sabr_points,
         lambda p: (p.model_id, p.scenario_id, p.vol_surface_id, p.point_idx),
-        "PR_SABR_POINT",
+        "MM_SABR_POINT",
     )
 
 
@@ -494,15 +494,15 @@ def _register_swaption_tables(
 ) -> None:
     frames.register("PR_SCENARIO", _rows_to_table((s.to_record() for s in market.scenarios), schemas["PR_SCENARIO"]))
     frames.register(
-        "PR_CURVE_KNOT", _rows_to_table((k.to_record() for k in market.curve_knots), schemas["PR_CURVE_KNOT"])
+        "MM_CURVE_KNOT", _rows_to_table((k.to_record() for k in market.curve_knots), schemas["MM_CURVE_KNOT"])
     )
     frames.register(
-        "PR_DISCOUNT_BINDING",
-        _rows_to_table((b.to_record() for b in market.discount_bindings), schemas["PR_DISCOUNT_BINDING"]),
+        "MM_DISCOUNT_BINDING",
+        _rows_to_table((b.to_record() for b in market.discount_bindings), schemas["MM_DISCOUNT_BINDING"]),
     )
     frames.register(
-        "PR_INDEX_BINDING",
-        _rows_to_table((b.to_record() for b in market.index_bindings), schemas["PR_INDEX_BINDING"]),
+        "MM_INDEX_BINDING",
+        _rows_to_table((b.to_record() for b in market.index_bindings), schemas["MM_INDEX_BINDING"]),
     )
     frames.register("PR_SWAPTION", _rows_to_table((s.to_record() for s in swaptions), schemas["PR_SWAPTION"]))
     events = [e for e in (s.to_event_record() for s in swaptions) if e is not None]
@@ -511,15 +511,15 @@ def _register_swaption_tables(
         "PR_SWAPTION_LEG", _rows_to_table((l.to_record() for l in swaption_legs), schemas["PR_SWAPTION_LEG"])
     )
     frames.register(
-        "PR_VOL_BINDING", _rows_to_table((b.to_record() for b in market.vol_bindings), schemas["PR_VOL_BINDING"])
+        "MM_VOL_BINDING", _rows_to_table((b.to_record() for b in market.vol_bindings), schemas["MM_VOL_BINDING"])
     )
-    frames.register("PR_VOL_POINT", _rows_to_table((p.to_record() for p in market.vol_points), schemas["PR_VOL_POINT"]))
+    frames.register("MM_VOL_POINT", _rows_to_table((p.to_record() for p in market.vol_points), schemas["MM_VOL_POINT"]))
     frames.register(
-        "PR_VOL_CLOCK_KNOT",
-        _rows_to_table((k.to_record() for k in market.vol_clock_knots), schemas["PR_VOL_CLOCK_KNOT"]),
+        "MM_VOL_CLOCK_KNOT",
+        _rows_to_table((k.to_record() for k in market.vol_clock_knots), schemas["MM_VOL_CLOCK_KNOT"]),
     )
     frames.register(
-        "PR_SABR_POINT", _rows_to_table((p.to_record() for p in market.sabr_points), schemas["PR_SABR_POINT"])
+        "MM_SABR_POINT", _rows_to_table((p.to_record() for p in market.sabr_points), schemas["MM_SABR_POINT"])
     )
 
 
@@ -567,7 +567,7 @@ def run_pure_swaption_pvs_in_ccy(
     frames = ll.Frames()
     try:
         _register_swaption_tables(frames, schemas, swaptions, swaption_legs, market)
-        frames.register("PR_FX_SPOT", _rows_to_table((f.to_record() for f in market.fx_spots), schemas["PR_FX_SPOT"]))
+        frames.register("MD_FX_SPOT", _rows_to_table((f.to_record() for f in market.fx_spots), schemas["MD_FX_SPOT"]))
         with frames.serving():
             result = _run(frames, plan, {"reportingCcy": norm_rep}, pricing_dir=pricing_dir)
     finally:
@@ -698,17 +698,17 @@ def run_pure_portfolio_npvs(
             "PR_SWAPTION_LEG", _rows_to_table((l.to_record() for l in swaption_legs), schemas["PR_SWAPTION_LEG"])
         )
         frames.register(
-            "PR_VOL_BINDING", _rows_to_table((b.to_record() for b in market.vol_bindings), schemas["PR_VOL_BINDING"])
+            "MM_VOL_BINDING", _rows_to_table((b.to_record() for b in market.vol_bindings), schemas["MM_VOL_BINDING"])
         )
-        frames.register("PR_VOL_POINT", _rows_to_table((v.to_record() for v in market.vol_points), schemas["PR_VOL_POINT"]))
+        frames.register("MM_VOL_POINT", _rows_to_table((v.to_record() for v in market.vol_points), schemas["MM_VOL_POINT"]))
         frames.register(
-            "PR_VOL_CLOCK_KNOT",
-            _rows_to_table((k.to_record() for k in market.vol_clock_knots), schemas["PR_VOL_CLOCK_KNOT"]),
+            "MM_VOL_CLOCK_KNOT",
+            _rows_to_table((k.to_record() for k in market.vol_clock_knots), schemas["MM_VOL_CLOCK_KNOT"]),
         )
         frames.register(
-            "PR_SABR_POINT", _rows_to_table((v.to_record() for v in market.sabr_points), schemas["PR_SABR_POINT"])
+            "MM_SABR_POINT", _rows_to_table((v.to_record() for v in market.sabr_points), schemas["MM_SABR_POINT"])
         )
-        frames.register("PR_FX_SPOT", _rows_to_table((f.to_record() for f in market.fx_spots), schemas["PR_FX_SPOT"]))
+        frames.register("MD_FX_SPOT", _rows_to_table((f.to_record() for f in market.fx_spots), schemas["MD_FX_SPOT"]))
         with frames.serving():
             if reporting_ccy is None:
                 result = _run(frames, plan, pricing_dir=pricing_dir)

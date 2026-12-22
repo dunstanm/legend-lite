@@ -149,21 +149,21 @@ def oracle_cashflow_pvs(
     for db in market.discount_bindings:
         key = (db.model_id, db.ccy, db.csa)
         if key in disc_map:
-            raise ValueError(f"DUPLICATE_KEY: duplicate PR_DISCOUNT_BINDING {key!r}")
+            raise ValueError(f"DUPLICATE_KEY: duplicate MM_DISCOUNT_BINDING {key!r}")
         disc_map[key] = db.discount_curve_id
 
     idx_map: dict[tuple[str, str], str] = {}
     for ib in market.index_bindings:
         key = (ib.model_id, ib.rate_index)
         if key in idx_map:
-            raise ValueError(f"DUPLICATE_KEY: duplicate PR_INDEX_BINDING {key!r}")
+            raise ValueError(f"DUPLICATE_KEY: duplicate MM_INDEX_BINDING {key!r}")
         idx_map[key] = ib.proj_curve_id
 
     fix_map: dict[tuple[str, date], float] = {}
     for f in market.fixings:
         key = (f.rate_index, f.fixing_date)
         if key in fix_map:
-            raise ValueError(f"DUPLICATE_KEY: duplicate PR_FIXING {key!r}")
+            raise ValueError(f"DUPLICATE_KEY: duplicate MD_FIXING {key!r}")
         fix_map[key] = f.fixing_rate
 
     seen_scen: set[str] = set()
@@ -177,7 +177,7 @@ def oracle_cashflow_pvs(
     for k in market.curve_knots:
         kk = (k.model_id, k.scenario_id, k.curve_id, k.layer_id, k.knot_idx)
         if kk in seen_knots:
-            raise ValueError(f"DUPLICATE_KEY: duplicate PR_CURVE_KNOT {kk!r}")
+            raise ValueError(f"DUPLICATE_KEY: duplicate MM_CURVE_KNOT {kk!r}")
         seen_knots.add(kk)
         curves_by_key[(k.model_id, k.scenario_id, k.curve_id)].append(k)
 
@@ -185,7 +185,7 @@ def oracle_cashflow_pvs(
     for ca in market.convexity_adjustments:
         ck = (ca.model_id, ca.scenario_id, ca.rate_index, ca.start_date, ca.end_date)
         if ck in conv_map:
-            raise ValueError(f"DUPLICATE_KEY: duplicate PR_CONVEXITY_ADJ {ck!r}")
+            raise ValueError(f"DUPLICATE_KEY: duplicate MM_CONVEXITY_ADJ {ck!r}")
         conv_map[ck] = ca.adj
 
     seen_cfs: set[tuple[str, str, int]] = set()
@@ -364,7 +364,7 @@ def oracle_trade_pvs_in_ccy(
     for f in market.fx_spots:
         fk = (f.scenario_id, f.from_ccy, f.to_ccy)
         if fk in fx_map:
-            raise ValueError(f"DUPLICATE_KEY: duplicate PR_FX_SPOT {fk!r}")
+            raise ValueError(f"DUPLICATE_KEY: duplicate MD_FX_SPOT {fk!r}")
         fx_map[fk] = f.fx_rate
     out: dict[tuple[str, str, str, str], float] = defaultdict(float)
     for (m, sc, tid, ccy, csa), npv in by_ccy.items():
@@ -385,11 +385,11 @@ def oracle_eval_vol_clock(
     val_ts: datetime,
     target_ts: datetime,
 ) -> float:
-    """Evaluate additive ``PR_VOL_CLOCK_KNOT`` variance time ``W(val_ts -> target_ts)`` matching Pure SQL."""
+    """Evaluate additive ``MM_VOL_CLOCK_KNOT`` variance time ``W(val_ts -> target_ts)`` matching Pure SQL."""
     v_ts = to_utc_datetime(val_ts)
     t_ts = to_utc_datetime(target_ts)
     if not knots:
-        raise ValueError("MISSING_VOL_CLOCK: no PR_VOL_CLOCK_KNOT rows for this surface, model and scenario")
+        raise ValueError("MISSING_VOL_CLOCK: no MM_VOL_CLOCK_KNOT rows for this surface, model and scenario")
     by_layer: dict[str, list[VolClockKnotRow]] = {}
     for k in knots:
         by_layer.setdefault(k.layer_id, []).append(k)
@@ -398,12 +398,12 @@ def oracle_eval_vol_clock(
         ks.sort(key=lambda r: (r.knot_ts, r.knot_idx))
         for i in range(len(ks) - 1):
             if ks[i + 1].knot_ts <= ks[i].knot_ts or ks[i + 1].cum_eff_years < ks[i].cum_eff_years:
-                raise ValueError(f"VOL_SURFACE_INVALID: Non-monotone PR_VOL_CLOCK_KNOT on layer {lid!r}")
+                raise ValueError(f"VOL_SURFACE_INVALID: Non-monotone MM_VOL_CLOCK_KNOT on layer {lid!r}")
         # the clock is absolute: a layer must have started by val_ts, and W is its cumulative time at the target less
         # its cumulative time at val_ts
         if ks[0].knot_ts > v_ts:
             raise ValueError(
-                f"VOL_SURFACE_INVALID: PR_VOL_CLOCK_KNOT layer {lid!r} starts after val_ts: {ks[0].knot_ts} > {v_ts}"
+                f"VOL_SURFACE_INVALID: MM_VOL_CLOCK_KNOT layer {lid!r} starts after val_ts: {ks[0].knot_ts} > {v_ts}"
             )
 
         def cumulative(at: datetime, ks: list[VolClockKnotRow] = ks) -> float:
@@ -427,7 +427,7 @@ def _interp_vol_grid(
 ) -> tuple[float, float, float]:
     """Interpolate ``(eff_expiry_t, vol, shift)`` matching ``pricing::volPointInterpolate``."""
     if not points:
-        raise ValueError("MISSING_VOL_SURFACE: Empty PR_VOL_POINT surface")
+        raise ValueError("MISSING_VOL_SURFACE: Empty MM_VOL_POINT surface")
     expiries = sorted({p.expiry_ts for p in points})
     tenors = sorted({p.tenor_months for p in points})
     if any(e <= val_ts for e in expiries):
@@ -488,7 +488,7 @@ def _interp_sabr_grid(
 ) -> tuple[float, float, float, float, float]:
     """Interpolate ``(eff_expiry_t, alpha, beta, rho, nu)`` matching ``pricing::sabrParamInterpolate``."""
     if not points:
-        raise ValueError("MISSING_VOL_SURFACE: Empty PR_SABR_POINT surface")
+        raise ValueError("MISSING_VOL_SURFACE: Empty MM_SABR_POINT surface")
     expiries = sorted({p.expiry_ts for p in points})
     tenors = sorted({p.tenor_months for p in points})
     if any(e <= val_ts for e in expiries):
@@ -568,21 +568,21 @@ def oracle_swaption_pvs(
     for b in market.discount_bindings:
         k = (b.model_id, b.ccy, b.csa)
         if k in disc_map:
-            raise ValueError(f"DUPLICATE_KEY: duplicate PR_DISCOUNT_BINDING {k!r}")
+            raise ValueError(f"DUPLICATE_KEY: duplicate MM_DISCOUNT_BINDING {k!r}")
         disc_map[k] = b.discount_curve_id
 
     idx_map: dict[tuple[str, str], str] = {}
     for b in market.index_bindings:
         k = (b.model_id, b.rate_index)
         if k in idx_map:
-            raise ValueError(f"DUPLICATE_KEY: duplicate PR_INDEX_BINDING {k!r}")
+            raise ValueError(f"DUPLICATE_KEY: duplicate MM_INDEX_BINDING {k!r}")
         idx_map[k] = b.proj_curve_id
 
     vb_map: dict[tuple[str, str, str], tuple[str, str]] = {}
     for b in market.vol_bindings:
         k = (b.model_id, b.ccy, b.rate_index)
         if k in vb_map:
-            raise ValueError(f"DUPLICATE_KEY: duplicate PR_VOL_BINDING {k!r}")
+            raise ValueError(f"DUPLICATE_KEY: duplicate MM_VOL_BINDING {k!r}")
         vb_map[k] = (b.vol_model, b.vol_surface_id)
 
     curves_by_key: dict[tuple[str, str, str], list[CurveKnot]] = defaultdict(list)
@@ -590,7 +590,7 @@ def oracle_swaption_pvs(
     for ck in market.curve_knots:
         pk = (ck.model_id, ck.scenario_id, ck.curve_id, ck.layer_id, ck.knot_idx)
         if pk in seen_knots:
-            raise ValueError(f"DUPLICATE_KEY: duplicate PR_CURVE_KNOT {pk!r}")
+            raise ValueError(f"DUPLICATE_KEY: duplicate MM_CURVE_KNOT {pk!r}")
         seen_knots.add(pk)
         curves_by_key[(ck.model_id, ck.scenario_id, ck.curve_id)].append(ck)
 
@@ -599,7 +599,7 @@ def oracle_swaption_pvs(
     for vp in market.vol_points:
         pk = (vp.model_id, vp.scenario_id, vp.vol_surface_id, vp.point_idx)
         if pk in seen_vp:
-            raise ValueError(f"DUPLICATE_KEY: duplicate PR_VOL_POINT {pk!r}")
+            raise ValueError(f"DUPLICATE_KEY: duplicate MM_VOL_POINT {pk!r}")
         seen_vp.add(pk)
         vp_by_key[(vp.model_id, vp.scenario_id, vp.vol_surface_id)].append(vp)
 
@@ -608,7 +608,7 @@ def oracle_swaption_pvs(
     for sp in market.sabr_points:
         pk = (sp.model_id, sp.scenario_id, sp.vol_surface_id, sp.point_idx)
         if pk in seen_sp:
-            raise ValueError(f"DUPLICATE_KEY: duplicate PR_SABR_POINT {pk!r}")
+            raise ValueError(f"DUPLICATE_KEY: duplicate MM_SABR_POINT {pk!r}")
         seen_sp.add(pk)
         sp_by_key[(sp.model_id, sp.scenario_id, sp.vol_surface_id)].append(sp)
 
@@ -617,7 +617,7 @@ def oracle_swaption_pvs(
     for vk in market.vol_clock_knots:
         pk = (vk.model_id, vk.scenario_id, vk.vol_surface_id, vk.layer_id, vk.knot_idx)
         if pk in seen_vk:
-            raise ValueError(f"DUPLICATE_KEY: duplicate PR_VOL_CLOCK_KNOT {pk!r}")
+            raise ValueError(f"DUPLICATE_KEY: duplicate MM_VOL_CLOCK_KNOT {pk!r}")
         seen_vk.add(pk)
         vk_by_key[(vk.model_id, vk.scenario_id, vk.vol_surface_id)].append(vk)
 
@@ -788,7 +788,7 @@ def oracle_swaption_pvs_in_ccy(
     for f in market.fx_spots:
         fk = (f.scenario_id, f.from_ccy, f.to_ccy)
         if fk in fx_map:
-            raise ValueError(f"DUPLICATE_KEY: duplicate PR_FX_SPOT {fk!r}")
+            raise ValueError(f"DUPLICATE_KEY: duplicate MD_FX_SPOT {fk!r}")
         fx_map[fk] = f.fx_rate
     out: dict[tuple[str, str, str, str], float] = defaultdict(float)
     for (m, sc, tid, ccy, csa), npv in by_ccy.items():

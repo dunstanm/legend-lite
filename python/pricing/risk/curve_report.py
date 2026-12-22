@@ -3,7 +3,7 @@
 A report in the units a rates desk reads (per basis point), produced by the generic engine
 (:mod:`pricing.risk.sensitivities`) over the zero rates of the curves in the market
 (:class:`~pricing.market.param_maps.CurveZeroRateMap`). Every bumped curve is a scenario and the whole report is
-ONE ``pricing::cashflowPvs()`` run. Key rates are keyed by parameter name (``MP_USD_OIS_ZERO.1Y``).
+ONE ``pricing::cashflowPvs()`` run. Key rates are keyed by parameter name (``MM~IR~USD-OIS~ZERO~1Y``).
 """
 
 from __future__ import annotations

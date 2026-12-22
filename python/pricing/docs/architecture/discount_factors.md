@@ -68,7 +68,7 @@ scenario. Step 1's window is over the cashflow table alone, and step 5 is a coun
 - The same test pins how many times the statement reads each table: the table's name directly after `FROM` or `JOIN`
   is one scan (a refusal's text that names the table is not), each under a ceiling per database, and a database with
   no ceiling fails the test. Measured on DuckDB, SQLite and H2 alike: six scans of `PR_CASHFLOW`, four of
-  `PR_CURVE_KNOT`, eight of `PR_SCENARIO`.
+  `MM_CURVE_KNOT`, eight of `PR_SCENARIO`.
 - `PricingRefusalTest` (Python) asserts the cashflow-naming refusal, the bare one from `run_pure_discount_factors`,
   and the `DUPLICATE_KEY` refusals (a cashflow key, a binding row, a scenario) with Python's own duplicate check
   switched off, so the database is the one asked.

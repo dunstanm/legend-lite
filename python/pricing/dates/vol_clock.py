@@ -1,4 +1,4 @@
-"""DST-aware intraday option cutoffs and additive layered volatility-time clock (``VolTimeClock`` / ``PR_VOL_CLOCK_KNOT``).
+"""DST-aware intraday option cutoffs and additive layered volatility-time clock (``VolTimeClock`` / ``MM_VOL_CLOCK_KNOT``).
 
 Models effective variance time ``W(t_val -> T_exp) = sum_l W_l(T_exp)`` on UTC timestamps:
 - DST-aware standard market expiry cuts (``NY_1000`` 10:00 ``America/New_York``, ``NY_1500`` 15:00
@@ -148,7 +148,7 @@ class EventWeight:
 
 @dataclass(frozen=True, slots=True)
 class VolClockKnotRow:
-    """One row of ``PR_VOL_CLOCK_KNOT`` on an additive subordinated variance-clock layer."""
+    """One row of ``MM_VOL_CLOCK_KNOT`` on an additive subordinated variance-clock layer."""
 
     vol_surface_id: str
     layer_id: str
@@ -295,7 +295,7 @@ class VolTimeClock:
         horizon_ts: dt.datetime,
         cut: dt.time | str | None = None,
     ) -> list[VolClockKnotRow]:
-        """Materialize ``BASE`` (weekend/holiday slope) and ``EVENTS`` (Dirac jump) ``PR_VOL_CLOCK_KNOT`` layers."""
+        """Materialize ``BASE`` (weekend/holiday slope) and ``EVENTS`` (Dirac jump) ``MM_VOL_CLOCK_KNOT`` layers."""
         h_ts = to_utc_datetime(horizon_ts)
         if h_ts <= self.valuation_ts:
             raise ValueError(

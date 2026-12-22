@@ -8,7 +8,7 @@ and never name a market table, so a new kind of parameter needs a map and nothin
 
 A map that shifts what the market already holds is a `ParamShifter`: it lists its `param_ids` and returns the rows for
 a scenario with given parameters shifted (a `MarketPatch`). `CurveZeroRateMap` is the first: the knot zero rates of the
-market's curves, `MP_<CURVE>_ZERO.<tenor>`, one name covering that knot in every model so models are compared over the
+market's curves, `MM~IR~<CURVE>~ZERO~<tenor>`, one name covering that knot in every model so models are compared over the
 same move.
 
 ## One engine (`risk/sensitivities.py`)
@@ -44,10 +44,10 @@ Risk is reported at two levels:
 
 | Level | Sensitivity to | From |
 | --- | --- | --- |
-| model parameters | fitted knots (`MP_...`) | the engine above |
-| market data | the quotes the model was fitted to (`MD_...`) | `chain_to_inputs(knot_risk, quote_jacobian)` |
+| model parameters | fitted knots (`MM~...`) | the engine above |
+| market data | the quotes the model was fitted to (`MD~...`) | `chain_to_inputs(knot_risk, quote_jacobian)` |
 
-A calibration returns `quote_jacobian[MP_...][MD_...]`, d(parameter)/d(quote), from the solve's own Jacobian and one
+A calibration returns `quote_jacobian[MM~...][MD~...]`, d(parameter)/d(quote), from the solve's own Jacobian and one
 more pricing run (see [calibration](calibration.md)). `chain_to_inputs` is the chain rule over names.
 
 *Checked by:* `test_quote_risk_is_knot_risk_through_the_calibration_jacobian`, against moving each quote and fitting
@@ -68,8 +68,8 @@ database writes the curve from its knots, so the shifted curve is the curve rebu
 ## Other parameters (`RowFieldMap`)
 
 A parameter that is a number on a row needs only the table, the field and a name per row. Three uses:
-`vol_point_map` (`MP_<SURFACE>_VOL.<expiry tenor>.<tenor>`), `sabr_param_map` (`ALPHA`, `RHO`, `NU`) and `fx_spot_map`
-(`MD_<FROM><TO>_SPOT`, shifted relatively). A shift that takes a value outside its domain is refused, never clamped.
+`vol_point_map` (`MM~IR_VOL~<SURFACE>~VOL~<expiry tenor>~<tenor>`), `sabr_param_map` (`ALPHA`, `RHO`, `NU`) and `fx_spot_map`
+(`MD~FX~<FROM><TO>~SPOT`, shifted relatively). A shift that takes a value outside its domain is refused, never clamped.
 
 ## Book, engine and session (`engines/session.py`, `risk/book.py`)
 

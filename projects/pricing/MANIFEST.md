@@ -6,7 +6,7 @@ Pure relational linear-rates pricing core; it needs no compiler change. Depends 
 
 | element | kind | note |
 | --- | --- | --- |
-| `pricing::Store` | store | tables `PR_SCENARIO`, `PR_CURVE_KNOT`, `PR_DISCOUNT_BINDING`, `PR_INDEX_BINDING`, `PR_CASHFLOW`, `PR_DF_TARGET`, `PR_FIXING`, `PR_OIS_OBS`, `PR_FX_SPOT`, `PR_CONVEXITY_ADJ`, `PR_SWAPTION`, `PR_SWAPTION_LEG`, `PR_VOL_BINDING`, `PR_VOL_POINT`, `PR_VOL_CLOCK_KNOT`, `PR_SABR_POINT`, `PR_SABR_QUOTE` |
+| `pricing::Store` | store | tables `PR_SCENARIO`, `MM_CURVE_KNOT`, `MM_DISCOUNT_BINDING`, `MM_INDEX_BINDING`, `PR_CASHFLOW`, `PR_DF_TARGET`, `MD_FIXING`, `PR_OIS_OBS`, `MD_QUOTE`, `MD_FX_SPOT`, `MM_CONVEXITY_ADJ`, `PR_SWAPTION`, `PR_SWAPTION_LEG`, `MM_VOL_BINDING`, `MM_VOL_POINT`, `MM_VOL_CLOCK_KNOT`, `MM_SABR_POINT`, `PR_SABR_QUOTE` |
 | `pricing::Mapping` | mapping | maps linear, swaption, and volatility classes + `PrInterpMethodCode`, `PrCouponTypeCode`, `PrSettlementTypeCode`, `PrVolModelCode`, `PrExerciseDecisionCode` |
 | `pricing::PrInterpMethod` | enum | `LOG_LINEAR_DF`, `LINEAR_ZERO`, `LINEAR_DF`, `QUAD_LOCAL` (the knot before and the segment's two; never a knot to the right) |
 | `pricing::PrCouponType` | enum | `FIXED`, `TERM_INDEX`, `OIS_COMPOUNDED`, `FRA`, `NOTIONAL_EXCHANGE`, `OIS_FUTURE` |
@@ -22,6 +22,7 @@ Pure relational linear-rates pricing core; it needs no compiler change. Depends 
 | `pricing::PrFixing` | class | historical rate fixings keyed by `(rateIndex, fixingDate)` |
 | `pricing::PrFixingTime` | class | when an index's fixing for a date is published, and from when its absence is refused, keyed by `(rateIndex, fixingDate)` |
 | `pricing::PrOisObs` | class | historical/daily OIS compounding observations keyed by `(tradeId, legId, cfIdx, obsIdx)` |
+| `pricing::MdQuote` | class | a market quote a fit reads, snapped or shocked, keyed by `(marketId, quoteName)`; the name is `MD~<TYPE>~<ASSET>~<CLASS>~<INDEX>...` |
 | `pricing::PrFxSpot` | class | scenario FX spot rates keyed by `(scenarioId, fromCcy, toCcy)` |
 | `pricing::PrConvexityAdj` | class | model-scoped futures convexity adjustments keyed by `(modelId, scenarioId, rateIndex, startDate, endDate)` (`MISSING_CONVEXITY_ADJ` if absent for `OIS_FUTURE`) |
 | `pricing::PrSwaption` | class | immutable European swaption contract headers keyed by `tradeId` |
@@ -37,18 +38,18 @@ Pure relational linear-rates pricing core; it needs no compiler change. Depends 
 | `pricing::targetCurveDiscountFactors` | function | evaluates `curveDiscountFactors` over `PR_DF_TARGET` |
 | `pricing::flowRef` | function | a cashflow's key as text (`trade/leg/index`), named in refusals |
 | `pricing::cashflowPvs` | function | trade NPVs at grain `(modelId, scenarioId, tradeId, ccy, csa)`; every discount factor its flows need is one lookup row, each distinct date interpolated once; a duplicate cashflow key is counted and refused before any lookup, the distinct keys are asked of `discountFactorFacts` once, and a key's refusal is raised naming the cashflow |
-| `pricing::tradePvsInCcy` | function | converts `cashflowPvs()` into `reportingCcy` via `PR_FX_SPOT` at grain `(modelId, scenarioId, tradeId, reportingCcy, csa)` |
+| `pricing::tradePvsInCcy` | function | converts `cashflowPvs()` into `reportingCcy` via `MD_FX_SPOT` at grain `(modelId, scenarioId, tradeId, reportingCcy, csa)` |
 | `pricing::PrSabrQuote` | class | a forward, a strike, a variance time and SABR parameters keyed by `(scenarioId, quoteId)`: the rows a SABR fit prices |
 | `pricing::sabrQuoteVols` | function | the SABR normal vol of every `PR_SABR_QUOTE` row, per scenario |
 | `pricing::rateOptionPvs` | function | European options on a rate, Bachelier, Displaced Black-76 & Hagan Normal SABR, from one row per option (forward, strike, scale, vol lookup, lifecycle), plus the (currency, index, expiry, tenor) points its vols are asked at, at grain `(modelId, scenarioId, tradeId, ccy, csa)`; each product supplies both |
 | `pricing::swaptionPvs` | function | swaption NPVs: `swaptionForwards()` (par rate, annuities) as rate options |
-| `pricing::swaptionPvsInCcy` | function | converts `swaptionPvs()` into `reportingCcy` via `PR_FX_SPOT` |
+| `pricing::swaptionPvsInCcy` | function | converts `swaptionPvs()` into `reportingCcy` via `MD_FX_SPOT` |
 
 ## Design Motivation: `MODEL_ID`, `CSA`, and `PR_SCENARIO`
 
 1. **Contract rows, rolled at the start of the day (`PR_CASHFLOW` / `PR_OIS_OBS`)**: `PR_CASHFLOW` rows store adjusted `StrictDate`s, ISDA year fractions (`DCF`, `OBS_DCF`), `CCY`, `CSA`, and `RATE_INDEX`, with **zero** valuation dates, float times, or curve IDs. Future OIS periods telescope cleanly on the projection curve without `PR_OIS_OBS`, while seasoned/straddling OIS periods (or all OIS periods when rolled with `emit_all_obs=True`) carry their immutable daily compounding observation schedule in `PR_OIS_OBS`.
-2. **Collateral discounting (`CSA` + `PR_DISCOUNT_BINDING`)**: Collateral agreement ID is part of the cashflow and discount-binding key from day one, keeping `(modelId, scenarioId, tradeId, ccy, csa)` as the invariant valuation grain so dual-CSA and cross-currency discounting attach without breaking curve-naming or trade-table schemas.
-3. **Model comparison over shared shocks (`MODEL_ID`)**: Every market table (`PR_CURVE_KNOT`, `PR_DISCOUNT_BINDING`, `PR_INDEX_BINDING`) carries `MODEL_ID` while `PR_SCENARIO` owns `SCENARIO_ID -> VALUATION_DATE`, allowing multiple curve models (e.g. `LOG_LINEAR_DF` vs `LINEAR_ZERO` vs challenger curves) to be evaluated side-by-side over shared market scenarios (risk bumps, stress shocks, historical replay dates) in a single query.
+2. **Collateral discounting (`CSA` + `MM_DISCOUNT_BINDING`)**: Collateral agreement ID is part of the cashflow and discount-binding key from day one, keeping `(modelId, scenarioId, tradeId, ccy, csa)` as the invariant valuation grain so dual-CSA and cross-currency discounting attach without breaking curve-naming or trade-table schemas.
+3. **Model comparison over shared shocks (`MODEL_ID`)**: Every market table (`MM_CURVE_KNOT`, `MM_DISCOUNT_BINDING`, `MM_INDEX_BINDING`) carries `MODEL_ID` while `PR_SCENARIO` owns `SCENARIO_ID -> VALUATION_DATE`, allowing multiple curve models (e.g. `LOG_LINEAR_DF` vs `LINEAR_ZERO` vs challenger curves) to be evaluated side-by-side over shared market scenarios (risk bumps, stress shocks, historical replay dates) in a single query.
 
 ## Conventions
 
@@ -75,7 +76,7 @@ change to one is a change to the product.
 - **One cut-off per fixing kind.** A term fixing dated on the valuation date is seasoned (`FIXING_DATE <=
   valuationDate`); an OIS observation fixing on the valuation date is not yet realised (`FIXING_DATE <
   valuationDate`): the term rate is published by the morning, the overnight rate the next day (N9).
-- **FX.** `PR_FX_SPOT (FROM_CCY, TO_CCY, FX_RATE)` means `1 FROM = FX_RATE TO`; a PV is converted at the scenario's spot
+- **FX.** `MD_FX_SPOT (FROM_CCY, TO_CCY, FX_RATE)` means `1 FROM = FX_RATE TO`; a PV is converted at the scenario's spot
   (no forward points). FRAs are advance-settled (`PAY_DATE = ACCRUAL_START_DATE`). `US_SOFR` is a calendar id, the
   SOFR publication calendar (N8).
 - **Curve layers.** A curve is the sum of its layers' integrated rates. Every scenario of a model prices a curve

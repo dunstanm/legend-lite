@@ -16,18 +16,18 @@ from pathlib import Path
 from pricing.engines.pure_runner import run_pure_sabr_quote_vol_grads, run_pure_sabr_quote_vols
 from pricing.market.calibration import ConstrainedAlmSsnSolver, FitResult, MarketFitter
 from pricing.market.data import MarketData, SabrQuoteRow, ScenarioRow
-from pricing.market.names import market_name, param_name
+from pricing.market.names import market_name, model_name
 from pricing.market.params import MarketPatch
 from pricing.market.symbols import require_finite
 from pricing.maths.solvers import LinearConstraint, QuadraticPenalty
 
 
 class SabrSliceParamMap:
-    """``(alpha, rho, nu)`` of one smile at fixed ``beta``: ``MP_<SUBJECT>_ALPHA.<slice>``, ``_RHO``, ``_NU``."""
+    """``(alpha, rho, nu)`` of one smile at fixed ``beta``: ``MM~IR_VOL~<SUBJECT>~ALPHA~<slice>``, ``_RHO``, ``_NU``."""
 
     def __init__(
         self,
-        subject: str,
+        asset: str,
         slice_label: str,
         fwd_rate: float,
         eff_expiry_t: float,
@@ -41,7 +41,7 @@ class SabrSliceParamMap:
         self.beta = require_finite("beta", beta)
         self.strikes = tuple(require_finite("strike", k) for k in strikes)
         self.quote_ids = tuple(f"{slice_label}#{i}" for i in range(len(self.strikes)))
-        self._param_ids = tuple(param_name(subject, m, slice_label) for m in ("ALPHA", "RHO", "NU"))
+        self._param_ids = tuple(model_name("IR_VOL", asset, m, slice_label) for m in ("ALPHA", "RHO", "NU"))
         self._initial = tuple(float(v) for v in initial)
 
     @property
@@ -81,7 +81,7 @@ def fit_sabr_slice_result(
     target_vols: Sequence[float],
     beta: float = 0.5,
     *,
-    subject: str = "SABR",
+    asset: str = "SABR",
     slice_label: str = "SLICE",
     initial: tuple[float, float, float] | None = None,
     pricing_dir: Path | None = None,
@@ -104,7 +104,7 @@ def fit_sabr_slice_result(
         atm = min(range(len(strikes)), key=lambda i: abs(strikes[i] - fwd_rate))
         backbone = abs(fwd_rate) ** beta if beta > 0.0 else 1.0
         initial = (targets[atm] / max(backbone, 1e-12), 0.0, 0.3)
-    pm = SabrSliceParamMap(subject, slice_label, fwd_rate, eff_expiry_t, strikes, beta, initial=initial)
+    pm = SabrSliceParamMap(asset, slice_label, fwd_rate, eff_expiry_t, strikes, beta, initial=initial)
     scale = sum(targets) / len(targets)
 
     def residuals(market: MarketData, scenario_ids: Sequence[str]) -> dict[str, list[float]]:
@@ -141,9 +141,9 @@ def fit_sabr_slice(
     return fit_sabr_slice_result(fwd_rate, eff_expiry_t, strikes, target_vols, beta, **kwargs).params  # type: ignore[arg-type,return-value]
 
 
-def quote_names(subject: str, slice_label: str, strikes: Sequence[float]) -> tuple[str, ...]:
-    """Market-data names of a slice's vol quotes: ``MD_<SUBJECT>_NVOL.<slice>.<strike in bp>``."""
-    return tuple(market_name(subject, "NVOL", slice_label, f"{round(k * 1e4)}BP") for k in strikes)
+def quote_names(asset: str, slice_label: str, strikes: Sequence[float]) -> tuple[str, ...]:
+    """Market-data names of a slice's vol quotes: ``MD~IR_VOL~<SUBJECT>~NVOL~<slice>~<strike in bp>``."""
+    return tuple(market_name("IR_VOL", asset, "NVOL", slice_label, f"{round(k * 1e4)}BP") for k in strikes)
 
 
 import datetime as _dt  # noqa: E402

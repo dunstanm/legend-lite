@@ -1,4 +1,4 @@
-"""Market-data row schemas matching PR_SCENARIO, PR_CURVE_KNOT, and binding tables.
+"""Market-data row schemas matching PR_SCENARIO, MM_CURVE_KNOT, and binding tables.
 
 Pure Python data containers only: zero curve evaluation or discount math belongs here.
 """
@@ -72,7 +72,7 @@ class ScenarioRow:
 
 @dataclass(frozen=True, slots=True)
 class CurveKnot:
-    """One row of ``PR_CURVE_KNOT`` (additive layer knot)."""
+    """One row of ``MM_CURVE_KNOT`` (additive layer knot)."""
 
     curve_id: str
     knot_idx: int
@@ -115,7 +115,7 @@ class CurveKnot:
 
 @dataclass(frozen=True, slots=True)
 class DiscountBinding:
-    """One row of ``PR_DISCOUNT_BINDING``."""
+    """One row of ``MM_DISCOUNT_BINDING``."""
 
     ccy: str
     discount_curve_id: str
@@ -144,7 +144,7 @@ class DiscountBinding:
 
 @dataclass(frozen=True, slots=True)
 class IndexBinding:
-    """One row of ``PR_INDEX_BINDING``."""
+    """One row of ``MM_INDEX_BINDING``."""
 
     rate_index: str
     proj_curve_id: str
@@ -185,7 +185,7 @@ class DfTarget:
 
 @dataclass(frozen=True, slots=True)
 class FixingRow:
-    """One historical rate fixing row matching ``PR_FIXING``."""
+    """One historical rate fixing row matching ``MD_FIXING``."""
 
     rate_index: str
     fixing_date: date
@@ -205,7 +205,7 @@ class FixingRow:
 
 @dataclass(frozen=True, slots=True)
 class FixingTimeRow:
-    """One row of ``PR_FIXING_TIME``: when an index's fixing for a fixing date is published, and from when its absence
+    """One row of ``MD_FIXING_TIME``: when an index's fixing for a fixing date is published, and from when its absence
     is refused (naive UTC; see :mod:`pricing.market.fixing_times`)."""
 
     rate_index: str
@@ -228,8 +228,33 @@ class FixingTimeRow:
 
 
 @dataclass(frozen=True, slots=True)
+class QuoteRow:
+    """One market quote of one market, matching ``MD_QUOTE``: the value a fit reads, by its market-data name.
+
+    A snapped market and a shocked one are two ``market_id`` s holding the same names; a fit of either reads its
+    own rows (:func:`pricing.market.curve_builder.quotes_from_rows`).
+    """
+
+    market_id: str
+    name: str
+    value: float
+
+    def __post_init__(self) -> None:
+        from pricing.market.names import parse_name
+
+        if not self.market_id.strip():
+            raise ValueError("market_id must not be empty")
+        if not parse_name(self.name).is_market_data:
+            raise ValueError(f"{self.name!r} is a market-model name; MD_QUOTE holds market data, MD~...")
+        require_finite("value", self.value)
+
+    def to_record(self) -> dict[str, object]:
+        return {"MARKET_ID": self.market_id, "QUOTE_NAME": self.name, "QUOTE_VALUE": self.value}
+
+
+@dataclass(frozen=True, slots=True)
 class FxSpotRow:
-    """One scenario FX spot rate row matching ``PR_FX_SPOT`` (1 ``from_ccy`` = ``fx_rate`` ``to_ccy``)."""
+    """One scenario FX spot rate row matching ``MD_FX_SPOT`` (1 ``from_ccy`` = ``fx_rate`` ``to_ccy``)."""
 
     from_ccy: str
     to_ccy: str
@@ -255,7 +280,7 @@ class FxSpotRow:
 
 @dataclass(frozen=True, slots=True)
 class ConvexityAdjustmentRow:
-    """Model-scoped additive futures convexity spread matching ``PR_CONVEXITY_ADJ``."""
+    """Model-scoped additive futures convexity spread matching ``MM_CONVEXITY_ADJ``."""
 
     rate_index: str
     start_date: date
@@ -287,7 +312,7 @@ class ConvexityAdjustmentRow:
 
 @dataclass(frozen=True, slots=True)
 class VolBinding:
-    """One row of ``PR_VOL_BINDING`` binding ``(model_id, ccy, rate_index)`` to a vol model & surface."""
+    """One row of ``MM_VOL_BINDING`` binding ``(model_id, ccy, rate_index)`` to a vol model & surface."""
 
     ccy: str
     rate_index: str
@@ -319,7 +344,7 @@ class VolBinding:
 
 @dataclass(frozen=True, slots=True)
 class VolPointRow:
-    """One row of ``PR_VOL_POINT`` on a ``NORMAL`` or ``SHIFTED_BLACK`` rate-option volatility surface, over expiry
+    """One row of ``MM_VOL_POINT`` on a ``NORMAL`` or ``SHIFTED_BLACK`` rate-option volatility surface, over expiry
     and the underlying's tenor in months (a swaption's swap tenor, a caplet's index tenor, a futures contract's)."""
 
     vol_surface_id: str
@@ -363,7 +388,7 @@ class VolPointRow:
 
 @dataclass(frozen=True, slots=True)
 class SabrPointRow:
-    """One row of ``PR_SABR_POINT`` holding calibrated ``(alpha, beta, rho, nu)`` cube knots, over expiry and the
+    """One row of ``MM_SABR_POINT`` holding calibrated ``(alpha, beta, rho, nu)`` cube knots, over expiry and the
     underlying's tenor in months."""
 
     vol_surface_id: str
@@ -463,6 +488,7 @@ class MarketData:
     index_bindings: tuple[IndexBinding, ...] = ()
     fixings: tuple[FixingRow, ...] = ()
     fixing_times: tuple[FixingTimeRow, ...] = ()
+    quotes: tuple[QuoteRow, ...] = ()
     fx_spots: tuple[FxSpotRow, ...] = ()
     convexity_adjustments: tuple[ConvexityAdjustmentRow, ...] = ()
     vol_bindings: tuple[VolBinding, ...] = ()

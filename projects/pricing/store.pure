@@ -10,7 +10,7 @@ Database pricing::Store
       MARKET_ID VARCHAR(40) NOT NULL
    )
 
-   Table PR_CURVE_KNOT
+   Table MM_CURVE_KNOT
    (
       MODEL_ID VARCHAR(40) PRIMARY KEY,
       MARKET_ID VARCHAR(40) PRIMARY KEY,
@@ -22,7 +22,7 @@ Database pricing::Store
       INTERP_METHOD VARCHAR(24) NOT NULL
    )
 
-   Table PR_DISCOUNT_BINDING
+   Table MM_DISCOUNT_BINDING
    (
       MODEL_ID VARCHAR(40) PRIMARY KEY,
       CCY CHAR(3) PRIMARY KEY,
@@ -30,7 +30,7 @@ Database pricing::Store
       DISCOUNT_CURVE_ID VARCHAR(48) NOT NULL
    )
 
-   Table PR_INDEX_BINDING
+   Table MM_INDEX_BINDING
    (
       MODEL_ID VARCHAR(40) PRIMARY KEY,
       RATE_INDEX VARCHAR(32) PRIMARY KEY,
@@ -68,14 +68,14 @@ Database pricing::Store
       TARGET_DATE DATE PRIMARY KEY
    )
 
-   Table PR_FIXING
+   Table MD_FIXING
    (
       RATE_INDEX VARCHAR(32) PRIMARY KEY,
       FIXING_DATE DATE PRIMARY KEY,
       FIXING_RATE FLOAT NOT NULL
    )
 
-   Table PR_FIXING_TIME
+   Table MD_FIXING_TIME
    (
       RATE_INDEX VARCHAR(32) PRIMARY KEY,
       FIXING_DATE DATE PRIMARY KEY,
@@ -95,7 +95,15 @@ Database pricing::Store
       WEIGHT_DCF FLOAT NOT NULL
    )
 
-   Table PR_FX_SPOT
+   // every market quote a fit reads, snapped or shocked: one row per market and name (MD~<TYPE>~<ASSET>~<CLASS>~<INDEX>...)
+   Table MD_QUOTE
+   (
+      MARKET_ID VARCHAR(40) PRIMARY KEY,
+      QUOTE_NAME VARCHAR(96) PRIMARY KEY,
+      QUOTE_VALUE FLOAT NOT NULL
+   )
+
+   Table MD_FX_SPOT
    (
       MARKET_ID VARCHAR(40) PRIMARY KEY,
       FROM_CCY CHAR(3) PRIMARY KEY,
@@ -103,7 +111,7 @@ Database pricing::Store
       FX_RATE FLOAT NOT NULL
    )
 
-   Table PR_CONVEXITY_ADJ
+   Table MM_CONVEXITY_ADJ
    (
       MODEL_ID VARCHAR(40) PRIMARY KEY,
       MARKET_ID VARCHAR(40) PRIMARY KEY,
@@ -161,7 +169,7 @@ Database pricing::Store
       SPREAD FLOAT NOT NULL
    )
 
-   Table PR_VOL_BINDING
+   Table MM_VOL_BINDING
    (
       MODEL_ID VARCHAR(40) PRIMARY KEY,
       CCY CHAR(3) PRIMARY KEY,
@@ -170,7 +178,7 @@ Database pricing::Store
       VOL_SURFACE_ID VARCHAR(48) NOT NULL
    )
 
-   Table PR_VOL_POINT
+   Table MM_VOL_POINT
    (
       MODEL_ID VARCHAR(40) PRIMARY KEY,
       MARKET_ID VARCHAR(40) PRIMARY KEY,
@@ -182,7 +190,7 @@ Database pricing::Store
       SHIFT FLOAT NOT NULL
    )
 
-   Table PR_VOL_CLOCK_KNOT
+   Table MM_VOL_CLOCK_KNOT
    (
       MODEL_ID VARCHAR(40) PRIMARY KEY,
       MARKET_ID VARCHAR(40) PRIMARY KEY,
@@ -194,7 +202,7 @@ Database pricing::Store
       SLOPE_PER_YEAR FLOAT NOT NULL
    )
 
-   Table PR_SABR_POINT
+   Table MM_SABR_POINT
    (
       MODEL_ID VARCHAR(40) PRIMARY KEY,
       MARKET_ID VARCHAR(40) PRIMARY KEY,
@@ -222,10 +230,10 @@ Database pricing::Store
    )
 
    // a market row belongs to every scenario that names its market
-   Join Pr_CurveKnotScenario(PR_CURVE_KNOT.MARKET_ID = PR_SCENARIO.MARKET_ID)
-   Join Pr_FxSpotScenario(PR_FX_SPOT.MARKET_ID = PR_SCENARIO.MARKET_ID)
-   Join Pr_ConvexityAdjScenario(PR_CONVEXITY_ADJ.MARKET_ID = PR_SCENARIO.MARKET_ID)
-   Join Pr_VolPointScenario(PR_VOL_POINT.MARKET_ID = PR_SCENARIO.MARKET_ID)
-   Join Pr_VolClockKnotScenario(PR_VOL_CLOCK_KNOT.MARKET_ID = PR_SCENARIO.MARKET_ID)
-   Join Pr_SabrPointScenario(PR_SABR_POINT.MARKET_ID = PR_SCENARIO.MARKET_ID)
+   Join Pr_CurveKnotScenario(MM_CURVE_KNOT.MARKET_ID = PR_SCENARIO.MARKET_ID)
+   Join Pr_FxSpotScenario(MD_FX_SPOT.MARKET_ID = PR_SCENARIO.MARKET_ID)
+   Join Pr_ConvexityAdjScenario(MM_CONVEXITY_ADJ.MARKET_ID = PR_SCENARIO.MARKET_ID)
+   Join Pr_VolPointScenario(MM_VOL_POINT.MARKET_ID = PR_SCENARIO.MARKET_ID)
+   Join Pr_VolClockKnotScenario(MM_VOL_CLOCK_KNOT.MARKET_ID = PR_SCENARIO.MARKET_ID)
+   Join Pr_SabrPointScenario(MM_SABR_POINT.MARKET_ID = PR_SCENARIO.MARKET_ID)
 )

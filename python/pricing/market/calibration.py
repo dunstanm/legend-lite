@@ -446,7 +446,7 @@ class FitResult:
     def input_jacobian(
         self, input_names: Sequence[str], d_residual: Sequence[Sequence[float]]
     ) -> dict[str, dict[str, float]]:
-        """d(parameter) / d(input), by name: ``result[MP_...][MD_...]``.
+        """d(parameter) / d(input), by name: ``result[MM~...][MD~...]``.
 
         ``d_residual[i][j]`` is d(residual i) / d(input j) at the fitted point, the caller's to price (the fit
         knows parameters, not what its residuals were built from). The solve's own sensitivity of the parameters
@@ -460,8 +460,8 @@ class FitResult:
         if len(set(names)) != len(names):
             raise ValueError(f"input names must be distinct, got {names}")
         for name in names:
-            if parse_name(name).is_model_param:
-                raise ValueError(f"input {name!r} is a model parameter; an input is market data, MD_...")
+            if parse_name(name).is_market_model:
+                raise ValueError(f"input {name!r} is a model parameter; an input is market data, MD~...")
         if len(d_residual) != len(self.residuals) or any(len(row) != len(names) for row in d_residual):
             raise ValueError(f"d_residual must be {len(self.residuals)} x {len(names)}")
         return {
@@ -569,9 +569,9 @@ class MarketFitter:
         if len(x0) != dim:
             raise ValueError(f"Expected {dim} initial params, got {len(x0)}")
         for pid in pm.param_ids:
-            # a parameter is keyed by its name (pricing.market.names): MP_<SUBJECT>_<MEASURE>.<INDEX>...
-            if not parse_name(pid).is_model_param:
-                raise ValueError(f"param id {pid!r} is a market-data name; a fitted parameter is MP_...")
+            # a parameter is keyed by its name (pricing.market.names): MM~IR_VOL~<SUBJECT>~<MEASURE>~<INDEX>...
+            if not parse_name(pid).is_market_model:
+                raise ValueError(f"param id {pid!r} is a market-data name; a fitted parameter is MM~...")
         all_constraints = list(pm.default_constraints()) + list(self.extra_constraints)
         merged_lc = merge_constraints(all_constraints, dim) if all_constraints else LinearConstraint()
         all_penalties = tuple(pm.default_penalties()) + self.extra_penalties

@@ -44,8 +44,8 @@ it without a gap, with the observed ones first.
 
 ## Fixings by time
 
-A fixing is keyed by its index and fixing date (`PR_FIXING`). When it becomes known is reference data,
-`PR_FIXING_TIME`: the time the index publishes that fixing, and the start of the following day in the index's zone.
+A fixing is keyed by its index and fixing date (`MD_FIXING`). When it becomes known is reference data,
+`MD_FIXING_TIME`: the time the index publishes that fixing, and the start of the following day in the index's zone.
 Python writes these rows from each index's convention (`market/fixing_times.py`: an overnight rate the next weekday
 morning, a term rate on its fixing date); a caller's own rows (`MarketData.fixing_times`) take precedence.
 

@@ -69,14 +69,14 @@ class SessionAndScenarioTest(unittest.TestCase):
         sess_c = sess.shift(zero, {pid: 1e-4 for pid in zero.param_ids})
         self.assertAlmostEqual(sess_c.market_data.curve_knots[0].zero_rate, 0.0421, places=12)
         vols = vol_point_map(mkt)
-        self.assertEqual(vols.param_ids, ("MP_USD_S_VOL.6M.12M",))
+        self.assertEqual(vols.param_ids, ("MM~IR_VOL~USD-S~VOL~6M~12M",))
         sess_v = sess.shift(vols, {vols.param_ids[0]: 5e-4})
         self.assertAlmostEqual(sess_v.market_data.vol_points[0].vol, 0.0085, places=12)
         alpha = sabr_param_map(mkt, "ALPHA")
         self.assertAlmostEqual(sess.shift(alpha, {alpha.param_ids[0]: 5e-4}).market_data.sabr_points[0].alpha, 0.0085, places=12)
         fx = fx_spot_map(mkt)
-        self.assertEqual(fx.param_ids, ("MD_USDEUR_SPOT",))  # market data, shifted relatively
-        self.assertAlmostEqual(sess.shift(fx, {"MD_USDEUR_SPOT": 0.01}).market_data.fx_spots[0].fx_rate, 0.9292, places=12)
+        self.assertEqual(fx.param_ids, ("MD~FX~USDEUR~SPOT",))  # market data, shifted relatively
+        self.assertAlmostEqual(sess.shift(fx, {"MD~FX~USDEUR~SPOT": 0.01}).market_data.fx_spots[0].fx_rate, 0.9292, places=12)
         # A3: a shift that leaves the domain is refused by name, never clamped
         with self.assertRaisesRegex(ValueError, "outside its domain"):
             sess.shift(vols, {vols.param_ids[0]: -0.5})

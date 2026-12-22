@@ -1,6 +1,6 @@
-"""When an index's fixing is published, and the rows of ``PR_FIXING_TIME``.
+"""When an index's fixing is published, and the rows of ``MD_FIXING_TIME``.
 
-A fixing is keyed by its index and fixing date (``PR_FIXING``). When it becomes known is reference data, from the
+A fixing is keyed by its index and fixing date (``MD_FIXING``). When it becomes known is reference data, from the
 convention of the index: the local time it is published, and how many weekdays after the fixing date (an overnight
 rate is published the next morning; a term rate on its fixing date). A coupon is valued by time (the owner's rule,
 2026-12-03): before the fixing time it is projected off the curve; from the fixing time a supplied fixing is used; with
@@ -67,7 +67,7 @@ def fixing_time_row(rate_index: str, fixing_date: dt.date) -> FixingTimeRow:
 def fixing_time_rows(
     cashflows: Iterable[object], ois_obs: Iterable[object], supplied: Sequence[FixingTimeRow] = ()
 ) -> tuple[FixingTimeRow, ...]:
-    """Every fixing the rows can ask for, as ``PR_FIXING_TIME`` rows: the supplied ones, and the convention's for the
+    """Every fixing the rows can ask for, as ``MD_FIXING_TIME`` rows: the supplied ones, and the convention's for the
     rest (a coupon's own fixing date; each daily observation's, on its coupon's index)."""
     have = {(t.rate_index, t.fixing_date): t for t in supplied}
     index_of: dict[tuple[str, str, int], str] = {}

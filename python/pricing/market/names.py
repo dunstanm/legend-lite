@@ -1,21 +1,31 @@
 """Names for market data and for market-model parameters: one string key each.
 
 Everything the library quotes, fits or differentiates has a name, and the name is its key in a table, a snapshot,
-a risk report or a Jacobian. A name is one string with natural splits::
+a risk report or a Jacobian. A name is one string of slots separated by ``~``::
 
-    <ROLE>_<SUBJECT>_<MEASURE>.<INDEX>.<INDEX>...
+    <ROLE>~<TYPE>~<ASSET>~<CLASS>~<INDEX>~<INDEX>...
 
 - ``ROLE`` says which side of a model the value is on, and is never left to context:
-  ``MD`` is MARKET DATA, a value the market shows (a par rate, a futures price, an FX spot, a quoted vol);
-  ``MP`` is a MODEL PARAMETER, a value a market model holds (a curve knot, a jump size, a SABR alpha).
-- ``SUBJECT`` is what it belongs to (``USD_OIS``, ``EURUSD``, ``USD_SABR``); it may contain underscores.
-- ``MEASURE`` is one word saying what is measured (``QUOTE``, ``SPOT``, ``ZERO``, ``JUMP``, ``ALPHA``).
+  ``MD`` is MARKET DATA, a value the market shows, quoted in transactions and on screens (a par rate, a futures
+  price, an FX spot, a quoted vol); it means the same to everyone.
+  ``MM`` is a MARKET MODEL value, a number a model holds and only that model's code can interpret (a curve knot,
+  a jump size, a SABR alpha).
+- ``TYPE`` is the kind of market (``IR``, ``FX``, ``IR_VOL``).
+- ``ASSET`` is what it belongs to: a currency (``USD``), an FX pair (``EURUSD``), or a curve or surface id
+  (``USD-OIS``). An asset is written with dashes, never underscores, as the CSA terms it links to are
+  (``USD-OIS``): a curve id ``USD_OIS`` is named ``USD-OIS``.
+- ``CLASS`` is the instrument quoted or the quantity held (``SOFR-SWAP``, ``DEPO``, ``SPOT``, ``ZERO``, ``JUMP``,
+  ``ALPHA``).
 - each ``INDEX`` is one coordinate (a tenor, a date, an event code); a value has as many as its dimension needs.
 
-So ``MD_USD_OIS_QUOTE.5Y`` is a quote, ``MP_USD_OIS_ZERO.5Y`` a fitted knot, and
-``MP_USD_SABR_ALPHA.6M.12M`` a point of a two-dimensional surface. A sensitivity is two names joined by
-``|``: ``MP_USD_OIS_ZERO.5Y|MD_USD_OIS_QUOTE.5Y`` is d(knot) / d(quote). Because the splits are regular,
-any table keyed by name can be grouped by role, subject, measure or any index without a schema per kind.
+So ``MD~IR~USD~SOFR-SWAP~5Y`` is a quote, ``MM~IR~USD-OIS~ZERO~5Y`` a fitted knot, and
+``MM~IR_VOL~USD-SABR~ALPHA~6M~12M`` a point of a two-dimensional surface. A sensitivity is two names joined by
+``|``: ``MM~IR~USD-OIS~ZERO~5Y|MD~IR~USD~SOFR-SWAP~5Y`` is d(knot) / d(quote). Because the slots are positional,
+any table keyed by name can be grouped by role, type, asset, class or any index without a schema per kind.
+
+``~`` is the separator because a slot needs richer text than one word (``SOFR-SWAP``, ``USD-OIS``, a ticker such as
+``BRK.B``) and ``~`` appears in none of it. A slot holds no ``~``, ``|``, ``@`` or space (``@`` is kept for a
+quote-side suffix such as ``@bid``, which this module does not write yet).
 
 A name means the same on every valuation date: a pillar is named by its tenor (:func:`tenor_label`), and its date
 is data on the row. So a risk or a fitted value can be joined by name across a run of as-of times.
@@ -29,9 +39,10 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 MARKET_DATA = "MD"
-MODEL_PARAM = "MP"
-_ROLES = (MARKET_DATA, MODEL_PARAM)
-_FORBIDDEN = (".", "|", " ")
+MARKET_MODEL = "MM"
+_ROLES = (MARKET_DATA, MARKET_MODEL)
+_SEP = "~"
+_FORBIDDEN = (_SEP, "|", "@", " ")
 
 
 def _token(kind: str, value: object) -> str:
@@ -44,22 +55,20 @@ def _token(kind: str, value: object) -> str:
     return text
 
 
-def _name(role: str, subject: str, measure: str, index: tuple[object, ...]) -> str:
-    m = _token("measure", measure).upper()
-    if "_" in m:
-        raise ValueError(f"measure {measure!r} must be one word: the last word of a name's head is its measure")
-    head = f"{role}_{_token('subject', subject).upper()}_{m}"
-    return ".".join([head, *(_token("index", i) for i in index)])
+def _name(role: str, type_: str, asset: str, class_: str, index: tuple[object, ...]) -> str:
+    head = [_token(kind, v).upper() for kind, v in (("type", type_), ("asset", asset), ("class", class_))]
+    head[1] = head[1].replace("_", "-")  # an asset is written with dashes, as the CSA terms it links to: USD-OIS
+    return _SEP.join([role, *head, *(_token("index", i) for i in index)])
 
 
-def market_name(subject: str, measure: str, *index: object) -> str:
-    """The name of a market-data value: ``market_name("USD_OIS", "QUOTE", "5Y") == "MD_USD_OIS_QUOTE.5Y"``."""
-    return _name(MARKET_DATA, subject, measure, index)
+def market_name(type_: str, asset: str, class_: str, *index: object) -> str:
+    """The name of a market-data value: ``market_name("IR", "USD", "SOFR-SWAP", "5Y") == "MD~IR~USD~SOFR-SWAP~5Y"``."""
+    return _name(MARKET_DATA, type_, asset, class_, index)
 
 
-def param_name(subject: str, measure: str, *index: object) -> str:
-    """The name of a model parameter: ``param_name("USD_OIS", "ZERO", "5Y") == "MP_USD_OIS_ZERO.5Y"``."""
-    return _name(MODEL_PARAM, subject, measure, index)
+def model_name(type_: str, asset: str, class_: str, *index: object) -> str:
+    """The name of a market-model value: ``model_name("IR", "USD_OIS", "ZERO", "5Y") == "MM~IR~USD-OIS~ZERO~5Y"``."""
+    return _name(MARKET_MODEL, type_, asset, class_, index)
 
 
 def _add_months(d: dt.date, months: int) -> dt.date:
@@ -98,7 +107,7 @@ def tenor_label(start: dt.date, end: dt.date, is_business_day: Callable[[dt.date
 
 
 def pillar_labels(
-    subject: str, start: dt.date, dates: Sequence[dt.date], is_business_day: Callable[[dt.date], bool] | None = None
+    asset: str, start: dt.date, dates: Sequence[dt.date], is_business_day: Callable[[dt.date], bool] | None = None
 ) -> tuple[str, ...]:
     """:func:`tenor_label` of each date; two dates that read as one tenor are refused, since a name holds one pillar."""
     seen: dict[str, dt.date] = {}
@@ -106,7 +115,7 @@ def pillar_labels(
         lab = tenor_label(start, d, is_business_day)
         if seen.setdefault(lab, d) != d:
             raise ValueError(
-                f"{subject}: pillars {seen[lab]} and {d} both read as {lab} from {start}; a name holds one pillar, "
+                f"{asset}: pillars {seen[lab]} and {d} both read as {lab} from {start}; a name holds one pillar, "
                 "so give these their own names"
             )
     return tuple(seen)
@@ -124,8 +133,9 @@ class Name:
     """A parsed name."""
 
     role: str
-    subject: str
-    measure: str
+    type: str
+    asset: str
+    class_: str
     index: tuple[str, ...]
 
     @property
@@ -133,16 +143,15 @@ class Name:
         return self.role == MARKET_DATA
 
     @property
-    def is_model_param(self) -> bool:
-        return self.role == MODEL_PARAM
+    def is_market_model(self) -> bool:
+        return self.role == MARKET_MODEL
 
 
 def parse_name(name: str) -> Name:
-    """Split a name into role, subject, measure and index; anything not shaped like one is refused."""
-    if "|" in name or " " in name:
+    """Split a name into role, type, asset, class and index; anything not shaped like one is refused."""
+    if any(ch in name for ch in ("|", "@", " ")):
         raise ValueError(f"{name!r} is not a single name")
-    head, *index = name.split(".")
-    parts = head.split("_")
-    if len(parts) < 3 or parts[0] not in _ROLES or not all(parts) or not all(index):
-        raise ValueError(f"{name!r} is not <MD|MP>_<SUBJECT>_<MEASURE>[.<INDEX>...]")
-    return Name(parts[0], "_".join(parts[1:-1]), parts[-1], tuple(index))
+    parts = name.split(_SEP)
+    if len(parts) < 4 or parts[0] not in _ROLES or not all(parts):
+        raise ValueError(f"{name!r} is not <MD|MM>~<TYPE>~<ASSET>~<CLASS>[~<INDEX>...]")
+    return Name(parts[0], parts[1], parts[2], parts[3], tuple(parts[4:]))

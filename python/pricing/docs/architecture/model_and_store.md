@@ -5,23 +5,29 @@
 | Table | Key | Holds |
 | --- | --- | --- |
 | `PR_SCENARIO` | scenario | the as-of time, its valuation date and the market it reads |
-| `PR_CURVE_KNOT` | model, market, curve, layer, knot | zero rates on dated knots, with an interpolation method |
-| `PR_DISCOUNT_BINDING` | model, currency, CSA | which curve discounts |
-| `PR_INDEX_BINDING` | model, rate index | which curve projects |
+| `MM_CURVE_KNOT` | model, market, curve, layer, knot | zero rates on dated knots, with an interpolation method |
+| `MM_DISCOUNT_BINDING` | model, currency, CSA | which curve discounts |
+| `MM_INDEX_BINDING` | model, rate index | which curve projects |
 | `PR_CASHFLOW` | trade, leg, cashflow | the contract: dates, year fractions, amounts, coupon type |
 | `PR_DF_TARGET` | model, scenario, curve, date | discount factors a caller asks for |
-| `PR_FIXING` | rate index, date | published fixings |
-| `PR_FIXING_TIME` | rate index, date | when that fixing is published, and from when its absence is refused |
+| `MD_FIXING` | rate index, date | published fixings |
+| `MD_FIXING_TIME` | rate index, date | when that fixing is published, and from when its absence is refused |
 | `PR_OIS_OBS` | trade, leg, cashflow, observation | a coupon's daily compounding schedule |
-| `PR_FX_SPOT` | market, from, to | `1 from = rate to` |
-| `PR_CONVEXITY_ADJ` | model, market, index, start, end | futures convexity adjustment |
+| `MD_QUOTE` | market, name | a market quote a fit reads, snapped or shocked; the name is `MD~<TYPE>~<ASSET>~<CLASS>~<INDEX>...` (`naming.md`) |
+| `MD_FX_SPOT` | market, from, to | `1 from = rate to` |
+| `MM_CONVEXITY_ADJ` | model, market, index, start, end | futures convexity adjustment |
 | `PR_SWAPTION`, `PR_SWAPTION_LEG` | trade (and leg, cashflow) | option terms and the underlying swap |
 | `PR_EXERCISE_EVENT` | trade | what was decided at expiry, when, and a cash settlement's rate |
-| `PR_VOL_BINDING`, `PR_VOL_POINT`, `PR_VOL_CLOCK_KNOT` | model and surface keys | vol model, grid, variance clock |
-| `PR_SABR_POINT` | model, market, surface, point | SABR parameters on a grid |
+| `MM_VOL_BINDING`, `MM_VOL_POINT`, `MM_VOL_CLOCK_KNOT` | model and surface keys | vol model, grid, variance clock |
+| `MM_SABR_POINT` | model, market, surface, point | SABR parameters on a grid |
 | `PR_SABR_QUOTE` | scenario, quote | one strike of a slice being fitted: forward, strike, expiry time, parameters |
 
 From 2g the curve-knot key includes a layer id.
+
+The prefix says which side of a model a table is on. `MD_` is market data: values quoted in transactions and on
+screens (fixings, quotes, FX spots), which mean the same to everyone. `MM_` is market-model state: numbers a model
+holds and only its code can interpret (curve knots, bindings, vol and SABR points). `MM_` rows are fitted from `MD_`
+rows, never the reverse. `PR_` is pricing's own: scenarios, trades' cashflows and what a caller asks for.
 
 ## Why the keys look like this
 

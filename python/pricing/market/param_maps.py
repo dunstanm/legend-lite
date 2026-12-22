@@ -22,16 +22,16 @@ from pricing.market.curves import (
     StepJumpLayer,
 )
 from pricing.market.data import CurveKnot, MarketData
-from pricing.market.names import market_name, param_name, pillar_labels, tenor_label
+from pricing.market.names import market_name, model_name, pillar_labels, tenor_label
 from pricing.market.params import MarketPatch
 from pricing.market.symbols import BUMP_LAYER_ID, require_finite
 from pricing.maths.solvers import LinearConstraint, QuadraticPenalty
 
 
 class CurveZeroRateMap:
-    """The knot zero rates of curves already in a market: ``MP_<CURVE>_ZERO.<knot tenor>``.
+    """The knot zero rates of curves already in a market: ``MM~IR~<CURVE>~ZERO~<knot tenor>``.
 
-    A knot is named by its tenor from the scenario's valuation date (``MP_USD_OIS_ZERO.5Y``), so the name means the
+    A knot is named by its tenor from the scenario's valuation date (``MM~IR~USD-OIS~ZERO~5Y``), so the name means the
     same on every valuation date; two knots of a curve that read as one tenor are refused.
     One name covers that knot of that curve in every model of the market, so models are shifted together and
     compared over the same move. An unknown curve is refused.
@@ -69,7 +69,7 @@ class CurveZeroRateMap:
         self._param_ids = tuple(sorted(pillars, key=pillars.__getitem__))  # by curve, then by knot date
 
     def _name(self, knot: CurveKnot) -> str:
-        return param_name(knot.curve_id, "ZERO", tenor_label(self._valuation_date, knot.knot_date))
+        return model_name("IR", knot.curve_id, "ZERO", tenor_label(self._valuation_date, knot.knot_date))
 
     @property
     def scenario_id(self) -> str:
@@ -140,7 +140,7 @@ class UniformCurveParamMap:
         if len(self._initial_guess) != n:
             raise ValueError(f"len(initial_rates) ({len(self._initial_guess)}) != len(pillar_dates) ({n})")
         self._param_ids = (
-            tuple(param_name(curve_id, "ZERO", lab) for lab in pillar_labels(curve_id, self.valuation_date, self.pillar_dates))
+            tuple(model_name("IR", curve_id, "ZERO", lab) for lab in pillar_labels(curve_id, self.valuation_date, self.pillar_dates))
             if param_ids is None
             else tuple(param_ids)
         )
@@ -217,7 +217,7 @@ class SectionedCurveParamMap:
         if len(self._initial_guess) != n:
             raise ValueError(f"len(initial_rates) != len(pillar_dates)")
         self._param_ids = (
-            tuple(param_name(curve_id, "ZERO", lab) for lab in pillar_labels(curve_id, self.valuation_date, self.pillar_dates))
+            tuple(model_name("IR", curve_id, "ZERO", lab) for lab in pillar_labels(curve_id, self.valuation_date, self.pillar_dates))
             if param_ids is None
             else tuple(param_ids)
         )
@@ -304,8 +304,8 @@ class FreeJumpCurveParamMap:
         self._n_rates = nr
         self._initial_guess = r0 + j0
         if param_ids is None:
-            self._param_ids = tuple(param_name(curve_id, "ZERO", lab) for lab in pillar_labels(curve_id, self.valuation_date, self.pillar_dates)) + tuple(
-                param_name(curve_id, "JUMP", nm) for nm in self.jump_names
+            self._param_ids = tuple(model_name("IR", curve_id, "ZERO", lab) for lab in pillar_labels(curve_id, self.valuation_date, self.pillar_dates)) + tuple(
+                model_name("IR", curve_id, "JUMP", nm) for nm in self.jump_names
             )
         else:
             if len(param_ids) != nr + nj:
@@ -378,7 +378,7 @@ class SpreadOverlayCurveParamMap:
         if len(self._initial_guess) != n:
             raise ValueError("len(initial_spreads) != len(pillar_dates)")
         self._param_ids = (
-            tuple(param_name(curve_id, "SPREAD", lab) for lab in pillar_labels(curve_id, self.valuation_date, self.pillar_dates))
+            tuple(model_name("IR", curve_id, "SPREAD", lab) for lab in pillar_labels(curve_id, self.valuation_date, self.pillar_dates))
             if param_ids is None
             else tuple(param_ids)
         )
@@ -425,7 +425,7 @@ class SpreadOverlayCurveParamMap:
 
 
 class VolClockEventParamMap:
-    """Calibrates non-negative macro event variance jumps ``weight_days >= 0`` onto ``PR_VOL_CLOCK_KNOT``."""
+    """Calibrates non-negative macro event variance jumps ``weight_days >= 0`` onto ``MM_VOL_CLOCK_KNOT``."""
 
     def __init__(
         self,
@@ -477,7 +477,7 @@ class VolClockEventParamMap:
         self._constraints = (box,) + tuple(constraints)
         self._penalties = tuple(penalties)
         self._param_ids = (
-            tuple(param_name(vol_surface_id, "EVENT", code) for code in self.event_codes)
+            tuple(model_name("IR_VOL", vol_surface_id, "EVENT", code) for code in self.event_codes)
             if param_ids is None
             else tuple(param_ids)
         )
@@ -580,7 +580,7 @@ class RowFieldMap:
 
 
 def _grid_namer(market: MarketData, scenario_id: str, measure: str) -> Callable[[Any], str]:
-    """Names of a grid's points, ``MP_<SURFACE>_<MEASURE>.<expiry tenor>.<underlying tenor>``. The expiry is named by
+    """Names of a grid's points, ``MM~IR_VOL~<SURFACE>~<MEASURE>~<expiry tenor>~<underlying tenor>``. The expiry is named by
     its tenor from the scenario's valuation date; two expiries of one surface that read as one tenor are refused."""
     start = next((s.valuation_date for s in market.scenarios if s.scenario_id == scenario_id), None)
     if start is None:
@@ -588,7 +588,7 @@ def _grid_namer(market: MarketData, scenario_id: str, measure: str) -> Callable[
     seen: dict[str, Any] = {}
 
     def name_of(row: Any) -> str:
-        name = param_name(row.vol_surface_id, measure, tenor_label(start, row.expiry_ts.date()), f"{row.tenor_months}M")
+        name = model_name("IR_VOL", row.vol_surface_id, measure, tenor_label(start, row.expiry_ts.date()), f"{row.tenor_months}M")
         if seen.setdefault(name, row.expiry_ts) != row.expiry_ts:
             raise ValueError(
                 f"{name}: expiries {seen[name]} and {row.expiry_ts} both read as one tenor from {start}; "
@@ -600,7 +600,7 @@ def _grid_namer(market: MarketData, scenario_id: str, measure: str) -> Callable[
 
 
 def vol_point_map(market: MarketData, *, scenario_id: str = "BASE", vol_surface_ids: Sequence[str] | None = None) -> RowFieldMap:
-    """The grid vols of the market's surfaces: ``MP_<SURFACE>_VOL.<expiry tenor>.<tenor>``; a vol stays non-negative."""
+    """The grid vols of the market's surfaces: ``MM~IR_VOL~<SURFACE>~VOL~<expiry tenor>~<tenor>``; a vol stays non-negative."""
     wanted = None if vol_surface_ids is None else set(vol_surface_ids)
     return RowFieldMap(
         market, table="vol_points", field="vol", scenario_id=scenario_id, lower=0.0,
@@ -610,7 +610,7 @@ def vol_point_map(market: MarketData, *, scenario_id: str = "BASE", vol_surface_
 
 
 def sabr_param_map(market: MarketData, measure: str = "ALPHA", *, scenario_id: str = "BASE") -> RowFieldMap:
-    """One SABR parameter over the market's SABR grids: ``MP_<SURFACE>_<ALPHA|RHO|NU>.<expiry tenor>.<tenor>``."""
+    """One SABR parameter over the market's SABR grids: ``MM~IR_VOL~<SURFACE>~<ALPHA|RHO|NU>~<expiry tenor>~<tenor>``."""
     bounds = {"ALPHA": (1e-12, None), "RHO": (-0.9999, 0.9999), "NU": (0.0, None)}
     key = measure.strip().upper()
     if key not in bounds:
@@ -622,8 +622,8 @@ def sabr_param_map(market: MarketData, measure: str = "ALPHA", *, scenario_id: s
 
 
 def fx_spot_map(market: MarketData, *, scenario_id: str = "BASE") -> RowFieldMap:
-    """The market's FX spots, shifted relatively: ``MD_<FROM><TO>_SPOT`` (market data, not a model parameter)."""
+    """The market's FX spots, shifted relatively: ``MD~FX~<FROM><TO>~SPOT`` (market data, not a model parameter)."""
     return RowFieldMap(
         market, table="fx_spots", field="fx_rate", scenario_id=scenario_id, relative=True, lower=1e-300,
-        name_of=lambda r: market_name(f"{r.from_ccy}{r.to_ccy}", "SPOT"),
+        name_of=lambda r: market_name("FX", f"{r.from_ccy}{r.to_ccy}", "SPOT"),
     )

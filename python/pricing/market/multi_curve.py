@@ -88,7 +88,7 @@ class MultiCurveFitResult:
     iterations: int
     elapsed_seconds: float
     quote_ids: tuple[str, ...]
-    # d(parameter) / d(quote), by name: quote_jacobian[MP_...][MD_...], over every curve's parameters and quotes
+    # d(parameter) / d(quote), by name: quote_jacobian[MM~...][MD~...], over every curve's parameters and quotes
     quote_jacobian: Mapping[str, Mapping[str, float]]
     fit: FitResult
 

@@ -8,7 +8,7 @@ no parameter kind, so a new kind of parameter (a correlation curve, a spread cur
 risk function.
 
 Results are per unit of parameter and keyed by direction name, which for a single parameter is the parameter's
-own name (``MP_USD_OIS_ZERO.5Y``). :func:`chain_to_inputs` carries a sensitivity to model parameters
+own name (``MM~IR~USD-OIS~ZERO~5Y``). :func:`chain_to_inputs` carries a sensitivity to model parameters
 back to the market data the model was fitted to, through the fit's Jacobian.
 """
 

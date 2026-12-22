@@ -147,6 +147,13 @@ Class pricing::PrOisObs
    weightDcf: Float[1];
 }
 
+Class pricing::MdQuote
+{
+   marketId: String[1];
+   quoteName: String[1];
+   quoteValue: Float[1];
+}
+
 Class pricing::PrFxSpot
 {
    scenarioId: String[1];
@@ -755,7 +762,7 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
          oAccrualStartDate: x | $x.oAccrualStartDate,
          oAccrualEndDate: x | $x.oAccrualEndDate,
          obsDupCnt: x | $x.obsDupCnt->toOne(),
-         // a row is realised from its fixing time (PR_FIXING_TIME), once its fixing is supplied: a fixing given
+         // a row is realised from its fixing time (MD_FIXING_TIME), once its fixing is supplied: a fixing given
          // before its time is not read. The other rows are the schedule's future, kept so a missing row anywhere
          // is refused (review S3, 2026-12-01)
          oRealized: x | if(($x.ftTs->isNotEmpty() && ($x.oValuationTs >= $x.ftTs->toOne()) && $x.fxFixingRate->isNotEmpty()), |1, |0),
@@ -1323,7 +1330,7 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
       );
 }
 
-function {meta::pure::profiles::doc.doc = 'Aggregate trade NPVs into a reporting currency using PR_FX_SPOT; fails loudly on missing/non-positive FX spot'}
+function {meta::pure::profiles::doc.doc = 'Aggregate trade NPVs into a reporting currency using MD_FX_SPOT; fails loudly on missing/non-positive FX spot'}
 pricing::convertPvsToReportingCcy(
    tradePvs: meta::pure::metamodel::relation::Relation<(
       modelId:String[1],
@@ -1387,7 +1394,7 @@ pricing::convertPvsToReportingCcy(
          scenarioId: x | $x.scenarioId,
          tradeId: x | $x.tradeId,
          csa: x | $x.csa,
-         convertedNpv: x | if($x.fxCnt->toOne() > 1, |if(fail('DUPLICATE_KEY: PR_FX_SPOT ' + $x.ccy + ' to ' + $reportingCcy + ' in scenario ' + $x.scenarioId), |0.0, |0.0), |$x.convSum->toOne())
+         convertedNpv: x | if($x.fxCnt->toOne() > 1, |if(fail('DUPLICATE_KEY: MD_FX_SPOT ' + $x.ccy + ' to ' + $reportingCcy + ' in scenario ' + $x.scenarioId), |0.0, |0.0), |$x.convSum->toOne())
       ])
       ->groupBy(
          ~[modelId, scenarioId, tradeId, csa],
@@ -1403,7 +1410,7 @@ pricing::convertPvsToReportingCcy(
       ]);
 }
 
-function {meta::pure::profiles::doc.doc = 'Aggregate trade NPVs into a reporting currency using PR_FX_SPOT; fails loudly on missing/non-positive FX spot'}
+function {meta::pure::profiles::doc.doc = 'Aggregate trade NPVs into a reporting currency using MD_FX_SPOT; fails loudly on missing/non-positive FX spot'}
 pricing::tradePvsInCcy(reportingCcy: String[1]): meta::pure::metamodel::relation::Relation<(
    modelId:String[1],
    scenarioId:String[1],
@@ -1715,7 +1722,7 @@ pricing::sabrNormalVol(
    );
 }
 
-function {meta::pure::profiles::doc.doc = 'Sum additive subordinate vol-clock layers PR_VOL_CLOCK_KNOT; a surface with no knots is refused (calendar time is one explicit layer of slope 1.0)'}
+function {meta::pure::profiles::doc.doc = 'Sum additive subordinate vol-clock layers MM_VOL_CLOCK_KNOT; a surface with no knots is refused (calendar time is one explicit layer of slope 1.0)'}
 pricing::evaluateVolClock(
    reqs: meta::pure::metamodel::relation::Relation<(
       modelId:String[1],
@@ -1849,7 +1856,7 @@ pricing::evaluateVolClock(
       ]);
 }
 
-function {meta::pure::profiles::doc.doc = 'Bilinear volatility interpolation across the underlying tenor (tenorMonths: a swap tenor, an index tenor, a futures contract tenor) and total-variance time W(t) from PR_VOL_POINT'}
+function {meta::pure::profiles::doc.doc = 'Bilinear volatility interpolation across the underlying tenor (tenorMonths: a swap tenor, an index tenor, a futures contract tenor) and total-variance time W(t) from MM_VOL_POINT'}
 pricing::volPointInterpolate(
    targets: meta::pure::metamodel::relation::Relation<(
       modelId:String[1],
@@ -3059,7 +3066,7 @@ pricing::swaptionPvs(): meta::pure::metamodel::relation::Relation<(
       );
 }
 
-function {meta::pure::profiles::doc.doc = 'Aggregate swaption NPVs into a reporting currency using PR_FX_SPOT'}
+function {meta::pure::profiles::doc.doc = 'Aggregate swaption NPVs into a reporting currency using MD_FX_SPOT'}
 pricing::swaptionPvsInCcy(reportingCcy: String[1]): meta::pure::metamodel::relation::Relation<(
    modelId:String[1],
    scenarioId:String[1],
@@ -3205,7 +3212,7 @@ pricing::portfolioNpvs(): meta::pure::metamodel::relation::Relation<(
       ]);
 }
 
-function {meta::pure::profiles::doc.doc = 'Portfolio NPVs in one reporting currency at grain (modelId, scenarioId): cashflows and swaptions converted at PR_FX_SPOT and summed by the database'}
+function {meta::pure::profiles::doc.doc = 'Portfolio NPVs in one reporting currency at grain (modelId, scenarioId): cashflows and swaptions converted at MD_FX_SPOT and summed by the database'}
 pricing::portfolioNpvsInCcy(reportingCcy: String[1]): meta::pure::metamodel::relation::Relation<(
    modelId:String[1],
    scenarioId:String[1],

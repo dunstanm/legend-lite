@@ -11,7 +11,7 @@ slope 1.0. Beyond the clock's horizon the slope is 1.0.
 
 ## Surfaces
 
-`PR_VOL_BINDING` picks the model per `(model, currency, index)`. `PR_VOL_POINT` is a grid over expiry and the
+`MM_VOL_BINDING` picks the model per `(model, currency, index)`. `MM_VOL_POINT` is a grid over expiry and the
 underlying's tenor (`TENOR_MONTHS`: a swaption's swap tenor; a caplet's index tenor or a futures option's contract
 tenor once those products land). Volatility interpolates in total variance over clock time and linearly in tenor,
 flat outside the grid.
@@ -62,7 +62,7 @@ has an as-of time: given only a date, it is that date at the run's cut (`dates/a
 
 Hagan (2002) normal SABR with Obloj's correction, `beta` from 0 to 1; negative forwards and strikes at `beta = 0`.
 Series expansions cover the points where the formula is 0/0: forward equal to strike, `beta` near 1 and `z` near 0.
-`PR_SABR_POINT` parameters interpolate linearly in calendar expiry and tenor, while the normal-vol grid interpolates in
+`MM_SABR_POINT` parameters interpolate linearly in calendar expiry and tenor, while the normal-vol grid interpolates in
 total variance over clock time.
 
 *Checked by:* three values computed in 50-digit arithmetic outside the package

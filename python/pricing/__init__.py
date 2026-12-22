@@ -11,6 +11,9 @@ from pricing.market.curve_builder import (
     XccyBasisQuote,
     calibrate_curve,
     calibrate_xccy_basis_curve,
+    quote_rows,
+    quotes_from_rows,
+    shocked_quote_rows,
 )
 from pricing.dates.calendars import (
     BDConvention,
@@ -107,13 +110,14 @@ from pricing.market.data import (
     FxSpotRow,
     IndexBinding,
     MarketData,
+    QuoteRow,
     SabrPointRow,
     SabrQuoteRow,
     ScenarioRow,
     VolBinding,
     VolPointRow,
 )
-from pricing.market.names import Name, market_name, param_name, parse_name, pillar_labels, sensitivity_name, tenor_label
+from pricing.market.names import Name, market_name, model_name, parse_name, pillar_labels, sensitivity_name, tenor_label
 from pricing.market.param_maps import UniformCurveParamMap
 from pricing.market.multi_curve import CurveFitSpec, MultiCurveFitResult, fit_multi_curve
 from pricing.market.param_maps import (
@@ -185,6 +189,10 @@ __all__ = [
     "FraSpec",
     "FreeJumpCurveParamMap",
     "FxSpotRow",
+    "QuoteRow",
+    "quote_rows",
+    "quotes_from_rows",
+    "shocked_quote_rows",
     "IndexBinding",
     "JointCalendar",
     "MARKET_CUTS",
@@ -275,7 +283,7 @@ __all__ = [
     "next_imm_dates",
     "normalize_csa",
     "parallel_direction",
-    "param_name",
+    "model_name",
     "parse_name",
     "pillar_labels",
     "proj_curve_symbol",

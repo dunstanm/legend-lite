@@ -44,16 +44,22 @@ zero rates are a `UniformCurveParamMap`; the residuals are the quotes' PVs over 
   conflicting valuation date is refused;
 - a term index with no binding is refused: it is never bound to the curve being solved.
 
-A quote is market data with a name (`MD_USD_OIS_QUOTE.5Y`). The result carries `quote_jacobian`,
+A quote is market data with a name (`MD~IR~USD~SOFR-SWAP~5Y`). The result carries `quote_jacobian`,
 d(knot)/d(quote) by name: a quote's residual moves with its own rate alone, so one more pricing run of the quotes with
 their rates moved gives d(residual)/d(quote) (`own_quote_derivatives`), and `FitResult.input_jacobian` gives the rest.
 The builder names only the tables it writes; every other table of the caller's market returns as it came.
+
+The quote's number lives in `MD_QUOTE`, keyed by market and name; the quote object keeps the instrument (dates,
+frequencies, index). `quote_rows` writes a set of quotes as one market's rows, `shocked_quote_rows` makes a new market
+from it with named quotes moved, and `quotes_from_rows` joins a market's values back onto the quotes by name, which is
+what a fit of that market reads. A quote the market holds no row for is refused. A swap quote is named by its rate
+(`SOFR-SWAP`, `TERM-3M-SWAP`) when it states its index, since a currency has several.
 
 The fitters that price live in `market/` but are not imported by the package's `__init__`, because the pricing engine
 itself imports `market`.
 
 `calibrate_xccy_basis_curve` is the same map with residuals in the collateral currency (`tradePvsInCcy`). Its
-quotes are named `MD_<NONCSA><CSA>_XCCY_QUOTE.<tenor>` and it returns the same `quote_jacobian`, checked against
+quotes are named `MD~IR~<NONCSA><CSA>~XCCY~<tenor>` and it returns the same `quote_jacobian`, checked against
 moving a basis quote and fitting again.
 
 The builder solves knot zero rates, a `QUAD_LOCAL` curve's like any other method's. It keeps a curve's other layers in the solve.

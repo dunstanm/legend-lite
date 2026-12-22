@@ -103,7 +103,7 @@ class MarketFitterTest(unittest.TestCase):
         fit = MarketFitter(pm).fit(base, residuals, model_id="M1")
         self.assertAlmostEqual(fit.params[0], targets[0], places=9)
         self.assertAlmostEqual(fit.params[1], targets[1], places=9)
-        self.assertEqual(fit.param_ids, ("MP_USD_OIS_ZERO.1Y", "MP_USD_OIS_ZERO.2Y"))
+        self.assertEqual(fit.param_ids, ("MM~IR~USD-OIS~ZERO~1Y", "MM~IR~USD-OIS~ZERO~2Y"))
         self.assertEqual(fit.pricing_runs, fit.iterations)
         self.assertEqual(len(seen), fit.iterations)
         self.assertTrue(all(len(ids) == 3 for ids in seen))  # the base point and one bump per parameter
@@ -140,9 +140,9 @@ class MarketFitterTest(unittest.TestCase):
         self.assertAlmostEqual(patch.curve_knots[0].zero_rate, targets[0], places=9)
         self.assertAlmostEqual(patch.curve_knots[1].zero_rate, targets[1] + 0.001, places=9)
         with self.assertRaises(KeyError):
-            shifter.shift_patch(scenario_id="UP", shifts={"MP_USD_OIS_ZERO.50Y": 0.001})
+            shifter.shift_patch(scenario_id="UP", shifts={"MM~IR~USD-OIS~ZERO~50Y": 0.001})
         # level two: d(parameter) / d(input). The parameters solve to the targets, so it is the identity
-        inputs = ("MD_USD_DEPO_QUOTE.1Y", "MD_USD_DEPO_QUOTE.2Y")
+        inputs = ("MD~IR~USD~DEPO~1Y", "MD~IR~USD~DEPO~2Y")
         d_residual = [[-2.0 * targets[0], 0.0], [-targets[1], -targets[0]]]
         jac = fit.input_jacobian(inputs, d_residual)
         for i, pid in enumerate(fit.param_ids):
@@ -185,9 +185,9 @@ class CalibrationErrorAndLuScaleTest(unittest.TestCase):
         self.assertIsInstance(e, RuntimeError)
         self.assertGreater(e.pricing_run, 3)
         self.assertEqual(tuple(e.params), pm.param_ids)  # the trial point, by parameter id
-        self.assertGreater(abs(e.params["MP_USD_OIS_ZERO.1Y"]), 0.9)
-        self.assertRegex(str(e), rf"^the fit diverged: the trial point of pricing run {e.pricing_run} \(MP_USD_OIS_ZERO\.1Y=-?\d")
-        self.assertIn("MP_USD_OIS_ZERO.2Y=", str(e))
+        self.assertGreater(abs(e.params["MM~IR~USD-OIS~ZERO~1Y"]), 0.9)
+        self.assertRegex(str(e), rf"^the fit diverged: the trial point of pricing run {e.pricing_run} \(MM~IR~USD-OIS~ZERO~1Y=-?\d")
+        self.assertIn("MM~IR~USD-OIS~ZERO~2Y=", str(e))
         self.assertRegex(str(e), r"\), or a bump of it, was refused: CURVE_KNOT_INVALID: model M1, scenario BASE(__FIT_0)?, curve USD_OIS$")
         self.assertIsInstance(e.__cause__, ValueError)  # the pricer's own refusal
         self.assertIn("CURVE_KNOT_INVALID", str(e.__cause__))
@@ -196,8 +196,8 @@ class CalibrationErrorAndLuScaleTest(unittest.TestCase):
         with self.assertRaises(CalibrationError) as caught:
             MarketFitter(pm).fit(self._base(), pricer, model_id="M1", initial_params=(5.0, 0.02))
         self.assertEqual(caught.exception.pricing_run, 1)
-        self.assertRegex(str(caught.exception), r"^the fit could not start: the starting point \(MP_USD_OIS_ZERO\.1Y=5, ")
-        self.assertEqual(caught.exception.params, {"MP_USD_OIS_ZERO.1Y": 5.0, "MP_USD_OIS_ZERO.2Y": 0.02})
+        self.assertRegex(str(caught.exception), r"^the fit could not start: the starting point \(MM~IR~USD-OIS~ZERO~1Y=5, ")
+        self.assertEqual(caught.exception.params, {"MM~IR~USD-OIS~ZERO~1Y": 5.0, "MM~IR~USD-OIS~ZERO~2Y": 0.02})
 
         # a residual that is not a number is refused the same way, at the point that gave it
         def nan_pricer(market: MarketData, scenario_ids):
@@ -213,7 +213,7 @@ class CalibrationErrorAndLuScaleTest(unittest.TestCase):
 
         with self.assertRaises(CalibrationError) as caught:
             MarketFitter(pm).fit(self._base(), nan_at_a_bump, model_id="M1")
-        self.assertIn("residual at the bump of MP_USD_OIS_ZERO.2Y[0] must be finite", str(caught.exception))
+        self.assertIn("residual at the bump of MM~IR~USD-OIS~ZERO~2Y[0] must be finite", str(caught.exception))
         self.assertEqual(caught.exception.pricing_run, 1)
 
         # and a fit that stays where the pricer prices is untouched

@@ -48,20 +48,20 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
     private static Map<String, String> initHeaders() {
         Map<String, String> m = new LinkedHashMap<>();
         m.put("PR_SCENARIO", "SCENARIO_ID,VALUATION_DATE,VALUATION_TS,MARKET_ID");
-        m.put("PR_CURVE_KNOT", "MODEL_ID,MARKET_ID,CURVE_ID,LAYER_ID,KNOT_IDX,KNOT_DATE,ZERO_RATE,INTERP_METHOD");
-        m.put("PR_DISCOUNT_BINDING", "MODEL_ID,CCY,CSA,DISCOUNT_CURVE_ID");
-        m.put("PR_INDEX_BINDING", "MODEL_ID,RATE_INDEX,PROJ_CURVE_ID");
+        m.put("MM_CURVE_KNOT", "MODEL_ID,MARKET_ID,CURVE_ID,LAYER_ID,KNOT_IDX,KNOT_DATE,ZERO_RATE,INTERP_METHOD");
+        m.put("MM_DISCOUNT_BINDING", "MODEL_ID,CCY,CSA,DISCOUNT_CURVE_ID");
+        m.put("MM_INDEX_BINDING", "MODEL_ID,RATE_INDEX,PROJ_CURVE_ID");
         m.put("PR_CASHFLOW",
                 "TRADE_ID,LEG_ID,CF_IDX,CCY,CSA,COUPON_TYPE,RATE_INDEX,"
                         + "ACCRUAL_START_DATE,ACCRUAL_END_DATE,FIXING_DATE,OBS_START_DATE,OBS_END_DATE,PAY_DATE,"
                         + "DCF,OBS_DCF,NOTIONAL,FIXED_RATE,SPREAD,PAY_RECEIVE");
         m.put("PR_DF_TARGET", "MODEL_ID,SCENARIO_ID,CURVE_ID,TARGET_DATE");
-        m.put("PR_FIXING", "RATE_INDEX,FIXING_DATE,FIXING_RATE");
-        m.put("PR_FIXING_TIME", "RATE_INDEX,FIXING_DATE,FIXING_TS,FIXING_REQUIRED_TS");
+        m.put("MD_FIXING", "RATE_INDEX,FIXING_DATE,FIXING_RATE");
+        m.put("MD_FIXING_TIME", "RATE_INDEX,FIXING_DATE,FIXING_TS,FIXING_REQUIRED_TS");
         m.put("PR_OIS_OBS",
                 "TRADE_ID,LEG_ID,CF_IDX,OBS_IDX,ACCRUAL_START_DATE,ACCRUAL_END_DATE,FIXING_DATE,WEIGHT_DCF");
-        m.put("PR_FX_SPOT", "MARKET_ID,FROM_CCY,TO_CCY,FX_RATE");
-        m.put("PR_CONVEXITY_ADJ", "MODEL_ID,MARKET_ID,RATE_INDEX,START_DATE,END_DATE,ADJ");
+        m.put("MD_FX_SPOT", "MARKET_ID,FROM_CCY,TO_CCY,FX_RATE");
+        m.put("MM_CONVEXITY_ADJ", "MODEL_ID,MARKET_ID,RATE_INDEX,START_DATE,END_DATE,ADJ");
         m.put("PR_SWAPTION",
                 "TRADE_ID,CCY,CSA,RATE_INDEX,EXPIRY_TS,SETTLE_DATE,SWAP_TENOR_MONTHS,"
                         + "CASH_FREQ,N_PERIODS,SETTLEMENT_TYPE,STRIKE,NOTIONAL,IS_PAYER,PAY_RECEIVE");
@@ -70,10 +70,10 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
                 "TRADE_ID,LEG_ID,CF_IDX,CCY,CSA,COUPON_TYPE,RATE_INDEX,"
                         + "ACCRUAL_START_DATE,ACCRUAL_END_DATE,FIXING_DATE,OBS_START_DATE,OBS_END_DATE,PAY_DATE,"
                         + "DCF,OBS_DCF,NOTIONAL,FIXED_RATE,SPREAD");
-        m.put("PR_VOL_BINDING", "MODEL_ID,CCY,RATE_INDEX,VOL_MODEL,VOL_SURFACE_ID");
-        m.put("PR_VOL_POINT", "MODEL_ID,MARKET_ID,VOL_SURFACE_ID,POINT_IDX,EXPIRY_TS,TENOR_MONTHS,VOL,SHIFT");
-        m.put("PR_VOL_CLOCK_KNOT", "MODEL_ID,MARKET_ID,VOL_SURFACE_ID,LAYER_ID,KNOT_IDX,KNOT_TS,CUM_EFF_YEARS,SLOPE_PER_YEAR");
-        m.put("PR_SABR_POINT", "MODEL_ID,MARKET_ID,VOL_SURFACE_ID,POINT_IDX,EXPIRY_TS,TENOR_MONTHS,ALPHA,BETA,RHO,NU");
+        m.put("MM_VOL_BINDING", "MODEL_ID,CCY,RATE_INDEX,VOL_MODEL,VOL_SURFACE_ID");
+        m.put("MM_VOL_POINT", "MODEL_ID,MARKET_ID,VOL_SURFACE_ID,POINT_IDX,EXPIRY_TS,TENOR_MONTHS,VOL,SHIFT");
+        m.put("MM_VOL_CLOCK_KNOT", "MODEL_ID,MARKET_ID,VOL_SURFACE_ID,LAYER_ID,KNOT_IDX,KNOT_TS,CUM_EFF_YEARS,SLOPE_PER_YEAR");
+        m.put("MM_SABR_POINT", "MODEL_ID,MARKET_ID,VOL_SURFACE_ID,POINT_IDX,EXPIRY_TS,TENOR_MONTHS,ALPHA,BETA,RHO,NU");
         m.put("PR_SABR_QUOTE", "SCENARIO_ID,QUOTE_ID,FWD_RATE,STRIKE,EFF_EXPIRY_T,ALPHA,BETA,RHO,NU");
         return m;
     }
@@ -119,12 +119,12 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         return String.join("-\n", blocks);
     }
 
-    /** PR_FIXING_TIME for a seed that gives none: one row per (index, fixing date) its coupons and daily observations
+    /** MD_FIXING_TIME for a seed that gives none: one row per (index, fixing date) its coupons and daily observations
      *  name, by the date rule these fixtures were written to (their scenarios are valued at midnight UTC): a term fixing
      *  is known, and required, from the start of its fixing date; an overnight one from the start of the next day. The
      *  product's own times come from each index's convention (python: pricing.market.fixing_times). */
     private static Map<String, String> withFixingTimes(Map<String, String> tableRows) {
-        if (tableRows.containsKey("PR_FIXING_TIME") || !tableRows.containsKey("PR_CASHFLOW")) {
+        if (tableRows.containsKey("MD_FIXING_TIME") || !tableRows.containsKey("PR_CASHFLOW")) {
             return tableRows;
         }
         Map<String, String> indexOf = new LinkedHashMap<>();
@@ -149,7 +149,7 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
             rows.add(index + "," + o[6] + "," + next + " 00:00:00," + next + " 00:00:00");
         }
         Map<String, String> seeded = new LinkedHashMap<>(tableRows);
-        seeded.put("PR_FIXING_TIME", rows.isEmpty() ? "" : String.join("\n", rows) + "\n");
+        seeded.put("MD_FIXING_TIME", rows.isEmpty() ? "" : String.join("\n", rows) + "\n");
         return seeded;
     }
 
@@ -218,7 +218,7 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         String cfSql = com.legend.Compiler.query(ctx, "|pricing::cashflowPvs()")
                 .executionPlan("pricing::TestRuntime").answerSql().statement();
         // Measured 2026-12-01 (DuckDB / SQLite / H2): 38,304 B / 40,341 B / 46,774 B; table names counted (a refusal's
-        // message names PR_CASHFLOW once): PR_CASHFLOW=5, PR_CURVE_KNOT=4, PR_SCENARIO=7, PR_OIS_OBS=3. Down from
+        // message names PR_CASHFLOW once): PR_CASHFLOW=5, MM_CURVE_KNOT=4, PR_SCENARIO=7, PR_OIS_OBS=3. Down from
         // 68,000 B and 7/9/12/3 (a shrink): one set of discount-factor lookups, the lookups reading only a coupon's
         // last observed day and the coupon's value its whole history.
         // 2026-12-03, the fixing rule (the owner's ruling: a fixing is read from its time, required from the following
@@ -238,7 +238,7 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         // The size pin moves with it, 59,500 to 63,000: the cashflow keys are counted before the lookup and each refusal is
         // carried as text to where it is raised (measured DuckDB 52,628 to 53,481 B, SQLite 58,868 to 62,081 B).
         assertScanCeiling(cfSql, backend, "PR_CASHFLOW", Map.of("DuckDB", 6, "SQLite", 6, "H2", 6));
-        assertScanCeiling(cfSql, backend, "PR_CURVE_KNOT", Map.of("DuckDB", 4, "SQLite", 4, "H2", 4));
+        assertScanCeiling(cfSql, backend, "MM_CURVE_KNOT", Map.of("DuckDB", 4, "SQLite", 4, "H2", 4));
         assertScanCeiling(cfSql, backend, "PR_SCENARIO", Map.of("DuckDB", 8, "SQLite", 8, "H2", 8));
         assertScanCeiling(cfSql, backend, "PR_OIS_OBS", Map.of("DuckDB", 3, "SQLite", 3, "H2", 3));
         assertEquals(2, fromClauseScans("select a.PR_T from s.PR_T a join \"PR_T\" b on a.x = b.PR_T where 'PR_T' = PR_T.y", "PR_T"),
@@ -318,9 +318,9 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
 
         Map<String, String> seeded = Map.of(
                 "PR_SCENARIO", scenCsv,
-                "PR_CURVE_KNOT", knots.toString(),
-                "PR_DISCOUNT_BINDING", dBind.toString(),
-                "PR_INDEX_BINDING", iBind.toString(),
+                "MM_CURVE_KNOT", knots.toString(),
+                "MM_DISCOUNT_BINDING", dBind.toString(),
+                "MM_INDEX_BINDING", iBind.toString(),
                 "PR_CASHFLOW", cfsCsv);
 
         // 1) Exact knot DFs, off-knot interpolation (9M = 2026-10-02), and after-last-knot extrapolation (3Y = 2029-01-02)
@@ -422,9 +422,9 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
 
         Map<String, String> okSeed = Map.of(
                 "PR_SCENARIO", okScen,
-                "PR_CURVE_KNOT", okKnots,
-                "PR_DISCOUNT_BINDING", okDBind,
-                "PR_INDEX_BINDING", okIBind,
+                "MM_CURVE_KNOT", okKnots,
+                "MM_DISCOUNT_BINDING", okDBind,
+                "MM_INDEX_BINDING", okIBind,
                 "PR_CASHFLOW", okCf);
 
         // Positive baseline
@@ -468,11 +468,11 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
 
         // 3) CURVE_KNOT_INVALID: knotDate <= valuationDate, duplicate knotDate
         Map<String, String> pastKnot = new LinkedHashMap<>(okSeed);
-        pastKnot.put("PR_CURVE_KNOT", "M1,BASE,USD_OIS,BASE,0,2026-01-02,0.040,LOG_LINEAR_DF\n");
+        pastKnot.put("MM_CURVE_KNOT", "M1,BASE,USD_OIS,BASE,0,2026-01-02,0.040,LOG_LINEAR_DF\n");
         assertRefused(() -> runSeeded(basePure, backend, pastKnot, "pricing::cashflowPvs()"), "CURVE_KNOT_INVALID");
 
         Map<String, String> dupKnotDate = new LinkedHashMap<>(okSeed);
-        dupKnotDate.put("PR_CURVE_KNOT", """
+        dupKnotDate.put("MM_CURVE_KNOT", """
                 M1,BASE,USD_OIS,BASE,0,2026-07-03,0.040,LOG_LINEAR_DF
                 M1,BASE,USD_OIS,BASE,1,2026-07-03,0.045,LOG_LINEAR_DF""");
         assertRefused(() -> runSeeded(basePure, backend, dupKnotDate, "pricing::cashflowPvs()"), "CURVE_KNOT_INVALID");
@@ -480,24 +480,24 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
 
         // 4) MISSING_DISCOUNT_BINDING (wrong currency binding, empty bindings with knots, empty bindings & knots, second model without binding)
         Map<String, String> missingDBind = new LinkedHashMap<>(okSeed);
-        missingDBind.put("PR_DISCOUNT_BINDING", "M1,EUR,EUR,EUR_OIS\n");
+        missingDBind.put("MM_DISCOUNT_BINDING", "M1,EUR,EUR,EUR_OIS\n");
         assertRefused(() -> runSeeded(basePure, backend, missingDBind, "pricing::cashflowPvs()"),
                 "MISSING_DISCOUNT_BINDING");
 
         Map<String, String> emptyDBindWithKnots = new LinkedHashMap<>(okSeed);
-        emptyDBindWithKnots.put("PR_DISCOUNT_BINDING", "");
+        emptyDBindWithKnots.put("MM_DISCOUNT_BINDING", "");
         assertRefused(() -> runSeeded(basePure, backend, emptyDBindWithKnots, "pricing::cashflowPvs()"),
                 "MISSING_DISCOUNT_BINDING");
 
         Map<String, String> emptyDBindNoKnots = new LinkedHashMap<>(okSeed);
-        emptyDBindNoKnots.put("PR_DISCOUNT_BINDING", "");
-        emptyDBindNoKnots.put("PR_CURVE_KNOT", "");
-        emptyDBindNoKnots.put("PR_INDEX_BINDING", "");
+        emptyDBindNoKnots.put("MM_DISCOUNT_BINDING", "");
+        emptyDBindNoKnots.put("MM_CURVE_KNOT", "");
+        emptyDBindNoKnots.put("MM_INDEX_BINDING", "");
         assertRefused(() -> runSeeded(basePure, backend, emptyDBindNoKnots, "pricing::cashflowPvs()"),
                 "MISSING_DISCOUNT_BINDING");
 
         Map<String, String> secondModelNoDBind = new LinkedHashMap<>(okSeed);
-        secondModelNoDBind.put("PR_CURVE_KNOT", okKnots + "\nM2,BASE,USD_OIS,BASE,0,2026-07-03,0.042,LOG_LINEAR_DF\n");
+        secondModelNoDBind.put("MM_CURVE_KNOT", okKnots + "\nM2,BASE,USD_OIS,BASE,0,2026-07-03,0.042,LOG_LINEAR_DF\n");
         assertRefused(() -> runSeeded(basePure, backend, secondModelNoDBind, "pricing::cashflowPvs()"),
                 "MISSING_DISCOUNT_BINDING");
 
@@ -505,7 +505,7 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         Map<String, String> missingIBind = new LinkedHashMap<>(okSeed);
         missingIBind.put("PR_CASHFLOW",
                 "T1,FLOAT,0,USD,USD,TERM_INDEX,USD-TERM-3M,2026-01-02,2027-01-02,2026-01-05,2026-01-02,2027-01-02,2027-01-02,1.0,1.0,1000000.0,0.0,0.0,1.0\n");
-        missingIBind.put("PR_INDEX_BINDING", "");
+        missingIBind.put("MM_INDEX_BINDING", "");
         assertRefused(() -> runSeeded(basePure, backend, missingIBind, "pricing::cashflowPvs()"),
                 "MISSING_INDEX_BINDING");
 
@@ -536,7 +536,7 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
 
         // 8) Unknown enum codes (INTERP_METHOD / COUPON_TYPE) refused by EnumerationMapping
         Map<String, String> badInterp = new LinkedHashMap<>(okSeed);
-        badInterp.put("PR_CURVE_KNOT", "M1,BASE,USD_OIS,BASE,0,2026-07-03,0.040,LOGLINEAR\n");
+        badInterp.put("MM_CURVE_KNOT", "M1,BASE,USD_OIS,BASE,0,2026-07-03,0.040,LOGLINEAR\n");
         assertThrows(Exception.class, () -> runSeeded(basePure, backend, badInterp, "pricing::cashflowPvs()"),
                 "Unknown INTERP_METHOD must fail");
 
@@ -559,13 +559,13 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         assertDuplicatePkRefused(() -> runSeeded(basePure, backend, dupCf, "pricing::cashflowPvs()"));
 
         Map<String, String> dupDBind = new LinkedHashMap<>(okSeed);
-        dupDBind.put("PR_DISCOUNT_BINDING", okDBind + "M1,USD,USD,USD_OTHER\n");
+        dupDBind.put("MM_DISCOUNT_BINDING", okDBind + "M1,USD,USD,USD_OTHER\n");
         assertDuplicatePkRefused(() -> runSeeded(basePure, backend, dupDBind, "pricing::cashflowPvs()"));
 
         Map<String, String> dupIBind = new LinkedHashMap<>(okSeed);
         dupIBind.put("PR_CASHFLOW",
                 "T1,FLOAT,0,USD,USD,TERM_INDEX,USD-TERM-3M,2026-01-02,2027-01-02,2026-01-05,2026-01-02,2027-01-02,2027-01-02,1.0,1.0,1000000.0,0.0,0.0,1.0\n");
-        dupIBind.put("PR_INDEX_BINDING", okIBind + "M1,USD-TERM-3M,USD_OIS\n");
+        dupIBind.put("MM_INDEX_BINDING", okIBind + "M1,USD-TERM-3M,USD_OIS\n");
         assertDuplicatePkRefused(() -> runSeeded(basePure, backend, dupIBind, "pricing::cashflowPvs()"));
 
         Map<String, String> dupScen = new LinkedHashMap<>(okSeed);
@@ -573,7 +573,7 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         assertDuplicatePkRefused(() -> runSeeded(basePure, backend, dupScen, "pricing::cashflowPvs()"));
 
         Map<String, String> dupKnotIdx = new LinkedHashMap<>(okSeed);
-        dupKnotIdx.put("PR_CURVE_KNOT", """
+        dupKnotIdx.put("MM_CURVE_KNOT", """
                 M1,BASE,USD_OIS,BASE,0,2026-07-03,0.040,LOG_LINEAR_DF
                 M1,BASE,USD_OIS,BASE,0,2027-01-02,0.045,LOG_LINEAR_DF""");
         assertDuplicatePkRefused(() -> runSeeded(basePure, backend, dupKnotIdx, "pricing::cashflowPvs()"));
@@ -581,11 +581,11 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         // 11) Hand-computed fixed + floating swap on a flat 5% continuous zero curve (exact exp(-0.05 * days/365))
         Map<String, String> handSeed = new LinkedHashMap<>();
         handSeed.put("PR_SCENARIO", "BASE,2026-01-02,2026-01-02 00:00:00,BASE\n");
-        handSeed.put("PR_CURVE_KNOT", """
+        handSeed.put("MM_CURVE_KNOT", """
                 M1,BASE,USD_OIS,BASE,0,2026-07-03,0.05,LOG_LINEAR_DF
                 M1,BASE,USD_OIS,BASE,1,2027-01-02,0.05,LOG_LINEAR_DF""");
-        handSeed.put("PR_DISCOUNT_BINDING", okDBind);
-        handSeed.put("PR_INDEX_BINDING", okIBind);
+        handSeed.put("MM_DISCOUNT_BINDING", okDBind);
+        handSeed.put("MM_INDEX_BINDING", okIBind);
         handSeed.put("PR_CASHFLOW", """
                 HAND_SWAP,FIXED,0,USD,USD,FIXED,,2026-01-02,2027-01-02,,,,2027-01-02,1.0,,1000000.0,0.045,0.0,-1.0
                 HAND_SWAP,FLOAT,0,USD,USD,TERM_INDEX,USD-TERM-3M,2026-01-02,2027-01-02,2026-01-05,2026-01-02,2027-01-02,2027-01-02,1.0,1.0,1000000.0,0.0,0.002,1.0
@@ -628,11 +628,11 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
 
         Map<String, String> seeded = new LinkedHashMap<>();
         seeded.put("PR_SCENARIO", "BASE,2026-01-02,2026-01-02 00:00:00,BASE\n");
-        seeded.put("PR_CURVE_KNOT", knots.toString());
-        seeded.put("PR_DISCOUNT_BINDING", "M1,USD,USD,USD_OIS\n");
-        seeded.put("PR_INDEX_BINDING", "M1,USD-TERM-3M,USD_OIS\nM1,USD-SOFR,USD_OIS\n");
+        seeded.put("MM_CURVE_KNOT", knots.toString());
+        seeded.put("MM_DISCOUNT_BINDING", "M1,USD,USD,USD_OIS\n");
+        seeded.put("MM_INDEX_BINDING", "M1,USD-TERM-3M,USD_OIS\nM1,USD-SOFR,USD_OIS\n");
         seeded.put("PR_CASHFLOW", cfsCsv);
-        seeded.put("PR_FIXING", fixingsCsv);
+        seeded.put("MD_FIXING", fixingsCsv);
         seeded.put("PR_OIS_OBS", oisObsCsv);
 
         var rows = runSeeded(basePure, backend, seeded, "pricing::cashflowPvs()").rows();
@@ -656,7 +656,7 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
 
         // Missing historical OIS fixing must fail loudly with MISSING_FIXING
         Map<String, String> missingOisFixing = new LinkedHashMap<>(seeded);
-        missingOisFixing.put("PR_FIXING", "USD-TERM-3M,2025-12-30,0.0425\nUSD-SOFR,2025-12-31,0.0410\n");
+        missingOisFixing.put("MD_FIXING", "USD-TERM-3M,2025-12-30,0.0425\nUSD-SOFR,2025-12-31,0.0410\n");
         assertRefused(() -> runSeeded(basePure, backend, missingOisFixing, "pricing::cashflowPvs()"), "MISSING_FIXING");
 
         // Seasoned OIS with zero historical PR_OIS_OBS rows (< valuationDate) must fail loudly with MISSING_FIXING
@@ -666,7 +666,7 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
 
         // O1 (lookback without shift, stubStart > valDate), O1 (lockout inside window -> F_proj = 1.0),
         // O2 (Saturday valuation across long weekend), O3 (deleted first/middle/last realized obs row),
-        // and P2 (duplicate PR_FIXING / PR_OIS_OBS).
+        // and P2 (duplicate MD_FIXING / PR_OIS_OBS).
         LocalDate valLookback = LocalDate.of(2026, 1, 8);
         LocalDate[] lbKnots = {LocalDate.of(2026, 7, 8), LocalDate.of(2027, 1, 8)};
         StringBuilder lbKnotCsv = new StringBuilder();
@@ -697,11 +697,11 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
                 """;
         Map<String, String> lbSeed = new LinkedHashMap<>();
         lbSeed.put("PR_SCENARIO", "BASE,2026-01-08,2026-01-08 00:00:00,BASE\n");
-        lbSeed.put("PR_CURVE_KNOT", lbKnotCsv.toString());
-        lbSeed.put("PR_DISCOUNT_BINDING", "M1,USD,USD,USD_OIS\n");
-        lbSeed.put("PR_INDEX_BINDING", "M1,USD-SOFR,USD_OIS\n");
+        lbSeed.put("MM_CURVE_KNOT", lbKnotCsv.toString());
+        lbSeed.put("MM_DISCOUNT_BINDING", "M1,USD,USD,USD_OIS\n");
+        lbSeed.put("MM_INDEX_BINDING", "M1,USD-SOFR,USD_OIS\n");
         lbSeed.put("PR_CASHFLOW", lbCfs);
-        lbSeed.put("PR_FIXING", lbFixings);
+        lbSeed.put("MD_FIXING", lbFixings);
         lbSeed.put("PR_OIS_OBS", lbObs);
 
         var lbRows = runSeeded(basePure, backend, lbSeed, "pricing::cashflowPvs()").rows();
@@ -730,8 +730,8 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         appendCurve(satKnotCsv, "M1", "BASE", "USD_OIS", "LOG_LINEAR_DF", satKnots, rates);
         Map<String, String> satSeed = new LinkedHashMap<>(lbSeed);
         satSeed.put("PR_SCENARIO", "BASE,2026-01-17,2026-01-17 00:00:00,BASE\n");
-        satSeed.put("PR_CURVE_KNOT", satKnotCsv.toString());
-        satSeed.put("PR_FIXING", "USD-SOFR,2026-01-15,0.0410\nUSD-SOFR,2026-01-16,0.0420\n");
+        satSeed.put("MM_CURVE_KNOT", satKnotCsv.toString());
+        satSeed.put("MD_FIXING", "USD-SOFR,2026-01-15,0.0410\nUSD-SOFR,2026-01-16,0.0420\n");
         satSeed.put("PR_OIS_OBS", String.join("\n",
                 oisScheduleRows("OIS_SAT", "FLOAT", 0, LocalDate.of(2026, 1, 15), LocalDate.of(2026, 4, 15), 0,
                         Set.of(LocalDate.of(2026, 1, 19)))) + "\n");
@@ -759,9 +759,9 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
             assertRefused(() -> runSeeded(basePure, backend, dropped, "pricing::cashflowPvs()"), "MISSING_FIXING");
         }
 
-        // P2: duplicate PR_FIXING / PR_OIS_OBS PK refused
+        // P2: duplicate MD_FIXING / PR_OIS_OBS PK refused
         Map<String, String> dupFix = new LinkedHashMap<>(satSeed);
-        dupFix.put("PR_FIXING", satSeed.get("PR_FIXING") + "USD-SOFR,2026-01-15,0.0999\n");
+        dupFix.put("MD_FIXING", satSeed.get("MD_FIXING") + "USD-SOFR,2026-01-15,0.0999\n");
         assertDuplicatePkRefused(() -> runSeeded(basePure, backend, dupFix, "pricing::cashflowPvs()"));
         Map<String, String> dupObs = new LinkedHashMap<>(satSeed);
         dupObs.put("PR_OIS_OBS", satSeed.get("PR_OIS_OBS")
@@ -799,11 +799,11 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
 
         Map<String, String> seeded = new LinkedHashMap<>();
         seeded.put("PR_SCENARIO", "BASE,2026-01-02,2026-01-02 00:00:00,BASE\n");
-        seeded.put("PR_CURVE_KNOT", knots.toString());
-        seeded.put("PR_DISCOUNT_BINDING", "M1,USD,USD,USD_OIS\nM1,EUR,USD,EUR_DISC_USD\n");
-        seeded.put("PR_INDEX_BINDING", "M1,USD-TERM-3M,USD_OIS\nM1,USD-SOFR,USD_OIS\nM1,EUR-ESTR,EUR_ESTR\n");
-        seeded.put("PR_FIXING", "USD-TERM-3M,2025-12-31,0.048\n");
-        seeded.put("PR_FX_SPOT", "BASE,EUR,USD,1.08\n");
+        seeded.put("MM_CURVE_KNOT", knots.toString());
+        seeded.put("MM_DISCOUNT_BINDING", "M1,USD,USD,USD_OIS\nM1,EUR,USD,EUR_DISC_USD\n");
+        seeded.put("MM_INDEX_BINDING", "M1,USD-TERM-3M,USD_OIS\nM1,USD-SOFR,USD_OIS\nM1,EUR-ESTR,EUR_ESTR\n");
+        seeded.put("MD_FIXING", "USD-TERM-3M,2025-12-31,0.048\n");
+        seeded.put("MD_FX_SPOT", "BASE,EUR,USD,1.08\n");
         seeded.put("PR_CASHFLOW", cfsCsv);
 
         var ccyRows = runSeeded(basePure, backend, seeded, "pricing::tradePvsInCcy('USD')").rows();
@@ -845,14 +845,14 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
                 "FRA_BAD_PAY,FRA,0,USD,USD,FRA,USD-TERM-3M,2026-04-02,2026-07-03,2026-03-31,2026-04-02,2026-07-03,2026-07-03,0.2555555555555556,0.2555555555555556,1000000.0,0.040,0.0,1.0\n");
         assertRefused(() -> runSeeded(basePure, backend, badFraPay, "pricing::tradePvsInCcy('USD')"), "INVALID_CASHFLOW");
 
-        // P2: Duplicate PR_FX_SPOT PK refused
+        // P2: Duplicate MD_FX_SPOT PK refused
         Map<String, String> dupFx = new LinkedHashMap<>(seeded);
-        dupFx.put("PR_FX_SPOT", "BASE,EUR,USD,1.08\nBASE,EUR,USD,1.09\n");
+        dupFx.put("MD_FX_SPOT", "BASE,EUR,USD,1.08\nBASE,EUR,USD,1.09\n");
         assertDuplicatePkRefused(() -> runSeeded(basePure, backend, dupFx, "pricing::tradePvsInCcy('USD')"));
 
         // Missing FX spot rate must fail loudly with MISSING_FX_SPOT
         Map<String, String> missingFx = new LinkedHashMap<>(seeded);
-        missingFx.put("PR_FX_SPOT", "");
+        missingFx.put("MD_FX_SPOT", "");
         assertRefused(() -> runSeeded(basePure, backend, missingFx, "pricing::tradePvsInCcy('USD')"), "MISSING_FX_SPOT");
     }
 
@@ -928,10 +928,10 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
                 OIS_FUT_1,OIS_FUT,0,USD,USD,OIS_FUTURE,USD-SOFR,2026-03-18,2026-06-17,,2026-03-18,2026-06-17,2026-06-17,0.25,0.2527777777777778,1000000.0,0.044,0.0,1.0""";
         Map<String, String> seeded = new LinkedHashMap<>();
         seeded.put("PR_SCENARIO", "BASE,2026-01-02,2026-01-02 00:00:00,BASE\n");
-        seeded.put("PR_CURVE_KNOT", layeredKnots);
-        seeded.put("PR_DISCOUNT_BINDING", "M1,USD,USD,USD_OIS\n");
-        seeded.put("PR_INDEX_BINDING", "M1,USD-SOFR,USD_OIS\n");
-        seeded.put("PR_CONVEXITY_ADJ", "M1,BASE,USD-SOFR,2026-03-18,2026-06-17,0.00015\n");
+        seeded.put("MM_CURVE_KNOT", layeredKnots);
+        seeded.put("MM_DISCOUNT_BINDING", "M1,USD,USD,USD_OIS\n");
+        seeded.put("MM_INDEX_BINDING", "M1,USD-SOFR,USD_OIS\n");
+        seeded.put("MM_CONVEXITY_ADJ", "M1,BASE,USD-SOFR,2026-03-18,2026-06-17,0.00015\n");
         seeded.put("PR_CASHFLOW", cfs);
 
         var rows = runSeeded(basePure, backend, seeded, "pricing::cashflowPvs()").rows();
@@ -957,12 +957,12 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
 
         // Missing convexity adjustment fails loudly with MISSING_CONVEXITY_ADJ
         Map<String, String> missingConv = new LinkedHashMap<>(seeded);
-        missingConv.put("PR_CONVEXITY_ADJ", "");
+        missingConv.put("MM_CONVEXITY_ADJ", "");
         assertRefused(() -> runSeeded(basePure, backend, missingConv, "pricing::cashflowPvs()"), "MISSING_CONVEXITY_ADJ");
 
         // Duplicate convexity adjustment row refused
         Map<String, String> dupConv = new LinkedHashMap<>(seeded);
-        dupConv.put("PR_CONVEXITY_ADJ", seeded.get("PR_CONVEXITY_ADJ") + seeded.get("PR_CONVEXITY_ADJ"));
+        dupConv.put("MM_CONVEXITY_ADJ", seeded.get("MM_CONVEXITY_ADJ") + seeded.get("MM_CONVEXITY_ADJ"));
         assertDuplicatePkRefused(() -> runSeeded(basePure, backend, dupConv, "pricing::cashflowPvs()"));
     }
 
@@ -1003,15 +1003,15 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
 
         Map<String, String> seeded = new LinkedHashMap<>();
         seeded.put("PR_SCENARIO", "BASE,2026-01-02,2026-01-02 15:00:00,BASE\n");
-        seeded.put("PR_CURVE_KNOT", knots.toString());
-        seeded.put("PR_DISCOUNT_BINDING", "M1,USD,USD,USD_OIS\n");
-        seeded.put("PR_INDEX_BINDING", "M1,USD-SOFR,USD_OIS\n");
+        seeded.put("MM_CURVE_KNOT", knots.toString());
+        seeded.put("MM_DISCOUNT_BINDING", "M1,USD,USD,USD_OIS\n");
+        seeded.put("MM_INDEX_BINDING", "M1,USD-SOFR,USD_OIS\n");
         seeded.put("PR_SWAPTION", swaptions);
         seeded.put("PR_SWAPTION_LEG", legs);
-        seeded.put("PR_VOL_BINDING", "M1,USD,USD-SOFR,NORMAL,USD_SURF\n");
-        seeded.put("PR_VOL_POINT", volPtsNorm);
-        seeded.put("PR_VOL_CLOCK_KNOT", clockKnots);
-        seeded.put("PR_FX_SPOT", "BASE,USD,EUR,0.92\n");
+        seeded.put("MM_VOL_BINDING", "M1,USD,USD-SOFR,NORMAL,USD_SURF\n");
+        seeded.put("MM_VOL_POINT", volPtsNorm);
+        seeded.put("MM_VOL_CLOCK_KNOT", clockKnots);
+        seeded.put("MD_FX_SPOT", "BASE,USD,EUR,0.92\n");
 
         var rows = runSeeded(basePure, backend, seeded, "pricing::swaptionPvs()").rows();
         Map<String, Double> pvs = new LinkedHashMap<>();
@@ -1049,8 +1049,8 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
 
         // Shifted Black-76 binding check
         Map<String, String> sbSeed = new LinkedHashMap<>(seeded);
-        sbSeed.put("PR_VOL_BINDING", "M1,USD,USD-SOFR,SHIFTED_BLACK,USD_SURF\n");
-        sbSeed.put("PR_VOL_POINT", """
+        sbSeed.put("MM_VOL_BINDING", "M1,USD,USD-SOFR,SHIFTED_BLACK,USD_SURF\n");
+        sbSeed.put("MM_VOL_POINT", """
                 M1,BASE,USD_SURF,0,2026-07-02 14:00:00,12,0.20,0.03
                 M1,BASE,USD_SURF,1,2026-07-02 14:00:00,24,0.20,0.03
                 M1,BASE,USD_SURF,2,2027-01-04 15:00:00,12,0.20,0.03
@@ -1079,7 +1079,7 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
 
         // Refusal: missing vol binding fails loudly with MISSING_VOL_BINDING
         Map<String, String> noVb = new LinkedHashMap<>(seeded);
-        noVb.put("PR_VOL_BINDING", "");
+        noVb.put("MM_VOL_BINDING", "");
         assertRefused(() -> runSeeded(basePure, backend, noVb, "pricing::swaptionPvs()"), "MISSING_VOL_BINDING");
     }
 
@@ -1107,15 +1107,15 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
 
         Map<String, String> seeded = new LinkedHashMap<>();
         seeded.put("PR_SCENARIO", "BASE,2026-01-02,2026-01-02 15:00:00,BASE\n");
-        seeded.put("PR_CURVE_KNOT", knots.toString());
-        seeded.put("PR_DISCOUNT_BINDING", "M1,USD,USD,USD_OIS\n");
-        seeded.put("PR_INDEX_BINDING", "M1,USD-SOFR,USD_OIS\n");
+        seeded.put("MM_CURVE_KNOT", knots.toString());
+        seeded.put("MM_DISCOUNT_BINDING", "M1,USD,USD,USD_OIS\n");
+        seeded.put("MM_INDEX_BINDING", "M1,USD-SOFR,USD_OIS\n");
         seeded.put("PR_SWAPTION", swaptions);
         seeded.put("PR_SWAPTION_LEG", legs);
-        seeded.put("PR_VOL_BINDING", "M1,USD,USD-SOFR,SABR,USD_SABR\n");
-        seeded.put("PR_SABR_POINT", sabrBeta0);
+        seeded.put("MM_VOL_BINDING", "M1,USD,USD-SOFR,SABR,USD_SABR\n");
+        seeded.put("MM_SABR_POINT", sabrBeta0);
         // calendar variance time is one explicit clock row; a surface with none is refused (MISSING_VOL_CLOCK, C3)
-        seeded.put("PR_VOL_CLOCK_KNOT", "M1,BASE,USD_SABR,BASE,0,2026-01-02 15:00:00,0.0,1.0\n");
+        seeded.put("MM_VOL_CLOCK_KNOT", "M1,BASE,USD_SABR,BASE,0,2026-01-02 15:00:00,0.0,1.0\n");
 
         var rows = runSeeded(basePure, backend, seeded, "pricing::swaptionPvs()").rows();
         Map<String, Double> pvs = new LinkedHashMap<>();
@@ -1127,7 +1127,7 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
 
         // CEV beta=0.5 refuses negative strike with VOL_DOMAIN_INVALID
         Map<String, String> beta05 = new LinkedHashMap<>(seeded);
-        beta05.put("PR_SABR_POINT", """
+        beta05.put("MM_SABR_POINT", """
                 M1,BASE,USD_SABR,0,2026-07-02 14:00:00,12,0.040,0.5,-0.20,0.35
                 M1,BASE,USD_SABR,1,2027-01-04 15:00:00,12,0.042,0.5,-0.18,0.32""");
         assertRefused(() -> runSeeded(basePure, backend, beta05, "pricing::swaptionPvs()"), "VOL_DOMAIN_INVALID");

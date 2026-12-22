@@ -21,7 +21,7 @@ from pricing import (
     CurveZeroRateMap,
     Direction,
     chain_to_inputs,
-    param_name,
+    model_name,
     tenor_label,
     run_sensitivities,
     unit_directions,
@@ -438,27 +438,27 @@ class PureRatesPricingIntegrationTest(unittest.TestCase):
         tables = generate_cc_tables(calendars=("USNY", "US_SOFR", "TARGET"), start_year=2025, end_year=2031)
         cls.calendars = load_calendars_from_pure(tables["CC_CALENDAR"], tables["CC_HOLIDAY"])
 
-    def test_names_split_into_role_subject_measure_and_index(self) -> None:
-        from pricing import market_name, param_name, parse_name, pillar_labels, sensitivity_name, tenor_label
+    def test_names_split_into_role_type_asset_class_and_index(self) -> None:
+        from pricing import market_name, model_name, parse_name, pillar_labels, sensitivity_name, tenor_label
 
-        quote = market_name("USD_OIS", "QUOTE", "5Y")
-        knot = param_name("usd_ois", "zero", tenor_label(dt.date(2026, 1, 2), dt.date(2031, 1, 6)))
-        self.assertEqual(quote, "MD_USD_OIS_QUOTE.5Y")
-        self.assertEqual(knot, "MP_USD_OIS_ZERO.5Y")
-        parsed = parse_name(param_name("USD_SABR", "ALPHA", "6M", "12M"))
+        quote = market_name("IR", "USD", "OIS-SWAP", "5Y")
+        knot = model_name("IR", "usd_ois", "zero", tenor_label(dt.date(2026, 1, 2), dt.date(2031, 1, 6)))
+        self.assertEqual(quote, "MD~IR~USD~OIS-SWAP~5Y")
+        self.assertEqual(knot, "MM~IR~USD-OIS~ZERO~5Y")
+        parsed = parse_name(model_name("IR_VOL", "USD_SABR", "ALPHA", "6M", "12M"))
         self.assertEqual(
-            (parsed.role, parsed.subject, parsed.measure, parsed.index),
-            ("MP", "USD_SABR", "ALPHA", ("6M", "12M")),
+            (parsed.role, parsed.type, parsed.asset, parsed.class_, parsed.index),
+            ("MM", "IR_VOL", "USD-SABR", "ALPHA", ("6M", "12M")),
         )
-        self.assertTrue(parse_name(quote).is_market_data and parse_name(knot).is_model_param)
-        self.assertEqual(sensitivity_name(knot, quote), "MP_USD_OIS_ZERO.5Y|MD_USD_OIS_QUOTE.5Y")
-        for bad in ("USD_OIS.5Y", "XX_USD_OIS_QUOTE.5Y", "MD_QUOTE", "MD_USD_OIS_QUOTE..5Y"):
+        self.assertTrue(parse_name(quote).is_market_data and parse_name(knot).is_market_model)
+        self.assertEqual(sensitivity_name(knot, quote), "MM~IR~USD-OIS~ZERO~5Y|MD~IR~USD~OIS-SWAP~5Y")
+        for bad in ("USD_OIS~5Y", "XX~IR~USD~OIS-SWAP~5Y", "MD~IR~USD", "MD~IR~USD~OIS-SWAP~~5Y", "MD_USD_OIS_QUOTE.5Y", "MD~IR~USD~OIS-SWAP~5Y@bid"):
             with self.assertRaises(ValueError):
                 parse_name(bad)
         with self.assertRaises(ValueError):
-            market_name("USD_OIS", "QUOTE", 0.5)  # a float is not a coordinate: use a tenor or a date
+            market_name("IR", "USD", "OIS-SWAP", 0.5)  # a float is not a coordinate: use a tenor or a date
         with self.assertRaises(ValueError):
-            param_name("USD_OIS", "ZERO_RATE", "5Y")  # the measure is one word
+            model_name("IR", "USD_OIS", "ZERO~RATE", "5Y")  # a slot holds no separator
         # a pillar is named by its tenor, so its name is the same on every valuation date; a spot lag or a business-day
         # adjustment does not move it, and two pillars that read as one tenor are refused
         d0 = dt.date(2026, 1, 2)
@@ -776,14 +776,14 @@ class PureRatesPricingIntegrationTest(unittest.TestCase):
             frames = ll.Frames()
             try:
                 frames.register("PR_SCENARIO", _rows_to_table((s.to_record() for s in base_mkt.scenarios), schemas["PR_SCENARIO"]))
-                frames.register("PR_CURVE_KNOT", _rows_to_table((k.to_record() for k in base_knots), schemas["PR_CURVE_KNOT"]))
-                frames.register("PR_DISCOUNT_BINDING", _rows_to_table((b.to_record() for b in (*base_mkt.discount_bindings, DiscountBinding("USD", "USD_OIS", "EUR", "M1"))), schemas["PR_DISCOUNT_BINDING"]))
-                frames.register("PR_INDEX_BINDING", _rows_to_table((b.to_record() for b in base_mkt.index_bindings), schemas["PR_INDEX_BINDING"]))
+                frames.register("MM_CURVE_KNOT", _rows_to_table((k.to_record() for k in base_knots), schemas["MM_CURVE_KNOT"]))
+                frames.register("MM_DISCOUNT_BINDING", _rows_to_table((b.to_record() for b in (*base_mkt.discount_bindings, DiscountBinding("USD", "USD_OIS", "EUR", "M1"))), schemas["MM_DISCOUNT_BINDING"]))
+                frames.register("MM_INDEX_BINDING", _rows_to_table((b.to_record() for b in base_mkt.index_bindings), schemas["MM_INDEX_BINDING"]))
                 frames.register("PR_CASHFLOW", _rows_to_table((c.to_record() for c in dup_rows), schemas["PR_CASHFLOW"]))
-                frames.register("PR_FIXING", _rows_to_table([], schemas["PR_FIXING"]))
-                frames.register("PR_FIXING_TIME", _rows_to_table([], schemas["PR_FIXING_TIME"]))
+                frames.register("MD_FIXING", _rows_to_table([], schemas["MD_FIXING"]))
+                frames.register("MD_FIXING_TIME", _rows_to_table([], schemas["MD_FIXING_TIME"]))
                 frames.register("PR_OIS_OBS", _rows_to_table([], schemas["PR_OIS_OBS"]))
-                frames.register("PR_CONVEXITY_ADJ", _rows_to_table([], schemas["PR_CONVEXITY_ADJ"]))
+                frames.register("MM_CONVEXITY_ADJ", _rows_to_table([], schemas["MM_CONVEXITY_ADJ"]))
                 with frames.serving():
                     with self.assertRaisesRegex(Exception, "DUPLICATE_KEY"):
                         frames.run(plan)
@@ -870,8 +870,8 @@ class StencilRiskTest(unittest.TestCase):
             ),
         )
 
-        k0_name, k1_name, k2_name = (param_name("USD_OIS", "ZERO", tenor_label(val_date, k)) for k in (k0, k1, k2))
-        self.assertEqual(k0_name, "MP_USD_OIS_ZERO.1Y")
+        k0_name, k1_name, k2_name = (model_name("IR", "USD_OIS", "ZERO", tenor_label(val_date, k)) for k in (k0, k1, k2))
+        self.assertEqual(k0_name, "MM~IR~USD-OIS~ZERO~1Y")
         self.assertEqual(CurveZeroRateMap(market).param_ids, (k0_name, k1_name, k2_name))  # one name across both models
 
         report = run_risk_report(
@@ -945,10 +945,10 @@ class StencilRiskTest(unittest.TestCase):
         self.assertAlmostEqual(d[k0_name] * 1e-4, tr_lldf.kr01[k0_name], delta=abs(tr_lldf.kr01[k0_name]) * 1e-9)
         quote_risk = chain_to_inputs(
             {k0_name: d[k0_name], k1_name: d[k1_name]},
-            {k0_name: {"MD_USD_OIS_QUOTE.1Y": 1.0}, k1_name: {"MD_USD_OIS_QUOTE.1Y": 0.5, "MD_USD_OIS_QUOTE.2Y": 2.0}},
+            {k0_name: {"MD~IR~USD~OIS-SWAP~1Y": 1.0}, k1_name: {"MD~IR~USD~OIS-SWAP~1Y": 0.5, "MD~IR~USD~OIS-SWAP~2Y": 2.0}},
         )
-        self.assertAlmostEqual(quote_risk["MD_USD_OIS_QUOTE.1Y"], d[k0_name] + 0.5 * d[k1_name], delta=1e-6)
-        self.assertAlmostEqual(quote_risk["MD_USD_OIS_QUOTE.2Y"], 2.0 * d[k1_name], delta=1e-6)
+        self.assertAlmostEqual(quote_risk["MD~IR~USD~OIS-SWAP~1Y"], d[k0_name] + 0.5 * d[k1_name], delta=1e-6)
+        self.assertAlmostEqual(quote_risk["MD~IR~USD~OIS-SWAP~2Y"], 2.0 * d[k1_name], delta=1e-6)
         with self.assertRaisesRegex(KeyError, "no calibration Jacobian row"):
             chain_to_inputs({k2_name: 1.0}, {k0_name: {}})
         with self.assertRaisesRegex(KeyError, "NO_SUCH_MODEL"):
@@ -956,7 +956,7 @@ class StencilRiskTest(unittest.TestCase):
 
 
 class FixingsAndOisTest(unittest.TestCase):
-    """Verify PR_FIXING, PR_OIS_OBS, seasoned TERM_INDEX, and G10 compounded OIS swaps."""
+    """Verify MD_FIXING, PR_OIS_OBS, seasoned TERM_INDEX, and G10 compounded OIS swaps."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -1091,7 +1091,7 @@ class FixingsAndOisTest(unittest.TestCase):
         risk = run_risk_report(ois_cfs, market, ois_obs=ois_obs)
         self.assertGreater(risk.trades[("M1", "OIS_PARTIAL", "USD", "USD")].parallel_dv01, 0.0)
 
-        # P2: duplicate PR_FIXING and PR_OIS_OBS refused
+        # P2: duplicate MD_FIXING and PR_OIS_OBS refused
         with self.assertRaisesRegex(ValueError, "DUPLICATE_KEY"):
             run_pure_cashflow_pvs(
                 ois_cfs,
@@ -1432,6 +1432,49 @@ class CurveCalibrationAndOracleTest(unittest.TestCase):
         self.assertLessEqual(res.iterations, 6)
         self.assertEqual(res.pricing_runs, res.iterations)  # one query per Newton iteration
 
+    def test_a_fit_reads_its_markets_quotes_from_the_quote_table_by_name(self) -> None:
+        # MD_QUOTE holds the number, the quote holds the instrument. A snapped market and a shocked one are two
+        # markets of the same names; a fit of either reads its own rows, and the knots move as the Jacobian says.
+        from pricing import QuoteRow, quote_rows, quotes_from_rows, shocked_quote_rows
+
+        val_date = dt.date(2026, 1, 2)
+        eff = dt.date(2026, 1, 6)
+        quotes = [
+            DepositQuote("D6M", dt.date(2026, 7, 6), 0.042, "USD", effective_date=eff),
+            OisQuote("O1Y", dt.date(2027, 1, 6), 0.044, "USD", effective_date=eff, rate_index="USD-SOFR"),
+            OisQuote("O2Y", dt.date(2028, 1, 6), 0.045, "USD", effective_date=eff, rate_index="USD-SOFR"),
+        ]
+        snap = quote_rows(quotes, "SNAP")
+        self.assertEqual(
+            [(r.market_id, r.name, r.value) for r in snap],
+            [("SNAP", "MD~IR~USD~DEPO~6M", 0.042), ("SNAP", "MD~IR~USD~SOFR-SWAP~1Y", 0.044), ("SNAP", "MD~IR~USD~SOFR-SWAP~2Y", 0.045)],
+        )
+        h = 1e-5
+        table = snap + shocked_quote_rows(snap, "SNAP", "UP_2Y", {"MD~IR~USD~SOFR-SWAP~2Y": h})
+        self.assertEqual(quotes_from_rows(quotes, table, "SNAP"), tuple(quotes))
+        moved = quotes_from_rows(quotes, table, "UP_2Y")
+        self.assertEqual([q.fixed_rate for q in moved[1:]], [0.044, 0.045 + h])
+
+        def fit(qs):
+            return calibrate_curve(qs, valuation_date=val_date, curve_id="USD_OIS", ccy="USD", calendars=self.calendars, model_id="M1")
+
+        base, up = fit(quotes_from_rows(quotes, table, "SNAP")), fit(moved)
+        for (pid, row), k0, k1 in zip(base.quote_jacobian.items(), base.knots, up.knots):
+            self.assertTrue(pid.startswith("MM~IR~USD-OIS~ZERO~"))
+            self.assertAlmostEqual((k1.zero_rate - k0.zero_rate) / h, row["MD~IR~USD~SOFR-SWAP~2Y"], delta=1e-4)
+        # refusals: a quote the market does not hold, a shift of a name it does not hold, a name held twice,
+        # a model name in the quote table, two quotes of one name
+        with self.assertRaises(KeyError):
+            quotes_from_rows(quotes, table, "NOT_A_MARKET")
+        with self.assertRaises(KeyError):
+            shocked_quote_rows(snap, "SNAP", "X", {"MD~IR~USD~SOFR-SWAP~5Y": h})
+        with self.assertRaises(ValueError):
+            quotes_from_rows(quotes, snap + snap, "SNAP")
+        with self.assertRaises(ValueError):
+            QuoteRow("SNAP", "MM~IR~USD-OIS~ZERO~2Y", 0.04)
+        with self.assertRaises(ValueError):
+            quote_rows([quotes[1], quotes[1]], "SNAP")
+
     def test_quote_risk_is_knot_risk_through_the_calibration_jacobian(self) -> None:
         # Risk at two levels. Level 1: a trade's sensitivity to the model's own parameters, the fitted knots.
         # Level 2: the same risk carried back to the market quotes through the calibration's Jacobian. It is
@@ -1443,7 +1486,7 @@ class CurveCalibrationAndOracleTest(unittest.TestCase):
             OisQuote("O1Y", dt.date(2027, 1, 6), 0.044, "USD", effective_date=eff),
             OisQuote("O2Y", dt.date(2028, 1, 6), 0.045, "USD", effective_date=eff),
         ]
-        self.assertEqual([q.name for q in quotes], ["MD_USD_DEPO_QUOTE.6M", "MD_USD_OIS_QUOTE.1Y", "MD_USD_OIS_QUOTE.2Y"])
+        self.assertEqual([q.name for q in quotes], ["MD~IR~USD~DEPO~6M", "MD~IR~USD~OIS-SWAP~1Y", "MD~IR~USD~OIS-SWAP~2Y"])
 
         def fit(qs):
             return calibrate_curve(qs, valuation_date=val_date, curve_id="USD_OIS", ccy="USD", calendars=self.calendars, model_id="M1")
@@ -1725,7 +1768,7 @@ class FraAndXccyTest(unittest.TestCase):
 
         # the second level of risk: d(knot) / d(basis quote), by name, against bump-and-refit of the 2Y quote
         self.assertEqual({k for row in xccy_res.quote_jacobian.values() for k in row}, {q.name for q in basis_quotes})
-        self.assertEqual(basis_quotes[1].name, "MD_EURUSD_XCCY_QUOTE.2Y")
+        self.assertEqual(basis_quotes[1].name, "MD~IR~EURUSD~XCCY~2Y")
         dq = 1e-5
         refit = calibrate_xccy_basis_curve(
             [basis_quotes[0], basis_quotes[1].shifted("XC_2Y", dq)],
@@ -1736,7 +1779,7 @@ class FraAndXccyTest(unittest.TestCase):
         )
         self.assertEqual(len(xccy_res.quote_jacobian), 2)
         for (pid, row), k0, k1 in zip(xccy_res.quote_jacobian.items(), xccy_res.knots, refit.knots):
-            self.assertTrue(pid.startswith("MP_EUR_DISC_USD_ZERO."))
+            self.assertTrue(pid.startswith("MM~IR~EUR-DISC-USD~ZERO~"))
             self.assertAlmostEqual(row[basis_quotes[1].name], (k1.zero_rate - k0.zero_rate) / dq, places=4)
 
         # Standalone off-market XCCY swap with non-zero spreads on BOTH EUR and USD legs
@@ -1803,7 +1846,7 @@ class FraAndXccyTest(unittest.TestCase):
                 valuation_date=val_date,
             )
 
-        # P2: Duplicate PR_FX_SPOT refused in both Pure runner, direct ll.Frames SQL, and Python oracle
+        # P2: Duplicate MD_FX_SPOT refused in both Pure runner, direct ll.Frames SQL, and Python oracle
         dup_fx_mkt = MarketData(
             scenarios=xccy_res.market_data.scenarios,
             curve_knots=xccy_res.market_data.curve_knots,
@@ -1825,19 +1868,19 @@ class FraAndXccyTest(unittest.TestCase):
         fx_frames = ll.Frames()
         try:
             fx_frames.register("PR_SCENARIO", _rows_to_table((s.to_record() for s in dup_fx_mkt.scenarios), fx_schemas["PR_SCENARIO"]))
-            fx_frames.register("PR_CURVE_KNOT", _rows_to_table((k.to_record() for k in dup_fx_mkt.curve_knots), fx_schemas["PR_CURVE_KNOT"]))
-            fx_frames.register("PR_DISCOUNT_BINDING", _rows_to_table((b.to_record() for b in dup_fx_mkt.discount_bindings), fx_schemas["PR_DISCOUNT_BINDING"]))
-            fx_frames.register("PR_INDEX_BINDING", _rows_to_table((b.to_record() for b in dup_fx_mkt.index_bindings), fx_schemas["PR_INDEX_BINDING"]))
+            fx_frames.register("MM_CURVE_KNOT", _rows_to_table((k.to_record() for k in dup_fx_mkt.curve_knots), fx_schemas["MM_CURVE_KNOT"]))
+            fx_frames.register("MM_DISCOUNT_BINDING", _rows_to_table((b.to_record() for b in dup_fx_mkt.discount_bindings), fx_schemas["MM_DISCOUNT_BINDING"]))
+            fx_frames.register("MM_INDEX_BINDING", _rows_to_table((b.to_record() for b in dup_fx_mkt.index_bindings), fx_schemas["MM_INDEX_BINDING"]))
             fx_frames.register("PR_CASHFLOW", _rows_to_table((c.to_record() for c in xc_cfs), fx_schemas["PR_CASHFLOW"]))
-            fx_frames.register("PR_FIXING", _rows_to_table([], fx_schemas["PR_FIXING"]))
+            fx_frames.register("MD_FIXING", _rows_to_table([], fx_schemas["MD_FIXING"]))
             from pricing.market.fixing_times import fixing_time_rows
 
             fx_frames.register(
-                "PR_FIXING_TIME", _rows_to_table((t.to_record() for t in fixing_time_rows(xc_cfs, xc_obs)), fx_schemas["PR_FIXING_TIME"])
+                "MD_FIXING_TIME", _rows_to_table((t.to_record() for t in fixing_time_rows(xc_cfs, xc_obs)), fx_schemas["MD_FIXING_TIME"])
             )
             fx_frames.register("PR_OIS_OBS", _rows_to_table((o.to_record() for o in xc_obs), fx_schemas["PR_OIS_OBS"]))
-            fx_frames.register("PR_CONVEXITY_ADJ", _rows_to_table([], fx_schemas["PR_CONVEXITY_ADJ"]))
-            fx_frames.register("PR_FX_SPOT", _rows_to_table((f.to_record() for f in dup_fx_mkt.fx_spots), fx_schemas["PR_FX_SPOT"]))
+            fx_frames.register("MM_CONVEXITY_ADJ", _rows_to_table([], fx_schemas["MM_CONVEXITY_ADJ"]))
+            fx_frames.register("MD_FX_SPOT", _rows_to_table((f.to_record() for f in dup_fx_mkt.fx_spots), fx_schemas["MD_FX_SPOT"]))
             with fx_frames.serving():
                 with self.assertRaisesRegex(Exception, "DUPLICATE_KEY"):
                     fx_frames.run(fx_plan, {"reportingCcy": "USD"})
@@ -2015,7 +2058,7 @@ class CurveLayersAndFuturesTest(unittest.TestCase):
         for d in (dt.date(2026, 3, 1), dt.date(2026, 12, 31), dt.date(2027, 1, 2), dt.date(2027, 1, 3), dt.date(2029, 6, 1), dt.date(2032, 1, 1)):
             self.assertAlmostEqual(delta_i(up, d), 1e-4 * (d - val_date).days / 365.0, places=13, msg=str(d))
         # one pillar: the shifted knots are the layer's own with that zero rate moved, nothing stored beside them
-        kr = shifted({param_name("USD_OIS", "ZERO", tenor_label(val_date, pillars[1])): 1e-4})
+        kr = shifted({model_name("IR", "USD_OIS", "ZERO", tenor_label(val_date, pillars[1])): 1e-4})
         rebuilt = BaseCurveLayer(pillars, (0.040, 0.0431, 0.046, 0.049)).to_knots(model_id="M1", scenario_id="BASE", curve_id="USD_OIS", valuation_date=val_date)
         self.assertEqual([k for k in kr if k.layer_id == "BASE"], list(rebuilt))
         t1 = (pillars[1] - val_date).days / 365.0
@@ -2423,8 +2466,8 @@ class SabrSwaptionTest(unittest.TestCase):
         true_alpha, true_rho, true_nu = 0.038, -0.22, 0.38
         strikes = [0.025, 0.033, 0.042, 0.051, 0.060]
         targets = [sabr_normal_vol(fwd, k, t_eff, true_alpha, 0.5, true_rho, true_nu) for k in strikes]
-        fit = fit_sabr_slice_result(fwd, t_eff, strikes, targets, beta=0.5, subject="USD_SABR", slice_label="1Y")
-        self.assertEqual(fit.param_ids, ("MP_USD_SABR_ALPHA.1Y", "MP_USD_SABR_RHO.1Y", "MP_USD_SABR_NU.1Y"))
+        fit = fit_sabr_slice_result(fwd, t_eff, strikes, targets, beta=0.5, asset="USD_SABR", slice_label="1Y")
+        self.assertEqual(fit.param_ids, ("MM~IR_VOL~USD-SABR~ALPHA~1Y", "MM~IR_VOL~USD-SABR~RHO~1Y", "MM~IR_VOL~USD-SABR~NU~1Y"))
         self.assertTrue(fit.converged)
         self.assertLessEqual(fit.pricing_runs, fit.iterations + 1)  # one query an iteration (and at most a closing one)
         a_hat, r_hat, n_hat = fit.params
@@ -2434,7 +2477,7 @@ class SabrSwaptionTest(unittest.TestCase):
         self.assertEqual(fit_sabr_slice(fwd, t_eff, strikes, targets, beta=0.5), fit.params)
         # a smile the model cannot reach keeps its parameters inside the domain: the bound is active, not a clamp
         steep = [0.012, 0.009, 0.008, 0.009, 0.012]
-        bounded = fit_sabr_slice_result(fwd, t_eff, strikes, steep, beta=0.5, subject="USD_SABR", slice_label="1Y")
+        bounded = fit_sabr_slice_result(fwd, t_eff, strikes, steep, beta=0.5, asset="USD_SABR", slice_label="1Y")
         self.assertLessEqual(abs(bounded.params[1]), 0.999 + 1e-9)
         self.assertGreater(bounded.params[0], 0.0)
 
@@ -2447,7 +2490,7 @@ class SabrSwaptionTest(unittest.TestCase):
         fwd, t_eff = 0.042, 1.0
         strikes = [0.025, 0.030, 0.036, 0.042, 0.048, 0.054, 0.060]
         quotes = [0.00905, 0.00842, 0.00790, 0.00768, 0.00781, 0.00815, 0.00866]  # a smile no SABR meets exactly
-        kw = dict(beta=0.5, subject="USD_SABR", slice_label="1Y")
+        kw = dict(beta=0.5, asset="USD_SABR", slice_label="1Y")
         bumped = fit_sabr_slice_result(fwd, t_eff, strikes, quotes, **kw)
         derived = fit_sabr_slice_result(fwd, t_eff, strikes, quotes, jacobian="derived", **kw)
         self.assertTrue(bumped.converged and derived.converged)
@@ -2479,7 +2522,7 @@ class SabrSwaptionTest(unittest.TestCase):
             for d in directions:
                 self.assertAlmostEqual(by_derivative.delta[qid][d.name], by_bumps.delta[qid][d.name], places=7)
         with self.assertRaises(KeyError):
-            sensitivities_from_gradients(base, grads, directions=(Direction("X", {"MP_USD_SABR_BETA.1Y": 1.0}),))
+            sensitivities_from_gradients(base, grads, directions=(Direction("X", {"MM~IR_VOL~USD-SABR~BETA~1Y": 1.0}),))
 
     def test_sabr_swaptions_end_to_end_and_refusals(self) -> None:
         val_date = dt.date(2026, 1, 2)
@@ -2716,7 +2759,7 @@ class ScenarioBuilderAndProjectionCurveTest(unittest.TestCase):
         risk = run_sensitivities(knots, market, cashflow_pv_values([cf]), directions=unit_directions(knots), bump=1e-5)
         delta = risk.delta[("M1", "FLT", "USD", "USD")]
         scale = cf.notional * cf.dcf * p_pay / cf.obs_dcf
-        name = lambda curve, d: param_name(curve, "ZERO", tenor_label(self.D, d))  # noqa: E731
+        name = lambda curve, d: model_name("IR", curve, "ZERO", tenor_label(self.D, d))  # noqa: E731
         want = {
             name("USD_3M", self.START): scale * (-t_s) * ratio,
             name("USD_3M", self.END): scale * t_e * ratio,
@@ -2730,7 +2773,7 @@ class ScenarioBuilderAndProjectionCurveTest(unittest.TestCase):
 
 class DuplicateFixingTest(unittest.TestCase):
     """A fixing loaded twice: refused as DUPLICATE_KEY when a coupon reads it, whatever the two rows say. The store
-    declares PR_FIXING's key, but the tables these tests load are frames, which carry no keys: with Python's own
+    declares MD_FIXING's key, but the tables these tests load are frames, which carry no keys: with Python's own
     check switched off nothing stops the second row but the model."""
 
     @classmethod
@@ -2769,7 +2812,7 @@ class DuplicateFixingTest(unittest.TestCase):
         key = ("M1", "BASE", "TERM", "USD", "USD")
         good = run_pure_cashflow_pvs([term], self._market(self.FIX_DAY, after, once))[key]
         # Python refuses the key before any table is loaded
-        with self.assertRaisesRegex(ValueError, "DUPLICATE_KEY: duplicate primary key .* in PR_FIXING") as caught:
+        with self.assertRaisesRegex(ValueError, "DUPLICATE_KEY: duplicate primary key .* in MD_FIXING") as caught:
             run_pure_cashflow_pvs([term], self._market(self.FIX_DAY, after, differing))
         self.assertNotIsInstance(caught.exception, PricingRefusal)
         with mock.patch.object(pure_runner, "_require_unique", lambda *args, **kwargs: None):
@@ -2868,7 +2911,7 @@ class FraFixingAndReportingRefusalTest(unittest.TestCase):
         with mock.patch.object(pure_runner, "_require_unique", lambda *args, **kwargs: None):
             with self.assertRaises(PricingRefusal) as caught:
                 run_pure_trade_pvs_in_ccy(forward, self._market(fx_spots=(spot, FxSpotRow("USD", "EUR", 0.91, scenario_id="BASE"))), "EUR")
-            self.assertEqual(str(caught.exception), "DUPLICATE_KEY: PR_FX_SPOT USD to EUR in scenario BASE")
+            self.assertEqual(str(caught.exception), "DUPLICATE_KEY: MD_FX_SPOT USD to EUR in scenario BASE")
 
     def test_the_manifest_lists_the_fx_spot_class_and_the_reporting_function(self) -> None:
         from pricing.engines.pure_runner import resolve_pricing_dir
