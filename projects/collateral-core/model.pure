@@ -458,3 +458,32 @@ Association collateral_core::ColAccountCustodian
    custodian: core_party::LegalEntity[0..1];
    custodiedAccounts: collateral_core::ColCollateralAccount[*];
 }
+
+// Simplified CSA approximation code per entity pair (USD-OIS, USD-GOV, EUR-OIS, etc.), used as the
+// CSA selector in market-model's MM_DISCOUNT_BINDING. agreementId is optional so an example trade
+// or uncollateralised pair needs no ColCollateralAgreement row.
+Class collateral_core::ColCsaApprox
+{
+   principalEntityId: String[1];
+   counterpartyEntityId: String[1];
+   agreementId: String[0..1];
+   csaApprox: String[1];
+}
+
+Association collateral_core::ColCsaApproxAgreement
+{
+   agreement: collateral_core::ColCollateralAgreement[0..1];
+   csaApproxs: collateral_core::ColCsaApprox[*];
+}
+
+Association collateral_core::ColCsaApproxPrincipal
+{
+   principalEntity: core_party::LegalEntity[1];
+   principalCsaApproxs: collateral_core::ColCsaApprox[*];
+}
+
+Association collateral_core::ColCsaApproxCounterparty
+{
+   counterpartyEntity: core_party::LegalEntity[1];
+   counterpartyCsaApproxs: collateral_core::ColCsaApprox[*];
+}

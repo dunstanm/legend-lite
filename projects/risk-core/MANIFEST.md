@@ -1,6 +1,6 @@
 # risk-core
 
-Layer 2. Depends on **core-instrument**, **core-price** and **market-data**, and on nothing else. Risk factors,
+Layer 3. Depends on **core-instrument**, **core-price** and **market-model**, and on nothing else. Risk factors,
 the sensitivities measured against them, VaR and expected shortfall, stress scenarios and
 limits — 30 classes over 21 tables and one store VIEW.
 
@@ -25,7 +25,7 @@ the delta is rewritten onto the pre-aggregate by the engine.
 | element | kind | note |
 | --- | --- | --- |
 | risk_core::RskRiskFactor | class | BASE class, ROOT set; id, type, name, currency, curve, quotation and shock unit |
-| risk_core::RskRatesFactor | class | extends RskRiskFactor; a whole curve, whose `curveName` is market-data's `CURVE_ID`; `curves` |
+| risk_core::RskRatesFactor | class | extends RskRiskFactor; a whole curve, whose `curveName` is market-model's `CURVE_ID`; `curves` |
 | risk_core::RskCreditSpreadFactor | class | extends RskRiskFactor; reference entity, seniority, restructuring, recovery |
 | risk_core::RskEquityFactor | class | extends RskRiskFactor; ticker, GICS sector, index, basket flag |
 | risk_core::RskFxFactor | class | extends RskRiskFactor; base and quote currency, peg flag |
@@ -54,8 +54,8 @@ the delta is rewritten onto the pre-aggregate by the engine.
 | risk_core::RskLimitUtilisation | class | daily usage against the cap that was standing; key (limit, date) |
 | risk_core::RskLimitBreach | class | a breach and its approval; key (limit, date, breachSeq) |
 | risk_core::RskRiskInstrument | class | extends core_instrument::Instrument; risk model, pricing library, default bump |
-| risk_core::Store | store | 21 RSK_ tables + View RSK_FACTOR_TOTAL; includes core_instrument::Store, core_price::Store and market_data::Store |
-| risk_core::Mapping | mapping | 30 sets, one of them AggregationAware; includes core_instrument::Mapping, core_price::Mapping and market_data::Mapping |
+| risk_core::Store | store | 21 RSK_ tables + View RSK_FACTOR_TOTAL; includes core_instrument::Store, core_price::Store and market_model::Store |
+| risk_core::Mapping | mapping | 30 sets, one of them AggregationAware; includes core_instrument::Mapping, core_price::Mapping and market_model::Mapping |
 
 ## Set ids (extend these; they are a GLOBAL namespace)
 
@@ -133,8 +133,8 @@ Tables `RSK_RISK_FACTOR`, `RSK_FACTOR_CURVE_POINT`, `RSK_FACTOR_CORRELATION`,
 | Rsk_FactorInstrument | RSK_RISK_FACTOR.UNDERLYING_INSTRUMENT_ID = CI_INSTRUMENT.INSTRUMENT_ID |
 | Rsk_SensitivityPrice | two columns: instrument and date, onto CPR_CONSENSUS_PRICE |
 | Rsk_FactorPrice | RSK_RISK_FACTOR.UNDERLYING_INSTRUMENT_ID = CPR_CONSENSUS_PRICE.INSTRUMENT_ID |
-| Rsk_FactorCurve | RSK_RISK_FACTOR.CURVE_NAME = MD_CURVE.CURVE_ID, a row for each model |
-| Rsk_ScenarioKnot | RSK_STRESS_SCENARIO.MARKET_ID = MD_CURVE_KNOT.MARKET_ID |
+| Rsk_FactorCurve | RSK_RISK_FACTOR.CURVE_NAME = MM_CURVE.CURVE_ID, a row for each model |
+| Rsk_ScenarioKnot | RSK_STRESS_SCENARIO.MARKET_ID = MM_CURVE_KNOT.MARKET_ID |
 | Rsk_InstrumentRiskAttr | CI_INSTRUMENT.INSTRUMENT_ID = RSK_INSTRUMENT_RISK.INSTRUMENT_ID |
 
 ### Filters

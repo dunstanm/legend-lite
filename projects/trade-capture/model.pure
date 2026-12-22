@@ -583,25 +583,6 @@ Association trade_capture::CounterpartyEntity
    counterpartyRoles: trade_capture::Counterparty[*];
 }
 
-// The collateral terms two legal entities trade under. A trade's CSA is its own sideLetterCsa where it has one, else
-// its pair's here; a trade with neither has none.
-Class trade_capture::EntityCsa
-{
-   csa: String[1];
-}
-
-Association trade_capture::EntityCsaBookingEntity
-{
-   bookingEntity: core_party::LegalEntity[0..1];
-   bookingCsas: trade_capture::EntityCsa[*];
-}
-
-Association trade_capture::EntityCsaCounterpartyEntity
-{
-   counterpartyEntity: core_party::LegalEntity[0..1];
-   counterpartyCsas: trade_capture::EntityCsa[*];
-}
-
 // Allocations point at the end client directly, not through the counterparty, because the
 // executing counterparty and the allocated client are routinely different entities.
 Association trade_capture::AllocationEntity

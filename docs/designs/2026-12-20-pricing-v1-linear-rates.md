@@ -50,8 +50,8 @@ matched the QuantLib-checked hand-written SQL to rounding. On DuckDB 1.5.6, lite
 ## The rulings it rests on
 
 - **The architecture page** (`2026-12-21-pricing-and-risk-architecture.md`): trades as payouts, conventions as data
-  from closed lists, a `market-data` project, risk-core's scenarios, and exact risk by the chain rule. The two pages are
-  signed off together.
+  from closed lists, `market-data` (`MD_`) split from `market-model` (`MM_`), risk-core's scenarios, `COL_CSA_APPROX`
+  in `collateral-core`, and exact risk by the chain rule. The two pages are signed off together.
 - **The world-map tenet:** a product is a program in Pure. There are no pricing natives, no interpreter and no Java.
 - **Tenet 1 of the six:** the database computes every price and every risk number.
 - **G1:** one road. QuantLib stays outside lite, as the reference checkouts do: its answers are test input, frozen in
@@ -76,22 +76,25 @@ matched the QuantLib-checked hand-written SQL to rounding. On DuckDB 1.5.6, lite
 
 ### The data, project by project
 
-**market-data** (new, prefix `MD_`; it reads core-calendar, and core-fx from phase 2):
+**market-data** (prefix `MD_`; it reads core-calendar, and core-fx from phase 2 — raw, model-independent observables):
 - **`MD_RATE_INDEX`**: each rate index's conventions. These are its currency; its tenor, or overnight; its period's day
   count and business-day convention; and its fixing calendar and fixing offset (business days before its period
   starts).
 - **`MD_FIXING`**: `(RATE_INDEX, FIXING_DATE, PUBLISHED_AT)` → the rate. A correction is a later publication.
-- **`MD_CURVE`**: `(MODEL_ID, CURVE_ID)` → the curve's currency, what its knots hold (zero rates or discount factors),
+
+**market-model** (prefix `MM_`; it reads market-data — fitted/interpolated market objects and curve-model bindings):
+- **`MM_CURVE`**: `(MODEL_ID, CURVE_ID)` → the curve's currency, what its knots hold (zero rates or discount factors),
   its interpolation (#108's three methods) and its rule after the last knot (a flat zero rate or a flat forward rate).
-- **`MD_CURVE_KNOT`**: #108's `PR_CURVE_KNOT`, keyed by `(MODEL_ID, MARKET_ID, CURVE_ID, LAYER_ID, PILLAR)` → the
+- **`MM_CURVE_KNOT`**: #108's `PR_CURVE_KNOT`, keyed by `(MODEL_ID, MARKET_ID, CURVE_ID, LAYER_ID, PILLAR)` → the
   knot's date and value.
   - The pillar is the knot's stable name (`5Y`), in place of #108's `KNOT_IDX`.
   - The method moves to the curve, so mixed methods cannot be written.
   - `LAYER_ID` is reserved, and only `BASE` is allowed. Phase 2's calibration keys its unknowns by it from the start.
-- **`MD_DISCOUNT_BINDING`** and **`MD_INDEX_BINDING`**: #108's bindings as they stand. `(MODEL_ID, CCY, CSA)` picks the
-  discount curve, and `(MODEL_ID, RATE_INDEX)` the projection curve.
+- **`MM_DISCOUNT_BINDING`** and **`MM_INDEX_BINDING`**: #108's bindings as they stand. `(MODEL_ID, CCY, CSA)` picks the
+  discount curve (where `CSA` holds simplified collateral regime codes such as `USD-OIS`, `USD-GOV`, `EUR-OIS`), and
+  `(MODEL_ID, RATE_INDEX)` the projection curve.
 
-**risk-core** (extended):
+**risk-core** (extended; it reads market-model):
 - **Its scenario table** (today `RSK_STRESS_SCENARIO`) takes #108's `PR_SCENARIO` columns: the base market
   (`MARKET_ID`), the valuation date and the valuation time (`VALUATION_TS`).
 - **A scenario-set table**: a set's scenarios, and the base scenario its P&L is measured from.
@@ -102,14 +105,21 @@ matched the QuantLib-checked hand-written SQL to rounding. On DuckDB 1.5.6, lite
 - **A rates factor's `CURVE_NAME` is the curve's `CURVE_ID`.** Risk-core already treats a rates factor as a whole curve,
   with its points and sensitivities by tenor (`TENOR_CODE`), so a pillar is its tenor code.
 
-**The trade's CSA,** which picks its discount curve, by the architecture page's rule:
-- **trade-capture** (extended):
-  - `TC_TRADE` gains `SIDE_LETTER_CSA`, nullable: the trade's own CSA, where it has one.
-  - `TC_ENTITY_CSA` is new: `(BOOKING_ENTITY_ID, COUNTERPARTY_ENTITY_ID)` → the `CSA` the two entities trade under.
+**The trade's CSA,** which picks its discount curve in `MM_DISCOUNT_BINDING`, by the architecture page's rule. The
+usual route joins `(CB_BOOK.LEGAL_ENTITY_ID, TC_COUNTERPARTY.ENTITY_ID)` to `COL_CSA_APPROX.CSA_APPROX`; only a
+non-null `TC_TRADE.SIDE_LETTER_CSA` (from the same simplified code family: `USD-OIS`, `USD-GOV`, `EUR-OIS`, etc.)
+overrides it:
 - **core-book** (extended): `CB_BOOK` gains `LEGAL_ENTITY_ID`, required. The counterparty's entity is already held
   (`TC_COUNTERPARTY.ENTITY_ID`).
+- **collateral-core** (extended): `COL_CSA_APPROX` is keyed by `(PRINCIPAL_ENTITY_ID, COUNTERPARTY_ENTITY_ID)` →
+  nullable `AGREEMENT_ID` (FK to `COL_AGREEMENT`, omitted for example trades or uncollateralised pairs, populated when
+  the tag is defaulted or checked against full agreement terms) and `CSA_APPROX` (`USD-OIS`, `USD-GOV`, `EUR-OIS`,
+  etc.).
+- **trade-capture** (extended): `TC_TRADE` gains `SIDE_LETTER_CSA`, nullable: the trade's own simplified CSA code,
+  where it overrides `COL_CSA_APPROX.CSA_APPROX`.
 
-**pricing** (#108's project, reshaped, prefix `PR_`; it reads core-calendar, market-data, risk-core and trade-capture):
+**pricing** (#108's project, reshaped, prefix `PR_`; it reads collateral-core, core-calendar, market-data, market-model,
+risk-core and trade-capture):
 - **`PR_PAYOUT`**: `(TRADE_ID, PAYOUT_ID)` → the payout's kind (rate or amount) and its direction (+1 received, −1
   paid).
 - **`PR_RATE_PAYOUT`**, keyed the same, a rate payout's terms:
@@ -360,4 +370,5 @@ written to them; it changes with them if dunstanm's review does.
 5. **Fixings:** with the time they were published; the valuation time decides what is known.
 6. **Scenarios:** both forms, as risk-core's scenarios and shocks.
 
-Still open, with the architecture page: the `market-data` project, and the names.
+Proposed follow-up settles the `market-data` (`MD_`) / `market-model` (`MM_`) split and `COL_CSA_APPROX` in
+`collateral-core` (pending owner sign-off).

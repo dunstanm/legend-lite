@@ -7,6 +7,8 @@ Database pricing::Store
 (
    include core_calendar::Store
    include market_data::Store
+   include market_model::Store
+   include collateral_core::Store
    include risk_core::Store
    include trade_capture::Store
 

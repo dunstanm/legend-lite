@@ -4,12 +4,12 @@ Layer 1. Depends on **core-instrument**, **core-party**, **core-book** and nothi
 Package root `trade_capture::`; prefixes `TC_` (tables), `Tc_` (joins), `Tc` (filters),
 `tc` (set ids).
 
-27 classes, 7 enums, 33 associations, 27 tables, 33 joins, 2 filters, 7 EnumerationMappings.
+26 classes, 7 enums, 31 associations, 26 tables, 31 joins, 2 filters, 7 EnumerationMappings.
 
 **The shape to know before using it.** This project owns no identity of its own for an
 instrument, a party or a book. `trade_capture::Trade` has no `instrumentId` property, no
 `bookId`, no `counterpartyEntityId` — the foreign keys are columns on `TC_TRADE` and are
-reached from the model only through the eight CROSS-PROJECT associations below. Navigate
+reached from the model only through the six CROSS-PROJECT associations below. Navigate
 `$trade.instrument`, `$trade.book`, `$trade.counterparty.legalEntity`; those resolve through
 the far project's own mapping, so an instrument that comes back is already a `Bond` or a
 `CallOption` and not a bare `Instrument`.
@@ -25,15 +25,13 @@ id **`[tcTrade]`**. Everything else in this project hangs off one of them.
 | trade_capture::LegInstrument | `instrumentLegs: TradeLeg[*]` | `legInstrument: core_instrument::Instrument[0..1]` — `[ciBase]` |
 | trade_capture::TradeBook | `bookedTrades: Trade[*]` | `book: core_book::Book[0..1]` — `[cbBook]` |
 | trade_capture::CounterpartyEntity | `counterpartyRoles: Counterparty[*]` | `legalEntity: core_party::LegalEntity[0..1]` — `[cpLegalEntity]` |
-| trade_capture::EntityCsaBookingEntity | `bookingCsas: EntityCsa[*]` | `bookingEntity: core_party::LegalEntity[0..1]` — `[cpLegalEntity]` |
-| trade_capture::EntityCsaCounterpartyEntity | `counterpartyCsas: EntityCsa[*]` | `counterpartyEntity: core_party::LegalEntity[0..1]` — `[cpLegalEntity]` |
 | trade_capture::AllocationEntity | `entityAllocations: Allocation[*]` | `allocationEntity: core_party::LegalEntity[0..1]` — `[cpLegalEntity]` |
 | trade_capture::ClearingBrokerEntity | `brokerRoles: ClearingBroker[*]` | `brokerEntity: core_party::LegalEntity[0..1]` — `[cpLegalEntity]` |
 
-These eight add properties to classes this project does not own. If you also associate with
+These six add properties to classes this project does not own. If you also associate with
 `core_instrument::Instrument`, `core_party::LegalEntity` or `core_book::Book`, your end names
 must avoid `trades`, `instrumentLegs`, `bookedTrades`, `counterpartyRoles`,
-`entityAllocations`, `brokerRoles`, `bookingCsas` and `counterpartyCsas`.
+`entityAllocations` and `brokerRoles`.
 
 ## Exports
 
@@ -57,7 +55,6 @@ must avoid `trades`, `instrumentLegs`, `bookedTrades`, `counterpartyRoles`,
 | trade_capture::Salesperson | class | the person who owns the client relationship; derived `fullName` |
 | trade_capture::SalesCredit | class | revenue attribution; several rows per trade sum to 100 |
 | trade_capture::Counterparty | class | the counterparty ROLE over a legal entity, not the entity |
-| trade_capture::EntityCsa | class | the collateral terms two legal entities trade under; a trade's `sideLetterCsa` wins over it |
 | trade_capture::ClearingBroker | class | the broker a give-up goes to; a role, with clearing-specific static data |
 | trade_capture::GiveUp | class | handover of a trade for clearing; can be rejected |
 | trade_capture::TradeMatch | class | pairing with the counterparty's record; exists as soon as matching is attempted |
@@ -73,8 +70,8 @@ must avoid `trades`, `instrumentLegs`, `bookedTrades`, `counterpartyRoles`,
 | trade_capture::VenueType | enum | EXCHANGE, MTF, OTF, SYSTEMATIC_INTERNALISER, OTC, DARK_POOL |
 | trade_capture::ChargeType | enum | COMMISSION, EXCHANGE_FEE, CLEARING_FEE, SETTLEMENT_FEE, STAMP_DUTY, TRANSACTION_TAX, RESEARCH |
 | trade_capture::MatchStatus | enum | UNMATCHED, MATCHED, DISPUTED, RESOLVED |
-| trade_capture::Store | store | 27 `TC_` tables; `include`s all three dependency stores |
-| trade_capture::Mapping | mapping | 27 class sets, 33 association mappings, 7 EnumerationMappings; `include`s all three dependency mappings |
+| trade_capture::Store | store | 26 `TC_` tables; `include`s all three dependency stores |
+| trade_capture::Mapping | mapping | 26 class sets, 31 association mappings, 7 EnumerationMappings; `include`s all three dependency mappings |
 
 ## Internal associations
 
@@ -102,7 +99,7 @@ must avoid `trades`, `instrumentLegs`, `bookedTrades`, `counterpartyRoles`,
 `tcTrade`, `tcTradeLeg`, `tcBlockTrade`, `tcAllocation`, `tcAllocationInstruction`,
 `tcConfirmation`, `tcAmendment`, `tcCancellation`, `tcTradeVersion`, `tcTradeIdentifier`,
 `tcTradeCharge`, `tcCommissionSchedule`, `tcSettlementInstruction`, `tcVenue`, `tcTrader`,
-`tcSalesperson`, `tcSalesCredit`, `tcCounterparty`, `tcEntityCsa`, `tcClearingBroker`, `tcGiveUp`,
+`tcSalesperson`, `tcSalesCredit`, `tcCounterparty`, `tcClearingBroker`, `tcGiveUp`,
 `tcTradeMatch`, `tcTradeBreak`, `tcTradeApproval`, `tcTradeNote`, `tcCaptureSource`,
 `tcTradeTag`.
 
@@ -115,7 +112,7 @@ id above.
 `TC_TRADE`, `TC_TRADE_LEG`, `TC_BLOCK_TRADE`, `TC_ALLOCATION`, `TC_ALLOCATION_INSTRUCTION`,
 `TC_CONFIRMATION`, `TC_AMENDMENT`, `TC_CANCELLATION`, `TC_TRADE_VERSION`, `TC_TRADE_XREF`,
 `TC_TRADE_CHARGE`, `TC_COMMISSION_SCHEDULE`, `TC_SETTLEMENT_INSTRUCTION`, `TC_VENUE`,
-`TC_TRADER`, `TC_SALESPERSON`, `TC_SALES_CREDIT`, `TC_COUNTERPARTY`, `TC_ENTITY_CSA`, `TC_CLEARING_BROKER`,
+`TC_TRADER`, `TC_SALESPERSON`, `TC_SALES_CREDIT`, `TC_COUNTERPARTY`, `TC_CLEARING_BROKER`,
 `TC_GIVE_UP`, `TC_TRADE_MATCH`, `TC_TRADE_BREAK`, `TC_TRADE_APPROVAL`, `TC_TRADE_NOTE`,
 `TC_CAPTURE_SOURCE`, `TC_TRADE_TAG`.
 
@@ -127,7 +124,7 @@ id above.
 ## Joins available to downstream projects that include this store
 
 Cross-boundary: `Tc_TradeInstrument`, `Tc_LegInstrument`, `Tc_TradeBook`,
-`Tc_CounterpartyEntity`, `Tc_CsaBookingEntity`, `Tc_CsaCounterpartyEntity`, `Tc_AllocationEntity`, `Tc_ClearingBrokerEntity`.
+`Tc_CounterpartyEntity`, `Tc_AllocationEntity`, `Tc_ClearingBrokerEntity`.
 
 Internal: `Tc_TradeTrader`, `Tc_TradeVenue`, `Tc_TradeCounterparty`, `Tc_TradeBlock`,
 `Tc_TradeSource`, `Tc_TradeLeg`, `Tc_TradeAllocation`, `Tc_AllocationInstruction`,

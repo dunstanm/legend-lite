@@ -68,7 +68,7 @@ Class risk_core::RskRiskFactor
    isBasisPointQuoted() { $this.quotationUnit == 'BP' } : Boolean[1];
 }
 
-// A rates factor: a whole discount or projection curve. Its curveName is market-data's CURVE_ID, and
+// A rates factor: a whole discount or projection curve. Its curveName is market-model's CURVE_ID, and
 // its pillars are that curve's.
 Class risk_core::RskRatesFactor extends risk_core::RskRiskFactor
 {
@@ -78,7 +78,7 @@ Class risk_core::RskRatesFactor extends risk_core::RskRiskFactor
    isOvernightIndex: Boolean[0..1];
 
    // one for each model that builds the curve
-   curves: market_data::MdCurve[*];
+   curves: market_model::MmCurve[*];
 }
 
 // A credit-spread factor: the issuer or index spread a CDS and a corporate bond are both
@@ -490,7 +490,7 @@ Class risk_core::RskStressScenario
 
    shocks: risk_core::RskScenarioShock[*];
    results: risk_core::RskStressResult[*];
-   knots: market_data::MdCurveKnot[*];
+   knots: market_model::MmCurveKnot[*];
 
    // Whether the scenario is severe enough to be reported upward whatever the result.
    isSevere() { $this.severity >= 4 } : Boolean[1];

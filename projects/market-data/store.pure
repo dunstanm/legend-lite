@@ -1,8 +1,9 @@
 ###Relational
-// Market data: what a market holds, and how a curve model reads it.
+// Market data: raw, model-independent observables (rate indices and their fixings).
 //
+// Fitted and interpolated curves, knots, and curve-model bindings live in market_model::Store (MM_).
 // Every key and join column is NOT NULL or part of the primary key, so a join on it is a plain equality.
-// Rates and factors are DOUBLE: DuckDB stores a FLOAT in four bytes.
+// Rates are DOUBLE: DuckDB stores a FLOAT in four bytes.
 Database market_data::Store
 (
    include core_calendar::Store
@@ -34,49 +35,7 @@ Database market_data::Store
       FIXING_RATE DOUBLE NOT NULL
    )
 
-   // A curve in one model. The method is here and not on the knots, so one curve cannot mix two.
-   Table MD_CURVE
-   (
-      MODEL_ID VARCHAR(40) PRIMARY KEY,
-      CURVE_ID VARCHAR(48) PRIMARY KEY,
-      CCY CHAR(3) NOT NULL,
-      KNOT_VALUE_KIND VARCHAR(16) NOT NULL,
-      INTERP_METHOD VARCHAR(24) NOT NULL,
-      EXTRAP_METHOD VARCHAR(16) NOT NULL
-   )
-
-   // PILLAR is the knot's stable name (5Y); KNOT_DATE is where it falls in this market.
-   Table MD_CURVE_KNOT
-   (
-      MODEL_ID VARCHAR(40) PRIMARY KEY,
-      MARKET_ID VARCHAR(40) PRIMARY KEY,
-      CURVE_ID VARCHAR(48) PRIMARY KEY,
-      LAYER_ID VARCHAR(32) PRIMARY KEY,
-      PILLAR VARCHAR(24) PRIMARY KEY,
-      KNOT_DATE DATE NOT NULL,
-      KNOT_VALUE DOUBLE NOT NULL
-   )
-
-   Table MD_DISCOUNT_BINDING
-   (
-      MODEL_ID VARCHAR(40) PRIMARY KEY,
-      CCY CHAR(3) PRIMARY KEY,
-      CSA VARCHAR(40) PRIMARY KEY,
-      DISCOUNT_CURVE_ID VARCHAR(48) NOT NULL
-   )
-
-   Table MD_INDEX_BINDING
-   (
-      MODEL_ID VARCHAR(40) PRIMARY KEY,
-      RATE_INDEX VARCHAR(32) PRIMARY KEY,
-      PROJ_CURVE_ID VARCHAR(48) NOT NULL
-   )
-
    Join Md_FixingIndex(MD_FIXING.RATE_INDEX = MD_RATE_INDEX.RATE_INDEX)
-   Join Md_KnotCurve(MD_CURVE_KNOT.MODEL_ID = MD_CURVE.MODEL_ID and MD_CURVE_KNOT.CURVE_ID = MD_CURVE.CURVE_ID)
-   Join Md_DiscountCurve(MD_DISCOUNT_BINDING.MODEL_ID = MD_CURVE.MODEL_ID and MD_DISCOUNT_BINDING.DISCOUNT_CURVE_ID = MD_CURVE.CURVE_ID)
-   Join Md_ProjectionCurve(MD_INDEX_BINDING.MODEL_ID = MD_CURVE.MODEL_ID and MD_INDEX_BINDING.PROJ_CURVE_ID = MD_CURVE.CURVE_ID)
-   Join Md_BindingIndex(MD_INDEX_BINDING.RATE_INDEX = MD_RATE_INDEX.RATE_INDEX)
    // no row for a joint calendar: core-calendar holds single ones
    Join Md_IndexCalendar(MD_RATE_INDEX.FIXING_CALENDAR_ID = CC_CALENDAR.CALENDAR_ID)
 )

@@ -1,0 +1,72 @@
+###Pure
+// market-model -- fitted and interpolated market objects and the curve-model bindings a valuation reads.
+//
+// Model-independent observables (rate indices and their fixings) live in market-data (MD_). Every curve, knot, and
+// binding here is scoped by MODEL_ID (MM_). Every convention is one of a closed list, and nothing defaults.
+
+Enum market_model::MmKnotValueKind
+{
+   // continuously compounded, on ACT/365F time
+   ZERO_RATE,
+   DISCOUNT_FACTOR
+}
+
+Enum market_model::MmInterpMethod
+{
+   LOG_LINEAR_DF,
+   LINEAR_ZERO,
+   LINEAR_DF
+}
+
+// What a curve does after its last knot.
+Enum market_model::MmExtrapMethod
+{
+   FLAT_ZERO,
+   FLAT_FORWARD
+}
+
+Class market_model::MmCurve
+{
+   modelId: String[1];
+   curveId: String[1];
+   currency: String[1];
+   knotValueKind: market_model::MmKnotValueKind[1];
+   interpMethod: market_model::MmInterpMethod[1];
+   extrapMethod: market_model::MmExtrapMethod[1];
+
+   knots: market_model::MmCurveKnot[*];
+}
+
+Class market_model::MmCurveKnot
+{
+   modelId: String[1];
+   marketId: String[1];
+   curveId: String[1];
+   layerId: String[1];
+   pillar: String[1];
+   knotDate: StrictDate[1];
+   knotValue: Float[1];
+
+   curve: market_model::MmCurve[0..1];
+}
+
+Class market_model::MmDiscountBinding
+{
+   modelId: String[1];
+   currency: String[1];
+   // simplified collateral regime code (USD-OIS, USD-GOV, EUR-OIS, etc.), matching COL_CSA_APPROX / SIDE_LETTER_CSA
+   csa: String[1];
+   discountCurveId: String[1];
+
+   discountCurve: market_model::MmCurve[0..1];
+}
+
+Class market_model::MmIndexBinding
+{
+   modelId: String[1];
+   rateIndex: String[1];
+   projCurveId: String[1];
+
+   projCurve: market_model::MmCurve[0..1];
+   index: market_data::MdRateIndex[0..1];
+}

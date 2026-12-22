@@ -1,40 +1,31 @@
 # market-data
 
-Layer 1. Depends on **core-calendar**. Package root `market_data::`, prefixes `MD_` / `Md_` / `md`. Rate indices and
-their fixings, and the curves a model builds from a market. The design is
-`docs/designs/2026-12-21-pricing-and-risk-architecture.md`; the curve, binding and knot tables are dunstanm's, from
-#108.
+Layer 1. Depends on **core-calendar**. Package root `market_data::`, prefixes `MD_` / `Md_` / `md`. Raw,
+model-independent market observables: rate indices and their fixings. Fitted and interpolated curves, knots, and
+curve-model bindings live in `market-model` (`MM_`).
 
 | element | kind | note |
 | --- | --- | --- |
-| market_data::MdRateIndex | class | an index's conventions; `fixings`, `fixingCalendar` |
-| market_data::MdFixing | class | key (index, fixing date, publication time) |
-| market_data::MdCurve | class | a curve in one model: what its knots hold, its interpolation, what follows its last knot; `knots` |
-| market_data::MdCurveKnot | class | key (model, market, curve, layer, pillar); `curve` |
-| market_data::MdDiscountBinding | class | (model, currency, CSA) to the discount curve; `discountCurve` |
-| market_data::MdIndexBinding | class | (model, rate index) to the projection curve; `projCurve`, `index` |
+| market_data::MdRateIndex | class | a rate index's conventions; `fixingCalendar`, `fixings` |
+| market_data::MdFixing | class | a fixing with the time it was published; a correction is a later row |
 | market_data::MdRateIndexKind | enum | TERM, OVERNIGHT |
 | market_data::MdPeriodUnit | enum | WEEK, MONTH |
 | market_data::MdDayCount | enum | ACT_360, ACT_365F, THIRTY_360, THIRTY_E_360, ACT_ACT_ISDA |
 | market_data::MdBusinessDayConvention | enum | FOLLOWING, MODIFIED_FOLLOWING, PRECEDING, MODIFIED_PRECEDING, UNADJUSTED |
-| market_data::MdKnotValueKind | enum | ZERO_RATE, DISCOUNT_FACTOR |
-| market_data::MdInterpMethod | enum | LOG_LINEAR_DF, LINEAR_ZERO, LINEAR_DF |
-| market_data::MdExtrapMethod | enum | FLAT_ZERO, FLAT_FORWARD |
-| market_data::Store | store | MD_RATE_INDEX, MD_FIXING, MD_CURVE, MD_CURVE_KNOT, MD_DISCOUNT_BINDING, MD_INDEX_BINDING; includes core_calendar::Store |
-| market_data::Mapping | mapping | sets `mdRateIndex`, `mdFixing`, `mdCurve`, `mdCurveKnot`, `mdDiscountBinding`, `mdIndexBinding`; includes core_calendar::Mapping |
+| market_data::Store | store | MD_RATE_INDEX, MD_FIXING; includes core_calendar::Store |
+| market_data::Mapping | mapping | sets `mdRateIndex`, `mdFixing`; includes core_calendar::Mapping |
 
-Joins: `Md_FixingIndex`, `Md_KnotCurve`, `Md_DiscountCurve`, `Md_ProjectionCurve`, `Md_BindingIndex`, `Md_IndexCalendar`.
+Joins: `Md_FixingIndex`, `Md_IndexCalendar`.
 
 ## Conventions
 
 - **Each enumeration's value is stored as its own name** (`'ACT_360'`).
 - **Rate indices** are named `<CCY>-<BENCHMARK>` (`USD-SOFR`, `EUR-EURIBOR-3M`).
-- **Curves:** `<CCY>_OIS` discounts under own-currency collateral, `<CCY>_DISC_<CSA>` under another's, and
-  `<CCY>_<TENOR>` projects.
-- **`CSA`** names a set of collateral terms, not an agreement.
-- **A zero rate** is continuously compounded, on ACT/365F time from the valuation date.
-- **`PILLAR`** is the knot's stable name (`5Y`); `KNOT_DATE` is where it falls in this market. **`LAYER_ID`** is
-  `BASE`: other layers are reserved.
 - **An overnight index** has no tenor: both its tenor columns are null.
 - **A joint fixing calendar** (pricing's `PR_JOINT_CALENDAR`) has no `fixingCalendar`, since core-calendar holds single
   ones.
+- **Proposed snapshot key convention** (for phase 2+ market snapshots; see
+  `docs/designs/2026-12-21-pricing-and-risk-architecture.md`): `MD~<TYPE>~<ASSET>~<CLASS>[~<INDEX>...][@<QUOTE>]`
+  (e.g. `MD~IR~EUR~OIS~5Y`, `MD~FX~USDJPY~SPOT`, `MD~EQ~BRK.B~SPOT`, `MD~IR~EUR~OIS~5Y@bid`; default double value when
+  no `@` suffix is given). `~` is used because it never appears in tickers, indices, or dates and needs no URL
+  escaping.

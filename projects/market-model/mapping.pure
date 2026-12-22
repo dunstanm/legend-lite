@@ -1,0 +1,94 @@
+###Mapping
+
+Mapping market_model::Mapping
+(
+   include market_data::Mapping
+
+   market_model::MmKnotValueKind: EnumerationMapping MmKnotValueKindCode
+   {
+      ZERO_RATE: ['ZERO_RATE'],
+      DISCOUNT_FACTOR: ['DISCOUNT_FACTOR']
+   }
+
+   market_model::MmInterpMethod: EnumerationMapping MmInterpMethodCode
+   {
+      LOG_LINEAR_DF: ['LOG_LINEAR_DF'],
+      LINEAR_ZERO: ['LINEAR_ZERO'],
+      LINEAR_DF: ['LINEAR_DF']
+   }
+
+   market_model::MmExtrapMethod: EnumerationMapping MmExtrapMethodCode
+   {
+      FLAT_ZERO: ['FLAT_ZERO'],
+      FLAT_FORWARD: ['FLAT_FORWARD']
+   }
+
+   market_model::MmCurve[mmCurve]: Relational
+   {
+      ~primaryKey
+      (
+         [market_model::Store]MM_CURVE.MODEL_ID,
+         [market_model::Store]MM_CURVE.CURVE_ID
+      )
+      ~mainTable [market_model::Store]MM_CURVE
+      modelId: [market_model::Store]MM_CURVE.MODEL_ID,
+      curveId: [market_model::Store]MM_CURVE.CURVE_ID,
+      currency: [market_model::Store]MM_CURVE.CCY,
+      knotValueKind: EnumerationMapping MmKnotValueKindCode: [market_model::Store]MM_CURVE.KNOT_VALUE_KIND,
+      interpMethod: EnumerationMapping MmInterpMethodCode: [market_model::Store]MM_CURVE.INTERP_METHOD,
+      extrapMethod: EnumerationMapping MmExtrapMethodCode: [market_model::Store]MM_CURVE.EXTRAP_METHOD,
+      knots[mmCurveKnot]: [market_model::Store]@Mm_KnotCurve
+   }
+
+   market_model::MmCurveKnot[mmCurveKnot]: Relational
+   {
+      ~primaryKey
+      (
+         [market_model::Store]MM_CURVE_KNOT.MODEL_ID,
+         [market_model::Store]MM_CURVE_KNOT.MARKET_ID,
+         [market_model::Store]MM_CURVE_KNOT.CURVE_ID,
+         [market_model::Store]MM_CURVE_KNOT.LAYER_ID,
+         [market_model::Store]MM_CURVE_KNOT.PILLAR
+      )
+      ~mainTable [market_model::Store]MM_CURVE_KNOT
+      modelId: [market_model::Store]MM_CURVE_KNOT.MODEL_ID,
+      marketId: [market_model::Store]MM_CURVE_KNOT.MARKET_ID,
+      curveId: [market_model::Store]MM_CURVE_KNOT.CURVE_ID,
+      layerId: [market_model::Store]MM_CURVE_KNOT.LAYER_ID,
+      pillar: [market_model::Store]MM_CURVE_KNOT.PILLAR,
+      knotDate: [market_model::Store]MM_CURVE_KNOT.KNOT_DATE,
+      knotValue: [market_model::Store]MM_CURVE_KNOT.KNOT_VALUE,
+      curve[mmCurve]: [market_model::Store]@Mm_KnotCurve
+   }
+
+   market_model::MmDiscountBinding[mmDiscountBinding]: Relational
+   {
+      ~primaryKey
+      (
+         [market_model::Store]MM_DISCOUNT_BINDING.MODEL_ID,
+         [market_model::Store]MM_DISCOUNT_BINDING.CCY,
+         [market_model::Store]MM_DISCOUNT_BINDING.CSA
+      )
+      ~mainTable [market_model::Store]MM_DISCOUNT_BINDING
+      modelId: [market_model::Store]MM_DISCOUNT_BINDING.MODEL_ID,
+      currency: [market_model::Store]MM_DISCOUNT_BINDING.CCY,
+      csa: [market_model::Store]MM_DISCOUNT_BINDING.CSA,
+      discountCurveId: [market_model::Store]MM_DISCOUNT_BINDING.DISCOUNT_CURVE_ID,
+      discountCurve[mmCurve]: [market_model::Store]@Mm_DiscountCurve
+   }
+
+   market_model::MmIndexBinding[mmIndexBinding]: Relational
+   {
+      ~primaryKey
+      (
+         [market_model::Store]MM_INDEX_BINDING.MODEL_ID,
+         [market_model::Store]MM_INDEX_BINDING.RATE_INDEX
+      )
+      ~mainTable [market_model::Store]MM_INDEX_BINDING
+      modelId: [market_model::Store]MM_INDEX_BINDING.MODEL_ID,
+      rateIndex: [market_model::Store]MM_INDEX_BINDING.RATE_INDEX,
+      projCurveId: [market_model::Store]MM_INDEX_BINDING.PROJ_CURVE_ID,
+      projCurve[mmCurve]: [market_model::Store]@Mm_ProjectionCurve,
+      index[mdRateIndex]: [market_model::Store]@Mm_BindingIndex
+   }
+)

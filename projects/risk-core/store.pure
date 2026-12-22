@@ -20,7 +20,7 @@ Database risk_core::Store
 (
    include core_instrument::Store
    include core_price::Store
-   include market_data::Store
+   include market_model::Store
 
    // The factor master. One wide table for all six factor types, told apart by FACTOR_TYPE;
    // the type-specific columns are nullable because a delivery location means nothing to a
@@ -434,9 +434,9 @@ Database risk_core::Store
    Join Rsk_InstrumentRiskAttr(CI_INSTRUMENT.INSTRUMENT_ID = RSK_INSTRUMENT_RISK.INSTRUMENT_ID)
 
    // a curve has one row for each model that builds it
-   Join Rsk_FactorCurve(RSK_RISK_FACTOR.CURVE_NAME = MD_CURVE.CURVE_ID)
+   Join Rsk_FactorCurve(RSK_RISK_FACTOR.CURVE_NAME = MM_CURVE.CURVE_ID)
    // a market row belongs to every scenario that names its market
-   Join Rsk_ScenarioKnot(RSK_STRESS_SCENARIO.MARKET_ID = MD_CURVE_KNOT.MARKET_ID)
+   Join Rsk_ScenarioKnot(RSK_STRESS_SCENARIO.MARKET_ID = MM_CURVE_KNOT.MARKET_ID)
 
    // ---- filters ----
    // The six factor types. Each selects a real subset, which is what makes each subtype a

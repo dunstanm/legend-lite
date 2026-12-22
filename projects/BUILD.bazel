@@ -63,7 +63,7 @@ PROJECT_DEPS = {
     "index-core": ["core-geo", "core-instrument"],
     "legal-core": ["core-party"],
     "limit-core": ["core-book", "core-party"],
-    # rate indices, fixings, curves and their bindings (docs/designs/2026-12-21-pricing-and-risk-architecture.md)
+    # raw, model-independent market observables: rate indices and fixings (docs/designs/2026-12-21-pricing-and-risk-architecture.md)
     "market-data": ["core-calendar"],
     "order-core": ["core-book", "core-instrument"],
     "position-keeping": ["core-account", "core-instrument"],
@@ -82,11 +82,12 @@ PROJECT_DEPS = {
     "fee-billing": ["client-core", "fee-core"],
     "legal-netting": ["exposure-agg", "legal-core"],
     "liquidity-view": ["cash-core", "funding-core"],
+    # fitted/interpolated curves, knots, and curve-model bindings (MM_) over market-data (MD_)
+    "market-model": ["market-data"],
     "order-execution": ["order-core", "trade-capture"],
     "pnl-attribution": ["position-keeping", "valuation-core"],
     "product-pricing": ["product-core", "valuation-core"],
     "regulatory-extract": ["client-core", "reference-data", "trade-capture"],
-    "risk-core": ["core-instrument", "core-price", "market-data"],
     "settlement-flow": ["cash-core", "settlement-core"],
     "static-distribution": ["reference-data", "static-core"],
     "trade-lifecycle": ["event-core", "trade-capture"],
@@ -94,13 +95,15 @@ PROJECT_DEPS = {
     "client-portal": ["client-reporting", "fee-billing"],
     "collateral-mgmt": ["collateral-opt", "legal-netting"],
     "firm-balance-sheet": ["exposure-agg", "liquidity-view", "pnl-attribution"],
-    "margin-calc": ["position-keeping", "risk-core"],
     "ops-control": ["custody-recon", "settlement-flow"],
-    # payouts, booked cashflows and the business-day table: the same design
-    "pricing": ["core-calendar", "market-data", "risk-core", "trade-capture"],
     "product-catalogue": ["product-pricing", "static-distribution"],
+    "risk-core": ["core-instrument", "core-price", "market-model"],
     "trade-surveillance": ["order-execution", "trade-lifecycle"],
     # layer 4
+    "margin-calc": ["position-keeping", "risk-core"],
+    # payouts, booked cashflows and the business-day table: the same design
+    "pricing": ["collateral-core", "core-calendar", "market-data", "market-model", "risk-core", "trade-capture"],
+    # layer 5
     "regulatory-capital": ["exposure-agg", "margin-calc", "regulatory-extract"],
     "risk-dashboard": ["credit-limits", "margin-calc", "pnl-attribution"],
 }

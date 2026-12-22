@@ -1,6 +1,7 @@
 ###Pure
-// market-data -- rate indices and their fixings, and the curves a model builds from a market.
+// market-data -- raw, model-independent market observables: rate indices and their fixings.
 //
+// Fitted and interpolated curves, knots, and curve-model bindings live in market-model (MM_).
 // Every convention is one of a closed list, and nothing defaults: a missing or unknown one is refused, never guessed.
 
 Enum market_data::MdRateIndexKind
@@ -36,27 +37,6 @@ Enum market_data::MdBusinessDayConvention
    UNADJUSTED
 }
 
-Enum market_data::MdKnotValueKind
-{
-   // continuously compounded, on ACT/365F time
-   ZERO_RATE,
-   DISCOUNT_FACTOR
-}
-
-Enum market_data::MdInterpMethod
-{
-   LOG_LINEAR_DF,
-   LINEAR_ZERO,
-   LINEAR_DF
-}
-
-// What a curve does after its last knot.
-Enum market_data::MdExtrapMethod
-{
-   FLAT_ZERO,
-   FLAT_FORWARD
-}
-
 Class market_data::MdRateIndex
 {
    rateIndex: String[1];
@@ -80,49 +60,4 @@ Class market_data::MdFixing
    fixingDate: StrictDate[1];
    publishedAt: DateTime[1];
    fixingRate: Float[1];
-}
-
-Class market_data::MdCurve
-{
-   modelId: String[1];
-   curveId: String[1];
-   currency: String[1];
-   knotValueKind: market_data::MdKnotValueKind[1];
-   interpMethod: market_data::MdInterpMethod[1];
-   extrapMethod: market_data::MdExtrapMethod[1];
-
-   knots: market_data::MdCurveKnot[*];
-}
-
-Class market_data::MdCurveKnot
-{
-   modelId: String[1];
-   marketId: String[1];
-   curveId: String[1];
-   layerId: String[1];
-   pillar: String[1];
-   knotDate: StrictDate[1];
-   knotValue: Float[1];
-
-   curve: market_data::MdCurve[0..1];
-}
-
-Class market_data::MdDiscountBinding
-{
-   modelId: String[1];
-   currency: String[1];
-   csa: String[1];
-   discountCurveId: String[1];
-
-   discountCurve: market_data::MdCurve[0..1];
-}
-
-Class market_data::MdIndexBinding
-{
-   modelId: String[1];
-   rateIndex: String[1];
-   projCurveId: String[1];
-
-   projCurve: market_data::MdCurve[0..1];
-   index: market_data::MdRateIndex[0..1];
 }

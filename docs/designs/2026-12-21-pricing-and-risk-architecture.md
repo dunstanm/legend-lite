@@ -141,17 +141,19 @@ The tables, in the pricing project:
   in Tokyo) and daylight saving move an FX option's value in its last days, so its time to expiry runs from the
   valuation's instant to the exercise's.
 - **The trade itself** is trade-capture's (`TC_TRADE`). Netting sets, which XVA needs, come with phase 6.
-- **A trade's CSA picks its discount curve.** It names a set of collateral terms (euro cash at €STR, say, or no
-  collateral), not a legal agreement. It is found by a stated rule:
-  - the trade's own, where it has one (a side letter: a nullable column on the trade);
-  - else the one its two legal entities trade under, from a table keyed by the pair: its book's entity (everything in
-    one book belongs to one entity) and its counterparty's;
-  - else the trade is refused by name.
+- **A trade's CSA picks its discount curve.** It holds a simplified collateral regime code (`USD-OIS`, `USD-GOV`,
+  `EUR-OIS`, etc., or no collateral), not a legal agreement. It is found by a stated rule:
+  - the trade's own, where it has one (`TC_TRADE.SIDE_LETTER_CSA`, nullable: same simplified code family);
+  - else the usual route: `(CB_BOOK.LEGAL_ENTITY_ID, TC_COUNTERPARTY.ENTITY_ID)` joined to
+    `COL_CSA_APPROX.CSA_APPROX` in `collateral-core`, whose nullable `AGREEMENT_ID` points at `COL_AGREEMENT` when a
+    physical agreement exists (so an example trade needs no agreement row, while production agreements can verify
+    the approximation against full terms);
+  - else the trade is refused by name (`MISSING_CSA`).
 
-  `legal-core` and `collateral-core` keep the agreements themselves. The pair's row is the label pricing reads, so two
-  entities with no collateral, or with an old agreement and a new one, still have one answer. A clearing house is a
-  counterparty like any other. A trade that will clear carries the clearing house's CSA as its own from its trade
-  date, so its value does not jump when it clears.
+  `legal-core` and `collateral-core` keep the agreements themselves. `COL_CSA_APPROX` is keyed by the entity pair so
+  two entities with no collateral, or with an old agreement and a new one, still have one answer. A clearing house is
+  a counterparty like any other. A trade that will clear carries the clearing house's CSA code as its
+  `SIDE_LETTER_CSA` from its trade date, so its value does not jump when it clears.
 
 ### Conventions are data, from closed lists
 
@@ -218,8 +220,70 @@ The tables, in the pricing project:
   - phase 3: volatility surfaces and cubes, SABR parameters, and equity spots, dividends and repo;
   - phase 4: credit curves, CPI fixings, inflation curves and seasonality;
   - phase 6: correlations.
-- **One curve, one table.** Market data gets a project of its own (below). Product-pricing's and risk-core's curve
-  tables become views over it, or go.
+- **One curve, one table.** Raw observables live in `market-data` (`MD_`) and fitted curves, knots, and bindings live
+  in `market-model` (`MM_`, below). Product-pricing's and risk-core's curve tables become views over `market-model`'s,
+  or go.
+
+#### Proposed key naming convention (`MD` vs `MM`)
+
+> **Proposal** (not yet implemented in phase 1's relational tables; for phase 2 market snapshots, shocks, risk reports,
+> and calibration Jacobians).
+
+```text
+<ROLE>~<TYPE>~<ASSET>~<CLASS>[~<INDEX>...][@<QUOTE>]
+```
+
+- **`ROLE`:** `MD` (raw market data) or `MM` (fitted or interpolated market-model parameter).
+- **`TYPE`:** uppercase asset or risk family, no spaces (`_`-joined internally): `IR`, `FX`, `EQ`, `IR_VOL`, `FX_VOL`,
+  `EQ_VOL` (later `CR`, `INF`).
+- **`ASSET`:** currency (`EUR`, `USD`), FX pair with no dash and no slash (`GBPUSD`, `EURUSD`, `USDJPY`), or equity
+  ticker (`BRK.B`, `VOD.L`). For FX, `USDJPY` means `JPY/USD` (for example, 100 yen per USD, where `/` means "per"
+  as in division), stored without the slash as `USDJPY`.
+- **`CLASS`:** quote or instrument kind for `MD` (`OIS`, `SWAP_6M`, `FRA_3M`, `BASIS_3M_6M`, `SPOT`, `FWD`, `ATM`,
+  `RR25`, `BF25`, `DIV`), or parameter kind for `MM` (`OIS_ZERO`, `DISC_USD_OIS_ZERO`, `OIS_JUMP`, `SABR_ALPHA`,
+  `SABR_RHO`, `SABR_NU`).
+- **`INDEX`:** zero or more `~`-separated coordinates: uppercase tenors (`5Y`, `1Y~10Y`), ISO dates (`2026-12-21`), or
+  named event codes (`FOMC_2026_03`). Rolling pillars, quotes, and expiries use tenors rather than calendar dates so
+  keys match across valuation dates.
+- **`@<QUOTE>` (optional):** variation on a symbol when needed (`@bid`, `@ask`, `@bpd` for basis points per day).
+  Every `MD` point always has a default double value when no `@` suffix is given.
+
+**Why a single structured string:** one key string gives a simple primary key for joining, snapshotting (one flat
+collection per `MARKET_ID`), risk reports, and Jacobians without a new schema per asset class. The fixed positional
+slots let displays and risk tables filter, slice, and pivot directly by section (for example, swaption expiry × tenor
+grids, FX pair × tenor ladders, or equity risk by ticker).
+
+**Why `~` (tilde):** it avoids overloading `_` as both a major separator and an internal word joiner (`IR_VOL`,
+`SWAP_6M`, `EUR_OIS`). It also avoids `.` (present in equity tickers such as `BRK.B` and `VOD.L`), `-` (present in
+share classes, rate indices such as `EUR-EURIBOR-3M`, CSAs, and ISO dates), `/` (URL path separator), `,` (breaks
+CSV), and spaces, `|`, or brackets (not URL-safe). Among RFC 3986 unreserved punctuation (`-`, `.`, `_`, `~`), `~` is
+the only character that never appears in tickers, indices, curve IDs, or dates, so keys need no escaping in URLs, CSV,
+JSON, SQL, or filenames. `@` is also valid unescaped in URL path segments for the optional quote suffix.
+
+**Why split `MD_` and `MM_`:** `MD_` entries are simpler numerical quotes and raw market observables stored directly
+in snapshots and shocked directly. `MM_` entries belong to fitted or interpolated model objects (curves, vol surfaces,
+SABR slices) that carry structure and require code to interpolate or calibrate; in risk calculations they are normally
+left floating (re-fitted or chained through the calibration Jacobian back to `MD_` quotes) rather than frozen as
+independent inputs.
+
+| Key | Meaning |
+|---|---|
+| `MD~IR~EUR~OIS~5Y` | 5Y EUR €STR OIS par rate (default double) |
+| `MD~IR~EUR~OIS~5Y@bid` | bid quote for the 5Y EUR €STR OIS |
+| `MD~IR~EUR~OIS~5Y@ask` | ask quote for the 5Y EUR €STR OIS |
+| `MD~IR~EUR~SWAP_6M~10Y` | 10Y EUR vs 6M EURIBOR par swap rate |
+| `MD~IR~EURUSD~XCCY_MTM~5Y` | 5Y FX-resetting EUR/USD cross-currency basis quote |
+| `MD~FX~USDJPY~SPOT` | USDJPY spot (`JPY/USD`, yen per USD; no dash or slash) |
+| `MD~FX~GBPUSD~FWD~6M` | 6M GBPUSD FX forward points |
+| `MD~EQ~BRK.B~SPOT` | Berkshire Class B equity spot |
+| `MD~EQ~VOD.L~DIV~2026-09-15` | Vodafone London dividend |
+| `MD~IR_VOL~EUR~ATM~1Y~10Y` | 1Y into 10Y EUR ATM swaption vol |
+| `MD~IR_VOL~EUR~ATM~1Y~10Y@bpd` | basis points per day variation on the 1Y×10Y ATM vol |
+| `MD~FX_VOL~GBPUSD~RR25~6M` | 6M GBPUSD 25-delta risk reversal |
+| `MD~EQ_VOL~BRK.B~IV~6M~100PCT` | 6M 100% moneyness implied vol on `BRK.B` |
+| `MM~IR~EUR~OIS_ZERO~5Y` | fitted 5Y zero knot on `EUR_OIS` (normally left floating in risk) |
+| `MM~IR~EUR~OIS_JUMP~FOMC_2026_03` | fitted meeting jump on `EUR_OIS` |
+| `MM~IR_VOL~EUR~SABR_ALPHA~1Y~10Y` | fitted SABR alpha at 1Y expiry, 10Y swap tenor |
 
 ### Valuation: primitive rows, four tiers of method
 
@@ -367,14 +431,16 @@ a product with no assigned model is refused, and the table's `FALLBACK_MODEL_COD
 | `core-calendar` | calendars and holidays | `CC_` | none | read as it is |
 | `core-fx` | currency pairs, FX rates and forward points | `CFX_` | none | read from phase 2 |
 | `core-book` | books, desks, business units | `CB_` | none | extended: the legal entity each book belongs to |
-| `market-data` (new) | rate indices and their conventions, fixings, curve models (definitions and bindings), knots; later quotes, surfaces, credit and inflation curves | `MD_` | core-calendar, core-fx | new: #108's curve, binding and knot tables move here, renamed |
-| `risk-core` | risk factors, scenarios, shocks, scenario sets; sensitivities, stress results, VaR, expected shortfall | `RSK_` | core-instrument, core-price, market-data | extended: base market, valuation time, scenario sets, pillar factors |
-| `trade-capture` | trades | `TC_` | as now | extended: a trade's own CSA, and the CSA each pair of entities trades under |
-| `pricing` (#108) | payouts and their terms, booked cashflows, the business-day table, the library's functions | `PR_` | core-calendar, market-data, risk-core, trade-capture | #108's, reshaped |
-| `product-pricing` | model inventory and assignment, prices, greeks, reserves | `PPR_` | product-core, valuation-core; market-data from phase 2 | its curve and surface tables become views over market-data's, or go (phase 2) |
+| `collateral-core` | physical collateral agreements and entity-pair CSA approximations (`COL_CSA_APPROX`) | `COL_` | core-party, core-instrument | extended: `COL_CSA_APPROX` with nullable `AGREEMENT_ID` FK to `COL_AGREEMENT` |
+| `market-data` (new) | raw, model-independent observables: rate indices and their conventions, fixings; later raw quotes | `MD_` | core-calendar, core-fx | new: `MD_RATE_INDEX`, `MD_FIXING` |
+| `market-model` (new) | fitted/interpolated market objects: curve definitions, knots, discount and index bindings; later calibrated surfaces, credit and inflation curves | `MM_` | market-data | new: #108's curve, binding and knot tables move here, renamed |
+| `risk-core` | risk factors, scenarios, shocks, scenario sets; sensitivities, stress results, VaR, expected shortfall | `RSK_` | core-instrument, core-price, market-model | extended: base market, valuation time, scenario sets, pillar factors |
+| `trade-capture` | trades | `TC_` | as now | extended: nullable `TC_TRADE.SIDE_LETTER_CSA` override only |
+| `pricing` (#108) | payouts and their terms, booked cashflows, the business-day table, the library's functions | `PR_` | collateral-core, core-calendar, market-data, market-model, risk-core, trade-capture | #108's, reshaped |
+| `product-pricing` | model inventory and assignment, prices, greeks, reserves | `PPR_` | product-core, valuation-core; market-model from phase 2 | its curve and surface tables become views over market-model's, or go (phase 2) |
 
-- **No cycles.** market-data reads only layer-0 projects. risk-core reads market-data, pricing reads risk-core, and
-  nothing reads pricing.
+- **No cycles.** `market-data` reads only layer-0 projects, `market-model` reads `market-data`, `risk-core` reads
+  `market-model`, `pricing` reads those plus `collateral-core` and `trade-capture`, and nothing reads `pricing`.
 - **These are example projects** (`projects/`), written to exercise lite's compiler, not by a pricing expert. So the
   data-model PR gives each table it touches a pricing expert's pass.
   - Other projects read some of them: margin-calc reads risk-core, and product-catalogue reads product-pricing.
@@ -479,8 +545,11 @@ Lite's own planned SQL measured within about 13% of the hand-written SQL on Duck
 ### Decisions for dunstanm and the user
 
 1. **The project boundaries above:**
-   - a new `market-data` project, taking #108's curve, binding and knot tables (renamed from `PR_` to `MD_`);
-   - risk-core holding the scenarios, and reading market-data.
+   - `market-data` (`MD_`) for raw, model-independent observables, and `market-model` (`MM_`) taking #108's curve,
+     binding and knot tables;
+   - `collateral-core` holding `COL_CSA_APPROX` (with optional `AGREEMENT_ID` FK to `COL_AGREEMENT`), and
+     `trade-capture` holding only the nullable `TC_TRADE.SIDE_LETTER_CSA` override;
+   - risk-core holding the scenarios, and reading `market-model`.
 2. **The trade's own columns:** trade-capture's trade requires a quantity, a price and an instrument, which a swap
    fills only formally.
 3. **Names:** the payout kinds, the tables, and the library's functions.
@@ -529,8 +598,8 @@ For each phase:
 - **Then spikes:** the riskiest parts, built in lite for real, end to end, against QuantLib's answers, and measured,
   before the data model is fixed. Each answers one question, and its answer is recorded.
 - **Then the data model, in one PR:**
-  - the `market-data` project, with #108's tables moved and keeping dunstanm's authorship;
-  - risk-core's, core-book's and trade-capture's extensions;
+  - `market-data` (`MD_`) and `market-model` (`MM_`), with #108's tables moved and keeping dunstanm's authorship;
+  - collateral-core's (`COL_CSA_APPROX`), risk-core's, core-book's and trade-capture's (`SIDE_LETTER_CSA`) extensions;
   - pricing's payout tables.
 
   It has no valuation yet. Its projects compile alone and together.

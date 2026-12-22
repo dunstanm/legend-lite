@@ -34,15 +34,16 @@ class PricingTablesTest extends AbstractDatabaseTest {
             C2,Other,CLIENT,1,1,OTHER
             -
             default
-            TC_ENTITY_CSA
-            BOOKING_ENTITY_ID,COUNTERPARTY_ENTITY_ID,CSA
-            BANK,CLIENT,EUR_ESTR
+            COL_CSA_APPROX
+            PRINCIPAL_ENTITY_ID,COUNTERPARTY_ENTITY_ID,AGREEMENT_ID,CSA_APPROX
+            BANK,CLIENT,,EUR-OIS
+            BANK,GOV_CLIENT,,USD-GOV
             -
             default
             TC_TRADE
             TRADE_ID,TRADE_VERSION,SIDE,STATUS,QUANTITY,PRICE,NOTIONAL,CURRENCY,TRADE_DATE,EXECUTION_TIME,CAPTURE_TIME,IS_BLOCK,IS_CANCELLED,INSTRUMENT_ID,BOOK_ID,COUNTERPARTY_ID,SIDE_LETTER_CSA
             DEPO,1,BUY,NEW,1,1,1,EUR,2026-12-21,2026-12-21 10:00:00,2026-12-21 10:00:00,0,0,I1,B1,C2,
-            FRA,1,BUY,NEW,1,1,1,EUR,2026-12-21,2026-12-21 10:00:00,2026-12-21 10:00:00,0,0,I1,B1,C1,USD_SOFR
+            FRA,1,BUY,NEW,1,1,1,EUR,2026-12-21,2026-12-21 10:00:00,2026-12-21 10:00:00,0,0,I1,B1,C1,USD-OIS
             SWAP,1,BUY,NEW,1,1,1,EUR,2026-12-21,2026-12-21 10:00:00,2026-12-21 10:00:00,0,0,I1,B1,C1,
             -
             default
@@ -81,20 +82,22 @@ class PricingTablesTest extends AbstractDatabaseTest {
             EUR-EURIBOR-3M,2026-12-21,2026-12-21 14:00:00,0.0206
             -
             default
-            MD_CURVE
+            MM_CURVE
             MODEL_ID,CURVE_ID,CCY,KNOT_VALUE_KIND,INTERP_METHOD,EXTRAP_METHOD
             M1,EUR_OIS,EUR,ZERO_RATE,LOG_LINEAR_DF,FLAT_FORWARD
+            M1,USD_GOV,USD,ZERO_RATE,LOG_LINEAR_DF,FLAT_FORWARD
             -
             default
-            MD_CURVE_KNOT
+            MM_CURVE_KNOT
             MODEL_ID,MARKET_ID,CURVE_ID,LAYER_ID,PILLAR,KNOT_DATE,KNOT_VALUE
             M1,EOD,EUR_OIS,BASE,10Y,2036-12-21,0.0274123456789
             M1,EOD,EUR_OIS,BASE,1Y,2027-12-21,0.0216
             -
             default
-            MD_DISCOUNT_BINDING
+            MM_DISCOUNT_BINDING
             MODEL_ID,CCY,CSA,DISCOUNT_CURVE_ID
-            M1,EUR,EUR_ESTR,EUR_OIS
+            M1,EUR,EUR-OIS,EUR_OIS
+            M1,USD,USD-GOV,USD_GOV
             -
             default
             RSK_RISK_FACTOR
@@ -125,7 +128,7 @@ class PricingTablesTest extends AbstractDatabaseTest {
             UP,F1,1Y,ABSOLUTE,1,BP,0
             -
             default
-            MD_INDEX_BINDING
+            MM_INDEX_BINDING
             MODEL_ID,RATE_INDEX,PROJ_CURVE_ID
             M1,EUR-EURIBOR-3M,EUR_OIS
             -
@@ -139,6 +142,7 @@ class PricingTablesTest extends AbstractDatabaseTest {
             ENTITY_ID,LEGAL_NAME
             BANK,The bank
             CLIENT,The client
+            GOV_CLIENT,The gov client
             -
             default
             PR_CASHFLOW
@@ -206,15 +210,15 @@ class PricingTablesTest extends AbstractDatabaseTest {
 
     @Test
     void aTradesCsaIsItsOwnElseItsEntitiesElseNone() throws Exception {
-        assertEquals(List.of("DEPO|null", "FRA|USD_SOFR", "SWAP|EUR_ESTR"), rows("""
+        assertEquals(List.of("DEPO|null", "FRA|USD-OIS", "SWAP|EUR-OIS"), rows("""
                 |#>{trade_capture::Store.TC_TRADE}#
                   ->join(#>{core_book::Store.CB_BOOK}#->project(~[B: x|$x.BOOK_ID, BE: x|$x.LEGAL_ENTITY_ID]),
                       JoinKind.INNER, {t, b|$t.BOOK_ID == $b.B})
                   ->join(#>{trade_capture::Store.TC_COUNTERPARTY}#->project(~[C: x|$x.COUNTERPARTY_ID, CE: x|$x.ENTITY_ID]),
                       JoinKind.INNER, {t, c|$t.COUNTERPARTY_ID == $c.C})
-                  ->join(#>{trade_capture::Store.TC_ENTITY_CSA}#, JoinKind.LEFT,
-                      {t, e|($t.BE == $e.BOOKING_ENTITY_ID) && ($t.CE == $e.COUNTERPARTY_ENTITY_ID)})
-                  ->project(~[trade: x|$x.TRADE_ID, csa: x|if($x.SIDE_LETTER_CSA->isEmpty(), |$x.CSA, |$x.SIDE_LETTER_CSA)])
+                  ->join(#>{collateral_core::Store.COL_CSA_APPROX}#, JoinKind.LEFT,
+                      {t, e|($t.BE == $e.PRINCIPAL_ENTITY_ID) && ($t.CE == $e.COUNTERPARTY_ENTITY_ID)})
+                  ->project(~[trade: x|$x.TRADE_ID, csa: x|if($x.SIDE_LETTER_CSA->isEmpty(), |$x.CSA_APPROX, |$x.SIDE_LETTER_CSA)])
                   ->sort(~trade->ascending())"""));
     }
 
@@ -228,7 +232,7 @@ class PricingTablesTest extends AbstractDatabaseTest {
                       JoinKind.INNER, {m, s|$m.set == $s.s})
                   ->join(risk_core::RskScenarioShock.all()->project(~[sc: x|$x.scenarioId, curve: x|$x.factor.curveName,
                       pillar: x|$x.pillar, shock: x|$x.shockValue]), JoinKind.INNER, {m, k|$m.scenario == $k.sc})
-                  ->join(market_data::MdCurveKnot.all()->project(~[km: x|$x.marketId, kc: x|$x.curveId, kp: x|$x.pillar,
+                  ->join(market_model::MmCurveKnot.all()->project(~[km: x|$x.marketId, kc: x|$x.curveId, kp: x|$x.pillar,
                       value: x|$x.knotValue, method: x|$x.curve.interpMethod]), JoinKind.INNER,
                       {m, k|($m.market == $k.km) && ($m.curve == $k.kc) && ($m.pillar == $k.kp)})
                   ->project(~[set: x|$x.set, base: x|$x.base, scenario: x|$x.scenario, pillar: x|$x.pillar, shock: x|$x.shock,
@@ -271,11 +275,11 @@ class PricingTablesTest extends AbstractDatabaseTest {
 
     @Test
     void theBindingsTheFactorAndTheScenarioReachTheirCurve() throws Exception {
-        assertEquals(List.of("EUR|EUR_ESTR|FLAT_FORWARD"), rows("""
-                |market_data::MdDiscountBinding.all()->project(~[ccy: x|$x.currency, csa: x|$x.csa,
-                    after: x|$x.discountCurve.extrapMethod])"""));
+        assertEquals(List.of("EUR|EUR-OIS|FLAT_FORWARD", "USD|USD-GOV|FLAT_FORWARD"), rows("""
+                |market_model::MmDiscountBinding.all()->project(~[ccy: x|$x.currency, csa: x|$x.csa,
+                    after: x|$x.discountCurve.extrapMethod])->sort(~ccy->ascending())"""));
         assertEquals(List.of("EUR-EURIBOR-3M|ZERO_RATE|2|Euro area"), rows("""
-                |market_data::MdIndexBinding.all()->project(~[index: x|$x.rateIndex, holds: x|$x.projCurve.knotValueKind,
+                |market_model::MmIndexBinding.all()->project(~[index: x|$x.rateIndex, holds: x|$x.projCurve.knotValueKind,
                     offset: x|$x.index.fixingOffsetDays, calendar: x|$x.index.fixingCalendar.calendarName])"""));
         assertEquals(List.of("F1|M1"), rows("""
                 |risk_core::RskRatesFactor.all()->project(~[factor: x|$x.factorId, model: x|$x.curves.modelId])"""));
@@ -286,9 +290,9 @@ class PricingTablesTest extends AbstractDatabaseTest {
 
     @Test
     void anEntityPairsCsaNamesBothEntitiesAndABookItsOwn() throws Exception {
-        assertEquals(List.of("EUR_ESTR|The bank|The client"), rows("""
-                |trade_capture::EntityCsa.all()->project(~[csa: x|$x.csa, booking: x|$x.bookingEntity.legalName,
-                    counterparty: x|$x.counterpartyEntity.legalName])"""));
+        assertEquals(List.of("EUR-OIS|The bank|The client", "USD-GOV|The bank|The gov client"), rows("""
+                |collateral_core::ColCsaApprox.all()->project(~[csa: x|$x.csaApprox, principal: x|$x.principalEntity.legalName,
+                    counterparty: x|$x.counterpartyEntity.legalName])->sort(~csa->ascending())"""));
         assertEquals(List.of("B1|BANK"), rows("""
                 |core_book::Book.all()->project(~[book: x|$x.bookId, entity: x|$x.legalEntityId])"""));
     }

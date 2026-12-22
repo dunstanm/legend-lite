@@ -24,7 +24,7 @@ Mapping risk_core::Mapping
 (
    include core_instrument::Mapping
    include core_price::Mapping
-   include market_data::Mapping
+   include market_model::Mapping
 
    // ---- the factor master ----
    // The root set: every row of RSK_RISK_FACTOR, whatever type it turns out to be.
@@ -68,7 +68,7 @@ Mapping risk_core::Mapping
       compounding: [risk_core::Store]RSK_RISK_FACTOR.COMPOUNDING,
       indexTenor: [risk_core::Store]RSK_RISK_FACTOR.INDEX_TENOR,
       isOvernightIndex: [risk_core::Store]RSK_RISK_FACTOR.IS_OVERNIGHT_INDEX,
-      curves[mdCurve]: [risk_core::Store]@Rsk_FactorCurve
+      curves[mmCurve]: [risk_core::Store]@Rsk_FactorCurve
    }
 
    risk_core::RskCreditSpreadFactor[rskCreditSpreadFactor] extends [rskFactor]: Relational
@@ -451,7 +451,7 @@ Mapping risk_core::Mapping
       marketId: [risk_core::Store]RSK_STRESS_SCENARIO.MARKET_ID,
       shocks[rskScenarioShock]: [risk_core::Store]@Rsk_ScenarioShock,
       results[rskStressResult]: [risk_core::Store]@Rsk_ScenarioResult,
-      knots[mdCurveKnot]: [risk_core::Store]@Rsk_ScenarioKnot
+      knots[mmCurveKnot]: [risk_core::Store]@Rsk_ScenarioKnot
    }
 
    risk_core::RskScenarioSet[rskScenarioSet]: Relational

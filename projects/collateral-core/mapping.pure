@@ -460,4 +460,45 @@ Mapping collateral_core::Mapping
          custodiedAccounts[cpLegalEntity, colAccount]: [collateral_core::Store]@Col_AccountCustodian
       )
    }
+
+   collateral_core::ColCsaApprox[colCsaApprox]: Relational
+   {
+      ~primaryKey
+      (
+         [collateral_core::Store]COL_CSA_APPROX.PRINCIPAL_ENTITY_ID,
+         [collateral_core::Store]COL_CSA_APPROX.COUNTERPARTY_ENTITY_ID
+      )
+      ~mainTable [collateral_core::Store]COL_CSA_APPROX
+      principalEntityId: [collateral_core::Store]COL_CSA_APPROX.PRINCIPAL_ENTITY_ID,
+      counterpartyEntityId: [collateral_core::Store]COL_CSA_APPROX.COUNTERPARTY_ENTITY_ID,
+      agreementId: [collateral_core::Store]COL_CSA_APPROX.AGREEMENT_ID,
+      csaApprox: [collateral_core::Store]COL_CSA_APPROX.CSA_APPROX
+   }
+
+   collateral_core::ColCsaApproxAgreement: Relational
+   {
+      AssociationMapping
+      (
+         agreement[colCsaApprox, colAgreement]: [collateral_core::Store]@Col_CsaApproxAgreement,
+         csaApproxs[colAgreement, colCsaApprox]: [collateral_core::Store]@Col_CsaApproxAgreement
+      )
+   }
+
+   collateral_core::ColCsaApproxPrincipal: Relational
+   {
+      AssociationMapping
+      (
+         principalEntity[colCsaApprox, cpLegalEntity]: [collateral_core::Store]@Col_CsaApproxPrincipal,
+         principalCsaApproxs[cpLegalEntity, colCsaApprox]: [collateral_core::Store]@Col_CsaApproxPrincipal
+      )
+   }
+
+   collateral_core::ColCsaApproxCounterparty: Relational
+   {
+      AssociationMapping
+      (
+         counterpartyEntity[colCsaApprox, cpLegalEntity]: [collateral_core::Store]@Col_CsaApproxCounterparty,
+         counterpartyCsaApproxs[cpLegalEntity, colCsaApprox]: [collateral_core::Store]@Col_CsaApproxCounterparty
+      )
+   }
 )

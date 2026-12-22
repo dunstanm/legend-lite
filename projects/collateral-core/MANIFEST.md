@@ -24,6 +24,7 @@ limit side, with the same consequence.
 | element | kind | note |
 | --- | --- | --- |
 | collateral_core::ColCollateralAgreement | class | the CSA: two entities, thresholds, MTA, independent amount; points at both schedules |
+| collateral_core::ColCsaApprox | class | simplified CSA approximation code per entity pair (`USD-OIS`, `USD-GOV`, `EUR-OIS`, etc.), with optional `agreementId` FK to `COL_AGREEMENT` |
 | collateral_core::ColEligibilitySchedule | class | Schedule A itself — named, versioned, reused across many agreements |
 | collateral_core::ColEligibilityRule | class | **the disjunctive class**: exactly one of `eligibleIssuerId` / `eligibleAssetClass` is set; `ruleBasis` records which |
 | collateral_core::ColConcentrationLimit | class | a cap scoped the same two ways (`limitIssuerId` / `limitAssetClass`); portfolio-level, not piece-level |
@@ -60,12 +61,15 @@ limit side, with the same consequence.
 | collateral_core::ColAgreementPrincipal | association | **cross-project**: core_party::LegalEntity[1] `principalEntity` ↔ ColCollateralAgreement[*] `principalAgreements` |
 | collateral_core::ColAgreementCounterparty | association | **cross-project**: core_party::LegalEntity[1] `counterpartyEntity` ↔ ColCollateralAgreement[*] `counterpartyAgreements` |
 | collateral_core::ColAccountCustodian | association | **cross-project**: core_party::LegalEntity[0..1] `custodian` ↔ ColCollateralAccount[*] `custodiedAccounts` |
-| collateral_core::Store | store | 12 tables `COL_*`, 25 joins `Col_*` (2 disjunctive), 4 filters `Col*`; includes `core_party::Store` and `core_instrument::Store` |
-| collateral_core::Mapping | mapping | 12 class sets `col*`, 25 association mappings; includes `core_party::Mapping` and `core_instrument::Mapping` |
+| collateral_core::ColCsaApproxAgreement | association | ColCollateralAgreement[0..1] `agreement` ↔ ColCsaApprox[*] `csaApproxs` |
+| collateral_core::ColCsaApproxPrincipal | association | **cross-project**: core_party::LegalEntity[1] `principalEntity` ↔ ColCsaApprox[*] `principalCsaApproxs` |
+| collateral_core::ColCsaApproxCounterparty | association | **cross-project**: core_party::LegalEntity[1] `counterpartyEntity` ↔ ColCsaApprox[*] `counterpartyCsaApproxs` |
+| collateral_core::Store | store | 13 tables `COL_*`, 28 joins `Col_*` (2 disjunctive), 4 filters `Col*`; includes `core_party::Store` and `core_instrument::Store` |
+| collateral_core::Mapping | mapping | 13 class sets `col*`, 28 association mappings; includes `core_party::Mapping` and `core_instrument::Mapping` |
 
 ## Tables
 
-`COL_AGREEMENT`, `COL_ELIGIBILITY_SCHEDULE`, `COL_ELIGIBILITY_RULE`,
+`COL_AGREEMENT`, `COL_CSA_APPROX`\*, `COL_ELIGIBILITY_SCHEDULE`, `COL_ELIGIBILITY_RULE`,
 `COL_CONCENTRATION_LIMIT`, `COL_HAIRCUT_SCHEDULE`, `COL_HAIRCUT_BAND`\*, `COL_ACCOUNT`,
 `COL_COLLATERAL`, `COL_VALUATION`\*, `COL_MARGIN_CALL`, `COL_ALLOCATION`\*,
 `COL_SUBSTITUTION`  (\* = composite primary key)
@@ -83,11 +87,12 @@ Key joins: `Col_AgreementSchedule`, `Col_ScheduleRule`, `Col_ScheduleLimit`,
 
 Cross-project: `Col_CollateralInstrument`, `Col_RuleAssetClass` (→ `CI_ASSET_CLASS.CODE`),
 `Col_CollateralIssuer`, `Col_RuleEligibleIssuer`, `Col_AgreementPrincipal`,
-`Col_AgreementCounterparty`, `Col_AccountCustodian` (all → `CP_LEGAL_ENTITY.ENTITY_ID`).
+`Col_AgreementCounterparty`, `Col_AccountCustodian`, `Col_CsaApproxPrincipal`,
+`Col_CsaApproxCounterparty` (all → `CP_LEGAL_ENTITY.ENTITY_ID`), `Col_CsaApproxAgreement`.
 
 ## Set ids (extend or name these; they are a GLOBAL namespace)
 
-`colAgreement`, `colEligibilitySchedule`, `colEligibilityRule`, `colConcentrationLimit`,
+`colAgreement`, `colCsaApprox`, `colEligibilitySchedule`, `colEligibilityRule`, `colConcentrationLimit`,
 `colHaircutSchedule`, `colHaircutBand`, `colAccount`, `colCollateral`, `colValuation`,
 `colMarginCall`, `colAllocation`, `colSubstitution`
 

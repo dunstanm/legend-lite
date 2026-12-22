@@ -4,6 +4,8 @@ Mapping pricing::Mapping
 (
    include core_calendar::Mapping
    include market_data::Mapping
+   include market_model::Mapping
+   include collateral_core::Mapping
    include risk_core::Mapping
    include trade_capture::Mapping
 

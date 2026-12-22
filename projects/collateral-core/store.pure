@@ -36,6 +36,18 @@ Database collateral_core::Store
       HAIRCUT_SCHEDULE_ID VARCHAR(32)
    )
 
+   // Simplified CSA approximation code per entity pair (USD-OIS, USD-GOV, EUR-OIS, etc.), driving
+   // curve selection in market-model's MM_DISCOUNT_BINDING. AGREEMENT_ID is optional so an example
+   // trade or uncollateralised pair needs no COL_AGREEMENT row, and when set lets the tag be
+   // checked against the full agreement terms.
+   Table COL_CSA_APPROX
+   (
+      PRINCIPAL_ENTITY_ID VARCHAR(40) PRIMARY KEY,
+      COUNTERPARTY_ENTITY_ID VARCHAR(40) PRIMARY KEY,
+      AGREEMENT_ID VARCHAR(40),
+      CSA_APPROX VARCHAR(40) NOT NULL
+   )
+
    Table COL_ELIGIBILITY_SCHEDULE
    (
       SCHEDULE_ID VARCHAR(32) PRIMARY KEY,
@@ -244,6 +256,9 @@ Database collateral_core::Store
    Join Col_AgreementPrincipal(COL_AGREEMENT.PRINCIPAL_ENTITY_ID = CP_LEGAL_ENTITY.ENTITY_ID)
    Join Col_AgreementCounterparty(COL_AGREEMENT.COUNTERPARTY_ENTITY_ID = CP_LEGAL_ENTITY.ENTITY_ID)
    Join Col_AccountCustodian(COL_ACCOUNT.CUSTODIAN_ENTITY_ID = CP_LEGAL_ENTITY.ENTITY_ID)
+   Join Col_CsaApproxAgreement(COL_CSA_APPROX.AGREEMENT_ID = COL_AGREEMENT.AGREEMENT_ID)
+   Join Col_CsaApproxPrincipal(COL_CSA_APPROX.PRINCIPAL_ENTITY_ID = CP_LEGAL_ENTITY.ENTITY_ID)
+   Join Col_CsaApproxCounterparty(COL_CSA_APPROX.COUNTERPARTY_ENTITY_ID = CP_LEGAL_ENTITY.ENTITY_ID)
 
    // Null tests rather than boolean literals: a Filter will not take `= true`.
    Filter ColHeldCollateral(COL_COLLATERAL.RETURN_DATE is null)
