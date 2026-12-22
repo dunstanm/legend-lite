@@ -619,6 +619,11 @@ public final class DeploymentPlanner {
             Map<String, String> tables = new LinkedHashMap<>();
             for (Deployed deployed : ingests) {
                 IngestDefinition ingest = deployed.ingest();
+                try {
+                    WrittenTimes.check(ctx, ingest);
+                } catch (IllegalArgumentException e) {
+                    problems.add(where + "'s ingest " + ingest.qualifiedName() + ": " + e.getMessage());
+                }
                 for (Protocol.PIngestDataset dataset : ingest.ingest().datasets()) {
                     if (!deployed.datasetNames().contains(dataset.name())) {
                         continue;
@@ -647,7 +652,7 @@ public final class DeploymentPlanner {
             if (!IngestTopics.readsTopics(ingest) && !IngestTopics.receivesFiles(ingest)) {
                 Protocol.PIngestReadMode read = ingest.ingest().readMode();
                 problems.add(of + " lands " + (read == null ? "views alone" : "by " + read.kind()
-                        + (read.format() == null ? "" : "<" + read.format() + ">")
+                        + (read.format() == null ? "" : "<" + read.format().type() + ">")
                         + (ingest.ingest().schedule() == null ? "" : " on a schedule")) + ", which a live target"
                         + " does not land yet (a topic's records do, Delta<JSON>, and delivered files, Snapshot<CSV>;"
                         + " pulls and views are later steps)");
@@ -665,6 +670,10 @@ public final class DeploymentPlanner {
                 if (unlanded != null && deployed.datasetNames().contains(dataset.name())) {
                     problems.add(of + "'s dataset " + dataset.name() + " " + unlanded);
                 }
+            }
+            if (target != Target.TAB && WrittenTimes.said(ingest)) {
+                problems.add(of + " says how its files write their dates and times (dateFormat, timestampFormat,"
+                        + " timeZone, columnOverrides), which a Deephaven server's loader does not follow yet");
             }
             Map<String, Protocol.PKeepRule> keep = keepByScope(live);
             for (Landing t : landings) {

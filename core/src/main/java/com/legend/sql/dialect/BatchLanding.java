@@ -3,6 +3,8 @@
 
 package com.legend.sql.dialect;
 
+import com.legend.base.Nullable;
+import com.legend.sql.DateFmt;
 import com.legend.sql.RaiseKind;
 import com.legend.sql.SqlDdl;
 import com.legend.sql.SqlExpr;
@@ -10,7 +12,8 @@ import com.legend.sql.SqlFn;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.function.Function;
+import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -33,9 +36,10 @@ public abstract class BatchLanding {
     public abstract List<String> locks(String ingest, List<SqlDdl.CreateTable> tables);
 
     /** How {@code staged}, a table of the session's own, is made and filled from a CSV file: a header of its columns'
-     *  names in their order, each value converted to its column's type, an empty cell NULL. A date or a time starts
-     *  with its year in four digits ({@link #YEAR_FIRST}), and a time is cut to the microsecond. */
-    public abstract Staging staging(SqlDdl.CreateTable staged, char delimiter, char quote);
+     *  names in their order, each value converted to its column's type, an empty cell NULL. {@code dates}: how the file
+     *  writes each date and time column, by its name; one written otherwise is refused, and so is a text longer than its
+     *  column. */
+    public abstract Staging staging(SqlDdl.CreateTable staged, char delimiter, char quote, Map<String, Written> dates);
 
     /** The schema of a table whose name says none. */
     public abstract String defaultSchema();
@@ -81,35 +85,99 @@ public abstract class BatchLanding {
         return dialect.stringLit(text);
     }
 
-    /** How a date or a time must start, as a pattern: what {@code 24/01/02} says, each database reads another way. */
-    static final String YEAR_FIRST = "^[0-9]{4}[^0-9]";
+    final String name(SqlDdl.Column c) {
+        return dialect.delimited(c.name());
+    }
 
-    /** What a column of a delivered file holds, as far as its reading goes. */
-    enum Holds { WHOLE_NUMBER, DECIMAL, DAY, INSTANT, OTHER }
+    /** How a file writes a column's dates or times, said in {@code words}: by {@code format}, or as ISO 8601 has them
+     *  where that is null, a time to the microsecond, which is what a column keeps. A time is {@code zone}'s, or UTC where
+     *  that is null, when a time in ISO's form may say an offset of its own. */
+    public record Written(String words, @Nullable List<Field> format, @Nullable String zone) {
+        public Written {
+            format = format == null ? null : List.copyOf(format);
+        }
+    }
 
-    static Holds holds(SqlDdl.Column c) {
+    /** A field of a file's own format, or the text between two; {@code bare}: a number with no leading zero. */
+    public record Field(DateFmt part, boolean bare) {
+    }
+
+    private static final String ISO_DAY = "[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])";
+    private static final String ISO_TIME = "[ T]([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9]([.][0-9]{1,6}0*)?)?";
+    private static final String ISO_OFFSET = "(Z|[+-](0[0-9]|1[0-4])(:?[0-5][0-9])?)?";
+
+    /** {@code c}'s value from its text in a file, where the database's own reader would take a text the file should not
+     *  hold: a date, a time, and a text longer than its column, which one keeps whole and another cuts. Null for any other
+     *  column: its reader converts it, or refuses it. */
+    final @Nullable String fromText(SqlDdl.Column c, Map<String, Written> dates) {
         return switch (c.type()) {
-            case SqlDdl.ColumnType.Scaled s -> Holds.DECIMAL;
-            case SqlDdl.ColumnType.Sized s -> Holds.OTHER;
+            case SqlDdl.ColumnType.Sized s -> either(name(c) + " IS NULL OR length(" + name(c) + ") <= " + s.size(), name(c),
+                    c, RaiseKind.FILE_TEXT_TOO_LONG, String.valueOf(s.size()));
+            case SqlDdl.ColumnType.Scaled s -> null;
             case SqlDdl.ColumnType.Plain p -> switch (p.kind()) {
-                case BIGINT, INTEGER, SMALLINT, TINYINT -> Holds.WHOLE_NUMBER;
-                case DATE -> Holds.DAY;
-                case TIMESTAMP -> Holds.INSTANT;
-                case FLOAT, DOUBLE, REAL, BIT, TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, JSON, VARCHAR, OTHER, DISTINCT,
-                        ARRAY, OBJECT -> Holds.OTHER;
+                case DATE -> dated(c, true, Objects.requireNonNull(dates.get(c.name())));
+                case TIMESTAMP -> dated(c, false, Objects.requireNonNull(dates.get(c.name())));
+                case BIGINT, INTEGER, SMALLINT, TINYINT, FLOAT, DOUBLE, REAL, BIT, TIME, TIMESTAMP_NS, TIMESTAMP_FINEST,
+                        JSON, VARCHAR, OTHER, DISTINCT, ARRAY, OBJECT -> null;
             };
         };
     }
 
-    /** The columns whose values are dates or times. */
-    static List<SqlDdl.Column> dated(SqlDdl.CreateTable table) {
-        return table.columns().stream().filter(c -> holds(c) == Holds.DAY || holds(c) == Holds.INSTANT).toList();
+    /** A date's or a time's value where its text is exactly as the file writes one. A database's own conversion takes many
+     *  more, and each its own way, so the text is asked first: against ISO's pattern, or, where the file has a format of
+     *  its own, against the value written back by it. */
+    private String dated(SqlDdl.Column c, boolean day, Written written) {
+        String text = name(c);
+        String zone = written.zone();
+        String asWritten;
+        String value;
+        if (written.format() == null) {
+            asWritten = matches(text, "^" + ISO_DAY + (day ? "" : "(" + ISO_TIME + (zone == null ? ISO_OFFSET : "") + ")?")
+                    + "$");
+            value = "CAST(" + text + (day ? " AS DATE)" : zone == null ? " AS TIMESTAMPTZ) AT TIME ZONE 'UTC'"
+                    : " AS TIMESTAMP)");
+        } else {
+            String format = literal(written.format().stream().map(f -> {
+                String word = dialect.formatText(new SqlExpr.FormatLit(List.of(f.part())));
+                return f.bare() ? bare(word) : word;
+            }).collect(Collectors.joining()));
+            String read = read(text, format);
+            String back = write(read, format);
+            // a month's name, or the half of the day, in capitals or not
+            boolean named = written.format().stream().anyMatch(f -> f.part() == DateFmt.Part.MONTH_ABBREV
+                    || f.part() == DateFmt.Part.MONTH_NAME || f.part() == DateFmt.Part.AMPM);
+            asWritten = named ? "lower(" + back + ") = lower(" + text + ")" : back + " = " + text;
+            value = day ? "CAST(" + read + " AS DATE)" : read;
+        }
+        if (zone != null) {
+            value += " AT TIME ZONE " + literal(zone) + " AT TIME ZONE 'UTC'";
+        }
+        String within = value + (day ? " BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'"
+                : " BETWEEN TIMESTAMP '0001-01-01 00:00:00' AND TIMESTAMP '9999-12-31 23:59:59.999999'");
+        return either("CASE WHEN " + text + " IS NULL THEN true WHEN " + asWritten + " THEN " + within + " ELSE false END",
+                value, c, RaiseKind.FILE_DATE_WRITTEN_OTHERWISE, written.words());
     }
 
-    /** What {@code written} gives of each of {@code columns}, a comma between. */
-    static String each(List<SqlDdl.Column> columns, Function<SqlDdl.Column, String> written) {
-        return columns.stream().map(written).collect(Collectors.joining(", "));
+    /** {@code value} where {@code holds}, else {@code c}'s refusal by {@code kind}. */
+    final String either(String holds, String value, SqlDdl.Column c, RaiseKind kind, String... facts) {
+        String[] all = new String[facts.length + 1];
+        all[0] = c.name();
+        System.arraycopy(facts, 0, all, 1, facts.length);
+        return "CASE WHEN " + holds + " THEN " + value + " ELSE CAST(" + raise(kind, all) + " AS "
+                + dialect.ddlType(c.type()) + ") END";
     }
+
+    /** Whether {@code text} matches {@code pattern}, one every database here reads alike. */
+    abstract String matches(String text, String pattern);
+
+    /** {@code text} read by the database's own {@code format}, a time of no zone: NULL or an error where it cannot be. */
+    abstract String read(String text, String format);
+
+    /** {@code value} written by the database's own {@code format}. */
+    abstract String write(String value, String format);
+
+    /** The database's {@code word} for a number, with no leading zero. */
+    abstract String bare(String word);
 
     /** A staged table's making and its filling. */
     public record Staging(List<String> make, Reading reading) {
@@ -125,10 +193,12 @@ public abstract class BatchLanding {
         record AtItsPath(SqlDialect.CsvLoad load) implements Reading {
         }
 
-        /** From its session: {@code statement}, then the file's bytes, then what makes of them what the table keeps. */
-        record FromTheSession(String statement, List<String> then) implements Reading {
+        /** From its session: {@code statement}, then the file's bytes, then what makes of them what the table keeps, its
+         *  raises {@code sites}. */
+        record FromTheSession(String statement, List<String> then, List<RaiseSite> sites) implements Reading {
             public FromTheSession {
                 then = List.copyOf(then);
+                sites = List.copyOf(sites);
             }
         }
     }

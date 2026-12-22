@@ -139,7 +139,12 @@ and data only; exec opens the session and runs it.
 - *Signing in:* the model names the user and the password (`auth: UserNamePassword`), and the command reads each from
   the environment variable of that name, as legend-engine's environment vault does. Whoever runs it is the caller.
 - *Files:* DuckDB reads the file itself, as today. Postgres is on another machine, so the plan gains one kind of step:
-  lite hands the file's bytes to Postgres's own reader (`COPY`) and parses nothing.
+  lite hands the file's bytes to Postgres's own reader (`COPY`) and changes none of them. It refuses a file with a line
+  that reader would take, without an error, for other rows. (Amended 2026-12-22; this said "and parses nothing".)
+- *Dates and times in a file* are written as the ingest says, in Legend's own settings, for the whole file or for one
+  column: `Delta<CSV(dateFormat='dd/MM/yyyy', timestampFormat='dd/MM/yyyy HH:mm', timeZone='America/New_York')>`. Where
+  it says nothing they are ISO 8601's, in UTC. A value written any other way is refused, so a file means the same on
+  every database. (Added 2026-12-22; the user: "Why not do it properly right now".)
 
 **Upstream's cleaning settings** (`preprocessors`: drop exact duplicates, the highest version wins, trim spaces, keep
 the times beside the batch numbers) come last in the step. Until then they are refused by name, as today.

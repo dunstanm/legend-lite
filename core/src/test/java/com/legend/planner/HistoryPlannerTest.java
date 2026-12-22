@@ -10,6 +10,7 @@ import com.legend.executionplan.ExecutionPlan;
 import com.legend.executionplan.PlanJson;
 import org.junit.jupiter.api.Test;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -123,6 +124,45 @@ class HistoryPlannerTest {
         assertEquals(List.of(), problems(appended(TRADES.replace("TRADES", "A".repeat(63))), "t::Server"));
     }
 
+    /** What an ingest says of its files' dates and times that lite cannot follow, on each database alike, and what it can. */
+    @Test
+    void whatAFormatOfDatesCannotSayIsRefusedByName() {
+        String trades = appended("TRADES( ID: BigInt, DAY: StrictDate, AT: Timestamp );");
+        Map<String, String> refused = new LinkedHashMap<>();
+        refused.put("dateFormat='dd/MM/yy'", "its dateFormat 'dd/MM/yy' says 'yy', and lite reads yyyy, MM, M, MMM, MMMM, dd,");
+        refused.put("timestampFormat='yyyy-MM-dd HH:mm:ssXXX'", "says 'XXX', and lite reads");
+        refused.put("timestampFormat='yyyy-MM-dd HH:mm:ss.SS'", "says 'SS', and lite reads");
+        refused.put("dateFormat='yyyy年'", "says '年', and lite reads");
+        refused.put("dateFormat='yyyy-MM'", "says no day");
+        refused.put("dateFormat=''", "says no year");
+        refused.put("dateFormat='MM/MMM/yyyy'", "says its month twice");
+        refused.put("dateFormat='yyyy-MM-dd HH'", "says a time of day, and a StrictDate has none");
+        refused.put("timestampFormat='yyyy-MM-dd hh:mm'", "an hour of twelve (h, hh) and its half of the day (a) together");
+        refused.put("timestampFormat='yyyy-MM-dd HH:mm a'", "an hour of twelve (h, hh) and its half of the day (a) together");
+        refused.put("timestampFormat='yyyy-MM-dd HH.ss'", "says a second and no minute");
+        refused.put("dateFormat='dMyyyy'", "one text could be two dates");
+        refused.put("dateFormat='yyyy-MM-dd\\'1\\''", "has a quote that is not closed, or holds more than letters");
+        refused.put("timestampFormat='yyyy-MM-dd\\'T'", "has a quote that is not closed, or holds more than letters");
+        refused.put("timeZone='EST'", "its timeZone 'EST' is neither UTC nor a region's name");
+        refused.put("timeZone='+01:00'", "its timeZone '+01:00' is neither UTC nor a region's name");
+        refused.put("columnOverrides=[ColumnOverride(column='day')]", "name the column day, which no dataset has");
+        refused.put("columnOverrides=[ColumnOverride(column='DAY'), ColumnOverride(column='DAY')]", "the column DAY twice");
+        refused.put("columnOverrides=[ColumnOverride(column='AT', dateFormat='yyyy-MM-dd')]", "it holds no StrictDate");
+        refused.put("columnOverrides=[ColumnOverride(column='DAY', timeZone='UTC')]", "it holds no Timestamp");
+        refused.put("columnOverrides=[ColumnOverride(column='DAY', dateFormat='yy')]", "its dateFormat 'yy' says 'yy'");
+        refused.forEach((said, words) -> {
+            for (String on : List.of("t::File", "t::Server")) {
+                refused(trades.replace("CSV", "CSV(" + said + ")"), on, words);
+            }
+        });
+        for (String said : List.of("dateFormat='yyyyMMdd'", "dateFormat='MMMM d, yyyy'", "dateFormat='d MMM_yyyy'",
+                "timestampFormat='yyyy-MM-dd'", "timestampFormat='yyyyMMdd\\'T\\'HHmmssSSS'", "timeZone='Europe/London'",
+                "timestampFormat='M/d/yyyy h:mm a'", "timestampFormat='dd.MM.yyyy H:mm:ss.SSSSSS', timeZone='UTC'",
+                "columnOverrides=[ColumnOverride(column='ID'), ColumnOverride(column='AT', timeZone='Asia/Tokyo')]")) {
+            assertEquals(List.of(), problems(trades.replace("CSV", "CSV(" + said + ")"), "t::Server"), said);
+        }
+    }
+
     private static DataRef file(String name, String digest) {
         return new DataRef(DataRef.Namespace.HOST, name, digest.repeat(64), 1, DataRef.Csv.DEFAULT);
     }
@@ -157,7 +197,7 @@ class HistoryPlannerTest {
     @Test
     void theSamePlanForTheSameDelivery() {
         for (String on : List.of("t::File", "t::Server")) {
-            ModelContext ctx = model(appended(TRADES), "t::Trades", on);
+            ModelContext ctx = model(appended(TRADES.replace("QTY: BigInt", "DAY: StrictDate")), "t::Trades", on);
             ExecutionPlan plan = HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("TRADES", file("a.csv", "a")), null);
             PlanJson.requireRoundTrip(plan);
             assertTrue(plan.writes());

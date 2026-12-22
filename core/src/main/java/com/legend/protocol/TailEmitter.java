@@ -313,9 +313,23 @@ final class TailEmitter {
                 }
                 b.append("]}");
             }
-            if (g.readMode().format() != null) {
+            Protocol.PIngestFormat format = g.readMode().format();
+            if (format != null) {
                 b.append(",\"format\":{\"_type\":");
-                ProtocolEmitter.str(b, g.readMode().format());
+                ProtocolEmitter.str(b, format.type());
+                if (!format.columnOverrides().isEmpty()) {
+                    b.append(",\"columnOverrides\":[");
+                    String comma = "";
+                    for (Protocol.PIngestColumnOverride o : format.columnOverrides()) {
+                        b.append(comma).append("{\"column\":");
+                        ProtocolEmitter.str(b, o.column());
+                        times(b, o.times());
+                        b.append('}');
+                        comma = ",";
+                    }
+                    b.append(']');
+                }
+                times(b, format.times());
                 b.append('}');
             }
             b.append('}');
@@ -467,6 +481,22 @@ final class TailEmitter {
             b.append('}');
         }
         b.append("]}");
+    }
+
+    /** What a format says of its dates and times, each field where it is said. */
+    private static void times(StringBuilder b, Protocol.PIngestTimes t) {
+        if (t.dateFormat() != null) {
+            b.append(",\"dateFormat\":");
+            ProtocolEmitter.str(b, t.dateFormat());
+        }
+        if (t.timeZone() != null) {
+            b.append(",\"timeZone\":");
+            ProtocolEmitter.str(b, t.timeZone());
+        }
+        if (t.timestampFormat() != null) {
+            b.append(",\"timestampFormat\":");
+            ProtocolEmitter.str(b, t.timestampFormat());
+        }
     }
 
     private static void appDirNode(StringBuilder b, String id) {

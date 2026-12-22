@@ -8,6 +8,7 @@ import com.legend.sql.SqlDdl;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -45,11 +46,10 @@ final class DuckDbBatchLanding extends BatchLanding {
     }
 
     /** {@inheritDoc} Its reader names the columns as it is told, whatever the header says, so the header is read as a
-     *  row first; the texts of dates and times are read next, for the year they start with; and it rounds a number read
-     *  into a column of whole ones, so such a number is read with its fraction and refused for it. A time is read with
-     *  the offset it is written with, and kept as UTC. */
+     *  row first; and it rounds a number read into a column of whole ones, so such a number is read with its fraction and
+     *  refused for it. */
     @Override
-    public Staging staging(SqlDdl.CreateTable staged, char delimiter, char quote) {
+    public Staging staging(SqlDdl.CreateTable staged, char delimiter, char quote, Map<String, Written> dates) {
         List<SqlDdl.Column> columns = staged.columns();
         String options = ", delim = " + literal(String.valueOf(delimiter)) + ", quote = "
                 + literal(String.valueOf(quote)) + ", escape = " + literal(String.valueOf(quote))
@@ -62,39 +62,55 @@ final class DuckDbBatchLanding extends BatchLanding {
                             .collect(Collectors.joining(", ")))
                     + " END FROM (SELECT * FROM read_csv(?, header = false" + options + IntStream.range(0, columns.size())
                             .mapToObj(i -> "'c" + i + "': 'VARCHAR'").collect(Collectors.joining(", ")) + "}) LIMIT 1)";
-            List<String> statements = new ArrayList<>(List.of(header));
-            if (!dated(staged).isEmpty()) {
-                statements.add("SELECT CASE" + dated(staged).stream().map(c -> " WHEN bool_or(NOT regexp_matches("
-                        + dialect.delimited(c.name()) + ", '" + YEAR_FIRST + "')) THEN "
-                        + raise(RaiseKind.FILE_DATE_WITHOUT_YEAR, c.name())).collect(Collectors.joining())
-                        + " ELSE NULL END FROM read_csv(?, header = true" + options
-                        + each(columns, c -> literal(c.name()) + ": 'VARCHAR'") + "})");
+            List<String> values = new ArrayList<>();
+            List<String> types = new ArrayList<>();
+            for (SqlDdl.Column c : columns) {
+                String value = fromText(c, dates);
+                String type = "VARCHAR";
+                if (value == null && wholeNumber(c)) {
+                    // nineteen digits before the point hold every 64-bit number
+                    type = "DECIMAL(38,19)";
+                    value = either(name(c) + " IS NULL OR " + name(c) + " = trunc(" + name(c) + ")", name(c), c,
+                            RaiseKind.FILE_NUMBER_NOT_WHOLE);
+                } else if (value == null) {
+                    type = dialect.ddlType(c.type());
+                    value = name(c);
+                }
+                values.add(value);
+                types.add(literal(c.name()) + ": " + literal(type));
             }
-            statements.add("INSERT INTO " + named(staged) + " SELECT " + each(columns, this::kept)
-                    + " FROM read_csv(?, header = true" + options
-                    + each(columns, c -> literal(c.name()) + ": " + literal(readAs(c))) + "})");
-            return new SqlDialect.CsvLoad(statements, List.of());
+            return new SqlDialect.CsvLoad(List.of(header, "INSERT INTO " + named(staged) + " SELECT "
+                    + String.join(", ", values) + " FROM read_csv(?, header = true" + options + String.join(", ", types)
+                    + "})"), List.of());
         }, SqlDialect.CsvLoad::withSites);
         return new Staging(List.of(dialect.render(staged)), new Reading.AtItsPath(load));
     }
 
-    /** The type the reader converts {@code c}'s text to: nineteen digits before the point hold every 64-bit number. */
-    private String readAs(SqlDdl.Column c) {
-        return switch (holds(c)) {
-            case WHOLE_NUMBER -> "DECIMAL(38,19)";
-            case INSTANT -> "TIMESTAMPTZ";
-            case DECIMAL, DAY, OTHER -> dialect.ddlType(c.type());
+    private static boolean wholeNumber(SqlDdl.Column c) {
+        return c.type() instanceof SqlDdl.ColumnType.Plain p && switch (p.kind()) {
+            case BIGINT, INTEGER, SMALLINT, TINYINT -> true;
+            case FLOAT, DOUBLE, REAL, BIT, DATE, TIMESTAMP, TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, JSON, VARCHAR, OTHER,
+                    DISTINCT, ARRAY, OBJECT -> false;
         };
     }
 
-    /** {@code c}'s value as its table keeps it. */
-    private String kept(SqlDdl.Column c) {
-        String read = dialect.delimited(c.name());
-        return switch (holds(c)) {
-            case WHOLE_NUMBER -> "CASE WHEN " + read + " <> trunc(" + read + ") THEN "
-                    + raise(RaiseKind.FILE_NUMBER_NOT_WHOLE, c.name()) + " ELSE " + read + " END";
-            case INSTANT -> read + " AT TIME ZONE 'UTC'";
-            case DECIMAL, DAY, OTHER -> read;
-        };
+    @Override
+    String matches(String text, String pattern) {
+        return "regexp_matches(" + text + ", '" + pattern + "')";
+    }
+
+    @Override
+    String read(String text, String format) {
+        return "try_strptime(" + text + ", " + format + ")";
+    }
+
+    @Override
+    String write(String value, String format) {
+        return "strftime(" + value + ", " + format + ")";
+    }
+
+    @Override
+    String bare(String word) {
+        return "%-" + word.substring(1);
     }
 }

@@ -309,8 +309,8 @@ public final class PlanJson {
             case ExecutionPlan.Effect e -> raisesOf(e.sql(), kinds);
             case ExecutionPlan.Load l -> {
                 for (LoadStep step : l.steps()) {
-                    if (step instanceof LoadStep.File f && f.delivery() instanceof LoadStep.Delivery.Reads r) {
-                        r.sites().forEach(site -> kinds.add(site.kind()));
+                    if (step instanceof LoadStep.File f) {
+                        f.delivery().sites().forEach(site -> kinds.add(site.kind()));
                     }
                 }
                 raisesOf(l.target(), kinds);
@@ -1107,6 +1107,9 @@ public final class PlanJson {
                         delivery.put("_type", "copies");
                         delivery.put("statement", c.statement());
                         delivery.put("then", c.then());
+                        if (!c.sites().isEmpty()) {
+                            delivery.put("sites", sitesJson(c.sites()));
+                        }
                     }
                 }
                 o.put("delivery", delivery);
@@ -1754,7 +1757,8 @@ public final class PlanJson {
                 LoadStep.Delivery delivery = switch (d.getString("_type")) {
                     case "reads" -> new LoadStep.Delivery.Reads(d.getStringArray("statements"),
                             d.getStringArray("after"), readSites(d));
-                    case "copies" -> new LoadStep.Delivery.Copies(d.getString("statement"), d.getStringArray("then"));
+                    case "copies" -> new LoadStep.Delivery.Copies(d.getString("statement"), d.getStringArray("then"),
+                            readSites(d));
                     default -> throw new IllegalArgumentException("a file load's delivery is the database's reading of"
                             + " it: " + d.getString("_type"));
                 };

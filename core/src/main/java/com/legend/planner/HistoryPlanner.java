@@ -130,7 +130,7 @@ public final class HistoryPlanner {
             return "is appended from snapshots, each the whole set: a snapshot keeps its history in a dataset declared"
                     + " BatchMilestoned (writeMode=BatchMilestoned)";
         }
-        if (!appended || read == null || !"CSV".equals(read.format()) || ingest.ingest().schedule() != null
+        if (!appended || read == null || !"CSV".equals(read.formatType()) || ingest.ingest().schedule() != null
                 || !(d.source() instanceof Protocol.PIngestColumns columns)) {
             return "is no appended delta of CSV files with its columns written out (Delta<CSV>, writeMode=AppendOnly),"
                     + " which is all a history target lands so far";
@@ -227,7 +227,8 @@ public final class HistoryPlanner {
             SqlDdl.CreateTable staged = temporary("__landed", table.columns());
             DataRef.Csv csv = csv(file);
             steps.add(LoadPlanner.load(ExecutionPlan.Load.Cadence.AT_STEP,
-                    LoadSteps.delivered(file, landing.staging(staged, csv.delimiter(), csv.quote())), target));
+                    LoadSteps.delivered(file, landing.staging(staged, csv.delimiter(), csv.quote(),
+                            WrittenTimes.of(ingest, staged))), target));
             List<String> columns = new ArrayList<>(table.columns().stream().map(SqlDdl.Column::name).toList());
             Set<String> quoted = new LinkedHashSet<>(table.columns().stream().filter(SqlDdl.Column::declaredQuoted)
                     .map(SqlDdl.Column::name).toList());

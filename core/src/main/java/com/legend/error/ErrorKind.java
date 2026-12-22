@@ -135,9 +135,10 @@ public enum ErrorKind implements ErrorCode {
     FILE_HEADER_DIFFERS(Form.of(1, "its header is not the columns the model declares, in order: %1$s")),
     /** [the column]: lite's own. */
     FILE_NUMBER_NOT_WHOLE(Form.of(1, "a number in its column %1$s is not a whole one")),
-    /** [the column]: lite's own. */
-    FILE_DATE_WITHOUT_YEAR(Form.of(1, "a date in its column %1$s does not start with its year in four digits, as"
-            + " 2026-12-22 does")),
+    /** [the column, the format]: lite's own. */
+    FILE_DATE_WRITTEN_OTHERWISE(Form.of(2, "a value in its column %1$s is not written as %2$s")),
+    /** [the column, the characters]: lite's own. */
+    FILE_TEXT_TOO_LONG(Form.of(2, "a text in its column %1$s has more than %2$s characters")),
     /** [the table]: lite's own. */
     TABLE_OF_ANOTHER_INGEST(Form.of(1, "the table %1$s holds another ingest's rows: give this one a dataset group of its"
             + " own (datasetGroup=...)")),

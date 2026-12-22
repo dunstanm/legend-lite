@@ -73,8 +73,10 @@ public enum RaiseKind {
     FILE_HEADER_DIFFERS,
     /** A delivered file's number with a fraction, in a column of whole numbers. Operand: the column. */
     FILE_NUMBER_NOT_WHOLE,
-    /** A delivered file's date or time that does not start with its year in four digits. Operand: the column. */
-    FILE_DATE_WITHOUT_YEAR,
+    /** A delivered file's date or time that is not written as its ingest says. Operands: the column, how it says. */
+    FILE_DATE_WRITTEN_OTHERWISE,
+    /** A delivered file's text that its column cannot hold. Operands: the column, the most characters it holds. */
+    FILE_TEXT_TOO_LONG,
     /** A table a load lands in that holds another ingest's rows. Operand: the table. */
     TABLE_OF_ANOTHER_INGEST,
     /** A window frame whose computed start comes after its end (merged with #81's frame guard, 2026-11-14). */

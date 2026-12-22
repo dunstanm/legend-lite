@@ -708,7 +708,7 @@ final class TailReader {
         if (!IngestWords.READ_MODES.contains(type)) {
             throw Fields.refuse("an ingest's read mode '" + type + "' (Snapshot, Delta)");
         }
-        String format = null;
+        Protocol.PIngestFormat format = null;
         Protocol.PIngestDeleteIndicator delete = null;
         for (String k; (k = r.next()) != null; ) {
             switch (k) {
@@ -726,16 +726,47 @@ final class TailReader {
         return new Protocol.PIngestReadMode(type, format, delete);
     }
 
-    /** A read mode's format, {@code {_type}}: its word. */
-    private static String ingestFormat(Fields f) {
+    /** A read mode's format: its word, and of a CSV file how it writes its dates and times. */
+    private static Protocol.PIngestFormat ingestFormat(Fields f) {
         String written = f.type();
         if (written == null || !IngestWords.FORMATS.contains(written)) {
             throw Fields.refuse("an ingest's format '" + written + "' (CSV, Parquet, JSON, Avro)");
         }
-        if (f.next() != null) {
-            throw f.unknown();
+        String date = null;
+        String timestamp = null;
+        String zone = null;
+        List<Protocol.PIngestColumnOverride> overrides = List.of();
+        for (String k; (k = f.next()) != null; ) {
+            if (!written.equals("CSV")) {
+                throw f.unknown();
+            }
+            switch (k) {
+                case "dateFormat" -> date = f.strOrNull();
+                case "timestampFormat" -> timestamp = f.strOrNull();
+                case "timeZone" -> zone = f.strOrNull();
+                case "columnOverrides" -> overrides = f.objects("an ingest's column override", TailReader::columnOverride);
+                default -> throw f.unknown();
+            }
         }
-        return written;
+        return new Protocol.PIngestFormat(written, new Protocol.PIngestTimes(date, timestamp, zone), overrides);
+    }
+
+    private static Protocol.PIngestColumnOverride columnOverride(Fields o) {
+        String column = null;
+        String date = null;
+        String timestamp = null;
+        String zone = null;
+        for (String k; (k = o.next()) != null; ) {
+            switch (k) {
+                case "column" -> column = o.str();
+                case "dateFormat" -> date = o.strOrNull();
+                case "timestampFormat" -> timestamp = o.strOrNull();
+                case "timeZone" -> zone = o.strOrNull();
+                default -> throw o.unknown();
+            }
+        }
+        return new Protocol.PIngestColumnOverride(o.need(column, "column"),
+                new Protocol.PIngestTimes(date, timestamp, zone));
     }
 
     private static Protocol.PIngestDeleteIndicator deleteIndicator(Fields d) {
