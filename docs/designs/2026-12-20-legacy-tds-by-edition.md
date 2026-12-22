@@ -63,6 +63,11 @@ Relation, so a column it names that the Relation lacks is the model's error on e
   Typing on past an unknown column would need a typer that continues on an unknown type. legend-engine's compile
   tests hold one such model (`testGroupByTDS`: `getwFloat` after an unknown `'prodName'`), its ledger row naming
   `legacy-tds-column-at-compile`.
+- **For the user's word (PR #407, 2026-12-22):** point 1 holds for a row getter inside a legacy call's lambda
+  (`project`, `extend`, `groupBy`, a join's condition). Outside one (`$tds.rows->map(r|$r.getString('nope'))`,
+  `$tds.rows->at(0).get('nope')`) a row does not say which TDS it came from, so an unknown name is refused at compile on
+  every edition, as before this design; legend-engine compiles it and fails when the query runs. Nothing that can run
+  is refused.
 - The lambda routes (`lambdaReturnType`, `lambdaRelationType`) type their lambda as a query does, so they refuse a
   wrong legacy TDS column in every edition.
 - Not in this design: nine more of `testOlapGroupByTDS`'s rows are `olapGroupBy` and `func` forms lite does not

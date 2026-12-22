@@ -115,8 +115,8 @@ class LegacyTdsByEditionTest {
     }
 
     @Test
-    @DisplayName("a getter over a Relation, or of a whole table, naming a column it lacks is a compile error on every "
-            + "edition")
+    @DisplayName("a getter over a Relation, of a whole table, or of a TDS's rows outside a legacy call, naming a column "
+            + "it lacks is a compile error on every edition")
     void aGetterOfATablesMissingColumnIsNoLegacyColumn() {
         String model = SOURCES + TABLE + """
                 function t::w1(): Any[*] { t::src1().getString('nope') }
@@ -125,10 +125,12 @@ class LegacyTdsByEditionTest {
                 function t::w4(): Any[*] { #>{t::DB.T1}#->map(r|$r.getString('nope')) }
                 function t::w5(): Any[*]
                 { #>{t::DB.T1}#->project([col(r:meta::pure::tds::TDSRow[1]|$r.getString('nope'), 'a')]) }
+                function t::w6(): Any[*] { t::src1().rows->map(r|$r.getString('nope')) }
+                function t::w7(): Any[*] { t::src1().rows->at(0).get('nope') }
                 """;
         for (Edition edition : List.of(Edition.LITE, Edition.ENGINE, Edition.PURE)) {
             List<String> failures = MappingCheckedAsPureTest.compileRoute(model, edition);
-            assertEquals(5, failures.size(), edition + ": " + failures);
+            assertEquals(7, failures.size(), edition + ": " + failures);
             assertTrue(failures.stream().allMatch(f -> f.contains("relation has no column 'nope'")),
                     edition + ": " + failures);
         }

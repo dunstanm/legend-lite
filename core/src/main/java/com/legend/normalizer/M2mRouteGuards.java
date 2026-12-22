@@ -64,6 +64,13 @@ final class M2mRouteGuards {
                 : MappingReferences.m2mUndeclaredBinding(pb.propertyName(), tgt.qualifiedName(), md.qualifiedName());
     }
 
+    /** The set an M2M line hands its value to: of the id it writes, else of {@code classFqn}'s default id, never the
+     *  class's root or its first set. Null when no set has that id: the value then passes as written. */
+    static @com.legend.base.Nullable ClassMapping handedTo(ClassMapping.Pure.PropertyBinding pb, String classFqn,
+            ResolvedMapping md) {
+        return md.set(pb.targetSetId() != null ? pb.targetSetId() : com.legend.model.SetId.defaultFor(classFqn));
+    }
+
     private M2mRouteGuards() {
     }
 

@@ -1032,7 +1032,7 @@ public final class MappingNormalizer {
         // order silently decided the outcome), so no map-driven pre-rewrite
         // happens here.
         ValueSpecification body = switch (cm) {
-            case ClassMapping.Pure pcm       -> synthM2M(md, pcm, model, ledger);
+            case ClassMapping.Pure pcm       -> synthM2M(md, pcm, model);
             case ClassMapping.Relational rcm -> synthRelational(md, rcm, model, ledger);
             case ClassMapping.Union u        -> UnionSynthesis.synthUnion(md, u, model, ledger);
             case ClassMapping.Inheritance ih -> UnionSynthesis.synthInheritance(md, ih, model, ledger);
@@ -1379,8 +1379,7 @@ public final class MappingNormalizer {
 
     private static ValueSpecification synthM2M(ResolvedMapping md,
                                               ClassMapping.Pure pcm,
-                                              ModelBuilder model,
-                                              MappingLedger ledger) {
+                                              ModelBuilder model) {
         // Source: SourceClass.all() — emitted as getAll(SourceClass).
         String srcFqn = pcm.sourceClass();
         if (srcFqn == null) {
@@ -1448,7 +1447,7 @@ public final class MappingNormalizer {
             String keyName = M2mRouteGuards.m2mBindingKey(pb, tgt, md,
                     b -> model.knowledge().propertyType(tgt, b) != null);
             fields.put(keyName,
-                    new KeyExpression(m2mPropertyValue(pb, tgt, md, model, ledger), false, false));
+                    new KeyExpression(m2mPropertyValue(pb, tgt, md, model), false, false));
         }
         return Calls.platform("map", List.of(source,
                 new LambdaFunction(List.of(srcBind),
@@ -1472,11 +1471,13 @@ public final class MappingNormalizer {
 
     private static ValueSpecification m2mPropertyValue(
             ClassMapping.Pure.PropertyBinding pb, @com.legend.base.Nullable ClassDefinition tgt,
-            ResolvedMapping md, ModelBuilder model, MappingLedger ledger) {
+            ResolvedMapping md, ModelBuilder model) {
         String innerFqn = m2mTargetClass(pb, tgt, model);
-        // a primitive value, or an object of a class no set maps: the value as written, passed through (the typer
-        // checks its type against the property's: register m2m-passthrough-refused-at-build)
-        if (innerFqn == null || !ledger.isMapped(innerFqn)) return pb.expression();
+        // a primitive value, or an object no set takes: the value as written, passed through (the typer checks its
+        // type against the property's: register m2m-passthrough-refused-at-build)
+        if (innerFqn == null) return pb.expression();
+        ClassMapping set = M2mRouteGuards.handedTo(pb, innerFqn, md);
+        if (set == null) return pb.expression();
         // audit 21a heads honored: the line's [targetSetId] route rides
         // the cast — the whole-$src graph child dispatches by it. No
         // recursion happens here (the cast DEFERS the child to the graph),
@@ -1485,7 +1486,6 @@ public final class MappingNormalizer {
         // self-reference `Person.manager: Person` (audit 2026-09-15 P0-3);
         // the ~src-chain cycle is the pre-pass's detectM2MCycles.
         // the facts the type-checker checks the value by where it types the cast (one pass: no later walk)
-        ClassMapping set = pb.targetSetId() != null ? md.set(pb.targetSetId()) : M2mTypings.firstOfClass(md, innerFqn);
         List<String> sources = new ArrayList<>();
         M2mTypings.sourceClasses(set, md, sources, new java.util.HashSet<>());
         return new NewInstanceCast(innerFqn, List.of(), pb.expression(), pb.targetSetId(), sources.isEmpty() ? null

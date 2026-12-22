@@ -82,8 +82,11 @@ final class M2mTypings {
                 List<String> types = new ArrayList<>();
                 boolean engineOnly = false;
                 if (head != null && model.findClass(head).isPresent()) {
-                    ClassMapping set = pb.targetSetId() != null ? pp.set(pb.targetSetId()) : firstOfClass(pp, head);
+                    ClassMapping set = M2mRouteGuards.handedTo(pb, head, pp);
                     engineOnly = set instanceof ClassMapping.Union;
+                    if (set == null) {
+                        types.add(head);   // the object itself, passed through
+                    }
                     sourceClasses(set, pp, types, new java.util.HashSet<>());
                 } else if (pb.enumMappingId() != null) {
                     engineOnly = true;
@@ -429,23 +432,6 @@ final class M2mTypings {
             }
             if (a.property2().propertyName().equals(property) && classes.contains(head(a.property1().targetClass()))) {
                 return a.property2().multiplicity();
-            }
-        }
-        return null;
-    }
-
-    /** The mapping's first set of {@code classFqn}: its own, in order, then its includes' (Pure's
-     *  classMappingByClass, its first). */
-    static @com.legend.base.Nullable ClassMapping firstOfClass(ResolvedMapping pp,
-            String classFqn) {
-        for (ClassMapping cm : pp.classMappings()) {
-            if (cm.className().equals(classFqn)) {
-                return cm;
-            }
-        }
-        for (ClassMapping cm : pp.includedSets().values()) {
-            if (cm.className().equals(classFqn)) {
-                return cm;
             }
         }
         return null;

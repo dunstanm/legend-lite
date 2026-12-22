@@ -399,9 +399,9 @@ own_corpus.matched:src/test/java/com/legend/normalizer/IncludeRulesTest.java	47
 
 own_corpus.matched:src/test/java/com/legend/normalizer/LegacyCleanSheetConvergenceTest.java	14
 
-own_corpus.matched:src/test/java/com/legend/normalizer/LegacyTdsByEditionTest.java	86
+own_corpus.matched:src/test/java/com/legend/normalizer/LegacyTdsByEditionTest.java	88
 
-own_corpus.matched:src/test/java/com/legend/normalizer/M2mValueRuleByEditionTest.java	11
+own_corpus.matched:src/test/java/com/legend/normalizer/M2mValueRuleByEditionTest.java	21
 
 own_corpus.matched:src/test/java/com/legend/normalizer/MainTableInferenceTest.java	7
 
