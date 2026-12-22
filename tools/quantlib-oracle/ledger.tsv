@@ -1,0 +1,30 @@
+# THE QUANTLIB ORACLE'S LEDGER (tools/quantlib-oracle/README.md): one row per case and scenario with the
+# verdict the parity test must reach against QuantLib's committed answers (answers.jsonl.gz). Written by
+# snap.sh --write; never edited by hand.
+# snapped under pins.env: PYTHON_MINOR=3.12;QUANTLIB_VERSION=1.44.1
+case	scenario	kind	quantlib	verdict	tol	eq_residual	digest
+multicurve_tenor_basis	QUANTLIB_TEST	multicurve	1.44.1	PASS	1e-12	1.2e-14	55f6cfce46e7d4d1ad38ea3a5f4138fe9d81ee773a167c1d11aa452ead75ef61
+multicurve_tenor_basis	STEEP_WIDE_BASIS	multicurve	1.44.1	PASS	1e-12	1.4e-14	7e6a039defe69780df81cfac7a3fa7fac39722524e567415ec5fc14ee49a15c3
+multicurve_tenor_basis	INVERTED_TIGHT_BASIS	multicurve	1.44.1	PASS	1e-12	1.4e-14	69bb091821a1f8bb959c1651c638fcdda6bcf3b8c2bf087b9484f47deded3ed2
+multicurve_xccy_usd_csa	BASE	multicurve	1.44.1	PASS	1e-12	1.4e-15	5eedc79df312f3cac5adc50786bb3f539b5fbb03e87cc67fdb2b277024db2d0c
+multicurve_xccy_usd_csa	WIDE_BASIS_STEEP	multicurve	1.44.1	PASS	1e-12	1.1e-15	358d65e83fa51433a6f19d7687cc73232530d2ec6240771c9d53ed315927e70f
+multicurve_xccy_usd_csa	POSITIVE_BASIS_INVERTED	multicurve	1.44.1	PASS	1e-12	5.6e-16	1923471c712564b963e92d36ee57ddd457a5afda221c2757475b278bf391c919
+schedule_backward_short_front	BASE	schedule	1.44.1	PASS	0e+00	0.0e+00	4762d9129583bc1492e3efde5ede24bd3eb2c2ef986714c6918494819cd30a1f
+schedule_backward_long_front	BASE	schedule	1.44.1	PASS	0e+00	0.0e+00	708280ae0abace6bddf275c51b824f66bd43f59cb1f43c424c0d900bb46e90b1
+schedule_forward_short_back	BASE	schedule	1.44.1	PASS	0e+00	0.0e+00	3d22c90ee9ea83dafe3899daf23a842162e40a248eb5cb9d6557db8e142b5691
+schedule_forward_long_back	BASE	schedule	1.44.1	PASS	0e+00	0.0e+00	014951422ef5fb063badd1a9d801ec02c60a88dad4a56e2644b4c0160580d716
+schedule_eom_leap_feb	EOM_TRUE	schedule	1.44.1	PASS	0e+00	0.0e+00	4fdbe9a35627f70c2726c1155e82427117b69ba3620e397f1413dac109355749
+schedule_eom_leap_feb	EOM_FALSE	schedule	1.44.1	PASS	0e+00	0.0e+00	9cbdd3ffcf0c6e5853cc06b2151a8453850d894a7646739081208bbd52ff97f2
+schedule_eom_leap_feb	TERM_FEB_28	schedule	1.44.1	PASS	0e+00	0.0e+00	08237dfec2ac6725b8a94c6cc8165787eaf59d44d0d6c3b7c5e6f6a7fcee2e4b
+schedule_joint_cal_conventions	UNADJUSTED	schedule	1.44.1	PASS	0e+00	0.0e+00	4aa34b68916bf060f1df0cf884b7e408b8d4f1c94df1c0355c4a8a4febf8877b
+schedule_joint_cal_conventions	FOLLOWING	schedule	1.44.1	PASS	0e+00	0.0e+00	ba402a512cb99d1f707936268fde995d0d4c61851a497503640b9b34c1f137b9
+schedule_joint_cal_conventions	MODIFIED_FOLLOWING	schedule	1.44.1	PASS	0e+00	0.0e+00	93d0c3e0ba1bd7e58335e1dfdf7078ef220b8e142434c7db0f8770f32a90984c
+schedule_joint_cal_conventions	PRECEDING	schedule	1.44.1	PASS	0e+00	0.0e+00	ef28393d63e1678809ebb1a4712b05f2f9e35dc0e7120b5d3c3ea5bdbf292156
+schedule_joint_cal_conventions	MODIFIED_PRECEDING	schedule	1.44.1	PASS	0e+00	0.0e+00	ff6a6f332840629f461e32b95bf4458f7c0e56645e44f3c541e9d8d2554a630f
+overnight_compounded_coupons	PLAIN	overnight	1.44.1	PASS	1e-12	2.6e-15	04563fb92720bf47df189a1ca3c72d52aa40baa0edf3c80df796ee8145fa1a73
+overnight_compounded_coupons	LOOKBACK_5B_NO_SHIFT	overnight	1.44.1	PASS	1e-12	8.7e-16	9e4592d0bf9cdd60cfab38d7a9c14b75f2da39a48b7616126885a81d4a084b13
+overnight_compounded_coupons	LOOKBACK_5B_OBS_SHIFT_DIFF_DAYS	overnight	1.44.1	PASS	1e-12	1.7e-15	2047d7817d58d0bf3d929aaba90f2774dba5235d8cea530a17c0e5edd7a3ab87
+overnight_compounded_coupons	COUPON_DC_30_360	overnight	1.44.1	PASS	1e-12	2.6e-15	81c3533c4b604f06815a613f17ce22b0fd5b6c769f71cf791ded553a0d839180
+overnight_compounded_coupons	LOCKOUT_3B	overnight	1.44.1	PASS	1e-12	2.6e-15	445b629e621fec6658d2a1f99a6db88df78bdd22e12a22ab6d16eecd0a057a2e
+overnight_compounded_coupons	PAYMENT_LAG_2B	overnight	1.44.1	PASS	1e-12	2.6e-15	d00bce6c6d5829eeaa630e48d6aeed8a5b633efcaf52df220fad824d62f2a5af
+overnight_compounded_coupons	SEASONED_PARTIAL_FIXINGS	overnight	1.44.1	PASS	1e-12	1.7e-15	545f62bd8dad05c63c28734cf79cb0eb39e60bb05dceb16c595c1a286b06e4b9

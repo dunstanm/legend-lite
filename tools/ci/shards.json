@@ -806,13 +806,13 @@
   },
   {
    "key": "shard-21",
-   "title": "shard-21: checks 41, datacube 41, corpora 5, ui 4",
+   "title": "shard-21: checks 42, datacube 41, corpora 5, ui 4",
    "stage": "early",
    "noc": false,
    "est_s": 190,
    "waits_for": [],
    "lanes": {
-    "checks": 41,
+    "checks": 42,
     "datacube": 41,
     "corpora": 5,
     "ui": 4
@@ -907,7 +907,8 @@
     "//tools/gs-quant-oracle:update_generated_0_test",
     "//tools/guards:ci_scripts_test",
     "//tools/java_run:pins_test",
-    "//tools/neo4j-oracle:tools_build_test"
+    "//tools/neo4j-oracle:tools_build_test",
+    "//tools/quantlib-oracle:tools_build_test"
    ]
   },
   {
@@ -1804,6 +1805,7 @@
    "//tools/neo4j-oracle:tools_build_test",
    "//tools/python:lock_matches_pyproject",
    "//tools/python:uv_lock_check",
+   "//tools/quantlib-oracle:tools_build_test",
    "//tools/teavm:data_offsets_test",
    "//warehouse:update_reachability_metadata_test"
   ],

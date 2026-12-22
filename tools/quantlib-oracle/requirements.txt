@@ -1,0 +1,3 @@
+# The QuantLib oracle's requirements, each at its pin (pins.env; pip expands the variables, which snap.sh exports and,
+# for uv, substitutes).
+QuantLib==${QUANTLIB_VERSION}
