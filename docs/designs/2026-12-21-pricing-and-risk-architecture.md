@@ -11,8 +11,10 @@ times are instants; curves that read each other are solved together. Signed off 
 all", to "Shall I add points 1 to 5 to the design on #404, review it, merge it into main, and post this reply to
 dunstanm there?"
 
-**Amended 2026-12-22, not yet signed off,** by `2026-12-22-pricing-data-model.md` (the data-model page below), which now
-holds the tables: contracts' terms apart from trades, valuations apart from scenarios, and the history of both.
+**Amended 2026-12-22** by `2026-12-22-pricing-data-model.md` (the data-model page below), which now holds the tables:
+contracts' terms apart from trades, valuations apart from scenarios, and the history of both. Signed off by the user,
+2026-12-22: "Yes sign off with swaps first and ask Dunstan", to "Do you sign off #442 with swaps priced first, and
+shall I post its five questions to dunstanm there?"
 
 This page is the shape of pricing and risk in lite for every product a bank trades, and the order to build it in.
 Version 1, linear rates, is its first phase: `2026-12-20-pricing-v1-linear-rates.md`, revised to match. The work starts

@@ -1,6 +1,7 @@
 # The pricing data model, rethought: each fact in one place, and its history kept (2026-12-22)
 
-**Signed off:** Not yet signed off.
+**Signed off:** the user, 2026-12-22: "Yes sign off with swaps first and ask Dunstan", to "Do you sign off #442 with
+swaps priced first, and shall I post its five questions to dunstanm there?"
 
 This page changes the tables of the two signed pricing pages, `2026-12-21-pricing-and-risk-architecture.md` and
 `2026-12-20-pricing-v1-linear-rates.md`. Their products, phases, risk and speed rules stay. #436 put the signed tables
@@ -247,7 +248,7 @@ What is written, and where:
 
 - **Tier 2:** a design. It lands on the user's word, with the two signed pages amended to match.
 - **Then one PR changes the tables,** with no valuation. dunstanm stays the author of what they wrote.
-- **Then version 1's three PRs,** as designed.
+- **Then version 1's three PRs,** swaps from their own terms first, so that lite prices from these tables at once.
 
 ## Questions for dunstanm
 

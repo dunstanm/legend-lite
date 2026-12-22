@@ -10,8 +10,10 @@ period, and a trade's CSA comes from its two legal entities unless the trade has
 2026-12-22: "Yes to all", to "Shall I add points 1 to 5 to the design on #404, review it, merge it into main, and
 post this reply to dunstanm there?"
 
-**Amended 2026-12-22, not yet signed off,** by `2026-12-22-pricing-data-model.md` (the data-model page below), which now
-holds the tables, and which found places where a formula here was not exact.
+**Amended 2026-12-22** by `2026-12-22-pricing-data-model.md` (the data-model page below), which now holds the tables,
+and which found places where a formula here was not exact. Swaps from their own terms now come before booked
+cashflows. Signed off by the user, 2026-12-22: "Yes sign off with swaps first and ask Dunstan", to "Do you sign
+off #442 with swaps priced first, and shall I post its five questions to dunstanm there?"
 
 This page is version 1 of pricing in lite, and phase 1 of the architecture page,
 `2026-12-21-pricing-and-risk-architecture.md`. It was first written on 2026-12-20 and revised on 2026-12-21 to fit that
@@ -327,11 +329,15 @@ The data-model page adds five, and `DUPLICATE_KEY` covers two rows in force at o
 Tier 2: the library is under `projects/`, and its test under `core/src/test`. This page lands with the architecture
 page, in #404, on the user's word. The architecture page's spikes come first, then the data model's two PRs (#436 and
 the data-model page's). Version 1 then lands in three PRs, each naming this design and with its own independent audit:
-1. **The valuation over booked cashflows and given knots,** on the new tables, with the speed rules. dunstanm's #108
-   work is kept with its authorship.
-2. **Payouts to primitive rows:** schedules, calendars, day counts, stubs, fixings, overnight compounding, FRAs and
-   deposits.
+1. **Swaps from their own terms to a value,** on the new tables and given curves, with the speed rules: fixed, term-rate
+   and overnight legs, their schedules, calendars, day counts and fixings, each trade's own payments, and the refusals.
+   It starts from the swap program lite already plans, in
+   `docs/records/pricing-2026-12-20/spikes/scripts/duckdb_speed/pure/swaps.pure`.
+2. **The rest of version 1's products and terms:** the overnight variants (lookback, shift, lockout), FRAs, deposits,
+   and booked cashflows.
 3. **Risk and scenario sets:** adjoint deltas by book and by trade, risk-core's shocks, and the book by date tuples.
+
+What any of them takes from dunstanm's #108 keeps their authorship.
 
 ## The six questions
 
