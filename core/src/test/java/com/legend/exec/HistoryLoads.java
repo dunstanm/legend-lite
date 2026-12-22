@@ -618,7 +618,7 @@ abstract class HistoryLoads {
     }
 
     /** What {@code loads}, begun at once, each say they did, in order: nothing of one that is refused. */
-    private static List<String> together(List<Planned> loads) throws Exception {
+    static List<String> together(List<Planned> loads) throws Exception {
         List<Callable<List<String>>> runs = new ArrayList<>();
         for (Planned load : loads) {
             runs.add(() -> {

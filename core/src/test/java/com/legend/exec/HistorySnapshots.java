@@ -163,6 +163,27 @@ abstract class HistorySnapshots {
                 + " || '\"' ELSE name END, CAST(\"at\" AS VARCHAR), px FROM " + dataset + " WHERE " + where;
     }
 
+    /** Several snapshots at once, the first ever among them: each replaces the one that landed before it, whichever that
+     *  was, so a batch's rows are one file's and end where the next batch's begin. */
+    @Test
+    void snapshotsAtOnceFollowOneAnother() throws Exception {
+        String columns = "( ID: BigInt[1], N: BigInt ) pk=[ ID ]";
+        HistoryLoads.Project p = project("[ COMPARED" + columns + "; OVERWRITTEN" + columns + OVERWRITE + "; ]");
+        List<HistoryLoads.Planned> loads = new ArrayList<>();
+        for (int i = 1; i <= 6; i++) {
+            String file = "ID,N\n0," + i + "\n" + i + "," + i + "\n";
+            loads.add(p.planned(null, "COMPARED", file, "OVERWRITTEN", file));
+        }
+        int landed = HistoryLoads.together(loads).size() / 2;
+        on.landed(landed);
+        List<String> batches = IntStream.rangeClosed(1, landed).mapToObj(b -> b + "," + (b < landed ? b : 999999999) + ",2,1,0,0")
+                .toList();
+        for (String d : List.of("compared", "overwritten")) {
+            assertEquals(batches, p.rows("SELECT lake_in_id, lake_out_id, count(*), count(DISTINCT n), min(id), max(id) - max(n)"
+                    + " FROM " + d + " GROUP BY lake_in_id, lake_out_id ORDER BY lake_in_id"), d);
+        }
+    }
+
     private static List<String> sorted(List<String> rows) {
         return rows.stream().sorted().toList();
     }
