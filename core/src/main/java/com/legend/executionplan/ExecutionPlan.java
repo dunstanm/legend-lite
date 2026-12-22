@@ -1460,6 +1460,9 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
          *  spelling is; no delivery edits a statement at run (the copy's path is bound). */
         sealed interface Delivery permits Delivery.Reads, Delivery.Copies {
 
+            /** What its statements raise. */
+            List<Site> sites();
+
             /**
              * THE DATABASE READS THE FILE ITSELF (the user's ruling, 2026-11-09: "reject options we cannot support
              * instead of building our own streamer"): the runner writes the verified bytes to a copy of its own and sends
@@ -1494,16 +1497,17 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
 
             /** THE FILE'S BYTES SENT TO THE DATABASE'S OWN READER, which is on another machine and reads no path of the
              *  runner's (Postgres's {@code COPY ... FROM STDIN}): {@code statement}, the bytes as they are, and
-             *  {@code then}, what the database makes of what it read. */
-            record Copies(String statement, List<String> then) implements Delivery {
+             *  {@code then}, what the database makes of what it read, whose raises {@code sites} are. */
+            record Copies(String statement, List<String> then, List<Site> sites) implements Delivery {
                 public Copies {
                     Objects.requireNonNull(statement, "statement");
                     then = List.copyOf(then);
+                    sites = Site.numbered(sites);
                 }
 
                 /** The statements after the bytes, as the plan holds them. */
                 public List<PlannedSql> plannedThen() {
-                    return PlannedSql.allFromPlan(then);
+                    return then.stream().map(text -> PlannedSql.fromPlan(text, sites)).toList();
                 }
 
                 /** The statement, as the plan holds it: what a session sends ({@link PlannedSql}). */

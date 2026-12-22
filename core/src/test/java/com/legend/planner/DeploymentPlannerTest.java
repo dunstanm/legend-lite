@@ -482,6 +482,10 @@ class DeploymentPlannerTest {
                 .deephaven(Compiler.compileModel(STORES + drops.replace("Snapshot<CSV>", "Snapshot<Parquet>")
                         + deployment), "t::OnDeephaven"));
         assertTrue(parquet.getMessage().contains("only a CSV file is landed on Deephaven yet"), parquet.getMessage());
+        List<String> written = DeploymentPlanner.validate(Compiler.compileModel(STORES + drops.replace("Snapshot<CSV>",
+                "Snapshot<CSV(timeZone='Asia/Tokyo')>") + deployment), "t::OnDeephaven");
+        assertTrue(written.stream().anyMatch(p -> p.contains("says how its files write their dates and times")),
+                written.toString());
     }
 
     /** A server's own checks (its sources a topic's brokers or a drop location, never the world in a tab), each

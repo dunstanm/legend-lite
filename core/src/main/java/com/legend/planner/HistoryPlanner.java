@@ -92,10 +92,13 @@ public final class HistoryPlanner {
             throw new IllegalArgumentException("a load's request id is 1 to " + REQUEST_ID + " characters: '" + request
                     + "'");
         }
-        String group = ctx.findIngest(ingest).orElseThrow().ingest().datasetGroup();
-        List<Landing> landings = datasets.stream().map(d -> new Landing(Ddl.createTable(ctx.findOwnTableDefinition(
-                ingest, d).orElseThrow(), group), tableOf(group, d, connection.databaseType()),
-                Objects.requireNonNull(files.get(d)))).toList();
+        IngestDefinition declared = ctx.findIngest(ingest).orElseThrow();
+        String group = declared.ingest().datasetGroup();
+        List<Landing> landings = datasets.stream().map(d -> {
+            SqlDdl.CreateTable table = Ddl.createTable(ctx.findOwnTableDefinition(ingest, d).orElseThrow(), group);
+            return new Landing(table, tableOf(group, d, connection.databaseType()), WrittenTimes.of(declared, table),
+                    Objects.requireNonNull(files.get(d)));
+        }).toList();
         String id = request != null ? request
                 : Hash.ofUtf8(String.join("\n", landings.stream().map(l -> l.file().digest()).toList())).hex();
         SqlDialect dialect = Databases.dialect(connection.databaseType());
@@ -103,9 +106,10 @@ public final class HistoryPlanner {
                 ConnectionPlans.of(connection), null), dialect)).plan();
     }
 
-    /** A dataset's table, its own columns alone, the name {@link #METADATA} records it by ({@link #tableOf}), and the file
-     *  its rows of this batch are in. */
-    private record Landing(SqlDdl.CreateTable table, String name, DataRef file) {
+    /** A dataset's table, its own columns alone, the name {@link #METADATA} records it by ({@link #tableOf}), how its
+     *  files write each date and time, and the file its rows of this batch are in. */
+    private record Landing(SqlDdl.CreateTable table, String name, Map<String, BatchLanding.Written> dates,
+            DataRef file) {
     }
 
     /** Whether lite lands batches on a database of {@code type}. */
@@ -138,7 +142,7 @@ public final class HistoryPlanner {
             return "is appended from snapshots, each the whole set: a snapshot keeps its history in a dataset declared"
                     + " BatchMilestoned (writeMode=BatchMilestoned)";
         }
-        if (!appended || read == null || !"CSV".equals(read.format()) || ingest.ingest().schedule() != null
+        if (!appended || read == null || !"CSV".equals(read.formatType()) || ingest.ingest().schedule() != null
                 || !(d.source() instanceof Protocol.PIngestColumns columns)) {
             return "is no appended delta of CSV files with its columns written out (Delta<CSV>, writeMode=AppendOnly),"
                     + " which is all a history target lands so far";
@@ -273,7 +277,8 @@ public final class HistoryPlanner {
             SqlDdl.CreateTable staged = temporary("__landed", own);
             DataRef.Csv csv = csv(l.file());
             steps.add(LoadPlanner.load(ExecutionPlan.Load.Cadence.AT_STEP,
-                    LoadSteps.delivered(l.file(), landing.staging(staged, csv.delimiter(), csv.quote())), target));
+                    LoadSteps.delivered(l.file(), landing.staging(staged, csv.delimiter(), csv.quote(), l.dates())),
+                    target));
             List<String> columns = new ArrayList<>(own.stream().map(SqlDdl.Column::name).toList());
             Set<String> quoted = new LinkedHashSet<>(own.stream().filter(SqlDdl.Column::declaredQuoted)
                     .map(SqlDdl.Column::name).toList());

@@ -188,7 +188,7 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
         SectionParse.Head h = SectionParse.head(c, "Ingest");
         // a read mode is a word not followed by '=' (a header field is); none for an ingest of views alone
         String kind = null;
-        String format = null;
+        Protocol.PIngestFormat format = null;
         if (c.peek() != TokenType.BRACKET_OPEN && c.peek(1) != TokenType.EQUAL) {
             kind = c.parseIdentifier();
             String retired = com.legend.protocol.IngestWords.RETIRED_READ_MODES.get(kind);
@@ -199,10 +199,7 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
                 throw c.error("unknown read mode '" + kind + "' (Snapshot, Delta)");
             }
             if (c.match(TokenType.LESS_THAN)) {
-                format = c.parseIdentifier();
-                if (!com.legend.protocol.IngestWords.FORMATS.contains(format)) {
-                    throw c.error("unknown format '" + format + "' (CSV, Parquet, JSON, Avro)");
-                }
+                format = parseFormat(c);
                 c.expect(TokenType.GREATER_THAN);
             }
         }
@@ -252,6 +249,71 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
         }
         return new Protocol.PIngest(h.pkg(), h.name(), h.dec().stereotypes(), h.dec().taggedValues(), readMode,
                 schedule, owner, datasetGroup, writeMode, datasets, c.spanOf(h.declStart(), c.pos() - 1));
+    }
+
+    /** {@code CSV}, or {@code CSV(dateFormat='dd/MM/yyyy', columnOverrides=[ColumnOverride(column='AT',
+     *  timeZone='Asia/Tokyo')])}. */
+    private static Protocol.PIngestFormat parseFormat(TokenStreamCursor c) {
+        String type = c.parseIdentifier();
+        if (!com.legend.protocol.IngestWords.FORMATS.contains(type)) {
+            throw c.error("unknown format '" + type + "' (CSV, Parquet, JSON, Avro)");
+        }
+        if (!type.equals("CSV") || c.peek() != TokenType.PAREN_OPEN) {
+            return new Protocol.PIngestFormat(type);
+        }
+        List<Protocol.PIngestColumnOverride> overrides = new ArrayList<>();
+        Protocol.PIngestTimes times = parseTimes(c, type, "columnOverrides", () -> {
+            c.expect(TokenType.BRACKET_OPEN);
+            while (c.peek() != TokenType.BRACKET_CLOSE) {
+                String kind = c.parseIdentifier();
+                if (!kind.equals("ColumnOverride")) {
+                    throw c.error("unknown column override '" + kind + "' (ColumnOverride)");
+                }
+                List<String> column = new ArrayList<>();
+                Protocol.PIngestTimes its = parseTimes(c, kind, "column", () -> column.add(SectionParse.stringValue(c)));
+                if (column.isEmpty()) {
+                    throw c.error("a column override names its column (column='...')");
+                }
+                overrides.add(new Protocol.PIngestColumnOverride(column.getFirst(), its));
+                if (c.peek() != TokenType.BRACKET_CLOSE) {
+                    c.expect(TokenType.COMMA);
+                }
+            }
+            c.expect(TokenType.BRACKET_CLOSE);
+        });
+        return new Protocol.PIngestFormat(type, times, overrides);
+    }
+
+    /** {@code (dateFormat='...', timestampFormat='...', timeZone='...')}, and the one field {@code of} has besides, whose
+     *  value {@code read} reads. */
+    private static Protocol.PIngestTimes parseTimes(TokenStreamCursor c, String of, String besides, Runnable read) {
+        String dateFormat = null;
+        String timestampFormat = null;
+        String timeZone = null;
+        Set<String> seen = new HashSet<>();
+        c.expect(TokenType.PAREN_OPEN);
+        while (c.peek() != TokenType.PAREN_CLOSE) {
+            String key = c.parseIdentifier();
+            TokenStreamCursor.once(seen, key, c);
+            c.expect(TokenType.EQUAL);
+            switch (key) {
+                case "dateFormat" -> dateFormat = SectionParse.stringValue(c);
+                case "timestampFormat" -> timestampFormat = SectionParse.stringValue(c);
+                case "timeZone" -> timeZone = SectionParse.stringValue(c);
+                default -> {
+                    if (!key.equals(besides)) {
+                        throw c.error("unknown " + of + " field '" + key + "' (dateFormat, timestampFormat, timeZone, "
+                                + besides + ")");
+                    }
+                    read.run();
+                }
+            }
+            if (c.peek() != TokenType.PAREN_CLOSE) {
+                c.expect(TokenType.COMMA);
+            }
+        }
+        c.expect(TokenType.PAREN_CLOSE);
+        return new Protocol.PIngestTimes(dateFormat, timestampFormat, timeZone);
     }
 
     /** {@code DeleteIndicator(deleteField='DELETED', deleteValues=['true', 'Y'])}. */

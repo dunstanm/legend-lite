@@ -114,8 +114,6 @@ class LoadCommandTest {
 
     @Test
     void whyADeliveryLandsNothing() throws Exception {
-        refused(LoadCommand.REFUSED, "its header is not the columns the model declares, in order: ID, QTY", Map.of(),
-                args("desk::OnFile", "ID,PX\na,1\n", "ID\n"));
         refused(LoadCommand.REFUSED, "desk::Nowhere", Map.of(), args("desk::Nowhere", "ID,QTY\n", "ID\n"));
         List<String> two = List.of("--model", model.toString(), "--deployment", "desk::OnFile", "--ingest",
                 "desk::Trades", "--file", "TRADES=" + dir.resolve("gone.csv"));
@@ -123,6 +121,8 @@ class LoadCommandTest {
         file("gone.csv", "ID,QTY\n");
         refused(LoadCommand.REFUSED, "one file for each dataset the deployment desk::OnFile lands of it", Map.of(), two);
         assertFalse(Files.exists(dir.resolve("history.duckdb")), "no session was opened");
+        refused(LoadCommand.REFUSED, "its header is not the columns the model declares, in order: ID, QTY", Map.of(),
+                args("desk::OnFile", "ID,PX\na,1\n", "ID\n"));
 
         List<String> good = args("desk::OnFile", "ID,QTY\n", "ID\n");
         file("model/again.pure", "###Lakehouse\nIngest desk::Trades Delta<CSV> [ T( ID: BigInt ); ]\n");

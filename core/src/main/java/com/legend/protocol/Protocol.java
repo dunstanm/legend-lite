@@ -2232,10 +2232,38 @@ public final class Protocol {
 
     /** What each delivery of an ingest holds -- Legend's read modes (legend-studio {@code V1_IngestReadModeType}):
      *  {@code Snapshot} (the whole set each time: a key missing is gone) or {@code Delta} (the changes), in a format
-     *  ({@code CSV}, {@code Parquet}, {@code JSON}, {@code Avro}: {@code V1_IngestMessageFormatType}; null when the rows
-     *  are a query's, a pull's), a delta's deletes marked by a delete indicator. */
-    public record PIngestReadMode(String kind, @com.legend.base.Nullable String format,
+     *  (null when the rows are a query's, a pull's), a delta's deletes marked by a delete indicator. */
+    public record PIngestReadMode(String kind, @com.legend.base.Nullable PIngestFormat format,
                                   @com.legend.base.Nullable PIngestDeleteIndicator deleteIndicator) {
+        /** The format's word, null where there is no format. */
+        public @com.legend.base.Nullable String formatType() {
+            return format == null ? null : format.type();
+        }
+    }
+
+    /** {@code CSV}, {@code Parquet}, {@code JSON} or {@code Avro} ({@code V1_IngestMessageFormatType}); and how a CSV
+     *  file writes its dates and times ({@code V1_IngestCsvMessageFormat}): every column as {@code times} says, but what
+     *  {@code columnOverrides} says of one. */
+    public record PIngestFormat(String type, PIngestTimes times, List<PIngestColumnOverride> columnOverrides) {
+        public PIngestFormat {
+            columnOverrides = List.copyOf(columnOverrides);
+        }
+
+        /** A format that says nothing of its dates and times. */
+        public PIngestFormat(String type) {
+            this(type, new PIngestTimes(null, null, null), List.of());
+        }
+    }
+
+    /** {@code dateFormat='dd/MM/yyyy', timestampFormat='dd/MM/yyyy HH:mm', timeZone='America/New_York'}, in Java's
+     *  letters: each null where it is not said. */
+    public record PIngestTimes(@com.legend.base.Nullable String dateFormat,
+                               @com.legend.base.Nullable String timestampFormat,
+                               @com.legend.base.Nullable String timeZone) {
+    }
+
+    /** What a CSV file's {@code column} writes otherwise than its format says of every column. */
+    public record PIngestColumnOverride(String column, PIngestTimes times) {
     }
 
     /** {@code deleteIndicator=DeleteIndicator(deleteField='DELETED', deleteValues=['true'])}: a delta's row whose

@@ -649,13 +649,17 @@ public final class PlanRunner {
                                 StatementOrigin.sent(seeding.mark(), copies.statement());
                                 try {
                                     seeding.copies(copies.planned(), f.ref(), bytes);
-                                    for (PlannedSql statement : copies.plannedThen()) {
-                                        StatementOrigin.sent(seeding.mark(), statement.text());
-                                        seeding.execute(statement);
-                                    }
                                 } catch (com.legend.error.DataError e) {
                                     // a refusal of the bytes themselves names their file already
                                     throw e.databaseMessage() == null ? e : inFile(f.ref(), e);
+                                }
+                                for (PlannedSql statement : copies.plannedThen()) {
+                                    StatementOrigin.sent(seeding.mark(), statement.text());
+                                    try {
+                                        seeding.execute(statement);
+                                    } catch (com.legend.error.DataError e) {
+                                        throw inFile(f.ref(), e);
+                                    }
                                 }
                             }
                         }

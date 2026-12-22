@@ -67,9 +67,13 @@ abstract class HistoryLoads {
         private final ExecutionPlan.Target target;
 
         Project(String database, String ingest, String datasets) {
+            this(database, ingest, "CSV", datasets);
+        }
+
+        Project(String database, String ingest, String format, String datasets) {
             ctx = Compiler.compileModel("""
                     ###Lakehouse
-                    Ingest %s Delta<CSV> writeMode=AppendOnly %s
+                    Ingest %s Delta<%s> writeMode=AppendOnly %s
                     Deployment t::Deployed { deploys: [ %s ]; history: t::History keep [ appended: all ]; }
 
                     ###Relational
@@ -77,7 +81,7 @@ abstract class HistoryLoads {
 
                     ###Connection
                     RelationalDatabaseConnection t::History { store: t::DB; %s }
-                    """.formatted(ingest, datasets, ingest, database));
+                    """.formatted(ingest, format, datasets, ingest, database));
             this.ingest = ingest;
             target = ((ExecutionPlan.TdsResult) Compiler.query(ctx, "|1 + 1").executionPlan("t::Deployed").root()).sql()
                     .target();
@@ -325,34 +329,110 @@ abstract class HistoryLoads {
                 "the table trades holds another ingest's rows"));
     }
 
-    /** A date or a time says its year first, in four digits: written another way, one database reads it as a day another
-     *  does not, so it is refused. A time is cut to the microsecond, never rounded into the next day. */
+    /** Where its ingest says nothing of it, a date or a time is written as ISO 8601 has it: every other way is refused,
+     *  for one database reads it as a day another does not. A time finer than its column keeps is refused too, never cut
+     *  or rounded into the next day. */
     @Test
     void aDateSaysOneDayOnEveryDatabase() throws Exception {
-        Project p = new Project(database(), "t::One", "[ T( ID: BigInt, DAY: StrictDate, AT: Timestamp ) pk=[ DAY, AT ]; ]");
-        String header = "ID,DAY,AT\n";
-        for (String when : List.of("24/01/02", "24-01-02", "01/02/24", "20261222", "today", "now", "epoch", "infinity",
-                " 2026-12-22", "Dec 22 2026")) {
-            for (String row : List.of("2," + when + ",2026-12-22", "2,2026-12-22," + when)) {
-                String said = refused(when, () -> p.load(null, "T", header + "1,2026-12-22,2026-12-22 09:00:00\n" + row
-                        + "\n"));
-                assertTrue(said.contains("the file 'T-") && said.contains("its year in four digits, as 2026-12-22"), said);
-            }
+        Project p = new Project(database(), "t::One", "[ T( ID: BigInt, DAY: StrictDate, AT: Timestamp ); ]");
+        for (String when : List.of("24/01/02", "24-01-02", "01/02/24", "20261222", "2026/12/22", "2026-1-2", "today", "now",
+                "epoch", "infinity", " 2026-12-22", "2026-12-22 ", "2026-12-22 BC", "Dec 22 2026", "20018-01-01")) {
+            refused(p, "ID,DAY,AT", "1," + when + ",", "a value in its column DAY is not written as yyyy-MM-dd");
+            refused(p, "ID,DAY,AT", "1,," + when, "a value in its column AT is not written as yyyy-MM-dd HH:mm:ss");
+        }
+        for (String time : List.of("09:00:00 CST", "09:00:00 UTC", "09:00:00 +01:00", "09:00:00+15", "24:00:00", "23:59:60",
+                "9:00", "09", "09:00 AM", "09:00:00 BC", "09:00:00.", "09:00:00.1234567", "23:59:59.999999999")) {
+            refused(p, "ID,DAY,AT", "1,,2026-12-22 " + time, "a value in its column AT is not written as yyyy-MM-dd HH:mm:ss");
+        }
+        for (String never : List.of("2026-02-30", "0000-12-31")) {
+            refused(p, "ID,DAY,AT", "1," + never + ",", "");
+            refused(p, "ID,DAY,AT", "1,," + never, "");
         }
         assertEquals(List.of(), p.everything());
-        assertEquals(List.of("T,1,false,5,5"), p.load(null, "T", header
+        assertEquals(List.of("T,1,false,7,7"), p.load(null, "T", "ID,DAY,AT\n"
                 + "1,2026-12-22,2026-12-22\n"
-                + "2,2026/12/22,2026-12-22 09:00:00.1234567\n"
-                + "3,2026-1-2,2026-12-22T09:00:00.123456789-05:00\n"
-                + "4,9999-12-31,9999-12-31 23:59:59.9999999\n"
-                + "5,0001-01-01,2026-12-22 09:00:00Z\n"));
+                + "2,2026-12-22,2026-12-22 09:00:00.123456000\n"
+                + "3,2026-01-02,2026-12-22T09:00:00.5-05:00\n"
+                + "4,9999-12-31,9999-12-31 23:59:59.999999\n"
+                + "5,0001-01-01,2026-12-22 09:00:00Z\n"
+                + "6,2026-12-22,2026-12-22 09:00+0530\n"
+                + "7,2026-12-22,2026-12-22T09:00:01+01\n"));
         assertEquals(List.of("1,2026-12-22,2026-12-22 00:00:00", "2,2026-12-22,2026-12-22 09:00:00.123456",
-                "3,2026-01-02,2026-12-22 14:00:00.123456", "4,9999-12-31,9999-12-31 23:59:59.999999",
-                "5,0001-01-01,2026-12-22 09:00:00"), p.rows("SELECT id, CAST(\"day\" AS VARCHAR), CAST(\"at\" AS"
+                "3,2026-01-02,2026-12-22 14:00:00.5", "4,9999-12-31,9999-12-31 23:59:59.999999",
+                "5,0001-01-01,2026-12-22 09:00:00", "6,2026-12-22,2026-12-22 03:30:00", "7,2026-12-22,2026-12-22 08:00:01"),
+                p.rows(DATED));
+        // a key is the time it says, not the text that says it
+        refused(new Project(database(), "t::One", "[ T( AT: Timestamp ) pk=[ AT ]; ]"), "AT",
+                "2026-12-22\n2026-12-22T00:00Z", "");
+    }
+
+    private static final String DATED = "SELECT id, CAST(\"day\" AS VARCHAR), CAST(\"at\" AS VARCHAR) FROM t ORDER BY id";
+
+    /** Each column as its ingest says its files write it, for the file or for the column alone, a time by the clock of the
+     *  zone it names; a value written any other way is refused. */
+    @Test
+    void aFileIsReadAsItsIngestSaysItIsWritten() throws Exception {
+        Project p = new Project(database(), "t::One", """
+                CSV(dateFormat='M/d/yyyy', timestampFormat='dd-MMM-yyyy hh:mm:ss a', timeZone='America/New_York',
+                  columnOverrides=[ ColumnOverride(column='BOOKED', dateFormat='yyyyMMdd'), ColumnOverride(column='ID'),
+                    ColumnOverride(column='SEEN', timestampFormat='yyyy-MM-dd\\'T\\'H:mm:ss.SSS', timeZone='UTC') ])""",
+                "[ T( ID: BigInt, DAY: StrictDate, BOOKED: StrictDate, AT: Timestamp, SEEN: Timestamp ) pk=[ ID ]; ]");
+        String header = "ID,DAY,BOOKED,AT,SEEN";
+        Map<String, String> otherwise = Map.of("07/04/2026,,,", "DAY is not written as M/d/yyyy",
+                ",2026074,,", "BOOKED is not written as yyyyMMdd",
+                ",,04-Jul-2026 1:05:09 PM,", "AT is not written as dd-MMM-yyyy hh:mm:ss a",
+                ",,,2026-07-04 13:05:09.120", "SEEN is not written as yyyy-MM-dd'T'H:mm:ss.SSS");
+        otherwise.forEach((row, words) -> refused(p, header, "1," + row, "a value in its column " + words));
+        for (String row : List.of("7/4/26,,,", "2026-07-04,,,", " 7/4/2026,,,", "7/4/2026 ,,,", "7/4/20260,,,", "0/4/2026,,,",
+                "2/30/2026,,,", "13/1/2026,,,", ",2026-07-04,,", ",202607040,,", ",260704,,", ",20261301,,",
+                ",,4-Jul-2026 01:05:09 PM,", ",,04-July-2026 01:05:09 PM,", ",,04-Jul-2026 01:05:09,",
+                ",,04-Jul-2026 01:05:09 PM EST,", ",,04-Jul-2026 13:00:00 PM,", ",,31-Jun-2026 01:00:00 AM,",
+                ",,,2026-07-04T13:05:09", ",,,2026-07-04T13:05:09.1201", ",,,2026-07-04T13:05:09.120Z",
+                ",,,2026-07-04T24:00:00.000")) {
+            refused(p, header, "1," + row, "");
+        }
+        assertEquals(List.of(), p.everything());
+        p.load(null, "T", header + "\n"
+                + "1,7/4/2026,20260704,04-Jul-2026 01:05:09 PM,2026-07-04T3:05:09.120\n"
+                + "2,12/22/2026,00010101,22-DEC-2026 12:00:00 am,2026-12-22T0:00:00.001\n"
+                // an hour New York's clocks skip, and one they repeat
+                + "3,,,08-Mar-2026 02:30:00 AM,\n"
+                + "4,,,01-Nov-2026 01:30:00 AM,\n");
+        assertEquals(List.of("1,2026-07-04,2026-07-04,2026-07-04 17:05:09,2026-07-04 03:05:09.12",
+                "2,2026-12-22,0001-01-01,2026-12-22 05:00:00,2026-12-22 00:00:00.001",
+                "3,null,null,2026-03-08 07:30:00,null", "4,null,null,2026-11-01 06:30:00,null"),
+                p.rows("SELECT id, CAST(\"day\" AS VARCHAR), CAST(booked AS VARCHAR), CAST(\"at\" AS VARCHAR), CAST(seen AS"
                         + " VARCHAR) FROM t ORDER BY id"));
-        // a key is the day it says, not the text that says it
-        assertTrue(refused("a key twice", () -> p.load(null, "T", header + "1,2026-12-22,2026-12-22\n"
-                + "2,2026/12/22,2026-12-22 00:00\n")).contains("the file 'T-"));
+    }
+
+    /** A zone alone: the standard form is that zone's own clock, so a time that says another is refused. */
+    @Test
+    void aTimeIsItsZones() throws Exception {
+        Project p = new Project(database(), "t::One", "CSV(timeZone='Asia/Tokyo')",
+                "[ T( ID: BigInt, DAY: StrictDate, AT: Timestamp ); ]");
+        for (String at : List.of("2026-12-22 09:00:00Z", "2026-12-22T09:00:00+09:00")) {
+            refused(p, "ID,DAY,AT", "1,," + at, "a value in its column AT is not written as yyyy-MM-dd HH:mm:ss");
+        }
+        // the year before the first, once it is told in UTC
+        refused(p, "ID,DAY,AT", "1,,0001-01-01 00:00:00", "a value in its column AT is not written as yyyy-MM-dd HH:mm:ss");
+        p.load(null, "T", "ID,DAY,AT\n1,2026-12-22,2026-12-22\n2,,2026-12-22T09:00:00.123456\n");
+        assertEquals(List.of("1,2026-12-22,2026-12-21 15:00:00", "2,null,2026-12-22 00:00:00.123456"), p.rows(DATED));
+    }
+
+    /** One database keeps a text whole that is longer than its column, another cuts the spaces past its end. */
+    @Test
+    void aTextLongerThanItsColumnIsRefused() throws Exception {
+        Project p = new Project(database(), "t::One", "[ T( ID: Varchar(3) ) pk=[ ID ]; ]");
+        for (String text : List.of("abcd", "abc ", "abc   ", "éèêë")) {
+            refused(p, "ID", text, "a text in its column ID has more than 3 characters");
+        }
+        p.load(null, "T", "ID\nabc\néèê\nab \n");
+        assertEquals(List.of("ab ,3", "abc,3", "éèê,3"), p.rows("SELECT id, length(id) FROM t").stream().sorted().toList());
+    }
+
+    private static void refused(Project p, String header, String row, String words) {
+        String said = refused(row, () -> p.load(null, "T", header + "\n" + row + "\n"));
+        assertTrue(said.contains("the file 'T-") && said.contains(words), words + " of " + row + " in: " + said);
     }
 
     private static String refused(String what, Callable<?> load) {
@@ -406,12 +486,12 @@ abstract class HistoryLoads {
     }
 
     /** A file one database's own reader takes and the other's refuses, and the rows where it is taken: a mark before the
-     *  header, an empty line, an empty value past the last column, a whole number written another way, a text longer than
-     *  its column, a line that is only {@code \.}, a quote inside a value that is not in quotes, a space past one's
-     *  closing quote. No file lands otherwise than it is written (the register's history-target). */
+     *  header, an empty line, an empty value past the last column, a whole number written another way, a line that is only
+     *  {@code \.}, a quote inside a value that is not in quotes, a space past one's closing quote. No file lands otherwise
+     *  than it is written (the register's history-target). */
     static final Map<String, List<String>> READERS_OWN = Map.of("\uFEFFID,N\na,1\n", List.of("a,1"),
             "ID,N\n\na,1\n", List.of("a,1"), "ID,N\na,1,\n", List.of("a,1"), "ID,N\na,1.0\n", List.of("a,1"),
-            "ID,N\na long name,1\n", List.of("a long name,1"), "ID\na\n\\.\nb\n", List.of("a", "\\.", "b"),
+            "ID\na\n\\.\nb\n", List.of("a", "\\.", "b"),
             "ID\r\n\\.\r\nb\r\n", List.of("\\.", "b"), "ID,N\n5\",1\n6\",2\n", List.of("5\",1", "6\",2"),
             "ID,N\n\"a\" ,1\n", List.of("a,1"));
 

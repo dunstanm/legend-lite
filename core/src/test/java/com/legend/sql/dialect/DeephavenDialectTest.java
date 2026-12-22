@@ -1272,7 +1272,7 @@ class DeephavenDialectTest {
                 + " + 1) * 5) / 100), |" + k + " + 1, |" + k + "))])"
                 + "->groupBy(~[m__bin, desk], ~[avg:x|$x.pnl:y|$y->average()])";
         String b = batch(q);
-        assertTrue(b.contains("\"columnSpecs\": [\"m__bin = __g0\", \"desk = t0__desk\", \"avg = __r0\"]"), b);
+        assertTrue(b.contains("\"columnSpecs\": [\"m__bin = __g0\", \"desk = t2__desk\", \"avg = __r0\"]"), b);
         assertFalse(b.contains("__e0"), b);
     }
 }

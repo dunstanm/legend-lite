@@ -373,6 +373,8 @@ own_corpus.matched:src/test/java/com/legend/lowering/LowerRelationDuckDbTest.jav
 
 own_corpus.matched:src/test/java/com/legend/lowering/NullSemanticsTest.java	5
 
+own_corpus.matched:src/test/java/com/legend/lowering/OncePerRowTest.java	4
+
 own_corpus.matched:src/test/java/com/legend/lowering/OptionalCollectionNullDropTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/lowering/Part1SemanticsTest.java	1

@@ -149,8 +149,11 @@ export const RAISE_FORMS: Readonly<Record<string, readonly RaiseForm[]>> = {
   FILE_NUMBER_NOT_WHOLE: [
     { arity: 1, emptySlot: -1, template: 'a number in its column %1$s is not a whole one', slots: [], shape: 'TEMPLATE' },
   ],
-  FILE_DATE_WITHOUT_YEAR: [
-    { arity: 1, emptySlot: -1, template: 'a date in its column %1$s does not start with its year in four digits, as 2026-12-22 does', slots: [], shape: 'TEMPLATE' },
+  FILE_DATE_WRITTEN_OTHERWISE: [
+    { arity: 2, emptySlot: -1, template: 'a value in its column %1$s is not written as %2$s', slots: [], shape: 'TEMPLATE' },
+  ],
+  FILE_TEXT_TOO_LONG: [
+    { arity: 2, emptySlot: -1, template: 'a text in its column %1$s has more than %2$s characters', slots: [], shape: 'TEMPLATE' },
   ],
   TABLE_OF_ANOTHER_INGEST: [
     { arity: 1, emptySlot: -1, template: 'the table %1$s holds another ingest\'s rows: give this one a dataset group of its own (datasetGroup=...)', slots: [], shape: 'TEMPLATE' },
