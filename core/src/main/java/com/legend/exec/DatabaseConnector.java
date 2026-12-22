@@ -152,29 +152,19 @@ public interface DatabaseConnector {
     }
 
     /** Whether a database FILE this connector's opening names ({@link Sessions.Opening.Url}) is kept open across
-     *  requests ({@link #keepFile}) in the process's {@link ConnectionPool}, each request's session a connection of its
-     *  own on it, and closed when idle. No, by default: such a URL is opened anew for each session and closed with
-     *  it. */
+     *  sessions (the serving path's D27, ruled 2026-12-13): one session on the file ({@link #keepFile}), kept in the
+     *  process's {@link ConnectionPool} as a kept database is, lent to one request at a time and closed when idle
+     *  (SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling). No, by default: such
+     *  a URL is opened anew for each session and closed with it. */
     default boolean keepsFiles() {
         return false;
     }
 
-    /** A database file this process keeps open for its sessions. */
-    interface OpenFile {
-        /** A session of its own on the file, which {@code writes} it or reads it. One that writes makes a file that is
-         *  not there, and one that reads is refused it. A wait for other sessions to leave the file ends with
-         *  {@code control}'s stop. A failure is a {@link com.legend.error.DataError}. */
-        Sessions.Session connect(boolean writes, com.legend.base.@com.legend.base.Nullable RunControl control);
-
-        /** Whether a session is on the file. */
-        boolean inUse();
-
-        /** The file let go, no session on it. */
-        void close();
-    }
-
-    /** The database file {@code path}, kept across requests ({@link #keepsFiles}); its first session opens it. */
-    default OpenFile keepFile(String path) {
+    /** A kept file's session ({@link #keepsFiles}): the database file {@code path} opened read-write (read-only where
+     *  this process may not write it), owned: closing the session lets the file go. A file that is not there is made
+     *  for a session that {@code writes}, and refused for one that reads. A failure is a
+     *  {@link com.legend.error.DataError}. */
+    default Sessions.Session keepFile(String path, boolean writes) {
         throw new IllegalStateException(type() + " keeps no database file open across sessions (keepsFiles)");
     }
 

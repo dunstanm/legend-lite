@@ -167,19 +167,6 @@ public class LegendHttpServer {
     /** No wait before busy is longer than this. */
     static final java.time.Duration LONGEST_BUSY_WAIT = java.time.Duration.ofHours(1);
 
-    /** {@code --max-connections N} as written on the command line, or the default where the settings name none (null): a
-     *  whole number from 1 to 10000; any other is refused by name. */
-    static int maxConnections(@com.legend.base.Nullable String named) {
-        if (named == null) {
-            return com.legend.base.ServerConnections.most();
-        }
-        String text = named.strip();
-        if (!text.matches("[+]?[0-9]{1,5}") || Integer.parseInt(text) < 1 || Integer.parseInt(text) > 10_000) {
-            throw new IllegalArgumentException("--max-connections takes a whole number from 1 to 10000, not " + named);
-        }
-        return Integer.parseInt(text);
-    }
-
     /** {@code --busy-wait SECONDS} as written on the command line, or {@link #BUSY_WAIT} where the settings name
      *  none (null): a whole number of seconds from 0, a request for a database in use refused at once, to 3600; any
      *  other is refused by name, where the server is made. */
@@ -855,7 +842,7 @@ public class LegendHttpServer {
             legend-lite server: [PORT] [--query-store DIR] [--sources DIR]... [--engine NAME] [--query-log FILE]
                                 [--write-stall SECONDS] [--keep-alive SECONDS] [--max-queries N] [--max-control N]
                                 [--max-body MIB] [--stop-wait SECONDS] [--run-deadline SECONDS]
-                                [--busy-wait SECONDS] [--max-connections N] [--duckdb-library FILE] [--help]
+                                [--busy-wait SECONDS] [--duckdb-library FILE] [--help]
               PORT                the port to listen on (or $PORT; 8080 by default)
               --query-store DIR   the saved queries' directory (DataCube's saved pages in DIR/dataCube)
               --sources DIR       a folder a model's file: sources may read, repeatable (or $LEGEND_LITE_SOURCE_DIRS,
@@ -894,9 +881,6 @@ public class LegendHttpServer {
                                   500; one begun is cut). Such a run is also stopped when its client leaves, and
                                   sooner where a connection it reaches declares a queryTimeOutInSeconds (from the
                                   run's start, for the whole run). (600 by default; 1 to 86400)
-              --max-connections N the most connections to one server database at once; a request over it waits for one
-                                  to come back (100 by default; 1 to 10000; keep it under what the database allows,
-                                  with room for its other users)
               --busy-wait SECONDS how long a request of lite's own API waits for a database kept open that other
                                   requests hold (an in-memory database, or every connection of a server's pool)
                                   before it is refused: a 503, kind busy, with Retry-After: 1 (30 by default; 0
@@ -1056,7 +1040,6 @@ public class LegendHttpServer {
         String runDeadline = null;
         String busyWait = null;
         String library = null;
-        String maxConnections = null;
         for (int i = 0; i < args.length; i++) {
             if ("--help".equals(args[i]) || "-h".equals(args[i])) {
                 System.out.println(USAGE);
@@ -1094,8 +1077,6 @@ public class LegendHttpServer {
                 // how long a request at lite's own door waits for a kept database in use before it is answered busy
                 // (the serving path's D13; a setting since the user's ruling of 2026-12-15), read as the limits are
                 busyWait = args[++i];
-            } else if ("--max-connections".equals(args[i]) && i + 1 < args.length) {
-                maxConnections = args[++i];
             } else if ("--duckdb-library".equals(args[i]) && i + 1 < args.length) {
                 // the in-process database's C library (the serving path's step 8f, 2026-12-14): its connector loads it
                 // on the first session that needs it, from the file the property names
@@ -1139,7 +1120,6 @@ public class LegendHttpServer {
         try {
             limits = Transport.Limits.named(maxQueries, maxControl, maxBody, stopWait, runDeadline);
             busy = busyWait(busyWait);
-            com.legend.base.ServerConnections.set(maxConnections(maxConnections));
             server = new LegendHttpServer(Origins.fromEnv(System.getenv("LEGEND_LITE_ALLOWED_ORIGINS")), queryStore,
                     sources, mount,
                     transport.at(new Transport.Listen(address, port, Transport.Listen.stall(writeStall),

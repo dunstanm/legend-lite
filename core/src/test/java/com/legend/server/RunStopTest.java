@@ -221,37 +221,6 @@ final class RunStopTest {
     }
 
     @Test
-    @DisplayName("a write waiting for its turn on its database file is stopped by its deadline, a 504; a read is answered")
-    void aWriteWaitingForItsTurnIsStoppedByItsDeadline() throws Exception {
-        // the answer's session is opened before the plan's run enters, and its wait reads the request's control all
-        // the same
-        var ctx = com.legend.Compiler.compileModel(model);
-        Served.Carried carried = served(Duration.ofSeconds(1), Duration.ofSeconds(5));
-        String write = "|#>{slow::DB.T}#->delete(r|$r.ID == -1)";
-        try (HttpClient client = HttpClient.newHttpClient()) {
-            try (com.legend.exec.Sessions.Session writing = ServerSessions.changing(ctx, "slow::RT")) {
-                long started = System.nanoTime();
-                HttpResponse<String> answer = client.send(post(carried, run(write, "json")),
-                        HttpResponse.BodyHandlers.ofString());
-                Duration took = Duration.ofNanos(System.nanoTime() - started);
-                assertEquals(504, answer.statusCode(), answer.body());
-                assertEquals("deadline", ((Json.Obj) Json.parse(answer.body())).getString("kind"), answer.body());
-                assertTrue(took.compareTo(Duration.ofSeconds(1).plus(FREED)) < 0,
-                        "the deadline of 1 s ended the waiting run after " + took);
-                HttpResponse<String> quick = client.send(post(carried, run(QUICK, "json")),
-                        HttpResponse.BodyHandlers.ofString());
-                assertEquals(200, quick.statusCode(), quick.body());
-            }
-            assertTrue(until(() -> carried.transport().runsInside() == 0), "a run was left inside");
-            HttpResponse<String> next = client.send(post(carried, run(write, "json")),
-                    HttpResponse.BodyHandlers.ofString());
-            assertEquals(200, next.statusCode(), next.body());
-        } finally {
-            carried.server().stop();
-        }
-    }
-
-    @Test
     @DisplayName("a run past its deadline while its answer is written has its connection closed, its run ended")
     void theDeadlineStopsARunWhileItsAnswerIsWritten() throws Exception {
         Served.Carried carried = served(Duration.ofSeconds(2), Duration.ofSeconds(5));

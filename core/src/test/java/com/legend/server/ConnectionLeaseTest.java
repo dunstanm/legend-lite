@@ -24,9 +24,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <p>WHY THIS CLASS EXISTS (docs/CONNECTION_LEASE_DESIGN_2026_09_09.md). The
  * resolver hands back connections under two ownership rules through one
- * signature: in-memory DuckDB/SQLite are owned by the one keeper ({@code exec.Keeper};
- * until 2026-12-13 {@code cache/HandleStore}, for the life of the process: now closed
- * when idle and made again from its loads, PR #276's step 6), while every
+ * signature: in-memory DuckDB/SQLite are owned by the process's pool ({@code exec.ConnectionPool}
+ * since 2026-12-20, the keeper's from 2026-12-13, {@code cache/HandleStore}'s before, for the
+ * life of the process: now closed when idle and made again from its loads), while every
  * other arm is a fresh {@code DriverManager} connection that somebody must
  * close. Nobody did. A runtime-instrumented census of the whole core suite
  * (2026-09-09) found the suite reaches {@code resolve} 17 times through only
@@ -179,10 +179,13 @@ class ConnectionLeaseTest {
             owned = session;
             assertTrue(!com.legend.exec.Sessions.closed(owned), "a session must hand out a live connection");
         }
-        assertTrue(com.legend.exec.Sessions.closed(owned),
-                "a file-backed connection is CALLER-OWNED: the lease must close"
-                        + " it, or every auto-resolving call leaks"
-                        + " one (docs/CONNECTION_LEASE_DESIGN_2026_09_09.md)");
+        // a file-backed connection is the POOL'S (SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md,
+        // departure (g), awaiting the owner's ruling: until then CALLER-OWNED, the lease closing it): the file's one
+        // session, kept after the lease as an in-memory database is, and closed by the pool (when idle, or here on
+        // release), so no auto-resolving call leaks one (docs/CONNECTION_LEASE_DESIGN_2026_09_09.md)
+        assertTrue(!com.legend.exec.Sessions.closed(owned), "the file's session is kept by the pool after the lease");
+        com.legend.exec.Sessions.releaseKeptFiles();
+        assertTrue(com.legend.exec.Sessions.closed(owned), "the pool closes the file's session: none leaks");
 
         com.legend.exec.Sessions.Session borrowed;
         try (com.legend.exec.Sessions.Session session =

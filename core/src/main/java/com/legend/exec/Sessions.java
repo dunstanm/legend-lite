@@ -781,8 +781,10 @@ public final class Sessions {
 
     /** {@link #open(Opening.Url, DatabaseConnector, ExecutionPlan.DatabaseSettings)} for a session that reads, or one
      *  that {@code writes} (which alone may make a kept file that is not there): where the connector keeps its
-     *  files ({@link DatabaseConnector#keepsFiles}), a connection of this session's own to the file, which the pool
-     *  keeps open ({@link ConnectionPool#join}), and one that writes it alone ({@link #FILE_WRITES}); where the connector's connections are pooled ({@link DatabaseConnector#pooled}: the serving path's step
+     *  files ({@link DatabaseConnector#keepsFiles}, the serving path's D27), the file's kept session, lent to this
+     *  request alone ({@link #KEPT_FILES}: a kept database, keyed by the URL alone, one session a file: every target on a
+     *  declared file carries its dialect's same session statements, {@code Targets.of}, which the run sends on the
+     *  session as on any other); where the connector's connections are pooled ({@link DatabaseConnector#pooled}: the serving path's step
      *  6, pooling), a connection from the server database's pool ({@link ConnectionPool#borrow}), set up by {@code opening},
      *  its target's session statements, as it was opened, and given back when the session closes; else a connection
      *  opened for this session alone, on which the target's session statements run as before. */
@@ -792,15 +794,8 @@ public final class Sessions {
         com.legend.base.RunScope.opening("a session opened");
         asDeclared(connector, settings);
         if (connector.keepsFiles()) {
-            ConnectionPool.Key file = new ConnectionPool.Key(java.util.List.of(url.url()));
-            com.legend.base.RunControl control = com.legend.base.RunScope.waitControl();
-            java.util.function.Supplier<Session> own = () -> ConnectionPool.inUse()
-                    .<DatabaseConnector.OpenFile, Session, RuntimeException>join(KEPT_FILES, file,
-                            () -> connector.keepFile(url.url()), kept -> kept.connect(writes, control), control);
-            Session session = writes ? lent(FILE_WRITES, file, own) : own.get();
-            if (writes) {
-                spoil(session);   // closed with its request: kept, it would keep the file open to write
-            }
+            Session session = lent(KEPT_FILES, new ConnectionPool.Key(java.util.List.of(url.url())),
+                    () -> connector.keepFile(url.url(), writes));
             session.state().settingsHeld(settings);
             return session;
         }
@@ -845,18 +840,13 @@ public final class Sessions {
     /** Closes the kept session of every database file no request uses, now, so the files are free before they would
      *  be idle: a load that has ended, a test that deletes its file. A file still in use stays held until it is idle. */
     public static void releaseKeptFiles() {
-        ConnectionPool.inUse().closeIdle(FILE_WRITES);
         ConnectionPool.inUse().closeIdle(KEPT_FILES);
     }
 
-    /** Database files this process keeps open: one a path, closed when idle. */
-    static final ConnectionPool.Kind<DatabaseConnector.OpenFile> KEPT_FILES = new ConnectionPool.Kind<>(
-            "database file", ConnectionPool.Shape.DATABASE, file -> true, DatabaseConnector.OpenFile::close,
-            DatabaseConnector.OpenFile::inUse);
-
-    /** The session that writes a kept file: one a file, lent to one request at a time, so that no two writes meet in
-     *  the database's write conflicts. */
-    static final ConnectionPool.Kind<Session> FILE_WRITES = keptDatabases("database file being written");
+    /** Kept database files (D27; SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md, awaiting the owner's
+     *  ruling): kept databases ({@link #keptDatabases}), one session a file ({@link DatabaseConnector#keepFile}), lent
+     *  to one request at a time and closed when idle. */
+    static final ConnectionPool.Kind<Session> KEPT_FILES = keptDatabases("database file");
 
     /** A session on a connection from the pool of the server database {@code url} reaches ({@link ConnectionPool#borrow}),
      *  among those opened as {@code connector}'s identity ({@link DatabaseConnector#identity}) with {@code opening}:

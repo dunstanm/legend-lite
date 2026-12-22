@@ -425,7 +425,8 @@ public final class PlanSessions {
                     String name = "plan_own_" + ATTEMPTS.incrementAndGet();
                     yield setUpOpened(Sessions.openKept(n, name, target.settings()), target);
                 }
-                // the database the URL reaches, taken to write (made where it is not there)
+                // the database the URL reaches, taken to write (made where it is not there): a kept file (the serving
+                // path's D27), read-write as every kept file is
                 case Sessions.Opening.Url u -> {
                     refuseLoads(target, d, "a database reached by a URL");
                     yield Sessions.open(u, Connectors.of(d.connection().databaseType()), target.settings(), true,
@@ -491,8 +492,8 @@ public final class PlanSessions {
                     yield connector.open(d.connection());
                 }
                 yield switch (Sessions.openingFor(d.connection())) {
-                    // the target's acquisition loads may write it (a connection's declared test data, run on each
-                    // query)
+                    // a kept file (D27), read-write as every kept file is: the target's acquisition loads may
+                    // write it (a connection's declared test data, run on each query)
                     case Sessions.Opening.Url u -> {
                         refuseFill(target, d, "a database reached by a URL");
                         yield Sessions.open(u, connector, target.settings(), !target.loads().isEmpty(),
