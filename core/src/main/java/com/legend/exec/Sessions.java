@@ -810,11 +810,7 @@ public final class Sessions {
             com.legend.executionplan.ExecutionPlan.@com.legend.base.Nullable DatabaseSettings settings, boolean writes,
             java.util.List<com.legend.executionplan.PlannedSql> opening) {
         com.legend.base.RunScope.opening("a session opened");
-        if (settings != null && !settings.theDatabasesOwn()) {
-            throw new IllegalStateException("a " + connector.type() + " database a connection declares is opened as"
-                    + " declared and never modified, and the plan's target declares settings to write on it "
-                    + settings.required() + ": a planner defect");
-        }
+        asDeclared(connector, settings);
         if (connector.keepsFiles()) {
             Session session = new OnKeptFile(Keeper.lease(url.url(), connector, writes));
             session.state().settingsHeld(settings);
@@ -832,8 +828,35 @@ public final class Sessions {
         }
     }
 
+    /** A session on a connection to the server {@code url} reaches, signed in as {@code user}, for this session alone:
+     *  never pooled, so nothing signed in outlives it. */
+    static Session signedIn(Opening.Url url, DatabaseConnector connector, String user, String password,
+            com.legend.executionplan.ExecutionPlan.@com.legend.base.Nullable DatabaseSettings settings) {
+        com.legend.base.RunScope.opening("a session opened");
+        asDeclared(connector, settings);
+        java.util.Properties access = connector.serverAccess();
+        access.setProperty("user", user);
+        access.setProperty("password", password);
+        try {
+            return opened(DriverManager.getConnection(url.url(), access), settings);
+        } catch (SQLException e) {
+            throw RaisedErrors.connectionError(e);
+        }
+    }
+
+    /** Refuses {@code settings} a target would write on a database its connection declares. */
+    private static void asDeclared(DatabaseConnector connector,
+            com.legend.executionplan.ExecutionPlan.@com.legend.base.Nullable DatabaseSettings settings) {
+        if (settings != null && !settings.theDatabasesOwn()) {
+            throw new IllegalStateException("a " + connector.type() + " database a connection declares is opened as"
+                    + " declared and never modified, and the plan's target declares settings to write on it "
+                    + settings.required() + ": a planner defect");
+        }
+    }
+
     /** Closes the holder of every kept database file ({@link Keeper}) no session uses, now, so the files are free
-     *  before they would be idle: a test that deletes its file. A file still in use stays held until it is idle. */
+     *  before they would be idle: a load that has ended, a test that deletes its file. A file still in use stays held
+     *  until it is idle. */
     public static void releaseKeptFiles() {
         Keeper.releaseIdle();
     }

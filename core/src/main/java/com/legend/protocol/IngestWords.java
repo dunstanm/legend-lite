@@ -46,15 +46,11 @@ public final class IngestWords {
     public static final long OPEN_BATCH_ID = 999_999_999L;
 
     /** The columns a batch milestoned dataset lands with after its own, in upstream's order and types (legend-studio
-     *  {@code CubeIngest.engine-roundtrip-test.ts}: VARCHAR(64) and two BIGINTs, none null). */
+     *  {@code CubeIngest.engine-roundtrip-test.ts}: VARCHAR(64) and two BIGINTs, none null). A history target keeps the
+     *  last two of an appended dataset's rows too. */
     public static final String LAKE_DIGEST = "LAKE_DIGEST";
     public static final String LAKE_IN_ID = "LAKE_IN_ID";
     public static final String LAKE_OUT_ID = "LAKE_OUT_ID";
-
-    /** The columns an appended dataset's history keeps after its own: the batch each row came in, and its time
-     *  (legend-studio's {@code V1_CubeIngestDefinition}). */
-    public static final String LAKE_BATCH_ID = "LAKE_BATCH_ID";
-    public static final String LAKE_APPEND_TIME = "LAKE_APPEND_TIME";
 
     /** The wire's value of a written write mode, null for a word that is none. */
     public static @com.legend.base.Nullable String writeModeWire(String word) {

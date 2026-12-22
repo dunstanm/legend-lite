@@ -2,8 +2,8 @@
 
 The user, 2026-12-21: "We should definitely fix all of these bugs … Let's write down list of bugs so we don't lose
 them". Each is to be fixed in lite as a product change, with its own tests; the spike's workaround is named only to say
-how the spike got past it. Evidence is in this folder's README and scripts. Fixed so far: 12, but for a recursion's
-step.
+how the spike got past it. Evidence is in this folder's README and scripts. Fixed so far: 10, 12, 16 and 17, but for
+what each says is left.
 
 ## Wrong answers
 
@@ -42,7 +42,8 @@ step.
    - *Upstream:* worth reporting to ClickHouse as well.
 3. **Snowflake refuses a filter on a recursion's own rows.** Lite writes `$r->filter(...)` in a recursive step as a
    derived table over the recursive reference, which Snowflake refuses: "'__WALK0' is an invalid Recursive CTE".
-   - *Fix:* write the filter as the recursive step's own `WHERE`.
+   - *Fix:* write the filter as the recursive step's own `WHERE`. It would not be enough for the trees, whose step reads a
+     neighbouring row: Snowflake refuses a window function there too (`../snowflake-by-hand.md`, "Trees").
    - *Spike's workaround:* the round cap goes in the join's condition.
 4. **Databricks refuses a recursion past 100 rounds or a million rows.** These are its defaults, and both are
    refused by name.
@@ -100,12 +101,21 @@ step.
     - *Fix:* widen a column narrower than BIGINT where arithmetic reads it. Not measured: its cost, and the other
       databases.
 
+27. **On Snowflake a query that answers a list of decimals is refused.** `range(1, 5)->map(x | $x * 1.50D)` stops with
+    "an UNNEST Snowflake cannot place reached the writer"; DuckDB and BigQuery answer it.
+
 ## Slow
 
 10. **Snowflake's flatten of one list is quadratic.** Lite flattens the list's positions and reads each element with
     `GET(list, INDEX)`, which builds the list again for each element; an overnight coupon's 250 days cost 250 x 250.
     - *Fix:* flatten the list itself and read `VALUE` (`scripts/snowflake-flatten-spike.diff`).
     - *Measured:* the staged book went from over 5 minutes to 18 to 25 s.
+    - *BigQuery did the same* (`xs[SAFE_OFFSET(position)]`): a Monte Carlo of 100,000 paths had not finished in 85 s.
+    - *It was never only ranges:* a query that answers a list of 100,000 numbers had not finished in a minute on either.
+    - *Fixed* on both: a list alone is expanded itself. Where one of its elements may be NULL, which Snowflake's FLATTEN
+      drops, each element is first put in a list of its own.
+    - *Left:* lists side by side on both, a list of structs on BigQuery, and every list on MariaDB and SQLite are still
+      read by position.
 11. **A let over a recursion's result, read twice, is written out at each read, and the recursion runs twice.**
     - *Spike's workaround:* spike 5 reads each recursion by name.
 12. **A row-level let, or a function's body, is written out at every read.**
@@ -140,7 +150,7 @@ step.
     day from one table plus a lag from another) made it join two calendars first, 500 million rows. With 11 legs in the
     book it picked a better order by itself; with 63 it did not, in six of the seven rates, options and risk statements.
     - *Fix, by hand:* the key made a plain column of a level Snowflake cannot see through. All seven statements then
-      run in 0.5 to 2.0 s, and 100,002 swaps in 11 s (`../snowflake-by-hand.md`). Not built.
+      run in 0.5 to 2.0 s, and 100,002 swaps in 11 s (`../snowflake-by-hand.md`). Built in #429.
 18. **Inside a recursion, Snowflake writes a shared part out again at every read.** Spike 5's bootstrap comes to 107
     million characters and does not compile. Its quote deltas have no recursion, but square a matrix again and again,
     seven parts deep, most reading the ones before twice: 357 million.
@@ -172,6 +182,11 @@ step.
 21. **A group's values gathered into one list.** `groupBy(~[dept], ~[v: r | $r.age : y | $y->toVariant()])` stops with
     an internal message ("an instance literal has no row scope for $y"). A fold over a curve's rows needs such a list.
     What upstream answers comes first.
+
+26. **A list inside another list, in `project` over written instances, stays a list.**
+    `[^P(kids=[^K(k=1, toys=['t', 'u'])])]->project(~[k: p | $p.kids.k, toy: p | $p.kids.toys])` answers one row whose
+    `toy` is the list `['t', 'u']` on DuckDB; Snowflake and BigQuery refuse it where another instance has no kids. Lite
+    expands only the first list on the way (`InstanceProjection`). What upstream answers comes first.
 
 ## Designs they point to
 

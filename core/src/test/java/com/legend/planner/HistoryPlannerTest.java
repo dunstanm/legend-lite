@@ -104,8 +104,10 @@ class HistoryPlannerTest {
         refused(appended(TRADES).replace("Delta<CSV>", "Snapshot<CSV>"), "t::File",
                 "a snapshot keeps its history in a dataset declared BatchMilestoned");
         refused(appended(TRADES.replace(";", " ingestPartitionColumns=[ QTY ];")), "t::File", "partition");
-        refused(appended(TRADES.replace("QTY", "lake_batch_id")), "t::File",
-                "declares the column lake_batch_id, which its history adds");
+        for (String added : List.of("lake_in_id", "LAKE_OUT_ID")) {
+            refused(appended(TRADES.replace("QTY", added)), "t::File",
+                    "declares the column " + added + ", which its history adds");
+        }
         for (String group : List.of("", " datasetGroup=main")) {
             refused(appended(TRADES.replace("TRADES", "BATCH_LOCK")).replace(" [", group + " ["), "t::File",
                     "is named as a table of lite's own");

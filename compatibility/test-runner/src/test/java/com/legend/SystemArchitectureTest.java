@@ -1458,6 +1458,9 @@ class SystemArchitectureTest {
     static final java.util.Set<String> DOOR_PLANNING_CALLS = java.util.Set.of(
             "com.legend.Compiler#compileModel", "com.legend.Compiler#query", "com.legend.TypedQuery#executionPlan",
             "com.legend.TypedQuery#projectPlan",
+            // a delivery's files landed (2026-12-22, docs/designs/2026-12-22-lakehouse-end-to-end.md, step 2): the load
+            // door's one planning call
+            "com.legend.planner.HistoryPlanner#load",
             "com.legend.testplan.TestPlanner#plan",
             // a test body's facts, data (C5-J item 2, 2026-11-15): the test door's facts method is one planning call
             // and no run

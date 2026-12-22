@@ -12,8 +12,11 @@ import com.legend.testing.EmbeddedPostgres;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -75,6 +78,36 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
         assertEquals(List.of(), p.everything());
     }
 
+    /** The load signs in as the user, and with the password, its environment holds by the names the connection gives them:
+     *  a server that asks for a password refuses another one, and what lands is that user's. */
+    @Test
+    void aLoadSignsInAsItsEnvironmentSays() throws Exception {
+        String open = database();
+        for (String made : List.of("CREATE ROLE loader LOGIN PASSWORD 'its secret'",
+                "GRANT CREATE ON SCHEMA public TO loader")) {
+            server().execute(made);
+        }
+        Path rules = Path.of(server().texts("SHOW hba_file").getFirst().getFirst());
+        Files.writeString(rules, "host all loader 127.0.0.1/32 scram-sha-256\n" + Files.readString(rules));
+        List<List<String>> read = server().texts("SELECT pg_conf_load_time()");
+        server().texts("SELECT pg_reload_conf()");
+        while (server().texts("SELECT pg_conf_load_time()").equals(read)) {
+            Thread.onSpinWait();
+        }
+        Planned load = new Project(open.replace("auth: Test;", "auth: UserNamePassword { baseVaultReference: 'LAKE_';"
+                + " userNameVaultReference: 'USER'; passwordVaultReference: 'PASSWORD'; };"), "t::One",
+                "[ T( ID: BigInt ); ]").planned(null, "T", "ID\n1\n");
+        Project p = new Project(open, "t::One", "[ T( ID: BigInt ); ]");
+        String said = String.valueOf(assertThrows(DataError.class, () -> load.run(new RunControl(), Map.of("LAKE_USER",
+                "loader", "LAKE_PASSWORD", "another"))).getMessage());
+        assertTrue(said.contains("password authentication failed for user \"loader\""), said);
+        assertEquals(List.of(), p.everything());
+        assertEquals(List.of("T,1,false,1,1,0,0"), load.run(new RunControl(), Map.of("LAKE_USER", "loader", "LAKE_PASSWORD",
+                "its secret")));
+        assertEquals(List.of("batch_lock,loader", "batch_metadata,loader", "t,loader"), p.rows("SELECT tablename, tableowner"
+                + " FROM pg_tables WHERE schemaname = 'public' ORDER BY 1"));
+    }
+
     /** A run stopped while the server is reading its file's bytes: the copy is cancelled, nothing is left, and the
      *  connection is lent again with nothing of the load's on it. */
     @Test
@@ -103,6 +136,6 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
         assertEquals(List.of(), p.everything());
         assertEquals(List.of("0,ISO, MDY"), p.rows("SELECT count(*), current_setting('datestyle') FROM pg_class WHERE"
                 + " relnamespace = pg_my_temp_schema()"));
-        assertEquals(List.of("T,1,1,1"), p.load(null, "T", "ID,NAME\n1,\n"));
+        assertEquals(List.of("T,1,false,1,1,0,0"), p.load(null, "T", "ID,NAME\n1,\n"));
     }
 }
