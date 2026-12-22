@@ -147,11 +147,9 @@ final class RootComparison {
                 readable.add(named.name());
             }
         }
-        java.util.Set<String> bound = new java.util.LinkedHashSet<>();
         if (!body.isEmpty()) {
-            body.get(body.size() - 1).eachNode(n -> lambdaBound(n, bound));
+            readable.removeAll(com.legend.compiler.spec.typed.FreeVars.binders(body.get(body.size() - 1)));
         }
-        readable.removeAll(bound);
         // the comparisons that stand inside a list's function: compared where they stand, as the values they are (no
         // statement of its own can be read there on a database whose list functions run no sub-query, and one
         // equality answers the same in both -- lowering.EqForm and EqSame; the clean equality, 2026-11-28)
@@ -259,22 +257,6 @@ final class RootComparison {
         for (TypedSpec c : n.children()) {
             insideLambdas(c, inside || c instanceof com.legend.compiler.spec.typed.TypedLambda && !overARelation,
                     inner, outer);
-        }
-    }
-
-    /** Every name {@code n}, a lambda or a match, binds. */
-    private static void lambdaBound(TypedSpec n, java.util.Set<String> out) {
-        switch (n) {
-            case com.legend.compiler.spec.typed.TypedLambda l -> out.addAll(l.parameters());
-            case com.legend.compiler.spec.typed.TypedMatch m -> {
-                out.add(m.param());
-                m.extraParam().ifPresent(out::add);
-            }
-            case com.legend.compiler.spec.typed.TypedMatchRuntime mr -> {
-                mr.arms().forEach(arm -> out.add(arm.param()));
-                mr.extraParam().ifPresent(out::add);
-            }
-            default -> { }
         }
     }
 
