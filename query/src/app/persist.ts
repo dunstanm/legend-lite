@@ -60,9 +60,15 @@ export async function toQuery(app: AppContext, session: Session, identity: { id:
 }
 
 /** The mapping and runtime a saved query runs on: query-store's one reader (context.ts, DataCube's too), over this
- *  project's data spaces. */
+ *  project's data spaces and data products. A query over a table is refused by name: Query reads models. */
 export function contextOf(project: LoadedProject, q: Query): QueryContext {
-  return readContext(q, (path) => project.graph.dataSpaces.get(path));
+  const { dataSpaces, dataProducts } = project.graph;
+  const context = readContext(q, (path) => dataSpaces.get(path), (path) => dataProducts.get(path));
+  if ('table' in context) {
+    const { of, name, accessPoint } = context.table;
+    throw new Error(`the query reads the ${accessPoint ? 'access point' : 'dataset'} ${name} of ${of}, a table with no model: open it in DataCube`);
+  }
+  return context;
 }
 
 /** A saved query opened: in the form when it can be, else as text; parameter values restored. */
