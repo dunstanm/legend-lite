@@ -190,7 +190,25 @@ public final class ConnectionPool {
      */
     <T, X extends Exception> Lent<T> borrow(Kind<T> kind, Key key, Opener<T, X> opener, @Nullable RunControl control)
             throws X {
-        return pooled(kind).borrow(key, opener, control);
+        return pooled(kind).borrow(key, opener, control, control == null ? null : control.busy());
+    }
+
+    /**
+     * What {@code join} makes of the database {@code key} names, which the pool keeps open: a session of the borrower's
+     * own beside every other one's. The database is lent for that moment alone, so any number are on it at once, and
+     * the moment is waited for whatever the busy wait is: nobody holds the database through a request.
+     */
+    <T, S, X extends Exception> S join(Kind<T> kind, Key key, Opener<T, X> opener,
+            java.util.function.Function<T, S> join, @Nullable RunControl control) throws X {
+        Lent<T> lent = pooled(kind).borrow(key, opener, control, null);
+        boolean joined = false;
+        try {
+            S own = join.apply(lent.held());
+            joined = true;
+            return own;
+        } finally {
+            lent.giveBack(joined);
+        }
     }
 
     /** Every idle thing of {@code kind} closed now, and none lent closed: for a caller that must have them closed
@@ -348,14 +366,14 @@ public final class ConnectionPool {
             this.pool = new GenericKeyedObjectPool<>(new Places(), config);
         }
 
-        <X extends Exception> Lent<T> borrow(Key key, Opener<T, X> opener, @Nullable RunControl control) throws X {
+        <X extends Exception> Lent<T> borrow(Key key, Opener<T, X> opener, @Nullable RunControl control,
+                @Nullable Duration busy) throws X {
             boolean database = kind.shape() == Shape.DATABASE;
             if (database && holders.get(key) == Thread.currentThread()) {
                 throw new IllegalStateException("a defect: this thread already holds the " + kind.name() + " '"
                         + key.parts().get(0) + "' and would wait for itself");
             }
             Borrowing borrowing = new Borrowing(key, new Waiter());
-            Duration busy = control == null ? null : control.busy();
             Slot<T> slot = borrowed(borrowing, busy, control);
             if (database) {
                 idleSince.remove(key);

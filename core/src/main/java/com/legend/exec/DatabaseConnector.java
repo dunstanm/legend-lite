@@ -152,19 +152,26 @@ public interface DatabaseConnector {
     }
 
     /** Whether a database FILE this connector's opening names ({@link Sessions.Opening.Url}) is kept open across
-     *  sessions (the serving path's D27, ruled 2026-12-13): one session on the file ({@link #keepFile}), kept in the
-     *  process's {@link ConnectionPool} as a kept database is, lent to one request at a time and closed when idle
-     *  (SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling). No, by default: such
-     *  a URL is opened anew for each session and closed with it. */
+     *  requests ({@link #keepFile}) in the process's {@link ConnectionPool}, each request's session a connection of its
+     *  own on it, and closed when idle. No, by default: such a URL is opened anew for each session and closed with
+     *  it. */
     default boolean keepsFiles() {
         return false;
     }
 
-    /** A kept file's session ({@link #keepsFiles}): the database file {@code path} opened read-write (read-only where
-     *  this process may not write it), owned: closing the session lets the file go. A file that is not there is made
-     *  for a session that {@code writes}, and refused for one that reads. A failure is a
-     *  {@link com.legend.error.DataError}. */
-    default Sessions.Session keepFile(String path, boolean writes) {
+    /** A database file open in this process. */
+    interface OpenFile {
+        /** A session of its own on the file, which stays open for it even once this is closed. */
+        Sessions.Session connect();
+
+        /** The file let go, once no session is on it. */
+        void close();
+    }
+
+    /** The database file {@code path} opened to be kept ({@link #keepsFiles}): read-write, or read-only where this
+     *  process may not write it. One that is not there is made for a session that {@code writes}, and refused for one
+     *  that reads. A failure is a {@link com.legend.error.DataError}. */
+    default OpenFile keepFile(String path, boolean writes) {
         throw new IllegalStateException(type() + " keeps no database file open across sessions (keepsFiles)");
     }
 

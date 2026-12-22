@@ -70,12 +70,11 @@ final class DuckDbConnector implements DatabaseConnector {
      *  (DuckDB's default), as every other opening of it in this process, which shares its engine: no other program
      *  opens the file while it is kept. A file this process may not write (its permission, a read-only mount) is
      *  opened read-only instead, decided as it is opened (opened read-write, DuckDB refuses it: "Permission denied",
-     *  probed 2026-12-20); a write to it fails. The opening is let go at once: the engine lives as long as its one
-     *  connection. A file that is not there is made for a session that writes, as on {@code main}, and refused for one
-     *  that reads, before DuckDB would make it (a read made one when a read opened the file read-write: the round 9
-     *  audit). */
+     *  probed 2026-12-20); a write to it fails. A file that is not there is made for a session that writes, as on
+     *  {@code main}, and refused for one that reads, before DuckDB would make it (a read made one when a read opened the
+     *  file read-write: the round 9 audit). */
     @Override
-    public Sessions.Session keepFile(String path, boolean writes) {
+    public OpenFile keepFile(String path, boolean writes) {
         library();
         java.nio.file.Path file = java.nio.file.Path.of(path);
         boolean there = java.nio.file.Files.exists(file);
@@ -86,8 +85,8 @@ final class DuckDbConnector implements DatabaseConnector {
         }
         java.util.Map<String, String> mode = !there || java.nio.file.Files.isWritable(file) ? java.util.Map.of()
                 : java.util.Map.of("access_mode", "READ_ONLY");
-        try (com.legend.duckdb.DuckDatabase database = com.legend.duckdb.DuckDatabase.file(path, mode)) {
-            return DuckDbSessions.owned(database.connect());
+        try {
+            return new DuckDbSessions.OpenFile(com.legend.duckdb.DuckDatabase.file(path, mode));
         } catch (com.legend.duckdb.DuckException e) {
             throw DuckDbSessions.connectionError(e);
         }
