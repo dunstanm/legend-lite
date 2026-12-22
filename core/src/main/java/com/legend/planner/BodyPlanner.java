@@ -104,12 +104,11 @@ public final class BodyPlanner {
     }
 
     public static void collectStores(TypedSpec n, Set<String> out) {
-        if (n instanceof TypedTableReference tr) {
-            out.add(tr.store());
-        }
-        for (TypedSpec c : n.children()) {
-            collectStores(c, out);
-        }
+        n.eachNode(t -> {
+            if (t instanceof TypedTableReference tr) {
+                out.add(tr.store());
+            }
+        });
     }
 
     /** ONE VALUE expression through the ordinary back half (G½ inline →

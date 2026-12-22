@@ -3072,6 +3072,10 @@ public final class Lowerer {
      *  expression's) -- names the grids it ranges over, a let followed to its value. A grid whose rows are also read by
      *  a column's name is refused by name: a row read as its cells is the list of them, with no column of its own. */
     private static java.util.Set<String> cellGrids(List<TypedSpec> body) {
+        if (body.stream().noneMatch(st -> st.anyNode(
+                com.legend.compiler.spec.typed.TypedRawSqlRelation.class::isInstance))) {
+            return java.util.Set.of();
+        }
         Map<String, TypedSpec> lets = new HashMap<>();
         for (TypedSpec st : body) {
             if (st instanceof TypedLet let) {
@@ -3080,8 +3084,9 @@ public final class Lowerer {
         }
         java.util.Set<String> cells = new java.util.HashSet<>();
         Map<String, String> byName = new HashMap<>();
+        java.util.Set<TypedSpec> seen = TypedSpec.nodeSet();
         for (TypedSpec st : body) {
-            scanRowReads(st, null, lets, cells, byName);
+            scanRowReads(st, null, lets, cells, byName, seen);
         }
         for (String grid : cells) {
             if (byName.containsKey(grid)) {
@@ -3094,15 +3099,20 @@ public final class Lowerer {
     }
 
     private static void scanRowReads(TypedSpec n, @com.legend.base.Nullable TypedSpec parent,
-            Map<String, TypedSpec> lets, java.util.Set<String> cells, Map<String, String> byName) {
+            Map<String, TypedSpec> lets, java.util.Set<String> cells, Map<String, String> byName,
+            java.util.Set<TypedSpec> seen) {
         if (n instanceof TypedLambda lambda && parent != null && !parent.children().isEmpty()
                 && parent.children().get(0) != n) {
             // a lambda over its operation's rows: its parameters range over the operation's source
             for (String param : lambda.parameters()) {
                 for (TypedSpec b : lambda.body()) {
-                    rowReads(b, param, gridsOf(parent.children().get(0), lets), cells, byName);
+                    java.util.Set<String> grids = gridsOf(parent.children().get(0), lets);
+                    b.eachNode(r -> rowRead(r, param, grids, cells, byName));
                 }
             }
+        }
+        if (!seen.add(n)) {
+            return;
         }
         if (n instanceof TypedPropertyAccess pa && !(pa.source() instanceof TypedVariable)
                 && lateBoundRow(pa.source())) {
@@ -3115,13 +3125,13 @@ public final class Lowerer {
             }
         }
         for (TypedSpec c : n.children()) {
-            scanRowReads(c, n, lets, cells, byName);
+            scanRowReads(c, n, lets, cells, byName, seen);
         }
     }
 
-    /** The reads of row {@code param} in {@code n}: {@code values} marks {@code grids} read as cells, any other
+    /** {@code n}, where it reads row {@code param}: {@code values} marks {@code grids} read as cells, any other
      *  property marks them read by name. */
-    private static void rowReads(TypedSpec n, String param, java.util.Set<String> grids, java.util.Set<String> cells,
+    private static void rowRead(TypedSpec n, String param, java.util.Set<String> grids, java.util.Set<String> cells,
             Map<String, String> byName) {
         if (n instanceof TypedPropertyAccess pa && pa.source() instanceof TypedVariable v && v.name().equals(param)
                 && lateBoundRow(v)) {
@@ -3132,9 +3142,6 @@ public final class Lowerer {
                     byName.putIfAbsent(grid, pa.property());
                 }
             }
-        }
-        for (TypedSpec c : n.children()) {
-            rowReads(c, param, grids, cells, byName);
         }
     }
 
@@ -3147,18 +3154,20 @@ public final class Lowerer {
     /** The raw grids {@code spec} reads (a let followed to its value; a lambda's body is not its rows' source). */
     private static java.util.Set<String> gridsOf(TypedSpec spec, Map<String, TypedSpec> lets) {
         java.util.Set<String> out = new java.util.HashSet<>();
-        gridsOf(spec, lets, out, new java.util.HashSet<>());
+        gridsOf(spec, lets, out, TypedSpec.nodeSet());
         return out;
     }
 
     private static void gridsOf(TypedSpec n, Map<String, TypedSpec> lets, java.util.Set<String> out,
-            java.util.Set<String> followed) {
+            java.util.Set<TypedSpec> seen) {
+        if (!seen.add(n)) {
+            return;
+        }
         switch (n) {
             case com.legend.compiler.spec.typed.TypedRawSqlRelation raw -> out.add(gridKey(raw));
-            case TypedVariable v when lets.containsKey(v.name()) && followed.add(v.name()) ->
-                    gridsOf(lets.get(v.name()), lets, out, followed);
+            case TypedVariable v when lets.containsKey(v.name()) -> gridsOf(lets.get(v.name()), lets, out, seen);
             case TypedLambda ignored -> { }
-            default -> n.children().forEach(c -> gridsOf(c, lets, out, followed));
+            default -> n.children().forEach(c -> gridsOf(c, lets, out, seen));
         }
     }
 
