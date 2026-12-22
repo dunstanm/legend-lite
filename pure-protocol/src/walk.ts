@@ -76,7 +76,7 @@ export interface BoundValue {
 }
 
 /** Each string of an access point's value, whole, or the variable read there: a value is a text, a list's elements too. */
-const READ = /'(?:[^'\\]|\\.)*'|\$(\w+)/gs;
+const READ = /'(?:[^'\\]|\\.)*'?|\$(\w+)/gs;
 
 /**
  * A query with the value of each variable `values` names written wherever it reads the variable, an access point's
