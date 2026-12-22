@@ -164,6 +164,9 @@ export const RAISE_FORMS: Readonly<Record<string, readonly RaiseForm[]>> = {
   REQUEST_LANDED_OTHERWISE: [
     { arity: 1, emptySlot: -1, template: 'the request %1$s has landed with other files: another delivery needs an id of its own', slots: [], shape: 'TEMPLATE' },
   ],
+  SNAPSHOT_EMPTY: [
+    { arity: 1, emptySlot: -1, template: 'the snapshot of %1$s is empty: say that it may be (--may-be-empty %1$s)', slots: [], shape: 'TEMPLATE' },
+  ],
   WINDOW_FRAME_INVERTED: [
     { arity: -1, emptySlot: -1, template: 'Invalid window frame boundary - lower bound of window frame cannot be greater than the upper bound!', slots: [], shape: 'TEMPLATE' },
   ],

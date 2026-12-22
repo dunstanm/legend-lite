@@ -764,6 +764,8 @@ own_corpus.rejected:src/test/java/com/legend/exec/ExecuteInDbDuckDbTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/exec/HistoryLoads.java	1
 
+own_corpus.rejected:src/test/java/com/legend/exec/HistorySnapshots.java	1
+
 own_corpus.rejected:src/test/java/com/legend/exec/MissingValueInComputedColumnTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/exec/MongoDbPlanTest.java	1
