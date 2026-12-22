@@ -5,6 +5,9 @@ package com.legend.protocol;
 
 import com.legend.json.Json;
 import com.legend.json.JsonCursor;
+import com.legend.protocol.spec.AppliedProperty;
+import com.legend.protocol.spec.LambdaFunction;
+import com.legend.protocol.spec.Variable;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -860,9 +863,9 @@ final class TailReader {
                 case "name" -> name = d.str();
                 case "primaryKey" -> primaryKey = d.strings();
                 case "writeMode" -> writeMode = d.obj(TailReader::ingestWriteMode);
-                case "ingestPartitionColumns" -> ingestPartition = d.strings();
-                case "storageLayoutPartitionColumns" -> layoutPartition = d.strings();
-                case "storageLayoutClusterColumns" -> layoutCluster = d.strings();
+                case "ingestPartitionColumns" -> ingestPartition = columns(d);
+                case "storageLayoutPartitionColumns" -> layoutPartition = columns(d);
+                case "storageLayoutClusterColumns" -> layoutCluster = columns(d);
                 default -> throw d.unknown();
             }
         }
@@ -870,6 +873,21 @@ final class TailReader {
                 d.need(source, "source"), writeMode, retention, privacy, DomainReader.orEmpty(ingestPartition),
                 DomainReader.orEmpty(layoutPartition), DomainReader.orEmpty(layoutCluster),
                 DomainReader.orEmpty(preprocessors), null);
+    }
+
+    /** A dataset's columns, each by the function that reads it, {@code x|$x.NAME}, or by its name alone, as the spec first
+     *  had them. */
+    private static List<String> columns(Fields d) {
+        return d.list(c -> c.kind() == JsonCursor.STRING ? c.string() : columnRead(ProtocolReader.lambda(c)));
+    }
+
+    private static String columnRead(LambdaFunction f) {
+        if (f.parameters().size() == 1 && f.body().size() == 1 && f.body().getFirst() instanceof AppliedProperty p
+                && p.receiver() instanceof Variable v && v.name().equals(f.parameters().getFirst().name())) {
+            return p.property();
+        }
+        throw Fields.refuse("a dataset's partition by a function that does more than read a column (x|$x.DAY): lite does"
+                + " not read it yet");
     }
 
     /** What is done to a delivery as it lands, {@code {_type}}. */

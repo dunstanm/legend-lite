@@ -272,6 +272,25 @@ class LakehouseIngestTest {
         }
     }
 
+    /** Legend writes a dataset's partition as the function that reads it, and first wrote its name alone: either is read,
+     *  and the function written. */
+    @Test
+    void aPartitionIsReadByItsFunctionOrByItsName() {
+        String json = SourceInformation.stripAll(ProtocolEmitter.emitElement(ingest(OVERWRITTEN, "test::Overwritten")));
+        String read = "{\"_type\":\"property\",\"parameters\":[{\"_type\":\"var\",\"name\":\"x\"}],\"property\":\"DAY\"}";
+        String partitions = "\"ingestPartitionColumns\":[{\"_type\":\"lambda\",\"body\":[" + read + "],\"parameters\":[{\"_type\":"
+                + "\"var\",\"name\":\"x\"}]}]";
+        assertTrue(json.contains(partitions), json);
+        for (String either : List.of(json, json.replace(partitions, "\"ingestPartitionColumns\":[\"DAY\"]"))) {
+            assertEquals(List.of("DAY"), ((Protocol.PIngest) ModelReader.readElement(either)).datasets().get(0)
+                    .ingestPartitionColumns());
+        }
+        String more = "{\"_type\":\"func\",\"function\":\"year\",\"parameters\":[" + read + "]}";
+        String unread = String.valueOf(assertThrows(IllegalArgumentException.class, () -> ModelReader.readElement(
+                json.replace("[" + read + "]", "[" + more + "]"))).getMessage());
+        assertTrue(unread.contains("does more than read a column"), unread);
+    }
+
     private static String resource(String name) throws IOException {
         try (InputStream in = LakehouseIngestTest.class.getResourceAsStream("/lakehouse/" + name)) {
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
