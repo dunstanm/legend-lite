@@ -29,13 +29,13 @@
   },
   {
    "key": "shard-02",
-   "title": "shard-02: checks 131, datacube 111, ui 6, pct_duckdb 1",
+   "title": "shard-02: checks 132, datacube 111, ui 6, pct_duckdb 1",
    "stage": "early",
    "noc": false,
    "est_s": 182,
    "waits_for": [],
    "lanes": {
-    "checks": 131,
+    "checks": 132,
     "datacube": 111,
     "ui": 6,
     "pct_duckdb": 1
@@ -286,6 +286,7 @@
     "//tools/iq-oracle:tools_build_test",
     "//tools/js:lock_matches_package_json_test",
     "//tools/neo4j-oracle:tools_build_test",
+    "//tools/quantlib-oracle:tools_build_test",
     "//warehouse:update_reachability_metadata_test"
    ]
   },
@@ -1403,6 +1404,7 @@
    "//tools/neo4j-oracle:tools_build_test",
    "//tools/python:lock_matches_pyproject",
    "//tools/python:uv_lock_check",
+   "//tools/quantlib-oracle:tools_build_test",
    "//tools/teavm:data_offsets_test",
    "//warehouse:update_reachability_metadata_test"
   ],

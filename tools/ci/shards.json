@@ -534,13 +534,13 @@
   },
   {
    "key": "shard-19",
-   "title": "shard-19: checks 79, datacube 42, corpora 3, ui 2, pct_duckdb 1",
+   "title": "shard-19: checks 80, datacube 42, corpora 3, ui 2, pct_duckdb 1",
    "stage": "early",
    "noc": false,
    "est_s": 197,
    "waits_for": [],
    "lanes": {
-    "checks": 79,
+    "checks": 80,
     "datacube": 42,
     "corpora": 3,
     "ui": 2,
@@ -672,7 +672,8 @@
     "//tools/java_run:pins_test",
     "//tools/junit:pins_test",
     "//tools/junit:runner_test",
-    "//tools/neo4j-oracle:tools_build_test"
+    "//tools/neo4j-oracle:tools_build_test",
+    "//tools/quantlib-oracle:tools_build_test"
    ]
   },
   {
@@ -1714,6 +1715,7 @@
    "//tools/neo4j-oracle:tools_build_test",
    "//tools/python:lock_matches_pyproject",
    "//tools/python:uv_lock_check",
+   "//tools/quantlib-oracle:tools_build_test",
    "//tools/teavm:data_offsets_test",
    "//warehouse:update_reachability_metadata_test"
   ],

@@ -297,6 +297,9 @@ test_suite(
         # now (#133,
         # in place of pip-compile's network re-resolution, //tools/python:requirements.test, in `corpora` until then)
         "//tools/python:uv_lock_check",
+        # the pricing library's QuantLib oracle (tools/quantlib-oracle/README.md): built here, run by hand (CI never
+        # runs QuantLib; snap.sh installs the pin, tools/quantlib-oracle/pins.env)
+        "//tools/quantlib-oracle:tools_build_test",
         # the WebAssembly modules' data segment offsets re-encoded after TeaVM writes them (PARK-40, 2026-10-26)
         "//tools/teavm:data_offsets_test",
     ],

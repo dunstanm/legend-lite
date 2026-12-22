@@ -15,13 +15,13 @@
  "shards": [
   {
    "key": "shard-01",
-   "title": "shard-01: checks 104, datacube 77, ui 8, pct_duckdb 1",
+   "title": "shard-01: checks 105, datacube 77, ui 8, pct_duckdb 1",
    "stage": "early",
    "noc": false,
    "est_s": 666,
    "waits_for": [],
    "lanes": {
-    "checks": 104,
+    "checks": 105,
     "datacube": 77,
     "ui": 8,
     "pct_duckdb": 1
@@ -214,7 +214,8 @@
     "//tools/junit:runner_test",
     "//tools/neo4j-oracle:tools_build_test",
     "//tools/python:lock_matches_pyproject",
-    "//tools/python:uv_lock_check"
+    "//tools/python:uv_lock_check",
+    "//tools/quantlib-oracle:tools_build_test"
    ]
   },
   {
@@ -1275,6 +1276,7 @@
    "//tools/neo4j-oracle:tools_build_test",
    "//tools/python:lock_matches_pyproject",
    "//tools/python:uv_lock_check",
+   "//tools/quantlib-oracle:tools_build_test",
    "//tools/teavm:data_offsets_test",
    "//warehouse:update_reachability_metadata_test"
   ],

@@ -1,0 +1,42 @@
+# THE QUANTLIB ORACLE (README.md): QuantLib's answers for coupled multi-curve fits, schedules/day counts/calendars,
+# and overnight compounded coupons, snapped into the committed answers.jsonl.gz by a person running QuantLib locally,
+# never by a test or CI. CI never runs QuantLib and never installs it.
+#   bazel run //tools/quantlib-oracle:snap -- --check   (or --write; tools/quantlib-oracle/snap.sh runs without Bazel)
+# A hand tool: manual, so a wildcard build does not build it, and the checks lane builds it (tools_build_test), as
+# tools/gs-quant-oracle/BUILD.bazel and tools/neo4j-oracle/BUILD.bazel.
+
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
+load("//tools/guards:defs.bzl", "guards_package")
+
+exports_files(
+    [
+        "answers.jsonl.gz",
+        "cases/multicurve_tenor_basis.json",
+        "cases/multicurve_xccy_usd_csa.json",
+        "cases/overnight_compounded_coupons.json",
+        "cases/schedule_backward_long_front.json",
+        "cases/schedule_backward_short_front.json",
+        "cases/schedule_eom_leap_feb.json",
+        "cases/schedule_forward_long_back.json",
+        "cases/schedule_forward_short_back.json",
+        "cases/schedule_joint_cal_conventions.json",
+        "ledger.tsv",
+        "pins.env",
+        "snap.py",
+    ],
+    visibility = ["//core:__pkg__"],
+)
+
+native_binary(
+    name = "snap",
+    src = "snap.sh",
+    tags = ["manual"],
+)
+
+build_test(
+    name = "tools_build_test",
+    targets = [":snap"],
+)
+
+guards_package()
