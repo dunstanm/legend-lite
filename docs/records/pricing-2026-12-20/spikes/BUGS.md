@@ -2,8 +2,8 @@
 
 The user, 2026-12-21: "We should definitely fix all of these bugs … Let's write down list of bugs so we don't lose
 them". Each is to be fixed in lite as a product change, with its own tests; the spike's workaround is named only to say
-how the spike got past it. Evidence is in this folder's README and scripts. Fixed so far: 12, but for a recursion's
-step.
+how the spike got past it. Evidence is in this folder's README and scripts. Fixed so far: 10, 12, 16 and 17, but for
+what each says is left.
 
 ## Wrong answers
 
@@ -42,7 +42,8 @@ step.
    - *Upstream:* worth reporting to ClickHouse as well.
 3. **Snowflake refuses a filter on a recursion's own rows.** Lite writes `$r->filter(...)` in a recursive step as a
    derived table over the recursive reference, which Snowflake refuses: "'__WALK0' is an invalid Recursive CTE".
-   - *Fix:* write the filter as the recursive step's own `WHERE`.
+   - *Fix:* write the filter as the recursive step's own `WHERE`. It would not be enough for the trees, whose step reads a
+     neighbouring row: Snowflake refuses a window function there too (`../snowflake-by-hand.md`, "Trees").
    - *Spike's workaround:* the round cap goes in the join's condition.
 4. **Databricks refuses a recursion past 100 rounds or a million rows.** These are its defaults, and both are
    refused by name.
@@ -149,7 +150,7 @@ step.
     day from one table plus a lag from another) made it join two calendars first, 500 million rows. With 11 legs in the
     book it picked a better order by itself; with 63 it did not, in six of the seven rates, options and risk statements.
     - *Fix, by hand:* the key made a plain column of a level Snowflake cannot see through. All seven statements then
-      run in 0.5 to 2.0 s, and 100,002 swaps in 11 s (`../snowflake-by-hand.md`). Not built.
+      run in 0.5 to 2.0 s, and 100,002 swaps in 11 s (`../snowflake-by-hand.md`). Built in #429.
 18. **Inside a recursion, Snowflake writes a shared part out again at every read.** Spike 5's bootstrap comes to 107
     million characters and does not compile. Its quote deltas have no recursion, but square a matrix again and again,
     seven parts deep, most reading the ones before twice: 357 million.
