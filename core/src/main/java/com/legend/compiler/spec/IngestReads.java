@@ -59,12 +59,18 @@ final class IngestReads {
                 group == null ? read.dataset() : group + "." + read.dataset(), read.pos()), env);
     }
 
-    /** {@code relation->latest()}: the filter {@code LAKE_OUT_ID == 999999999}. A relation that has no such column, or
-     *  one that is no Integer, is refused by name. */
+    /** {@code relation->latest()}: the filter {@code LAKE_OUT_ID == 999999999}. A relation whose columns are not known,
+     *  or that has no such column, or one that is no Integer, is refused by name. */
     static TypedSpec latest(Typer t, AppliedFunction af, Env env) {
         Application a = t.checkGeneric(af, env);
         TypedSpec relation = a.args().get(0);
-        Type.RelationType row = Type.requireRelationSchema(relation.info().type());
+        String keeps = "latest() keeps the rows whose " + IngestWords.LAKE_OUT_ID + " is " + IngestWords.OPEN_BATCH_ID
+                + ": ";
+        Type.RelationType row = Type.relationSchema(relation.info().type());
+        if (row == null) {
+            throw new TypeInferenceException(keeps + "the columns of a " + relation.info().type().typeName()
+                    + " are not known");
+        }
         ExprType integer = ExprType.one(Type.Primitive.INTEGER);
         ExprType yes = ExprType.one(Type.Primitive.BOOLEAN);
         TypedSpec closedBy;
@@ -73,8 +79,7 @@ final class IngestReads {
             t.fits(IngestWords.LAKE_OUT_ID, new ExprType(integer.type(), Multiplicity.Bounded.ZERO_ONE),
                     closedBy.info());
         } catch (TypeInferenceException e) {
-            throw new TypeInferenceException("latest() keeps the rows whose " + IngestWords.LAKE_OUT_ID + " is "
-                    + IngestWords.OPEN_BATCH_ID + ": " + e.getMessage(), e);
+            throw new TypeInferenceException(keeps + e.getMessage(), e);
         }
         TypedSpec open = new TypedNativeCall(CallNodes.platformFunction(t.model(), Pure.EQUAL__ANY_MANY__ANY_MANY),
                 List.of(closedBy, new TypedCInteger(IngestWords.OPEN_BATCH_ID, integer)), yes, af.pos());
