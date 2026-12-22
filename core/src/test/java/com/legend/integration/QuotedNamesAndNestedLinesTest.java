@@ -3,7 +3,10 @@
 
 package com.legend.integration;
 
+import com.legend.Compiler;
 import com.legend.exec.Sessions;
+import com.legend.model.DatabaseDefinition;
+import com.legend.setup.Ddl;
 import com.legend.testbackend.Fixture;
 import com.legend.testing.LaneFloor;
 import com.legend.testing.Lean;
@@ -61,9 +64,12 @@ class QuotedNamesAndNestedLinesTest {
     @BeforeEach
     void setUp() {
         conn = LaneFloor.backend().openSession();
+        DatabaseDefinition.TableDefinition firm = Compiler.parseModel(MODEL).elements().stream()
+                .filter(DatabaseDefinition.class::isInstance).map(DatabaseDefinition.class::cast)
+                .flatMap(db -> db.tables().stream()).findFirst().orElseThrow();
         try (Fixture s = Fixture.on(conn)) {
-            s.execute("CREATE TABLE FIRM (ID INT, NAME VARCHAR(20), CITY VARCHAR(20))");
-            s.execute("INSERT INTO FIRM VALUES (1, 'Acme', 'Oslo'), (2, 'Bolt', 'Rome')");
+            s.execute(LaneFloor.backend().dialect().render(Ddl.createTable(firm, null)));
+            s.load(firm, List.of(Fixture.cells(1, "Acme", "Oslo"), Fixture.cells(2, "Bolt", "Rome")));
         }
     }
 

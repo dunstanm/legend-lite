@@ -6,8 +6,6 @@ package com.legend.equivalence;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.legend.parser.GrammarLevel;
-import com.legend.parser.PmcdParser;
 import org.finos.legend.engine.language.pure.grammar.from.PureGrammarParser;
 import org.finos.legend.engine.shared.core.ObjectMapperFactory;
 import org.junit.jupiter.api.DisplayName;
@@ -261,7 +259,7 @@ class GrammarFormsParityTest {
 
     private static String lite(String model) {
         try {
-            return json(PmcdParser.parseDocument(model, true, GrammarLevel.LEGEND_ENGINE));
+            return json(Surfaces.engineDocument(model));
         } catch (com.legend.parser.ParseException e) {
             return "refused: " + e.getMessage();
         } catch (java.io.IOException e) {
