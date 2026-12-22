@@ -83,6 +83,12 @@ the type-checker reads it (`compiler.spec.edition`), turning each
 edition-dependent construct into ordinary typed calls; nothing after it sees it. Meaning follows the code; format
 follows the door.
 
+**Check what is asked** `[CONVENTION]` ([ruling](docs/decisions/check-what-is-asked.md)). A query checks only what it
+reaches; a compile checks everything. The edition decides what counts as an error at compile, never when checking
+happens: `engine` holds legend-engine's checks, `pure` legend-pure's, `lite` every check lite has (every body typed in
+full). Every edition refuses, at the first query that reaches it, anything lite cannot run correctly. Every element
+kind follows it alike; lite's own gaps fail no compile; there is no lint mode beside lite's edition.
+
 **The one-edition goal** `[CONVENTION until its guard, L1]` ([ruling](docs/decisions/one-edition-goal.md)). Every
 mechanism that makes behaviour differ by who is asking is deleted or moved to its kind's one home. A new mechanism
 beside the old ones is never the outcome: a step is done when its old mechanism is gone.
