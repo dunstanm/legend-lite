@@ -162,7 +162,14 @@ public final class PeRatchets {
                     + " PR #424, PARK-25's element kinds): its connection took a name of its own (t::C -> t::Conn), as a"
                     + " connection named like the model's class is a duplicated element now; two string pieces of its"
                     + " connection, rejected alone as they were in TimestampUnitDuckDbTest.java whose identical text"
-                    + " held them, are this file's own snippets now: no parser changed");
+                    + " held them, are this file's own snippets now: no parser changed",
+            "own_corpus.rejected:src/test/java/com/legend/parser/DataProductAccessorTest.java 0 -> 1, a new test file"
+                    + " (2026-12-20, the first pull request of docs/designs/2026-12-18-querying-data-products.md: a"
+                    + " data product's access point read as a relation, #P{product.accessPoint}#): its model template,"
+                    + " whose empty connection is a %s the test fills from its backend and which declares a"
+                    + " ###DataProduct with access points reading #P{...}#, which the reference parser cannot read"
+                    + " (legend-engine 4.145.0 has no data product grammar and no P accessor; register:"
+                    + " data-product-shape); it has no other element");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

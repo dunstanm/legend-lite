@@ -131,6 +131,11 @@ public final class StoreResolver {
      *  nested resolution is made with it. */
     private final StampedCode outside;
 
+    /** Serves each data product's access point that a mapping's or a class's code reads ({@code UserCallInliner});
+     *  null: one it reads is refused by name. */
+    private final java.util.function.@com.legend.base.Nullable Consumer<
+            com.legend.compiler.spec.typed.TypedAccessPointRead> served;
+
     private GraphEmission.@com.legend.base.Nullable SerializeTypeConfig serializeTypeCfg;
     private boolean checkedEnvelope;   // graphFetchChecked defect gate
     /** Recursive navigate-target materialization (stateless service). */
@@ -150,16 +155,20 @@ public final class StoreResolver {
     private final ModelContext ctx;
 
     public StoreResolver(ModelContext ctx, SpecCompiler specs) {
-        this(ctx, specs, StampedCode.NONE);
+        this(ctx, specs, StampedCode.NONE, null);
     }
 
-    /** {@link #StoreResolver(ModelContext, SpecCompiler)}, stamping the code {@code outside} names. */
-    public StoreResolver(ModelContext ctx, SpecCompiler specs, StampedCode outside) {
+    /** {@link #StoreResolver(ModelContext, SpecCompiler)}, stamping the code {@code outside} names, the access points
+     *  the mappings' and the classes' code reads served by {@code served}. */
+    public StoreResolver(ModelContext ctx, SpecCompiler specs, StampedCode outside,
+            java.util.function.@com.legend.base.Nullable Consumer<
+                    com.legend.compiler.spec.typed.TypedAccessPointRead> served) {
         this.ctx = Objects.requireNonNull(ctx, "ctx");
         this.callees = new Callees(this.ctx);
         this.specs = Objects.requireNonNull(specs, "specs");
         this.outside = Objects.requireNonNull(outside, "outside");
-        this.sources = new ClassSources(ctx, specs, outside);
+        this.served = served;
+        this.sources = new ClassSources(ctx, specs, outside, served);
         this.constructed = new ConstructedInstances(ctx, sources);
         sources.setConstructedRows(constructed::rowsFor, constructed::parametersFor);
         this.synthetics = new SyntheticHeads(ctx);
@@ -180,6 +189,11 @@ public final class StoreResolver {
         this.navMaterializer = new NavMaterializer(sources, assocMaterial,
                 synthetics, corrSubs);
         this.assocMaterial.setNavMaterializer(this.navMaterializer);
+    }
+
+    /** A resolver for a resolution nested in this one: made as this one was, its per-chain state its own. */
+    private StoreResolver nested() {
+        return new StoreResolver(ctx, specs, outside, served);
     }
 
     public List<TypedSpec> resolve(List<TypedSpec> body) { return resolve(body, null); }
@@ -267,7 +281,7 @@ public final class StoreResolver {
                 out.add(stmt);
                 continue;
             }
-            stmt = SubQueryLift.lift(stmt, context, ctx, specs, letBindings, this::storeRooted, outside);
+            stmt = SubQueryLift.lift(stmt, context, letBindings, this::storeRooted, this::nested);
             out.add(ObjectReferenceDecode.rewrite(resolveNode(stmt, context), ctx, sources));
         }
         for (int i = 0; i < out.size(); i++) {
@@ -416,7 +430,7 @@ public final class StoreResolver {
             // in-query CLASS SUBQUERIES under lambdas lift FIRST
             // (SubQueryLift) under THIS from()'s context
             TypedSpec liftedSrc = SubQueryLift.lift(from.source(),
-                    inner, ctx, specs, letBindings, this::storeRooted, outside);
+                    inner, letBindings, this::storeRooted, this::nested);
             return from.withSource(resolveNode(liftedSrc, inner), from.info());
         }
         // zip over two projections of ONE source -> two-column project
@@ -3003,7 +3017,7 @@ public final class StoreResolver {
         if (g.forEachDate()) {
             g = new TypedGetAll(g.classFqn(), List.of(   // dates resolve NOW
                     SubQueryLift.resolveDatesRelation(g.milestoning().get(0),
-                            chainContext, ctx, specs, letBindings, outside)),
+                            chainContext, letBindings, this::nested)),
                     false, true, g.info());
         }
         if (g.milestoning().size() > 2) {

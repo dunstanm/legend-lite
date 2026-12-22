@@ -68,7 +68,7 @@ public final class BodyPlanner {
      * door's edition passes {@code StampedCode.NONE}). */
     public static StoreResolver resolver(
             SpecCompiler specs, PlanEnv env, com.legend.resolver.StampedCode outside) {
-        return new StoreResolver(env.ctx(), specs, outside)
+        return new StoreResolver(env.ctx(), specs, outside, env::served)
                 // P2 (2026-12-02): which database, settled for the statement's (OfTheDatabase); and the flags its
                 // execution runs under, settled into the functions they make of its calls (L4, 2026-12-03: the flags
                 // written in the statements are the environment's by here, ProductStatements and EnginePlans)
@@ -209,7 +209,7 @@ public final class BodyPlanner {
         single.add(value);
         // placed by the one rule, as every statement is: around a frame its code is outside any store query (piece
         // 2(b), 2026-12-06: an inliner of a test body's own until then, UserCallInliner.ofTestBody)
-        var inliner = new UserCallInliner(specs, hook);
+        var inliner = new UserCallInliner(specs, hook, env::served);
         List<TypedSpec> body = new ArrayList<>(inliner.inlineBody(single, null, true));
         env.queryLets().putAll(inliner.queryLets());
         return body;

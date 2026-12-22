@@ -45,6 +45,11 @@ final class StoreEscapees {
                     + "' unmaterialized — a slot outside a class pipeline or a"
                     + " view body is a resolver gap [at " + path + "]");
         }
+        if (n instanceof com.legend.compiler.spec.typed.TypedAccessPointRead read) {
+            throw new com.legend.error.NotImplementedException("store resolution left the read of the access point "
+                    + read.product() + "." + read.accessPoint() + " uninlined — an access point read here, in the"
+                    + " code of a mapping or a class, is not supported by the resolver yet [at " + path + "]");
+        }
         if (n instanceof TypedGetAll ga) {
             throw new com.legend.error.NotImplementedException(
                     "store resolution left getAll(" + ga.classFqn()

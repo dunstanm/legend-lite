@@ -526,15 +526,17 @@ public final class ExecuteChainAssembly {
      * is marked as an execute's ({@link TypedFrom#executeRows}): the FRAME
      * BOUNDARY the code that reads its rows is placed around (piece 2(b),
      * 2026-12-06; until then a test body's lets were placed by a question of
-     * the program, {@code testBody}).
+     * the program, {@code testBody}). {@code served}: serves each access point
+     * the query reads, as in any statement that is planned ({@code UserCallInliner}).
      */
     public static Chain chain(Prepared p, TypedNativeCall ec,
             List<TypedSpec> letPrefix, SpecCompiler specs,
             @com.legend.base.Nullable String runtimeFqn,
-            Map<String, TypedSpec> queryLetsSink) {
+            Map<String, TypedSpec> queryLetsSink,
+            java.util.function.Consumer<com.legend.compiler.spec.typed.TypedAccessPointRead> served) {
         List<TypedSpec> qb = new ArrayList<>(letPrefix);
         qb.addAll(p.lam().body());
-        var inliner = new UserCallInliner(specs, null);
+        var inliner = new UserCallInliner(specs, null, served);
         TypedSpec chain = inliner.inlineFrameQuery(qb, true).get(0);
         queryLetsSink.putAll(inliner.queryLets());
         if (!containsTypedFrom(chain)) {

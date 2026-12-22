@@ -8,6 +8,11 @@ asked whether the consumer side of data products needs fixing too, and given the
 as a unit of its own right after phase 1 of `docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md` lands): "Data product yes".
 Phase 1 landed on 2026-12-19 (its last unit, the market demo, #345).
 
+**Amended 2026-12-22** by `docs/designs/2026-12-22-lakehouse-end-to-end.md`, signed that day, whose step 1 builds this
+page: an access point whose function takes parameters is read with their values in brackets, and `#I{ingest.dataset}#`
+is read in that step too, not by the materialized views' step first. Lite's own compile types every access point's
+function, as it types every body (`docs/decisions/check-what-is-asked.md`).
+
 ## The problem
 
 On `main` a data product (`###DataProduct`) is declared, checked and deployed: a deployment lands what it reads

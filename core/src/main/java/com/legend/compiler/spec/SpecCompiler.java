@@ -455,7 +455,8 @@ public final class SpecCompiler {
      *       property the typer refuses there reported ({@link TypedRefusal}); but the functions of a class mapping
      *       the structure rules refused, whose line the typer would refuse again in its own words.</li>
      *   <li>lite's alone, too: a store view's lifted function (a view's columns are written in the relational
-     *       language, which neither upstream compiler types).</li>
+     *       language, which neither upstream compiler types), and the function of a data product's access point
+     *       (neither upstream has a data product).</li>
      * </ul>
      * {@code bootIds}, {@code boot}: the boot layer's functions and names, typed once at boot and no part of a
      * model's check.
@@ -568,6 +569,19 @@ public final class SpecCompiler {
                         mappingFailures.putIfAbsent(db.qualifiedName(), wall);
                     }
                 })));
+        if (everyFunction) {
+            ctx.index().ifPresent(index -> index.dataProducts().forEach(product ->
+                    product.dataProduct().accessPointGroups().stream().flatMap(g -> g.accessPoints().stream())
+                            .forEach(point -> {
+                                RuntimeException failure = raised(() -> typeBody(
+                                        com.legend.protocol.spec.DataProductAccessor.withItsOwnParameters(
+                                                product.qualifiedName(), point.id(), point.func().parameters()),
+                                        Env.empty(), Expected.infer()));
+                                if (failure != null) {
+                                    mappingFailures.putIfAbsent(product.qualifiedName() + "." + point.id(), failure);
+                                }
+                            })));
+        }
         java.util.TreeSet<String> ordered = new java.util.TreeSet<>(fqns);
         ordered.removeAll(views);
         ordered.addAll(written.keySet());
@@ -599,19 +613,30 @@ public final class SpecCompiler {
                         || RelationGenerics.of(tf))) {
                     continue;
                 }
-                try {
-                    // a relational set's function holds what the typer refuses of a property where a query would
-                    // read it (TypedRefusal): the check that types the set reports the first, as the typer raised it
+                // a relational set's function holds what the typer refuses of a property where a query would
+                // read it (TypedRefusal): the check that types the set reports the first, as the typer raised it
+                RuntimeException failure = raised(() -> {
                     List<TypedRefusal> refused = refusals(compile(tf));
                     if (!refused.isEmpty()) {
-                        walls.put(tf.id().qualified(), refused.get(0).error());
+                        throw refused.get(0).error();
                     }
-                } catch (RuntimeException e) {
-                    walls.put(tf.id().qualified(), e);
+                });
+                if (failure != null) {
+                    walls.put(tf.id().qualified(), failure);
                 }
             }
         }
         return walls;
+    }
+
+    /** What typing a body raised, kept beside the model's other errors; null: nothing. */
+    private static @com.legend.base.Nullable RuntimeException raised(Runnable typing) {
+        try {
+            typing.run();
+            return null;
+        } catch (RuntimeException e) {
+            return e;
+        }
     }
 
     /** {@code comparison}, one written in a function between values whose types the caller gives, answered by the

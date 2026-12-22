@@ -110,6 +110,86 @@ final class Typer {
     private final Overloads overloads;
     /** The arguments of the generic calls being inlined, each by its own node, as their calls typed them. */
     private final java.util.IdentityHashMap<ValueSpecification, TypedSpec> pretyped = new java.util.IdentityHashMap<>();
+    /** The access points whose functions are being typed, outermost first ({@link AccessPointReads}): one read again
+     *  inside its own function is refused by name. */
+    private final java.util.ArrayDeque<String> accessPointsTyping = new java.util.ArrayDeque<>();
+
+    /**
+     * {@code #P{product.accessPoint(values)}#} typed ({@link AccessPointReads}): the access point's function, applied
+     * to the values, each typed where the read stands and held to its parameter's declared type.
+     */
+    private TypedSpec accessPointRead(com.legend.protocol.spec.DataProductAccessor read, Env env) {
+        com.legend.protocol.Protocol.PLakehouseAccessPoint point = AccessPointReads.find(ctx, read);
+        com.legend.compiler.spec.typed.TypedLambda fn = accessPointFunction(read.product(), point);
+        List<TypedSpec> values = new ArrayList<>();
+        for (int i = 0; i < read.values().size(); i++) {
+            Variable p = point.func().parameters().get(i);
+            TypedSpec value = synth(read.values().get(i), env);
+            fits("the access point " + AccessPointReads.name(read) + "'s '" + p.name() + "'", declaredType(p),
+                    value.info());
+            values.add(value);
+        }
+        return AccessPointReads.read(read, point, fn, values);
+    }
+
+    /**
+     * An access point's function typed, at each read, as a function's body is: in the product's own edition ({@link
+     * #inEditionOf}), as a body the query reaches, in an environment that holds its parameters alone (the query's
+     * variables are not the function's); one being typed already, read again inside its own function, refused by name.
+     */
+    private com.legend.compiler.spec.typed.TypedLambda accessPointFunction(String product,
+            com.legend.protocol.Protocol.PLakehouseAccessPoint point) {
+        String name = product + "." + point.id();
+        if (accessPointsTyping.contains(name)) {
+            List<String> path = new ArrayList<>(accessPointsTyping);
+            java.util.Collections.reverse(path);
+            path.add(name);
+            throw new TypeInferenceException("the access point " + name + " reads itself ("
+                    + String.join(" -> ", path) + "): an access point's function cannot read its own access point");
+        }
+        accessPointsTyping.push(name);
+        try {
+            return inEditionOf(product,
+                    () -> comparing(Compared.BODY, name, () -> accessPointFunction(point.func())));
+        } catch (TypeInferenceException e) {
+            throw new TypeInferenceException(new com.legend.error.ErrorRecord.Frame(
+                    com.legend.error.FrameKind.IN_ACCESS_POINT, List.of(name)), e);
+        } finally {
+            accessPointsTyping.pop();
+        }
+    }
+
+    private com.legend.compiler.spec.typed.TypedLambda accessPointFunction(LambdaFunction fn) {
+        Env scope = Env.empty();
+        List<String> names = new ArrayList<>();
+        List<Type.Param> parameters = new ArrayList<>();
+        for (Variable p : fn.parameters()) {
+            if (p.type() == null) {
+                throw new TypeInferenceException("its parameter '" + p.name() + "' has no type: declare one, as {"
+                        + p.name() + ": StrictDate[1]| ...}");
+            }
+            ExprType declared = declaredType(p);
+            names.add(p.name());
+            parameters.add(new Type.Param(declared.type(), declared.multiplicity()));
+            scope = scope.with(p.name(), declared);
+        }
+        // its lets folded into the value as an evaluated lambda's are (EvalChecker), else the body typed whole
+        LambdaFunction folded = fn.body().size() == 1 ? fn : SourceSubst.inlineLets(fn);
+        TypedSpec body = folded != null && folded.body().size() == 1 ? synth(folded.body().get(0), scope)
+                : synthBody(fn, scope);
+        CrossTypeComparisons.refuse(List.of(body));
+        return AccessPointReads.function(names, parameters, body);
+    }
+
+    /** {@code given}, the type of a value {@code what} takes, held to its declared type and multiplicity. */
+    void fits(String what, ExprType declared, ExprType given) {
+        try {
+            kernel.unify(declared.type(), given.type(), new Bindings());
+            kernel.unifyMult(declared.multiplicity(), given.multiplicity(), given.type(), new Bindings());
+        } catch (TypeInferenceException e) {
+            throw new TypeInferenceException(what + ": " + e.getMessage(), e);
+        }
+    }
 
     /** Whether {@code vs} is a node a call typed already ({@link #withPretyped}): the static fold keeps it as it is. */
     boolean pretyped(ValueSpecification vs) {
@@ -163,7 +243,7 @@ final class Typer {
         rigid.addAll(fn.multiplicityParameters());
         // a function's body is a body the query reaches: its comparisons across types are the door's setting's for a
         // body (the edition program's step 2b, 2026-11-26; until then never read, B3 step 5)
-        return inEditionOf(fn, () -> comparing(whoseBody(fn), fn.qualifiedName(),
+        return inEditionOf(fn.qualifiedName(), () -> comparing(whoseBody(fn), fn.qualifiedName(),
                 () -> annotations.inFrame(fn.typeParameters(), () -> kernel.withRigid(rigid, body))));
     }
 
@@ -172,10 +252,10 @@ final class Typer {
         return editions.of(fn.qualifiedName()) != edition;
     }
 
-    /** {@code body}, the typing of {@code fn}'s code, in {@code fn}'s own edition (P4, 2026-12-02: mixed editions):
-     *  its package's project's, which may not be the edition of the code that calls it. */
-    <R> R inEditionOf(com.legend.compiler.element.TypedFunction fn, java.util.function.Supplier<R> body) {
-        return inEdition(editions.of(fn.qualifiedName()), body);
+    /** {@code body}, the typing of the code of {@code element} (a function, a data product), in the element's own
+     *  edition: its package's project's, which may not be the edition of the code that calls or reads it. */
+    <R> R inEditionOf(String element, java.util.function.Supplier<R> body) {
+        return inEdition(editions.of(element), body);
     }
 
     private <R> R inEdition(com.legend.compiler.spec.edition.Edition e, java.util.function.Supplier<R> body) {
@@ -596,6 +676,8 @@ final class Typer {
             // comparison there), so its comparisons are the database's, never marked (B3 step 5, 2026-11-25)
             case com.legend.protocol.spec.SqlIsland si -> comparing(Compared.UNREAD,
                     () -> synth(SqlIslands.desugar(si, this, ctx, env), env));
+            // #P{product.accessPoint}#: the access point's function, typed at each read
+            case com.legend.protocol.spec.DataProductAccessor dp -> accessPointRead(dp, env);
             case com.legend.protocol.spec.GqlIsland gi ->
                     throw new com.legend.error.NotImplementedException(
                             "#GQL{...}# expression islands are not compilable"

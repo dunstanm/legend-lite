@@ -200,7 +200,8 @@ public final class DataProductSectionGrammar implements ElementwiseSectionGramma
         }
         c.expect(TokenType.PAREN_OPEN);
         String target = null;
-        if (c.peek() != TokenType.PIPE) {
+        // a target is a name before a comma; else the function starts here, any parameters first
+        if (c.isIdentifierToken(c.peek()) && c.peek(1) == TokenType.COMMA) {
             target = c.parseIdentifier();
             c.expect(TokenType.COMMA);
         }

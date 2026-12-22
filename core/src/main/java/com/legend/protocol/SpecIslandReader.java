@@ -62,6 +62,7 @@ final class SpecIslandReader {
      *  ({@link OlderSpecReader#KINDS}). */
     private static final Map<String, Kind> CLASS_INSTANCES = withOlderKinds(Map.of(
             ">", new Kind("table reference", SpecIslandReader::tableReference),
+            "P", new Kind("data product accessor", SpecIslandReader::dataProductAccessor),
             "rootGraphFetchTree", new Kind("graph fetch tree", SpecIslandReader::graphFetchTree),
             "colSpec", new Kind("colSpec", SpecIslandReader::colSpec),
             "colSpecArray", new Kind("colSpecArray", SpecIslandReader::colSpecArray),
@@ -225,6 +226,37 @@ final class SpecIslandReader {
             return AppliedFunction.tableReference(p.get(0), p.size() == 1 ? null
                     : String.join(".", p.subList(1, p.size())), pos);
         };
+    }
+
+    /**
+     * {@code #P{product.accessPoint}#}: legend-studio's {@code V1_DataProductAccessor} ({@code
+     * dataProductAccessorModelSchema}, read at {@code d0dd7ee}), its {@code path} the product's full name then the
+     * access point's id, its {@code parameters} each value's text ({@link AccessPointValues}). The span is the
+     * instance's alone.
+     */
+    private static Spanned dataProductAccessor(Fields w) {
+        List<String> path = null;
+        List<String> parameters = null;
+        for (String k; (k = w.next()) != null; ) {
+            switch (k) {
+                case "path" -> path = w.strings();
+                case "parameters" -> parameters = w.strings();
+                default -> throw w.unknown();
+            }
+        }
+        List<String> p = w.need(path, "path");
+        if (p.size() != 2) {
+            throw Fields.refuse("a data product accessor's path is the product and the access point, not " + p);
+        }
+        List<ValueSpecification> values = new ArrayList<>();
+        for (String text : w.need(parameters, "parameters")) {
+            try {
+                values.add(AccessPointValues.one(text));
+            } catch (IllegalArgumentException e) {
+                throw Fields.refuse("the access point read " + p + ": " + e.getMessage());
+            }
+        }
+        return pos -> new com.legend.protocol.spec.DataProductAccessor(p.get(0), p.get(1), values, pos);
     }
 
     static void sameSpan(@com.legend.base.Nullable SourceInfo outer, @com.legend.base.Nullable SourceInfo inner,

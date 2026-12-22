@@ -134,9 +134,10 @@ final class Overloads {
             // (in the function's own edition: P4, 2026-12-02; whether it is another than the caller's, asked before
             // the body's edition is taken up)
             boolean anotherEdition = t.ofAnotherEdition(a.chosen());
-            return t.inEditionOf(a.chosen(), () -> t.comparing(t.whoseBody(a.chosen()) == Typer.Compared.UNREAD
-                    ? Typer.Compared.UNREAD : Typer.Compared.GENERIC_BODY, a.chosen().qualifiedName(),
-                    () -> inlineNormalized(af, a, env, anotherEdition)));
+            return t.inEditionOf(a.chosen().qualifiedName(), () -> t.comparing(
+                    t.whoseBody(a.chosen()) == Typer.Compared.UNREAD ? Typer.Compared.UNREAD
+                            : Typer.Compared.GENERIC_BODY,
+                    a.chosen().qualifiedName(), () -> inlineNormalized(af, a, env, anotherEdition)));
         }
         TypedSpec shadow = derivedShadow(af, a, env);
         if (shadow != null) {
