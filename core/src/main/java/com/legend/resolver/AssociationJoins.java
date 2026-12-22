@@ -1206,10 +1206,9 @@ final class AssociationJoins {
                         + cs.mappingFqn() + "'"
                         // a dropped/poisoned property route often lands here
                         // (the assoc fallback) — surface the recorded reason
-                        // (class-keyed, or the per-ASSOCIATION poison)
-                        + ctx.mappingPoison(cs.mappingFqn(), cs.classFqn())
-                                .or(() -> ctx.mappingAssociationPoison(cs.mappingFqn(),
-                                        assoc.qualifiedName()))
+                        // (the per-ASSOCIATION poison, or the class-keyed)
+                        + ctx.mappingAssociationPoison(cs.mappingFqn(), assoc.qualifiedName())
+                                .or(() -> ctx.mappingPoison(cs.mappingFqn(), cs.classFqn()))
                                 .map(r -> " (" + r + ")").orElse(""),
                         assoc.qualifiedName()));
         var fns = ctx.findFunction(binding.predicateFunctionFqn());
@@ -1269,8 +1268,9 @@ final class AssociationJoins {
                     call.args().get(3)).value();
             targetSetId = reverse ? setA : setB;
         } else if (binding.ends() != null) {
-            sources.requireLinesOf(cs, reverse ? binding.ends().second() : binding.ends().first(), real);
-            targetSetId = reverse ? binding.ends().first() : binding.ends().second();
+            boolean toFirst = assoc.property1().propertyName().equals(real);
+            sources.requireLinesOf(cs, toFirst ? binding.ends().second() : binding.ends().first(), real);
+            targetSetId = toFirst ? binding.ends().first() : binding.ends().second();
         }
         return new PredMaterial(cond, reverse, propSpace, targetSetId);
     }

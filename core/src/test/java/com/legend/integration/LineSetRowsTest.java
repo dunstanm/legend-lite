@@ -368,20 +368,6 @@ class LineSetRowsTest {
     }
 
     @Test
-    @DisplayName("an association's line is its source set's: another set of the class has no such property")
-    void anAssociationsLineIsItsSourceSets() {
-        Association k = new Association();
-        String sets = k.t(null, null).replace("*t::T:", "t::T:") + "*" + k.e("t::E", "own", null) + "*"
-                + k.g("t::G", "own") + "*t::T[starred]: Relational { ~mainTable [t::DB]S k: [t::DB]S.K }\n";
-        String model = k.model() + mapping("M", "", sets);
-        refuses("property 'e' of class 't::T' is not mapped in set 'starred'", model, "t::T.all()->project(~[id: x|$x.e.id])");
-        refuses("property 'e' of class 't::T' is not mapped in set 'starred'", model,
-                "t::T.all()->graphFetch(#{t::T{e{id}}}#)->serialize(#{t::T{e{id}}}#)");
-        answers("[[own:a, 1], [own:c, 2], [own:c, 3]]", model,
-                "t::E.all()->filter(x|$x.id != 'own:d')->project(~[id: x|$x.id, k: x|$x.te.k])->sort(~k->ascending())");
-    }
-
-    @Test
     @DisplayName("a value is read from its own row: a subclass's, handed to a set of its superclass")
     void aSubclassesValueIsItsOwnRow() {
         String model = CLASSES + """

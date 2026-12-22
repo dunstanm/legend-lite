@@ -730,9 +730,7 @@ final class MappingReferences {
                 continue;
             }
             for (AssociationPropertyMapping line : rel.propertyMappings()) {
-                String owner = AssociationSynthesis.associationOwnerClass(ad, line.body().propertyName());
-                ClassMapping source = line.sourceSetId() != null ? md.set(line.sourceSetId())
-                        : owner == null ? null : md.roots().get(owner);
+                ClassMapping source = md.set(AssociationSynthesis.sourceId(md, ad, line));
                 if (!(line.body() instanceof PropertyMapping.Join join) || join.joins().isEmpty()
                         || !(source instanceof ClassMapping.Relational rcm) || rcm.sourceUrl() != null) {
                     continue;
@@ -1451,8 +1449,8 @@ final class MappingReferences {
     /** The predicate's own steps over the first line. */
     private static void firstLine(AssociationMapping.Relational rel, AssociationDefinition ad, ResolvedMapping md,
             ModelBuilder model, String name) {
-        AssociationPropertyMapping first = rel.propertyMappings().get(0);
-        if (!(first.body() instanceof PropertyMapping.Join join) || join.joins().size() >= 2) {
+        AssociationPropertyMapping first = AssociationSynthesis.predicateLine(md, ad, rel);
+        if (first == null || !(first.body() instanceof PropertyMapping.Join join) || join.joins().size() >= 2) {
             return;
         }
         AssociationSynthesis.OwnAnchors anchors = AssociationSynthesis.lineAnchors(md, ad, first, join, model);

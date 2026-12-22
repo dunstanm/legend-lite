@@ -614,7 +614,7 @@ public final class MappingNormalizer {
                 // a predicate is written of an association the model has
                 AssociationDefinition ad = AssociationSynthesis.resolveAssociation(model, md, am).orElseThrow();
                 assocBindings.add(new MappingDefinition.AssociationBinding(ad.qualifiedName(), fn.qualifiedName(),
-                        AssociationSynthesis.ends(ad, am)));
+                        AssociationSynthesis.ends(md, ad, am)));
             }
         }
         // includes survive the rewrite unchanged — one shared MappingInclude type.
@@ -1204,9 +1204,19 @@ public final class MappingNormalizer {
             AssociationMapping.Cross xs, ModelBuilder model,
             String classA, String classB) {
         AssociationDefinition ad = model.findAssociation(xs.associationName()).orElseThrow();
-        MappingDefinition.AssociationBinding.@com.legend.base.Nullable Ends ends = AssociationSynthesis.ends(ad, xs);
-        XStorePureEnds.XEnd endA = XStorePureEnds.xstoreEndOf(md, classA, ends == null ? null : ends.first(), model);
-        XStorePureEnds.XEnd endB = XStorePureEnds.xstoreEndOf(md, classB, ends == null ? null : ends.second(), model);
+        // the line's [srcSet, tgtSet] ids select the sets: srcSet = the
+        // OWNING end's, tgtSet = the line's target end's (engine
+        // PropertyMappingBuilder uses them the same way)
+        String setA = null;
+        String setB = null;
+        if (!xs.propertyMappings2().isEmpty()) {
+            var l0 = xs.propertyMappings2().get(0);
+            boolean p1 = l0.propertyName().equals(ad.property1().propertyName());
+            setA = p1 ? l0.targetSetId() : l0.sourceSetId();
+            setB = p1 ? l0.sourceSetId() : l0.targetSetId();
+        }
+        XStorePureEnds.XEnd endA = XStorePureEnds.xstoreEndOf(md, classA, setA, model);
+        XStorePureEnds.XEnd endB = XStorePureEnds.xstoreEndOf(md, classB, setB, model);
         if (endA.pure() || endB.pure() || endA.lossyView() || endB.lossyView()) {
             // route A (docs/XSTORE_LEG.md): a Pure-set end has no relation
             // at normalize time — property-space emission, sets pinned by id.

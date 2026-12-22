@@ -309,22 +309,26 @@ public final class ClassSources {
                     + " (association targets mid-cycle must take the SHALLOW path)");
         }
         try {
-            ClassSource built = build(mappingFqn, classFqn, setId,
-                    upstreamMapping, contextKey, null);
-            if (scope != null) {
-                ClassSource unscoped = built;
-                built = scoped(built, scope);
-                // a stack's leaf registry follows its scoped copy, and so does the source it is composed over
-                stacks.alias(unscoped, built);
-                if (composedOver.get(unscoped) instanceof ClassSource over) {
-                    composedOver.put(built, over);
-                }
-            }
+            ClassSource built = inScope(build(mappingFqn, classFqn, setId,
+                    upstreamMapping, contextKey, null), scope);
             memo.put(key, built);
             return built;
         } finally {
             resolving.remove(key);
         }
+    }
+
+    private ClassSource inScope(ClassSource built, @com.legend.base.Nullable String scope) {
+        if (scope == null) {
+            return built;
+        }
+        ClassSource copy = scoped(built, scope);
+        // a stack's leaf registry follows its scoped copy, and so does the source it is composed over
+        stacks.alias(built, copy);
+        if (composedOver.get(built) instanceof ClassSource over) {
+            composedOver.put(copy, over);
+        }
+        return copy;
     }
 
     /** {@code setId} where it names a set the class alone does not find, else null: a set asked for by its id and as
@@ -830,8 +834,8 @@ public final class ClassSources {
         ClassSource value = Pipelines.unwrapToOne(cast.source()) instanceof TypedNewInstanceCast within
                 ? handedOn(parent, within, raw, upstreamMapping, contextKey) : raw;
         return own == value ? child : handedOn.computeIfAbsent(child, k -> new java.util.IdentityHashMap<>())
-                .computeIfAbsent(value, k -> build(parent.mappingFqn(), cast.classFqn(), setId, upstreamMapping,
-                        contextKey, value));
+                .computeIfAbsent(value, k -> inScope(build(parent.mappingFqn(), cast.classFqn(), setId,
+                        upstreamMapping, contextKey, value), parent.scope()));
     }
 
     /** {@link #handedOn}'s answers, by the set's own source and the value's (each memoized, so one object each). */
