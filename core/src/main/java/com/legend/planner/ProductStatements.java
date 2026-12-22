@@ -196,12 +196,7 @@ public final class ProductStatements {
 
     /** Whether any node of {@code body} is one {@code what} names. */
     private static boolean reads(List<TypedSpec> body, java.util.function.Predicate<TypedSpec> what) {
-        for (TypedSpec s : body) {
-            if (what.test(s) || reads(s.children(), what)) {
-                return true;
-            }
-        }
-        return false;
+        return body.stream().anyMatch(s -> s.anyNode(what));
     }
 
     /** The planning environment of a statement on this road over {@code planRows}: the model, the runtime, the

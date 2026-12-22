@@ -156,15 +156,37 @@ what each says is left.
     seven parts deep, most reading the ones before twice: 357 million.
     - *Fix, by hand:* both written with folds, in one statement each, with nothing stored: 12 to 23 s of compiling and
       1 to 2 s of running (`../snowflake-by-hand.md`). The Pure program changes, and 19 to 21 come first.
-25. **While it plans, lite walks a shared part of a program again at every read.** The better programs for the swaps'
-    deltas and scenarios (README, "How long lite takes to plan") take 2.9 s and 4.8 s to plan in a warm process, longer
-    than DuckDB takes to run them on four threads.
+25. **While it planned, lite walked a shared part of a program again at every read.** *Fixed.* The better programs for
+    the swaps' deltas and scenarios (README, "How long lite takes to plan") took 2.9 s and 4.8 s to plan in a warm
+    process, longer than DuckDB takes to run them on four threads.
     - *Why:* a `let` of a relation is one object that each of its reads points to. Some twenty of the planner's walks
-      follow every pointer and remember nothing, so the deltas' 5,669 nodes are visited 2.1 million times a walk. Lets
-      that read lets multiply. `Lowerer.cellGrids`, `StoreEscapees.check` and `RootComparison.over` are 60% of it.
-    - *Measured:* those three made to visit a node once (`scripts/plan-walks-once-spike.diff`) take the two programs
-      from 3.4 to 1.7 s and from 5.9 to 2.5 s, one sitting each, and lite writes the same SQL byte for byte.
-    - *Fix:* every walk visits a node once, or a shared `let` stays shared through the planner.
+      followed every pointer and remembered nothing, so the deltas' 5,669 nodes were visited 2.1 million times a walk.
+      Lets that read lets multiply.
+    - *The library's shape was worse.* A function's body added seven more such walks, a class query one and a parameter
+      one. The pricing library's first program, some 35 lets in functions with a class query joined at the end, did not
+      plan in two minutes.
+    - *Fix:* each of those walks visits a node once (`docs/designs/2026-12-22-planning-visits-once.md`). The two
+      programs plan in 0.18 and 0.38 s, and lite writes the same SQL byte for byte. Forty lets in any of those places,
+      each reading the one before it twice, plan in under 0.1 s.
+28. **A let over a class query, or one read inside a filter, is written out again at every read.** A let over a table
+    or a list is not: it is one common table expression, however often it is read.
+    - *Measured (2026-12-22):* twelve lets over `Person.all()`, each joining the one before it to itself, came to
+      1,139,867 characters and read the table 4,096 times. Twelve over a table, each filtering the one before it by a
+      count of its own rows (`$a->filter(r | $a->filter(q | $q.id == $r.id)->size() > 0)`), came to 384,754.
+    - *Why:* the class query is turned into a query of its table at each read, so each read is a different object, and
+      only one object read twice is shared. What a filter reads is written inside that filter.
+    - *Fix:* a design of its own, since it changes the SQL.
+29. **A formula's lets are lowered again at each read.** The SQL is short, since what repeats is computed once in it,
+    but lite works through the formula's every path to write it.
+    - *Measured (2026-12-22):* sixteen lets of a number, each reading the one before it twice (`$x * 0.5 + $x * 0.25`),
+      take 2.1 s to plan and come to 2,389 characters. Each further one doubles the time.
+    - *Fix:* the lowering remembers what it wrote for a value within one row.
+30. **In a function generic over its relation, each let doubles the time lite plans it in.** The SQL doubled too; now
+    each let is one common table expression there, as in any other function.
+    - *Measured (2026-12-22):* twelve lets, each joined to its own totals, came to 2,024,336 characters and now come to
+      2,942, planned in 0.08 s. Sixteen take 0.45 s and twenty do not finish.
+    - *Why:* such a body is typed into its call as functions within functions, one for each let, and the inliner goes
+      through what the inner ones wrote again.
 
 ## To check
 
@@ -180,6 +202,10 @@ what each says is left.
     `[^P(kids=[^K(k=1, toys=['t', 'u'])])]->project(~[k: p | $p.kids.k, toy: p | $p.kids.toys])` answers one row whose
     `toy` is the list `['t', 'u']` on DuckDB; Snowflake and BigQuery refuse it where another instance has no kids. Lite
     expands only the first list on the way (`InstanceProjection`). What upstream answers comes first.
+
+31. **A `groupBy` column of two aggregates is refused with an internal message.** `~v: r | $r.x : y | $y->sum() +
+    $y->count()` stops with "aggregate reducer argument of kind TypedCollection is not supported (literals only)". One
+    aggregate in a formula, or two under an `if`, runs. What upstream answers comes first.
 
 ## Designs they point to
 
