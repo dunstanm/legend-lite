@@ -108,7 +108,7 @@ public final class AccessPointValues {
             case STRING -> new CString(s.a());
             case BOOL -> new CBoolean(s.a().equals("true"));
             case LATEST -> new CLatestDate();
-            case DATE -> s.a().indexOf(':') >= 0 && s.a().indexOf('-') < 0
+            case DATE -> s.a().contains(":") && !s.a().contains("-")
                     ? new CTime(PureTimeLiteral.parse(s.a()), s.a(), null)
                     : new CDate(PureDateLiteral.parse(s.a()), s.a(), null);
             case VAR -> new Variable(s.a());
