@@ -1,8 +1,9 @@
 # Lite bugs and gaps the pricing spikes found (2026-12-21)
 
 The user, 2026-12-21: "We should definitely fix all of these bugs … Let's write down list of bugs so we don't lose
-them". None is fixed yet. Each is to be fixed in lite as a product change, with its own tests; the spike's workaround
-is named only to say how the spike got past it. Evidence is in this folder's README and scripts.
+them". Each is to be fixed in lite as a product change, with its own tests; the spike's workaround is named only to say
+how the spike got past it. Evidence is in this folder's README and scripts. Fixed so far: 12, but for a recursion's
+step.
 
 ## Wrong answers
 
@@ -66,6 +67,32 @@ is named only to say how the spike got past it. Evidence is in this folder's REA
    - "function UNNEST reached Deephaven: no shape yet";
    - with the calendars from a table, "a join with no equality between its sides … (DH20)".
 
+19. **A fold that reads its state twice is refused when the state and the elements have different types:** "unbound
+    variable '$z'", on every database.
+    - *Repro:* `[1, 2]->fold({i: Integer[1], z: Float[1] | $z - ($z / 2.0)}, 8.0)`. With `[1.0, 2.0]` it works.
+    - *Why:* `FoldChecker.elementTransform` takes the state off the front of the body and calls the rest the element's
+      own part, without checking that the rest reads the state again.
+    - *Fix:* check it, and fold such a body as it is written. Snowflake runs that today. For DuckDB lite refuses it by
+      name (`FoldToListReduce`, "the accumulator is scalar"), a limit DuckDB 2.0.1 no longer has: its `list_reduce`
+      takes a start value of another type than the elements.
+20. **On Snowflake a fold that starts from a written `0.0` is refused:** "a fold of unknown type reached Snowflake".
+    - *Repro:* `[1.0, 2.0]->fold({x, a | $a + $x * $r.ID->toFloat()}, 0.0)`. Starting from a column's value works.
+    - *Why:* 1's cause. The literal is a DECIMAL there and the step a DOUBLE, so lite gives the fold no type.
+    - *Fix:* 1's.
+
+22. **MariaDB raises for a row an earlier filter dropped.** `filter(x != 0)`, a join, then `filter(10 / x > 1)` stops
+    with a division by zero. MariaDB writes a derived table, or a part of a WITH, into the select that reads it, and
+    tests that select's condition first. An inner or a left join between the two filters is enough. MySQL keeps the
+    order.
+    - *Fix:* on MariaDB alone, each level answers its filter as a column, and a condition that can raise tests that
+      column first. Tried over 1,500 random programs: 290 statements change, 8 answer that raised, none differs, and
+      the SQL grows about 1%. A PR of its own.
+23. **MySQL raises on every division by a grouped value.** `groupBy(~k, ~s: r | $r.x : x | $x->sum())->filter(r |
+    10 / $r.s > 0)` stops even where no sum is 0, and so does the division as a column. MySQL evaluates the raise of an
+    expression over an aggregate whatever its test says.
+    - *Fix:* the aggregate computed in a level of its own, over which MySQL reads the test (measured by hand). It is
+      what `WindowsComputedBelow` does for a window.
+
 ## Slow
 
 10. **Snowflake's flatten of one list is quadratic.** Lite flattens the list's positions and reads each element with
@@ -80,19 +107,45 @@ is named only to say how the spike got past it. Evidence is in this folder's REA
     - `erf` costs about 5,500 characters a call, which Snowflake pays for in compiling.
     - Spike 5's fastest SQL needs it first: the function and its derivative both read each Newton step's
       exponentials (README, "How fast DuckDB can go").
-    - *Fix:* the design "compute a value once per row" below.
+    - *Fixed* outside a recursion's step by step 1 of `docs/designs/2026-12-21-compute-once-per-row.md`; step 3 is
+      the recursion's.
 13. **A once-used let inside a recursive step is recomputed every round.** The Hull-White tree's first form took 38 s.
 14. **DuckDB misjudges sizes lite leaves it to guess.** These are not DuckDB bugs, but lite's SQL meets them.
     - It estimates `UNNEST(range(...))` at one row. Lookups that shared a calendar-name key were joined to each other
       first, filling 26 GB of temporary space. One integer key per lookup fixed it.
     - It cannot size a common table expression. Spike 5 joined 8 million discount factors to 2.3 million quotes on
       the quote set alone, making 184 million rows twice. Storing the lets as tables fixed it.
+16. **Snowflake compiles a formula at its written-out size, however short its SQL.** It writes a subquery's columns back
+    into what reads them, through every level (`EXPLAIN` shows one expression again and again).
+    - *Measured (2026-12-22):* an option book of 852,623 characters took 39 s to compile and 0.3 s to run; the same
+      book with each value computed once, 11,404 characters, took 32 s and 0.4 s. A Monte Carlo Asian option of 7,762
+      characters took 340 s to compile.
+    - *What makes it so large:* mostly lite's own checks (a division by zero, a root's and a log's domain). Each reads
+      its operand a second time, one inside the other. Without them the option book compiles in 2.4 s.
+    - *Fix:* one `UNPIVOT` of a constant beside a level's columns, which Snowflake does not write back through. The book
+      compiles in 0.35 s and the Asian option in 0.6 s, checks kept, answers the same (`../snowflake-compile.md`).
+      Built in #429.
+    - *Not fixed by it:* the joins (17) and the curves (18).
+17. **Snowflake multiplies two tables when a join's key is worked out from both.** The payment date's lookup (a business
+    day from one table plus a lag from another) made it join two calendars first, 500 million rows. With 11 legs in the
+    book it picked a better order by itself; with 63 it did not, in six of the seven rates, options and risk statements.
+    - *Fix, by hand:* the key made a plain column of a level Snowflake cannot see through. All seven statements then
+      run in 0.5 to 2.0 s, and 100,002 swaps in 11 s (`../snowflake-by-hand.md`). Not built.
+18. **Inside a recursion, Snowflake writes a shared part out again at every read.** Spike 5's bootstrap comes to 107
+    million characters and does not compile. Its quote deltas have no recursion, but square a matrix again and again,
+    seven parts deep, most reading the ones before twice: 357 million.
+    - *Fix, by hand:* both written with folds, in one statement each, with nothing stored: 12 to 23 s of compiling and
+      1 to 2 s of running (`../snowflake-by-hand.md`). The Pure program changes, and 19 to 21 come first.
 
 ## To check
 
 15. **The latest of a StrictDate column, by `max` in an aggregate, came back as a `Date`** in spike 5, so the spike
     picks it with a `rowNumber` window. Lite declares `max(StrictDate[*])`, so this needs a look before calling it a
     bug.
+
+21. **A group's values gathered into one list.** `groupBy(~[dept], ~[v: r | $r.age : y | $y->toVariant()])` stops with
+    an internal message ("an instance literal has no row scope for $y"). A fold over a curve's rows needs such a list.
+    What upstream answers comes first.
 
 ## Designs they point to
 

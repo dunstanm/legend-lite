@@ -80,6 +80,8 @@ What it showed:
   milliseconds on DuckDB. A small book on a warehouse pays it every time; a big one spreads it.
 - **The best shape differs by engine:** staged is the warehouses' fix, but DuckDB was 4.5 times slower staged (6.6 s
   against 1.46 s).
+- **Later, by hand** (`../snowflake-by-hand.md`): one statement, nothing staged, prices the same 100,002 swaps on
+  Snowflake in about 16 s, 5 of them compiling.
 
 ## Risk: scenarios and exact deltas
 
@@ -260,6 +262,8 @@ beat it by half again. The shards share nothing, so more cores or machines take 
   within 8.6e-12 and 1.6e-11; 1,000 quote sets 32.8 s (linear zero) and 43.5 s (log-linear); 10,000 quote sets 49.9 s
   (linear zero), every knot within 1.2e-14. The rest (10,000 log-linear, and Databricks stored) was not run: the
   user paused the warehouses for DuckDB.
+- **Later, by hand** (`../snowflake-by-hand.md`): the bootstrap and the quote deltas each run on Snowflake as one
+  statement, with nothing stored, in 13 to 25 s.
 - **Snowflake answered wrong in silence first:** the knots were off by 2.8e-2. A recursion's seed wrote its Float
   literals (0.0, 1.0) as lite writes every Float literal on Snowflake, the DECIMAL of its digits (`NUMBER(1,1)`), and
   Snowflake takes a recursion's column types from its seed: every round's value was rounded to one decimal place.

@@ -321,17 +321,26 @@ final class LetBinding {
      *  set, never across a rendering that can skip). */
     private static final java.util.Set<SqlFn> LAZY = SqlFn.MAY_SKIP_AN_ARGUMENT;
 
-    /**
-     * Every expression {@code e} evaluates whatever its values, into {@code into}: itself, and through each node that
-     * is STRICT on every dialect, its children. One exhaustive switch over {@link SqlExpr}'s variants, no default arm
-     * (the orchestrator's ruling, 2026-11-15: a new variant decides strict or skipping at compile time, never by a
-     * default). Skipping, so never descended: a CASE past its first condition, a {@link #LAZY} call, a lambda's body,
-     * a subquery, an aggregate or window, a fold, and the carriers whose renderings branch (tagged, compacted,
-     * membership, checked, raise text).
-     */
+    /** Every expression {@code e} evaluates whatever its values, into {@code into}: itself, and through each
+     *  {@link #strict} node its children; of a CASE, its first condition alone. */
     static void alwaysEvaluated(SqlExpr e, java.util.Set<SqlExpr> into) {
         into.add(e);
-        boolean strict = switch (e) {
+        if (e instanceof SqlExpr.Case c && !c.whens().isEmpty()) {
+            alwaysEvaluated(c.whens().get(0).condition(), into);
+        }
+        if (strict(e)) {
+            e.children().forEach(child -> alwaysEvaluated(child, into));
+        }
+    }
+
+    /**
+     * Whether {@code e} evaluates each of its children whatever their values, on every dialect. One exhaustive switch
+     * over {@link SqlExpr}'s variants, no default arm: a new variant decides strict or skipping at compile time.
+     * Skipping: a CASE, a {@link #LAZY} call, a lambda, a subquery, an aggregate or window, a fold, and the carriers
+     * whose renderings branch (tagged, compacted, membership, checked, raise text).
+     */
+    static boolean strict(SqlExpr e) {
+        return switch (e) {
             // leaves: nothing below them
             case SqlExpr.Column x -> false;
             case SqlExpr.Star x -> false;
@@ -362,14 +371,8 @@ final class LetBinding {
             case SqlExpr.JsonArray x -> true;
             case SqlExpr.JsonObject x -> true;
             case SqlExpr.Group x -> true;
-            // a CASE: its first condition alone
-            case SqlExpr.Case c -> {
-                if (!c.whens().isEmpty()) {
-                    alwaysEvaluated(c.whens().get(0).condition(), into);
-                }
-                yield false;
-            }
-            // skipping, or evaluated by its own rules: never descended
+            // skipping, or evaluated by its own rules
+            case SqlExpr.Case x -> false;
             case SqlExpr.Lambda x -> false;
             case SqlExpr.Exists x -> false;
             case SqlExpr.ScalarSubquery x -> false;
@@ -390,9 +393,6 @@ final class LetBinding {
             case SqlExpr.Membership x -> false;
             case SqlAgg.Reducer x -> false;
         };
-        if (strict) {
-            e.children().forEach(child -> alwaysEvaluated(child, into));
-        }
     }
 
     /** Whether {@code e} may be computed once under the root: worth a binding, typed by a plain SQL type, closed, and

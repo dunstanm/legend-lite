@@ -33,6 +33,12 @@ public abstract class SqlRewriter {
         return w;
     }
 
+    /** One common table expression, its query rewritten: called before what reads it is walked, so a pass can carry the
+     *  expression's columns to its readers. Default: identity. */
+    protected SqlWith.Cte cte(SqlWith.Cte c) {
+        return c;
+    }
+
     protected SqlSource source(SqlSource s) {
         return s;
     }
@@ -85,7 +91,7 @@ public abstract class SqlRewriter {
             case SqlWith w -> {
                 List<SqlWith.Cte> cs = mapList(w.ctes(), c -> {
                     SqlQuery q2 = rewrite(c.query());
-                    return q2 == c.query() ? c : new SqlWith.Cte(c.name(), q2, c.materialized());
+                    return cte(q2 == c.query() ? c : new SqlWith.Cte(c.name(), q2, c.materialized()));
                 });
                 SqlQuery b2 = rewrite(w.body());
                 yield with(cs == w.ctes() && b2 == w.body() ? w : w.with(cs, b2));
@@ -403,7 +409,7 @@ public abstract class SqlRewriter {
     }
 
     /** Element-wise map preserving LIST identity when nothing changed. */
-    private static <T> List<T> mapList(List<T> xs,
+    protected static <T> List<T> mapList(List<T> xs,
             java.util.function.UnaryOperator<T> f) {
         List<T> out = null;
         for (int i = 0; i < xs.size(); i++) {
