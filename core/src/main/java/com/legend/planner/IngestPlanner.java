@@ -35,8 +35,8 @@ import java.util.Set;
  *   deleted, run when a tenth of n has arrived since the last ({@link Plans#keepEvery}, data the host reads).</li>
  * </ul>
  *
- * The host writes no statement and knows no write mode. A table no ingest makes, a write mode or a retention the
- * database cannot land, is refused by name.
+ * The host writes no statement and knows no write mode. A table no ingest makes, a partitioned dataset, a write mode or a
+ * retention the database cannot land, is refused by name.
  */
 public final class IngestPlanner {
 
@@ -85,6 +85,11 @@ public final class IngestPlanner {
                 .filter(d -> table.table().equals(d.name())).findFirst()
                 .orElseThrow(() -> new IllegalStateException("the ingest " + ingest.qualifiedName() + " owns the table "
                         + table.table() + " and has no dataset of its name"));
+        String unlanded = unlanded(dataset);
+        if (unlanded != null) {
+            throw new IllegalArgumentException(
+                    "the ingest " + ingest.qualifiedName() + "'s dataset " + dataset.name() + " " + unlanded);
+        }
         HostOperations host = HostOperations.of(dialect);
         HostOperation.Name target = HostOperation.Name.declared(table.schema(), table.table());
         List<HostOperation.Column> columns = def.columns().stream()
@@ -161,6 +166,14 @@ public final class IngestPlanner {
                 ExecutionPlan.writing(List.of(), LoadPlanner.load(ExecutionPlan.Load.Cadence.HOST_SESSION,
                         landed.build().steps(), into)),
                 keep, every);
+    }
+
+    /** Why {@code dataset} cannot land yet, or null: landed without its partitions, a snapshot of one removes the rows
+     *  of every other. */
+    static @com.legend.base.Nullable String unlanded(Protocol.PIngestDataset dataset) {
+        return dataset.ingestPartitionColumns().isEmpty() ? null
+                : "is partitioned by " + dataset.ingestPartitionColumns() + " (ingestPartitionColumns), and lite lands"
+                        + " no dataset by partition yet";
     }
 
     /** The ingest whose database owns {@code name}, found from {@code table.database()} through its includes; a table
