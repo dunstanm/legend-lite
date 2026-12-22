@@ -60,12 +60,15 @@ class PricingTablesTest extends AbstractDatabaseTest {
             BOUGHT THEN ENDED,2,BUY,AMENDED,1,0,0,EUR,2026-12-09,2026-12-09 09:00:00,2026-12-09 15:00:00,0,0,SWAP 3.0
             CANCELLED,2,BUY,CANCELLED,1,0,0,EUR,2026-12-01,2026-12-01 09:00:00,2026-12-01 09:00:00,0,1,SWAP 3.0
             CLOSED AND NOT PUT BACK,1,BUY,NEW,1,0,0,EUR,2026-12-01,2026-12-01 09:00:00,2026-12-01 09:00:00,0,0,SWAP 3.0
+            DATED TOO LATE THEN PUT RIGHT,1,BUY,NEW,1,0,0,EUR,2026-12-01,2026-12-01 09:00:00,2026-12-01 09:00:00,0,0,SWAP 3.0
             DONE IN TOKYO,1,BUY,NEW,1,0,0,EUR,2026-12-22,2026-12-22 09:00:00,2026-12-22 01:00:00,0,0,SWAP 3.0
             DONE ON THE 14TH,1,BUY,NEW,1,0,0,EUR,2026-12-14,2026-12-14 09:00:00,2026-12-14 09:00:00,0,0,SWAP 3.0
             ENDED FOR A FEE,2,BUY,AMENDED,1,0,0,EUR,2026-12-01,2026-12-01 09:00:00,2026-12-01 09:00:00,0,0,SWAP 3.0
             ENDED THEN MOVED,3,BUY,AMENDED,1,0,0,EUR,2026-12-01,2026-12-01 09:00:00,2026-12-01 09:00:00,0,0,SWAP 3.0
             FEE LOST,1,BUY,NEW,1,0,0,EUR,2026-12-01,2026-12-01 09:00:00,2026-12-01 09:00:00,0,0,SWAP 3.0
             FEE NOT COUNTED,1,BUY,NEW,1,0,0,EUR,2026-12-01,2026-12-01 09:00:00,2026-12-01 09:00:00,0,0,SWAP 3.0
+            FIRST DAYS MISSING,1,BUY,NEW,1,0,0,EUR,2026-12-01,2026-12-01 09:00:00,2026-12-01 09:00:00,0,0,SWAP 3.0
+            FIRST DAYS NOT PUT BACK,2,BUY,AMENDED,1,0,0,EUR,2026-12-01,2026-12-01 09:00:00,2026-12-01 09:00:00,0,0,SWAP 3.5
             HOLDS A BOND,1,BUY,NEW,1,0,0,EUR,2026-12-01,2026-12-01 09:00:00,2026-12-01 09:00:00,0,0,BOND
             IN FORCE TWICE,2,BUY,NEW,1,0,0,EUR,2026-12-01,2026-12-01 09:00:00,2026-12-01 09:00:00,0,0,SWAP 3.5
             ITS CLEARED TWIN,1,BUY,NEW,1,0,0,EUR,2026-12-01,2026-12-01 09:00:00,2026-12-01 09:00:00,0,0,SWAP 3.0
@@ -94,6 +97,8 @@ class PricingTablesTest extends AbstractDatabaseTest {
             CANCELLED,2026-12-01,9999-12-31,2026-12-01 09:00:00,2026-12-10 15:00:00,1,NEW,SWAP 3.0,BUY,1,0,0,LONDON,CLIENT,,feed
             CANCELLED,2026-12-01,9999-12-31,2026-12-10 15:00:00,9999-12-31 00:00:00,2,X,SWAP 3.0,BUY,1,0,0,LONDON,CLIENT,,feed
             CLOSED AND NOT PUT BACK,2026-12-01,9999-12-31,2026-12-01 09:00:00,2026-12-10 15:00:00,1,NEW,SWAP 3.0,BUY,1,0,0,LONDON,CLIENT,,feed
+            DATED TOO LATE THEN PUT RIGHT,2026-12-01,9999-12-31,2026-12-07 10:00:00,9999-12-31 00:00:00,1,NEW,SWAP 3.0,BUY,1,0,0,LONDON,CLIENT,,feed
+            DATED TOO LATE THEN PUT RIGHT,2026-12-05,9999-12-31,2026-12-01 09:00:00,2026-12-07 10:00:00,1,NEW,SWAP 3.0,BUY,1,0,0,LONDON,CLIENT,,feed
             DONE IN TOKYO,2026-12-22,9999-12-31,2026-12-22 01:00:00,9999-12-31 00:00:00,1,NEW,SWAP 3.0,BUY,1,0,0,LONDON,CLIENT,,feed
             DONE ON THE 14TH,2026-12-14,9999-12-31,2026-12-14 09:00:00,9999-12-31 00:00:00,1,NEW,SWAP 3.0,BUY,1,0,0,LONDON,CLIENT,,feed
             ENDED FOR A FEE,2026-12-01,2026-12-10,2026-12-10 15:00:00,9999-12-31 00:00:00,1,NEW,SWAP 3.0,BUY,1,0,0,LONDON,CLIENT,,feed
@@ -106,6 +111,9 @@ class PricingTablesTest extends AbstractDatabaseTest {
             ENDED THEN MOVED,2026-12-10,9999-12-31,2026-12-10 15:00:00,9999-12-31 00:00:00,3,AMENDED,SWAP 3.0,BUY,0,0,1,PARIS,CLIENT,,feed
             FEE LOST,2026-12-01,9999-12-31,2026-12-01 09:00:00,9999-12-31 00:00:00,1,NEW,SWAP 3.0,BUY,0,0,1,LONDON,CLIENT,,feed
             FEE NOT COUNTED,2026-12-01,9999-12-31,2026-12-01 09:00:00,9999-12-31 00:00:00,1,NEW,SWAP 3.0,BUY,0,0,0,PARIS,CLIENT,,feed
+            FIRST DAYS MISSING,2026-12-05,9999-12-31,2026-12-01 09:00:00,9999-12-31 00:00:00,1,NEW,SWAP 3.0,BUY,1,0,0,LONDON,CLIENT,,feed
+            FIRST DAYS NOT PUT BACK,2026-12-01,9999-12-31,2026-12-01 09:00:00,2026-12-10 15:00:00,1,NEW,SWAP 3.0,BUY,1,0,0,LONDON,CLIENT,,feed
+            FIRST DAYS NOT PUT BACK,2026-12-10,9999-12-31,2026-12-10 15:00:00,9999-12-31 00:00:00,2,AMENDED,SWAP 3.5,BUY,1,0,0,LONDON,CLIENT,,feed
             HOLDS A BOND,2026-12-01,9999-12-31,2026-12-01 09:00:00,9999-12-31 00:00:00,1,NEW,BOND,BUY,1,0,0,LONDON,CLIENT,,feed
             IN FORCE TWICE,2026-12-01,9999-12-31,2026-12-01 09:00:00,9999-12-31 00:00:00,1,NEW,SWAP 3.0,BUY,1,0,0,LONDON,CLIENT,,feed
             IN FORCE TWICE,2026-12-02,9999-12-31,2026-12-01 09:00:00,9999-12-31 00:00:00,2,NEW,SWAP 3.5,BUY,1,0,0,LONDON,CLIENT,,feed
@@ -321,6 +329,7 @@ class PricingTablesTest extends AbstractDatabaseTest {
             10 DEC CLOSE|AMENDED|SWAP 3.5|1|1.0|LONDON|USD_SOFR|0.0
             10 DEC CLOSE|BOOKED LATE|SWAP 3.0|1|1.0|LONDON|USD_SOFR|0.0
             10 DEC CLOSE|BOUGHT THEN ENDED|SWAP 3.0|1|0.0|LONDON|USD_SOFR|100.0
+            10 DEC CLOSE|DATED TOO LATE THEN PUT RIGHT|SWAP 3.0|1|1.0|LONDON|USD_SOFR|0.0
             10 DEC CLOSE|ENDED FOR A FEE|SWAP 3.0|1|0.0|LONDON|USD_SOFR|-25000.0
             10 DEC CLOSE|ENDED THEN MOVED|SWAP 3.0|1|0.0|PARIS|EUR_ESTR|232396.0
             10 DEC CLOSE|HOLDS A BOND|BOND|1|1.0|LONDON|USD_SOFR|0.0
@@ -333,6 +342,7 @@ class PricingTablesTest extends AbstractDatabaseTest {
             10 DEC NOON|BOOKED LATE|SWAP 3.0|1|1.0|LONDON|USD_SOFR|0.0
             10 DEC NOON|BOUGHT THEN ENDED|SWAP 3.0|1|1.0|LONDON|USD_SOFR|-400000.0
             10 DEC NOON|CANCELLED|SWAP 3.0|1|1.0|LONDON|USD_SOFR|0.0
+            10 DEC NOON|DATED TOO LATE THEN PUT RIGHT|SWAP 3.0|1|1.0|LONDON|USD_SOFR|0.0
             10 DEC NOON|ENDED FOR A FEE|SWAP 3.0|1|1.0|LONDON|USD_SOFR|0.0
             10 DEC NOON|ENDED THEN MOVED|SWAP 3.0|1|0.0|LONDON|USD_SOFR|232396.0
             10 DEC NOON|HOLDS A BOND|BOND|1|1.0|LONDON|USD_SOFR|0.0
@@ -342,6 +352,7 @@ class PricingTablesTest extends AbstractDatabaseTest {
             10 DEC NOON|WRONG DATE|SWAP 3.0|1|1.0|LONDON|USD_SOFR|0.0
             2 DEC RERUN|AMENDED THE SAME DAY|SWAP 3.5|1|1.0|LONDON|USD_SOFR|0.0
             2 DEC RERUN|AMENDED|SWAP 3.0|1|1.0|LONDON|USD_SOFR|0.0
+            2 DEC RERUN|DATED TOO LATE THEN PUT RIGHT|SWAP 3.0|1|1.0|LONDON|USD_SOFR|0.0
             2 DEC RERUN|ENDED FOR A FEE|SWAP 3.0|1|1.0|LONDON|USD_SOFR|0.0
             2 DEC RERUN|ENDED THEN MOVED|SWAP 3.0|1|1.0|LONDON|USD_SOFR|0.0
             2 DEC RERUN|HOLDS A BOND|BOND|2|1.0|LONDON|USD_SOFR|0.0
@@ -352,6 +363,7 @@ class PricingTablesTest extends AbstractDatabaseTest {
             21 DEC|AMENDED|SWAP 3.5|1|1.0|LONDON|USD_SOFR|0.0
             21 DEC|BOOKED LATE|SWAP 3.0|1|1.0|LONDON|USD_SOFR|0.0
             21 DEC|BOUGHT THEN ENDED|SWAP 3.0|1|0.0|LONDON|USD_SOFR|0.0
+            21 DEC|DATED TOO LATE THEN PUT RIGHT|SWAP 3.0|1|1.0|LONDON|USD_SOFR|0.0
             21 DEC|DONE ON THE 14TH|SWAP 3.0|1|1.0|LONDON|USD_SOFR|0.0
             21 DEC|ENDED FOR A FEE|SWAP 3.0|1|0.0|LONDON|USD_SOFR|0.0
             21 DEC|ENDED THEN MOVED|SWAP 3.0|1|0.0|PARIS|EUR_ESTR|0.0
@@ -363,6 +375,7 @@ class PricingTablesTest extends AbstractDatabaseTest {
             4 DEC RERUN|AMENDED THE SAME DAY|SWAP 3.5|1|1.0|LONDON|USD_SOFR|0.0
             4 DEC RERUN|AMENDED|SWAP 3.0|1|1.0|LONDON|USD_SOFR|0.0
             4 DEC RERUN|BOOKED LATE|SWAP 3.0|1|1.0|LONDON|USD_SOFR|0.0
+            4 DEC RERUN|DATED TOO LATE THEN PUT RIGHT|SWAP 3.0|1|1.0|LONDON|USD_SOFR|0.0
             4 DEC RERUN|ENDED FOR A FEE|SWAP 3.0|1|1.0|LONDON|USD_SOFR|0.0
             4 DEC RERUN|ENDED THEN MOVED|SWAP 3.0|1|1.0|LONDON|USD_SOFR|0.0
             4 DEC RERUN|HOLDS A BOND|BOND|2|1.0|LONDON|USD_SOFR|0.0
@@ -429,30 +442,32 @@ class PricingTablesTest extends AbstractDatabaseTest {
                 + " && ($t.THRU_Z > $v.MARKET_DATE) && ($t.IN_Z <= $v.VALUATION_TS) && ($t.OUT_Z > $v.VALUATION_TS)})";
     }
 
-    /** The trades each valuation refuses. One with no row at all, though it was done and entered by then; one whose rows
-     *  had all been closed; one whose rows leave the day out or cover it twice; and one in a book not on file, or whose
-     *  payments are not as many as it counts. */
+    /** The trades each valuation refuses. Those not in force on the day, though they should be: done and entered by then,
+     *  with no row recorded by then; every row closed; a gap on the day; days an earlier row held and none holds now; or
+     *  rows that start after the trade date. Those in force twice, in a book not on file, or whose payments are not as many
+     *  as they count. */
     private static final String REFUSED = VALUED
             + "let paid = " + inForce("trade_capture::Store.TC_TRADE_PAYMENT") + """
               ->groupBy(~[VALUATION_ID, TRADE_ID], ~PAID: p|$p.PAYMENT_ID : y|$y->count())
               ->rename(~VALUATION_ID, ~PV)->rename(~TRADE_ID, ~PT);
-            #>{trade_capture::Store.TC_TRADE}#->project(~[TRADE: t|$t.TRADE_ID, DONE: t|$t.TRADE_DATE, ENTERED: t|$t.CAPTURE_TIME])
+            #>{trade_capture::Store.TC_TRADE}#->project(~[TRADE: t|$t.TRADE_ID, DATED: t|$t.TRADE_DATE, ENTERED: t|$t.CAPTURE_TIME])
               ->join($valued, JoinKind.INNER, {t, v|true})
               ->join(#>{trade_capture::Store.TC_TRADE_VERSION}#->rename(~BOOK_ID, ~B), JoinKind.LEFT, {t, r|$t.TRADE == $r.TRADE_ID})
               ->join(#>{core_book::Store.CB_BOOK}#->select(~[BOOK_ID]), JoinKind.LEFT, {t, b|$t.B == $b.BOOK_ID})
               ->join($paid, JoinKind.LEFT, {t, p|($t.TRADE == $p.PT) && ($t.VALUATION_ID == $p.PV)})
-              ->extend(~NONE: t|if($t.TRADE_ID->isEmpty() && ($t.DONE <= $t.MARKET_DATE) && ($t.ENTERED <= $t.VALUATION_TS), |1, |0))
+              ->extend(~DONE: t|if(($t.DATED <= $t.MARKET_DATE) && ($t.ENTERED <= $t.VALUATION_TS), |1, |0))
               ->extend(~KNOWN: t|if($t.TRADE_ID->isNotEmpty() && ($t.IN_Z->toOne() <= $t.VALUATION_TS), |1, |0))
               ->extend(~KEPT: t|if(($t.KNOWN == 1) && ($t.OUT_Z->toOne() > $t.VALUATION_TS), |1, |0))
-              ->extend(~BEGUN: t|if(($t.KEPT == 1) && ($t.FROM_Z->toOne() <= $t.MARKET_DATE), |1, |0))
-              ->extend(~LIVE: t|if(($t.BEGUN == 1) && ($t.THRU_Z->toOne() > $t.MARKET_DATE), |1, |0))
+              ->extend(~BEGUN: t|if(($t.KNOWN == 1) && ($t.FROM_Z->toOne() <= $t.MARKET_DATE), |1, |0))
+              ->extend(~LIVE: t|if(($t.KEPT == 1) && ($t.BEGUN == 1) && ($t.THRU_Z->toOne() > $t.MARKET_DATE), |1, |0))
               ->extend(~SOUND: t|if(($t.LIVE == 1) && $t.BOOK_ID->isNotEmpty()
                   && ($t.PAID->coalesce(0) == $t.PAYMENT_COUNT->toOne()), |1, |0))
-              ->groupBy(~[VALUATION_ID, TRADE], ~[none: t|$t.NONE : y|$y->sum(), known: t|$t.KNOWN : y|$y->sum(),
-                  kept: t|$t.KEPT : y|$y->sum(), begun: t|$t.BEGUN : y|$y->sum(), live: t|$t.LIVE : y|$y->sum(),
-                  sound: t|$t.SOUND : y|$y->sum()])
-              ->filter(t|($t.none > 0) || (($t.known > 0) && ($t.kept == 0)) || (($t.begun > 0) && ($t.live != 1))
-                  || ($t.live != $t.sound))
+              ->groupBy(~[VALUATION_ID, TRADE, DATED, DONE], ~[known: t|$t.KNOWN : y|$y->sum(), kept: t|$t.KEPT : y|$y->sum(),
+                  begun: t|$t.BEGUN : y|$y->sum(), gap: t|$t.KEPT * $t.BEGUN : y|$y->sum(), live: t|$t.LIVE : y|$y->sum(),
+                  sound: t|$t.SOUND : y|$y->sum(),
+                  since: t|if($t.OUT_Z == %9999-12-31T00:00:00, |$t.FROM_Z, |[]) : y|$y->min()])
+              ->filter(t|($t.live != $t.sound) || ($t.live > 1) || (($t.live == 0) && ((($t.known > 0) && ($t.kept == 0)) || ($t.gap > 0)
+                  || (($t.DONE == 1) && (($t.known == 0) || ($t.begun > 0) || ($t.since != $t.DATED))))))
               ->select(~[TRADE, VALUATION_ID]);""";
 
     @Test
@@ -495,6 +510,8 @@ class PricingTablesTest extends AbstractDatabaseTest {
                 "CLOSED AND NOT PUT BACK=[10 DEC CLOSE, 2 DEC RERUN, 21 DEC, 4 DEC RERUN]",
                 "FEE LOST=" + all,
                 "FEE NOT COUNTED=" + all,
+                "FIRST DAYS MISSING=[2 DEC RERUN, 4 DEC, 4 DEC RERUN]",
+                "FIRST DAYS NOT PUT BACK=[2 DEC RERUN, 4 DEC RERUN]",
                 "IN FORCE TWICE=" + all,
                 "NO ROWS=" + all,
                 "NO ROWS BOOKED LATE=[10 DEC CLOSE, 10 DEC NOON, 21 DEC, 4 DEC RERUN]",
@@ -568,7 +585,7 @@ class PricingTablesTest extends AbstractDatabaseTest {
     @Test
     void aContractABookAndAnEntityNameWhatIsInThem() throws Exception {
         String trades = "(%2026-12-10T22:00:00, %2026-12-10).versionTrade.tradeId])->filter(t|$t.trade->isNotEmpty())";
-        assertEquals(List.of("AMENDED", "AMENDED THE SAME DAY", "IN FORCE TWICE", "WRONG BOOK"), rows("""
+        assertEquals(List.of("AMENDED", "AMENDED THE SAME DAY", "FIRST DAYS NOT PUT BACK", "IN FORCE TWICE", "WRONG BOOK"), rows("""
                 |core_instrument::Instrument.all()->filter(i|$i.instrumentId == 'SWAP 3.5')
                   ->project(~[trade: i|$i.instrumentVersions""" + trades));
         assertEquals(List.of("ENDED THEN MOVED", "FEE NOT COUNTED", "MOVED"), rows("""
