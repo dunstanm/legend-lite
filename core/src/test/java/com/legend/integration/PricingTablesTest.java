@@ -123,6 +123,38 @@ class PricingTablesTest extends AbstractDatabaseTest {
             SCENARIO_ID,FACTOR_ID,PILLAR,SHOCK_TYPE,SHOCK_VALUE,SHOCK_UNIT,IS_RELATIVE
             UP,F1,10Y,ABSOLUTE,1,BP,0
             UP,F1,1Y,ABSOLUTE,1,BP,0
+            -
+            default
+            MD_INDEX_BINDING
+            MODEL_ID,RATE_INDEX,PROJ_CURVE_ID
+            M1,EUR-EURIBOR-3M,EUR_OIS
+            -
+            default
+            CC_CALENDAR
+            CALENDAR_ID,CALENDAR_NAME,FINANCIAL_CENTRE,COUNTRY_CODE,TIME_ZONE,WEEKEND_DAYS
+            TARGET,Euro area,Frankfurt,EU,Europe/Berlin,SAT-SUN
+            -
+            default
+            CP_LEGAL_ENTITY
+            ENTITY_ID,LEGAL_NAME
+            BANK,The bank
+            CLIENT,The client
+            -
+            default
+            PR_CASHFLOW
+            TRADE_ID,LEG_ID,CF_IDX,CCY,COUPON_TYPE,RATE_INDEX,ACCRUAL_START_DATE,ACCRUAL_END_DATE,FIXING_DATE,OBS_START_DATE,OBS_END_DATE,PAY_DATE,DCF,OBS_DCF,NOTIONAL,FIXED_RATE,SPREAD,PAY_RECEIVE
+            SWAP,BOOKED,1,EUR,TERM_INDEX,EUR-EURIBOR-3M,2026-12-23,2027-03-23,2026-12-21,2026-12-24,2027-03-24,2027-03-25,0.25,0.26,5000000,0.01,0.002,-1
+            -
+            default
+            PR_JOINT_CALENDAR
+            CALENDAR_ID,JOINED_CALENDAR_ID
+            TARGET+USNY,TARGET
+            -
+            default
+            PR_CALENDAR_DAY
+            CALENDAR_ID,CALENDAR_DATE,IS_BUSINESS_DAY,BUSINESS_DAY_NUMBER,FOLLOWING_DATE,MODIFIED_FOLLOWING_DATE,PRECEDING_DATE,MODIFIED_PRECEDING_DATE,MONTH_END_BUSINESS_DATE
+            TARGET,2027-01-30,0,21,2027-02-01,2027-01-29,2027-01-29,2027-01-29,2027-01-29
+            TARGET,2027-05-01,0,84,2027-05-03,2027-05-03,2027-04-30,2027-05-03,2027-05-31
             """;
 
     private static String model(TestBackend backend) throws Exception {
@@ -211,5 +243,53 @@ class PricingTablesTest extends AbstractDatabaseTest {
                   ->join(#>{risk_core::Store.RSK_STRESS_SCENARIO}#->select(~[SCENARIO_ID, VALUATION_TS]), JoinKind.INNER,
                       {f, s|$f.PUBLISHED_AT <= $s.VALUATION_TS})
                   ->project(~[scenario: x|$x.SCENARIO_ID, rate: x|$x.FIXING_RATE])->sort(~scenario->ascending())"""));
+    }
+
+    @Test
+    void aDayOffIsRolledAsEachConventionSays() throws Exception {
+        assertEquals(List.of(
+                "2027-01-30|false|21|2027-02-01|2027-01-29|2027-01-29|2027-01-29|2027-01-29",
+                "2027-05-01|false|84|2027-05-03|2027-05-03|2027-04-30|2027-05-03|2027-05-31"), rows("""
+                |pricing::PrCalendarDay.all()->project(~[day: x|$x.calendarDate, open: x|$x.isBusinessDay,
+                    number: x|$x.businessDayNumber, following: x|$x.followingDate, modified: x|$x.modifiedFollowingDate,
+                    preceding: x|$x.precedingDate, modifiedPreceding: x|$x.modifiedPrecedingDate,
+                    monthEnd: x|$x.monthEndBusinessDate])->sort(~day->ascending())"""));
+        assertEquals(List.of("TARGET+USNY|Euro area"), rows("""
+                |pricing::PrJointCalendar.all()->project(~[joint: x|$x.calendarId, joins: x|$x.joinedCalendar.calendarName])"""));
+    }
+
+    @Test
+    void aBookedCashflowKeepsEachOfItsDates() throws Exception {
+        assertEquals(List.of("SWAP|BOOKED|1|TERM_INDEX|TERM|2026-12-23|2027-03-23|2026-12-21|2026-12-24|2027-03-24|2027-03-25"
+                + "|0.25|0.26|5000000.0|0.01|0.002|-1.0"), rows("""
+                |pricing::PrCashflow.all()->project(~[trade: x|$x.trade.tradeId, leg: x|$x.legId, n: x|$x.cfIdx,
+                    type: x|$x.couponType, index: x|$x.index.indexKind, start: x|$x.accrualStartDate, end: x|$x.accrualEndDate,
+                    fixing: x|$x.fixingDate, obsStart: x|$x.obsStartDate, obsEnd: x|$x.obsEndDate, pay: x|$x.payDate,
+                    dcf: x|$x.dcf, obsDcf: x|$x.obsDcf, notional: x|$x.notional, fixed: x|$x.fixedRate, spread: x|$x.spread,
+                    payReceive: x|$x.payReceive])"""));
+    }
+
+    @Test
+    void theBindingsTheFactorAndTheScenarioReachTheirCurve() throws Exception {
+        assertEquals(List.of("EUR|EUR_ESTR|FLAT_FORWARD"), rows("""
+                |market_data::MdDiscountBinding.all()->project(~[ccy: x|$x.currency, csa: x|$x.csa,
+                    after: x|$x.discountCurve.extrapMethod])"""));
+        assertEquals(List.of("EUR-EURIBOR-3M|ZERO_RATE|2|Euro area"), rows("""
+                |market_data::MdIndexBinding.all()->project(~[index: x|$x.rateIndex, holds: x|$x.projCurve.knotValueKind,
+                    offset: x|$x.index.fixingOffsetDays, calendar: x|$x.index.fixingCalendar.calendarName])"""));
+        assertEquals(List.of("F1|M1"), rows("""
+                |risk_core::RskRatesFactor.all()->project(~[factor: x|$x.factorId, model: x|$x.curves.modelId])"""));
+        assertEquals(List.of("10Y", "1Y"), rows("""
+                |risk_core::RskStressScenario.all()->filter(s|$s.scenarioId == 'UP')->project(~[pillar: x|$x.knots.pillar])
+                  ->sort(~pillar->ascending())"""));
+    }
+
+    @Test
+    void anEntityPairsCsaNamesBothEntitiesAndABookItsOwn() throws Exception {
+        assertEquals(List.of("EUR_ESTR|The bank|The client"), rows("""
+                |trade_capture::EntityCsa.all()->project(~[csa: x|$x.csa, booking: x|$x.bookingEntity.legalName,
+                    counterparty: x|$x.counterpartyEntity.legalName])"""));
+        assertEquals(List.of("B1|BANK"), rows("""
+                |core_book::Book.all()->project(~[book: x|$x.bookId, entity: x|$x.legalEntityId])"""));
     }
 }
