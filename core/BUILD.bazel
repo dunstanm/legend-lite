@@ -986,6 +986,11 @@ _CORE_TEST_MEMORY_MB = 512
 # ratio; it is `large` (900 s) like integration
 _CORE_TEST_LARGE = ["integration", "testplan"]
 
+# the pricing project and every project it reads, which PricingTablesTest compiles
+_PRICING_PROJECT = ["//projects:pricing"]
+
+_PRICING_ENV = {"PRICING_PROJECT_FILES": "$(rlocationpaths //projects:pricing)"}
+
 _CORE_TEST_EXCLUDED_TAGS = [
     "benchmark",   # the seam measurement (docs/PLAN_AND_RESULT_MODEL_2026_10_18.md §8, 2026-10-18): its own manual targets below
     "census",
@@ -1009,6 +1014,8 @@ _CORE_MANUAL_PROBES = {
     name = "core_tests_" + p,
     memory_mb = _CORE_TEST_MEMORY_MB,
     size = "large" if p in _CORE_TEST_LARGE else "medium",
+    data = _PRICING_PROJECT if p == "integration" else [],
+    env = _PRICING_ENV if p == "integration" else {},
     # A7: the differential runs in //core:corpus_differential_test alone, where its data is declared; a manual probe
     # in its own target
     select = ["--select-package=com.legend." + p] + (
@@ -1114,7 +1121,8 @@ _CORE_LANES = {
     size = "large",
     select = ["--select-package=com.legend.integration", "--exclude-classname=.*CorpusDifferentialTest"],
     exclude_tags = _CORE_TEST_EXCLUDED_TAGS,
-    data = data,
+    data = data + _PRICING_PROJECT,
+    env = _PRICING_ENV,
     jvm_flags = ["-Dlegend.test.lane=" + lane] + flags,
     tags = tags,
     target_compatible_with = compatible,
