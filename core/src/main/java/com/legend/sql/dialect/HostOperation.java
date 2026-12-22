@@ -178,8 +178,8 @@ public sealed interface HostOperation {
      * the {@code delete} indicator marks removes its key instead. {@code whole}: the source is the whole set, so a key
      * it does not hold is removed too -- the table, or each partition of it the source has a row in, is what the source
      * holds, every row of this batch (no ingest names both today: a delete indicator is a {@code Delta}'s; the
-     * statements are written for both). The database computes every value; the operation holds none. Each target column from the
-     * source's column {@link Column#from}, the key's columns among them.
+     * statements are written for both). The database computes every value; the operation holds none. Each target column
+     * from the source's column {@link Column#from}, the key's columns among them.
      */
     record Upsert(Name target, List<Column> columns, List<String> key, Source.Relation from, Milestones milestones,
             @com.legend.base.Nullable DeleteWhen delete, @com.legend.base.Nullable Whole whole)

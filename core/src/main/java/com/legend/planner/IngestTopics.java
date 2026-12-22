@@ -147,14 +147,13 @@ public final class IngestTopics {
                     + " (letters, digits, '.', '_' and '-', at most 249)");
         }
         DatabaseDefinition.TableDefinition table = ctx.findOwnTableDefinition(ingest.qualifiedName(), d.name())
-                .map(IngestDefinition::latestAlone).orElseThrow(() -> new IllegalStateException(where
-                        + " makes no table"));
-        List<String> lake = List.of(com.legend.protocol.IngestWords.LAKE_DIGEST,
-                com.legend.protocol.IngestWords.LAKE_IN_ID, com.legend.protocol.IngestWords.LAKE_OUT_ID);
-        List<Column> columns = table.columns().stream().filter(c -> !lake.contains(c.name())).map(c -> new Column(c.name(),
-                com.legend.compiler.element.StoreCompiler.declaredType(c.dataType()))).toList();
+                .orElseThrow(() -> new IllegalStateException(where + " makes no table"));
         String mode = ingest.writeModeOf(d);
         boolean keyed = "batch_milestoned".equals(mode);
+        List<DatabaseDefinition.ColumnDefinition> own = table.columns().stream().filter(c -> !keyed
+                || !com.legend.protocol.IngestWords.MILESTONES.contains(c.name())).toList();
+        List<Column> columns = own.stream().map(c -> new Column(c.name(),
+                com.legend.compiler.element.StoreCompiler.declaredType(c.dataType()))).toList();
         if (!keyed && !"append_only".equals(mode)) {
             throw new IllegalArgumentException(where + " lands " + (mode == null ? "by no write mode" : "as " + mode)
                     + ": a topic is appended (AppendOnly) or keyed, each key's versions kept (BatchMilestoned)");
@@ -168,7 +167,7 @@ public final class IngestTopics {
             }
         }
         Protocol.PIngestReadMode readMode = ingest.ingest().readMode();
-        List<String> key = table.columns().stream().filter(DatabaseDefinition.ColumnDefinition::primaryKey)
+        List<String> key = own.stream().filter(DatabaseDefinition.ColumnDefinition::primaryKey)
                 .map(DatabaseDefinition.ColumnDefinition::name).toList();
         return new Topic(d.name(), store, name, columns, keyed ? key : List.of(), rows, duration,
                 readMode == null ? null : readMode.deleteIndicator(),

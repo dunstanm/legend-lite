@@ -297,8 +297,8 @@ final class DuckDbHostOperations implements HostOperations {
                 + quoted(fromOf(u, k))).toList());
         if (u.whole() != null) {
             return List.of(insert, "DELETE FROM " + table + " WHERE " + (u.whole().partitions().isEmpty() ? ""
-                    : inPartitionsOf(u.target(), u.whole(), u.from()) + " AND ") + "NOT EXISTS (SELECT 1 FROM " + latest + " AS \"l\""
-                    + " WHERE \"l\".\"__latest\" = 1" + (delete == null ? "" : " AND NOT coalesce("
+                    : inPartitionsOf(u.target(), u.whole(), u.from()) + " AND ") + "NOT EXISTS (SELECT 1 FROM " + latest
+                    + " AS \"l\" WHERE \"l\".\"__latest\" = 1" + (delete == null ? "" : " AND NOT coalesce("
                     + marked(delete, "\"l\".") + ", false)") + " AND " + sameKey + ")");
         }
         return List.of(insert, "DELETE FROM " + table + " WHERE EXISTS (SELECT 1 FROM " + latest + " AS \"l\" WHERE"

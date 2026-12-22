@@ -20,8 +20,7 @@ import java.util.List;
  * HOST_SESSION loads, each a plan:
  *
  * <ul>
- *   <li><b>make</b>: the table as the ingest declares it, empty, a milestoned one keyed by the dataset's own key
- *   ({@link com.legend.model.IngestDefinition#latestAlone});</li>
+ *   <li><b>make</b>: the table as the ingest declares it, empty, a milestoned one keyed by the dataset's own key;</li>
  *   <li><b>land</b>: one batch -- the value the host holds under {@code held}, attached by name as the planner's own
  *   relation (the host holds it, the plan never does), put in by the dataset's write mode ({@code append_only} an insert
  *   from it, {@code batch_milestoned} kept current an upsert: each key's last row of the batch replacing the table's
@@ -87,7 +86,7 @@ public final class IngestPlanner {
         String mode = ingest.writeModeOf(dataset);
         boolean milestoned = "batch_milestoned".equals(mode);
         if (milestoned) {
-            def = com.legend.model.IngestDefinition.latestAlone(def);
+            def = latestAlone(def);
         }
         // the key the table declares: written, or the read table's (IngestDefinition.database)
         List<String> key = def.columns().stream().filter(DatabaseDefinition.ColumnDefinition::primaryKey)
@@ -102,8 +101,7 @@ public final class IngestPlanner {
         List<HostOperation.Column> columns = def.columns().stream()
                 .map(c -> new HostOperation.Column(c.name(), c.name())).toList();
         // a batch's own columns: the milestoning columns are the landing's, never a delivery's
-        List<String> lake = List.of(com.legend.protocol.IngestWords.LAKE_DIGEST,
-                com.legend.protocol.IngestWords.LAKE_IN_ID, com.legend.protocol.IngestWords.LAKE_OUT_ID);
+        List<String> lake = com.legend.protocol.IngestWords.MILESTONES;
         List<HostOperation.Column> own = columns.stream().filter(c -> !lake.contains(c.target())).toList();
         ExecutionPlan.Target into = Targets.of(new ExecutionPlan.Database.Platform(type, null), dialect);
 
@@ -122,7 +120,8 @@ public final class IngestPlanner {
         Protocol.PIngestReadMode read = ingest.ingest().readMode();
         // a snapshot is the whole set each time (§5, the user's ruling of 2026-11-15: "the whole table replaced"), or
         // the whole set of its partitions: a delta's batch is the changes
-        HostOperation.Whole whole = snapshot(ingest) ? new HostOperation.Whole(dataset.ingestPartitionColumns()) : null;
+        HostOperation.Whole whole = read != null && read.kind().equals("Snapshot")
+                ? new HostOperation.Whole(dataset.ingestPartitionColumns()) : null;
         List<HostOperation> put = switch (mode == null ? "" : mode) {
             case "append_only" -> whole != null
                     ? List.of(new HostOperation.Clear(target, whole, from), new HostOperation.Insert(target, columns, from))
@@ -174,19 +173,23 @@ public final class IngestPlanner {
                 keep, every);
     }
 
-    private static boolean snapshot(com.legend.model.IngestDefinition ingest) {
-        Protocol.PIngestReadMode read = ingest.ingest().readMode();
-        return read != null && read.kind().equals("Snapshot");
+    /** {@code table}, a batch milestoned dataset's, as a landing that keeps each key's latest row alone makes it: keyed
+     *  by the dataset's own key. */
+    private static DatabaseDefinition.TableDefinition latestAlone(DatabaseDefinition.TableDefinition table) {
+        return new DatabaseDefinition.TableDefinition(table.name(), table.columns().stream().map(c -> c.name().equals(
+                com.legend.protocol.IngestWords.LAKE_IN_ID) ? new DatabaseDefinition.ColumnDefinition(c.name(),
+                        c.dataType(), false, c.notNull(), c.quoted()) : c).toList(), table.milestoning(),
+                table.function(), table.quoted(), table.schemaQuoted());
     }
 
-    /** Why {@code dataset} of {@code ingest}, of the key {@code key}, cannot land by its partitions, or null. A snapshot
-     *  replaces the partitions its rows are in, so where one is no part of the key a key could be current in two. */
+    /** Why {@code dataset} of {@code ingest}, of the key {@code key}, cannot land, or null: a milestoned one's
+     *  partitions are part of its key, since a key could else be current in two at once. */
     static @com.legend.base.Nullable String unlanded(com.legend.model.IngestDefinition ingest,
             Protocol.PIngestDataset dataset, List<String> key) {
         List<String> outside = dataset.ingestPartitionColumns().stream().filter(p -> !key.contains(p)).toList();
-        return !snapshot(ingest) || !"batch_milestoned".equals(ingest.writeModeOf(dataset)) || outside.isEmpty() ? null
-                : "is a snapshot partitioned by " + outside + ", which its key " + key + " does not hold: a key would be"
-                        + " current in two partitions at once (add it to pk)";
+        return outside.isEmpty() || !"batch_milestoned".equals(ingest.writeModeOf(dataset)) ? null
+                : "is partitioned by " + outside + " (ingestPartitionColumns), which its key " + key + " does not hold: a"
+                        + " key could be current in two partitions at once (add it to pk)";
     }
 
     /** The ingest whose dataset {@code name} of {@code table.database()} is; a table of a database no ingest is refused by
