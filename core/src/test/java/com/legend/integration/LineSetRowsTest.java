@@ -370,20 +370,36 @@ class LineSetRowsTest {
     @Test
     @DisplayName("a value is read from its own row: a subclass's, handed to a set of its superclass")
     void aSubclassesValueIsItsOwnRow() {
+        for (String superclass : List.of("*t::Up: Relational { ~mainTable [t::DB]P name: [t::DB]P.NAME }\n", "")) {
+            handedOn("""
+                    *t::Src: Relational { ~mainTable [t::DB]P k: [t::DB]P.ID, q: [t::DB]@PQ }
+                    *t::Down: Relational { ~mainTable [t::DB]Q name: [t::DB]Q.TITLE }
+                    """ + superclass, "own:b", "own:f", "q");
+        }
+    }
+
+    @Test
+    @DisplayName("a value is read from the set its line names, also where lite does not realize the starred one")
+    void aValueNeedsNoStarredSet() {
+        handedOn("""
+                *t::Src: Relational { ~mainTable [t::DB]P k: [t::DB]P.ID, u[two]: [t::DB]@PQ }
+                *t::Up[merged]: Operation { meta::pure::router::operations::merge_OperationSetImplementation_1__SetImplementation_MANY_([one, two], {a: t::Up[1], b: t::Up[1]|true}) }
+                t::Up[one]: Relational { ~mainTable [t::DB]Q name: concat('one:', [t::DB]Q.TITLE) }
+                t::Up[two]: Relational { ~mainTable [t::DB]Q name: concat('two:', [t::DB]Q.TITLE) }
+                """, "own:two:b", "own:two:f", "u");
+    }
+
+    /** Asks for the object each {@code P} hands on through {@code property}: {@code b}, {@code f} and {@code b}. */
+    private void handedOn(String sets, String b, String f, String property) {
         String model = CLASSES + """
                 Class t::Up { name: String[1]; }
                 Class t::Down extends t::Up { }
-                Class t::Src { k: Integer[1]; q: t::Down[1]; }
-                """ + STORE + "###Mapping\n" + mapping("M", "", """
-                *t::Src: Relational { ~mainTable [t::DB]P k: [t::DB]P.ID, q: [t::DB]@PQ }
-                *t::Up: Relational { ~mainTable [t::DB]P name: [t::DB]P.NAME }
-                *t::Down: Relational { ~mainTable [t::DB]Q name: [t::DB]Q.TITLE }
-                *t::T: Pure { ~src t::Src k: $src.k, e: $src.q }
-                *t::E: Pure { ~src t::Up id: 'own:' + $src.name }
-                """);
-        answers("[[1, own:b], [2, own:f], [3, own:b]]", model,
+                Class t::Src { k: Integer[1]; q: t::Down[1]; u: t::Up[1]; }
+                """ + STORE + "###Mapping\n" + mapping("M", "", sets + "*t::T: Pure { ~src t::Src k: $src.k, e: $src."
+                + property + " }\n*t::E: Pure { ~src t::Up id: 'own:' + $src.name }\n");
+        answers("[[1, " + b + "], [2, " + f + "], [3, " + b + "]]", model,
                 "t::T.all()->project(~[k: x|$x.k, id: x|$x.e.id])->sort(~k->ascending())");
-        answers("[[{\"e\":{\"id\":\"own:f\"}}]]", model,
+        answers("[[{\"e\":{\"id\":\"" + f + "\"}}]]", model,
                 "t::T.all()->filter(x|$x.k == 2)->graphFetch(#{t::T{e{id}}}#)->serialize(#{t::T{e{id}}}#)");
     }
 
