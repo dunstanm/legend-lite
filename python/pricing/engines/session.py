@@ -208,7 +208,7 @@ class MarketSession:
 
     def shift(self, shifter: ParamShifter, shifts: Mapping[str, float], *, scenario_id: str = "BASE") -> MarketSession:
         """A derived session with named parameters shifted: ``shifter`` is any parameter map over this market
-        (curve zero rates, grid vols, SABR parameters, FX spots), so the session knows no market table."""
+        (curve zero rates, grid vols, SABR parameters, FX rates today), so the session knows no market table."""
         require_map_of(shifter, self.market_data, scenario_id)
         return self.with_market(shifter.shift_patch(scenario_id=scenario_id, shifts=shifts).apply_to(self.market_data))
 

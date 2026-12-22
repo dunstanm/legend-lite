@@ -19,7 +19,8 @@ adds, and ends with a scale or speed table. They are saved with their outputs, s
 | `5a_differentiation.ipynb` | 5a |
 | `5b_derived_risk_and_fit.ipynb` | 5b |
 
-A notebook is run against its own slice: the outputs you see were produced by that slice's code. Timings are from one
+Since 2026-12-22 every notebook is run against the full set (the top of the stack), not its own slice: the outputs
+you see were produced by one tree, with the `MD~`/`MM~` names, the `MD_`/`MM_` tables and FX today. Timings are from one
 run on a laptop with DuckDB in process, and are indicative only.
 
 To run one again you need what `//python:pricing_test` has: the native compiler library (`//native:compiler`,

@@ -20,6 +20,8 @@ risk report or a Jacobian (`market/names.py`).
 | `MD~IR~USD~SOFR-SWAP~5Y` | the 5Y USD SOFR swap par rate |
 | `MM~IR~USD-OIS~ZERO~5Y` | a fitted knot of the USD OIS curve |
 | `MM~IR_VOL~USD-SABR~ALPHA~6M~12M` | a point of a two-dimensional surface |
+| `MD~FX~USDJPY~SPOT` | the market's spot rate JPY/USD, yen per dollar, settling on the spot date |
+| `MM~FX~JPYUSD~TODAY` | the model's rate today USD/JPY, the amount of USD for one yen |
 | `MM~IR~USD-OIS~ZERO~5Y\|MD~IR~USD~SOFR-SWAP~5Y` | a sensitivity: d(knot) / d(quote) |
 
 Why one string: a table keyed by name needs no schema per kind of value, and a new kind (a correlation curve, a spread
@@ -42,3 +44,7 @@ unless a calendar's own test is passed for its holidays). Limit: a dated pillar 
 tenor; give it its own name (`param_ids`).
 
 Every parameter of a parameter map is named this way, and the calibration engine refuses one that is not.
+
+An FX pair is written UNDER then OVER, and its rate is OVER/UNDER, an amount of OVER for one unit of UNDER: `USDJPY`
+is JPY/USD. The market's spot is named in the market's direction; the model's rate today is always held as USD/CCY and
+its name carries the pair (`JPYUSD`), so the name says which way up the number is (`model_and_store.md`, FX).
