@@ -146,6 +146,13 @@ batches that landed.
 files. An id that has landed does nothing and says which batch it was; the same id with other files is refused. Two
 deliveries that really are alike, byte for byte, each need an id of their own.
 
+A snapshot that landed before and comes again with no id of the caller's does nothing while its rows are as it left them.
+Once a later batch has changed them, in its partitions where it has any, it is refused: it may come late, or the data may
+have gone back to it, and only its sender knows which. Downside: a script that sends no ids can stop at an old file.
+(Added 2026-12-22; this page had such a snapshot do nothing, which left the table wrong where the data had gone back.
+The user: "Okay", asked "Want me to build option 5 into #448, and then merge it into main once its checks and the second
+review pass?", option 5 being this, the narrowest of five put with their downsides.)
+
 **A key now has many rows.** Lite's class queries match rows by a table's declared key, so over every version they could
 mix a key's versions together. The table's key becomes the dataset's key with `LAKE_IN_ID`, as legend-engine's own
 tests declare theirs. A live landing, which keeps one row a key, goes on matching by the dataset's own key.

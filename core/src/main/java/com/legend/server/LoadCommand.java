@@ -54,7 +54,8 @@ final class LoadCommand {
               --request ID         the delivery's id, 1 to 64 characters. An id lands once: given again with the same
                                    files it lands nothing and is answered with the batch it was, and with other files it
                                    is refused. None given, the files are their own id, each with its dataset, so two
-                                   deliveries of the very same files need an id each
+                                   deliveries of the very same files need an id each, and a snapshot that landed before
+                                   is refused where its rows have changed since: it may come late, or go back to them
               --duckdb-library FILE  as the server's
             The delivery is the ingest's next batch, and lands whole or not at all. Prints, as CSV, a line for each
             dataset: its batch's number, whether the delivery had landed already, its file's rows, and the rows it added,

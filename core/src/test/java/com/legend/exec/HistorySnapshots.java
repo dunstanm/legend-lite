@@ -4,6 +4,7 @@
 package com.legend.exec;
 
 import com.legend.database.Databases;
+import com.legend.error.DataError;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.planner.ConnectionPlans;
 import com.legend.planner.IngestPlanner;
@@ -35,6 +36,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 abstract class HistorySnapshots {
 
     private static final String OVERWRITE = " preprocessors=[ OverwriteOnSnapshot ]";
+    private static final String PARTITIONED = " ingestPartitionColumns=[ P ]";
+
+    /** The columns of {@link #snapshot}'s rows. */
+    private static final String COLUMNS = "( P: Int[1], ID: Varchar(4)[1], N: BigInt, NAME: String, AT: Timestamp, PX: Double )"
+            + " pk=[ P, ID ]";
 
     private final HistoryLoads on;
 
@@ -98,10 +104,8 @@ abstract class HistorySnapshots {
      *  keeps its version; at the end each batch still reads back as it was. */
     @Test
     void eachBatchReadsBackAsItWas() throws Exception {
-        String columns = "( P: Int[1], ID: Varchar(4)[1], N: BigInt, NAME: String, AT: Timestamp, PX: Double ) pk=[ P, ID ]";
-        String partitions = " ingestPartitionColumns=[ P ]";
-        HistoryLoads.Project p = project("[ COMPARED" + columns + "; OVERWRITTEN" + columns + OVERWRITE + "; PARTS" + columns
-                + partitions + "; PARTS_OVERWRITTEN" + columns + partitions + OVERWRITE + "; ]");
+        HistoryLoads.Project p = project("[ COMPARED" + COLUMNS + "; OVERWRITTEN" + COLUMNS + OVERWRITE + "; PARTS" + COLUMNS
+                + PARTITIONED + "; PARTS_OVERWRITTEN" + COLUMNS + PARTITIONED + OVERWRITE + "; ]");
         List<String> datasets = List.of("COMPARED", "OVERWRITTEN", "PARTS", "PARTS_OVERWRITTEN");
         Tab tab = new Tab(p, datasets);
         Random random = new Random(20261222);
@@ -111,8 +115,7 @@ abstract class HistorySnapshots {
         List<Map<String, List<String>>> was = new ArrayList<>();
         for (int batch = 1; batch <= 12; batch++) {
             Map<String, String> snapshot = snapshot(random);
-            String file = "P,ID,N,NAME,AT,PX\n" + snapshot.values().stream().map(r -> r.replace("null", "") + "\n")
-                    .collect(Collectors.joining());
+            String file = csv(snapshot);
             List<String> delivery = new ArrayList<>();
             List<String> said = new ArrayList<>();
             for (String d : datasets) {
@@ -260,6 +263,10 @@ abstract class HistorySnapshots {
         return rows;
     }
 
+    private static String csv(Map<String, String> snapshot) {
+        return "P,ID,N,NAME,AT,PX\n" + snapshot.values().stream().map(r -> r.replace("null", "") + "\n")
+                .collect(Collectors.joining());
+    }
     /** A row's digest is one text's on every database, whatever its values and in whatever order the model has its columns;
      *  and a row that comes again is as it was. */
     @Test
@@ -348,6 +355,82 @@ abstract class HistorySnapshots {
                 "PARTS", none));
         // one that has landed says so, whether or not it is told again that it may be
         assertEquals(List.of("ALL_OF,2,true,0,0,0,2", "PARTS,2,true,0,0,0,0"), p.load("none", "ALL_OF", none, "PARTS", none));
+    }
+
+    /** A snapshot with no id that landed before is that one while the rows it left are as they were. Once a batch has
+     *  changed them its file does not say whether it comes late or the data has gone back to it. */
+    @Test
+    void anOldSnapshotNeedsAnIdOnceItsRowsHaveChanged() throws Exception {
+        for (String option : List.of("", OVERWRITE)) {
+            HistoryLoads.Project p = project("[ T( ID: BigInt[1], N: BigInt ) pk=[ ID ]" + option + "; ]");
+            String none = "ID,N\n";
+            String monday = none + "1,10\n2,10\n";
+            String tuesday = none + "1,10\n";
+            p.load(null, "T", monday);
+            assertEquals(List.of("T,1,true,2,2,0,0"), p.load(null, "T", monday));
+            p.load(null, "T", tuesday);
+            refusesTheOld("T", p, "T", monday);
+            assertEquals("T,2,true", p.load(null, "T", tuesday).getFirst().substring(0, 8));
+            assertEquals("T,3,false", p.load("back to Monday's", "T", monday).getFirst().substring(0, 9));
+            assertEquals(List.of("1,10", "2,10"), p.rows("SELECT id, n FROM t WHERE lake_out_id = 999999999 ORDER BY id"));
+            refusesTheOld("T", p, "T", tuesday);
+            assertEquals(List.of("T,4,false,0,0,0,2"), p.loadMaybeEmpty(null, "T", none));
+            assertEquals(List.of("T,4,true,0,0,0,2"), p.loadMaybeEmpty(null, "T", none));
+            p.load("Tuesday's again", "T", tuesday);
+            refusesTheOld("T", p, "T", none);
+            // one with an id is that delivery whatever has landed since
+            assertEquals("T,3,true", p.load("back to Monday's", "T", monday).getFirst().substring(0, 8));
+            assertEquals(List.of("1,10"), p.rows("SELECT id, n FROM t WHERE lake_out_id = 999999999"));
+
+            HistoryLoads.Project parts = project("[ T( DAY: Int[1], N: BigInt ) pk=[ DAY ] ingestPartitionColumns=[ DAY ]"
+                    + option + "; ]");
+            parts.load(null, "T", "DAY,N\n1,10\n");
+            parts.load(null, "T", "DAY,N\n2,10\n");
+            assertEquals(List.of("T,1,true,1,1,0,0"), parts.load(null, "T", "DAY,N\n1,10\n"));
+            parts.load(null, "T", "DAY,N\n1,11\n");
+            refusesTheOld("T", parts, "T", "DAY,N\n1,10\n");
+            assertEquals(List.of("T,2,true,1,1,0,0"), parts.load(null, "T", "DAY,N\n2,10\n"));
+        }
+        HistoryLoads.Project two = project("[ A( ID: BigInt[1] ) pk=[ ID ]; B( ID: BigInt[1] ) pk=[ ID ]; ]");
+        two.load(null, "A", "ID\n1\n", "B", "ID\n1\n");
+        two.load(null, "A", "ID\n1\n", "B", "ID\n2\n");
+        refusesTheOld("B", two, "A", "ID\n1\n", "B", "ID\n1\n");
+    }
+
+    private static void refusesTheOld(String dataset, HistoryLoads.Project p, String... delivery) {
+        List<String> landed = p.everything();
+        assertTrue(HistoryLoads.refused(dataset, () -> p.loadMaybeEmpty(null, delivery)).contains("the snapshot of " + dataset
+                + " landed before and its rows have changed since: to land it again, give it an id of its own (--request)"));
+        assertEquals(landed, p.everything());
+    }
+
+    /** Files with no id, most of them sent before: each is refused, or its partitions hold just the rows it has. */
+    @Test
+    void aFileThatIsNotRefusedIsWhatItsPartitionsHold() throws Exception {
+        Random random = new Random(20261223);
+        for (String options : List.of("", OVERWRITE, PARTITIONED, PARTITIONED + OVERWRITE)) {
+            HistoryLoads.Project p = project("[ T" + COLUMNS + options + "; ]");
+            List<Map<String, String>> sent = new ArrayList<>();
+            Map<String, String> open = new TreeMap<>();
+            Map<String, Integer> answers = new TreeMap<>();
+            for (int i = 0; i < 30; i++) {
+                Map<String, String> file = i % 3 == 0 ? snapshot(random) : sent.get(random.nextInt(sent.size()));
+                sent.add(file);
+                String answer;
+                try {
+                    answer = p.loadMaybeEmpty(null, "T", csv(file)).getFirst().split(",")[2];
+                    open.keySet().removeIf(k -> !options.startsWith(PARTITIONED) || file.keySet().stream().anyMatch(f ->
+                            f.charAt(0) == k.charAt(0)));
+                    open.putAll(file);
+                } catch (DataError e) {
+                    answer = "refused";
+                }
+                answers.merge(answer, 1, Integer::sum);
+                assertEquals(open.values().stream().sorted().toList(), sorted(p.rows(rows("T",
+                        "lake_out_id = 999999999"))), options + " after " + i + ", " + answer);
+            }
+            assertEquals(List.of("false", "refused", "true"), List.copyOf(answers.keySet()), options + answers);
+        }
     }
 
     /** A batch that breaks once another dataset's rows are closed and added leaves every row as it was. */

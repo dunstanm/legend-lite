@@ -75,8 +75,9 @@ public final class HistoryPlanner {
     /** The plan that lands {@code files} -- one for each dataset {@code deployment} lands of {@code ingest}, by its
      *  name -- as the ingest's next batch. {@code mayBeEmpty}: the datasets whose snapshot may have no rows, which is
      *  refused of any other. {@code request}: the caller's id for this delivery, or null for the SHA-256 of its files'
-     *  digests; one that has landed lands nothing, and one that landed with other files is refused. Refused by name
-     *  where the deployment cannot land it or a file is missing. */
+     *  digests; one that has landed lands nothing, and one that landed with other files is refused, and so is a snapshot
+     *  with no id of the caller's that landed before and whose rows have changed since. Refused by name where the
+     *  deployment cannot land it or a file is missing. */
     public static ExecutionPlan load(ModelContext ctx, String deployment, String ingest, Map<String, DataRef> files,
             Set<String> mayBeEmpty, @Nullable String request) {
         ConnectionDefinition connection = DeploymentPlanner.history(ctx, deployment);
@@ -110,8 +111,8 @@ public final class HistoryPlanner {
         String id = request != null ? request : Hash.ofUtf8(String.join("\n", landings.stream().map(l ->
                 l.file().digest() + " " + l.name()).sorted().toList())).hex();
         SqlDialect dialect = Databases.dialect(connection.databaseType());
-        return new Batch(ingest, landings, WrittenTimes.zones(declared), id, dialect, Targets.of(new ExecutionPlan.Database.Declared(
-                ConnectionPlans.of(connection), null), dialect)).plan();
+        return new Batch(ingest, landings, WrittenTimes.zones(declared), id, request != null, dialect, Targets.of(
+                new ExecutionPlan.Database.Declared(ConnectionPlans.of(connection), null), dialect)).plan();
     }
 
     /** A dataset's table as the model declares it, the name {@link #METADATA} records it by ({@link #tableOf}), how its
@@ -237,17 +238,19 @@ public final class HistoryPlanner {
         private final List<Landing> landings;
         private final List<String> zones;
         private final String request;
+        private final boolean callersId;
         private final SqlDialect dialect;
         private final BatchLanding landing;
         private final ExecutionPlan.Target target;
         private final List<ExecutionPlan.Node> steps = new ArrayList<>();
 
-        Batch(String ingest, List<Landing> landings, List<String> zones, String request, SqlDialect dialect,
-                ExecutionPlan.Target target) {
+        Batch(String ingest, List<Landing> landings, List<String> zones, String request, boolean callersId,
+                SqlDialect dialect, ExecutionPlan.Target target) {
             this.ingest = ingest;
             this.landings = landings;
             this.zones = zones;
             this.request = request;
+            this.callersId = callersId;
             this.dialect = dialect;
             this.landing = Objects.requireNonNull(dialect.batchLanding());
             this.target = target;
@@ -275,7 +278,7 @@ public final class HistoryPlanner {
                     select(new SqlSource.Dual(), not(new SqlExpr.Exists(select(read(LOCK, "l"), ofIngest(),
                             List.of(one())))), List.of(value("ingest", SqlType.Scalar.VARCHAR, text(ingest)),
                                     value("batch_id", SqlType.Scalar.BIGINT, new SqlExpr.IntLit(0))))));
-            steps.add(new ExecutionPlan.Check(PlanMaker.sql(refused(), dialect, target)));
+            refuse(Stream.concat(landings.stream().map(this::ofAnotherIngest), Stream.of(landedOtherwise())).toList());
             SqlExpr next = SqlExpr.Call.of(SqlFn.PLUS, column("l", "batch_id"), new SqlExpr.IntLit(1));
             write(new SqlDml.CreateTempTableAs(NUMBER, select(read(LOCK, "l"), and(ofIngest(), not(landed(named()))),
                     List.of(value("batch_id", SqlType.Scalar.BIGINT, next)))));
@@ -283,12 +286,10 @@ public final class HistoryPlanner {
                     "batch_id", false, next)), and(ofIngest(), numbered())));
         }
 
-        /** Why nothing lands: a table of this batch's holds another ingest's rows, or this request has landed and not with
-         *  these files. */
-        private SqlSelect refused() {
-            return select(new SqlSource.Dual(), null, List.of(value("refused", SqlType.Scalar.VARCHAR, new SqlExpr.Case(
-                    Stream.concat(landings.stream().map(this::ofAnotherIngest), Stream.of(landedOtherwise())).toList(),
-                    null, SqlExpr.Reason.RAISE))));
+        /** Nothing lands where one of {@code why} holds. */
+        private void refuse(List<SqlExpr.Case.When> why) {
+            steps.add(new ExecutionPlan.Check(PlanMaker.sql(select(new SqlSource.Dual(), null, List.of(value("refused",
+                    SqlType.Scalar.VARCHAR, new SqlExpr.Case(why, null, SqlExpr.Reason.RAISE)))), dialect, target)));
         }
 
         /** {@link #METADATA} says that {@code l}'s table holds another ingest's rows, or does not say whose. */
@@ -340,8 +341,12 @@ public final class HistoryPlanner {
             SqlDdl.Column digest = l.change().compares() ? l.milestone(IngestWords.LAKE_DIGEST) : null;
             steps.add(LoadPlanner.load(ExecutionPlan.Load.Cadence.AT_STEP, LoadSteps.delivered(l.file(), landing.staging(
                     temporary(STAGED, l.own()), digest, csv.delimiter(), csv.quote(), l.dates())), target));
-            if (l.change() instanceof Change.Snapshot s && !s.mayBeEmpty()) {
-                refuseEmpty(l);
+            if (l.change() instanceof Change.Snapshot s) {
+                List<SqlExpr.Case.When> why = Stream.concat(s.mayBeEmpty() ? Stream.of() : Stream.of(empty(l)),
+                        callersId ? Stream.of() : Stream.of(changedSince(l, s))).toList();
+                if (!why.isEmpty()) {
+                    refuse(why);
+                }
             }
             recorded(l);
             switch (l.change()) {
@@ -386,19 +391,35 @@ public final class HistoryPlanner {
                     and(numbered(), ended)));
         }
 
-        /** The kept row {@code t} is one that the snapshot replaces: an open one, of the partitions the staged rows are in. */
+        /** The kept row {@code t} is one that the snapshot replaces: an open one, of its partitions. */
         private static SqlExpr replaced(Landing l, Change.Snapshot s) {
-            return s.partitions().isEmpty() ? open() : and(open(), isStaged(l.own().stream().filter(c -> s.partitions()
+            return inItsPartitions(l, s, open());
+        }
+
+        /** {@code row} is true of the kept row {@code t}, and so is that it is of the partitions the staged rows are in. */
+        private static SqlExpr inItsPartitions(Landing l, Change.Snapshot s, SqlExpr row) {
+            return s.partitions().isEmpty() ? row : and(row, isStaged(l.own().stream().filter(c -> s.partitions()
                     .contains(c.name())).toList()));
         }
 
-        /** Why {@code l}'s snapshot does not land: it has no rows. */
-        private void refuseEmpty(Landing l) {
+        /** {@code l}'s snapshot has no rows. */
+        private static SqlExpr.Case.When empty(Landing l) {
             SqlExpr none = not(new SqlExpr.Exists(select(read(STAGED, "s"), null, List.of(one()))));
-            steps.add(new ExecutionPlan.Check(PlanMaker.sql(select(new SqlSource.Dual(), null, List.of(value("refused",
-                    SqlType.Scalar.VARCHAR, new SqlExpr.Case(List.of(new SqlExpr.Case.When(and(numbered(), none),
-                            SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(RaiseKind.SNAPSHOT_EMPTY, List.of(text(
-                                    l.table().table())))))), null, SqlExpr.Reason.RAISE)))), dialect, target)));
+            return new SqlExpr.Case.When(and(numbered(), none), SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(
+                    RaiseKind.SNAPSHOT_EMPTY, List.of(text(l.table().table())))));
+        }
+
+        /** {@code l}'s snapshot landed before, and a batch since has added or ended a row where it is: its file does not say
+         *  whether it comes late or the data has gone back to it. */
+        private SqlExpr.Case.When changedSince(Landing l, Change.Snapshot s) {
+            SqlExpr batch = column("m", "table_batch_id");
+            SqlExpr added = SqlExpr.Call.of(SqlFn.GREATER, column("t", IngestWords.LAKE_IN_ID), batch);
+            SqlExpr ended = and(SqlExpr.Call.of(SqlFn.GREATER_EQUAL, column("t", IngestWords.LAKE_OUT_ID), batch),
+                    not(open()));
+            SqlExpr changed = new SqlExpr.Exists(select(kept(l, "t"), inItsPartitions(l, s, SqlExpr.Call.of(SqlFn.OR,
+                    added, ended)), List.of(one())));
+            return new SqlExpr.Case.When(landed(and(is("table_name", l.name()), changed)), SqlExpr.Call.of(SqlFn.ERROR,
+                    new SqlExpr.RaiseText(RaiseKind.SNAPSHOT_LANDED_BEFORE, List.of(text(l.table().table())))));
         }
 
         /** The kept row {@code t} is one no batch has ended. */
