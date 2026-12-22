@@ -2,10 +2,113 @@
 
 Mapping pricing::Mapping
 (
+   include core_calendar::Mapping
+   include market_data::Mapping
+   include risk_core::Mapping
+   include trade_capture::Mapping
+
+   pricing::PrPayoutKind: EnumerationMapping PrPayoutKindCode
+   {
+      RATE: ['RATE'],
+      AMOUNT: ['AMOUNT']
+   }
+
+   pricing::PrFrequencyUnit: EnumerationMapping PrFrequencyUnitCode
+   {
+      WEEK: ['WEEK'],
+      MONTH: ['MONTH'],
+      TERM: ['TERM']
+   }
+
+   pricing::PrStub: EnumerationMapping PrStubCode
+   {
+      NONE: ['NONE'],
+      SHORT_FRONT: ['SHORT_FRONT'],
+      LONG_FRONT: ['LONG_FRONT'],
+      SHORT_BACK: ['SHORT_BACK'],
+      LONG_BACK: ['LONG_BACK']
+   }
+
+   pricing::PrPaymentTiming: EnumerationMapping PrPaymentTimingCode
+   {
+      PERIOD_END: ['PERIOD_END'],
+      PERIOD_START_DISCOUNTED: ['PERIOD_START_DISCOUNTED']
+   }
+
    pricing::PrCouponType: EnumerationMapping PrCouponTypeCode
    {
       FIXED: ['FIXED'],
       TERM_INDEX: ['TERM_INDEX']
+   }
+
+   pricing::PrPayout[prPayout]: Relational
+   {
+      ~primaryKey
+      (
+         [pricing::Store]PR_PAYOUT.TRADE_ID,
+         [pricing::Store]PR_PAYOUT.PAYOUT_ID
+      )
+      ~mainTable [pricing::Store]PR_PAYOUT
+      tradeId: [pricing::Store]PR_PAYOUT.TRADE_ID,
+      payoutId: [pricing::Store]PR_PAYOUT.PAYOUT_ID,
+      payoutKind: EnumerationMapping PrPayoutKindCode: [pricing::Store]PR_PAYOUT.PAYOUT_KIND,
+      direction: [pricing::Store]PR_PAYOUT.DIRECTION,
+      trade[tcTrade]: [pricing::Store]@Pr_PayoutTrade,
+      ratePayout[prRatePayout]: [pricing::Store]@Pr_PayoutRate,
+      amountPayout[prAmountPayout]: [pricing::Store]@Pr_PayoutAmount
+   }
+
+   pricing::PrRatePayout[prRatePayout]: Relational
+   {
+      ~primaryKey
+      (
+         [pricing::Store]PR_RATE_PAYOUT.TRADE_ID,
+         [pricing::Store]PR_RATE_PAYOUT.PAYOUT_ID
+      )
+      ~mainTable [pricing::Store]PR_RATE_PAYOUT
+      tradeId: [pricing::Store]PR_RATE_PAYOUT.TRADE_ID,
+      payoutId: [pricing::Store]PR_RATE_PAYOUT.PAYOUT_ID,
+      currency: [pricing::Store]PR_RATE_PAYOUT.CCY,
+      notional: [pricing::Store]PR_RATE_PAYOUT.NOTIONAL,
+      startDate: [pricing::Store]PR_RATE_PAYOUT.START_DATE,
+      endDate: [pricing::Store]PR_RATE_PAYOUT.END_DATE,
+      tenorLength: [pricing::Store]PR_RATE_PAYOUT.TENOR_LENGTH,
+      tenorUnit: EnumerationMapping MdPeriodUnitCode: [pricing::Store]PR_RATE_PAYOUT.TENOR_UNIT,
+      frequencyUnit: EnumerationMapping PrFrequencyUnitCode: [pricing::Store]PR_RATE_PAYOUT.FREQUENCY_UNIT,
+      frequencyLength: [pricing::Store]PR_RATE_PAYOUT.FREQUENCY_LENGTH,
+      rollDay: [pricing::Store]PR_RATE_PAYOUT.ROLL_DAY,
+      stub: EnumerationMapping PrStubCode: [pricing::Store]PR_RATE_PAYOUT.STUB,
+      calendarId: [pricing::Store]PR_RATE_PAYOUT.CALENDAR_ID,
+      businessDayConvention: EnumerationMapping MdBusinessDayConventionCode: [pricing::Store]PR_RATE_PAYOUT.BUSINESS_DAY_CONVENTION,
+      isEndOfMonth: [pricing::Store]PR_RATE_PAYOUT.IS_END_OF_MONTH,
+      paymentTiming: EnumerationMapping PrPaymentTimingCode: [pricing::Store]PR_RATE_PAYOUT.PAYMENT_TIMING,
+      paymentCalendarId: [pricing::Store]PR_RATE_PAYOUT.PAYMENT_CALENDAR_ID,
+      paymentLagDays: [pricing::Store]PR_RATE_PAYOUT.PAYMENT_LAG_DAYS,
+      dayCount: EnumerationMapping MdDayCountCode: [pricing::Store]PR_RATE_PAYOUT.DAY_COUNT,
+      fixedRate: [pricing::Store]PR_RATE_PAYOUT.FIXED_RATE,
+      rateIndex: [pricing::Store]PR_RATE_PAYOUT.RATE_INDEX,
+      spread: [pricing::Store]PR_RATE_PAYOUT.SPREAD,
+      lookbackDays: [pricing::Store]PR_RATE_PAYOUT.LOOKBACK_DAYS,
+      isObservationShift: [pricing::Store]PR_RATE_PAYOUT.IS_OBSERVATION_SHIFT,
+      lockoutDays: [pricing::Store]PR_RATE_PAYOUT.LOCKOUT_DAYS,
+      index[mdRateIndex]: [pricing::Store]@Pr_RateIndex
+   }
+
+   pricing::PrAmountPayout[prAmountPayout]: Relational
+   {
+      ~primaryKey
+      (
+         [pricing::Store]PR_AMOUNT_PAYOUT.TRADE_ID,
+         [pricing::Store]PR_AMOUNT_PAYOUT.PAYOUT_ID
+      )
+      ~mainTable [pricing::Store]PR_AMOUNT_PAYOUT
+      tradeId: [pricing::Store]PR_AMOUNT_PAYOUT.TRADE_ID,
+      payoutId: [pricing::Store]PR_AMOUNT_PAYOUT.PAYOUT_ID,
+      currency: [pricing::Store]PR_AMOUNT_PAYOUT.CCY,
+      amount: [pricing::Store]PR_AMOUNT_PAYOUT.AMOUNT,
+      payDate: [pricing::Store]PR_AMOUNT_PAYOUT.PAY_DATE,
+      paymentCalendarId: [pricing::Store]PR_AMOUNT_PAYOUT.PAYMENT_CALENDAR_ID,
+      businessDayConvention: EnumerationMapping MdBusinessDayConventionCode: [pricing::Store]PR_AMOUNT_PAYOUT.BUSINESS_DAY_CONVENTION
    }
 
    pricing::PrCashflow[prCashflow]: Relational
@@ -21,7 +124,6 @@ Mapping pricing::Mapping
       legId: [pricing::Store]PR_CASHFLOW.LEG_ID,
       cfIdx: [pricing::Store]PR_CASHFLOW.CF_IDX,
       currency: [pricing::Store]PR_CASHFLOW.CCY,
-      csa: [pricing::Store]PR_CASHFLOW.CSA,
       couponType: EnumerationMapping PrCouponTypeCode: [pricing::Store]PR_CASHFLOW.COUPON_TYPE,
       rateIndex: [pricing::Store]PR_CASHFLOW.RATE_INDEX,
       accrualStartDate: [pricing::Store]PR_CASHFLOW.ACCRUAL_START_DATE,
@@ -35,6 +137,40 @@ Mapping pricing::Mapping
       notional: [pricing::Store]PR_CASHFLOW.NOTIONAL,
       fixedRate: [pricing::Store]PR_CASHFLOW.FIXED_RATE,
       spread: [pricing::Store]PR_CASHFLOW.SPREAD,
-      payReceive: [pricing::Store]PR_CASHFLOW.PAY_RECEIVE
+      payReceive: [pricing::Store]PR_CASHFLOW.PAY_RECEIVE,
+      trade[tcTrade]: [pricing::Store]@Pr_CashflowTrade,
+      index[mdRateIndex]: [pricing::Store]@Pr_CashflowIndex
+   }
+
+   pricing::PrJointCalendar[prJointCalendar]: Relational
+   {
+      ~primaryKey
+      (
+         [pricing::Store]PR_JOINT_CALENDAR.CALENDAR_ID,
+         [pricing::Store]PR_JOINT_CALENDAR.JOINED_CALENDAR_ID
+      )
+      ~mainTable [pricing::Store]PR_JOINT_CALENDAR
+      calendarId: [pricing::Store]PR_JOINT_CALENDAR.CALENDAR_ID,
+      joinedCalendarId: [pricing::Store]PR_JOINT_CALENDAR.JOINED_CALENDAR_ID,
+      joinedCalendar[ccCalendar]: [pricing::Store]@Pr_JoinedCalendar
+   }
+
+   pricing::PrCalendarDay[prCalendarDay]: Relational
+   {
+      ~primaryKey
+      (
+         [pricing::Store]PR_CALENDAR_DAY.CALENDAR_ID,
+         [pricing::Store]PR_CALENDAR_DAY.CALENDAR_DATE
+      )
+      ~mainTable [pricing::Store]PR_CALENDAR_DAY
+      calendarId: [pricing::Store]PR_CALENDAR_DAY.CALENDAR_ID,
+      calendarDate: [pricing::Store]PR_CALENDAR_DAY.CALENDAR_DATE,
+      isBusinessDay: [pricing::Store]PR_CALENDAR_DAY.IS_BUSINESS_DAY,
+      businessDayNumber: [pricing::Store]PR_CALENDAR_DAY.BUSINESS_DAY_NUMBER,
+      followingDate: [pricing::Store]PR_CALENDAR_DAY.FOLLOWING_DATE,
+      modifiedFollowingDate: [pricing::Store]PR_CALENDAR_DAY.MODIFIED_FOLLOWING_DATE,
+      precedingDate: [pricing::Store]PR_CALENDAR_DAY.PRECEDING_DATE,
+      modifiedPrecedingDate: [pricing::Store]PR_CALENDAR_DAY.MODIFIED_PRECEDING_DATE,
+      monthEndBusinessDate: [pricing::Store]PR_CALENDAR_DAY.MONTH_END_BUSINESS_DATE
    }
 )

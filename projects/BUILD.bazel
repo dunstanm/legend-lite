@@ -45,8 +45,6 @@ PROJECT_DEPS = {
     "core-tenor": [],
     "core-types": [],
     "core-units": [],
-    "market-data": [],
-    "pricing": [],
     # the property-graph profile (docs/CYPHER_STUDY_2026_10_15.md §5.6): one Profile, no dependencies
     "graph": [],
     # the timeseries library (the user, 2026-10-30: not DataCube's; docs/TS_LANGUAGE_BUILD_2026_10_30.md P1): functions
@@ -65,11 +63,12 @@ PROJECT_DEPS = {
     "index-core": ["core-geo", "core-instrument"],
     "legal-core": ["core-party"],
     "limit-core": ["core-book", "core-party"],
+    # rate indices, fixings, curves and their bindings (docs/designs/2026-12-21-pricing-and-risk-architecture.md)
+    "market-data": ["core-calendar"],
     "order-core": ["core-book", "core-instrument"],
     "position-keeping": ["core-account", "core-instrument"],
     "product-core": ["core-instrument", "core-types"],
     "reference-data": ["core-geo", "core-instrument"],
-    "risk-core": ["core-instrument", "core-price", "market-data"],
     "settlement-core": ["core-calendar", "core-party"],
     "static-core": ["core-types", "core-units"],
     "trade-capture": ["core-book", "core-instrument", "core-party"],
@@ -83,11 +82,11 @@ PROJECT_DEPS = {
     "fee-billing": ["client-core", "fee-core"],
     "legal-netting": ["exposure-agg", "legal-core"],
     "liquidity-view": ["cash-core", "funding-core"],
-    "margin-calc": ["position-keeping", "risk-core"],
     "order-execution": ["order-core", "trade-capture"],
     "pnl-attribution": ["position-keeping", "valuation-core"],
     "product-pricing": ["product-core", "valuation-core"],
     "regulatory-extract": ["client-core", "reference-data", "trade-capture"],
+    "risk-core": ["core-instrument", "core-price", "market-data"],
     "settlement-flow": ["cash-core", "settlement-core"],
     "static-distribution": ["reference-data", "static-core"],
     "trade-lifecycle": ["event-core", "trade-capture"],
@@ -95,11 +94,15 @@ PROJECT_DEPS = {
     "client-portal": ["client-reporting", "fee-billing"],
     "collateral-mgmt": ["collateral-opt", "legal-netting"],
     "firm-balance-sheet": ["exposure-agg", "liquidity-view", "pnl-attribution"],
+    "margin-calc": ["position-keeping", "risk-core"],
     "ops-control": ["custody-recon", "settlement-flow"],
+    # payouts, booked cashflows and the business-day table: the same design
+    "pricing": ["core-calendar", "market-data", "risk-core", "trade-capture"],
     "product-catalogue": ["product-pricing", "static-distribution"],
+    "trade-surveillance": ["order-execution", "trade-lifecycle"],
+    # layer 4
     "regulatory-capital": ["exposure-agg", "margin-calc", "regulatory-extract"],
     "risk-dashboard": ["credit-limits", "margin-calc", "pnl-attribution"],
-    "trade-surveillance": ["order-execution", "trade-lifecycle"],
 }
 
 # KNOWN legend-lite failures, each with its finding (FINDINGS.md): the project's test holds it to failing with this
@@ -115,6 +118,8 @@ QUARANTINE = {
     srcs = glob([project + "/*.pure"]),
     deps = [":" + d for d in deps],
     quarantine = QUARANTINE.get(project),
+    # core's integration tests load a book into it and read it back (PricingTablesTest)
+    visibility = ["//core:__pkg__"] if project == "pricing" else None,
 ) for project, deps in PROJECT_DEPS.items()]
 
 # every project at once: the collisions between projects (a table, set id or filter declared twice) show only here.
