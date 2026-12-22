@@ -1198,6 +1198,11 @@ public final class PlanMaker {
         return sql(dialect.renderStatement(dml), dialect, target, null);
     }
 
+    /** {@code rendered}, a statement its dialect wrote with no tree of its own, final for {@code target}. */
+    static ExecutionPlan.Sql sql(RenderedStatement rendered, SqlDialect dialect, ExecutionPlan.Target target) {
+        return sql(rendered, dialect, target, null);
+    }
+
     /** {@code statement}, a text sent as it is written (a person's statement, a table's drop, a host's operation),
      *  final for {@code target}: {@code what} refused by name where its database is sent requests, whose statement is
      *  its request and never a text (PR #347's audit, should-fix 1, 2026-12-19: the plan's record refused it as a

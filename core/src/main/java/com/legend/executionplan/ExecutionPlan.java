@@ -347,6 +347,7 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                                     field(sb, statement);
                                 }
                             }
+                            case LoadStep.Delivery.Copies c -> field(sb.append("copies"), c.statement());
                         }
                     }
                     case LoadStep.Bound b -> {
@@ -1451,7 +1452,7 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
 
         /** How a file's verified bytes reach its database: chosen at planning for the target's database, as every
          *  spelling is; no delivery edits a statement at run (the copy's path is bound). */
-        sealed interface Delivery permits Delivery.Reads {
+        sealed interface Delivery permits Delivery.Reads, Delivery.Copies {
 
             /**
              * THE DATABASE READS THE FILE ITSELF (the user's ruling, 2026-11-09: "reject options we cannot support
@@ -1482,6 +1483,19 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                 /** The undoing statements, as the plan holds them. */
                 public List<PlannedSql> plannedAfter() {
                     return PlannedSql.allFromPlan(after);
+                }
+            }
+
+            /** THE FILE'S BYTES SENT TO THE DATABASE'S OWN READER, which is on another machine and reads no path of the
+             *  runner's (Postgres's {@code COPY ... FROM STDIN}): {@code statement}, then the bytes as they are. */
+            record Copies(String statement) implements Delivery {
+                public Copies {
+                    Objects.requireNonNull(statement, "statement");
+                }
+
+                /** The statement, as the plan holds it: what a session sends ({@link PlannedSql}). */
+                public PlannedSql planned() {
+                    return PlannedSql.fromPlan(statement);
                 }
             }
         }

@@ -428,8 +428,8 @@ final class TestKinds implements ProgramKinds {
             throw com.legend.error.DataError.fileTooLarge(e.path(), e.bytes(), e.characters(), e.limitMegabytes(), e);
         }
         return new Resource(new com.legend.executionplan.DataRef(com.legend.executionplan.DataRef.Namespace.RESOURCE,
-                name, com.legend.executionplan.DataStores.sha256(bytes), bytes.length,
-                com.legend.executionplan.DataRef.Csv.DEFAULT));
+                name, java.util.HexFormat.of().formatHex(com.legend.executionplan.DataStores.sha256().digest(bytes)),
+                bytes.length, com.legend.executionplan.DataRef.Csv.DEFAULT));
     }
 
     /** A resource's reference: the bytes it digests are read by the run, verified there (B2b: the referee's copy is

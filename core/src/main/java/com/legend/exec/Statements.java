@@ -82,6 +82,14 @@ public interface Statements {
      *  -- bound to {@code path}, the copy's. Until then (L2) the runner streamed the file's cells itself. */
     void readsFile(PlannedSql statement, String path);
 
+    /** A file's load statement whose database, on another machine, reads the file's bytes from this session
+     *  ({@code ExecutionPlan.LoadStep.Delivery.Copies}): {@code statement} sent once, then {@code bytes} to their end.
+     *  Refused by name where the database has no such reader. */
+    default void copies(PlannedSql statement, java.io.InputStream bytes) throws IOException {
+        throw new com.legend.error.NotImplementedException("a file's bytes sent to a session whose database reads none"
+                + " from it");
+    }
+
     @FunctionalInterface
     interface Rows {
         void row(@com.legend.base.Nullable String text) throws IOException;
@@ -207,6 +215,11 @@ public interface Statements {
         @Override
         public void readsFile(PlannedSql statement, String path) {
             inner.readsFile(statement, path);
+        }
+
+        @Override
+        public void copies(PlannedSql statement, java.io.InputStream bytes) throws IOException {
+            inner.copies(statement, bytes);
         }
 
         @Override

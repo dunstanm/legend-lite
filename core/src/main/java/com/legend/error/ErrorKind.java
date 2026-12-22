@@ -128,6 +128,13 @@ public enum ErrorKind implements ErrorCode {
             + " judge compares by no typed value: refused")),
     /** [the table's column count]: lite's own, a CSV record wider than its table (a load). */
     CSV_TOO_WIDE(Form.of(1, "a record of the CSV file has more cells than its table's %1$s column(s)")),
+    /** [the table], or [the table, the column, its type]: lite's own, a table a load lands in that was made otherwise. */
+    TABLE_NOT_AS_DECLARED(Form.of(1, "the table %1$s has a column the model does not declare"),
+            Form.of(3, "the table %1$s has no column %2$s of type %3$s, which the model declares")),
+    /** [the columns]: lite's own. */
+    FILE_HEADER_DIFFERS(Form.of(1, "its header is not the columns the model declares, in order: %1$s")),
+    /** [the column]: lite's own. */
+    FILE_NUMBER_NOT_WHOLE(Form.of(1, "a number in its column %1$s is not a whole one")),
     /** legend-engine's rows()/_range() assert, verbatim (#81's frame guard). */
     WINDOW_FRAME_INVERTED(Form.any("Invalid window frame boundary - lower bound of window frame cannot be greater than"
             + " the upper bound!")),

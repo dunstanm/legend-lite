@@ -342,7 +342,7 @@ class DeploymentPlannerTest {
         refused("deploys: [ t::Feed ]; " + sources + " live: t::InTab keep [ appended: all, milestoned: current,"
                 + " ELSEWHERE: all ];", "keeps ELSEWHERE, which is no dataset of an ingest it deploys");
         refused("deploys: [ t::Feed ]; " + sources + " " + keep + " history: t::InTab keep [ appended: all ];",
-                "lands a history tier");
+                "history target t::InTab is a database in the memory of the program that opens it");
         // a live target is a database lite runs a host's loads on: a topic store's brokers are none
         refused("deploys: [ t::Feed ]; " + sources + " live: t::Brokers keep [ appended: all, milestoned: current ];",
                 "live target t::Brokers is a Kafka connection");
@@ -574,7 +574,10 @@ class DeploymentPlannerTest {
             + " books: LH(|#I{t::Books.BOOKS}#), both: LH(|#>{t::DB.TRADES}#->join(#>{t::DB.NEWS}#, JoinKind.INNER,"
             + " {t, n|$t.ID == $n.STORY})), sec: LH(") + """
             ###Connection
-            RelationalDatabaseConnection t::Lake { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+            RelationalDatabaseConnection t::Lake
+            {
+              store: t::DB; type: DuckDB; specification: DuckDB { path: 'lake.duckdb'; }; auth: Test;
+            }
 
             ###Lakehouse
             Deployment t::TapeOnServer
@@ -616,7 +619,8 @@ class DeploymentPlannerTest {
                 + " deployment 't::InTabDeployment' runs on DuckDB");
         refusedOn(ctx, "t::InTabDeployment", "|t::Quote.all()->project(~[sym: q|$q.sym])", "the class 't::Quote' is read"
                 + " through a mapping, and the query names none: the deployment 't::InTabDeployment' holds tables");
-        refusedOn(ctx, "t::Archive", "|#I{t::Feed.TRADES}#", "deployment 't::Archive' has no live target");
+        refusedOn(ctx, "t::Archive", "|#I{t::Feed.TRADES}#", "the deployment t::Archive's dataset t::Feed.TRADES is no"
+                + " appended delta of CSV files");
         refusedOn(ctx, "t::Nowhere", "|#I{t::Feed.TRADES}#", "runtime 't::Nowhere' is not defined");
         refusedOn(Compiler.compileModel(STORES + DEPLOYMENT.replace("appended: LastRows(500), ", "") + QUERIED),
                 "t::InTabDeployment", "|#I{t::Feed.QUOTES}#", "the query runs on the deployment t::InTabDeployment, which"
@@ -655,8 +659,8 @@ class DeploymentPlannerTest {
         com.legend.compiler.element.ModelContext archived = Compiler.compileModel(STORES + QUERIED.replace(
                 "deploys: [ t::Feed ]; sources", "deploys: [ t::News ]; sources"));
         String why = String.valueOf(DeploymentPlanner.tables(archived).get(3).why());
-        assertTrue(why.startsWith("the deployment t::Archive cannot be landed: the deployment t::Archive lands a history"
-                + " tier on t::Lake, which lite does not land yet"), why);
+        assertTrue(why.startsWith("the deployment t::Archive cannot be landed: the deployment t::Archive's dataset"
+                + " t::News.NEWS is no appended delta of CSV files"), why);
         // nor does one whose live connection maps its tables, where no query runs: the others' tables are listed still
         List<DeploymentPlanner.Table> beside = DeploymentPlanner.tables(Compiler.compileModel(STORES + DEPLOYMENT
                 + QUERIED + """

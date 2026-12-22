@@ -2098,6 +2098,11 @@ public final class Protocol {
             return pkg.isEmpty() ? name : pkg + "::" + name;
         }
 
+        /** The target a query on this deployment runs on: its live one, or its history where it has no other. */
+        public @com.legend.base.Nullable PDeploymentTarget queried() {
+            return live != null ? live : history;
+        }
+
         /** This deployment with its names in place of its own (the name resolver's rewrite to full paths). */
         public PDeployment withNames(List<String> deploys, List<PDeploymentSource> sources,
                 @com.legend.base.Nullable PDeploymentTarget live, @com.legend.base.Nullable PDeploymentTarget history) {

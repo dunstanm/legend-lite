@@ -30,6 +30,7 @@
 # own_corpus.rejected:src/test/java/com/legend/parser/DataProductAccessorTest.java 0 -> 1, a new test file (2026-12-20, the first pull request of docs/designs/2026-12-18-querying-data-products.md: a data product's access point read as a relation, #P{product.accessPoint}#): its model template, whose empty connection is a %s the test fills from its backend and which declares a ###DataProduct with access points reading #P{...}#, which the reference parser cannot read (legend-engine 4.145.0 has no data product grammar and no P accessor; register: data-product-shape); it has no other element
 # own_corpus.rejected:src/test/java/com/legend/parser/IngestAccessorTest.java 0 -> 1, a new test file (2026-12-22, step 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user that day): its one model, two ###Lakehouse ingests whose datasets it reads by name, lite's own declared grammar, which legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse; OwnDialectCensusTest's extension host)
 # a query on a deployment's rejections (2026-12-22, PR #430, step 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user that day), each a model with a Deployment, lite's own declared grammar, which legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse): src/test/java/com/legend/planner/DeploymentPlannerTest.java 3 -> 5 (two more deployments, and access points over the tables each loads or does not; and a deployment on a connection that maps its tables); src/test/java/com/legend/planner/DuckDbIngestPlansTest.java 1 -> 2 (its stores with a deployment and an access point, read where the ingest landed)
+# own_corpus.rejected:src/test/java/com/legend/exec/HistoryLoads.java 0 -> 1, a new test file (2026-12-22, step 2 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user that day): its one model template, whose ingest, datasets and database are each a %s a test fills, which the reference parser cannot read; it lands a ###Lakehouse ingest on a Deployment's history target, lite's own declared grammar (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)
 mutation.deck	950
 
 own_corpus.matched:src/test/java/com/legend/AssertVerdictSpliceTest.java	17
@@ -462,6 +463,8 @@ own_corpus.matched:src/test/java/com/legend/planner/DuckDbSynthesizeTest.java	2
 
 own_corpus.matched:src/test/java/com/legend/planner/GraphAnswerTypeTest.java	7
 
+own_corpus.matched:src/test/java/com/legend/planner/HistoryPlannerTest.java	5
+
 own_corpus.matched:src/test/java/com/legend/planner/MappedPropertiesTest.java	10
 
 own_corpus.matched:src/test/java/com/legend/planner/PlanMakerTest.java	8
@@ -751,6 +754,8 @@ own_corpus.rejected:src/test/java/com/legend/exec/DatesTypedByTheirColumnsTest.j
 own_corpus.rejected:src/test/java/com/legend/exec/EmptySideEqualityTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/exec/ExecuteInDbDuckDbTest.java	1
+
+own_corpus.rejected:src/test/java/com/legend/exec/HistoryLoads.java	1
 
 own_corpus.rejected:src/test/java/com/legend/exec/MissingValueInComputedColumnTest.java	1
 

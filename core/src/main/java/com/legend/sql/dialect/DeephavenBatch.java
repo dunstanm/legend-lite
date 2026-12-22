@@ -2025,6 +2025,10 @@ final class DeephavenBatch {
         if (t.temporary()) {
             throw new DialectCapability("a temporary table (" + t.table() + ") reached Deephaven, which has none");
         }
+        if (t.ifNotExists()) {
+            throw new DialectCapability("a table made only if it is missing (" + t.table() + ") reached Deephaven,"
+                    + " where a table made under a name replaces the one there");
+        }
         String name = tableName(t.schema(), t.table());
         List<String> columns = new ArrayList<>();
         List<String> keys = new ArrayList<>();

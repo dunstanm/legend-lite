@@ -173,6 +173,16 @@ RAISE_FORMS: dict[str, list[dict[str, object]]] = {
     'CSV_TOO_WIDE': [
         {'arity': 1, 'emptySlot': -1, 'template': 'a record of the CSV file has more cells than its table\'s %1$s column(s)', 'slots': [], 'shape': 'TEMPLATE'},
     ],
+    'TABLE_NOT_AS_DECLARED': [
+        {'arity': 1, 'emptySlot': -1, 'template': 'the table %1$s has a column the model does not declare', 'slots': [], 'shape': 'TEMPLATE'},
+        {'arity': 3, 'emptySlot': -1, 'template': 'the table %1$s has no column %2$s of type %3$s, which the model declares', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
+    'FILE_HEADER_DIFFERS': [
+        {'arity': 1, 'emptySlot': -1, 'template': 'its header is not the columns the model declares, in order: %1$s', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
+    'FILE_NUMBER_NOT_WHOLE': [
+        {'arity': 1, 'emptySlot': -1, 'template': 'a number in its column %1$s is not a whole one', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
     'WINDOW_FRAME_INVERTED': [
         {'arity': -1, 'emptySlot': -1, 'template': 'Invalid window frame boundary - lower bound of window frame cannot be greater than the upper bound!', 'slots': [], 'shape': 'TEMPLATE'},
     ],

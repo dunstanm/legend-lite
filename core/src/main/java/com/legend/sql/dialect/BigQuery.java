@@ -3244,6 +3244,7 @@ public class BigQuery extends AnsiSqlRenderer {
         return switch (ddl) {
             case com.legend.sql.SqlDdl.CreateTable ct -> {
                 StringBuilder sb = new StringBuilder(ct.temporary() ? "CREATE TEMP TABLE " : "CREATE TABLE ")
+                        .append(ct.ifNotExists() ? "IF NOT EXISTS " : "")
                         .append(qualified(ct.schema(), ct.table(), ct.quoting())).append(" (");
                 List<String> keys = new ArrayList<>();
                 for (int i = 0; i < ct.columns().size(); i++) {

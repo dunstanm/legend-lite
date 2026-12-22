@@ -66,6 +66,13 @@ public enum RaiseKind {
      *  value (item 3's S4, 2026-11-22: its JSON text is never compared). */
     JUDGED_TREE_NOT_TYPED,
     CSV_TOO_WIDE,
+    /** A table a load lands in whose columns are not the model's. Operands: the table, the declared column it has not
+     *  and that column's type; the table alone where it has a column the model does not declare. */
+    TABLE_NOT_AS_DECLARED,
+    /** A delivered file whose header is not its dataset's columns. Operand: those columns. */
+    FILE_HEADER_DIFFERS,
+    /** A delivered file's number with a fraction, in a column of whole numbers. Operand: the column. */
+    FILE_NUMBER_NOT_WHOLE,
     /** A window frame whose computed start comes after its end (merged with #81's frame guard, 2026-11-14). */
     WINDOW_FRAME_INVERTED,
     /** A window frame's computed offset that is negative or empty (S170; merged with #81's frame guard,

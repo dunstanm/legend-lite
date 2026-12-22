@@ -716,6 +716,9 @@ legend_java_library(
             # a product raise's envelope fixture is :raise_envelope_conformance_test's alone (#104's M2(b), 2026-11-15)
             "src/test/java/com/legend/exec/RaiseEnvelopeConformanceTest.java",
             "src/test/java/com/legend/exec/DataLoadsPostgresTest.java",
+            # a batch landed on a history target is the history_loads targets' alone: they read legend-engine's own
+            # cases, and one of them the embedded Postgres
+            "src/test/java/com/legend/exec/HistoryLoads*.java",
             # a server database's pool on Postgres is :server_pool_postgres_test's alone (the serving path's step 6,
             # pooling, 2026-12-13): the embedded Postgres in its runfiles
             "src/test/java/com/legend/exec/ServerPoolPostgresTest.java",
@@ -1696,6 +1699,72 @@ junit_test(
         # lite's own query on Postgres's backend, run as the server runs it (testing/Lean)
         ":test_backends",
         ":test_cases",
+        "//testing",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+    ],
+    visibility = ["//gates:__pkg__"],
+)
+
+# A DELIVERY LANDED AS A BATCH on a history target (docs/designs/2026-12-22-lakehouse-end-to-end.md, step 2): the same
+# cases on a DuckDB file and on Postgres, legend-engine's own among them, its loader's files read as its tests read them
+_LOADER_CASES = "@legend_engine_src//:legend-engine-xts-persistence/legend-engine-xt-persistence-component/legend-engine-xt-persistence-component-relational-duckdb/src/test/resources/data/incremental-append-milestoning/"
+
+_APPENDED_CASE = _LOADER_CASES + "input/vanilla_case/data_pass1.csv"
+
+_HISTORY_LOADS_DATA = [
+    _APPENDED_CASE,
+    _LOADER_CASES + "input/vanilla_case/data_pass2.csv",
+    _LOADER_CASES + "expected/vanilla_case/expected_pass1.csv",
+    _LOADER_CASES + "expected/vanilla_case/expected_pass2.csv",
+]
+
+junit_test(
+    name = "history_loads_test",
+    memory_mb = 768,
+    size = "medium",
+    srcs = [
+        "src/test/java/com/legend/exec/HistoryLoads.java",
+        "src/test/java/com/legend/exec/HistoryLoadsDuckDbTest.java",
+    ],
+    data = _HISTORY_LOADS_DATA,
+    jvm_flags = ["-Dlegend.engine.appended=$(rlocationpath %s)" % _APPENDED_CASE],
+    select = ["--select-class=com.legend.exec.HistoryLoadsDuckDbTest"],
+    runtime_deps = [":drivers"],
+    deps = [
+        ":core",
+        ":test_backends",
+        "//base",
+        "//testing",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+    ],
+    visibility = ["//gates:__pkg__"],
+)
+
+junit_test(
+    name = "history_loads_postgres_test",
+    memory_mb = 768,
+    size = "medium",
+    srcs = [
+        "src/test/java/com/legend/exec/HistoryLoads.java",
+        "src/test/java/com/legend/exec/HistoryLoadsPostgresTest.java",
+    ],
+    data = _HISTORY_LOADS_DATA + [
+        "@embedded_postgres//:pg/PG_ROOT",
+        "@embedded_postgres//:postgres",
+    ],
+    jvm_flags = [
+        "-Dembedded.postgres.root=$(rlocationpath @embedded_postgres//:pg/PG_ROOT)",
+        "-Dlegend.engine.appended=$(rlocationpath %s)" % _APPENDED_CASE,
+        # the account a connection that names no user signs in as: the server's own
+        "-Duser.name=postgres",
+    ],
+    select = ["--select-class=com.legend.exec.HistoryLoadsPostgresTest"],
+    runtime_deps = [":drivers"],
+    target_compatible_with = EMBEDDED_POSTGRES_COMPATIBLE,
+    deps = [
+        ":core",
+        ":test_backends",
+        "//base",
         "//testing",
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",
     ],

@@ -399,6 +399,24 @@ final class JdbcStatements implements Statements {
         }
     }
 
+    /** {@inheritDoc} By the driver's own call, which JDBC has none for ({@link DriverCells#copying}); watched by the
+     *  run's control as every statement is ({@link #send}). */
+    @Override
+    public void copies(PlannedSql statement, java.io.InputStream bytes) throws IOException {
+        act();   // THE WALL's rule 3, per act (2026-11-06)
+        com.legend.base.RunControl control = com.legend.base.RunScope.control();
+        try {
+            DriverCells.Copying copying = DriverCells.copyingOn(c);
+            com.legend.diagnostics.Census.inc(com.legend.diagnostics.Census.Key.SQL_ROUND_TRIPS);
+            try (var watched = control.watch(copying::cancel)) {
+                control.check();
+                copying.send(statement, bytes);
+            }
+        } catch (SQLException e) {
+            throw failed(e, statement);
+        }
+    }
+
     @Override
     public <T> T inTransaction(java.util.function.Supplier<T> work) {
         com.legend.base.RunScope.opening("a transaction bracket");   // the owner's act: refused while planning

@@ -61,6 +61,18 @@ public record LoadSteps(List<ExecutionPlan.LoadStep> steps, Map<String, String> 
                         w.operands().stream().map(com.legend.executionplan.Operand::of).toList())).toList());
     }
 
+    /** {@code file} read into the table {@code staging} makes for it: by its database's own reader from a copy the
+     *  runner keeps, or from the session its bytes are sent to; with no platform limit on its size. */
+    public static LoadSteps delivered(DataRef file, com.legend.sql.dialect.BatchLanding.Staging staging) {
+        Builder steps = new Builder();
+        staging.make().forEach(steps::statement);
+        return steps.add(of(List.of(new ExecutionPlan.LoadStep.File(file, switch (staging.reading()) {
+            case com.legend.sql.dialect.BatchLanding.Reading.AtItsPath p -> reads(p.load());
+            case com.legend.sql.dialect.BatchLanding.Reading.FromTheSession s ->
+                    new ExecutionPlan.LoadStep.Delivery.Copies(s.statement());
+        }, Integer.MAX_VALUE)))).build();
+    }
+
     /**
      * A host's own file (B3, 2026-11-11: an upload, Studio's file put), read by its database's {@code reads} -- each
      * statement's one {@code ?} the file as the host locates it, never written -- with no platform limit on its size:

@@ -903,7 +903,7 @@ public final class Compiler {
      * </ul>
      * No runtime, an undefined runtime, a runtime binding no connection at all, and a runtime mixing
      * databases are refused, by name. A deployment's name stands where a runtime's does: its tables are on its live
-     * target, so a query on it runs there.
+     * target, or on its history target where it has no other, so a query on it runs there.
      */
     public static com.legend.database.Target executesOn(ModelContext ctx,
             @com.legend.base.Nullable String runtimeFqn) {
@@ -918,12 +918,12 @@ public final class Compiler {
         boolean modelData = false;
         var deployment = ctx.findDeployment(runtimeFqn);
         if (deployment.isPresent()) {
-            var live = deployment.get().deployment().live();
-            if (live == null) {
-                throw new com.legend.error.MappingResolutionException(place + " has no live target, where a query on it"
+            var on = deployment.get().deployment().queried();
+            if (on == null) {
+                throw new com.legend.error.MappingResolutionException(place + " has no target, where a query on it"
                         + " would run", runtimeFqn);
             }
-            bound.add(live.connection());
+            bound.add(on.connection());
         } else {
             var rt = ctx.findRuntime(runtimeFqn).orElseThrow(() -> new com.legend.error.MappingResolutionException(
                     place + " is not defined", runtimeFqn));

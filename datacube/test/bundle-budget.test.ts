@@ -614,8 +614,11 @@ function startup(bundle = join(DEMO, 'bundle.js'), outputs: ReadonlyMap<string, 
  *  452,600 -> 453,100 (2026-12-22, phase 6's step 1(d), docs/designs/2026-12-22-lakehouse-end-to-end.md: the source
  *  picker's Models and Tables, whose own code is fetched when one is first shown, and the deployment a grid over a
  *  table keeps; the user, 2026-12-19, "Bump the download limits if needed"). Measured 453,016 on Linux x86-64, 452,506
- *  before; the rest is room for Linux arm64's 13 more. */
-const BUDGET = 453_100;
+ *  before; the rest is room for Linux arm64's 13 more.
+ *  453,100 -> 453,400 (2026-12-22, phase 6's step 2, docs/designs/2026-12-22-lakehouse-end-to-end.md: the raise table
+ *  this page carries says why a delivered file cannot land, in three kinds more; the same word of the user's).
+ *  Measured 453,242 on Linux x86-64; main f8a8d01bb6 measured 453,098, less room than Linux arm64 takes. */
+const BUDGET = 453_400;
 
 /** THE TRADING DESK's offer (demo/market-sim/local-host.ts, with deephaven/market/desk.ts and model.ts), a chunk of its
  *  own that the grid page fetches beside DuckDB's start (demo/boot.ts), outside BUDGET, which walks the page's static
@@ -883,8 +886,10 @@ const DESK_OFFER_BUDGET = 3_000;
  *  the same tree. PRs measure Linux x86-64 only, so a raise leaves room for arm64).
  *  Measured 435,346 on Linux x86-64 (main 4e5c2a683b) and 435,359 on Linux arm64 (c33b814fab).
  *  435,450 -> 436,100 (2026-12-22, phase 6's step 1(d), the source picker's Models and Tables -- the grid-only page's
- *  note of the same date). Measured 435,988 on Linux x86-64. */
-const ENGINE_BUDGET = 436_100;
+ *  note of the same date). Measured 435,988 on Linux x86-64.
+ *  436,100 -> 436,200 (2026-12-22, room for Linux arm64, as the grid-only page's note of phase 6's step 2). Measured
+ *  436,067 on Linux x86-64, 436,065 on main f8a8d01bb6. */
+const ENGINE_BUDGET = 436_200;
 
 /** What a page's first chart fetches beyond its startup, gzipped: ECharts (its chunk) and the drawing (chart-option.ts).
  *  Set 2026-10-14 at its first measure (DataCube charts batch 2, docs/DATACUBE_CHARTS_DESIGN_2026_10_09.md §5: "the
@@ -1438,8 +1443,10 @@ const EXAMPLE_BUDGET = 4_000;
  *  would pass every PR and fail the arm64 nightly).
  *  Measured 464,393 on Linux x86-64 (main 4e5c2a683b); it passed on Linux arm64 at c33b814fab.
  *  464,500 -> 465,100 (2026-12-22, phase 6's step 1(d), the source picker's Models and Tables -- the grid-only page's
- *  note of the same date). Measured 465,009 on Linux x86-64. */
-const WIDGET_BUDGET = 465_100;
+ *  note of the same date). Measured 465,009 on Linux x86-64.
+ *  465,100 -> 465,200 (2026-12-22, room for Linux arm64, as the grid-only page's note of phase 6's step 2). Measured
+ *  465,096 on Linux x86-64, 465,095 on main f8a8d01bb6. */
+const WIDGET_BUDGET = 465_200;
 const LOADER_BUDGET = 10_000;
 
 describe('the page loads ECharts only when a chart draws', () => {
