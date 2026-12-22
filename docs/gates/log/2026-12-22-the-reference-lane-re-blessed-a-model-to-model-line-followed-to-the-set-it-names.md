@@ -10,15 +10,19 @@ with the value and the query follows it, so six of legend-engine's own test sour
 | line | was | now | cause |
 |---|---|---|---|
 | our sources DROPPED | 10 | 4 | those six; the four left are three of units of measure and one of a JSON format |
-| our functions | 16,416 | 16,704 | theirs |
-| our bodies typed | 17,519 | 17,809 | theirs, and 28 bodies elsewhere that named their mappings and failed before |
+| our functions | 16,416 | 16,713 | theirs, and nine of the association change below |
+| our bodies typed | 17,519 | 17,818 | theirs, the nine, and 28 bodies elsewhere that named their mappings and failed before |
 | our bodies FAILED | 904 | 940 | 28 leave; 64 come, every one in `testSourceTreeCalc.pure`, which lite reads for the first time |
 | functions in both | 11,928 | 12,036 | theirs |
 | reference only | 452 | 344 | the same functions |
-| ours only | 4,488 | 4,668 | their mappings' own functions |
+| ours only | 4,488 | 4,677 | their mappings' own functions, and the nine |
 | reference typed, we FAILED | 770 | 804 | the same 64 and 28, as the reference types them |
 | AGREE | 80,188 | 80,603 | the new bodies' calls |
 | ABSENT | 80,939 | 81,328 | the same |
 | EXTRA | 18,482 | 18,534 | the same |
+
+The nine are what placing each association line on its source set adds, net: a set written in an included mapping is
+copied into the mapping that writes its association's lines, with its own function there, and an association none of
+whose lines goes between its classes' roots has no predicate function.
 
 No body that typed before fails now.
