@@ -171,7 +171,12 @@ public final class PeRatchets {
                     + " the user's \"2 yes fix\"): a function-form mapping defined twice, beside a DSL mapping of its"
                     + " name and under a class's name, each refused as \"Duplicated element\", lite's own grammar"
                     + " (LITE-DESIGN-mapping-as-function), declared an extension host (OwnDialectCensusTest); its other"
-                    + " new models match (its matched 36 -> 40)");
+                    + " new models match (its matched 36 -> 40)",
+            "own_corpus.rejected:src/test/java/com/legend/testdatagen/TestDataPlannerTest.java 2 -> 4 (2026-12-22,"
+                    + " PR #424, PARK-25's element kinds): its connection took a name of its own (t::C -> t::Conn), as a"
+                    + " connection named like the model's class is a duplicated element now; two string pieces of its"
+                    + " connection, rejected alone as they were in TimestampUnitDuckDbTest.java whose identical text"
+                    + " held them, are this file's own snippets now: no parser changed");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

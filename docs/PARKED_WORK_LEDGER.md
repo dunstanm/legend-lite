@@ -596,7 +596,7 @@ digits, in 15 ms (261 before; TeaVM's old, inexact writer 74); 40,000 short ones
 
 ---
 
-## PARK-25 — the shared element namespace misses services, data, connections and runtimes
+## PARK-25 — the shared element namespace holds no packages (its element kinds fixed 2026-12-21)
 
 **Recorded** 2026-10-11 by the Bazel program session, from the DataCube line's report: a model holding two mappings of
 one name crashed the normalizer's include ordering (the cycle check counted the parsed mappings against the ordered
@@ -605,26 +605,15 @@ refused"): the check counts the names, and a parsed mapping takes its slot in th
 (`ModelBuilder.internElement`), so a mapping defined twice, or under a class's name, is `ModelIntegrity`'s "Duplicated
 element", as a class's is (the D6b batch, engine parity).
 
-**What happens today.** Services, `###Data` elements, connections (standalone and a runtime's inline ones) and runtimes
-still slot last-wins by plain `intern`: a second definition of one of those names in one text replaces the first
-silently. The module parse (`Compiler.parseSources`) drops a same-kind duplicate itself and reports it, so the corpora
-never see the same-kind case; a cross-kind collision (a runtime under a service's name) reaches the index and is not
-refused. legend-engine refuses every duplicated element. The same namespace holds the PACKAGES: an element whose path is
-also a package (`trades::domain` beside `trades::domain::Trade`) is refused by legend-engine 4.145.0 with "An element
-named 'domain' already exists in the package 'trades'" (the DataCube line's audit, 2026-10-11, against the engine);
-lite's index registers no package, so nothing collides (not proven by a run). And the parsed model's side maps
-(`ParsedModel`'s offsets, imports, sources, spans) are keyed by path alone (`ParsedModel.keyOf`), so a cross-kind pair
-of one name shares one entry: the refusal's position is whichever element was recorded under the key (the engine points
-at the second), and parser-equivalence's section planner (`Sectionize.plan`) declines such a snippet as not
-sectionizable (2026-10-11, found by the conformance ratchet on the refusal's own test).
-
-**Data spaces and data products too** (added 2026-12-21, PR #413's second review; the data product on the user's word
-the same day, "put 4 on follow up list as part of this work"). Data spaces, data products and deployments also slot by
-plain `intern` (`ModelBuilder`'s ingestion). A data space defined twice is not refused: legend-engine 4.145.0 answers
-`Duplicated element 'probe::Ds'` (the engine runner, PR #413's second review), where lite reads the first copy, so an
-`include dataspace` of it is refused for that copy's reason (no default execution context) or includes that copy's
-mapping. A data product under a class's name (`Class a::Thing` beside `DataProduct a::Thing`) compiles with no word
-(a probe, 2026-12-20; not run on the engine, which refuses every duplicated element).
+**What happens today.** Every element's name takes its slot, whatever its kind ("Every kind", below). The same namespace
+holds the PACKAGES: an element whose path is also a package (`trades::domain` beside `trades::domain::Trade`) is refused
+by legend-engine 4.145.0 with "An element named 'domain' already exists in the package 'trades'" (the DataCube line's
+audit, 2026-10-11, against the engine); lite's index registers no package, so nothing collides (not proven by a run).
+And the parsed model's side maps (`ParsedModel`'s offsets, imports, sources, spans) are keyed by path alone
+(`ParsedModel.keyOf`), so a cross-kind pair of one name shares one entry: the refusal's position is whichever element
+was recorded under the key (the engine points at the second), and parser-equivalence's section planner
+(`Sectionize.plan`) declines such a snippet as not sectionizable (2026-10-11, found by the conformance ratchet on the
+refusal's own test).
 
 **Mappings: fixed by PR #416** (2026-12-21, the user's word: "2 yes fix"). A clean-sheet (function-form) mapping's name
 takes its slot at parse, the surface itself staying out of the index, and over a library (`Compiler.compileModel(model,
@@ -635,24 +624,31 @@ expands, as in the one text (`IncludeRulesTest`, `IncludeDataSpaceTest`). Before
 refused for another reason, and a query through its name could fail as an internal error or answer from the other
 mapping: PR #413's third review and PR #416's two reviews hold the runs.
 
-**The fix.** Each of those kinds registers through `internElement`, and every element's package prefixes take theirs as
-packages, so a path that is also a package is refused as the engine refuses it; the side maps key by kind and path, as
-the module parse's dedupe does, so a refusal points at the second element. A runtime's inline connections are named
-`rt$store$id` (the reserved `$` keeps them from a user's names); two inline connections of one runtime with the same
-store and id would then collide with each other, which the fix decides (the engine's answer). The six corpus passes and
-the render census judge whether any corpus model relied on the last win.
+**Every kind: fixed** (2026-12-21, the user's word: "I'm pretty sure can't have any duplicate named elements in
+engine or pure ever"). legend-engine's `PureModelContextDataValidator` refuses every element's path a second time,
+whatever its kind (a function's path is its signature), and legend-pure's parser refuses an element whose path exists
+("The element '<name>' already exists in the package '<package>'"). Now every element but a function and a mapping's
+expansion (named by its surface, above) takes its name's slot as it first joins the index (`ModelBuilder.add`'s first
+phase, once per element by identity): services, `###Data`, data spaces, data products, deployments, ingests,
+connections, runtimes, and the keyed sections' elements (Text, the function activators, Persistence and the rest),
+which took none before. So any of them defined twice, or under another element's name, is "Duplicated element" before
+Phase E reads the index (`IncludeRulesTest.everyKindIsADuplicateElement`). A runtime's inline connections keep their
+reserved `$` names and take no slot, as before.
 
-**Acceptance.** A test per kind in `IncludeRulesTest`'s shape (the second definition refused by name, the module parse
-reporting the drop), one for a path that is also a package; the corpus passes identical.
+**The fix.** Every element's package prefixes take theirs as packages, so a path that is also a package is refused as
+the engine refuses it; the side maps key by kind and path, as the module parse's dedupe does, so a refusal points at
+the second element.
 
-**Why parked.** The report was the mapping's, fixed in its landing; the other kinds change what a model with a
-collision does, so they take a judged landing of their own. The cost while parked: a cross-kind collision among those
-kinds compiles with the last definition and no word.
+**Acceptance.** A test of a path that is also a package; a cross-kind refusal pointing at the second element; the
+corpus passes identical.
+
+**Why parked.** Lite's index registers no package, so the first is a new registration, not a slot taken by one more
+kind; the second is a position, not a verdict. The cost while parked: a model with an element and a package of one
+path compiles, and a cross-kind duplicate's refusal may point at the first element.
 
 **When.** Not scheduled: a small landing of its own, the user's call.
 
-**Anchor.** `putAtId(services, intern(sd.qualifiedName()), sd)` in `ModelBuilder.java`: the first of the plain-intern
-slots.
+**Anchor.** `claim` in `ModelBuilder.add`'s first phase: where a package's slot would be taken.
 
 ## PARK-26 — a mapping included under two spellings is refused as an include cycle
 

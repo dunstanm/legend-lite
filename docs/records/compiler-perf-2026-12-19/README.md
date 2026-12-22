@@ -22,6 +22,11 @@ about three and a half years older than Chromium 158's.
   tier-up, not lite's code. One small request at load (a 42 KB model, about 450 ms in the background) halves it.
 - **Measured and not taken:** Binaryen's `wasm-opt` (no gain open-world; closed-world breaks the module), and scanning a
   `char[]` copy of the text (the copy costs what it saves).
+- **A bound model's lookups are not a speed fix; a rebuild of the middle is not measured** (2026-12-20, below):
+  answering the middle's lookups from bound tables, measured in place, saved 5 to 8 ms in Chromium, about what the swap
+  paid to build its tables twice a compile (8.6 ms), and no route moved beyond noise. By the steps' marks, what a
+  rebuild would save lies between a net loss and about 64 ms in Chromium (every step it removes or shrinks gone whole,
+  about 17% of a compile from JSON); only a rebuilt step would place it.
 
 ## The numbers reproduced (`main` at `ba622783`)
 
@@ -207,15 +212,184 @@ table / Do we need to see how hard it would be to get rid of all strings". What 
   object and a boxed place each): `|1`, which asks no table, came out 1 to 2% slower in all three of its runs. The
   index now records only the functions it meets after a table's first question, and `|1` is flat.
 
+## Text in and out (2026-12-20, #399)
+
+- **What changed.** Lite's class library joins over a list as the JDK does (each element copied once into a result of
+  their exact length, where a builder of 16 characters grew by copying and took each element a character at a time),
+  and appends a character sequence's range by copying a string's or a builder's characters at once. The lexer reserves
+  a token for every 6 characters, not 3: model text runs 7 to 21 characters a token (the benchmark 9.4; 338,334 tokens
+  where 1,055,868 were reserved), code-dense text about 3 (the timeseries library 3.2); its line table is one pass.
+- **Measured** (`main` at `2be367d2` against the change; Chromium, two runs of 30 pairs, the time on `main` over the
+  change's): jsonToGrammar 1.122 and 1.139 (faster in 23 and 29 of 30 pairs, 205 to 185 ms); compile from text 1.058
+  and 1.038; the JSON routes flat (0.992 to 1.010). The lexer's part alone measured no time change in Chromium (the text
+  route 1.017 and 0.984); on the JVM, tokenizing the benchmark text allocates 20.0 MB on `main` and 13.6 MB after, the
+  text's whole parse into the model 62.4 and 57.8 MB.
+- **Measured and not taken, the same day:**
+  - the JSON read over a `char[]` copy of the request: the copy (`new char[]` and `getChars`) costs 14.0 ms in wasm and
+    a pass over it 18.0, against 35.0 for a pass with `charAt`: about 3 ms a pass, for 19 MB more garbage a request;
+  - the readers' keys matched by identity: the parser's string table seeded with the 551 literals the readers switch on
+    (keys and `_type`s), for at most the 1.9% of compile `String.equals` takes in wasm: a hand-kept list; and interning
+    the keys instead would grow a process-wide pool with each request's strings;
+  - name resolution's copies: it already gives back every unchanged element as itself (all 455 associations, 55
+    databases, 54 of 55 mappings, 51 enumerations); its 6.4 MB a request is the classes' and functions' bodies, whose
+    bare function names it qualifies (901 of 906 classes, all 44 functions);
+  - the platform's own functions' signatures typed once a process: under 1.7% of the JVM's compile is the function
+    compiler, the platform's share of it smaller still, for a cache of the process to register;
+  - compile errors without a Java stack (#329's): the benchmark model compiles clean, and no exception's cost shows in
+    its profiles (0.0%); it pays where bodies fail.
+
+## The bound model, side by side (2026-12-20, `main` at `cd91f220`)
+
+The user, 2026-12-20, on a property index this session was about to add beside the classes: "it does sort of feel like
+yet another cache if it's not how we store classes? What is the right clean sheet expert way to do all of these
+optimizations?", then "Also measure it in wasm please". The index was dropped; the spike measures the clean way instead.
+
+- **Why a site at a time does not pay.** The lookups by name are spread thin (no site over about 2%; a flattened
+  property table saves under a point, above), and each fix adds a table keyed by a name beside records that cannot
+  answer: a cache in all but name. A class has four shapes a request (the JSON record, the door's, name resolution's
+  copy of 901 of the 906 classes, phase F's `TypedClass`), and "property p of class C" two implementations,
+  `KnowledgeLayer.propertyType` (E) and `PureModelContext.findProperty` (F), which search in different orders (a
+  class's association ends before its superclasses in one, after them in the other).
+- **The spike** (`scripts/bindspike/`; the wasm module compiles the same `Bind.java` in `WasmBench`'s package): from
+  the door's output, one pass gives every element a dense id and a second binds every name in the declarations and
+  mappings once. A class gets its superclasses, its property types, its association ends and its member table (its own
+  properties, its association ends, then each superclass's, in `propertyType`'s order). A database gets its includes,
+  schemas, tables and views, each table's columns, and its joins and filters. A mapping gets its includes, each set's
+  class and main table, each property mapping's property (through the member table) and columns (through the table),
+  its joins and its target sets. After binding nothing is looked up by a name.
+- **Exact:** every reference the spike binds resolves (it leaves a join's 5 `{target}` columns aside), and every answer
+  is today's (`BindSpike verify`: `scripts/bindspike/results/verify.txt`): 1,525 elements; 13,717 member entries and
+  9,444 property references against `KnowledgeLayer.propertyType`, 12,632 column references against
+  `KnowledgeLayer.column`; no mismatch (734 tables, 54 views, 7,420 columns, 1,114 joins; 892 mapping sets, 2,205
+  joins).
+- **Measured** (the JVM: four alternating processes, each the median of 60 runs after 20, by `run2.sh`, where `run.sh`
+  ran an earlier, smaller binder whose output is not kept; Chromium 158: three fresh pages of 60 runs, the warm half's
+  mean, the pages' median, by `WasmBench`'s `bindspike` export; the outputs in `scripts/bindspike/results/`; the door,
+  6.8 and 23.1 ms, is outside both sides):
+
+| | JVM | allocated | Chromium |
+|---|---|---|---|
+| today: name resolution | 8.2 ms | 5.8 MB | 26.5 ms |
+| today: adoption and the index | 1.4 | 0.9 | 2.7 |
+| today: the normalizer (E) | 25.4 | 26.1 | 69.6 |
+| today: phase F and its gate (the whole compile less the door through E) | 15.9 | | 30.9 |
+| **today, the door's output through phase F** | **50.9** | **45.5** | **128.5** |
+| bound: the ids | 0.2 | 0.1 | 0.2 |
+| bound: the classes | 2.3 | 0.8 | 2.9 |
+| bound: the stores | 2.0 | 0.5 | 2.7 |
+| bound: the mappings | 4.0 | 0.3 | 6.7 |
+| **bound, all** | **8.4** | **1.8** | **12.5** |
+
+- **What today's span does beyond binding** (the compile route's JVM profile): name resolution rewrites the names in
+  901 classes' bodies and all 44 functions' (a copy; bound, a body's names are bound when the typer types it). E
+  rebuilds records (include surfaces, extends flattened, implicit inheritance, store references qualified, implicit
+  operations: 6.2% of the compile and most of its 23.7 MB); it checks the mappings' shapes (a class-typed property
+  needs a join, a property mapped twice, a join from the main table, an inline set a subtype: comparisons of ids once
+  bound); and it lifts derived properties, constraints, defaults and views into functions (1.4%). Phase F types each
+  class, checks generic arity, annotations, databases and function signatures, and spells duplicate signatures (9.9% in
+  all). Under lookups, hash maps and strings: 56% of E, 42% of F, 14% of name resolution.
+- **What it seemed to say, and why it was wrong.** It measured what binding costs, not how much of today's middle is
+  binding. Its estimate (13 to 15 ms on the JVM, the middle three to four times faster, compile about 30% faster in
+  Chromium) assumed most of today's other time was copies a bound model does not make. Measured in place (below), the
+  lookups were worth little and the rest is not measured; the design drafted from it (#403, never signed off) was
+  withdrawn.
+
+## The bound model in place (2026-12-20, `main` at `c83050e6`)
+
+The user, 2026-12-20, before anything was built: "We've gotten excited about these speed ups before and then
+implemented and then realized it wasn't the thing we rebuilt that was taking the te at all ... do we know if all that
+has to stay? Are there any spikes we should do before?" This spike measured today's code with the change in place, on a
+local branch never pushed (`scripts/inplace/`: its patch, which holds its core changes; its runs' outputs and answer
+checks in `results/`, `verify-jvm.txt` the run that checked each answer, `answers-jvm-spk.txt` the swap's answers
+unchecked; the scripts that print these tables; the harness that ran it, its bench modes and run scripts, is not
+kept), against a bar set before it ran: compile from JSON at least 10% faster in Chromium from the swap alone.
+
+- **Every step of the middle, timed in place** (the JVM: four processes of 40 runs, fine timers; Chromium 158: three
+  fresh pages of 60 runs, the warm half, coarse timers, since a clock read costs about 5 µs in wasm; "≈" splits a
+  Chromium whole by the JVM's shares). Its JVM wholes run higher than the side-by-side spike's for the same span (the
+  model's compile 76.2 against 57.6 ms), a gap this record does not explain; the JVM column compares within this spike
+  only.
+  Each step is marked from its code: R, a bound model removes it (lookups by name,
+  copies made only to look things up); S, it shrinks to comparisons of ids; K, kept (work the pipeline needs).
+
+| Step | JVM ms | Chromium ms | Mark |
+|---|---|---|---|
+| name resolution: declarations (rewritten with full names, copied) | 6.7 | ≈21 (of 30.6) | R |
+| name resolution: bodies (moves into typing; compile types every body) | 3.0 | ≈9.5 | K |
+| the index (`ModelBuilder.from`) | 1.7 | 1.7 | R |
+| E: include surface, stores | 0.9 | 1.6 | S |
+| E: keys, the record, extends, implicit inheritance | 6.1 | 11.3 | K |
+| E: store qualification, implicit operations | 3.3 | 5.0 | R |
+| E: the sets' checks (`lineNames`, shapes) | 2.8 | 6.3 | R |
+| E: mapping-level checks (roots, duplicate ids, enumeration mappings) | 1.4 | 1.7 | S |
+| E: the expansion view (association ends' property mappings synthesized) | 3.7 | 7.8 | K |
+| E: `checkSet`, `checkAssociation`, mapped classes | 5.2 | 11.5 | S |
+| E: `checkColumns` | 3.2 | 7.1 | R |
+| E: lifts, views lifted, E.6, assembly, findings | 5.0 | 6.2 | K |
+| the layer's merge and adoption | 1.2 | 1.0 | K |
+| the E-to-F gate (`index.add`) | 2.5 | 3.5 | S |
+| F, classes: annotations | 0.5 | ≈2.0 | R |
+| F, classes: property and derived property types (a `Type` each) | 4.4 | ≈17.0 (classes whole 21.0) | K |
+| F, classes: supertypes, constraints | 0.5 | ≈2.0 | S |
+| F: functions' signatures | 1.2 | 2.6 | K |
+| F: graph edges (each class's lineage walked by name, the classes sorted) | 2.5 | 4.1 | R |
+| F: databases | 2.6 | 4.6 | S |
+| F: duplicate signatures, the rest | 3.0 | 4.5 | S |
+| **the middle (the model's compile less the door, 7.8 and 26.1 ms)** | **68.5** | **136.8** | R 20.7 and ≈47.3; S 16.1 and ≈29.4; K 24.7 and ≈55.4; untimed 7.0 and 4.7 |
+
+- **The swap:** the knowledge layer's member and table answers (`propertyType`, `propertyDef`, `derivedInline`,
+  `table`, `column`, `columnKind`), `findProperty`, and `MappingReferences`' view and column lookups answered from the
+  bound model; everything else unchanged and nothing made lazy, so no work could move between routes. About 41,000
+  lookups a model compile (one Chromium page's counts over its 60 runs), every answer today's (about 334,000 checked
+  over seven routes, no mismatch; the JVM's routes byte for byte; nine questions in Chromium, three of them refusals).
+  The steps that ask them came out 3 to 4 ms faster on the JVM and 5 to 8 in Chromium (each step's median with and
+  without the swap, `swap-steps.py`); building the bound model cost 6.8 and 8.6 ms (twice a compile, as the knowledge
+  layer is built), and the model's compile came out 3.5 ms slower on the JVM and 9.7 in Chromium.
+
+| Route | JVM: `main`, swap | Chromium: `main`, swap | Chromium pairs' ratio | swap faster |
+|---|---|---|---|---|
+| compile, JSON | 152.5, 154.0 ms | 373, 393 ms | 0.977 | 11 of 30 |
+| compile, text | 226, 234 | 406, 391 | 1.035 | 18 of 30 |
+| lambdaReturnType | 118.5, 119.5 | 256, 259 | 0.987 | 11 of 30 |
+| lambdaRelationType | 120.5, 143.5 (noisy) | 264, 271 | 0.992 | 13 of 30 |
+| lambdaReturnType, a call | 130.5, 125 | 266, 271 | 0.982 | 13 of 30 |
+| lite's `model/check` | 400, 407.5 | 1,003, 995 | 0.991 | 12 of 30 |
+| jsonToGrammar (no change reaches it) | 71, 69 | 180, 183 | 1.007 | 16 of 30 |
+
+- **The bar is not met:** no route moved beyond noise. That measures the lookups, not a rebuild. The swap reached three
+  R steps (implicit operations, the sets' checks, `checkColumns`: 18.0 ms in Chromium), which kept 11.0 of it with only
+  their lookups answered (4.56 to 3.49, 6.32 to 2.81, 7.07 to 4.68 ms); what a rebuild would keep of them is not
+  measured. It did not reach five: name resolution's rewrite of the declarations (≈21.1), the index (1.7), store
+  qualification (0.5), F's annotations (≈2.0) and its graph edges (4.1), about 29.4 ms in Chromium.
+- **What a rebuild would save, not measured:** the steps' marks bound it (a reading of the code, with each step's
+  time in place; the top holds only if every K step is kept whole). At the bottom, the lookups alone: 5 to 8
+  ms in Chromium, less than binding's own 12.5 ms (the side-by-side spike), a net loss. At the top, every step marked R
+  or S gone whole (47.3 and ≈29.4 ms) for binding's 12.5: about 64 ms in Chromium, about 17% of a compile from JSON.
+  Where it falls depends on what the steps keep of their walks, copies and comparisons when written over bound tables,
+  which only a rebuilt step would show.
+- **Where the middle's time is:** the largest kept parts are E's records and synthesis (about 13 ms on the JVM, 23 in
+  Chromium), phase F's `Type`s for every property and signature (about 6 and 20; F's classes run 3.5 times their JVM
+  time in Chromium) and the bodies' names (about 4 and 11, moving into typing if moved at all). No step of the middle
+  type-checks a body.
+- **Nor hidden temporaries:** with the JVM's escape analysis off (`-XX:-DoEscapeAnalysis`; the door through F on
+  `main` at `cd91f220`, 20 runs then the median of 40, one process each: `scripts/inplace/results/escape-analysis.txt`),
+  the middle allocates 52.1 MB against 45.7 and runs no slower, so the JVM is not faster for removing short-lived
+  objects that wasm keeps. Lite's class library already answers an immutable list's `List.copyOf` as it is.
+- **So:** answering the middle's lookups from bound tables is not a speed fix (measured). What a rebuild of the middle
+  would save is not measured: by the steps' marks it lies between a net loss and about 64 ms in Chromium, and only a
+  rebuilt step would place it. The method that caught the first estimate is this record's from now on: a change is
+  measured in place, by removal, on the compile route too, against a bar set before it runs.
+
 ## The ranked list
 
-Each change is exact: the same answers, the same refusals. Sizes are the profiles' upper bounds unless measured.
+Each change is exact: the same answers, the same refusals. Sizes are the profiles' upper bounds unless measured. Rows 7
+and 8 stand as written; the in-place timers above give their parts.
 
 | # | Change | Where | Lane | Size |
 |---|---|---|---|---|
 | 1 | Warm the engine module at load, in its worker, with one small request | `engine-client` (the host) | the user's word: a new mechanism | the first request 45 to 55% faster (measured) |
 | 2 | The JSON read's reader layer: the readers' per-object costs (a `Fields`, a list copied, a lambda), the string table seeded with the readers' keys so a switch matches by identity | `json/`, `core/.../protocol/` | this program | the layer is 33 ms of the read's 76 in wasm, 14 of 45 on the JVM; the scanner's own loops measured 2% (spike 3) |
-| 3 | jsonToGrammar's composers writing into one builder, not joins of joins (each character copied once per level today) | `core/.../protocol/*Composer` | this program | the copies and the builders' growth are 18% of the route in wasm; the class library's own fix measured 3% (spike 3) |
+| 3 | ~~jsonToGrammar's composers writing into one builder~~: done in the class library instead, `String.join` and a range's append copied once (above) | `third_party/teavm_classlib/` | this program | measured: jsonToGrammar 12 to 14% faster in Chromium |
 | 4 | ~~The platform's part of the function tables built once a process~~: done another way, a model's tables answered when asked (above) | `compiler/element/PureModelContext`, `platform/` | this program | measured: about 2% of compile and 2 to 4% of a lambda that calls a function, in Chromium |
 | 5 | The typer's own costs: ids spelled once, fewer copies and streams, the named hot spots | `core/.../compiler/spec/` (not `checkEveryBody`), `model/SignatureMangle` | this program | the checks are 24% of compile and 63% of `model/check` in wasm: a tenth to a fifth of that |
 | 6 | The class library where lite's code leans on it: immutable lists iterated without dispatch (TeaVM's class); in the core, fewer string-keyed lookups and copies at the sites the profiles name | `third_party/teavm_classlib/`, the sites | this program | it is 31% of compile in wasm and 42% on the JVM: a few percent a site |
