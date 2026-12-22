@@ -306,6 +306,8 @@ own_corpus.matched:src/test/java/com/legend/integration/ProductRelationTextTest.
 
 own_corpus.matched:src/test/java/com/legend/integration/ProfileBuildCost.java	3
 
+own_corpus.matched:src/test/java/com/legend/integration/QuotedNamesAndNestedLinesTest.java	8
+
 own_corpus.matched:src/test/java/com/legend/integration/RelationCellsSortTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/integration/RelationMappingWindowSeamTest.java	6

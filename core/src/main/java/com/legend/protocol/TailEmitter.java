@@ -2316,7 +2316,7 @@ final class TailEmitter {
                     ProtocolEmitter.str(b,
                             t.parameters().get(j).name());
                     b.append(",\"value\":");
-                    paramValue(b, t.parameters().get(j).value());
+                    ProtocolEmitter.valueSpec(b, t.parameters().get(j).value());
                     b.append('}');
                 }
                 b.append(']');
@@ -2391,49 +2391,6 @@ final class TailEmitter {
                 b.append('}');
             }
         }
-    }
-
-    /** Test-parameter values: the engine's TEST walker wires a REAL
-     *  enumValue node (span = the whole dotted text) where expression
-     *  position uses property-form; collections rewrite one level deep
-     *  (probed service-test-params). */
-    private static void paramValue(StringBuilder b,
-            com.legend.protocol.spec.ValueSpecification v) {
-        if (v instanceof com.legend.protocol.spec.EnumValue e) {
-            SourceInfo ep = e.enumerationPos();
-            SourceInfo vp = e.pos();
-            b.append("{\"_type\":\"enumValue\",\"fullPath\":");
-            ProtocolEmitter.str(b, e.fullPath());
-            b.append(",\"sourceInformation\":");
-            // a model read without source information has neither span
-            ProtocolEmitter.srcInfo(b, ep == null || vp == null ? null
-                    : new SourceInfo(ep.sourceId(), ep.startLine(), ep.startColumn(), vp.endLine(),
-                            vp.endColumn()));
-            b.append(",\"value\":");
-            ProtocolEmitter.str(b, e.value());
-            b.append('}');
-            return;
-        }
-        if (v instanceof com.legend.protocol.spec.PureCollection pc
-                && pc.values().stream().anyMatch(x -> x instanceof
-                        com.legend.protocol.spec.EnumValue)) {
-            b.append("{\"_type\":\"collection\",\"multiplicity\":"
-                    + "{\"lowerBound\":").append(pc.values().size())
-                    .append(",\"upperBound\":")
-                    .append(pc.values().size())
-                    .append("},\"sourceInformation\":");
-            ProtocolEmitter.srcInfo(b, pc.pos());
-            b.append(",\"values\":[");
-            for (int i = 0; i < pc.values().size(); i++) {
-                if (i > 0) {
-                    b.append(',');
-                }
-                paramValue(b, pc.values().get(i));
-            }
-            b.append("]}");
-            return;
-        }
-        ProtocolEmitter.valueSpec(b, v);
     }
 
     /** The wire query is ALWAYS a lambda, and so is the record's — a bare
