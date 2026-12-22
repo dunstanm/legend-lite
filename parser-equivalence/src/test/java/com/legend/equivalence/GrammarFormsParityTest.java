@@ -163,7 +163,7 @@ class GrammarFormsParityTest {
     // ---- the models the forms stand in
 
     private static String section(String section, String text) {
-        return "###Pure\nClass a::C { x: String[1]; }\n###" + section + "\n" + text + "\n";
+        return String.join("\n###", "###Pure\nClass a::C { x: String[1]; }", section + "\n" + text + "\n");
     }
 
     private static String database(String filter, String column) {

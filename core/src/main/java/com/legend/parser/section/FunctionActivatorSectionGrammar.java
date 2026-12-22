@@ -160,7 +160,7 @@ public final class FunctionActivatorSectionGrammar
             return parseDeploymentConfig(c, kind);
         }
         // the Deephaven grammar alone lists no documentation before its activator
-        SectionParse.Head head = SectionParse.head(c, kind, !"Deephaven".equals(section));
+        SectionParse.Head head = SectionParse.head(c, kind, !"DeephavenApp".equals(kind));
         int declStart = head.declStart();
         String qn = head.qualifiedName();
         c.expect(TokenType.BRACE_OPEN);
