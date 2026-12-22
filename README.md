@@ -315,6 +315,15 @@ It listens on the loopback interface only and serves pages from loopback origins
 `LEGEND_LITE_ALLOWED_ORIGINS` (comma-separated exact origins) to serve another page, and `LEGEND_LITE_BIND` to listen
 on another address. A request whose `Origin` is not allowed is refused with 403.
 
+**Load a delivery's files** as an ingest's next batch, on a deployment's history target (DuckDB or Postgres):
+
+```bash
+java -jar server_deploy.jar load --model my-model --deployment trades::OnPostgres --ingest trades::Trades \
+  --file TRADES=trades.csv
+```
+
+`java -jar server_deploy.jar load --help` says the rest: a delivery's id, how a load signs in, what it answers.
+
 **Your own Deephaven server** (queries run on it, and a deployment's data loaded into it): read
 [`docs/USING_DEEPHAVEN.md`](docs/USING_DEEPHAVEN.md) first. Deephaven is not under Apache 2.0, and its licence limits who
 may define the schemas of the tables lite's loader makes there.
