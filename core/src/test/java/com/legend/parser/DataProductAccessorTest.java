@@ -71,14 +71,35 @@ class DataProductAccessorTest {
 
             ###Pure
             Enum m::Side { BUY, SELL }
+            Class m::Person { id: Integer[1]; name: String[1];
+              peers() {#P{m::Product.allOnDuckDb}#->size()}: Integer[1];
+              slowPeers() {#P{m::Product.onDeephaven}#->size()}: Integer[1]; }
+            Class m::Slow { id: Integer[1]; name: String[1]; }
 
             function m::viaF(): meta::pure::metamodel::relation::Relation<Any>[1]
             {
               #P{m::Product.loop}#
             }
+            function m::people(): meta::pure::metamodel::relation::Relation<Any>[1] { #P{m::Product.onDuckDb}# }
+            function m::slow(): meta::pure::metamodel::relation::Relation<Any>[1] { #P{m::Product.onDeephaven}# }
+            function m::duckDbs(): FunctionDefinition<{->meta::pure::metamodel::relation::Relation<Any>[1]}>[1]
+            {
+              {|#P{m::Product.onDuckDb}#}
+            }
+            function m::deephavens(): FunctionDefinition<{->meta::pure::metamodel::relation::Relation<Any>[1]}>[1]
+            {
+              {|#P{m::Product.onDeephaven}#}
+            }
+
+            ###Mapping
+            Mapping m::M
+            (
+              *m::Person: Relation { ~func m::people():Relation<Any>[1] id: ID, name: NAME }
+              *m::Slow: Relation { ~func m::slow():Relation<Any>[1] id: ID, name: NAME }
+            )
 
             ###Runtime
-            Runtime m::RT { mappings: []; connections: [ m::DB: [ c: m::Conn ] ]; }
+            Runtime m::RT { mappings: [m::M]; connections: [ m::DB: [ c: m::Conn ] ]; }
             Runtime m::Unlanded { mappings: []; connections: [ m::DB: [ c: m::Empty ] ]; }
 
             ###DataProduct
@@ -90,6 +111,7 @@ class DataProductAccessorTest {
                 ],
                 served [
                   onDuckDb: LH(DuckDB, |#>{m::DB.T}#->select(~[ID, NAME])),
+                  allOnDuckDb: LH(DuckDB, |#>{m::DB.T}#),
                   onDeephaven: LH(Deephaven, |#>{m::DB.T}#)
                 ],
                 odd [
@@ -345,13 +367,65 @@ class DataProductAccessorTest {
         assertTrue(read.getMessage().contains("Table with name T does not exist"), read.getMessage());
     }
 
+    /** Whatever part of a query reads it, an access point with a target is served on that engine alone: each query
+     *  answers over the one whose target is the runtime's, and is refused by name over the other. */
     @Test
     void anAccessPointWithATargetIsRefusedByNameOnAnotherEngine() {
-        says(refusal("|#P{m::Product.onDeephaven}#->limit(1)"),
-                "m::Product.onDeephaven", "Deephaven", "m::RT", "DuckDB");
+        String run = ", m::M, ^meta::core::runtime::Runtime(), [])";
+        for (String query : List.of(
+                "|#P{m::Product.%s}#->limit(1)",
+                "|#P{m::Product.%s}#->size()",
+                // a query an execute runs, written there, handed over by a function, or picked
+                "|execute(|#P{m::Product.%s}#" + run + ".values->at(0)",
+                "|execute(|#P{m::Product.%s}#" + run + ".values->size()",
+                "|execute(|#P{m::Product.%s}#->size()" + run + ".values->at(0)",
+                "|execute(if(true, |{|#P{m::Product.%s}#->size()}, |{|1})" + run + ".values->at(0)",
+                "|meta::legend::executeLegendQuery(|#P{m::Product.%s}#->size()->from(m::M, m::RT), [], [])")) {
+            run(query.replace("%s", "onDuckDb"), true);
+            says(refusal(query.replace("%s", "onDeephaven")), "m::Product.onDeephaven", "Deephaven (its target)",
+                    "m::RT", "DuckDB");
+        }
+        run("|execute(m::duckDbs()" + run + ".values->at(0)", true);
+        says(refusal("|execute(m::deephavens()" + run + ".values->at(0)"), "m::Product.onDeephaven",
+                "Deephaven (its target)", "DuckDB");
+        // in a query of a class's instances
+        says(refusal("|m::Person.all()->filter(p|$p.id < #P{m::Product.onDeephaven}#->size())"
+                + "->project(~[id: x|$x.id])"), "m::Product.onDeephaven", "Deephaven (its target)", "DuckDB");
         // on the SQL text's road as on the run's
         RuntimeException e = assertThrows(RuntimeException.class, () -> sql("|#P{m::Product.onDeephaven}#"));
         says(e, "m::Product.onDeephaven", "Deephaven", "DuckDB");
+    }
+
+    /** A class is mapped over an access point as over any function of a relation: its rows, and refused by name where
+     *  the access point's target is another engine. */
+    @Test
+    void aClassIsMappedOverAnAccessPoint() {
+        String people = "|m::Person.all()->project(~[id: x|$x.id, name: x|$x.name])->sort(~id->ascending())";
+        assertEquals(List.of(List.of(1L, "a"), List.of(2L, "b"), List.of(3L, "c")), run(people, true));
+        String nested = "|#>{m::DB.T}#->filter(r|m::Person.all()->filter(p|$p.id > 2)->isNotEmpty())->select(~[ID])"
+                + "->sort(~ID->ascending())";
+        assertEquals(List.of(List.of(1L), List.of(2L), List.of(3L)), run(nested, true));
+        String executed = "|execute(|m::Person.all()->project(~[name: x|$x.name]), m::M,"
+                + " ^meta::core::runtime::Runtime(), []).values->at(0)";
+        assertEquals(3, run(executed, true).size());
+        for (String query : List.of(people, nested, executed)) {
+            says(refusal(query.replace("m::Person", "m::Slow")), "m::Product.onDeephaven", "Deephaven (its target)",
+                    "m::RT", "DuckDB");
+        }
+    }
+
+    /** A class's own code reads one too, in a table of its instances and in a graph of them. */
+    @Test
+    void aDerivedPropertyReadsAnAccessPoint() {
+        String table = "|m::Person.all()->filter(p|$p.id == 2)->project(~[id: x|$x.id, n: x|$x.peers()])";
+        String graph = "|m::Person.all()->filter(p|$p.id == 2)->graphFetch(#{m::Person{id, peers()}}#)"
+                + "->serialize(#{m::Person{id, peers()}}#)";
+        assertEquals(List.of(List.of(2L, 3L)), run(table, true));
+        assertEquals("[[{\"id\":2,\"peers()\":3}]]", run(graph, true).toString());
+        for (String query : List.of(table, graph)) {
+            says(refusal(query.replace("peers()", "slowPeers()")), "m::Product.onDeephaven",
+                    "Deephaven (its target)", "m::RT", "DuckDB");
+        }
     }
 
     @Test

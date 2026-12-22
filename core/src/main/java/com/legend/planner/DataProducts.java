@@ -146,25 +146,22 @@ public final class DataProducts {
     }
 
     /**
-     * The access points a statement reads ({@code #P{product.accessPoint}#}, as the inliner met them), served on
-     * {@code runtime}: an access point with a target only on a runtime of that engine -- the database the runtime's
-     * connections declare, by its name ({@code Compiler.executesOn}) -- and refused by name elsewhere, naming the access
-     * point, its target and the runtime's database (docs/DEPLOYMENT_DESIGN_2026_11_14.md §7); one with no target
-     * wherever the query runs.
+     * An access point a statement reads ({@code #P{product.accessPoint}#}, as the inliner meets it), served on
+     * {@code runtime}: one with a target only on a runtime of that engine -- the database the runtime's connections
+     * declare, by its name ({@code Compiler.executesOn}) -- and refused by name elsewhere, naming the access point, its
+     * target and the runtime's database (docs/DEPLOYMENT_DESIGN_2026_11_14.md §7); one with no target wherever the
+     * query runs.
      */
-    public static void served(ModelContext ctx,
-            List<com.legend.compiler.spec.typed.TypedAccessPointRead.Served> reads,
+    public static void served(ModelContext ctx, com.legend.compiler.spec.typed.TypedAccessPointRead read,
             @com.legend.base.Nullable String runtime) {
-        for (com.legend.compiler.spec.typed.TypedAccessPointRead.Served read : reads) {
-            if (read.target() == null) {
-                continue;
-            }
-            String database = com.legend.Compiler.executesOn(ctx, runtime).type().name();
-            if (!database.equals(read.target())) {
-                throw new com.legend.error.MappingResolutionException("the access point " + read.product() + "."
-                        + read.accessPoint() + " is served on " + read.target() + " (its target), and runtime '"
-                        + runtime + "' runs on " + database, runtime);
-            }
+        if (read.target() == null) {
+            return;
+        }
+        String database = com.legend.Compiler.executesOn(ctx, runtime).type().name();
+        if (!database.equals(read.target())) {
+            throw new com.legend.error.MappingResolutionException("the access point " + read.product() + "."
+                    + read.accessPoint() + " is served on " + read.target() + " (its target), and runtime '"
+                    + runtime + "' runs on " + database, runtime);
         }
     }
 }
