@@ -84,30 +84,27 @@ final class LoadCommand {
     /** The command {@code args} name, run: its answer printed on {@code out}, why it lands nothing on {@code err}, and
      *  the code the program ends with answered. */
     static int run(String[] args, Map<String, String> environment, PrintStream out, PrintStream err) {
-        Asked asked;
+        int code = NOT_UNDERSTOOD;
+        String why;
         try {
-            asked = read(args);
-        } catch (IllegalArgumentException wrong) {
-            err.println("ERROR: " + wrong.getMessage() + " (legend-lite load --help)");
-            return NOT_UNDERSTOOD;
-        }
-        if (asked == null) {
-            out.println(USAGE);
-            return LANDED;
-        }
-        try {
+            Asked asked = read(args);
+            if (asked == null) {
+                out.println(USAGE);
+                return LANDED;
+            }
+            code = REFUSED;
             StringWriter answer = new StringWriter();
             asked.load(environment, answer);
             out.print(answer);
             out.flush();
             return LANDED;
         } catch (IOException | UncheckedIOException e) {
-            err.println("ERROR: " + e);
-            return REFUSED;
+            why = e.toString();
         } catch (LegendCompileException | DataError | NotImplementedException | IllegalArgumentException e) {
-            err.println("ERROR: " + e.getMessage());
-            return REFUSED;
+            why = String.valueOf(e.getMessage());
         }
+        err.println("ERROR: " + why + (code == NOT_UNDERSTOOD ? " (legend-lite load --help)" : ""));
+        return code;
     }
 
     /** {@code args} read, or null where they ask for help. */
