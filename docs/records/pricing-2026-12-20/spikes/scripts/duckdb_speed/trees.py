@@ -39,6 +39,43 @@ UNION ALL SELECT trade, k, i - 1, list_transform(list_zip(v[2:], v[:-2]), lambda
   FROM walk WHERE i > 0)
 SELECT trade, v[1] AS v FROM walk WHERE i = 0 ORDER BY trade""".format(DX=DX, DISC=DISC, PU=PU)
 
+# What cannot change a put's price: above the strike by 5 standard deviations it is worth less than 1e-20 of the strike (to
+# count, a path must also come back), and below the price at which even a put that never expires is exercised, it is exercised
+GAMMA = "((0.5E0 * 0.3E0 * 0.3E0 - (0.05E0 - 0.02E0) - sqrt((0.05E0 - 0.02E0 - 0.5E0 * 0.3E0 * 0.3E0) ** 2 + 2.0E0 * 0.05E0 * 0.3E0 * 0.3E0)) / (0.3E0 * 0.3E0))"
+LOW, HIGH = "(ln(k / 100.0E0) + ln({0} / ({0} - 1.0E0)))".format(GAMMA), "(ln(k / 100.0E0) + 5.0E0 * 0.3E0)"
+UP, DOWN = "(%s * %s)" % (DISC, PU), "(%s * (1.0E0 - %s))" % (DISC, PU)
+
+def put_levels(steps=1000):
+    """one row a node, as lite, but on fixed price levels l (the stock at 100 exp(l DX)) and two steps a round, so that a
+    row keeps its level, and only levels that matter are kept"""
+    return """WITH RECURSIVE walk AS (SELECT trade, k, {n} AS i, l, greatest(k - 100.0E0 * exp(l * {DX}), 0.0E0) AS v
+  FROM trades, (SELECT CAST(2 * x AS INTEGER) AS l FROM range(-{n} // 2, {n} // 2 + 1) r(x)) WHERE l * {DX} >= {LOW} AND l * {DX} <= {HIGH}
+UNION ALL SELECT trade, k, i - 2, l, greatest(k - s, {UP} * vu + {DOWN} * vd)
+  FROM (SELECT trade, k, i, l, s, greatest(k - s * exp({DX}), {UP} * above + {DOWN} * v) AS vu, greatest(k - s * exp(-{DX}), {UP} * v + {DOWN} * below) AS vd
+    FROM (SELECT trade, k, i, l, v, 100.0E0 * exp(l * {DX}) AS s, coalesce(lead(v) OVER w, 0.0E0) AS above, coalesce(lag(v) OVER w, k - 100.0E0 * exp((l - 2) * {DX})) AS below
+      FROM walk WHERE i > 0 WINDOW w AS (PARTITION BY trade ORDER BY l))))
+SELECT trade, v FROM walk WHERE i = 0 AND l = 0 ORDER BY trade""".format(n=steps, DX=DX, LOW=LOW, HIGH=HIGH, UP=UP, DOWN=DOWN)
+
+def put_band(B, S, steps=1000):
+    """put_levels with a row per block of B levels and S steps a round (S even). t counts levels from the block's first"""
+    assert S % 2 == 0 and steps % S == 0 and S <= 2 * B
+    name = lambda t: "m%d" % -t if t < 0 else str(t)
+    own, H = range(0, 2 * B, 2), S // 2
+    pay = lambda t: "k - base * exp(%d * %s)" % (t, DX)
+    q = "(SELECT a.id, a.trade, a.k, a.i, a.b, a.base, %s FROM (SELECT *, 100.0E0 * exp(2 * b * %d * %s) AS base FROM walk WHERE i > 0) a LEFT JOIN walk p ON p.id = a.id - 1 LEFT JOIN walk n ON n.id = a.id + 1)" % (
+        ", ".join(["a.v%d" % t for t in own] + ["coalesce(p.v%d, a.%s) AS v%s" % (2 * B - 2 * m, pay(-2 * m).replace("base", "a.base"), name(-2 * m)) for m in range(1, H + 1)]
+            + ["coalesce(n.v%d, 0.0E0) AS v%d" % (2 * m, 2 * B + 2 * m) for m in range(H)]), B, DX)
+    q = "(SELECT *, %s FROM %s)" % (", ".join("%s AS p%s" % (pay(t), name(t)) for t in range(1 - S, 2 * B + S - 2)), q)
+    for s in range(1, S + 1):
+        made = range(s - S, 2 * B - 1 + S - s, 2)
+        kept = range(s + 1 - S, 2 * B - 1 + S - s - 1) if s < S else []   # the payoffs the steps after this one read
+        q = "(SELECT id, trade, k, i, b, %s FROM %s)" % (", ".join(["p" + name(t) for t in kept] + ["greatest(p{0}, {1} * v{2} + {3} * v{4}) AS v{0}".format(name(t), UP, name(t + 1), DOWN, name(t - 1)) for t in made]), q)
+    leaf = ", ".join("greatest(k - 100.0E0 * exp((2 * b * %d + %d) * %s), 0.0E0) AS v%d" % (B, t, DX, t) for t in own)
+    return """WITH RECURSIVE walk AS (SELECT trade * 10000 + b AS id, trade, k, %d AS i, b, %s
+  FROM trades, (SELECT CAST(b AS INTEGER) AS b FROM range(-%d, %d) r(b)) WHERE (2 * b * %d + %d) * %s >= %s AND 2 * b * %d * %s <= %s
+UNION ALL SELECT id, trade, k, i - %d, b, %s FROM %s)
+SELECT trade, v0 AS v FROM walk WHERE i = 0 AND b = 0 ORDER BY trade""" % (steps, leaf, steps // (2 * B) + 1, steps // (2 * B) + 1, B, 2 * B - 2, DX, LOW, B, DX, HIGH, S, ", ".join("v%d" % t for t in own), q)
+
 def lite(name):
     return open(os.path.join(DATA, "tree_%s_duckdb.sql" % name)).read()
 
@@ -99,3 +136,6 @@ for B, S in ((1, 1), (2, 2), (4, 4), (5, 5), (8, 8), (10, 5), (10, 10), (20, 10)
 VERSIONS.update({"swaption_lite": (swaptions, lambda: lite("bermudan")), "swaption_layers_once": (swaptions, layers_once)})
 for B, S in ((2, 1), (5, 2), (5, 4), (8, 4), (8, 5), (10, 5), (13, 10), (20, 10)):
     VERSIONS["swaption_%dx%d" % (B, S)] = (swaptions, lambda B=B, S=S: swaption_blocks(B, S))
+VERSIONS["put_levels"] = (puts, put_levels)
+for B, S in ((5, 4), (5, 10), (8, 8), (10, 4), (10, 8), (10, 10), (10, 20), (15, 10), (20, 10), (20, 20)): VERSIONS["put_band_%dx%d" % (B, S)] = (puts, lambda B=B, S=S: put_band(B, S))
+for B, S, H in ((10, 5, 110), (11, 5, 110), (11, 10, 110), (22, 10, 110), (20, 10, 110), (22, 20, 110)): VERSIONS["swaption_cut_%dx%d" % (B, S)] = (swaptions, lambda B=B, S=S, H=H: swaption_blocks(B, S, H))

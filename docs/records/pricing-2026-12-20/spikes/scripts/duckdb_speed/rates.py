@@ -66,7 +66,8 @@ fwds AS (SELECT q.xi, q.k, q.fixd, (v.df / m.df - 1.0E0) / ((q.mat - q.v) / 360.
   JOIN grid v ON v.gkey = q.pcid * 100000 + (q.v - DATE '2026-12-21')
   JOIN grid m ON m.gkey = q.pcid * 100000 + (q.mat - DATE '2026-12-21')),
 """
-# lg: one row per leg with its number of periods, found from its two dates, and what its periods' lookups need
+# lg: one row per leg with its number of periods, found from its two dates, and what its periods' lookups need; whole: its
+# first period is a regular one
 def month_day(d):
     return "(year(%s) * 12 + month(%s) - 24300) * 32 + day(%s)" % (d, d, d)
 LEGS = """
@@ -82,7 +83,7 @@ legs4 AS (SELECT *, CASE WHEN eom = 1 AND ceom THEN last_day(CAST(end_d - to_mon
 lg AS (SELECT l.trade, l.kind, {COLUMNS} l.notional, l.dc, l.ri, coalesce(x.xi, 0) AS xi, l.months * 32 AS ms,
     l.mb + (year(l.end_d) * 12 + month(l.end_d) - 24300) * 32 + CASE WHEN l.eom = 1 AND (l.ceom OR t.beom = 1) THEN 31 ELSE day(l.end_d) END AS mk,
     l.mb + """ + month_day("l.end_d") + """ AS ek, l.mb + """ + month_day("l.start_d") + """ AS sk,
-    CASE WHEN l.km = 0 THEN 1 ELSE l.km + CASE WHEN r.a <> s.a THEN 1 ELSE 0 END END AS np
+    CASE WHEN l.km = 0 THEN 1 ELSE l.km + CASE WHEN r.a <> s.a THEN 1 ELSE 0 END END AS np, l.km > 0 AND r.a = s.a AND NOT (l.eom = 1 AND t.beom = 1 AND NOT l.ceom) AS whole
   FROM legs4 l JOIN adjd s ON s.akey = l.cb + (l.start_d - DATE '2026-12-01')
   JOIN adjd t ON t.akey = l.cb + (l.end_d - DATE '2026-12-01')
   JOIN adjd r ON r.akey = l.cb + (l.rm - DATE '2026-12-01')
