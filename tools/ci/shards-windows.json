@@ -15,7 +15,7 @@
  "shards": [
   {
    "key": "shard-01",
-   "title": "shard-01: checks 104, datacube 77, ui 7, pct_duckdb 1",
+   "title": "shard-01: checks 104, datacube 77, ui 8, pct_duckdb 1",
    "stage": "early",
    "noc": false,
    "est_s": 666,
@@ -23,7 +23,7 @@
    "lanes": {
     "checks": 104,
     "datacube": 77,
-    "ui": 7,
+    "ui": 8,
     "pct_duckdb": 1
    },
    "targets": [
@@ -181,6 +181,7 @@
     "//python:run_closure_test",
     "//python:update_generated_0_test",
     "//python:update_generated_1_test",
+    "//query-store:context_test",
     "//query-store:lite_test",
     "//query-store:share_test",
     "//query:run_test",
@@ -901,7 +902,7 @@
   },
   {
    "key": "shard-14",
-   "title": "shard-14: datacube 3, ui 2, checks 1",
+   "title": "shard-14: datacube 4, ui 2, checks 1",
    "stage": "late",
    "noc": false,
    "est_s": 370,
@@ -909,13 +910,14 @@
     "product"
    ],
    "lanes": {
-    "datacube": 3,
+    "datacube": 4,
     "ui": 2,
     "checks": 1
    },
    "targets": [
     "//datacube:cube_page_shell_test",
     "//datacube:duckdb_test",
+    "//datacube:project_sources_test",
     "//datacube:verify_smoke_test",
     "//engine-client:arrow_ipc_test",
     "//engine-client:node_duckdb_test",
@@ -1541,6 +1543,7 @@
    "//datacube:planner_http_test",
    "//datacube:planner_test",
    "//datacube:portability_test",
+   "//datacube:project_sources_test",
    "//datacube:pure_library_spike_test",
    "//datacube:python_runner_test",
    "//datacube:query_test",
@@ -1754,6 +1757,7 @@
    "//engine-client:update_generated_0_test",
    "//engine-client:update_generated_1_test",
    "//engine-client:warehouse_corpus_test",
+   "//query-store:context_test",
    "//query-store:lite_test",
    "//query-store:share_test",
    "//query-store:wasm_test",
@@ -1814,6 +1818,7 @@
   "//datacube:desk_model_test",
   "//datacube:kafka_door_test",
   "//datacube:market_sim_test",
+  "//datacube:project_sources_test",
   "//datacube:run_on_test",
   "//datacube:runtime_connections_test",
   "//engine-client:deephaven_engine_test",
@@ -1824,6 +1829,7 @@
   "//engine-client:duckdb_live_test",
   "//python:ruff_test",
   "//python:ty_test",
+  "//query-store:context_test",
   "//sdlc-server:released_versions_test",
   "//tools/format:format_test_Python_with_ruff",
   "//tools/guards:classpath_test",

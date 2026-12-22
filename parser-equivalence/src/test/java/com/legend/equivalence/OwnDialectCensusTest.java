@@ -273,8 +273,10 @@ class OwnDialectCensusTest {
                     // 2 -> 3 (2026-12-18, phase 4 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit, PR
                     // #356; REVIEWED on claude/deephaven-3-browser 2026-11-15): the Deephaven server's models, back
                     // with the server's half of the planner
-                    java.util.Map.entry("DeploymentPlannerTest.java", 3),
-                    java.util.Map.entry("DuckDbIngestPlansTest.java", 1),
+                    // 3 -> 4 and 1 -> 2 (2026-12-22, PR #430, step 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md):
+                    // each one's model of a query on a deployment (OwnCorpusConformanceTest's lakehouse 11 -> 13)
+                    java.util.Map.entry("DeploymentPlannerTest.java", 4),
+                    java.util.Map.entry("DuckDbIngestPlansTest.java", 2),
                     java.util.Map.entry("IngestTopicsTest.java", 1),
                     // 0 -> 1 (2026-11-03, REVIEWED, S146): the id-spelling fixture, two overloads by a column's type
                     java.util.Map.entry("SignatureMangleTest.java", 1),

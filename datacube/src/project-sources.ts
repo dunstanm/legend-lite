@@ -4,6 +4,7 @@
 // wire.ts), so a page saves it and opens it again as any other. No DOM: the window that shows it is
 // ui/project-sections.ts.
 
+import { parameterKind } from '../../engine-client/src/types.ts';
 import { accessPoint, dataset, type Lambda, type ValueSpecification } from '../../pure-protocol/src/index.ts';
 import {
   contextMapping, mappedClasses, tableSaid, type DataProductGroups, type DataSpaceContexts, type MappingClasses, type TableRef,
@@ -61,9 +62,10 @@ interface ProjectElement extends ClassElement, DataSpaceContexts, MappingClasses
 /** A value as it is typed: a String's own text, a date with or without its `%`, else Pure as written. */
 function pureText(asked: Asked, typed: string): string {
   const text = typed.trim();
-  if (asked.type === 'String') return `'${typed.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`;
+  const kind = parameterKind(asked.type);
+  if (kind === 'string') return `'${typed.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`;
   if (text === '') throw new Error(`${asked.name} needs a value`);
-  return /^(Date|StrictDate|DateTime)$/.test(asked.type) && /^\d/.test(text) ? `%${text}` : text;
+  return (kind === 'day' || kind === 'instant' || kind === 'date') && /^\d/.test(text) ? `%${text}` : text;
 }
 
 /** The dates `cls.all(...)` takes, by the class's `temporal` stereotype or a supertype's: none, the one it keeps its

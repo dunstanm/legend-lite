@@ -29,7 +29,9 @@ const WORDS: Readonly<Record<'models' | 'tables', Pick<ProjectSection<unknown>, 
 export function projectPick<T>(kind: 'models' | 'tables', services: Services,
   read: (at: ProjectAt) => Promise<{ readonly text: string; readonly elements: readonly unknown[] }>,
   open: (record: SavedQueryRecord, deployment: string | undefined) => Promise<T>): (p: PickerParts<T>) => void {
-  const { reading, local } = services.engine;
+  const { engine: { reading, local }, modelHome } = services;
+  if (!modelHome || !local || !reading.tables) throw new Error('unreachable: a page offers these where it has a model home and a planner of its own');
+  const { tables } = reading;
   const projects = new Map<string, ProjectAt>();
   const listed = (at: ProjectAt, title: string): { id: string; title: string } => {
     const id = `${at.groupId}:${at.artifactId}:${at.versionId}`;
@@ -40,18 +42,18 @@ export function projectPick<T>(kind: 'models' | 'tables', services: Services,
     ...WORDS[kind],
     // the versions the site releases, then every other project of the model home at its head
     projects: async () => {
-      const { released, depot } = await services.modelHome!.connect();
+      const { released, depot } = await modelHome.connect();
       const others = (await depot.projects()).filter((q) => !released.some((r) => r.groupId === q.groupId && r.artifactId === q.artifactId));
       return [...released.map((r) => listed(r, r.title)),
         ...others.map((q) => listed({ ...q, versionId: SNAPSHOT }, `${q.groupId}:${q.artifactId}`))];
     },
     shelf: async (project) => {
       const { text, elements } = await read(projects.get(project)!);
-      return kind === 'models' ? modelShelf(elements) : tableShelf(elements, await reading.tables!(text));
+      return kind === 'models' ? modelShelf(elements) : tableShelf(elements, await tables(text));
     },
     open: async (project, place, offer, values) => {
       const { query, executionContext } = await offer.read(values, (text) => reading.parse(text));
-      const content = await local!.planner.print(lambda([], query), 'standard');
+      const content = await local.planner.print(lambda([], query), 'standard');
       return open({ name: offer.name, ...projects.get(project)!, content, executionContext, defaultParameterValues: [] },
         kind === 'tables' ? place : undefined);
     },

@@ -200,7 +200,7 @@ public final class DataProducts {
         if (!database.equals(read.target())) {
             throw new com.legend.error.MappingResolutionException("the access point " + read.product() + "."
                     + read.accessPoint() + " is served on " + read.target() + " (its target), and "
-                    + com.legend.Compiler.place(ctx, java.util.Objects.requireNonNull(runtime)) + " runs on " + database,
+                    + DeploymentPlanner.place(ctx, java.util.Objects.requireNonNull(runtime)) + " runs on " + database,
                     runtime);
         }
     }

@@ -92,10 +92,11 @@ and the provider context `main` already resolves.
 2. **A model access group is opened through a data space** whose execution context names it (`mappingProvider:
    product.group`) and a runtime, as `main` already resolves one. A group no data space names is not opened by itself
    (answered below).
-3. **A query runs on a deployment** as it runs on a runtime: a deployment's name goes where a runtime's does. Its live
-   target is the database, and the tables it loads are the ones the query may read: a read of any other is refused by
-   name when the query is planned. The compiler lists a project's tables, each with the deployments that serve it, or
-   why there is none.
+3. **A query runs on a deployment** as it runs on a runtime: whoever runs it names the deployment where they would name
+   a runtime (a query's own `->from(...)` still takes a runtime alone). Its live target is the database, and the tables
+   it loads are the ones the query may read: a read of any other is refused by name when the query is planned. The
+   compiler lists a project's tables, each with the deployments that serve it, or why there is none; an access point
+   that reads a class rather than a table is held to that class's tables when it is opened, not in the list.
 4. **Query, DataCube and the query store.** Query opens models, through data spaces. DataCube's source picker lists a
    project's models (a data space's context, then a class) and its tables (a deployment, then a dataset or an access
    point, the values it takes asked for). The query store reads upstream's contexts by their names and fields. An access
@@ -130,7 +131,8 @@ read). A product names no runtimes, as upstream's names none, so their fields st
 - The query store: an access point's and a dataset's contexts read as the table they name; the model group's own and the
   native one refused by name.
 - DataCube, in the tab and on a real Deephaven server: a class of the desk's data space, a dataset and one of
-  `desk::Desk`'s access points opened from the source picker as grids that tick, the page saved and opened again.
+  `desk::Desk`'s access points opened from the source picker as grids that tick, the page saved and opened again; the
+  same dataset and access point opened from saved queries, the deployment asked for.
 - No test's answer moves: every program `main` runs today is untouched (no program reads `#P{}#` yet).
 
 ## Answered by the user

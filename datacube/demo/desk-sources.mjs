@@ -1,7 +1,8 @@
 // THE DESK'S MODELS AND TABLES, OPENED FROM THE SOURCE PICKER -- for the desk live in the tab (verify-live-desk.mjs) and
 // on a Deephaven server (test/deephaven/desk.mjs), a module of its own for every host of the desk's: a class through the
 // desk's data space; a dataset, and an access point whose value is asked for, on the desk's deployment -- each a grid that
-// fills and ticks. Then the page saved and opened again: each table is read on the deployment it was opened on.
+// fills and ticks. Then the page saved and opened again: each table is read on the deployment it was opened on. Then the
+// tables as saved queries, the deployment asked for.
 
 import { join } from 'node:path';
 
@@ -42,12 +43,21 @@ export async function checkDeskSources(page, { ok, fail, outputs, context, deplo
     const was = await shows();
     await until(async () => (await shows()) !== was, `${tile} ticking`, 30_000);
   };
-  /** Opens one offer of the picker's `section`, at the place whose name `at` matches, `values` typed where asked: the
-   *  grid it adds to the page. */
-  const add = async (section, at, offer, values = []) => {
+  /** What `choose` opens in the picker's `section`: the grid it adds to the page. */
+  const added = async (section, what, choose) => {
     const before = await tiles();
     await menu('Data Source\u2026', 'Create');
     await page.locator(`.dc-picker-tab[data-section="${section}"]`).click();
+    await choose();
+    await until(async () => {
+      const refused = page.locator('.dc-picker-status.dc-failed');
+      if (await refused.count() > 0) throw new Error(`${what}: ${await refused.first().textContent()}`);
+      return (await page.locator('.dc-picker').count()) === 0;
+    }, `${what} opened`);
+    return until(async () => (await tiles()).find((t) => !before.includes(t)), `${what} on the page`);
+  };
+  /** Opens one offer of `section`, at the place whose name `at` matches, `values` typed where asked. */
+  const add = (section, at, offer, values = []) => added(section, offer, async () => {
     const choose = async (nth, wanted) => {
       const select = page.locator('.dc-picker select').nth(nth);
       const label = await until(() => select.evaluate((s, w) => (s.disabled ? undefined
@@ -59,13 +69,7 @@ export async function checkDeskSources(page, { ok, fail, outputs, context, deplo
     await page.locator(`.dc-picker-row[data-offer="${offer}"]`).click();
     for (const [i, value] of values.entries()) await page.locator('.dc-picker-list form input').nth(i).fill(value);
     if (values.length > 0) await page.locator('.dc-picker-list form .dc-primary').click();
-    await until(async () => {
-      const refused = page.locator('.dc-picker-status.dc-failed');
-      if (await refused.count() > 0) throw new Error(`${offer}: ${await refused.textContent()}`);
-      return (await page.locator('.dc-picker').count()) === 0;
-    }, `${offer} opened`);
-    return until(async () => (await tiles()).find((t) => !before.includes(t)), `${offer} on the page`);
-  };
+  });
   const said = (g) => `${g.columns.length} columns, ${g.rows.length} rows shown`;
 
   await menu('New Page');
@@ -103,4 +107,35 @@ export async function checkDeskSources(page, { ok, fail, outputs, context, deplo
   }
   await page.screenshot({ path: join(outputs, 'desk-sources-reopened.png') });
   ok('the page saved and opened again: the class, the dataset and the access point, each filled and ticking');
+
+  // THE SAME TABLES AS SAVED QUERIES, in a store that answers them as legend-studio writes them: a record names no
+  // deployment, so DataCube asks for one of those that load the table
+  const project = { groupId: 'org.finos.legend.lite.demo', artifactId: 'trader-screens', versionId: 'local' };
+  const records = [
+    { ...project, id: 'dataset', name: 'Market trades', content: '|#I{marketdata::MarketDataFeed.MARKET_TRADE}#',
+      executionContext: { _type: 'ingestExecutionContext', ingestDefinitionPath: 'marketdata::MarketDataFeed', dataSet: 'MARKET_TRADE' } },
+    { ...project, id: 'access-point', name: 'Trades on one venue', content: "|#P{desk::Desk.trades_at('XNAS')}#",
+      executionContext: { _type: 'dataProductLakehouseAccessExecutionContext', dataProductPath: 'desk::Desk', accessGroupId: 'tables', accessPointId: 'trades_at' } },
+  ];
+  const site = new URL(page.url());
+  site.hash = '';
+  site.searchParams.set('queryStore', `${site.origin}/api`);
+  await page.route(`${site.origin}/api/lite/v1/queries/**`, (route) => {
+    const asked = new URL(route.request().url()).pathname.split('/').pop();
+    return route.fulfill({ json: asked === 'search' ? records : records.find((q) => q.id === asked) });
+  });
+  await page.goto(site.href);
+  await page.waitForFunction(() => document.querySelectorAll('.dc-row').length > 0, undefined, { timeout: readyMs });
+  await menu('New Page');
+  for (const { id, name } of records) {
+    const tile = await added('saved', name, async () => {
+      await page.locator(`.dc-picker-row[data-query="${id}"]`).click();
+      await page.locator(`.dc-picker-row[data-deployment="${deployment}"]`).click({ timeout: readyMs });
+    });
+    const rows = await filled(tile);
+    await ticks(tile);
+    if (id === 'access-point' && venues(rows) !== 'XNAS') fail(`the saved query “${name}” shows the venues ${venues(rows)}`);
+    else ok(`the saved query “${name}”, on ${deployment} as chosen: ${said(rows)}, ticking`);
+  }
+  await page.screenshot({ path: join(outputs, 'desk-sources-queries.png') });
 }

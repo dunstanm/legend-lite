@@ -366,7 +366,7 @@
   },
   {
    "key": "shard-04",
-   "title": "shard-04: checks 36, datacube 21, ui 3",
+   "title": "shard-04: checks 36, datacube 21, ui 4",
    "stage": "early",
    "noc": false,
    "est_s": 182,
@@ -374,7 +374,7 @@
    "lanes": {
     "checks": 36,
     "datacube": 21,
-    "ui": 3
+    "ui": 4
    },
    "targets": [
     "//compatibility/test-runner:door_parity_canary_test",
@@ -415,6 +415,7 @@
     "//projects:regulatory-capital_test",
     "//python:planned_guard_test",
     "//python:update_generated_0_test",
+    "//query-store:context_test",
     "//query-store:share_test",
     "//query:typecheck_test",
     "//scripts/corpus:changed_test",
@@ -1074,7 +1075,7 @@
   },
   {
    "key": "shard-25",
-   "title": "shard-25: datacube 22, ui 10, checks 3",
+   "title": "shard-25: datacube 23, ui 10, checks 3",
    "stage": "late",
    "noc": false,
    "est_s": 345,
@@ -1082,7 +1083,7 @@
     "product"
    ],
    "lanes": {
-    "datacube": 22,
+    "datacube": 23,
     "ui": 10,
     "checks": 3
    },
@@ -1098,6 +1099,7 @@
     "//datacube:offer_facts_test",
     "//datacube:one_api_gestures_test",
     "//datacube:pivot_total_test",
+    "//datacube:project_sources_test",
     "//datacube:query_test",
     "//datacube:remote_test",
     "//datacube:saved_pages_page_test",
@@ -1669,6 +1671,7 @@
    "//datacube:planner_http_test",
    "//datacube:planner_test",
    "//datacube:portability_test",
+   "//datacube:project_sources_test",
    "//datacube:pure_library_spike_test",
    "//datacube:python_runner_test",
    "//datacube:query_test",
@@ -1882,6 +1885,7 @@
    "//engine-client:update_generated_0_test",
    "//engine-client:update_generated_1_test",
    "//engine-client:warehouse_corpus_test",
+   "//query-store:context_test",
    "//query-store:lite_test",
    "//query-store:share_test",
    "//query-store:wasm_test",
@@ -1942,6 +1946,7 @@
   "//datacube:desk_model_test",
   "//datacube:kafka_door_test",
   "//datacube:market_sim_test",
+  "//datacube:project_sources_test",
   "//datacube:run_on_test",
   "//datacube:runtime_connections_test",
   "//engine-client:deephaven_engine_test",
@@ -1952,6 +1957,7 @@
   "//engine-client:duckdb_live_test",
   "//python:ruff_test",
   "//python:ty_test",
+  "//query-store:context_test",
   "//sdlc-server:released_versions_test",
   "//tools/format:format_test_Python_with_ruff",
   "//tools/guards:classpath_test",

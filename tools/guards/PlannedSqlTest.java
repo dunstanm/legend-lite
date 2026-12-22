@@ -258,6 +258,9 @@ class PlannedSqlTest {
             Map.entry("datacube/demo/verify-real-data.mjs", List.of("db.connect(")),
             Map.entry("datacube/demo/verify-remote.mjs", List.of("db.connect(")),
             Map.entry("datacube/src/app/datacube-app.ts", List.of("modelHome.connect(", "modelHome.connect(")),
+            // 2026-12-22 (step 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md): the picker's Models and Tables read the
+            // projects of the model home, no database
+            Map.entry("datacube/src/app/project-picks.ts", List.of("modelHome.connect(")),
             // (2026-12-18, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md; on claude/deephaven-3-browser since 2026-11-14, measured):
             // sources.ts's anonymous connect named, the model home's (D5: projects from the model home's releases)
             Map.entry("datacube/src/app/sources.ts", List.of("modelHome.connect(", "modelHome.connect(", "on.connect(", "on.connect(")),

@@ -910,7 +910,7 @@ public final class Compiler {
         if (runtimeFqn == null) {
             throw new com.legend.error.MappingResolutionException(NO_RUNTIME);
         }
-        String place = place(ctx, runtimeFqn);
+        String place = com.legend.planner.DeploymentPlanner.place(ctx, runtimeFqn);
         var bound = new java.util.TreeSet<String>();
         // a ModelStore's inline JsonModelConnections are model data too: the parser keeps them on the runtime
         // (jsonConnections), not among its connection bindings (C3b: a JSON-only runtime was refused as
@@ -990,11 +990,6 @@ public final class Compiler {
         }
         throw new com.legend.error.NotImplementedException(place
                 + " binds no connection: a query executes on a runtime's declared connection");
-    }
-
-    /** Where a query runs, as a refusal names it: a deployment, or a runtime. */
-    public static String place(ModelContext ctx, String name) {
-        return (ctx.findDeployment(name).isPresent() ? "deployment '" : "runtime '") + name + "'";
     }
 
     /** A body's statements with their names resolved and nothing else: no call inlined, no desugar (the first pass of

@@ -48,6 +48,11 @@ public final class DeploymentPlanner {
     private DeploymentPlanner() {
     }
 
+    /** Where a query runs, as a refusal names it: a deployment, or a runtime. */
+    public static String place(ModelContext ctx, String name) {
+        return (ctx.findDeployment(name).isPresent() ? "deployment '" : "runtime '") + name + "'";
+    }
+
     /** Every reason {@code deployment} cannot be landed, in the order they are found; empty when it can. */
     public static List<String> validate(ModelContext ctx, String deployment) {
         return new Check(ctx, find(ctx, deployment)).run();
@@ -139,7 +144,8 @@ public final class DeploymentPlanner {
 
     /** Every dataset and access point of the model, each with the deployments a query on it runs on: those that load
      *  every dataset it reads and, where the access point names the engine it is served on, whose live target is that
-     *  engine -- what a query is held to when it is planned ({@link CrossStoreGuard}, {@link DataProducts#served}). */
+     *  engine -- what a query is held to when it is planned ({@link CrossStoreGuard}, {@link DataProducts#served}). The
+     *  tables a class is mapped to are known only then, so an access point that reads one is not held to them here. */
     public static List<Table> tables(ModelContext ctx) {
         com.legend.compiler.ModelBuilder model = ctx.index().orElseThrow(() -> new IllegalStateException("a model's"
                 + " tables are listed from its index, and this context has none"));

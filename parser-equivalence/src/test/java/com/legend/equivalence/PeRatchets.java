@@ -188,7 +188,15 @@ public final class PeRatchets {
                     + " (2026-12-22, step 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user that"
                     + " day): its one model, two ###Lakehouse ingests whose datasets it reads by name, lite's own"
                     + " declared grammar, which legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16"
-                    + " LITE-DESIGN-lakehouse; OwnDialectCensusTest's extension host)");
+                    + " LITE-DESIGN-lakehouse; OwnDialectCensusTest's extension host)",
+            "a query on a deployment's rejections (2026-12-22, PR #430, step 1 of"
+                    + " docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user that day), each a model"
+                    + " with a Deployment, lite's own declared grammar, which legend-engine refuses"
+                    + " (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse):"
+                    + " src/test/java/com/legend/planner/DeploymentPlannerTest.java 3 -> 4 (two more deployments, and"
+                    + " access points over the tables each loads or does not);"
+                    + " src/test/java/com/legend/planner/DuckDbIngestPlansTest.java 1 -> 2 (its stores with a"
+                    + " deployment and an access point, read where the ingest landed)");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

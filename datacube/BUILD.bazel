@@ -1041,6 +1041,9 @@ _HEADLESS_LEFT_OUT = {
     "planner-http": "the remote planner's HTTP",
     "lite-server": "legend-lite's server's worker, over HTTP",
     "warehouse-session-http": "the warehouse sign-in's HTTP",
+    # the source picker's Models and Tables, the tab's: a project's tables are listed by the tab's compiler module, and
+    # the headless host shows no picker (2026-12-22, step 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md)
+    "project-sources": "a project's tables, listed by the tab's compiler module",
     # the chart renderer (ECharts) draws on a DOM canvas: a screen test, though it imports no jsdom itself
     "chart-echarts": "ECharts draws on a DOM canvas",
     "chart-kinds": "ECharts draws on a DOM canvas",
