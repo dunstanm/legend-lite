@@ -49,6 +49,7 @@ class IngestAccessorTest {
             Ingest m::Risk Snapshot<CSV> datasetGroup=DESK
             [
               CAPS( ID: Int[1], CAP: Int ) pk=[ ID ] writeMode=BatchMilestoned;
+              'my caps'( ID: Int[1] ) pk=[ ID ] writeMode=BatchMilestoned;
             ]
 
             ###Relational
@@ -119,6 +120,26 @@ class IngestAccessorTest {
                         SpecParser.parse("#I{a::Feed.TRADES|" + q.word() + "}#", door), door + " " + q);
             }
         }
+    }
+
+    /** A name that is no identifier is quoted, as the ingest declares it: a name JSON holds is written as text that
+     *  reads back. */
+    @Test
+    void aNameThatIsNoIdentifierIsQuoted() {
+        assertEquals("#I{m::'my feed'.'my caps'|metadata}#", PureComposer.valueSpecification(
+                new IngestAccessor("m::my feed", "my caps", Qualifier.METADATA, null), PureComposer.Style.STANDARD));
+        for (String name : List.of("my caps", "x.y", "a|b", "a(1)", "it's", "a}#b", "#{a", "a::b", "4x", "Größe",
+                "A$B", "true story")) {
+            IngestAccessor read = new IngestAccessor("m::my feed", name, Qualifier.METADATA, null);
+            String text = PureComposer.valueSpecification(read, PureComposer.Style.STANDARD);
+            for (GrammarLevel door : GrammarLevel.values()) {
+                assertEquals(read, SpecParser.parse(text, door), text + " at " + door);
+            }
+        }
+        assertEquals(plan("|#>{m::Risk.DESK.\"my caps\"}#"), plan("|#I{m::Risk.'my caps'}#"));
+        ParseException e = assertThrows(ParseException.class,
+                () -> SpecParser.parse("#I{a::Feed.'\\u12'}#", GrammarLevel.LEGEND_LITE));
+        assertTrue(e.getMessage().contains("malformed quoted name"), e.getMessage());
     }
 
     /** legend-pure's legacy graph fetch rooted at a class named I holds a tree of properties, never a name with a '.':
@@ -192,6 +213,7 @@ class IngestAccessorTest {
         refused("|#I{m::Feed.TRADES}#->latest()", keeps, "no column 'LAKE_OUT_ID'");
         refused("|#I{m::Feed.QUOTES}#->select(~[ID])->latest()", keeps);
         refused("|#>{m::DB.WORDED}#->latest()", keeps, "String", "Integer");
+        refused("|m::quotes()->latest()", keeps, "Relation<meta::pure::metamodel::type::Any>", "are not known");
     }
 
     @Test

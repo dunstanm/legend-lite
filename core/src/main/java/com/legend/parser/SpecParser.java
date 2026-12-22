@@ -3356,8 +3356,13 @@ public final class SpecParser implements TokenStreamCursor {
             case "P", "I" -> {
                 boolean product = dslType.equals("P");
                 com.legend.protocol.SourceInfo span = spanOf(islandStart, pos - 1);
-                ValueSpecification read = product ? parseDataProductAccessor(contentText, span)
-                        : parseIngestAccessor(contentText, span);
+                ValueSpecification read;
+                try {
+                    read = parseAccessor(product, content.toString(), tokens.end(islandStart), span);
+                } catch (IllegalArgumentException e) {
+                    throw new ParseException("the " + (product ? "access point" : "dataset") + " read '#" + dslType
+                            + "{" + contentText + "}#': " + e.getMessage(), span.startLine(), span.startColumn());
+                }
                 if (read != null) {
                     yield read;
                 }
@@ -3368,7 +3373,8 @@ public final class SpecParser implements TokenStreamCursor {
                 throw TokenStreamCursor.throwAt(tokens, islandStart, "'#" + dslType + "{" + contentText + "}#' is no "
                         + (product ? "access point's read: a data product's access point is read as"
                                 + " #P{product.accessPoint}#"
-                                : "dataset's read: an ingest's dataset is read as #I{ingest.DATASET}#"));
+                                : "dataset's read: an ingest's dataset is read as #I{ingest.DATASET}#")
+                        + ", a name that is no identifier quoted");
             }
             // #GQL{ query {...} }# — the graphQL extension: the island
             // content parses from the RAW SOURCE SLICE (the token
@@ -3406,76 +3412,33 @@ public final class SpecParser implements TokenStreamCursor {
     }
 
     /**
-     * {@code #P{product.accessPoint}#}'s content, read: the product's name (simple or qualified with {@code ::}), a
-     * {@code .}, the access point's id, and, where its function takes parameters, a value for each in brackets ({@link
-     * AccessPointValues}) -- else null (no access point's read).
+     * An accessor's content, {@code text} at {@code from} in the source, read by the grammar: an element's name, a
+     * {@code .}, and the name of what is read of it, each as its declaration writes it (one that is no identifier
+     * quoted). After {@code #P{product.accessPoint}#}'s, where the access point's function takes parameters, a value for
+     * each in brackets ({@link AccessPointValues}); after {@code #I{ingest.DATASET}#}'s, where it reads other than the
+     * rows, a bar and the word for it. Null where the content is no such read.
      */
-    private static com.legend.protocol.spec.@com.legend.base.Nullable DataProductAccessor parseDataProductAccessor(
-            String content, com.legend.protocol.SourceInfo span) {
-        int dot = elementEnd(content);
-        if (dot < 0) {
+    private @com.legend.base.Nullable ValueSpecification parseAccessor(boolean product, String text, int from,
+            com.legend.protocol.SourceInfo span) {
+        SpecParser inner = new SpecParser(tokens.lexRange(from, from + text.length()), spanSourceId, dialect);
+        if (!inner.isIdentifierToken(inner.peek())) {
             return null;
         }
-        String rest = content.substring(dot + 1);
-        int open = rest.indexOf('(');
-        String id = open < 0 ? rest : rest.substring(0, open).strip();
-        if (!isIdentifier(id) || open >= 0 && !rest.endsWith(")")) {
+        String element = com.legend.protocol.Protocol.unquotePath(inner.parseQualifiedName());
+        if (inner.peek() != TokenType.DOT || !inner.isIdentifierToken(inner.peek(1))) {
             return null;
         }
-        List<ValueSpecification> values;
-        try {
-            values = open < 0 ? List.of() : AccessPointValues.list(rest.substring(open + 1, rest.length() - 1));
-        } catch (IllegalArgumentException e) {
-            throw new ParseException("the access point read '#P{" + content + "}#': " + e.getMessage(),
-                    span.startLine(), span.startColumn());
+        inner.advance();
+        String read = inner.parseIdentifier();
+        String rest = text.substring(inner.tokens.end(inner.pos - 1) - from).strip();
+        if (product) {
+            return !rest.isEmpty() && !(rest.startsWith("(") && rest.endsWith(")")) ? null
+                    : new com.legend.protocol.spec.DataProductAccessor(element, read, rest.isEmpty() ? List.of()
+                            : AccessPointValues.list(rest.substring(1, rest.length() - 1)), span);
         }
-        return new com.legend.protocol.spec.DataProductAccessor(content.substring(0, dot), id, values, span);
-    }
-
-    /** {@code #I{ingest.DATASET}#}'s content, read: the ingest's name (simple or qualified with {@code ::}), a
-     *  {@code .}, the dataset's name, and, where it reads other than the rows, a bar and the word for it -- else null
-     *  (no dataset's read). */
-    private static com.legend.protocol.spec.@com.legend.base.Nullable IngestAccessor parseIngestAccessor(
-            String content, com.legend.protocol.SourceInfo span) {
-        int dot = elementEnd(content);
-        if (dot < 0) {
-            return null;
-        }
-        int bar = content.indexOf('|', dot);
-        String dataset = (bar < 0 ? content.substring(dot + 1) : content.substring(dot + 1, bar)).strip();
-        if (!isIdentifier(dataset)) {
-            return null;
-        }
-        com.legend.protocol.spec.IngestAccessor.Qualifier qualifier;
-        try {
-            qualifier = bar < 0 ? null
-                    : com.legend.protocol.spec.IngestAccessor.Qualifier.of(content.substring(bar + 1).strip());
-        } catch (IllegalArgumentException e) {
-            throw new ParseException("the dataset read '#I{" + content + "}#': " + e.getMessage(),
-                    span.startLine(), span.startColumn());
-        }
-        return new com.legend.protocol.spec.IngestAccessor(content.substring(0, dot), dataset, qualifier, span);
-    }
-
-    /** Where the element's name (simple or qualified with {@code ::}) that starts an accessor's {@code content} ends,
-     *  at its {@code .}; -1 where it starts with none. */
-    private static int elementEnd(String content) {
-        int dot = content.indexOf('.');
-        return dot < 0 || !isTypeNameShaped(content.substring(0, dot)) || content.substring(0, dot).endsWith(":")
-                ? -1 : dot;
-    }
-
-    /** An identifier: a letter or {@code _}, then letters, digits and {@code _}. */
-    private static boolean isIdentifier(String s) {
-        if (s.isEmpty() || !(Character.isLetter(s.charAt(0)) || s.charAt(0) == '_')) {
-            return false;
-        }
-        for (int i = 1; i < s.length(); i++) {
-            if (!Character.isLetterOrDigit(s.charAt(i)) && s.charAt(i) != '_') {
-                return false;
-            }
-        }
-        return true;
+        return !rest.isEmpty() && !rest.startsWith("|") ? null
+                : new com.legend.protocol.spec.IngestAccessor(element, read, rest.isEmpty() ? null
+                        : com.legend.protocol.spec.IngestAccessor.Qualifier.of(rest.substring(1).strip()), span);
     }
 
     /**

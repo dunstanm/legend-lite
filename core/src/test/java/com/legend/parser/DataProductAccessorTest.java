@@ -122,7 +122,8 @@ class DataProductAccessorTest {
                   x: LH(|#>{m::DB.T}#->filter(r|$r.N > 5))
                 ],
                 again [
-                  x: LH(|#>{m::DB.T}#->filter(r|$r.N > 1))
+                  x: LH(|#>{m::DB.T}#->filter(r|$r.N > 1)),
+                  'x (above)': LH(n: Integer[1]|#P{m::Product.above($n)}#->select(~[ID]))
                 ],
                 given [
                   positions: LH({day: StrictDate[1], client: String[1]|
@@ -180,6 +181,24 @@ class DataProductAccessorTest {
                     SpecParser.parse("#P{a::b::Product.daily}#", door), door.name());
             assertEquals(new DataProductAccessor("Product", "daily", List.of(), null),
                     SpecParser.parse("#P{Product.daily}#", door), door.name());
+        }
+    }
+
+    /** A name that is no identifier is quoted, as the data product declares it: a name JSON holds is written as text
+     *  that reads back. */
+    @Test
+    void aNameThatIsNoIdentifierIsQuoted() {
+        assertEquals(List.of(List.of(3L)), run("|#P{m::Product.'x (above)'(5)}#", true));
+        assertEquals("#P{m::'my product'.'my point'('C1')}#", PureComposer.valueSpecification(
+                new DataProductAccessor("m::my product", "my point", List.of(new CString("C1")), null),
+                PureComposer.Style.STANDARD));
+        for (String name : List.of("my point", "x.y", "a|b", "a(1)", "it's", "a}#b", "#{a", "a::b", "4x", "Größe",
+                "A$B", "true story")) {
+            DataProductAccessor read = new DataProductAccessor("m::my product", name, List.of(new CString("C1")), null);
+            String text = PureComposer.valueSpecification(read, PureComposer.Style.STANDARD);
+            for (GrammarLevel door : GrammarLevel.values()) {
+                assertEquals(read, SpecParser.parse(text, door), text + " at " + door);
+            }
         }
     }
 
