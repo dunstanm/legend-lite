@@ -989,7 +989,7 @@ _CORE_TEST_MEMORY_MB = 512
 # ratio; it is `large` (900 s) like integration
 _CORE_TEST_LARGE = ["integration", "testplan"]
 
-# the pricing project and every project it reads, which PricingTablesTest compiles
+# the pricing project and every project it reads, which PricingTablesTest and PricingValuesTest compile
 _PRICING_PROJECT = ["//projects:pricing"]
 
 _PRICING_ENV = {"PRICING_PROJECT_FILES": "$(rlocationpaths //projects:pricing)"}
@@ -2888,6 +2888,30 @@ junit_test(
         ":test_backends",
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",
     ],
+    visibility = ["//gates:__pkg__"],
+)
+
+# THE PRICING LIBRARY ON POSTGRES (docs/designs/2026-12-20-pricing-v1-linear-rates.md, "Where it runs"): the whole of
+# PricingValuesTest on the embedded Postgres 16; on DuckDB, H2 and SQLite it runs with the other integration tests
+junit_test(
+    name = "pricing_postgres_test",
+    memory_mb = _CORE_TEST_MEMORY_MB,
+    size = "medium",
+    data = _PRICING_PROJECT + [
+        "@embedded_postgres//:pg/PG_ROOT",
+        "@embedded_postgres//:postgres",
+    ],
+    env = _PRICING_ENV,
+    jvm_flags = [
+        "-Dlegend.test.lane=postgres",
+        "-Dembedded.postgres.root=$(rlocationpath @embedded_postgres//:pg/PG_ROOT)",
+    ],
+    select = ["--select-class=com.legend.integration.PricingValuesTest"],
+    runtime_deps = [
+        ":core_tests_lib",
+        ":drivers",
+    ],
+    target_compatible_with = EMBEDDED_POSTGRES_COMPATIBLE,
     visibility = ["//gates:__pkg__"],
 )
 

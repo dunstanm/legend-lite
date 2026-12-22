@@ -442,33 +442,15 @@ class PricingTablesTest extends AbstractDatabaseTest {
                 + " && ($t.THRU_Z > $v.MARKET_DATE) && ($t.IN_Z <= $v.VALUATION_TS) && ($t.OUT_Z > $v.VALUATION_TS)})";
     }
 
-    /** The trades each valuation refuses. Those not in force on the day, though they should be: done and entered by then,
-     *  with no row recorded by then; every row closed; a gap on the day; days an earlier row held and none holds now; or
-     *  rows that start after the trade date. Those in force twice, in a book not on file, or whose payments are not as many
-     *  as they count. */
-    private static final String REFUSED = VALUED
-            + "let paid = " + inForce("trade_capture::Store.TC_TRADE_PAYMENT") + """
-              ->groupBy(~[VALUATION_ID, TRADE_ID], ~PAID: p|$p.PAYMENT_ID : y|$y->count())
-              ->rename(~VALUATION_ID, ~PV)->rename(~TRADE_ID, ~PT);
-            #>{trade_capture::Store.TC_TRADE}#->project(~[TRADE: t|$t.TRADE_ID, DATED: t|$t.TRADE_DATE, ENTERED: t|$t.CAPTURE_TIME])
-              ->join($valued, JoinKind.INNER, {t, v|true})
-              ->join(#>{trade_capture::Store.TC_TRADE_VERSION}#->rename(~BOOK_ID, ~B), JoinKind.LEFT, {t, r|$t.TRADE == $r.TRADE_ID})
-              ->join(#>{core_book::Store.CB_BOOK}#->select(~[BOOK_ID]), JoinKind.LEFT, {t, b|$t.B == $b.BOOK_ID})
-              ->join($paid, JoinKind.LEFT, {t, p|($t.TRADE == $p.PT) && ($t.VALUATION_ID == $p.PV)})
-              ->extend(~DONE: t|if(($t.DATED <= $t.MARKET_DATE) && ($t.ENTERED <= $t.VALUATION_TS), |1, |0))
-              ->extend(~KNOWN: t|if($t.TRADE_ID->isNotEmpty() && ($t.IN_Z->toOne() <= $t.VALUATION_TS), |1, |0))
-              ->extend(~KEPT: t|if(($t.KNOWN == 1) && ($t.OUT_Z->toOne() > $t.VALUATION_TS), |1, |0))
-              ->extend(~BEGUN: t|if(($t.KNOWN == 1) && ($t.FROM_Z->toOne() <= $t.MARKET_DATE), |1, |0))
-              ->extend(~LIVE: t|if(($t.KEPT == 1) && ($t.BEGUN == 1) && ($t.THRU_Z->toOne() > $t.MARKET_DATE), |1, |0))
-              ->extend(~SOUND: t|if(($t.LIVE == 1) && $t.BOOK_ID->isNotEmpty()
-                  && ($t.PAID->coalesce(0) == $t.PAYMENT_COUNT->toOne()), |1, |0))
-              ->groupBy(~[VALUATION_ID, TRADE, DATED, DONE], ~[known: t|$t.KNOWN : y|$y->sum(), kept: t|$t.KEPT : y|$y->sum(),
-                  begun: t|$t.BEGUN : y|$y->sum(), gap: t|$t.KEPT * $t.BEGUN : y|$y->sum(), live: t|$t.LIVE : y|$y->sum(),
-                  sound: t|$t.SOUND : y|$y->sum(),
-                  since: t|if($t.OUT_Z == %9999-12-31T00:00:00, |$t.FROM_Z, |[]) : y|$y->min()])
-              ->filter(t|($t.live != $t.sound) || ($t.live > 1) || (($t.live == 0) && ((($t.known > 0) && ($t.kept == 0)) || ($t.gap > 0)
-                  || (($t.DONE == 1) && (($t.known == 0) || ($t.begun > 0) || ($t.since != $t.DATED))))))
-              ->select(~[TRADE, VALUATION_ID]);""";
+    /** The trades each valuation refuses, as the library decides it. */
+    private static final String REFUSED = """
+            |let every = pricing::markets::runs(#>{risk_core::Store.RSK_VALUATION}#);
+            let runs = $every->filter(r|$r.DAY->isNotEmpty())->project(~[RUN: r|$r.RUN, DAY: r|$r.DAY->toOne(), TS: r|$r.TS]);
+            let trades = #>{trade_capture::Store.TC_TRADE}#->select(~[TRADE_ID, TRADE_DATE, CAPTURE_TIME]);
+            pricing::trades::held($runs, $trades, pricing::trades::payments($runs, $trades->select(~[TRADE_ID])))
+              ->filter(t|$t.WHY->isNotEmpty())
+              ->join($every->project(~[R: r|$r.RUN, VALUATION_ID: r|$r.VALUATION_ID]), JoinKind.INNER, {t, r|$t.RUN == $r.R})
+              ->select(~[TRADE_ID, VALUATION_ID]);""";
 
     @Test
     void aValuationReadsEachTradeAsItWas() throws Exception {

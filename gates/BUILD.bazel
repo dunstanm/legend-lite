@@ -92,6 +92,8 @@ test_suite(
         "//core:postgres_arm_test",
         # the legend-engine door's test-data route on Postgres (A3, 2026-11-20)
         "//core:pure_meaning_postgres_test",
+        # what the pricing library says a book of trades is worth, on the embedded Postgres 16
+        "//core:pricing_postgres_test",
         # a product raise's envelope, one fixture Java's, the tab's and Python's readers agree on (#104's M2(b), 2026-11-15)
         "//core:raise_envelope_conformance_test",
         "//core:relation_to_one_postgres_test",
