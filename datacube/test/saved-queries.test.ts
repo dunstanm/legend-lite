@@ -17,7 +17,7 @@ import type { Query } from '../../query-store/src/wire.ts';
 import { sourceColumns } from '../src/source-columns.ts';
 import { LitePlanner } from '../src/lite-planner.ts';
 import {
-  agg, col, colSpecs, findAll, fn, from, isLambda, lambda, toJson, variable, type ValueSpecification,
+  agg, col, colSpecs, findAll, fn, from, isLambda, lambda, toJson, variable, type BoundValue, type ValueSpecification,
 } from '../../pure-protocol/src/index.ts';
 import { plannerFor } from './catalog-builder.ts';
 import { runfileFromEnv, runfileNamed } from '../../tools/js/runfiles.mts';
@@ -54,8 +54,11 @@ after(async () => {
 /** The page's steps: parse, bind the saved values, read through the context, enumerations as names. */
 async function opened(q: Query): Promise<{ source: ValueSpecification; planner: LitePlanner }> {
   const context = contextOf(q, elements);
-  const values = new Map<string, ValueSpecification>();
-  for (const v of q.defaultParameterValues ?? []) values.set(v.name, (await parser.parse(`|${v.content}`)).body[0]!);
+  if ('table' in context) throw new Error('these fixtures read models');
+  const values = new Map<string, BoundValue>();
+  for (const v of q.defaultParameterValues ?? []) {
+    values.set(v.name, { node: (await parser.parse(`|${v.content}`)).body[0]!, text: v.content });
+  }
   let source = sourceOf(await parser.parse(q.content), values);
   const planner = new LitePlanner({
     model: MODEL, runtime: context.runtime, mapping: context.mapping,

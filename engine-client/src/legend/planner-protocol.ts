@@ -96,7 +96,7 @@ export type RequestBody =
   // the planner's boot layer built for a model now, before a person waits on it
   | { readonly kind: 'warm'; readonly model: string }
   // a Deephaven server's planning alone, one operation by name with its arguments as a JSON object
-  // (docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md §8: topics, plan, holds, validate); what a session sends is its runtime's
+  // (docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md §8; planner.Boundary.deephaven lists them); what a session sends is its runtime's
   | { readonly kind: 'deephaven'; readonly op: string; readonly args: string };
 
 /** A request as a worker receives it: its id, and where the tab's module lives (a host with its own ignores it). */

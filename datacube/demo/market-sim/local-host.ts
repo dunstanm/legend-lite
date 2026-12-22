@@ -2,8 +2,9 @@
 // Market data source (step 6), the trading desk's simulator -- the market's tables made in the tab's own DuckDB by the
 // planner's statements over the desk's model, a world simulated in the tab writing them (L2), the live engine (L1)
 // following -- served to DataCube as a source that makes the stores of the data space's tab context ("In this tab":
-// environments.pure, the runtime's two connections on DuckDB) live (src/live-in-tab.ts). DataCube's grids on that
-// context then follow it, each its own reader; the desk (deephaven/market/desk.ts) serves it.
+// environments.pure, the runtime's two connections on DuckDB) and of the desk's deployment in the tab live
+// (src/live-in-tab.ts). DataCube's grids on that context, and on that deployment, then follow it, each its own reader;
+// the desk (deephaven/market/desk.ts) serves it.
 //
 // LAZY: the page fetches only the desk's offer at its start -- this module, desk.ts, model.ts and src/run-on.ts, a small
 // chunk (demo/boot.ts) -- and starts nothing. The desk's screens are fetched when it is opened (desk.ts), and the market
@@ -16,7 +17,7 @@ import type { Services } from '../../src/app/services.ts';
 import type { LitePlanner } from '../../src/lite-planner.ts';
 import type { LiveSource } from '../../src/live-in-tab.ts';
 import { openDesk, type Desk } from '../deephaven/market/desk.ts';
-import { IN_TAB } from '../deephaven/market/model.ts';
+import { DESK_IN_TAB, IN_TAB } from '../deephaven/market/model.ts';
 import type { MarketSettings } from './market.ts';
 
 /** The tab's DuckDB, as its door hands it. */
@@ -38,16 +39,17 @@ export interface MarketInTabOptions {
 }
 
 /** The market in this tab over the desk's model (`model`: its text, fetched when the market starts), as a live source of
- *  the tab context's runtime. */
+ *  the tab context's runtime and of the deployment that lands its tables. */
 export function marketInTab(o: MarketInTabOptions): (model: () => Promise<string>) => LiveSource {
   return (model) => {
     let started: ReturnType<LiveSource['start']> | undefined;
     return {
-      runtime: IN_TAB.runtime,
+      on: [IN_TAB.runtime, DESK_IN_TAB],
       start: () => (started ??= (async () => {
         const text = await model();
         const planner = o.planner.withModel(text, IN_TAB.runtime);
         await planner.warmUp();
+        const onDeployment = o.planner.withModel(text, DESK_IN_TAB);
         // the world's code a chunk of its own, fetched with the market, not with the page
         const { openLiveMarket } = await import('./live-market.ts');
         const market = await openLiveMarket({
@@ -58,7 +60,11 @@ export function marketInTab(o: MarketInTabOptions): (model: () => Promise<string
         // For the browser harness ONLY (demo/verify-live-desk.mjs): the market's counts -- the world's rows written and
         // the engine's emits -- which no page shows. Not product code.
         Object.assign(window, { __market: { counts: () => ({ world: market.world.counts, live: market.live.counts }) } });
-        return { model: text, planner, reader: () => market.live.reader() };
+        return {
+          model: text,
+          planner: (on) => (on === DESK_IN_TAB ? onDeployment : planner),
+          reader: () => market.live.reader(),
+        };
       })()),
     };
   };

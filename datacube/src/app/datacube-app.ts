@@ -1385,7 +1385,7 @@ export async function openDataCube(o: OpenDataCube): Promise<DataCubeApp> {
       for (const { cube } of doc?.cubes ?? []) {
         const src = cube.source;
         said.add(how === 'save'
-          ? src._type === 'savedQuery' ? `opening it runs the saved query “${src.name}” again`
+          ? src._type === 'savedQuery' ? `opening it runs the query “${src.name}” again`
             : src._type === 'warehouseTable' ? `opening it reads ${src.name} on the warehouse again, signed in as whoever opens it`
               : src._type === 'remoteFile' ? `opening it reads ${src.name} again from its URL`
                 : src._type === 'frame' ? `it reads the dataframe ${src.name}: it opens where Python serves it`
@@ -1394,7 +1394,7 @@ export async function openDataCube(o: OpenDataCube): Promise<DataCubeApp> {
                 : src._type === 'rows' ? `it reads the rows of ${src.name}, another grid of the page, as that grid is when it opens`
                 : src.sample ? `the example (${src.sample.rows.toLocaleString(UI_LOCALE)} rows) is generated again when it opens`
                   : `opening it reads ${src.name} again, from your computer`
-          : src._type === 'savedQuery' ? `it reads the saved query “${src.name}” again, where its project (${src.query.groupId}:${src.query.artifactId}) is known`
+          : src._type === 'savedQuery' ? `it reads the query “${src.name}” again, where its project (${src.query.groupId}:${src.query.artifactId}) is known`
             : src._type === 'warehouseTable' ? `whoever opens it signs in to the warehouse as themselves and needs to be granted ${src.name}; no sign-in is in the link`
               : src._type === 'remoteFile' ? `it reads ${src.url} again; no keys are in the link, a private bucket asks for them`
                 : src._type === 'frame' ? `it reads the dataframe ${src.name}, which only the Python that serves it has`

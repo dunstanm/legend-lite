@@ -198,6 +198,49 @@ class DuckDbIngestPlansTest {
         }
     }
 
+    /** A query on a deployment, by its name where a runtime's stands: run on its live target's database, over the rows
+     *  its ingests' plans landed there. */
+    @Test
+    void aQueryOnADeploymentReadsTheRowsItLoaded() throws Exception {
+        String model = MODEL + """
+                ###Connection
+                RelationalDatabaseConnection t::InTab { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+                RelationalDatabaseConnection t::World
+                {
+                  store: t::DB; type: Simulated; specification: Simulated { world: 'market'; }; auth: Test;
+                }
+
+                ###Lakehouse
+                Deployment t::Morning
+                {
+                  deploys: [ t::Book ];
+                  sources: [ t::World: [ t::StartOfDay ] ];
+                  live: t::InTab keep [ appended: all, milestoned: current ];
+                }
+
+                ###DataProduct
+                DataProduct t::Book
+                {
+                  accessPoints: [
+                    g [
+                      above: LH(qty: Float[1]|#>{t::DB.HELD}#->latest()->filter(r|$r.QTY > $qty)->select(~[ID, QTY]))
+                    ]
+                  ]
+                }
+                """;
+        IngestPlanner.Plans held = IngestPlanner.plans(new DuckDb(), DatabaseType.DuckDB, new LoadPlanner.DeclaredTable(
+                com.legend.Compiler.compileModel(model), "t::DB", "default", "HELD"), "batch", "t::Morning");
+        try (Sessions.Session c = TestBackends.of(ConnectionDefinition.DatabaseType.DuckDB).openSession();
+                Fixture st = Fixture.on(c)) {
+            run(st, held.make(), null);
+            run(st, held.land(), "SELECT * FROM (VALUES ('A', 1.0), ('B', 2.0), ('C', 3.0)) t(ID, QTY)");
+            assertEquals(List.of(List.of("B", 2.0), List.of("C", 3.0)), com.legend.testing.Lean.run(model,
+                    "|#P{t::Book.above(1.5)}#->sort(~ID->ascending())", "t::Morning", c).rows());
+            assertEquals(List.of(List.of(3L)), com.legend.testing.Lean.run(model, "|#I{t::StartOfDay.HELD}#->size()",
+                    "t::Morning", c).rows());
+        }
+    }
+
     @Test
     void whatAHostTableCannotLandIsRefusedByName() {
         var time = assertThrows(IllegalArgumentException.class, () -> plans(

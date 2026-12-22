@@ -71,8 +71,12 @@ part in steps 1, 3 and 4; it keeps current rows only, as ruled in November.
 - **The qualifiers** are read and written back. Each is refused by name when it is compiled, until its step: `|metadata`
   in step 2, `|incoming` and `|incomingMilestoned` in step 4, `|milestoned` once its meaning is known.
 - **Partitions are refused by name** where a deployment would land them, until step 2. The model still compiles.
-- **Query, DataCube and saved queries** list and open a project's datasets and access points, on the runtimes that hold
-  them. A read is an ordinary query, so it needs nothing new from any database.
+- **Query, DataCube and saved queries** open models through a data space, whose execution context says where to run, and
+  tables (a project's datasets and access points; DataCube only) on a deployment, which says where the rows are. A table
+  no deployment loads is listed with why, and does not open. A read is an ordinary query, so it needs nothing new from
+  any database. (Amended 2026-12-22; this said "on the runtimes that hold them". The user: "Yes, data space for models
+  and deployment for tables", what was put and its downsides being answer 2 of
+  `docs/designs/2026-12-18-querying-data-products.md`.)
 
 ## Step 2: history on DuckDB and Postgres
 
