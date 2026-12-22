@@ -396,6 +396,9 @@ class PlanTypesAreDataTest {
                     "SqlSource$Pivot$Using.alias", "SqlSource$Pivot.alias", "SqlSource$RawSql.alias",
                     "SqlSource$SourceUrl.alias", "SqlSource$SourceUrl.url", "SqlSource$Subselect.alias",
                     "SqlSource$Subselect.frameName", "SqlSource$Table.alias", "SqlSource$Table.name",
+                    // (2026-12-22, Snowflake's levels computed once: a level with one column unpivoted, the labels of the
+                    // value and of the column's name, and its alias as every other source's)
+                    "SqlSource$Unpivot.alias", "SqlSource$Unpivot.name", "SqlSource$Unpivot.value",
                     "SqlSource$Values.alias", "SqlSource$Values.columns", "SqlType$Struct$Field.name",
                     "SqlWith$Cte.name", "TestPlan$Verdict.name")));
 

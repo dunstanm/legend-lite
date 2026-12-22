@@ -397,6 +397,7 @@ final class OncePerRow extends SqlRewriter {
             case SqlSource.GridReport g -> false;
             case SqlSource.Catalog c -> false;
             case SqlSource.Pivot p -> false;
+            case SqlSource.Unpivot u -> false;   // a dialect's, written after this
         };
     }
 

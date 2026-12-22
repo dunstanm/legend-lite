@@ -94,6 +94,11 @@ final class ExplosionMarkers {
                 && s.orderBy().isEmpty() && s.limit() == null && s.offset() == null && !s.distinct();
     }
 
+    /** The marker {@code s} is, or null. */
+    static @com.legend.base.Nullable SqlSelect marker(SqlSource s) {
+        return s instanceof SqlSource.Subselect sub && sub.inner() instanceof SqlSelect m && isMarker(m) ? m : null;
+    }
+
     static boolean isUnnest(SqlExpr e) {
         return e instanceof SqlExpr.Call c && c.fn() == SqlFn.UNNEST && c.args().size() == 1;
     }

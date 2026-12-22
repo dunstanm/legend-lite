@@ -1572,6 +1572,7 @@ public final class PlanMaker {
                     case SqlSource.GridReport g -> other[0] = true;
                     case SqlSource.Held h -> other[0] = true;   // a table its session holds, made by a step
                     case SqlSource.Pivot p -> { }
+                    case SqlSource.Unpivot up -> { }
                     case SqlSource.Cte c -> { }
                     case SqlSource.Dual d -> { }
                     case SqlSource.Subselect sub -> { }

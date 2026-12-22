@@ -811,6 +811,7 @@ final class Fold {
             case SqlSource.Subselect sub -> sub.alias().equals(c.table());
             case SqlSource.SourceUrl u -> u.alias().equals(c.table());
             case SqlSource.Pivot p -> p.alias().equals(c.table());
+            case SqlSource.Unpivot up -> up.alias().equals(c.table());
         };
     }
 
@@ -1158,6 +1159,7 @@ final class Fold {
             case SqlSource.Subselect sub -> lateBoundGrid(sub)
                     ? SqlExpr.Column.derived(sub.alias(), column)
                     : stamped(sub.alias(), sub.outputs(), column);
+            case SqlSource.Unpivot up -> stamped(up.alias(), up.outputs(), column);
             case SqlSource.Values v -> stamped(v.alias(), v.outputs(), column);
             case SqlSource.ListElements le -> stamped(le.alias(), le.outputs(), column);
             case SqlSource.SourceUrl u ->
