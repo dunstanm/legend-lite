@@ -20,7 +20,7 @@ import java.util.Map;
  *  estimator written in numpy. Reports only. */
 class PricingSpikeMcTest {
 
-    private static final String MODEL = """
+    static final String MODEL = """
             ###Relational
             Database e::DB
             (
