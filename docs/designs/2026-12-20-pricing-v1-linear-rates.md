@@ -15,6 +15,10 @@ and which found places where a formula here was not exact. Swaps from their own 
 cashflows. Signed off by the user, 2026-12-22: "Yes sign off with swaps first and ask Dunstan", to "Do you sign
 off #442 with swaps priced first, and shall I post its five questions to dunstanm there?"
 
+**Amended 2026-12-22** with what building the first part showed: H2 cannot run the library ("Where it runs"), a
+valuation whose market is not on file is `MISSING_MARKET`, and `MISSING_VERSION` says what #446 built. Waiting for the
+user's word.
+
 This page is version 1 of pricing in lite, and phase 1 of the architecture page,
 `2026-12-21-pricing-and-risk-architecture.md`. It was first written on 2026-12-20 and revised on 2026-12-21 to fit that
 page. The work starts with the architecture page's spikes. dunstanm's review continues alongside them, and can still
@@ -250,8 +254,9 @@ Nothing is stored. No existing table can hold a trade's value by model and scena
 
 ### Refusals
 
-#108's refusals stay: `MISSING_SCENARIO`, `MISSING_CURVE_KNOTS`, `CURVE_KNOT_INVALID`, `MISSING_DISCOUNT_BINDING`,
-`MISSING_INDEX_BINDING`, `MISSING_FIXING`, `INVALID_CASHFLOW` and `DUPLICATE_KEY`.
+#108's refusals stay: `MISSING_CURVE_KNOTS`, `CURVE_KNOT_INVALID`, `MISSING_DISCOUNT_BINDING`,
+`MISSING_INDEX_BINDING`, `MISSING_FIXING`, `INVALID_CASHFLOW` and `DUPLICATE_KEY`. Its `MISSING_SCENARIO` is
+`MISSING_MARKET`, a valuation whose market is not on file, since a valuation is no longer a scenario.
 
 Six are added, and each names the row that asked:
 - **`INVALID_PAYOUT`:** a payout whose terms are missing or held twice; that leaves out a convention or names one not on
@@ -264,9 +269,9 @@ Six are added, and each names the row that asked:
   on a pillar already moved.
 
 The data-model page adds five, and `DUPLICATE_KEY` covers two rows in force at once:
-- **`MISSING_VERSION`:** a trade in `TC_TRADE`, done by the market's day and captured by the valuation's time, with no
-  version at all; one whose rows recorded by then have all been closed; or one whose rows on record leave the day out,
-  although they start before it.
+- **`MISSING_VERSION`:** a trade in `TC_TRADE` with no version in force that should have one. Its rows on record by then
+  were all closed, or leave the day out. Or it was done by the market's day and captured by the valuation's time, and it
+  has no row on record, or its first days are missing.
 - **`MISSING_TERMS`:** a contract with no terms in force, or with more or fewer rows than its terms count.
 - **`MISSING_PAYMENT`:** a trade with more or fewer payments than its version counts, or with a price and no payment.
 - **`UNPRICED_TERMS`:** a contract with a term version 1 does not price, whether flagged or on a list.
@@ -318,8 +323,10 @@ The data-model page adds five, and `DUPLICATE_KEY` covers two rows in force at o
   - a coupon paid on or before the valuation date is excluded.
 - **Each refusal** has a case of its own.
 - **Where it runs:**
-  - on every PR, on the integration test's databases: DuckDB, H2 and SQLite, as #108's;
-  - Postgres, in its own lane;
+  - on every PR: the whole book on DuckDB, and on Postgres in its own lane; and two small swaps on SQLite, which copies a
+    shared step into each of its readers;
+  - not on H2. A schedule is a range flattened for each leg, which H2 cannot do. Nor can it keep a shared step's rows: with
+    a join in the range's place, one small swap took half a minute and 470 MB there. The trades' history runs on it;
   - Snowflake, once by `run-cloud` before the last PR lands.
 
   Speed is measured on DuckDB first.
