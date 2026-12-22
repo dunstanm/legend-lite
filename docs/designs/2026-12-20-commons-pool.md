@@ -215,8 +215,12 @@ Fixing these one at a time means owning a pool implementation. The contributor p
     | each borrower closes its share, each one claimed | 19,224 to 23,452 (58,156 to 69,881) | 1.3 to 1.5 ms | 7 ms |
     | one borrower closes at a time, no more than the count was over (taken) | 39,134 to 43,173 (47,623 to 53,593) | 1.3 to 1.4 µs | 160 to 200 ms |
 
-    The last row's worst borrow is the machine's: in the same runs, the uncapped control's and 32 keys' (never over
-    the most) were 3 to 330 ms.
+    Rerun on a quiet machine (2026-12-22, load 4 to 10), the taken row: 27,062 to 43,158 requests a second against
+    52,881 to 66,608 uncapped (46 to 65%), the borrow 1.3 to 1.4 µs at the median and 14 to 21 µs at the 99th
+    percentile, but 15 to 39 ms at the 99.9th and 165 to 218 ms at worst, where uncapped it was 2 to 11 ms. So the cap
+    still adds a tail where more databases are in use than the most. Thirty-two keys on the same 64 threads, never
+    over the most but two threads to a key, reach 45 ms at the 99.9th percentile and 140 to 158 ms at worst: the tail
+    is likely threads parking and waking while they wait, which the cap's closing adds, but this is not shown.
   - Not the library's `maxTotal`, which stays -1: with a bound, its `create()` runs `clearOldest()`, which closes
     15% + 1 of all idle things, even for a borrower waiting on a busy key; with every thing lent, it refuses the
     borrower as busy, where the keeper never refused for the count.
@@ -345,7 +349,8 @@ database, connections), never by who is asking, so it is no flag by the ruling's
 ## Evidence (the spike, 2026-12-20)
 
 - **Contention** (2026-12-21, a benchmark in the session's scratch, never committed; macOS, 16 cores, JDK 25, other
-  builds holding the load at 7 to 14, no-op things, a sleep for a query; each run 3 s after 1.5 s of warm-up):
+  builds holding the load at 7 to 14, no-op things, a sleep for a query; each run 3 s after 1.5 s of warm-up; rerun
+  2026-12-22 on a quiet machine, load 4 to 10, with the same findings but where noted):
   - At a rate near legend-engine's (100k requests a minute): 8 requests on a database's 8 connections, 5 ms queries
     (1,288 a second): a borrow 2 µs at the median, 40 µs at the 99th percentile (the library alone: 1 and 28 µs).
     256 requests over 64 databases, 100 ms queries (2,445 a second): 1.3 µs at the median; the tail, up to 90 ms, is
@@ -353,7 +358,10 @@ database, connections), never by who is asking, so it is no flag by the ruling's
   - At saturation, the library's fair lock on each key's idle deque (`fairness` true) is the cost: 256 threads over
     64 keys, 1 ms holds, no key short of places, made 58,453 borrows a second (the library alone, fair, 58,926) at a
     median of 2.8 ms; unfair, 203,938, the ceiling of 256 threads with no pool. With no hold, one key: 35,000 to
-    80,000 a second fair, 0.7 to 1.6 million unfair. Fairness keeps the tail when a key is oversubscribed: 32 requests
+    80,000 a second fair, 0.7 to 1.6 million unfair (quiet: 36,000 to 87,000 fair, 1.3 to 2 million unfair). The
+    saturated 64-key case has two states: on the quiet machine one run made 96,762 a second at a median of 0.8 µs,
+    the next 58,489 at 2.7 ms, the library alone, fair, the same (60,913 at 2.6 ms): a convoy on the fair lock forms
+    or does not. Fairness keeps the tail when a key is oversubscribed: 32 requests
     on 8 connections, 5 ms queries, waited 18.7 ms at the median and 38 ms at the 99th percentile fair; unfair, under
     a microsecond at the median, but 349 ms at the 99th percentile and 1.1 s at worst. It stays on.
   - What `ConnectionPool` adds to the library: about 1 µs at the median, 12 µs at the 99th percentile.
