@@ -1435,10 +1435,11 @@ Mapping stress::DenseMapping
          bidSize: BID_SIZE,
          closePrice: CLOSE_PRICE,
          highPrice: HIGH_PRICE,
-         isDelayed: IS_DELAYED
+         instrumentId: INSTRUMENT_ID
       ),
       scope([store::DB])
       (
+         isDelayed: MARKET_QUOTE.IS_DELAYED,
          last: MARKET_QUOTE.LAST,
          lowPrice: MARKET_QUOTE.LOW_PRICE,
          mid: MARKET_QUOTE.MID,

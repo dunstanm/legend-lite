@@ -10,7 +10,8 @@ import com.legend.compiler.spec.typed.TypedSpec;
  * {@code TypedUserCall} survives store resolution — a RESOLVER-phase
  * gap named as such, with its ancestry path — and no
  * {@code TypedRefusal}: a mapping's refused property a query reads is
- * refused here, at use. */
+ * refused here, at use, and so is a call to a store view lite could not
+ * lift yet. */
 final class StoreEscapees {
 
     private StoreEscapees() {
@@ -25,6 +26,10 @@ final class StoreEscapees {
             // a relational set's property the typer refused, which this query reads: its refusal, at use (the
             // normalizer on demand; a query that does not read it answers)
             throw refused.atUse();
+        }
+        if (n instanceof com.legend.compiler.spec.typed.TypedGraphTreeValue tree) {
+            // a graph-fetch tree written as a value, which this query needs: a gap of lite's, at use
+            throw tree.gap();
         }
         if (n instanceof com.legend.compiler.spec.typed.TypedNativeCall nc
                 && (com.legend.compiler.element.type.PlatformTypes
@@ -44,6 +49,11 @@ final class StoreEscapees {
                     + "' unmaterialized — a slot outside a class pipeline or a"
                     + " view body is a resolver gap [at " + path + "]");
         }
+        if (n instanceof com.legend.compiler.spec.typed.TypedAccessPointRead read) {
+            throw new com.legend.error.NotImplementedException("store resolution left the read of the access point "
+                    + read.product() + "." + read.accessPoint() + " uninlined — an access point read here, in the"
+                    + " code of a mapping or a class, is not supported by the resolver yet [at " + path + "]");
+        }
         if (n instanceof TypedGetAll ga) {
             throw new com.legend.error.NotImplementedException(
                     "store resolution left getAll(" + ga.classFqn()
@@ -61,6 +71,13 @@ final class StoreEscapees {
             // a SUBSUMED engine program (Subsumed.java): a typed opaque value
             // by decision, never an unresolved call
             return;
+        }
+        if (n instanceof com.legend.compiler.spec.typed.TypedUserCall uc
+                && com.legend.compiler.spec.typed.TypedViewRelation.wallOf(uc.callee())
+                        instanceof RuntimeException wall) {
+            // a store view lite did not lift, which this query reads by name: its call stood (the inliner had no body
+            // to put in its place), and the view's wall (a gap, or the model's error raised at run) is met here, at use
+            throw wall;
         }
         if (n instanceof com.legend.compiler.spec.typed.TypedUserCall uc) {
             throw new com.legend.error.NotImplementedException(

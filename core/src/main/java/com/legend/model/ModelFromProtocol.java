@@ -219,9 +219,22 @@ public final class ModelFromProtocol {
             case Protocol.PDataQualityRelationComparison v ->
                     carried("DataQualityValidation", "DataQualityRelationComparison", v.qualifiedName());
             case Protocol.PSchemaSet s -> carried("ExternalFormat", "SchemaSet", s.qualifiedName());
-            case Protocol.PBinding b -> carried("ExternalFormat", "Binding", b.qualifiedName());
+            // a Binding's model unit, the classes a binding transformer may read (legend-engine's ModelUnit): its
+            // includes and excludes, each a path joined by ","
+            case Protocol.PBinding b -> new GenericSectionElementDefinition("ExternalFormat", "Binding",
+                    b.qualifiedName(), Map.of(BINDING_INCLUDES, String.join(",", b.modelIncludes()),
+                            BINDING_EXCLUDES, String.join(",", b.modelExcludes())), null);
             case Protocol.PServiceStoreDefinition s -> carried("ServiceStore", "ServiceStore", s.qualifiedName());
-            case Protocol.PRelationalMapper m -> carried("QueryPostProcessor", "RelationalMapper", m.qualifiedName());
+            // the schemas and tables a relational mapper renames, by pointer (checked only: lite renames nothing yet)
+            case Protocol.PRelationalMapper m -> new RelationalMapperDefinition(m.qualifiedName(),
+                    m.databaseMappers().stream().map(d -> d.schemas().stream().map(p ->
+                            new RelationalMapperDefinition.SchemaPointer(p.database(), p.database(), p.schema()))
+                            .toList()).toList(),
+                    m.schemaMappers().stream().map(sm -> new RelationalMapperDefinition.SchemaPointer(
+                            sm.from().database(), sm.from().database(), sm.from().schema())).toList(),
+                    m.tableMappers().stream().map(tm -> new RelationalMapperDefinition.TablePointer(
+                            tm.from().database(), tm.from().database(), tm.from().schema(), tm.from().table()))
+                            .toList());
             // legend-lite's own records (no wire carries them; only its parser makes them)
             case Protocol.PNativeFunction n -> new NativeFunctionDefinition(n.qualifiedName(), n.typeParams(),
                     n.multParams(), FromProtocol.toFunctionParams(n.parameters()), n.returnType(), n.returnMultiplicity(),
@@ -253,6 +266,10 @@ public final class ModelFromProtocol {
         }
         return new FunctionActivatorDefinition(a.qualifiedName(), a.kind(), fields);
     }
+
+    /** The field of a carried Binding that lists its model unit's includes, and its excludes (paths joined by ","). */
+    public static final String BINDING_INCLUDES = "modelIncludes";
+    public static final String BINDING_EXCLUDES = "modelExcludes";
 
     private static PackageableElement carried(String section, String kind, String qualifiedName) {
         return new GenericSectionElementDefinition(section, kind, qualifiedName, Map.of(), null);

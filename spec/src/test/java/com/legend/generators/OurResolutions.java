@@ -49,6 +49,25 @@ final class OurResolutions {
     private OurResolutions() {
     }
 
+    /** The ids the prelude declares as natives: its respelled natives (upstream's own native declarations, which drop
+     *  below) and the functions it carries with their bodies withheld (PreludeGenerator's ENGINE_DECLARED_FUNCTIONS). */
+    private static final java.util.Set<com.legend.model.FunctionId> PRELUDE_NATIVES =
+            com.legend.builtin.Prelude.elements().stream()
+                    .filter(e -> e instanceof com.legend.model.NativeFunctionDefinition)
+                    .map(e -> com.legend.model.FunctionId.of((com.legend.model.NativeFunctionDefinition) e))
+                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
+
+    /** Whether a loader of upstream's code over lite's platform keeps {@code e}: never upstream's native declaration
+     *  (the registry is the definition), nor upstream's body of a function the prelude declares as a native (the
+     *  platform's declaration is the definition there too, a boot element a second body of the id cannot sit beside:
+     *  that one element drops, never its whole file -- 2026-12-20, the functions declared with their bodies withheld,
+     *  whose files the loaders had dropped whole). This loader's and the spec body census's. */
+    static boolean keptOverThePlatform(PackageableElement e) {
+        return !(e instanceof com.legend.model.NativeFunctionDefinition)
+                && !(e instanceof com.legend.model.FunctionDefinition fd
+                        && PRELUDE_NATIVES.contains(com.legend.model.FunctionId.of(fd)));
+    }
+
     static Result dump(String target, PrintWriter w) throws IOException {
         Path engine = com.legend.testing.ProgramPaths.rootOf("legend.engine.root");
         Path pure = com.legend.testing.ProgramPaths.rootOf("legend.pure.root");
@@ -70,7 +89,7 @@ final class OurResolutions {
             Compiler.ParsedModule module = Compiler.parseSources(sources, (n, e) -> { },
                     com.legend.parser.GrammarLevel.LEGEND_PLATFORM);
             List<PackageableElement> kept = module.model().elements().stream()
-                    .filter(e -> !(e instanceof com.legend.model.NativeFunctionDefinition)).toList();
+                    .filter(OurResolutions::keptOverThePlatform).toList();
             ParsedModel pruned = new ParsedModel(kept, module.model().imports(), module.model().source(),
                     module.model().elementOffsets(), module.model().elementImports(),
                     module.model().elementSources(), module.model().unclaimedSections());

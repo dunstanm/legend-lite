@@ -12,6 +12,7 @@
 import '../../tools/browser/pinned-chromium.mjs';
 import { dirname } from 'node:path';
 import { chromium } from 'playwright';
+import { checkDeskSources } from './desk-sources.mjs';
 import { checkDeskTabs, shownTiles } from './desk-tabs.mjs';
 import { outPath, serve, siteRoot } from './harness.mjs';
 
@@ -90,6 +91,11 @@ try {
     ok(`Open…'s Examples: the desk in this tab first, then ${examples.slice(1).map((e) => e.id).join(', ')}`);
   } else fail(`Open…'s Examples are ${JSON.stringify(examples.map((e) => e.id))}: the desk in this tab first`);
   await page.keyboard.press('Escape');
+
+  // THE DESK'S MODELS AND TABLES, opened from the source picker on a page with nothing of the desk's
+  await page.goto(DESK.split('#')[0]);
+  await page.locator('.dc-row').first().waitFor({ timeout: 120_000 });
+  await checkDeskSources(page, { ok, fail, outputs, context: 'In this tab', deployment: 'market::DeskInTab' });
 } catch (e) {
   fail(String(e?.stack ?? e));
 } finally {

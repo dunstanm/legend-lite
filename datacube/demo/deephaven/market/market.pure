@@ -1,7 +1,8 @@
 // THE TRADING DESK'S OWN MODEL (docs/DEEPHAVEN_TRADER_DEMOS_2026_10_24.md, the trading desk): the second file of the desk's
 // project, after the one trading model (the stress corpus's classes, store and mappings, //scripts/corpus:trading_model).
-// What every screen of the desk shows is a function here, over the corpus's classes through stress::AllMapping: the
-// desk's saved queries name them (market/screens.ts), and DataCube adds a person's groups, filters and sorts after them.
+// What every screen of the desk shows is a function here, over the desk's classes as its data product publishes them
+// (desk::Desk, below: each area's data space and the world's status included, and the links the desk owns): the desk's
+// saved queries name them (market/screens.ts), and DataCube adds a person's groups, filters and sorts after them.
 // Each call is inlined where it is made, so a screen's plan is the plan its body would have written by hand. Where it
 // runs is the third file's (environments.pure, the data space's execution contexts: the tab's DuckDB, a Deephaven
 // server's joining it with phase 3). PROGRAMS, not the platform's: the database computes every value they define, live.
@@ -19,21 +20,361 @@ Ingest market::WorldStatus Delta<JSON>
 Database market::World
 (
   include Ingest market::WorldStatus
+  // each item's current state: its open version (the corpus's <Table>_Latest filters, 30-store.pure)
+  Filter World_Latest(world.LAKE_OUT_ID = 999999999)
+)
+
+###Pure
+// THE WORLD'S STATUS AS A CLASS, what its data product publishes (market::product::World, below): each part of the
+// market world (equities, crypto, the news, the filings), its state (simulated, live, connecting) and what it says
+Class market::WorldItem
+{
+  item: String[1];
+  state: String[1];
+  detail: String[1];
+}
+
+###Mapping
+// the world's status through its own mapping: each item's current state
+Mapping market::mapping::World
+(
+  market::WorldItem: Relational
+  {
+    ~filter [market::World] World_Latest
+    ~mainTable [market::World] world
+    item: [market::World] world.item,
+    state: [market::World] world.state,
+    detail: [market::World] world.detail
+  }
 )
 
 ###DataProduct
+// THE AREAS' PUBLISHED APIs: each area of the trading model publishes its desk classes, by its own mapping of them
+// (<area>::mapping::<Name>, in the trading model), as a data product -- what the area owns; a consumer never names
+// the mapping
+
+DataProduct products::product::Products
+{
+  title: 'Products'
+  description: 'The products area\'s desk classes'
+  accessPoints: [
+    model ('The products area\'s desk classes') Model { mapping: products::mapping::Products; } [
+    ]
+  ]
+}
+
+DataProduct refdata::product::RefData
+{
+  title: 'Refdata'
+  description: 'The refdata area\'s desk classes'
+  accessPoints: [
+    model ('The refdata area\'s desk classes') Model { mapping: refdata::mapping::RefData; } [
+    ]
+  ]
+}
+
+DataProduct counterparty::product::Counterparty
+{
+  title: 'Counterparty'
+  description: 'The counterparty area\'s desk classes'
+  accessPoints: [
+    model ('The counterparty area\'s desk classes') Model { mapping: counterparty::mapping::Counterparty; } [
+    ]
+  ]
+}
+
+DataProduct org::product::Org
+{
+  title: 'Org'
+  description: 'The org area\'s desk classes'
+  accessPoints: [
+    model ('The org area\'s desk classes') Model { mapping: org::mapping::Org; } [
+    ]
+  ]
+}
+
+DataProduct positions::product::Positions
+{
+  title: 'Positions'
+  description: 'The positions area\'s desk classes'
+  accessPoints: [
+    model ('The positions area\'s desk classes') Model { mapping: positions::mapping::Positions; } [
+    ]
+  ]
+}
+
+DataProduct trading::product::Trading
+{
+  title: 'Trading'
+  description: 'The trading area\'s desk classes'
+  accessPoints: [
+    model ('The trading area\'s desk classes') Model { mapping: trading::mapping::Trading; } [
+    ]
+  ]
+}
+
+DataProduct risk::product::Risk
+{
+  title: 'Risk'
+  description: 'The risk area\'s desk classes'
+  accessPoints: [
+    model ('The risk area\'s desk classes') Model { mapping: risk::mapping::Risk; } [
+    ]
+  ]
+}
+
+DataProduct marketdata::product::MarketData
+{
+  title: 'Marketdata'
+  description: 'The marketdata area\'s desk classes'
+  accessPoints: [
+    model ('The marketdata area\'s desk classes') Model { mapping: marketdata::mapping::MarketData; } [
+    ]
+  ]
+}
+
+// the world's status, outside the corpus: what each part of the market world is, published as an area's classes are
+DataProduct market::product::World
+{
+  title: 'World status'
+  description: 'What each part of the market world is: simulated, live or connecting'
+  accessPoints: [
+    model ('The world\'s status') Model { mapping: market::mapping::World; } [
+    ]
+  ]
+}
+
+
+###DataSpace
+// what a consumer includes (`include dataspace <area>::space::<Name>`, the desk's mapping below): each area's
+// product's model, never its mapping
+
+DataSpace products::space::Products
+{
+  executionContexts:
+  [
+    {
+      name: 'model';
+      mappingProvider: products::product::Products.model;
+    }
+  ];
+  defaultExecutionContext: 'model';
+  title: 'Products';
+}
+
+DataSpace refdata::space::RefData
+{
+  executionContexts:
+  [
+    {
+      name: 'model';
+      mappingProvider: refdata::product::RefData.model;
+    }
+  ];
+  defaultExecutionContext: 'model';
+  title: 'Refdata';
+}
+
+DataSpace counterparty::space::Counterparty
+{
+  executionContexts:
+  [
+    {
+      name: 'model';
+      mappingProvider: counterparty::product::Counterparty.model;
+    }
+  ];
+  defaultExecutionContext: 'model';
+  title: 'Counterparty';
+}
+
+DataSpace org::space::Org
+{
+  executionContexts:
+  [
+    {
+      name: 'model';
+      mappingProvider: org::product::Org.model;
+    }
+  ];
+  defaultExecutionContext: 'model';
+  title: 'Org';
+}
+
+DataSpace positions::space::Positions
+{
+  executionContexts:
+  [
+    {
+      name: 'model';
+      mappingProvider: positions::product::Positions.model;
+    }
+  ];
+  defaultExecutionContext: 'model';
+  title: 'Positions';
+}
+
+DataSpace trading::space::Trading
+{
+  executionContexts:
+  [
+    {
+      name: 'model';
+      mappingProvider: trading::product::Trading.model;
+    }
+  ];
+  defaultExecutionContext: 'model';
+  title: 'Trading';
+}
+
+DataSpace risk::space::Risk
+{
+  executionContexts:
+  [
+    {
+      name: 'model';
+      mappingProvider: risk::product::Risk.model;
+    }
+  ];
+  defaultExecutionContext: 'model';
+  title: 'Risk';
+}
+
+DataSpace marketdata::space::MarketData
+{
+  executionContexts:
+  [
+    {
+      name: 'model';
+      mappingProvider: marketdata::product::MarketData.model;
+    }
+  ];
+  defaultExecutionContext: 'model';
+  title: 'Marketdata';
+}
+
+// the world's status, outside the corpus: its own product's model, included by the desk as an area's is
+DataSpace market::space::World
+{
+  executionContexts:
+  [
+    {
+      name: 'model';
+      mappingProvider: market::product::World.model;
+    }
+  ];
+  defaultExecutionContext: 'model';
+  title: 'World status';
+}
+
+
+###DataProduct
 // THE DESK'S PUBLISHED API (docs/DEPLOYMENT_DESIGN_2026_11_14.md §7, step 2: the small form): the desk's classes through
-// the one trading model's mapping -- what the data space's environments read (their mappingProvider) and what a
-// deployment of the product lands (the datasets the mapping reads)
+// the desk's mapping -- what the data space's environments read (their mappingProvider)
 DataProduct desk::Desk
 {
   title: 'Trading desk'
   description: 'The desk\'s classes, live: the market, the bank\'s books, its orders, options and FX'
   accessPoints: [
-    model ('The desk\'s classes') Model { mapping: stress::AllMapping; } [
+    model ('The desk\'s classes') Model { mapping: desk::mapping::Desk; } [
+    ],
+    tables ('The desk\'s tables, ready to read') [
+      quotes ('Each instrument\'s last quote, by its ticker'): LH(|
+        #I{marketdata::MarketDataFeed.MARKET_QUOTE}#->latest()
+          ->select(~[INSTRUMENT_ID, QUOTE_TIME, BID, ASK, LAST, VOLUME])
+          ->join(#I{products::SecurityMasterLoad.INSTRUMENT}#->latest()
+              ->select(~[INSTRUMENT_ID, TICKER, NAME])->rename(~INSTRUMENT_ID, ~ID),
+            JoinKind.INNER, {q, i|$q.INSTRUMENT_ID == $i.ID})
+          ->select(~[TICKER, NAME, BID, ASK, LAST, VOLUME, QUOTE_TIME])),
+      working_orders ('The bank\'s orders with quantity still to fill'): LH(|
+        #I{trading::OrderFlowFeed.TRADE_ORDER}#->latest()
+          ->filter(o|$o.REMAINING_QUANTITY > 0.0)
+          ->select(~[ORDER_ID, SIDE, QUANTITY, FILLED_QUANTITY, REMAINING_QUANTITY, LIMIT_PRICE, STATUS, TRADER_ID, BOOK_ID])),
+      trades_at ('The market\'s trades on one venue'): LH(venue: String[1]|
+        #I{marketdata::MarketDataFeed.MARKET_TRADE}#->filter(t|$t.VENUE == $venue))
     ]
   ]
 }
+
+###Mapping
+// THE DESK'S MAPPING: each area's desk classes, and the world's status, through their own data spaces -- each one's
+// published model, never its mapping -- and the links the desk owns over the areas' classes (between two areas, and one
+// within the products area that the area's own mapping does not hold: an option's own instrument, the corpus's
+// cross::Option_Instrument) as model joins over the classes' keys (no table named: each area's tables stay behind its
+// product).
+Mapping desk::mapping::Desk
+(
+  include dataspace products::space::Products
+  include dataspace refdata::space::RefData
+  include dataspace counterparty::space::Counterparty
+  include dataspace org::space::Org
+  include dataspace positions::space::Positions
+  include dataspace trading::space::Trading
+  include dataspace risk::space::Risk
+  include dataspace marketdata::space::MarketData
+  include dataspace market::space::World
+
+  cross::Instrument_Exchange: ModelJoin
+  {
+    {listedInstruments: products::Instrument[1], exchange: refdata::Exchange[1]|$listedInstruments.exchangeMic == $exchange.mic}
+  }
+  cross::Instrument_Sector: ModelJoin
+  {
+    {instruments: products::Instrument[1], sector: refdata::Sector[1]|$instruments.sectorId == $sector.sectorId}
+  }
+  cross::Book_Desk: ModelJoin
+  {
+    {books: positions::Book[1], desk: org::Desk[1]|$books.deskId == $desk.deskId}
+  }
+  cross::Position_Instrument: ModelJoin
+  {
+    {positions: positions::Position[1], instrument: products::Instrument[1]|$positions.instrumentId == $instrument.instrumentId}
+  }
+  cross::Order_Instrument: ModelJoin
+  {
+    {orders: trading::Order[1], instrument: products::Instrument[1]|$orders.instrumentId == $instrument.instrumentId}
+  }
+  cross::RiskLimit_Desk: ModelJoin
+  {
+    {riskLimits: risk::RiskLimit[1], desk: org::Desk[1]|$riskLimits.deskId == $desk.deskId}
+  }
+  cross::MarketQuote_Instrument: ModelJoin
+  {
+    {quotes: marketdata::MarketQuote[1], instrument: products::Instrument[1]|$quotes.instrumentId == $instrument.instrumentId}
+  }
+  cross::MarketTrade_Instrument: ModelJoin
+  {
+    {prints: marketdata::MarketTrade[1], instrument: products::Instrument[1]|$prints.instrumentId == $instrument.instrumentId}
+  }
+  cross::NewsStory_Instrument: ModelJoin
+  {
+    {news: marketdata::NewsStory[1], instrument: products::Instrument[1]|$news.instrumentId == $instrument.instrumentId}
+  }
+  cross::NewsStory_Sector: ModelJoin
+  {
+    {news: marketdata::NewsStory[1], sector: refdata::Sector[1]|$news.sectorId == $sector.sectorId}
+  }
+  cross::Order_Trader: ModelJoin
+  {
+    {orders: trading::Order[1], trader: org::Trader[1]|$orders.traderId == $trader.traderId}
+  }
+  cross::Order_Book: ModelJoin
+  {
+    {orders: trading::Order[1], book: positions::Book[1]|$orders.bookId == $book.bookId}
+  }
+  cross::Option_Instrument: ModelJoin
+  {
+    {listedOption: products::Option[1], instrument: products::Instrument[1]|$listedOption.instrumentId == $instrument.instrumentId}
+  }
+  cross::Rfq_Counterparty: ModelJoin
+  {
+    {rfqs: trading::Rfq[1], client: counterparty::Counterparty[1]|$rfqs.counterpartyId == $client.counterpartyId}
+  }
+  cross::Rfq_Trader: ModelJoin
+  {
+    {rfqs: trading::Rfq[1], dealer: org::Trader[1]|$rfqs.traderId == $dealer.traderId}
+  }
+)
 
 ###Pure
 // BLACK AND SCHOLES (K11), as a textbook writes it: a European option's price and its greeks from its underlying's

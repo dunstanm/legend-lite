@@ -79,7 +79,10 @@ public final class SpecCompiler {
 
     private SpecCompiler(ModelContext ctx, com.legend.compiler.spec.edition.Editions editions, CrossTypeRule crossTypes) {
         this.ctx = ctx;
-        this.typer = new Typer(ctx, new InferenceKernel(ctx), editions, java.util.Objects.requireNonNull(crossTypes));
+        // the edition's M2M rules, read where the compile check reads them, for the typer to check a handed-on value
+        this.typer = new Typer(ctx, new InferenceKernel(ctx), editions, java.util.Objects.requireNonNull(crossTypes),
+                () -> mappingChecks().upstreamRules()
+                        != com.legend.compiler.spec.edition.EditionRules.UpstreamRules.LEGEND_PURES);
     }
 
     // (unchecked(ModelContext), a compiler for a reading that is no compile check -- lite's functions with
@@ -153,7 +156,7 @@ public final class SpecCompiler {
                     && (written.synthesizedFrom().hat() == com.legend.model.SynthHat.CLASS
                             || written.synthesizedFrom().hat() == com.legend.model.SynthHat.ASSOC)) {
                 throw new com.legend.error.NotImplementedException("the " + written.synthesizedFrom().describe()
-                        + " is not supported: " + framed.getMessage());
+                        + " is not supported: " + framed.getMessage(), framed);
             }
             throw framed;
         }
@@ -281,6 +284,12 @@ public final class SpecCompiler {
     /** {@code refused}: a relational set's function's refusals, added as the typer writes each; null for any other
      *  function. */
     private CompiledFunction checkBody(TypedFunction fn, @com.legend.base.Nullable List<TypedRefusal> refused) {
+        // a store view lite did not lift has no body to type: what needs it meets the view's wall (a gap of lite's,
+        // or the model's error raised at run)
+        RuntimeException viewWall = com.legend.compiler.spec.typed.TypedViewRelation.wallOf(fn);
+        if (viewWall != null) {
+            throw viewWall;
+        }
         List<ValueSpecification> body = fn.body().orElseThrow(() -> new TypeInferenceException(
                 "cannot type-check '" + fn.qualifiedName() + "': it has no body (native or dependency)"));
         if (body.isEmpty()) {
@@ -448,6 +457,9 @@ public final class SpecCompiler {
      *   <li>lite's alone: every mapping expanded and every function typed, a relational set's among them, each
      *       property the typer refuses there reported ({@link TypedRefusal}); but the functions of a class mapping
      *       the structure rules refused, whose line the typer would refuse again in its own words.</li>
+     *   <li>lite's alone, too: a store view's lifted function (a view's columns are written in the relational
+     *       language, which neither upstream compiler types), and the function of a data product's access point
+     *       (neither upstream has a data product).</li>
      * </ul>
      * {@code bootIds}, {@code boot}: the boot layer's functions and names, typed once at boot and no part of a
      * model's check.
@@ -455,11 +467,9 @@ public final class SpecCompiler {
     public java.util.Map<String, RuntimeException> checkEveryBody(
             java.util.Set<com.legend.model.FunctionId> bootIds, com.legend.compiler.NameUniverse boot) {
         java.util.Map<String, RuntimeException> walls = new java.util.LinkedHashMap<>();
-        com.legend.compiler.spec.edition.EditionRules.MappingChecks mappings =
-                com.legend.compiler.spec.edition.EditionRules.mappingChecks(typer.edition());
+        com.legend.compiler.spec.edition.EditionRules.MappingChecks mappings = mappingChecks();
         boolean structure = mappings != com.legend.compiler.spec.edition.EditionRules.MappingChecks.NAMES;
-        boolean everyFunction =
-                mappings == com.legend.compiler.spec.edition.EditionRules.MappingChecks.STRUCTURE_AND_TYPES;
+        boolean everyFunction = everyFunction();
         java.util.Set<String> expanded = null;
         while (everyFunction && expanded == null) {
             try {
@@ -467,8 +477,10 @@ public final class SpecCompiler {
             } catch (com.legend.error.LegendCompileException expansion) {
                 // by its mapping, where the expansion placed it; one with none under a key of its own, so a second
                 // never replaces the first
-                walls.put(expansion.element() != null ? expansion.element()
-                        : "<a mapping's expansion " + (walls.size() + 1) + ">", expansion);
+                if (counts(expansion, true)) {
+                    walls.put(expansion.element() != null ? expansion.element()
+                            : "<a mapping's expansion " + (walls.size() + 1) + ">", expansion);
+                }
             }
         }
         java.util.Set<String> fqns = expanded != null ? expanded : ctx.declaredFunctionFqns();
@@ -483,7 +495,7 @@ public final class SpecCompiler {
                     continue;
                 }
                 com.legend.model.MappingExpansion.Refusal refusal = structure ? record.structure() : null;
-                if (refusal != null) {
+                if (refusal != null && counts(refusal.failure(), everyFunction)) {
                     // refused once, at its name: no function of the user's Pure is typed besides
                     mappingFailures.put(record.mappingFqn(), refusal.failure());
                     refusedClass.put(record.mappingFqn(), refusal.mappedClass());
@@ -491,12 +503,76 @@ public final class SpecCompiler {
                     // where every mapping is expanded its functions are the index's, typed as the model's
                     com.legend.model.MappingExpansion.Checked checked = record.check();
                     checked.functions().forEach(f -> written.putIfAbsent(f.qualifiedName(), f));
-                    if (checked.failure() != null) {
+                    if (checked.failure() != null && counts(checked.failure(), false)) {
                         mappingFailures.put(record.mappingFqn(), checked.failure());
                     }
                 }
             }
         });
+        // the rules only one upstream compiler holds, where this edition holds them (MappingChecks.upstreamRules, the
+        // same answer as the mapping checks'): legend-engine's own on its edition and lite's
+        boolean engineOnlyToo = mappings.upstreamRules()
+                != com.legend.compiler.spec.edition.EditionRules.UpstreamRules.LEGEND_PURES;
+        // and legend-pure's own on its edition and lite's
+        boolean pureOnlyToo = mappings.upstreamRules()
+                != com.legend.compiler.spec.edition.EditionRules.UpstreamRules.LEGEND_ENGINES;
+        if (engineOnlyToo) {
+            ctx.index().ifPresent(index -> com.legend.compiler.element.EngineRules.check(index, boot)
+                    .forEach((element, e) -> {
+                        if (counts(e, everyFunction)) {
+                            mappingFailures.putIfAbsent(element, e);
+                        }
+                    }));
+        }
+        // a mapping's ModelJoins as legend-engine compiles them (legend-pure has no ModelJoin: every edition)
+        java.util.Map<String, com.legend.model.MappingExpansion> recordsByMapping = new java.util.HashMap<>();
+        ctx.index().ifPresent(index -> {
+            for (com.legend.model.MappingExpansion record : index.records()) {
+                recordsByMapping.put(record.mappingFqn(), record);
+                if (!boot.contains(record.mappingFqn())) {
+                    refusalOf(record.mappingFqn(), mappingFailures, everyFunction, () -> ModelJoinChecks.check(record, this));
+                }
+            }
+        });
+        // a mapping's relation-function sets (both upstreams'), its AggregationAware views' specifications (both
+        // upstreams'), its tests' queries (legend-engine's; legend-pure has none, so every edition holds them)
+        ctx.index().ifPresent(index -> index.legacyMappings().forEach(md -> {
+            if (!boot.contains(md.qualifiedName())) {
+                com.legend.model.MappingExpansion record = recordsByMapping.get(md.qualifiedName());
+                // each rule on its own: a refusal of one is never the others' (PR #407's fifth audit, M1)
+                refusalOf(md.qualifiedName(), mappingFailures, everyFunction,
+                        () -> RelationFunctionChecks.check(md, record, index, this));
+                if (record != null) {
+                    refusalOf(md.qualifiedName(), mappingFailures, everyFunction,
+                            () -> AggregateViewChecks.check(record, this));
+                }
+                refusalOf(md.qualifiedName(), mappingFailures, everyFunction, () -> MappingTestChecks.check(md, this));
+            }
+        }));
+        // a function's tests' parameter values (legend-engine's; legend-pure has no function test, so every edition):
+        // a written function's, never a mapping's (whose expansion this listing leaves waiting)
+        ctx.index().ifPresent(index -> index.functionsSoFar().forEach(f -> {
+            if (f instanceof com.legend.model.FunctionDefinition fd && !fd.testSuites().isEmpty()
+                    && !bootIds.contains(com.legend.model.FunctionId.of(fd))) {
+                refusalOf(com.legend.model.FunctionId.of(fd).qualified(), mappingFailures, everyFunction,
+                        () -> FunctionTestChecks.check(fd, this));
+            }
+        }));
+        // a service's rules that type a value (legend-engine's; legend-pure has no service, so every edition holds
+        // them): its tests' parameter values, its legacy test's assertions, its post validations (ServiceChecks)
+        ctx.index().ifPresent(index -> index.services().forEach(sv -> {
+            if (!boot.contains(sv.qualifiedName())) {
+                refusalOf(sv.qualifiedName(), mappingFailures, everyFunction, () -> ServiceChecks.check(sv, this));
+            }
+        }));
+        // a data element's model store instances, typed and of the class written for them (legend-engine's; legend-pure
+        // has no data element, so every edition holds the rule)
+        ctx.index().ifPresent(index -> index.dataElements().forEach(dd -> {
+            if (!boot.contains(dd.qualifiedName())) {
+                refusalOf(dd.qualifiedName(), mappingFailures, everyFunction,
+                        () -> DataChecks.check(dd, index, this));
+            }
+        }));
         // the functions of the class mapping a structure refusal is of are not typed besides (the same line would
         // be refused again, in the typer's words); the mapping's other class mappings are
         java.util.Set<String> ofRefusedClasses = new java.util.HashSet<>();
@@ -509,7 +585,26 @@ public final class SpecCompiler {
                 }
             }));
         }
+        // a data product's access points, each a function of its own: lite's edition alone, neither upstream has one
+        if (everyFunction) {
+            ctx.index().ifPresent(index -> index.dataProducts().forEach(product ->
+                    product.dataProduct().accessPointGroups().stream().flatMap(g -> g.accessPoints().stream())
+                            .forEach(point -> refusalOf(product.qualifiedName() + "." + point.id(), mappingFailures,
+                                    everyFunction, () -> typeBody(
+                                            com.legend.protocol.spec.DataProductAccessor.withItsOwnParameters(
+                                                    product.qualifiedName(), point.id(), point.func().parameters()),
+                                            Env.empty(), Expected.infer())))));
+        }
+        // the mappings a function of whose the typer refused
+        java.util.Set<String> refusedMappings = new java.util.HashSet<>();
+        // the functions typed here with nothing refused in them: an M2M set's checked each value where it was typed
+        // (each handed-on value at its cast: the one pass), so legend-engine's per-property rule is not typed again
+        // for those (MappingExpansion.propertyTypings)
+        java.util.Set<String> typedWithoutRefusal = new java.util.HashSet<>();
+        // legend-engine's rule of a milestoned association end read with no date, over this check's bodies
+        MilestonedEndChecks ends = new MilestonedEndChecks(this);
         java.util.TreeSet<String> ordered = new java.util.TreeSet<>(fqns);
+        ordered.removeAll(checkViews(boot, pureOnlyToo, everyFunction, mappingFailures));
         ordered.addAll(written.keySet());
         ordered.addAll(mappingFailures.keySet());
         for (String fqn : ordered) {
@@ -529,9 +624,13 @@ public final class SpecCompiler {
             try {
                 overloads = mappingFunction != null ? List.of(ctx.signatureOf(mappingFunction)) : ctx.findFunction(fqn);
             } catch (RuntimeException e) {
-                walls.put(fqn, e);
+                if (counts(e, everyFunction)) {
+                    walls.put(fqn, e);
+                }
                 continue;
             }
+            boolean typedAny = false;
+            boolean refusedAny = false;
             for (TypedFunction tf : overloads) {
                 // a function generic over relations is typed at each call, over that call's tables
                 // (RelationGenerics, docs/SEMANTICS_REGISTER.md S112): its body has no check of its own
@@ -542,16 +641,197 @@ public final class SpecCompiler {
                 try {
                     // a relational set's function holds what the typer refuses of a property where a query would
                     // read it (TypedRefusal): the check that types the set reports the first, as the typer raised it
-                    List<TypedRefusal> refused = refusals(compile(tf));
-                    if (!refused.isEmpty()) {
-                        walls.put(tf.id().qualified(), refused.get(0).error());
+                    CompiledFunction compiled = compile(tf);
+                    TypedRefusal refused = refusals(compiled).stream()
+                            .filter(r -> counts(r.error(), everyFunction)).findFirst().orElse(null);
+                    if (refused != null) {
+                        walls.put(tf.id().qualified(), refused.error());
+                        typerRefused(tf, refusedMappings);
+                        refusedAny = true;
+                    } else {
+                        typedAny = true;
+                        if (engineOnlyToo) {
+                            // legend-engine's rule of in() and the quantified comparisons over a relation, and of a
+                            // milestoned association end read with no date
+                            refusalOf(tf.id().qualified(), walls, everyFunction, () -> {
+                                RelationQuantifierChecks.check(compiled.body(), this);
+                                ends.check(compiled.body());
+                            });
+                        }
                     }
                 } catch (RuntimeException e) {
+                    refusedAny = true;
+                    if (!counts(e, everyFunction)) {
+                        // a gap of lite's, or an error this edition's upstream raises only when the expression runs:
+                        // no compile error (counts); the first query that reaches it is refused
+                        continue;
+                    }
+                    if (!pureOnlyToo && constraintMessage(tf)) {
+                        // a constraint's message that does not compile: legend-pure's rule alone. legend-engine
+                        // compiles the model with a warning and keeps no message for the constraint
+                        // (HelperModelBuilder.processConstraints); the first query that evaluates the constraint is
+                        // refused, the message's error its refusal (register constraint-message-by-edition)
+                        continue;
+                    }
                     walls.put(tf.id().qualified(), e);
+                    typerRefused(tf, refusedMappings);
                 }
             }
+            if (typedAny && !refusedAny) {
+                typedWithoutRefusal.add(fqn);
+            }
         }
+        // an M2M mapping's property mappings as legend-engine's third pass checks them, where the typer did not refuse
+        // the mapping's functions already (in its own words, once): every edition, but the cases legend-pure compiles
+        // (an enumeration mapping's source values, a union's members) where it does not hold them
+        ctx.index().ifPresent(index -> {
+            for (com.legend.model.MappingExpansion record : index.records()) {
+                if (!boot.contains(record.mappingFqn()) && !walls.containsKey(record.mappingFqn())
+                        && !refusedMappings.contains(record.mappingFqn())) {
+                    refusalOf(record.mappingFqn(), walls, everyFunction, () -> M2mChecks.check(record, this,
+                            engineOnlyToo, ends, typedWithoutRefusal::contains));
+                }
+            }
+        });
         return walls;
+    }
+
+    /** Whether {@code tf} is the message function of a class's or a function's constraint ({@code ~message}). */
+    private static boolean constraintMessage(TypedFunction tf) {
+        return tf.definition() instanceof com.legend.model.FunctionDefinition fd && fd.synthesizedFrom() != null
+                && fd.synthesizedFrom().hat() == com.legend.model.SynthHat.CONSTRAINT_MSG;
+    }
+
+    /** Whether this compiler's edition types every body in full (lite's): its compile check expands every mapping and
+     *  types every function, and counts a kind upstream raises when the expression runs ({@link #counts}). */
+    private boolean everyFunction() {
+        return mappingChecks() == com.legend.compiler.spec.edition.EditionRules.MappingChecks.STRUCTURE_AND_TYPES;
+    }
+
+    /** The edition's mapping checks, of its rules: this compiler's one read of them. */
+    private com.legend.compiler.spec.edition.EditionRules.MappingChecks mappingChecks() {
+        return com.legend.compiler.spec.edition.EditionRules.mappingChecks(typer.edition());
+    }
+
+    /**
+     * ONE PROGRAM OF A RULE OF THE COMPILE CHECK, JUDGED ALONE: {@code check} types one of the programs a rule holds (a
+     * property's expression, a test's query or parameter value, a post validation's parameter, a data element's
+     * instances, a specification, a join's condition) and holds the rule over it. A refusal that is a compile error in
+     * this edition ({@link #counts}) is thrown, the element's failure; one that is not (lite's gap; a kind legend-engine
+     * raises when the expression runs, where the edition leaves it to the query) is set aside: the program's other
+     * checks wait for the first query that reaches it, and the rule goes on to its next program. Every rule types its
+     * programs through this, as the check types each function body on its own. Until 2026-12-21 a rule typed its
+     * programs in one loop, and the first refusal the check set aside ended the whole element's check: an M2M
+     * mapping's property that called a function lite does not carry hid the next property's type error, on every
+     * edition (PR #407's fifth audit, its must-fix M1).
+     */
+    void program(Runnable check) {
+        try {
+            check.run();
+        } catch (com.legend.error.LegendCompileException | com.legend.error.NotImplementedException e) {
+            if (counts(e, everyFunction())) {
+                throw e;
+            }
+        }
+    }
+
+    /** The store views' part of {@link #checkEveryBody}: what the edition refuses of a view, kept in {@code failures}
+     *  under the view's database, legend-pure's rules first. The answer: the views' lifted functions the check does not
+     *  type. */
+    private java.util.Set<String> checkViews(com.legend.compiler.NameUniverse boot, boolean pureOnlyToo,
+            boolean everyFunction, java.util.Map<String, RuntimeException> failures) {
+        java.util.Set<String> untyped = new java.util.HashSet<>();
+        if (pureOnlyToo) {
+            // a column name mapped once, and every table a column names the view's database's or an included one's
+            ctx.index().ifPresent(index -> index.databases().forEach(db -> {
+                if (boot.contains(db.qualifiedName())) {
+                    return;
+                }
+                for (com.legend.compiler.ModelBuilder.IndexedView view : index.viewsOf(db.qualifiedName())) {
+                    com.legend.error.ModelException refusal = !view.definition().repeated().isEmpty()
+                            ? new com.legend.error.ModelException(
+                                    com.legend.error.LegendCompileException.Phase.MODEL,
+                                    com.legend.error.CompileKind.VIEW_COLUMN_REPEATED,
+                                    List.of(view.definition().repeated().get(0).name(), view.definition().name()),
+                                    db.qualifiedName())
+                            : com.legend.compiler.element.ViewRecord.tableOfAnotherDatabase(
+                                    index, db.qualifiedName(), view.definition());
+                    if (refusal != null && counts(refusal, everyFunction)) {
+                        failures.putIfAbsent(db.qualifiedName(), refusal);
+                        // the typer would refuse the same column again, in its own words
+                        untyped.add(view.lift().fqn());
+                    }
+                }
+            }));
+        }
+        // neither upstream compiler looks inside a view's column, so its lifted function is typed on lite's edition
+        // alone, and on none for a view lite did not lift, whose function has no body. Named by the index's views,
+        // never by its functions, which would expand every mapping to list them
+        ctx.index().ifPresent(index -> index.databases().forEach(db ->
+                index.viewsOf(db.qualifiedName()).forEach(view -> {
+                    String fqn = view.lift().fqn();
+                    RuntimeException wall = null;
+                    for (TypedFunction f : ctx.findFunction(fqn)) {
+                        wall = wall != null ? wall : com.legend.compiler.spec.typed.TypedViewRelation.wallOf(f);
+                    }
+                    if (!everyFunction || wall != null) {
+                        untyped.add(fqn);
+                    }
+                    if (wall != null && counts(wall, everyFunction)) {
+                        failures.putIfAbsent(db.qualifiedName(), wall);
+                    }
+                })));
+        return untyped;
+    }
+
+    /** Run {@code check}, a rule of the compile check, and keep its refusal under {@code key}, the element it is of
+     *  (the first one kept), where it {@link #counts}: the one place a rule's refusal becomes the element's failure.
+     *  {@code everyFunction}: the edition types every body in full (lite's). Each of the rule's programs is judged
+     *  alone ({@link #program}). */
+    private static void refusalOf(String key, java.util.Map<String, RuntimeException> into, boolean everyFunction,
+            Runnable check) {
+        try {
+            check.run();
+        } catch (com.legend.error.LegendCompileException | com.legend.error.NotImplementedException e) {
+            if (counts(e, everyFunction)) {
+                into.putIfAbsent(key, e);
+            }
+        }
+    }
+
+    /**
+     * WHETHER A FAILURE THE COMPILE CHECK MET IS A COMPILE ERROR IN THE EDITION (the ruling
+     * {@code docs/decisions/check-what-is-asked.md}): every failure the check records passes here. A gap of lite's
+     * (valid Pure lite cannot run yet: {@link #liteGap}) is none in any edition; a kind upstream raises when the
+     * expression runs ({@link com.legend.error.CompileKind#atRun}) is none where the edition does not type every body
+     * in full ({@code everyFunction}). Either is refused by the first query that reaches it.
+     */
+    private static boolean counts(RuntimeException e, boolean everyFunction) {
+        return !liteGap(e) && (everyFunction || !com.legend.error.CompileKind.raisedAtRun(e));
+    }
+
+    /** Whether {@code e} is a gap of lite's: the innermost of its causes that says what it is, a
+     *  {@link com.legend.error.NotImplementedException} (lite cannot do it yet) or a
+     *  {@link com.legend.error.LegendCompileException} (the model's error), is the first. A refusal that frames the
+     *  model's error ("the class mapping ... is not supported", over a join's unknown function) is the model's error;
+     *  an error that frames a gap ("in call to ...", over a construct lite does not run) is the gap. */
+    private static boolean liteGap(Throwable e) {
+        boolean gap = false;
+        for (Throwable c = e; c != null; c = c.getCause()) {
+            if (c instanceof com.legend.error.NotImplementedException) {
+                gap = true;
+            } else if (c instanceof com.legend.error.LegendCompileException) {
+                gap = false;
+            }
+        }
+        return gap;
+    }
+
+    /** Note {@code tf}'s mapping, where the typer refused a function a mapping's expansion wrote. */
+    private static void typerRefused(TypedFunction tf, java.util.Set<String> refusedMappings) {
+        if (tf.definition() instanceof com.legend.model.FunctionDefinition fd && fd.synthesizedFrom() != null) {
+            refusedMappings.add(fd.synthesizedFrom().ownerFqn());
+        }
     }
 
     /** {@code comparison}, one written in a function between values whose types the caller gives, answered by the
@@ -564,6 +844,23 @@ public final class SpecCompiler {
      *  there ({@link CrossTypeRule#answersAKeptComparisonByItsTypes}). */
     boolean keptForItsTypes(TypedSpec comparison) {
         return typer.keptForItsTypes(comparison);
+    }
+
+    /** The typer's common supertype of {@code a} and {@code b} (Any where they have no other in common). */
+    com.legend.compiler.element.type.Type commonSupertype(com.legend.compiler.element.type.Type a,
+            com.legend.compiler.element.type.Type b) {
+        return typer.kernel().commonSupertype(a, b);
+    }
+
+    /** Whether a value of {@code actual} may stand where {@code declared} is written: the typer's own conformance (a
+     *  subtype; a type variable binds), as legend-engine's isGenericCompatibleWith asks it. */
+    boolean conforms(com.legend.compiler.element.type.Type declared, com.legend.compiler.element.type.Type actual) {
+        try {
+            typer.kernel().unify(declared, actual, new Bindings());
+            return true;
+        } catch (TypeInferenceException e) {
+            return false;
+        }
     }
 
     /** A lambda parameter's declared type and multiplicity, as {@link #typeQueryBody} puts it in scope. */
@@ -586,6 +883,18 @@ public final class SpecCompiler {
      * the lowering can thread let bindings; the query's value is the last
      * statement.
      */
+    /** A test's parameter value, typed (a service's or a function's test, a legacy service test's assertion): the
+     *  bytes {@code toBytes('...')} writes are {@code Byte[*]}, as legend-engine types them; any other value as a
+     *  query's body. */
+    public com.legend.compiler.element.type.ExprType typeTestValue(ValueSpecification value) {
+        if (value instanceof com.legend.protocol.spec.CByteArray) {
+            return new com.legend.compiler.element.type.ExprType(com.legend.compiler.element.type.Type.Primitive.BYTE,
+                    com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_MANY);
+        }
+        List<TypedSpec> body = typeQueryBody(value);
+        return body.get(body.size() - 1).info();
+    }
+
     public List<TypedSpec> typeQueryBody(ValueSpecification query) {
         com.legend.base.RunScope.planning("type a spec");
         // the statements an island program wrote (SQL's, Cypher's): typed by their own language's comparison rule (B3

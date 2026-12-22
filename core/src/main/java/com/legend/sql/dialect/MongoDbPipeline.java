@@ -123,6 +123,7 @@ final class MongoDbPipeline {
                 throw new DialectCapability("sourceUrl reached MongoDb: no external source encoding");
             }
             case SqlSource.Pivot p -> baseOf(p.source());
+            case SqlSource.Unpivot up -> baseCollection(up.rows());
         };
     }
 
@@ -420,6 +421,8 @@ final class MongoDbPipeline {
                 throw new DialectCapability("sourceUrl reached MongoDb: no external source encoding");
             }
             case SqlSource.Pivot p -> pivot(w, p, st, shape);
+            case SqlSource.Unpivot up -> throw new DialectCapability("an UNPIVOT reached MongoDb, whose passes write"
+                    + " none");
         }
     }
 

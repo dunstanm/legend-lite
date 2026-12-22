@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import { JSDOM } from 'jsdom';
 
+import type { Offer, Shelf } from '../src/project-sources.ts';
+import { classSection, deploymentSection, projectSection } from '../src/ui/project-sections.ts';
 import { pickSource, type PickerSections } from '../src/ui/source-picker.ts';
 
 let dom: JSDOM;
@@ -261,5 +263,108 @@ describe('the source picker', () => {
     assert.match($('.dc-picker-panel').textContent ?? '', /No examples/);
     $<HTMLButtonElement>('.dc-picker-close').click();
     await chosen;
+  });
+});
+
+describe('the picker\'s sections over a project', () => {
+  const offer = (name: string, more: Partial<Offer> = {}): Offer =>
+    ({ name, of: 'p::Feed', kind: 'dataset', asks: [], read: () => Promise.reject(new Error('read by the host')), ...more });
+  const shelf: Shelf = {
+    places: [{ id: 'p::Tab', title: 'p::Tab' }, { id: 'p::Server', title: 'p::Server' }],
+    at: (place) => [...(place === undefined ? [] : [offer('TRADES'), offer('byDesk', { kind: 'access point', asks: [{ name: 'desk', type: 'String', value: '' }] })]),
+      offer('NEWS', { why: 'no deployment loads it' })],
+  };
+  const chosen = (read: (project: string) => Promise<Shelf>): Promise<string | undefined> => pickSource<string>(doc, {
+    purpose: 'add',
+    sections: { tables: async () => (p) => projectSection(p, {
+      heading: 'Open a table', lead: '', place: 'Deployment',
+      projects: async () => [{ id: 'g:a:1', title: 'The desk' }, { id: 'g:b:1', title: 'Another' }],
+      shelf: read,
+      open: async (project, place, o, values) => {
+        if (o.name === 'TRADES' && place === 'p::Server') throw new Error('the server is not running');
+        return [project, place, o.name, ...values].join(' ');
+      },
+    }) },
+  });
+  const select = async (which: number, value: string): Promise<void> => {
+    const at = doc.querySelectorAll<HTMLSelectElement>('.dc-picker select')[which]!;
+    at.value = value;
+    at.dispatchEvent(new dom.window.Event('change'));
+    await settle();
+  };
+  const offered = (): string[] => [...doc.querySelectorAll<HTMLButtonElement>('.dc-picker-row')].map((r) => `${r.disabled ? '-' : ''}${r.dataset['offer']}`);
+  const row = (name: string): HTMLButtonElement => $(`.dc-picker-row[data-offer="p::Feed::${name}"]`);
+
+  it('a project, then a place, then what opens there; what opens nowhere says why', async () => {
+    const reads: string[] = [];
+    const made = chosen(async (project) => { reads.push(project); return shelf; });
+    await settle();
+    assert.deepEqual(reads, [], 'no project is read before it is chosen');
+    await select(0, 'g:a:1');
+    assert.deepEqual(reads, ['g:a:1']);
+    assert.deepEqual(offered(), ['-p::Feed::NEWS']);
+    assert.match(row('NEWS').textContent ?? '', /no deployment loads it/);
+    await select(1, 'p::Server');
+    assert.deepEqual(offered(), ['p::Feed::TRADES', 'p::Feed::byDesk', '-p::Feed::NEWS']);
+    row('TRADES').click();
+    await settle();
+    assert.equal($('.dc-picker-status').textContent, 'the server is not running', 'refused inside the window');
+    await select(1, 'p::Tab');
+    row('TRADES').click();
+    assert.equal(await made, 'g:a:1 p::Tab TRADES');
+  });
+
+  it('what asks for a value asks before it opens; a search keeps what matches; the one place there is needs no choice', async () => {
+    const made = chosen(async () => ({ ...shelf, places: [{ id: 'p::Tab', title: 'p::Tab' }, { id: 'x', title: 'x', why: 'it names no runtime' }] }));
+    await settle();
+    await select(0, 'g:b:1');
+    const search = $<HTMLInputElement>('.dc-picker-search');
+    search.value = 'BYDESK';
+    search.dispatchEvent(new dom.window.Event('input'));
+    assert.deepEqual(offered(), ['p::Feed::byDesk']);
+    row('byDesk').click();
+    assert.match($('.dc-picker-list form').textContent ?? '', /desk \(String\)/);
+    $<HTMLInputElement>('.dc-picker-list input').value = 'Rates';
+    $<HTMLFormElement>('.dc-picker-list form').requestSubmit();
+    assert.equal(await made, 'g:b:1 p::Tab byDesk Rates');
+  });
+
+  it('a project that cannot be read says so, and another can be chosen', async () => {
+    const made = chosen(async (project) => { if (project === 'g:a:1') throw new Error('it does not compile'); return shelf; });
+    await settle();
+    await select(0, 'g:a:1');
+    assert.equal($('.dc-picker-list .dc-bad').textContent, 'it does not compile');
+    await select(0, 'g:b:1');
+    assert.deepEqual(offered(), ['-p::Feed::NEWS']);
+    $<HTMLButtonElement>('.dc-picker-close').click();
+    assert.equal(await made, undefined);
+  });
+
+  it('a class by its path, its project and revision left blank or given', async () => {
+    const made = pickSource<string>(doc, {
+      purpose: 'add', sections: { classes: async () => (p) => classSection(p, async (given) => JSON.stringify(given)) },
+    });
+    await settle();
+    $<HTMLInputElement>('.dc-picker-form input').value = ' p::Trade ';
+    $<HTMLFormElement>('.dc-picker-form').requestSubmit();
+    assert.equal(await made, '{"class":"p::Trade"}');
+  });
+
+  it('a query\'s deployment, of those that load its table; a section left before its code came paints nothing', async () => {
+    const made = pickSource<string>(doc, {
+      purpose: 'open', sections: { tables: async () => (p) => deploymentSection(p, 'the dataset TRADES of p::Feed', ['p::Tab', 'p::Server']) },
+    });
+    await settle();
+    $<HTMLButtonElement>('[data-deployment="p::Server"]').click();
+    assert.equal(await made, 'p::Server');
+    const left = pickSource<string>(doc, {
+      purpose: 'open', sections: { files: files(async () => 'f'), tables: async () => (p) => deploymentSection(p, 'x', ['p::Tab']) },
+    });
+    $<HTMLButtonElement>('[data-section="tables"]').click();
+    $<HTMLButtonElement>('[data-section="files"]').click();
+    await settle();
+    assert.equal(doc.querySelector('[data-deployment]'), null);
+    $<HTMLButtonElement>('.dc-picker-close').click();
+    await left;
   });
 });

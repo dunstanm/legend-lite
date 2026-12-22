@@ -35,6 +35,10 @@ public final class CrossStoreGuard {
             throw new IllegalStateException("a statement executes with no runtime: Compiler.executesOn"
                     + " refuses that before execution");
         }
+        if (ctx.findDeployment(runtimeFqn).isPresent()) {
+            onDeployment(body, ctx, runtimeFqn);
+            return;
+        }
         var rt = ctx.findRuntime(runtimeFqn).orElseThrow(() -> new IllegalStateException(
                 "runtime '" + runtimeFqn + "' is not defined: Compiler.executesOn refuses that before execution"));
         // WHAT THE STATEMENT READS FIRST, then only what that needs (2026-11-29: until then every call walked the
@@ -101,6 +105,36 @@ public final class CrossStoreGuard {
         }
     }
 
+    /** A deployment holds the datasets it loads and nothing else: a read of any other table is refused by name, since its
+     *  database may hold one of that name with other rows. */
+    private static void onDeployment(List<TypedSpec> body, ModelContext ctx, String deployment) {
+        var tables = new java.util.LinkedHashSet<TypedTableReference>();
+        for (TypedSpec n : body) {
+            tables(n, tables);
+        }
+        if (tables.isEmpty()) {
+            return;
+        }
+        DeploymentPlanner.Landed landed = DeploymentPlanner.landed(ctx, deployment);
+        if (!landed.problems().isEmpty()) {
+            throw new com.legend.error.MappingResolutionException("the query runs on the deployment " + deployment
+                    + ", which cannot be landed: " + String.join("; ", landed.problems()), deployment);
+        }
+        var missing = new java.util.LinkedHashSet<String>();
+        for (TypedTableReference t : tables) {
+            DataProducts.Dataset dataset = DataProducts.datasetOf(ctx, t.store(), t.table());
+            if (dataset == null) {
+                missing.add(DataProducts.unmade(t.store(), t.table()));
+            } else if (!landed.datasets().contains(dataset)) {
+                missing.add("the dataset " + dataset);
+            }
+        }
+        if (!missing.isEmpty()) {
+            throw new com.legend.error.MappingResolutionException("the query reads " + String.join(" and ", missing)
+                    + ": the deployment " + deployment + " does not load it", deployment);
+        }
+    }
+
     /** Refuses {@code stores}, the stores a resolved statement reads ({@code SystemRoutes.stores}), where they hold the
      *  system metamodel store beside a user store: no single session runs it, the system database being separate from
      *  user connections (the walk's route, {@code SystemRoutes.of}, and the program road's statements,
@@ -144,6 +178,16 @@ public final class CrossStoreGuard {
         }
         for (TypedSpec c : n.children()) {
             stores(c, into);
+        }
+    }
+
+    /** The table references of {@code n}, the platform's own metamodel store's aside, into {@code into}. */
+    private static void tables(TypedSpec n, java.util.Set<TypedTableReference> into) {
+        if (n instanceof TypedTableReference t && !t.store().equals(com.legend.builtin.SystemMetamodel.STORE_FQN)) {
+            into.add(t);
+        }
+        for (TypedSpec c : n.children()) {
+            tables(c, into);
         }
     }
 }

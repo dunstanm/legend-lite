@@ -103,8 +103,18 @@ class DynaFnRegistryTest {
      *  engine-handlers.tsv carried each id's FQN, and that column went with the join. 162 -> 142 (2026-10-06, Phase 3):
      *  the 26 versions that got rows declare 20 engine handler ids (isEmpty[0..1], average/median on Integer and Float,
      *  the [1..*] date max/min, the Boolean comparisons, ...). 142 -> 141 (2026-12-19): orElse declared
-     *  (langExtension.pure:25, its one rule the coalesce it is upstream), which a model's derived properties call. */
-    static final int UNDECLARED_ENGINE_IDS_MAX = 141;
+     *  (langExtension.pure:25, its one rule the coalesce it is upstream), which a model's derived properties call.
+     *  141 -> 139 (2026-12-20, the user: "1 yes", to declaring the upstream functions lite lacks by their signatures,
+     *  their bodies withheld): encodeUrl and decodeUrl's one-argument forms (PreludeGenerator's
+     *  ENGINE_DECLARED_FUNCTIONS). */
+    static final int UNDECLARED_ENGINE_IDS_MAX = 139;
+
+    /** The compiler extensions' handler ids the platform declares nowhere: shrink-only, a census of its own beside
+     *  Handlers.java's. 45 when the extensions' handlers joined the registry lite reads (2026-12-20: legend-engine's
+     *  compiler adds them to Handlers.java's when it loads; the relational extension's columnValueDifference and the
+     *  external format's internalize were missing from lite's bare-name surface): the data quality extension's 19,
+     *  the service and data space extensions' execution-environment getters, the JSON schema helpers, ... */
+    static final int UNDECLARED_EXTENSION_IDS_MAX = 45;
 
     @Test
     @DisplayName("the engine handler ids the platform declares nowhere only shrink; the residue is still needed")
@@ -114,6 +124,12 @@ class DynaFnRegistryTest {
                 + undeclared + " (shrink-only; lower UNDECLARED_ENGINE_IDS_MAX with the reason, never raise it)");
         assertEquals(SpecRatchets.measured("engine.handlers.undeclared"), undeclared, "the undeclared engine ids moved"
                 + " -- bazel run //spec:update_ratchets");
+        int byExtensions = EngineHandlers.undeclaredExtensionIds().size();
+        assertEquals(UNDECLARED_EXTENSION_IDS_MAX, byExtensions, "compiler extension handler ids the platform declares"
+                + " nowhere: " + byExtensions + " (shrink-only; lower UNDECLARED_EXTENSION_IDS_MAX with the reason,"
+                + " never raise it)");
+        assertEquals(SpecRatchets.measured("engine.extensions.undeclared"), byExtensions, "the undeclared extension"
+                + " ids moved -- bazel run //spec:update_ratchets");
         // sqlNull, sqlTrue and sqlFalse resolve through DynaFnDecisions.RESIDUE only because no engine handler names
         // them; the day one does, the residue row is stale
         for (DynaFn d : List.of(DynaFn.SQL_NULL, DynaFn.SQL_TRUE, DynaFn.SQL_FALSE)) {

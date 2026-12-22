@@ -205,7 +205,7 @@ public final class InferenceKernel {
             case Type.GenericType g when g.rawFqn().equals(RELATION_FQN) -> {
                 if (!(actual instanceof Type.GenericType ag
                         && (ag.rawFqn().equals(RELATION_FQN)
-                                || ctx.isSubtype(ag.rawFqn(), RELATION_FQN))
+                                || ctx.isSubtype(ag.rawFqn(), RELATION_FQN) || Type.isLegacyTds(ag))
                         && ag.arguments().size() == 1)) {
                     throw new TypeInferenceException("expected a Relation, got " + actual.typeName());
                 }
@@ -412,8 +412,8 @@ public final class InferenceKernel {
                 for (Type.Column c : actualRow.columns()) {
                     Type.Column found = byName.get(stripColQ(c.name()));
                     if (found == null) {
-                        throw new TypeInferenceException("unknown column '" + c.name() + "' in "
-                                + schema.typeName());
+                        throw new TypeInferenceException(com.legend.error.CompileKind.COLUMN_UNKNOWN,
+                                List.of(c.name(), schema.typeName()));
                     }
                     selected.add(found);
                 }
@@ -1106,6 +1106,64 @@ public final class InferenceKernel {
      *  relation schema) is bound from the context, never guessed. */
     public Resolution resolveOverload(List<TypedFunction> candidates, List<ExprType> args,
             @com.legend.base.Nullable Type expected) {
+        // an enclosing generic body's rigid parameters are the one state an answer reads beside its question
+        if (!rigidFrames.isEmpty() && !rigidFrames.peek().isEmpty() || anyUntyped(args)) {
+            return resolveAfresh(candidates, args, expected);
+        }
+        ResolutionKey key = new ResolutionKey(List.copyOf(candidates), List.copyOf(args), expected);
+        Resolution known = resolutions.get(key);
+        if (known == null) {
+            known = resolveAfresh(candidates, args, expected);
+            resolutions.put(key, known);
+        }
+        return known;
+    }
+
+    /** Each resolution this kernel made, by its question: a model's bodies ask the same few questions thousands of
+     *  times. One made inside an enclosing generic body's rigid type parameters, or one that throws, is not kept. */
+    private final java.util.Map<ResolutionKey, Resolution> resolutions = new java.util.HashMap<>();
+
+    /** A resolution's question: its candidates, each by its identity (two declarations alike are two candidates), the
+     *  arguments' types and multiplicities, and the caller's expected type. */
+    private record ResolutionKey(List<TypedFunction> candidates, List<ExprType> args,
+            @com.legend.base.Nullable Type expected) {
+        @Override
+        public boolean equals(Object o) {
+            if (!(o instanceof ResolutionKey k) || k.candidates.size() != candidates.size()
+                    || !k.args.equals(args) || !java.util.Objects.equals(k.expected, expected)) {
+                return false;
+            }
+            for (int i = 0; i < candidates.size(); i++) {
+                if (k.candidates.get(i) != candidates.get(i)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        @Override
+        public int hashCode() {
+            int h = 1;
+            for (TypedFunction c : candidates) {
+                h = 31 * h + System.identityHashCode(c);
+            }
+            return 31 * (31 * h + args.hashCode()) + java.util.Objects.hashCode(expected);
+        }
+    }
+
+    /** Whether a slot of {@code args} is not typed yet (null): its question is asked afresh. */
+    private static boolean anyUntyped(List<ExprType> args) {
+        for (ExprType a : args) {
+            if (a == null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** {@link #resolveOverload(List, List, Type)} worked out. */
+    private Resolution resolveAfresh(List<TypedFunction> candidates, List<ExprType> args,
+            @com.legend.base.Nullable Type expected) {
         // Diagnostics carry the FUNCTION NAME (from the candidates — every
         // caller has homogeneous candidates); "no overload accepts 2
         // argument(s)" with no callee was an audit finding.
@@ -1261,6 +1319,25 @@ public final class InferenceKernel {
         return match(candidate, args, false);
     }
 
+    /** {@code args}, each legacy TDS as the table it is ({@code Relation<schema>}): a reader of a table reads a TDS
+     *  as one (docs/designs/2026-12-21-legacy-tds-a-real-type.md, rule 1), and the matcher too, so a TDS's class
+     *  never ranks legend-engine's TDS overloads (their rows untyped, {@code TDSRow}) above the Relation functions lite
+     *  types a TDS's rows by (the TDS erasure's Model B); its class rides on the result ({@code TdsErasure.keptTds}).
+     *  The same list where none is a TDS. */
+    private static List<ExprType> asTables(List<ExprType> args) {
+        List<ExprType> out = null;
+        for (int i = 0; i < args.size(); i++) {
+            ExprType a = args.get(i);
+            if (a != null && Type.isLegacyTds(a.type())) {
+                if (out == null) {
+                    out = new ArrayList<>(args);
+                }
+                out.set(i, new ExprType(Type.asRelation(a.type()), a.multiplicity()));
+            }
+        }
+        return out == null ? args : out;
+    }
+
     /**
      * legend-pure's match of one candidate ({@link FunctionMatch}); {@code null} when the kernel's
      * acceptance test rejects it (the acceptance is unchanged: {@link #paramTypeScore} and
@@ -1279,7 +1356,8 @@ public final class InferenceKernel {
      * order settles a tie that leaves ({@code anyConcrete} true), the case of a typed argument; Phase
      * 3b brings the typing order itself to legend-pure's.
      */
-    private @com.legend.base.Nullable FunctionMatch match(TypedFunction c, List<ExprType> args, boolean anyConcrete) {
+    private @com.legend.base.Nullable FunctionMatch match(TypedFunction c, List<ExprType> written, boolean anyConcrete) {
+        List<ExprType> args = asTables(written);
         int n = args.size();
         List<FunctionMatch.TypeFit> types = new ArrayList<>(n);
         List<FunctionMatch.MultFit> mults = new ArrayList<>(n);
@@ -1313,7 +1391,8 @@ public final class InferenceKernel {
     /** Each type parameter a candidate's relation parameter is ({@code x: Relation<T>}), bound to its argument's row:
      *  the rows its column specifications read. */
     private static java.util.Map<String, Type.RelationType> relationRows(TypedFunction c, List<ExprType> args) {
-        java.util.Map<String, Type.RelationType> rows = new java.util.HashMap<>();
+        // the shared empty map until a row binds: most candidates bind none
+        java.util.Map<String, Type.RelationType> rows = java.util.Map.of();
         for (int i = 0; i < args.size(); i++) {
             ExprType a = args.get(i);
             if (a != null && c.parameters().get(i).type() instanceof Type.GenericType g
@@ -1321,6 +1400,9 @@ public final class InferenceKernel {
                     && g.arguments().get(0) instanceof Type.TypeVar v) {
                 Type.RelationType row = Type.schemaView(a.type());
                 if (row != null) {
+                    if (rows.isEmpty()) {
+                        rows = new java.util.HashMap<>();
+                    }
                     rows.putIfAbsent(v.name(), row);
                 }
             }
@@ -1969,6 +2051,21 @@ public final class InferenceKernel {
     }
 
     public Type commonSupertype(Type a, Type b) {
+        // two legacy TDSs join to a legacy TDS, a TDS and a Relation to a Relation: a TDS is a table of its own class
+        // (TabularDataSet<schema>, docs/designs/2026-12-21-legacy-tds-a-real-type.md), joined here as a table
+        if (Type.isLegacyTds(a) != Type.isLegacyTds(b) && Type.schemaView(a) != null && Type.schemaView(b) != null) {
+            return relationJoin(Type.asRelation(a), Type.asRelation(b));
+        }
+        if (Type.isLegacyTds(a) && Type.isLegacyTds(b) && !a.equals(b)) {
+            Type joined = relationJoin(Type.asRelation(a), Type.asRelation(b));
+            String ra = ((Type.GenericType) a).rawFqn();
+            return Type.legacyTdsOf(joined, ra.equals(((Type.GenericType) b).rawFqn()) ? ra
+                    : PlatformTypes.TABULAR_DATA_SET);
+        }
+        return relationJoin(a, b);
+    }
+
+    private Type relationJoin(Type a, Type b) {
         if (a.equals(b)) {
             return a;
         }

@@ -122,8 +122,13 @@ export function renderEditor(root: HTMLElement, app: AppContext, session: Sessio
       if (ds) {
         rows.push(h('div', { class: 'q-field' }, h('label', null, 'Context'),
           select(src.dataSpace.context, ds.executionContexts.map((c) => ({ value: c.name, label: c.title ?? c.name })), (v) => {
-            const ec = ds.executionContexts.find((c) => c.name === v)!;
-            void changeSource({ ...src, mapping: ec.mapping!.path, runtime: ec.defaultRuntime!.path, dataSpace: { path: src.dataSpace!.path, context: v } });
+            try {
+              const { context, mapping, runtime } = graph.executionOf(ds, v);
+              void changeSource({ ...src, mapping, runtime, dataSpace: { path: src.dataSpace!.path, context } });
+            } catch (e) {
+              toast((e as Error).message, 6000);
+              drawSetup();
+            }
           })));
       }
     }

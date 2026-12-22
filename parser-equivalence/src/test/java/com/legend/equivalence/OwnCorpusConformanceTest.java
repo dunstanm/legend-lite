@@ -362,7 +362,18 @@ class OwnCorpusConformanceTest {
                 // claude/deephaven-3-browser 2026-11-15), and the deephaven
                 // door's model in BoundaryRequestsAreClosedTest, new
                 // (OWN_CORPUS_DECISIONS §16)
-                Map.entry("LITE-DESIGN-lakehouse", 10),
+                // 10 -> 11 (2026-12-22, step 1 of
+                // docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by
+                // the user that day): IngestAccessorTest's model, whose
+                // datasets are read by name (OWN_CORPUS_DECISIONS §16)
+                // 11 -> 14 (2026-12-22, PR #430, step 1 of the same page):
+                // the models of a query on a deployment, two in
+                // DeploymentPlannerTest and one in DuckDbIngestPlansTest
+                // (OWN_CORPUS_DECISIONS §16)
+                // 14 -> 15 (2026-12-22, step 2 of the same page, the load
+                // command): LoadCommandTest's model
+                // (OWN_CORPUS_DECISIONS §16)
+                Map.entry("LITE-DESIGN-lakehouse", 15),
                 // 0 -> 1 (2026-12-18, phase 2 of
                 // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit;
                 // REVIEWED on claude/deephaven-3-browser 2026-10-29):
@@ -379,7 +390,16 @@ class OwnCorpusConformanceTest {
                 Map.entry("LITE-DESIGN-deephaven-backend", 2),
                 // 20 -> 21 (2026-09-13, REVIEWED, composition step 1): the
                 // routed-navigate witness is a function-form mapping by design
-                Map.entry("LITE-DESIGN-mapping-as-function", 21),
+                // 21 -> 22 (2026-12-21, PR #413's second review; the user's
+                // standing word of 2026-11-24, "parser bumps are always okay"):
+                // IncludeDataSpaceTest's function-form mapping over a library,
+                // its include of the library's mapping read as the one text's
+                // 22 -> 24 (2026-12-21, PR #416, the user's word "2 yes fix"
+                // and the standing word above): a function-form mapping
+                // defined twice, refused as "Duplicated element" -- in
+                // IncludeRulesTest, and over a library's mapping of its name in
+                // IncludeDataSpaceTest
+                Map.entry("LITE-DESIGN-mapping-as-function", 24),
                 Map.entry("LITE-DESIGN-sqlite-backend", 2),
                 // 0 -> 1 (2026-11-13, REVIEWED, the final audit's item 2; S64): the TIMESTAMP_NS column of
                 // TestDataRoutesTest.aNanosecondKeyFindsItsOwnRow, lite's grammar extension

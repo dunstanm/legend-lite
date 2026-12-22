@@ -857,11 +857,23 @@ class JavaEvalLedgerTest {
                     // its live target keeps of each dataset -- its sources, landings and keep, read from the model's
                     // declarations; model text alone, no row and no value
                     "DeploymentPlanner.java",
+                    // 2026-12-22 (docs/designs/2026-12-22-lakehouse-end-to-end.md step 2, signed by the user that day): one
+                    // batch of an ingest as one writing plan -- lite's two tables, the batch's number, each dataset's file
+                    // loaded and its rows added, its record; the statements' trees and the files' digests in, no row and no
+                    // value: the database numbers, converts, checks, counts and dates everything
+                    "HistoryPlanner.java",
+                    // 2026-12-22 (the same design, its dates and times added that day; the user: "Why not do it properly
+                    // right now"): how an ingest's files write their dates and times, read from its format's own settings
+                    // into the fields a dialect writes; model text alone, no row and no value: the database reads every one
+                    "WrittenTimes.java",
                     // 2026-11-15 (docs/DEPLOYMENT_DESIGN_2026_11_14.md step 2): what a deployed data product reads --
                     // its model groups' mappings' main tables as the compiled bindings stamp them, and its access
                     // points' table reads -- each found among the ingests its store includes; model text alone, no row
                     // and no value
                     "DataProducts.java",
+                    // 2026-12-22 (PR #430's review): which of a class's properties a mapping maps, the names the resolver
+                    // binds for a query over the class; model text alone, no row and no value
+                    "MappedProperties.java",
                     // 2026-12-18 (docs/designs/2026-12-17-deephaven-statement-request.md, signed by the user
                     // 2026-12-17: "2 okay", amended the same day): a statement as a database that reads a binary
                     // protocol is sent it -- the bytes the wire wrote from the dialect's rendered operations, and the
@@ -1444,6 +1456,10 @@ class JavaEvalLedgerTest {
                             // module implements to offer the server a mount by its engine's name -- signatures only,
                             // no connection, no JDBC, no value computed (pinned in HookRulingTest)
                             "MountProvider.java",
+                            // 2026-12-22, the server program's `load` (docs/designs/2026-12-22-lakehouse-end-to-end.md, step
+                            // 2): its command line read, each file named by its digest, both handed to Execution.load, and
+                            // the answer printed -- no session, no JDBC, no value computed
+                            "LoadCommand.java",
                             "PureLspServer.java",
                             // 2026-10-10/11, DataCube's Create a Class…, an Association…, a Data Space…
                             // (docs/DATACUBE_MODEL_DESIGN_2026_10_10.md §15.6a): the model's writer and its three

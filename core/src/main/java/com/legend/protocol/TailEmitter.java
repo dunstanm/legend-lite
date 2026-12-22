@@ -313,9 +313,23 @@ final class TailEmitter {
                 }
                 b.append("]}");
             }
-            if (g.readMode().format() != null) {
+            Protocol.PIngestFormat format = g.readMode().format();
+            if (format != null) {
                 b.append(",\"format\":{\"_type\":");
-                ProtocolEmitter.str(b, g.readMode().format());
+                ProtocolEmitter.str(b, format.type());
+                if (!format.columnOverrides().isEmpty()) {
+                    b.append(",\"columnOverrides\":[");
+                    String comma = "";
+                    for (Protocol.PIngestColumnOverride o : format.columnOverrides()) {
+                        b.append(comma).append("{\"column\":");
+                        ProtocolEmitter.str(b, o.column());
+                        times(b, o.times());
+                        b.append('}');
+                        comma = ",";
+                    }
+                    b.append(']');
+                }
+                times(b, format.times());
                 b.append('}');
             }
             b.append('}');
@@ -467,6 +481,22 @@ final class TailEmitter {
             b.append('}');
         }
         b.append("]}");
+    }
+
+    /** What a format says of its dates and times, each field where it is said. */
+    private static void times(StringBuilder b, Protocol.PIngestTimes t) {
+        if (t.dateFormat() != null) {
+            b.append(",\"dateFormat\":");
+            ProtocolEmitter.str(b, t.dateFormat());
+        }
+        if (t.timeZone() != null) {
+            b.append(",\"timeZone\":");
+            ProtocolEmitter.str(b, t.timeZone());
+        }
+        if (t.timestampFormat() != null) {
+            b.append(",\"timestampFormat\":");
+            ProtocolEmitter.str(b, t.timestampFormat());
+        }
     }
 
     private static void appDirNode(StringBuilder b, String id) {
@@ -2316,7 +2346,7 @@ final class TailEmitter {
                     ProtocolEmitter.str(b,
                             t.parameters().get(j).name());
                     b.append(",\"value\":");
-                    paramValue(b, t.parameters().get(j).value());
+                    ProtocolEmitter.valueSpec(b, t.parameters().get(j).value());
                     b.append('}');
                 }
                 b.append(']');
@@ -2391,49 +2421,6 @@ final class TailEmitter {
                 b.append('}');
             }
         }
-    }
-
-    /** Test-parameter values: the engine's TEST walker wires a REAL
-     *  enumValue node (span = the whole dotted text) where expression
-     *  position uses property-form; collections rewrite one level deep
-     *  (probed service-test-params). */
-    private static void paramValue(StringBuilder b,
-            com.legend.protocol.spec.ValueSpecification v) {
-        if (v instanceof com.legend.protocol.spec.EnumValue e) {
-            SourceInfo ep = e.enumerationPos();
-            SourceInfo vp = e.pos();
-            b.append("{\"_type\":\"enumValue\",\"fullPath\":");
-            ProtocolEmitter.str(b, e.fullPath());
-            b.append(",\"sourceInformation\":");
-            // a model read without source information has neither span
-            ProtocolEmitter.srcInfo(b, ep == null || vp == null ? null
-                    : new SourceInfo(ep.sourceId(), ep.startLine(), ep.startColumn(), vp.endLine(),
-                            vp.endColumn()));
-            b.append(",\"value\":");
-            ProtocolEmitter.str(b, e.value());
-            b.append('}');
-            return;
-        }
-        if (v instanceof com.legend.protocol.spec.PureCollection pc
-                && pc.values().stream().anyMatch(x -> x instanceof
-                        com.legend.protocol.spec.EnumValue)) {
-            b.append("{\"_type\":\"collection\",\"multiplicity\":"
-                    + "{\"lowerBound\":").append(pc.values().size())
-                    .append(",\"upperBound\":")
-                    .append(pc.values().size())
-                    .append("},\"sourceInformation\":");
-            ProtocolEmitter.srcInfo(b, pc.pos());
-            b.append(",\"values\":[");
-            for (int i = 0; i < pc.values().size(); i++) {
-                if (i > 0) {
-                    b.append(',');
-                }
-                paramValue(b, pc.values().get(i));
-            }
-            b.append("]}");
-            return;
-        }
-        ProtocolEmitter.valueSpec(b, v);
     }
 
     /** The wire query is ALWAYS a lambda, and so is the record's — a bare

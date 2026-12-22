@@ -244,6 +244,11 @@ public class Postgres extends AnsiSqlRenderer {
         return new HostOperations.Refused("Postgres");
     }
 
+    @Override
+    public BatchLanding batchLanding() {
+        return new PostgresBatchLanding(new Postgres());
+    }
+
     /** {@inheritDoc} The payload bound as one parameter, split by the database (the JSON pass, 2026-11-11: until then
      *  a session table in {@code pg_temp} its load made and its release dropped). */
     @Override

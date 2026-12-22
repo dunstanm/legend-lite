@@ -287,7 +287,14 @@ class CoreContractLedgerTest {
     // tests alone -- exec reads a keyed plan's keys from batches by it (PlanRunner.keyedOn), the reader a row at a
     // time deleted. Count 9 holds at 1395: Batcher#row, Batcher#start and the batcher's three-argument
     // constructor out; Batcher#batch, Batch#of and the two-argument constructor in
-    static final int TEST_ONLY_DOORS = 254;
+    // 254 -> 253 (2026-12-20, the ruling "check what is asked", met by views follow the edition and by legacy TDS by
+    // edition; a shrink): CompileKind#atRun is no door for the tests alone -- the core reads it (CompileKind.raisedAtRun:
+    // the view's lift keeps a model error raised at run as the view's wall, and the compile check reports a kind raised
+    // at run on lite's edition alone). Count 9 holds at 1395
+    // 253 -> 252 (2026-12-22, step 2 of docs/designs/2026-12-22-lakehouse-end-to-end.md; a shrink): DataRef.Csv#DEFAULT is
+    // no door for the tests alone -- the server program's `load` (server.LoadCommand) names its files' form by it. Count 9
+    // holds at 1395
+    static final int TEST_ONLY_DOORS = 252;
 
     static final Set<String> MACHINERY_PACKAGES = Set.of("com.legend.testplan", "com.legend.testexec",
             "com.legend.testexecutionplan", "com.legend.test", "com.legend.testdoor", "com.legend.probe");

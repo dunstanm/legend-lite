@@ -926,9 +926,11 @@ const HOST_BRANCHES: Readonly<Record<string, { readonly count?: number; readonly
   'src/app/join-sources.ts:openedAfterStart:place.runner': { other: `${BOTH} a box over a source read elsewhere, typed by the host's runner (Python's) or the tab's planner`, ability: 'input' },
   'src/app/sources.ts:pick:database.ingestFile': { other: `${BOTH} Files and Examples where a database takes a file (the tab's, Python's)`, ability: 'files' },
   'src/app/sources.ts:pick:files': { count: 2, other: `${BOTH} Files and Examples where a database takes a file`, ability: 'files' },
-  'src/app/sources.ts:pick:queries': { other: `${BOTH} Saved queries where the host has a query store`, ability: 'queries' },
+  // count 2 since 2026-12-22 (phase 6's step 1(d)): Models and Tables, each opened as a saved query's record. The tab's
+  // alone: Python's page opens a model by Classes or by a saved query, and reads no deployment
+  'src/app/sources.ts:pick:queries': { count: 2, other: `${BOTH} Saved queries where the host has a query store; Models and Tables in the tab, Python's page opening a model by Classes or a saved query`, ability: 'queries' },
   'src/app/sources.ts:pick:database.mountRemote': { other: `${BOTH} Remote files where a database reads them`, ability: 'remote' },
-  'src/app/sources.ts:pick:modelHome': { other: `${BOTH} Classes where the tab reads classes or the host makes them (K17)`, ability: 'class' },
+  'src/app/sources.ts:pick:modelHome': { count: 2, other: `${BOTH} Classes where the tab reads classes or the host makes them (K17); Models and Tables in the tab (pick:queries)`, ability: 'class' },
   'src/app/sources.ts:savedSection:queries': { other: `${NATURE} a store watched for another tab's save: the browser's own store` },
   'src/app/sources.ts:savedSection:modelHome': { other: `${BOTH} a query's unconfigured project read through the host's model home`, ability: 'queries' },
   'src/app/sources.ts:savedSection:address': { other: `${NATURE} a query's link needs an address others can open` },
@@ -959,7 +961,7 @@ const HOST_BRANCHES: Readonly<Record<string, { readonly count?: number; readonly
   'src/app/sources.ts:openedRemote:rows.runner': { other: `${BOTH} a remote file's grid snapped into the tab's copy, or the host's`, ability: 'remote' },
   'src/app/sources.ts:pick:database.made': { other: `${BOTH} Classes where the host makes a class's grid (K17)`, ability: 'class' },
   'src/app/sources.ts:pick:engine.modelWriting': { other: `${BOTH} Classes where the tab reads classes through its place's runtime (K17)`, ability: 'class' },
-  'src/app/sources.ts:pick:local': { other: `${BOTH} Classes where the tab reads classes itself, or the host makes them (K17)`, ability: 'class' },
+  'src/app/sources.ts:pick:local': { count: 2, other: `${BOTH} Classes where the tab reads classes itself, or the host makes them (K17); Models and Tables in the tab (pick:queries)`, ability: 'class' },
   'src/app/sources.ts:picksSources:database.ingestFile': { other: `${BOTH} the picker offered where a database takes files`, ability: 'files' },
   'src/app/sources.ts:picksSources:local': { other: `${BOTH} the picker offered where the tab reads saved queries itself, or the host does`, ability: 'queries' },
   'src/app/sources.ts:picksSources:services.queries': { other: `${BOTH} the picker offered where the host has a query store`, ability: 'queries' },

@@ -1,0 +1,201 @@
+# Lite bugs and gaps the pricing spikes found (2026-12-21)
+
+The user, 2026-12-21: "We should definitely fix all of these bugs … Let's write down list of bugs so we don't lose
+them". Each is to be fixed in lite as a product change, with its own tests; the spike's workaround is named only to say
+how the spike got past it. Evidence is in this folder's README and scripts. Fixed so far: 10, 12, 16 and 17, but for
+what each says is left.
+
+## Wrong answers
+
+1. **A Float literal is written as a DECIMAL, and Snowflake rounds a recursion with it, with no error.**
+   - *What happens:* spike 5's curve knots came out 2.8e-2 off on Snowflake.
+   - *Why:* lite writes a Float literal as the exact DECIMAL of its digits on Snowflake, ClickHouse and BigQuery
+     (`floatLiteralKind()` in `sql/dialect/Snowflake.java`, `ClickHouse.java` and `BigQuery.java`; register S20, whose
+     DOUBLE literal "waits on this lane's measurement"). Snowflake takes a recursive CTE's column types from its seed,
+     so a seed of `0.0` typed the column `NUMBER(1,1)`, and every round was rounded to one decimal place.
+   - *Measured alone:* a seed of `CAST(0.0 AS NUMBER(1,1))` adding 0.0277 a round gives 0, 0, 0, 0; a DOUBLE seed
+     gives 0, 0.0277, 0.0554, 0.0831.
+   - *On ClickHouse 26:* the same literal unioned or `if`-ed with a Float column makes a `Variant(Decimal(2, 1),
+     Float64)` column, which `sum` refuses.
+   - *Not measured:* BigQuery.
+   - *Fix:* finish S20 on those lanes, writing a Float literal as a DOUBLE. It may change some tests' printed
+     answers, which go to the user first.
+   - *Spike's workaround:* the seeds compute their Floats from a column (`$x.g - $x.g`).
+
+## Correct programs refused
+
+2. **ClickHouse refuses correct dates under an unnest.** "A date outside the years 1900 to 2299" on every row,
+   though every date is inside.
+   - *Why:* lite guards each date step as `CASE WHEN <outside> THEN <raise> ELSE <step> END`, because ClickHouse clamps
+     such dates in silence. Under an `ARRAY JOIN` clause (lite's `flatten`), ClickHouse 26.3 computes, before the join
+     and for every row, any part of an expression that reads no array-joined column, whatever the CASE's condition
+     (`EXPLAIN` shows it). The date raise reads no column, so it fires. The `arrayJoin()` function form does not do
+     this.
+   - *Minimal repro:* `SELECT sum(CASE WHEN kk > 100000 THEN toInt64(concat('x', substring(toString(rand(2)), 1, 0)))
+     ELSE toInt64(kk) END) FROM (SELECT 1 AS a) ARRAY JOIN range(10) AS kk` raises.
+   - *Where in lite:* `ClickHouse.java`'s `ADD_INTERVAL` raise, and `guardedError`, which guards a raise only inside a
+     lambda. PR #130 made a raise read its computed operands for this reason, but the date raise has only constants.
+   - *Fix:* make the raise read a value computed once a row, the date itself.
+   - *The spike's patch and why it is not the fix:* the patch made the raise read its own range check
+     (`scripts/clickhouse-date-raise-spike.diff`). It answers right but repeats the date's whole expression: the
+     schedule's statement grew from 48 KB to 232 KB and took 23.5 s to plan, against 1.7 s.
+   - *Upstream:* worth reporting to ClickHouse as well.
+3. **Snowflake refuses a filter on a recursion's own rows.** Lite writes `$r->filter(...)` in a recursive step as a
+   derived table over the recursive reference, which Snowflake refuses: "'__WALK0' is an invalid Recursive CTE".
+   - *Fix:* write the filter as the recursive step's own `WHERE`. It would not be enough for the trees, whose step reads a
+     neighbouring row: Snowflake refuses a window function there too (`../snowflake-by-hand.md`, "Trees").
+   - *Spike's workaround:* the round cap goes in the join's condition.
+4. **Databricks refuses a recursion past 100 rounds or a million rows.** These are its defaults, and both are
+   refused by name.
+   - *Fix:* lite writes `MAX RECURSION LEVEL <n>` on the recursive name and `LIMIT ALL` on its read
+     (`scripts/databricks-recursion-spike.diff` writes 1000).
+   - *Open:* Pure has no limit, so which `<n>` to write is the user's call. The recommendation is one no recursion
+     reaches.
+5. **On DuckDB an Integer window sum is a HUGEINT, which `range` refuses.**
+   - *Fix:* write the bounds `range` is handed as BIGINT; whether to do it at the sum or at `range` is part of the fix.
+   - *Spike's workaround:* the bounds go through a Float, exact below 2^53.
+6. **`erf` of a computed value is refused on H2, Snowflake, Databricks, MariaDB, MySQL and MongoDB.** This is #107's
+   own open item, "a column shared within a step", and every option formula computes its argument.
+   - *Fix:* belongs to the design "compute a value once per row" below.
+   - *Spike's workaround:* `distinct()` before the calls.
+7. **H2 dialect gaps:** lite's H2 dialect writes no placement for an unnest and no column list on a recursive CTE.
+   H2 itself has both (common mistake 12).
+8. **Postgres dialect gap:** lite writes no cast to align a recursion's column types, which Postgres requires to
+   match.
+9. **Deephaven:** lite refuses every spike at planning:
+   - the tree on its column `k`, a name Deephaven's formulas reserve (lite could rename it inside the query);
+   - "a recursive WITH reached Deephaven: no shape yet";
+   - "function UNNEST reached Deephaven: no shape yet";
+   - with the calendars from a table, "a join with no equality between its sides … (DH20)".
+
+19. **A fold that reads its state twice is refused when the state and the elements have different types:** "unbound
+    variable '$z'", on every database.
+    - *Repro:* `[1, 2]->fold({i: Integer[1], z: Float[1] | $z - ($z / 2.0)}, 8.0)`. With `[1.0, 2.0]` it works.
+    - *Why:* `FoldChecker.elementTransform` takes the state off the front of the body and calls the rest the element's
+      own part, without checking that the rest reads the state again.
+    - *Fix:* check it, and fold such a body as it is written. Snowflake runs that today. For DuckDB lite refuses it by
+      name (`FoldToListReduce`, "the accumulator is scalar"), a limit DuckDB 2.0.1 no longer has: its `list_reduce`
+      takes a start value of another type than the elements.
+20. **On Snowflake a fold that starts from a written `0.0` is refused:** "a fold of unknown type reached Snowflake".
+    - *Repro:* `[1.0, 2.0]->fold({x, a | $a + $x * $r.ID->toFloat()}, 0.0)`. Starting from a column's value works.
+    - *Why:* 1's cause. The literal is a DECIMAL there and the step a DOUBLE, so lite gives the fold no type.
+    - *Fix:* 1's.
+
+22. **MariaDB raises for a row an earlier filter dropped.** `filter(x != 0)`, a join, then `filter(10 / x > 1)` stops
+    with a division by zero. MariaDB writes a derived table, or a part of a WITH, into the select that reads it, and
+    tests that select's condition first. An inner or a left join between the two filters is enough. MySQL keeps the
+    order.
+    - *Fix:* on MariaDB alone, each level answers its filter as a column, and a condition that can raise tests that
+      column first. Tried over 1,500 random programs: 290 statements change, 8 answer that raised, none differs, and
+      the SQL grows about 1%. A PR of its own.
+23. **MySQL raises on every division by a grouped value.** `groupBy(~k, ~s: r | $r.x : x | $x->sum())->filter(r |
+    10 / $r.s > 0)` stops even where no sum is 0, and so does the division as a column. MySQL evaluates the raise of an
+    expression over an aggregate whatever its test says.
+    - *Fix:* the aggregate computed in a level of its own, over which MySQL reads the test (measured by hand). It is
+      what `WindowsComputedBelow` does for a window.
+24. **On DuckDB, whole numbers read from an INTEGER column overflow at 32 bits.** `($x.trade * 100000) * 1000` stops
+    with "Overflow in multiplication of INT32 (99 * 100000000)!", where Pure's Integer holds the product.
+    - *Why:* lite writes the column as it is (`t0."trade" * 100000 * 1000`), and DuckDB multiplies two INTEGERs in 32
+      bits.
+    - *Spike's workaround:* lookup keys kept below 2^31.
+    - *Fix:* widen a column narrower than BIGINT where arithmetic reads it. Not measured: its cost, and the other
+      databases.
+
+27. **On Snowflake a query that answers a list of decimals is refused.** `range(1, 5)->map(x | $x * 1.50D)` stops with
+    "an UNNEST Snowflake cannot place reached the writer"; DuckDB and BigQuery answer it.
+
+## Slow
+
+10. **Snowflake's flatten of one list is quadratic.** Lite flattens the list's positions and reads each element with
+    `GET(list, INDEX)`, which builds the list again for each element; an overnight coupon's 250 days cost 250 x 250.
+    - *Fix:* flatten the list itself and read `VALUE` (`scripts/snowflake-flatten-spike.diff`).
+    - *Measured:* the staged book went from over 5 minutes to 18 to 25 s.
+    - *BigQuery did the same* (`xs[SAFE_OFFSET(position)]`): a Monte Carlo of 100,000 paths had not finished in 85 s.
+    - *It was never only ranges:* a query that answers a list of 100,000 numbers had not finished in a minute on either.
+    - *Fixed* on both: a list alone is expanded itself. Where one of its elements may be NULL, which Snowflake's FLATTEN
+      drops, each element is first put in a list of its own.
+    - *Left:* lists side by side on both, a list of structs on BigQuery, and every list on MariaDB and SQLite are still
+      read by position.
+11. **A let over a recursion's result, read twice, is written out at each read, and the recursion runs twice.**
+    - *Spike's workaround:* spike 5 reads each recursion by name.
+12. **A row-level let, or a function's body, is written out at every read.**
+    - The inverse normal as a Pure function made 52k characters of SQL and ran 2 to 6 times slower than the same
+      steps as columns.
+    - `erf` costs about 5,500 characters a call, which Snowflake pays for in compiling.
+    - Spike 5's fastest SQL needs it first: the function and its derivative both read each Newton step's
+      exponentials (README, "How fast DuckDB can go").
+    - *Fixed* outside a recursion's step by step 1 of `docs/designs/2026-12-21-compute-once-per-row.md`; step 3 is
+      the recursion's.
+13. **A once-used let inside a recursive step is recomputed every round.** The Hull-White tree's first form took 38 s.
+14. **DuckDB misjudges sizes lite leaves it to guess.** These are not DuckDB bugs, but lite's SQL meets them.
+    - It estimates `UNNEST(range(...))` at one row. Lookups that shared a calendar-name key were joined to each other
+      first, filling 26 GB of temporary space. One integer key per lookup fixed it.
+    - *Fix for that one:* write a range whose bounds are constants as a table, `FROM range(0, 9000)`, which DuckDB sizes
+      right. The same two lookups then take 0.01 s, where the unnested list runs out of 4 GB in 6 s
+      (`scripts/duckdb_speed/micro_range.py`). It is for safety, not speed: README, "What did not help".
+    - It cannot size a common table expression. Spike 5 joined 8 million discount factors to 2.3 million quotes on
+      the quote set alone, making 184 million rows twice. Storing the lets as tables fixed it.
+16. **Snowflake compiles a formula at its written-out size, however short its SQL.** It writes a subquery's columns back
+    into what reads them, through every level (`EXPLAIN` shows one expression again and again).
+    - *Measured (2026-12-22):* an option book of 852,623 characters took 39 s to compile and 0.3 s to run; the same
+      book with each value computed once, 11,404 characters, took 32 s and 0.4 s. A Monte Carlo Asian option of 7,762
+      characters took 340 s to compile.
+    - *What makes it so large:* mostly lite's own checks (a division by zero, a root's and a log's domain). Each reads
+      its operand a second time, one inside the other. Without them the option book compiles in 2.4 s.
+    - *Fix:* one `UNPIVOT` of a constant beside a level's columns, which Snowflake does not write back through. The book
+      compiles in 0.35 s and the Asian option in 0.6 s, checks kept, answers the same (`../snowflake-compile.md`).
+      Built in #429.
+    - *Not fixed by it:* the joins (17) and the curves (18).
+17. **Snowflake multiplies two tables when a join's key is worked out from both.** The payment date's lookup (a business
+    day from one table plus a lag from another) made it join two calendars first, 500 million rows. With 11 legs in the
+    book it picked a better order by itself; with 63 it did not, in six of the seven rates, options and risk statements.
+    - *Fix, by hand:* the key made a plain column of a level Snowflake cannot see through. All seven statements then
+      run in 0.5 to 2.0 s, and 100,002 swaps in 11 s (`../snowflake-by-hand.md`). Built in #429.
+18. **Inside a recursion, Snowflake writes a shared part out again at every read.** Spike 5's bootstrap comes to 107
+    million characters and does not compile. Its quote deltas have no recursion, but square a matrix again and again,
+    seven parts deep, most reading the ones before twice: 357 million.
+    - *Fix, by hand:* both written with folds, in one statement each, with nothing stored: 12 to 23 s of compiling and
+      1 to 2 s of running (`../snowflake-by-hand.md`). The Pure program changes, and 19 to 21 come first.
+25. **While it plans, lite walks a shared part of a program again at every read.** The better programs for the swaps'
+    deltas and scenarios (README, "How long lite takes to plan") take 2.9 s and 4.8 s to plan in a warm process, longer
+    than DuckDB takes to run them on four threads.
+    - *Why:* a `let` of a relation is one object that each of its reads points to. Some twenty of the planner's walks
+      follow every pointer and remember nothing, so the deltas' 5,669 nodes are visited 2.1 million times a walk. Lets
+      that read lets multiply. `Lowerer.cellGrids`, `StoreEscapees.check` and `RootComparison.over` are 60% of it.
+    - *Measured:* those three made to visit a node once (`scripts/plan-walks-once-spike.diff`) take the two programs
+      from 3.4 to 1.7 s and from 5.9 to 2.5 s, one sitting each, and lite writes the same SQL byte for byte.
+    - *Fix:* every walk visits a node once, or a shared `let` stays shared through the planner.
+
+## To check
+
+15. **The latest of a StrictDate column, by `max` in an aggregate, came back as a `Date`** in spike 5, so the spike
+    picks it with a `rowNumber` window. Lite declares `max(StrictDate[*])`, so this needs a look before calling it a
+    bug.
+
+21. **A group's values gathered into one list.** `groupBy(~[dept], ~[v: r | $r.age : y | $y->toVariant()])` stops with
+    an internal message ("an instance literal has no row scope for $y"). A fold over a curve's rows needs such a list.
+    What upstream answers comes first.
+
+26. **A list inside another list, in `project` over written instances, stays a list.**
+    `[^P(kids=[^K(k=1, toys=['t', 'u'])])]->project(~[k: p | $p.kids.k, toy: p | $p.kids.toys])` answers one row whose
+    `toy` is the list `['t', 'u']` on DuckDB; Snowflake and BigQuery refuse it where another instance has no kids. Lite
+    expands only the first list on the way (`InstanceProjection`). What upstream answers comes first.
+
+## Designs they point to
+
+- **Stored lets:** whether lite stores a let as a table, and when, per engine.
+  - Spike 5 ran twice as fast on DuckDB that way, and the warehouses could not compile its one statement otherwise.
+  - Lite already does it on ClickHouse.
+  - The linear-rates book ran 4.5 times slower that way on DuckDB, so it cannot always be on.
+- **Compute a value once per row:** `erf`'s argument, ClickHouse's date check, and row-level lets.
+- **Exact deltas derived by lite:** the spikes wrote the chain rule by hand for each product.
+
+## Database limits, not lite bugs
+
+- SQLite allows no subquery over the recursion's rows in a recursive step. Lite writes a filter on a window that way
+  on SQLite (it has no QUALIFY), so SQLite refused the corrected tree ("circular reference"). It ran a window in a
+  recursive step when nothing filtered on it (the tree's first form).
+- Postgres allows no aggregate in a recursive step.
+- SQLite's ranges, through JSON lists, are slow.
+- Deephaven's SQL (experimental, Flight SQL) has no recursion, unnest, windows or outer joins.
+- Deephaven's server refuses formulas outside its allow-list by default.

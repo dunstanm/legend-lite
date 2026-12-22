@@ -118,6 +118,10 @@ class CodeShapeGuardrailTest {
             // 2026-11-10, the A checkpoint's tenets audit (2): the session's checked target's connector, learned at
             // check as the driver's decoding is, whose facts (a transaction taken, an error aborting it) a run acts on
             "JdbcStatements.declared",
+            // 2026-12-22, phase 6's step 2 (docs/designs/2026-12-22-lakehouse-end-to-end.md): a delivered file is read
+            // once and never held whole, so its reader keeps how many bytes have passed and whether their end was
+            // checked; one instance a file read, a stream's own position
+            "DataLoads.size", "DataLoads.ended",
             // 2026-12-14, the serving path's step 8 (PR #276): the same two facts in JdbcStatements' twin over DuckDB's
             // C library, learned at check as they are there
             "DuckDbStatements.driver", "DuckDbStatements.declared",
@@ -417,6 +421,9 @@ class CodeShapeGuardrailTest {
             "StoreResolver.settled",
             "SyntheticHeads.count", "Lowerer.tdsCounter", "Lowerer.aliasCounter",
             "UserCallInliner.fresh", "Bindings.contravariantDepth",
+            // 2026-12-21 (wasm speed, PR #420): a unify's bindings, each map made when first written -- a unify that
+            // binds nothing made three; the same lifecycle as contravariantDepth, one unify's
+            "Bindings.rigid", "Bindings.types", "Bindings.mults",
             // walk-scoped mode flag: inside a postprocessor-CONFIG
             // property user calls stand for structural extraction —
             // same lifecycle as a parser cursor, scoped to one rewrite

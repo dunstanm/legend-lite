@@ -1198,6 +1198,11 @@ public final class PlanMaker {
         return sql(dialect.renderStatement(dml), dialect, target, null);
     }
 
+    /** {@code rendered}, a statement its dialect wrote with no tree of its own, final for {@code target}. */
+    static ExecutionPlan.Sql sql(RenderedStatement rendered, SqlDialect dialect, ExecutionPlan.Target target) {
+        return sql(rendered, dialect, target, null);
+    }
+
     /** {@code statement}, a text sent as it is written (a person's statement, a table's drop, a host's operation),
      *  final for {@code target}: {@code what} refused by name where its database is sent requests, whose statement is
      *  its request and never a text (PR #347's audit, should-fix 1, 2026-12-19: the plan's record refused it as a
@@ -1411,7 +1416,9 @@ public final class PlanMaker {
         Set<String> named = new java.util.TreeSet<>();
         // after G½: a from() inside a function the query calls names its runtime too (the checkpoint tenets audit's 1)
         // -- each statement inlined after the lets before it, as a program's statements are planned one by one
-        com.legend.compiler.spec.UserCallInliner inliner = new com.legend.compiler.spec.UserCallInliner(query.specs());
+        // (an access point it reads is read through too, and served where the statement is planned: no runtime yet)
+        com.legend.compiler.spec.UserCallInliner inliner = new com.legend.compiler.spec.UserCallInliner(query.specs(),
+                null, read -> { });
         List<TypedSpec> body = query.body();
         List<TypedSpec> lets = new java.util.ArrayList<>();
         for (int i = 0; i < body.size(); i++) {
@@ -1565,6 +1572,7 @@ public final class PlanMaker {
                     case SqlSource.GridReport g -> other[0] = true;
                     case SqlSource.Held h -> other[0] = true;   // a table its session holds, made by a step
                     case SqlSource.Pivot p -> { }
+                    case SqlSource.Unpivot up -> { }
                     case SqlSource.Cte c -> { }
                     case SqlSource.Dual d -> { }
                     case SqlSource.Subselect sub -> { }

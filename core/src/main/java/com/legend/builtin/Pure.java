@@ -1002,6 +1002,16 @@ public final class Pure {
         return java.util.Collections.unmodifiableSet(own);
     }
 
+    /** The package legend-studio calls the lakehouse's functions by; no open source declares them. */
+    private static final String LAKEHOUSE_PKG = "meta::external::catalog::dataProduct::transformation::";
+
+    /** Whether the pinned upstream has no function {@code fqn}: lite's own names and the lakehouse's. A bare call such
+     *  a name shares with a function the caller's own scope sees is that function's there, so it is here too
+     *  (docs/designs/2026-12-18-lite-names-yield.md). */
+    public static boolean unknownUpstream(String fqn) {
+        return fqn.startsWith(Lite.PKG) || fqn.startsWith(LAKEHOUSE_PKG);
+    }
+
     private static String liteLocalName(String fqn) {
         return fqn.substring(Lite.PKG.length());
     }
@@ -2551,6 +2561,9 @@ public final class Pure {
     public static final NativeFunctionDefinition LESS_THAN__STRING_0_1__STRING_1 = signature("native function meta::pure::functions::boolean::lessThan(left:meta::pure::metamodel::type::String[0..1], right:meta::pure::metamodel::type::String[1]):meta::pure::metamodel::type::Boolean[1];");
     public static final NativeFunctionDefinition LESS_THAN__STRING_1__STRING_0_1 = signature("native function meta::pure::functions::boolean::lessThan(left:meta::pure::metamodel::type::String[1], right:meta::pure::metamodel::type::String[0..1]):meta::pure::metamodel::type::Boolean[1];");
     public static final NativeFunctionDefinition LESS_THAN__STRING_1__STRING_1 = signature("native function meta::pure::functions::boolean::lessThan(left:meta::pure::metamodel::type::String[1], right:meta::pure::metamodel::type::String[1]):meta::pure::metamodel::type::Boolean[1];");
+    // legend-studio calls it on a lakehouse's datasets by this name (CubeRelationFunction, d0dd7ee); its declaration is
+    // not public, so the signature is lite's (register: lakehouse-latest)
+    public static final NativeFunctionDefinition LATEST__RELATION_1 = signature("native function meta::external::catalog::dataProduct::transformation::latest<T>(rel:meta::pure::metamodel::relation::Relation<T>[1]):meta::pure::metamodel::relation::Relation<T>[1];");
     // Real legend-pure: letFunction(String[1], T[m]):T[m] (mangled letFunction_String_1__T_m__T_m_) —
     // the multiplicity VARIABLE m is what makes a binding preserve its value's multiplicity through the
     // standard resolve→unify→resolveOutput pipeline (multi-valued let, `let xs = [1,2,3]`). engine-lite
@@ -3185,6 +3198,7 @@ public final class Pure {
     public static final List<com.legend.model.FunctionId> AT_ALLOY_TEST_MAY_EXECUTE_ALLOY_TEST = com.legend.model.FunctionId.ofAll(MAY_EXECUTE_ALLOY_TEST);
     public static final List<com.legend.model.FunctionId> AT_CORE_RUNTIME_CONNECTION_BY_ELEMENT = com.legend.model.FunctionId.ofAll(CONNECTION_BY_ELEMENT__RUNTIME_1__STORE_1);
     public static final List<com.legend.model.FunctionId> AT_CORE_RUNTIME_CURRENT_USER_ID = com.legend.model.FunctionId.ofAll(CORE_CURRENT_USER_ID__STRING_1);
+    public static final List<com.legend.model.FunctionId> AT_EXTERNAL_CATALOG_DATA_PRODUCT_TRANSFORMATION_LATEST = com.legend.model.FunctionId.ofAll(LATEST__RELATION_1);
     public static final List<com.legend.model.FunctionId> AT_JSON_GET_VALUE = com.legend.model.FunctionId.ofAll(GET_VALUE__JSON_OBJECT_1__STRING_1);
     public static final List<com.legend.model.FunctionId> AT_JSON_PARSE_JSON = com.legend.model.FunctionId.ofAll(PARSE_JSON__STRING_1);
     public static final List<com.legend.model.FunctionId> AT_JSON_TDS_TO_JSONKEY_VALUE_OBJECT_STRING = com.legend.model.FunctionId.ofAll(TDS_TO_JSON_KEY_VALUE_OBJECT_STRING__TDS_1);

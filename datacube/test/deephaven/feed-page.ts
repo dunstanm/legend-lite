@@ -15,7 +15,8 @@ import { load } from './wasm-gc-module-runtime.js';
 import { plannedHeld } from './held-plan.ts';
 
 const TRADE = 'marketdata::MarketTrade.all()';
-const W = '#>{market::World.world}#';
+/** The world's status as its data product publishes it (market::WorldItem): each item's current state and what it says. */
+const W = 'market::WorldItem.all()->project(~[item:x|$x.item, state:x|$x.state, detail:x|$x.detail])';
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 const feed: {

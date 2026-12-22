@@ -95,6 +95,9 @@ export interface QuerySource {
   /** The query's name: what a person calls this source. */
   readonly name: string;
   readonly query: SharedQuery;
+  /** The deployment it runs on, where it reads a table (an ingest's dataset, a data product's access point): the
+   *  record names none. */
+  readonly deployment?: string;
   /** What it answered when the cube was saved. */
   readonly columns: readonly { readonly name: string; readonly type: string }[];
 }
@@ -730,6 +733,9 @@ function readQuerySource(s: Record<string, unknown>): QuerySource {
   if (typeof s['name'] !== 'string' || !isObject(q) || !Array.isArray(columns)
     || !columns.every((c) => isObject(c) && typeof c['name'] === 'string' && typeof c['type'] === 'string')) {
     throw new CubeDocumentError('the saved query source is incomplete (name, query, columns)');
+  }
+  if (s['deployment'] !== undefined && (typeof s['deployment'] !== 'string' || s['deployment'] === '')) {
+    throw new CubeDocumentError('the saved query source names a deployment by its path');
   }
   for (const f of ['name', 'groupId', 'artifactId', 'versionId', 'content']) {
     if (typeof q[f] !== 'string' || q[f] === '') throw new CubeDocumentError(`the saved query source has no ${f}`);

@@ -142,6 +142,11 @@ public sealed interface Type permits
             m.put(pp + "Varchar", STRING);       // Varchar(x) extends String
             m.put(pp + "Timestamp", DATE_TIME);  // Timestamp extends DateTime
             m.put(pp + "Numeric", DECIMAL);      // Numeric(precision, scale) extends Decimal
+            // legend-engine's own name for Byte: its compiler indexes the bare name Binary as legend-pure's Byte
+            // primitive (PureModel, 4.145.0: typesIndex.put("Binary", getPrimitiveType(BYTE_TYPE_NAME)); its
+            // TestDomainCompilationFromGrammar#testCompilationOfBinaryType compiles `binary: Binary[1]`). legend-pure
+            // knows no Binary: one name its edition's model accepts here (engine parity, 2026-12-20)
+            m.put("Binary", BYTE);
             BY_FQN = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(m));
         }
 
@@ -444,7 +449,7 @@ public sealed interface Type permits
      * with an unsolved {@code T} is still a table type). */
     static boolean isRelation(Type t) {
         return t instanceof GenericType g
-                && com.legend.compiler.element.type.PlatformTypes.RELATION_CARRIERS.contains(g.rawFqn())
+                && com.legend.compiler.element.type.PlatformTypes.isRelationCarrier(g.rawFqn())
                 && g.arguments().size() == 1;
     }
 
@@ -483,9 +488,41 @@ public sealed interface Type permits
      * table, and returns null here. */
     static @com.legend.base.Nullable RelationType relationSchema(Type t) {
         return t instanceof GenericType g
-                && com.legend.compiler.element.type.PlatformTypes.RELATION_CARRIERS.contains(g.rawFqn())
+                && com.legend.compiler.element.type.PlatformTypes.isRelationCarrier(g.rawFqn())
                 && g.arguments().size() == 1
                 && g.arguments().get(0) instanceof RelationType r ? r : null;
+    }
+
+    /** {@code t}, a table's type ({@code Relation<schema>}, or a legacy TDS's), as a legacy TDS's of the class {@code
+     *  tdsFqn} ({@code TabularDataSet}, or a platform subclass a declaration names: {@code TableTDS}): the same schema
+     *  in the TDS carrier ({@link PlatformTypes#TDS_CARRIERS}), whose raw class is the fact a legacy TDS is told by
+     *  (docs/designs/2026-12-21-legacy-tds-a-real-type.md); any other type as it is (the nominal {@code
+     *  TabularDataSet} of columns lite does not know, a row). */
+    static Type legacyTdsOf(Type t, String tdsFqn) {
+        RelationType schema = relationSchema(t);
+        if (schema == null) {
+            return t;
+        }
+        String raw = com.legend.compiler.element.type.PlatformTypes.TDS_CARRIERS.contains(tdsFqn) ? tdsFqn
+                : com.legend.compiler.element.type.PlatformTypes.TABULAR_DATA_SET;
+        GenericType g = (GenericType) t;
+        return g.rawFqn().equals(raw) ? t : new GenericType(raw, List.of(schema), g.multArguments());
+    }
+
+    /** {@code t}, a legacy TDS's type, as a Relation's ({@code Relation<schema>}); any other type as it is. */
+    static Type asRelation(Type t) {
+        if (!isLegacyTds(t)) {
+            return t;
+        }
+        GenericType g = (GenericType) t;
+        return new GenericType(com.legend.compiler.element.type.PlatformTypes.RELATION, g.arguments(),
+                g.multArguments());
+    }
+
+    /** Whether {@code t} is a legacy TDS's type: a TDS carrier ({@code TabularDataSet<schema>}), by its raw class. */
+    static boolean isLegacyTds(Type t) {
+        return t instanceof GenericType g && g.arguments().size() == 1
+                && com.legend.compiler.element.type.PlatformTypes.TDS_CARRIERS.contains(g.rawFqn());
     }
 
     /** The schema VIEW of a relation-ish type: a wrapped table yields its
@@ -524,6 +561,8 @@ public sealed interface Type permits
         return schema;
     }
 
+    /** A relation's columns: a table's schema ({@code Relation<schema>}, a legacy TDS's {@code
+     *  TabularDataSet<schema>}) or a row. */
     record RelationType(List<Column> columns, List<Column> dynamicColumns) implements Type {
 
         /** Separator between a pivoted data value and its aggregate-template name. */

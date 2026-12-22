@@ -258,8 +258,10 @@ class PlannerSurfaceTest {
             // on main from phase 4 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md: a Deephaven server's planning
             // alone -- its topics, a deployment's plan and validation, what a runtime's servers hold -- each operation
             // closed by only(...); what a session sends is its runtime's, from the plans, never asked here
+            // 2026-12-22 (PR #430): which of a class's properties a mapping maps, asked of a query of its objects
             new Door("deephaven", List.of(p("op", OPTION), p("argsJson", REQUEST)), new TreeMap<>(fields("model",
-                    MODEL_TEXT, "database", NAME, "deployment", NAME, "runtime", NAME))),
+                    MODEL_TEXT, "database", NAME, "deployment", NAME, "runtime", NAME, "lambda", LAMBDA, "mapping",
+                    NAME))),
             door("databaseFromCatalog", p("catalogJson", REQUEST), fields(with(CATALOG, "databaseType", NAME, "path",
                     DATA_REFERENCE, "body", INTERNAL))),
             door("tableModel", p("tableJson", REQUEST), fields(with(CATALOG, "databaseType", NAME, "tables",
@@ -1173,6 +1175,12 @@ class PlannerSurfaceTest {
             // since 2026-12-12 (the serving path's step 3: the server's request's, which its transport stops)
             Map.entry("Execution#runOnProjectDatabases(TypedQuery, String, String, Map<String, ?>, Output, RunControl)",
                     List.of(LAMBDA, NAME, OPTION, VALUE, OUTPUT, CONTROL)),
+            // a delivery's files landed on a history target (2026-12-22, docs/designs/2026-12-22-lakehouse-end-to-end.md,
+            // step 2): a deployment and an ingest by name, each file by its digest, the delivery's id as a value; its
+            // environment is the user and the password the run signs in with, never planned
+            Map.entry("Execution#load(ModelContext, String, String, Map<String, DataRef>, String, DataStores,"
+                    + " Map<String, String>, Output, RunControl)",
+                    List.of(MODEL, NAME, NAME, DATA_REFERENCE, VALUE, DATA_REFERENCE, SESSION, OUTPUT, CONTROL)),
             // TestExecution: a test body planned, then run, its verdicts to the caller's listener and the referee
             Map.entry("TestExecution#planBody(TypedQuery, String, ExecuteOptions)", List.of(LAMBDA, NAME, OPTION)),
             // a test body's facts, data, before it is planned (C5-J item 2, 2026-11-15): the record its plan carries

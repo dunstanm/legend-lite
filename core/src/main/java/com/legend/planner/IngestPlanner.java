@@ -10,10 +10,8 @@ import com.legend.sql.dialect.HostOperation;
 import com.legend.sql.dialect.HostOperations;
 import com.legend.sql.dialect.SqlDialect;
 
-import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * INGEST PLANS (docs/DESK_DATA_ROADMAP_2026_10_29.md C0; the user's go of 2026-11-14): how a dataset's rows land in a
@@ -35,8 +33,8 @@ import java.util.Set;
  *   deleted, run when a tenth of n has arrived since the last ({@link Plans#keepEvery}, data the host reads).</li>
  * </ul>
  *
- * The host writes no statement and knows no write mode. A table no ingest makes, a write mode or a retention the
- * database cannot land, is refused by name.
+ * The host writes no statement and knows no write mode. A table no ingest makes, a partitioned dataset, a write mode or a
+ * retention the database cannot land, is refused by name.
  */
 public final class IngestPlanner {
 
@@ -85,6 +83,11 @@ public final class IngestPlanner {
                 .filter(d -> table.table().equals(d.name())).findFirst()
                 .orElseThrow(() -> new IllegalStateException("the ingest " + ingest.qualifiedName() + " owns the table "
                         + table.table() + " and has no dataset of its name"));
+        String unlanded = unlanded(dataset);
+        if (unlanded != null) {
+            throw new IllegalArgumentException(
+                    "the ingest " + ingest.qualifiedName() + "'s dataset " + dataset.name() + " " + unlanded);
+        }
         HostOperations host = HostOperations.of(dialect);
         HostOperation.Name target = HostOperation.Name.declared(table.schema(), table.table());
         List<HostOperation.Column> columns = def.columns().stream()
@@ -163,24 +166,24 @@ public final class IngestPlanner {
                 keep, every);
     }
 
-    /** The ingest whose database owns {@code name}, found from {@code table.database()} through its includes; a table
-     *  of a database no ingest is refused by name. */
+    /** Why {@code dataset} cannot land yet, or null: landed without its partitions, a snapshot of one removes the rows
+     *  of every other. */
+    static @com.legend.base.Nullable String unlanded(Protocol.PIngestDataset dataset) {
+        return dataset.ingestPartitionColumns().isEmpty() ? null
+                : "is partitioned by " + dataset.ingestPartitionColumns() + " (ingestPartitionColumns), and lite lands"
+                        + " no dataset by partition yet";
+    }
+
+    /** The ingest whose dataset {@code name} of {@code table.database()} is; a table of a database no ingest is refused by
+     *  name. */
     private static com.legend.model.IngestDefinition ingestOf(LoadPlanner.DeclaredTable table, String name) {
-        ArrayDeque<String> next = new ArrayDeque<>(List.of(table.database()));
-        Set<String> seen = new HashSet<>();
-        while (!next.isEmpty()) {
-            String db = next.poll();
-            if (!seen.add(db)) {
-                continue;
-            }
-            if (table.ctx().findOwnTableDefinition(db, name).isPresent()) {
-                return table.ctx().findIngest(db).orElseThrow(() -> new IllegalArgumentException("the table "
-                        + table.table() + " is the Database " + db + "'s own, not an ingest's dataset: its rows land by"
-                        + " no declaration (an ingest's plans land a dataset's rows)"));
-            }
-            table.ctx().findDatabase(db).ifPresent(d -> next.addAll(d.includes()));
+        String owner = DataProducts.ownerOf(table.ctx(), table.database(), name, new HashSet<>());
+        if (owner == null) {
+            throw new IllegalStateException("the table " + name + " is declared by " + table.database()
+                    + " and owned by none of its includes");
         }
-        throw new IllegalStateException("the table " + name + " is declared by " + table.database()
-                + " and owned by none of its includes");
+        return table.ctx().findIngest(owner).orElseThrow(() -> new IllegalArgumentException("the table "
+                + table.table() + " is the Database " + owner + "'s own, not an ingest's dataset: its rows land by"
+                + " no declaration (an ingest's plans land a dataset's rows)"));
     }
 }

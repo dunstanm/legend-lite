@@ -10,7 +10,7 @@ import java.util.List;
 
 /**
  * A {@code _type:"relation"} class mapping read back -- the mirror of {@link MappingEmitter}'s relation
- * arm, {@code relationFnEmbedded} and {@code relationFnPm}: the {@code ~func} descriptor pointer or the
+ * arm, {@code relationFnLine} and {@code relationFnPm}: the {@code ~func} descriptor pointer or the
  * {@code ~src} source lambda, and the column bindings (plain, nested-embedded, inline-embedded). Each object is one
  * switch over its fields ({@link Fields}).
  */
@@ -207,19 +207,13 @@ final class RelationMappingReader {
             switch (k) {
                 case "property" -> p = w.obj(RelationMappingReader::property);
                 case "id" -> inline = w.str();
-                case "propertyMappings" -> nested = w.objects("nested relation property mapping", pm -> {
-                    pm.type("relationFunctionPropertyMapping");
-                    return plain(pm);
-                });
+                case "propertyMappings" -> nested = w.list(RelationMappingReader::propertyMapping);
                 case "source" -> source = w.str();
                 case "sourceInformation" -> pos = w.span();
                 default -> throw w.unknown();
             }
         }
         Property prop = w.need(p, "property");
-        if (prop.owner() == null) {
-            throw w.refuseHere(w.where() + ".property has no 'class'");
-        }
         List<Protocol.PRelationFnPropertyMapping> lines = w.need(nested, "propertyMappings");
         if (inline != null && !lines.isEmpty()) {
             throw w.refuseHere(w.where() + ".propertyMappings is not empty: no record carries it");

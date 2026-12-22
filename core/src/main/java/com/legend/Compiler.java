@@ -107,10 +107,15 @@ public final class Compiler {
      * {@code compileModel(model + "\n" + library)}'s, its time aside -- a model's compile pays for its own elements
      * alone (docs/TS_V1_PROGRAM_2026_11_01.md A5, the user's option (c), 2026-11-06: "on the wire but compiled once
      * and held") -- and for one thing more exact: a place in the library (a refusal it raises names where) is its line
-     * in the library's own text, where the one text counts the model's lines before it. An element of {@code model} that the library defines too is refused, as the one text refuses it:
-     * "Duplicated element", or a signature repeated (the integrity check over a held layer, ModelIntegrity.check), or
-     * a platform function both declare. What the layer cannot answer as the one text would is refused by name: an
-     * association of a library class (the one text adds its properties to that class).
+     * in the library's own text, where the one text counts the model's lines before it. An element of {@code model}
+     * that the library defines too is refused, as the one text refuses it: "Duplicated element", or a signature
+     * repeated (the integrity check over a held layer, ModelIntegrity.check), or a platform function both declare.
+     * What the layer cannot answer as the one text would is refused by name: an
+     * association of a library class (the one text adds its properties to that class), and an include of a library's
+     * mapping, by name or through a data space, in a mapping written in the mapping language (its class mappings in
+     * the legacy DSL, or none: Phase E reads its includes as written, and the layer holds the library's mappings
+     * expanded). A function-form mapping's include (its class mappings functions, lite's own form) is read from the
+     * expanded mapping, and answers as the one text's does.
      */
     public static ModelContext compileModel(String model, String library) {
         Objects.requireNonNull(model, "model");
@@ -181,6 +186,44 @@ public final class Compiler {
                                 ad.qualifiedName());
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * A mapping of a model over a library, written in the mapping language, that includes one of the library's
+     * mappings -- by name, or through a data space -- is refused by name: Phase E reads such a mapping's includes as
+     * the surfaces they were written as, and the layer holds the library's mappings expanded, so it cannot answer the
+     * include as the one text does (PR #413's first review, 2026-12-20). A function-form (clean-sheet) mapping's
+     * include is read after Phase E, from the expanded mapping, and answers as the one text's does: it is not refused
+     * (the second review, 2026-12-21). The fix: the including mapping in the library, or the one text.
+     */
+    private static void refuseIncludesOfTheLibrary(ParsedModel model, List<com.legend.model.PackageableElement> below,
+            java.util.@com.legend.base.Nullable Map<String, String> walls) {
+        java.util.Set<String> libraryMappings = new java.util.HashSet<>();
+        for (com.legend.model.PackageableElement el : below) {
+            if (el instanceof com.legend.model.MappingDefinition || el instanceof com.legend.model.LegacyMappingDefinition
+                    || el instanceof com.legend.model.CleanSheetMappingDefinition) {
+                libraryMappings.add(el.qualifiedName());
+            }
+        }
+        for (com.legend.model.PackageableElement el : model.elements()) {
+            if (!(el instanceof com.legend.model.LegacyMappingDefinition md)) {
+                continue;
+            }
+            for (com.legend.model.MappingInclude inc : md.includes()) {
+                if (!libraryMappings.contains(inc.mappingPath())) {
+                    continue;
+                }
+                String reason = "mapping '" + el.qualifiedName() + "' includes the library's mapping '"
+                        + inc.mappingPath() + "': over a library, a mapping in the mapping language includes none of"
+                        + " the library's mappings, by name or through a data space -- include it in a mapping of the"
+                        + " library, or compile the one text";
+                if (walls == null) {
+                    throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                            reason, el.qualifiedName());
+                }
+                walls.putIfAbsent(el.qualifiedName(), reason);
             }
         }
     }
@@ -330,6 +373,19 @@ public final class Compiler {
     public static ParsedModule parseSources(List<ModelSource> sources,
             java.util.function.@com.legend.base.Nullable BiConsumer<String, String> parseWallSink,
             com.legend.parser.GrammarLevel dialect) {
+        return parsed(sources, (source, e) -> {
+            if (parseWallSink == null) {
+                throw e;
+            }
+            parseWallSink.accept(source, String.valueOf(e.getMessage()).split("\n")[0]);
+        }, dialect, true);
+    }
+
+    /** {@code sources} parsed and merged: {@code unparsed} is told of a file that does not parse, which is left out;
+     *  of a name defined twice the first alone is kept where {@code firstWins}, else both, for the build to refuse. */
+    private static ParsedModule parsed(List<ModelSource> sources,
+            java.util.function.BiConsumer<String, com.legend.error.LegendCompileException> unparsed,
+            com.legend.parser.GrammarLevel dialect, boolean firstWins) {
         Objects.requireNonNull(sources, "sources");
         List<com.legend.model.PackageableElement> elements = new java.util.ArrayList<>();
         java.util.Map<String, Integer> offsets = new java.util.HashMap<>();
@@ -345,11 +401,7 @@ public final class Compiler {
             try {
                 unit = ModelFromText.parse(src.text(), dialect);
             } catch (com.legend.error.LegendCompileException e) {
-                if (parseWallSink == null) {
-                    throw e;
-                }
-                parseWallSink.accept(src.name(),
-                        String.valueOf(e.getMessage()).split("\n")[0]);
+                unparsed.accept(src.name(), e);
                 continue;
             }
             for (com.legend.model.PackageableElement el : unit.elements()) {
@@ -367,7 +419,7 @@ public final class Compiler {
                                 .reduce("", (x, y) -> x + "," + y) + ")"
                         : el.getClass().getSimpleName() + "::" + el.qualifiedName();
                 String prior = seen.putIfAbsent(key, src.name());
-                if (prior != null) {
+                if (prior != null && firstWins) {
                     // FIRST definition wins (the corpus carries alternative
                     // models in parent directories); the drop is REPORTED,
                     // never silent
@@ -430,9 +482,10 @@ public final class Compiler {
     }
 
     /**
-     * name-resolved elements &rarr; F1 knowledge (association qualified
-     * properties adopt into their owners) &rarr; THE ONE INDEX &rarr; Phase E
-     * over it. The only {@code ModelBuilder.from} in the compile path: both
+     * name-resolved elements &rarr; a mapping's included data spaces read as
+     * the mappings they name ({@code DataSpaceIncludes}) &rarr; F1 knowledge
+     * (association qualified properties adopt into their owners) &rarr; THE
+     * ONE INDEX &rarr; Phase E over it. The only {@code ModelBuilder.from} in the compile path: both
      * layers (boot, graph) enter here.
      */
     private static Layer normalizeLayer(ParsedModel resolved,
@@ -448,13 +501,26 @@ public final class Compiler {
     private static Layer normalizeLayer(ParsedModel resolved,
             java.util.@com.legend.base.Nullable Map<String, String> walls,
             List<com.legend.model.PackageableElement> below) {
-        ParsedModel adopted = KnowledgeLayer.adoptAssociationQualifiedProperties(resolved, walls);
+        // a mapping's include of a data space becomes an include of the mapping the data space names, before anything
+        // reads a mapping's includes from the index
+        com.legend.compiler.DataSpaceIncludes.Resolved included =
+                com.legend.compiler.DataSpaceIncludes.resolve(resolved, below);
+        ParsedModel adopted = KnowledgeLayer.adoptAssociationQualifiedProperties(included.model(), walls);
         ModelBuilder index = ModelBuilder.from(adopted);
         // a name defined twice is refused before Phase E reads the index (the
         // engine's order; D6b's "element-identity first", 2026-10-11)
         PureModelContext.refuseDuplicates(index, walls);
         if (!below.isEmpty()) {
-            index.add(below);
+            index.addLibrary(below);
+            // and a name the model and the library both define, of a kind the index registers by kind and path, as
+            // the one text's index holds both: before every refusal below (PR #413's second review, 2026-12-21), a
+            // mapping of the library's among them (its name takes its slot as the layer joins: PR #416)
+            PureModelContext.refuseDuplicates(index, walls);
+        }
+        // then an include of a data space refused, as legend-engine refuses it after its duplicate check
+        included.raise(walls);
+        if (!below.isEmpty()) {
+            refuseIncludesOfTheLibrary(adopted, below, walls);
         }
         return new Layer(ModelNormalizer.normalize(adopted, index, walls), index);
     }
@@ -760,10 +826,14 @@ public final class Compiler {
 
     /**
      * Compile a multi-source MODULE. Errors carry the offending element's
-     * SOURCE NAME and [line:col] within that source.
+     * SOURCE NAME and [line:col] within that source. A name two of its files
+     * define is refused, as in one text.
      */
     public static ModelContext compileModel(List<ModelSource> sources) {
-        ParsedModule module = parseSources(sources);
+        ParsedModule module = parsed(sources, (source, e) -> {
+            throw com.legend.error.ModelException.placed(e, e.record() == null || e.position() == null ? source
+                    : source + " " + e.position());
+        }, com.legend.parser.GrammarLevel.LEGEND_LITE, false);
         try {
             return buildModel(module.model());
         } catch (com.legend.error.ModelException e) {
@@ -845,24 +915,37 @@ public final class Compiler {
      * execution (docs/SEMANTICS_REGISTER.md, S27).</li>
      * </ul>
      * No runtime, an undefined runtime, a runtime binding no connection at all, and a runtime mixing
-     * databases are refused, by name.
+     * databases are refused, by name. A deployment's name stands where a runtime's does: its tables are on its live
+     * target, or on its history target where it has no other, so a query on it runs there.
      */
     public static com.legend.database.Target executesOn(ModelContext ctx,
             @com.legend.base.Nullable String runtimeFqn) {
         if (runtimeFqn == null) {
             throw new com.legend.error.MappingResolutionException(NO_RUNTIME);
         }
-        var rt = ctx.findRuntime(runtimeFqn).orElseThrow(() -> new com.legend.error.MappingResolutionException(
-                "runtime '" + runtimeFqn + "' is not defined", runtimeFqn));
-        // EVERY binding is inspected, in sorted (deterministic) order -- connection bindings are an
-        // unordered map, and first-match-wins was nondeterministic (audit)
-        var connections = new java.util.TreeMap<String, com.legend.model.ConnectionDefinition>();
+        String place = com.legend.planner.DeploymentPlanner.place(ctx, runtimeFqn);
+        var bound = new java.util.TreeSet<String>();
         // a ModelStore's inline JsonModelConnections are model data too: the parser keeps them on the runtime
         // (jsonConnections), not among its connection bindings (C3b: a JSON-only runtime was refused as
         // "binds no connection")
-        boolean modelData = !rt.jsonConnections().isEmpty();
-        var bound = new java.util.TreeSet<String>();
-        rt.connectionBindings().values().forEach(bound::addAll);
+        boolean modelData = false;
+        var deployment = ctx.findDeployment(runtimeFqn);
+        if (deployment.isPresent()) {
+            var on = deployment.get().deployment().queried();
+            if (on == null) {
+                throw new com.legend.error.MappingResolutionException(place + " has no target, where a query on it"
+                        + " would run", runtimeFqn);
+            }
+            bound.add(on.connection());
+        } else {
+            var rt = ctx.findRuntime(runtimeFqn).orElseThrow(() -> new com.legend.error.MappingResolutionException(
+                    place + " is not defined", runtimeFqn));
+            modelData = !rt.jsonConnections().isEmpty();
+            rt.connectionBindings().values().forEach(bound::addAll);
+        }
+        // EVERY binding is inspected, in sorted (deterministic) order -- connection bindings are an
+        // unordered map, and first-match-wins was nondeterministic (audit)
+        var connections = new java.util.TreeMap<String, com.legend.model.ConnectionDefinition>();
         for (String connFqn : bound) {
             var conn = ctx.findConnection(connFqn);
             if (conn.isPresent()) {
@@ -871,7 +954,7 @@ public final class Compiler {
                 modelData = true;
             } else {
                 throw new com.legend.error.MappingResolutionException(
-                        "connection '" + connFqn + "' of runtime '" + runtimeFqn + "' is not defined", runtimeFqn);
+                        "connection '" + connFqn + "' of " + place + " is not defined", runtimeFqn);
             }
         }
         for (var c : connections.entrySet()) {
@@ -882,8 +965,8 @@ public final class Compiler {
                 // relationalMapperPostProcessor); lite applies a connection element's mappers not yet, and reading
                 // the tables as written would answer other rows -- refused, never ignored (AGENTS.md invariant 4;
                 // the third review, 2026-11-07; docs/TS_DECISIONS_2026_11_07.md)
-                throw new com.legend.error.NotImplementedException("connection '" + c.getKey() + "' of runtime '"
-                        + runtimeFqn + "' declares post-processors that map its tables (" + String.join(", ",
+                throw new com.legend.error.NotImplementedException("connection '" + c.getKey() + "' of " + place
+                        + " declares post-processors that map its tables (" + String.join(", ",
                         c.getValue().rowMappers()) + "), which lite does not apply yet: a query on it would read the"
                         + " tables as written, not as they map them");
             }
@@ -902,7 +985,7 @@ public final class Compiler {
         queried.forEach((f, c) -> types.put(f, c.databaseType()));
         var distinct = new java.util.TreeSet<>(types.values());
         if (distinct.size() > 1) {
-            throw new com.legend.error.NotImplementedException("runtime '" + runtimeFqn + "' mixes databases "
+            throw new com.legend.error.NotImplementedException(place + " mixes databases "
                     + types + " — one database per query is supported");
         }
         if (!distinct.isEmpty()) {
@@ -915,11 +998,11 @@ public final class Compiler {
         if (!connections.isEmpty()) {
             var sources = new java.util.TreeMap<String, com.legend.model.ConnectionDefinition.DatabaseType>();
             connections.forEach((f, c) -> sources.put(f, c.databaseType()));
-            throw new com.legend.error.NotImplementedException("runtime '" + runtimeFqn + "' binds no connection a"
+            throw new com.legend.error.NotImplementedException(place + " binds no connection a"
                     + " query runs on: " + sources + " are where an ingest's rows come from, never a query's target");
         }
-        throw new com.legend.error.NotImplementedException("runtime '" + runtimeFqn
-                + "' binds no connection: a query executes on a runtime's declared connection");
+        throw new com.legend.error.NotImplementedException(place
+                + " binds no connection: a query executes on a runtime's declared connection");
     }
 
     /** A body's statements with their names resolved and nothing else: no call inlined, no desugar (the first pass of
@@ -1000,8 +1083,10 @@ public final class Compiler {
         // a statement's own SQL text (an executeInDb's read) refused by name first, as every product door and the
         // seed's one entry refuse it: this lowers on its own (the follow-up audit's G1, 2026-11-14)
         com.legend.planner.QueryDoor.refuseRawSql(body, specs);
-        body = new com.legend.compiler.spec.UserCallInliner(specs).inlineBody(body);
-        body = new com.legend.resolver.StoreResolver(ctx, specs)
+        java.util.function.Consumer<com.legend.compiler.spec.typed.TypedAccessPointRead> served =
+                read -> com.legend.planner.DataProducts.served(ctx, read, runtimeFqn);
+        body = new com.legend.compiler.spec.UserCallInliner(specs, null, served).inlineBody(body);
+        body = new com.legend.resolver.StoreResolver(ctx, specs, com.legend.resolver.StampedCode.NONE, served)
                 .resolve(body, runtimeFqn, explicitMappingFqn);
         CrossStoreGuard.check(body, ctx, runtimeFqn);
         // D91: equal() over keyed instances is the key relation on every lane

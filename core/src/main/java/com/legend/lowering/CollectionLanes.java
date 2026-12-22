@@ -203,6 +203,9 @@ final class CollectionLanes {
             // a mapping's refused property is refused where the query is resolved (StoreEscapees): one never reaches a
             // lowering, and one that did is refused here as there
             case com.legend.compiler.spec.typed.TypedRefusal refused -> throw refused.atUse();
+            // a graph-fetch tree written as a value: refused where the query is resolved (StoreEscapees), and here
+            // as there
+            case com.legend.compiler.spec.typed.TypedGraphTreeValue tree -> throw tree.gap();
             case com.legend.compiler.spec.typed.TypedCatalogGrid ignored -> false;
             case com.legend.compiler.spec.typed.TypedFrameRef ignored -> false;
             case com.legend.compiler.spec.typed.TypedHeldTable ignored -> false;
@@ -224,6 +227,7 @@ final class CollectionLanes {
             case TypedJoin ignored -> false;
             case TypedJoinSlot ignored -> false;
             case com.legend.compiler.spec.typed.TypedViewRelation ignored -> false;
+            case com.legend.compiler.spec.typed.TypedAccessPointRead read -> throw read.escaped();
             case TypedAsOfJoin ignored -> false;
             case TypedOver ignored -> false;
             case TypedWrite ignored -> false;

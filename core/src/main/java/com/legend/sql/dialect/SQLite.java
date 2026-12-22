@@ -3397,6 +3397,7 @@ public class SQLite extends AnsiSqlRenderer {
                     + " drop are no one statement's, and none is left behind silently");
             case com.legend.sql.SqlDdl.CreateTable ct -> {
                 StringBuilder sb = new StringBuilder(ct.temporary() ? "Create Temporary Table " : "Create Table ")
+                        .append(ct.ifNotExists() ? "if not exists " : "")
                         .append(qualified(ct.schema(), ct.table(), ct.quoting())).append("(");
                 List<String> keys = new ArrayList<>();
                 for (int i = 0; i < ct.columns().size(); i++) {

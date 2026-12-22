@@ -25,8 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * AN INGEST'S PLANS, ON DUCKDB (docs/DESK_DATA_ROADMAP_2026_10_29.md C0, the user's go of 2026-11-14): a dataset's
  * landing planned once from its declaration -- the table made empty as declared, each batch put in by the dataset's
  * write mode from the relation the host attaches by name, its retention kept by arrival at a tenth of it -- each a
- * HOST_SESSION load that survives its JSON and runs on DuckDB as planned. A time retention, a table no ingest makes, a
- * table no Database declares, are refused by name.
+ * HOST_SESSION load that survives its JSON and runs on DuckDB as planned. A time retention, a partitioned dataset, a table
+ * no ingest makes, a table no Database declares, are refused by name.
  */
 class DuckDbIngestPlansTest {
 
@@ -198,11 +198,62 @@ class DuckDbIngestPlansTest {
         }
     }
 
+    /** A query on a deployment, by its name where a runtime's stands: run on its live target's database, over the rows
+     *  its ingests' plans landed there. */
+    @Test
+    void aQueryOnADeploymentReadsTheRowsItLoaded() throws Exception {
+        String model = MODEL + """
+                ###Connection
+                RelationalDatabaseConnection t::InTab { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+                RelationalDatabaseConnection t::World
+                {
+                  store: t::DB; type: Simulated; specification: Simulated { world: 'market'; }; auth: Test;
+                }
+
+                ###Lakehouse
+                Deployment t::Morning
+                {
+                  deploys: [ t::Book ];
+                  sources: [ t::World: [ t::StartOfDay ] ];
+                  live: t::InTab keep [ appended: all, milestoned: current ];
+                }
+
+                ###DataProduct
+                DataProduct t::Book
+                {
+                  accessPoints: [
+                    g [
+                      above: LH(qty: Float[1]|#>{t::DB.HELD}#->latest()->filter(r|$r.QTY > $qty)->select(~[ID, QTY]))
+                    ]
+                  ]
+                }
+                """;
+        IngestPlanner.Plans held = IngestPlanner.plans(new DuckDb(), DatabaseType.DuckDB, new LoadPlanner.DeclaredTable(
+                com.legend.Compiler.compileModel(model), "t::DB", "default", "HELD"), "batch", "t::Morning");
+        try (Sessions.Session c = TestBackends.of(ConnectionDefinition.DatabaseType.DuckDB).openSession();
+                Fixture st = Fixture.on(c)) {
+            run(st, held.make(), null);
+            run(st, held.land(), "SELECT * FROM (VALUES ('A', 1.0), ('B', 2.0), ('C', 3.0)) t(ID, QTY)");
+            assertEquals(List.of(List.of("B", 2.0), List.of("C", 3.0)), com.legend.testing.Lean.run(model,
+                    "|#P{t::Book.above(1.5)}#->sort(~ID->ascending())", "t::Morning", c).rows());
+            assertEquals(List.of(List.of(3L)), com.legend.testing.Lean.run(model, "|#I{t::StartOfDay.HELD}#->size()",
+                    "t::Morning", c).rows());
+        }
+    }
+
     @Test
     void whatAHostTableCannotLandIsRefusedByName() {
         var time = assertThrows(IllegalArgumentException.class, () -> plans(
                 MODEL.replace("retention=LastRows(20)", "retention=Last('PT30S')"), "PRINTS"));
         assertTrue(time.getMessage().contains("keeps Last('PT30S'), which reads when each row arrived"), time.getMessage());
+        for (String mode : List.of("BatchMilestoned", "AppendOnly")) {
+            String partitioned = MODEL.replace("pk=[ ID ] writeMode=" + mode + ";",
+                    "pk=[ ID ] writeMode=" + mode + " ingestPartitionColumns=[ ID ];");
+            String table = mode.equals("AppendOnly") ? "MARKS" : "HELD";
+            var parts = assertThrows(IllegalArgumentException.class, () -> plans(partitioned, table));
+            assertTrue(parts.getMessage().contains("the ingest t::StartOfDay's dataset " + table + " is partitioned by"
+                    + " [ID] (ingestPartitionColumns), and lite lands no dataset by partition yet"), parts.getMessage());
+        }
         var own = assertThrows(IllegalArgumentException.class, () -> plans(MODEL, "OWN"));
         assertTrue(own.getMessage().contains("is the Database t::DB's own, not an ingest's dataset"), own.getMessage());
         var none = assertThrows(IllegalArgumentException.class, () -> plans(MODEL, "NOPE"));

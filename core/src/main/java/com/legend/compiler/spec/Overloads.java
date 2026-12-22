@@ -134,9 +134,11 @@ final class Overloads {
             // (in the function's own edition: P4, 2026-12-02; whether it is another than the caller's, asked before
             // the body's edition is taken up)
             boolean anotherEdition = t.ofAnotherEdition(a.chosen());
-            return t.inEditionOf(a.chosen(), () -> t.comparing(t.whoseBody(a.chosen()) == Typer.Compared.UNREAD
-                    ? Typer.Compared.UNREAD : Typer.Compared.GENERIC_BODY, a.chosen().qualifiedName(),
-                    () -> inlineNormalized(af, a, env, anotherEdition)));
+            TypedSpec inlined = t.inEditionOf(a.chosen().qualifiedName(), () -> t.comparing(t.whoseBody(a.chosen())
+                    == Typer.Compared.UNREAD ? Typer.Compared.UNREAD : Typer.Compared.GENERIC_BODY,
+                    a.chosen().qualifiedName(), () -> inlineNormalized(af, a, env, anotherEdition)));
+            // a function declared to return a TabularDataSet returns a legacy TDS, whatever its body is written with
+            return LegacyTdsColumns.asDeclared(ctx, a.chosen(), inlined);
         }
         TypedSpec shadow = derivedShadow(af, a, env);
         if (shadow != null) {
@@ -235,10 +237,16 @@ final class Overloads {
         if (sql == null) {
             return call;
         }
-        // the text's language: the database its connection argument declares (decision D2)
+        // the text's language: the database its connection argument declares (decision D2); a grid the function
+        // declares a TabularDataSet (executeInDbToTDS) is a legacy TDS's, of the class it declares
+        Type grid = Type.relation(Type.RelationType.lateBound());
+        Type declared = nc.callee().returnType();
+        if (TdsErasure.isTds(ctx, declared)) {
+            grid = Type.legacyTdsOf(grid, declared instanceof Type.ClassType c ? c.fqn()
+                    : ((Type.GenericType) declared).rawFqn());
+        }
         return new com.legend.compiler.spec.typed.TypedRawSqlRelation(
-                sql, nc.args().size() > 1 ? declaredDatabase(nc.args().get(1), env) : null,
-                ExprType.one(Type.relation(Type.RelationType.lateBound())));
+                sql, nc.args().size() > 1 ? declaredDatabase(nc.args().get(1), env) : null, ExprType.one(grid));
     }
 
     /** The database a connection argument declares (decision D2), read at typing as from() reads its runtime
@@ -538,7 +546,7 @@ final class Overloads {
         // a declared table whose body answers none (a number, a row) is refused, never typed as the body (the library
         // review, 2026-10-27: it was silently let through)
         if (got == null && declared.type() instanceof Type.GenericType g
-                && com.legend.compiler.element.type.PlatformTypes.RELATION_CARRIERS.contains(g.rawFqn())) {
+                && com.legend.compiler.element.type.PlatformTypes.isRelationCarrier(g.rawFqn())) {
             throw new TypeInferenceException("the body of " + chosen.qualifiedName() + " answers "
                     + typed.info().type().typeName() + " where its declared " + declared.type().typeName() + " is a table");
         }
@@ -698,6 +706,16 @@ final class Overloads {
         return checkGenericTyped(af, args, null);
     }
 
+    /** The call's arguments as {@link UpstreamOverloads} matches them: each typed one by its type, a function value
+     *  written in place (a lambda or a column spec the call types against its overload, null here) as one. */
+    private static List<UpstreamOverloads.Arg> upstreamArgs(java.util.List<? extends @com.legend.base.Nullable TypedSpec> args) {
+        List<UpstreamOverloads.Arg> out = new java.util.ArrayList<>(args.size());
+        for (@com.legend.base.Nullable TypedSpec a : args) {
+            out.add(a == null ? UpstreamOverloads.Arg.WRITTEN_FUNCTION : UpstreamOverloads.Arg.of(a.info()));
+        }
+        return out;
+    }
+
     Application checkGenericTyped(AppliedFunction af, List<TypedSpec> args,
             @com.legend.base.Nullable Type expected) {
         List<ExprType> argTypes = args.stream().map(TypedSpec::info).toList();
@@ -707,17 +725,26 @@ final class Overloads {
             if (!com.legend.compiler.BareNames.catalogTiered(af.function()).stream()
                     .allMatch(tier -> tier.getValue().isEmpty())) {
                 // the name exists at another arity (the record is at the call's): an arity error, as before
-                throw new TypeInferenceException("no overload of '" + af.function() + "' accepts "
-                        + args.size() + " argument(s)");
+                throw UpstreamOverloads.refusalOrGap(ctx, af, upstreamArgs(args), new TypeInferenceException(
+                        "no overload of '" + af.function() + "' accepts " + args.size() + " argument(s)"));
             }
             // C0.5a: zero candidates = the name is NOT IN THE CATALOG (an
             // unported platform function, usually) — say so plainly
-            throw new com.legend.error.UnknownFunctionException("unknown function '"
+            throw UpstreamOverloads.refusalOrGap(ctx, af, upstreamArgs(args),
+                    new com.legend.error.UnknownFunctionException("unknown function '"
                     + af.function() + "' — no function of this name in the"
                     + " native or user catalog (unported platform function,"
-                    + " or a misspelling)");
+                    + " or a misspelling)"));
         }
-        InferenceKernel.Resolution r = kernel.resolveOverload(candidates, argTypes, expected);
+        InferenceKernel.Resolution r;
+        try {
+            r = kernel.resolveOverload(candidates, argTypes, expected);
+        } catch (com.legend.error.SchemaInvariantException invariant) {
+            throw invariant;   // the program's defect, never an overload's mismatch
+        } catch (TypeInferenceException noneAccepts) {
+            // no overload the platform carries accepts the arguments: legend-engine's may (UpstreamOverloads)
+            throw UpstreamOverloads.refusalOrGap(ctx, af, upstreamArgs(args), noneAccepts);
+        }
         // (a Float literal written into a Decimal's sum, difference or product is the Decimal its digits write)
         List<TypedSpec> typedArgs = NumberLiterals.inExactArithmetic(r.chosen(), Typer.withOperatorRun(r.chosen(),
                 args));
@@ -782,11 +809,20 @@ final class Overloads {
                                     .map(c -> c.qualifiedName() + "/"
                                             + c.parameters().size())
                                     .distinct().toList());
-            // no candidate at all: a function nothing defines (UnknownFunctionException's ruling)
-            if (candidates.isEmpty()) {
-                throw new com.legend.error.UnknownFunctionException(noOverload);
+            // no candidate at all: a function nothing defines (UnknownFunctionException's ruling); legend-engine's
+            // overload the platform does not carry may take the arguments (UpstreamOverloads), their values typed
+            // here, on this refusal's way alone
+            RuntimeException refusal = candidates.isEmpty()
+                    ? new com.legend.error.UnknownFunctionException(noOverload)
+                    : new TypeInferenceException(noOverload);
+            if (com.legend.builtin.EngineHandlers.undeclaredAt(af.function(), raw.size()).isEmpty()) {
+                throw refusal;
             }
-            throw new TypeInferenceException(noOverload);
+            List<@com.legend.base.Nullable TypedSpec> values = new java.util.ArrayList<>(raw.size());
+            for (ValueSpecification arg : raw) {
+                values.add(DeferredArgs.deferredArg(arg) ? null : synth(arg, env));
+            }
+            throw UpstreamOverloads.refusalOrGap(ctx, af, upstreamArgs(values), refusal);
         }
 
         TypedSpec[] typed = new TypedSpec[raw.size()];
@@ -802,8 +838,14 @@ final class Overloads {
         // previously COMMITTED on non-lambda args and a deferred-slot
         // mismatch was a hard failure even with a fitting overload next
         // in line (study #14; program meaning depended on source order).
-        List<TypedFunction> ranked =
-                selectRankedByPresentArgs(af.function(), arity, typed, raw);
+        List<TypedFunction> ranked;
+        try {
+            ranked = selectRankedByPresentArgs(af.function(), arity, typed, raw);
+        } catch (com.legend.error.SchemaInvariantException invariant) {
+            throw invariant;
+        } catch (TypeInferenceException noneAccepts) {
+            throw UpstreamOverloads.refusalOrGap(ctx, af, upstreamArgs(java.util.Arrays.asList(typed)), noneAccepts);
+        }
         TypeInferenceException firstFailure = null;
         for (TypedFunction cand : ranked) {
             try {
@@ -818,7 +860,14 @@ final class Overloads {
                     firstFailure = e;
                 }
             }
+            // (a gap of lite's met typing a candidate's lambda, a NotImplementedException, is never that candidate's
+            // mismatch: lite cannot tell whether the candidate fits, so it never chooses another over it; the gap is
+            // raised as it is, and the first query that reaches the call is refused. PR #407's fourth audit, S2)
         }
+        // every overload the platform carries refused the call, its values bound and its lambdas typed against each:
+        // the first refusal stands. legend-engine's registry is never asked here: a candidate's refusal may come from
+        // typing a lambda, the lambda's own error (PR #407's fourth audit, its must-fix M4: a body's missing property
+        // under a function-typed parameter was taken for the gap)
         throw java.util.Objects.requireNonNull(firstFailure);
     }
 

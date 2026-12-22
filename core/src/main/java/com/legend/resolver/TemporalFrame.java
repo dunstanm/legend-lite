@@ -1849,6 +1849,8 @@ final class TemporalFrame {
             case com.legend.compiler.spec.typed.TypedViewRelation v ->
                     new com.legend.compiler.spec.typed.TypedViewRelation(
                             v.view(), replaceScan(v.body(), wrap), v.info());
+            // an access point's read: inlined at G½, never here
+            case com.legend.compiler.spec.typed.TypedAccessPointRead read -> throw read.escaped();
             // a UNION pipeline: the temporal filter applies to EACH member
             // (every table alias filters — engine rule, per member scan)
             case TypedConcatenate c ->

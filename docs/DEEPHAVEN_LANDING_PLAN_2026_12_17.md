@@ -44,12 +44,13 @@ shared datasets and loading data". A feature is removed only after it is discuss
 | 3. DataCube on Deephaven | The engine chosen by the connection, grids, windows, live; the data space's Deephaven context runs | Port | The desk's 23 screens equal DuckDB's; Run on pressed in a real page |
 | 4. Loading data into Deephaven | Deployment to Deephaven, the loader, topics, check on connect, input tables, the market demo from models | Port; build D8's setting | The market, feed and door lanes |
 | 5. Shared datasets | A grid's base kept once on the server and read by every grid over it; a grid runs the whole plan | Build, as ruled 2026-11-16 | Cube 22/22, board 23/23, the gesture budgets |
-| 6. Materialized views | A dataset shared by everyone and lasting, which the model's author declares and deploys to the server | Build; a design of its own, after phase 5 | What its design names |
+| 6. The Lakehouse end to end | `#I{}` and `#P{}` reads, history, access points as views, materialized views, the cloud databases, barriers, data quality rules | Build; its design is `docs/designs/2026-12-22-lakehouse-end-to-end.md` | What its design names |
 
 Phases 1 and 2 run in parallel, then 3, then 4 and 5 in parallel. Between phases 3 and 5 a grid reads its base inline,
 which the branch's lanes already pass. Phase 6 was added on 2026-12-19 (the user: "1-4 yes", its third item): what
 phase 5 shares lives in one tab's session, and a dataset everyone reads is the model's to declare, so it is a phase,
-with its own design, after phase 5.
+with its own design, after phase 5. The user widened it on 2026-12-22 to every Lakehouse construct, on most databases
+(`docs/designs/2026-12-22-lakehouse-end-to-end.md`); the materialized views are its step 4.
 
 **Two units of their own after phase 1**, neither the Deephaven line's (the user, 2026-12-18), each from its own
 design: querying a data product, its model access group and its access points, from a query, Query and DataCube
@@ -116,7 +117,7 @@ the open rows, for a keyed table and an appended one. **No phase of this plan bu
 (§15.7 of that design, 2026-11-16; the end-to-end plan's D13) puts the lake and history last of the phases after this
 plan: after the Java Deephaven runtime, materialized views, data products served and production readiness. **It is
 built sooner,** as a unit of its own after phase 1 lands, from its own design (the user, 2026-12-18: "Snapshot follow
-up yes").
+up yes"). Since 2026-12-22 it is step 2 of phase 6 (`docs/designs/2026-12-22-lakehouse-end-to-end.md`).
 
 ## 6. Four things questioned, and their defaults
 
@@ -394,11 +395,51 @@ The user's rulings of 2026-12-19 and 2026-12-20:
   - The rule for functions with no package: approved 2026-12-19, not built.
 - **Closed:** #204, the old Deephaven line's CI check, and #209, the six-slice design.
 
+**2026-12-21: the demo shows only the right pattern.** The user's goal: "all data gets loaded as ingest spec and that
+all consumption comes from a data product that has class models that are then contained in data space", and "I want
+our demo to only do the right things we want users to do". Their "Okay" to the plan as described:
+
+- Each of the desk's eight areas publishes a data product (`<area>::product::<Area>`, its model the area's desk
+  classes: `<area>::mapping::<Area>`) and a thin data space over it (`<area>::space::<Area>`,
+  `mappingProvider: <area>::product::<Area>.model`). New elements go in packages by kind; classes stay where they are.
+- Each desk class is mapped once, in its area's `<area>::mapping::<Area>`, split out of the area's stress mapping.
+  `stress::AllMapping` includes it beside that mapping, never through it: a graph fetch from a class into a class of a
+  mapping its own mapping includes dies in legend-engine at initialisation (F55, `docs/UPSTREAM_FINDINGS.md`), which an
+  include would have done to 22 generated tree services (found by the corpus's generator). The 25 links between an
+  area's other classes and its desk classes move up into `stress::AllMapping`, beside the cross-area links; the join
+  links' mappings over an area mapping include its desk mapping too.
+- The products and the data spaces are the desk's own (`market.pure`): they are lite's lakehouse grammar, and the
+  stress corpus is fed to legend-engine as it is written.
+- The desk's mapping (`desk::mapping::Desk`) includes the eight areas' data spaces (`include dataspace`, #413) and owns
+  the links between the areas, as model joins over the classes' keys. The desk's data product and data space read it.
+  The joins need the keys on the classes: 15 key properties on 10 of the stress model's classes (an order's
+  `instrumentId`, a book's `deskId`, ...), each mapped to a column its table already has.
+- Both deployments deploy the eight products instead of the list of ingests (same 21 tables, same sources), and the
+  world's status by name (since the cleanup below, as a product of its own).
+- The corpus's generators follow the classes: with the key properties mapped, 9 generated services choose another
+  property (4 over market quotes and 3 graph-fetch trees in `94-fanout-services.pure`, 2 market quote services in
+  `99-unreached-services.pure`, which gain the `instrumentId` column) and the dense mapping maps a quote's
+  `instrumentId`. Their answers are the oracle's, as every generated service's are.
+- The board and the cube read the desk's data space, as the desk's screens do.
+- The user's refinement, answered: the links stay with the desk, not in the areas' data spaces (a space holds no
+  joins of its own; areas would depend on each other; an included mapping could arrive twice).
+
+**2026-12-21, then: the cleanup** (the user: "3 yes fix all", once the demo had landed with #417):
+- The world's status is a small data product: its class `market::WorldItem`, mapped onto its ingest's table with each
+  item's open version (`market::mapping::World`, as the corpus's `_Latest` filters), published as
+  `market::product::World` with a thin data space, `market::space::World`, which the desk's mapping includes. Both
+  deployments deploy the product in place of the ingest by name (the same table, source and keep), and the market's
+  and the feed's pages read the class.
+- DataCube's markets pages over classes read through the markets project's data space (`markets::Markets`, over its
+  product `markets::product::Markets`), not a mapping and a runtime.
+- The two comments #417's review found wrong are fixed: the desk mapping's account of its links, and the desk model's
+  list of what it holds.
+
 **Still open:**
-- Phase 6, on hold: the design #396 and the `#P` core #397. It takes up querying data products
-  (`docs/designs/2026-12-18-querying-data-products.md`; the user, 2026-12-20: "#i, #p, matview, all the lakehouse
-  bits we have not implemented"), materialized views and `#I{...}#`.
-- Snapshot history (§5a).
+- Phase 6, the Lakehouse end to end (`docs/designs/2026-12-22-lakehouse-end-to-end.md`): it takes up querying data products
+  (`docs/designs/2026-12-18-querying-data-products.md`, begun as #397), snapshot history (§5a) and materialized views.
 - A live JS client of lite's own, starting with a proof, if it is ever needed
   (`docs/records/deephaven-live-client-2026-12-20.md`).
 - The grids' tick budgets, 12 ms and 50 ms: the nightly's readings are read as they come in.
+- A store per area (the user, 2026-12-21): each area's tables in a database of its own, where all eight areas map onto
+  one `store::DB` today, so an area's tables are reached only through its data product.

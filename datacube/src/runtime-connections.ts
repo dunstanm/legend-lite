@@ -2,7 +2,8 @@
 // reads before it asks for a grid's rows (a saved query's data space, a class's tree) -- knowledge, never a question of
 // its own. A runtime binds each store to a connection, by name (or written in place); a connection says its database
 // type, its datasource and its sign-in, lite's own words among them as lite's own JSON (D1: a Deephaven server's host,
-// port and TLS, its key by vault reference). What a grid's rows run on is decided from this alone (`engineOf`).
+// port and TLS, its key by vault reference). What a grid's rows run on is decided from this alone (`engineOf`). A
+// lakehouse deployment is a place to run too: on its live connection, over the tables it loads.
 
 /** One store a runtime binds, and the connection it binds it to. */
 export interface StoreConnection {
@@ -42,29 +43,32 @@ export function runtimeConnections(elements: readonly unknown[], runtime: string
     if (!isObject(sc) || !isObject(sc['store'])) continue;
     const store = String(sc['store']['path']);
     for (const ic of list(sc['storeConnections'])) {
-      if (isObject(ic)) out.push(connectionOf(elements, runtime, store, ic['connection']));
+      if (isObject(ic)) out.push(connectionOf(elements, `the runtime ${runtime} binds ${store} to`, store, ic['connection']));
     }
   }
   // a connection's stores (`connectionStores: [ connection: [ store, ... ] ]`)
   for (const cs of list(value['connectionStores'])) {
     if (!isObject(cs)) continue;
     for (const sp of list(cs['storePointers'])) {
-      if (isObject(sp)) out.push(connectionOf(elements, runtime, String(sp['path']), cs['connectionPointer']));
+      if (!isObject(sp)) continue;
+      const store = String(sp['path']);
+      out.push(connectionOf(elements, `the runtime ${runtime} binds ${store} to`, store, cs['connectionPointer']));
     }
   }
   return out;
 }
 
-/** The connection `value` binds `store` to: a pointer followed to the model's connection, or one written in place. */
-function connectionOf(elements: readonly unknown[], runtime: string, store: string, value: unknown): StoreConnection {
-  if (!isObject(value)) throw new Error(`the runtime ${runtime} binds ${store} to no connection`);
+/** The connection `value` binds `store` to: a pointer followed to the model's connection, or one written in place;
+ *  `binds`, how a refusal begins ("the runtime R binds S to"). */
+function connectionOf(elements: readonly unknown[], binds: string, store: string, value: unknown): StoreConnection {
+  if (!isObject(value)) throw new Error(`${binds} no connection`);
   let path = '';
   let connection: Json = value;
   if (value['_type'] === 'connectionPointer') {
     path = String(value['connection']);
     const element = elements.find((e): e is Json => isObject(e) && e['_type'] === 'connection' && pathOf(e) === path);
     if (element === undefined || !isObject(element['connectionValue'])) {
-      throw new Error(`the runtime ${runtime} binds ${store} to ${path}, which the model does not declare`);
+      throw new Error(`${binds} ${path}, which the model does not declare`);
     }
     connection = element['connectionValue'];
   }
@@ -117,24 +121,35 @@ export function engineOf(runtime: string, all: readonly StoreConnection[]): Engi
   return { kind: 'deephaven', server: first!.deephaven! };
 }
 
-/** What a runtime runs on: where its grids run, and each store's connection. */
+/** What a runtime or a deployment runs on: where its grids run, and each store's connection (a deployment's live one).
+ *  `loads`: a deployment, whose tables hold what it loads and nothing else. */
 export interface RuntimeOn {
   readonly engine: EngineOf;
   readonly connections: readonly StoreConnection[];
+  readonly loads?: true;
 }
 
-/** What every runtime the elements declare runs on, by its path -- or why it cannot run, said when its rows are asked. */
+/** What every runtime and deployment the elements declare runs on, by its path -- or why it cannot run, said when its
+ *  rows are asked. */
 export function runtimesOf(elements: readonly unknown[]): ReadonlyMap<string, RuntimeOn | Error> {
   const out = new Map<string, RuntimeOn | Error>();
   for (const e of elements) {
-    if (!isObject(e) || e['_type'] !== 'runtime') continue;
-    const runtime = pathOf(e);
+    if (!isObject(e) || (e['_type'] !== 'runtime' && e['_type'] !== 'lakehouseDeployment')) continue;
+    const path = pathOf(e);
     try {
-      const connections = runtimeConnections(elements, runtime);
-      out.set(runtime, { engine: engineOf(runtime, connections), connections });
+      const loads = e['_type'] === 'lakehouseDeployment';
+      const connections = loads ? [liveConnection(elements, path, e['live'])] : runtimeConnections(elements, path);
+      out.set(path, { engine: engineOf(path, connections), connections, ...(loads ? { loads } : {}) });
     } catch (error) {
-      out.set(runtime, error instanceof Error ? error : new Error(String(error)));
+      out.set(path, error instanceof Error ? error : new Error(String(error)));
     }
   }
   return out;
+}
+
+/** The connection a deployment's live tables are on; one that keeps none live is refused by name. */
+function liveConnection(elements: readonly unknown[], deployment: string, live: unknown): StoreConnection {
+  if (!isObject(live)) throw new Error(`the deployment ${deployment} has no live tables to read`);
+  return connectionOf(elements, `the deployment ${deployment} runs live on`, deployment,
+    { _type: 'connectionPointer', connection: live['connection'] });
 }

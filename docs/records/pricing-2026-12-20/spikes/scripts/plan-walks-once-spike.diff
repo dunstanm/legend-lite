@@ -1,0 +1,121 @@
+diff --git a/core/src/main/java/com/legend/lowering/Lowerer.java b/core/src/main/java/com/legend/lowering/Lowerer.java
+index a9dd06a2..e98a4f76 100644
+--- a/core/src/main/java/com/legend/lowering/Lowerer.java
++++ b/core/src/main/java/com/legend/lowering/Lowerer.java
+@@ -3080,6 +3080,10 @@ public final class Lowerer {
+         }
+         java.util.Set<String> cells = new java.util.HashSet<>();
+         Map<String, String> byName = new HashMap<>();
++        java.util.Set<TypedSpec> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
++        if (body.stream().noneMatch(st -> readsARawGrid(st, seen))) {
++            return cells;
++        }
+         for (TypedSpec st : body) {
+             scanRowReads(st, null, lets, cells, byName);
+         }
+@@ -3093,6 +3097,11 @@ public final class Lowerer {
+         return cells;
+     }
+ 
++    private static boolean readsARawGrid(TypedSpec n, java.util.Set<TypedSpec> seen) {
++        return seen.add(n) && (n instanceof com.legend.compiler.spec.typed.TypedRawSqlRelation
++                || n.children().stream().anyMatch(c -> readsARawGrid(c, seen)));
++    }
++
+     private static void scanRowReads(TypedSpec n, @com.legend.base.Nullable TypedSpec parent,
+             Map<String, TypedSpec> lets, java.util.Set<String> cells, Map<String, String> byName) {
+         if (n instanceof TypedLambda lambda && parent != null && !parent.children().isEmpty()
+diff --git a/core/src/main/java/com/legend/planner/RootComparison.java b/core/src/main/java/com/legend/planner/RootComparison.java
+index ed4d1f52..3cffeb99 100644
+--- a/core/src/main/java/com/legend/planner/RootComparison.java
++++ b/core/src/main/java/com/legend/planner/RootComparison.java
+@@ -149,15 +149,18 @@ final class RootComparison {
+         }
+         java.util.Set<String> bound = new java.util.LinkedHashSet<>();
+         if (!body.isEmpty()) {
+-            lambdaBound(body.get(body.size() - 1), bound);
++            lambdaBound(body.get(body.size() - 1), bound, java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()));
+         }
+         readable.removeAll(bound);
+         // the comparisons that stand inside a list's function: compared where they stand, as the values they are (no
+         // statement of its own can be read there on a database whose list functions run no sub-query, and one
+         // equality answers the same in both -- lowering.EqForm and EqSame; the clean equality, 2026-11-28)
+         java.util.Set<TypedSpec> inAListFunction = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
++        java.util.List<java.util.Set<TypedSpec>> seen = List.of(
++                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()),
++                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()));
+         for (TypedSpec statement : body) {
+-            insideLambdas(statement, false, inAListFunction);
++            insideLambdas(statement, false, inAListFunction, seen);
+         }
+         java.util.Map<String, TypedSpec> seededLets =
+                 java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(seeded));
+@@ -246,7 +249,11 @@ final class RootComparison {
+ 
+     /** Every call beneath {@code n} that stands inside the lambda of a LIST's function (a relation's filter or
+      *  extend runs a statement of its own as any query does), into {@code out}. */
+-    private static void insideLambdas(TypedSpec n, boolean inside, java.util.Set<TypedSpec> out) {
++    private static void insideLambdas(TypedSpec n, boolean inside, java.util.Set<TypedSpec> out,
++            java.util.List<java.util.Set<TypedSpec>> seen) {
++        if (!seen.get(inside ? 1 : 0).add(n)) {
++            return;
++        }
+         if (inside && n instanceof TypedNativeCall) {
+             out.add(n);
+         }
+@@ -254,12 +261,15 @@ final class RootComparison {
+                 com.legend.compiler.spec.typed.TypedLambda) && com.legend.compiler.element.type.Type.isRelation(
+                         c.info().type()));
+         for (TypedSpec c : n.children()) {
+-            insideLambdas(c, inside || c instanceof com.legend.compiler.spec.typed.TypedLambda && !overARelation, out);
++            insideLambdas(c, inside || c instanceof com.legend.compiler.spec.typed.TypedLambda && !overARelation, out, seen);
+         }
+     }
+ 
+     /** Every name a lambda or a match beneath {@code n} binds. */
+-    private static void lambdaBound(TypedSpec n, java.util.Set<String> out) {
++    private static void lambdaBound(TypedSpec n, java.util.Set<String> out, java.util.Set<TypedSpec> seen) {
++        if (!seen.add(n)) {
++            return;
++        }
+         switch (n) {
+             case com.legend.compiler.spec.typed.TypedLambda l -> out.addAll(l.parameters());
+             case com.legend.compiler.spec.typed.TypedMatch m -> {
+@@ -273,7 +283,7 @@ final class RootComparison {
+             default -> { }
+         }
+         for (TypedSpec c : n.children()) {
+-            lambdaBound(c, out);
++            lambdaBound(c, out, seen);
+         }
+     }
+ 
+diff --git a/core/src/main/java/com/legend/resolver/StoreEscapees.java b/core/src/main/java/com/legend/resolver/StoreEscapees.java
+index 97cc681d..ec213fc9 100644
+--- a/core/src/main/java/com/legend/resolver/StoreEscapees.java
++++ b/core/src/main/java/com/legend/resolver/StoreEscapees.java
+@@ -18,10 +18,13 @@ final class StoreEscapees {
+     }
+ 
+     static void check(TypedSpec n) {
+-        check(n, "root");
++        check(n, "root", java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()));
+     }
+ 
+-    private static void check(TypedSpec n, String path) {
++    private static void check(TypedSpec n, String path, java.util.Set<TypedSpec> seen) {
++        if (!seen.add(n)) {
++            return;
++        }
+         if (n instanceof com.legend.compiler.spec.typed.TypedRefusal refused) {
+             // a relational set's property the typer refused, which this query reads: its refusal, at use (the
+             // normalizer on demand; a query that does not read it answers)
+@@ -88,7 +91,7 @@ final class StoreEscapees {
+         }
+         String next = path + " > " + n.getClass().getSimpleName();
+         for (TypedSpec c : n.children()) {
+-            check(c, next);
++            check(c, next, seen);
+         }
+     }
+ }

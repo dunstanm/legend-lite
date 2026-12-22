@@ -852,7 +852,7 @@ public final class Lowerer {
             // under it (LetBinding); the query as it was where nothing repeats
             q = LetBinding.bindRepeats(q);
         }
-        return LeanRules.of(q, tableKeys);
+        return LeanRules.of(q, tableKeys, this::nextAlias);
     }
 
     /** {@code root} lowered with each relation it reads more than once written once (SharedRelations): the statement's
@@ -922,7 +922,7 @@ public final class Lowerer {
      *  types them so, by name: WriteChecker). */
     private SqlQuery writtenRows(TypedSpec source, TypedTableReference t, String op) {
         SqlQuery lowered = lower(source);
-        SqlQuery rows = namedColumns(SubselectPrune.prune(lowered, true));
+        SqlQuery rows = namedColumns(OncePerRow.of(SubselectPrune.prune(lowered, true), this::nextAlias));
         java.util.Set<String> declared = new java.util.LinkedHashSet<>();
         java.util.Objects.requireNonNull(Type.schemaView(t.info().type()), "a store table's type is a relation")
                 .columns().forEach(c -> declared.add(c.name()));
@@ -1551,6 +1551,8 @@ public final class Lowerer {
             // a VIEW at relation position: its body lowered flat, a name is not a nesting (the audit's K5, 2026-11-17;
             // the two-form LoweringForms#view, identical in both forms, deleted by the edition's E0c, 2026-11-25)
             case TypedViewRelation v -> relation(v.body());
+            // an access point's read: inlined at G½, never here
+            case com.legend.compiler.spec.typed.TypedAccessPointRead read -> throw read.escaped();
 
             case com.legend.compiler.spec.typed.TypedRawSqlRelation raw -> rawGrid(unswapped(raw, "a raw SQL relation"));
             case com.legend.compiler.spec.typed.TypedCatalogGrid g -> catalogGrid(unswapped(g, "a catalog grid"));

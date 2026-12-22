@@ -606,8 +606,20 @@ function startup(bundle = join(DEMO, 'bundle.js'), outputs: ReadonlyMap<string, 
  *  Measured 452,280 on Linux x86-64 (main 4e5c2a683b); it passed on Linux arm64 at c33b814fab.
  *  Unmoved by DuckDB 2.0.1 (PR #405, docs/designs/2026-12-20-duckdb-2.md): the page bundles DuckDB-WASM's own client,
  *  1.33.1-dev136.0 for 1.33.1-dev57.0, to start DuckDB in the tab, and none of the page's own code grew; measured
- *  452,310 on Linux x86-64 with main's raise merged. */
-const BUDGET = 452_400;
+ *  452,310 on Linux x86-64 with main's raise merged.
+ *  452,400 -> 452,600 (2026-12-21, PR #407, legend-engine's compile checks on its edition: the planner this page
+ *  carries holds them, about 124 bytes over main's 452,280, the last a relation function's line read through a
+ *  Binding checked as legend-engine checks it). Measured 452,404 on Linux x86-64 at 915cbf8855, 4 bytes over; the
+ *  200 bytes leave room for Linux arm64's 13 more.
+ *  452,600 -> 453,100 (2026-12-22, phase 6's step 1(d), docs/designs/2026-12-22-lakehouse-end-to-end.md: the source
+ *  picker's Models and Tables, whose own code is fetched when one is first shown, and the deployment a grid over a
+ *  table keeps; the user, 2026-12-19, "Bump the download limits if needed"). Measured 453,016 on Linux x86-64, 452,506
+ *  before; the rest is room for Linux arm64's 13 more.
+ *  453,100 -> 453,700 (2026-12-22, phase 6's step 2, docs/designs/2026-12-22-lakehouse-end-to-end.md: the raise table
+ *  this page carries says why a delivered file cannot land, in seven kinds more; the same word of the user's). Measured
+ *  453,406 on Linux x86-64; the rest is room for the kinds the step's load command, its snapshots and its incremental
+ *  batches add, so that this moves once. Main f8a8d01bb6 measured 453,098, less room than Linux arm64 takes. */
+const BUDGET = 453_700;
 
 /** THE TRADING DESK's offer (demo/market-sim/local-host.ts, with deephaven/market/desk.ts and model.ts), a chunk of its
  *  own that the grid page fetches beside DuckDB's start (demo/boot.ts), outside BUDGET, which walks the page's static
@@ -873,8 +885,12 @@ const DESK_OFFER_BUDGET = 3_000;
  *  435,350 -> 435,450 (2026-12-20, main's nightly of 12:44 UTC, run 50626755971, job linux-arm-early / shard-05, red on
  *  Linux arm64 alone: the engine page measured 435,359 there and 435,346 on Linux x86-64, 13 bytes more on arm64 for
  *  the same tree. PRs measure Linux x86-64 only, so a raise leaves room for arm64).
- *  Measured 435,346 on Linux x86-64 (main 4e5c2a683b) and 435,359 on Linux arm64 (c33b814fab). */
-const ENGINE_BUDGET = 435_450;
+ *  Measured 435,346 on Linux x86-64 (main 4e5c2a683b) and 435,359 on Linux arm64 (c33b814fab).
+ *  435,450 -> 436,100 (2026-12-22, phase 6's step 1(d), the source picker's Models and Tables -- the grid-only page's
+ *  note of the same date). Measured 435,988 on Linux x86-64.
+ *  436,100 -> 436,200 (2026-12-22, room for Linux arm64, as the grid-only page's note of phase 6's step 2). Measured
+ *  436,067 on Linux x86-64, 436,065 on main f8a8d01bb6. */
+const ENGINE_BUDGET = 436_200;
 
 /** What a page's first chart fetches beyond its startup, gzipped: ECharts (its chunk) and the drawing (chart-option.ts).
  *  Set 2026-10-14 at its first measure (DataCube charts batch 2, docs/DATACUBE_CHARTS_DESIGN_2026_10_09.md §5: "the
@@ -1426,8 +1442,12 @@ const EXAMPLE_BUDGET = 4_000;
  *  464,400 -> 464,500 (2026-12-20, the engine page's incident that day, run 50626755971: Linux arm64 measured that page
  *  13 bytes more than Linux x86-64, and this module had 7 bytes of room on x86-64, so a few bytes of shared growth
  *  would pass every PR and fail the arm64 nightly).
- *  Measured 464,393 on Linux x86-64 (main 4e5c2a683b); it passed on Linux arm64 at c33b814fab. */
-const WIDGET_BUDGET = 464_500;
+ *  Measured 464,393 on Linux x86-64 (main 4e5c2a683b); it passed on Linux arm64 at c33b814fab.
+ *  464,500 -> 465,100 (2026-12-22, phase 6's step 1(d), the source picker's Models and Tables -- the grid-only page's
+ *  note of the same date). Measured 465,009 on Linux x86-64.
+ *  465,100 -> 465,200 (2026-12-22, room for Linux arm64, as the grid-only page's note of phase 6's step 2). Measured
+ *  465,099 on Linux x86-64, 465,095 on main f8a8d01bb6. */
+const WIDGET_BUDGET = 465_200;
 const LOADER_BUDGET = 10_000;
 
 describe('the page loads ECharts only when a chart draws', () => {
