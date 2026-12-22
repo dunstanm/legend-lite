@@ -793,11 +793,14 @@ public final class Sessions {
         asDeclared(connector, settings);
         if (connector.keepsFiles()) {
             ConnectionPool.Key file = new ConnectionPool.Key(java.util.List.of(url.url()));
+            com.legend.base.RunControl control = com.legend.base.RunScope.waitControl();
             java.util.function.Supplier<Session> own = () -> ConnectionPool.inUse()
                     .<DatabaseConnector.OpenFile, Session, RuntimeException>join(KEPT_FILES, file,
-                            () -> connector.keepFile(url.url(), writes), DatabaseConnector.OpenFile::connect,
-                            com.legend.base.RunScope.waitControl());
+                            () -> connector.keepFile(url.url()), kept -> kept.connect(writes, control), control);
             Session session = writes ? lent(FILE_WRITES, file, own) : own.get();
+            if (writes) {
+                spoil(session);   // closed with its request: kept, it would keep the file open to write
+            }
             session.state().settingsHeld(settings);
             return session;
         }
@@ -848,7 +851,8 @@ public final class Sessions {
 
     /** Database files this process keeps open: one a path, closed when idle. */
     static final ConnectionPool.Kind<DatabaseConnector.OpenFile> KEPT_FILES = new ConnectionPool.Kind<>(
-            "database file", ConnectionPool.Shape.DATABASE, file -> true, DatabaseConnector.OpenFile::close);
+            "database file", ConnectionPool.Shape.DATABASE, file -> true, DatabaseConnector.OpenFile::close,
+            DatabaseConnector.OpenFile::inUse);
 
     /** The session that writes a kept file: one a file, lent to one request at a time, so that no two writes meet in
      *  the database's write conflicts. */

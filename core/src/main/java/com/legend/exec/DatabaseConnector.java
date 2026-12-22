@@ -159,19 +159,22 @@ public interface DatabaseConnector {
         return false;
     }
 
-    /** A database file open in this process. */
+    /** A database file this process keeps open for its sessions. */
     interface OpenFile {
-        /** A session of its own on the file, which stays open for it even once this is closed. */
-        Sessions.Session connect();
+        /** A session of its own on the file, which {@code writes} it or reads it. One that writes makes a file that is
+         *  not there, and one that reads is refused it. A wait for other sessions to leave the file ends with
+         *  {@code control}'s stop. A failure is a {@link com.legend.error.DataError}. */
+        Sessions.Session connect(boolean writes, com.legend.base.@com.legend.base.Nullable RunControl control);
 
-        /** The file let go, once no session is on it. */
+        /** Whether a session is on the file. */
+        boolean inUse();
+
+        /** The file let go, no session on it. */
         void close();
     }
 
-    /** The database file {@code path} opened to be kept ({@link #keepsFiles}): read-write, or read-only where this
-     *  process may not write it. One that is not there is made for a session that {@code writes}, and refused for one
-     *  that reads. A failure is a {@link com.legend.error.DataError}. */
-    default OpenFile keepFile(String path, boolean writes) {
+    /** The database file {@code path}, kept across requests ({@link #keepsFiles}); its first session opens it. */
+    default OpenFile keepFile(String path) {
         throw new IllegalStateException(type() + " keeps no database file open across sessions (keepsFiles)");
     }
 

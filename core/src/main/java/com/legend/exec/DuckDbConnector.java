@@ -66,30 +66,10 @@ final class DuckDbConnector implements DatabaseConnector {
         return true;
     }
 
-    /** {@inheritDoc} The file opened through DuckDB's C library with no setting of the caller's, so read-write
-     *  (DuckDB's default), as every other opening of it in this process, which shares its engine: no other program
-     *  opens the file while it is kept. A file this process may not write (its permission, a read-only mount) is
-     *  opened read-only instead, decided as it is opened (opened read-write, DuckDB refuses it: "Permission denied",
-     *  probed 2026-12-20); a write to it fails. A file that is not there is made for a session that writes, as on
-     *  {@code main}, and refused for one that reads, before DuckDB would make it (a read made one when a read opened the
-     *  file read-write: the round 9 audit). */
     @Override
-    public OpenFile keepFile(String path, boolean writes) {
+    public OpenFile keepFile(String path) {
         library();
-        java.nio.file.Path file = java.nio.file.Path.of(path);
-        boolean there = java.nio.file.Files.exists(file);
-        if (!there && !writes) {
-            String own = "the DuckDB database file " + path + " does not exist: a read makes no database file";
-            throw com.legend.error.DataError.database(com.legend.error.ErrorKind.CONNECTION_ERROR, null, own, own,
-                    new java.nio.file.NoSuchFileException(path));
-        }
-        java.util.Map<String, String> mode = !there || java.nio.file.Files.isWritable(file) ? java.util.Map.of()
-                : java.util.Map.of("access_mode", "READ_ONLY");
-        try {
-            return new DuckDbSessions.OpenFile(com.legend.duckdb.DuckDatabase.file(path, mode));
-        } catch (com.legend.duckdb.DuckException e) {
-            throw DuckDbSessions.connectionError(e);
-        }
+        return new DuckDbSessions.OpenFile(path);
     }
 
     /** DuckDB's library loaded, once a process: the file {@value #LIBRARY} names, else the one beside this class's jar

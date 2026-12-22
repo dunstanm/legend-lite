@@ -71,12 +71,19 @@ public final class ConnectionPool {
      * is closed. Declared once (a constant) by the code that opens it: a connector for its connections
      * (a server database's, {@link Sessions#SERVER_CONNECTIONS}), exec for its in-memory databases.
      */
-    public record Kind<T>(String name, Shape shape, Alive<T> alive, Closer<T> closer) {
+    public record Kind<T>(String name, Shape shape, Alive<T> alive, Closer<T> closer,
+            java.util.function.Predicate<T> inUse) {
         public Kind {
             java.util.Objects.requireNonNull(name, "name");
             java.util.Objects.requireNonNull(shape, "shape");
             java.util.Objects.requireNonNull(alive, "alive");
             java.util.Objects.requireNonNull(closer, "closer");
+            java.util.Objects.requireNonNull(inUse, "inUse");
+        }
+
+        /** A kind whose things are in use only while they are lent. */
+        public Kind(String name, Shape shape, Alive<T> alive, Closer<T> closer) {
+            this(name, shape, alive, closer, held -> false);
         }
     }
 
@@ -197,7 +204,8 @@ public final class ConnectionPool {
     /**
      * What {@code join} makes of the database {@code key} names, which the pool keeps open: a session of the borrower's
      * own beside every other one's. The database is lent for that moment alone, so any number are on it at once, and
-     * the moment is waited for whatever the busy wait is: nobody holds the database through a request.
+     * the moment is waited for whatever the busy wait is: nobody holds the database through a request. While a session
+     * is on it ({@link Kind#inUse}) the pool never closes it.
      */
     <T, S, X extends Exception> S join(Kind<T> kind, Key key, Opener<T, X> opener,
             java.util.function.Function<T, S> join, @Nullable RunControl control) throws X {
@@ -208,7 +216,7 @@ public final class ConnectionPool {
             joined = true;
             return own;
         } finally {
-            lent.giveBack(joined);
+            lent.giveBack(joined || kind.inUse().test(lent.held()));
         }
     }
 
@@ -360,7 +368,7 @@ public final class ConnectionPool {
             config.setReuseCapacityOnMaintenance(true);
             config.setMinEvictableIdleDuration(settings.idle());
             config.setNumTestsPerEvictionRun(-1);
-            config.setEvictionPolicy(new Expired<>(lifetime));
+            config.setEvictionPolicy(new Expired<>(lifetime, kind.inUse()));
             config.setTimeBetweenEvictionRuns(settings.evictEvery().isZero() ? Duration.ofMillis(-1)
                     : settings.evictEvery());
             config.setJmxEnabled(false);
@@ -516,7 +524,7 @@ public final class ConnectionPool {
         }
 
         /** {@code key}'s idle thing closed, its place given back empty: true where one was closed; false where the key
-         *  is lent (it is not waited for) or holds nothing now. */
+         *  is lent (it is not waited for), its thing is in use, or it holds nothing now. */
         boolean closedIdle(Key key) {
             Borrowing borrowing = new Borrowing(key, new Waiter());
             Slot<T> slot;
@@ -525,7 +533,12 @@ public final class ConnectionPool {
             } catch (com.legend.error.Busy e) {
                 return false;   // lent meanwhile: the library's refusal at once
             }
-            boolean had = slot.opened() != null;
+            Opened<T> opened = slot.opened();
+            if (opened != null && kind.inUse().test(opened.held())) {
+                givenBack(borrowing, slot, true);
+                return false;
+            }
+            boolean had = opened != null;
             emptied(key, slot, null);
             back(borrowing, slot);
             return had;
@@ -741,17 +754,23 @@ public final class ConnectionPool {
         }
     }
 
-    /** The evictor's rule: a thing idle past the idle close, or past its lifetime (none: never), is closed. */
+    /** The evictor's rule: a thing idle past the idle close, or past its lifetime (none: never), is closed, and none
+     *  that is in use. */
     private static final class Expired<T> implements EvictionPolicy<Slot<T>> {
         private final @Nullable Duration lifetime;
+        private final java.util.function.Predicate<T> inUse;
 
-        Expired(@Nullable Duration lifetime) {
+        Expired(@Nullable Duration lifetime, java.util.function.Predicate<T> inUse) {
             this.lifetime = lifetime;
+            this.inUse = inUse;
         }
 
         @Override
         public boolean evict(EvictionConfig config, PooledObject<Slot<T>> underTest, int idleCount) {
             Opened<T> opened = underTest.getObject().opened();
+            if (opened != null && inUse.test(opened.held())) {
+                return false;
+            }
             return underTest.getIdleDuration().compareTo(config.getIdleEvictDuration()) > 0
                     || opened != null && opened.expired(Instant.now(), lifetime);
         }

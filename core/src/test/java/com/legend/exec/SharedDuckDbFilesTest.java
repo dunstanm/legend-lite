@@ -10,6 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -25,12 +26,13 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** One DuckDB file and many requests, through the process's one pool: reads at once, writes one at a time, and nothing
- *  one request leaves on its connection reaching the next. */
+/** One DuckDB file and many requests, through the process's one pool: reads at once, writes one at a time, a file in use
+ *  closed by nothing, and nothing one request leaves on its connection reaching the next. */
 class SharedDuckDbFilesTest {
 
     @TempDir
@@ -116,17 +118,69 @@ class SharedDuckDbFilesTest {
     }
 
     @Test
-    void aRequestGoesOnWhenThePoolLetsGoOfItsFile() {
+    void aFileInUseIsClosedByNothing_andOneLeftIsClosedWhenIdle() throws Exception {
         Path f = file("used.duckdb");
         try (Sessions.Session s = open(f, false)) {
+            Thread.sleep(10);
+            pool.evict();
             Sessions.releaseKeptFiles();
-            assertEquals(0, open(f));
+            assertEquals(1, open(f), "neither for being idle nor on demand while a request is on it");
             assertEquals("1000", one(s, "SELECT count(*) FROM T"));
-            try (Sessions.Session next = open(f, true)) {
-                on(next).execute("DELETE FROM T");
-                assertEquals("0", one(s, "SELECT count(*) FROM T"), "both on the one open file");
-            }
         }
+        Thread.sleep(10);
+        pool.evict();
+        assertEquals(0, open(f), "idle: closed");
+    }
+
+    /** Past the most kept, an idle file is closed and one in use never is, however many are in use. */
+    @Test
+    void theMostKeptClosesNoFileInUse() throws Exception {
+        Sessions.releaseKeptFiles();
+        ConnectionPool two = new ConnectionPool(new ConnectionPool.Settings(100, Duration.ofMinutes(10),
+                Duration.ofMillis(1), Duration.ZERO, 2));
+        ConnectionPool.use(two);
+        List<Sessions.Session> used = new ArrayList<>();
+        try {
+            List<Path> files = new ArrayList<>();
+            for (int i = 0; i < 4; i++) {
+                files.add(file("many" + i + ".duckdb"));
+                used.add(open(files.get(i), false));
+                Thread.sleep(5);   // past a connection's lifetime, which is no database's
+            }
+            for (int i = 0; i < 4; i++) {
+                assertEquals(1, two.open(Sessions.KEPT_FILES, files.get(i).toString()), "in use: kept");
+                assertEquals("1000", one(used.get(i), "SELECT count(*) FROM T"));
+                try (Sessions.Session again = open(files.get(i), false)) {
+                    assertEquals("1000", one(again, "SELECT count(*) FROM T"));
+                }
+            }
+            used.forEach(Sessions.Session::close);
+            Path last = file("last.duckdb");
+            open(last, false).close();
+            int kept = 0;
+            for (Path f : files) {
+                kept += two.open(Sessions.KEPT_FILES, f.toString());
+            }
+            assertEquals(1, kept, "of those left, all but the most kept are closed");
+            assertEquals(1, two.open(Sessions.KEPT_FILES, last.toString()));
+        } finally {
+            Sessions.releaseKeptFiles();
+            ConnectionPool.use(pool);
+            two.close();
+        }
+    }
+
+    @Test
+    void aFileThatMayNotBeWrittenIsRead() {
+        Path f = file("read-only.duckdb");
+        assertTrue(f.toFile().setReadOnly());
+        try (Sessions.Session s = open(f, false)) {
+            assertEquals("1000", one(s, "SELECT count(*) FROM T"));
+        } finally {
+            Sessions.releaseKeptFiles();
+            assertTrue(f.toFile().setWritable(true));
+        }
+        assertFalse(Files.exists(Path.of(f + ".wal")));
     }
 
     @Test
