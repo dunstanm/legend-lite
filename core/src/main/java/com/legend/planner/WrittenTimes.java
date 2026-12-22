@@ -14,6 +14,7 @@ import com.legend.sql.SqlDdl;
 import com.legend.sql.dialect.BatchLanding;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -61,7 +62,7 @@ final class WrittenTimes {
         read.put("ss", padded(Of.SECOND, DateFmt.Part.SEC2));
         read.put("SSS", padded(Of.FRACTION, DateFmt.Part.SUBSEC_MIN));
         read.put("SSSSSS", padded(Of.FRACTION, DateFmt.Part.SUBSEC_MICRO));
-        return read;
+        return Collections.unmodifiableMap(read);
     }
 
     private static Letters padded(Of of, DateFmt.Part part) {
@@ -75,7 +76,7 @@ final class WrittenTimes {
     /** Whether {@code ingest}'s format says anything of its dates and times. */
     static boolean said(IngestDefinition ingest) {
         Protocol.PIngestFormat format = format(ingest);
-        return format != null && !format.equals(new Protocol.PIngestFormat(format.type()));
+        return format != null && format.saysTimes();
     }
 
     private static Protocol.@Nullable PIngestFormat format(IngestDefinition ingest) {
@@ -93,13 +94,7 @@ final class WrittenTimes {
             if (!day && kind(c) != SqlDdl.ColumnType.Kind.TIMESTAMP) {
                 continue;
             }
-            Protocol.PIngestTimes its = format.times();
-            for (Protocol.PIngestColumnOverride o : format.columnOverrides()) {
-                if (o.column().equals(c.name())) {
-                    its = new Protocol.PIngestTimes(or(o.times().dateFormat(), its.dateFormat()),
-                            or(o.times().timestampFormat(), its.timestampFormat()), or(o.times().timeZone(), its.timeZone()));
-                }
-            }
+            Protocol.PIngestTimes its = format.timesOf(c.name());
             String words = day ? its.dateFormat() : its.timestampFormat();
             String zone = day ? null : its.timeZone();
             written.put(c.name(), words == null ? new BatchLanding.Written(day ? "yyyy-MM-dd"
@@ -107,10 +102,6 @@ final class WrittenTimes {
                     : new BatchLanding.Written(words, fields(words, day), zone));
         }
         return written;
-    }
-
-    private static @Nullable String or(@Nullable String first, @Nullable String second) {
-        return first != null ? first : second;
     }
 
     private static SqlDdl.ColumnType.Kind kind(SqlDdl.Column c) {
