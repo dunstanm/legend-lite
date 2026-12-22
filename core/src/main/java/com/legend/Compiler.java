@@ -373,6 +373,19 @@ public final class Compiler {
     public static ParsedModule parseSources(List<ModelSource> sources,
             java.util.function.@com.legend.base.Nullable BiConsumer<String, String> parseWallSink,
             com.legend.parser.GrammarLevel dialect) {
+        return parsed(sources, (source, e) -> {
+            if (parseWallSink == null) {
+                throw e;
+            }
+            parseWallSink.accept(source, String.valueOf(e.getMessage()).split("\n")[0]);
+        }, dialect, true);
+    }
+
+    /** {@code sources} parsed and merged: {@code unparsed} is told of a file that does not parse, which is left out;
+     *  of a name defined twice the first alone is kept where {@code firstWins}, else both, for the build to refuse. */
+    private static ParsedModule parsed(List<ModelSource> sources,
+            java.util.function.BiConsumer<String, com.legend.error.LegendCompileException> unparsed,
+            com.legend.parser.GrammarLevel dialect, boolean firstWins) {
         Objects.requireNonNull(sources, "sources");
         List<com.legend.model.PackageableElement> elements = new java.util.ArrayList<>();
         java.util.Map<String, Integer> offsets = new java.util.HashMap<>();
@@ -388,11 +401,7 @@ public final class Compiler {
             try {
                 unit = ModelFromText.parse(src.text(), dialect);
             } catch (com.legend.error.LegendCompileException e) {
-                if (parseWallSink == null) {
-                    throw e;
-                }
-                parseWallSink.accept(src.name(),
-                        String.valueOf(e.getMessage()).split("\n")[0]);
+                unparsed.accept(src.name(), e);
                 continue;
             }
             for (com.legend.model.PackageableElement el : unit.elements()) {
@@ -410,7 +419,7 @@ public final class Compiler {
                                 .reduce("", (x, y) -> x + "," + y) + ")"
                         : el.getClass().getSimpleName() + "::" + el.qualifiedName();
                 String prior = seen.putIfAbsent(key, src.name());
-                if (prior != null) {
+                if (prior != null && firstWins) {
                     // FIRST definition wins (the corpus carries alternative
                     // models in parent directories); the drop is REPORTED,
                     // never silent
@@ -817,10 +826,14 @@ public final class Compiler {
 
     /**
      * Compile a multi-source MODULE. Errors carry the offending element's
-     * SOURCE NAME and [line:col] within that source.
+     * SOURCE NAME and [line:col] within that source. A name two of its files
+     * define is refused, as in one text.
      */
     public static ModelContext compileModel(List<ModelSource> sources) {
-        ParsedModule module = parseSources(sources);
+        ParsedModule module = parsed(sources, (source, e) -> {
+            throw com.legend.error.ModelException.placed(e, e.record() == null || e.position() == null ? source
+                    : source + " " + e.position());
+        }, com.legend.parser.GrammarLevel.LEGEND_LITE, false);
         try {
             return buildModel(module.model());
         } catch (com.legend.error.ModelException e) {

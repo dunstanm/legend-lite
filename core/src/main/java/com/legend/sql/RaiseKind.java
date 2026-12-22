@@ -73,6 +73,8 @@ public enum RaiseKind {
     FILE_HEADER_DIFFERS,
     /** A delivered file's number with a fraction, in a column of whole numbers. Operand: the column. */
     FILE_NUMBER_NOT_WHOLE,
+    /** A load whose request has landed with other files. Operand: the request's id. */
+    REQUEST_LANDED_OTHERWISE,
     /** A window frame whose computed start comes after its end (merged with #81's frame guard, 2026-11-14). */
     WINDOW_FRAME_INVERTED,
     /** A window frame's computed offset that is negative or empty (S170; merged with #81's frame guard,

@@ -87,16 +87,9 @@ public final class ProductRun {
     /** {@code plan} run as the server runs it (legend-engine's {@code pure/v1/execution/execute}): a read on its
      *  answer's target's project database, established first as legend-engine establishes a connection on every
      *  acquisition (its declared test data run on it); a program that writes on the plan's own shared sessions. Its
-     *  answer written in {@code output}, in the stream's default batches. */
-    public static ExecutionPlan onProjectDatabases(ExecutionPlan plan, Output output, java.util.UUID execution)
-            throws IOException {
-        return run(plan, PlanSessions.PROJECT_DATABASES, PlanSessions.shared(), Establish.DECLARED_SETUP, output,
-                com.legend.result.Batcher.DEFAULT_CAPACITY, execution);
-    }
-
-    /** {@link #onProjectDatabases(ExecutionPlan, Output, java.util.UUID)}, its live sources read under the fence the server's
-     *  configuration names ({@link SourceAdmission#configured}: null, any file; validated where the server starts),
-     *  a refusal under it in the server's words ({@link SourceAdmission#onTheServer}). */
+     *  answer written in {@code output}, in the stream's default batches. Its live sources read under the fence the
+     *  server's configuration names ({@link SourceAdmission#configured}: null, any file; validated where the server
+     *  starts), a refusal under it in the server's words ({@link SourceAdmission#onTheServer}). */
     public static ExecutionPlan onProjectDatabases(ExecutionPlan plan, @com.legend.base.Nullable String admittedSources,
             Output output, java.util.UUID execution) throws IOException {
         return onProjectDatabases(plan, admittedSources, Map.of(), output, execution);
@@ -120,18 +113,24 @@ public final class ProductRun {
                 com.legend.result.Batcher.DEFAULT_CAPACITY, execution, control);
     }
 
-    /** {@code plan}, a load's ({@code planner.HistoryPlanner}), run on a session of {@code planSessions} opened to change
-     *  its database: {@code files} the delivered files it names, each by its digest. Whole or not at all, its answer
-     *  written in {@code output} once it has landed. */
+    /** {@code plan}, a load's ({@code planner.HistoryPlanner}), run on a session of its own, signed in as its connection
+     *  says with {@code environment}'s values ({@link PlanSessions#signedIn}): {@code files} the delivered files it
+     *  names, each by its digest. Whole or not at all, its answer written in {@code output} once it has landed. A
+     *  database file it wrote is let go as it ends, so another program may open it. */
     public static ExecutionPlan load(ExecutionPlan plan, com.legend.executionplan.DataStores files,
-            PlanSessions.Source planSessions, Output output, java.util.UUID execution,
+            Map<String, String> environment, Output output, java.util.UUID execution,
             com.legend.base.RunControl control) throws IOException {
         if (!plan.writes()) {
             throw new IllegalStateException("a load's plan writes, and this one says it does not");
         }
-        // a plan that writes runs on its statements' own sessions: the reads' source is not asked
-        return run(plan, PlanSessions.PROJECT_DATABASES, planSessions, Establish.DECLARED_SETUP, Map.of(), files,
-                output, com.legend.result.Batcher.DEFAULT_CAPACITY, execution, control);
+        try {
+            // a plan that writes runs on its statements' own sessions: the reads' source is not asked
+            return run(plan, PlanSessions.PROJECT_DATABASES, PlanSessions.signedIn(environment),
+                    Establish.DECLARED_SETUP, Map.of(), files, output, com.legend.result.Batcher.DEFAULT_CAPACITY,
+                    execution, control);
+        } finally {
+            Sessions.releaseKeptFiles();
+        }
     }
 
     /** {@link #run} inside the scope that refuses planning while the caller's sessions are opened. */

@@ -24,6 +24,7 @@ import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -132,9 +133,12 @@ abstract class HistoryLoads {
 
     record Planned(ExecutionPlan plan, Map<String, Path> files) {
         List<String> run(RunControl control) throws IOException {
+            return run(control, Map.of());
+        }
+
+        List<String> run(RunControl control, Map<String, String> environment) throws IOException {
             StringWriter out = new StringWriter();
-            ProductRun.load(plan, DataStores.files(files), PlanSessions.shared(), new Output.Csv(out), UUID.randomUUID(),
-                    control);
+            ProductRun.load(plan, DataStores.files(files), environment, new Output.Csv(out), UUID.randomUUID(), control);
             return out.toString().lines().skip(1).toList();
         }
     }
@@ -149,7 +153,7 @@ abstract class HistoryLoads {
                 + " EXPIRY_DATE: StrictDate ); ]");
         Path cases = Runfile.property("legend.engine.appended").getParent().getParent().getParent();
         for (int pass = 1; pass <= 2; pass++) {
-            assertEquals(List.of("main," + pass + ",3,3"), p.load(null, "main", "NAME,INCOME,EXPIRY_DATE\n"
+            assertEquals(List.of("main," + pass + ",false,3,3"), p.load(null, "main", "NAME,INCOME,EXPIRY_DATE\n"
                     + Files.readString(cases.resolve("input/vanilla_case/data_pass" + pass + ".csv"))));
             assertEquals(Files.readAllLines(cases.resolve("expected/vanilla_case/expected_pass" + pass + ".csv")),
                     p.rows("SELECT name, income, expiry_date, lake_batch_id FROM main ORDER BY lake_batch_id, income"));
@@ -166,7 +170,7 @@ abstract class HistoryLoads {
                 ]
                 """);
         String header = "ID,Free Text,N,I,S,T,F,D,P,Q,AT,DAY,OK";
-        assertEquals(List.of("desk.EVERY,1,3,3"), p.load(null, "EVERY", header + "\n"
+        assertEquals(List.of("desk.EVERY,1,false,3,3"), p.load(null, "EVERY", header + "\n"
                 + "a,\"says \"\"hi\"\", twice\",9223372036854775807,-2147483648,32767,1,1.5,0.1,12.30,1.125,"
                 + "2026-12-22 09:00:00.123456,2026-12-22,true\n"
                 + "b,é ünï,-9223372036854775808,0,0,0,-0.25,1e3,-0.01,0,2026-12-22T09:00:00-05:00,2026-02-28,false\n"
@@ -177,7 +181,7 @@ abstract class HistoryLoads {
                 "b,é ünï,-9223372036854775808,0,0,0,-0.25,1000.0,-0.01,0.000,2026-12-22T14:00:00.000000000Z,"
                         + "2026-02-28,false",
                 "c,,,,,,,,,,,,"), p.query("|#I{t::Every.EVERY}#->sort(~ID->ascending())"));
-        assertEquals(List.of("desk.EVERY,2,0,0"), p.load(null, "EVERY", header + "\n"), "a file of no rows");
+        assertEquals(List.of("desk.EVERY,2,false,0,0"), p.load(null, "EVERY", header + "\n"), "a file of no rows");
     }
 
     /** What a batch says of itself, and that each ingest's batches are numbered by themselves. */
@@ -186,9 +190,9 @@ abstract class HistoryLoads {
         String database = database();
         Project p = new Project(database, "t::Two", "[ A( ID: BigInt ); B( ID: BigInt ); ]");
         Project other = new Project(database, "t::Other", "[ C( ID: BigInt ); ]");
-        assertEquals(List.of("A,1,2,2", "B,1,1,1"), p.load("eod-1", "A", "ID\n1\n2\n", "B", "ID\n3\n"));
-        assertEquals(List.of("C,1,1,1"), other.load(null, "C", "ID\n9\n"));
-        assertEquals(List.of("A,2,1,1", "B,2,0,0"), p.load(null, "A", "ID\n1\n", "B", "ID\n"));
+        assertEquals(List.of("A,1,false,2,2", "B,1,false,1,1"), p.load("eod-1", "A", "ID\n1\n2\n", "B", "ID\n3\n"));
+        assertEquals(List.of("C,1,false,1,1"), other.load(null, "C", "ID\n9\n"));
+        assertEquals(List.of("A,2,false,1,1", "B,2,false,0,0"), p.load(null, "A", "ID\n1\n", "B", "ID\n"));
         assertEquals(List.of("t::Other,1", "t::Two,2"), p.rows("SELECT ingest, batch_id FROM batch_lock ORDER BY 1"));
         assertEquals(List.of("A,1,DONE,eod-1", "A,2,DONE,64", "B,1,DONE,eod-1", "B,2,DONE,64", "C,1,DONE,64"),
                 p.rows("SELECT table_name, table_batch_id, batch_status, CASE WHEN length(ingest_request_id) = 64 THEN '64'"
@@ -200,6 +204,43 @@ abstract class HistoryLoads {
         assertEquals(List.of("0"), p.rows("SELECT count(*) FROM a JOIN batch_metadata m ON m.table_name = 'A' AND"
                 + " m.table_batch_id = lake_batch_id WHERE lake_append_time <> batch_start_ts_utc OR batch_start_ts_utc <>"
                 + " batch_end_ts_utc"));
+    }
+
+    /** A delivery that comes again, by its caller's id or by its files, lands nothing and is answered with the batch it
+     *  was, whatever has landed since. */
+    @Test
+    void theSameDeliveryLandsOnce() throws Exception {
+        String database = database();
+        Project p = new Project(database, "t::Two", "datasetGroup=desk [ A( ID: BigInt ); B( ID: BigInt ); ]");
+        String[] named = {"A", "ID\n1\n2\n", "B", "ID\n3\n"};
+        String[] unnamed = {"A", "ID\n4\n", "B", "ID\n"};
+        assertEquals(List.of("desk.A,1,false,2,2", "desk.B,1,false,1,1"), p.load("eod's", named));
+        assertEquals(List.of("desk.A,2,false,1,1", "desk.B,2,false,0,0"), p.load(null, unnamed));
+        List<String> landed = p.everything();
+        for (int again = 1; again <= 2; again++) {
+            assertEquals(List.of("desk.A,1,true,2,2", "desk.B,1,true,1,1"), p.load("eod's", named));
+            assertEquals(List.of("desk.A,2,true,1,1", "desk.B,2,true,0,0"), p.load(null, unnamed));
+        }
+        assertEquals(landed, p.everything());
+        assertEquals(List.of("desk.A,3,false,1,1", "desk.B,3,false,0,0"), p.load("the same files, delivered again", unnamed));
+        assertEquals(List.of("C,1,false,1,1"), new Project(database, "t::Other", "[ C( ID: BigInt ); ]").load("eod's", "C",
+                "ID\n1\n"), "another ingest's");
+    }
+
+    @Test
+    void anIdThatLandedWithOtherFilesIsRefused() throws Exception {
+        String database = database();
+        Project p = new Project(database, "t::Two", "[ A( ID: BigInt ); B( ID: BigInt ); ]");
+        p.load("eod", "A", "ID\n1\n", "B", "ID\n2\n");
+        List<String> landed = p.everything();
+        String words = "the request eod has landed with other files";
+        assertTrue(refused("another file", () -> p.load("eod", "A", "ID\n1\n", "B", "ID\n3\n")).contains(words));
+        assertTrue(refused("each other's", () -> p.load("eod", "A", "ID\n2\n", "B", "ID\n1\n")).contains(words));
+        Project more = new Project(database, "t::Two", "[ A( ID: BigInt ); B( ID: BigInt ); C( ID: BigInt ); ]");
+        assertTrue(refused("one more", () -> more.load("eod", "A", "ID\n1\n", "B", "ID\n2\n", "C", "ID\n9\n"))
+                .contains(words));
+        assertEquals(landed, p.everything());
+        assertEquals(List.of("A,2,false,1,1", "B,2,false,1,1"), p.load("eod-2", "A", "ID\n1\n", "B", "ID\n3\n"));
     }
 
     /** A batch that breaks leaves nothing, whichever step breaks it and whether or not one landed before: here its
@@ -233,7 +274,7 @@ abstract class HistoryLoads {
         refused("another ingest's tables", () -> other.load(null, "FIRST", first, "SECOND", "ID,N,AT\n"));
         assertEquals(landed, p.everything());
         // and none of them took a number
-        assertEquals(List.of("desk.FIRST,2,1,1", "desk.SECOND,2,0,0"), p.load(null, "FIRST", first, "SECOND", "ID,N,AT\n"));
+        assertEquals(List.of("desk.FIRST,2,false,1,1", "desk.SECOND,2,false,0,0"), p.load(null, "FIRST", first, "SECOND", "ID,N,AT\n"));
     }
 
     private static String refused(String what, Callable<?> load) {
@@ -285,32 +326,53 @@ abstract class HistoryLoads {
     @Test
     void loadsAtOnceNeverMix() throws Exception {
         Project p = new Project(database(), "t::One", "[ T( LOADED: BigInt ); ]");
-        List<Callable<List<String>>> loads = new ArrayList<>();
+        List<Planned> loads = new ArrayList<>();
         for (int i = 1; i <= 6; i++) {
-            Planned one = p.planned(null, "T", "LOADED\n" + (i + "\n").repeat(i));
-            loads.add(() -> {
+            loads.add(p.planned(null, "T", "LOADED\n" + (i + "\n").repeat(i)));
+        }
+        List<String> landed = together(loads);
+        landed(landed.size());
+        // the batches are 1 to n, each the rows of one load
+        assertEquals(landed, p.rows("SELECT 'T,' || lake_batch_id || ',false,' || count(*) || ',' || count(*) FROM t GROUP BY"
+                + " lake_batch_id HAVING count(DISTINCT loaded) = 1 AND min(loaded) = count(*) ORDER BY 1"));
+        assertEquals(List.of(landed.size() + "," + landed.size()), p.rows("SELECT max(table_batch_id), count(*) FROM"
+                + " batch_metadata"));
+    }
+
+    /** The same delivery sent several times at once lands once, and each sending that is not refused is answered with
+     *  its one batch. */
+    @Test
+    void theSameDeliveryAtOnceLandsOnce() throws Exception {
+        Project p = new Project(database(), "t::One", "[ T( ID: BigInt ); ]");
+        List<String> answers = together(Collections.nCopies(6, p.planned("eod", "T", "ID\n1\n")));
+        landed(answers.size());
+        assertEquals("T,1,false,1,1", answers.getFirst());
+        assertEquals(Collections.nCopies(answers.size() - 1, "T,1,true,1,1"), answers.subList(1, answers.size()));
+        assertEquals(List.of("1,1"), p.rows("SELECT count(*), max(lake_batch_id) FROM t"));
+    }
+
+    /** What {@code loads}, begun at once, each say they did, in order: nothing of one that is refused. */
+    private static List<String> together(List<Planned> loads) throws Exception {
+        List<Callable<List<String>>> runs = new ArrayList<>();
+        for (Planned load : loads) {
+            runs.add(() -> {
                 try {
-                    return one.run(new RunControl());
+                    return load.run(new RunControl());
                 } catch (RuntimeException refused) {
                     return List.of();
                 }
             });
         }
         List<String> landed = new ArrayList<>();
-        try (ExecutorService together = Executors.newFixedThreadPool(loads.size())) {
-            for (var load : together.invokeAll(loads)) {
-                landed.addAll(load.get());
+        try (ExecutorService together = Executors.newFixedThreadPool(runs.size())) {
+            for (var run : together.invokeAll(runs)) {
+                landed.addAll(run.get());
             }
         }
-        landed(landed.size());
         landed.sort(null);
-        // the batches are 1 to n, each the rows of one load
-        assertEquals(landed, p.rows("SELECT 'T,' || lake_batch_id || ',' || count(*) || ',' || count(*) FROM t GROUP BY"
-                + " lake_batch_id HAVING count(DISTINCT loaded) = 1 AND min(loaded) = count(*) ORDER BY 1"));
-        assertEquals(List.of(landed.size() + "," + landed.size()), p.rows("SELECT max(table_batch_id), count(*) FROM"
-                + " batch_metadata"));
+        return landed;
     }
 
-    /** How many of several loads at once landed: every one where a load waits for the one before it. */
+    /** How many of several loads at once were answered: every one where a load waits for the one before it. */
     abstract void landed(int loads);
 }

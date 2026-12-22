@@ -90,6 +90,6 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
         assertEquals(List.of(), p.everything());
         assertEquals(List.of("0,ISO, MDY"), p.rows("SELECT count(*), current_setting('datestyle') FROM pg_class WHERE"
                 + " relnamespace = pg_my_temp_schema()"));
-        assertEquals(List.of("T,1,1,1"), p.load(null, "T", "ID,NAME\n1,\n"));
+        assertEquals(List.of("T,1,false,1,1"), p.load(null, "T", "ID,NAME\n1,\n"));
     }
 }
