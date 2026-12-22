@@ -615,14 +615,6 @@ was recorded under the key (the engine points at the second), and parser-equival
 (`Sectionize.plan`) declines such a snippet as not sectionizable (2026-10-11, found by the conformance ratchet on the
 refusal's own test).
 
-**Data spaces and data products too** (added 2026-12-21, PR #413's second review; the data product on the user's word
-the same day, "put 4 on follow up list as part of this work"). Data spaces, data products and deployments also slot by
-plain `intern` (`ModelBuilder`'s ingestion). A data space defined twice is not refused: legend-engine 4.145.0 answers
-`Duplicated element 'probe::Ds'` (the engine runner, PR #413's second review), where lite reads the first copy, so an
-`include dataspace` of it is refused for that copy's reason (no default execution context) or includes that copy's
-mapping. A data product under a class's name (`Class a::Thing` beside `DataProduct a::Thing`) compiles with no word
-(a probe, 2026-12-20; not run on the engine, which refuses every duplicated element).
-
 **Mappings: fixed by PR #416** (2026-12-21, the user's word: "2 yes fix"). A clean-sheet (function-form) mapping's name
 takes its slot at parse, the surface itself staying out of the index, and over a library (`Compiler.compileModel(model,
 library)`) each of the library's mappings, which the layer holds expanded, takes its name's slot as the layer joins

@@ -108,12 +108,9 @@ public final class Compiler {
      * alone (docs/TS_V1_PROGRAM_2026_11_01.md A5, the user's option (c), 2026-11-06: "on the wire but compiled once
      * and held") -- and for one thing more exact: a place in the library (a refusal it raises names where) is its line
      * in the library's own text, where the one text counts the model's lines before it. An element of {@code model}
-     * that the library defines too is refused, as the one text refuses it, for the kinds the index registers by kind
-     * and path (a class, an association, an enumeration, a profile, a measure, a store, a mapping: the library's
-     * mappings, which the layer holds expanded, take their names' slots as it joins): "Duplicated element", or a
-     * signature repeated (the integrity check over a held layer, ModelIntegrity.check), or a platform function both
-     * declare. The kinds the index does not register so are PARK-25's, in docs/PARKED_WORK_LEDGER.md. What the
-     * layer cannot answer as the one text would is refused by name: an
+     * that the library defines too is refused, as the one text refuses it: "Duplicated element", or a signature
+     * repeated (the integrity check over a held layer, ModelIntegrity.check), or a platform function both declare.
+     * What the layer cannot answer as the one text would is refused by name: an
      * association of a library class (the one text adds its properties to that class), and an include of a library's
      * mapping, by name or through a data space, in a mapping written in the mapping language (its class mappings in
      * the legacy DSL, or none: Phase E reads its includes as written, and the layer holds the library's mappings
