@@ -112,7 +112,7 @@ public final class IngestTopics {
             Protocol.PIngestReadMode read = java.util.Objects.requireNonNull(ingest.ingest().readMode());
             for (Protocol.PIngestDataset d : ingest.ingest().datasets()) {
                 Topic t = topic(ctx, ingest, d);
-                out.add(new DeliveredFile(d.name(), ingest.qualifiedName(), java.util.Objects.requireNonNull(read.format()),
+                out.add(new DeliveredFile(d.name(), ingest.qualifiedName(), java.util.Objects.requireNonNull(read.formatType()),
                         t.columns(), t.key(), read.deleteIndicator()));
             }
         }
@@ -123,7 +123,7 @@ public final class IngestTopics {
     public static boolean readsTopics(IngestDefinition ingest) {
         Protocol.PIngestReadMode read = ingest.ingest().readMode();
         return read != null && read.kind().equals("Delta")
-                && ("JSON".equals(read.format()) || "Avro".equals(read.format()));
+                && ("JSON".equals(read.formatType()) || "Avro".equals(read.formatType()));
     }
 
     /** The topics {@code ingest}'s datasets read, in its order: none when its rows do not arrive on topics. */
@@ -171,6 +171,6 @@ public final class IngestTopics {
                 .map(DatabaseDefinition.ColumnDefinition::name).toList();
         return new Topic(d.name(), store, name, columns, keyed ? key : List.of(), rows, duration,
                 readMode == null ? null : readMode.deleteIndicator(),
-                readMode == null || readMode.format() == null ? "" : readMode.format());
+                readMode == null || readMode.format() == null ? "" : readMode.format().type());
     }
 }

@@ -115,9 +115,11 @@ class JdbcSurfaceCensusTest {
          *  columns, schemas, catalogs or URL. */
         CHECKS("\\.getDatabaseProduct\\w*\\(|\\.getDatabaseM\\w+Version\\(|\\.getDriver\\w*\\("
                 + "|\\.get(Tables|Columns|Schemas|Catalogs|URL)\\("),
-        /** Sends a statement (created, prepared or a call; executed in any form), a pipeline or a command. */
+        /** Sends a statement (created, prepared or a call; executed in any form), a pipeline or a command, or a file's
+         *  bytes after one (Postgres's own driver call, 2026-12-22: JDBC has none). */
         SENDS("\\.createStatement\\(|\\.prepareStatement\\(|\\.prepareCall\\("
-                + "|\\.execute(Query|Update|Batch|LargeUpdate|LargeBatch)?\\(|\\.aggregate\\(|\\.runCommand\\("),
+                + "|\\.execute(Query|Update|Batch|LargeUpdate|LargeBatch)?\\(|\\.aggregate\\(|\\.runCommand\\("
+                + "|\\.copyIn\\("),
         /** Takes part in a bulk load: declares it, finds the engine's loader, performs it (an appender), hands rows
          *  to it -- or refuses it by name (the seam's method spelled: a refusal is this act's spelling too, so the
          *  row says which). */
@@ -130,8 +132,9 @@ class JdbcSurfaceCensusTest {
                 + "|\\.getColumnTypeName\\(|\\.getPrecision\\(|\\.getScale\\(|PGobject|JsonNode|BsonValue|\\bDocument\\b"),
         /** Signals the driver to stop a statement that runs, from a thread that is not the run's: JDBC's
          *  {@code Statement.cancel}, spelled as the method reference a run's control is handed (2026-12-12, the
-         *  serving path's step 3: the act until then had no spelling here, so it would have read as not performed). */
-        CANCELS("::cancel\\b|\\.cancel\\("),
+         *  serving path's step 3: the act until then had no spelling here, so it would have read as not performed), or
+         *  a driver's own call for what it has open (2026-12-22, a copy's). */
+        CANCELS("::cancel\\b|\\.cancel\\(|\\.cancelQuery\\("),
         /** Brackets a transaction: autocommit, commit, rollback, the isolation level, savepoints. */
         TRANSACTS("\\.commit\\(|\\.rollback\\(|\\.setAutoCommit\\(|\\.getAutoCommit\\("
                 + "|\\.(set|get)TransactionIsolation\\(|\\.(set|release)Savepoint\\("),
@@ -274,10 +277,16 @@ class JdbcSurfaceCensusTest {
                     "DuckDB's own JSON cell type recognised beside its driver (C3c, 2026-10-04; DriverCells): the"
                     + " node's text",
                     Act.DECODES),
+            names("core/src/main/java/com/legend/exec/DriverCells.java",
+                    "what a joined driver does that JDBC has no call for, as a contract: a cell of its own types read,"
+                    + " a file's bytes sent on a connection (2026-12-22, a history target's load); each driver's own"
+                    + " classes do it"),
             row("core/src/main/postgres/com/legend/exec/PostgresCells.java",
                     "Postgres's json and jsonb cells, a PGobject's text (the plan path program's step 9, 2026-10-19;"
-                    + " DriverCells)",
-                    Act.DECODES),
+                    + " DriverCells); and a planned COPY with the file's bytes after it, sent on the driver's own"
+                    + " connection beneath the session's and stopped from the run's control (2026-12-22,"
+                    + " docs/designs/2026-12-22-lakehouse-end-to-end.md step 2: Postgres is on another machine)",
+                    Act.DECODES, Act.OPENS, Act.SENDS, Act.CANCELS),
             row("core/src/main/java/com/legend/exec/DuckDbDecode.java",
                     "DuckDB's cells read from its C library's vectors by the plan's columns, one carrier conversion"
                     + " each (the serving path's step 8, 2026-12-14; JdbcDecode's reads, held equal by"

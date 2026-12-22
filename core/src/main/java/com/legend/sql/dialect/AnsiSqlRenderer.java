@@ -2667,6 +2667,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                 // a TEMPORARY table: the one ANSI spelling every target here accepts
                 // (H2: CREATE [LOCAL] TEMPORARY TABLE; DuckDB: CREATE TEMPORARY TABLE)
                 StringBuilder sb = new StringBuilder(ct.temporary() ? "Create Temporary Table " : "Create Table ")
+                        .append(ct.ifNotExists() ? "if not exists " : "")
                         .append(ddlQualified(ct.schema(), ct.table(), ct.quoting())).append("(")
                         .append(ddlColumns(ct.columns()));
                 java.util.List<String> pks = ct.columns().stream()
@@ -3003,7 +3004,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      *  delimited, its case kept; a bare one by {@link #physicalName}, a reserved or unusual name quoted), so the
      *  statement that creates or fills a table and the query that reads it name one table; the default schema spells
      *  bare. */
-    private String ddlQualified(@com.legend.base.Nullable String schema, String table, com.legend.sql.NameQuoting quoting) {
+    final String ddlQualified(@com.legend.base.Nullable String schema, String table, com.legend.sql.NameQuoting quoting) {
         return schema == null || schema.isEmpty() || "default".equals(schema)
                 ? storedName(table, quoting.table())
                 : storedName(schema, quoting.schema()) + "." + storedName(table, quoting.table());

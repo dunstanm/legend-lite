@@ -168,6 +168,11 @@ public class DuckDb extends AnsiSqlRenderer {
         return DuckDbHostOperations.INSTANCE;
     }
 
+    @Override
+    public BatchLanding batchLanding() {
+        return new DuckDbBatchLanding(new DuckDb());
+    }
+
     /** DuckDB's own name for an in-memory database: a connection's path ({@code jdbc:duckdb::memory:}, which
      *  legend-engine's DuckDB opens) and an {@code ATTACH}'s. */
     static final String IN_MEMORY = ":memory:";

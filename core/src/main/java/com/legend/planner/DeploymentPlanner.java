@@ -34,7 +34,7 @@ import java.util.Optional;
  * connection or a delivered ingest's one drop location, a Files connection); a dataset with no {@code keep} on a live
  * target, or one that does not fit its write mode (an appended dataset keeps rows, a span or all of them; a
  * milestoned one its {@code current} version a key, or its {@code versions}) -- the compiler assumes no default
- * (AGENTS.md invariant 4); and what is not landed yet, each by name (the history tier; a pull, a view).
+ * (AGENTS.md invariant 4); and what is not landed yet, each by name (a pull, a view).
  *
  * <p>A live target is one of two kinds. A database lite runs a host's loads on, a tab's own DuckDB (the design's step
  * 5), lands by its ingests' plans ({@link IngestPlanner}), each asked with the deployment, whose {@code keep}
@@ -42,6 +42,10 @@ import java.util.Optional;
  * its plan, which {@link #deephaven} renders: data, for lite's fixed loader ({@link DeephavenLoad}), never code; and a
  * runtime that connects to it checks first that it holds what its deployments land there ({@link #onConnect}). Nothing
  * is applied here: installing is the loader's.
+ *
+ * <p>A history target keeps every row and every version of what it lands, on a database whose tables outlast the
+ * program that lands them, each batch by a plan of its own ({@link HistoryPlanner}). A query on a deployment runs on its
+ * live target, or on its history target where it has no other.
  */
 public final class DeploymentPlanner {
 
@@ -62,7 +66,7 @@ public final class DeploymentPlanner {
      *  Refused, with every reason, when the deployment does not validate, and by name when its live target is a tab's. */
     public static DeephavenLoad.Plan deephaven(ModelContext ctx, String deployment) {
         Protocol.PDeployment d = landable(ctx, deployment).deployment();
-        Protocol.PDeploymentTarget live = java.util.Objects.requireNonNull(d.live());
+        Protocol.PDeploymentTarget live = live(d);
         if (targetOf(ctx.findConnection(live.connection()).orElseThrow()) != Target.DEEPHAVEN) {
             throw new IllegalArgumentException("the deployment " + deployment + "'s live target " + live.connection()
                     + " is a database lite runs a host's loads on (a tab's own DuckDB): it lands by its ingests' plans,"
@@ -111,8 +115,8 @@ public final class DeploymentPlanner {
                 .orElseThrow(() -> new IllegalArgumentException("the deployment " + deployment + " lands no dataset "
                         + dataset + " of " + ingest.qualifiedName()));
         boolean milestoned = !landing.key().isEmpty();
-        Protocol.PKeepRule rule = java.util.Objects.requireNonNull(ruleOf(keepByScope(
-                java.util.Objects.requireNonNull(dp.deployment().live())), dataset, milestoned));
+        Protocol.PKeepRule rule = java.util.Objects.requireNonNull(ruleOf(keepByScope(live(dp.deployment())), dataset,
+                milestoned));
         return rule instanceof Protocol.PKeepRows r ? r.rows() : null;
     }
 
@@ -130,22 +134,23 @@ public final class DeploymentPlanner {
     }
 
     /**
-     * A table a query opens on a deployment: an ingest's dataset, or a data product's access point.
+     * A table a page opens on a deployment: an ingest's dataset, or a data product's access point.
      *
      * @param of          the ingest or the data product
      * @param name        the dataset's name, or the access point's id
      * @param accessPoint whether it is an access point
-     * @param on          the deployments a query on it runs on
+     * @param on          the deployments that hold it live
      * @param why         why there is none; null where there is one
      */
     public record Table(String of, String name, boolean accessPoint, List<String> on,
             @com.legend.base.Nullable String why) {
     }
 
-    /** Every dataset and access point of the model, each with the deployments a query on it runs on: those that load
-     *  every dataset it reads and, where the access point names the engine it is served on, whose live target is that
-     *  engine -- what a query is held to when it is planned ({@link CrossStoreGuard}, {@link DataProducts#served}). The
-     *  tables a class is mapped to are known only then, so an access point that reads one is not held to them here. */
+    /** Every dataset and access point of the model, each with the deployments that hold it live: those that load every
+     *  dataset it reads and, where the access point names the engine it is served on, whose live target is that engine --
+     *  what a query is held to when it is planned ({@link CrossStoreGuard}, {@link DataProducts#served}). The tables a
+     *  class is mapped to are known only then, so an access point that reads one is not held to them here. A deployment
+     *  that keeps history alone is no place a page opens one: its database is a server's to read. */
     public static List<Table> tables(ModelContext ctx) {
         com.legend.compiler.ModelBuilder model = ctx.index().orElseThrow(() -> new IllegalStateException("a model's"
                 + " tables are listed from its index, and this context has none"));
@@ -174,6 +179,10 @@ public final class DeploymentPlanner {
                 if (!landed.problems().isEmpty()) {
                     why.add("the deployment " + deployment + " cannot be landed: " + String.join("; ",
                             landed.problems()));
+                    return;
+                }
+                if (ctx.findDeployment(deployment).orElseThrow().deployment().live() == null) {
+                    why.add("the deployment " + deployment + " keeps its history alone, with no live tables to open");
                     return;
                 }
                 String engine = com.legend.Compiler.executesOn(ctx, deployment).type().name();
@@ -220,8 +229,9 @@ public final class DeploymentPlanner {
     public static List<Held> onConnect(ModelContext ctx, String runtime) {
         if (ctx.findDeployment(runtime).isPresent()) {
             DeploymentDefinition dp = landable(ctx, runtime);
-            String live = java.util.Objects.requireNonNull(dp.deployment().live()).connection();
-            return targetOf(ctx.findConnection(live).orElseThrow()) != Target.DEEPHAVEN ? List.of()
+            Protocol.PDeploymentTarget live = dp.deployment().live();
+            return live == null || targetOf(ctx.findConnection(live.connection()).orElseThrow()) != Target.DEEPHAVEN
+                    ? List.of()
                     : held(ctx, dp, deployed(ctx, dp.deployment(), new ArrayList<>()).stream()
                             .map(d -> d.ingest().qualifiedName()).toList());
         }
@@ -256,7 +266,7 @@ public final class DeploymentPlanner {
 
     /** The tables {@code dp} lands on its server, each read through the first of {@code stores} that offers it. */
     private static List<Held> held(ModelContext ctx, DeploymentDefinition dp, List<String> stores) {
-        String server = java.util.Objects.requireNonNull(dp.deployment().live()).connection();
+        String server = live(dp.deployment()).connection();
         List<Held> held = new ArrayList<>();
         for (DeephavenLoad.Table t : deephaven(ctx, dp.qualifiedName()).tables()) {
             stores.stream().filter(s -> ctx.findTableDefinition(s, t.name()).isPresent()).findFirst()
@@ -268,6 +278,26 @@ public final class DeploymentPlanner {
     private static DeploymentDefinition find(ModelContext ctx, String deployment) {
         return ctx.findDeployment(deployment).orElseThrow(() -> new IllegalArgumentException("the model declares no"
                 + " Deployment " + deployment));
+    }
+
+    /** The connection {@code deployment} keeps its history on. Refused by name when it keeps none and, with every
+     *  reason, when the deployment does not validate. */
+    static ConnectionDefinition history(ModelContext ctx, String deployment) {
+        Protocol.PDeploymentTarget history = find(ctx, deployment).deployment().history();
+        if (history == null) {
+            throw new IllegalArgumentException("the deployment " + deployment + " has no history target (history: ...):"
+                    + " a load's batches are kept on one");
+        }
+        landable(ctx, deployment);
+        return ctx.findConnection(history.connection()).orElseThrow();
+    }
+
+    /** {@code d}'s live target; a deployment that has none refused by name. */
+    private static Protocol.PDeploymentTarget live(Protocol.PDeployment d) {
+        if (d.live() == null) {
+            throw new IllegalArgumentException("the deployment " + d.qualifiedName() + " has no live target (live: ...)");
+        }
+        return d.live();
     }
 
     /** {@code deployment}, refused with its every reason when it cannot be landed. */
@@ -451,23 +481,25 @@ public final class DeploymentPlanner {
         List<String> run() {
             List<Deployed> ingests = deployed(ctx, d, problems);
             sources();
-            if (d.history() != null) {
-                problems.add(where + " lands a history tier on " + d.history().connection() + ", which lite does not"
-                        + " land yet (docs/DEPLOYMENT_DESIGN_2026_11_14.md §15: after the filtered-mapping fix)");
-            }
             Protocol.PDeploymentTarget live = d.live();
-            if (live == null) {
-                if (d.history() == null) {
-                    problems.add(where + " names no target (live: or history:)");
-                }
-                return problems;
+            Protocol.PDeploymentTarget history = d.history();
+            if (live == null && history == null) {
+                problems.add(where + " names no target (live: or history:)");
             }
-            Target target = liveTarget(live);
-            if (target != null) {
-                for (Deployed ingest : ingests) {
-                    landed(ingest, live, target);
+            if (live != null) {
+                Target target = liveTarget(live);
+                if (target != null) {
+                    for (Deployed ingest : ingests) {
+                        landed(ingest, live, target);
+                    }
+                    scopes(live, ingests);
                 }
-                scopes(live, ingests);
+            }
+            if (history != null) {
+                ConnectionDefinition.DatabaseType type = historyTarget(history);
+                if (type != null) {
+                    history(history, type, ingests);
+                }
             }
             return problems;
         }
@@ -521,14 +553,93 @@ public final class DeploymentPlanner {
                         + " lite runs a host's loads on, as a tab's own DuckDB (its ingests' plans)");
                 return null;
             }
-            // a target no query runs on would hold tables nothing can read
+            return queried("live target") ? target : null;
+        }
+
+        /** Whether a query runs on the target a query on the deployment is sent to ({@code as}); where none does, its
+         *  tables would be read by nothing, a problem named. */
+        private boolean queried(String as) {
             try {
                 com.legend.Compiler.executesOn(ctx, name);
+                return true;
             } catch (com.legend.error.LegendCompileException | com.legend.error.NotImplementedException e) {
-                problems.add(where + "'s live target: " + e.getMessage());
+                problems.add(where + "'s " + as + ": " + e.getMessage());
+                return false;
+            }
+        }
+
+        /** What the history target is: a database lite lands batches on, whose tables outlast the program that lands
+         *  them; null, a problem named, when it is none. */
+        private ConnectionDefinition.@com.legend.base.Nullable DatabaseType historyTarget(
+                Protocol.PDeploymentTarget history) {
+            String target = "history target " + history.connection();
+            Optional<ConnectionDefinition> c = ctx.findConnection(history.connection());
+            if (c.isEmpty()) {
+                problems.add(where + "'s " + target + " is no connection the model declares");
                 return null;
             }
-            return target;
+            if (!paired(c.get(), "history target")) {
+                return null;
+            }
+            if (!HistoryPlanner.landsOn(c.get().databaseType())) {
+                problems.add(where + "'s " + target + " is a " + c.get().databaseType() + " connection, on which lite"
+                        + " keeps no history yet");
+                return null;
+            }
+            if (inMemory(ConnectionPlans.of(c.get()).specification(), c.get().databaseType())) {
+                problems.add(where + "'s " + target + " is a database in the memory of the program that opens it, gone"
+                        + " when it ends: name the file it is kept in (path: '...')");
+                return null;
+            }
+            return d.live() != null || queried("history target") ? c.get().databaseType() : null;
+        }
+
+        /** Whether {@code on} is a database in the memory of the program that opens it: one that names no file, or a
+         *  path that its database reads as none. */
+        private static boolean inMemory(com.legend.executionplan.ConnectionSpecification on,
+                ConnectionDefinition.DatabaseType type) {
+            String path = com.legend.database.Databases.dialect(type).inMemoryPath();
+            return com.legend.executionplan.ConnectionSpecification.madeInProcess(on)
+                    || on instanceof com.legend.executionplan.ConnectionSpecification.LocalFile file
+                    && (file.path().strip().isEmpty() || path != null && file.path().startsWith(path));
+        }
+
+        /** What the history target, a database of {@code type}, keeps: every row and every version, each dataset one it
+         *  lands, in a table of its own. */
+        private void history(Protocol.PDeploymentTarget history, ConnectionDefinition.DatabaseType type,
+                List<Deployed> ingests) {
+            for (Protocol.PKeep k : history.keep()) {
+                if (!(k.scope().equals(APPENDED) && k.rule() instanceof Protocol.PKeepAll)
+                        && !(k.scope().equals(MILESTONED) && k.rule() instanceof Protocol.PKeepVersions)) {
+                    problems.add(where + "'s history target keeps " + k.scope() + " by a rule of its own: a history"
+                            + " target keeps every row and every version (keep [ appended: all, milestoned: versions ],"
+                            + " or nothing written)");
+                }
+            }
+            Map<String, String> tables = new LinkedHashMap<>();
+            for (Deployed deployed : ingests) {
+                IngestDefinition ingest = deployed.ingest();
+                try {
+                    WrittenTimes.check(ctx, ingest);
+                } catch (IllegalArgumentException e) {
+                    problems.add(where + "'s ingest " + ingest.qualifiedName() + ": " + e.getMessage());
+                }
+                for (Protocol.PIngestDataset dataset : ingest.ingest().datasets()) {
+                    if (!deployed.datasetNames().contains(dataset.name())) {
+                        continue;
+                    }
+                    String of = ingest.qualifiedName() + "." + dataset.name();
+                    String unkept = HistoryPlanner.unkept(ingest, dataset, type);
+                    if (unkept != null) {
+                        problems.add(where + "'s dataset " + of + " " + unkept);
+                    }
+                    String other = tables.putIfAbsent(HistoryPlanner.tableOf(ingest, dataset, type), of);
+                    if (other != null) {
+                        problems.add(where + " keeps the datasets " + other + " and " + of + " in one table: put one in a"
+                                + " dataset group of its own (datasetGroup=...)");
+                    }
+                }
+            }
         }
 
         /** An ingest's datasets on the live target: arriving on topics or delivered as files, each one's store bound to
@@ -541,7 +652,7 @@ public final class DeploymentPlanner {
             if (!IngestTopics.readsTopics(ingest) && !IngestTopics.receivesFiles(ingest)) {
                 Protocol.PIngestReadMode read = ingest.ingest().readMode();
                 problems.add(of + " lands " + (read == null ? "views alone" : "by " + read.kind()
-                        + (read.format() == null ? "" : "<" + read.format() + ">")
+                        + (read.format() == null ? "" : "<" + read.format().type() + ">")
                         + (ingest.ingest().schedule() == null ? "" : " on a schedule")) + ", which a live target"
                         + " does not land yet (a topic's records do, Delta<JSON>, and delivered files, Snapshot<CSV>;"
                         + " pulls and views are later steps)");
@@ -559,6 +670,10 @@ public final class DeploymentPlanner {
                 if (unlanded != null && deployed.datasetNames().contains(dataset.name())) {
                     problems.add(of + "'s dataset " + dataset.name() + " " + unlanded);
                 }
+            }
+            if (target != Target.TAB && WrittenTimes.said(ingest)) {
+                problems.add(of + " says how its files write their dates and times (dateFormat, timestampFormat,"
+                        + " timeZone, columnOverrides), which a Deephaven server's loader does not follow yet");
             }
             Map<String, Protocol.PKeepRule> keep = keepByScope(live);
             for (Landing t : landings) {
