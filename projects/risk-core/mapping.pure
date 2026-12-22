@@ -24,6 +24,7 @@ Mapping risk_core::Mapping
 (
    include core_instrument::Mapping
    include core_price::Mapping
+   include market_data::Mapping
 
    // ---- the factor master ----
    // The root set: every row of RSK_RISK_FACTOR, whatever type it turns out to be.
@@ -444,8 +445,12 @@ Mapping risk_core::Mapping
       isRegulatory: [risk_core::Store]RSK_STRESS_SCENARIO.IS_REGULATORY,
       ownerTeam: [risk_core::Store]RSK_STRESS_SCENARIO.OWNER_TEAM,
       approvedOn: [risk_core::Store]RSK_STRESS_SCENARIO.APPROVED_ON,
+      valuationDate: [risk_core::Store]RSK_STRESS_SCENARIO.VALUATION_DATE,
+      valuationTs: [risk_core::Store]RSK_STRESS_SCENARIO.VALUATION_TS,
+      marketId: [risk_core::Store]RSK_STRESS_SCENARIO.MARKET_ID,
       shocks[rskScenarioShock]: [risk_core::Store]@Rsk_ScenarioShock,
-      results[rskStressResult]: [risk_core::Store]@Rsk_ScenarioResult
+      results[rskStressResult]: [risk_core::Store]@Rsk_ScenarioResult,
+      knots[mdCurveKnot]: [risk_core::Store]@Rsk_ScenarioKnot
    }
 
    risk_core::RskScenarioShock[rskScenarioShock]: Relational

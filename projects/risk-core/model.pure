@@ -481,9 +481,13 @@ Class risk_core::RskStressScenario
    isRegulatory: Boolean[1];
    ownerTeam: String[1];
    approvedOn: StrictDate[0..1];
+   valuationDate: StrictDate[1];
+   valuationTs: DateTime[1];
+   marketId: String[1];
 
    shocks: risk_core::RskScenarioShock[*];
    results: risk_core::RskStressResult[*];
+   knots: market_data::MdCurveKnot[*];
 
    // Whether the scenario is severe enough to be reported upward whatever the result.
    isSevere() { $this.severity >= 4 } : Boolean[1];

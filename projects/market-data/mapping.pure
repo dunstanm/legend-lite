@@ -1,0 +1,60 @@
+###Mapping
+
+Mapping market_data::Mapping
+(
+   market_data::MdInterpMethod: EnumerationMapping MdInterpMethodCode
+   {
+      LOG_LINEAR_DF: ['LOG_LINEAR_DF'],
+      LINEAR_ZERO: ['LINEAR_ZERO'],
+      LINEAR_DF: ['LINEAR_DF']
+   }
+
+   market_data::MdCurveKnot[mdCurveKnot]: Relational
+   {
+      ~primaryKey
+      (
+         [market_data::Store]MD_CURVE_KNOT.MODEL_ID,
+         [market_data::Store]MD_CURVE_KNOT.MARKET_ID,
+         [market_data::Store]MD_CURVE_KNOT.CURVE_ID,
+         [market_data::Store]MD_CURVE_KNOT.LAYER_ID,
+         [market_data::Store]MD_CURVE_KNOT.KNOT_IDX
+      )
+      ~mainTable [market_data::Store]MD_CURVE_KNOT
+      modelId: [market_data::Store]MD_CURVE_KNOT.MODEL_ID,
+      marketId: [market_data::Store]MD_CURVE_KNOT.MARKET_ID,
+      curveId: [market_data::Store]MD_CURVE_KNOT.CURVE_ID,
+      layerId: [market_data::Store]MD_CURVE_KNOT.LAYER_ID,
+      knotIdx: [market_data::Store]MD_CURVE_KNOT.KNOT_IDX,
+      knotDate: [market_data::Store]MD_CURVE_KNOT.KNOT_DATE,
+      zeroRate: [market_data::Store]MD_CURVE_KNOT.ZERO_RATE,
+      interpMethod: EnumerationMapping MdInterpMethodCode: [market_data::Store]MD_CURVE_KNOT.INTERP_METHOD
+   }
+
+   market_data::MdDiscountBinding[mdDiscountBinding]: Relational
+   {
+      ~primaryKey
+      (
+         [market_data::Store]MD_DISCOUNT_BINDING.MODEL_ID,
+         [market_data::Store]MD_DISCOUNT_BINDING.CCY,
+         [market_data::Store]MD_DISCOUNT_BINDING.CSA
+      )
+      ~mainTable [market_data::Store]MD_DISCOUNT_BINDING
+      modelId: [market_data::Store]MD_DISCOUNT_BINDING.MODEL_ID,
+      currency: [market_data::Store]MD_DISCOUNT_BINDING.CCY,
+      csa: [market_data::Store]MD_DISCOUNT_BINDING.CSA,
+      discountCurveId: [market_data::Store]MD_DISCOUNT_BINDING.DISCOUNT_CURVE_ID
+   }
+
+   market_data::MdIndexBinding[mdIndexBinding]: Relational
+   {
+      ~primaryKey
+      (
+         [market_data::Store]MD_INDEX_BINDING.MODEL_ID,
+         [market_data::Store]MD_INDEX_BINDING.RATE_INDEX
+      )
+      ~mainTable [market_data::Store]MD_INDEX_BINDING
+      modelId: [market_data::Store]MD_INDEX_BINDING.MODEL_ID,
+      rateIndex: [market_data::Store]MD_INDEX_BINDING.RATE_INDEX,
+      projCurveId: [market_data::Store]MD_INDEX_BINDING.PROJ_CURVE_ID
+   }
+)

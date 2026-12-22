@@ -1,0 +1,40 @@
+###Mapping
+
+Mapping pricing::Mapping
+(
+   pricing::PrCouponType: EnumerationMapping PrCouponTypeCode
+   {
+      FIXED: ['FIXED'],
+      TERM_INDEX: ['TERM_INDEX']
+   }
+
+   pricing::PrCashflow[prCashflow]: Relational
+   {
+      ~primaryKey
+      (
+         [pricing::Store]PR_CASHFLOW.TRADE_ID,
+         [pricing::Store]PR_CASHFLOW.LEG_ID,
+         [pricing::Store]PR_CASHFLOW.CF_IDX
+      )
+      ~mainTable [pricing::Store]PR_CASHFLOW
+      tradeId: [pricing::Store]PR_CASHFLOW.TRADE_ID,
+      legId: [pricing::Store]PR_CASHFLOW.LEG_ID,
+      cfIdx: [pricing::Store]PR_CASHFLOW.CF_IDX,
+      currency: [pricing::Store]PR_CASHFLOW.CCY,
+      csa: [pricing::Store]PR_CASHFLOW.CSA,
+      couponType: EnumerationMapping PrCouponTypeCode: [pricing::Store]PR_CASHFLOW.COUPON_TYPE,
+      rateIndex: [pricing::Store]PR_CASHFLOW.RATE_INDEX,
+      accrualStartDate: [pricing::Store]PR_CASHFLOW.ACCRUAL_START_DATE,
+      accrualEndDate: [pricing::Store]PR_CASHFLOW.ACCRUAL_END_DATE,
+      fixingDate: [pricing::Store]PR_CASHFLOW.FIXING_DATE,
+      obsStartDate: [pricing::Store]PR_CASHFLOW.OBS_START_DATE,
+      obsEndDate: [pricing::Store]PR_CASHFLOW.OBS_END_DATE,
+      payDate: [pricing::Store]PR_CASHFLOW.PAY_DATE,
+      dcf: [pricing::Store]PR_CASHFLOW.DCF,
+      obsDcf: [pricing::Store]PR_CASHFLOW.OBS_DCF,
+      notional: [pricing::Store]PR_CASHFLOW.NOTIONAL,
+      fixedRate: [pricing::Store]PR_CASHFLOW.FIXED_RATE,
+      spread: [pricing::Store]PR_CASHFLOW.SPREAD,
+      payReceive: [pricing::Store]PR_CASHFLOW.PAY_RECEIVE
+   }
+)

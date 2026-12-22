@@ -1,0 +1,34 @@
+###Pure
+Enum market_data::MdInterpMethod
+{
+   LOG_LINEAR_DF,
+   LINEAR_ZERO,
+   LINEAR_DF
+}
+
+Class market_data::MdCurveKnot
+{
+   modelId: String[1];
+   marketId: String[1];
+   curveId: String[1];
+   layerId: String[1];
+   knotIdx: Integer[1];
+   knotDate: StrictDate[1];
+   zeroRate: Float[1];
+   interpMethod: market_data::MdInterpMethod[1];
+}
+
+Class market_data::MdDiscountBinding
+{
+   modelId: String[1];
+   currency: String[1];
+   csa: String[1];
+   discountCurveId: String[1];
+}
+
+Class market_data::MdIndexBinding
+{
+   modelId: String[1];
+   rateIndex: String[1];
+   projCurveId: String[1];
+}
