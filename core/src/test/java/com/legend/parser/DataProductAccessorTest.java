@@ -5,15 +5,30 @@ package com.legend.parser;
 
 import com.legend.Compiler;
 import com.legend.exec.Sessions;
+import com.legend.executionplan.PlanJson;
 import com.legend.model.ConnectionDefinition.DatabaseType;
 import com.legend.protocol.ProtocolEmitter;
 import com.legend.protocol.ProtocolReader;
 import com.legend.protocol.PureComposer;
 import com.legend.protocol.SourceInformation;
+import com.legend.protocol.spec.CBoolean;
+import com.legend.protocol.spec.CDate;
+import com.legend.protocol.spec.CDecimal;
+import com.legend.protocol.spec.CFloat;
+import com.legend.protocol.spec.CInteger;
+import com.legend.protocol.spec.CLatestDate;
+import com.legend.protocol.spec.CString;
+import com.legend.protocol.spec.CTime;
 import com.legend.protocol.spec.DataProductAccessor;
+import com.legend.protocol.spec.EnumValue;
+import com.legend.protocol.spec.PureCollection;
+import com.legend.protocol.spec.ValueSpecification;
+import com.legend.protocol.spec.Variable;
 import com.legend.testbackend.TestBackend;
 import com.legend.testbackend.TestBackends;
 import com.legend.testing.Lean;
+import com.legend.values.PureDateLiteral;
+import com.legend.values.PureTimeLiteral;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -38,18 +53,25 @@ class DataProductAccessorTest {
 
     private static final String MODEL = """
             ###Relational
-            Database m::DB ( Table T (ID INTEGER PRIMARY KEY, NAME VARCHAR(10), N INTEGER) )
+            Database m::DB
+            (
+              Table T (ID INTEGER PRIMARY KEY, NAME VARCHAR(10), N INTEGER)
+              Table U (ID INTEGER PRIMARY KEY, NAME VARCHAR(10), N INTEGER)
+              Table Q (ID INTEGER PRIMARY KEY, DAY DATE, CLIENT VARCHAR(10), SIDE VARCHAR(4), PRICE DOUBLE)
+            )
 
             ###Connection
             RelationalDatabaseConnection m::Conn
             {
               store: m::DB; type: DuckDB;
-              specification: LocalH2 { testDataSetupCSV: 'default\\nT\\nID,NAME,N\\n1,a,1\\n2,b,5\\n3,c,7\\n'; };
+              specification: LocalH2 { testDataSetupCSV: 'default\\nT\\nID,NAME,N\\n1,a,1\\n2,b,5\\n3,c,7\\n-\\ndefault\\nQ\\nID,DAY,CLIENT,SIDE,PRICE\\n1,2026-12-21,C1,BUY,1.5\\n2,2026-12-22,C1,SELL,2.5\\n3,2026-12-22,C2,BUY,0.25\\n'; };
               auth: DefaultH2;
             }
             RelationalDatabaseConnection m::Empty { store: m::DB; %s }
 
             ###Pure
+            Enum m::Side { BUY, SELL }
+
             function m::viaF(): meta::pure::metamodel::relation::Relation<Any>[1]
             {
               #P{m::Product.loop}#
@@ -79,6 +101,20 @@ class DataProductAccessorTest {
                 ],
                 again [
                   x: LH(|#>{m::DB.T}#->filter(r|$r.N > 1))
+                ],
+                given [
+                  positions: LH({day: StrictDate[1], client: String[1]|
+                    #>{m::DB.Q}#->filter(r|$r.DAY == $day && $r.CLIENT == $client)}),
+                  since: LH(day: Date[1]|#>{m::DB.Q}#->filter(r|$r.DAY >= $day)),
+                  above: LH(n: Integer[1]|#>{m::DB.T}#->filter(r|$r.N > $n)),
+                  less: LH(n: Integer[1]|#>{m::DB.T}#->extend(~M: r|$r.ID - $n)->select(~[ID, M])),
+                  priced: LH(p: Number[1]|#>{m::DB.Q}#->filter(r|$r.PRICE > $p)),
+                  named: LH(names: String[*]|#>{m::DB.T}#->filter(r|$r.NAME->in($names))),
+                  sided: LH(side: m::Side[1]|#>{m::DB.Q}#->filter(r|$r.SIDE == $side.name)),
+                  either: LH(first: Boolean[1]|if($first, |#>{m::DB.T}#, |#>{m::DB.U}#)),
+                  untyped: LH(n|#>{m::DB.T}#->filter(r|$r.N > $n)),
+                  outside: LH(|#>{m::DB.T}#->filter(r|$r.N > $n)),
+                  through: LH(n: Integer[1]|#P{m::Product.above($n)}#->select(~[ID]))
                 ]
               ]
             }
@@ -100,6 +136,11 @@ class DataProductAccessorTest {
         return Compiler.query(Compiler.compileModel(model()), query).plan("m::RT").sql();
     }
 
+    /** The whole plan: its SQL, its slots and the parameters they take. */
+    private static String plan(String query) {
+        return PlanJson.write(Compiler.query(Compiler.compileModel(model()), query).executionPlan("m::RT"));
+    }
+
     private static RuntimeException refusal(String query) {
         return assertThrows(RuntimeException.class, () -> run(query, true), query);
     }
@@ -113,9 +154,9 @@ class DataProductAccessorTest {
     @Test
     void theAccessorParsesAtEveryDoor() {
         for (GrammarLevel door : GrammarLevel.values()) {
-            assertEquals(new DataProductAccessor("a::b::Product", "daily", null),
+            assertEquals(new DataProductAccessor("a::b::Product", "daily", List.of(), null),
                     SpecParser.parse("#P{a::b::Product.daily}#", door), door.name());
-            assertEquals(new DataProductAccessor("Product", "daily", null),
+            assertEquals(new DataProductAccessor("Product", "daily", List.of(), null),
                     SpecParser.parse("#P{Product.daily}#", door), door.name());
         }
     }
@@ -143,12 +184,59 @@ class DataProductAccessorTest {
                         + e.getMessage());
             }
         }
-        // legend-studio writes an access point that takes parameters with them: a read passes none, at every door
         for (GrammarLevel door : GrammarLevel.values()) {
-            ParseException e = assertThrows(ParseException.class,
-                    () -> SpecParser.parse("#P{a::Product.daily(1, 'x')}#", door));
-            assertTrue(e.getMessage().contains("passes parameters"), e.getMessage());
+            // legend-studio copies a parameterized access point with its parameters' names, to be replaced by values
+            for (String bad : List.of("businessDate", "1, ", ", 1", "[1, ]", "1]", "-", "- 1", "-'a'", "1 2", "1 + 2", "$day->adjust(1, DurationUnit.DAYS)", "%", "1,",
+                    "0x1F", "[1, 2", "[[1]]", "|1")) {
+                ParseException e = assertThrows(ParseException.class,
+                        () -> SpecParser.parse("#P{a::Product.daily(" + bad + ")}#", door), bad);
+                says(e, "a::Product.daily", bad.equals("[1, 2") ? "is not closed" : "is not a value: write a literal");
+            }
         }
+    }
+
+    /** Every kind of value, read alike from the text and from legend-studio's JSON, which holds each as its text, and
+     *  written back alike by both. */
+    @Test
+    void aReadsValuesReadAlikeFromTheTextAndTheJson() {
+        java.util.Map<String, ValueSpecification> values = new java.util.LinkedHashMap<>();
+        values.put("%2026-12-22", new CDate(PureDateLiteral.parse("2026-12-22")));
+        values.put("%2026-12-22T10:30:00.000+0000", new CDate(PureDateLiteral.parse("2026-12-22T10:30:00.000+0000")));
+        values.put("%10:30:00", new CTime(PureTimeLiteral.parse("10:30:00")));
+        values.put("%latest", new CLatestDate());
+        values.put("'C1'", new CString("C1"));
+        values.put("''", new CString(""));
+        values.put("'it\\'s a #{tag}#, (x) [y] \\\\ $z\\n'", new CString("it's a #{tag}#, (x) [y] \\ $z\n"));
+        values.put("42", new CInteger(42L));
+        values.put("-42", new CInteger(-42L));
+        values.put("1.5", new CFloat(1.5));
+        values.put("-1.0E-4", new CFloat(-1.0E-4));
+        values.put("1.50D", new CDecimal(new java.math.BigDecimal("1.50")));
+        values.put("true", new CBoolean(true));
+        values.put("$day", new Variable("day"));
+        values.put("a::Side.BUY", new EnumValue("a::Side", "BUY"));
+        values.put("[1, 2]", new PureCollection(List.of(new CInteger(1L), new CInteger(2L))));
+        values.put("['a, b', $c]", new PureCollection(List.of(new CString("a, b"), new Variable("c"))));
+        values.put("[]", new PureCollection(List.of()));
+        for (java.util.Map.Entry<String, ValueSpecification> e : values.entrySet()) {
+            String text = "#P{a::Product.daily(" + e.getKey() + ")}#";
+            DataProductAccessor read = new DataProductAccessor("a::Product", "daily", List.of(e.getValue()), null);
+            for (GrammarLevel door : GrammarLevel.values()) {
+                assertEquals(read, SpecParser.parse(text, door), door + ": " + text);
+            }
+            // the text to JSON and back, and what each prints, the same read
+            String json = ProtocolEmitter.emitLambda(SpecParser.parseLambda("|" + text));
+            assertEquals(read, ProtocolReader.lambda(json).body().get(0), json);
+            String printed = PureComposer.lambda(json, PureComposer.Style.STANDARD);
+            assertEquals(read, SpecParser.parseLambda(printed).body().get(0), printed);
+            assertEquals(printed, PureComposer.lambda(ProtocolReader.lambda(json), PureComposer.Style.STANDARD));
+        }
+        // several, blanks between them, and none
+        assertEquals(new DataProductAccessor("a::Product", "daily",
+                List.of(new CDate(PureDateLiteral.parse("2026-12-22")), new CString("C1")), null),
+                SpecParser.parse("#P{ a::Product.daily( %2026-12-22 ,\n'C1' ) }#", GrammarLevel.LEGEND_LITE));
+        assertEquals(new DataProductAccessor("a::Product", "daily", List.of(), null),
+                SpecParser.parse("#P{a::Product.daily()}#", GrammarLevel.LEGEND_LITE));
     }
 
     /** The read is its function's relation: its rows, and a query on it composed as on the function's relation, in
@@ -166,6 +254,81 @@ class DataProductAccessorTest {
         assertEquals(List.of(List.of(2L), List.of(3L)),
                 run("|#P{m::Product.composed}#->sort(~ID->ascending())", true));
         assertEquals(List.of(List.of(1L, "a")), run("|#P{m::Product.onDuckDb}#->filter(r|$r.ID == 1)", true));
+    }
+
+    /** A read gives its access point's function a value for each parameter: the rows, and the SQL, are the function's
+     *  with the values in their place. */
+    @Test
+    void anAccessPointIsReadWithValuesForItsParameters() {
+        assertEquals(List.of(List.of(2L)),
+                run("|#P{m::Product.positions(%2026-12-22, 'C1')}#->select(~[ID])", true));
+        assertEquals(List.of(List.of(2L), List.of(3L)),
+                run("|#P{m::Product.since(%2026-12-22)}#->select(~[ID])->sort(~ID->ascending())", true));
+        assertEquals(List.of(List.of(1L, 4L), List.of(2L, 5L), List.of(3L, 6L)),
+                run("|#P{m::Product.less(-3)}#->sort(~ID->ascending())", true));
+        assertEquals(List.of(List.of(1L), List.of(2L)),
+                run("|#P{m::Product.priced(1.0E0)}#->select(~[ID])->sort(~ID->ascending())", true));
+        assertEquals(List.of(List.of(1L), List.of(3L)),
+                run("|#P{m::Product.named(['a', 'c'])}#->select(~[ID])->sort(~ID->ascending())", true));
+        assertEquals(List.of(), run("|#P{m::Product.named([])}#", true));
+        assertEquals(List.of(List.of(1L), List.of(3L)),
+                run("|#P{m::Product.sided(m::Side.BUY)}#->select(~[ID])->sort(~ID->ascending())", true));
+        assertEquals(List.of(List.of(2L), List.of(3L)),
+                run("|#P{m::Product.through(1)}#->sort(~ID->ascending())", true));
+        assertEquals(sql("|#>{m::DB.Q}#->filter(r|$r.DAY == %2026-12-22 && $r.CLIENT == 'C1')"),
+                sql("|#P{m::Product.positions(%2026-12-22, 'C1')}#"));
+    }
+
+    /** A value is a variable of the query around the read: its own parameter, or a let. The function's names are its
+     *  own, whatever the query calls its: the plan is the inlined query's, each slot the same parameter's. */
+    @Test
+    void aValueIsAVariableOfTheQuery() {
+        assertEquals(plan("{a: StrictDate[1], b: String[1]|#>{m::DB.Q}#->filter(x|$x.DAY == $a && $x.CLIENT == $b)}"),
+                plan("{a: StrictDate[1], b: String[1]|#P{m::Product.positions($a, $b)}#}"));
+        // the query's names are the function's own, swapped, and its row's
+        assertEquals(plan("{client: StrictDate[1], day: String[1]|"
+                        + "#>{m::DB.Q}#->filter(x|$x.DAY == $client && $x.CLIENT == $day)}"),
+                plan("{client: StrictDate[1], day: String[1]|#P{m::Product.positions($client, $day)}#}"));
+        assertEquals(plan("{r: StrictDate[1], x: String[1]|#>{m::DB.Q}#->filter(y|$y.DAY == $r && $y.CLIENT == $x)}"),
+                plan("{r: StrictDate[1], x: String[1]|#P{m::Product.positions($r, $x)}#}"));
+        assertEquals(List.of(List.of(3L, "c", 7L)),
+                run("|let n = 5; #P{m::Product.above($n)}#;", true));
+        // a value a let works out from the same access point: no read inside its own function
+        assertEquals(List.of(List.of(2L), List.of(3L)), run("|let n = #P{m::Product.above(1)}#->size();"
+                + " #P{m::Product.above($n)}#->select(~[ID])->sort(~ID->ascending());", true));
+    }
+
+    /** A value that settles a condition picks its branch, as it does in a user function's body. */
+    @Test
+    void aValuePicksAnAccessPointsBranch() {
+        assertEquals(plan("|#>{m::DB.T}#"), plan("|#P{m::Product.either(true)}#"));
+        assertEquals(plan("|#>{m::DB.U}#"), plan("|let first = false; #P{m::Product.either($first)}#;"));
+    }
+
+    @Test
+    void valuesThatDoNotFitAreRefusedByName() {
+        String takes = "m::Product.positions takes 2 values (day, client)";
+        says(refusal("|#P{m::Product.positions}#"), takes, "read with no values");
+        says(refusal("|#P{m::Product.positions(%2026-12-22)}#"), takes, "read with 1 value");
+        says(refusal("|#P{m::Product.everyone(1)}#"), "m::Product.everyone takes no values", "read with 1 value");
+        says(refusal("|#P{m::Product.positions('C1', %2026-12-22)}#"), "m::Product.positions's 'day'", "StrictDate",
+                "String");
+        says(refusal("|#P{m::Product.positions(%2026-12-22, ['C1', 'C2'])}#"), "m::Product.positions's 'client'");
+        says(refusal("|#P{m::Product.above(1.5)}#"), "m::Product.above's 'n'", "Integer", "Float");
+        says(refusal("|#P{m::Product.above($nope)}#"), "nope");
+        says(refusal("|#P{m::Product.untyped(1)}#"), "in the access point 'm::Product.untyped'",
+                "its parameter 'n' has no type");
+        // the query's variables are not the function's
+        says(refusal("|let n = 1; #P{m::Product.outside}#;"), "in the access point 'm::Product.outside'", "n");
+    }
+
+    /** A compile types every body: an access point's function no query has read yet is refused there, by name. */
+    @Test
+    void aCompileChecksEveryAccessPointsFunction() {
+        java.util.Map<String, String> found = Compiler.compileAllBodies(Compiler.compileModel(model()));
+        assertEquals(java.util.Set.of("m::Product.notARelation", "m::Product.itself", "m::Product.untyped",
+                "m::Product.outside"), found.keySet(), found.toString());
+        assertTrue(found.get("m::Product.notARelation").contains("not a relation"), found.toString());
     }
 
     /** What it reads is there where a deployment landed it; on any other database a read of a table nobody landed
@@ -210,13 +373,13 @@ class DataProductAccessorTest {
         String json = "{\"_type\":\"lambda\",\"body\":[{\"_type\":\"classInstance\",\"type\":\"P\",\"value\":"
                 + "{\"path\":[\"demo::Product\",\"trades\"],\"parameters\":[]}}],\"parameters\":[]}";
         assertEquals(json, ProtocolEmitter.emitLambda(ProtocolReader.lambda(json)));
-        assertEquals(new DataProductAccessor("demo::Product", "trades", null),
+        assertEquals(new DataProductAccessor("demo::Product", "trades", List.of(), null),
                 ProtocolReader.lambda(json).body().get(0));
         assertEquals("|#P{demo::Product.trades}#", PureComposer.lambda(json, PureComposer.Style.STANDARD));
         // Studio's own JSON, its multiplicity [1] on the classInstance, read as the same read
         String studio = json.replace("\"type\":\"P\",", "\"multiplicity\":{\"lowerBound\":1,\"upperBound\":1},"
                 + "\"type\":\"P\",");
-        assertEquals(new DataProductAccessor("demo::Product", "trades", null),
+        assertEquals(new DataProductAccessor("demo::Product", "trades", List.of(), null),
                 ProtocolReader.lambda(studio).body().get(0));
         // text to JSON and back, its spans kept
         String parsed = ProtocolEmitter.emitLambda(SpecParser.parseLambda("|#P{demo::Product.trades}#->limit(11)"));
@@ -225,8 +388,15 @@ class DataProductAccessorTest {
         assertEquals(parsed, ProtocolEmitter.emitLambda(ProtocolReader.lambda(parsed)));
         assertEquals(SourceInformation.stripAll(parsed),
                 ProtocolEmitter.emitLambda(ProtocolReader.lambda(SourceInformation.stripAll(parsed))));
-        // an access point read with parameters, and a path of another shape, refused by name
-        for (String value : List.of("{\"path\":[\"demo::Product\",\"trades\"],\"parameters\":[\"1\"]}",
+        // its values, each its Pure text
+        String given = json.replace("\"parameters\":[]}}", "\"parameters\":[\"%2026-12-22\",\"'C1'\"]}}");
+        assertEquals(given, ProtocolEmitter.emitLambda(ProtocolReader.lambda(given)));
+        assertEquals("|#P{demo::Product.trades(%2026-12-22, 'C1')}#",
+                PureComposer.lambda(given, PureComposer.Style.STANDARD));
+        // what is no value, two in one, and a path of another shape, refused by name
+        for (String value : List.of("{\"path\":[\"demo::Product\",\"trades\"],\"parameters\":[\"day\"]}",
+                "{\"path\":[\"demo::Product\",\"trades\"],\"parameters\":[\"1, 2\"]}",
+                "{\"path\":[\"demo::Product\",\"trades\"],\"parameters\":[\"\"]}",
                 "{\"path\":[\"demo::Product\"],\"parameters\":[]}", "{\"path\":[\"demo::Product\",\"trades\"]}")) {
             String bad = json.replace("{\"path\":[\"demo::Product\",\"trades\"],\"parameters\":[]}", value);
             assertInstanceOf(IllegalArgumentException.class,

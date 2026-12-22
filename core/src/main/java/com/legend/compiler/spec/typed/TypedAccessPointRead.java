@@ -5,12 +5,13 @@ package com.legend.compiler.spec.typed;
 
 import com.legend.compiler.element.type.ExprType;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
  * A data product's access point read as a relation, {@code #P{product.accessPoint}#}, typed
- * (docs/designs/2026-12-18-querying-data-products.md, item 1): the access point's function applied to nothing,
- * {@code body} -- its lambda typed at the read, in an {@link TypedEval} -- its relation the read's.
+ * (docs/designs/2026-12-18-querying-data-products.md, item 1): the access point's function applied to the values the
+ * read gives its parameters, its relation the read's.
  * Phase G&frac12; inlines the read as it inlines any call ({@code UserCallInliner}): the node dissolves into its
  * relation there, the access point recorded as read for the planner, which serves one with a target only on a runtime
  * of that engine. No node of this kind survives G&frac12;.
@@ -19,11 +20,16 @@ import java.util.List;
  * @param accessPoint the access point's id
  * @param target      the engine the access point is served on, as written ({@code LH(Target, |...)}); null: wherever
  *                    the query runs
- * @param body        the access point's function applied, a {@link TypedEval} of its lambda
+ * @param function    the access point's function, which reads nothing of the query around the read
+ * @param values      a value for each of the function's parameters, in their order
  * @param info        the function's relation type
  */
 public record TypedAccessPointRead(String product, String accessPoint, @com.legend.base.Nullable String target,
-        TypedSpec body, ExprType info) implements TypedSpec {
+        TypedLambda function, List<TypedSpec> values, ExprType info) implements TypedSpec {
+
+    public TypedAccessPointRead {
+        values = List.copyOf(values);
+    }
 
     /** What the planner checks of a read once its runtime is known: the access point and its target. */
     public record Served(String product, String accessPoint, @com.legend.base.Nullable String target) {
@@ -35,19 +41,24 @@ public record TypedAccessPointRead(String product, String accessPoint, @com.lege
                 + " phase after G½, which inlines it");
     }
 
+    /** The function, then the values. */
     @Override
     public List<TypedSpec> children() {
-        return List.of(body);
+        List<TypedSpec> kids = new ArrayList<>(values.size() + 1);
+        kids.add(function);
+        kids.addAll(values);
+        return kids;
     }
 
     @Override
     public TypedSpec withChildren(List<TypedSpec> kids) {
-        TypedSpec.expectChildren(kids, 1, "TypedAccessPointRead");
-        return new TypedAccessPointRead(product, accessPoint, target, kids.get(0), info);
+        TypedSpec.expectChildren(kids, values.size() + 1, "TypedAccessPointRead");
+        return new TypedAccessPointRead(product, accessPoint, target, (TypedLambda) kids.get(0),
+                kids.subList(1, kids.size()), info);
     }
 
     @Override
     public TypedSpec withInfo(ExprType info) {
-        return new TypedAccessPointRead(product, accessPoint, target, body, info);
+        return new TypedAccessPointRead(product, accessPoint, target, function, values, info);
     }
 }

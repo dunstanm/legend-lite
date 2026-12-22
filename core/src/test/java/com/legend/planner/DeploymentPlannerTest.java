@@ -211,6 +211,18 @@ class DeploymentPlannerTest {
                 "LH(|#>{t::DB.TRADES}#)", "LH(|#P{t::Other.nope}#)") + deploysTheProduct()), "t::InTabDeployment");
         assertTrue(missing.stream().anyMatch(p -> p.contains("data product t::Product reads #P{t::Other.nope}#,"
                 + " refused: the data product t::Other has no access point 'nope'")), missing.toString());
+        // one read with values lands what the function reads; another read of it with too few is named beside it
+        com.legend.compiler.element.ModelContext given = Compiler.compileModel(STORES + OTHER + PRODUCT.replace(
+                "LH(|#>{t::DB.TRADES}#)", "LH(|#P{t::Other.above(1.5)}#)") + deploysTheProduct());
+        assertEquals(List.of(), DeploymentPlanner.validate(given, "t::InTabDeployment"));
+        assertEquals(500L, DeploymentPlanner.keptRows(given, "t::InTabDeployment",
+                given.findIngest("t::Feed").orElseThrow(), "TRADES"));
+        List<String> few = DeploymentPlanner.validate(Compiler.compileModel(STORES + OTHER + PRODUCT.replace(
+                "LH(|#>{t::DB.TRADES}#)", "LH(|#P{t::Other.above(1.5)}#->concatenate(#P{t::Other.above}#))")
+                + deploysTheProduct()), "t::InTabDeployment");
+        assertTrue(few.stream().anyMatch(p -> p.contains("data product t::Product reads #P{t::Other.above}#, refused:"
+                + " the access point t::Other.above takes 1 value (px), and it is read with no values")),
+                few.toString());
     }
 
     /** A product the deployment does not deploy, whose access points another's functions read. */
@@ -221,6 +233,7 @@ class DeploymentPlannerTest {
               accessPoints: [
                 g [
                   trades: LH(|#>{t::DB.TRADES}#),
+                  above: LH(px: Float[1]|#>{t::DB.TRADES}#->filter(t|$t.PX > $px)),
                   sec: LH(|#>{t::Ref.SECURITY}#)
                 ]
               ]

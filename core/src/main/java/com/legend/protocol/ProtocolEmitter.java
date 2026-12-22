@@ -1298,7 +1298,8 @@ public final class ProtocolEmitter {
 
     /** {@code #P{product.accessPoint}#}: a classInstance of type {@code P} whose value is legend-studio's
      *  {@code V1_DataProductAccessor} ({@code dataProductAccessorModelSchema}, read at {@code d0dd7ee}): its
-     *  {@code path}, the product's full name then the access point's id, and its {@code parameters}, empty in lite. */
+     *  {@code path}, the product's full name then the access point's id, and its {@code parameters}, each value's
+     *  text. */
     private static void dataProductAccessor(StringBuilder b,
             com.legend.protocol.spec.DataProductAccessor dp,
             @com.legend.base.Nullable SourceInfo span) {
@@ -1308,7 +1309,12 @@ public final class ProtocolEmitter {
         str(b, dp.product());
         b.append(',');
         str(b, dp.accessPoint());
-        b.append("],\"parameters\":[]}}");
+        b.append("],\"parameters\":[");
+        for (int i = 0; i < dp.values().size(); i++) {
+            b.append(i > 0 ? "," : "");
+            str(b, PureComposer.valueSpecification(dp.values().get(i), PureComposer.Style.STANDARD));
+        }
+        b.append("]}}");
     }
 
     private static void sqlIsland(StringBuilder b,

@@ -1664,6 +1664,11 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         return inOrder(databases);
     }
 
+    /** All {@code ###DataProduct} data products in ingest order. */
+    public Stream<com.legend.model.DataProductDefinition> dataProducts() {
+        return inOrder(dataProducts);
+    }
+
     /** All {@code ###Data} elements in ingest order. */
     public Stream<com.legend.model.DataDefinition> dataElements() {
         return inOrder(dataElements);

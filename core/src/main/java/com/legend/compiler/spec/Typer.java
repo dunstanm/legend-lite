@@ -115,15 +115,33 @@ final class Typer {
     private final java.util.ArrayDeque<String> accessPointsTyping = new java.util.ArrayDeque<>();
 
     /**
-     * {@code #P{product.accessPoint}#} typed ({@link AccessPointReads}): the access point's function -- a lambda that
-     * takes nothing -- typed at each read, as a function's body is typed on demand: in the product's
-     * own edition (its package's, as {@link #inEditionOf} types a function's), as a body the query reaches, in an
-     * environment of its own (the query's variables are not the function's); one being typed already, read again inside
-     * its own function, refused by name. Typed here, by the typer's own code, as every body is.
+     * {@code #P{product.accessPoint(values)}#} typed ({@link AccessPointReads}): the access point's function, applied
+     * to the values, each typed where the read stands and held to its parameter's declared type.
      */
-    private TypedSpec accessPointRead(com.legend.protocol.spec.DataProductAccessor read) {
+    private TypedSpec accessPointRead(com.legend.protocol.spec.DataProductAccessor read, Env env) {
         com.legend.protocol.Protocol.PLakehouseAccessPoint point = AccessPointReads.find(ctx, read);
-        String name = AccessPointReads.name(read);
+        List<TypedSpec> values = new ArrayList<>();
+        for (ValueSpecification value : read.values()) {
+            values.add(synth(value, env));
+        }
+        com.legend.compiler.spec.typed.TypedLambda fn = accessPointFunction(read.product(), point);
+        for (int i = 0; i < values.size(); i++) {
+            Variable p = point.func().parameters().get(i);
+            fits("the access point " + AccessPointReads.name(read) + "'s '" + p.name() + "'", declaredType(p),
+                    values.get(i).info());
+        }
+        return AccessPointReads.read(read, point, fn, values);
+    }
+
+    /**
+     * An access point's function typed, at each read and at a compile, as a function's body is: in the product's own
+     * edition (its package's, as {@link #inEditionOf} types a function's), as a body the query reaches, in an
+     * environment that holds its parameters alone (the query's variables are not the function's); one being typed
+     * already, read again inside its own function, refused by name.
+     */
+    com.legend.compiler.spec.typed.TypedLambda accessPointFunction(String product,
+            com.legend.protocol.Protocol.PLakehouseAccessPoint point) {
+        String name = product + "." + point.id();
         if (accessPointsTyping.contains(name)) {
             List<String> path = new ArrayList<>(accessPointsTyping);
             java.util.Collections.reverse(path);
@@ -131,21 +149,47 @@ final class Typer {
             throw new TypeInferenceException("the access point " + name + " reads itself ("
                     + String.join(" -> ", path) + "): an access point's function cannot read its own access point");
         }
-        LambdaFunction fn = point.func();
         accessPointsTyping.push(name);
         try {
-            TypedSpec body = inEdition(editions.of(read.product()), () -> comparing(Compared.BODY, name, () -> {
-                if (fn.body().size() == 1) {
-                    return synth(fn.body().get(0), Env.empty());
-                }
-                // its lets folded into the value as an evaluated lambda's are (EvalChecker), else the body typed whole
-                LambdaFunction folded = SourceSubst.inlineLets(fn);
-                return folded != null && folded.body().size() == 1 ? synth(folded.body().get(0), Env.empty())
-                        : synthBody(fn, Env.empty());
-            }));
-            return AccessPointReads.read(read, point, body);
+            return inEdition(editions.of(product),
+                    () -> comparing(Compared.BODY, name, () -> accessPointFunction(point.func())));
+        } catch (TypeInferenceException e) {
+            throw new TypeInferenceException(new com.legend.error.ErrorRecord.Frame(
+                    com.legend.error.FrameKind.IN_ACCESS_POINT, List.of(name)), e);
         } finally {
             accessPointsTyping.pop();
+        }
+    }
+
+    private com.legend.compiler.spec.typed.TypedLambda accessPointFunction(LambdaFunction fn) {
+        Env scope = Env.empty();
+        List<String> names = new ArrayList<>();
+        List<Type.Param> parameters = new ArrayList<>();
+        for (Variable p : fn.parameters()) {
+            if (p.type() == null) {
+                throw new TypeInferenceException("its parameter '" + p.name() + "' has no type: declare one, as {"
+                        + p.name() + ": StrictDate[1]| ...}");
+            }
+            ExprType declared = declaredType(p);
+            names.add(p.name());
+            parameters.add(new Type.Param(declared.type(), declared.multiplicity()));
+            scope = scope.with(p.name(), declared);
+        }
+        // its lets folded into the value as an evaluated lambda's are (EvalChecker), else the body typed whole
+        LambdaFunction folded = fn.body().size() == 1 ? fn : SourceSubst.inlineLets(fn);
+        TypedSpec body = folded != null && folded.body().size() == 1 ? synth(folded.body().get(0), scope)
+                : synthBody(fn, scope);
+        CrossTypeComparisons.refuse(List.of(body));
+        return AccessPointReads.function(names, parameters, body);
+    }
+
+    /** {@code given}, the type of a value {@code what} takes, held to its declared type and multiplicity. */
+    void fits(String what, ExprType declared, ExprType given) {
+        try {
+            kernel.unify(declared.type(), given.type(), new Bindings());
+            kernel.unifyMult(declared.multiplicity(), given.multiplicity(), given.type(), new Bindings());
+        } catch (TypeInferenceException e) {
+            throw new TypeInferenceException(what + ": " + e.getMessage(), e);
         }
     }
 
@@ -635,7 +679,7 @@ final class Typer {
             case com.legend.protocol.spec.SqlIsland si -> comparing(Compared.UNREAD,
                     () -> synth(SqlIslands.desugar(si, this, ctx, env), env));
             // #P{product.accessPoint}#: the access point's function, typed at each read
-            case com.legend.protocol.spec.DataProductAccessor dp -> accessPointRead(dp);
+            case com.legend.protocol.spec.DataProductAccessor dp -> accessPointRead(dp, env);
             case com.legend.protocol.spec.GqlIsland gi ->
                     throw new com.legend.error.NotImplementedException(
                             "#GQL{...}# expression islands are not compilable"

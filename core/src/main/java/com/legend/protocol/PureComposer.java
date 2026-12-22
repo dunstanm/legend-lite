@@ -245,8 +245,7 @@ public final class PureComposer {
             // TDSRelationAccessorGrammarComposerExtension)
             case SqlIsland si -> si.opening() + si.sql() + "}#";
             case TdsLiteral tl -> "#TDS{" + tl.tdsString() + "}#";
-            // an access point's read, as legend-cube's IRPrinter writes it (#P{${path.join('.')}}#)
-            case com.legend.protocol.spec.DataProductAccessor dp -> "#P{" + dp.product() + "." + dp.accessPoint() + "}#";
+            case com.legend.protocol.spec.DataProductAccessor dp -> accessPointRead(dp);
             case GqlIsland gi -> throw refused("no composer rule for classInstance type 'GQL' -- add the rule, do not"
                     + " drop it");
             // a quote/eval carrier's wire face is its original call
@@ -254,6 +253,20 @@ public final class PureComposer {
             case QuotedGrammarCall q -> visit(q.original(), tail);
             case NewInstanceCast nc -> throw refused("a new-instance cast: upstream writes none");
         };
+    }
+
+    /**
+     * An access point's read, as legend-cube's IRPrinter writes it ({@code #P{${path.join('.')}}#}), its values, on one
+     * line in either style, in brackets after it. The island ends at the first {@code }#} and nests at a {@code #{},
+     * inside a string too, so those a value holds are written with an escape.
+     */
+    private static String accessPointRead(com.legend.protocol.spec.DataProductAccessor read) {
+        List<String> values = new ArrayList<>();
+        for (ValueSpecification v : read.values()) {
+            values.add(valueSpecification(v, Style.STANDARD).replace("}#", "\\u007D#").replace("#{", "\\u0023{"));
+        }
+        return "#P{" + read.product() + "." + read.accessPoint()
+                + (values.isEmpty() ? "" : "(" + String.join(", ", values) + ")") + "}#";
     }
 
     // ---------------------------------------------------------------------

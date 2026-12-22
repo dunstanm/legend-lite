@@ -129,16 +129,17 @@ public final class DataProducts {
                     called.body().forEach(b -> scan(ctx, b, out, entered, unlanded));
                 }
             }
-        } else if (v instanceof DataProductAccessor read && entered.add(read.product() + "." + read.accessPoint())) {
+        } else if (v instanceof DataProductAccessor read) {
             AccessPointReads.Found found = AccessPointReads.lookup(ctx, read);
             Protocol.PLakehouseAccessPoint point = found.point();
-            if (point != null) {
-                scan(ctx, point.func(), out, entered, unlanded);
-            } else {
-                String what = "#P{" + read.product() + "." + read.accessPoint() + "}#, refused: " + found.problem();
+            String name = read.product() + "." + read.accessPoint();
+            if (point == null) {
+                String what = "#P{" + name + "}#, refused: " + found.problem();
                 if (!unlanded.contains(what)) {
                     unlanded.add(what);
                 }
+            } else if (entered.add(name)) {
+                scan(ctx, point.func(), out, entered, unlanded);
             }
         }
         v.children().forEach(c -> scan(ctx, c, out, entered, unlanded));

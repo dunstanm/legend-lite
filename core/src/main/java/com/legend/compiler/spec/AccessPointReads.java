@@ -7,13 +7,13 @@ import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedAccessPointRead;
-import com.legend.compiler.spec.typed.TypedEval;
 import com.legend.compiler.spec.typed.TypedLambda;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.error.TypeInferenceException;
 import com.legend.model.DataProductDefinition;
 import com.legend.protocol.Protocol;
 import com.legend.protocol.spec.DataProductAccessor;
+import com.legend.protocol.spec.Variable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -22,9 +22,9 @@ import java.util.List;
  * {@code #P{product.accessPoint}#}, a data product's access point read as a relation
  * (docs/designs/2026-12-18-querying-data-products.md, item 1): the product found by its full name, the access point
  * by its id in any of its groups ({@link #find}); its function typed by the typer at each read, as a
- * function's body is typed on demand (AGENTS.md invariant 6; {@code Typer.accessPointRead}); and the read made of it
- * ({@link #read}): that function's relation, the function applied to nothing, which phase G&frac12; inlines as it
- * inlines any call ({@link TypedAccessPointRead}), its type the function's relation type. What the function reads
+ * function's body is typed on demand (AGENTS.md invariant 6; {@code Typer.accessPointFunction}); and the read made of
+ * it ({@link #read}): that function applied to the read's values, which phase G&frac12; inlines as it inlines any call
+ * ({@link TypedAccessPointRead}), its type the function's relation type. What the function reads
  * ({@code #>{db.table}#} over the ingest's database) lowers as it does in any query.
  */
 public final class AccessPointReads {
@@ -54,7 +54,8 @@ public final class AccessPointReads {
 
     /** The access point {@code read} names, looked up the one way a query's read and a deployment's scan
      *  ({@code planner.DataProducts}) both take: an unknown product, an unknown access point (naming the product's), an
-     *  id two groups hold (naming both) and a function that takes parameters each a problem named. */
+     *  id two groups hold (naming both) and another number of values than its function takes (naming its parameters)
+     *  each a problem named. */
     public static Found lookup(ModelContext ctx, DataProductAccessor read) {
         java.util.Optional<DataProductDefinition> product = ctx.findDataProduct(read.product());
         if (product.isEmpty()) {
@@ -83,25 +84,34 @@ public final class AccessPointReads {
             return new Found(null, "the data product " + read.product() + " has no access point '"
                     + read.accessPoint() + "': its access points are " + ids);
         }
-        if (!point.func().parameters().isEmpty()) {
-            return new Found(null, "the access point " + name(read) + "'s function takes parameters, which"
-                    + " #P{" + name(read) + "}# passes none of");
+        List<String> parameters = point.func().parameters().stream().map(Variable::name).toList();
+        if (parameters.size() != read.values().size()) {
+            return new Found(null, "the access point " + name(read) + " takes " + counted(parameters.size())
+                    + (parameters.isEmpty() ? "" : " (" + String.join(", ", parameters) + ")") + ", and it is read with "
+                    + counted(read.values().size()) + ": write a value for each parameter, in brackets after its name");
         }
         return new Found(point, null);
     }
 
-    /** The read of {@code point}, whose function's body the typer typed as {@code body}: a function returning other
-     *  than a relation refused by name. */
-    static TypedSpec read(DataProductAccessor read, Protocol.PLakehouseAccessPoint point, TypedSpec body) {
+    private static String counted(int values) {
+        return values == 0 ? "no values" : values == 1 ? "1 value" : values + " values";
+    }
+
+    /** An access point's function, {@code body} typed over {@code parameters}: one returning other than a relation is
+     *  refused. */
+    static TypedLambda function(List<String> names, List<Type.Param> parameters, TypedSpec body) {
         if (!Type.isRelation(body.info().type())) {
-            throw new TypeInferenceException("the access point " + name(read) + "'s function returns "
-                    + body.info().type().typeName() + ", not a relation: #P{" + name(read) + "}# reads a relation");
+            throw new TypeInferenceException("its function returns " + body.info().type().typeName()
+                    + ", not a relation: an access point is read as a relation");
         }
-        TypedEval applied = new TypedEval(new TypedLambda(List.of(), List.of(body),
-                ExprType.one(new Type.FunctionType(List.of(),
-                        new Type.Param(body.info().type(), body.info().multiplicity())))),
-                List.of(), body.info());
-        return new TypedAccessPointRead(read.product(), read.accessPoint(), point.targetEnvironment(), applied,
-                body.info());
+        return new TypedLambda(names, List.of(body), ExprType.one(new Type.FunctionType(parameters,
+                new Type.Param(body.info().type(), body.info().multiplicity()))));
+    }
+
+    /** The read of {@code point}: its {@code function} applied to {@code values}. */
+    static TypedSpec read(DataProductAccessor read, Protocol.PLakehouseAccessPoint point, TypedLambda function,
+            List<TypedSpec> values) {
+        return new TypedAccessPointRead(read.product(), read.accessPoint(), point.targetEnvironment(), function,
+                values, function.body().get(0).info());
     }
 }

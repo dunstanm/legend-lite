@@ -1433,8 +1433,8 @@ public final class UserCallInliner {
         }
     }
 
-    /** &beta;-reduce {@code eval(<literal lambda>, args)}. */
-    private TypedSpec reduceEval(TypedEval ev, List<TypedSpec> args, TypedLambda lam) {
+    /** &beta;-reduce {@code eval(<literal lambda>, args)}, or an access point's function applied. */
+    private TypedSpec reduceEval(List<TypedSpec> args, TypedLambda lam) {
         if (lam.parameters().size() != args.size()) {
             throw new IllegalStateException("eval arity mismatch after inlining: "
                     + lam.parameters().size() + " parameter(s), " + args.size()
@@ -1481,7 +1481,8 @@ public final class UserCallInliner {
                 quotedFrames.pop();
             }
         }
-        if (!quotedFrames.isEmpty() || (stack.isEmpty() && !verdictSource)) {
+        if (!quotedFrames.isEmpty()
+                || (stack.isEmpty() && accessPointsDissolving.isEmpty() && !verdictSource)) {
             return Optional.empty();
         }
         return switch (n) {
@@ -1789,6 +1790,8 @@ public final class UserCallInliner {
                 if (!accessPointsRead.contains(served)) {
                     accessPointsRead.add(served);
                 }
+                // its values first, outside its function: one may read this access point too
+                List<TypedSpec> values = list(read.values());
                 String name = read.product() + "." + read.accessPoint();
                 if (accessPointsDissolving.contains(name)) {
                     List<String> path = new ArrayList<>(accessPointsDissolving);
@@ -1800,7 +1803,7 @@ public final class UserCallInliner {
                 }
                 accessPointsDissolving.push(name);
                 try {
-                    yield rewrite(read.body());
+                    yield deepFoldInlined(reduceEval(values, read.function()));
                 } finally {
                     accessPointsDissolving.pop();
                 }
@@ -1810,7 +1813,7 @@ public final class UserCallInliner {
                 TypedSpec fn = rewrite(ev.fn());
                 List<TypedSpec> args = list(ev.args());
                 yield fn instanceof TypedLambda lam
-                        ? reduceEval(ev, args, lam)
+                        ? reduceEval(args, lam)
                         : fn == ev.fn() && sameRefs(args, ev.args())
                                 ? ev
                                 : new TypedEval(fn, args, ev.info());
