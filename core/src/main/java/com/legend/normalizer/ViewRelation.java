@@ -4,13 +4,10 @@ import com.legend.compiler.spec.Calls;
 
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
-import com.legend.error.LegendCompileException;
-import com.legend.error.ModelException;
 import com.legend.error.NotImplementedException;
 import com.legend.model.ClassMapping;
 import com.legend.model.DatabaseDefinition;
 import com.legend.model.FilterMapping;
-import com.legend.model.FilterPointer;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.PropertyMapping;
 import com.legend.model.RelationalOperation;
@@ -83,12 +80,14 @@ final class ViewRelation {
 
     /** THE view's relation body — called by {@link LiftedViews#body} ONCE per
      *  view (the lift): a view whose root or hop is another view reads that
-     *  view's body from the same owner. */
+     *  view's body from the same owner. {@code record} is what the view's record resolved (its root table, its
+     *  filter): the view's own errors were the record's to find, so what cannot be written here is a gap. */
     static ValueSpecification viewRelationExpr(
             DatabaseDefinition.ViewDefinition view, String viewName, String db,
             ModelBuilder model, @com.legend.base.Nullable ResolvedMapping md, LiftedViews views,
-            com.legend.compiler.element.type.Type.RelationType signature) {
-        String phys = model.viewMainTable(db, view);
+            com.legend.compiler.element.type.Type.RelationType signature,
+            com.legend.compiler.element.ViewRecord.Checked record) {
+        String phys = record.mainTable();
         // the columns the SIGNATURE declares [1] — a PRIMARY KEY of the view, a
         // NOT NULL column — conform by emission: the store's own trust wrap
         // (Pure.Lite.TRUST_ONE erases in SQL); the compiler checks the rest
@@ -131,28 +130,21 @@ final class ViewRelation {
         // taken: an un-hoisted chain used to fall back to a flattened
         // alias and the terminal read silently bound through another
         // chain's slot (audit 18 finding 2; slotFor is loud now).
-        DatabaseDefinition.FilterDefinition viewFilterDef = null;
-        if (view.filter() != null) {
-            if (!(view.filter() instanceof FilterMapping.Direct direct)) {
+        // the filter's definition is the record's: found, or the view was refused before this ran. Its condition is
+        // read as legend-engine reads a view's direct filter, a column of the root's plain name on the root
+        // (ViewRecord.readOnTheRoot), so the lift reads what the record counts as the root
+        DatabaseDefinition.FilterDefinition viewFilterDef = record.filter();
+        RelationalOperation viewFilter = null;
+        if (viewFilterDef != null) {
+            if (!(view.filter() instanceof FilterMapping.Direct)) {
                 throw new NotImplementedException(
                         "view '" + viewName + "' used as a join target has a"
                       + " join-mediated ~filter; only direct view filters"
                       + " expand as relations. " + owner(md, db));
             }
-            String dbFqn = switch (direct.filter()) {
-                case FilterPointer.Cross c -> c.db();
-                case FilterPointer.Local l -> db;
-            };
-            viewFilterDef = model.findFilter(
-                    dbFqn, direct.filter().name()).orElseThrow(() ->
-                    new ModelException(
-                            LegendCompileException.Phase.NORMALIZE,
-                            "~filter '" + direct.filter().name() + "' of view '"
-                          + viewName + "' not found in db '" + dbFqn
-                          + "'; " + owner(md, db)));
+            viewFilter = com.legend.compiler.element.ViewRecord.readOnTheRoot(viewFilterDef.condition(), phys);
             List<JoinChainEmission.JoinNavSpec> navs = new ArrayList<>();
-            JoinChainEmission.collectJoinNavigations(
-                    viewFilterDef.condition(), navs);
+            JoinChainEmission.collectJoinNavigations(viewFilter, navs);
             for (JoinChainEmission.JoinNavSpec nav : navs) {
                 JoinChainEmission.emitJoinChain(vp, nav.chain(), nav.chainDb(),
                         viewName + "_filter", null, db, phys, r, model, md,
@@ -172,9 +164,12 @@ final class ViewRelation {
         Map<String, ValueSpecification> scope = new LinkedHashMap<>();
         scope.put(phys, r);
         MappingNormalizer.seedAliasScope(scope, vp, r, phys);
-        if (viewFilterDef != null) {
+        if (viewFilter != null) {
+            // a table the filter reads that the view does not join is the record's to find, before this ran
+            // (ViewRecord.Checked#raisedAtRun): a table two of the view's joins reach, and a joined table the filter
+            // spells otherwise than its join does, are the translator's to answer
             ValueSpecification cond = RelOpTranslator.translate(
-                    viewFilterDef.condition(), scope, null, r, vp.view());
+                    viewFilter, scope, null, r, vp.view());
             src = Calls.platform("filter", List.of(src,
                     new LambdaFunction(List.of(r), List.of(cond))));
         }

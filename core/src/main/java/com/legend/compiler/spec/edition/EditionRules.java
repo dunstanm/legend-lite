@@ -170,7 +170,10 @@ public final class EditionRules {
     /** THE CHECKS OF A RELATIONAL MAPPING A COMPILE CHECK OF {@code edition}'s CODE MAKES (the normalizer on
      *  demand, amended 2026-12-18; the user that day: "Agreed on all, including lite query time refusal in engine
      *  mode"; register {@code relational-mapping-type-at-compile}): lite's every one; legend-pure's its structure
-     *  rules; legend-engine's none. What an edition does not check is refused when a query first reads it. Asked by
+     *  rules; legend-engine's none. What an edition does not check is refused when a query first reads it. A store
+     *  view, whose columns are written in the same language, follows the same answer (views follow the edition, the
+     *  user, 2026-12-19; register {@code views-by-edition}): its columns typed on lite's alone, a column name mapped
+     *  twice refused where legend-pure's structure rules are held. Asked by
      *  the type-checker's compile check ({@code SpecCompiler.checkEveryBody}) and by nothing else: the answer
      *  leaves the type-checker as failures, never as a value another layer branches on. The three are written
      *  here, the one place an edition's difference is: no row of the edge's, so no call into a hook. */

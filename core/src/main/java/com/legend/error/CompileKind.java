@@ -146,6 +146,43 @@ public enum CompileKind implements ErrorCode {
      *  normalizer on demand, the design's amendment of 2026-12-18). */
     FILTER_NOT_A_CONDITION("The filter '%1$s' of the database '%2$s' is not a condition: a filter compares, tests "
             + "for null or calls a function", Raised.COMPILING),
+    /** A view that maps one column name twice: the name, the view (legend-pure's ViewProcessor; legend-engine
+     *  compiles such a view and reads the first mapping of the name, so the rule is legend-pure's edition's and
+     *  lite's: views follow the edition, the user, 2026-12-19). */
+    VIEW_COLUMN_REPEATED("Multiple columns named '%1$s' found in view %2$s", Raised.COMPILING),
+    /** A view none of whose columns names a root table: the view (both upstream compilers', one sentence:
+     *  legend-pure's ViewProcessing.identifyMainTable and legend-engine's HelperRelationalBuilder.identifyMainTable at
+     *  the pins. A column that calls a function over two columns, or reads a literal, names none: {@code
+     *  compiler.element.ViewRecord}; views follow the edition, 2026-12-20: until then lite's own words). */
+    VIEW_NO_MAIN_TABLE("Unable to determine mainTable for View: %1$s", Raised.COMPILING),
+    /** A view whose columns name more than one root table: the view, the tables' names sorted and joined by a comma
+     *  (both upstream compilers', as {@link #VIEW_NO_MAIN_TABLE}; a column that navigates joins names the table its
+     *  chain starts from). */
+    VIEW_MAIN_TABLES("View: %1$s contains multiple main tables: [%2$s] there should be only one root Table for Views",
+            Raised.COMPILING),
+    /** A join a view navigates, in a column, a group-by key or its filter, that its database and the databases it
+     *  includes do not declare: the join, the database's name (legend-pure's sentence, its DatabaseProcessor's;
+     *  legend-engine refuses it too, in its own words. Until 2026-12-20 the view's lift met it, in lite's words,
+     *  where no shape lite cannot write came first). */
+    VIEW_JOIN_MISSING("The join '%1$s' has not been found in the database '%2$s'", Raised.COMPILING),
+    /** A view's filter no database declares: the filter; the name of the database that was to declare it is a fact
+     *  of the record (legend-pure's sentence; legend-engine refuses it too, in its own words, naming the database.
+     *  A filter reached through joins is held to the same, which until 2026-12-20 nothing checked). */
+    VIEW_FILTER_MISSING("The filter '%1$s' has not been found.", Raised.COMPILING),
+    /** A view's column that reads a table of a database the view's own neither is nor includes, or a join's {@code
+     *  {target}}, which has no table: the view, its database's path, the table's name, {@code null} for a {@code
+     *  {target}} (legend-pure's ViewProcessing.validateColumnReferencesOnlyReferToOneDB; legend-engine has the check
+     *  as a TODO and compiles such a view, so the rule is legend-pure's edition's and lite's: views follow the
+     *  edition, the user, 2026-12-19). */
+    VIEW_TABLE_OF_ANOTHER_DATABASE("All tables referenced in View: %1$s should come from the View's owning or included"
+            + " DB: '%2$s', table: '%3$s' does not", Raised.COMPILING),
+    /** A view whose filter reads a table the view does not join: the view, the table, the view's root table. Both
+     *  upstream compilers compile such a view, and every query on it fails in legend-engine 4.145.0 ("T2 not found in
+     *  unionBase, root, subselect", run 2026-12-20): an error of the model raised at run, which lite's edition refuses
+     *  at compile and every edition at the first query that reads the view (check what is asked, the user,
+     *  2026-12-20, docs/decisions/check-what-is-asked.md). */
+    VIEW_TABLE_NOT_JOINED("The view %1$s reads the table '%2$s' in its filter, which it does not join: its root table"
+            + " is '%3$s'", Raised.RUNNING),
     /** An array lambda ({@code array_filter}, {@code array_transform}, {@code array_reduce}) whose collection is a
      *  column not declared SEMISTRUCTURED: the column, {@code ?} for a join's {@code {target}} column (legend-engine's
      *  HelperRelationalBuilder.resolveArrayElementType at the pin, 4.145.0, as every array-lambda kind here: the
@@ -193,6 +230,11 @@ public enum CompileKind implements ErrorCode {
             + "suffix: '%1$s[]' rather than '%1$s'", Raised.COMPILING),
     /** A {@code [*]} path with nothing between two wildcards, or before the first: the path. */
     WILDCARD_EXTRACTION_EMPTY_SEGMENT("'%1$s' has an empty segment around a [*]", Raised.COMPILING),
+    /** A table's milestoning clause naming a column the table does not declare: the column (legend-engine's
+     *  HelperRelationalBuilder.getMilestoneColumn at the pin, 4.145.0, its clauses read in the order written and a
+     *  clause's columns in its own; legend-pure refuses the same table, "Column: x not found in Table: T". Run
+     *  through both, 26 tables, 2026-12-20). */
+    MILESTONING_COLUMN_MISSING("Milestone column '%1$s' not found on table definition", Raised.COMPILING),
     /** A database condition's schema the database and its includes do not declare: the schema, the database's name
      *  (legend-pure's DatabaseProcessor.findTableForAlias, checked before the table; the BE audit 3's S1, 2026-11-21:
      *  until then the table's sentence). */
@@ -205,7 +247,27 @@ public enum CompileKind implements ErrorCode {
             Raised.COMPILING),
     /** A Data element's table more than one Database declares: the element, the table, the Databases (lite's own). */
     DATA_TABLE_DECLARED_TWICE("the Data element %1$s fills %2$s, which more than one Database declares %3$s",
-            Raised.COMPILING);
+            Raised.COMPILING),
+    /** A mapping's {@code include dataspace} of a data space with no default execution context: the data space
+     *  (legend-engine's DataSpaceIncludedMappingHandler.resolveMapping; run on the engine runner at the pin,
+     *  2026-12-20). */
+    DATA_SPACE_INCLUDE_NO_DEFAULT("Dataspace %1$s has no default execution context and cannot be included as a"
+            + " mapping.", Raised.COMPILING),
+    /** A data space's default execution context that names none of its contexts: the name written, the data space
+     *  (legend-engine's DataSpaceCompilerExtension, its first pass; run on the engine runner at the pin, 2026-12-20).
+     *  Lite raises it where a mapping includes the data space. */
+    DATA_SPACE_DEFAULT_CONTEXT_UNKNOWN("Default execution context '%1$s' does not match any existing execution"
+            + " contexts", Raised.COMPILING),
+    /** A mapping's {@code include dataspace} that names an element that is not a data space: its path (lite's own
+     *  words: legend-engine fails with an internal ClassCastException, run on the engine runner at the pin,
+     *  2026-12-20). */
+    DATA_SPACE_INCLUDE_NOT_A_DATA_SPACE("'%1$s' is not a data space, so a mapping cannot include it as one",
+            Raised.COMPILING),
+    /** A mapping's {@code include dataspace} of a data space whose default execution context names neither a mapping
+     *  nor a mapping provider: the context, the data space (lite's own words: the grammar refuses such a context, so
+     *  only a model given as JSON writes one). */
+    DATA_SPACE_CONTEXT_NO_MAPPING("The execution context '%1$s' of data space %2$s names no mapping and no mapping"
+            + " provider, so it cannot be included as a mapping", Raised.COMPILING);
 
     private final String sentence;
     private final Raised raised;
@@ -233,6 +295,14 @@ public enum CompileKind implements ErrorCode {
      *  2026-11-21, "D"; {@code testexecutionplan.Failures#planned}). */
     public boolean atRun() {
         return raised == Raised.RUNNING;
+    }
+
+    /** Whether {@code e} is an error whose kind its upstream raises when the expression runs ({@link #atRun}): what
+     *  lite's edition refuses at compile and the others at the first query that reaches it (check what is asked,
+     *  2026-12-20, docs/decisions/check-what-is-asked.md). */
+    public static boolean raisedAtRun(Throwable e) {
+        return e instanceof LegendError le && le.record() != null && le.record().code() instanceof CompileKind k
+                && k.atRun();
     }
 
     @Override

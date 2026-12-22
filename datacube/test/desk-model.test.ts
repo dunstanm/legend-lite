@@ -119,6 +119,18 @@ describe('the trading desk\'s model', () => {
     });
   }
 
+  it('the world\'s status, read through its class, plans on both contexts: each item\'s open version, the same columns', async () => {
+    // the read the market's and the feed's pages make (test/deephaven/market-page.ts, feed-page.ts: on the server):
+    // market::WorldItem, its data product's class, whose mapping keeps each item's open version (market.pure,
+    // World_Latest) -- in the tab too, where the desk's data space reads it
+    const world = 'market::WorldItem.all()->project(~[item:x|$x.item, state:x|$x.state, detail:x|$x.detail])';
+    const [onServer, here] = await Promise.all([planner.parse(`|${world}`).then((q) => planner.plan(q)), inTab.parse(`|${world}`).then((q) => inTab.plan(q))]);
+    assert.match(onServer.sql, /LAKE_OUT_ID == 999999999/, `on the server, the open version: ${onServer.sql}`);
+    assert.match(here.sql, /^\s*SELECT\b[\s\S]*\bworld\b[\s\S]*LAKE_OUT_ID = 999999999/i, `in the tab, the open version: ${here.sql}`);
+    assert.deepEqual(here.columns.map((c) => c.name), ['item', 'state', 'detail']);
+    assert.deepEqual(here.columns.map((c) => [c.name, c.type]), onServer.columns.map((c) => [c.name, c.type]));
+  });
+
   it('Black and Scholes, written as a textbook writes it, reaches the server as short formulas: each shared piece once', async () => {
     // the model's functions inlined write d1 wherever they read it -- each greek a thousand characters and more, which
     // the server parses in time growing faster than their length; the Deephaven target computes a subtree its columns

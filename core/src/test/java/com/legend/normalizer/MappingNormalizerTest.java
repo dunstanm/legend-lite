@@ -4722,9 +4722,9 @@ class MappingNormalizerTest {
     @Test
     @DisplayName("viewWithMultipleRootTables_throws")
     void viewWithMultipleRootTables_throws() {
-        // A view whose non-join columns reference two different physical
-        // tables cannot resolve to a single root; inferViewMainTable must
-        // reject it loudly (engine parity: a view has one main table).
+        // A view whose columns name two different tables has no single root: refused in the upstream compilers'
+        // sentence, the view's record's (ViewRecord; until 2026-12-20 lite's own words, "a view must resolve to a
+        // single root table").
         ParsedModel parsed = com.legend.testing.Own.model(
                 "Class model::Mix { a: String[1]; b: String[1]; } "
                         + "\n###Relational\nDatabase db::DB ( "
@@ -4740,8 +4740,7 @@ class MappingNormalizerTest {
                         + "  } "
                         + ")");
         String exMsg = poisonReasons(parsed);
-        assertTrue(exMsg.contains("V_MIX")
-                        && exMsg.contains("single root table"),
+        assertTrue(exMsg.contains("View: V_MIX contains multiple main tables: [T_A,T_B]"),
                 () -> "Expected a multi-root-table diagnostic naming V_MIX; got: "
                         + exMsg);
     }

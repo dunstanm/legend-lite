@@ -106,6 +106,14 @@ class OwnDialectCensusTest {
                     // Deployment, lite's own Kafka connection beside it, the declared extensions LITE-DESIGN-lakehouse
                     // (OWN_CORPUS_DECISIONS §16) and LITE-DESIGN-deephaven-backend (§15)
                     "BoundaryRequestsAreClosedTest.java",
+                    // a function-form mapping over a library including the library's mapping, 2026-12-21 (PR #413's
+                    // second review; the user's standing word of 2026-11-24, "parser bumps are always okay"): the
+                    // declared extension LITE-DESIGN-mapping-as-function, the include read as the one text reads it
+                    "IncludeDataSpaceTest.java",
+                    // a function-form mapping defined twice, 2026-12-21 (PR #416, the user's "2 yes fix"; the user's
+                    // standing word of 2026-11-24, "parser bumps are always okay"): the declared extension
+                    // LITE-DESIGN-mapping-as-function, refused as "Duplicated element" as a DSL mapping is
+                    "IncludeRulesTest.java",
                     // the kept base, 2026-12-19 (phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit;
                     // the user's standing word of 2026-11-24, "parser bumps are always okay"): the guard's model, a
                     // grid's base planned on a Deephaven connection, the declared extension
@@ -269,7 +277,16 @@ class OwnDialectCensusTest {
                     // 0 -> 1 (2026-12-19, phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit, with
                     // the host's declaration above): the kept base's model, a Deephaven connection
                     // (OwnCorpusConformanceTest's deephaven-backend 1 -> 2)
-                    java.util.Map.entry("KeptBaseTest.java", 1));
+                    java.util.Map.entry("KeptBaseTest.java", 1),
+                    // 0 -> 1 (2026-12-21, PR #413's second review, with the host's declaration above): its function-form
+                    // mapping over a library (OwnCorpusConformanceTest's mapping-as-function 21 -> 22)
+                    // 1 -> 2 (2026-12-21, PR #416, the user's "2 yes fix"): a function-form mapping under the name of a
+                    // library's mapping, refused as "Duplicated element" (mapping-as-function 22 -> 24 with
+                    // IncludeRulesTest's)
+                    java.util.Map.entry("IncludeDataSpaceTest.java", 2),
+                    // 0 -> 1 (2026-12-21, PR #416, with the host's declaration above): its function-form mapping
+                    // defined twice, beside a DSL mapping of its name, and under a class's name
+                    java.util.Map.entry("IncludeRulesTest.java", 1));
 
     private static String hostOf(String id) {
         String f = id.substring(id.lastIndexOf('/') + 1);

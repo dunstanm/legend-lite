@@ -56,12 +56,16 @@ import java.util.stream.Stream;
  * a lookup may still write: {@link #findMapping}, a lifted function's
  * lookup and the listings of functions and mappings ({@link #functions},
  * {@link #mappings}) run a legacy mapping's waiting expansion and index its
- * products (the normalizer on demand, 2026-12-16), and the two lazy indexes
- * rebuild on first read after a batch. So an instance is shared across
+ * products (the normalizer on demand, 2026-12-16), the two lazy indexes
+ * rebuild on first read after a batch, and a model's function tables' first
+ * question starts the record of the functions the index meets from then on
+ * ({@link #functionsMet}, 2026-12-20), which each later expansion writes
+ * to. So an instance is shared across
  * threads only once nothing waits ({@link #expandAll}; the boot and library
- * layers are built expanded, {@code Compiler.Layer.expanded}) or under a
- * lock (a held model's, {@code HeldModels.with}): the fourth audit of
- * PR #323, S1, and the audits of PR #330.
+ * layers are built expanded, {@code Compiler.Layer.expanded}) and its tables
+ * have taken their moment, or under a lock (a held model's,
+ * {@code HeldModels.with}): the fourth audit of PR #323, S1, the audits of
+ * PR #330, and the second audit of PR #398.
  *
  * <h2>Storage layout</h2>
  * Matches engine: every {@link PackageableElement} kind gets its own
@@ -113,8 +117,7 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
      * &mdash; the iteration order the accessors publish ("ingest order"),
      * independent of when a name was first interned as a reference. */
     private final java.util.LinkedHashSet<Integer> elementOrder = new java.util.LinkedHashSet<>();
-    /** Ids taken in the shared packageable-element namespace (classes,
-     * enums, associations, profiles, measures, databases) across batches
+    /** Ids taken in the shared packageable-element namespace across batches
      * &mdash; a second registration is a duplicate (D6b). */
     private final java.util.Set<Integer> registeredElements = new java.util.HashSet<>();
 
@@ -249,11 +252,7 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
 
     /**
      * Element FQNs registered MORE THAN ONCE in the packageable-element
-     * namespace (classes, enums, associations, profiles, measures, databases
-     * and the mapping DSL's mappings — one shared namespace, engine parity:
-     * {@code PureModelBuilder} rejects "Duplicated element"; services, data,
-     * connections, runtimes and clean-sheet mappings still slot last-wins,
-     * PARK-25 in {@code docs/PARKED_WORK_LEDGER.md}). Recorded here at ingest — last-wins slotting
+     * namespace. Recorded here at ingest — last-wins slotting
      * has already discarded the loser by the time integrity runs — and
      * THROWN by {@code ModelIntegrity} so the poison-not-drop/wallSink
      * discipline applies uniformly (D6b frontend-leniency batch).
@@ -261,6 +260,10 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
      */
     private final java.util.LinkedHashSet<String> duplicateElements =
             new java.util.LinkedHashSet<>();
+
+    /** The elements whose names took their slots (by identity: an element added again claims none). */
+    private final java.util.Set<PackageableElement> claimed =
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
     private final ImportScope imports;
     private final java.util.Map<String, ImportScope> elementImports;
@@ -334,6 +337,12 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     public void add(List<PackageableElement> elements) {
         List<PackageableElement> fresh = new ArrayList<>(elements.size());
         for (PackageableElement el : elements) {
+            if (el instanceof com.legend.model.CleanSheetMappingDefinition cs) {
+                // a clean-sheet mapping's name takes its slot at parse, as a DSL mapping's does (the surface itself
+                // stays out of the index, and its normalized product registers by plain intern): one defined twice,
+                // beside a DSL mapping of its name or under another element's is "Duplicated element" (PARK-25)
+                claim(cs);
+            }
             if (!indexed(el)) {
                 fresh.add(el);
             }
@@ -350,29 +359,31 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         // registration order is the accessors' iteration order.
         for (PackageableElement el : fresh) {
             elementOrder.add(intern(el.qualifiedName()));
+            // every element's name takes its slot, whatever its kind, as legend-engine refuses every duplicated
+            // element; a function's path is its signature, and a mapping's expansion is named by its surface
+            if (!(el instanceof Function) && !(el instanceof MappingDefinition)) {
+                claim(el);
+            }
         }
 
         // Phase 2: data-model elements. Order within this phase is
         // arbitrary; each element only depends on the symbol table.
-        // One shared element namespace across the kinds below: a second
-        // registration of ANY kind under an already-taken FQN is a
-        // duplicate (recorded, thrown by ModelIntegrity — D6b).
         for (PackageableElement el : fresh) {
             switch (el) {
                 case ClassDefinition cd -> putAtId(classes,
-                        internElement(cd.qualifiedName()), cd);
+                        intern(cd.qualifiedName()), cd);
                 case com.legend.model.PrimitiveExtensionDefinition pe -> {
                     primitiveExtensions.put(pe.qualifiedName(), pe.baseTypeName());
                     primitiveTypeVariables.put(pe.qualifiedName(), pe.typeVariables());
                 }
                 case AssociationDefinition ad -> putAtId(associations,
-                        internElement(ad.qualifiedName()), ad);
+                        intern(ad.qualifiedName()), ad);
                 case EnumDefinition ed -> putAtId(enums,
-                        internElement(ed.qualifiedName()), ed);
+                        intern(ed.qualifiedName()), ed);
                 case ProfileDefinition pd -> putAtId(profiles,
-                        internElement(pd.qualifiedName()), pd);
+                        intern(pd.qualifiedName()), pd);
                 case com.legend.model.MeasureDefinition me -> putAtId(measures,
-                        internElement(me.qualifiedName()), me);
+                        intern(me.qualifiedName()), me);
                 case DatabaseDefinition db -> ingestDatabase(db);
                 default -> { /* phase 3 */ }
             }
@@ -389,7 +400,6 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
                     ingestDatabase(ing.database((db, schema, table) -> findTablePart(db, schema, table,
                             new java.util.HashSet<>())));
                 } catch (IllegalArgumentException e) {
-                    internElement(ing.qualifiedName());
                     ingestErrors.put(ing.qualifiedName(), e.getMessage());
                 }
             }
@@ -403,8 +413,14 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         // cannot collide with a user-writable name in findFunction.
         for (PackageableElement el : fresh) {
             switch (el) {
-                case LegacyMappingDefinition md -> ingestLegacyMapping(md);
-                case MappingDefinition md -> putAtId(mappings, intern(md.qualifiedName()), md);
+                case LegacyMappingDefinition md -> {
+                    requireNoDataSpaceInclude(md.qualifiedName(), md.includes());
+                    ingestLegacyMapping(md);
+                }
+                case MappingDefinition md -> {
+                    requireNoDataSpaceInclude(md.qualifiedName(), md.includes());
+                    putAtId(mappings, intern(md.qualifiedName()), md);
+                }
                 case ServiceDefinition sd -> putAtId(services, intern(sd.qualifiedName()), sd);
                 case com.legend.model.DataDefinition dd ->
                         putAtId(dataElements, intern(dd.qualifiedName()), dd);
@@ -431,6 +447,22 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         // the bound mapping.
         for (PackageableElement el : fresh) {
             if (el instanceof RuntimeDefinition rd) ingestRuntime(rd);
+        }
+    }
+
+    /**
+     * Index a library's prepared elements below this model's ({@code Compiler.compileModel(model, library)}): as
+     * {@link #add}, and each of the library's mappings takes its name's slot by kind and path. A layer joins
+     * normalized -- its mappings expanded, which register by plain intern, and no parsed mapping among them -- so a
+     * model element of a library mapping's name is "Duplicated element", as the one text refuses it. Here, not at the
+     * gate, where the model's own normalized mappings re-enter under names taken.
+     */
+    public void addLibrary(List<PackageableElement> below) {
+        add(below);
+        for (PackageableElement el : below) {
+            if (el instanceof MappingDefinition md) {
+                internElement(md.qualifiedName());
+            }
         }
     }
 
@@ -474,6 +506,12 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         };
     }
 
+    private void claim(PackageableElement el) {
+        if (claimed.add(el)) {
+            internElement(el.qualifiedName());
+        }
+    }
+
     /** Intern + record a duplicate when {@code fqn}'s slot is already
      * taken in this build's shared element namespace (engine parity:
      * "Duplicated element"). Registration still proceeds last-wins; the
@@ -493,7 +531,7 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     }
 
     private void ingestDatabase(DatabaseDefinition db) {
-        int id = internElement(db.qualifiedName());
+        int id = intern(db.qualifiedName());
         putAtId(databases, id, db);
         tablesByDb.put(id, TableIndex.of(db));
         // Precompute filter, join, and view secondary indexes.
@@ -599,12 +637,19 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         return java.util.Optional.empty();
     }
 
+    /** An include of a data space never reaches the index: {@code DataSpaceIncludes} reads it as the mapping it names
+     *  before the model is indexed, so one here is a path past that step. */
+    private static void requireNoDataSpaceInclude(String mapping, List<com.legend.model.MappingInclude> includes) {
+        for (com.legend.model.MappingInclude inc : includes) {
+            if (inc.namesDataSpace()) {
+                throw new IllegalStateException("the mapping " + mapping + " reached the index with its include of"
+                        + " the data space " + inc.mappingPath() + " unresolved (DataSpaceIncludes)");
+            }
+        }
+    }
+
     private void ingestLegacyMapping(LegacyMappingDefinition md) {
-        // a parsed DSL mapping takes its slot in the shared element namespace (a mapping defined twice, or under
-        // a class's name, is ModelIntegrity's "Duplicated element", refused before Phase E reads this index;
-        // before 2026-10-11 it was a silent last-wins that the include ordering then misread as an empty cycle);
-        // its normalized product (the MappingDefinition arm above) registers by plain intern, under the same name
-        putAtId(legacyMappings, internElement(md.qualifiedName()), md);
+        putAtId(legacyMappings, intern(md.qualifiedName()), md);
         legacySetsById = null;
         // R2: within one MappingDefinition a class maps EITHER once, or
         // through multiple set-ID'd ClassMappings of which exactly ONE
@@ -762,6 +807,67 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         }
     }
 
+    /** The functions this index met after a table first asked it for a moment ({@link #functionsMet}), each with its
+     *  place in that order; null until a table asks. A function not here was met before every moment. The tables
+     *  answered when asked read the functions as of a moment, as a table built whole at that moment would (2026-12-20,
+     *  docs/records/compiler-perf-2026-12-19); recording only the functions met after the first moment (the few a
+     *  mapping's expansion writes) costs a request nothing until a table asks. */
+    private java.util.@com.legend.base.Nullable IdentityHashMap<Function, Integer> metLate;
+
+    /** A moment {@link #functionsMetBefore} and the lookups beside it answer as of: now. The first one asked starts
+     *  the record of the functions met after it. */
+    public int functionsMet() {
+        java.util.IdentityHashMap<Function, Integer> late = metLate;
+        if (late == null) {
+            late = new java.util.IdentityHashMap<>();
+            metLate = late;
+        }
+        return late.size();
+    }
+
+    /** {@link #functionsSoFar()} as of the moment {@code met} ({@link #functionsMet}): the functions met before it,
+     *  expanding nothing. */
+    public List<Function> functionsMetBefore(int met) {
+        List<Function> out = new ArrayList<>();
+        functionsSoFar().forEach(f -> {
+            if (metBefore(f, met)) {
+                out.add(f);
+            }
+        });
+        return out;
+    }
+
+    /** The functions whose engine signature id is exactly {@code qualifiedId}, met before the moment {@code met}, in
+     *  the order met; expanding nothing. */
+    public List<Function> functionsWithId(String qualifiedId, int met) {
+        return metBefore(functionsById.get(qualifiedId), met);
+    }
+
+    /** The overloads at {@code fqn} met before the moment {@code met}, in the order met; expanding nothing. */
+    public List<Function> functionsAt(String fqn, int met) {
+        int id = symbols.resolveId(fqn);
+        return metBefore(id == SymbolTable.UNRESOLVED ? null : idGet(functions, id), met);
+    }
+
+    private boolean metBefore(Function f, int met) {
+        java.util.IdentityHashMap<Function, Integer> late = metLate;
+        Integer at = late == null ? null : late.get(f);
+        return at == null || at < met;
+    }
+
+    private List<Function> metBefore(@com.legend.base.Nullable List<Function> hit, int met) {
+        if (hit == null || hit.isEmpty()) {
+            return List.of();
+        }
+        List<Function> out = new ArrayList<>(hit.size());
+        for (Function f : hit) {
+            if (metBefore(f, met)) {
+                out.add(f);
+            }
+        }
+        return out;
+    }
+
     private void appendFunction(Function fn) {
         int id = intern(fn.qualifiedName());
         ensureCapacity(functions, id);
@@ -770,9 +876,22 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
             overloads = new ArrayList<>(2);
             functions.set(id, overloads);
         }
+        java.util.IdentityHashMap<Function, Integer> late = metLate;
+        if (late != null && !late.containsKey(fn) && !holds(overloads, fn)) {
+            late.put(fn, late.size());   // met after a moment: first met now (a function met again keeps its place)
+        }
         overloads.add(fn);
         functionsById.computeIfAbsent(com.legend.model.SignatureMangle.mangle(fn),
                 k -> new ArrayList<>(1)).add(fn);
+    }
+
+    private static boolean holds(List<Function> overloads, Function fn) {
+        for (Function f : overloads) {
+            if (f == fn) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private int intern(String fqn) {
@@ -1426,78 +1545,16 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     }
 
     /**
-     * THE view's MAIN TABLE — the engine's {@code findMainTableForView}, a
-     * store fact read off the view's column mappings and the database's
-     * joins (ONE rule: the normalizer's relation body, the lineage's tree
-     * seed and the test-data generator's root all read it here):
-     * <ul>
-     *   <li>the ONE table the view's non-join column expressions read
-     *       (a column that navigates a join anywhere reads its terminal,
-     *       not the root);</li>
-     *   <li>a JOIN-ONLY view (every column {@code @J|T.COL}): the first
-     *       chain's first join's condition tables minus the terminals the
-     *       columns read — a single remainder is the root (a table or a
-     *       view; PersonViewWithDistinct);</li>
-     *   <li>no table, or several: loud — a view resolves to one root.</li>
-     * </ul>
-     * The spelling is the column reference's own ({@code T} or
-     * {@code SCHEMA.T}), what the accessor and the lift name it by.
+     * THE view's MAIN TABLE, a store fact read off the view's column mappings and the database's joins: ONE rule,
+     * both upstream compilers' ({@code compiler.element.ViewRecord#mainTable}, where it is written out), which the
+     * normalizer's relation body, the lineage's tree seed and the test-data generator's root all read here. A view
+     * with no root, or with more than one, is the model's error, the view's record's. Until 2026-12-20 this was a
+     * rule of lite's own (the one table the non-join columns read; a join-only view's from its first join), which
+     * refused a view both compilers compile (one column reading two tables) and compiled one both refuse (a join
+     * column whose chain does not start at the root).
      */
     public String viewMainTable(String dbFqn, ViewDefinition view) {
-        Set<String> tables = new LinkedHashSet<>();
-        for (ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
-            if (!vc.expression().navigatesJoin()) {
-                tables.addAll(vc.expression().tables());
-            }
-        }
-        if (tables.isEmpty()) {
-            String root = joinOnlyViewRoot(dbFqn, view);
-            if (root != null) {
-                return root;
-            }
-            throw new com.legend.error.ModelException(
-                    com.legend.error.LegendCompileException.Phase.MODEL,
-                    "View '" + view.name() + "' of '" + dbFqn + "': cannot infer its main"
-                    + " table — no non-join column references found");
-        }
-        if (tables.size() > 1) {
-            throw new com.legend.error.ModelException(
-                    com.legend.error.LegendCompileException.Phase.MODEL,
-                    "View '" + view.name() + "' of '" + dbFqn + "' references multiple root"
-                    + " tables " + tables + "; a view must resolve to a single root table");
-        }
-        return tables.iterator().next();
-    }
-
-    private @com.legend.base.Nullable String joinOnlyViewRoot(String dbFqn, ViewDefinition view) {
-        Set<String> terminals = new LinkedHashSet<>();
-        com.legend.model.JoinChainElement first = null;
-        for (ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
-            if (!(vc.expression() instanceof com.legend.model.RelationalOperation.JoinNavigation jn)
-                    || jn.chain().isEmpty()) {
-                continue;
-            }
-            if (first == null) {
-                first = jn.chain().get(0);
-            }
-            if (jn.terminal() != null) {
-                terminals.addAll(jn.terminal().tables());
-            }
-        }
-        if (first == null) {
-            return null;
-        }
-        String joinDb = first.databaseName() != null ? first.databaseName() : dbFqn;
-        String joinName = first.joinName();
-        JoinDefinition jd = findDatabase(joinDb)
-                .flatMap(d -> d.joins().stream().filter(j -> j.name().equals(joinName)).findFirst())
-                .orElseThrow(() -> new com.legend.error.ModelException(
-                        com.legend.error.LegendCompileException.Phase.MODEL,
-                        "View '" + view.name() + "' of '" + dbFqn + "' navigates join '"
-                        + joinName + "' which '" + joinDb + "' does not declare"));
-        Set<String> condTables = new LinkedHashSet<>(jd.operation().tables());
-        condTables.removeAll(terminals);
-        return condTables.size() == 1 ? condTables.iterator().next() : null;
+        return com.legend.compiler.element.ViewRecord.mainTable(this, dbFqn, view);
     }
 
     /** A view's lift identity: the OWNING database of the include closure

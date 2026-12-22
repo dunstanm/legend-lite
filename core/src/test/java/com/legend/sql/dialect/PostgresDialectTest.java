@@ -343,7 +343,7 @@ class PostgresDialectTest {
         assertTrue(plan("->extend(~[h: r|$r.sym->toOne()->hashCode()])->select(~[id, h])")
                 .contains("CAST(CAST('x' || left(md5(CAST(json_build_array("));
         // round(double precision, int) does not exist: a Float to a scale is scaled, rounded half-even
-        // (round(double precision) is rint) and scaled back, as DuckDB's ROUND_EVEN(x, s)
+        // (round(double precision) is rint) and scaled back, as H2's
         assertTrue(plan("->extend(~[r: r|$r.f8->toOne()->round(2)])->select(~[id, r])").contains(
                 "(round(CAST(\"t0\".f8 AS DOUBLE PRECISION) * power(CAST(10 AS DOUBLE PRECISION), CAST(2 AS INTEGER)))"
                         + " / power(CAST(10 AS DOUBLE PRECISION), CAST(2 AS INTEGER)))"));

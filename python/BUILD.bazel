@@ -764,7 +764,7 @@ py_binary(
 # finds beside itself when nothing points elsewhere (_library.py, datacube.py): the compiler's library in _native/ and
 # DataCube's built site in _site/. Settled with the user (2026-10-08): macOS 14 and up (the library's minimum is pinned,
 # //native:compiler), Python 3.12 and up (the version it is tested on), Linux by the glibc the library is measured to
-# need (wheel_test reads it from the library itself). duckdb 1.5 and pyarrow as built against; pandas and polars are the
+# need (wheel_test reads it from the library itself). duckdb 2.0 and pyarrow as built against; pandas and polars are the
 # person's own (extras).
 copy_file(
     name = "wheel_library_macos",
@@ -850,7 +850,7 @@ copy_to_directory(
 # which it reads an Iceberg table (docs/ONE_PLATFORM_PROGRAM_2026_10_12.md G5) -- only when every file the table's
 # snapshot names is remote too, since its metadata names them by path (R4, engine.py).
 # Gunzipped by the Java action the warehouse's postgres extension uses (//warehouse:postgres_extension: Bazel 9.2's own
-# .gz unpacking fails on Windows), each into DuckDB's own extension folder layout (v1.5.5/<DuckDB's platform>/, the
+# .gz unpacking fails on Windows), each into DuckDB's own extension folder layout (v2.0.1/<DuckDB's platform>/, the
 # names DUCKDB_PLATFORMS gives: //tools/platforms), which Python points its DuckDB at (engine.py): DataCube's INSTALL
 # then finds each installed, and LOAD loads it.
 # ONE GUNZIP PER EXTENSION, its input this platform's own by select, as the warehouse's postgres extension (2026-12-11,
@@ -862,7 +862,7 @@ _DUCKDB_EXTENSIONS = ["httpfs", "iceberg", "avro"]
 
 # where the extensions go in the folder, by platform (DuckDB's name for it), and where DuckDB publishes them
 _DUCKDB_FOLDER, _DUCKDB_CARRIED_COMPATIBLE = platform_select(
-    {bazel: {"duckdb_extensions/": "v1.5.5/" + duckdb + "/"} for bazel, duckdb in DUCKDB_PLATFORMS.items()},
+    {bazel: {"duckdb_extensions/": "v2.0.1/" + duckdb + "/"} for bazel, duckdb in DUCKDB_PLATFORMS.items()},
     "DuckDB's httpfs, iceberg and avro extensions (MODULE.bazel, duckdb_*_extension_*)",
 )
 
@@ -890,7 +890,7 @@ _DUCKDB_FOLDER, _DUCKDB_CARRIED_COMPATIBLE = platform_select(
 ) for extension in _DUCKDB_EXTENSIONS]
 
 # the folder, as the package carries it (legend_lite/_duckdb) and as the tests are given it (LEGEND_LITE_DUCKDB_EXTENSIONS):
-# each gunzipped extension moved from duckdb_extensions/ to v1.5.5/<DuckDB's platform>/
+# each gunzipped extension moved from duckdb_extensions/ to v2.0.1/<DuckDB's platform>/
 copy_to_directory(
     name = "wheel_duckdb",
     srcs = [":duckdb_" + extension for extension in _DUCKDB_EXTENSIONS],
@@ -947,14 +947,14 @@ py_wheel(
     # Linux wheels are manylinux_2_27, so DataCube needs glibc 2.27 where the compiler alone needs 2.17)
     extra_requires = {
         "datacube": [
-            "duckdb>=1.5.5",
+            "duckdb>=2.0.1",
             "mini-racer>=0.14.1",
             "pyarrow>=23.0.1",
         ],
         # the cube under a notebook's cell (legend_lite/notebook.py): DataCube's, and anywidget
         "notebook": [
             "anywidget>=0.11.0",
-            "duckdb>=1.5.5",
+            "duckdb>=2.0.1",
             "mini-racer>=0.14.1",
             "pyarrow>=23.0.1",
         ],

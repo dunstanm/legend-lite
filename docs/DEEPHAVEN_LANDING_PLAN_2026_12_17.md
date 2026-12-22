@@ -369,10 +369,78 @@ The user's rulings of 2026-12-19 and 2026-12-20:
 - The market enrichment: "Yes on 381".
 - Dropping DuckDB shared subtrees: "Yes".
 - The grid timing budgets: "Yes keep 12ms/50ms".
+- The board's limit on CI, 75 ms, where 50 ms stays its target and a reading past it says so in the test's log (#401,
+  2026-12-20): "for board, does 75ms do the trick? If not 100ms is okay".
 - Keeping Deephaven's deprecated setViewport once per table (Deephaven 43.3 has the same race): "Ok".
 
-Paused: #362 (reducer arguments) and #351 (the benchmark harness).
+**2026-12-20, the close-out's last day:**
 
-Still open: phase 6, which takes up querying data products (`docs/designs/2026-12-18-querying-data-products.md`, the
-user, 2026-12-20: "#i, #p, matview, all the lakehouse bits we have not implemented"), materialized views and
-`#I{...}#`; snapshot history (§5a); the live push follow-up; and the follow-ups PR (`claude/deephaven-followups-p5`).
+- **Landed:**
+  - #390, the old branch's records and the start page;
+  - #391, a class sort reversed;
+  - #392's follow-ups, reverted and re-landed as #395;
+  - #401, the Deephaven checks made reliable on slow CI machines;
+  - #351, the nightly benchmark's memory test;
+  - #402, the review items of #401 and #351, and the session test from 24 s to 4 s;
+  - #406, this section and the live-client page.
+- **§5's follow-up is answered** in `docs/records/deephaven-live-client-2026-12-20.md`. A page keeps loading
+  Deephaven's JS from the user's own server. A live JS client of lite's own starts with a proof, if it is ever needed.
+- **Parked, unmerged.** None of these is Deephaven's. The user, 2026-12-20: "they have absolutely nothing to do why
+  closing DeepHaven or with CI", and "we've already put way too much energy into this".
+  - #362, lists of totals in a reduce body. Its last review failed on two findings: a generated file out of date,
+    fixed at a28d407f03 (CI green, not yet reviewed), and what it told the user. Its findings are on the PR.
+  - #393, a positional cut before a to-many projection, with the older #214. Its last review failed. Its findings are
+    on the PR.
+  - The rule for functions with no package: approved 2026-12-19, not built.
+- **Closed:** #204, the old Deephaven line's CI check, and #209, the six-slice design.
+
+**2026-12-21: the demo shows only the right pattern.** The user's goal: "all data gets loaded as ingest spec and that
+all consumption comes from a data product that has class models that are then contained in data space", and "I want
+our demo to only do the right things we want users to do". Their "Okay" to the plan as described:
+
+- Each of the desk's eight areas publishes a data product (`<area>::product::<Area>`, its model the area's desk
+  classes: `<area>::mapping::<Area>`) and a thin data space over it (`<area>::space::<Area>`,
+  `mappingProvider: <area>::product::<Area>.model`). New elements go in packages by kind; classes stay where they are.
+- Each desk class is mapped once, in its area's `<area>::mapping::<Area>`, split out of the area's stress mapping.
+  `stress::AllMapping` includes it beside that mapping, never through it: a graph fetch from a class into a class of a
+  mapping its own mapping includes dies in legend-engine at initialisation (F55, `docs/UPSTREAM_FINDINGS.md`), which an
+  include would have done to 22 generated tree services (found by the corpus's generator). The 25 links between an
+  area's other classes and its desk classes move up into `stress::AllMapping`, beside the cross-area links; the join
+  links' mappings over an area mapping include its desk mapping too.
+- The products and the data spaces are the desk's own (`market.pure`): they are lite's lakehouse grammar, and the
+  stress corpus is fed to legend-engine as it is written.
+- The desk's mapping (`desk::mapping::Desk`) includes the eight areas' data spaces (`include dataspace`, #413) and owns
+  the links between the areas, as model joins over the classes' keys. The desk's data product and data space read it.
+  The joins need the keys on the classes: 15 key properties on 10 of the stress model's classes (an order's
+  `instrumentId`, a book's `deskId`, ...), each mapped to a column its table already has.
+- Both deployments deploy the eight products instead of the list of ingests (same 21 tables, same sources), and the
+  world's status by name (since the cleanup below, as a product of its own).
+- The corpus's generators follow the classes: with the key properties mapped, 9 generated services choose another
+  property (4 over market quotes and 3 graph-fetch trees in `94-fanout-services.pure`, 2 market quote services in
+  `99-unreached-services.pure`, which gain the `instrumentId` column) and the dense mapping maps a quote's
+  `instrumentId`. Their answers are the oracle's, as every generated service's are.
+- The board and the cube read the desk's data space, as the desk's screens do.
+- The user's refinement, answered: the links stay with the desk, not in the areas' data spaces (a space holds no
+  joins of its own; areas would depend on each other; an included mapping could arrive twice).
+
+**2026-12-21, then: the cleanup** (the user: "3 yes fix all", once the demo had landed with #417):
+- The world's status is a small data product: its class `market::WorldItem`, mapped onto its ingest's table with each
+  item's open version (`market::mapping::World`, as the corpus's `_Latest` filters), published as
+  `market::product::World` with a thin data space, `market::space::World`, which the desk's mapping includes. Both
+  deployments deploy the product in place of the ingest by name (the same table, source and keep), and the market's
+  and the feed's pages read the class.
+- DataCube's markets pages over classes read through the markets project's data space (`markets::Markets`, over its
+  product `markets::product::Markets`), not a mapping and a runtime.
+- The two comments #417's review found wrong are fixed: the desk mapping's account of its links, and the desk model's
+  list of what it holds.
+
+**Still open:**
+- Phase 6, on hold: the design #396 and the `#P` core #397. It takes up querying data products
+  (`docs/designs/2026-12-18-querying-data-products.md`; the user, 2026-12-20: "#i, #p, matview, all the lakehouse
+  bits we have not implemented"), materialized views and `#I{...}#`.
+- Snapshot history (§5a).
+- A live JS client of lite's own, starting with a proof, if it is ever needed
+  (`docs/records/deephaven-live-client-2026-12-20.md`).
+- The grids' tick budgets, 12 ms and 50 ms: the nightly's readings are read as they come in.
+- A store per area (the user, 2026-12-21): each area's tables in a database of its own, where all eight areas map onto
+  one `store::DB` today, so an area's tables are reached only through its data product.

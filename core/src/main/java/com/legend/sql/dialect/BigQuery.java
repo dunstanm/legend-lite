@@ -2803,7 +2803,8 @@ public class BigQuery extends AnsiSqlRenderer {
     }
 
     /** Pure round is half-EVEN: ROUND(x, n, 'ROUND_HALF_EVEN') exists over NUMERIC and BIGNUMERIC only (measured), so
-     *  the value is a BIGNUMERIC (a FLOAT64's shortest decimal: 2.675 rounds to 2.68, as DuckDB's round_even does). */
+     *  the value is a BIGNUMERIC (a FLOAT64's shortest decimal: 2.675 rounds to 2.68, as DuckDB 1's round_even did;
+     *  DuckDB 2's rounds the double's exact value, 2.67: register duckdb-2-round-of-a-double). */
     @Override
     protected SqlWriter roundHalfEven(SqlWriter writer, List<SqlExpr> a) {
         writer.append("ROUND(CAST(").expr(a.get(0), 0).append(" AS BIGNUMERIC), ");

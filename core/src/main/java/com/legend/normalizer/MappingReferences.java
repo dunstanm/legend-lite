@@ -1026,7 +1026,7 @@ final class MappingReferences {
             try {
                 // emitJoinChain collects the condition's tables first
                 Set<String> tables = new LinkedHashSet<>();
-                RelOpTranslator.collectTablesIn(condition, tables, true);
+                RelOpTranslator.collectTablesIn(condition, tables);
                 // a hop's join reads the table the chain has reached: the set's own for the first, the one before's
                 // landing for each next (legend-pure refuses one that does not, its validator for a property
                 // mapping's own chain and its processor for one inside a function or a filter; legend-engine's
@@ -1036,7 +1036,7 @@ final class MappingReferences {
                     throw refused(joinNotFromTable(join, prev, property, md.qualifiedName()));
                 }
                 return MappingNormalizer.determineTargetTable(condition, prev, join,
-                        property == null ? "<nested>" : property, i + 1, ViewRelation.owner(md, hopDb), true);
+                        property == null ? "<nested>" : property, i + 1, ViewRelation.owner(md, hopDb));
             } catch (NotImplementedException gap) {
                 return null;
             }

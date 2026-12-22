@@ -88,9 +88,11 @@ class FailuresAtTheirTurnTest {
     @Test
     void theKindsUpstreamRaisesAtRunAreTheCitedOnes() {
         List<CompileKind> atRun = java.util.Arrays.stream(CompileKind.values()).filter(CompileKind::atRun).toList();
+        // VIEW_TABLE_NOT_JOINED (2026-12-20, views follow the edition, the ruling "check what is asked"): legend-engine
+        // 4.145.0 compiles a view whose filter reads a table it does not join and fails every query on it, run that day
         assertEquals(List.of(CompileKind.ELEMENT_AT_OFFSET, CompileKind.WINDOW_FRAME_INVERTED,
                 CompileKind.TYPE_NOT_SUPPORTED_YET,
-                CompileKind.STRICT_DATE_BUCKET_UNIT), atRun,
+                CompileKind.STRICT_DATE_BUCKET_UNIT, CompileKind.VIEW_TABLE_NOT_JOINED), atRun,
                 "each read from the pinned sources and cited on its kind: a kind added at run is named here");
     }
 }

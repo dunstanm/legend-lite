@@ -483,6 +483,7 @@ node_test(
         ":engine_client",
         ":node_modules/@duckdb/duckdb-wasm",
         "test/planner.ts",
+        "test/node-database.ts",
     ],
     entry_point = "test/model-data.test.ts",
     wasm = True,
@@ -497,8 +498,12 @@ node_test(
         "test/unplanned.ts",
         ":engine_client",
         ":node_modules/@duckdb/duckdb-wasm",
+        "test/planner.ts",
+        "test/node-database.ts",
     ],
     entry_point = "test/arrow-ipc.test.ts",
+    # the planner sets up the database, as the tab's door does (test/node-database.ts startNodeDuckDb, 2026-12-20)
+    wasm = True,
 )
 
 # a Deephaven server's rows (deephaven-rows.ts, docs/DEEPHAVEN_PLAN_2026_10_22.md DH23): an answer a 42.7 server sent,
@@ -574,6 +579,13 @@ node_test(
     ],
     entry_point = "test/deephaven-session.test.ts",
     env = {"DOGET_ANSWER": "$(rlocationpath test/deephaven/doget-answer.hex)"},
+    # the planner's WebAssembly run by V8's baseline compiler alone (2026-12-20): since #379 the file plans three more
+    # queries with the planner (five in all), and the process then waited, before it exited, on V8's optimizing compiles
+    # of the planner's hot functions: 2 s of cases in a file of 20 to 41 s on CI's linux machines and 45 to 59 s on
+    # linux-arm, Windows and macOS, past small's 60 s on two of them (the night of 2026-12-20). Measured here: 23.9 s as
+    # it was, 21.7 s with node:test's forced exit (the wait is the process's, after its last test), 18.2 s with V8's
+    # tiering eager, 3.6 s with Liftoff alone (PR #401's audit, S1)
+    node_options = ["--liftoff-only"],
     wasm = True,
 )
 
@@ -598,7 +610,7 @@ node_test(
     wasm = True,
 )
 
-# DuckDB in a Node test (src/node-require.ts startNodeDuckDb): the pinned extensions only, none fetched (node_test gives
+# DuckDB in a Node test (src/node-require.ts, test/node-database.ts): the pinned extensions only, none fetched (node_test gives
 # a test that takes DuckDB-WASM the pinned files)
 node_test(
     name = "node_duckdb_test",
@@ -606,8 +618,12 @@ node_test(
     data = [
         ":engine_client",
         ":node_modules/@duckdb/duckdb-wasm",
+        "test/planner.ts",
+        "test/node-database.ts",
     ],
     entry_point = "test/node-duckdb.test.ts",
+    # the planner sets up the database, as the tab's door does (test/node-database.ts startNodeDuckDb, 2026-12-20)
+    wasm = True,
 )
 
 # The live DuckDB (src/duckdb-live.ts, docs/DUCKDB_LIVE_2026_10_25.md L1): a streaming engine's concepts on the tab's
@@ -620,6 +636,7 @@ node_test(
         ":engine_client",
         ":node_modules/@duckdb/duckdb-wasm",
         "test/planner.ts",
+        "test/node-database.ts",
     ],
     entry_point = "test/duckdb-live.test.ts",
     # the planner writes every statement it runs (D5)
@@ -636,6 +653,7 @@ node_test(
         ":engine_client",
         ":node_modules/@duckdb/duckdb-wasm",
         "test/planner.ts",
+        "test/node-database.ts",
     ],
     entry_point = "test/snap.test.ts",
     wasm = True,
@@ -663,6 +681,21 @@ js_library(
     visibility = ["//datacube:__pkg__"],
     # a test's own statements sent in the test's own run (`asTest`: run-frame.ts inRun, a record)
     deps = [":records"],
+)
+
+# A TEST'S DUCKDB IN NODE, set up as the tab's (test/node-database.ts): the planner's databaseSetup, sent through DuckDB's
+# one choke point in a run of its own (2026-12-20, #405); DataCube's tests start theirs with it
+js_library(
+    name = "node_database",
+    testonly = True,
+    srcs = ["test/node-database.ts"],
+    visibility = ["//datacube:__pkg__"],
+    deps = [
+        ":node_host",
+        ":planner",
+        ":records",
+        ":run",
+    ],
 )
 
 # THE RUN FRAME (run-frame.ts, the witness, 2026-11-13): a planner entry inside a run of its own flow refused by name,
@@ -698,6 +731,7 @@ node_test(
         "test/fixtures/keyed-expansion.json",
         "test/fixtures/raise-envelopes.json",
         "test/planner.ts",
+        "test/node-database.ts",
         # legend-engine's routes, the engine module's (the user's K2 ruling, 2026-11-18)
         "test/engine.ts",
     ],
@@ -798,10 +832,10 @@ _DUCKDB_EXTENSIONS = [
     "parquet",
 ]
 
-# The DuckDB version this DuckDB-WASM asks a repository for (package.json's @duckdb/duckdb-wasm 1.33.1-dev57.0 is
-# DuckDB v1.5.4): MODULE.bazel's URLs spell it too, and move with it (a .bzl file cannot be loaded there). A stale one
-# fails loudly: the tab asks for another folder, and ICU's load fails every page's start.
-_DUCKDB_VERSION = "v1.5.4"
+# The DuckDB version this DuckDB-WASM asks a repository for (package.json's @duckdb/duckdb-wasm 1.33.1-dev136.0 is
+# DuckDB v2.0.1, since 2026-12-20): MODULE.bazel's URLs spell it too, and move with it (a .bzl file cannot be loaded
+# there). A stale one fails loudly: the tab asks for another folder, and ICU's load fails every page's start.
+_DUCKDB_VERSION = "v2.0.1"
 
 # one per extension, for the one browser build the apps ship -- DuckDB's with WebAssembly exception handling (wasm_eh;
 # duckdb-tab.ts refuses a browser without it) -- where DuckDB-WASM asks for it

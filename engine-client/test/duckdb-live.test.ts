@@ -12,7 +12,8 @@ import type { RawTable } from '../src/engine.ts';
 import { LiveDuckDb, type DuckDbLiveReader, type LiveRows } from '../src/duckdb-live.ts';
 import type { WasmGrammar } from '../src/legend/wasm-grammar.ts';
 import type { LiveEvent } from '../src/live.ts';
-import { startNodeDuckDb, type NodeDuckDb } from '../src/node-require.ts';
+import type { NodeDuckDb } from '../src/node-require.ts';
+import { startNodeDuckDb } from './node-database.ts';
 import type { Plan } from '../src/relation-type.ts';
 import { runfilesFromEnv } from '../../tools/js/runfiles.mts';
 import { loadPlanner } from './planner.ts';
@@ -129,7 +130,7 @@ async function following(live: LiveDuckDb, ...plans: Plan[]): Promise<{ reader: 
 
 before(async () => {
   planner = await loadPlanner();
-  db = await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'));
+  db = await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'), planner);
 });
 
 describe('the live DuckDB', () => {

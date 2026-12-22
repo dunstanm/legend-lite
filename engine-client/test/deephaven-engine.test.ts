@@ -112,9 +112,12 @@ interface OwnViewport {
   closes: number;
 }
 
-/** A table the stand-in library opened: the size it says, and its own viewport (null until asked). */
+/** A table the stand-in library opened: the size it says, the server's word on it and its own viewport's (`served`,
+ *  `viewed`), and its own viewport (null until asked). */
 type OpenedTable = Listened & {
-  size: number;
+  readonly size: number;
+  served: number;
+  viewed: number | null;
   readonly viewport: OwnViewport | null;
 };
 
@@ -159,19 +162,27 @@ function library() {
   const state = { disconnected: 0, size: 0, fetched: null as number | null, refused: null as Error | null };
   const columns = [{ name: 'id' }, { name: 'desk' }];
 
-  /** A published table opened by its name: its size as its fetch read it, then as its own viewport's updates set it
-   *  (`viewport`: null until asked). */
+  /** A published table opened by its name (`viewport`, its own viewport: null until asked). The size it says is
+   *  the library's as measured on the real server (2026-12-20, Deephaven 43.1, the board's reopens): its own
+   *  viewport's word while that viewport is open and has said one, else the server's -- the size its fetch read, then
+   *  each of the server's size messages -- so a viewport closed leaves it saying a fetch's mid-cycle size until the
+   *  server's next. */
   class Shared extends Listened {
     readonly columns = columns;
     readonly name: string;
-    size: number;
+    served: number;
+    viewed: number | null = null;
     viewport: OwnViewport | null = null;
 
     constructor(name: string) {
       super();
       this.name = name;
-      this.size = state.fetched ?? state.size;
+      this.served = state.fetched ?? state.size;
       state.fetched = null;
+    }
+
+    get size(): number {
+      return this.viewport !== null && this.viewport.closes === 0 && this.viewed !== null ? this.viewed : this.served;
     }
 
     createSubscription(): Subscription {
@@ -225,7 +236,7 @@ function library() {
         state.disconnected++;
       }
     },
-    Table: { EVENT_UPDATED: 'updated', EVENT_REQUEST_FAILED: 'requestfailed' },
+    Table: { EVENT_UPDATED: 'updated', EVENT_REQUEST_FAILED: 'requestfailed', EVENT_SIZECHANGED: 'sizechanged' },
     RangeSet: { ofRange: (first: number, last: number): Range => ({ size: last - first + 1, first, last }) },
     IdeConnection: { EVENT_DISCONNECT: DISCONNECT },
   };
@@ -234,23 +245,36 @@ function library() {
     const handed = rows.map((r) => ({ get: (c: { readonly name: string }) => (c.name === 'id' ? long(r[0]) : r[1]) }));
     s.say('updated', s.range === null ? { rows: handed } : { rows: handed, offset });
   };
-  /** An update cycle as `s`'s table's own viewport says it: the table's size, `total`, set, then said. */
+  /** An update cycle as `s`'s table's own viewport says it: the table's size, `total`, set and said, then the update.
+   *  A viewport closed says nothing more. */
   const sized = (s: Subscription, total: number): void => {
+    if (s.table.viewport === null || s.table.viewport.closes > 0) return;
     state.size = total;
-    s.table.size = total;
+    s.table.viewed = total;
+    s.table.say('sizechanged', total);
     s.table.say('updated', { rows: [] });
   };
-  /** An update of `s`: `rows`, a viewport's from `offset` in a table of `total`, the table's own viewport's first. */
+  /** The server's size message for `s`'s table: its size, `total`, as an update cycle left it, set and said. */
+  const served = (s: Subscription, total: number): void => {
+    state.size = total;
+    s.table.served = total;
+    s.table.say('sizechanged', total);
+  };
+  /** An update of `s`: `rows`, a viewport's from `offset` in a table of `total` -- its size first, by the table's own
+   *  viewport while that is open, else by the server's size message. */
   const tick = (s: Subscription, rows: readonly (readonly [bigint, string])[], offset = 0,
     total = rows.length): void => {
-    if (s.range !== null) sized(s, total);
+    if (s.range !== null) {
+      if (s.table.viewport !== null && s.table.viewport.closes === 0) sized(s, total);
+      else served(s, total);
+    }
     say(s, rows, offset);
   };
   /** The next fetch reads the table mid-cycle: `size` its rows, as such a fetch says. */
   const fetchedMidCycle = (size: number): void => { state.fetched = size; };
   /** The library refuses the wait for a table's next update: `e`, as a library that times it out would. */
   const refuseSize = (e: Error): void => { state.refused = e; };
-  return { module, signedIn, opened, subscriptions, connections, tick, say, sized, fetchedMidCycle, refuseSize,
+  return { module, signedIn, opened, subscriptions, connections, tick, say, sized, served, fetchedMidCycle, refuseSize,
     disconnected: () => state.disconnected };
 }
 
@@ -500,13 +524,84 @@ describe('a Deephaven server as the tab\'s engine', () => {
       lib.say(s, [[1n, 'FX'], [2n, 'FX']], 0);
       for (let i = 0; i < 5; i++) await new Promise((resolve) => { setTimeout(resolve, 1); });
       assert.equal(shown, false);
-      // the cycle said: the first view, its rows and the table's 5; the table's own viewport closed, its one update had
+      // the cycle said: the first view, its rows and the table's 5; the table's own viewport open for its next update
       lib.sized(s, 5);
       const window = await first;
       assert.equal(window.offset, 0);
       assert.equal(window.total, 5);
       assert.deepEqual(window.rows.columns[0]!.values, [1, 2]);
+      assert.equal(s.table.viewport!.closes, 0);
+    } finally {
+      await engine.close();
+    }
+  });
+
+  it('keeps a window\'s size as the table\'s own viewport said it, where its close leaves the table saying a fetch\'s mid-cycle size', async () => {
+    // the board's reopen after #387 (2026-12-20: PR #395's CI, 52,406 of 100,000; here, 6 reopens of 150 on two cores):
+    // the table's own viewport said 100,000 and was closed at that update, and the library's size was the fetch's
+    // mid-cycle one again until the server's next size message, which came after the window's first rows
+    const { fetcher } = server(() => read.request, { rows: SERVED });
+    const lib = library();
+    const engine = await DeephavenEngine.open(SERVER, { fetch: fetcher, refreshMs: 1e9, live: lib.module });
+    try {
+      lib.fetchedMidCycle(3);
+      const window = { offset: 0, count: 2 };
+      const first = engine.executeWindow(plan, 1, window);
+      await until(() => lib.subscriptions.length === 1, 'the window followed with the library');
+      const s = lib.subscriptions[0]!;
+      const rows: readonly (readonly [bigint, string])[] = [[1n, 'FX'], [2n, 'FX']];
+      /** The window's size as the engine answers it, once the rows said have been read. */
+      const total = async (): Promise<number> => {
+        for (let i = 0; i < 5; i++) await new Promise((resolve) => { setTimeout(resolve, 1); });
+        return (await engine.executeWindow(plan, 1, window)).total;
+      };
+      // the cycle said by the table's own viewport, then the window's rows: the first view says the table's 5
+      lib.sized(s, 5);
+      lib.say(s, rows, 0);
+      assert.equal((await first).total, 5);
+      // its next update, of a cycle the server ended since the fetch: the table's own viewport closed there, and the
+      // table says the fetch's 3 again
+      lib.sized(s, 5);
       assert.equal(s.table.viewport!.closes, 1);
+      assert.equal(s.table.size, 3);
+      // a tick's rows before the server's size message: the size the table's own viewport said last
+      lib.say(s, rows, 0);
+      assert.equal(await total(), 5);
+      // the server's size messages from then on: the table's size as each says it
+      lib.served(s, 5);
+      lib.say(s, rows, 0);
+      assert.equal(await total(), 5);
+      lib.tick(s, rows, 0, 7);
+      assert.equal(await total(), 7);
+    } finally {
+      await engine.close();
+    }
+  });
+
+  it('closes the table\'s own viewport at its second update, not its first: the first can be a cycle older than the fetch', async () => {
+    // a table emptied in the cycle its fetch read it in: the fetch read 0, mid-cycle, and the table's own viewport's
+    // first update, made of the cycle before, said 2; the cycle ended with none, as the server had said, so the server
+    // says no more. The first update's word kept, the window would say 2 of a table of none
+    const { fetcher } = server(() => read.request, { rows: SERVED });
+    const lib = library();
+    const engine = await DeephavenEngine.open(SERVER, { fetch: fetcher, refreshMs: 1e9, live: lib.module });
+    try {
+      lib.fetchedMidCycle(0);
+      const window = { offset: 0, count: 2 };
+      const first = engine.executeWindow(plan, 1, window);
+      await until(() => lib.subscriptions.length === 1, 'the window followed with the library');
+      const s = lib.subscriptions[0]!;
+      lib.sized(s, 2);
+      lib.say(s, [[1n, 'FX'], [2n, 'FX']], 0);
+      assert.equal((await first).total, 2);
+      // the cycle the fetch read ended: the table's own viewport's second update says none, and it is closed
+      lib.sized(s, 0);
+      assert.equal(s.table.viewport!.closes, 1);
+      lib.say(s, [], 0);
+      for (let i = 0; i < 5; i++) await new Promise((resolve) => { setTimeout(resolve, 1); });
+      const emptied = await engine.executeWindow(plan, 1, window);
+      assert.equal(emptied.total, 0);
+      assert.equal(emptied.rows.rowCount, 0);
     } finally {
       await engine.close();
     }

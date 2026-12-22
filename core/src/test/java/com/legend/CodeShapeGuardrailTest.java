@@ -50,6 +50,13 @@ class CodeShapeGuardrailTest {
      * memo cache. Everything else must be final or become part of an
      * explicit frame object. */
     private static final Set<String> MUTABLE_FIELD_ALLOWLIST = Set.of(
+            // 2026-12-20 (the function tables answered when asked, docs/records/compiler-perf-2026-12-19): LAZY, as
+            // PureModelContext.declarations below: a model's table answered when asked (each table's Asked kind) builds
+            // its whole table from its own inputs the first time a whole view is asked of it (ids, size, duplicates;
+            // rows, dangling, conflicts, walled members) and reads it back; a table built whole holds no such field.
+            // And the model index's record of the functions it meets after a table first asks it for a moment, null
+            // until then (one instance a model): so a request whose tables nobody asks records nothing
+            "DeclarationTable.whole", "ImplementationTable.whole", "ModelBuilder.metLate",
             // 2026-12-16 (PR #323, the normalizer on demand): the mapping record's walk of one set (MappingReferences'
             // RelationalWalk, one instance a set) keeps the properties a routed join reaches, set once by its run()
             // where it collects the routed joins (a gap of lite's there ends the walk) and read by its later passes
@@ -413,6 +420,9 @@ class CodeShapeGuardrailTest {
             "StoreResolver.settled",
             "SyntheticHeads.count", "Lowerer.tdsCounter", "Lowerer.aliasCounter",
             "UserCallInliner.fresh", "Bindings.contravariantDepth",
+            // 2026-12-21 (wasm speed, PR #420): a unify's bindings, each map made when first written -- a unify that
+            // binds nothing made three; the same lifecycle as contravariantDepth, one unify's
+            "Bindings.rigid", "Bindings.types", "Bindings.mults",
             // walk-scoped mode flag: inside a postprocessor-CONFIG
             // property user calls stand for structural extraction —
             // same lifecycle as a parser cursor, scoped to one rewrite
