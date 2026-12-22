@@ -117,8 +117,7 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
      * &mdash; the iteration order the accessors publish ("ingest order"),
      * independent of when a name was first interned as a reference. */
     private final java.util.LinkedHashSet<Integer> elementOrder = new java.util.LinkedHashSet<>();
-    /** Ids taken in the shared packageable-element namespace (classes,
-     * enums, associations, profiles, measures, databases) across batches
+    /** Ids taken in the shared packageable-element namespace across batches
      * &mdash; a second registration is a duplicate (D6b). */
     private final java.util.Set<Integer> registeredElements = new java.util.HashSet<>();
 
@@ -253,12 +252,7 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
 
     /**
      * Element FQNs registered MORE THAN ONCE in the packageable-element
-     * namespace (classes, enums, associations, profiles, measures, databases
-     * and mappings: the mapping DSL's as parsed, a clean-sheet one's name at
-     * parse, a library's as its layer joins — one shared namespace, engine
-     * parity: {@code PureModelBuilder} rejects "Duplicated element"; services,
-     * data, connections, runtimes and the rest still slot last-wins,
-     * PARK-25 in {@code docs/PARKED_WORK_LEDGER.md}). Recorded here at ingest — last-wins slotting
+     * namespace. Recorded here at ingest — last-wins slotting
      * has already discarded the loser by the time integrity runs — and
      * THROWN by {@code ModelIntegrity} so the poison-not-drop/wallSink
      * discipline applies uniformly (D6b frontend-leniency batch).
@@ -267,8 +261,8 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     private final java.util.LinkedHashSet<String> duplicateElements =
             new java.util.LinkedHashSet<>();
 
-    /** The clean-sheet mapping surfaces whose names took their slots (by identity: a batch added again claims none). */
-    private final java.util.Set<PackageableElement> claimedSurfaces =
+    /** The elements whose names took their slots (by identity: an element added again claims none). */
+    private final java.util.Set<PackageableElement> claimed =
             java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
     private final ImportScope imports;
@@ -343,11 +337,11 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     public void add(List<PackageableElement> elements) {
         List<PackageableElement> fresh = new ArrayList<>(elements.size());
         for (PackageableElement el : elements) {
-            if (el instanceof com.legend.model.CleanSheetMappingDefinition cs && claimedSurfaces.add(cs)) {
+            if (el instanceof com.legend.model.CleanSheetMappingDefinition cs) {
                 // a clean-sheet mapping's name takes its slot at parse, as a DSL mapping's does (the surface itself
                 // stays out of the index, and its normalized product registers by plain intern): one defined twice,
                 // beside a DSL mapping of its name or under another element's is "Duplicated element" (PARK-25)
-                internElement(cs.qualifiedName());
+                claim(cs);
             }
             if (!indexed(el)) {
                 fresh.add(el);
@@ -365,29 +359,31 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         // registration order is the accessors' iteration order.
         for (PackageableElement el : fresh) {
             elementOrder.add(intern(el.qualifiedName()));
+            // every element's name takes its slot, whatever its kind, as legend-engine refuses every duplicated
+            // element; a function's path is its signature, and a mapping's expansion is named by its surface
+            if (!(el instanceof Function) && !(el instanceof MappingDefinition)) {
+                claim(el);
+            }
         }
 
         // Phase 2: data-model elements. Order within this phase is
         // arbitrary; each element only depends on the symbol table.
-        // One shared element namespace across the kinds below: a second
-        // registration of ANY kind under an already-taken FQN is a
-        // duplicate (recorded, thrown by ModelIntegrity — D6b).
         for (PackageableElement el : fresh) {
             switch (el) {
                 case ClassDefinition cd -> putAtId(classes,
-                        internElement(cd.qualifiedName()), cd);
+                        intern(cd.qualifiedName()), cd);
                 case com.legend.model.PrimitiveExtensionDefinition pe -> {
                     primitiveExtensions.put(pe.qualifiedName(), pe.baseTypeName());
                     primitiveTypeVariables.put(pe.qualifiedName(), pe.typeVariables());
                 }
                 case AssociationDefinition ad -> putAtId(associations,
-                        internElement(ad.qualifiedName()), ad);
+                        intern(ad.qualifiedName()), ad);
                 case EnumDefinition ed -> putAtId(enums,
-                        internElement(ed.qualifiedName()), ed);
+                        intern(ed.qualifiedName()), ed);
                 case ProfileDefinition pd -> putAtId(profiles,
-                        internElement(pd.qualifiedName()), pd);
+                        intern(pd.qualifiedName()), pd);
                 case com.legend.model.MeasureDefinition me -> putAtId(measures,
-                        internElement(me.qualifiedName()), me);
+                        intern(me.qualifiedName()), me);
                 case DatabaseDefinition db -> ingestDatabase(db);
                 default -> { /* phase 3 */ }
             }
@@ -404,7 +400,6 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
                     ingestDatabase(ing.database((db, schema, table) -> findTablePart(db, schema, table,
                             new java.util.HashSet<>())));
                 } catch (IllegalArgumentException e) {
-                    internElement(ing.qualifiedName());
                     ingestErrors.put(ing.qualifiedName(), e.getMessage());
                 }
             }
@@ -459,9 +454,8 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
      * Index a library's prepared elements below this model's ({@code Compiler.compileModel(model, library)}): as
      * {@link #add}, and each of the library's mappings takes its name's slot by kind and path. A layer joins
      * normalized -- its mappings expanded, which register by plain intern, and no parsed mapping among them -- so a
-     * model element of a library mapping's name, of a kind the index registers by kind and path, is "Duplicated
-     * element", as the one text refuses it (PARK-25 lists the kinds that still slot last-wins). Here, not at the gate,
-     * where the model's own normalized mappings re-enter under names taken.
+     * model element of a library mapping's name is "Duplicated element", as the one text refuses it. Here, not at the
+     * gate, where the model's own normalized mappings re-enter under names taken.
      */
     public void addLibrary(List<PackageableElement> below) {
         add(below);
@@ -512,6 +506,12 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         };
     }
 
+    private void claim(PackageableElement el) {
+        if (claimed.add(el)) {
+            internElement(el.qualifiedName());
+        }
+    }
+
     /** Intern + record a duplicate when {@code fqn}'s slot is already
      * taken in this build's shared element namespace (engine parity:
      * "Duplicated element"). Registration still proceeds last-wins; the
@@ -531,7 +531,7 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     }
 
     private void ingestDatabase(DatabaseDefinition db) {
-        int id = internElement(db.qualifiedName());
+        int id = intern(db.qualifiedName());
         putAtId(databases, id, db);
         tablesByDb.put(id, TableIndex.of(db));
         // Precompute filter, join, and view secondary indexes.
@@ -649,11 +649,7 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     }
 
     private void ingestLegacyMapping(LegacyMappingDefinition md) {
-        // a parsed DSL mapping takes its slot in the shared element namespace (a mapping defined twice, or under
-        // a class's name, is ModelIntegrity's "Duplicated element", refused before Phase E reads this index;
-        // before 2026-10-11 it was a silent last-wins that the include ordering then misread as an empty cycle);
-        // its normalized product (the MappingDefinition arm above) registers by plain intern, under the same name
-        putAtId(legacyMappings, internElement(md.qualifiedName()), md);
+        putAtId(legacyMappings, intern(md.qualifiedName()), md);
         legacySetsById = null;
         // R2: within one MappingDefinition a class maps EITHER once, or
         // through multiple set-ID'd ClassMappings of which exactly ONE

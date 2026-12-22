@@ -957,10 +957,11 @@ class C5SplitTest(unittest.TestCase):
             db.rollback()
 
     def test_a_streams_every_pull_is_in_its_run_on_duckdbs_own_thread(self):
-        # A4 (2026-11-15): DuckDB pulls a stream's batches on a thread of its own (measured: duckdb 1.5.5, every pull on
-        # a foreign thread), where a run's frame is not set; each pull -- the plane's next chunk -- runs in the run's
-        # context, so the plane's every chunk is fetched in the run
+        # DuckDB may pull a batch on a thread of its own or on the caller's, whichever is free: the import is called on a
+        # second thread, so no pull is on the thread that holds the run
         import threading
+        from concurrent.futures import ThreadPoolExecutor
+        from types import SimpleNamespace
 
         import pyarrow as pa
         import pyarrow.ipc
@@ -979,11 +980,23 @@ class C5SplitTest(unittest.TestCase):
                     pulls.append((current_run(), threading.current_thread() is threading.main_thread()))
                     yield sink.getvalue().to_pybytes()
 
+        class ImportingElsewhere:
+            def __init__(self, con, importing):
+                self._con, self._importing = con, importing
+
+            def from_arrow(self, reader):
+                made = self._con.from_arrow(reader)
+                return SimpleNamespace(create=lambda table: self._importing.submit(made.create, table).result())
+
+            def __getattr__(self, name):
+                return getattr(self._con, name)
+
         plan = compiler.snap_stream({"databaseType": "DuckDB", "plane": "warehouse", **_pull(), "table": "pulled"})
-        projects.run_host_load(plan, Database(duckdb.connect()), planes={"warehouse": Plane()})
-        self.assertEqual(len(pulls), 3)
-        self.assertTrue(any(not on_main for _, on_main in pulls), f"DuckDB pulled every chunk on the caller: {pulls}")
-        self.assertEqual({run for run, _ in pulls}, {"a host's load"}, pulls)
+        with ThreadPoolExecutor(1) as importing:
+            con = ImportingElsewhere(duckdb.connect(), importing)
+            projects.run_host_load(plan, Database(con), planes={"warehouse": Plane()})
+        # the load reads the first chunk itself, before the import
+        self.assertEqual(pulls, [("a host's load", True), ("a host's load", False), ("a host's load", False)])
 
     def test_a_remote_planes_read_is_a_run_and_its_bindings_calls_see_it_across_the_pool(self):
         # the warehouse's statement is sent, and its answer read, inside a run (engine.py sent it in none until C5-P);

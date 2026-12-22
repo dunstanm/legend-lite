@@ -193,6 +193,49 @@ class IncludeRulesTest {
     }
 
     @Test
+    @DisplayName("an element of any kind defined twice, or under a class's name, is a duplicate element, as legend-engine"
+            + " refuses every duplicated element")
+    void everyKindIsADuplicateElement() {
+        String base = CLASSES + """
+                ###Mapping
+                Mapping w::A ( *w::Person[a] : Relational { ~mainTable [w::DB] PERSON_A name: PERSON_A.NAME } )
+                ###Connection
+                RelationalDatabaseConnection w::Conn { store: w::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+                ###Runtime
+                Runtime w::R { mappings: [w::A]; connections: [ w::DB: [ c0: w::Conn ] ]; }
+                """;
+        Map<String, String> kinds = Map.of(
+                "a service", """
+                        ###Service
+                        Service w::X { pattern: '/x'; documentation: ''; autoActivateUpdates: true;
+                          execution: Single { query: |w::Person.all()->project([p|$p.name], ['n']); mapping: w::A; runtime: w::R; } }
+                        """,
+                "a runtime", "###Runtime\nRuntime w::X { mappings: [w::A]; connections: [ w::DB: [ c0: w::Conn ] ]; }\n",
+                "a connection", "###Connection\nRelationalDatabaseConnection w::X { store: w::DB; type: DuckDB;"
+                        + " specification: DuckDB { }; auth: Test; }\n",
+                "a data space", "###DataSpace\nDataSpace w::X { executionContexts: [ { name: 'c'; mapping: w::A;"
+                        + " defaultRuntime: w::R; } ]; defaultExecutionContext: 'c'; }\n",
+                "a data product", """
+                        ###DataProduct
+                        DataProduct w::X
+                        {
+                          accessPoints: [ model Model { mapping: w::A; } [ everyone: LH(|#>{w::DB.PERSON_A}#) ] ]
+                        }
+                        """,
+                "data", "###Data\nData w::X { ExternalFormat #{ contentType: 'application/json'; data: '{}'; }# }\n",
+                "a text", "###Text\nText w::X { type: markdown; content: 'notes'; }\n");
+        kinds.forEach((what, element) -> {
+            for (String model : List.of(base + element + element,
+                    base + element + "###Pure\nClass w::X { id: Integer[1]; }\n")) {
+                ModelException e = assertThrows(ModelException.class, () -> Compiler.compileModel(model), what);
+                assertTrue(e.getMessage().contains("Duplicated element 'w::X'"), what + ": " + e.getMessage());
+            }
+            // alone, it compiles
+            Compiler.compileModel(base + element);
+        });
+    }
+
+    @Test
     @DisplayName("an include of a data space is refused after a name defined twice (the engine's order); a module walls"
             + " the mapping that includes it")
     void anIncludedDataSpaceIsRefusedAfterADuplicateAndWalledInAModule() {

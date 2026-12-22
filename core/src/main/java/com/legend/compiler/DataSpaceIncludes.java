@@ -55,10 +55,7 @@ public final class DataSpaceIncludes {
         /**
          * The refusals raised: the first thrown where {@code wallSink} is null, else each one's mapping walled with
          * its first reason. Raised after lite's check for a name defined twice, as legend-engine raises them after
-         * its own ({@code PureModel}; lite's gate log of 2026-10-11 keeps that order). Lite's check covers the kinds
-         * its index registers in the shared element namespace: a data space or a data product defined twice is not
-         * among them (docs/PARKED_WORK_LEDGER.md PARK-25), so there lite answers the include's refusal where
-         * legend-engine answers "Duplicated element".
+         * its own ({@code PureModel}; lite's gate log of 2026-10-11 keeps that order).
          */
         public void raise(@com.legend.base.Nullable Map<String, String> wallSink) {
             for (ModelException e : refused) {
