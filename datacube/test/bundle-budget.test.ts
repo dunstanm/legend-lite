@@ -615,12 +615,10 @@ function startup(bundle = join(DEMO, 'bundle.js'), outputs: ReadonlyMap<string, 
  *  picker's Models and Tables, whose own code is fetched when one is first shown, and the deployment a grid over a
  *  table keeps; the user, 2026-12-19, "Bump the download limits if needed"). Measured 453,016 on Linux x86-64, 452,506
  *  before; the rest is room for Linux arm64's 13 more.
- *  453,100 -> 453,400 (2026-12-22, phase 6's step 2, docs/designs/2026-12-22-lakehouse-end-to-end.md: the raise table
- *  this page carries says why a delivered file cannot land, in six kinds more; the same word of the user's).
- *  Measured 453,369 on Linux x86-64; main f8a8d01bb6 measured 453,098, less room than Linux arm64 takes.
- *  453,400 -> 453,700 (2026-12-22, the same step and the same word of the user's: one kind more, a load's request that
- *  landed with other files, and room for the kinds its snapshots and its incremental batches add, so that this moves
- *  once). Measured 453,425 on Linux x86-64. */
+ *  453,100 -> 453,700 (2026-12-22, phase 6's step 2, docs/designs/2026-12-22-lakehouse-end-to-end.md: the raise table
+ *  this page carries says why a delivered file cannot land, in seven kinds more; the same word of the user's). Measured
+ *  453,406 on Linux x86-64; the rest is room for the kinds the step's load command, its snapshots and its incremental
+ *  batches add, so that this moves once. Main f8a8d01bb6 measured 453,098, less room than Linux arm64 takes. */
 const BUDGET = 453_700;
 
 /** THE TRADING DESK's offer (demo/market-sim/local-host.ts, with deephaven/market/desk.ts and model.ts), a chunk of its

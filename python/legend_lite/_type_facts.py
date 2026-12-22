@@ -189,6 +189,9 @@ RAISE_FORMS: dict[str, list[dict[str, object]]] = {
     'FILE_TEXT_TOO_LONG': [
         {'arity': 2, 'emptySlot': -1, 'template': 'a text in its column %1$s has more than %2$s characters', 'slots': [], 'shape': 'TEMPLATE'},
     ],
+    'TIME_ZONE_NOT_KNOWN': [
+        {'arity': 1, 'emptySlot': -1, 'template': 'the database has no time zone named %1$s', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
     'TABLE_OF_ANOTHER_INGEST': [
         {'arity': 1, 'emptySlot': -1, 'template': 'the table %1$s holds another ingest\'s rows: give this one a dataset group of its own (datasetGroup=...)', 'slots': [], 'shape': 'TEMPLATE'},
     ],

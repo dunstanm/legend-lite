@@ -139,6 +139,8 @@ public enum ErrorKind implements ErrorCode {
     FILE_DATE_WRITTEN_OTHERWISE(Form.of(2, "a value in its column %1$s is not written as %2$s")),
     /** [the column, the characters]: lite's own. */
     FILE_TEXT_TOO_LONG(Form.of(2, "a text in its column %1$s has more than %2$s characters")),
+    /** [the zone]: lite's own. */
+    TIME_ZONE_NOT_KNOWN(Form.of(1, "the database has no time zone named %1$s")),
     /** [the table]: lite's own. */
     TABLE_OF_ANOTHER_INGEST(Form.of(1, "the table %1$s holds another ingest's rows: give this one a dataset group of its"
             + " own (datasetGroup=...)")),

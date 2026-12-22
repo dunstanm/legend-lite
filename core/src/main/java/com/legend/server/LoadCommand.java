@@ -53,7 +53,8 @@ final class LoadCommand {
                                    files need an id each
               --duckdb-library FILE  as the server's
             The delivery is the ingest's next batch, and lands whole or not at all. Prints, as CSV, a line for each
-            dataset: its batch's number, whether the delivery had landed already, its file's rows and the rows added.
+            dataset: its batch's number, whether the delivery had landed already, its file's rows, and the rows it added,
+            changed and ended.
             Exits with 0 where the delivery has landed, 1 where it is refused or fails, 2 where this command line is wrong.
             A connection that names its user and its password (auth: UserNamePassword) signs in with the values of the
             environment variables of those names, its baseVaultReference before each. The user must be allowed to make

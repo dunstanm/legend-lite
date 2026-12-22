@@ -102,7 +102,7 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
                 "loader", "LAKE_PASSWORD", "another"))).getMessage());
         assertTrue(said.contains("password authentication failed for user \"loader\""), said);
         assertEquals(List.of(), p.everything());
-        assertEquals(List.of("T,1,false,1,1"), load.run(new RunControl(), Map.of("LAKE_USER", "loader", "LAKE_PASSWORD",
+        assertEquals(List.of("T,1,false,1,1,0,0"), load.run(new RunControl(), Map.of("LAKE_USER", "loader", "LAKE_PASSWORD",
                 "its secret")));
         assertEquals(List.of("batch_lock,loader", "batch_metadata,loader", "t,loader"), p.rows("SELECT tablename, tableowner"
                 + " FROM pg_tables WHERE schemaname = 'public' ORDER BY 1"));
@@ -136,6 +136,6 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
         assertEquals(List.of(), p.everything());
         assertEquals(List.of("0,ISO, MDY"), p.rows("SELECT count(*), current_setting('datestyle') FROM pg_class WHERE"
                 + " relnamespace = pg_my_temp_schema()"));
-        assertEquals(List.of("T,1,false,1,1"), p.load(null, "T", "ID,NAME\n1,\n"));
+        assertEquals(List.of("T,1,false,1,1,0,0"), p.load(null, "T", "ID,NAME\n1,\n"));
     }
 }

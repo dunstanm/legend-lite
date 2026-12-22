@@ -102,7 +102,7 @@ public final class HistoryPlanner {
         String id = request != null ? request
                 : Hash.ofUtf8(String.join("\n", landings.stream().map(l -> l.file().digest()).toList())).hex();
         SqlDialect dialect = Databases.dialect(connection.databaseType());
-        return new Batch(ingest, landings, id, dialect, Targets.of(new ExecutionPlan.Database.Declared(
+        return new Batch(ingest, landings, WrittenTimes.zones(declared), id, dialect, Targets.of(new ExecutionPlan.Database.Declared(
                 ConnectionPlans.of(connection), null), dialect)).plan();
     }
 
@@ -178,15 +178,18 @@ public final class HistoryPlanner {
 
         private final String ingest;
         private final List<Landing> landings;
+        private final List<String> zones;
         private final String request;
         private final SqlDialect dialect;
         private final BatchLanding landing;
         private final ExecutionPlan.Target target;
         private final List<ExecutionPlan.Node> steps = new ArrayList<>();
 
-        Batch(String ingest, List<Landing> landings, String request, SqlDialect dialect, ExecutionPlan.Target target) {
+        Batch(String ingest, List<Landing> landings, List<String> zones, String request, SqlDialect dialect,
+                ExecutionPlan.Target target) {
             this.ingest = ingest;
             this.landings = landings;
+            this.zones = zones;
             this.request = request;
             this.dialect = dialect;
             this.landing = Objects.requireNonNull(dialect.batchLanding());
@@ -196,6 +199,9 @@ public final class HistoryPlanner {
         ExecutionPlan plan() {
             landing.locks(ingest, Stream.concat(Stream.of(lock(), metadata()), landings.stream()
                     .map(l -> kept(l.table()))).toList()).forEach(s -> effect("a lock", s));
+            if (!zones.isEmpty()) {
+                steps.add(new ExecutionPlan.Check(PlanMaker.sql(landing.known(zones), dialect, target)));
+            }
             takeNumber();
             landings.forEach(this::land);
             steps.add(answer());
@@ -337,7 +343,9 @@ public final class HistoryPlanner {
                             value("already_landed", SqlType.Scalar.BOOLEAN, not(new SqlExpr.Exists(select(number(), null,
                                     List.of(one()))))),
                             counted("incoming", "incomingRecordCount"),
-                            counted("inserted", "rowsInserted")))
+                            counted("inserted", "rowsInserted"),
+                            counted("updated", "rowsUpdated"),
+                            counted("terminated", "rowsTerminated")))
                     .withOrderBy(List.of(SqlSelect.SortKey.asc(column("m", "table_name"))));
             Type.RelationType schema = new Type.RelationType(q.outputs().stream().map(c -> new Type.Column(c.name(),
                     c.type() == SqlType.Scalar.VARCHAR ? Type.Primitive.STRING

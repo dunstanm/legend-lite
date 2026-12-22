@@ -23,6 +23,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * HOW AN INGEST'S CSV FILES WRITE THEIR DATES AND TIMES, as its format says it ({@code dateFormat},
@@ -102,6 +103,19 @@ final class WrittenTimes {
                     : new BatchLanding.Written(words, fields(words, day), zone));
         }
         return written;
+    }
+
+    /** The time zones the format of {@code ingest} names, each once. */
+    static List<String> zones(IngestDefinition ingest) {
+        Protocol.PIngestFormat format = Objects.requireNonNull(format(ingest));
+        List<String> zones = new ArrayList<>();
+        Stream.concat(Stream.of(format.times()), format.columnOverrides().stream().map(
+                Protocol.PIngestColumnOverride::times)).forEach(t -> {
+                    if (t.timeZone() != null && !zones.contains(t.timeZone())) {
+                        zones.add(t.timeZone());
+                    }
+                });
+        return zones;
     }
 
     private static SqlDdl.ColumnType.Kind kind(SqlDdl.Column c) {
