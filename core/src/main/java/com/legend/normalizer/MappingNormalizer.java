@@ -1476,8 +1476,8 @@ public final class MappingNormalizer {
         // a primitive value, or an object no set takes: the value as written, passed through (the typer checks its
         // type against the property's: register m2m-passthrough-refused-at-build)
         if (innerFqn == null) return pb.expression();
-        ClassMapping set = M2mRouteGuards.handedTo(pb, innerFqn, md);
-        if (set == null) return pb.expression();
+        String setId = M2mRouteGuards.handedTo(pb, innerFqn);
+        if (!md.writes(setId)) return pb.expression();
         // audit 21a heads honored: the line's [targetSetId] route rides
         // the cast — the whole-$src graph child dispatches by it. No
         // recursion happens here (the cast DEFERS the child to the graph),
@@ -1485,7 +1485,9 @@ public final class MappingNormalizer {
         // could only trip on the OWNING class and rejected the legal
         // self-reference `Person.manager: Person` (audit 2026-09-15 P0-3);
         // the ~src-chain cycle is the pre-pass's detectM2MCycles.
-        // the facts the type-checker checks the value by where it types the cast (one pass: no later walk)
+        // the facts the type-checker checks the value by where it types the cast (one pass: no later walk); none for a
+        // set lite's model does not keep (a merge Operation), its own gap
+        ClassMapping set = md.set(setId);
         List<String> sources = new ArrayList<>();
         M2mTypings.sourceClasses(set, md, sources, new java.util.HashSet<>());
         return new NewInstanceCast(innerFqn, List.of(), pb.expression(), pb.targetSetId(), sources.isEmpty() ? null

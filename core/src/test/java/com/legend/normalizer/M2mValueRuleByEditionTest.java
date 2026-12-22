@@ -193,4 +193,18 @@ class M2mValueRuleByEditionTest {
             assertEquals(1, failures.size(), edition + ": " + failures);
         }
     }
+
+    @Test
+    @DisplayName("a value handed on to a merge Operation, a set lite's model does not keep, compiles, as in both upstreams")
+    void aSetLiteDoesNotKeepIsItsGap() {
+        String merged = SETS.replace("  // own\n", """
+                  *t::E: Operation
+                  {
+                    meta::pure::router::operations::merge_OperationSetImplementation_1__SetImplementation_MANY_([sub, super], {a: t::SrcE[1], b: t::SrcP[1] | $a.name == $b.name})
+                  }
+                """ + SUB + SUPER);
+        for (Edition edition : List.of(Edition.LITE, Edition.ENGINE, Edition.PURE)) {
+            assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(merged, edition), edition.toString());
+        }
+    }
 }

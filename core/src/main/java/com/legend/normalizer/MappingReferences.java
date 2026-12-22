@@ -1388,7 +1388,7 @@ final class MappingReferences {
                     // Operation's among them, which the model does not keep. Let through until 2026-12-19, the ids
                     // never read (legend-engine's own compile tests, testCrossStoreMappingWithLocalProperties)
                     for (String id : new String[] {line.sourceSetId(), line.targetSetId()}) {
-                        if (id != null && !written(md, id)) {
+                        if (id != null && !md.writes(id)) {
                             throw new ModelException(LegendCompileException.Phase.MAPPING,
                                     CompileKind.MISSING_CLASS_MAPPING, List.of(id, md.qualifiedName()),
                                     md.qualifiedName());
@@ -1399,19 +1399,6 @@ final class MappingReferences {
             case AssociationMapping.ModelJoin ignored -> {
             }
         }
-    }
-
-    /** Whether {@code md} or a mapping it includes writes a class mapping of the id {@code id}, kept by the model or
-     *  not. */
-    private static boolean written(ResolvedMapping md, String id) {
-        for (LegacyMappingDefinition mapping : md.closure()) {
-            for (LegacyMappingDefinition.WrittenSet set : mapping.writtenSets()) {
-                if (id.equals(set.id())) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     /** Whether an association mapping's line names {@code end}: by its name, or by its edge point where the end's

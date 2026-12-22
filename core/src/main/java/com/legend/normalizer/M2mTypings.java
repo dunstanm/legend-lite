@@ -82,9 +82,10 @@ final class M2mTypings {
                 List<String> types = new ArrayList<>();
                 boolean engineOnly = false;
                 if (head != null && model.findClass(head).isPresent()) {
-                    ClassMapping set = M2mRouteGuards.handedTo(pb, head, pp);
+                    String id = M2mRouteGuards.handedTo(pb, head);
+                    ClassMapping set = pp.set(id);
                     engineOnly = set instanceof ClassMapping.Union;
-                    if (set == null) {
+                    if (!pp.writes(id)) {
                         types.add(head);   // the object itself, passed through
                     }
                     sourceClasses(set, pp, types, new java.util.HashSet<>());
