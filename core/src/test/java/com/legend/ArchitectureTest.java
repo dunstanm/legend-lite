@@ -1608,14 +1608,13 @@ final class ArchitectureTest {
             java.util.Map.entry("com.legend.normalizer.JoinChainEmission", java.util.Set.of(
                     // the view lift's (E.5) hop, with no mapping; a mapping's raises an IllegalStateException
                     "emitJoinChain")),
-            java.util.Map.entry("com.legend.normalizer.RelOpTranslator", java.util.Set.of(
-                    // the view lift's pipeline; a mapping's (PipelineView.expandsMapping) raises a gap or an
-                    // IllegalStateException there; gap: the same choice for a shape lite cannot translate, by the
-                    // caller's context (2026-12-17, the audit of PR #323, S1: the view lift keeps main's model error)
-                    "columnRead", "translate", "gap")),
-            java.util.Map.entry("com.legend.normalizer.ViewRelation", java.util.Set.of(
-                    // the view lift's
-                    "viewRelationExpr")),
+                    // (2026-12-21, the third audit of PR #386, S2: RelOpTranslator's columnRead, translate and gap
+                    // left this list. Since views follow the edition (2026-12-19) a shape the translator cannot write
+                    // is a gap of lite's in a view's lift as in a mapping's expansion (RelOpTranslator.gap), and the
+                    // translator raises no model error)
+                    // (2026-12-21, the third audit of PR #386, S1: ViewRelation's viewRelationExpr left this list. A
+                    // view's filter that reads a table the view does not join is the view's record's to find, before
+                    // the lift (compiler.element.ViewRecord), and the lift raises no model error of its own)
             java.util.Map.entry("com.legend.normalizer.M2mRouteGuards", java.util.Set.of(
                     // shared with the record (MappingValidation), which refuses first
                     "requireBenignRoute")),

@@ -9,7 +9,7 @@ import '../../tools/browser/pinned-chromium.mjs';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 
-const EXTENSION = 'https://extensions.duckdb.org/v1.5.4/wasm_eh/icu.duckdb_extension.wasm';
+const EXTENSION = 'https://extensions.duckdb.org/v2.0.1/wasm_eh/icu.duckdb_extension.wasm';
 let failed = false;
 
 async function unreachable(how, open) {

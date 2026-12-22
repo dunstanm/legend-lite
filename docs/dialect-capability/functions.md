@@ -1422,7 +1422,7 @@ Database types planned with it: DuckDB.
 | `LIST_PRODUCT` | emulated | `list_aggregate(…, 'product')` | `via DuckDb.listCall` | 0 |
 | `LIST_REDUCE` | spelled | `list_reduce` | `via DuckDb.listCall` | 17 |
 | `LIST_SLICE` | spelled | `array_slice` | `via DuckDb.listCall` | 13 |
-| `REPEAT_VALUE` | emulated | `list_transform(range(…), _i -> …)` | `via DuckDb.listCall` | 0 |
+| `REPEAT_VALUE` | emulated | `list_transform(range(…), lambda _i: …)` | `via DuckDb.listCall` | 0 |
 | `LIST_BOOL_AND` | emulated | `list_aggregate(…, 'bool_and')` | `via DuckDb.listCall` | 0 |
 | `LIST_BOOL_OR` | emulated | `list_aggregate(…, 'bool_or')` | `via DuckDb.listCall` | 0 |
 | `IS_DISTINCT_FROM` | emulated | `nullSafe` |  | 0 |

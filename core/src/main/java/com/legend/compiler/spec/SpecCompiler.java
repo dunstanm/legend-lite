@@ -281,6 +281,12 @@ public final class SpecCompiler {
     /** {@code refused}: a relational set's function's refusals, added as the typer writes each; null for any other
      *  function. */
     private CompiledFunction checkBody(TypedFunction fn, @com.legend.base.Nullable List<TypedRefusal> refused) {
+        // a store view lite did not lift has no body to type: what needs it meets the view's wall (a gap of lite's,
+        // or the model's error raised at run)
+        RuntimeException viewWall = com.legend.compiler.spec.typed.TypedViewRelation.wallOf(fn);
+        if (viewWall != null) {
+            throw viewWall;
+        }
         List<ValueSpecification> body = fn.body().orElseThrow(() -> new TypeInferenceException(
                 "cannot type-check '" + fn.qualifiedName() + "': it has no body (native or dependency)"));
         if (body.isEmpty()) {
@@ -448,6 +454,8 @@ public final class SpecCompiler {
      *   <li>lite's alone: every mapping expanded and every function typed, a relational set's among them, each
      *       property the typer refuses there reported ({@link TypedRefusal}); but the functions of a class mapping
      *       the structure rules refused, whose line the typer would refuse again in its own words.</li>
+     *   <li>lite's alone, too: a store view's lifted function (a view's columns are written in the relational
+     *       language, which neither upstream compiler types).</li>
      * </ul>
      * {@code bootIds}, {@code boot}: the boot layer's functions and names, typed once at boot and no part of a
      * model's check.
@@ -497,6 +505,34 @@ public final class SpecCompiler {
                 }
             }
         });
+        // legend-pure's rules of a view, its edition's and lite's, which legend-engine does not hold. A column name
+        // is mapped once (legend-engine compiles such a view and reads the name's first mapping, which is the model's
+        // working list). And every table a column names is the view's database's or an included one's, which a
+        // join's {target} is not (ViewRecord.tableOfAnotherDatabase)
+        // a view these rules refused: its lifted function is not typed besides (the same column would be refused
+        // again, in the typer's words)
+        java.util.Set<String> refusedViews = new java.util.HashSet<>();
+        if (structure) {
+            ctx.index().ifPresent(index -> index.databases().forEach(db -> {
+                if (boot.contains(db.qualifiedName())) {
+                    return;
+                }
+                for (com.legend.compiler.ModelBuilder.IndexedView view : index.viewsOf(db.qualifiedName())) {
+                    com.legend.error.ModelException refusal = !view.definition().repeated().isEmpty()
+                            ? new com.legend.error.ModelException(
+                                    com.legend.error.LegendCompileException.Phase.MODEL,
+                                    com.legend.error.CompileKind.VIEW_COLUMN_REPEATED,
+                                    List.of(view.definition().repeated().get(0).name(), view.definition().name()),
+                                    db.qualifiedName())
+                            : com.legend.compiler.element.ViewRecord.tableOfAnotherDatabase(
+                                    index, db.qualifiedName(), view.definition());
+                    if (refusal != null) {
+                        mappingFailures.putIfAbsent(db.qualifiedName(), refusal);
+                        refusedViews.add(view.lift().fqn());
+                    }
+                }
+            }));
+        }
         // the functions of the class mapping a structure refusal is of are not typed besides (the same line would
         // be refused again, in the typer's words); the mapping's other class mappings are
         java.util.Set<String> ofRefusedClasses = new java.util.HashSet<>();
@@ -509,7 +545,31 @@ public final class SpecCompiler {
                 }
             }));
         }
+        // a store view's lifted function is typed here on lite's edition alone: neither upstream compiler looks inside
+        // a view's column, so on their editions a column the typer refuses is refused where a query or a mapping
+        // reads the view (views follow the edition, the user, 2026-12-19). And on no edition for a view lite did not
+        // lift, whose function has no body: a gap of lite's is no error of the model, as a mapping's is none; nor
+        // for a view the structure rules above refused. A view's error of the model that legend-engine raises only
+        // when a query runs (its filter reading a table it does not join) is refused here on lite's edition alone,
+        // and on the others at the first query that reads the view (check what is asked, the user, 2026-12-20).
+        // Named by the index's views, never by its functions, which would expand every mapping to list them
+        java.util.Set<String> views = new java.util.HashSet<>();
+        ctx.index().ifPresent(index -> index.databases().forEach(db ->
+                index.viewsOf(db.qualifiedName()).forEach(view -> {
+                    String fqn = view.lift().fqn();
+                    RuntimeException wall = null;
+                    for (TypedFunction f : ctx.findFunction(fqn)) {
+                        wall = wall != null ? wall : com.legend.compiler.spec.typed.TypedViewRelation.wallOf(f);
+                    }
+                    if (!everyFunction || refusedViews.contains(fqn) || wall != null) {
+                        views.add(fqn);
+                    }
+                    if (everyFunction && wall != null && com.legend.error.CompileKind.raisedAtRun(wall)) {
+                        mappingFailures.putIfAbsent(db.qualifiedName(), wall);
+                    }
+                })));
         java.util.TreeSet<String> ordered = new java.util.TreeSet<>(fqns);
+        ordered.removeAll(views);
         ordered.addAll(written.keySet());
         ordered.addAll(mappingFailures.keySet());
         for (String fqn : ordered) {

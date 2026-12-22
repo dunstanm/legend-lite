@@ -1191,10 +1191,16 @@ public final class NameResolver {
 
     private static MappingInclude resolveMappingInclude(
             MappingInclude inc, Scope scope) {
+        if (inc.namesDataSpace()) {
+            // legend-engine reads an included data space by its full path as written, no import resolving it
+            // (DataSpaceIncludedMappingHandler: getPackageableElement(getFullName()); run 2026-12-20, an imported
+            // short name is "Can't find the packageable element")
+            return inc;
+        }
         String resolved = resolveName(inc.mappingPath(), scope);
         List<StoreSubstitution> subs = resolveStoreSubstitutions(inc.substitutions(), scope);
         return (resolved.equals(inc.mappingPath()) && subs == inc.substitutions()) ? inc
-                : new MappingInclude(resolved, subs);
+                : new MappingInclude(resolved, subs, inc.namesDataSpace());
     }
 
     private static List<MappingInclude> resolveMappingIncludes(
@@ -1498,9 +1504,10 @@ public final class NameResolver {
         FilterMapping filter = resolveFilterMapping(v.filter(), scope);
         List<RelationalOperation> groupBy = resolveRelOpList(v.groupByColumns(), scope);
         List<ViewColumnMapping> cols = resolveViewColumns(v.columnMappings(), scope);
+        List<ViewColumnMapping> repeated = resolveViewColumns(v.repeated(), scope);
         return (filter == v.filter() && groupBy == v.groupByColumns()
-                && cols == v.columnMappings()) ? v
-                : new ViewDefinition(v.name(), filter, groupBy, v.distinct(), cols);
+                && cols == v.columnMappings() && repeated == v.repeated()) ? v
+                : new ViewDefinition(v.name(), filter, groupBy, v.distinct(), cols, repeated);
     }
 
     private static ViewColumnMapping resolveViewColumn(ViewColumnMapping c, Scope scope) {

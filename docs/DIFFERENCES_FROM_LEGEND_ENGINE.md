@@ -33,7 +33,11 @@ you need legend-engine's answer.
     over the arguments as given, and its own position function;
   - `substr`, and `substring` under legend-engine's corrected option, are sent as the database's SUBSTRING over
     `start + 1` and `end - start`, as legend-engine's processSubstr writes them;
-  - so out of range the answer is the database's too, cut short as legend-engine's is (`'FX'->substr(1, 3)` is `'X'`);
+  - so out of range the answer is the database's too, cut short as legend-engine's is (`'FX'->substr(1, 3)` is `'X'`),
+    but for a start further before the text than the text is long: DuckDB 2 counts the length from that start, where
+    legend-engine's DuckDB 1.3 first moved it to the text's first character for a stored column of ASCII text alone
+    (the SQL `substr(desk, -7, 2)` of `Credit` is `C` on lite, `Cr` on legend-engine:
+    `docs/register/duckdb-2-substr-start-before-the-text.md`);
   - on any other database such a request is refused by name until legend-engine's answer is checked there;
   - a host-side `let`, which legend-engine computes before the query, keeps Pure's meaning;
   - an M2M chain's transforms, a `~func` mapping and a graph fetch tree's qualified property are refused by name: the
@@ -922,8 +926,8 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   compiled (fifteen of them closed since: rules of stores and runtimes, of the tests written inside a mapping, of
   an M2M mapping's types among them), and 13 valid models lite turns away (the join chain above; a function, unit
   types and a Binding it
-  lacks; a view's column mapped twice, on which it fails; a view's filter from another database; a quoted table
-  name with dots). Probes written beside them found three more kinds of valid model lite turns away: an Operation
+  lacks; a quoted table name with dots; a view's column mapped twice and a view's filter from another database
+  were two more, and compile since 2026-12-20, section 45). Probes written beside them found three more kinds of valid model lite turns away: an Operation
   union that names another store's set, a set that has the id of the one lite adds for a class a runtime binds
   through a JSON connection, and a line of a set naming a milestoned class's property by the name legend-pure
   generates for all its versions (`deskAllVersions`). Both lists:
@@ -980,3 +984,44 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   form (`"sourceValues": ["4", 4]`, no `_type` on each value) it compiles it; its code marks that as a check still to
   write. legend-pure refuses it however it is written, and lite follows legend-pure.
 - **What to do:** give the enumeration mapping source values of one kind.
+
+### 44. `round` to places and `divide` with a scale on DuckDB, which since DuckDB 2 rounds a double by its exact value (DuckDB 2.0.1, #405, 2026-12-20; ruled by the user, register `duckdb-2-round-of-a-double`)
+- **You write**, in a query sent to DuckDB: `$t.price->round(2)` over the value `1.115`, or `-3.1415d->divide(0.1d, 2)`.
+- **legend-engine**, on its DuckDB (1.3.0), answers `1.12` and `-31.42`: DuckDB 1 rounds a double to places as
+  `round(x * 10^s) / 10^s`, computed in doubles. Pure answers the same two.
+- **Lite, on DuckDB 2.0.1, answers `1.11` and `-31.41`** at legend-engine's door and on its own route: DuckDB 2 rounds
+  the double's exact binary value, and `1.115` is `1.11499999...`. It sends DuckDB its own ROUND, as legend-engine
+  does (S422), and computes a Decimal divided with a scale in doubles on every database.
+- **Why:** the database computes the value. No setting gives DuckDB 1's rounding back, and the user ruled against
+  imitating it in SQL ("In general I don't want to customize anything in databases", 2026-12-20). PCT's
+  `testDecimalDivide` is a known failure on DuckDB until the exact decimal division, the next change, which answers
+  `-31.42` on every database.
+- **Register:** `duckdb-2-round-of-a-double`.
+
+### 45. A store view is checked by its code's edition, and a view lite cannot read is refused at the first query (the normalizer on demand, 2026-12-20; ruled by the user, 2026-12-19 and 2026-12-20; register `views-by-edition`)
+
+- **What you see:** a database whose view has a column lite cannot read compiles, as it does in legend-engine: a
+  column calling a function nothing declares, one whose arguments are of the wrong type, or one lite has no SQL for
+  yet (`array_size`, a lambda over an array, a join's `{target}`, a join navigation that reads no column at its end (`x: @J`), a column reading a table the view never joins, a
+  filter reached through joins). A function that names the view compiles too. The first query that
+  needs the view's rows is refused, and the refusal says why. A query that names the view says which view, where
+  the reason is a shape lite cannot write ("the view 'V' of model::DB is not supported: ..."); a query through a
+  mapping on the view names the class and the mapping ("class 'model::A' is not mapped in mapping 'model::M'
+  (...)"); a column lite cannot type is refused in the typer's words.
+- **legend-engine** compiles the same database and goes on to plan the query.
+- **A view whose filter reads a table the view does not join** compiles in legend-engine, and every query on it
+  fails there ("T2 not found in unionBase, root, subselect"). Lite refuses that query too, on every route, in its own
+  words ("The view V reads the table 'T2' in its filter, which it does not join: its root table is 'T'"); lite's own
+  compile check (`model/check`) refuses the model when it is compiled.
+  A filter's tables are named as legend-engine names them, by their plain name: a filter on `S.T`, or on
+  another database's `T`, over a view on `T` reads the view's root.
+- **What is the same:** a view naming a table, a column, a join or a filter no database declares, or whose columns
+  name no root table or more than one, is refused when the model compiles, as legend-engine refuses it, and by
+  legend-engine's rule of a view's root table (two columns that each read another table are refused; one column
+  that reads two is not). A view that maps one column name twice compiles on legend-engine's routes, and the
+  name's first mapping is the column, as in legend-engine. (Lite's own compile check, `model/check`, and
+  legend-pure's edition refuse that view, "Multiple columns named 'x' found in view V", and a view whose column
+  names a table of a database the view's own does not include, or a `{target}`: legend-pure's rules.)
+- **What to do:** nothing to compile. To query such a view, write the column with functions lite has; lite's own
+  compile check (`model/check`) reports a view's column it cannot type when the model is compiled.
+

@@ -4,6 +4,7 @@ other text by name, before the database sees it. Its TypeScript twin is engine-c
 guard pinning where the type is made is tools/guards/PlannedSqlTest.java."""
 
 import json
+import tempfile
 import unittest
 from pathlib import Path
 from typing import ClassVar
@@ -21,6 +22,7 @@ from legend_lite._planned import (
     _keyed_text,
     across_the_bridge,
     all_from_plan,
+    connect,
     from_plan,
     plan_from_answer,
     send,
@@ -40,6 +42,34 @@ class _Recording:
     def execute(self, sql, params=None):
         self.sent.append(sql)
         return self
+
+
+class FileFormatTest(unittest.TestCase):
+    def test_a_new_file_is_written_in_the_format_duckdb_1_reads(self):
+        # connect opens a database as the Java binding opens one (DuckDatabase.FIXED_SETTINGS; its twin is
+        # DuckRoundTripTest.aNewFileIsOneDuckDbOneOpens): a new file's header names storage version 64, which DuckDB 1
+        # reads, where DuckDB 2.0.1's own would name one no DuckDB 1 opens
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "lite.duckdb"
+            connect(str(path)).close()
+            header = path.read_bytes()[:20]
+        self.assertEqual(header[8:12], b"DUCK")
+        self.assertEqual(int.from_bytes(header[12:20], "little"), 64)
+
+    def test_the_optimizer_that_loses_rows_is_off_for_the_whole_database(self):
+        # connect opens a database as the Java binding opens one (DuckDatabase.FIXED_SETTINGS; its twin is
+        # DuckRoundTripTest.projectionPullupIsOff): DuckDB 2.0.1's projection_pullup off, and a cursor, a session of
+        # its own, has it off too
+        con = connect()
+        try:
+            with in_run("a test's run"):
+                for each in (con, con.cursor()):
+                    self.assertEqual(
+                        send(each, from_plan("SELECT current_setting('disabled_optimizers')")).fetchall(),
+                        [("projection_pullup",)],
+                    )
+        finally:
+            con.close()
 
 
 class OneSendTest(unittest.TestCase):
@@ -232,6 +262,12 @@ class APlanThePlannerAnsweredTest(unittest.TestCase):
     def test_the_compiler_answers_plan_text(self):
         plan = compiler.frame_load({"databaseType": "DuckDB", "held": "f", "as": "x", "live": True, "relation": "f"})
         self.assertIs(type(plan), projects.PlanText)
+
+
+def own_connection():
+    """A database a person opens and hands Frames, with the setting Frames refuses one without (DuckDB 2.0.1's
+    projection_pullup off: the user, 2026-12-20)."""
+    return duckdb.connect(config={"disabled_optimizers": "projection_pullup"})
 
 
 class _Witness:
@@ -738,7 +774,7 @@ class RunFrameTest(unittest.TestCase):
         # the next call that finds its session (_current), outside any run, lets the session's frames go
         from legend_lite import datacube
 
-        witness = _RunWitness(duckdb.connect())
+        witness = _RunWitness(own_connection())
         session, key = self._gone_session(witness)
         sent = len(witness.runs)
         with in_run("a test's run"):
@@ -772,7 +808,7 @@ class RunFrameTest(unittest.TestCase):
                 log.append((self.who, current_run(), str(sql)))
                 return super().execute(sql, params)
 
-        session, key = self._gone_session(Logged(duckdb.connect(), "gone"))
+        session, key = self._gone_session(Logged(own_connection(), "gone"))
         running = Database(Logged(duckdb.connect(), "run"))
         del log[:]
         with in_run("a test's run"):
@@ -796,8 +832,8 @@ class RunFrameTest(unittest.TestCase):
 
         from legend_lite import datacube
 
-        first, first_key = self._gone_session(duckdb.connect())
-        second, second_key = self._gone_session(duckdb.connect())
+        first, first_key = self._gone_session(own_connection())
+        second, second_key = self._gone_session(own_connection())
         reported = []
         with (
             mock.patch.object(first.frames, "close", side_effect=duckdb.IOException("the drop failed")),
@@ -921,10 +957,11 @@ class C5SplitTest(unittest.TestCase):
             db.rollback()
 
     def test_a_streams_every_pull_is_in_its_run_on_duckdbs_own_thread(self):
-        # A4 (2026-11-15): DuckDB pulls a stream's batches on a thread of its own (measured: duckdb 1.5.5, every pull on
-        # a foreign thread), where a run's frame is not set; each pull -- the plane's next chunk -- runs in the run's
-        # context, so the plane's every chunk is fetched in the run
+        # DuckDB may pull a batch on a thread of its own or on the caller's, whichever is free: the import is called on a
+        # second thread, so no pull is on the thread that holds the run
         import threading
+        from concurrent.futures import ThreadPoolExecutor
+        from types import SimpleNamespace
 
         import pyarrow as pa
         import pyarrow.ipc
@@ -943,11 +980,23 @@ class C5SplitTest(unittest.TestCase):
                     pulls.append((current_run(), threading.current_thread() is threading.main_thread()))
                     yield sink.getvalue().to_pybytes()
 
+        class ImportingElsewhere:
+            def __init__(self, con, importing):
+                self._con, self._importing = con, importing
+
+            def from_arrow(self, reader):
+                made = self._con.from_arrow(reader)
+                return SimpleNamespace(create=lambda table: self._importing.submit(made.create, table).result())
+
+            def __getattr__(self, name):
+                return getattr(self._con, name)
+
         plan = compiler.snap_stream({"databaseType": "DuckDB", "plane": "warehouse", **_pull(), "table": "pulled"})
-        projects.run_host_load(plan, Database(duckdb.connect()), planes={"warehouse": Plane()})
-        self.assertEqual(len(pulls), 3)
-        self.assertTrue(any(not on_main for _, on_main in pulls), f"DuckDB pulled every chunk on the caller: {pulls}")
-        self.assertEqual({run for run, _ in pulls}, {"a host's load"}, pulls)
+        with ThreadPoolExecutor(1) as importing:
+            con = ImportingElsewhere(duckdb.connect(), importing)
+            projects.run_host_load(plan, Database(con), planes={"warehouse": Plane()})
+        # the load reads the first chunk itself, before the import
+        self.assertEqual(pulls, [("a host's load", True), ("a host's load", False), ("a host's load", False)])
 
     def test_a_remote_planes_read_is_a_run_and_its_bindings_calls_see_it_across_the_pool(self):
         # the warehouse's statement is sent, and its answer read, inside a run (engine.py sent it in none until C5-P);
@@ -1029,7 +1078,7 @@ class C5SplitTest(unittest.TestCase):
         from legend_lite import _reads
         from legend_lite.frames import Frames
 
-        con = duckdb.connect()
+        con = own_connection()
         frames = Frames(con)
         sent = []
         real = _reads.send

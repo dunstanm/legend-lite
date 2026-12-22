@@ -1302,9 +1302,10 @@ public class Postgres extends AnsiSqlRenderer {
                 .append(" SELECT __acc FROM __f ORDER BY __i DESC LIMIT 1)");
     }
 
-    /** DuckDB's list_reduce(xs, (acc, x) -> body): the first element starts the accumulator, the lambda walks the rest
-     *  -- a correlated recursive walk, as a fold's, typed as the reduction (a scalar, or a list of scalars, a native
-     *  array; each element read as the list holds it, a list from its jsonb). The empty list is the lowering's. */
+    /** DuckDB's list_reduce(xs, lambda acc, x: body): the first element starts the accumulator, the lambda walks the
+     *  rest -- a correlated recursive walk, as a fold's, typed as the reduction (a scalar, or a list of scalars, a
+     *  native array; each element read as the list holds it, a list from its jsonb). The empty list is the
+     *  lowering's. */
     private SqlWriter listReduce(SqlWriter writer, SqlExpr.Call c) {
         SqlExpr xs = c.args().get(0);
         SqlType element = elementOf(xs, c.fn());
@@ -2321,7 +2322,8 @@ public class Postgres extends AnsiSqlRenderer {
         SqlWriter.Piece scale = w -> w.append("CAST(").expr(a.get(1), 0).append(" AS INTEGER)");
         if (isDouble(a.get(0))) {
             // a Float to a scale: scaled, rounded half-even (round(double precision) is rint), scaled
-            // back -- DuckDB's ROUND_EVEN(x, s) and H2's form, in double precision
+            // back -- H2's form, in double precision (DuckDB 1's ROUND_EVEN(x, s) was close to it; DuckDB 2's rounds
+            // the double's exact value: register duckdb-2-round-of-a-double)
             SqlWriter.Piece p = w -> w.append("power(CAST(10 AS DOUBLE PRECISION), ").piece(scale).append(")");
             return writer.append("(round(CAST(").expr(a.get(0), 0).append(" AS DOUBLE PRECISION) * ").piece(p)
                     .append(") / ").piece(p).append(")");

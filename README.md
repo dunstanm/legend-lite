@@ -306,6 +306,9 @@ bazel build //core:server_folder         # what ships: bazel-bin/core/server_fol
 
 The folder holds `server_deploy.jar` and DuckDB's native library beside it: `java -jar server_deploy.jar` finds the
 library there. The jar moved alone reads DuckDB only where `--duckdb-library FILE` names the library.
+On Windows, start it as `bazel run` does, with each thread's stack committed as it starts:
+`java -XX:+UnlockDiagnosticVMOptions -XX:+AlwaysPreTouchStacks -jar server_deploy.jar` (why: `WINDOWS_STACK_FLAGS` in
+`tools/java/defs.bzl`). Started there without them, it refuses to start and names them.
 
 The server starts on **port 8080**. Point any legend-engine client (DataCube, for one) at `http://localhost:8080`.
 It listens on the loopback interface only and serves pages from loopback origins (any port); set

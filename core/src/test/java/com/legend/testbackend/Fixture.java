@@ -196,6 +196,21 @@ public final class Fixture implements AutoCloseable {
         return labels;
     }
 
+    /** The labels of the columns {@code sql} answers, in order, as the database reports them when it runs the
+     *  statement ({@link Statements#columns}: no row read, no cell typed): for a statement the database names only
+     *  when it runs it (a PIVOT's, on DuckDB 2), where {@link #labels} describes it before it runs. */
+    public List<String> answeredLabels(String sql) {
+        List<String> labels = new ArrayList<>();
+        try (var run = RunScope.enter()) {
+            Statements statements = session.statements();
+            statements.check(target());
+            for (Statements.Reported column : statements.columns(Unplanned.sql(sql))) {
+                labels.add(column.name());
+            }
+        }
+        return labels;
+    }
+
     /** The type the database itself reports for each column {@code sql} would answer, by the column's label, in
      *  order ({@link Statements#describe}, as {@link #labels}): what a result's decoder sees. */
     public java.util.Map<String, String> reportedTypes(String sql) {

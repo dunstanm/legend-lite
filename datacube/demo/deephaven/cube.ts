@@ -167,9 +167,13 @@ async function main(): Promise<void> {
   // A TICK: run the cube again, one run at a time -- a tick that lands during a run is run after it
   let running = false;
   let pending: number | null = null;
+  // a tick held while the cube's ticks are paused is timed from the tick that resumed drawing, not from before the
+  // pause: its wait was the pause's, not the page's (as the board's, datacube/demo/deephaven/board.ts, 2026-12-20)
+  let heldByPause = false;
   const tick = async (since: number): Promise<void> => {
     if (running || app.busy || shown.paused || shown.status !== 'live') {
       pending = Math.min(pending ?? since, since);
+      if (shown.paused) heldByPause = true;
       return;
     }
     running = true;
@@ -187,8 +191,9 @@ async function main(): Promise<void> {
     running = false;
     countedSoon();
     if (pending !== null && !shown.paused) {
-      const next = pending;
+      const next = heldByPause ? Math.max(pending, since) : pending;
       pending = null;
+      heldByPause = false;
       void tick(next);
     }
   };

@@ -1626,7 +1626,9 @@ final class ElementParserTest {
                 new TableDefinition.Milestoning.Business(
                         "from_z", "thru_z", true, null, "9999-12-31T00:00:00.0000"),
                 new TableDefinition.Milestoning.Processing(
-                        "in_z", "out_z", false, null, "9999-12-31T00:00:00.0000")),
+                        "in_z", "out_z", false, null, "9999-12-31T00:00:00.0000"),
+                // as written: the processing clause first
+                List.of("in_z", "out_z", "from_z", "thru_z")),
                 t.milestoning());
         assertEquals("id", t.columns().get(0).name());
     }
@@ -1648,7 +1650,7 @@ final class ElementParserTest {
         assertEquals(new TableDefinition.Milestoning(
                 new TableDefinition.Milestoning.Business(
                         null, null, false, "snapshotDate", null),
-                null),
+                null, List.of("snapshotDate")),
                 db.tables().get(0).milestoning());
     }
 

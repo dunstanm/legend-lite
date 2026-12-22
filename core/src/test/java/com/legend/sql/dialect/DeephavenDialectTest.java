@@ -656,7 +656,7 @@ class DeephavenDialectTest {
     void aRoundIsHalfEvenAsJavasRintIs() {
         // Pure's round is half-even (SqlFn's contract): rint, to an Integer the whole number it lands on
         formulaOver(P, "pid", "($x.sz / 4.0)->round()", "((long) rint((t0__sz / 4.0)))");
-        // to a scale: the value scaled by the literal power of ten, rint, scaled back (ROUND_EVEN(x, 2)'s two steps)
+        // to a scale: the value scaled by the literal power of ten, rint, scaled back (H2's and Postgres's two steps)
         formulaOver(P, "pid", "($x.sz / 3.0)->round(2)", "(rint((t0__sz / 3.0) * 100.0) / 100.0)");
     }
 

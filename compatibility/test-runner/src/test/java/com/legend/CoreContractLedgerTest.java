@@ -287,7 +287,10 @@ class CoreContractLedgerTest {
     // tests alone -- exec reads a keyed plan's keys from batches by it (PlanRunner.keyedOn), the reader a row at a
     // time deleted. Count 9 holds at 1395: Batcher#row, Batcher#start and the batcher's three-argument
     // constructor out; Batcher#batch, Batch#of and the two-argument constructor in
-    static final int TEST_ONLY_DOORS = 254;
+    // 254 -> 253 (2026-12-20, views follow the edition, the ruling "check what is asked"; a shrink): CompileKind#atRun
+    // is no door for the tests alone -- the core reads it (CompileKind.raisedAtRun: the view's lift keeps a model error
+    // raised at run as the view's wall, and the compile check reports it on lite's edition). Count 9 holds at 1395
+    static final int TEST_ONLY_DOORS = 253;
 
     static final Set<String> MACHINERY_PACKAGES = Set.of("com.legend.testplan", "com.legend.testexec",
             "com.legend.testexecutionplan", "com.legend.test", "com.legend.testdoor", "com.legend.probe");

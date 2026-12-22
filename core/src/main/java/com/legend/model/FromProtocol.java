@@ -249,32 +249,44 @@ public final class FromProtocol {
         }
         DatabaseDefinition.TableDefinition.Milestoning.Business business = null;
         DatabaseDefinition.TableDefinition.Milestoning.Processing processing = null;
+        // each column a clause names, as written: the two slots keep the last clause of a dimension
+        List<String> columns = new java.util.ArrayList<>();
         for (com.legend.protocol.Protocol.PMilestoning m : ms) {
             switch (m) {
-                case com.legend.protocol.Protocol.PBusinessMilestoning b ->
-                        business = new DatabaseDefinition.TableDefinition
-                                .Milestoning.Business(b.from(), b.thru(),
-                                b.thruIsInclusive(), null,
-                                b.infinityDate() == null ? null
-                                        : b.infinityDate().value());
-                case com.legend.protocol.Protocol.PBusinessSnapshotMilestoning b ->
-                        business = new DatabaseDefinition.TableDefinition
-                                .Milestoning.Business(null, null, false,
-                                b.snapshotDate(), null);
-                case com.legend.protocol.Protocol.PProcessingMilestoning pm ->
-                        processing = new DatabaseDefinition.TableDefinition
-                                .Milestoning.Processing(pm.in(), pm.out(),
-                                pm.outIsInclusive(), null,
-                                pm.infinityDate() == null ? null
-                                        : pm.infinityDate().value());
-                case com.legend.protocol.Protocol.PProcessingSnapshotMilestoning pm ->
-                        processing = new DatabaseDefinition.TableDefinition
-                                .Milestoning.Processing(null, null, false,
-                                pm.snapshotDate(), null);
+                case com.legend.protocol.Protocol.PBusinessMilestoning b -> {
+                    business = new DatabaseDefinition.TableDefinition
+                            .Milestoning.Business(b.from(), b.thru(),
+                            b.thruIsInclusive(), null,
+                            b.infinityDate() == null ? null
+                                    : b.infinityDate().value());
+                    columns.add(b.from());
+                    columns.add(b.thru());
+                }
+                case com.legend.protocol.Protocol.PBusinessSnapshotMilestoning b -> {
+                    business = new DatabaseDefinition.TableDefinition
+                            .Milestoning.Business(null, null, false,
+                            b.snapshotDate(), null);
+                    columns.add(b.snapshotDate());
+                }
+                case com.legend.protocol.Protocol.PProcessingMilestoning pm -> {
+                    processing = new DatabaseDefinition.TableDefinition
+                            .Milestoning.Processing(pm.in(), pm.out(),
+                            pm.outIsInclusive(), null,
+                            pm.infinityDate() == null ? null
+                                    : pm.infinityDate().value());
+                    columns.add(pm.in());
+                    columns.add(pm.out());
+                }
+                case com.legend.protocol.Protocol.PProcessingSnapshotMilestoning pm -> {
+                    processing = new DatabaseDefinition.TableDefinition
+                            .Milestoning.Processing(null, null, false,
+                            pm.snapshotDate(), null);
+                    columns.add(pm.snapshotDate());
+                }
             }
         }
         return new DatabaseDefinition.TableDefinition.Milestoning(business,
-                processing);
+                processing, columns);
     }
 
     private static DatabaseDefinition.ViewDefinition view(
@@ -282,8 +294,11 @@ public final class FromProtocol {
             @com.legend.base.Nullable String enclosingDb) {
         List<DatabaseDefinition.ViewDefinition.ViewColumnMapping> cms =
                 new java.util.ArrayList<>();
+        // a name mapped again is kept apart: the view's columns are the first mapping of each name
+        List<DatabaseDefinition.ViewDefinition.ViewColumnMapping> repeated = new java.util.ArrayList<>();
+        java.util.Set<String> mapped = new java.util.HashSet<>();
         for (com.legend.protocol.Protocol.PViewColumnMapping cm : v.columnMappings()) {
-            cms.add(new DatabaseDefinition.ViewDefinition.ViewColumnMapping(
+            (mapped.add(cm.name()) ? cms : repeated).add(new DatabaseDefinition.ViewDefinition.ViewColumnMapping(
                     cm.name(), null, RelOpFromProtocol.op(cm.operation(), enclosingDb),
                     v.primaryKey().contains(cm.name())));
         }
@@ -292,7 +307,7 @@ public final class FromProtocol {
             groupBy.add(RelOpFromProtocol.op(g, enclosingDb));
         }
         return new DatabaseDefinition.ViewDefinition(v.name(), filterMapping(v.filter()),
-                groupBy, v.distinct(), cms);
+                groupBy, v.distinct(), cms, repeated);
     }
 
     private static @com.legend.base.Nullable FilterMapping filterMapping(

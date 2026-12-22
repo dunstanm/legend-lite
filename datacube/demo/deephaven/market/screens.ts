@@ -3,7 +3,7 @@
 // different saved pages similar to our chart pages"): each screen a DataCube page -- its grids and charts, a sheet (a
 // tab) per view of the desk -- written by DataCube's own writers (writeCube, writePageOf), as the example pages are
 // (src/examples/). Every grid's source is a saved query over the one trading model's classes (the stress corpus's),
-// read through stress::AllMapping on an environment of the desk's data space; the database computes every value,
+// read through the desk's data space on one of its environments; the database computes every value,
 // ticking. Since 2026-10-25 they are the trading desk's tabs (deskPage, below: one page, a tab a screen), which
 // DataCube's app lists first under Open…'s Examples (desk.ts: this module a chunk of its own, fetched when the desk is
 // opened); the host of their own (traders.ts), which opened each as a page, went 2026-10-26.

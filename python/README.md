@@ -50,7 +50,11 @@ are at a moment, Snap the grid: its query's result is copied, and the grid reads
 A frame's name is a plain identifier, one name whatever its case (as in DuckDB). Registering it again
 replaces its table, and the old handle stops working; `unregister(name)` and `close()` take tables
 out. Frames never replaces a table it did not make, and it sets the connection's session as the
-planner's SQL expects (UTC), on a connection it opens or one it is given. A pandas frame's index is
+planner's SQL expects (UTC), on a connection it opens or one it is given. A connection it is given
+(`ll.Frames(connection)`) must have DuckDB 2's `projection_pullup` optimizer off, as every database
+Frames opens has, since it loses rows of queries lite writes: Frames refuses one without it and changes
+nothing of it (`SET disabled_optimizers = 'projection_pullup'` on it first, or
+`duckdb.connect(config={"disabled_optimizers": "projection_pullup"})`). A pandas frame's index is
 not a column (`reset_index()` keeps it as one).
 
 ## DataCube on a dataframe

@@ -36,6 +36,9 @@ Measured on `main` at `230dcb6b` (both of those PRs in):
 | **all 24, and the 11 texts with no test recorded** | **940** | **723** | **145** | **67** | **5** |
 
 **The 46 and the 13 are the two mapping classes' rows** (27 + 19 missing checks; 3 + 7 turned away and 3 crashes).
+(As measured on `main` at 230dcb6b. Since: PR #384 took two crashes on models outside the two classes, and views
+following the edition took the relational class's 3 crashes and 4 of its 7 turned away: 60 turned away and no
+crash remain in the ledger.)
 The rest of the ledger holds 99 more missing checks, 57 more valid models turned away and 2 crashes on models
 legend-engine refuses (an association with one property), outside mappings: a service's own tests and executions
 (37 and 5), functions lite does not have yet (about 27: the TDS and `olapGroupBy` family, a relational function
@@ -164,7 +167,7 @@ question of 2026-12-19, "Views - is that what pure does as well?":
 | names a column its table has not | refuses | refuses | refuses |
 | names a table or a join the database has not | refuses | refuses | refuses |
 | names a filter the database has not | refuses | refuses | refuses |
-| reads two tables with no join between them | refuses | refuses | refuses |
+| has two columns that each read another table, no join between them | refuses | refuses | refuses |
 | maps one column name twice (the same expression, or another) | compiles | refuses ("Multiple columns named 'x' found in view V") | fails inside (a 500) |
 | takes its filter from another database (`~filter [db]F`) | compiles | no such grammar | compiles |
 
@@ -183,10 +186,11 @@ lambda over an array (`array_filter`, `array_transform`, `array_reduce`), a lamb
 - **Lite read none of it.** On `main` all 104 compiled, the 63 legend-engine refuses among them, and a query
   that read a line with a lambda failed inside lite (the translator had no arm for one).
 - **Lite holds them now** (`RelationalArrayRules`, called where a database's and a mapping's names are checked):
-  104 of 104 the same verdict, and the same sentence wherever legend-engine has one. (A line that breaks a rule and
-  also names a column its table has not is refused by both. Lite names the column; the engine names whichever
-  its one left-to-right walk meets first, the rule where the lambda is written before the column. Lite checks an
-  operation's names before its rules. Found by the PR's audit and then run on the engine, both orders.) Four it refuses with no
+  104 of 104 the same verdict, and the same sentence wherever legend-engine has one. (A line that
+  breaks a rule and also names a column its table has not is refused by both. Lite names the column; the engine
+  names whichever its one left-to-right walk meets first, the rule where the lambda is written before the column.
+  Lite checks an operation's names before its rules. Found by the PR's audit and then run on the engine in both
+  orders: the last two rows of `array-rules.tsv`.) Four it refuses with no
   sentence (a lambda where its compiler expects none); lite refuses those in its own words. A line the rules pass
   compiles and is a gap of lite's at the first query that reads it, as any shape the translator cannot write.
 - **Four facts the engine's source does not show, each read off the running engine:**
@@ -202,9 +206,106 @@ lambda over an array (`array_filter`, `array_transform`, `array_reduce`), a lamb
      list: an unbound `$z` there compiles.
   4. A view whose column reads a second table only inside an array lambda compiles, though a view of two root
      tables is refused: the root-table check does not look inside a lambda. For the views fix to weigh.
-- **A view's lambda still stops at the view's wall on `main`** ("not supported by this platform yet"), a refusal of
-  the whole model until views follow the edition; the rules are already called on a view's columns, and reach the
-  `[*]` rules today (a view lite could lift with a wrong `[*]` type compiled before).
+- **A view's lambda stopped at the view's wall** ("not supported by this platform yet"), a refusal of the whole
+  model, until views followed the edition (below).
+
+**Views follow the edition** (built 2026-12-20 on the user's answer of 2026-12-19, section 6; the design's
+amendment of that day has the table). What the build showed, through `CompileParityTest` and the probes above:
+
+- **Seven rows leave the ledger and none is new** (crashes 3 to 0, valid models turned away 64 to 60): the three
+  views that map a column name twice compile on legend-engine's route, which reads the name's first mapping; the
+  three `testArrayFilterLambdaOver...` views and `testFilterFromNonIncludedDatabase` compile, their views a gap
+  of lite's and no longer the model's error. The two `...Rejects...` models stay refused, now in legend-engine's
+  sentence (PR #385's rules), where they were refused for lite's gap.
+- **No test of lite's own expected the old strictness**: lite's suites pass unchanged.
+- **Four things the build and its first audit found:**
+  1. A view lite cannot lift needs its shape kept. A query that named one (`#>{db.V}#`) was told "unknown table
+     'V'", and the first fix refused a function naming it at compile, on every edition, where legend-engine
+     compiles (the first audit's M1; it also kept the gap in the index, which phase E does not write to: M2). The
+     view keeps its lifted function, as its declared columns and the gap. What reads the columns is typed, and the
+     query that needs the rows is refused in the lift's words ("the view 'V' of model::DB is not supported: ...").
+  2. `extractFromSemiStructured` written with two arguments, or a type that is no string, failed inside lite (an
+     `IllegalStateException` of the translator). It is a gap, as the engine compiles it.
+  3. Naming the lifted view functions through the index's function list expanded every mapping on the compile
+     route. They are named through the index's views.
+  4. A name's second mapping is still read by the root-table rule: legend-engine refuses `x: T.NAME, x: T2.LABEL`
+     as a view of two root tables, whichever comes first (run 2026-12-20, after the audit's S3). Lite reads it so.
+     A `PRIMARY KEY` on a second mapping compiles in the engine, and marks the name, so its first mapping, in both.
+- **Older than this, found by the audit, for its own fix:** a view column `x: @T_T2 | T3.LABEL`, whose join does
+  not reach the table it reads, compiles in both upstream compilers and in lite, and lite plans it reading T2's
+  `LABEL` for T3's without a word.
+
+**A view's record** (the third round, 2026-12-20, after the second audit; 50 more views through both upstream
+compilers, 65 with the first 15: `view-rules.tsv` beside this file, each rule held by `ViewsByEditionTest`). The
+second audit found two holes of one cause: the view's own errors were found by the lift as it translated, so a
+shape lite cannot write, met first, hid every error after it, and a name the lift never read (a filter reached
+through joins) was never checked. The fix is a record of the view as written (`ViewRecord`), read before
+anything is translated, in the order legend-engine reads a view. What the probes showed:
+
+- **The root table is one rule in both compilers**, the same code in each (`findMainTable`), and not the rule
+  lite had. Each column names at most one root: a column its table; a column reached through joins the table its
+  chain starts from, walked back one join at a time; a function its arguments' table when they name exactly one
+  between them, counting a table once for each argument (so `concat(T.A, T2.B)` names none, and neither does
+  `concat(T.A, T.B)`); a literal and a `{target}` none. The view's root is the one table its columns name. Lite's
+  rule was the tables of its non-join columns, which refused a view both compile (one column of two tables beside
+  a root) and compiled one both refuse (`id: T.ID, x: @T2_T3 | T3.LABEL`, a join that does not start at the
+  root). Lite has the upstream rule now, in their sentences ("View: V contains multiple main tables: [T,T2] ...",
+  "Unable to determine mainTable for View: V"). The table one column of two tables reads that the view never
+  joins is a gap of lite's at the query.
+- **Both refuse a filter or a join no database declares**, the filter first, then each join it is reached
+  through; and a join a column navigates. Lite's sentences for them are legend-pure's now ("The filter 'NOPE' has
+  not been found.", "The join 'NoJoin' has not been found in the database 'DB'"), as its sentences for a missing
+  table and column are; legend-engine's say "Can't find filter 'NOPE' in database 'DB'".
+- **The order is legend-engine's**: a column's names, the root table, a group-by key, the filter (three views with
+  two errors each).
+- **Both compile a filter whose condition reads a table the view never joins** (`~filter F2` over `T2`, the
+  view's columns all of `T`). This is the shape the ruling of 2026-09-22 was made on. Lite compiles it since this
+  change, and the query that reads the view is refused. Asked of the user, 2026-12-20 (section 6).
+- **legend-pure alone** refuses three more things, each compiled by legend-engine:
+  1. A column that names a table of a database the view's own does not include, a join's `{target}`, or, through
+     a join, no table at all (`x: @T_T2 | concat(T2.A, T2.B)`, `x: @T_T2`): "All tables referenced in View: V
+     should come from the View's owning or included DB: 'model::DB', table: 'OT' does not" (`'null'` for the last
+     three). **Held** on legend-pure's edition and lite's (`ViewRecord.tableOfAnotherDatabase`); on
+     legend-engine's a `{target}` column compiles and is a gap of the lift, where lite refused the model.
+  2. A group-by key of a table that is not the root ("View: V has a groupBy which refers to table: 'T2' which is
+     not the mainTable: 'T'"). **Not held yet**: lite compiles it on every edition and refuses the query.
+  3. A literal as a column (`x: 'abc'`, `n: 1`): "Literal are not currently supported in Views". **Not held**: it
+     reads as a gap of legend-pure's, and lite writes such a column.
+- **legend-engine alone** refuses a view whose `~filter` is declared by a database its own includes ("Can't find
+  filter 'IF' in database 'DB'": it looks in the database's own filters); legend-pure compiles it. **Not held
+  yet**: lite finds the filter through the includes on every edition, as before.
+- **Sentences that differ where both refuse**: for a chain written out of order (`@T2_T3 > @T_T2 | T2.LABEL`)
+  legend-engine lists `[T,T2]` and legend-pure `[T,T3]`; lite lists legend-engine's. legend-pure fails inside (a
+  class cast) on any filter reached through joins, so that shape has legend-engine's answers alone.
+- **Where lite stands after it**: on the 77 views run through legend-engine (these 65 and 12 run on it alone
+  in the first rounds) lite's engine route gives legend-engine's verdict on 75. The two it compiles and
+  legend-engine refuses are the filter of an included database (above) and a table declared by a database and by
+  one it includes (group C, a relation found twice). Of legend-engine's 960 compile fixtures one more answer
+  moves than on the PR's first heads, a sentence: `testMissingJoin`, a view's column through a join no database
+  declares, refused in legend-pure's words where it was refused in lite's.
+- **Found beside, each for its own fix**: a database filter whose own condition navigates a join no database
+  declares is checked by nothing until a view reads the filter (not run on the upstream compilers); the system
+  metamodel and the lineage read a view's first mapping of each name alone, so a name's second mapping is in
+  neither (no query reads it).
+
+**A table's milestoning** (group B; 26 tables through both upstream compilers, `milestoning-columns.tsv` beside
+this file, 2026-12-20).
+
+- **Both refuse a milestoning clause that names a column its table does not declare**, a mapping reading the
+  table or not: legend-engine "Milestone column 'x' not found on table definition", legend-pure "Column: x not
+  found in Table: T". The first missing one as written: clauses in their order, a clause's columns in its own
+  (from then thru, in then out). Names compare exactly; a column of another table is not found; a table in a
+  schema is held to the same; a dimension written twice has both clauses read.
+- **Both refuse a column declared in quotes** (`"FROM_Z" DATE` with `BUS_FROM = FROM_Z`): each keeps a
+  declaration's quotes in the column's name, and a clause names a bare identifier (both parsers refuse a quoted
+  one there). Found by the PR's audit, then run on both; lite holds it.
+- **Both compile** a milestoning column that is no date (a VARCHAR, an INT) and one column for both ends.
+- **A table's milestoning is read before its joins**: a join on the undeclared name is refused for the milestoning.
+- **Lite compiled all of them.** It read a milestoning name as a column of its table whether the table declared it
+  or not, and its model kept two slots, which lose the order and a dimension written twice. The model keeps the
+  columns as written now, and the check is the model's, on every edition, in legend-engine's sentence. No test
+  of lite's own had such a table. The ledger's six `testMissingColumnOnMilestoning` rows leave (missing checks
+  145 to 139).
 
 ## 6. The user's rulings for the series (2026-12-19)
 
@@ -236,9 +337,15 @@ What the answers settle, and what they leave to confirm:
   ("Yes on landing"). Anything else that moves is brought to the user.
 - **Views follow the edition** ("views and everything else should follow it's edition just like everything else").
   The user did not take item 1 as written (a refusal where the view is read, on every edition), and said nothing
-  of lite's own edition. **The author's reading, not yet the user's word:** names and the one root table, which
-  both upstreams refuse, on every edition; legend-pure's rule of a column name mapped twice on legend-pure's
-  edition and lite's, legend-engine's edition keeping the first as legend-engine does; what is inside a column's
-  expression typed at compile on lite's edition alone, and refused where a query or a mapping reads the view on
-  the others. It changes the strict lift of 2026-09-22 on two editions, so it goes to the user as the design's
-  amendment, with the PR that builds it, before that PR lands.
+  of lite's own edition. The author's reading went back to them as a table by edition, built as PR #386: names and
+  the one root table, which both upstreams refuse, on every edition; legend-pure's rule of a column name mapped
+  twice on legend-pure's edition and lite's, legend-engine's edition keeping the first as legend-engine does; what
+  is inside a column's expression typed at compile on lite's edition alone, and refused where a query or a mapping
+  reads the view on the others; a view lite cannot lift yet failing no build. Asked "Is the table above the
+  reading of "views follow the edition" you want, so that PR #386 can land?", **the user, 2026-12-20: "Okay"**
+  (the design's amendment has the table and these words).
+- **Asked 2026-12-20, not answered yet** (the second audit of PR #386, M2): "May I record in the design that a
+  view whose filter reads an unjoined table compiles on every edition, as both upstream compilers compile it, and
+  is refused at the first query that reads it?" The other answer offered: refuse it at compile on lite's own
+  edition. It is the shape the ruling of 2026-09-22 was made on, and the table above does not name it. PR #386
+  does not land before the answer.

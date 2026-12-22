@@ -51,8 +51,10 @@ it.
 ## How it works
 
 **PRs** run Linux x86 from the cache, the heavy correctness tests among them (since 2026-12-10), plus what a label asks
-for: `run-platforms` (macOS's and Windows' `//gates:lanes_every_platform`, and four lanes on Linux ARM), `run-heavy`
-(the nightly's extra lanes: the measurements and the scale tests), `run-cloud` (the cloud databases; never a fork's PR).
+for: `run-platforms` (macOS's, Windows' and Linux arm64's `//gates:lanes_every_platform`, since 2026-12-21 in the
+night's shape: a build stage, early shards and late shards, `docs/designs/2026-12-21-platforms-like-the-night.md`;
+until then macOS and Windows one job a lane, and four lanes on Linux arm64), `run-heavy` (the nightly's extra lanes:
+the measurements and the scale tests), `run-cloud` (the cloud databases; never a fork's PR).
 Every test but those, the by-hand ones and the known reds is in a lane, which every PR runs (the lane guard and
 `//tools/ci:heavy_groups_test`); Bazel would still skip a lane test incompatible with Linux x86, as it skipped
 `//tools/guards:classpath_test` everywhere until it ran again (2026-12-11). **PRs never read the night**: the cache is
