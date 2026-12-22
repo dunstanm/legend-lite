@@ -26,6 +26,14 @@ final class CallNodes {
     private CallNodes() {
     }
 
+    /** {@code declared}, one of the platform's own functions ({@code Pure.java}), as the model compiles it. */
+    static TypedFunction platformFunction(com.legend.compiler.element.ModelContext ctx,
+            com.legend.model.NativeFunctionDefinition declared) {
+        com.legend.model.FunctionId id = com.legend.model.FunctionId.of(declared);
+        return ctx.findFunction(declared.qualifiedName()).stream().filter(f -> f.id().equals(id)).findFirst()
+                .orElseThrow(() -> new IllegalStateException("the platform has no " + id + " (Pure.java)"));
+    }
+
     static TypedSpec mint(ImplementationTable implementations, TypedFunction chosen,
             List<TypedSpec> args, ExprType out) {
         return mint(implementations, chosen, args, out, null);

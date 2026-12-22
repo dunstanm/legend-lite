@@ -63,6 +63,7 @@ final class SpecIslandReader {
     private static final Map<String, Kind> CLASS_INSTANCES = withOlderKinds(Map.of(
             ">", new Kind("table reference", SpecIslandReader::tableReference),
             "P", new Kind("data product accessor", SpecIslandReader::dataProductAccessor),
+            "I", new Kind("ingest accessor", SpecIslandReader::ingestAccessor),
             "rootGraphFetchTree", new Kind("graph fetch tree", SpecIslandReader::graphFetchTree),
             "colSpec", new Kind("colSpec", SpecIslandReader::colSpec),
             "colSpecArray", new Kind("colSpecArray", SpecIslandReader::colSpecArray),
@@ -257,6 +258,38 @@ final class SpecIslandReader {
             }
         }
         return pos -> new com.legend.protocol.spec.DataProductAccessor(p.get(0), p.get(1), values, pos);
+    }
+
+    /**
+     * {@code #I{ingest.DATASET}#}: legend-studio's {@code V1_IngestDefinitionAccessor} ({@code
+     * ingestAccessorModelSchema}, read at {@code d0dd7ee}), its {@code path} the ingest's full name then the
+     * dataset's. As Studio reads it, the {@code accessorQualifier} says what is read, and {@code metadata} only where
+     * there is none (JSON written before the qualifier existed). The span is the instance's alone.
+     */
+    private static Spanned ingestAccessor(Fields w) {
+        List<String> path = null;
+        boolean metadata = false;
+        String word = null;
+        for (String k; (k = w.next()) != null; ) {
+            switch (k) {
+                case "path" -> path = w.strings();
+                case "metadata" -> metadata = w.bool();
+                case "accessorQualifier" -> word = w.strOrNull();
+                default -> throw w.unknown();
+            }
+        }
+        List<String> p = w.need(path, "path");
+        if (p.size() != 2) {
+            throw Fields.refuse("an ingest accessor's path is the ingest and the dataset, not " + p);
+        }
+        com.legend.protocol.spec.IngestAccessor.Qualifier qualifier;
+        try {
+            qualifier = word != null ? com.legend.protocol.spec.IngestAccessor.Qualifier.of(word)
+                    : metadata ? com.legend.protocol.spec.IngestAccessor.Qualifier.METADATA : null;
+        } catch (IllegalArgumentException e) {
+            throw Fields.refuse("the ingest accessor " + p + ": " + e.getMessage());
+        }
+        return pos -> new com.legend.protocol.spec.IngestAccessor(p.get(0), p.get(1), qualifier, pos);
     }
 
     static void sameSpan(@com.legend.base.Nullable SourceInfo outer, @com.legend.base.Nullable SourceInfo inner,

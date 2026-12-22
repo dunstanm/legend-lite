@@ -24,6 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>Before the change lite's native took the call wherever the two fitted it equally well and were not written the
  * same letter for letter (the review of PR #337): each case says whether it is one of those. A class, an enumeration,
  * a store or a profile of the name is no function and takes no call: beside one, the bare name is lite's, as before.
+ *
+ * <p>The lakehouse's {@code latest} yields the same way: legend-studio calls it, and no open source declares it.
  */
 class LiteNamesYieldTest {
 
@@ -153,6 +155,36 @@ class LiteNamesYieldTest {
         assertEquals(LITES, run(anEnumerationThroughAnImport, "|app::caller()"), "an enumeration, imported");
         assertEquals(LITES, run(aProfile, "|app::caller()"), "a profile");
         assertEquals(LITES, run(aStore, "|app::caller()"), "a store");
+    }
+
+    /** The lakehouse's {@code latest} keeps the two rows whose LAKE_OUT_ID is 999999999; the users' functions of the
+     *  name answer their own. */
+    @Test
+    void aBareLatestIsTheUsersFunctionOfTheNameWhereTheScopeHoldsOne() throws Exception {
+        String none = """
+                ###Pure
+                function app::caller():Integer[1] { #TDS{ID,LAKE_OUT_ID\n1,2\n2,999999999\n3,999999999}#->latest()->size() }
+                """;
+        String ofRelations = """
+                ###Pure
+                function app::latest(r:meta::pure::metamodel::relation::Relation<(ID:Integer,LAKE_OUT_ID:Integer)>[1]):meta::pure::metamodel::relation::Relation<(ID:Integer,LAKE_OUT_ID:Integer)>[1] { $r->limit(1) }
+                function app::caller():Integer[1] { #TDS{ID,LAKE_OUT_ID\n1,2\n2,999999999\n3,999999999}#->latest()->size() }
+                """;
+        String ofNumbersThroughAnImport = """
+                ###Pure
+                import app::*;
+                function app::latest(x:Integer[*]):Integer[1] { $x->max()->toOne() }
+                function other::caller():Integer[1] { [1, 9, 3]->latest() }
+                """;
+        String byItsFullName = """
+                ###Pure
+                function app::latest(x:Integer[*]):Integer[1] { $x->max()->toOne() }
+                function app::caller():Integer[1] { #TDS{ID,LAKE_OUT_ID\n1,2\n2,999999999\n3,999999999}#->meta::external::catalog::dataProduct::transformation::latest()->size() }
+                """;
+        assertEquals(List.of(List.of(2L)), run(none, "|app::caller()"));
+        assertEquals(List.of(List.of(1L)), run(ofRelations, "|app::caller()"));
+        assertEquals(List.of(List.of(9L)), run(ofNumbersThroughAnImport, "|other::caller()"));
+        assertEquals(List.of(List.of(2L)), run(byItsFullName, "|app::caller()"));
     }
 
     /** A class of the name in the caller's package and a function of the name through an import: the function's, as

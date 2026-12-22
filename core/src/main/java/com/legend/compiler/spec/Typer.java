@@ -734,6 +734,8 @@ final class Typer {
                     () -> synth(SqlIslands.desugar(si, this, ctx, env), env));
             // #P{product.accessPoint}#: the access point's function, typed at each read
             case com.legend.protocol.spec.DataProductAccessor dp -> accessPointRead(dp, env);
+            // #I{ingest.DATASET}#: a read of the table the ingest makes
+            case com.legend.protocol.spec.IngestAccessor in -> IngestReads.read(this, in, env);
             case com.legend.protocol.spec.GqlIsland gi ->
                     throw new com.legend.error.NotImplementedException(
                             "#GQL{...}# expression islands are not compilable"
@@ -1383,6 +1385,7 @@ final class Typer {
             case LIMIT, TAKE -> SlicingChecker.limit(this, af, env);
             case DROP -> SlicingChecker.drop(this, af, env);
             case SLICE -> SlicingChecker.slice(this, af, env);
+            case LATEST -> IngestReads.latest(this, af, env);
             case FILTER -> {
                 // the meta::json member idiom (keyValuePairs->filter by key)
                 // is a JSON access, never a collection filter

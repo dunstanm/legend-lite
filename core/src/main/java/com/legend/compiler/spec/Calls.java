@@ -73,6 +73,14 @@ public final class Calls {
                 original.ownerClass());
     }
 
+    /** A read of {@code store}'s {@code table}, its schema before a {@code '.'} where it names one: the call
+     *  {@code #>{store.table}#} is, with the record the resolver gives a parsed one. */
+    public static AppliedFunction tableReference(String store, String table,
+            @com.legend.base.Nullable com.legend.protocol.SourceInfo pos) {
+        AppliedFunction read = AppliedFunction.tableReference(store, table, pos);
+        return renamed(read, read.function(), read.parameters());
+    }
+
     /** A call whose names a REGISTRY ROW gives (the engine's dynafunction table names the Pure declarations a
      *  dynafunction is: {@code RelOpTranslator}): recorded as the resolver records an import-resolved call. An
      *  EMPTY row is deliberate: a dynafunction with no declarations of its own passes through bare, and the
