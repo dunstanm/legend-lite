@@ -852,7 +852,7 @@ public final class Lowerer {
             // under it (LetBinding); the query as it was where nothing repeats
             q = LetBinding.bindRepeats(q);
         }
-        return LeanRules.of(q, tableKeys);
+        return LeanRules.of(q, tableKeys, this::nextAlias);
     }
 
     /** {@code root} lowered with each relation it reads more than once written once (SharedRelations): the statement's
@@ -922,7 +922,7 @@ public final class Lowerer {
      *  types them so, by name: WriteChecker). */
     private SqlQuery writtenRows(TypedSpec source, TypedTableReference t, String op) {
         SqlQuery lowered = lower(source);
-        SqlQuery rows = namedColumns(SubselectPrune.prune(lowered, true));
+        SqlQuery rows = namedColumns(OncePerRow.of(SubselectPrune.prune(lowered, true), this::nextAlias));
         java.util.Set<String> declared = new java.util.LinkedHashSet<>();
         java.util.Objects.requireNonNull(Type.schemaView(t.info().type()), "a store table's type is a relation")
                 .columns().forEach(c -> declared.add(c.name()));

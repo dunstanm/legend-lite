@@ -6,12 +6,14 @@
 //   1. the execution context names the mapping and runtime: `explicitExecutionContext` directly;
 //      `dataSpaceExecutionContext` through the data space's execution context named
 //      `executionKey` (else its default) -- read from the project's model as the compiler gives
-//      it (`grammarToJson/model`), never from its text;
+//      it (`grammarToJson/model`), never from its text. A query over a table -- an ingest's dataset, a data product's
+//      access point -- has no mapping and names no runtime: it runs on a deployment that loads the table, which its
+//      reader says (`DeploymentOf`);
 //   2. `content` is the lambda as Pure text without `->from(...)`: parsed by the compiler, its one
 //      expression is the cube's source, and the planner reads every query of the cube through
 //      `->from(mapping, runtime)` (planner.ts `ModelOptions.mapping`) -- outermost, as Query runs it;
-//   3. a parameter takes its `defaultParameterValues` entry, parsed as `|<content>`; a parameter
-//      with none cannot be a source (the cube has nowhere to ask for it).
+//   3. a parameter takes its `defaultParameterValues` entry, parsed as `|<content>` (an access point's value, its text);
+//      a parameter with none cannot be a source (the cube has nowhere to ask for it).
 //
 // And one of DataCube's own: 4. a column the compiler types with an ENUMERATION is read as its
 // value's name -- `->toString()` in the projection that makes it (`enumsAsStrings`). legend-lite
@@ -23,9 +25,11 @@
 // and says why.
 
 import {
-  findAll, fn, isLambda, lambda, transform, type ColSpec, type Lambda, type ValueSpecification,
+  bindVariables, findAll, fn, isLambda, lambda, transform, type BoundValue, type ColSpec, type Lambda, type ValueSpecification,
 } from '../../pure-protocol/src/index.ts';
-import { contextOf as readContext, projectOf, type QueryContext } from '../../query-store/src/context.ts';
+import {
+  contextOf as readContext, projectOf, tableSaid, type QueryContext, type TableContext, type TableRef,
+} from '../../query-store/src/context.ts';
 import type { Query } from '../../query-store/src/wire.ts';
 import type { ModelOptions } from './planner.ts';
 import type { RelationTyper } from './source-columns.ts';
@@ -55,13 +59,13 @@ export function enumerationsOf(elements: readonly ModelElement[]): ReadonlySet<s
 }
 
 /**
- * Rule 1: the mapping and runtime a saved query runs on -- query-store's one reader (context.ts, Query's too), over this
- * project's model elements' data spaces.
+ * Rule 1: the mapping and runtime a saved query runs on, or the table it reads -- query-store's one reader (context.ts,
+ * Query's too), over this project's model elements' data spaces.
  */
 export function contextOf(
   q: Pick<Query, 'executionContext' | 'groupId' | 'artifactId' | 'versionId'>,
   elements: readonly ModelElement[],
-): QueryContext {
+): QueryContext | TableContext {
   return readContext(q, (path) => elements.find((e) => e._type === 'dataSpace' && pathOf(e) === path),
     (path) => elements.find((e) => e._type === 'dataProduct' && pathOf(e) === path));
 }
@@ -87,7 +91,7 @@ export function unusable(lambda: Lambda): string | undefined {
  * (`values`, each already parsed), its one expression. The mapping and runtime are the planner's
  * (rule 1, `contextOf`).
  */
-export function sourceOf(lambda: Lambda, values: ReadonlyMap<string, ValueSpecification>): ValueSpecification {
+export function sourceOf(lambda: Lambda, values: ReadonlyMap<string, BoundValue>): ValueSpecification {
   const why = unusable(lambda);
   if (why) throw new Error(why);
   const names = new Set(lambda.parameters.map((p) => p.name));
@@ -97,7 +101,7 @@ export function sourceOf(lambda: Lambda, values: ReadonlyMap<string, ValueSpecif
   if (findAll(lambda.body[0]!, isLambda).some((inner) => inner.parameters.some((p) => names.has(p.name)))) {
     throw new Error('an inner lambda reuses a parameter’s name: open it in Query');
   }
-  return transform(lambda.body[0]!, (n) => (n._type === 'var' && values.has(n.name) ? values.get(n.name)! : n));
+  return bindVariables(lambda.body[0]!, values);
 }
 
 /**
@@ -135,13 +139,22 @@ export interface QueryReading {
 
 /** A saved query read: the runtime and mapping it runs on and the model's enumerations (`how`), and its one expression
  *  with each parameter's saved value (`source`); over a data space, the data space and its contexts (Open With ▸: the
- *  contexts a saved page over it can be opened on, docs/ONE_CONNECTION_DESK_2026_10_28.md D2). */
+ *  contexts a saved page over it can be opened on, docs/ONE_CONNECTION_DESK_2026_10_28.md D2); over a table, the
+ *  deployment it runs on (its `runtime`), which the query does not name and the cube's source keeps. */
 export interface SavedQueryRead {
   readonly runtime: string;
   readonly how: ModelOptions;
   readonly source: ValueSpecification;
   readonly dataSpace?: DataSpaceRead;
+  readonly deployment?: string;
 }
+
+/** The deployment a query over a table runs on, as its reader says it. */
+export type DeploymentOf = (table: TableRef) => Promise<string>;
+
+/** A host that reads no deployment: a query over a table is refused by name. */
+const noDeployment: DeploymentOf = (table) =>
+  Promise.reject(new Error(`the query reads ${tableSaid(table)}, which is read on a deployment that loads it: this host reads none`));
 
 /** A data space a saved query runs through: its path and title, the context the query runs on, and every context it
  *  has, each by its name and title, in the order the model declares them. */
@@ -159,33 +172,41 @@ export interface DataSpaceRead {
  * page on the host: docs/DATACUBE_ONE_API_PLAN_2026_10_21.md X1, X5): rules 1-4 over its project's model text (`model`)
  * -- the mapping and runtime it runs on and the model's enumerations (`how`), its one expression with each parameter's
  * saved value, and each column the compiler types with an enumeration read as its value's name (rule 4: typed by
- * `typerOf`, a typer over the model through the runtime and mapping found). Its two halves, `savedQueryRead` (rules 1-3:
+ * `typerOf`, a typer over the model through the runtime and mapping found); over a table, on the deployment
+ * `deploymentOf` says. Its two halves, `savedQueryRead` (rules 1-3:
  * knowledge, read) and `savedQueryTyped` (rule 4: work, the compiler's), are taken apart where a grid opens before it
  * reads its rows (a saved page's grid on a sheet not shown: typed when the sheet is).
  */
 export async function savedQueryOpened(
   q: Pick<Query, 'name' | 'groupId' | 'artifactId' | 'versionId' | 'content' | 'executionContext' | 'defaultParameterValues'>,
   model: string, reading: QueryReading, typerOf: (runtime: string, how: ModelOptions) => RelationTyper,
+  deploymentOf?: DeploymentOf,
 ): Promise<SavedQueryRead> {
-  const read = await savedQueryRead(q, model, reading);
+  const read = await savedQueryRead(q, model, reading, deploymentOf);
   return savedQueryTyped(read, typerOf(read.runtime, read.how));
 }
 
 /** Rules 1-3 of a saved query (savedQueryOpened): what it runs on, and its expression with its parameters' values. */
 export async function savedQueryRead(
   q: Pick<Query, 'name' | 'groupId' | 'artifactId' | 'versionId' | 'content' | 'executionContext' | 'defaultParameterValues'>,
-  model: string, reading: QueryReading,
+  model: string, reading: QueryReading, deploymentOf = noDeployment,
 ): Promise<SavedQueryRead> {
   const elements = await reading.elements(model) as ModelElement[];
   const context = contextOf(q, elements);
   const parsed = await reading.parse(q.content);
-  const values = new Map<string, ValueSpecification>();
+  const values = new Map<string, BoundValue>();
   for (const v of q.defaultParameterValues ?? []) {
-    const value = (await reading.parse(`|${v.content}`)).body[0];
-    if (value) values.set(v.name, value);
+    const node = (await reading.parse(`|${v.content}`)).body[0];
+    if (node) values.set(v.name, { node, text: v.content });
+  }
+  const source = sourceOf(parsed, values);
+  const enumerations = [...enumerationsOf(elements)];
+  if ('table' in context) {
+    const deployment = await deploymentOf(context.table);
+    return { runtime: deployment, how: { enumerations }, source, deployment };
   }
   // its rows its project's own (C5): a host that plans and runs them reads them there, never its own tables (F28)
-  const how: ModelOptions = { mapping: context.mapping, enumerations: [...enumerationsOf(elements)], project: true };
+  const how: ModelOptions = { mapping: context.mapping, enumerations, project: true };
   const space = context.dataSpace === undefined ? undefined
     : elements.find((e) => e._type === 'dataSpace' && pathOf(e) === context.dataSpace!.path);
   const dataSpace: DataSpaceRead | undefined = context.dataSpace === undefined || space === undefined ? undefined : {
@@ -195,7 +216,7 @@ export async function savedQueryRead(
     defaultContext: space.defaultExecutionContext ?? context.dataSpace.context,
     contexts: (space.executionContexts ?? []).map((c) => ({ name: c.name, title: c.title ?? c.name })),
   };
-  return { runtime: context.runtime, how, source: sourceOf(parsed, values), ...(dataSpace ? { dataSpace } : {}) };
+  return { runtime: context.runtime, how, source, ...(dataSpace ? { dataSpace } : {}) };
 }
 
 /** Rule 4 of a saved query (savedQueryOpened), by the compiler (`typer`): an enumeration column read as its value's

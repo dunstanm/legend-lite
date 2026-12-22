@@ -1129,6 +1129,10 @@ final class ArchitectureTest {
             // 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md)
             "planner.DataProducts#served(com.legend.compiler.element.ModelContext, "
                     + "com.legend.compiler.spec.typed.TypedAccessPointRead, java.lang.String)", "com.legend.Compiler",
+            // where a query runs, a deployment or a runtime, as the road's refusals name it (2026-12-22, step 1 of the same
+            // page)
+            "planner.DeploymentPlanner#place(com.legend.compiler.element.ModelContext, java.lang.String)",
+            "com.legend.Compiler",
             // (planner.ProgramFacts#of and #effects(), from com.legend.Compiler: gone 2026-11-30, step 9's S9 -- the record
             // is the test planner's, and Compiler.hasStatementEffects asks the compiler's effect scan itself)
             "planner.QueryDoor#refuseRawSql(java.util.List, com.legend.compiler.spec.SpecCompiler)",
@@ -1215,6 +1219,16 @@ final class ArchitectureTest {
             "planner.DeploymentPlanner$Held#deployment()", "planner.Boundary",
             "planner.DeploymentPlanner$Held#query()", "planner.Boundary",
             "planner.DeploymentPlanner$Held#table()", "planner.Boundary",
+            // its tables (2026-12-22, step 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md): the datasets and access
+            // points DataCube lists, each with the deployments that serve it, or why there is none
+            "planner.DeploymentPlanner#tables(com.legend.compiler.element.ModelContext)", "planner.Boundary",
+            "planner.DeploymentPlanner$Table#accessPoint()", "planner.Boundary",
+            "planner.DeploymentPlanner$Table#name()", "planner.Boundary",
+            "planner.DeploymentPlanner$Table#of()", "planner.Boundary",
+            "planner.DeploymentPlanner$Table#on()", "planner.Boundary",
+            "planner.DeploymentPlanner$Table#why()", "planner.Boundary",
+            // a class's properties its mapping maps (2026-12-22, PR #430's review): the columns DataCube offers of it
+            "planner.MappedProperties#of(com.legend.TypedQuery, java.lang.String, java.lang.String)", "planner.Boundary",
             "planner.IngestTopics#of(com.legend.compiler.element.ModelContext, java.lang.String)", "planner.Boundary",
             "planner.IngestTopics$Column#name()", "planner.Boundary",
             "planner.IngestTopics$Column#type()", "planner.Boundary",

@@ -7,7 +7,7 @@
 // Types only: a host's services are built by the host (src/services/browser.ts for the tab, src/services/python-host.ts
 // for Python's tab and notebook widget).
 
-import type { TsItemAnswer } from '../lite-planner.ts';
+import type { ProjectTable, TsItemAnswer } from '../lite-planner.ts';
 import type { HeldConnection } from '../../../engine-client/src/query-engine.ts';
 import type { ModelHome } from '../../../depot-client/src/model-home.ts';
 import type { QueryEngine } from '../../../engine-client/src/query-engine.ts';
@@ -151,8 +151,18 @@ export interface ModelWriting {
 export interface QueryReading {
   parse(text: string): Promise<Lambda>;
   elements(text: string): Promise<unknown[]>;
+  /** What a project's model offers a grid; absent on a host that reads no deployment. */
+  readonly project?: ProjectReading;
   /** A timeseries series' #TS text, read by core (A3 step 3: the one reader): its canonical text and tree, or why not. */
   tsItem(text: string): Promise<TsItemAnswer>;
+}
+
+/** What a project's model offers a grid (project-sources.ts), as the compiler reads it. */
+export interface ProjectReading {
+  /** Its tables, each with the deployments that load it. */
+  tables(model: string): Promise<readonly ProjectTable[]>;
+  /** The properties of the class `objects` reads (`t::Order.all()`) that `mapping` maps, its queries run on `runtime`. */
+  mapped(model: string, mapping: string, runtime: string, objects: Lambda): Promise<readonly string[]>;
 }
 
 /** Where queries are planned and run, and where data comes in. */
@@ -193,8 +203,9 @@ export interface LocalEngine {
     /** The database held for a write alone, one transaction (engine-client duckdb.ts exclusive: a table Output's). */
     exclusive?<T>(work: (held: HeldConnection) => Promise<T>): Promise<T> };
   /**
-   * The runtimes a source has made live in the database (live-in-tab.ts; docs/ONE_CONNECTION_DESK_2026_10_28.md step 5):
-   * a runtime served here has its grids follow the live engine, each its own reader.
+   * The runtimes and deployments a source has made live in the database (live-in-tab.ts;
+   * docs/ONE_CONNECTION_DESK_2026_10_28.md step 5): one served here has its grids follow the live engine, each its own
+   * reader.
    */
   readonly live: { serve(source: LiveSource): void };
 }

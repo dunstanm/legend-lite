@@ -13,6 +13,10 @@ page: an access point whose function takes parameters is read with their values 
 is read in that step too, not by the materialized views' step first. Lite's own compile types every access point's
 function, as it types every body (`docs/decisions/check-what-is-asked.md`).
 
+**Amended again 2026-12-22**, the user: "Yes, data space for models and deployment for tables". A model opens through a
+data space, and a table (an access point, a dataset) on a deployment. This replaces offering a product the project's
+runtimes; the approach, the proof and "Answered by the user" below say it.
+
 ## The problem
 
 On `main` a data product (`###DataProduct`) is declared, checked and deployed: a deployment lands what it reads
@@ -83,16 +87,24 @@ and the provider context `main` already resolves.
    target, an access point is served wherever its product is deployed): a tab's DuckDB lands what its deployment lands;
    a Deephaven server is checked when a desk first connects to it, every table missing named before any query runs (the
    register's `check-on-connect`); on any other database a read of a table nobody landed fails as a query of that table
-   fails today, naming it. Which runtime a query runs on is chosen when the group or the access point is opened
-   (answered below): the product names none, as upstream's names none.
-2. **A model access group opened directly**: a context like a data space's mapping-provider context, the group's
-   mapping and a runtime (answered below).
-3. **Query, DataCube and the query store.** The query store reads the two contexts by upstream's names and fields and
-   resolves them as it resolves a data space's provider context. Query's and DataCube's pickers list a project's data
-   products beside its data spaces: a model group opens as a context (classes, then a query), an access point as a
-   grid's source (`#P{...}#`), each offered the project's runtimes that can serve it (answered below).
-4. **The market demo shows it**: `desk::Desk` (`datacube/demo/deephaven/market/market.pure`, phase 1) gains access
-   points over the desk's tables, opened as grids in the tab.
+   fails today, naming it. The product names no runtime, as upstream's names none: the access point is opened on a
+   deployment (answered below).
+2. **A model access group is opened through a data space** whose execution context names it (`mappingProvider:
+   product.group`) and a runtime, as `main` already resolves one. A group no data space names is not opened by itself
+   (answered below).
+3. **A query runs on a deployment** as it runs on a runtime: whoever runs it names the deployment where they would name
+   a runtime (a query's own `->from(...)` still takes a runtime alone). Its live target is the database, and the tables
+   it loads are the ones the query may read: a read of any other is refused by name when the query is planned. The
+   compiler lists a project's tables, each with the deployments that serve it, or why there is none; an access point
+   that reads a class rather than a table is held to that class's tables when it is opened, not in the list.
+4. **Query, DataCube and the query store.** Query opens models, through data spaces. DataCube's source picker lists a
+   project's models (a data space's context, then a class) and its tables (a deployment, then a dataset or an access
+   point, the values it takes asked for). The query store reads upstream's contexts by their names and fields. An access
+   point's and a dataset's open in DataCube on a deployment, asked for where several serve the table; Query refuses
+   them, naming DataCube. A model group's own, which only upstream's Query writes, is refused, saying to open the model
+   through a data space. A DataCube page keeps the deployment each grid was opened on.
+5. **The market demo shows it**: `desk::Desk` (`datacube/demo/deephaven/market/market.pure`, phase 1) gains access
+   points over the desk's tables, opened as grids in the tab and on the Deephaven server.
 
 Each lite choice that upstream does not show is a register row: the data product's row
 (`docs/register/data-product-shape.md`) is amended for the accessor (legend-studio's, which the pinned engine does not
@@ -114,8 +126,13 @@ read). A product names no runtimes, as upstream's names none, so their fields st
   an access point with a target refused by name on another engine; an unknown product or access point refused by name; a
   `#P{...}#` that is no access point's read refused by name at the lite and engine doors; the legacy `#Class{...}#`
   graph fetch unchanged at the platform door, for a class named `P` too.
-- The query store: a saved query with each of the two contexts resolved; the native one refused by name.
-- DataCube: a test that opens `desk::Desk`'s model group as a context and one of its access points as a grid.
+- A query on a deployment: planned over what it loads, a read of any other table refused by name; every table of a
+  project listed with its deployments, or why there is none.
+- The query store: an access point's and a dataset's contexts read as the table they name; the model group's own and the
+  native one refused by name.
+- DataCube, in the tab and on a real Deephaven server: a class of the desk's data space, a dataset and one of
+  `desk::Desk`'s access points opened from the source picker as grids that tick, the page saved and opened again; the
+  same dataset and access point opened from saved queries, the deployment asked for.
 - No test's answer moves: every program `main` runs today is untouched (no program reads `#P{}#` yet).
 
 ## Answered by the user
@@ -135,11 +152,20 @@ read). A product names no runtimes, as upstream's names none, so their fields st
    the group's mapping or the access point's function reads; where none can, opening it is refused by name, naming the
    stores (upstream makes a Lakehouse runtime of its own, `withAdhocRuntime`, which lite cannot). The second pull
    request records both in the data product's register row.
+2. **Where one is opened, asked again.** Building answer 1 showed what it needs: a rule that picks among the project's
+   runtimes (the desk's project has 55, all but two of them the trading model's own), when the model already says where
+   each thing runs. A data space's execution context names its model's runtime; a deployment says which database loads
+   which tables. **Answered** 2026-12-22, "Yes, data space for models and deployment for tables", in place of the first
+   answer. Its downsides, as put to the user: a table nobody has deployed cannot be opened, and DataCube says why, a
+   product over tables something other than lite loads among them; and a deployment is lite's own element (Legend
+   deploys by a button, its servers remembering where), so a project written for Legend has none until one is added. Not
+   chosen: a runtime made up for each deployment, in the model or by each app; picking a runtime by its connections. Once
+   a deployment keeps history (step 2 of `docs/designs/2026-12-22-lakehouse-end-to-end.md`), what is picked is the
+   deployment and which of its two targets, live or history.
 
 ## Tier and landing
 
 Tier 2 (`core/`'s parser and compiler; a register row amended), with the query store's and DataCube's TypeScript. Two
 pull requests off `main`, each audited and merged by the merge flow, now that phase 1 has landed: first the accessor
-(core, with its tests and the register row), then Query, DataCube, the query store and the demo's access points, with
-the runtimes each opening offers (the answer above moved them there: the product names none, so the core has none to
-read).
+(core, with its tests and the register row), then a query on a deployment, Query, DataCube, the query store and the
+demo's access points.

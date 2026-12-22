@@ -3752,6 +3752,17 @@ public final class StoreResolver {
         return ClassSources.plainPipeline(cs.pipeline());
     }
 
+    /** The properties of {@code classFqn} that a query over {@code mappingFqn} on {@code runtimeFqn} finds bound: it is
+     *  refused every other as unmapped. */
+    public List<String> mappedProperties(String mappingFqn, String runtimeFqn, String classFqn) {
+        Context c = new Context(mappingFqn, runtimeFqn);
+        ClassSource cs = sources.get(dispatch(c, classFqn), classFqn,
+                (target, exclude) -> sources.dispatch(mappingFqn, runtimeFqn, c.chainMappings(), target, exclude),
+                RoutingContext.contextKey(c), null);
+        // the bindings hold the resolver's own beside the class's: a row's key, a subtype's columns
+        return cs.bindings().keySet().stream().filter(p -> ctx.findProperty(classFqn, p).isPresent()).toList();
+    }
+
     private String dispatch(Context context, String classFqn) {
         // D1 (METAMODEL_STORE_HANDOFF.md §2): a metaclass whose store is
         // INTRINSIC (registry-tracked, or bound in the SYSTEM metamodel

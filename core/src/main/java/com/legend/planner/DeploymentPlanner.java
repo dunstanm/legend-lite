@@ -48,6 +48,11 @@ public final class DeploymentPlanner {
     private DeploymentPlanner() {
     }
 
+    /** Where a query runs, as a refusal names it: a deployment, or a runtime. */
+    public static String place(ModelContext ctx, String name) {
+        return (ctx.findDeployment(name).isPresent() ? "deployment '" : "runtime '") + name + "'";
+    }
+
     /** Every reason {@code deployment} cannot be landed, in the order they are found; empty when it can. */
     public static List<String> validate(ModelContext ctx, String deployment) {
         return new Check(ctx, find(ctx, deployment)).run();
@@ -56,13 +61,7 @@ public final class DeploymentPlanner {
     /** The plan for {@code deployment}'s live target, a Deephaven server: its tables as data for the fixed loader.
      *  Refused, with every reason, when the deployment does not validate, and by name when its live target is a tab's. */
     public static DeephavenLoad.Plan deephaven(ModelContext ctx, String deployment) {
-        DeploymentDefinition dp = find(ctx, deployment);
-        List<String> problems = new Check(ctx, dp).run();
-        if (!problems.isEmpty()) {
-            throw new IllegalArgumentException("the deployment " + deployment + " cannot be landed: "
-                    + String.join("; ", problems));
-        }
-        Protocol.PDeployment d = dp.deployment();
+        Protocol.PDeployment d = landable(ctx, deployment).deployment();
         Protocol.PDeploymentTarget live = java.util.Objects.requireNonNull(d.live());
         if (targetOf(ctx.findConnection(live.connection()).orElseThrow()) != Target.DEEPHAVEN) {
             throw new IllegalArgumentException("the deployment " + deployment + "'s live target " + live.connection()
@@ -104,12 +103,7 @@ public final class DeploymentPlanner {
      */
     public static @com.legend.base.Nullable Long keptRows(ModelContext ctx, String deployment, IngestDefinition ingest,
             String dataset) {
-        DeploymentDefinition dp = find(ctx, deployment);
-        List<String> problems = new Check(ctx, dp).run();
-        if (!problems.isEmpty()) {
-            throw new IllegalArgumentException("the deployment " + deployment + " cannot be landed: "
-                    + String.join("; ", problems));
-        }
+        DeploymentDefinition dp = landable(ctx, deployment);
         // the ingest as the deployment holds it (the same record), and the dataset's landing there
         Landing landing = deployed(ctx, dp.deployment(), new ArrayList<>()).stream()
                 .filter(d -> d.ingest().equals(ingest) && d.datasetNames().contains(dataset))
@@ -120,6 +114,81 @@ public final class DeploymentPlanner {
         Protocol.PKeepRule rule = java.util.Objects.requireNonNull(ruleOf(keepByScope(
                 java.util.Objects.requireNonNull(dp.deployment().live())), dataset, milestoned));
         return rule instanceof Protocol.PKeepRows r ? r.rows() : null;
+    }
+
+    /** What a deployment lands, and every reason it cannot ({@link #validate}). */
+    record Landed(java.util.Set<DataProducts.Dataset> datasets, List<String> problems) {
+    }
+
+    /** What {@code deployment} lands. */
+    static Landed landed(ModelContext ctx, String deployment) {
+        java.util.Set<DataProducts.Dataset> datasets = new java.util.LinkedHashSet<>();
+        for (Deployed d : deployed(ctx, find(ctx, deployment).deployment(), new ArrayList<>())) {
+            d.datasetNames().forEach(n -> datasets.add(new DataProducts.Dataset(d.ingest().qualifiedName(), n)));
+        }
+        return new Landed(datasets, validate(ctx, deployment));
+    }
+
+    /**
+     * A table a query opens on a deployment: an ingest's dataset, or a data product's access point.
+     *
+     * @param of          the ingest or the data product
+     * @param name        the dataset's name, or the access point's id
+     * @param accessPoint whether it is an access point
+     * @param on          the deployments a query on it runs on
+     * @param why         why there is none; null where there is one
+     */
+    public record Table(String of, String name, boolean accessPoint, List<String> on,
+            @com.legend.base.Nullable String why) {
+    }
+
+    /** Every dataset and access point of the model, each with the deployments a query on it runs on: those that load
+     *  every dataset it reads and, where the access point names the engine it is served on, whose live target is that
+     *  engine -- what a query is held to when it is planned ({@link CrossStoreGuard}, {@link DataProducts#served}). The
+     *  tables a class is mapped to are known only then, so an access point that reads one is not held to them here. */
+    public static List<Table> tables(ModelContext ctx) {
+        com.legend.compiler.ModelBuilder model = ctx.index().orElseThrow(() -> new IllegalStateException("a model's"
+                + " tables are listed from its index, and this context has none"));
+        // each kind collected first: what a deployment loads expands mappings, which adds elements to the index
+        Map<String, Landed> deployments = new LinkedHashMap<>();
+        model.deployments().toList().forEach(d -> deployments.put(d.qualifiedName(), landed(ctx, d.qualifiedName())));
+        List<Table> tables = new ArrayList<>();
+        model.ingests().toList().forEach(i -> i.ingest().datasets().forEach(d -> tables.add(table(ctx,
+                i.qualifiedName(), d.name(), false, new DataProducts.Read(java.util.Set.of(new DataProducts.Dataset(
+                        i.qualifiedName(), d.name())), List.of()), null, deployments))));
+        model.dataProducts().toList().forEach(p -> p.dataProduct().accessPointGroups().forEach(g -> g.accessPoints()
+                .forEach(ap -> tables.add(table(ctx, p.qualifiedName(), ap.id(), true, DataProducts.datasets(ctx, p, ap),
+                        ap.targetEnvironment(), deployments)))));
+        return tables;
+    }
+
+    private static Table table(ModelContext ctx, String of, String name, boolean accessPoint, DataProducts.Read read,
+            @com.legend.base.Nullable String target, Map<String, Landed> deployments) {
+        List<String> on = new ArrayList<>();
+        List<String> why = new ArrayList<>(read.unlanded().stream().map(u -> "it reads " + u).toList());
+        if (why.isEmpty()) {
+            deployments.forEach((deployment, landed) -> {
+                if (!landed.datasets().containsAll(read.datasets())) {
+                    return;
+                }
+                if (!landed.problems().isEmpty()) {
+                    why.add("the deployment " + deployment + " cannot be landed: " + String.join("; ",
+                            landed.problems()));
+                    return;
+                }
+                String engine = com.legend.Compiler.executesOn(ctx, deployment).type().name();
+                if (target != null && !target.equals(engine)) {
+                    why.add("it is served on " + target + ", and the deployment " + deployment + " runs on " + engine);
+                    return;
+                }
+                on.add(deployment);
+            });
+        }
+        if (on.isEmpty() && why.isEmpty()) {
+            why.add("no deployment loads " + (accessPoint ? "all it reads: " + String.join(", ", read.datasets().stream()
+                    .map(DataProducts.Dataset::toString).toList()) : "it"));
+        }
+        return new Table(of, name, accessPoint, on, on.isEmpty() ? String.join("; ", why) : null);
     }
 
     /**
@@ -137,7 +206,8 @@ public final class DeploymentPlanner {
     }
 
     /**
-     * What {@code runtime}'s servers must hold when it connects: for each connection it binds that is a server whose
+     * What {@code runtime}'s servers must hold when it connects (a runtime, or a deployment queries run on: its own
+     * tables, each read by the ingest that makes it): for each connection it binds that is a server whose
      * tables are made at its start (Deephaven's), every table a deployment whose live target is that connection lands
      * there, each read through a store the runtime binds to such a server that offers it. A server's tables are the
      * deployment's, not the runtime's: no runtime knows what is on a server, so its host reads each before the desk
@@ -148,6 +218,13 @@ public final class DeploymentPlanner {
      * holds every such deployment's tables, and what it holds is not known while one of them has no plan.
      */
     public static List<Held> onConnect(ModelContext ctx, String runtime) {
+        if (ctx.findDeployment(runtime).isPresent()) {
+            DeploymentDefinition dp = landable(ctx, runtime);
+            String live = java.util.Objects.requireNonNull(dp.deployment().live()).connection();
+            return targetOf(ctx.findConnection(live).orElseThrow()) != Target.DEEPHAVEN ? List.of()
+                    : held(ctx, dp, deployed(ctx, dp.deployment(), new ArrayList<>()).stream()
+                            .map(d -> d.ingest().qualifiedName()).toList());
+        }
         com.legend.model.RuntimeDefinition rt = ctx.findRuntime(runtime).orElseThrow(() -> new IllegalArgumentException(
                 "the model declares no Runtime " + runtime));
         // the runtime's stores bound to a server whose tables are made at its start, and those servers' connections
@@ -172,10 +249,18 @@ public final class DeploymentPlanner {
             if (live == null || !servers.contains(live.connection())) {
                 continue;
             }
-            for (DeephavenLoad.Table t : deephaven(ctx, dp.qualifiedName()).tables()) {
-                stores.stream().filter(s -> ctx.findTableDefinition(s, t.name()).isPresent()).findFirst()
-                        .ifPresent(s -> held.add(new Held(live.connection(), dp.qualifiedName(), s, t.name())));
-            }
+            held.addAll(held(ctx, dp, stores));
+        }
+        return held;
+    }
+
+    /** The tables {@code dp} lands on its server, each read through the first of {@code stores} that offers it. */
+    private static List<Held> held(ModelContext ctx, DeploymentDefinition dp, List<String> stores) {
+        String server = java.util.Objects.requireNonNull(dp.deployment().live()).connection();
+        List<Held> held = new ArrayList<>();
+        for (DeephavenLoad.Table t : deephaven(ctx, dp.qualifiedName()).tables()) {
+            stores.stream().filter(s -> ctx.findTableDefinition(s, t.name()).isPresent()).findFirst()
+                    .ifPresent(s -> held.add(new Held(server, dp.qualifiedName(), s, t.name())));
         }
         return held;
     }
@@ -183,6 +268,17 @@ public final class DeploymentPlanner {
     private static DeploymentDefinition find(ModelContext ctx, String deployment) {
         return ctx.findDeployment(deployment).orElseThrow(() -> new IllegalArgumentException("the model declares no"
                 + " Deployment " + deployment));
+    }
+
+    /** {@code deployment}, refused with its every reason when it cannot be landed. */
+    private static DeploymentDefinition landable(ModelContext ctx, String deployment) {
+        DeploymentDefinition dp = find(ctx, deployment);
+        List<String> problems = new Check(ctx, dp).run();
+        if (!problems.isEmpty()) {
+            throw new IllegalArgumentException("the deployment " + deployment + " cannot be landed: "
+                    + String.join("; ", problems));
+        }
+        return dp;
     }
 
     /** One dataset a deployment lands: its table, the store its source binds ({@code store}: a topic store, or the
@@ -239,17 +335,13 @@ public final class DeploymentPlanner {
             } else if (product.isPresent()) {
                 DataProducts.Read read = DataProducts.datasets(ctx, product.get());
                 read.unlanded().forEach(u -> problems.add(where + "'s data product " + name + " reads " + u));
-                read.datasets().forEach((ing, sets) -> {
-                    Deployed had = out.get(ing);
-                    if (had == null || had.datasets() != null) {
-                        java.util.Set<String> all = new java.util.LinkedHashSet<>();
-                        if (had != null) {
-                            all.addAll(java.util.Objects.requireNonNull(had.datasets()));
-                        }
-                        all.addAll(sets);
-                        out.put(ing, new Deployed(ctx.findIngest(ing).orElseThrow(), all));
+                for (DataProducts.Dataset dataset : read.datasets()) {
+                    java.util.Set<String> some = out.computeIfAbsent(dataset.ingest(), i -> new Deployed(
+                            ctx.findIngest(i).orElseThrow(), new java.util.LinkedHashSet<>())).datasets();
+                    if (some != null) {
+                        some.add(dataset.name());
                     }
-                });
+                }
             } else {
                 problems.add(where + " deploys " + name + ", which is no Ingest or DataProduct the model declares");
             }
@@ -345,13 +437,15 @@ public final class DeploymentPlanner {
     private static final class Check {
         private final ModelContext ctx;
         private final Protocol.PDeployment d;
+        private final String name;
         private final String where;
         private final List<String> problems = new ArrayList<>();
 
         Check(ModelContext ctx, DeploymentDefinition dp) {
             this.ctx = ctx;
             this.d = dp.deployment();
-            this.where = "the deployment " + dp.qualifiedName();
+            this.name = dp.qualifiedName();
+            this.where = "the deployment " + name;
         }
 
         List<String> run() {
@@ -410,7 +504,7 @@ public final class DeploymentPlanner {
         }
 
         /** What the live target is -- a Deephaven server, or a tab's own DuckDB -- a problem named when it is anything
-         *  else (null). */
+         *  else, or no query runs on it (null). */
         private @com.legend.base.Nullable Target liveTarget(Protocol.PDeploymentTarget live) {
             Optional<ConnectionDefinition> c = ctx.findConnection(live.connection());
             if (c.isEmpty()) {
@@ -425,6 +519,14 @@ public final class DeploymentPlanner {
                 problems.add(where + "'s live target " + live.connection() + " is a " + c.get().databaseType()
                         + " connection: a live target is a Deephaven server (its plan for lite's loader) or a database"
                         + " lite runs a host's loads on, as a tab's own DuckDB (its ingests' plans)");
+                return null;
+            }
+            // a target no query runs on would hold tables nothing can read
+            try {
+                com.legend.Compiler.executesOn(ctx, name);
+            } catch (com.legend.error.LegendCompileException | com.legend.error.NotImplementedException e) {
+                problems.add(where + "'s live target: " + e.getMessage());
+                return null;
             }
             return target;
         }

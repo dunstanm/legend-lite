@@ -820,9 +820,12 @@ public final class Boundary {
      * ({@code model}, {@code database}: the topics a database's streams read), {@code plan} ({@code model},
      * {@code deployment}: a deployment's plan for its live server, data for lite's fixed loader), {@code holds}
      * ({@code model}, {@code runtime}: each table a runtime's servers must hold when it connects, with the statement
-     * that reads it), {@code validate} ({@code model}, {@code deployment}: every reason it cannot be landed). Planning
-     * alone: what a session sends and reads is its runtime's, from the plans (engine-client's deephaven.ts), never asked
-     * here. An operation not listed is refused by name.
+     * that reads it), {@code validate} ({@code model}, {@code deployment}: every reason it cannot be landed),
+     * {@code tables} ({@code model}: the datasets and access points a query opens, and the deployments each runs on),
+     * {@code mapped} ({@code model}, {@code lambda}, a query of a class's objects, {@code mapping}, {@code runtime}: the
+     * class's properties the mapping maps, the columns a page offers of it). Planning alone: what a session sends and
+     * reads is its runtime's, from the plans (engine-client's deephaven.ts), never asked here. An operation not listed
+     * is refused by name.
      */
     public static String deephaven(String op, String argsJson) {
         com.legend.json.Json.Obj a = com.legend.json.Json.parseObject(argsJson);
@@ -854,8 +857,30 @@ public final class Boundary {
                 yield MODELS.withText(a.getString("model"), ctx -> com.legend.json.Json.toCompact(java.util.Map.of(
                         "problems", com.legend.planner.DeploymentPlanner.validate(ctx, a.getString("deployment")))));
             }
+            // the datasets and access points a query opens, each with the deployments it runs on, or why there is none
+            case "tables" -> {
+                only(a, "a model's tables", "model");
+                yield MODELS.withText(a.getString("model"), ctx -> com.legend.json.Json.toCompact(java.util.Map.of(
+                        "tables", com.legend.planner.DeploymentPlanner.tables(ctx).stream().map(t -> {
+                            java.util.Map<String, Object> o = new java.util.LinkedHashMap<>();
+                            o.put("of", t.of());
+                            o.put("name", t.name());
+                            o.put("accessPoint", t.accessPoint());
+                            o.put("on", t.on());
+                            o.put("why", t.why());
+                            return (Object) o;
+                        }).toList())));
+            }
+            // a class's properties its mapping maps, as a query on the runtime reads them
+            case "mapped" -> {
+                only(a, "a class's mapped properties", "model", "lambda", "mapping", "runtime");
+                yield MODELS.withText(a.getString("model"), ctx -> com.legend.json.Json.toCompact(java.util.Map.of(
+                        "properties", com.legend.planner.MappedProperties.of(com.legend.Compiler.query(ctx,
+                                com.legend.protocol.ProtocolReader.lambda(a.getString("lambda"))),
+                                a.getString("mapping"), a.getString("runtime")))));
+            }
             default -> throw new IllegalArgumentException("no Deephaven planning operation '" + op
-                    + "': topics, plan, holds, validate");
+                    + "': topics, plan, holds, validate, tables, mapped");
         };
     }
 

@@ -517,6 +517,7 @@ test_suite(
     tests = [
         # where queries run in the tab, shared by Studio, Query and DataCube: a model's own test data in DuckDB, Snap
         "//engine-client:tests",
+        "//query-store:context_test",
         "//query-store:lite_test",
         "//query-store:share_test",
         "//query-store:wasm_test",
