@@ -73,9 +73,17 @@ class IngestAccessorTest {
             {
               #I{m::Feed.QUOTES}#->latest()->size()
             }
+            Class m::Quote { id: Integer[1]; name: String[0..1]; }
+            function m::quotes(): meta::pure::metamodel::relation::Relation<Any>[1] { #I{m::Feed.QUOTES}#->latest() }
+
+            ###Mapping
+            Mapping m::M
+            (
+              *m::Quote: Relation { ~func m::quotes():Relation<Any>[1] id: ID, name: NAME }
+            )
 
             ###Runtime
-            Runtime m::RT { mappings: []; connections: [ m::DB: [ c: m::Conn ] ]; }
+            Runtime m::RT { mappings: [m::M]; connections: [ m::DB: [ c: m::Conn ] ]; }
             """;
 
     private static final String LATEST = "meta::external::catalog::dataProduct::transformation::latest";
@@ -153,6 +161,12 @@ class IngestAccessorTest {
                 plan("|#I{m::Feed.QUOTES}#->filter(r|$r.ID > 1)->select(~[NAME])"));
         assertEquals(List.of(List.of(7L, 70L)), run("|#I{m::Risk.CAPS}#->select(~[ID, CAP])"));
         assertEquals(plan("|#>{m::Risk.DESK.CAPS}#"), plan("|#I{m::Risk.CAPS}#"));
+    }
+
+    @Test
+    void aClassIsMappedOntoADataset() {
+        assertEquals(List.of(List.of(2L, "b"), List.of(3L, "c")),
+                run("|m::Quote.all()->project(~[id: x|$x.id, name: x|$x.name])->sort(~id->ascending())"));
     }
 
     /** {@code latest()} is the filter it stands for, over a dataset's read and over any relation with the column. */
