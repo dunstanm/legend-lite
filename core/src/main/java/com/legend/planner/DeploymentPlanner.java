@@ -143,14 +143,15 @@ public final class DeploymentPlanner {
     public static List<Table> tables(ModelContext ctx) {
         com.legend.compiler.ModelBuilder model = ctx.index().orElseThrow(() -> new IllegalStateException("a model's"
                 + " tables are listed from its index, and this context has none"));
+        // each kind collected first: what a deployment loads expands mappings, which adds elements to the index
         Map<String, Landed> deployments = new LinkedHashMap<>();
-        model.deployments().forEach(d -> deployments.put(d.qualifiedName(), landed(ctx, d.qualifiedName())));
+        model.deployments().toList().forEach(d -> deployments.put(d.qualifiedName(), landed(ctx, d.qualifiedName())));
         List<Table> tables = new ArrayList<>();
-        model.ingests().forEach(i -> i.ingest().datasets().forEach(d -> tables.add(table(ctx, i.qualifiedName(),
-                d.name(), false, new DataProducts.Read(java.util.Set.of(new DataProducts.Dataset(i.qualifiedName(),
-                        d.name())), List.of()), null, deployments))));
-        model.dataProducts().forEach(p -> p.dataProduct().accessPointGroups().forEach(g -> g.accessPoints().forEach(
-                ap -> tables.add(table(ctx, p.qualifiedName(), ap.id(), true, DataProducts.datasets(ctx, p, ap),
+        model.ingests().toList().forEach(i -> i.ingest().datasets().forEach(d -> tables.add(table(ctx,
+                i.qualifiedName(), d.name(), false, new DataProducts.Read(java.util.Set.of(new DataProducts.Dataset(
+                        i.qualifiedName(), d.name())), List.of()), null, deployments))));
+        model.dataProducts().toList().forEach(p -> p.dataProduct().accessPointGroups().forEach(g -> g.accessPoints()
+                .forEach(ap -> tables.add(table(ctx, p.qualifiedName(), ap.id(), true, DataProducts.datasets(ctx, p, ap),
                         ap.targetEnvironment(), deployments)))));
         return tables;
     }

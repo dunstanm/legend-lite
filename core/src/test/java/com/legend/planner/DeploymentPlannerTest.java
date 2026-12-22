@@ -657,6 +657,10 @@ class DeploymentPlannerTest {
         String why = String.valueOf(DeploymentPlanner.tables(archived).get(3).why());
         assertTrue(why.startsWith("the deployment t::Archive cannot be landed: the deployment t::Archive lands a history"
                 + " tier on t::Lake, which lite does not land yet"), why);
+        // a deployed product's model: its mapping is expanded as the listing asks what the deployment loads
+        assertEquals(List.of("t::Feed.TRADES", "t::Feed.QUOTES", "t::News.NEWS", "t::Product.tape"),
+                DeploymentPlanner.tables(Compiler.compileModel(STORES + PRODUCT + deploysTheProduct())).stream()
+                        .filter(t -> t.on().contains("t::InTabDeployment")).map(t -> t.of() + "." + t.name()).toList());
     }
 
     /** A page that connects to a deployment asks its server for the deployment's own tables, each read by its ingest. */
