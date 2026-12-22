@@ -193,7 +193,8 @@ how the spike got past it. Evidence is in this folder's README and scripts. Fixe
     them. `erf`'s formula reads its argument 44 times, so there `erf($x.u)` came out as nonsense.
     - *Fix:* such a derived table ends in `OFFSET 0` on SQLite and in a `LIMIT` on MySQL, which each then computes
       first.
-    - *Measured:* DuckDB, H2, Postgres, MariaDB, Trino, ClickHouse and MongoDB drew once without it.
+    - *Measured:* DuckDB, H2, Postgres, MariaDB, Trino, ClickHouse and MongoDB drew once without it. MariaDB must not
+      have it: `SELECT DISTINCT RAND() .. LIMIT n` answers one row there, not one a draw.
     - *Not checked:* Snowflake, Databricks and BigQuery.
 
 ## To check

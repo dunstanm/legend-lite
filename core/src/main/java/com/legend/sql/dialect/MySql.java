@@ -56,6 +56,16 @@ public class MySql extends MariaDb {
                 + " '$[*]' COLUMNS (legend_ord FOR ORDINALITY)) AS legend_rows");
     }
 
+    /** MariaDB's, and a derived table that draws at random takes a LIMIT: without one MySQL writes the table's columns
+     *  into what reads them, so that each read of a drawn one would draw again. MariaDB computes such a table first by
+     *  itself, and with a LIMIT it answers a DISTINCT of drawn values with one row. */
+    @Override
+    protected SqlWriter subselectSource(SqlWriter writer, com.legend.sql.SqlSource.Subselect sub, int depth) {
+        return super.subselectSource(writer, sub.inner() instanceof com.legend.sql.SqlSelect s && s.limit() == null
+                && drawsAfresh(s) ? new com.legend.sql.SqlSource.Subselect(s.withLimit(Long.MAX_VALUE), sub.alias(),
+                        sub.frameName()) : sub, depth);
+    }
+
     /** MariaDB's passes, then each window call inside an expression computed in a select below
      *  ({@link WindowsComputedBelow}: MySQL evaluates a subquery of an expression over a window call on every row,
      *  measured, so a guard's raise fired where its CASE did not reach it). */

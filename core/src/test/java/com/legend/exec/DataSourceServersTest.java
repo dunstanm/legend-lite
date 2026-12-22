@@ -130,7 +130,7 @@ class DataSourceServersTest {
         }
     }
 
-    /** A column drawn at random holds one value, however often it is read. */
+    /** A column drawn at random holds one value for a row, however often it is read, and each row draws its own. */
     @Test
     void aDrawnColumnIsDrawnOnceOnEachServer() throws Exception {
         for (DatabaseType type : java.util.List.of(DatabaseType.MariaDB, DatabaseType.MySQL, DatabaseType.Trino,
@@ -138,6 +138,8 @@ class DataSourceServersTest {
             assertEquals("[{\"id\":1,\"d\":0.0},{\"id\":2,\"d\":0.0},{\"id\":3,\"d\":0.0}]", rows(type,
                     "|#TDS{id\n1\n2\n3}#->extend(~u: r|random())->extend(~d: r|$r.u - $r.u)->select(~[id, d])"
                             + "->sort(~id->ascending())"), type.toString());
+            assertEquals("[{\"value\":3}]", rows(type, "|#TDS{id\n1\n2\n3}#->extend(~u: r|random())->select(~u)->distinct()"
+                    + "->size()"), type.toString());
         }
     }
 
