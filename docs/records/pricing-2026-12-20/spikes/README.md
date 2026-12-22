@@ -754,4 +754,4 @@ from `data/`. `python3 scripts/duckdb_speed/bench.py <options|monte_carlo|trees|
 versions on one and four threads and checks each against the first; the versions are each module's `VERSIONS`.
 `runall.sh <python>` runs every one in the tables above, `slices.py` lite's scenarios, `prof.py` shows where one
 statement's time goes, `against_quantlib.py` checks the answers against QuantLib's files, and `references.py` times
-QuantLib and numpy.
+QuantLib and numpy. `trees_numpy.py` checks the swaptions' tree at every node.
