@@ -1,13 +1,16 @@
 # pricing
 
-Layer 3. Depends on **core-calendar**, **core-instrument**, **market-data**, **risk-core** and **trade-capture**.
-Package root `pricing::`, prefixes `PR_` / `Pr_` / `pr`. Contracts as payouts, booked cashflows, and the calendars their
-dates roll on. Nothing is valued yet. The designs are `docs/designs/2026-12-22-pricing-data-model.md` for the tables, and
+Layer 3. Depends on **core-book**, **core-calendar**, **core-instrument**, **market-data**, **risk-core** and
+**trade-capture**. Package root `pricing::`, prefixes `PR_` / `Pr_` / `pr`. Contracts as payouts, booked cashflows, the
+calendars their dates roll on, and what the trades in them are worth. The designs are `docs/designs/2026-12-22-pricing-data-model.md` for the tables, and
 `docs/designs/2026-12-21-pricing-and-risk-architecture.md` and `docs/designs/2026-12-20-pricing-v1-linear-rates.md`; the
 booked cashflows are dunstanm's, from #108.
 
 | element | kind | note |
 | --- | --- | --- |
+| pricing::values | function | `(valuations, trades, model)`: what each trade is worth at each valuation under a curve model, by payout and by payment of its own: VALUATION_ID, MODEL_ID, TRADE_ID, PART (PAYOUT, PAYMENT), PART_ID, CCY, VALUE. A trade it cannot value stops the query, by name |
+| pricing::refusals | function | the same three: the trades `values` would refuse, each with a REASON from a fixed list and its DETAIL |
+| pricing::calendarDays | function | `(first, last)`: the rows of PR_CALENDAR_DAY for every calendar and joint calendar |
 | pricing::PrTerms | class | one version of an instrument's terms, with Legend's business and processing dates, how many rows state it, and whether it has a term the tables do not hold; `instrument`, `payouts`, `cashflows` |
 | pricing::PrPayout | class | one payment obligation of an instrument: its kind and its direction (+1 received, -1 paid); `ratePayout`, `amountPayout` |
 | pricing::PrRatePayout | class | a leg of coupons: schedule, payment, day count and rate; `index` |
@@ -29,6 +32,23 @@ A value marked * can be stored, and version 1 of pricing refuses it by name.
 
 Joins: `Pr_TermsInstrument`, `Pr_TermsPayout`, `Pr_TermsCashflow`, `Pr_PayoutRate`, `Pr_PayoutAmount`, `Pr_RateIndex`,
 `Pr_CashflowIndex`, `Pr_JoinedCalendar`.
+
+## Valuing trades
+
+```
+// once, before anything is valued: the days that dates roll on
+|pricing::calendarDays(%2020-01-01, %2075-12-31)->write(#>{pricing::Store.PR_CALENDAR_DAY}#)
+
+|pricing::values(#>{risk_core::Store.RSK_VALUATION}#->filter(v|$v.VALUATION_ID == 'CLOSE'),
+                 #>{trade_capture::Store.TC_TRADE}#->filter(t|$t.TRADE_DATE > %2026-01-01), 'MAIN')
+```
+
+- **Pass the two tables,** filtered as you like, and not a class's rows, which would be read again at every use.
+- **A trade not done by then, or cancelled, has no row.** One of quantity 0 has only its payments.
+- **Values are in each payout's own currency,** and are not summed across currencies.
+- **Priced so far:** fixed, term-rate and overnight legs, known amounts, and a trade's own payments. An FRA, a
+  lookback, a shift, a lock-out and booked cashflows are refused (`UNPRICED_TERMS`) until version 1's second part.
+- **The reasons a trade is refused for** are listed in the version 1 design, under Refusals.
 
 ## How a product is booked
 
@@ -53,4 +73,5 @@ Joins: `Pr_TermsInstrument`, `Pr_TermsPayout`, `Pr_TermsCashflow`, `Pr_PayoutRat
 - **A trade's CSA** is its own (`TC_TRADE_VERSION.SIDE_LETTER_CSA`), else its two entities' (`TC_ENTITY_CSA`), so no
   table here holds one.
 - **`PR_CALENDAR_DAY`** is built once, from core-calendar's weekends and holidays. A date is unadjusted by not being
-  looked up.
+  looked up. The calendars must reach every day a leg still turns, fixes or pays on, and about a year and a half back
+  from the market's day for a yearly leg under way.
