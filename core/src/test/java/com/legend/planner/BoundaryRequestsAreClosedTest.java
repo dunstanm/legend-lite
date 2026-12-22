@@ -208,7 +208,8 @@ class BoundaryRequestsAreClosedTest {
         }
         assertEquals(List.of(), wrong);
         // the count pins the walk itself: an object dropped from a case would shrink it. 52 -> 56 (2026-12-18, phase 4
-        // of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md): the `deephaven` door's four operations, an object each
-        assertEquals(56, refused, "the objects walked");
+        // of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md): the `deephaven` door's four operations, an object each. 56 -> 57
+        // (2026-12-22, step 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md): its fifth, a model's tables
+        assertEquals(57, refused, "the objects walked");
     }
 }
