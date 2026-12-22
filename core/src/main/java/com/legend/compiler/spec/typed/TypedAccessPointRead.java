@@ -12,9 +12,9 @@ import java.util.List;
  * A data product's access point read as a relation, {@code #P{product.accessPoint}#}, typed
  * (docs/designs/2026-12-18-querying-data-products.md, item 1): the access point's function applied to the values the
  * read gives its parameters, its relation the read's.
- * Phase G&frac12; inlines the read as it inlines any call ({@code UserCallInliner}): the node dissolves into its
- * relation there, the access point recorded as read for the planner, which serves one with a target only on a runtime
- * of that engine. No node of this kind survives G&frac12;.
+ * Phase G&frac12; inlines the read as it inlines any call, into its relation, but only in an inliner that says who
+ * serves it ({@code UserCallInliner}): the planner's, which serves an access point with a target only on a runtime of
+ * that engine. In any other inliner the read stands. No node of this kind is lowered.
  *
  * @param product     the product's full name
  * @param accessPoint the access point's id
@@ -29,10 +29,6 @@ public record TypedAccessPointRead(String product, String accessPoint, @com.lege
 
     public TypedAccessPointRead {
         values = List.copyOf(values);
-    }
-
-    /** What the planner checks of a read once its runtime is known: the access point and its target. */
-    public record Served(String product, String accessPoint, @com.legend.base.Nullable String target) {
     }
 
     /** The error a phase after G&frac12; raises where this node reaches it: an inliner's gap, never the user's. */

@@ -1411,7 +1411,9 @@ public final class PlanMaker {
         Set<String> named = new java.util.TreeSet<>();
         // after G½: a from() inside a function the query calls names its runtime too (the checkpoint tenets audit's 1)
         // -- each statement inlined after the lets before it, as a program's statements are planned one by one
-        com.legend.compiler.spec.UserCallInliner inliner = new com.legend.compiler.spec.UserCallInliner(query.specs());
+        // (an access point it reads is read through too, and served where the statement is planned: no runtime yet)
+        com.legend.compiler.spec.UserCallInliner inliner = new com.legend.compiler.spec.UserCallInliner(query.specs(),
+                null, read -> { });
         List<TypedSpec> body = query.body();
         List<TypedSpec> lets = new java.util.ArrayList<>();
         for (int i = 0; i < body.size(); i++) {
