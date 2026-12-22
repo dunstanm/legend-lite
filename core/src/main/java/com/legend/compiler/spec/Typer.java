@@ -873,7 +873,7 @@ final class Typer {
             if (tdsReceiver(grecv.info().type())) {
                 if (TdsDesugars.literalColName(af.parameters().get(1)) != null) {
                     // the FOLD: the row's column
-                    return LegacyTdsColumns.cell(this, af, LegacyTdsColumns.Sources.of(af.parameters().get(0), grecv),
+                    return withPretyped(java.util.Map.of(af.parameters().get(0), grecv),
                             () -> rowCellRead(af, env, getter.get()));
                 }
                 // a NON-literal column name: the call to the lifted qualified
@@ -1685,12 +1685,15 @@ final class Typer {
         // ROW is a bare struct whose schema carries the wildcard.
         TypedSpec grecv = synth(af.parameters().get(0), env);
         if (Type.relationValued(grecv.info())) {
-            return synth(Calls.platform("map", List.of(
-                    af.parameters().get(0),
+            List<ValueSpecification> perRow = List.of(af.parameters().get(0),
                     new LambdaFunction(List.of(new Variable("_amc")),
                             List.of(Calls.like(af, List.of(new Variable("_amc"),
-                                    af.parameters().get(1))).asPlainCall())))),
-                    env);
+                                    af.parameters().get(1))).asPlainCall())));
+            // a table's rows, by the map over rows alone: the map over values takes the table as its one element,
+            // whose getter maps again, without end
+            return synth(Type.isRelation(grecv.info().type())
+                    ? Calls.exact(com.legend.builtin.Pure.MAP__RELATION_1__FUNCTION_1.qualifiedName(), perRow)
+                    : Calls.platform("map", perRow), env);
         }
         return rowCellReadOnRow(af, env, getter, grecv);
     }

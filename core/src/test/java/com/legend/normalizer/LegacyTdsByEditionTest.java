@@ -83,6 +83,58 @@ class LegacyTdsByEditionTest {
     }
 
     @Test
+    @DisplayName("a project's or an extend's getter naming a column the table lacks: lite's compile error alone, raised "
+            + "at run on the upstreams' editions")
+    void aProjectsGetterOfAMissingColumnIsALegacyColumn() {
+        StringBuilder functions = new StringBuilder();
+        int k = 0;
+        for (String source : List.of("t::src1()", "tableToTDS(tableReference(t::DB, 'default', 'T1'))")) {
+            for (String form : List.of(
+                    "->project([col(r:meta::pure::tds::TDSRow[1]|$r.getString('nope'), 'a')])",
+                    "->project([col(r:meta::pure::tds::TDSRow[1]|$r.get('nope'), 'a')])",
+                    "->extend([col(r:meta::pure::tds::TDSRow[1]|$r.getInteger('nope') + 1, 'a')])",
+                    "->extend([col(r:meta::pure::tds::TDSRow[1]|$r.isNull('nope'), 'a')])")) {
+                functions.append("function t::p").append(k++).append("(): meta::pure::tds::TabularDataSet[1] { ")
+                        .append(source).append(form).append(" }\n");
+            }
+        }
+        String model = SOURCES + TABLE + functions;
+        for (Edition edition : UPSTREAMS) {
+            assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, edition), edition.toString());
+        }
+        List<String> lite = MappingCheckedAsPureTest.compileRoute(model, Edition.LITE);
+        assertEquals(k, lite.size(), lite.toString());
+        assertTrue(lite.stream().allMatch(f -> f.contains("unknown column 'nope'")), lite.toString());
+        ModelContext ctx = com.legend.Compiler.compileModel(model);
+        for (int f = 0; f < k; f++) {
+            String name = "t::p" + f;
+            LegendCompileException e = assertThrows(LegendCompileException.class,
+                    () -> new SpecCompiler(ctx, Edition.ENGINE).compile(ctx.findFunction(name).get(0)), name);
+            assertEquals(CompileKind.LEGACY_TDS_COLUMN, e.record().code(), name + ": " + e.getMessage());
+        }
+    }
+
+    @Test
+    @DisplayName("a getter over a Relation, or of a whole table, naming a column it lacks is a compile error on every "
+            + "edition")
+    void aGetterOfATablesMissingColumnIsNoLegacyColumn() {
+        String model = SOURCES + TABLE + """
+                function t::w1(): Any[*] { t::src1().getString('nope') }
+                function t::w2(): Any[*] { t::src1()->map(r|$r.getString('nope')) }
+                function t::w3(): Any[*] { #>{t::DB.T1}#.getString('nope') }
+                function t::w4(): Any[*] { #>{t::DB.T1}#->map(r|$r.getString('nope')) }
+                function t::w5(): Any[*]
+                { #>{t::DB.T1}#->project([col(r:meta::pure::tds::TDSRow[1]|$r.getString('nope'), 'a')]) }
+                """;
+        for (Edition edition : List.of(Edition.LITE, Edition.ENGINE, Edition.PURE)) {
+            List<String> failures = MappingCheckedAsPureTest.compileRoute(model, edition);
+            assertEquals(5, failures.size(), edition + ": " + failures);
+            assertTrue(failures.stream().allMatch(f -> f.contains("relation has no column 'nope'")),
+                    edition + ": " + failures);
+        }
+    }
+
+    @Test
     @DisplayName("on legend-engine's edition the function is refused where a query reaches it, raised at run")
     void theFirstQueryRefusesIt() {
         ModelContext ctx = com.legend.Compiler.compileModel(GROUP_BY_UNKNOWN);

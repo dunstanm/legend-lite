@@ -47,24 +47,10 @@ final class ExtendChecker {
         if (af.function().contains("::")) {
             af = Calls.platform("extend", af.parameters());
         }
-        AppliedFunction written = af;
-        af = normalizeLegacyCols(af);
-        // legacy col(fn, 'name') specs are upstream's extend of a TabularDataSet: its relation is a legacy TDS; over a
-        // Relation, lite's own spelling, a Relation (LegacyTdsColumns.aRelation; PR #407's fifth audit, S1)
-        boolean legacy = af != written;
-        TypedSpec extended = extended(t, af, env);
-        return legacy && !LegacyTdsColumns.aRelation(sourceOf(extended)) ? LegacyTdsColumns.legacyTds(extended)
-                : extended;
-    }
-
-    /** The source {@code extended}, one of {@link #extended}'s nodes, extends. */
-    private static TypedSpec sourceOf(TypedSpec extended) {
-        return switch (extended) {
-            case TypedExtend e -> e.source();
-            case TypedExtendAgg e -> e.source();
-            case TypedExtendWindow e -> e.source();
-            default -> throw new IllegalStateException("an extend typed as " + extended.getClass().getSimpleName());
-        };
+        AppliedFunction modern = normalizeLegacyCols(af);
+        // legacy col(fn, 'name') specs are upstream's extend of a TabularDataSet
+        return modern == af ? extended(t, af, env)
+                : LegacyTdsColumns.typed(t, af, 1, () -> extended(t, modern, env));
     }
 
     private static TypedSpec extended(Typer t, AppliedFunction af, Env env) {

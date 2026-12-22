@@ -145,8 +145,7 @@ final class TdsDesugars {
                             : com.legend.compiler.element.type.PlatformTypes.IS_EMPTY,
                             List.of(erasedCell(nrecv, ncol)));
                 }
-                // a legacy getter names its column by a string: a missing one is a legacy TDS's, its row typed
-                return LegacyTdsColumns.cell(t, af, LegacyTdsColumns.Sources.of(af.parameters().get(0), nrecv),
+                return t.withPretyped(java.util.Map.of(af.parameters().get(0), nrecv),
                         () -> synth(Calls.platform(notNull ? "isNotEmpty" : "isEmpty",
                                 List.of(new AppliedProperty(af.parameters().get(0), ncol))), env));
             }
@@ -168,7 +167,7 @@ final class TdsDesugars {
                                     List.of(nativeCall(com.legend.builtin.Pure.Lite.TRUST_ONE, List.of(cell))))));
                 }
                 var read = new AppliedProperty(g.parameters().get(0), gc.value());
-                return LegacyTdsColumns.cell(t, af, LegacyTdsColumns.Sources.of(g.parameters().get(0), grecv0),
+                return t.withPretyped(java.util.Map.of(g.parameters().get(0), grecv0),
                         () -> synth(Calls.exact(com.legend.builtin.Pure.Lite.CELL_TEXT, List.of(
                                 Calls.platform("toString", List.of(
                                         Calls.exact(com.legend.builtin.Pure.Lite.TRUST_ONE, List.of(read)))))),
@@ -191,8 +190,7 @@ final class TdsDesugars {
                     return nativeCall(com.legend.builtin.Pure.Lite.TRUST_ONE,
                             List.of(erasedCell(grecv, gcol.value())));
                 }
-                // a legacy getter names its column by a string: a missing one is a legacy TDS's, its row typed
-                return LegacyTdsColumns.cell(t, af, LegacyTdsColumns.Sources.of(af.parameters().get(0), grecv), () -> {
+                return t.withPretyped(java.util.Map.of(af.parameters().get(0), grecv), () -> {
                     TypedSpec gcell = synth(new AppliedProperty(
                             af.parameters().get(0), gcol.value()), env);
                     // Exactly-[1] cell: the read IS the getter. MANY-stamped

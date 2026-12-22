@@ -18,22 +18,13 @@ import java.util.function.Supplier;
  * A LEGACY TDS's columns, named by strings ({@code docs/designs/2026-12-20-legacy-tds-by-edition.md}). legend-engine's
  * {@code TabularDataSet} has no column types, so a wrong name in a legacy call is an error it raises when the query
  * runs ({@link CompileKind#LEGACY_TDS_COLUMN}, raised at run). Each legacy TDS call types its relation form with its
- * SOURCES watched ({@link Typer#typingOnce}): the relations it names columns of (a join's two, any other call's one; a
- * row getter's row, typed by the getter already). Each source is typed once, the first time the form meets it, and its
- * typing kept; an error typing it is the source's own and is never this call's (a Relation's {@code $r.nope}, a
- * {@code select} of a column its table lacks). A column the call writes as a string that a source, a legacy TDS, lacks
+ * SOURCES watched ({@link Typer#typingOnce}): the relations it names columns of (a join's two, any other call's one).
+ * Each source is typed once, the first time the form meets it, and its typing kept; an error typing it is the source's
+ * own and is never this call's (a Relation's {@code $r.nope}, a {@code select} of a column its table lacks). A column the call writes as a string that a source, a legacy TDS, lacks
  * is refused in that kind; over a Relation, a missing column is the model's error, as in every edition (the legacy
  * calls are legend-engine's over a TabularDataSet alone). The compile check holds the kind in the edition that types
  * every body in full, and leaves it to the first query in the others ({@code SpecCompiler.checkEveryBody}). The typing
  * is the same in every edition.
- *
- * <p>Until 2026-12-21 the call typed its form first and, on a missing column, typed its first argument again to ask
- * whose the column was: a join's right source was never asked (its key, written as a string, was refused on every
- * edition), and each nested legacy call typed its source again on the refusal's way, so a refusal under n of them took
- * 2^n typings (PR #407's third audit, its must-fix B' and should-fix S1). Its fourth audit found the sources, typed
- * ahead of the form from here, a new call into the typer (its must-fix M2, the one-seam scoreboard), and a Relation's
- * missing column relabeled (S3): the typer now keeps the sources as the form types them, and only a legacy TDS's
- * column is relabeled.
  */
 final class LegacyTdsColumns {
 
@@ -43,13 +34,6 @@ final class LegacyTdsColumns {
     /** The relations a legacy TDS call names columns of, each by its own node: those typed, as typed, and those whose
      *  typing raised (their error is their own). */
     record Sources(java.util.IdentityHashMap<ValueSpecification, TypedSpec> typed, Set<ValueSpecification> raised) {
-        /** The one source {@code node}, typed as {@code typed} (a getter's row, typed by the getter already). */
-        static Sources of(ValueSpecification node, TypedSpec typed) {
-            Sources one = watched();
-            one.typed().put(node, typed);
-            return one;
-        }
-
         /** None yet: sources the typer fills as the call's form meets them ({@link Typer#typingOnce}). */
         static Sources watched() {
             return new Sources(new java.util.IdentityHashMap<>(),
@@ -70,44 +54,24 @@ final class LegacyTdsColumns {
         }
         // the relation a legacy TDS call returns is a legacy TDS, as its upstream declaration says (over a legacy TDS,
         // or over objects it projects); over a Relation, lite's own spelling of the call (legend-engine has none over
-        // one), a Relation, so a call after it names a column the Relation lacks as the model's error (PR #407's
-        // fifth audit, S1: a TDS made over a Relation made the next legacy call's missing column a legacy TDS's)
+        // one), a Relation, so a call after it names a column the Relation lacks as the model's error
         return overARelation(watched) ? result : legacyTds(result);
     }
 
     /** Whether one of {@code sources}, typed, is a relation that is no legacy TDS. */
     private static boolean overARelation(Sources sources) {
         for (TypedSpec source : sources.typed().values()) {
-            if (aRelation(source)) {
+            if (Type.schemaView(source.info().type()) != null && !Type.isLegacyTds(source.info().type())) {
                 return true;
             }
         }
         return false;
     }
 
-    /** Whether {@code source} is a relation that is no legacy TDS: a legacy call over it is lite's own spelling of the
-     *  call (legend-engine has none over a Relation), whose relation is a Relation, never a legacy TDS (a legacy
-     *  project's or extend's too: ProjectChecker, ExtendChecker). */
-    static boolean aRelation(TypedSpec source) {
-        return Type.schemaView(source.info().type()) != null && !Type.isLegacyTds(source.info().type());
-    }
-
-    /** {@code typing}'s answer as it is, over {@code sources} typed already, for a legacy row getter ({@code
-     *  $r.getString('c')}), whose cell is no relation to mark: a column it names by a string and its row, a legacy
-     *  TDS's, lacks, refused as {@link #typed} refuses one. */
-    static TypedSpec cell(Typer t, AppliedFunction legacy, Sources sources, Supplier<TypedSpec> typing) {
-        try {
-            return t.withPretyped(sources.typed(), typing);
-        } catch (TypeInferenceException e) {
-            throw asLegacy(legacy, sources, e);
-        }
-    }
-
     /** {@code result}, a call to {@code f}, as a legacy TDS's where {@code f} is declared to return a {@code
      *  TabularDataSet} or one of its subtypes (a {@code TableTDS}), whatever lite types the call as: a body inlined, a
      *  table reference ({@code tableToTDS}). The one rule for a declared TDS; a call over a Relation leaves it a
-     *  Relation ({@link #typed}), but a declared TDS is a TDS (PR #407's sixth audit, M1: {@code tableToTDS}'s table
-     *  reference was left a Relation, so a legacy call over it made a Relation). */
+     *  Relation ({@link #typed}), but a declared TDS is a TDS. */
     static TypedSpec asDeclared(com.legend.compiler.element.ModelContext ctx,
             com.legend.compiler.element.TypedFunction f, TypedSpec result) {
         if (!TdsErasure.isTds(ctx, f.returnType())) {
@@ -143,7 +107,7 @@ final class LegacyTdsColumns {
 
     /** {@code e}, a legacy TDS's refusal where it is a missing column {@code legacy} names by a string and one of its
      *  {@code sources}, a legacy TDS typed, lacks; else itself: a source's own error (one whose typing raised) is never
-     *  relabeled, nor a Relation's missing column (PR #407's fourth audit, S3). */
+     *  relabeled, nor a Relation's missing column. */
     private static TypeInferenceException asLegacy(AppliedFunction legacy, Sources sources, TypeInferenceException e) {
         if (!sources.raised().isEmpty()) {
             return e;   // the error came out of a source's own typing
@@ -176,7 +140,7 @@ final class LegacyTdsColumns {
             return e;
         }
         // whose the missing column is: the call's own name, where a source it names columns of lacks it (a join's
-        // key its right source lacks as well as its left: PR #407's third audit, B')
+        // key its right source lacks as well as its left)
         for (TypedSpec source : sources.typed().values()) {
             if (Type.isLegacyTds(source.info().type()) && Type.schemaView(source.info().type()) instanceof
                     Type.RelationType row && !row.isLateBound()

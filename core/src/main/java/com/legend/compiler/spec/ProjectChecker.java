@@ -61,7 +61,11 @@ final class ProjectChecker {
         AppliedFunction modern = normalizeLegacyForms(af, docs,
                 com.legend.compiler.spec.edition.EditionRules.legacyProjectColumns(t.edition()));
         // a legacy form (col(fn, 'name'), lambdas and their names) is upstream's project to a TabularDataSet
-        boolean legacy = modern != af;
+        return modern == af ? projected(t, modern, docs, env)
+                : LegacyTdsColumns.typed(t, af, 1, () -> projected(t, modern, docs, env));
+    }
+
+    private static TypedSpec projected(Typer t, AppliedFunction modern, java.util.Map<String, String> docs, Env env) {
         Application a = t.checkGeneric(withMappedColumns(modern), env);
         List<TypedFuncCol> cols = Args.funcCols(a.args().get(1));
         if (!docs.isEmpty()) {
@@ -71,10 +75,7 @@ final class ProjectChecker {
                     ? new TypedFuncCol(fc.name(), fc.fn(), docs.get(fc.name()))
                     : fc).toList();
         }
-        ExprType out = clampTdsCells(a.out());
-        // over a Relation, lite's own spelling of a legacy project, a Relation (LegacyTdsColumns.aRelation)
-        return new TypedProject(a.args().get(0), cols,
-                legacy && !LegacyTdsColumns.aRelation(a.args().get(0)) ? LegacyTdsColumns.legacyTds(out) : out);
+        return new TypedProject(a.args().get(0), cols, clampTdsCells(a.out()));
     }
 
     /**
