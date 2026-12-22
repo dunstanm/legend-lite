@@ -99,8 +99,9 @@ public final class HistoryPlanner {
             return new Landing(table, tableOf(group, d, connection.databaseType()), WrittenTimes.of(declared, table),
                     Objects.requireNonNull(files.get(d)));
         }).toList();
-        String id = request != null ? request
-                : Hash.ofUtf8(String.join("\n", landings.stream().map(l -> l.file().digest()).toList())).hex();
+        // each file with its table, sorted: the order the model writes its datasets in is no part of a delivery
+        String id = request != null ? request : Hash.ofUtf8(String.join("\n", landings.stream().map(l ->
+                l.file().digest() + " " + l.name()).sorted().toList())).hex();
         SqlDialect dialect = Databases.dialect(connection.databaseType());
         return new Batch(ingest, landings, WrittenTimes.zones(declared), id, dialect, Targets.of(new ExecutionPlan.Database.Declared(
                 ConnectionPlans.of(connection), null), dialect)).plan();

@@ -242,6 +242,19 @@ abstract class HistoryLoads {
                 "ID\n1\n"), "another ingest's");
     }
 
+    /** Given no id, a delivery is each file with the dataset it is for, in whatever order the model or the caller names
+     *  them. */
+    @Test
+    void aDeliveryIsEachFileWithItsDataset() throws Exception {
+        String database = database();
+        assertEquals(List.of("A,1,false,1,1,0,0", "B,1,false,2,2,0,0"), new Project(database, "t::Two",
+                "[ A( ID: BigInt ); B( ID: BigInt ); ]").load(null, "A", "ID\n1\n", "B", "ID\n2\n3\n"));
+        Project turned = new Project(database, "t::Two", "[ B( ID: BigInt ); A( ID: BigInt ); ]");
+        assertEquals(List.of("A,1,true,1,1,0,0", "B,1,true,2,2,0,0"), turned.load(null, "B", "ID\n2\n3\n", "A", "ID\n1\n"));
+        assertEquals(List.of("A,2,false,2,2,0,0", "B,2,false,1,1,0,0"), turned.load(null, "A", "ID\n2\n3\n", "B", "ID\n1\n"),
+                "each other's files");
+    }
+
     @Test
     void anIdThatLandedWithOtherFilesIsRefused() throws Exception {
         String database = database();
